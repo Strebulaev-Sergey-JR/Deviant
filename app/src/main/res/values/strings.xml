@@ -37,7 +37,7 @@
     <string name="tab_community">Community</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_profile">Profile</string>
-    <string name="tab_account">More</string>
+    <string name="tab_account">Menu</string>
     <string name="search">Search your games</string>
     <string name="refresh">Refresh</string>
     <string name="sort_recent">Recent</string>
@@ -60,7 +60,7 @@
     <string name="friends">Friends</string>
     <string name="notifications">Notifications</string>
     <string name="account_settings">Account settings</string>
-    <string name="error_web_session">Steam no longer accepts the saved sign-in. Sign out in More and sign in again.</string>
+    <string name="error_web_session">Steam no longer accepts the saved sign-in. Sign out in Menu and sign in again.</string>
     <string name="qr_interval">The code changes about every 20 seconds.</string>
     <string name="one_phone">Only one phone? Use the button below.</string>
 </resources>
