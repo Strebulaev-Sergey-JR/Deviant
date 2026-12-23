@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ComponentCallbacks2
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.text.Editable
@@ -18,6 +19,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridView
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.window.OnBackInvokedDispatcher
@@ -55,6 +57,7 @@ class ShellActivity : Activity() {
         session = saved
         images = Images(File(cacheDir, "art"))
         setContentView(R.layout.activity_shell)
+        arrange(resources.configuration)
 
         tabs.forEach { id -> view<View>(id).setOnClickListener { select(id) } }
         view<Button>(R.id.update).setOnClickListener { update() }
@@ -68,6 +71,16 @@ class ShellActivity : Activity() {
         select(R.id.tab_library)
         refresh()
     }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::session.isInitialized) arrange(newConfig)
+    }
+
+    private fun arrange(config: Configuration) = arrangeShell(
+        view(R.id.shell_root), view<LinearLayout>(R.id.rail), view(R.id.content),
+        view(R.id.header), view(R.id.search_row), view(R.id.search), config.isPortrait,
+    )
 
     override fun onStart() {
         super.onStart()

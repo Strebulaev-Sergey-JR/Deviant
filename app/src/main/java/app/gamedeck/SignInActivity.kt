@@ -2,6 +2,7 @@ package app.gamedeck
 
 import android.app.Activity
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.drawable.BitmapDrawable
 import android.os.Bundle
 import android.view.View
@@ -9,6 +10,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 
 class SignInActivity : Activity() {
@@ -17,6 +19,7 @@ class SignInActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_sign_in)
+        arrange(resources.configuration)
         view<Button>(R.id.use_password).setOnClickListener { SignIn.showPassword() }
         view<Button>(R.id.password_back).setOnClickListener { SignIn.showQr() }
         view<Button>(R.id.guard_back).setOnClickListener { SignIn.showQr() }
@@ -26,6 +29,15 @@ class SignInActivity : Activity() {
         onDone(R.id.password) { submitPassword() }
         onDone(R.id.code) { submitCode() }
     }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        arrange(newConfig)
+    }
+
+    private fun arrange(config: Configuration) = arrangeSignIn(
+        view<LinearLayout>(R.id.sign_in_root), view(R.id.qr_card), view(R.id.form), config.isPortrait,
+    )
 
     override fun onStart() {
         super.onStart()
