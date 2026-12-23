@@ -50,18 +50,24 @@
                     android:textColor="@color/text"
                     android:textSize="26sp" />
 
-                <TextView
-                    android:id="@+id/count"
+                <!-- The box stretches in portrait; the pill inside stays the size of its number. -->
+                <FrameLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:background="@drawable/bg_pill"
-                    android:paddingStart="8dp"
-                    android:paddingTop="2dp"
-                    android:paddingEnd="8dp"
-                    android:paddingBottom="2dp"
-                    android:textColor="@color/text_muted"
-                    android:textSize="12sp" />
+                    android:layout_marginStart="8dp">
+
+                    <TextView
+                        android:id="@+id/count"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_pill"
+                        android:paddingStart="8dp"
+                        android:paddingTop="2dp"
+                        android:paddingEnd="8dp"
+                        android:paddingBottom="2dp"
+                        android:textColor="@color/text_muted"
+                        android:textSize="12sp" />
+                </FrameLayout>
 
                 <EditText
                     android:id="@+id/search"
