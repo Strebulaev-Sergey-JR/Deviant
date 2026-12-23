@@ -382,6 +382,13 @@
                         </LinearLayout>
                     </LinearLayout>
 
+                    <Button
+                        android:id="@+id/update"
+                        style="@style/Primary"
+                        android:layout_width="match_parent"
+                        android:text="@string/update"
+                        android:visibility="gone" />
+
                     <TextView
                         style="@style/Note"
                         android:layout_marginStart="4dp"
@@ -417,13 +424,5 @@
                 android:layout_height="0dp"
                 android:layout_weight="1" />
         </LinearLayout>
-
-        <Button
-            android:id="@+id/update"
-            style="@style/Primary"
-            android:layout_gravity="bottom|end"
-            android:layout_margin="12dp"
-            android:text="@string/update"
-            android:visibility="gone" />
     </FrameLayout>
 </LinearLayout>
