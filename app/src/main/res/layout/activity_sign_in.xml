@@ -9,6 +9,7 @@
     android:fillViewport="true">
 
     <LinearLayout
+        android:id="@+id/sign_in_root"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
@@ -69,6 +70,7 @@
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/form"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"

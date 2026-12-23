@@ -12,7 +12,7 @@ android {
         targetSdk = 36
         // Android only updates an app to a higher version code, so it follows the CI run number.
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0)
-        versionName = "0.3.0"
+        versionName = "0.4.0"
     }
 
     // Updates keep the app's data only when every build is signed with the same key.
