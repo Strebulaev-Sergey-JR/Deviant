@@ -15,12 +15,17 @@ import java.util.concurrent.Executors
 class Images(private val folder: File) {
     private val workers = Executors.newFixedThreadPool(6)
     private val main = Handler(Looper.getMainLooper())
-    private val memory = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
-        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+    private val memory = object : LruCache<String, Art>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
+        override fun sizeOf(key: String, value: Art) = value.bytes
     }
 
-    fun cover(view: ImageView, game: Game) =
-        load(view, game.appId, game.poster ?: game.header ?: classic(game.appId, "library_600x900.jpg"), 2)
+    fun cover(view: ImageView, game: Game) {
+        // For games without library art Steam makes "portrait.png": the header near the top of a
+        // blurred page. The header itself, centred, looks better.
+        val poster = game.poster?.takeUnless { it.substringBefore('?').endsWith("/portrait.png") }
+        val url = poster ?: game.header ?: game.poster ?: classic(game.appId, "library_600x900.jpg")
+        load(view, game.appId, url, if (url == game.header) 1 else 2)
+    }
 
     fun header(view: ImageView, game: Game) =
         load(view, game.appId, game.header ?: classic(game.appId, "header.jpg"), 1)
@@ -44,18 +49,13 @@ class Images(private val folder: File) {
         workers.execute {
             // The view may show another game by the time this runs.
             if (view.tag != key) return@execute
-            val bitmap = read(key, url, sample) ?: return@execute
-            memory.put(key, bitmap)
-            main.post { if (view.tag == key) put(view, bitmap) }
+            val art = read(key, url, sample)?.let(::Art) ?: return@execute
+            memory.put(key, art)
+            main.post { if (view.tag == key) put(view, art) }
         }
     }
 
-    /** Wide art in a tall tile is shown whole, above the name. */
-    private fun put(view: ImageView, bitmap: Bitmap?) {
-        val wideInTall = bitmap != null && bitmap.width > bitmap.height && view.parent is PosterLayout
-        view.scaleType = if (wideInTall) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
-        view.setImageBitmap(bitmap)
-    }
+    private fun put(view: ImageView, art: Art?) = view.setImageDrawable(art?.let(::ArtDrawable))
 
     private fun read(key: String, url: String, sample: Int): Bitmap? = try {
         val file = File(folder, key)

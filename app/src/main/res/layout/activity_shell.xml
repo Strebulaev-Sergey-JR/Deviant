@@ -115,7 +115,6 @@
                 android:id="@+id/resume"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal"
                 android:layout_marginTop="12dp"
                 android:background="@drawable/bg_tile"
                 android:clickable="true"
@@ -207,7 +206,6 @@
                     <app.gamedeck.HeroLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_gravity="center_horizontal"
                         android:background="@drawable/bg_tile">
 
                         <ImageView
