@@ -26,6 +26,7 @@ class SignInActivity : Activity() {
         view<Button>(R.id.password_submit).setOnClickListener { submitPassword() }
         view<Button>(R.id.code_submit).setOnClickListener { submitCode() }
         view<Button>(R.id.sign_out).setOnClickListener { confirmSignOut() }
+        view<Button>(R.id.update).setOnClickListener { update() }
         onDone(R.id.password) { submitPassword() }
         onDone(R.id.code) { submitCode() }
     }
@@ -33,6 +34,8 @@ class SignInActivity : Activity() {
     override fun onStart() {
         super.onStart()
         SignIn.attach(this, ::render)
+        showUpdateButton(R.string.update, enabled = true)
+        Updater.check(this) { show(R.id.update, it) }
     }
 
     override fun onStop() {
@@ -115,6 +118,16 @@ class SignInActivity : Activity() {
         view<ImageView>(R.id.qr).setImageDrawable(
             if (url.isNullOrEmpty()) null else BitmapDrawable(resources, qrBitmap(url)).apply { isFilterBitmap = false },
         )
+    }
+
+    private fun update() {
+        showUpdateButton(R.string.updating, enabled = false)
+        Updater.install(this) { showUpdateButton(R.string.update, enabled = true) }
+    }
+
+    private fun showUpdateButton(text: Int, enabled: Boolean) {
+        view<Button>(R.id.update).setText(text)
+        view<Button>(R.id.update).isEnabled = enabled
     }
 
     private fun submitPassword() = SignIn.submitPassword(
