@@ -33,4 +33,6 @@
     <string name="error_not_saved">This phone could not save the sign-in.</string>
     <string name="qr_placeholder">QR code</string>
     <string name="not_affiliated">Not affiliated with Valve. Steam is a trademark of Valve Corporation.</string>
+    <string name="update">Update app</string>
+    <string name="updating">Downloading update…</string>
 </resources>
