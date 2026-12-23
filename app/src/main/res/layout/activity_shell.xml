@@ -15,11 +15,7 @@
 
         <TextView android:id="@+id/tab_library" style="@style/Tab" android:drawableTop="@drawable/ic_library" android:text="@string/tab_library" />
 
-        <TextView android:id="@+id/tab_store" style="@style/Tab" android:drawableTop="@drawable/ic_store" android:text="@string/tab_store" />
-
-        <TextView android:id="@+id/tab_community" style="@style/Tab" android:drawableTop="@drawable/ic_community" android:text="@string/tab_community" />
-
-        <TextView android:id="@+id/tab_chat" style="@style/Tab" android:drawableTop="@drawable/ic_chat" android:text="@string/tab_chat" />
+        <TextView android:id="@+id/tab_steam" style="@style/Tab" android:drawableTop="@drawable/ic_store" android:text="@string/tab_steam" />
 
         <TextView android:id="@+id/tab_account" style="@style/Tab" android:drawableTop="@drawable/ic_me" android:text="@string/tab_account" />
     </LinearLayout>
@@ -258,6 +254,22 @@
             android:layout_height="match_parent"
             android:orientation="vertical"
             android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/switcher"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingStart="8dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="6dp">
+
+                <TextView android:id="@+id/part_store" style="@style/Segment" android:text="@string/tab_store" />
+                <TextView android:id="@+id/part_community" style="@style/Segment" android:text="@string/tab_community" />
+                <TextView android:id="@+id/part_chat" style="@style/Segment" android:text="@string/tab_chat" />
+            </LinearLayout>
 
             <ProgressBar
                 android:id="@+id/web_progress"

@@ -35,6 +35,48 @@ object SteamWeb {
         return url.scheme == "https" && domains.any { host == it || host.endsWith(".$it") }
     }
 
+    /**
+     * Keeps a page inside the screen. A page wider than the phone is laid out at its own width and
+     * scaled down. Chat shows two panes, so it always gets room for both.
+     */
+    private fun fit(view: WebView) {
+        val width = (view.width / view.resources.displayMetrics.density).toInt()
+        if (width > 0) view.evaluateJavascript("($FIT)($width)", null)
+    }
+
+    private const val FIT = """function (screen) {
+        var page = document.documentElement;
+        if (!document.head) return;
+        var meta = document.querySelector('meta[name=viewport]');
+        if (!meta) {
+            meta = document.createElement('meta');
+            meta.name = 'viewport';
+            document.head.appendChild(meta);
+        }
+        if (!document.getElementById('gamedeck-fit')) {
+            var style = document.createElement('style');
+            style.id = 'gamedeck-fit';
+            var css = 'html { overflow-x: hidden !important } body { overflow-x: clip !important }';
+            if (location.pathname.indexOf('/chat') === 0) css += '#global_header { display: none !important }';
+            style.textContent = css;
+            document.head.appendChild(style);
+        }
+        var width = Math.max(screen, location.pathname.indexOf('/chat') === 0 ? 480 : 0);
+        function apply() {
+            var scale = screen / width;
+            meta.content = 'width=' + width + ', initial-scale=' + scale + ', minimum-scale=' + scale;
+        }
+        function grow() {
+            var needed = Math.min(page.scrollWidth, 1100);
+            if (needed > width + 2) {
+                width = needed;
+                apply();
+            }
+        }
+        apply();
+        [300, 1500, 4000].forEach(function (delay) { setTimeout(grow, delay); });
+    }"""
+
     @SuppressLint("SetJavaScriptEnabled")
     fun create(context: Context, onLoading: (WebView, Boolean) -> Unit, onGone: (WebView) -> Unit) = WebView(context).apply {
         setBackgroundColor(Color.parseColor("#1B2838"))
@@ -45,6 +87,13 @@ object SteamWeb {
         // Honour the page's own viewport, so Steam lays itself out for the phone's width.
         settings.useWideViewPort = true
         settings.loadWithOverviewMode = true
+        // The phone's font size setting would push Steam's fixed layouts off the screen.
+        settings.textZoom = 100
+        settings.builtInZoomControls = true
+        settings.displayZoomControls = false
+        addOnLayoutChangeListener { view, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft) fit(view as WebView)
+        }
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (isSteam(request.url)) return false
@@ -63,6 +112,7 @@ object SteamWeb {
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
+                fit(view)
                 onLoading(view, false)
             }
 

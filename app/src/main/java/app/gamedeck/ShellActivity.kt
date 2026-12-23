@@ -35,7 +35,7 @@ import java.util.concurrent.Executors
 class ShellActivity : Activity() {
     private enum class Sort(val label: Int) { RECENT(R.string.sort_recent), NAME(R.string.sort_name), TIME(R.string.sort_time) }
 
-    private val tabs = listOf(R.id.tab_library, R.id.tab_store, R.id.tab_community, R.id.tab_chat, R.id.tab_account)
+    private val tabs = listOf(R.id.tab_library, R.id.tab_steam, R.id.tab_account)
     private val worker = Executors.newFixedThreadPool(3)
     private lateinit var session: Session
     private lateinit var images: Images
@@ -44,6 +44,10 @@ class ShellActivity : Activity() {
     private val loading = mutableSetOf<WebView>()
     private var web: WebView? = null
     private var tab = R.id.tab_library
+
+    /** Which part of Steam the Steam tab shows: store, community or chat. */
+    private val parts = listOf(R.id.part_store, R.id.part_community, R.id.part_chat)
+    private var part = R.id.part_store
     private var games = emptyList<Game>()
     private var shown = emptyList<Game>()
     private var sort = Sort.RECENT
@@ -69,11 +73,12 @@ class ShellActivity : Activity() {
         }
 
         show(Library.cached(this, session.steamId))
+        parts.forEach { id -> view<View>(id).setOnClickListener { openPart(id) } }
         select(R.id.tab_library)
         refresh()
         SignIn.renewIfDue(this)
         // The store is the slowest page, so it starts loading before it is asked for.
-        view<View>(R.id.web_frame).postDelayed({ if (!isDestroyed) prepare(R.id.tab_store, "$STORE/") }, 1500)
+        view<View>(R.id.web_frame).postDelayed({ if (!isDestroyed) prepare(R.id.part_store, "$STORE/") }, 1500)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -145,23 +150,29 @@ class ShellActivity : Activity() {
 
     private fun select(id: Int) {
         val again = tab == id
-        tab = id
-        tabs.forEach { view<View>(it).isSelected = it == id }
+        mark(id)
         visible(R.id.library_page, id == R.id.tab_library && opened == null)
         visible(R.id.game_page, id == R.id.tab_library && opened != null)
         visible(R.id.account_page, id == R.id.tab_account)
+        // Tapping the open tab again goes back to its first page.
+        if (id == R.id.tab_steam) openPart(part, restart = again) else hideWeb()
+    }
+
+    private fun mark(id: Int) {
+        tab = id
+        tabs.forEach { view<View>(it).isSelected = it == id }
+    }
+
+    private fun openPart(id: Int, restart: Boolean = part == id) {
+        part = id
+        parts.forEach { view<View>(it).isSelected = it == id }
+        visible(R.id.switcher, true)
         val home = when (id) {
-            R.id.tab_store -> "$STORE/"
-            R.id.tab_community -> "$COMMUNITY/"
-            R.id.tab_chat -> "$COMMUNITY/chat/"
-            else -> null
+            R.id.part_store -> "$STORE/"
+            R.id.part_community -> "$COMMUNITY/"
+            else -> "$COMMUNITY/chat/"
         }
-        when {
-            home == null -> hideWeb()
-            // Tapping the open tab again goes back to its first page.
-            again || pages[id] == null -> openWeb(id, home)
-            else -> showPage(pages.getValue(id))
-        }
+        if (restart || pages[id] == null) openWeb(id, home) else showPage(pages.getValue(id))
     }
 
     private fun page(key: Int): WebView = pages[key] ?: SteamWeb.create(
@@ -338,10 +349,12 @@ class ShellActivity : Activity() {
 
     private fun openGamePage(base: String) {
         val game = opened ?: return
-        tab = R.id.tab_store
-        tabs.forEach { view<View>(it).isSelected = it == tab }
+        mark(R.id.tab_steam)
+        part = R.id.part_store
+        parts.forEach { view<View>(it).isSelected = it == part }
+        visible(R.id.switcher, true)
         visible(R.id.game_page, false)
-        openWeb(tab, base + game.appId)
+        openWeb(part, base + game.appId)
     }
 
     private fun info(game: Game): String {
@@ -370,6 +383,7 @@ class ShellActivity : Activity() {
         for ((id, address) in links) {
             view<Button>(id).setOnClickListener {
                 visible(R.id.account_page, false)
+                visible(R.id.switcher, false)
                 openWeb(R.id.tab_account, address)
             }
         }
