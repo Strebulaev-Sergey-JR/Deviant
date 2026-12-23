@@ -57,6 +57,15 @@
                 android:text="@string/status_connecting"
                 android:textColor="@color/text_muted"
                 android:textSize="12sp" />
+
+            <TextView
+                android:layout_width="196dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
+                android:text="@string/qr_interval"
+                android:textColor="@color/text_muted"
+                android:textSize="11sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -104,6 +113,11 @@
             <TextView style="@style/Step" android:drawableStart="@drawable/ic_step_2" android:text="@string/step_scan" />
 
             <TextView style="@style/Step" android:drawableStart="@drawable/ic_step_3" android:text="@string/step_approve" />
+
+            <TextView
+                style="@style/Body"
+                android:text="@string/one_phone"
+                android:textColor="@color/accent" />
 
             <Button
                 android:id="@+id/use_password"
@@ -183,33 +197,6 @@
                 android:id="@+id/guard_back"
                 style="@style/Link"
                 android:text="@string/back_to_qr" />
-
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/signed_in_panel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-            <TextView
-                android:id="@+id/account"
-                style="@style/Body" />
-
-            <TextView
-                android:id="@+id/saved_warning"
-                style="@style/Body" />
-
-            <TextView
-                android:id="@+id/library_soon"
-                style="@style/Body"
-                android:text="@string/library_soon" />
-
-            <Button
-                android:id="@+id/sign_out"
-                style="@style/Link"
-                android:text="@string/sign_out" />
 
             </LinearLayout>
 

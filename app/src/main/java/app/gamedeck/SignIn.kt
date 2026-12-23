@@ -26,7 +26,7 @@ sealed interface SignInState {
     /** Password accepted; Steam Guard still has to confirm. [codeType] is null without a code option. */
     data class Guard(val codeType: Int?, val approveInApp: Boolean, val busy: Boolean, val message: Int?) : SignInState
 
-    data class SignedIn(val account: String, val saved: Boolean) : SignInState
+    data object SignedIn : SignInState
 }
 
 /**
@@ -45,6 +45,11 @@ object SignIn {
     private val worker = Executors.newSingleThreadScheduledExecutor()
     private val main = Handler(Looper.getMainLooper())
     private lateinit var store: SessionStore
+
+    /** The current sign-in, also when the phone could not save it. */
+    @Volatile
+    var session: Session? = null
+        private set
 
     private var state: SignInState = SignInState.Loading
     private var attempt: Attempt? = null
@@ -89,10 +94,17 @@ object SignIn {
         startQr(null)
     }
 
-    fun signOut() = worker.execute {
-        drop()
-        store.clear()
-        startQr(null)
+    /** [done] runs on the main thread once the saved sign-in is gone. */
+    fun signOut(context: Context, done: () -> Unit) {
+        val app = context.applicationContext
+        worker.execute {
+            drop()
+            SessionStore(app).clear()
+            session = null
+            state = SignInState.Loading
+            started = false
+            main.post(done)
+        }
     }
 
     fun submitPassword(account: String, password: String) = worker.execute {
@@ -148,7 +160,8 @@ object SignIn {
                 startQr(R.string.error_session_expired)
             }
             else -> {
-                publish(SignInState.SignedIn(session.account, saved = true))
+                this.session = session
+                publish(SignInState.SignedIn)
                 if (session.expiresAt in 1..now + RENEW_WITHIN_SECONDS) renew(session)
             }
         }
@@ -158,7 +171,10 @@ object SignIn {
     private fun renew(session: Session) {
         try {
             val token = SteamAuthApi.renew(session.refreshToken, session.steamId).optString("refresh_token")
-            if (token.isNotEmpty()) store.save(session.copy(refreshToken = token))
+            if (token.isEmpty()) return
+            val renewed = session.copy(refreshToken = token)
+            store.save(renewed)
+            this.session = renewed
         } catch (e: Exception) {
             return
         }
@@ -236,7 +252,9 @@ object SignIn {
     private fun finish(account: String, steamId: String?, token: String) {
         drop()
         val session = Session(account, steamId ?: Session.claims(token).optString("sub"), token)
-        publish(SignInState.SignedIn(account, saved = store.save(session)))
+        store.save(session)
+        this.session = session
+        publish(SignInState.SignedIn)
     }
 
     private fun publish(next: SignInState) {
