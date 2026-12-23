@@ -13,8 +13,10 @@
         android:paddingVertical="20dp">
 
         <LinearLayout
+            android:id="@+id/qr_card"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginEnd="44dp"
             android:background="@drawable/bg_card"
             android:elevation="12dp"
             android:gravity="center_horizontal"
@@ -48,7 +50,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 android:gravity="center"
-                android:text="@string/not_connected"
+                android:text="@string/status_connecting"
                 android:textColor="@color/text_muted"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -56,7 +58,6 @@
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="44dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -79,6 +80,12 @@
                 android:textColor="@color/text"
                 android:textSize="32sp" />
 
+            <LinearLayout
+                android:id="@+id/intro"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -95,20 +102,112 @@
             <TextView style="@style/Step" android:drawableStart="@drawable/ic_step_3" android:text="@string/step_approve" />
 
             <Button
-                android:id="@+id/open_steam"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:layout_marginTop="18dp"
-                android:background="@drawable/bg_button"
-                android:enabled="false"
-                android:alpha="0.4"
-                android:paddingHorizontal="26dp"
-                android:stateListAnimator="@null"
-                android:text="@string/open_steam"
-                android:textAllCaps="false"
-                android:textColor="@color/on_accent"
-                android:textSize="15sp"
-                android:textStyle="bold" />
+                android:id="@+id/use_password"
+                style="@style/Primary"
+                android:text="@string/use_password" />
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/password_panel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+            <EditText
+                android:id="@+id/account_name"
+                style="@style/Field"
+                android:hint="@string/account_name"
+                android:imeOptions="actionNext"
+                android:importantForAutofill="yes"
+                android:inputType="textNoSuggestions" />
+
+            <EditText
+                android:id="@+id/password"
+                style="@style/Field"
+                android:hint="@string/password"
+                android:imeOptions="actionDone"
+                android:importantForAutofill="yes"
+                android:inputType="textPassword" />
+
+            <TextView
+                android:id="@+id/password_message"
+                style="@style/Body" />
+
+            <Button
+                android:id="@+id/password_submit"
+                style="@style/Primary"
+                android:text="@string/sign_in" />
+
+            <Button
+                android:id="@+id/password_back"
+                style="@style/Link"
+                android:text="@string/back_to_qr" />
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/guard_panel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+            <TextView
+                android:id="@+id/guard_hint"
+                style="@style/Body" />
+
+            <EditText
+                android:id="@+id/code"
+                style="@style/Field"
+                android:hint="@string/guard_code_hint"
+                android:imeOptions="actionDone"
+                android:importantForAutofill="no"
+                android:inputType="textCapCharacters|textNoSuggestions" />
+
+            <TextView
+                android:id="@+id/guard_message"
+                style="@style/Body" />
+
+            <Button
+                android:id="@+id/code_submit"
+                style="@style/Primary"
+                android:text="@string/confirm" />
+
+            <Button
+                android:id="@+id/guard_back"
+                style="@style/Link"
+                android:text="@string/back_to_qr" />
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/signed_in_panel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+            <TextView
+                android:id="@+id/account"
+                style="@style/Body" />
+
+            <TextView
+                android:id="@+id/saved_warning"
+                style="@style/Body" />
+
+            <TextView
+                android:id="@+id/library_soon"
+                style="@style/Body"
+                android:text="@string/library_soon" />
+
+            <Button
+                android:id="@+id/sign_out"
+                style="@style/Link"
+                android:text="@string/sign_out" />
+
+            </LinearLayout>
 
             <TextView
                 android:layout_width="wrap_content"
