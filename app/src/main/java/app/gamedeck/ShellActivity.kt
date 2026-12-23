@@ -35,7 +35,7 @@ import java.util.concurrent.Executors
 class ShellActivity : Activity() {
     private enum class Sort(val label: Int) { RECENT(R.string.sort_recent), NAME(R.string.sort_name), TIME(R.string.sort_time) }
 
-    private val tabs = listOf(R.id.tab_library, R.id.tab_store, R.id.tab_community, R.id.tab_chat, R.id.tab_account)
+    private val tabs = listOf(R.id.tab_library, R.id.tab_steam, R.id.tab_settings)
     private val worker = Executors.newFixedThreadPool(3)
     private lateinit var session: Session
     private lateinit var images: Images
@@ -73,7 +73,7 @@ class ShellActivity : Activity() {
         refresh()
         SignIn.renewIfDue(this)
         // The store is the slowest page, so it starts loading before it is asked for.
-        view<View>(R.id.web_frame).postDelayed({ if (!isDestroyed) prepare(R.id.tab_store, "$STORE/") }, 1500)
+        view<View>(R.id.web_frame).postDelayed({ if (!isDestroyed) prepare(R.id.tab_steam, "$STORE/") }, 1500)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -145,23 +145,22 @@ class ShellActivity : Activity() {
 
     private fun select(id: Int) {
         val again = tab == id
-        tab = id
-        tabs.forEach { view<View>(it).isSelected = it == id }
+        mark(id)
         visible(R.id.library_page, id == R.id.tab_library && opened == null)
         visible(R.id.game_page, id == R.id.tab_library && opened != null)
-        visible(R.id.account_page, id == R.id.tab_account)
-        val home = when (id) {
-            R.id.tab_store -> "$STORE/"
-            R.id.tab_community -> "$COMMUNITY/"
-            R.id.tab_chat -> "$COMMUNITY/chat/"
-            else -> null
-        }
+        visible(R.id.settings_page, id == R.id.tab_settings)
+        val page = pages[R.id.tab_steam]
         when {
-            home == null -> hideWeb()
-            // Tapping the open tab again goes back to its first page.
-            again || pages[id] == null -> openWeb(id, home)
-            else -> showPage(pages.getValue(id))
+            id != R.id.tab_steam -> hideWeb()
+            // Tapping the open tab again goes back to the store.
+            again || page == null -> openWeb(id, "$STORE/")
+            else -> showPage(page)
         }
+    }
+
+    private fun mark(id: Int) {
+        tab = id
+        tabs.forEach { view<View>(it).isSelected = it == id }
     }
 
     private fun page(key: Int): WebView = pages[key] ?: SteamWeb.create(
@@ -338,10 +337,9 @@ class ShellActivity : Activity() {
 
     private fun openGamePage(base: String) {
         val game = opened ?: return
-        tab = R.id.tab_store
-        tabs.forEach { view<View>(it).isSelected = it == tab }
+        mark(R.id.tab_steam)
         visible(R.id.game_page, false)
-        openWeb(tab, base + game.appId)
+        openWeb(R.id.tab_steam, base + game.appId)
     }
 
     private fun info(game: Game): String {
@@ -356,23 +354,9 @@ class ShellActivity : Activity() {
     }
 
     private fun setUpAccount() {
-        view<TextView>(R.id.account_name_label).text = session.account
-        val links = mapOf(
-            R.id.open_profile to "$COMMUNITY/profiles/${session.steamId}/",
-            R.id.open_wishlist to "$STORE/wishlist/profiles/${session.steamId}/",
-            R.id.open_cart to "$STORE/cart/",
-            R.id.open_inventory to "$COMMUNITY/profiles/${session.steamId}/inventory/",
-            R.id.open_market to "$COMMUNITY/market/",
-            R.id.open_friends to "$COMMUNITY/profiles/${session.steamId}/friends/",
-            R.id.open_notifications to "$COMMUNITY/profiles/${session.steamId}/notifications/",
-            R.id.open_settings to "$STORE/account/",
-        )
-        for ((id, address) in links) {
-            view<Button>(id).setOnClickListener {
-                visible(R.id.account_page, false)
-                openWeb(R.id.tab_account, address)
-            }
-        }
+        view<TextView>(R.id.account_name_label).text = getString(R.string.signed_in_as, session.account)
+        view<TextView>(R.id.version).text =
+            getString(R.string.version, packageManager.getPackageInfo(packageName, 0).versionName)
         view<Button>(R.id.sign_out).setOnClickListener {
             AlertDialog.Builder(this)
                 .setMessage(R.string.sign_out_question)
