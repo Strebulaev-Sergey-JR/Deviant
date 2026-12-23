@@ -48,14 +48,20 @@
                     android:fontFamily="sans-serif-black"
                     android:text="@string/tab_library"
                     android:textColor="@color/text"
-                    android:textSize="22sp" />
+                    android:textSize="26sp" />
 
                 <TextView
                     android:id="@+id/count"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
-                    android:textColor="@color/text_muted" />
+                    android:background="@drawable/bg_pill"
+                    android:paddingStart="8dp"
+                    android:paddingTop="2dp"
+                    android:paddingEnd="8dp"
+                    android:paddingBottom="2dp"
+                    android:textColor="@color/text_muted"
+                    android:textSize="12sp" />
 
                 <EditText
                     android:id="@+id/search"
@@ -99,60 +105,64 @@
                 style="@style/Body"
                 android:visibility="gone" />
 
-            <LinearLayout
+            <app.gamedeck.HeroLayout
                 android:id="@+id/resume"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/bg_panel"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_tile"
                 android:clickable="true"
                 android:focusable="true"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:padding="8dp"
+                android:foreground="@drawable/fg_tile"
                 android:visibility="gone">
 
                 <ImageView
                     android:id="@+id/resume_art"
-                    android:layout_width="137dp"
-                    android:layout_height="64dp"
-                    android:background="@drawable/bg_tile"
-                    android:clipToOutline="true"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
                     android:importantForAccessibility="no"
                     android:scaleType="centerCrop" />
 
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/bg_scrim" />
+
                 <LinearLayout
-                    android:layout_width="0dp"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="14dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
+                    android:layout_gravity="bottom"
+                    android:orientation="vertical"
+                    android:padding="14dp">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:letterSpacing="0.08"
                         android:text="@string/jump_back_in"
                         android:textColor="@color/accent"
-                        android:textSize="11sp" />
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/resume_name"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:ellipsize="end"
-                        android:maxLines="2"
+                        android:maxLines="1"
                         android:textColor="@color/text"
-                        android:textSize="16sp"
+                        android:textSize="19sp"
                         android:textStyle="bold" />
 
-                    <TextView
-                        android:id="@+id/resume_info"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:textColor="@color/text_muted"
-                        android:textSize="12sp" />
+                    <TextView android:id="@+id/resume_info" style="@style/Note" />
                 </LinearLayout>
-            </LinearLayout>
+            </app.gamedeck.HeroLayout>
+
+            <TextView
+                style="@style/Section"
+                android:layout_marginTop="16dp"
+                android:layout_marginBottom="0dp"
+                android:text="@string/your_games" />
 
             <GridView
                 android:id="@+id/grid"
@@ -176,38 +186,99 @@
             android:layout_height="match_parent"
             android:visibility="gone">
 
-            <LinearLayout
+            <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="20dp">
+                android:layout_height="wrap_content">
 
-                <Button android:id="@+id/game_back" style="@style/Link" android:text="@string/back" />
+                <app.gamedeck.ColumnLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:orientation="vertical"
+                    android:padding="16dp">
 
-                <ImageView
-                    android:id="@+id/game_art"
-                    android:layout_width="320dp"
-                    android:layout_height="150dp"
-                    android:importantForAccessibility="no"
-                    android:scaleType="centerCrop" />
+                    <app.gamedeck.HeroLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_tile">
 
-                <TextView
-                    android:id="@+id/game_name"
-                    style="@style/Body"
-                    android:textSize="24sp"
-                    android:textStyle="bold" />
+                        <ImageView
+                            android:id="@+id/game_art"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:importantForAccessibility="no"
+                            android:scaleType="centerCrop" />
 
-                <TextView
-                    android:id="@+id/game_info"
-                    style="@style/Body"
-                    android:textColor="@color/text_muted" />
+                        <ImageButton
+                            android:id="@+id/game_back"
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
+                            android:layout_margin="10dp"
+                            android:background="@drawable/bg_circle"
+                            android:contentDescription="@string/back"
+                            android:src="@drawable/ic_back" />
+                    </app.gamedeck.HeroLayout>
 
-                <TextView style="@style/Body" android:text="@string/play_soon" />
+                    <TextView
+                        android:id="@+id/game_name"
+                        style="@style/PageTitle"
+                        android:layout_marginTop="16dp" />
 
-                <Button android:id="@+id/game_store" style="@style/Primary" android:text="@string/store_page" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:baselineAligned="false"
+                        android:orientation="horizontal">
 
-                <Button android:id="@+id/game_hub" style="@style/Link" android:text="@string/community_hub" />
-            </LinearLayout>
+                        <LinearLayout style="@style/Stat">
+
+                            <TextView style="@style/Note" android:text="@string/stat_play_time" />
+
+                            <TextView android:id="@+id/game_time" style="@style/StatValue" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            style="@style/Stat"
+                            android:layout_marginStart="10dp">
+
+                            <TextView style="@style/Note" android:text="@string/stat_last_played" />
+
+                            <TextView android:id="@+id/game_last" style="@style/StatValue" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <Button
+                        style="@style/Primary"
+                        android:layout_width="match_parent"
+                        android:layout_height="54dp"
+                        android:layout_marginTop="16dp"
+                        android:alpha="0.45"
+                        android:enabled="false"
+                        android:text="@string/play" />
+
+                    <TextView
+                        style="@style/Note"
+                        android:layout_gravity="center_horizontal"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/play_soon" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:orientation="horizontal">
+
+                        <Button android:id="@+id/game_store" style="@style/Secondary" android:text="@string/store_page" />
+
+                        <Button
+                            android:id="@+id/game_hub"
+                            style="@style/Secondary"
+                            android:layout_marginStart="10dp"
+                            android:text="@string/community_hub" />
+                    </LinearLayout>
+                </app.gamedeck.ColumnLayout>
+            </FrameLayout>
         </ScrollView>
 
         <ScrollView
@@ -216,34 +287,102 @@
             android:layout_height="match_parent"
             android:visibility="gone">
 
-            <LinearLayout
+            <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="20dp">
+                android:layout_height="wrap_content">
 
-                <TextView
-                    style="@style/Body"
-                    android:text="@string/tab_settings"
-                    android:textSize="22sp"
-                    android:textStyle="bold" />
+                <app.gamedeck.ColumnLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:orientation="vertical"
+                    android:padding="16dp">
 
-                <TextView style="@style/Section" android:text="@string/settings_games" />
+                    <TextView style="@style/PageTitle" android:text="@string/tab_settings" />
 
-                <TextView style="@style/Body" android:text="@string/settings_games_soon" />
+                    <TextView style="@style/Section" android:text="@string/settings_games" />
 
-                <TextView style="@style/Section" android:text="@string/settings_account" />
+                    <LinearLayout style="@style/Group">
 
-                <TextView android:id="@+id/account_name_label" style="@style/Body" />
+                        <LinearLayout
+                            style="@style/Row"
+                            android:orientation="vertical">
 
-                <Button android:id="@+id/sign_out" style="@style/Panel" android:text="@string/sign_out" />
+                            <TextView style="@style/RowTitle" android:text="@string/launch_settings" />
 
-                <TextView
-                    android:id="@+id/version"
-                    style="@style/Body"
-                    android:layout_marginTop="24dp"
-                    android:textSize="12sp" />
-            </LinearLayout>
+                            <TextView style="@style/Note" android:text="@string/settings_games_soon" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <TextView style="@style/Section" android:text="@string/settings_account" />
+
+                    <LinearLayout style="@style/Group">
+
+                        <LinearLayout style="@style/Row">
+
+                            <TextView
+                                android:id="@+id/avatar"
+                                android:layout_width="40dp"
+                                android:layout_height="40dp"
+                                android:background="@drawable/bg_avatar"
+                                android:gravity="center"
+                                android:importantForAccessibility="no"
+                                android:textColor="@color/accent"
+                                android:textSize="17sp"
+                                android:textStyle="bold" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView android:id="@+id/account_name_label" style="@style/RowTitle" />
+
+                                <TextView style="@style/Note" android:text="@string/signed_in" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:background="@color/card_edge" />
+
+                        <TextView
+                            android:id="@+id/sign_out"
+                            style="@style/Row"
+                            android:background="?android:attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:text="@string/sign_out"
+                            android:textColor="#FF7A7A"
+                            android:textSize="15sp" />
+                    </LinearLayout>
+
+                    <TextView style="@style/Section" android:text="@string/settings_about" />
+
+                    <LinearLayout style="@style/Group">
+
+                        <LinearLayout style="@style/Row">
+
+                            <TextView
+                                style="@style/RowTitle"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:text="@string/version_label" />
+
+                            <TextView android:id="@+id/version" style="@style/Note" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Note"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/not_affiliated" />
+                </app.gamedeck.ColumnLayout>
+            </FrameLayout>
         </ScrollView>
 
         <LinearLayout

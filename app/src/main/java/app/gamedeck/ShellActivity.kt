@@ -255,7 +255,7 @@ class ShellActivity : Activity() {
             override fun afterTextChanged(s: Editable?) = Unit
         })
         view<View>(R.id.resume).setOnClickListener { games.maxByOrNull { it.lastPlayed }?.let(::openGame) }
-        view<Button>(R.id.game_back).setOnClickListener { closeGame() }
+        view<View>(R.id.game_back).setOnClickListener { closeGame() }
         view<Button>(R.id.game_store).setOnClickListener { openGamePage("$STORE/app/") }
         view<Button>(R.id.game_hub).setOnClickListener { openGamePage("$COMMUNITY/app/") }
     }
@@ -324,7 +324,12 @@ class ShellActivity : Activity() {
     private fun openGame(game: Game) {
         opened = game
         view<TextView>(R.id.game_name).text = game.name
-        view<TextView>(R.id.game_info).text = info(game)
+        view<TextView>(R.id.game_time).text = if (game.minutes < 60) {
+            getString(R.string.minutes_short, game.minutes)
+        } else {
+            getString(R.string.hours_short, game.minutes / 60)
+        }
+        view<TextView>(R.id.game_last).text = if (game.lastPlayed > 0) date(game.lastPlayed) else getString(R.string.never)
         images.header(view<ImageView>(R.id.game_art), game)
         select(R.id.tab_library)
         view<View>(R.id.game_store).requestFocus()
@@ -349,15 +354,16 @@ class ShellActivity : Activity() {
             getString(R.string.played_hours, game.minutes / 60)
         }
         if (game.lastPlayed <= 0) return played
-        val date = DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.US).format(Date(game.lastPlayed * 1000))
-        return "$played · ${getString(R.string.last_played, date)}"
+        return "$played · ${getString(R.string.last_played, date(game.lastPlayed))}"
     }
 
+    private fun date(seconds: Long) = DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.US).format(Date(seconds * 1000))
+
     private fun setUpAccount() {
-        view<TextView>(R.id.account_name_label).text = getString(R.string.signed_in_as, session.account)
-        view<TextView>(R.id.version).text =
-            getString(R.string.version, packageManager.getPackageInfo(packageName, 0).versionName)
-        view<Button>(R.id.sign_out).setOnClickListener {
+        view<TextView>(R.id.account_name_label).text = session.account
+        view<TextView>(R.id.avatar).text = session.account.take(1).uppercase()
+        view<TextView>(R.id.version).text = packageManager.getPackageInfo(packageName, 0).versionName
+        view<View>(R.id.sign_out).setOnClickListener {
             AlertDialog.Builder(this)
                 .setMessage(R.string.sign_out_question)
                 .setPositiveButton(R.string.sign_out) { _, _ -> signOut() }

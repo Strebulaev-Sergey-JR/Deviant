@@ -37,10 +37,8 @@
     <string name="tab_steam">Steam</string>
     <string name="tab_settings">Settings</string>
     <string name="settings_games">GAMES</string>
-    <string name="settings_games_soon">Game launch settings will appear here once GameDeck can run games.</string>
+    <string name="settings_games_soon">Will appear once GameDeck can run games</string>
     <string name="settings_account">ACCOUNT</string>
-    <string name="signed_in_as">Signed in as %1$s</string>
-    <string name="version">GameDeck %1$s</string>
     <string name="search">Search your games</string>
     <string name="refresh">Refresh</string>
     <string name="sort_recent">Recent</string>
@@ -59,4 +57,15 @@
     <string name="error_web_session">Steam no longer accepts the saved sign-in. Sign out in Settings and sign in again.</string>
     <string name="qr_interval">The code changes about every 20 seconds.</string>
     <string name="one_phone">Only one phone? Use the button below.</string>
+    <string name="your_games">YOUR GAMES</string>
+    <string name="play">Play</string>
+    <string name="stat_play_time">PLAY TIME</string>
+    <string name="stat_last_played">LAST PLAYED</string>
+    <string name="never">Never</string>
+    <string name="hours_short">%1$d h</string>
+    <string name="minutes_short">%1$d min</string>
+    <string name="launch_settings">Launch settings</string>
+    <string name="signed_in">Signed in to Steam</string>
+    <string name="settings_about">ABOUT</string>
+    <string name="version_label">Version</string>
 </resources>
