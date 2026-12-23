@@ -17,7 +17,7 @@
 
         <TextView android:id="@+id/tab_steam" style="@style/Tab" android:drawableTop="@drawable/ic_store" android:text="@string/tab_steam" />
 
-        <TextView android:id="@+id/tab_account" style="@style/Tab" android:drawableTop="@drawable/ic_me" android:text="@string/tab_account" />
+        <TextView android:id="@+id/tab_settings" style="@style/Tab" android:drawableTop="@drawable/ic_settings" android:text="@string/tab_settings" />
     </LinearLayout>
 
     <FrameLayout
@@ -211,7 +211,7 @@
         </ScrollView>
 
         <ScrollView
-            android:id="@+id/account_page"
+            android:id="@+id/settings_page"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:visibility="gone">
@@ -223,28 +223,26 @@
                 android:padding="20dp">
 
                 <TextView
-                    android:id="@+id/account_name_label"
                     style="@style/Body"
+                    android:text="@string/tab_settings"
                     android:textSize="22sp"
                     android:textStyle="bold" />
 
-                <Button android:id="@+id/open_profile" style="@style/Panel" android:text="@string/tab_profile" />
+                <TextView style="@style/Section" android:text="@string/settings_games" />
 
-                <Button android:id="@+id/open_wishlist" style="@style/Panel" android:text="@string/wishlist" />
+                <TextView style="@style/Body" android:text="@string/settings_games_soon" />
 
-                <Button android:id="@+id/open_cart" style="@style/Panel" android:text="@string/cart" />
+                <TextView style="@style/Section" android:text="@string/settings_account" />
 
-                <Button android:id="@+id/open_inventory" style="@style/Panel" android:text="@string/inventory" />
-
-                <Button android:id="@+id/open_market" style="@style/Panel" android:text="@string/market" />
-
-                <Button android:id="@+id/open_friends" style="@style/Panel" android:text="@string/friends" />
-
-                <Button android:id="@+id/open_notifications" style="@style/Panel" android:text="@string/notifications" />
-
-                <Button android:id="@+id/open_settings" style="@style/Panel" android:text="@string/account_settings" />
+                <TextView android:id="@+id/account_name_label" style="@style/Body" />
 
                 <Button android:id="@+id/sign_out" style="@style/Panel" android:text="@string/sign_out" />
+
+                <TextView
+                    android:id="@+id/version"
+                    style="@style/Body"
+                    android:layout_marginTop="24dp"
+                    android:textSize="12sp" />
             </LinearLayout>
         </ScrollView>
 
@@ -254,22 +252,6 @@
             android:layout_height="match_parent"
             android:orientation="vertical"
             android:visibility="gone">
-
-            <LinearLayout
-                android:id="@+id/switcher"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:orientation="horizontal"
-                android:paddingStart="8dp"
-                android:paddingTop="6dp"
-                android:paddingEnd="8dp"
-                android:paddingBottom="6dp">
-
-                <TextView android:id="@+id/part_store" style="@style/Segment" android:text="@string/tab_store" />
-                <TextView android:id="@+id/part_community" style="@style/Segment" android:text="@string/tab_community" />
-                <TextView android:id="@+id/part_chat" style="@style/Segment" android:text="@string/tab_chat" />
-            </LinearLayout>
 
             <ProgressBar
                 android:id="@+id/web_progress"

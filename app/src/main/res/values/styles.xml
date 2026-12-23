@@ -87,20 +87,14 @@
         <item name="android:textSize">13sp</item>
     </style>
 
-    <style name="Segment">
-        <item name="android:layout_width">0dp</item>
-        <item name="android:layout_height">36dp</item>
-        <item name="android:layout_weight">1</item>
-        <item name="android:layout_marginStart">3dp</item>
-        <item name="android:layout_marginEnd">3dp</item>
-        <item name="android:maxWidth">180dp</item>
-        <item name="android:background">@drawable/bg_segment</item>
-        <item name="android:clickable">true</item>
-        <item name="android:focusable">true</item>
-        <item name="android:gravity">center</item>
-        <item name="android:textColor">@color/tab_text</item>
+    <style name="Section">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">24dp</item>
+        <item name="android:layout_marginBottom">6dp</item>
+        <item name="android:textColor">@color/accent</item>
         <item name="android:textSize">13sp</item>
-        <item name="android:maxLines">1</item>
+        <item name="android:textStyle">bold</item>
     </style>
 
     <style name="Panel">

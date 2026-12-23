@@ -56,9 +56,7 @@ object SteamWeb {
         if (!document.getElementById('gamedeck-fit')) {
             var style = document.createElement('style');
             style.id = 'gamedeck-fit';
-            var css = 'html { overflow-x: hidden !important } body { overflow-x: clip !important }';
-            if (location.pathname.indexOf('/chat') === 0) css += '#global_header { display: none !important }';
-            style.textContent = css;
+            style.textContent = 'html { overflow-x: hidden !important } body { overflow-x: clip !important }';
             document.head.appendChild(style);
         }
         var width = Math.max(screen, location.pathname.indexOf('/chat') === 0 ? 480 : 0);
