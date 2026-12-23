@@ -7,23 +7,21 @@
 
     <LinearLayout
         android:id="@+id/rail"
-        android:layout_width="104dp"
+        android:layout_width="80dp"
         android:layout_height="match_parent"
         android:background="#B3070A10"
         android:orientation="vertical"
         android:padding="6dp">
 
-        <TextView android:id="@+id/tab_library" style="@style/Tab" android:text="@string/tab_library" />
+        <TextView android:id="@+id/tab_library" style="@style/Tab" android:drawableTop="@drawable/ic_library" android:text="@string/tab_library" />
 
-        <TextView android:id="@+id/tab_store" style="@style/Tab" android:text="@string/tab_store" />
+        <TextView android:id="@+id/tab_store" style="@style/Tab" android:drawableTop="@drawable/ic_store" android:text="@string/tab_store" />
 
-        <TextView android:id="@+id/tab_community" style="@style/Tab" android:text="@string/tab_community" />
+        <TextView android:id="@+id/tab_community" style="@style/Tab" android:drawableTop="@drawable/ic_community" android:text="@string/tab_community" />
 
-        <TextView android:id="@+id/tab_chat" style="@style/Tab" android:text="@string/tab_chat" />
+        <TextView android:id="@+id/tab_chat" style="@style/Tab" android:drawableTop="@drawable/ic_chat" android:text="@string/tab_chat" />
 
-        <TextView android:id="@+id/tab_profile" style="@style/Tab" android:text="@string/tab_profile" />
-
-        <TextView android:id="@+id/tab_account" style="@style/Tab" android:text="@string/tab_account" />
+        <TextView android:id="@+id/tab_account" style="@style/Tab" android:drawableTop="@drawable/ic_me" android:text="@string/tab_account" />
     </LinearLayout>
 
     <FrameLayout
@@ -66,20 +64,33 @@
                 <EditText
                     android:id="@+id/search"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
+                    android:layout_height="40dp"
                     android:layout_marginStart="16dp"
                     android:layout_weight="1"
+                    android:background="@drawable/bg_chip"
+                    android:drawableStart="@drawable/ic_search"
+                    android:drawablePadding="8dp"
                     android:hint="@string/search"
                     android:imeOptions="actionSearch|flagNoExtractUi"
                     android:importantForAutofill="no"
                     android:inputType="text"
+                    android:maxLines="1"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
                     android:textColor="@color/text"
                     android:textColorHint="@color/text_muted"
                     android:textSize="14sp" />
 
-                <Button android:id="@+id/sort" style="@style/Link" />
+                <Button android:id="@+id/sort" style="@style/Chip" />
 
-                <Button android:id="@+id/refresh" style="@style/Link" android:text="@string/refresh" />
+                <ImageButton
+                    android:id="@+id/refresh"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_chip"
+                    android:contentDescription="@string/refresh"
+                    android:src="@drawable/ic_refresh" />
             </LinearLayout>
 
             <FrameLayout
@@ -95,20 +106,22 @@
             <LinearLayout
                 android:id="@+id/resume"
                 android:layout_width="match_parent"
-                android:layout_height="84dp"
-                android:layout_marginTop="8dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
                 android:background="@drawable/bg_panel"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:padding="6dp"
+                android:padding="8dp"
                 android:visibility="gone">
 
                 <ImageView
                     android:id="@+id/resume_art"
-                    android:layout_width="154dp"
-                    android:layout_height="match_parent"
+                    android:layout_width="137dp"
+                    android:layout_height="64dp"
+                    android:background="@drawable/bg_tile"
+                    android:clipToOutline="true"
                     android:importantForAccessibility="no"
                     android:scaleType="centerCrop" />
 
@@ -130,9 +143,10 @@
                         android:id="@+id/resume_name"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:maxLines="2"
                         android:textColor="@color/text"
-                        android:textSize="18sp"
+                        android:textSize="16sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -151,7 +165,7 @@
                 android:layout_marginTop="10dp"
                 android:layout_weight="1"
                 android:clipToPadding="false"
-                android:columnWidth="112dp"
+                android:columnWidth="96dp"
                 android:horizontalSpacing="10dp"
                 android:listSelector="@android:color/transparent"
                 android:numColumns="auto_fit"
@@ -217,6 +231,8 @@
                     style="@style/Body"
                     android:textSize="22sp"
                     android:textStyle="bold" />
+
+                <Button android:id="@+id/open_profile" style="@style/Panel" android:text="@string/tab_profile" />
 
                 <Button android:id="@+id/open_wishlist" style="@style/Panel" android:text="@string/wishlist" />
 

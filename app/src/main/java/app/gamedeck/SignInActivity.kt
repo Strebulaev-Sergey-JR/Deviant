@@ -18,6 +18,13 @@ class SignInActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val saved = SessionStore(this).load()
+        if (saved != null && saved.expiresAt !in 1..System.currentTimeMillis() / 1000) {
+            SignIn.adopt(saved)
+            startActivity(Intent(this, ShellActivity::class.java))
+            finish()
+            return
+        }
         setContentView(R.layout.activity_sign_in)
         arrange(resources.configuration)
         view<Button>(R.id.use_password).setOnClickListener { SignIn.showPassword() }

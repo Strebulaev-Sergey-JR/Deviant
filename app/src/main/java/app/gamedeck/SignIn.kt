@@ -60,6 +60,20 @@ object SignIn {
 
     private val deviceName = "GameDeck (${Build.MODEL})"
 
+    fun adopt(saved: Session) {
+        session = saved
+    }
+
+    fun renewIfDue(context: Context) {
+        val app = context.applicationContext
+        worker.execute {
+            val current = session ?: return@execute
+            if (current.expiresAt in 1..System.currentTimeMillis() / 1000 + RENEW_WITHIN_SECONDS) {
+                renew(current, SessionStore(app))
+            }
+        }
+    }
+
     fun attach(context: Context, onState: (SignInState) -> Unit) {
         val app = context.applicationContext
         listener = onState
@@ -162,13 +176,13 @@ object SignIn {
             else -> {
                 this.session = session
                 publish(SignInState.SignedIn)
-                if (session.expiresAt in 1..now + RENEW_WITHIN_SECONDS) renew(session)
+                if (session.expiresAt in 1..now + RENEW_WITHIN_SECONDS) renew(session, store)
             }
         }
     }
 
     /** Best effort: a failure leaves the current token, which stays valid until it expires. */
-    private fun renew(session: Session) {
+    private fun renew(session: Session, store: SessionStore) {
         try {
             val token = SteamAuthApi.renew(session.refreshToken, session.steamId).optString("refresh_token")
             if (token.isEmpty()) return

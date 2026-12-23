@@ -1,5 +1,6 @@
 package app.gamedeck
 
+import android.webkit.CookieManager
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -24,12 +25,27 @@ class WebSession private constructor(
         fun get(session: Session): WebSession {
             val now = System.currentTimeMillis() / 1000
             cached?.let { (token, web) -> if (token == session.refreshToken && web.expiresAt > now + 300) return web }
-            return open(session).also { cached = session.refreshToken to it }
+            val web = fromCookies(session)?.takeIf { it.expiresAt > now + 300 } ?: open(session)
+            cached = session.refreshToken to web
+            return web
         }
 
         @Synchronized
         fun clear() {
             cached = null
+        }
+
+        /** The store and community cookies of an earlier launch, so pages open without a new sign-in round. */
+        private fun fromCookies(session: Session): WebSession? {
+            val manager = CookieManager.getInstance()
+            var accessToken = ""
+            for (site in listOf("https://steamcommunity.com", "https://store.steampowered.com")) {
+                val value = manager.getCookie(site)?.split("; ")
+                    ?.firstOrNull { it.startsWith("steamLoginSecure=${session.steamId}%7C%7C") }
+                    ?: return null
+                accessToken = value.substringAfter("%7C%7C")
+            }
+            return WebSession(emptyList(), accessToken, Session.claims(accessToken).optLong("exp"))
         }
 
         private fun open(session: Session): WebSession {

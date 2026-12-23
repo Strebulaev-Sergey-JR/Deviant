@@ -10,7 +10,14 @@ import java.net.URL
 import java.net.URLEncoder
 
 /** [lastPlayed] is in Unix seconds; 0 means never or unknown. */
-data class Game(val appId: Int, val name: String, val minutes: Int, val lastPlayed: Long)
+data class Game(
+    val appId: Int,
+    val name: String,
+    val minutes: Int,
+    val lastPlayed: Long,
+    val poster: String? = null,
+    val header: String? = null,
+)
 
 /** The owned games, with a copy on disk so the library opens at once and works offline. */
 object Library {
@@ -18,7 +25,8 @@ object Library {
 
     fun cached(context: Context, steamId: String): List<Game> = try {
         val saved = JSONObject(file(context).readText())
-        if (saved.getString("steamid") == steamId) parse(saved.getJSONArray("games")) else emptyList()
+        if (saved.getString("steamid") != steamId) emptyList()
+        else parse(saved.getJSONArray("games"), saved.optJSONObject("art") ?: JSONObject())
     } catch (e: Exception) {
         emptyList()
     }
@@ -39,16 +47,88 @@ object Library {
         } finally {
             connection.disconnect()
         }
-        file(context).writeText(JSONObject().put("steamid", session.steamId).put("games", games).toString())
-        return parse(games)
+        val art = saved(context)?.takeIf { it.optString("steamid") == session.steamId }?.optJSONObject("art") ?: JSONObject()
+        write(context, session.steamId, games, art)
+        return parse(games, art)
+    }
+
+    /** Asks the store where the art of [games] is, for those not known yet, and returns the list with it. */
+    fun withArt(context: Context, session: Session, games: List<Game>): List<Game> {
+        val saved = saved(context)?.takeIf { it.optString("steamid") == session.steamId } ?: return games
+        val art = saved.optJSONObject("art") ?: JSONObject()
+        val missing = games.map { it.appId }.filter { !art.has(it.toString()) }
+        if (missing.isEmpty()) return games
+        for (batch in missing.chunked(50)) {
+            try {
+                readArt(batch, art)
+            } catch (e: Exception) {
+                break
+            }
+        }
+        val list = saved.getJSONArray("games")
+        write(context, session.steamId, list, art)
+        return parse(list, art)
+    }
+
+    private fun readArt(appIds: List<Int>, art: JSONObject) {
+        val input = JSONObject()
+            .put("ids", JSONArray(appIds.map { JSONObject().put("appid", it) }))
+            .put("context", JSONObject().put("language", "english").put("country_code", "US"))
+            .put("data_request", JSONObject().put("include_assets", true))
+        val url = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=" +
+            URLEncoder.encode(input.toString(), "UTF-8")
+        val connection = URL(url).openConnection() as HttpURLConnection
+        val items = try {
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 20_000
+            if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
+            JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                .getJSONObject("response").optJSONArray("store_items") ?: JSONArray()
+        } finally {
+            connection.disconnect()
+        }
+        // Delisted games get an empty entry, so they are not asked for again.
+        for (id in appIds) art.put(id.toString(), JSONObject())
+        for (i in 0 until items.length()) {
+            val item = items.getJSONObject(i)
+            val assets = item.optJSONObject("assets") ?: continue
+            val format = assets.optString("asset_url_format")
+            if (format.isEmpty()) continue
+            val entry = art.optJSONObject(item.optInt("appid").toString()) ?: continue
+            for ((key, name) in listOf("p" to "library_capsule", "h" to "header")) {
+                val file = assets.optString(name)
+                if (file.isNotEmpty()) entry.put(key, ART_BASE + format.replace("\${FILENAME}", file))
+            }
+        }
+    }
+
+    private fun saved(context: Context): JSONObject? = try {
+        JSONObject(file(context).readText())
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun write(context: Context, steamId: String, games: JSONArray, art: JSONObject) {
+        file(context).writeText(JSONObject().put("steamid", steamId).put("games", games).put("art", art).toString())
     }
 
     fun clear(context: Context) {
         file(context).delete()
     }
 
-    private fun parse(array: JSONArray) = (0 until array.length()).map {
+    private fun parse(array: JSONArray, art: JSONObject) = (0 until array.length()).map {
         val game = array.getJSONObject(it)
-        Game(game.getInt("appid"), game.optString("name"), game.optInt("playtime_forever"), game.optLong("rtime_last_played"))
+        val appId = game.getInt("appid")
+        val entry = art.optJSONObject(appId.toString())
+        Game(
+            appId,
+            game.optString("name"),
+            game.optInt("playtime_forever"),
+            game.optLong("rtime_last_played"),
+            entry?.optString("p")?.ifEmpty { null },
+            entry?.optString("h")?.ifEmpty { null },
+        )
     }
+
+    private const val ART_BASE = "https://shared.steamstatic.com/store_item_assets/"
 }

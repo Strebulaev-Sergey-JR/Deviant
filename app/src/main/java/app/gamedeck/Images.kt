@@ -13,15 +13,19 @@ import java.util.concurrent.Executors
 
 /** Game art: a small memory cache over files in the app cache. */
 class Images(private val folder: File) {
-    private val workers = Executors.newFixedThreadPool(3)
+    private val workers = Executors.newFixedThreadPool(6)
     private val main = Handler(Looper.getMainLooper())
-    private val memory = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+    private val memory = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
 
-    fun cover(view: ImageView, appId: Int) = load(view, appId, "library_600x900.jpg", 2)
+    fun cover(view: ImageView, game: Game) =
+        load(view, game.appId, game.poster ?: game.header ?: classic(game.appId, "library_600x900.jpg"), 2)
 
-    fun header(view: ImageView, appId: Int) = load(view, appId, "header.jpg", 1)
+    fun header(view: ImageView, game: Game) =
+        load(view, game.appId, game.header ?: classic(game.appId, "header.jpg"), 1)
+
+    private fun classic(appId: Int, name: String) = "https://cdn.cloudflare.steamstatic.com/steam/apps/$appId/$name"
 
     fun trim() = memory.evictAll()
 
@@ -30,20 +34,27 @@ class Images(private val folder: File) {
         memory.evictAll()
     }
 
-    private fun load(view: ImageView, appId: Int, name: String, sample: Int) {
-        val key = "${appId}_$name"
+    private fun load(view: ImageView, appId: Int, url: String, sample: Int) {
+        val key = "${appId}_${url.hashCode()}"
+        if (view.tag == key && view.drawable != null) return
         view.tag = key
         val ready = memory.get(key)
-        view.setImageBitmap(ready)
+        put(view, ready)
         if (ready != null || workers.isShutdown) return
         workers.execute {
             // The view may show another game by the time this runs.
             if (view.tag != key) return@execute
-            val bitmap = read(key, "https://cdn.cloudflare.steamstatic.com/steam/apps/$appId/$name", sample)
-                ?: return@execute
+            val bitmap = read(key, url, sample) ?: return@execute
             memory.put(key, bitmap)
-            main.post { if (view.tag == key) view.setImageBitmap(bitmap) }
+            main.post { if (view.tag == key) put(view, bitmap) }
         }
+    }
+
+    /** Wide art in a tall tile is shown whole, above the name. */
+    private fun put(view: ImageView, bitmap: Bitmap?) {
+        val wideInTall = bitmap != null && bitmap.width > bitmap.height && view.parent is PosterLayout
+        view.scaleType = if (wideInTall) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
+        view.setImageBitmap(bitmap)
     }
 
     private fun read(key: String, url: String, sample: Int): Bitmap? = try {
@@ -63,7 +74,13 @@ class Images(private val folder: File) {
                 connection.disconnect()
             }
         }
-        BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+        BitmapFactory.decodeFile(
+            file.path,
+            BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.RGB_565
+            },
+        )
     } catch (e: Exception) {
         null
     }

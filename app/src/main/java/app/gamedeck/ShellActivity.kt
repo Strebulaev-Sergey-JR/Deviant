@@ -20,7 +20,6 @@ import android.widget.FrameLayout
 import android.widget.GridView
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
 import android.window.OnBackInvokedDispatcher
 import java.io.File
@@ -36,10 +35,13 @@ import java.util.concurrent.Executors
 class ShellActivity : Activity() {
     private enum class Sort(val label: Int) { RECENT(R.string.sort_recent), NAME(R.string.sort_name), TIME(R.string.sort_time) }
 
-    private val tabs = listOf(R.id.tab_library, R.id.tab_store, R.id.tab_community, R.id.tab_chat, R.id.tab_profile, R.id.tab_account)
-    private val worker = Executors.newSingleThreadExecutor()
+    private val tabs = listOf(R.id.tab_library, R.id.tab_store, R.id.tab_community, R.id.tab_chat, R.id.tab_account)
+    private val worker = Executors.newFixedThreadPool(3)
     private lateinit var session: Session
     private lateinit var images: Images
+    /** One page per tab, kept so that switching back is instant. [web] is the one on screen. */
+    private val pages = mutableMapOf<Int, WebView>()
+    private val loading = mutableSetOf<WebView>()
     private var web: WebView? = null
     private var tab = R.id.tab_library
     private var games = emptyList<Game>()
@@ -70,6 +72,9 @@ class ShellActivity : Activity() {
         show(Library.cached(this, session.steamId))
         select(R.id.tab_library)
         refresh()
+        SignIn.renewIfDue(this)
+        // The store is the slowest page, so it starts loading before it is asked for.
+        view<View>(R.id.web_frame).postDelayed({ if (!isDestroyed) prepare(R.id.tab_store, "$STORE/") }, 1500)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -85,21 +90,29 @@ class ShellActivity : Activity() {
     override fun onStart() {
         super.onStart()
         if (!::session.isInitialized) return
+        web?.onResume()
         showUpdateButton(R.string.update, enabled = true)
         Updater.check(this) { visible(R.id.update, it) }
     }
 
     override fun onDestroy() {
         worker.shutdownNow()
-        web?.destroy()
-        web = null
+        dropPages(keep = null)
         if (::images.isInitialized) images.close()
         super.onDestroy()
     }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND && ::images.isInitialized) images.trim()
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND && ::images.isInitialized) {
+            images.trim()
+            dropPages(keep = web)
+        }
+    }
+
+    override fun onStop() {
+        pages.values.forEach { it.onPause() }
+        super.onStop()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -132,58 +145,100 @@ class ShellActivity : Activity() {
     }
 
     private fun select(id: Int) {
+        val again = tab == id
         tab = id
         tabs.forEach { view<View>(it).isSelected = it == id }
         visible(R.id.library_page, id == R.id.tab_library && opened == null)
         visible(R.id.game_page, id == R.id.tab_library && opened != null)
         visible(R.id.account_page, id == R.id.tab_account)
-        val address = when (id) {
+        val home = when (id) {
             R.id.tab_store -> "$STORE/"
             R.id.tab_community -> "$COMMUNITY/"
             R.id.tab_chat -> "$COMMUNITY/chat/"
-            R.id.tab_profile -> "$COMMUNITY/profiles/${session.steamId}/"
             else -> null
         }
-        if (address == null) closeWeb() else openWeb(address)
+        when {
+            home == null -> hideWeb()
+            // Tapping the open tab again goes back to its first page.
+            again || pages[id] == null -> openWeb(id, home)
+            else -> showPage(pages.getValue(id))
+        }
     }
 
-    private fun openWeb(address: String) {
+    private fun page(key: Int): WebView = pages[key] ?: SteamWeb.create(
+        this,
+        onLoading = { view, busy ->
+            if (busy) loading += view else loading -= view
+            if (view === web) visible(R.id.web_progress, busy)
+        },
+        onGone = { view -> forget(view) },
+    ).also {
+        pages[key] = it
+        it.visibility = View.GONE
+        view<FrameLayout>(R.id.web_frame).addView(it, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    private fun showPage(page: WebView) {
+        web = page
         visible(R.id.web_page, true)
         visible(R.id.web_error, false)
-        val frame = view<FrameLayout>(R.id.web_frame)
-        val progress = view<ProgressBar>(R.id.web_progress)
-        val page = web ?: SteamWeb.create(this, progress) { closeWeb() }.also {
-            web = it
-            frame.addView(it, FrameLayout.LayoutParams(-1, -1))
+        visible(R.id.web_progress, page in loading)
+        pages.values.forEach {
+            it.visibility = if (it === page) View.VISIBLE else View.GONE
+            if (it === page) it.onResume() else it.onPause()
         }
+    }
+
+    private fun hideWeb() {
+        visible(R.id.web_page, false)
+        web?.onPause()
+        web = null
+    }
+
+    private fun openWeb(key: Int, address: String) {
+        val page = page(key)
+        loading += page
+        showPage(page)
+        load(page, address)
+    }
+
+    private fun prepare(key: Int, address: String) {
+        if (pages[key] == null) load(page(key), address)
+    }
+
+    private fun load(page: WebView, address: String) {
         page.stopLoading()
-        progress.visibility = View.VISIBLE
-        val wanted = tab
         worker.execute {
             val result = runCatching { WebSession.get(session) }
             runOnUiThread {
-                if (web !== page || tab != wanted) return@runOnUiThread
+                if (page !in pages.values) return@runOnUiThread
                 result.onSuccess {
                     SteamWeb.applyCookies(it)
-                    page.clearHistory()
                     page.loadUrl(address)
                 }.onFailure {
-                    progress.visibility = View.GONE
-                    visible(R.id.web_error, true)
-                    view<TextView>(R.id.web_error).setText(describe(it))
+                    loading -= page
+                    if (page === web) {
+                        visible(R.id.web_progress, false)
+                        visible(R.id.web_error, true)
+                        view<TextView>(R.id.web_error).setText(describe(it))
+                    }
+                    forget(page)
                 }
             }
         }
     }
 
-    /** A web page costs far more memory than the rest of the app, so it lives only while shown. */
-    private fun closeWeb() {
-        visible(R.id.web_page, false)
-        web?.let {
-            view<FrameLayout>(R.id.web_frame).removeView(it)
-            it.destroy()
-        }
-        web = null
+    private fun forget(page: WebView) {
+        pages.values.remove(page)
+        loading -= page
+        if (web === page) web = null
+        view<FrameLayout>(R.id.web_frame).removeView(page)
+        page.destroy()
+    }
+
+    /** Web pages cost far more memory than the rest of the app, so they go when Android needs it. */
+    private fun dropPages(keep: WebView?) {
+        pages.values.filter { it !== keep }.forEach(::forget)
     }
 
     private fun setUpLibrary() {
@@ -195,7 +250,7 @@ class ShellActivity : Activity() {
             sort = Sort.entries[(sort.ordinal + 1) % Sort.entries.size]
             filter()
         }
-        view<Button>(R.id.refresh).setOnClickListener { refresh() }
+        view<View>(R.id.refresh).setOnClickListener { refresh() }
         view<EditText>(R.id.search).addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = filter()
@@ -217,28 +272,33 @@ class ShellActivity : Activity() {
             val game = shown[position]
             item.findViewById<TextView>(R.id.name).text = game.name
             item.contentDescription = game.name
-            images.cover(item.findViewById(R.id.art), game.appId)
+            images.cover(item.findViewById(R.id.art), game)
             return item
         }
     }
 
     private fun refresh() {
-        status(getString(R.string.library_loading))
-        view<Button>(R.id.refresh).isEnabled = false
+        // With a saved list on screen the update happens quietly.
+        status(if (games.isEmpty()) getString(R.string.library_loading) else null)
+        view<View>(R.id.refresh).isEnabled = false
         val app = applicationContext
         worker.execute {
             val result = runCatching { Library.fetch(app, session) }
             runOnUiThread {
-                view<Button>(R.id.refresh).isEnabled = true
+                view<View>(R.id.refresh).isEnabled = true
                 result.onSuccess {
                     show(it)
                     status(if (it.isEmpty()) getString(R.string.library_empty) else null)
                 }.onFailure { status(getString(describe(it))) }
             }
+            val owned = result.getOrNull() ?: return@execute
+            val drawn = runCatching { Library.withArt(app, session, owned) }.getOrNull() ?: return@execute
+            if (drawn != owned) runOnUiThread { show(drawn) }
         }
     }
 
     private fun show(list: List<Game>) {
+        if (list == games) return
         games = list
         filter()
     }
@@ -258,7 +318,7 @@ class ShellActivity : Activity() {
         if (last != null) {
             view<TextView>(R.id.resume_name).text = last.name
             view<TextView>(R.id.resume_info).text = info(last)
-            images.header(view(R.id.resume_art), last.appId)
+            images.header(view(R.id.resume_art), last)
         }
         gamesAdapter.notifyDataSetChanged()
     }
@@ -267,7 +327,7 @@ class ShellActivity : Activity() {
         opened = game
         view<TextView>(R.id.game_name).text = game.name
         view<TextView>(R.id.game_info).text = info(game)
-        images.header(view<ImageView>(R.id.game_art), game.appId)
+        images.header(view<ImageView>(R.id.game_art), game)
         select(R.id.tab_library)
         view<View>(R.id.game_store).requestFocus()
     }
@@ -282,7 +342,7 @@ class ShellActivity : Activity() {
         tab = R.id.tab_store
         tabs.forEach { view<View>(it).isSelected = it == tab }
         visible(R.id.game_page, false)
-        openWeb(base + game.appId)
+        openWeb(tab, base + game.appId)
     }
 
     private fun info(game: Game): String {
@@ -298,7 +358,8 @@ class ShellActivity : Activity() {
 
     private fun setUpAccount() {
         view<TextView>(R.id.account_name_label).text = session.account
-        val pages = mapOf(
+        val links = mapOf(
+            R.id.open_profile to "$COMMUNITY/profiles/${session.steamId}/",
             R.id.open_wishlist to "$STORE/wishlist/profiles/${session.steamId}/",
             R.id.open_cart to "$STORE/cart/",
             R.id.open_inventory to "$COMMUNITY/profiles/${session.steamId}/inventory/",
@@ -307,10 +368,10 @@ class ShellActivity : Activity() {
             R.id.open_notifications to "$COMMUNITY/profiles/${session.steamId}/notifications/",
             R.id.open_settings to "$STORE/account/",
         )
-        for ((id, address) in pages) {
+        for ((id, address) in links) {
             view<Button>(id).setOnClickListener {
                 visible(R.id.account_page, false)
-                openWeb(address)
+                openWeb(R.id.tab_account, address)
             }
         }
         view<Button>(R.id.sign_out).setOnClickListener {
@@ -323,7 +384,8 @@ class ShellActivity : Activity() {
     }
 
     private fun signOut() {
-        closeWeb()
+        hideWeb()
+        dropPages(keep = null)
         SteamWeb.clear()
         WebSession.clear()
         Library.clear(this)
