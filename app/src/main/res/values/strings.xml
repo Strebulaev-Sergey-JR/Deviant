@@ -68,4 +68,7 @@
     <string name="signed_in">Signed in to Steam</string>
     <string name="settings_about">ABOUT</string>
     <string name="version_label">Version</string>
+    <string name="update_failed_title">Update failed</string>
+    <string name="update_report">After %1$d s Android answered:\n\n%2$s</string>
+    <string name="update_in_browser">Download in browser</string>
 </resources>
