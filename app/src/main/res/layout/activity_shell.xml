@@ -50,18 +50,24 @@
                     android:textColor="@color/text"
                     android:textSize="26sp" />
 
-                <TextView
-                    android:id="@+id/count"
+                <!-- The box stretches in portrait; the pill inside stays the size of its number. -->
+                <FrameLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:background="@drawable/bg_pill"
-                    android:paddingStart="8dp"
-                    android:paddingTop="2dp"
-                    android:paddingEnd="8dp"
-                    android:paddingBottom="2dp"
-                    android:textColor="@color/text_muted"
-                    android:textSize="12sp" />
+                    android:layout_marginStart="8dp">
+
+                    <TextView
+                        android:id="@+id/count"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_pill"
+                        android:paddingStart="8dp"
+                        android:paddingTop="2dp"
+                        android:paddingEnd="8dp"
+                        android:paddingBottom="2dp"
+                        android:textColor="@color/text_muted"
+                        android:textSize="12sp" />
+                </FrameLayout>
 
                 <EditText
                     android:id="@+id/search"
@@ -109,6 +115,7 @@
                 android:id="@+id/resume"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
                 android:layout_marginTop="12dp"
                 android:background="@drawable/bg_tile"
                 android:clickable="true"
@@ -200,6 +207,7 @@
                     <app.gamedeck.HeroLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_gravity="center_horizontal"
                         android:background="@drawable/bg_tile">
 
                         <ImageView
@@ -376,6 +384,13 @@
                         </LinearLayout>
                     </LinearLayout>
 
+                    <Button
+                        android:id="@+id/update"
+                        style="@style/Primary"
+                        android:layout_width="match_parent"
+                        android:text="@string/update"
+                        android:visibility="gone" />
+
                     <TextView
                         style="@style/Note"
                         android:layout_marginStart="4dp"
@@ -411,13 +426,5 @@
                 android:layout_height="0dp"
                 android:layout_weight="1" />
         </LinearLayout>
-
-        <Button
-            android:id="@+id/update"
-            style="@style/Primary"
-            android:layout_gravity="bottom|end"
-            android:layout_margin="12dp"
-            android:text="@string/update"
-            android:visibility="gone" />
     </FrameLayout>
 </LinearLayout>

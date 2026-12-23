@@ -8,6 +8,7 @@ import android.view.WindowInsetsController
 
 /** Hides the system bars; a swipe from the edge shows them for a moment. */
 fun Activity.goFullscreen() {
+    keepClearOfCamera()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         window.setDecorFitsSystemWindows(false)
         window.insetsController?.apply {
@@ -21,4 +22,26 @@ fun Activity.goFullscreen() {
             View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
             View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
     }
+}
+
+/**
+ * The screen is drawn edge to edge, so the content steps back from the camera. Held upright, the top
+ * keeps the height of the status bar even while that bar is hidden.
+ */
+private fun Activity.keepClearOfCamera() {
+    val content = findViewById<View>(android.R.id.content)
+    content.setOnApplyWindowInsetsListener { view, insets ->
+        val cutout = insets.displayCutout
+        val statusBar = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            insets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top
+        } else {
+            @Suppress("DEPRECATION")
+            insets.stableInsetTop
+        }
+        val portrait = view.resources.configuration.isPortrait
+        val top = maxOf(cutout?.safeInsetTop ?: 0, if (portrait) statusBar else 0)
+        view.setPadding(cutout?.safeInsetLeft ?: 0, top, cutout?.safeInsetRight ?: 0, 0)
+        insets
+    }
+    content.requestApplyInsets()
 }

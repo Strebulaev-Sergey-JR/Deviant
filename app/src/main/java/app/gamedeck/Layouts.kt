@@ -6,16 +6,25 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import kotlin.math.min
 
-/** A rounded banner in the shape of Steam's header art, never taller than a third or so of the screen. */
+/**
+ * A rounded banner in the exact shape of Steam's header art, so the picture is never cut. Where the
+ * screen is too low for the full width, the banner gets narrower instead.
+ */
 class HeroLayout(context: Context, attrs: AttributeSet?) : FrameLayout(context, attrs) {
     init {
         clipToOutline = true
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val width = MeasureSpec.getSize(widthMeasureSpec)
-        val height = min(width * 215 / 460, resources.displayMetrics.heightPixels * 36 / 100)
-        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+        val available = MeasureSpec.getSize(widthMeasureSpec)
+        // The library banner leaves more room below it than the one on a game's own page.
+        val percent = if (id == R.id.resume) 36 else 50
+        val height = min(available * 215 / 460, resources.displayMetrics.heightPixels * percent / 100)
+        val width = min(available, height * 460 / 215)
+        super.onMeasure(
+            MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
+        )
     }
 }
 

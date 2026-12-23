@@ -48,9 +48,11 @@ fun arrangeShell(
     content.layoutParams = if (portrait) LinearLayout.LayoutParams(-1, 0, 1f) else LinearLayout.LayoutParams(0, -1, 1f)
     rail.layoutParams = if (portrait) LinearLayout.LayoutParams(-1, rail.px(64)) else LinearLayout.LayoutParams(rail.px(80), -1)
     rail.orientation = if (portrait) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+    // Sideways the buttons stay together in the middle, each icon next to its name.
+    rail.gravity = if (portrait) Gravity.NO_GRAVITY else Gravity.CENTER_VERTICAL
     for (i in 0 until rail.childCount) {
         val tab = rail.getChildAt(i) as TextView
-        tab.layoutParams = if (portrait) LinearLayout.LayoutParams(0, -1, 1f) else LinearLayout.LayoutParams(-1, 0, 1f)
+        tab.layoutParams = if (portrait) LinearLayout.LayoutParams(0, -1, 1f) else LinearLayout.LayoutParams(-1, tab.px(56))
     }
 
     (search.parent as ViewGroup).removeView(search)
