@@ -1,0 +1,38 @@
+name: pr-check
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  requirements:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check every commit of the pull request
+        shell: sh
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set +e
+          me='93879048+Strebulaev-Sergey-JR@users.noreply.github.com'
+          fail=0
+          bad() { echo "::error::$short $1"; fail=1; }
+          commits=$(git rev-list "$BASE..$HEAD") || exit 1
+          for c in $commits; do
+            short=$(git rev-parse --short "$c")
+            [ "$(git log -1 --format=%ae "$c")" = "$me" ] || bad "R1 author"
+            case $(git log -1 --format=%ce "$c") in "$me"|noreply@github.com) ;; *) bad "R1 committer" ;; esac
+            git log -1 --format=%B "$c" | grep -qiE 'co-authored-by|generated with' && bad "R2 message"
+            files=$(git -c core.quotepath=false diff-tree -r --root --no-commit-id --name-only --diff-filter=d -m --first-parent "$c")
+            hit=$(printf '%s\n' "$files" | grep -iE '(^|/)(claude|agents|gemini)(\.local)?\.md$|(^|/)\.(claude|codex|cursor|agents|aider)[^/]*(/|$)|(^|/)\.github/copilot')
+            [ -z "$hit" ] || bad "R3 $hit"
+            hit=$(printf '%s\n' "$files" | grep -E '^plans/')
+            [ -z "$hit" ] || bad "R4 $hit"
+            hit=$(printf '%s\n' "$files" | grep -iE '\.(md|pdf|docx?)$|(^|/)docs/' | grep -vx 'README.md')
+            [ -z "$hit" ] || bad "R5 $hit"
+          done
+          exit $fail
