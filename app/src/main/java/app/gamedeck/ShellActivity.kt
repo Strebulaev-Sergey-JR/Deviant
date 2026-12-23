@@ -62,7 +62,6 @@ class ShellActivity : Activity() {
         arrange(resources.configuration)
 
         tabs.forEach { id -> view<View>(id).setOnClickListener { select(id) } }
-        view<Button>(R.id.update).setOnClickListener { update() }
         setUpLibrary()
         setUpAccount()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -91,8 +90,7 @@ class ShellActivity : Activity() {
         super.onStart()
         if (!::session.isInitialized) return
         web?.onResume()
-        showUpdateButton(R.string.update, enabled = true)
-        Updater.check(this) { visible(R.id.update, it) }
+        Updater.bind(this, view(R.id.update))
     }
 
     override fun onDestroy() {
@@ -111,6 +109,7 @@ class ShellActivity : Activity() {
     }
 
     override fun onStop() {
+        Updater.unbind(view(R.id.update))
         pages.values.forEach { it.onPause() }
         super.onStop()
     }
@@ -397,16 +396,6 @@ class ShellActivity : Activity() {
     private fun leave() {
         startActivity(Intent(this, SignInActivity::class.java))
         finish()
-    }
-
-    private fun update() {
-        showUpdateButton(R.string.updating, enabled = false)
-        Updater.install(this) { showUpdateButton(R.string.update, enabled = true) }
-    }
-
-    private fun showUpdateButton(text: Int, enabled: Boolean) {
-        view<Button>(R.id.update).setText(text)
-        view<Button>(R.id.update).isEnabled = enabled
     }
 
     private fun describe(error: Throwable): Int = when (error) {

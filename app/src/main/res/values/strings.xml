@@ -31,7 +31,8 @@
     <string name="qr_placeholder">QR code</string>
     <string name="not_affiliated">Not affiliated with Valve. Steam is a trademark of Valve Corporation.</string>
     <string name="update">Update app</string>
-    <string name="updating">Downloading update…</string>
+    <string name="updating">Installing… %1$d s</string>
+    <string name="update_failed">Update failed, retry</string>
     <string name="tab_library">Library</string>
     <string name="tab_store">Store</string>
     <string name="tab_community">Community</string>
