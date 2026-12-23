@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GameDeck</string>
+    <string name="sign_in_title">Sign in to Steam</string>
+    <string name="sign_in_subtitle">Your library, right on this phone. No PC needed.</string>
+    <string name="step_open">Open the Steam app on another device</string>
+    <string name="step_scan">Tap the Steam Guard shield, then scan this code</string>
+    <string name="step_approve">Approve the sign-in</string>
+    <string name="open_steam">Sign in on this phone</string>
+    <string name="not_connected">Steam connection arrives in the next build</string>
+    <string name="qr_placeholder">QR code</string>
+    <string name="not_affiliated">Not affiliated with Valve. Steam is a trademark of Valve Corporation.</string>
+</resources>
