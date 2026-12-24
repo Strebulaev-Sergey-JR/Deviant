@@ -42,11 +42,14 @@ P<ID3DBlob> compile(const char* source, const char* entry, const char* target) {
     return code;
 }
 
-P<ID3D11VertexShader> vertexShader(const char* source, const char* entry, P<ID3DBlob>* out) {
+P<ID3D11VertexShader> vertexShader(const char* source, const char* entry, ID3DBlob** out) {
     P<ID3D11VertexShader> shader;
     auto code = compile(source, entry, "vs_5_0");
     if (code && FAILED(device->CreateVertexShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, &shader))) FAIL("no vertex shader %s", entry);
-    if (out) *out = code;
+    if (out && code) {
+        code->AddRef();
+        *out = code;
+    }
     return shader;
 }
 P<ID3D11PixelShader> pixelShader(const char* source, const char* entry) {

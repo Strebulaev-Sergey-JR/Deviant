@@ -4,6 +4,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#undef near
+#undef far
 
 #include <d3d11_4.h>
 #include <d3dcompiler.h>
@@ -74,7 +76,7 @@ struct Test {
     static void name()
 
 P<ID3DBlob> compile(const char* source, const char* entry, const char* target);
-P<ID3D11VertexShader> vertexShader(const char* source, const char* entry = "vs", P<ID3DBlob>* code = nullptr);
+P<ID3D11VertexShader> vertexShader(const char* source, const char* entry = "vs", ID3DBlob** code = nullptr);
 P<ID3D11PixelShader> pixelShader(const char* source, const char* entry = "ps");
 P<ID3D11ComputeShader> computeShader(const char* source, const char* entry = "cs");
 
