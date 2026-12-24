@@ -107,9 +107,13 @@ TEST(direct3d_10) {
     staging->Unmap(0);
     D3D10_QUERY_DATA_PIPELINE_STATISTICS counts = {};
     CHECK(query->GetDataSize() == sizeof counts);
-    HRESULT hr;
-    while ((hr = query->GetData(&counts, sizeof counts, 0)) == S_FALSE) Sleep(1);
-    CHECK(hr == S_OK && counts.IAVertices == 4 && counts.PSInvocations >= 256);
+    HRESULT hr = S_FALSE;
+    for (int i = 0; i < 2000 && hr == S_FALSE; i++) {
+        hr = query->GetData(&counts, sizeof counts, 0);
+        Sleep(1);
+    }
+    if (hr != S_OK || counts.IAVertices != 4 || counts.PSInvocations < 256)
+        FAIL("counted %08lx %u %u", static_cast<unsigned long>(hr), UINT(counts.IAVertices), UINT(counts.PSInvocations));
 
     // What was set is the very same object when asked for.
     P<ID3D10Buffer> now;
