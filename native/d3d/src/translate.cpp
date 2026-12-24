@@ -66,6 +66,10 @@ bool arrayed(Dim dim) { return dim == DIM_1D_ARRAY || dim == DIM_2D_ARRAY || dim
 bool multisampled(Dim dim) { return dim == DIM_2DMS || dim == DIM_2DMS_ARRAY; }
 int offsets(Dim dim) { return dim == DIM_CUBE || dim == DIM_CUBE_ARRAY ? 0 : coordinates(dim) - arrayed(dim); }
 
+// Places from the first on belong to the control points, so these are counted down from a later one.
+// Both sides must come to the same, and neither knows how many places the other has taken.
+uint32_t patchLocation(uint32_t reg) { return reg < 28 ? 27 - reg : reg; }
+
 class Translator {
 public:
     Translator(const Dxbc& in, const TranslateOptions& options, const StreamOutput* streams)
@@ -1013,7 +1017,7 @@ private:
         if (in_.stage == Stage::Domain) {
             for (uint32_t r = 0; r < patchCount_ && r < 32; r++) {
                 Id variable = s.variable(tVec4(), StorageClass::Input);
-                s.decorate(variable, Decoration::Location, {31 - r});
+                s.decorate(variable, Decoration::Location, {patchLocation(r)});
                 s.decorate(variable, Decoration::Patch);
                 s.run(O::OpStore, {chain(StorageClass::Private, tVec4(), patchVar_, {s.u32(r)}), load(tVec4(), variable)});
             }
@@ -1065,10 +1069,9 @@ private:
         phase_ = Phase::Main;
 
         std::vector<Id> patchOut;
-        // Counted from the last place: those from the first on belong to the control points.
         for (uint32_t r = 0; r < patchCount_ && r < 32; r++) {
             Id variable = s.variable(tVec4(), StorageClass::Output);
-            s.decorate(variable, Decoration::Location, {31 - r});
+            s.decorate(variable, Decoration::Location, {patchLocation(r)});
             s.decorate(variable, Decoration::Patch);
             patchOut.push_back(variable);
         }

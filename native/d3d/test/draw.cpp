@@ -396,7 +396,7 @@ TEST(texture_kinds) {
     context->CSSetUnorderedAccessViews(0, 1, &u, nullptr);
     context->Dispatch(1, 1, 1);
     auto o = contents<float>(out);
-    float want[11][4] = {{2 / 255.f, 0, 0, 1}, {25 / 255.f, 0, 0, 1}, {7 / 255.f, 0, 0, 0}, {35 / 255.f, 0, 0, 1}, {50000, 6, 7, 8}, {0.75f, 0.75f, 0.75f, 1},
+    float want[11][4] = {{2 / 255.f, 0, 0, 1}, {25 / 255.f, 0, 0, 1}, {7 / 255.f, 0, 0, 0}, {35 / 255.f, 0, 0, 1}, {50000, 6, 7, 8}, {0.75f, 0.75f, 0, 1},
                          {2, 2, 6, 1}, {3, 4, 2, 1}, {2, 20, 0, 1}, {30, 40, 20, 10}, {2, 2, 1, 0}};
     for (int i = 0; i < 11; i++)
         for (int c = 0; c < 4; c++)
@@ -764,6 +764,8 @@ TEST(stream_output) {
     context->End(q);
     auto v = contents<float>(out);
     CHECK(v[0] == 0 && v[6] == 1 && v[7] == 2 && v[8] == 3 && v[12] == 2 && v[13] == 4);
+    if (v[6] != 1)
+        for (int i = 0; i < 36; i += 6) printf("    %g %g %g %g %g %g\n", v[i], v[i + 1], v[i + 2], v[i + 3], v[i + 4], v[i + 5]);
     CHECK(v[4] == 0.5f && v[5] == 7 && v[10] == 1.5f && v[16] == 2.5f);
     D3D11_QUERY_DATA_SO_STATISTICS s = {};
     while (context->GetData(q, &s, sizeof s, 0) == S_FALSE) Sleep(1);

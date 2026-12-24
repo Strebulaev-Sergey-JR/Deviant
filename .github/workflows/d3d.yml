@@ -89,11 +89,13 @@ jobs:
       - name: Draw
         env:
           WINEDEBUG: -all
+          # DXVK divides by the rate of a screen that has none.
+          TESTS: ${{ matrix.direct3d == 'dxvk' && '-adapters_and_screens' || '' }}
           WINEDLLOVERRIDES: d3d11,dxgi,d3dcompiler_47=n;mscoree,mshtml=
         run: |
           timeout 120 xvfb-run -a wineboot -i
           cd tests
-          timeout 90 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe 2> wine.log | tee out.log | grep -v '^    Objects\|^        \[' | cut -c 1-1000 | head -n 400
+          timeout 90 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe $TESTS 2> wine.log | tee out.log | grep -v '^    Objects\|^        \[' | cut -c 1-1000 | head -n 400
           tail -n 1 out.log | grep -q ' 0 failed'
           ! grep -E 'VUID|SYNC-HAZARD|Validation Error' out.log
       - name: What was written on the way
