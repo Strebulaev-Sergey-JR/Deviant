@@ -7,13 +7,13 @@
 namespace d8 {
 
 using gd::Com;
-using gd::Face;
+using gd::Guise;
 using gd::Ref;
 
 class Device8;
 
 template <class Interface, class Nine>
-class Face8 : public Interface, public Face {
+class Face8 : public Interface, public Guise {
 public:
     explicit Face8(Nine* nine) : nine(nine) {}
     ULONG STDMETHODCALLTYPE AddRef() override { return nine->AddRef(); }
@@ -24,8 +24,8 @@ public:
 template <class T, class Nine, class... More>
 T* faceOf(Nine* nine, More... more) {
     if (!nine) return nullptr;
-    if (!nine->face) nine->face.reset(new T(nine, more...));
-    return static_cast<T*>(nine->face.get());
+    if (!nine->guise) nine->guise.reset(new T(nine, more...));
+    return static_cast<T*>(nine->guise.get());
 }
 template <class T>
 auto nineOf(T* face) {
@@ -197,6 +197,7 @@ public:
     using Face8::Face8;
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override { return gd::answer<IDirect3D8>(this, iid, out); }
     HRESULT STDMETHODCALLTYPE RegisterSoftwareDevice(void* pInitializeFunction) override;
+    UINT STDMETHODCALLTYPE GetAdapterCount() override;
     HRESULT STDMETHODCALLTYPE GetAdapterIdentifier(UINT Adapter, DWORD Flags, D3DADAPTER_IDENTIFIER8* pIdentifier) override;
     UINT STDMETHODCALLTYPE GetAdapterModeCount(UINT Adapter) override;
     HRESULT STDMETHODCALLTYPE EnumAdapterModes(UINT Adapter, UINT Mode, D3DDISPLAYMODE* pMode) override;

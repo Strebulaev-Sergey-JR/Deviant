@@ -12,8 +12,8 @@ namespace gd {
 class Device9;
 
 // What a game of Direct3D 8 sees of an object: it lives and is counted together with it.
-struct Face {
-    virtual ~Face() = default;
+struct Guise {
+    virtual ~Guise() = default;
 };
 
 // The game's own references keep the device; what is bound is held besides.
@@ -43,7 +43,7 @@ public:
     }
     HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** out) override;
     Device9* device() const { return device_; }
-    std::unique_ptr<Face> face;
+    std::unique_ptr<Guise> guise;
 
 private:
     void deviceAddRef();

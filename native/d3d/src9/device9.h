@@ -155,7 +155,7 @@ public:
     HRESULT STDMETHODCALLTYPE ResetEx(D3DPRESENT_PARAMETERS* parameters, D3DDISPLAYMODEEX* mode) override;
     HRESULT STDMETHODCALLTYPE GetDisplayModeEx(UINT swapchain_idx, D3DDISPLAYMODEEX* mode, D3DDISPLAYROTATION* rotation) override;
 
-    std::unique_ptr<Face> face;
+    std::unique_ptr<Guise> guise;
 
     // ---- For the objects it has made ----
     Device& engine() { return *engine_.get(); }
@@ -387,7 +387,7 @@ public:
     HRESULT STDMETHODCALLTYPE GetAdapterDisplayModeEx(UINT adapter_idx, D3DDISPLAYMODEEX* mode, D3DDISPLAYROTATION* rotation) override;
     HRESULT STDMETHODCALLTYPE CreateDeviceEx(UINT adapter_idx, D3DDEVTYPE device_type, HWND focus_window, DWORD flags, D3DPRESENT_PARAMETERS* parameters, D3DDISPLAYMODEEX* mode, IDirect3DDevice9Ex** device) override;
     HRESULT STDMETHODCALLTYPE GetAdapterLUID(UINT adapter_idx, LUID* luid) override;
-    std::unique_ptr<Face> face;
+    std::unique_ptr<Guise> guise;
 
 private:
     HRESULT make(UINT adapter, D3DDEVTYPE type, HWND focus, DWORD flags, D3DPRESENT_PARAMETERS* parameters, bool extended, Device9** out);
