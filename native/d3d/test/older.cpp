@@ -14,7 +14,7 @@
     } while (0)
 
 TEST(direct3d_10) {
-    auto create = reinterpret_cast<PFN_D3D10_CREATE_DEVICE1>(reinterpret_cast<void*>(GetProcAddress(LoadLibraryA("d3d10_1.dll"), "D3D10CreateDevice1")));
+    auto create = reinterpret_cast<decltype(&D3D10CreateDevice1)>(reinterpret_cast<void*>(GetProcAddress(LoadLibraryA("d3d10_1.dll"), "D3D10CreateDevice1")));
     if (!create) return FAIL("no d3d10_1.dll");
     P<ID3D10Device1> d;
     OK(create(nullptr, D3D10_DRIVER_TYPE_HARDWARE, nullptr, 0, D3D10_FEATURE_LEVEL_10_1, D3D10_1_SDK_VERSION, &d));
