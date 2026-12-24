@@ -100,12 +100,15 @@ cpu_family = '$family'
 cpu = '$family'
 endian = 'little'
 CROSS
-  meson setup "build-$architecture" --cross-file "cross-$architecture.txt" --buildtype release --strip \
-    --prefix "$out" --bindir "lib/wine/dxvk-legacy/$folder" --libdir "lib/wine/dxvk-legacy/$folder"
-  ninja -C "build-$architecture"
-  meson install -C "build-$architecture" --no-rebuild
-  # Only the libraries themselves are wanted, not what programs link against.
-  find "$out/lib/wine/dxvk-legacy/$folder" -type f ! -name '*.dll' -delete
+  meson setup "build-$architecture" --cross-file "cross-$architecture.txt" --buildtype release
+  # Only what the app puts in place: d3d10.dll itself is Windows' own on top of d3d10core.
+  local libraries=(src/dxgi/dxgi.dll src/d3d9/d3d9.dll src/d3d10/d3d10core.dll src/d3d11/d3d11.dll)
+  ninja -C "build-$architecture" "${libraries[@]}"
+  mkdir -p "$out/lib/wine/dxvk-legacy/$folder"
+  local library
+  for library in "${libraries[@]}"; do
+    llvm-strip -o "$out/lib/wine/dxvk-legacy/$folder/${library##*/}" "build-$architecture/$library"
+  done
 }
 
 build arm64ec arm64ec-w64-mingw32 aarch64 aarch64-windows arm64ec "" "-march=armv8-a"
