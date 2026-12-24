@@ -3,7 +3,6 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <application
         android:allowBackup="false"
@@ -30,6 +29,10 @@
             android:screenOrientation="fullUser"
             android:windowSoftInputMode="adjustResize" />
 
-        <receiver android:name=".InstallReceiver" android:exported="false" />
+        <provider
+            android:name=".UpdateProvider"
+            android:authorities="app.gamedeck.update"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>
