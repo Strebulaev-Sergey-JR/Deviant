@@ -94,6 +94,152 @@ patch("src/dxvk/dxvk_adapter.cpp",
       "    if (vr != VK_SUCCESS)\n      throw DxvkError(\"DxvkAdapter: Failed to create device\");",
       "    if (vr != VK_SUCCESS)\n"
       "      throw DxvkError(str::format(\"DxvkAdapter: Failed to create device: \", int32_t(vr)));")
+# A phone with 4 GB cannot hold the textures of a PC game. With GAMEDECK_HALF_TEXTURES=1 a large
+# texture that is only ever sampled loses its largest mip, three quarters of its memory. The game
+# goes on numbering mips as before and is told the size it asked for.
+def patch_in(path, function, old, new):
+    text = open(path).read()
+    start = text.index(function)
+    assert old in text[start:], (path, function, old)
+    at = text.index(old, start)
+    open(path, "w").write(text[:at] + new + text[at + len(old):])
+
+header = "src/d3d11/d3d11_texture.h"
+patch(header, "      return m_desc.ArraySize * m_desc.MipLevels;\n    }\n",
+      """      return m_desc.ArraySize * m_desc.MipLevels;
+    }
+
+    void DropLargestMip(UINT FullWidth, UINT FullHeight) {
+      m_dropped = 1;
+      m_fullWidth = FullWidth;
+      m_fullHeight = FullHeight;
+    }
+
+    UINT DroppedMips() const {
+      return m_dropped;
+    }
+
+    // Turns the game's number of a subresource into the image's own; false for what was left out.
+    bool Kept(UINT& Subresource) const {
+      if (!m_dropped)
+        return true;
+
+      UINT mip = Subresource % (m_desc.MipLevels + 1);
+      UINT layer = Subresource / (m_desc.MipLevels + 1);
+
+      if (!mip)
+        return false;
+
+      Subresource = layer * m_desc.MipLevels + mip - 1;
+      return true;
+    }
+
+    template<typename T>
+    void FullSize(T* pDesc) const {
+      if (m_dropped) {
+        pDesc->Width = m_fullWidth;
+        pDesc->Height = m_fullHeight;
+        pDesc->MipLevels += m_dropped;
+      }
+    }
+""")
+patch(header, "    D3D11_COMMON_TEXTURE_DESC     m_desc;\n",
+      """    D3D11_COMMON_TEXTURE_DESC     m_desc;
+    UINT                          m_dropped = 0;
+    UINT                          m_fullWidth = 0;
+    UINT                          m_fullHeight = 0;
+""")
+for function, last in (("D3D11Texture2D::GetDesc(", "MiscFlags      = m_texture.Desc()->MiscFlags;\n"),
+                       ("D3D11Texture2D::GetDesc1(", "TextureLayout  = m_texture.Desc()->TextureLayout;\n")):
+    patch_in("src/d3d11/d3d11_texture.cpp", function, last, last + "    m_texture.FullSize(pDesc);\n")
+
+patch("src/d3d11/d3d11_device.cpp", "#include <cstring>\n",
+      "#include <cstring>\n#include <atomic>\n#include <vector>\n\n#include \"../util/util_env.h\"\n")
+patch_in("src/d3d11/d3d11_device.cpp", "D3D11Device::CreateTexture2D1(",
+         """      Com<D3D11Texture2D> texture = new D3D11Texture2D(this, &desc, nullptr);
+      m_initializer->InitTexture(texture->GetCommonTexture(), pInitialData);
+""", """      static const bool halve = env::getEnvVar("GAMEDECK_HALF_TEXTURES") == "1";
+      bool blocks = (desc.Format >= DXGI_FORMAT_BC1_TYPELESS && desc.Format <= DXGI_FORMAT_BC5_SNORM)
+                 || (desc.Format >= DXGI_FORMAT_BC6H_TYPELESS && desc.Format <= DXGI_FORMAT_BC7_UNORM_SRGB);
+      bool drop = halve
+        && (desc.Usage == D3D11_USAGE_DEFAULT || desc.Usage == D3D11_USAGE_IMMUTABLE)
+        && desc.BindFlags == D3D11_BIND_SHADER_RESOURCE
+        && !desc.CPUAccessFlags && desc.SampleDesc.Count == 1
+        && !(desc.MiscFlags & ~D3D11_RESOURCE_MISC_TEXTURECUBE)
+        && desc.MipLevels > 1
+        && std::max(desc.Width, desc.Height) >= 512 && std::min(desc.Width, desc.Height) >= 8
+        && (!blocks || (desc.Width % 8 == 0 && desc.Height % 8 == 0));
+
+      D3D11_COMMON_TEXTURE_DESC full = desc;
+      std::vector<D3D11_SUBRESOURCE_DATA> data;
+
+      if (drop) {
+        desc.Width /= 2;
+        desc.Height /= 2;
+        desc.MipLevels -= 1;
+
+        if (pInitialData) {
+          for (UINT layer = 0; layer < full.ArraySize; layer++) {
+            for (UINT mip = 1; mip < full.MipLevels; mip++)
+              data.push_back(pInitialData[layer * full.MipLevels + mip]);
+          }
+          pInitialData = data.data();
+        }
+
+        static std::atomic<bool> said = { false };
+        if (!said.exchange(true))
+          Logger::info("GameDeck: large textures are loaded at half size");
+      }
+
+      Com<D3D11Texture2D> texture = new D3D11Texture2D(this, &desc, nullptr);
+      if (drop)
+        texture->GetCommonTexture()->DropLargestMip(full.Width, full.Height);
+      m_initializer->InitTexture(texture->GetCommonTexture(), pInitialData);
+""")
+# The mips of views, copies and updates arrive in the game's numbering.
+patch_in("src/d3d11/d3d11_device.cpp", "D3D11Device::CreateShaderResourceView1(",
+         "      desc = *pDesc;\n", """      desc = *pDesc;
+
+      auto texture = GetCommonTexture(pResource);
+      if (texture && texture->DroppedMips()) {
+        // All kinds of two-dimensional view begin with these two numbers.
+        if (desc.Texture2D.MostDetailedMip)
+          desc.Texture2D.MostDetailedMip -= 1;
+        else if (desc.Texture2D.MipLevels != UINT(-1) && desc.Texture2D.MipLevels > 1)
+          desc.Texture2D.MipLevels -= 1;
+      }
+""")
+context = "src/d3d11/d3d11_context.cpp"
+patch_in(context, "D3D11DeviceContext::CopySubresourceRegion1(",
+         "      if (DstSubresource >= dstTexture->CountSubresources()\n",
+         """      if (!dstTexture->Kept(DstSubresource) || !srcTexture->Kept(SrcSubresource))
+        return;
+
+      if (DstSubresource >= dstTexture->CountSubresources()
+""")
+patch_in(context, "D3D11DeviceContext::CopyResource(",
+         "      auto srcDesc = srcTexture->Desc();\n",
+         """      auto srcDesc = srcTexture->Desc();
+
+      if (dstTexture->DroppedMips() || srcTexture->DroppedMips()) {
+        UINT mips = dstDesc->MipLevels + dstTexture->DroppedMips();
+
+        if (dstDesc->ArraySize != srcDesc->ArraySize
+         || mips != srcDesc->MipLevels + srcTexture->DroppedMips())
+          return;
+
+        for (UINT i = 0; i < mips * dstDesc->ArraySize; i++)
+          CopySubresourceRegion1(pDstResource, i, 0, 0, 0, pSrcResource, i, nullptr, 0);
+        return;
+      }
+""")
+patch_in(context, "void D3D11DeviceContext::UpdateTexture(",
+         "    if (DstSubresource >= pDstTexture->CountSubresources())\n",
+         """    if (!pDstTexture->Kept(DstSubresource))
+      return;
+
+    if (DstSubresource >= pDstTexture->CountSubresources())
+""")
 # The import libraries in the source tree are for x86; ours are made below.
 patch("meson.build", "if (cpu_family == 'x86_64')\n  dxvk_library_path = meson.source_root() + '/lib'\n"
       "else\n  dxvk_library_path = meson.source_root() + '/lib32'\nendif",

@@ -1,5 +1,6 @@
 package app.gamedeck
 
+import android.app.ActivityManager
 import android.content.Context
 import android.system.ErrnoException
 import android.system.Os
@@ -180,7 +181,17 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
             // FEX reads its settings from inside Windows, where Z: is the root folder.
             "FEX_APP_CONFIG_LOCATION" to windowsPath(File(runtime, "share/fex-emu")) + "\\",
             "FEX_DISKCACHEPATH" to "$shaderPath\\fex\\",
-        ) + graphics(context) + extra
+        ) + graphics(context) + textures() + extra
+    }
+
+    /**
+     * A PC game's textures do not fit beside everything else on a phone with little memory, and the
+     * game ends when they run out. The older translator can load the large ones at half size.
+     */
+    private fun textures(): Map<String, String> {
+        val memory = ActivityManager.MemoryInfo()
+        context.getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
+        return if (older && memory.totalMem < LITTLE_MEMORY) mapOf("GAMEDECK_HALF_TEXTURES" to "1") else emptyMap()
     }
 
     /**
@@ -201,6 +212,9 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
     companion object {
         /** Raise when [prepare] starts doing something more, so existing installs do it too. */
         private const val PREFIX_VERSION = 3
+
+        /** A phone sold with 4 GB reports somewhat less, one with 6 GB well over this. */
+        private const val LITTLE_MEMORY = 5L shl 30
 
         private val TRANSLATORS = mapOf(
             "dxvk" to listOf("d3d8", "d3d9", "d3d10core", "d3d11", "dxgi"),
