@@ -36,6 +36,7 @@ object Library {
         val url = "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?access_token=$token" +
             "&steamid=${session.steamId}&include_appinfo=1&include_played_free_games=1"
         val connection = URL(url).openConnection() as HttpURLConnection
+        var done = false
         val games = try {
             connection.connectTimeout = 15_000
             connection.readTimeout = 30_000
@@ -43,31 +44,28 @@ object Library {
             // The address carries the token, so errors must not include it.
             if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
             val text = connection.inputStream.bufferedReader().use { it.readText() }
+            done = true
             JSONObject(text).getJSONObject("response").optJSONArray("games") ?: JSONArray()
         } finally {
-            connection.disconnect()
+            if (!done) connection.disconnect()
         }
         val art = saved(context)?.takeIf { it.optString("steamid") == session.steamId }?.optJSONObject("art") ?: JSONObject()
+        addArt(games, art)
         write(context, session.steamId, games, art)
         return parse(games, art)
     }
 
-    /** Asks the store where the art of [games] is, for those not known yet, and returns the list with it. */
-    fun withArt(context: Context, session: Session, games: List<Game>): List<Game> {
-        val saved = saved(context)?.takeIf { it.optString("steamid") == session.steamId } ?: return games
-        val art = saved.optJSONObject("art") ?: JSONObject()
-        val missing = games.map { it.appId }.filter { !art.has(it.toString()) }
-        if (missing.isEmpty()) return games
+    /** Asks the store where the art of [games] is, for those not known yet. */
+    private fun addArt(games: JSONArray, art: JSONObject) {
+        val missing = (0 until games.length()).map { games.getJSONObject(it).getInt("appid") }
+            .filter { !art.has(it.toString()) }
         for (batch in missing.chunked(50)) {
             try {
                 readArt(batch, art)
             } catch (e: Exception) {
-                break
+                return
             }
         }
-        val list = saved.getJSONArray("games")
-        write(context, session.steamId, list, art)
-        return parse(list, art)
     }
 
     private fun readArt(appIds: List<Int>, art: JSONObject) {
@@ -78,14 +76,16 @@ object Library {
         val url = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=" +
             URLEncoder.encode(input.toString(), "UTF-8")
         val connection = URL(url).openConnection() as HttpURLConnection
+        var done = false
         val items = try {
             connection.connectTimeout = 10_000
             connection.readTimeout = 20_000
             if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
-            JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-                .getJSONObject("response").optJSONArray("store_items") ?: JSONArray()
+            val text = connection.inputStream.bufferedReader().use { it.readText() }
+            done = true
+            JSONObject(text).getJSONObject("response").optJSONArray("store_items") ?: JSONArray()
         } finally {
-            connection.disconnect()
+            if (!done) connection.disconnect()
         }
         // Delisted games get an empty entry, so they are not asked for again.
         for (id in appIds) art.put(id.toString(), JSONObject())

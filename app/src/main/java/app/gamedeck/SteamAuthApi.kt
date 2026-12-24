@@ -79,17 +79,19 @@ object SteamAuthApi {
     }
 
     private fun read(connection: HttpURLConnection): JSONObject {
+        var done = false
         try {
             val status = connection.responseCode
             val result = connection.getHeaderField("x-eresult")?.toIntOrNull()
             if (result != null && result != 1) throw SteamException(result)
             if (status != 200) throw IOException("HTTP $status")
             val body = connection.inputStream.bufferedReader().use { it.readText() }
+            done = true
             return JSONObject(body).optJSONObject("response") ?: JSONObject()
         } catch (e: org.json.JSONException) {
             throw IOException("Unreadable answer from Steam")
         } finally {
-            connection.disconnect()
+            if (!done) connection.disconnect()
         }
     }
 }
