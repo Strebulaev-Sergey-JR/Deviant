@@ -41,6 +41,7 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
         if (!File(prefix, "system.reg").isFile) throw IOException("Windows did not finish setting itself up")
         addGraphics()
         chooseGraphics()
+        dropServices()
         addFonts()
         done.writeText(version)
     }
@@ -88,6 +89,19 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
         run(120, "regedit.exe", "/S", windowsPath(overrides))
         server(120, "-w")
         overrides.delete()
+    }
+
+    /** Services of Windows that no game needs, each a process holding memory beside it. */
+    private fun dropServices() {
+        val file = File(temp, "services.reg")
+        file.writeText(
+            "REGEDIT4\r\n\r\n" + UNUSED_SERVICES.joinToString("") {
+                "[HKEY_LOCAL_MACHINE\\System\\CurrentControlSet\\Services\\$it]\r\n\"Start\"=dword:00000004\r\n\r\n"
+            },
+        )
+        run(120, "regedit.exe", "/S", windowsPath(file))
+        server(120, "-w")
+        file.delete()
     }
 
     private fun addFonts() {
@@ -215,10 +229,13 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
 
     companion object {
         /** Raise when [prepare] starts doing something more, so existing installs do it too. */
-        private const val PREFIX_VERSION = 4
+        private const val PREFIX_VERSION = 5
 
         /** A phone sold with 4 GB reports somewhat less, one with 6 GB well over this. */
         private const val LITTLE_MEMORY = 5L shl 30
+
+        /** The on-screen keyboard of Windows, its event log and its printing. */
+        private val UNUSED_SERVICES = listOf("TabletInputService", "eventlog", "Spooler")
 
         private val TRANSLATORS = mapOf(
             "dxvk" to listOf("d3d8", "d3d9", "d3d10core", "d3d11", "dxgi"),

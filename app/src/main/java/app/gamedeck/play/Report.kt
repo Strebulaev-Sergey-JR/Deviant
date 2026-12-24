@@ -96,6 +96,7 @@ object Report {
         }
         section("Errors", log?.let { file -> tail(file, ERROR_LINES) { ERRORS.containsMatchIn(it) && wanted(it) } }.orEmpty())
         section("Memory", samples(context).takeIf { it.isFile }?.readLines().orEmpty().takeLast(8))
+        section("Running", running())
         section("Ended", exits(context))
         // Unity games keep their own account of how far they got, and why they stopped.
         val engine = File(context.filesDir, "wine/prefix/drive_c/users/steamuser/AppData/LocalLow")
@@ -108,7 +109,6 @@ object Report {
                 listOf(file.name + ":") + tail(file, TRANSLATOR_LINES) { it.isNotBlank() }
             },
         )
-        section("Running", running())
         fun steamLogs() {
             val steam = File(context.filesDir, "wine/prefix/drive_c/Program Files (x86)/Steam/logs")
             for (name in listOf("console_log.txt", "steamui_html.txt", "webhelper.txt", "bootstrap_log.txt")) {
