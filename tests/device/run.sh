@@ -139,7 +139,13 @@ while [ ${#queue[@]} -gt 0 ]; do
     queue=("${queue[@]:1}")
     name=$(basename "$library")
     [ -e "$libraries/$name" ] && continue
-    device pull "/vendor/lib64/$library" "$libraries/$name" >/dev/null 2>&1 || continue
+    if ! device pull "/vendor/lib64/$library" "$libraries/$name" >/dev/null 2>&1; then
+        # Mesa's compiler is not where the driver is. Everything else from the system is found anyway.
+        case $name in libLLVM*) ;; *) continue ;; esac
+        found=$(on "find /system /system_ext /apex /vendor -name $name 2>/dev/null" | head -1 | tr -d '\r')
+        echo "$name: ${found:-missing}"
+        [ -n "$found" ] && device pull "$found" "$libraries/$name" >/dev/null || continue
+    fi
     for needed in $(readelf -d "$libraries/$name" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
         queue+=("$needed")
     done
@@ -162,7 +168,7 @@ say "Valve's Steam client installs and opens"
 on am force-stop $package
 device logcat -c
 launch=$((launch + 1))
-on "am start -n $package/.play.GameActivity --el launch $launch --ez steam true"
+on "am start -n $package/.play.GameActivity --el launch $launch --ez steam true --es variables 'WINEDEBUG=err+all,+process,+seh'"
 for _ in $(seq 100); do
     device logcat -d | grep -qE 'GameDeck: (failed|the desktop ended)' && break
     as_app "ls \"files/wine/prefix/drive_c/Program Files (x86)/Steam/logs\"" 2>/dev/null | grep -q . && break
@@ -172,9 +178,15 @@ done
 for minute in $(seq 10); do
     sleep 60
     on screencap -p /sdcard/shot.png && device pull /sdcard/shot.png "$results/steam-$minute.png" >/dev/null
+    on ps -A -o PID,RSS,ARGS | grep -i 'steam' | cut -c1-200 > "$results/steam-$minute.ps.txt"
 done
 collect steam
 as_app "ls -la \"files/wine/prefix/drive_c/Program Files (x86)/Steam\" \"files/wine/prefix/drive_c/Program Files (x86)/Steam/logs\"" > "$results/steam.files.txt" 2>&1
+
+steam="files/wine/prefix/drive_c/Program Files (x86)/Steam"
+for log in console_log bootstrap_log steamui_html cef_log webhelper_js connection_log; do
+    as_app "cat \"$steam/logs/$log.txt\"" > "$results/steam.$log.txt" 2>&1
+done
 
 head -50 "$results"/*.test.log
 exit $failed
