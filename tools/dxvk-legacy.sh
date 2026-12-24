@@ -41,6 +41,10 @@ patch("src/dxvk/dxvk_context.cpp",
 # ARM64EC calls itself x86-64 but has no x87 control word.
 patch("src/d3d9/d3d9_device.cpp", "defined(__x86_64__) || defined(__ia64))",
       "defined(__x86_64__) || defined(__ia64)) && !defined(__arm64ec__)")
+# ARM64EC takes the x86 intrinsics from intrin.h, and cannot run x86 assembly.
+patch("src/util/util_bit.h", "#ifndef _MSC_VER\n", "#if !defined(_MSC_VER) && !defined(__arm64ec__)\n")
+patch("src/util/util_bit.h", "    #elif defined(__GNUC__) || defined(__clang__)\n    uint32_t res;",
+      "    #elif (defined(__GNUC__) || defined(__clang__)) && !defined(__arm64ec__)\n    uint32_t res;")
 # The import libraries in the source tree are for x86; ours are made below.
 patch("meson.build", "if (cpu_family == 'x86_64')\n  dxvk_library_path = meson.source_root() + '/lib'\n"
       "else\n  dxvk_library_path = meson.source_root() + '/lib32'\nendif",
