@@ -95,20 +95,12 @@ jobs:
         run: |
           timeout 120 xvfb-run -a wineboot -i
           cd tests
-          timeout 90 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe $TESTS 2> wine.log | tee out.log | grep -v '^    Objects\|^        \[' | cut -c 1-1000 | head -n 400
+          timeout 90 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe $TESTS > out.log 2> wine.log || true
+          grep -v '^info\|^    Objects\|^        \[' out.log | cut -c 1-1000 | head -n 400 || true
           tail -n 1 out.log | grep -q ' 0 failed'
           ! grep -E 'VUID|SYNC-HAZARD|Validation Error' out.log
           # As on a phone with little memory.
           [ ${{ matrix.direct3d }} = dxvk ] || GAMEDECK_TEXTURE_SKIP=1 timeout 60 xvfb-run -a wine test.exe large_texture
-      - name: Where it broke off
-        if: failure()
-        run: |
-          cd tests
-          last=$(tr -d '\r' < out.log | grep -E '^[a-z_0-9]+$' | tail -n 1)
-          echo "broke off in $last"
-          WINEDEBUG=+seh,+debugstr timeout 60 xvfb-run -a wine test.exe "$last" 2>&1 | grep -vE '^info|code=6ba|:call_|RtlRestoreContext' | cut -c 1-300 | tail -n 60
-        env:
-          WINEDLLOVERRIDES: d3d10core,d3d11,dxgi,d3dcompiler_47=n;mscoree,mshtml=
       - name: What was written on the way
         if: always()
         run: "[ ! -e tests/wine.log ] || grep -v '^$' tests/wine.log | sort | uniq -c | sort -rn | head -n 60"
