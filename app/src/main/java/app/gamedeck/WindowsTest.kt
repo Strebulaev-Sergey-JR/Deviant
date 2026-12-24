@@ -42,7 +42,7 @@ object WindowsTest {
             }
 
             try {
-                Runtime.install(app, ::show)
+                WindowsRuntime.install(app, ::show)
                 show("Setting up Windows (the first time takes a few minutes)")
                 timed(::show, "Windows is set up") { wine.prepare() }
                 timed(::show, "A 64-bit program ran") { show(wine.run(120, "cmd.exe", "/c", "ver")) }

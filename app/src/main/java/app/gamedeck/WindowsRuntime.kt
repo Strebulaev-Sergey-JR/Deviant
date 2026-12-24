@@ -15,7 +15,7 @@ import java.security.MessageDigest
  * repository's "runtime" workflow. It is too big for the APK, so the app downloads the one archive
  * named here and accepts it only with this checksum.
  */
-object Runtime {
+object WindowsRuntime {
     private const val NAME = "amphora-wine-11.0-ef4ea8d32f17-fex-727948a-gfx-9c31f774"
     private const val URL_ = "https://github.com/Strebulaev-Sergey-JR/GameDeck/releases/download/$NAME/$NAME.tar.xz"
     private const val SHA256 = "c3bb34eb8df43a6223c19e4bb8c27dd78a1d3f1f912921974e4225f378675b8b"

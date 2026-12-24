@@ -10,7 +10,7 @@ import java.util.concurrent.TimeUnit
  * so every program is started through the system's own loader, which only reads them.
  */
 class Wine(context: Context) {
-    private val runtime = Runtime.folder(context)
+    private val runtime = WindowsRuntime.folder(context)
     private val base = File(context.filesDir, "wine")
     private val prefix = File(base, "prefix")
     private val home = File(base, "home")
