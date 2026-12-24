@@ -12,7 +12,7 @@ android {
         targetSdk = 36
         // Android only updates an app to a higher version code, so it follows the CI run number.
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0)
-        versionName = "0.7.5"
+        versionName = "0.8.0"
     }
 
     // Updates keep the app's data only when every build is signed with the same key.
@@ -28,11 +28,16 @@ android {
         }
     }
 
+    // Libraries ship the same metadata files for desktop Java, which the app does not use.
+    packaging {
+        resources.excludes += setOf("META-INF/versions/**", "META-INF/*.kotlin_module", "META-INF/INDEX.LIST", "META-INF/DEPENDENCIES")
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Without the key (a fork, a local build) the APK cannot update an installed one.
             signingConfig = signingConfigs.findByName("stable") ?: signingConfigs.getByName("debug")
         }
@@ -41,4 +46,11 @@ android {
 
 dependencies {
     implementation("com.google.zxing:core:3.5.4")
+    // Steam's network protocol, with the parts it needs for unpacking and decrypting game files.
+    implementation("in.dragonbra:javasteam:1.8.0")
+    implementation("com.google.protobuf:protobuf-java:4.31.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.87")
+    implementation("com.github.luben:zstd-jni:1.6.0-3@aar")
+    implementation("org.tukaani:xz:1.12")
 }

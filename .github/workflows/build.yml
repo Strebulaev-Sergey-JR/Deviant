@@ -55,5 +55,5 @@ jobs:
         run: |
           mv app-release.apk GameDeck.apk
           echo $((100 + GITHUB_RUN_NUMBER)) > version.txt
-          gh release view dev >/dev/null 2>&1 || gh release create dev --prerelease --title "Latest test build" --notes "Latest test build. Includes ZXing core, Apache License 2.0."
+          gh release view dev >/dev/null 2>&1 || gh release create dev --prerelease --title "Latest test build" --notes "Latest test build. Third-party components: https://github.com/$GH_REPO/blob/main/NOTICES"
           gh release upload dev GameDeck.apk version.txt --clobber
