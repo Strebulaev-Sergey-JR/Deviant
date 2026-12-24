@@ -17,6 +17,7 @@ object Report {
     private const val LOGCAT_LINES = 20
     private const val STEAM_LINES = 8
     private const val FILES = 40
+    private const val ENGINE_LINES = 30
     private const val LIMIT = 12_000
     private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck")
     private val ERRORS = Regex(":err:|^err: |^wine: |Unhandled|Assertion")
@@ -50,6 +51,10 @@ object Report {
             lines.forEach(::appendLine)
         }
         section("Errors", log?.let { file -> tail(file, ERROR_LINES) { ERRORS.containsMatchIn(it) && wanted(it) } }.orEmpty())
+        // Unity games keep their own account of how far they got, and why they stopped.
+        val engine = File(context.filesDir, "wine/prefix/drive_c/users/steamuser/AppData/LocalLow")
+            .walkTopDown().maxDepth(3).filter { it.name == "Player.log" }.maxByOrNull { it.lastModified() }
+        section("Game's own log", engine?.let { file -> tail(file, ENGINE_LINES) { it.isNotBlank() } }.orEmpty())
         section("Running", running())
         section("Android", android())
         section("Log", log?.let { tail(it, LOG_LINES, ::wanted) }.orEmpty())
