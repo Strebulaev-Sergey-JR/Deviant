@@ -59,6 +59,10 @@ patch("src/util/util_vector.h", "    _mm_store_ps(result.data, value);\n",
 patch("src/util/sync/sync_spinlock.h", "        _mm_pause();\n",
       "#ifdef __arm64ec__\n        __asm__ __volatile__(\"yield\");\n#else\n"
       "        _mm_pause();\n#endif\n")
+# Today's MinGW headers have what this one had to declare itself.
+patch("src/d3d9/d3d9_include.h",
+      "typedef struct _D3DDEVINFO_RESOURCEMANAGER\n{\n  char dummy;\n} "
+      "D3DDEVINFO_RESOURCEMANAGER, * LPD3DDEVINFO_RESOURCEMANAGER;\n", "")
 # The import libraries in the source tree are for x86; ours are made below.
 patch("meson.build", "if (cpu_family == 'x86_64')\n  dxvk_library_path = meson.source_root() + '/lib'\n"
       "else\n  dxvk_library_path = meson.source_root() + '/lib32'\nendif",
