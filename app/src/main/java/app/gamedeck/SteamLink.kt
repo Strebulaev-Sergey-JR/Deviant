@@ -30,15 +30,6 @@ class SteamLink(session: Session, loginId: Int) : Closeable {
     @Volatile
     private var open = true
 
-    companion object {
-        /** Chosen once for this install. */
-        fun loginId(context: Context): Int {
-            val prefs = context.getSharedPreferences("device", Context.MODE_PRIVATE)
-            prefs.getInt("login_id", 0).takeIf { it != 0 }?.let { return it }
-            return Random.nextInt(1, Int.MAX_VALUE).also { prefs.edit().putInt("login_id", it).apply() }
-        }
-    }
-
     val apps: SteamApps
     val content: SteamContent
     val cellId: Int? get() = client.cellID
@@ -98,9 +89,16 @@ class SteamLink(session: Session, loginId: Int) : Closeable {
         client.disconnect()
     }
 
-    private companion object {
+    companion object {
+        /** Chosen once for this install. */
+        fun loginId(context: Context): Int {
+            val prefs = context.getSharedPreferences("device", Context.MODE_PRIVATE)
+            prefs.getInt("login_id", 0).takeIf { it != 0 }?.let { return it }
+            return Random.nextInt(1, Int.MAX_VALUE).also { prefs.edit().putInt("login_id", it).apply() }
+        }
+
         /** Android ships a cut-down provider under the same name, without the AES modes Steam uses. */
-        fun useFullCrypto() {
+        private fun useFullCrypto() {
             if (Security.getProvider("BC")?.javaClass == BouncyCastleProvider::class.java) return
             Security.removeProvider("BC")
             Security.addProvider(BouncyCastleProvider())
