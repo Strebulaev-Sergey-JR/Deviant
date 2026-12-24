@@ -1,8 +1,6 @@
 package app.gamedeck.play
 
 import android.app.Activity
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -33,7 +31,6 @@ import android.widget.TextView
 import android.window.OnBackInvokedDispatcher
 import app.amphora.sdk.internal.driver.WineDriver
 import app.gamedeck.Games
-import app.gamedeck.Phone
 import app.gamedeck.R
 import app.gamedeck.WindowsRuntime
 import app.gamedeck.Wine
@@ -220,6 +217,7 @@ class GameActivity : Activity(), Desktop.Events {
         addMenuButton()
         askForSound()
 
+        Report.started(this, appId, command)
         val process = wine.startDesktop(width, height, command, folder)
         Thread({
             val code = process.waitFor()
@@ -356,6 +354,7 @@ class GameActivity : Activity(), Desktop.Events {
             change(settings.copy(stretch = !settings.stretch))
             fit()
         }
+        add(getString(R.string.copy_report)) { Report.copy(this, title()) }
         add(getString(R.string.quit_game)) { quit() }
         val scroll = ScrollView(this).apply {
             setBackgroundColor(0xD0000000.toInt())
@@ -413,12 +412,9 @@ class GameActivity : Activity(), Desktop.Events {
             setPadding(48, 48, 48, 48)
             this.text = "${getString(R.string.game_failed)}\n$message\n\n$log"
         }
-        val report = "${title()}\n${Phone.chip}, Android API ${Build.VERSION.SDK_INT}\n$message\n$log"
         val copy = Button(this).apply {
             setText(R.string.copy_report)
-            setOnClickListener {
-                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(title(), report))
-            }
+            setOnClickListener { Report.copy(this@GameActivity, title(), message) }
         }
         val close = Button(this).apply {
             setText(R.string.close)

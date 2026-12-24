@@ -29,6 +29,7 @@ import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
 import app.gamedeck.play.GameActivity
+import app.gamedeck.play.Report
 import app.gamedeck.play.showLaunchOptions
 import java.io.File
 import java.net.ConnectException
@@ -120,13 +121,9 @@ class ShellActivity : Activity() {
         if (!lastRun.isFile || GameActivity.running(this)) return
         val name = lastRun.readText()
         lastRun.delete()
-        val log = File(filesDir, "wine/wine.log").takeIf { it.isFile }?.readText()?.takeLast(6000).orEmpty()
-        val report = "$name\n${Phone.chip}, Android API ${Build.VERSION.SDK_INT}\n$log"
         AlertDialog.Builder(this)
             .setMessage(getString(R.string.closed_early, name))
-            .setPositiveButton(R.string.copy_report) { _, _ ->
-                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(name, report))
-            }
+            .setPositiveButton(R.string.copy_report) { _, _ -> Report.copy(this, name) }
             .setNegativeButton(R.string.close, null)
             .show()
     }

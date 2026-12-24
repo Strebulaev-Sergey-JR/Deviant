@@ -146,7 +146,8 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
             "USER" to "steamuser",
             "LANG" to "en_US.UTF-8",
             "LC_ALL" to "en_US.UTF-8",
-            "WINEDEBUG" to "fixme-all",
+            // Which libraries of its own a program loaded says what it is made with, for a report.
+            "WINEDEBUG" to "fixme-all,+loaddll",
             // Proton would hand Steam's own libraries over to a Linux Steam, which a phone has not got.
             "PROTON_DISABLE_LSTEAMCLIENT" to "1",
             // Start menu entries mean nothing here.
