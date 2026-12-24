@@ -70,4 +70,4 @@ for architecture in "$@"; do
     *) echo "unknown architecture $architecture"; exit 2 ;;
   esac
 done
-ls -lR "$out"
+ls -l "$out"/*

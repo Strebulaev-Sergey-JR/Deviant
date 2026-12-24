@@ -12,6 +12,10 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
+    strategy:
+      fail-fast: false
+      matrix:
+        architecture: [x86_64, arm64ec, i386]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -27,81 +31,73 @@ jobs:
             work/Vulkan-Headers
             work/SPIRV-Headers
           key: d3d-${{ hashFiles('tools/d3d.sh') }}
-      - name: Build for the tests
-        run: tools/d3d.sh out x86_64
-      - name: Build for phones
-        run: tools/d3d.sh out arm64ec i386
+      - run: tools/d3d.sh out ${{ matrix.architecture }}
       - name: Build the tests
+        if: matrix.architecture == 'x86_64'
         run: |
-          mkdir -p tests-out
-          work/llvm-mingw-*/bin/x86_64-w64-mingw32-clang++ -std=c++20 -O1 -static -Wall -o tests-out/test.exe \
+          work/llvm-mingw-*/bin/x86_64-w64-mingw32-clang++ -std=c++20 -O1 -static -Wall -o out/test.exe \
             native/d3d/test/*.cpp -luser32 -ld3d11 -ldxguid
       - uses: actions/upload-artifact@v7
         with:
-          name: d3d
+          name: d3d-${{ matrix.architecture }}
           path: out
-      - uses: actions/upload-artifact@v7
-        with:
-          name: tests
-          path: tests-out
 
   draw:
     needs: build
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # DXVK runs the same tests to show that they ask for the right thing.
+        direct3d: [own, dxvk]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: d3d
+          name: d3d-x86_64
           path: out
-      - uses: actions/download-artifact@v8
-        with:
-          name: tests
-          path: tests
       - name: Install Wine and the software driver
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends wine wine64 mesa-vulkan-drivers vulkan-validationlayers vulkan-tools xvfb
+          sudo apt-get install -y --no-install-recommends wine wine64 mesa-vulkan-drivers vulkan-validationlayers xvfb
           wine --version
-          vulkaninfo --summary | tail -n 20
-      - name: Fetch Microsoft's shader compiler and DXVK, to compare with
+      - name: Fetch Microsoft's shader compiler
         run: |
+          mkdir tests
+          cp out/test.exe tests/
           curl -fsSL -o tests/d3dcompiler_47.dll \
             https://raw.githubusercontent.com/mozilla/fxc2/807d26f4e4e9e9d0d0d6c1e05493b28eafb20e91/dll/d3dcompiler_47.dll
           [ "$(git hash-object tests/d3dcompiler_47.dll)" = b1202611d2b455389e785d9a187db0538627113a ]
+      - name: Take GameDeck's own
+        if: matrix.direct3d == 'own'
+        run: |
+          cp out/x86_64-windows/*.dll tests/
+          {
+            echo VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation
+            echo VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT
+            echo VK_KHRONOS_VALIDATION_LOG_FILENAME="$PWD/validation.log"
+          } >> "$GITHUB_ENV"
+      - name: Take DXVK
+        if: matrix.direct3d == 'dxvk'
+        run: |
           curl -fsSL -o dxvk.tar.gz https://github.com/doitsujin/dxvk/releases/download/v2.7.1/dxvk-2.7.1.tar.gz
           echo "d85ce7c79f57ecd765aaa1b9e7007cb875e6fde9f6d331df799bce73d513ce87  dxvk.tar.gz" | sha256sum -c -
           tar -xzf dxvk.tar.gz
-          for kind in own dxvk; do cp -r tests "$kind"; done
-          cp out/x86_64-windows/*.dll own/
-          cp dxvk-2.7.1/x64/{d3d11,dxgi}.dll dxvk/
-      - name: Prepare Windows
-        env:
-          WINEDEBUG: -all
-          WINEDLLOVERRIDES: mscoree,mshtml=
-        run: xvfb-run -a wineboot -i
-      - name: Check the tests themselves with DXVK
+          cp dxvk-2.7.1/x64/{d3d11,dxgi}.dll tests/
+      - name: Draw
         env:
           WINEDEBUG: -all
           WINEDLLOVERRIDES: d3d11,dxgi,d3dcompiler_47=n;mscoree,mshtml=
-        run: cd dxvk && timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe
-      - name: Draw with GameDeck's own
-        env:
-          WINEDEBUG: -all,+debugstr
-          WINEDLLOVERRIDES: d3d11,dxgi,d3dcompiler_47=n;mscoree,mshtml=
-          VK_INSTANCE_LAYERS: VK_LAYER_KHRONOS_validation
-          VK_LAYER_ENABLES: VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT
-          VK_KHRONOS_VALIDATION_LOG_FILENAME: ${{ github.workspace }}/validation.log
         run: |
-          cd own
-          timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe 2>wine.log
-          status=$?
-          exit $status
-      - name: What Vulkan's own checks say
+          xvfb-run -a wineboot -i
+          cd tests
+          timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe 2> wine.log
+      - name: What was written on the way
         if: always()
         run: |
-          [ -e own/wine.log ] && grep -v '^$' own/wine.log | sort | uniq -c | sort -rn | head -n 60
+          [ ! -e tests/wine.log ] || grep -v '^$' tests/wine.log | sort | uniq -c | sort -rn | head -n 60
           [ -e validation.log ] || exit 0
-          grep -oE '(VUID|SYNC|UNASSIGNED)-[A-Za-z0-9_-]+' validation.log | sort | uniq -c | sort -rn
+          grep -oE '(VUID|SYNC|UNASSIGNED)-[A-Za-z0-9_-]+' validation.log | sort | uniq -c | sort -rn || true
           head -c 20000 validation.log
           ! grep -qE 'Validation Error|SYNC-HAZARD' validation.log

@@ -269,7 +269,7 @@ public:
         if (!out) return DXGI_ERROR_INVALID_CALL;
         *out = nullptr;
         std::vector<HMONITOR> monitors;
-        EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR m, HDC, LPRECT, LPARAM to) -> WINBOOL {
+        EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR m, HDC, LPRECT, LPARAM to) WINAPI -> WINBOOL {
             reinterpret_cast<std::vector<HMONITOR>*>(to)->push_back(m);
             return TRUE;
         }, LPARAM(&monitors));

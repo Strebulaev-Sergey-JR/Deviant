@@ -10,10 +10,6 @@ namespace {
 // Memory the processor sees is waited for before it is read or written over.
 bool plainMemory(Resource& r) { return r.buffer() ? r.buffer()->desc.Usage == D3D11_USAGE_STAGING : r.image()->plain; }
 
-template <class T, class Interface>
-T* own(Interface* p) {
-    return static_cast<T*>(p);
-}
 Buffer* own(ID3D11Buffer* p) { return static_cast<Buffer*>(p); }
 Srv* own(ID3D11ShaderResourceView* p) { return static_cast<Srv*>(static_cast<ID3D11ShaderResourceView1*>(p)); }
 Uav* own(ID3D11UnorderedAccessView* p) { return static_cast<Uav*>(static_cast<ID3D11UnorderedAccessView1*>(p)); }
