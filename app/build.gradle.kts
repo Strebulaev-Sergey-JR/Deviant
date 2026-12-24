@@ -51,6 +51,6 @@ dependencies {
     implementation("com.google.protobuf:protobuf-java:4.31.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
-    implementation("com.github.luben:zstd-jni:1.6.0-3@aar")
+    implementation("com.github.luben:zstd-jni:1.5.7-6@aar")
     implementation("org.tukaani:xz:1.12")
 }
