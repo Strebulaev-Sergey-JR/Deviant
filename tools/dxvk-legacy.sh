@@ -37,6 +37,8 @@ patch("src/dxvk/dxvk_context.cpp",
       "    viewportCount = std::min(viewportCount,\n"
       "      m_device->properties().core.properties.limits.maxViewports);\n\n"
       "    for (uint32_t i = 0; i < viewportCount; i++) {\n      m_state.vp.viewports[i] = viewports[i].viewport;")
+# The newer C++ library does not take a key made of nothing.
+patch("src/dxvk/dxvk_pipemanager.cpp", "      std::tuple(),\n", "      std::tuple(DxvkShaderPipelineLibraryKey()),\n")
 # A phone with 4 GB cannot hold the textures of a PC game. With GAMEDECK_TEXTURE_SKIP=1 or 2 a large
 # texture that is only ever sampled loses that many of its largest mips, each three quarters of what
 # was left. The game goes on numbering mips as before and is told the size it asked for.
