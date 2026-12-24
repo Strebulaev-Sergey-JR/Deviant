@@ -3,7 +3,7 @@ name: device
 on:
   pull_request:
   push:
-    branches: [main, feat/play-games, feat/own-direct3d]
+    branches: [main]
 permissions:
   contents: read
 jobs:

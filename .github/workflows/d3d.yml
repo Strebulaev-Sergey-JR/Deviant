@@ -148,8 +148,19 @@ jobs:
           curl -fsSL --retry 5 --retry-all-errors -O \
             https://raw.githubusercontent.com/mozilla/fxc2/807d26f4e4e9e9d0d0d6c1e05493b28eafb20e91/dll/${{ matrix.compiler }}
           [ "$(git hash-object ${{ matrix.compiler }})" = ${{ matrix.hash }} ]
-          timeout 300 xvfb-run -a wineboot -i
-          timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe > out.log 2> wine.log || true
-          cut -c 1-1000 out.log | head -n 400
-          grep -v '^$' wine.log | sort | uniq -c | sort -rn | head -n 40
-          grep -qE '^[1-9][0-9]* tests, 0 failed' out.log
+          # One screen for all of it: Wine's own programs outlive the first command and would lose theirs.
+          Xvfb :9 -screen 0 1280x720x24 &
+          export DISPLAY=:9
+          timeout 300 wineboot -i
+          # Several times, since what goes wrong between threads does not do so each time.
+          for turn in 1 2 3 4; do
+            WINEDEBUG=-all,+loaddll timeout 120 wine test.exe > out.log 2> wine.log || true
+            if ! grep -qE '^[1-9][0-9]* tests, 0 failed' out.log; then
+              echo "turn $turn"
+              cut -c 1-1000 out.log | head -n 400
+              tail -n 60 wine.log
+              exit 1
+            fi
+            tail -n 1 out.log
+          done
+          grep -v '^$\|loaddll' wine.log | sort | uniq -c | sort -rn | head -n 40

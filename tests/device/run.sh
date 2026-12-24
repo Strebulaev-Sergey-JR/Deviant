@@ -181,7 +181,7 @@ for program in direct3d direct3d32; do
     collect $program
     # The container's driver is too old to draw with, and a phone's is not: what is drawn is checked
     # by the d3d workflow, on an ARM machine as well.
-    check "$program: it is the one that is asked" 'gamedeck: (Direct3D on|.* is needed|.* lacks)' "$results/$program.wine.log"
+    check "$program: it is the one that is asked" 'gamedeck: (Direct3D on|.* is needed|.* lacks|the driver cannot)' "$results/$program.wine.log"
     check "$program: it draws, or says that it cannot" '^[0-9]+ tests, 0 failed|^no device: 887a0004' "$results/$program.test.log"
 done
 as_app "rm files/settings/0.json"

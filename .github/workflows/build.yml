@@ -3,7 +3,7 @@ on:
   pull_request:
   push:
     # A branch listed here besides main gets a signed APK with the run, and nothing is published.
-    branches: [main, feat/play-games, feat/own-direct3d]
+    branches: [main]
 permissions:
   contents: read
 jobs:
