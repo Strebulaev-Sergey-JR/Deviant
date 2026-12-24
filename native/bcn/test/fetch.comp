@@ -13,10 +13,10 @@ layout(set = 0, binding = 1) uniform Base { uint base; };
 layout(set = 1, binding = 0, std430) writeonly buffer Result { vec4 result[]; };
 
 layout(push_constant) uniform Where {
-    uint width, layer, lod, start;
+    uint width, layer, lod, start, step;  // every step-th column is read
 };
 
 void main() {
     uvec2 at = gl_GlobalInvocationID.xy;
-    result[base + start + at.y * width + at.x] = texelFetch(image, ivec3(at, layer), int(lod));
+    result[base + start + at.y * width + at.x] = texelFetch(image, ivec3(at.x * step, at.y, layer), int(lod));
 }
