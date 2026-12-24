@@ -61,7 +61,7 @@ jobs:
           RUNTIME_NAME=$built-armv8
           cd out/artifacts
           for file in "$built"*; do mv "$file" "$RUNTIME_NAME${file#"$built"}"; done
-          sed -i "s/$built/$RUNTIME_NAME/g" ./*.sha256 ./*.env ./*.json
+          sed -i "s/$built/$RUNTIME_NAME/g" ./*.sha256 ./*.env
           cd ../..
           echo "name=$RUNTIME_NAME" >> "$GITHUB_OUTPUT"
           cat out/artifacts/runtime.env >> "$GITHUB_STEP_SUMMARY"
