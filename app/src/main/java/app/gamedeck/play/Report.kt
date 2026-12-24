@@ -24,7 +24,7 @@ object Report {
     private const val ENGINE_LINES = 30
     private const val TRANSLATOR_LINES = 45
     private const val LIMIT = 12_000
-    private const val SAMPLES = 20
+    private const val SAMPLES = 12
     private const val EXITS = 2
     private val SIGN_INS = Regex("eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_.-]+")
     private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck")
@@ -51,14 +51,20 @@ object Report {
     fun sample(context: Context, seconds: Long) {
         val memory = ActivityManager.MemoryInfo()
         context.getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
-        val held = File("/proc").listFiles().orEmpty()
-            .filter { ".exe" in read(File(it, "cmdline")) }
-            .sumOf { process ->
-                read(File(process, "status")).lineSequence().firstOrNull { it.startsWith("VmRSS:") }
-                    ?.filter(Char::isDigit)?.toLongOrNull() ?: 0L
-            }
+        val programs = File("/proc").listFiles().orEmpty().mapNotNull { process ->
+            val name = read(File(process, "cmdline")).split('\u0000').firstOrNull { it.endsWith(".exe", ignoreCase = true) }
+                ?: return@mapNotNull null
+            // What was moved out to compressed memory is still held.
+            val kilobytes = read(File(process, "status")).lineSequence()
+                .filter { it.startsWith("VmRSS:") || it.startsWith("VmSwap:") }
+                .sumOf { it.filter(Char::isDigit).toLongOrNull() ?: 0L }
+            name.substringAfterLast('\\').substringAfterLast('/') to kilobytes
+        }
+        val held = programs.sumOf { it.second }
+        val largest = programs.sortedByDescending { it.second }.take(4)
+            .joinToString { "${it.first} ${it.second shr 10}" }
         val line = "  ${seconds}s: ${memory.availMem shr 20} MB free of ${memory.totalMem shr 20}, " +
-            "Windows programs hold ${held shr 10} MB"
+            "Windows programs hold ${held shr 10} MB ($largest)"
         val file = samples(context)
         val before = if (file.isFile) file.readLines() else emptyList()
         file.writeText((before + line).takeLast(SAMPLES).joinToString("\n"))
@@ -95,8 +101,10 @@ object Report {
             lines.forEach(::appendLine)
         }
         section("Errors", log?.let { file -> tail(file, ERROR_LINES) { ERRORS.containsMatchIn(it) && wanted(it) } }.orEmpty())
+        val appId = started.substringBefore('\n').toIntOrNull() ?: 0
         section("Memory", samples(context).takeIf { it.isFile }?.readLines().orEmpty().takeLast(8))
         section("Running", running())
+        if (appId > 0) section("The game asks Steam for", SteamCalls.known(context, appId))
         section("Ended", exits(context))
         // Unity games keep their own account of how far they got, and why they stopped.
         val engine = File(context.filesDir, "wine/prefix/drive_c/users/steamuser/AppData/LocalLow")
@@ -121,7 +129,6 @@ object Report {
         if (throughSteam) steamLogs()
         section("Android", android())
         section("Log", log?.let { tail(it, LOG_LINES, ::wanted) }.orEmpty())
-        val appId = started.substringBefore('\n').toIntOrNull() ?: 0
         if (appId > 0) {
             // The names tell what a game is built with.
             val folder = Games.folder(context, appId)

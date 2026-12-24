@@ -250,6 +250,8 @@ class GameActivity : Activity(), Desktop.Events {
 
     private fun watchMemory() {
         val app = applicationContext
+        val game = appId
+        Thread({ if (game > 0) SteamCalls.collect(app, game) }, "steam-calls").apply { isDaemon = true }.start()
         Thread({
             var seconds = 0L
             while (true) {
