@@ -60,7 +60,7 @@ build() {
     mv "$objects/$(basename "$source" .cpp).o" "$objects/9/"
   done
   local link=("$triple-clang++" "$@" -shared -static -s -Wl,--gc-sections,--enable-stdcall-fixup,--kill-at)
-  "${link[@]}" -o "$out/$folder/dxgi.dll" "$here/src/dxgi.def" "$objects"/{dxgi,com,vk,log,ready}.o -luser32
+  "${link[@]}" -o "$out/$folder/dxgi.dll" "$here/src/dxgi.def" "$objects"/{dxgi,chip,com,vk,log,ready}.o -luser32
   "$triple-clang++" "${common[@]}" "$@" -shared -static -s -Wl,--enable-stdcall-fixup,--kill-at -o "$out/$folder/d3d10core.dll" "$here"/src10/d3d10core.{def,cpp}
   "${link[@]}" -o "$out/$folder/d3d11.dll" "$here/src/d3d11.def" \
     $(ls "$objects"/*.o | grep -v '/dxgi\.o$') -luser32
