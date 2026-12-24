@@ -40,6 +40,20 @@ jobs:
       - run: |
           sed -i 's/-march=armv8.2-a/-march=armv8-a/' scripts/d3d.sh scripts/mesa-wgl.sh
           [ "$(grep -l -- '-march=armv8-a ' scripts/d3d.sh scripts/mesa-wgl.sh | wc -l)" = 2 ]
+      # The recipes build with modest optimisation. None of this is for one processor: link-time
+      # optimisation where the toolchain takes it, the higher level elsewhere, and no profiler.
+      - run: |
+          sed -i 's/-DENABLE_FEXCORE_PROFILER=True -DENABLE_LTO=False/-DENABLE_FEXCORE_PROFILER=False -DENABLE_LTO=True/' scripts/fex.sh
+          sed -i 's/CFLAGS="-O2 /CFLAGS="-O3 /; s/CROSSCFLAGS="-O2 /CROSSCFLAGS="-O3 /' scripts/wine.sh
+          sed -i 's/cflags="-O2 /cflags="-O3 /' scripts/d3d.sh
+          sed -i 's/ -mtune=cortex-x3//' scripts/d3d.sh scripts/mesa-wgl.sh
+          sed -i 's/--buildtype=release --wrap-mode=nodownload -Db_ndebug=true/--buildtype=release --wrap-mode=nodownload -Db_ndebug=true -Db_lto=true -Db_lto_mode=thin/' scripts/turnip.sh
+          # A recipe that has changed must not quietly stay as it was.
+          grep -q 'ENABLE_LTO=True' scripts/fex.sh
+          [ "$(grep -c 'CFLAGS="-O3 ' scripts/wine.sh)" = 2 ]
+          grep -q 'cflags="-O3 ' scripts/d3d.sh
+          ! grep -q 'mtune=cortex-x3' scripts/d3d.sh scripts/mesa-wgl.sh
+          grep -q 'b_lto=true' scripts/turnip.sh
       - uses: ./.github/actions/setup-buildstream
       # A cold build takes hours, so what is already built is carried to the next run, also after
       # a failure.
@@ -62,7 +76,7 @@ jobs:
           . out/artifacts/runtime.env
           # The engine names a runtime after its sources, which the changed flags leave as they were.
           built=$RUNTIME_NAME
-          RUNTIME_NAME=$built-armv8
+          RUNTIME_NAME=$built-armv8-opt
           cd out/artifacts
           for file in "$built"*; do mv "$file" "$RUNTIME_NAME${file#"$built"}"; done
           sed -i "s/$built/$RUNTIME_NAME/g" ./*.sha256 ./*.env

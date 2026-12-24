@@ -33,6 +33,8 @@ import app.amphora.sdk.internal.driver.WineDriver
 import app.gamedeck.Games
 import app.gamedeck.Phone
 import app.gamedeck.R
+import app.gamedeck.DownloadService
+import android.app.ActivityManager
 import app.gamedeck.Session
 import app.gamedeck.WindowsRuntime
 import app.gamedeck.Wine
@@ -266,6 +268,10 @@ class GameActivity : Activity(), Desktop.Events {
         addMenuButton()
         askForSound()
 
+        // The library's process holds its screens and pictures; Android starts it again, as it was,
+        // when the game is over. Not while a download runs in it.
+        root.postDelayed(::closeLibrary, CLOSE_LIBRARY_AFTER)
+
         // The player may have left while everything was getting ready.
         if (!visible) pause()
 
@@ -279,6 +285,15 @@ class GameActivity : Activity(), Desktop.Events {
             if (shown) leave() else fail(getString(R.string.ended_early, code))
         }, "wine").start()
         watchMemory()
+    }
+
+    private fun closeLibrary() {
+        val manager = getSystemService(ActivityManager::class.java)
+        @Suppress("DEPRECATION")
+        val downloading = manager.getRunningServices(Int.MAX_VALUE)
+            .any { it.service.className == DownloadService::class.java.name }
+        if (downloading) return
+        manager.runningAppProcesses.orEmpty().filter { it.processName == packageName }.forEach { Process.killProcess(it.pid) }
     }
 
     private var browser: SteamBrowser? = null
@@ -588,6 +603,7 @@ class GameActivity : Activity(), Desktop.Events {
         private const val EXTRA_VARIABLES = "variables"
         private const val DPI = 96
         private const val SAMPLE_EVERY = 3L
+        private const val CLOSE_LIBRARY_AFTER = 10_000L
         private const val REST_TIME = 2_000L
         private const val REVEAL_AFTER = 20_000L
         private const val EXIT_GRACE = 4_000L

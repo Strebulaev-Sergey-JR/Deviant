@@ -414,6 +414,18 @@ class ShellActivity : Activity() {
 
     private fun canPlay() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && "arm64-v8a" in Build.SUPPORTED_ABIS
 
+    /** Kept on disk: the library's process is closed while a game runs. */
+    private var heldDownload: Pair<Int, String>?
+        get() {
+            val held = getSharedPreferences("held", MODE_PRIVATE)
+            return held.getString("name", null)?.let { held.getInt("app", 0) to it }
+        }
+        set(value) {
+            val edit = getSharedPreferences("held", MODE_PRIVATE).edit().clear()
+            value?.let { edit.putInt("app", it.first).putString("name", it.second) }
+            edit.apply()
+        }
+
     /** A game gets all the memory, the processor and the network. */
     private fun makeRoom() {
         dropPages(keep = null)
@@ -607,8 +619,6 @@ class ShellActivity : Activity() {
     private fun <T : View> view(id: Int): T = findViewById(id)
 
     private companion object {
-        /** Outlives the screen, which Android may rebuild during a game. */
-        private var heldDownload: Pair<Int, String>? = null
         const val STORE = "https://store.steampowered.com"
         const val COMMUNITY = "https://steamcommunity.com"
     }

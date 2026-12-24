@@ -288,7 +288,7 @@ cpu_family = '$family'
 cpu = '$family'
 endian = 'little'
 CROSS
-  meson setup "build-$architecture" --cross-file "cross-$architecture.txt" --buildtype release
+  meson setup "build-$architecture" --cross-file "cross-$architecture.txt" --buildtype release -Db_lto=true -Db_lto_mode=thin
   # Only what the app puts in place: d3d10.dll itself is Windows' own on top of d3d10core.
   local libraries=(src/dxgi/dxgi.dll src/d3d9/d3d9.dll src/d3d10/d3d10core.dll src/d3d11/d3d11.dll)
   ninja -C "build-$architecture" "${libraries[@]}"
