@@ -67,8 +67,9 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
     }
 
     /**
-     * Games get the translators. Steam gets Wine's own Direct3D: its window stays empty when the
-     * translator finds the phone's graphics driver wanting. This is in the registry, not in the
+     * Games get the translators. So does Steam where the older DXVK runs, since it takes what the
+     * phone's driver has. The newer one leaves Steam's window empty when it finds that driver
+     * wanting, so there Steam gets Wine's own Direct3D. This is in the registry, not in the
      * environment, because Steam starts the games and they must not inherit its choice.
      */
     private fun chooseGraphics() {
@@ -78,7 +79,10 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
         overrides.writeText(
             "REGEDIT4\r\n\r\n" + section("DllOverrides", TRANSLATORS.values.flatten(), "native,builtin") +
                 listOf("steam.exe", "steamwebhelper.exe").joinToString("") {
-                    section("AppDefaults\\$it\\DllOverrides", TRANSLATORS.getValue("dxvk"), "builtin")
+                    val key = "AppDefaults\\$it\\DllOverrides"
+                    // A minus before the key takes away what an earlier setup wrote there.
+                    if (older) "[-HKEY_CURRENT_USER\\Software\\Wine\\$key]\r\n\r\n"
+                    else section(key, TRANSLATORS.getValue("dxvk"), "builtin")
                 },
         )
         run(120, "regedit.exe", "/S", windowsPath(overrides))
@@ -211,7 +215,7 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
 
     companion object {
         /** Raise when [prepare] starts doing something more, so existing installs do it too. */
-        private const val PREFIX_VERSION = 3
+        private const val PREFIX_VERSION = 4
 
         /** A phone sold with 4 GB reports somewhat less, one with 6 GB well over this. */
         private const val LITTLE_MEMORY = 5L shl 30
