@@ -19,7 +19,7 @@ object Report {
     private const val ERROR_LINES = 15
     private const val LOG_LINES = 50
     private const val LOGCAT_LINES = 20
-    private const val STEAM_LINES = 8
+    private const val STEAM_LINES = 20
     private const val FILES = 40
     private const val ENGINE_LINES = 30
     private const val TRANSLATOR_LINES = 45
@@ -108,13 +108,18 @@ object Report {
             },
         )
         section("Running", running())
+        fun steamLogs() {
+            val steam = File(context.filesDir, "wine/prefix/drive_c/Program Files (x86)/Steam/logs")
+            for (name in listOf("console_log.txt", "steamui_html.txt", "webhelper.txt", "bootstrap_log.txt")) {
+                val file = File(steam, name)
+                if (file.isFile) section("Steam $name", tail(file, STEAM_LINES) { it.isNotBlank() })
+            }
+        }
+        // A run through Steam is about Steam: what it says must not be what the limit cuts off.
+        val throughSteam = "gamedeck-play.bat" in started || "steam.exe" in started
+        if (throughSteam) steamLogs()
         section("Android", android())
         section("Log", log?.let { tail(it, LOG_LINES, ::wanted) }.orEmpty())
-        val steam = File(context.filesDir, "wine/prefix/drive_c/Program Files (x86)/Steam/logs")
-        for (name in listOf("console_log.txt", "steamui_html.txt", "webhelper.txt", "bootstrap_log.txt")) {
-            val file = File(steam, name)
-            if (file.isFile) section("Steam $name", tail(file, STEAM_LINES) { it.isNotBlank() })
-        }
         val appId = started.substringBefore('\n').toIntOrNull() ?: 0
         if (appId > 0) {
             // The names tell what a game is built with.
