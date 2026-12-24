@@ -106,7 +106,6 @@ private:
     std::map<uint32_t, uint32_t> indexable_;
     std::vector<uint32_t> immediate_;
     uint8_t usedInputs_[64] = {};
-    uint32_t readTypes_ = 0;     // which kinds of register are read at all, up to 31
     uint64_t usedRegisters_ = 0; // the same for every kind
     bool comparedTexture_[128] = {}, plainTexture_[128] = {}, atomicUav_[64] = {}, loadedUav_[64] = {}, writtenUav_[64] = {}, countedUav_[64] = {};
     uint32_t inputPoints_ = 0, outputPoints_ = 0, geometryVertices_ = 0, geometryInstances_ = 1;

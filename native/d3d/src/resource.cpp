@@ -295,7 +295,7 @@ HRESULT DxgiSurface::GetUsage(DXGI_USAGE* out) {
 }
 
 HRESULT Texture1D::QueryInterface(REFIID iid, void** out) {
-    if (SUCCEEDED(answer<ID3D11Texture1D, ID3D11Resource, ID3D11DeviceChild>(this, iid, out))) return S_OK;
+    if (answer<ID3D11Texture1D, ID3D11Resource, ID3D11DeviceChild>(this, iid, out) == S_OK) return S_OK;
     return dxgi(iid, out);
 }
 void Texture1D::GetDesc(D3D11_TEXTURE1D_DESC* out) {
@@ -303,7 +303,7 @@ void Texture1D::GetDesc(D3D11_TEXTURE1D_DESC* out) {
     *out = {d.width, d.mips, d.layers, d.format, d.usage, d.bind, d.cpu, d.misc};
 }
 HRESULT Texture2D::QueryInterface(REFIID iid, void** out) {
-    if (SUCCEEDED(answer<ID3D11Texture2D1, ID3D11Texture2D, ID3D11Resource, ID3D11DeviceChild>(this, iid, out))) return S_OK;
+    if (answer<ID3D11Texture2D1, ID3D11Texture2D, ID3D11Resource, ID3D11DeviceChild>(this, iid, out) == S_OK) return S_OK;
     return dxgi(iid, out);
 }
 void Texture2D::GetDesc(D3D11_TEXTURE2D_DESC* out) {
@@ -315,7 +315,7 @@ void Texture2D::GetDesc1(D3D11_TEXTURE2D_DESC1* out) {
     *out = {d.width, d.height, d.mips, d.layers, d.format, {d.samples, 0}, d.usage, d.bind, d.cpu, d.misc, D3D11_TEXTURE_LAYOUT_UNDEFINED};
 }
 HRESULT Texture3D::QueryInterface(REFIID iid, void** out) {
-    if (SUCCEEDED(answer<ID3D11Texture3D1, ID3D11Texture3D, ID3D11Resource, ID3D11DeviceChild>(this, iid, out))) return S_OK;
+    if (answer<ID3D11Texture3D1, ID3D11Texture3D, ID3D11Resource, ID3D11DeviceChild>(this, iid, out) == S_OK) return S_OK;
     return dxgi(iid, out);
 }
 void Texture3D::GetDesc(D3D11_TEXTURE3D_DESC* out) {

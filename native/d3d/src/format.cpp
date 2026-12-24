@@ -5,7 +5,7 @@ namespace {
 
 bool depth32 = false;
 
-constexpr VkComponentSwizzle ID = VK_COMPONENT_SWIZZLE_IDENTITY, R = VK_COMPONENT_SWIZZLE_R, G = VK_COMPONENT_SWIZZLE_G,
+constexpr VkComponentSwizzle ID = VK_COMPONENT_SWIZZLE_IDENTITY, R = VK_COMPONENT_SWIZZLE_R,
                              ZERO = VK_COMPONENT_SWIZZLE_ZERO, ONE = VK_COMPONENT_SWIZZLE_ONE;
 constexpr VkImageAspectFlags D = VK_IMAGE_ASPECT_DEPTH_BIT, S = VK_IMAGE_ASPECT_STENCIL_BIT;
 
@@ -190,7 +190,7 @@ uint32_t formatFamily(DXGI_FORMAT format, VkFormat out[8]) {
     add(formatOf(format, false).vk);
     for (auto& family : families) {
         if (format < family.first || format > family.last) continue;
-        for (int f = family.first; f <= family.last; f++)
+        for (int f = family.first; f <= int(family.last); f++)
             if (f != DXGI_FORMAT_D32_FLOAT && f != DXGI_FORMAT_D16_UNORM) add(formatOf(DXGI_FORMAT(f), false).vk);
     }
     if (format >= DXGI_FORMAT_B8G8R8A8_UNORM && format <= DXGI_FORMAT_B8G8R8X8_UNORM_SRGB && format != DXGI_FORMAT_R10G10B10_XR_BIAS_A2_UNORM) {

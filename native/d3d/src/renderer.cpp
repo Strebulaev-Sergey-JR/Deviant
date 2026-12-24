@@ -349,9 +349,9 @@ void Renderer::rename(Buffer& buffer, const Slice& slice) {
 
 bool Renderer::attached(const View& view) const {
     if (!inPass_) return false;
-    if (passDepth_ == &view) return true;
+    if (passDepth_.get() == &view) return true;
     for (auto& c : passColors_)
-        if (c == &view) return true;
+        if (c.get() == &view) return true;
     return false;
 }
 

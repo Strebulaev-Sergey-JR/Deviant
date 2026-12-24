@@ -4,6 +4,8 @@
 #include "swapmaker.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <cwchar>
 
 namespace gd {
@@ -169,7 +171,7 @@ public:
         int64_t height = mode->Height ? mode->Height : info_.rcMonitor.bottom - info_.rcMonitor.top;
         double rate = mode->RefreshRate.Numerator && mode->RefreshRate.Denominator ? double(mode->RefreshRate.Numerator) / mode->RefreshRate.Denominator : 0;
         auto away = [&](const DXGI_MODE_DESC1& m) {
-            double size = double(std::abs(m.Width - width) + std::abs(m.Height - height)) * 1000;
+            double size = double(std::llabs(m.Width - width) + std::llabs(m.Height - height)) * 1000;
             return size + (rate ? std::abs(double(m.RefreshRate.Numerator) / m.RefreshRate.Denominator - rate) : 0);
         };
         *out = *std::min_element(all.begin(), all.end(), [&](auto& a, auto& b) { return away(a) < away(b); });

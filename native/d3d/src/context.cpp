@@ -642,7 +642,8 @@ void Context::UpdateSubresource1(ID3D11Resource* resource, UINT subresource, con
 
 void Context::copyRegion(Resource& to, UINT toSubresource, UINT x, UINT y, UINT z, Resource& from, UINT fromSubresource, const D3D11_BOX* box) {
     if (box && (box->left >= box->right || box->top >= box->bottom || box->front >= box->back)) return;
-    if (Buffer *a = to.buffer(), *b = from.buffer(); a || b) {
+    if (to.buffer() || from.buffer()) {
+        Buffer *a = to.buffer(), *b = from.buffer();
         if (!a || !b) return;
         uint32_t start = box ? box->left : 0, end = box ? std::min(box->right, b->desc.ByteWidth) : b->desc.ByteWidth;
         if (start >= end || x >= a->desc.ByteWidth) return;
@@ -669,8 +670,11 @@ void Context::copyRegion(Resource& to, UINT toSubresource, UINT x, UINT y, UINT 
             size.width = std::min(size.width, room.width - x);
             size.height = std::min(size.height, room.height - y);
         }
-        emit([a = Ref<Image>(&a), b = Ref<Image>(&b), toMip, toLayer = toSubresource / a.desc.mips, at = VkOffset3D{int32_t(x), int32_t(y), int32_t(z)}, fromMip,
-              fromLayer = fromSubresource / b.desc.mips, start, size](Renderer& r) { r.copyImage(*a, toMip, toLayer, at, *b, fromMip, fromLayer, start, size); });
+        uint32_t toLayer = toSubresource / a.desc.mips, fromLayer = fromSubresource / b.desc.mips;
+        VkOffset3D at = {int32_t(x), int32_t(y), int32_t(z)};
+        emit([target = Ref<Image>(&a), source = Ref<Image>(&b), toMip, toLayer, at, fromMip, fromLayer, start, size](Renderer& r) {
+            r.copyImage(*target, toMip, toLayer, at, *source, fromMip, fromLayer, start, size);
+        });
     }
     touch(to);
     touch(from);
