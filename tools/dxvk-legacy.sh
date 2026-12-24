@@ -41,12 +41,24 @@ patch("src/dxvk/dxvk_context.cpp",
 # ARM64EC calls itself x86-64 but has no x87 control word.
 patch("src/d3d9/d3d9_device.cpp", "defined(__x86_64__) || defined(__ia64))",
       "defined(__x86_64__) || defined(__ia64)) && !defined(__arm64ec__)")
-# ARM64EC takes the x86 intrinsics from intrin.h, and cannot run x86 assembly.
-patch("src/util/util_bit.h", "#ifndef _MSC_VER\n", "#if !defined(_MSC_VER) && !defined(__arm64ec__)\n")
-patch("src/util/util_bit.h", "#include <intrin.h>\n",
-      "#include <intrin.h>\n#ifdef __arm64ec__\n#include <emmintrin.h>\n#endif\n")
+# ARM64EC calls itself x86-64, but its compiler has neither x86 assembly nor x86 intrinsics: each
+# use gets the plain C++ that other processors would.
+patch("src/util/util_bit.h", "#ifndef _MSC_VER\n#if", "#ifdef __arm64ec__\n#elif !defined(_MSC_VER)\n#if")
 patch("src/util/util_bit.h", "    #elif defined(__GNUC__) || defined(__clang__)\n    uint32_t res;",
       "    #elif (defined(__GNUC__) || defined(__clang__)) && !defined(__arm64ec__)\n    uint32_t res;")
+patch("src/util/util_bit.h", "    #if defined(__GNUC__) || defined(__clang__) || defined(_MSC_VER)\n    auto ai",
+      "    #if !defined(__arm64ec__)\n    auto ai")
+patch("src/util/util_vector.h", "    __m128 value = _mm_load_ps(a.data);\n",
+      "#ifdef __arm64ec__\n"
+      "    for (uint32_t i = 0; i < 4; i++)\n"
+      "      result.data[i] = a.data[i] == a.data[i] ? a.data[i] : 0.0f;\n"
+      "#else\n"
+      "    __m128 value = _mm_load_ps(a.data);\n")
+patch("src/util/util_vector.h", "    _mm_store_ps(result.data, value);\n",
+      "    _mm_store_ps(result.data, value);\n#endif\n")
+patch("src/util/sync/sync_spinlock.h", "        _mm_pause();\n",
+      "#ifdef __arm64ec__\n        __asm__ __volatile__(\"yield\");\n#else\n"
+      "        _mm_pause();\n#endif\n")
 # The import libraries in the source tree are for x86; ours are made below.
 patch("meson.build", "if (cpu_family == 'x86_64')\n  dxvk_library_path = meson.source_root() + '/lib'\n"
       "else\n  dxvk_library_path = meson.source_root() + '/lib32'\nendif",
