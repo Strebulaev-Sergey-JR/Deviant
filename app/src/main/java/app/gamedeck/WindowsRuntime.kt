@@ -16,11 +16,11 @@ import java.security.MessageDigest
  * named here and accepts it only with this checksum.
  */
 object WindowsRuntime {
-    private const val NAME = "amphora-wine-11.0-ef4ea8d32f17-fex-727948a-gfx-9c31f774"
+    private const val NAME = "amphora-wine-11.0-ef4ea8d32f17-fex-89de358-gfx-cd3206e7-armv8-opt-legacy-6d10218e"
     private const val URL_ = "https://github.com/Strebulaev-Sergey-JR/GameDeck/releases/download/$NAME/$NAME.tar.xz"
-    private const val SHA256 = "c3bb34eb8df43a6223c19e4bb8c27dd78a1d3f1f912921974e4225f378675b8b"
-    private const val SIZE = 86_259_176L
-    private const val UNPACKED = 603_684_192L
+    private const val SHA256 = "da9c2655b4dd58352be449ee7230217762793f964f601d620762aacee978bd7e"
+    private const val SIZE = 90_271_888L
+    private const val UNPACKED = 606_608_622L
 
     fun folder(context: Context) = File(context.filesDir, "runtime/$NAME")
 
@@ -47,7 +47,9 @@ object WindowsRuntime {
         parent.deleteRecursively()
         val staging = File(parent, "staging")
         if (!staging.mkdirs()) throw IOException("Cannot create the runtime folder")
-        XZInputStream(BufferedInputStream(archive.inputStream(), 1 shl 20)).use { untar(it, staging) }
+        XZInputStream(BufferedInputStream(archive.inputStream(), 1 shl 20)).use {
+            untar(it, staging, Phone.unusedTranslators)
+        }
         if (!staging.renameTo(target)) throw IOException("Cannot move the runtime into place")
         archive.delete()
     }

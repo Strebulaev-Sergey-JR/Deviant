@@ -1,0 +1,22 @@
+#version 450
+// Reads texels of the texture under test into a buffer.
+
+layout(local_size_x = 1) in;
+
+#ifdef IMAGE3D
+layout(set = 0, binding = 0) uniform sampler3D image;
+#else
+layout(set = 0, binding = 0) uniform sampler2DArray image;
+#endif
+// bound with a dynamic offset, which has to survive the upload
+layout(set = 0, binding = 1) uniform Base { uint base; };
+layout(set = 1, binding = 0, std430) writeonly buffer Result { vec4 result[]; };
+
+layout(push_constant) uniform Where {
+    uint width, layer, lod, start, step;  // every step-th column is read
+};
+
+void main() {
+    uvec2 at = gl_GlobalInvocationID.xy;
+    result[base + start + at.y * width + at.x] = texelFetch(image, ivec3(at.x * step, at.y, layer), int(lod));
+}

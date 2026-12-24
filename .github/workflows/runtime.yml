@@ -4,10 +4,10 @@
 name: runtime
 on:
   pull_request:
-    paths: [.github/workflows/runtime.yml]
+    paths: [.github/workflows/runtime.yml, tools/dxvk-legacy.sh]
   push:
     branches: [main]
-    paths: [.github/workflows/runtime.yml]
+    paths: [.github/workflows/runtime.yml, tools/dxvk-legacy.sh]
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,16 +21,60 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     outputs:
-      name: ${{ steps.build.outputs.name }}
+      name: ${{ steps.legacy.outputs.name }}
     steps:
       - uses: actions/checkout@v7
         with:
           repository: amphora-dev/amphora-engine
           ref: ${{ env.ENGINE_COMMIT }}
           persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          path: gamedeck
+          persist-credentials: false
       # ftp.gnu.org cannot be reached from GitHub's runners. A mirror is as safe: every archive is
       # checked against the checksum in its recipe.
       - run: sed -i 's|https://ftp.gnu.org/pub/gnu/|https://mirrors.kernel.org/gnu/|' project.conf
+      # The recipes build the Direct3D and OpenGL translators for ARMv8.2. Many phones still have
+      # ARMv8.0 cores (Snapdragon 680 among them), where the first newer instruction stops a game.
+      - run: |
+          sed -i 's/-march=armv8.2-a/-march=armv8-a/' scripts/d3d.sh scripts/mesa-wgl.sh
+          [ "$(grep -l -- '-march=armv8-a ' scripts/d3d.sh scripts/mesa-wgl.sh | wc -l)" = 2 ]
+      # The recipes build with modest optimisation. None of this is for one processor: link-time
+      # optimisation where the toolchain takes it, the higher level elsewhere, and no profiler.
+      # FEX does not link that way: what only its assembly calls is thrown away.
+      # Mesa refuses it outright; the graphics driver is built at the higher level already.
+      - run: |
+          sed -i 's/-DENABLE_FEXCORE_PROFILER=True -DENABLE_LTO=False/-DENABLE_FEXCORE_PROFILER=False -DENABLE_LTO=False/' scripts/fex.sh
+          sed -i 's/CFLAGS="-O2 /CFLAGS="-O3 /; s/CROSSCFLAGS="-O2 /CROSSCFLAGS="-O3 /' scripts/wine.sh
+          sed -i 's/cflags="-O2 /cflags="-O3 /' scripts/d3d.sh
+          sed -i 's/ -mtune=cortex-x3//' scripts/d3d.sh scripts/mesa-wgl.sh
+          # A recipe that has changed must not quietly stay as it was.
+          grep -q 'ENABLE_FEXCORE_PROFILER=False' scripts/fex.sh
+          [ "$(grep -c 'CFLAGS="-O3 ' scripts/wine.sh)" = 2 ]
+          grep -q 'cflags="-O3 ' scripts/d3d.sh
+          ! grep -q 'mtune=cortex-x3' scripts/d3d.sh scripts/mesa-wgl.sh
+      # Newer releases than the recipes name. Neither changes what it asks of Wine.
+      - run: |
+          python3 - <<'PY'
+          def move(path, pairs):
+              text = open(path).read()
+              for old, new in pairs:
+                  # A recipe that has changed must not quietly stay as it was.
+                  assert old in text, (path, old)
+                  text = text.replace(old, new)
+              open(path, "w").write(text)
+
+          move("elements/fex/fex.bst", [
+              ("FEX_DESCRIBE: FEX-2611-79-g727948a", "FEX_DESCRIBE: FEX-2612.1"),
+              ("track: main", "track: FEX-2612.1"),
+              ("727948a503f1d90fcfb08c4194a18fdeb3f6a6d0", "89de358992ff7d14a789010f320d067866d9697d"),
+          ])
+          move("elements/dxvk/dxvk.bst", [
+              ("DXVK_DESCRIBE: v3.1.1-240-g9e57fa0b2c5b495", "DXVK_DESCRIBE: v3.2.1"),
+              ("9e57fa0b2c5b495ba1c890017d659935e5f1df65", "83247ae03db742faee609d31619a86dcdbfe0a3e"),
+          ])
+          PY
       - uses: ./.github/actions/setup-buildstream
       # A cold build takes hours, so what is already built is carried to the next run, also after
       # a failure.
@@ -51,8 +95,67 @@ jobs:
           timeout 320m ./bst -c /tmp/buildstream.conf build runtime.bst
           ./bst artifact checkout runtime.bst --directory out
           . out/artifacts/runtime.env
+          # The engine names a runtime after its sources, which the changed flags leave as they were.
+          built=$RUNTIME_NAME
+          RUNTIME_NAME=$built-armv8-opt
+          cd out/artifacts
+          for file in "$built"*; do mv "$file" "$RUNTIME_NAME${file#"$built"}"; done
+          sed -i "s/$built/$RUNTIME_NAME/g" ./*.sha256 ./*.env
+          cd ../..
           echo "name=$RUNTIME_NAME" >> "$GITHUB_OUTPUT"
           cat out/artifacts/runtime.env >> "$GITHUB_STEP_SUMMARY"
+      - name: Add DXVK for older graphics chips
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -qq -y meson ninja-build glslang-tools
+          cd out/artifacts
+          old=${{ steps.build.outputs.name }}
+          # A published runtime is never replaced, so a change to the script makes a new name.
+          # So does a change to what is left out, which is written down here.
+          new=$old-legacy-$(cat ../../gamedeck/tools/dxvk-legacy.sh ../../gamedeck/.github/workflows/runtime.yml | sha256sum | cut -c1-8)
+          mkdir ../../stage && tar -xJf "$old.tar.xz" -C ../../stage
+          ../../gamedeck/tools/dxvk-legacy.sh ../../stage
+          # What neither a game nor Steam uses: a debugger, a recorder of shaders, a theme for windows
+          # and programs for a desktop that nobody sees.
+          for name in lib/wine/{aarch64,i386}-windows/{winedbg,wordpad,winhlp32,winefile,taskmgr,oleview,winemine,notepad,dxdiag}.exe \
+            lib/wine/{aarch64,i386}-windows/light.msstyles lib/libVkLayer_fossilize.so bin/fossilize-replay; do
+            rm -f "../../stage/$name"
+          done
+          rm "$old.tar.xz" "$old.tar.xz.sha256"
+          tar --format=ustar --sort=name --numeric-owner --owner=0 --group=0 --mode='u+rwX,go+rX,go-w' \
+            -C ../../stage $(ls -A ../../stage) -cf - | xz -6 --threads=4 --block-size=24MiB > "$new.tar.xz"
+          sha256sum "$new.tar.xz" > "$new.tar.xz.sha256"
+          sed -i -e "s/$old/$new/g" -e "s/^RUNTIME_SHA256=.*/RUNTIME_SHA256=$(cut -d' ' -f1 "$new.tar.xz.sha256")/" \
+            -e "s/^RUNTIME_SIZE=.*/RUNTIME_SIZE=$(stat -c%s "$new.tar.xz")/" \
+            -e "s/^RUNTIME_FILES=.*/RUNTIME_FILES=$(find ../../stage -type f | wc -l)/" \
+            -e "s/^RUNTIME_BYTES=.*/RUNTIME_BYTES=$(find ../../stage -type f -printf '%s\n' | awk '{s+=$1} END {print s}')/" runtime.env
+          echo "name=$new" >> "$GITHUB_OUTPUT"
+        id: legacy
+      - name: Check that the translators run on any 64-bit ARM processor
+        run: |
+          mkdir check && tar -xJf out/artifacts/*.tar.xz -C check
+          python3 - check/lib/wine/{dxvk,dxvk-legacy,vkd3d-proton,mesa-wgl}/aarch64-windows/*.dll <<'PY'
+          import struct, sys
+          failed = False
+          for path in sys.argv[1:]:
+              data = open(path, "rb").read()
+              pe = struct.unpack_from("<I", data, 0x3C)[0]
+              count = struct.unpack_from("<H", data, pe + 6)[0]
+              first = pe + 24 + struct.unpack_from("<H", data, pe + 20)[0]
+              found = 0
+              for i in range(count):
+                  entry = first + i * 40
+                  _, virtual, _, raw, offset = struct.unpack_from("<8sIIII", data, entry)
+                  if not struct.unpack_from("<I", data, entry + 36)[0] & 0x20000000:
+                      continue
+                  size = min(virtual, raw) // 4 * 4
+                  for (word,) in struct.iter_unpack("<I", data[offset:offset + size]):
+                      # ARMv8.1 atomics: atomic memory operations and compare-and-swap.
+                      found += (word & 0x3F200C00) == 0x38200000 or (word & 0x3FA07C00) == 0x08A07C00
+              print(path, found)
+              # The toolchain's own helpers test the processor first and are a handful.
+              failed |= found > 20
+          sys.exit(failed)
+          PY
       - name: Keep what was built
         id: export
         if: always() && steps.build.outcome != 'skipped'

@@ -1,59 +1,160 @@
 package app.gamedeck
 
 import android.content.Context
+import android.system.ErrnoException
+import android.system.Os
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
- * Runs Windows programs without a screen. Android does not let an app execute files it downloaded,
- * so every program is started through the system's own loader, which only reads them.
+ * Runs Windows programs. Android does not let an app execute files it downloaded, so every program is
+ * started through the system's own loader, which only reads them.
+ *
+ * [extra] are variables for this run on top of the ones every Windows program gets here.
  */
-class Wine(context: Context) {
+class Wine(private val context: Context, private val extra: Map<String, String> = emptyMap()) {
     private val runtime = WindowsRuntime.folder(context)
     private val base = File(context.filesDir, "wine")
-    private val prefix = File(base, "prefix")
+    val prefix = File(base, "prefix")
     private val home = File(base, "home")
     private val temp = File(context.cacheDir, "wine")
+    // Kept with the app's files: Android empties caches when space runs short, and then games stutter again.
+    private val shaders = File(context.filesDir, "shaders")
     val log = File(base, "wine.log")
+    private val older by lazy { Phone.olderTranslator(context) }
+    private val translatorLogs = File(temp, "dxvk")
 
     /** Makes the folder that Windows programs see as their computer. Slow the first time only. */
     fun prepare() {
-        for (folder in listOf(prefix, home, temp)) folder.mkdirs()
+        for (folder in listOf(prefix, home, temp, File(shaders, "fex"))) folder.mkdirs()
         log.delete()
-        if (File(prefix, "system.reg").isFile) return
-        run(300, "wineboot.exe", "--init")
+        translatorLogs.deleteRecursively()
+        translatorLogs.mkdirs()
+        val done = File(prefix, ".gamedeck")
+        val version = "${runtime.name} $PREFIX_VERSION" + if (older) " older" else ""
+        val made = File(prefix, "system.reg").isFile
+        if (made && done.isFile && done.readText() == version) return
+        run(600, "wineboot.exe", if (made) "--update" else "--init")
         // The registry is on disk only once Wine's server has exited.
-        server(60, "-w")
+        server(120, "-w")
         if (!File(prefix, "system.reg").isFile) throw IOException("Windows did not finish setting itself up")
+        addGraphics()
+        chooseGraphics()
+        dropServices()
+        addFonts()
+        done.writeText(version)
     }
 
-    /** Starts one program and returns what it printed. */
+    /** Puts the translators from DirectX and OpenGL to Vulkan where Windows programs look for them. */
+    private fun addGraphics() {
+        for ((folder, names) in TRANSLATORS) {
+            for ((architecture, system) in listOf("aarch64-windows" to "system32", "i386-windows" to "syswow64")) {
+                val from = if (older && folder == "dxvk") "dxvk-legacy" else folder
+                for (name in names) {
+                    val source = File(runtime, "lib/wine/$from/$architecture/$name.dll")
+                    val target = File(prefix, "drive_c/windows/$system/$name.dll")
+                    if (!source.isFile) {
+                        // A runtime without one of the older DXVK's libraries: the newer one's would not work.
+                        if (from != folder) target.delete()
+                        continue
+                    }
+                    // The old file may be a link into an older runtime: never write through it.
+                    target.delete()
+                    source.copyTo(target)
+                }
+            }
+        }
+    }
+
+    /**
+     * Games get the translators. So does Steam where the older DXVK runs, since it takes what the
+     * phone's driver has. The newer one leaves Steam's window empty when it finds that driver
+     * wanting, so there Steam gets Wine's own Direct3D. This is in the registry, not in the
+     * environment, because Steam starts the games and they must not inherit its choice.
+     */
+    private fun chooseGraphics() {
+        val overrides = File(temp, "graphics.reg")
+        fun section(key: String, names: List<String>, order: String) =
+            "[HKEY_CURRENT_USER\\Software\\Wine\\$key]\r\n" + names.joinToString("") { "\"$it\"=\"$order\"\r\n" } + "\r\n"
+        overrides.writeText(
+            "REGEDIT4\r\n\r\n" + section("DllOverrides", TRANSLATORS.values.flatten(), "native,builtin") +
+                listOf("steam.exe", "steamwebhelper.exe").joinToString("") {
+                    val key = "AppDefaults\\$it\\DllOverrides"
+                    // A minus before the key takes away what an earlier setup wrote there.
+                    if (older) "[-HKEY_CURRENT_USER\\Software\\Wine\\$key]\r\n\r\n"
+                    else section(key, TRANSLATORS.getValue("dxvk"), "builtin")
+                },
+        )
+        run(120, "regedit.exe", "/S", windowsPath(overrides))
+        server(120, "-w")
+        overrides.delete()
+    }
+
+    /** Services of Windows that no game needs, each a process holding memory beside it. */
+    private fun dropServices() {
+        val file = File(temp, "services.reg")
+        file.writeText(
+            "REGEDIT4\r\n\r\n" + UNUSED_SERVICES.joinToString("") {
+                "[HKEY_LOCAL_MACHINE\\System\\CurrentControlSet\\Services\\$it]\r\n\"Start\"=dword:00000004\r\n\r\n"
+            },
+        )
+        run(120, "regedit.exe", "/S", windowsPath(file))
+        server(120, "-w")
+        file.delete()
+    }
+
+    private fun addFonts() {
+        val fonts = File(prefix, "drive_c/windows/Fonts")
+        fonts.mkdirs()
+        for (folder in listOf("share/wine/fonts", "share/fonts")) {
+            val files = File(runtime, folder).walkTopDown().filter { it.extension.lowercase() in setOf("ttf", "ttc") }
+            for (source in files) {
+                try {
+                    Os.symlink(source.path, File(fonts, source.name).path)
+                } catch (e: ErrnoException) {
+                    // Already there.
+                }
+            }
+        }
+    }
+
+    /** Starts one program, waits for it and returns what it printed. */
     fun run(seconds: Long, vararg command: String): String {
         val before = log.length()
-        start(seconds, listOf(File(runtime, "lib/wine/aarch64-unix/wine").path) + command)
+        wait(seconds, start(listOf(loader) + command, prefix))
         return log.readText().drop(before.toInt()).trim()
     }
+
+    /** Starts a program in a desktop of its own, shown by this app's driver. */
+    fun startDesktop(width: Int, height: Int, command: List<String>, folder: File): Process = start(
+        // A desktop not named "shell" has no taskbar.
+        listOf(loader, "explorer.exe", "/desktop=game,${width}x$height,android") + command,
+        folder,
+    )
 
     /** Ends everything still running. */
     fun stop() {
         try {
-            server(10, "-k")
+            server(20, "-k")
         } catch (e: IOException) {
             return
         }
     }
 
-    private fun server(seconds: Long, argument: String) =
-        start(seconds, listOf(File(runtime, "bin/wineserver").path, argument))
+    private val loader get() = File(runtime, "lib/wine/aarch64-unix/wine").path
 
-    private fun start(seconds: Long, command: List<String>) {
-        val process = ProcessBuilder(listOf("/system/bin/linker64") + command)
-            .directory(prefix)
-            .redirectErrorStream(true)
-            .redirectOutput(ProcessBuilder.Redirect.appendTo(log))
-            .apply { environment().putAll(environment) }
-            .start()
+    private fun server(seconds: Long, argument: String) =
+        wait(seconds, start(listOf(File(runtime, "bin/wineserver").path, argument), prefix))
+
+    private fun start(command: List<String>, folder: File): Process = ProcessBuilder(listOf("/system/bin/linker64") + command)
+        .directory(folder)
+        .redirectErrorStream(true)
+        .redirectOutput(ProcessBuilder.Redirect.appendTo(log))
+        .apply { environment().putAll(variables()) }
+        .start()
+
+    private fun wait(seconds: Long, process: Process) {
         if (!process.waitFor(seconds, TimeUnit.SECONDS)) {
             process.destroyForcibly()
             throw IOException("No answer after $seconds seconds")
@@ -62,8 +163,9 @@ class Wine(context: Context) {
         if (code != 0) throw IOException("Exit code $code")
     }
 
-    private val environment
-        get() = mapOf(
+    private fun variables(): Map<String, String> {
+        val shaderPath = windowsPath(shaders)
+        return mapOf(
             "WINEPREFIX" to prefix.path,
             "LD_LIBRARY_PATH" to File(runtime, "lib").path,
             "HOME" to home.path,
@@ -72,10 +174,78 @@ class Wine(context: Context) {
             "USER" to "steamuser",
             "LANG" to "en_US.UTF-8",
             "LC_ALL" to "en_US.UTF-8",
-            "WINEDEBUG" to "fixme-all",
+            // Which libraries of its own a program loaded says what it is made with, for a report.
+            // Tracing more than that, Vulkan's calls above all, would slow the game it describes.
+            "WINEDEBUG" to "fixme-all,+loaddll",
+            // Turnip says in Android's log how far it got in starting up.
+            "TU_DEBUG" to "startup",
+            // Proton would hand Steam's own libraries over to a Linux Steam, which a phone has not got.
+            "PROTON_DISABLE_LSTEAMCLIENT" to "1",
             // Start menu entries mean nothing here.
             "WINEDLLOVERRIDES" to "winemenubuilder.exe=d",
+            // The app scales the picture itself; Wine's own fullscreen scaling would be a second pass.
+            "WINE_DISABLE_FULLSCREEN_HACK" to "1",
+            // OpenGL games go through Vulkan as well.
+            "GALLIUM_DRIVER" to "zink",
+            "MESA_SHADER_CACHE_DIR" to shaders.path,
+            "MESA_DISK_CACHE_DATABASE" to "1",
+            "DXVK_SHADER_CACHE_PATH" to shaderPath,
+            "DXVK_STATE_CACHE_PATH" to shaderPath,
+            // The older DXVK says what it made of the graphics chip only in files of its own.
+            "DXVK_LOG_PATH" to windowsPath(translatorLogs),
+            "VKD3D_SHADER_CACHE_PATH" to shaderPath,
+            "GST_PLUGIN_SYSTEM_PATH_1_0" to File(runtime, "lib/gstreamer-1.0").path,
+            "WINE_GST_REGISTRY_DIR" to shaders.path,
             // FEX reads its settings from inside Windows, where Z: is the root folder.
-            "FEX_APP_CONFIG_LOCATION" to "Z:" + File(runtime, "share/fex-emu").path.replace('/', '\\') + "\\",
+            "FEX_APP_CONFIG_LOCATION" to windowsPath(File(runtime, "share/fex-emu")) + "\\",
+            "FEX_DISKCACHEPATH" to "$shaderPath\\fex\\",
+            // Translated code is kept for the next run only when asked.
+            "FEX_DISKCACHE" to "1",
+            "FEX_PROFILESTATS" to "0",
+            // Waiting for one another without a round trip to Wine's server each time.
+            "WINEFSYNC" to "1",
+            // Lets each program move its memory out of the way when the player looks elsewhere.
+            "LD_PRELOAD" to File(context.applicationInfo.nativeLibraryDir, "libgamedeck_rest.so").path,
+        ) + graphics(context) + textures() + extra
+    }
+
+    /**
+     * A PC game's textures do not fit beside everything else on a phone with little memory, and the
+     * game ends when they run out. The older translator can load the large ones at half size.
+     */
+    private fun textures(): Map<String, String> {
+        return if (older && Memory.little(context)) mapOf("GAMEDECK_TEXTURE_SKIP" to "1") else emptyMap()
+    }
+
+    /**
+     * Qualcomm chips get the runtime's own driver, which is far ahead of the ones phones ship with.
+     * Elsewhere Wine uses the phone's driver, with our layer adding the BC textures that PC games are
+     * made with and most of these drivers cannot read. Where the driver can, the layer does nothing.
+     */
+    private fun graphics(context: Context): Map<String, String> = if (Phone.adreno) {
+        mapOf("WINE_ANDROID_VULKAN_HAL" to File(runtime, "lib/libvulkan_freedreno.so").path)
+    } else {
+        mapOf(
+            "WINE_ANDROID_VULKAN_LAYER" to File(context.applicationInfo.nativeLibraryDir, "libgamedeck_bcn.so").path,
+            // Wine loads a layer only when this is set too; it was made for one that records shaders.
+            "FOSSILIZE_DUMP_PATH" to shaders.path,
         )
+    }
+
+    companion object {
+        /** Raise when [prepare] starts doing something more, so existing installs do it too. */
+        private const val PREFIX_VERSION = 5
+
+        /** The on-screen keyboard of Windows, its event log and its printing. */
+        private val UNUSED_SERVICES = listOf("TabletInputService", "eventlog", "Spooler")
+
+        private val TRANSLATORS = mapOf(
+            "dxvk" to listOf("d3d8", "d3d9", "d3d10core", "d3d11", "dxgi"),
+            "vkd3d-proton" to listOf("d3d12", "d3d12core"),
+            "mesa-wgl" to listOf("opengl32", "libgallium_wgl"),
+        )
+
+        /** [file] as Windows programs see it: every prefix has the whole file system as drive Z:. */
+        fun windowsPath(file: File): String = "Z:" + file.absolutePath.replace('/', '\\')
+    }
 }

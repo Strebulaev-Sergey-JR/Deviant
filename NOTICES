@@ -48,5 +48,14 @@ Mesa (Turnip, Zink)          MIT License
 FFmpeg and GStreamer         LGPL
 GnuTLS, GMP, Nettle, libiconv  LGPL
 FreeType                     FreeType License
-Fossilize                    MIT License
 Liberation and Noto fonts    SIL Open Font License 1.1
+
+Source code of the copyleft parts, at the versions built:
+Wine      https://github.com/amphora-dev/proton-wine/tree/ef4ea8d32f17a30949a59df1d9bc826ae853fd27
+VKD3D-Proton  https://github.com/HansKristian-Work/vkd3d-proton (commit 30b0eb9bc12dc9f40e1a33a2be8c87cf0846447b)
+FFmpeg    https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz
+GStreamer https://gstreamer.freedesktop.org/src/ (version 1.26.1)
+The others, with every change made to them, are named by the recipes above.
+
+The Steam client is not distributed by GameDeck: the app downloads Valve's installer from Valve's servers
+when the player asks for it.

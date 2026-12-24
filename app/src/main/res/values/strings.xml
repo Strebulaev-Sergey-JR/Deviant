@@ -35,7 +35,6 @@
     <string name="tab_steam">Steam</string>
     <string name="tab_settings">Settings</string>
     <string name="settings_games">GAMES</string>
-    <string name="settings_games_soon">Will appear once GameDeck can run games</string>
     <string name="settings_account">ACCOUNT</string>
     <string name="windows_test">Test Windows</string>
     <string name="windows_test_note">Downloads about 90 MB (600 MB on the phone) and runs two small Windows programs</string>
@@ -43,8 +42,7 @@
     <string name="settings_phone">THIS PHONE</string>
     <string name="phone_ready">Has what running games needs</string>
     <string name="phone_needs_arm64">Games need a 64-bit ARM phone</string>
-    <string name="phone_needs_android_11">Games need Android 11 or newer</string>
-    <string name="phone_graphics_pending">Graphics for this chip are still to be written</string>
+    <string name="phone_other_graphics">Games use this chip\'s own graphics driver, which is less tested than Snapdragon</string>
     <string name="search">Search your games</string>
     <string name="refresh">Refresh</string>
     <string name="sort_recent">Recent</string>
@@ -54,7 +52,6 @@
     <string name="library_loading">Loading your library…</string>
     <string name="library_empty">No games on this account.</string>
     <string name="back">Back</string>
-    <string name="play_soon">Playing is coming in a later build.</string>
     <string name="download">Download</string>
     <string name="resume">Resume download</string>
     <string name="pause">Pause</string>
@@ -85,8 +82,74 @@
     <string name="never">Never</string>
     <string name="hours_short">%1$d h</string>
     <string name="minutes_short">%1$d min</string>
+    <string name="anti_cheat_warning">%1$s is protected by %2$s. It looks for anything unlike an ordinary PC, and a phone is that. The game may not start, and playing online could get your Steam account banned from it.</string>
+    <string name="play_anyway">Play anyway</string>
     <string name="launch_settings">Launch settings</string>
     <string name="signed_in">Signed in to Steam</string>
     <string name="settings_about">ABOUT</string>
     <string name="version_label">Version</string>
+    <string name="games">Games</string>
+    <string name="starting">Starting %1$s…</string>
+    <string name="preparing_windows">Setting up Windows (the first time takes a few minutes)</string>
+    <string name="closing">Closing the game…</string>
+    <string name="no_program">No Windows program was found in this game. Choose one in Launch settings.</string>
+    <string name="ended_early">Windows stopped before showing anything (code %1$d).</string>
+    <string name="game_failed">The game did not start.</string>
+    <string name="close">Close</string>
+    <string name="closed_early">%1$s has closed. If it closed by itself, copy the report to find out why.</string>
+    <string name="game_menu">Game menu</string>
+    <string name="resume_game">Back to the game</string>
+    <string name="keyboard">Keyboard</string>
+    <string name="quit_game">Quit game</string>
+    <string name="automatic">Automatic</string>
+    <string name="none">none</string>
+    <string name="on">on</string>
+    <string name="off">off</string>
+    <string name="controls_value">Screen controls: %1$s</string>
+    <string name="touch_value">Touch: %1$s</string>
+    <string name="picture_fitted">Picture: keep its shape</string>
+    <string name="picture_stretched">Picture: fill the screen</string>
+    <string name="option_program">Program: %1$s</string>
+    <string name="option_arguments">Extra arguments: %1$s</string>
+    <string name="option_screen">Resolution: %1$s</string>
+    <string name="option_frame_limit">Frame rate: %1$s</string>
+    <string name="option_textures">Textures: %1$s</string>
+    <string name="option_fast_sync">Fast thread sync: %1$s</string>
+    <string name="option_fast_cores">Fast cores only: %1$s</string>
+    <string name="option_fast_translation">Faster translation (may crash): %1$s</string>
+    <string name="option_short_queue">Less input delay: %1$s</string>
+    <string name="option_fps">Frame counter: %1$s</string>
+    <string name="option_steam">Steam, if the game asks for it: %1$s</string>
+    <string name="option_update">Check for a new version</string>
+    <string name="signing_in_steam">Signing in to Steam</string>
+    <string name="steam_client">Steam for Windows</string>
+    <string name="steam_client_note">Valve\'s own client, for signing in once. Games that need Steam start it by themselves.</string>
+    <string-array name="texture_sizes">
+        <item>Automatic</item>
+        <item>Full size</item>
+        <item>Half size, less memory</item>
+        <item>Quarter size, least memory</item>
+    </string-array>
+    <string-array name="screens">
+        <item>Automatic</item>
+        <item>Faster (540p)</item>
+        <item>Sharper (1080p)</item>
+        <item>Full screen resolution</item>
+        <item>800×600</item>
+    </string-array>
+    <string-array name="frame_limits">
+        <item>the game decides</item>
+        <item>every screen refresh</item>
+        <item>60</item>
+        <item>30</item>
+    </string-array>
+    <string-array name="controls">
+        <item>controller</item>
+        <item>keyboard keys</item>
+        <item>hidden</item>
+    </string-array>
+    <string-array name="touch_modes">
+        <item>direct</item>
+        <item>trackpad</item>
+    </string-array>
 </resources>

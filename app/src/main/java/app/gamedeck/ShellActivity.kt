@@ -26,7 +26,12 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
+import app.gamedeck.play.AntiCheat
+import app.gamedeck.play.GameActivity
+import app.gamedeck.play.Report
+import app.gamedeck.play.showLaunchOptions
 import java.io.File
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -82,7 +87,7 @@ class ShellActivity : Activity() {
         refresh()
         SignIn.renewIfDue(this)
         // The store is the slowest page, so it starts loading before it is asked for.
-        view<View>(R.id.web_frame).postDelayed({ if (!isDestroyed) prepare(R.id.tab_steam, "$STORE/") }, 1500)
+        view<View>(R.id.web_frame).postDelayed({ if (!isDestroyed && !GameActivity.running(this)) prepare(R.id.tab_steam, "$STORE/") }, 1500)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -104,6 +109,34 @@ class ShellActivity : Activity() {
         showDownload()
         WindowsTest.listener = ::showWindowsTest
         showWindowsTest()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // The game's process may still be on its way out when this screen comes back.
+        if (::session.isInitialized) window.decorView.postDelayed(::reportEndedGame, 1000)
+        window.decorView.postDelayed(::resumeDownload, 1000)
+    }
+
+    /** A download that made way for a game goes on once no game is left. */
+    private fun resumeDownload() {
+        val (appId, name) = heldDownload ?: return
+        if (isFinishing || isDestroyed || GameActivity.running(this)) return
+        heldDownload = null
+        DownloadService.start(this, appId, name)
+    }
+
+    /** A game whose desktop closes takes its process with it, so it is here that this gets said. */
+    private fun reportEndedGame() {
+        val lastRun = GameActivity.lastRun(this)
+        if (isFinishing || isDestroyed || !lastRun.isFile || GameActivity.running(this)) return
+        val name = lastRun.readText()
+        lastRun.delete()
+        AlertDialog.Builder(this)
+            .setMessage(getString(R.string.closed_early, name))
+            .setPositiveButton(R.string.copy_report) { _, _ -> Report.copy(this, name) }
+            .setNegativeButton(R.string.close, null)
+            .show()
     }
 
     override fun onDestroy() {
@@ -352,7 +385,23 @@ class ShellActivity : Activity() {
         view<View>(R.id.game_action).setOnClickListener {
             val game = opened ?: return@setOnClickListener
             val download = Downloads.current
-            if (download?.appId == game.appId && download.running) DownloadService.pause(this) else askToDownload(game)
+            if (download?.appId != game.appId && Games.installed(this, game.appId)) {
+                play(game)
+            } else if (download?.appId == game.appId && download.running) DownloadService.pause(this) else askToDownload(game)
+        }
+        view<View>(R.id.game_options).setOnClickListener {
+            val game = opened ?: return@setOnClickListener
+            showLaunchOptions(game.appId, game.name) {
+                Games.recheck(this, game.appId)
+                askToDownload(game)
+                showDownload()
+            }
+        }
+        view<View>(R.id.steam_open).setOnClickListener {
+            if (canPlay()) {
+                makeRoom()
+                GameActivity.openSteam(this)
+            } else toast(Phone.verdict)
         }
         view<View>(R.id.game_delete).setOnClickListener {
             val game = opened ?: return@setOnClickListener
@@ -364,6 +413,64 @@ class ShellActivity : Activity() {
         }
     }
 
+    private fun canPlay() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && "arm64-v8a" in Build.SUPPORTED_ABIS
+
+    /** Kept on disk: the library's process is closed while a game runs. */
+    private var heldDownload: Pair<Int, String>?
+        get() {
+            val held = getSharedPreferences("held", MODE_PRIVATE)
+            return held.getString("name", null)?.let { held.getInt("app", 0) to it }
+        }
+        set(value) {
+            val edit = getSharedPreferences("held", MODE_PRIVATE).edit().clear()
+            value?.let { edit.putInt("app", it.first).putString("name", it.second) }
+            edit.apply()
+        }
+
+    /** A game gets all the memory, the processor and the network. */
+    private fun makeRoom() {
+        dropPages(keep = null)
+        images.trim()
+        Downloads.current?.takeIf { it.running }?.let {
+            heldDownload = it.appId to it.name
+            DownloadService.pause(this)
+        }
+    }
+
+    private fun play(game: Game) {
+        if (!canPlay()) {
+            toast(Phone.verdict)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 0)
+        }
+        // Looks through the game's folders, which takes a moment for a large one.
+        Thread {
+            val guard = AntiCheat.found(applicationContext, game.appId)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (guard == null) start(game) else warn(game, guard)
+            }
+        }.start()
+    }
+
+    private fun warn(game: Game, guard: String) {
+        AlertDialog.Builder(this)
+            .setTitle(guard)
+            .setMessage(getString(R.string.anti_cheat_warning, game.name, guard))
+            .setPositiveButton(R.string.play_anyway) { _, _ -> start(game) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun start(game: Game) {
+        makeRoom()
+        GameActivity.play(this, game.appId, game.name)
+    }
+
+    private fun toast(text: Int) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+
     private fun setUpWindowsTest() {
         view<View>(R.id.windows_test).setOnClickListener { WindowsTest.start(this) }
         view<View>(R.id.windows_copy).setOnClickListener {
@@ -373,7 +480,7 @@ class ShellActivity : Activity() {
     }
 
     private fun showWindowsTest() {
-        val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && "arm64-v8a" in Build.SUPPORTED_ABIS
+        val supported = canPlay()
         view<Button>(R.id.windows_test).apply {
             isEnabled = supported && !WindowsTest.running
             alpha = if (isEnabled) 1f else 0.45f
@@ -431,7 +538,7 @@ class ShellActivity : Activity() {
                     else -> R.string.download
                 },
             )
-            isEnabled = !installed && other == null
+            isEnabled = installed || other == null
             alpha = if (isEnabled) 1f else 0.45f
         }
         view<ProgressBar>(R.id.game_progress).apply {
@@ -439,7 +546,7 @@ class ShellActivity : Activity() {
             if (mine != null && mine.total > 0) progress = (mine.done * 1000 / mine.total).toInt()
         }
         view<TextView>(R.id.game_status).text = when {
-            other != null -> getString(R.string.download_busy, other.name)
+            other != null && !installed -> getString(R.string.download_busy, other.name)
             mine?.error == R.string.error_space -> getString(R.string.error_space, size(mine.missingSpace))
             mine?.error != null -> getString(mine.error)
             mine != null && mine.total > 0 -> {
@@ -447,11 +554,12 @@ class ShellActivity : Activity() {
                 if (mine.running) text else "${getString(R.string.download_paused)} · $text"
             }
             mine?.running == true -> getString(R.string.download_preparing)
-            installed -> "${getString(R.string.download_done)} · ${getString(R.string.play_soon)}"
+            installed -> getString(R.string.download_done)
             partial -> getString(R.string.download_paused)
             else -> ""
         }
         visible(R.id.game_delete, (installed || partial) && mine?.running != true)
+        visible(R.id.game_options, installed)
     }
 
     private fun size(bytes: Long) = Formatter.formatShortFileSize(this, bytes)

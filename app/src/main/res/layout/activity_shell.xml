@@ -278,6 +278,13 @@
                         android:layout_marginTop="8dp" />
 
                     <Button
+                        android:id="@+id/game_options"
+                        style="@style/Link"
+                        android:layout_gravity="center_horizontal"
+                        android:text="@string/launch_settings"
+                        android:visibility="gone" />
+
+                    <Button
                         android:id="@+id/game_delete"
                         style="@style/Link"
                         android:layout_gravity="center_horizontal"
@@ -326,12 +333,16 @@
                     <LinearLayout style="@style/Group">
 
                         <LinearLayout
+                            android:id="@+id/steam_open"
                             style="@style/Row"
+                            android:background="?android:attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
                             android:orientation="vertical">
 
-                            <TextView style="@style/RowTitle" android:text="@string/launch_settings" />
+                            <TextView style="@style/RowTitle" android:text="@string/steam_client" />
 
-                            <TextView style="@style/Note" android:text="@string/settings_games_soon" />
+                            <TextView style="@style/Note" android:text="@string/steam_client_note" />
                         </LinearLayout>
                     </LinearLayout>
 

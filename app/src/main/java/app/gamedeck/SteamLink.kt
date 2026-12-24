@@ -1,5 +1,6 @@
 package app.gamedeck
 
+import android.content.Context
 import `in`.dragonbra.javasteam.enums.EResult
 import `in`.dragonbra.javasteam.steam.handlers.steamapps.SteamApps
 import `in`.dragonbra.javasteam.steam.handlers.steamcontent.SteamContent
@@ -22,7 +23,7 @@ import kotlin.concurrent.thread
 import kotlin.random.Random
 
 /** A signed-on connection to Steam's servers, for what the web API cannot do. */
-class SteamLink(session: Session) : Closeable {
+class SteamLink(session: Session, loginId: Int) : Closeable {
     private val client: SteamClient
     private val callbacks: CallbackManager
 
@@ -49,8 +50,9 @@ class SteamLink(session: Session) : Closeable {
                     username = session.account,
                     accessToken = session.refreshToken,
                     shouldRememberPassword = true,
-                    // Its own id, so this sign-on does not push out another one of the account.
-                    loginID = Random.nextInt(1, Int.MAX_VALUE),
+                    // Its own id, so this sign-on does not push out another one of the account, and the
+                    // same every time, as one device's is: a new one per connection looks like many.
+                    loginID = loginId,
                 ),
             )
         }
@@ -87,9 +89,16 @@ class SteamLink(session: Session) : Closeable {
         client.disconnect()
     }
 
-    private companion object {
+    companion object {
+        /** Chosen once for this install. */
+        fun loginId(context: Context): Int {
+            val prefs = context.getSharedPreferences("device", Context.MODE_PRIVATE)
+            prefs.getInt("login_id", 0).takeIf { it != 0 }?.let { return it }
+            return Random.nextInt(1, Int.MAX_VALUE).also { prefs.edit().putInt("login_id", it).apply() }
+        }
+
         /** Android ships a cut-down provider under the same name, without the AES modes Steam uses. */
-        fun useFullCrypto() {
+        private fun useFullCrypto() {
             if (Security.getProvider("BC")?.javaClass == BouncyCastleProvider::class.java) return
             Security.removeProvider("BC")
             Security.addProvider(BouncyCastleProvider())

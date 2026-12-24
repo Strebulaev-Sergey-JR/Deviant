@@ -4,6 +4,8 @@
 -keep class org.bouncycastle.jcajce.provider.** { *; }
 -keep class org.bouncycastle.jce.provider.** { *; }
 -keep class com.github.luben.zstd.** { *; }
+# Wine's display driver finds this class and its functions by name.
+-keep class app.amphora.sdk.internal.driver.WineDriver { *; }
 # Desktop-only and optional classes the libraries mention but never load here.
 -dontwarn java.awt.**
 -dontwarn javax.naming.**

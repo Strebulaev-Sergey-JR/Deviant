@@ -13,6 +13,8 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import app.gamedeck.play.AntiCheat
+import app.gamedeck.play.Programs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -97,10 +99,12 @@ class DownloadService : Service() {
         var state = Download(appId, name)
         var shown = 0L
         try {
-            runInterruptible { SteamLink(session) }.use { link ->
+            runInterruptible { SteamLink(session, SteamLink.loginId(this@DownloadService)) }.use { link ->
                 coroutineScope {
                     GameContent(link, this).use { content ->
                         val files = content.files(appId)
+                        Programs.save(this@DownloadService, appId, content.launchOptions(appId))
+                        AntiCheat.save(this@DownloadService, appId, content.valveAntiCheat(appId))
                         Installer(content, Games.folder(this@DownloadService, appId)) { done, total ->
                             synchronized(this@DownloadService) {
                                 state = state.copy(done = done, total = total)

@@ -1,5 +1,39 @@
+import javax.inject.Inject
+
 plugins {
     id("com.android.application")
+}
+
+/** The programs of our own that run inside Windows, built for it and carried in the APK. */
+abstract class WindowsPrograms : DefaultTask() {
+    @get:InputDirectory
+    abstract val sources: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @get:Inject
+    abstract val commands: ExecOperations
+
+    @TaskAction
+    fun build() {
+        for (name in listOf("signin", "wait")) {
+            commands.exec {
+                commandLine(
+                    "x86_64-w64-mingw32-gcc", "-O2", "-static", "-s", sources.file("$name.c").get().asFile.path,
+                    "-o", output.file("gamedeck-$name.exe").get().asFile.path, "-lcrypt32", "-ladvapi32",
+                )
+            }
+        }
+    }
+}
+
+val windowsPrograms = tasks.register<WindowsPrograms>("windowsPrograms") {
+    sources.set(file("../native/steam-signin"))
+}
+
+androidComponents.onVariants { variant ->
+    variant.sources.assets?.addGeneratedSourceDirectory(windowsPrograms, WindowsPrograms::output)
 }
 
 android {
@@ -8,11 +42,21 @@ android {
 
     defaultConfig {
         applicationId = "app.gamedeck"
-        minSdk = 29
+        // What runs Windows programs is built for Android 11.
+        minSdk = 30
         targetSdk = 36
         // Android only updates an app to a higher version code, so it follows the CI run number.
-        versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0)
-        versionName = "0.9.0"
+        val build = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0)
+        versionCode = build
+        // Shown to the player, so that one build can be told from the next.
+        versionName = "0.10.$build"
+        // Only what runs Windows programs is native code of our own, and that needs a 64-bit ARM phone.
+        externalNativeBuild.cmake.abiFilters("arm64-v8a")
+    }
+
+    externalNativeBuild.cmake {
+        path = file("../native/bcn/CMakeLists.txt")
+        version = "3.22.1"
     }
 
     // Updates keep the app's data only when every build is signed with the same key.
@@ -30,6 +74,8 @@ android {
 
     // Libraries ship the same metadata files for desktop Java, which the app does not use.
     packaging {
+        // Wine loads our library by its path, so it has to be a real file on the phone.
+        jniLibs.useLegacyPackaging = true
         resources.excludes += setOf("META-INF/versions/**", "META-INF/*.kotlin_module", "META-INF/INDEX.LIST", "META-INF/DEPENDENCIES")
     }
 
