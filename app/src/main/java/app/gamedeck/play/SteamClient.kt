@@ -101,7 +101,6 @@ object SteamClient {
                 "reg query \"HKCU\\Software\\Valve\\Steam\\ActiveProcess\" /v ActiveUser 2>nul | find \"0x\" >nul || goto wait",
                 "reg query \"HKCU\\Software\\Valve\\Steam\\ActiveProcess\" /v ActiveUser | find \"0x0\" >nul && goto wait",
                 "set signed=1",
-                "taskkill /f /im steamwebhelper.exe >nul 2>&1",
                 "goto game",
                 ":alone",
                 "echo Steam did not sign in, starting the game without it...",

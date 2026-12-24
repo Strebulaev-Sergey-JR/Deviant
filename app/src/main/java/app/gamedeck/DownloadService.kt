@@ -98,7 +98,7 @@ class DownloadService : Service() {
         var state = Download(appId, name)
         var shown = 0L
         try {
-            runInterruptible { SteamLink(session) }.use { link ->
+            runInterruptible { SteamLink(session, SteamLink.loginId(this@DownloadService)) }.use { link ->
                 coroutineScope {
                     GameContent(link, this).use { content ->
                         val files = content.files(appId)
