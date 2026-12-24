@@ -1,0 +1,98 @@
+/*
+ * Lets a Windows program move its own memory out of the way while nobody is looking at the game.
+ *
+ * Android ends the largest app when another needs room, and a frozen game still holds everything it
+ * had. Loaded into every Windows program before it starts, this answers one signal by telling the
+ * kernel that all of the program's memory can go: what was changed is kept compressed, what came from
+ * a file is read again. It all comes back by itself as the game touches it.
+ */
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdint.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+#ifndef MADV_PAGEOUT
+#define MADV_PAGEOUT 21
+#endif
+
+/* Above those Android's own libraries and Wine take. The app sends the same number. */
+#define SIGNAL_REST 55
+
+namespace {
+
+/* Not on the stack: the signal may arrive on a thread that has little of it. */
+char maps[4096];
+char line[512];
+int busy;
+
+uintptr_t hex(const char *&text)
+{
+    uintptr_t value = 0;
+    for (;; text++) {
+        if (*text >= '0' && *text <= '9') value = value * 16 + (*text - '0');
+        else if (*text >= 'a' && *text <= 'f') value = value * 16 + (*text - 'a' + 10);
+        else return value;
+    }
+}
+
+/* One line of the list: "start-end rwxp offset device inode path". */
+size_t give_up(const char *text)
+{
+    uintptr_t start = hex(text);
+    if (*text++ != '-') return 0;
+    uintptr_t end = hex(text);
+    if (*text++ != ' ' || text[0] != 'r' || text[3] != 'p') return 0;
+    /* Memory of devices, the graphics chip's above all, and the kernel's own pages stay. */
+    if (strstr(text, " /dev/") && !strstr(text, " /dev/ashmem")) return 0;
+    if (strstr(text, "[v")) return 0;
+    return madvise(reinterpret_cast<void *>(start), end - start, MADV_PAGEOUT) ? 0 : end - start;
+}
+
+void rest(int)
+{
+    if (__atomic_exchange_n(&busy, 1, __ATOMIC_ACQUIRE)) return;
+    int saved = errno;
+    size_t given = 0, length = 0;
+    int file = open("/proc/self/maps", O_RDONLY | O_CLOEXEC);
+    if (file >= 0) {
+        ssize_t count;
+        while ((count = read(file, maps, sizeof(maps))) > 0) {
+            for (ssize_t i = 0; i < count; i++) {
+                if (maps[i] == '\n') {
+                    line[length] = 0;
+                    given += give_up(line);
+                    length = 0;
+                } else if (length < sizeof(line) - 1) {
+                    line[length++] = maps[i];
+                }
+            }
+        }
+        close(file);
+    }
+
+    /* Said without the C library's printing, which a signal must not use. */
+    char said[64] = "gamedeck: put to rest ";
+    size_t at = strlen(said), megabytes = given >> 20;
+    char digits[24];
+    int n = 0;
+    do digits[n++] = '0' + megabytes % 10; while (megabytes /= 10);
+    while (n) said[at++] = digits[--n];
+    memcpy(said + at, " MB\n", 4);
+    if (write(2, said, at + 4) < 0) { /* nobody to tell */ }
+
+    errno = saved;
+    __atomic_store_n(&busy, 0, __ATOMIC_RELEASE);
+}
+
+__attribute__((constructor)) void listen()
+{
+    struct sigaction action = {};
+    action.sa_handler = rest;
+    action.sa_flags = SA_RESTART | SA_ONSTACK;
+    sigaction(SIGNAL_REST, &action, nullptr);
+}
+
+}

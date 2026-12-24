@@ -545,12 +545,17 @@ class GameActivity : Activity(), Desktop.Events {
 
     private fun pause() {
         paused = true
-        WinePrograms.signal(OsConstants.SIGSTOP)
+        WinePrograms.rest()
+        // They have to be running to put their memory away, so they are stopped a moment later.
+        root.postDelayed(freeze, REST_TIME)
     }
+
+    private val freeze = Runnable { WinePrograms.signal(OsConstants.SIGSTOP) }
 
     private fun resumeGame() {
         if (!paused) return
         paused = false
+        root.removeCallbacks(freeze)
         // Steam's browser stays stopped, or it would grow again.
         WinePrograms.signal(OsConstants.SIGCONT, browser?.paused.orEmpty())
     }
@@ -583,6 +588,7 @@ class GameActivity : Activity(), Desktop.Events {
         private const val EXTRA_VARIABLES = "variables"
         private const val DPI = 96
         private const val SAMPLE_EVERY = 3L
+        private const val REST_TIME = 2_000L
         private const val REVEAL_AFTER = 20_000L
         private const val EXIT_GRACE = 4_000L
         private val SYSTEM_KEYS = setOf(

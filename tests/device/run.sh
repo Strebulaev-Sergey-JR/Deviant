@@ -111,6 +111,9 @@ on input tap 900 300
 sleep 3
 test_log > "$results/after.test.log"
 check "it goes on after switching away" '^left (8|9)[0-9][0-9] ' "$results/after.test.log"
+as_app "cat files/wine/wine.log" | grep 'gamedeck: put to rest' > "$results/rest.log"
+head -5 "$results/rest.log"
+check "Windows programs put their memory away in the background" 'put to rest [1-9]' "$results/rest.log"
 
 say "32-bit window"
 start window32.exe ""

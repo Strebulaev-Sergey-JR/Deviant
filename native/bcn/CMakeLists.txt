@@ -37,6 +37,13 @@ target_compile_options(gamedeck_bcn PRIVATE -Wall -Wextra -Wno-missing-field-ini
 target_link_options(gamedeck_bcn PRIVATE -Wl,-Bsymbolic -Wl,--no-undefined -Wl,--exclude-libs,ALL)
 target_link_libraries(gamedeck_bcn PRIVATE ${CMAKE_DL_LIBS})
 
+# Loaded into every Windows program on the phone; it has nothing to do with textures but the build.
+if(ANDROID)
+    add_library(gamedeck_rest SHARED ../rest/rest.cpp)
+    target_compile_options(gamedeck_rest PRIVATE -Wall -Wextra)
+    target_link_options(gamedeck_rest PRIVATE -Wl,--no-undefined)
+endif()
+
 if(NOT ANDROID)
     # what a desktop loader needs to find the layer
     file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/VkLayer_gamedeck_bcn.json CONTENT [[{

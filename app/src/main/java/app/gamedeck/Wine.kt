@@ -205,6 +205,8 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
             "FEX_PROFILESTATS" to "0",
             // Waiting for one another without a round trip to Wine's server each time.
             "WINEFSYNC" to "1",
+            // Lets each program move its memory out of the way when the player looks elsewhere.
+            "LD_PRELOAD" to File(context.applicationInfo.nativeLibraryDir, "libgamedeck_rest.so").path,
         ) + graphics(context) + textures() + extra
     }
 
