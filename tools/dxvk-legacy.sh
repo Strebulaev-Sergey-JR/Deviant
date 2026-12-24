@@ -66,6 +66,34 @@ patch("src/d3d9/d3d9_include.h",
 patch("src/d3d10/d3d10_interfaces.h",
       "__CRT_UUID_DECL(ID3D10StateBlock, 0x0803425a,0x57f5,0x4dd6,0x94,0x65,0xa8,0x75,0x70,0x83,0x4a,0x08);\n",
       "")
+# Creating the device fails as a whole over one feature the driver lacks, so none of those are
+# asked for, and the log says which were left out.
+patch("src/dxvk/dxvk_adapter.cpp", "    VkDeviceCreateInfo info;\n", """    auto keep = [] (const char* what, auto& wanted, const auto& have, size_t header) {
+      auto w = reinterpret_cast<VkBool32*>(reinterpret_cast<char*>(&wanted) + header);
+      auto h = reinterpret_cast<const VkBool32*>(reinterpret_cast<const char*>(&have) + header);
+
+      for (size_t i = 0; i < (sizeof(wanted) - header) / sizeof(VkBool32); i++) {
+        if (w[i] && !h[i]) {
+          Logger::warn(str::format("DxvkAdapter: not in the driver, left out: ", what, " #", i));
+          w[i] = VK_FALSE;
+        }
+      }
+    };
+
+    keep("core", enabledFeatures.core.features, m_deviceFeatures.core.features, 0);
+""" + "".join(
+    f'    keep("{name}", enabledFeatures.{name}, m_deviceFeatures.{name}, sizeof(VkBaseOutStructure));\n'
+    for name in ("shaderDrawParameters", "ext4444Formats", "extCustomBorderColor", "extDepthClipEnable",
+                 "extExtendedDynamicState", "extHostQueryReset", "extMemoryPriority",
+                 "extNonSeamlessCubeMap", "extRobustness2", "extShaderDemoteToHelperInvocation",
+                 "extTransformFeedback", "extVertexAttributeDivisor", "khrBufferDeviceAddress",
+                 "khrTimelineSemaphore")) + """
+    VkDeviceCreateInfo info;
+""")
+patch("src/dxvk/dxvk_adapter.cpp",
+      "    if (vr != VK_SUCCESS)\n      throw DxvkError(\"DxvkAdapter: Failed to create device\");",
+      "    if (vr != VK_SUCCESS)\n"
+      "      throw DxvkError(str::format(\"DxvkAdapter: Failed to create device: \", int32_t(vr)));")
 # The import libraries in the source tree are for x86; ours are made below.
 patch("meson.build", "if (cpu_family == 'x86_64')\n  dxvk_library_path = meson.source_root() + '/lib'\n"
       "else\n  dxvk_library_path = meson.source_root() + '/lib32'\nendif",

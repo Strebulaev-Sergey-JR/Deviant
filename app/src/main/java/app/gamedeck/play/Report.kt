@@ -18,7 +18,7 @@ object Report {
     private const val STEAM_LINES = 8
     private const val FILES = 40
     private const val ENGINE_LINES = 30
-    private const val TRANSLATOR_LINES = 15
+    private const val TRANSLATOR_LINES = 45
     private const val LIMIT = 12_000
     private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck")
     private val ERRORS = Regex(":err:|^err: |^wine: |Unhandled|Assertion")

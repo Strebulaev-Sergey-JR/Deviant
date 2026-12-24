@@ -74,7 +74,8 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -qq -y meson ninja-build glslang-tools
           cd out/artifacts
           old=${{ steps.build.outputs.name }}
-          new=$old-legacy
+          # A published runtime is never replaced, so a change to the script makes a new name.
+          new=$old-legacy-$(sha256sum ../../gamedeck/tools/dxvk-legacy.sh | cut -c1-8)
           mkdir ../../stage && tar -xJf "$old.tar.xz" -C ../../stage
           ../../gamedeck/tools/dxvk-legacy.sh ../../stage
           rm "$old.tar.xz" "$old.tar.xz.sha256"
