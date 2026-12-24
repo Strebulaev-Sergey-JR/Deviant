@@ -131,7 +131,7 @@ class ScreenPad(
 
     private fun disc(canvas: Canvas, x: Float, y: Float, radius: Float, active: Boolean) {
         paint.style = Paint.Style.FILL
-        paint.color = if (active) 0x8066C0F4.toInt() else 0x40101820
+        paint.color = if (active) 0x993DDC84.toInt() else 0x59101820
         canvas.drawCircle(x, y, radius, paint)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1.5f * unit
@@ -169,7 +169,7 @@ class ScreenPad(
         override fun onDraw(canvas: Canvas) {
             if (width > height) {
                 paint.style = Paint.Style.FILL
-                paint.color = if (down) 0x8066C0F4.toInt() else 0x40101820
+                paint.color = if (down) 0x993DDC84.toInt() else 0x59101820
                 canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), height / 2f, height / 2f, paint)
             } else {
                 disc(canvas, width / 2f, height / 2f, width / 2f, down)

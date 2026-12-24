@@ -3,221 +3,242 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-<ScrollView
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:fillViewport="true">
-
-    <LinearLayout
-        android:id="@+id/sign_in_root"
+    <ScrollView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center"
-        android:orientation="horizontal"
-        android:paddingHorizontal="40dp"
-        android:paddingVertical="20dp">
+        android:layout_height="match_parent"
+        android:fillViewport="true">
 
         <LinearLayout
-            android:id="@+id/qr_card"
-            android:layout_width="wrap_content"
+            android:id="@+id/sign_in_root"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="44dp"
-            android:background="@drawable/bg_card"
-            android:elevation="12dp"
-            android:gravity="center_horizontal"
-            android:orientation="vertical"
-            android:padding="20dp">
+            android:gravity="center"
+            android:orientation="horizontal">
 
-            <FrameLayout
-                android:layout_width="196dp"
-                android:layout_height="196dp"
-                android:background="@drawable/bg_qr">
+            <LinearLayout
+                android:id="@+id/qr_card"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_group"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:padding="18dp">
 
-                <ImageView
-                    android:id="@+id/qr"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:contentDescription="@string/qr_placeholder"
-                    android:padding="12dp" />
+                <FrameLayout
+                    android:layout_width="200dp"
+                    android:layout_height="200dp"
+                    android:background="@drawable/bg_qr">
+
+                    <ImageView
+                        android:id="@+id/qr"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@string/qr_placeholder"
+                        android:padding="12dp" />
+
+                    <ProgressBar
+                        android:id="@+id/qr_placeholder"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:layout_gravity="center" />
+                </FrameLayout>
 
                 <TextView
-                    android:id="@+id/qr_placeholder"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center"
-                    android:text="@string/qr_placeholder"
-                    android:textColor="#8E9BB0" />
-            </FrameLayout>
+                    android:id="@+id/status"
+                    style="@style/Body"
+                    android:layout_width="200dp"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center"
+                    android:text="@string/status_connecting"
+                    android:textSize="14sp" />
 
-            <TextView
-                android:id="@+id/status"
-                android:layout_width="196dp"
+                <TextView
+                    style="@style/Note"
+                    android:layout_width="200dp"
+                    android:layout_marginTop="2dp"
+                    android:gravity="center"
+                    android:text="@string/qr_interval"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <app.gamedeck.FormLayout
+                android:id="@+id/form"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:gravity="center"
-                android:text="@string/status_connecting"
-                android:textColor="@color/text_muted"
-                android:textSize="12sp" />
-
-            <TextView
-                android:layout_width="196dp"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:gravity="center"
-                android:text="@string/qr_interval"
-                android:textColor="@color/text_muted"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/form"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:letterSpacing="0.3"
-                android:text="@string/app_name"
-                android:textAllCaps="true"
-                android:textColor="@color/accent"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:fontFamily="sans-serif-black"
-                android:text="@string/sign_in_title"
-                android:textColor="@color/text"
-                android:textSize="32sp" />
-
-            <LinearLayout
-                android:id="@+id/intro"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_weight="1"
                 android:orientation="vertical">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:layout_marginTop="4dp"
-                android:text="@string/sign_in_subtitle"
-                android:textColor="@color/text_muted"
-                android:textSize="14sp" />
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-            <TextView style="@style/Step" android:drawableStart="@drawable/ic_step_1" android:text="@string/step_open" />
+                    <ImageView
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_mark" />
 
-            <TextView style="@style/Step" android:drawableStart="@drawable/ic_step_2" android:text="@string/step_scan" />
+                    <TextView
+                        style="@style/Body"
+                        android:layout_marginStart="10dp"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="@string/app_name"
+                        android:textSize="18sp" />
+                </LinearLayout>
 
-            <TextView style="@style/Step" android:drawableStart="@drawable/ic_step_3" android:text="@string/step_approve" />
+                <Button
+                    android:id="@+id/update"
+                    style="@style/Secondary"
+                    android:layout_marginTop="14dp"
+                    android:text="@string/update"
+                    android:visibility="gone" />
 
-            <TextView
-                style="@style/Body"
-                android:text="@string/one_phone"
-                android:textColor="@color/accent" />
+                <TextView
+                    style="@style/PageTitle"
+                    android:layout_marginTop="10dp"
+                    android:text="@string/sign_in_title"
+                    android:textSize="30sp" />
 
-            <Button
-                android:id="@+id/use_password"
-                style="@style/Primary"
-                android:text="@string/use_password" />
+                <LinearLayout
+                    android:id="@+id/intro"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
 
-            </LinearLayout>
+                    <TextView
+                        style="@style/Body"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="6dp"
+                        android:text="@string/sign_in_subtitle"
+                        android:textColor="@color/text_muted" />
 
-            <LinearLayout
-                android:id="@+id/password_panel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:visibility="gone">
+                    <LinearLayout style="@style/StepLine">
 
-            <EditText
-                android:id="@+id/account_name"
-                style="@style/Field"
-                android:hint="@string/account_name"
-                android:imeOptions="actionNext"
-                android:importantForAutofill="yes"
-                android:inputType="textNoSuggestions" />
+                        <TextView style="@style/Step" android:text="1" />
 
-            <EditText
-                android:id="@+id/password"
-                style="@style/Field"
-                android:hint="@string/password"
-                android:imeOptions="actionDone"
-                android:importantForAutofill="yes"
-                android:inputType="textPassword" />
+                        <TextView style="@style/Body" android:layout_marginStart="12dp" android:text="@string/step_open" />
+                    </LinearLayout>
 
-            <TextView
-                android:id="@+id/password_message"
-                style="@style/Body" />
+                    <LinearLayout style="@style/StepLine">
 
-            <Button
-                android:id="@+id/password_submit"
-                style="@style/Primary"
-                android:text="@string/sign_in" />
+                        <TextView style="@style/Step" android:text="2" />
 
-            <Button
-                android:id="@+id/password_back"
-                style="@style/Link"
-                android:text="@string/back_to_qr" />
+                        <TextView style="@style/Body" android:layout_marginStart="12dp" android:text="@string/step_scan" />
+                    </LinearLayout>
 
-            </LinearLayout>
+                    <LinearLayout style="@style/StepLine">
 
-            <LinearLayout
-                android:id="@+id/guard_panel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:visibility="gone">
+                        <TextView style="@style/Step" android:text="3" />
 
-            <TextView
-                android:id="@+id/guard_hint"
-                style="@style/Body" />
+                        <TextView style="@style/Body" android:layout_marginStart="12dp" android:text="@string/step_approve" />
+                    </LinearLayout>
 
-            <EditText
-                android:id="@+id/code"
-                style="@style/Field"
-                android:hint="@string/guard_code_hint"
-                android:imeOptions="actionDone"
-                android:importantForAutofill="no"
-                android:inputType="textCapCharacters|textNoSuggestions" />
+                    <TextView
+                        style="@style/Note"
+                        android:layout_marginTop="18dp"
+                        android:text="@string/one_phone" />
 
-            <TextView
-                android:id="@+id/guard_message"
-                style="@style/Body" />
+                    <Button
+                        android:id="@+id/use_password"
+                        style="@style/Primary"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/use_password" />
+                </LinearLayout>
 
-            <Button
-                android:id="@+id/code_submit"
-                style="@style/Primary"
-                android:text="@string/confirm" />
+                <LinearLayout
+                    android:id="@+id/password_panel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
 
-            <Button
-                android:id="@+id/guard_back"
-                style="@style/Link"
-                android:text="@string/back_to_qr" />
+                    <EditText
+                        android:id="@+id/account_name"
+                        style="@style/Field"
+                        android:hint="@string/account_name"
+                        android:imeOptions="actionNext|flagNoExtractUi"
+                        android:importantForAutofill="yes"
+                        android:inputType="textNoSuggestions" />
 
-            </LinearLayout>
+                    <EditText
+                        android:id="@+id/password"
+                        style="@style/Field"
+                        android:hint="@string/password"
+                        android:imeOptions="actionDone|flagNoExtractUi"
+                        android:importantForAutofill="yes"
+                        android:inputType="textPassword" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:text="@string/not_affiliated"
-                android:textColor="#5C687D"
-                android:textSize="10sp" />
+                    <TextView
+                        android:id="@+id/password_message"
+                        style="@style/Body"
+                        android:layout_marginTop="12dp"
+                        android:accessibilityLiveRegion="polite" />
+
+                    <Button
+                        android:id="@+id/password_submit"
+                        style="@style/Primary"
+                        android:layout_marginTop="16dp"
+                        android:text="@string/sign_in" />
+
+                    <Button
+                        android:id="@+id/password_back"
+                        style="@style/Secondary"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/back_to_qr" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/guard_panel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView android:id="@+id/guard_hint" style="@style/Body" android:layout_marginTop="8dp" />
+
+                    <EditText
+                        android:id="@+id/code"
+                        style="@style/Field"
+                        android:hint="@string/guard_code_hint"
+                        android:imeOptions="actionDone|flagNoExtractUi"
+                        android:importantForAutofill="no"
+                        android:inputType="textCapCharacters|textNoSuggestions" />
+
+                    <TextView
+                        android:id="@+id/guard_message"
+                        style="@style/Body"
+                        android:layout_marginTop="12dp"
+                        android:accessibilityLiveRegion="polite" />
+
+                    <Button
+                        android:id="@+id/code_submit"
+                        style="@style/Primary"
+                        android:layout_marginTop="16dp"
+                        android:text="@string/confirm" />
+
+                    <Button
+                        android:id="@+id/guard_back"
+                        style="@style/Secondary"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/back_to_qr" />
+                </LinearLayout>
+
+                <TextView
+                    style="@style/Note"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/not_affiliated"
+                    android:textSize="11sp" />
+            </app.gamedeck.FormLayout>
         </LinearLayout>
-    </LinearLayout>
-</ScrollView>
+    </ScrollView>
 
-    <Button
-        android:id="@+id/update"
-        style="@style/Primary"
+    <TextView
+        android:id="@+id/language"
+        style="@style/Chip"
         android:layout_gravity="top|end"
+        android:layout_marginTop="20dp"
         android:layout_marginEnd="24dp"
-        android:text="@string/update"
-        android:visibility="gone" />
+        android:drawableStart="@drawable/ic_language" />
 </FrameLayout>

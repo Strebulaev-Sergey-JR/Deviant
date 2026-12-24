@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
-    <solid android:color="#B3070A10" />
-</shape>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#40FFFFFF">
+    <item>
+        <selector>
+            <item android:state_focused="true"><shape android:shape="oval"><solid android:color="#CC090C12" /><stroke android:width="2dp" android:color="@color/accent" /></shape></item>
+            <item><shape android:shape="oval"><solid android:color="#B3090C12" /></shape></item>
+        </selector>
+    </item>
+</ripple>

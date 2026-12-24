@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="language_tag">pt-BR</string>
+    <string name="sign_in_title">Entrar no Steam</string>
+    <string name="sign_in_subtitle">Seus jogos neste celular. Sem precisar de PC.</string>
+    <string name="step_open">Abra o app do Steam em outro aparelho</string>
+    <string name="step_scan">Toque no escudo do Steam Guard e escaneie este código</string>
+    <string name="step_approve">Aprove a entrada</string>
+    <string name="use_password">Entrar com senha</string>
+    <string name="status_connecting">Conectando ao Steam…</string>
+    <string name="status_scan">Escaneie com o app do Steam</string>
+    <string name="status_approve">Agora aprove no app do Steam</string>
+    <string name="account_name">Nome da conta Steam</string>
+    <string name="password">Senha</string>
+    <string name="sign_in">Entrar</string>
+    <string name="back_to_qr">Voltar ao código QR</string>
+    <string name="guard_approve">Aprove esta entrada no app do Steam e volte aqui.</string>
+    <string name="guard_approve_or_code">Aprove no app do Steam ou digite o código do Steam Guard.</string>
+    <string name="guard_code">Digite o código do Steam Guard do app ou do e-mail.</string>
+    <string name="guard_code_hint">Código do Steam Guard</string>
+    <string name="confirm">Confirmar</string>
+    <string name="sign_out">Sair da conta</string>
+    <string name="sign_out_question">Sair do Steam neste celular?</string>
+    <string name="error_password">Nome da conta ou senha incorretos.</string>
+    <string name="error_code">Esse código não funcionou. Tente o atual.</string>
+    <string name="error_rate_limit">Tentativas demais. Espere um pouco e tente de novo.</string>
+    <string name="error_network">Sem conexão. Verifique a internet.</string>
+    <string name="error_steam">O Steam não aceitou o pedido. Tente de novo.</string>
+    <string name="error_session_expired">Sua sessão expirou. Entre de novo.</string>
+    <string name="error_attempt_expired">O tempo para entrar acabou. Tente de novo.</string>
+    <string name="qr_placeholder">Código QR</string>
+    <string name="qr_interval">O código muda a cada 20 segundos, mais ou menos.</string>
+    <string name="one_phone">Só tem este celular?</string>
+    <string name="not_affiliated">Sem vínculo com a Valve. Steam é uma marca da Valve Corporation.</string>
+    <string name="update">Atualizar o app</string>
+    <string name="tab_library">Biblioteca</string>
+    <string name="tab_settings">Ajustes</string>
+    <string name="settings_app">App</string>
+    <string name="settings_phone">Este celular</string>
+    <string name="settings_games">Jogos</string>
+    <string name="signed_in">Conectado ao Steam</string>
+    <string name="language">Idioma</string>
+    <string name="language_phone">Igual ao do celular</string>
+    <string name="version_label">Versão</string>
+    <string name="free_space">Espaço livre</string>
+    <string name="phone_ready">Tem o que os jogos precisam</string>
+    <string name="phone_needs_arm64">Os jogos precisam de um celular ARM de 64 bits</string>
+    <string name="phone_other_graphics">Experimental: os jogos usam o driver gráfico deste chip, menos testado que o do Snapdragon</string>
+    <string name="steam_client">Steam para Windows</string>
+    <string name="steam_client_note">O cliente de verdade da Valve. Os jogos que precisam do Steam o abrem sozinhos.</string>
+    <string name="windows_test">Testar o Windows</string>
+    <string name="windows_test_note">Baixa cerca de 90 MB (600 MB no celular) e executa dois pequenos programas do Windows</string>
+    <string name="copy_report">Copiar relatório</string>
+    <string name="copied">Copiado</string>
+    <string name="search">Buscar nos seus jogos</string>
+    <string name="refresh">Atualizar</string>
+    <string name="sort_by">Ordenar por</string>
+    <string name="sort_recent">Jogados recentemente</string>
+    <string name="sort_name">Nome</string>
+    <string name="sort_time">Tempo de jogo</string>
+    <string name="filter_all">Todos</string>
+    <string name="filter_phone">No celular</string>
+    <string name="jump_back_in">Continuar jogando</string>
+    <string name="library_loading">Carregando sua biblioteca…</string>
+    <string name="library_empty">Nenhum jogo nesta conta.</string>
+    <string name="none_on_phone">Ainda não há jogos neste celular. Abra um jogo e toque em Baixar.</string>
+    <string name="nothing_found">Nada encontrado.</string>
+    <string name="try_again">Tentar de novo</string>
+    <string name="back">Voltar</string>
+    <string name="store_page">Página da loja</string>
+    <string name="community_hub">Central da comunidade</string>
+    <string name="stat_play_time">Tempo de jogo</string>
+    <string name="stat_last_played">Última vez</string>
+    <string name="never">Nunca</string>
+    <string name="hours_short">%1$d h</string>
+    <string name="minutes_short">%1$d min</string>
+    <string name="play">Jogar</string>
+    <string name="download">Baixar</string>
+    <string name="resume">Continuar download</string>
+    <string name="pause">Pausar</string>
+    <string name="delete">Excluir</string>
+    <string name="delete_game">Excluir do celular</string>
+    <string name="delete_game_question">Excluir os arquivos baixados de %1$s?</string>
+    <string name="metered_question">Esta conexão é limitada. Os jogos costumam ter muitos gigabytes. Baixar mesmo assim?</string>
+    <string name="downloads">Downloads</string>
+    <string name="download_preparing">Pedindo ao Steam a lista de arquivos…</string>
+    <string name="download_progress">%1$s de %2$s</string>
+    <string name="percent">%1$d%%</string>
+    <string name="download_paused">Pausado</string>
+    <string name="download_done">Baixado</string>
+    <string name="download_busy">Baixando %1$s. Pause para começar outro.</string>
+    <string name="error_space">Falta espaço. Libere %1$s e tente de novo.</string>
+    <string name="error_not_available">O Steam não oferece a versão para Windows deste jogo a esta conta.</string>
+    <string name="error_download">O download falhou. Tente de novo.</string>
+    <string name="error_web_session">O Steam não aceita mais a sessão salva. Saia da conta em Ajustes e entre de novo.</string>
+    <string name="anti_cheat_warning">%1$s é protegido por %2$s. Ele procura tudo o que não parece um PC comum, e um celular não parece. O jogo pode não abrir, e jogar online pode fazer sua conta Steam ser banida nele.</string>
+    <string name="play_anyway">Jogar mesmo assim</string>
+    <string name="launch_settings">Ajustes de início</string>
+    <string name="group_picture">Imagem</string>
+    <string name="group_controls">Controles</string>
+    <string name="group_speed">Velocidade</string>
+    <string name="group_start">Início</string>
+    <string name="option_screen">Resolução</string>
+    <string name="option_screen_note">Quanto menor, mais rápido</string>
+    <string name="option_frame_limit">Quadros por segundo</string>
+    <string name="option_textures">Texturas</string>
+    <string name="option_textures_note">As menores usam menos memória</string>
+    <string name="option_direct3d">Direct3D 8 a 11</string>
+    <string name="option_direct3d_note">O que desenha a imagem</string>
+    <string name="picture_stretched">Preencher a tela toda</string>
+    <string name="picture_stretched_note">Pode deformar a imagem</string>
+    <string name="option_fps">Contador de quadros</string>
+    <string name="controls">Controles na tela</string>
+    <string name="touch">Toque</string>
+    <string name="option_short_queue">Menos atraso nos controles</string>
+    <string name="option_short_queue_note">Pode reduzir os quadros</string>
+    <string name="option_fast_cores">Só núcleos rápidos</string>
+    <string name="option_fast_cores_note">Ajuda quando os quadros vêm irregulares</string>
+    <string name="option_fast_translation">Tradução mais rápida</string>
+    <string name="option_fast_translation_note">Alguns jogos fecham com ela</string>
+    <string name="option_fast_sync">Sincronização rápida de threads</string>
+    <string name="option_fast_sync_note">Desligue se o jogo travar</string>
+    <string name="option_program">Programa</string>
+    <string name="option_arguments">Argumentos extras</string>
+    <string name="option_steam">Iniciar o Steam</string>
+    <string name="option_steam_note">Só se o jogo pedir</string>
+    <string name="option_reset">Restaurar ajustes</string>
+    <string name="option_reset_question">Restaurar todos os ajustes de início deste jogo?</string>
+    <string name="option_update">Procurar nova versão</string>
+    <string name="automatic">Automático</string>
+    <string name="none">Nenhum</string>
+    <string name="on">Ligado</string>
+    <string name="off">Desligado</string>
+    <string name="games">Jogos</string>
+    <string name="starting">Iniciando…</string>
+    <string name="preparing_windows">Preparando o Windows. Na primeira vez leva alguns minutos.</string>
+    <string name="step_download">Baixando o suporte ao Windows: %1$d%%</string>
+    <string name="step_check">Verificando o download…</string>
+    <string name="step_unpack">Descompactando…</string>
+    <string name="step_steam_download">Baixando o Steam da Valve…</string>
+    <string name="step_steam_install">Instalando o Steam…</string>
+    <string name="signing_in_steam">Entrando no Steam…</string>
+    <string name="closing">Fechando o jogo…</string>
+    <string name="no_program">Nenhum programa do Windows foi encontrado neste jogo. Escolha um nos ajustes de início.</string>
+    <string name="ended_early">O Windows parou antes de mostrar algo (código %1$d).</string>
+    <string name="game_failed">O jogo não abriu</string>
+    <string name="details">Detalhes</string>
+    <string name="close">Fechar</string>
+    <string name="closed_early">%1$s foi fechado. Se fechou sozinho, copie o relatório para saber o motivo.</string>
+    <string name="game_menu">Menu do jogo</string>
+    <string name="resume_game">Voltar ao jogo</string>
+    <string name="keyboard">Teclado</string>
+    <string name="quit_game">Sair do jogo</string>
+    <string-array name="texture_sizes">
+        <item>Automático</item>
+        <item>Tamanho original</item>
+        <item>Metade, menos memória</item>
+        <item>Um quarto, memória mínima</item>
+    </string-array>
+    <string-array name="direct3d">
+        <item>DXVK</item>
+        <item>Do próprio GameDeck (experimental)</item>
+    </string-array>
+    <string-array name="screens">
+        <item>Automático</item>
+        <item>Mais rápido (540p)</item>
+        <item>Mais nítido (1080p)</item>
+        <item>Resolução da tela</item>
+        <item>800×600</item>
+    </string-array>
+    <string-array name="frame_limits">
+        <item>O jogo decide</item>
+        <item>A cada atualização da tela</item>
+        <item>60</item>
+        <item>30</item>
+    </string-array>
+    <string-array name="controls">
+        <item>Controle</item>
+        <item>Teclas do teclado</item>
+        <item>Ocultos</item>
+    </string-array>
+    <string-array name="touch_modes">
+        <item>Direto</item>
+        <item>Touchpad</item>
+    </string-array>
+</resources>

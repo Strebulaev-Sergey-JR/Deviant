@@ -8,5 +8,10 @@
             android:name=".play.GameActivity"
             android:exported="true"
             tools:replace="android:exported" />
+
+        <!-- And opens the app without an account, to look at it. -->
+        <activity
+            android:name=".DemoActivity"
+            android:exported="true" />
     </application>
 </manifest>

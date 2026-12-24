@@ -2,62 +2,47 @@ package app.gamedeck
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.ComponentCallbacks2
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
-import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
-import android.text.format.Formatter
 import android.view.KeyEvent
 import android.view.View
-import android.view.ViewGroup
 import android.webkit.WebView
-import android.widget.BaseAdapter
-import android.widget.Button
-import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.GridView
-import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
-import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
 import app.gamedeck.play.AntiCheat
 import app.gamedeck.play.GameActivity
+import app.gamedeck.play.LaunchOptions
 import app.gamedeck.play.Report
-import app.gamedeck.play.showLaunchOptions
 import java.io.File
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
-import java.text.DateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.concurrent.Executors
 
 /** The signed-in app: a side rail, the native library, and Steam's pages for everything else. */
 class ShellActivity : Activity() {
-    private enum class Sort(val label: Int) { RECENT(R.string.sort_recent), NAME(R.string.sort_name), TIME(R.string.sort_time) }
-
     private val tabs = listOf(R.id.tab_library, R.id.tab_steam, R.id.tab_settings)
     private val worker = Executors.newFixedThreadPool(3)
     private lateinit var session: Session
     private lateinit var images: Images
+    private lateinit var library: LibraryPage
+    private lateinit var page: GamePage
+    private lateinit var settings: SettingsPage
     /** One page per tab, kept so that switching back is instant. [web] is the one on screen. */
     private val pages = mutableMapOf<Int, WebView>()
     private val loading = mutableSetOf<WebView>()
     private var web: WebView? = null
     private var tab = R.id.tab_library
-    private var games = emptyList<Game>()
-    private var shown = emptyList<Game>()
-    private var sort = Sort.RECENT
     private var opened: Game? = null
+    private var optionsOpen = false
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(Language.wrap(base))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,21 +54,34 @@ class ShellActivity : Activity() {
         session = saved
         images = Images(File(cacheDir, "art"))
         setContentView(R.layout.activity_shell)
+        library = LibraryPage(this, images, ::openGame, ::play, ::refresh)
+        page = GamePage(this, images, worker, ::play, ::openOptions, ::browse)
+        settings = SettingsPage(this, session, ::openSteam, ::signOut)
         arrange(resources.configuration)
 
-        tabs.forEach { id -> view<View>(id).setOnClickListener { select(id) } }
-        setUpLibrary()
-        setUpAccount()
-        setUpDownloads()
-        view<TextView>(R.id.phone_chip).text = Phone.chip
-        view<TextView>(R.id.phone_verdict).setText(Phone.verdict)
-        setUpWindowsTest()
+        tabs.forEach { id ->
+            view<View>(id).setOnClickListener {
+                // Tapping the open tab again goes back to where it starts.
+                if (id == tab && id == R.id.tab_library) {
+                    opened = null
+                    optionsOpen = false
+                }
+                select(id)
+            }
+        }
+        view<View>(R.id.game_back).setOnClickListener { closeGame() }
+        view<View>(R.id.options_back).setOnClickListener { closeOptions() }
+        view<View>(R.id.web_retry).setOnClickListener { openWeb(R.id.tab_steam, "$STORE/") }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
         }
 
-        show(Library.cached(this, session.steamId))
-        select(R.id.tab_library)
+        val games = Library.cached(this, session.steamId)
+        library.show(games, loading = true)
+        // The screen starts anew when the language changes, and after a game has had all the memory.
+        val before = savedInstanceState?.getInt(OPENED) ?: 0
+        games.firstOrNull { it.appId == before }?.let(::openGame)
+        select(savedInstanceState?.getInt(TAB)?.takeIf { it in tabs } ?: R.id.tab_library)
         refresh()
         SignIn.renewIfDue(this)
         // The store is the slowest page, so it starts loading before it is asked for.
@@ -95,10 +93,19 @@ class ShellActivity : Activity() {
         if (::session.isInitialized) arrange(newConfig)
     }
 
-    private fun arrange(config: Configuration) = arrangeShell(
-        view(R.id.shell_root), view<LinearLayout>(R.id.rail), view(R.id.content),
-        view(R.id.header), view(R.id.search_row), view(R.id.search), config.isPortrait,
-    )
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(TAB, tab)
+        outState.putInt(OPENED, opened?.appId ?: 0)
+    }
+
+    private fun arrange(config: Configuration) {
+        arrangeShell(
+            view(R.id.shell_root), view<LinearLayout>(R.id.rail), view(R.id.content),
+            view(R.id.header), view(R.id.search_row), view(R.id.search), config.isPortrait,
+        )
+        arrangeGame(view(R.id.game_columns), view(R.id.game_about), view(R.id.game_actions), config.isPortrait)
+    }
 
     override fun onStart() {
         super.onStart()
@@ -107,8 +114,8 @@ class ShellActivity : Activity() {
         Updater.bind(this, view(R.id.update))
         Downloads.listener = ::showDownload
         showDownload()
-        WindowsTest.listener = ::showWindowsTest
-        showWindowsTest()
+        WindowsTest.listener = settings::showWindowsTest
+        settings.showWindowsTest()
     }
 
     override fun onResume() {
@@ -136,7 +143,7 @@ class ShellActivity : Activity() {
             .setMessage(getString(R.string.closed_early, name))
             .setPositiveButton(R.string.copy_report) { _, _ -> Report.copy(this, name) }
             .setNegativeButton(R.string.close, null)
-            .show()
+            .showFullscreen()
     }
 
     override fun onDestroy() {
@@ -182,9 +189,10 @@ class ShellActivity : Activity() {
     }
 
     private fun back() {
-        val page = web
+        val shown = web
         when {
-            page != null && page.canGoBack() -> page.goBack()
+            shown != null && shown.canGoBack() -> shown.goBack()
+            optionsOpen && tab == R.id.tab_library -> closeOptions()
             opened != null && tab == R.id.tab_library -> closeGame()
             tab != R.id.tab_library -> select(R.id.tab_library)
             else -> finish()
@@ -195,14 +203,15 @@ class ShellActivity : Activity() {
         val again = tab == id
         mark(id)
         visible(R.id.library_page, id == R.id.tab_library && opened == null)
-        visible(R.id.game_page, id == R.id.tab_library && opened != null)
+        visible(R.id.game_page, id == R.id.tab_library && opened != null && !optionsOpen)
+        visible(R.id.options_page, id == R.id.tab_library && optionsOpen)
         visible(R.id.settings_page, id == R.id.tab_settings)
-        val page = pages[R.id.tab_steam]
+        if (id == R.id.tab_settings) settings.refresh()
+        val web = pages[R.id.tab_steam]
         when {
             id != R.id.tab_steam -> hideWeb()
-            // Tapping the open tab again goes back to the store.
-            again || page == null -> openWeb(id, "$STORE/")
-            else -> showPage(page)
+            again || web == null -> openWeb(id, "$STORE/")
+            else -> showPage(web)
         }
     }
 
@@ -211,7 +220,7 @@ class ShellActivity : Activity() {
         tabs.forEach { view<View>(it).isSelected = it == id }
     }
 
-    private fun page(key: Int): WebView = pages[key] ?: SteamWeb.create(
+    private fun webPage(key: Int): WebView = pages[key] ?: SteamWeb.create(
         this,
         onLoading = { view, busy ->
             if (busy) loading += view else loading -= view
@@ -227,7 +236,7 @@ class ShellActivity : Activity() {
     private fun showPage(page: WebView) {
         web = page
         visible(R.id.web_page, true)
-        visible(R.id.web_error, false)
+        visible(R.id.web_failed, false)
         visible(R.id.web_progress, page in loading)
         pages.values.forEach {
             it.visibility = if (it === page) View.VISIBLE else View.GONE
@@ -242,14 +251,14 @@ class ShellActivity : Activity() {
     }
 
     private fun openWeb(key: Int, address: String) {
-        val page = page(key)
+        val page = webPage(key)
         loading += page
         showPage(page)
         load(page, address)
     }
 
     private fun prepare(key: Int, address: String) {
-        if (pages[key] == null) load(page(key), address)
+        if (pages[key] == null) load(webPage(key), address)
     }
 
     private fun load(page: WebView, address: String) {
@@ -265,7 +274,7 @@ class ShellActivity : Activity() {
                     loading -= page
                     if (page === web) {
                         visible(R.id.web_progress, false)
-                        visible(R.id.web_error, true)
+                        visible(R.id.web_failed, true)
                         view<TextView>(R.id.web_error).setText(describe(it))
                     }
                     forget(page)
@@ -287,133 +296,49 @@ class ShellActivity : Activity() {
         pages.values.filter { it !== keep }.forEach(::forget)
     }
 
-    private fun setUpLibrary() {
-        view<GridView>(R.id.grid).apply {
-            adapter = gamesAdapter
-            setOnItemClickListener { _, _, position, _ -> openGame(shown[position]) }
-        }
-        view<Button>(R.id.sort).setOnClickListener {
-            sort = Sort.entries[(sort.ordinal + 1) % Sort.entries.size]
-            filter()
-        }
-        view<View>(R.id.refresh).setOnClickListener { refresh() }
-        view<EditText>(R.id.search).addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = filter()
-            override fun afterTextChanged(s: Editable?) = Unit
-        })
-        view<View>(R.id.resume).setOnClickListener { games.maxByOrNull { it.lastPlayed }?.let(::openGame) }
-        view<View>(R.id.game_back).setOnClickListener { closeGame() }
-        view<Button>(R.id.game_store).setOnClickListener { openGamePage("$STORE/app/") }
-        view<Button>(R.id.game_hub).setOnClickListener { openGamePage("$COMMUNITY/app/") }
-    }
-
-    private val gamesAdapter = object : BaseAdapter() {
-        override fun getCount() = shown.size
-        override fun getItem(position: Int) = shown[position]
-        override fun getItemId(position: Int) = shown[position].appId.toLong()
-
-        override fun getView(position: Int, recycled: View?, parent: ViewGroup): View {
-            val item = recycled ?: layoutInflater.inflate(R.layout.item_game, parent, false)
-            val game = shown[position]
-            item.findViewById<TextView>(R.id.name).text = game.name
-            item.contentDescription = game.name
-            images.cover(item.findViewById(R.id.art), game)
-            return item
-        }
-    }
-
     private fun refresh() {
         // With a saved list on screen the update happens quietly.
-        status(if (games.isEmpty()) getString(R.string.library_loading) else null)
-        view<View>(R.id.refresh).isEnabled = false
+        library.show(null, loading = true)
         val app = applicationContext
         worker.execute {
             val result = runCatching { Library.fetch(app, session) }
             runOnUiThread {
-                view<View>(R.id.refresh).isEnabled = true
-                result.onSuccess {
-                    show(it)
-                    status(if (it.isEmpty()) getString(R.string.library_empty) else null)
-                }.onFailure { status(getString(describe(it))) }
+                if (isDestroyed) return@runOnUiThread
+                result.onSuccess { library.show(it, loading = false) }
+                    .onFailure { library.show(null, loading = false, problem = describe(it)) }
             }
         }
-    }
-
-    private fun show(list: List<Game>) {
-        if (list == games) return
-        games = list
-        filter()
-    }
-
-    private fun filter() {
-        val query = view<EditText>(R.id.search).text.toString().trim()
-        val matching = if (query.isEmpty()) games else games.filter { it.name.contains(query, ignoreCase = true) }
-        shown = when (sort) {
-            Sort.RECENT -> matching.sortedWith(compareByDescending<Game> { it.lastPlayed }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-            Sort.NAME -> matching.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-            Sort.TIME -> matching.sortedByDescending { it.minutes }
-        }
-        view<Button>(R.id.sort).setText(sort.label)
-        view<TextView>(R.id.count).text = if (games.isEmpty()) "" else shown.size.toString()
-        val last = games.maxByOrNull { it.lastPlayed }?.takeIf { it.lastPlayed > 0 && query.isEmpty() }
-        visible(R.id.resume, last != null)
-        if (last != null) {
-            view<TextView>(R.id.resume_name).text = last.name
-            view<TextView>(R.id.resume_info).text = info(last)
-            images.header(view(R.id.resume_art), last)
-        }
-        gamesAdapter.notifyDataSetChanged()
     }
 
     private fun openGame(game: Game) {
         opened = game
-        view<TextView>(R.id.game_name).text = game.name
-        view<TextView>(R.id.game_time).text = if (game.minutes < 60) {
-            getString(R.string.minutes_short, game.minutes)
-        } else {
-            getString(R.string.hours_short, game.minutes / 60)
-        }
-        view<TextView>(R.id.game_last).text = if (game.lastPlayed > 0) date(game.lastPlayed) else getString(R.string.never)
-        images.header(view<ImageView>(R.id.game_art), game)
+        page.show(game)
         select(R.id.tab_library)
-        showDownload()
-        view<View>(R.id.game_action).requestFocus()
     }
 
-    private fun setUpDownloads() {
-        view<View>(R.id.game_action).setOnClickListener {
-            val game = opened ?: return@setOnClickListener
-            val download = Downloads.current
-            if (download?.appId != game.appId && Games.installed(this, game.appId)) {
-                play(game)
-            } else if (download?.appId == game.appId && download.running) DownloadService.pause(this) else askToDownload(game)
-        }
-        view<View>(R.id.game_options).setOnClickListener {
-            val game = opened ?: return@setOnClickListener
-            showLaunchOptions(game.appId, game.name) {
-                Games.recheck(this, game.appId)
-                askToDownload(game)
-                showDownload()
-            }
-        }
-        view<View>(R.id.steam_open).setOnClickListener {
-            if (canPlay()) {
-                makeRoom()
-                GameActivity.openSteam(this)
-            } else toast(Phone.verdict)
-        }
-        view<View>(R.id.game_delete).setOnClickListener {
-            val game = opened ?: return@setOnClickListener
-            AlertDialog.Builder(this)
-                .setMessage(getString(R.string.delete_game_question, game.name))
-                .setPositiveButton(R.string.delete_game) { _, _ -> delete(game) }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
-        }
+    private fun showDownload() {
+        library.downloadsChanged()
+        if (opened != null) page.refresh()
     }
 
-    private fun canPlay() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && "arm64-v8a" in Build.SUPPORTED_ABIS
+    private fun openOptions(game: Game) {
+        view<TextView>(R.id.options_game).text = game.name
+        LaunchOptions(this, view(R.id.options_rows), game.appId)
+        view<View>(R.id.options_scroll).scrollTo(0, 0)
+        optionsOpen = true
+        select(R.id.tab_library)
+    }
+
+    private fun closeOptions() {
+        optionsOpen = false
+        select(R.id.tab_library)
+    }
+
+    private fun openSteam() {
+        if (!Phone.canPlay) return toast(Phone.verdict)
+        makeRoom()
+        GameActivity.openSteam(this)
+    }
 
     /** Kept on disk: the library's process is closed while a game runs. */
     private var heldDownload: Pair<Int, String>?
@@ -438,10 +363,7 @@ class ShellActivity : Activity() {
     }
 
     private fun play(game: Game) {
-        if (!canPlay()) {
-            toast(Phone.verdict)
-            return
-        }
+        if (!Phone.canPlay) return toast(Phone.verdict)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 0)
         }
@@ -449,158 +371,29 @@ class ShellActivity : Activity() {
         Thread {
             val guard = AntiCheat.found(applicationContext, game.appId)
             runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                if (guard == null) start(game) else warn(game, guard)
+                when {
+                    isFinishing || isDestroyed -> Unit
+                    guard == null -> start(game)
+                    else -> ask(getString(R.string.anti_cheat_warning, game.name, guard), R.string.play_anyway, guard) { start(game) }
+                }
             }
         }.start()
     }
 
-    private fun warn(game: Game, guard: String) {
-        AlertDialog.Builder(this)
-            .setTitle(guard)
-            .setMessage(getString(R.string.anti_cheat_warning, game.name, guard))
-            .setPositiveButton(R.string.play_anyway) { _, _ -> start(game) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
     private fun start(game: Game) {
         makeRoom()
-        GameActivity.play(this, game.appId, game.name)
+        GameActivity.play(this, game)
     }
-
-    private fun toast(text: Int) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
-
-    private fun setUpWindowsTest() {
-        view<View>(R.id.windows_test).setOnClickListener { WindowsTest.start(this) }
-        view<View>(R.id.windows_copy).setOnClickListener {
-            getSystemService(ClipboardManager::class.java)
-                .setPrimaryClip(ClipData.newPlainText(getString(R.string.windows_test), WindowsTest.report))
-        }
-    }
-
-    private fun showWindowsTest() {
-        val supported = canPlay()
-        view<Button>(R.id.windows_test).apply {
-            isEnabled = supported && !WindowsTest.running
-            alpha = if (isEnabled) 1f else 0.45f
-        }
-        val report = view<TextView>(R.id.windows_report)
-        report.text = WindowsTest.report
-        // The first run is long, and the screen going off would freeze it half way.
-        report.keepScreenOn = WindowsTest.running
-        visible(R.id.windows_report, WindowsTest.report.isNotEmpty())
-        visible(R.id.windows_copy, WindowsTest.report.isNotEmpty() && !WindowsTest.running)
-    }
-
-    private fun askToDownload(game: Game) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            // Only for the progress notification; the download works without it.
-            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 0)
-        }
-        if (!getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered) {
-            DownloadService.start(this, game.appId, game.name)
-            return
-        }
-        AlertDialog.Builder(this)
-            .setMessage(R.string.metered_question)
-            .setPositiveButton(R.string.download) { _, _ -> DownloadService.start(this, game.appId, game.name) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun delete(game: Game) {
-        view<View>(R.id.game_delete).isEnabled = false
-        view<View>(R.id.game_action).isEnabled = false
-        val app = applicationContext
-        worker.execute {
-            Games.delete(app, game.appId)
-            runOnUiThread {
-                view<View>(R.id.game_delete).isEnabled = true
-                if (Downloads.current?.appId == game.appId) Downloads.publish(null) else showDownload()
-            }
-        }
-    }
-
-    private fun showDownload() {
-        val game = opened ?: return
-        val download = Downloads.current
-        val mine = download?.takeIf { it.appId == game.appId }
-        val other = download?.takeIf { it.appId != game.appId && it.running }
-        val installed = mine == null && Games.installed(this, game.appId)
-        val partial = !installed && Games.partial(this, game.appId)
-        view<Button>(R.id.game_action).apply {
-            setText(
-                when {
-                    installed -> R.string.play
-                    mine?.running == true -> R.string.pause
-                    partial -> R.string.resume
-                    else -> R.string.download
-                },
-            )
-            isEnabled = installed || other == null
-            alpha = if (isEnabled) 1f else 0.45f
-        }
-        view<ProgressBar>(R.id.game_progress).apply {
-            visibility = if (mine != null && mine.total > 0) View.VISIBLE else View.GONE
-            if (mine != null && mine.total > 0) progress = (mine.done * 1000 / mine.total).toInt()
-        }
-        view<TextView>(R.id.game_status).text = when {
-            other != null && !installed -> getString(R.string.download_busy, other.name)
-            mine?.error == R.string.error_space -> getString(R.string.error_space, size(mine.missingSpace))
-            mine?.error != null -> getString(mine.error)
-            mine != null && mine.total > 0 -> {
-                val text = getString(R.string.download_progress, size(mine.done), size(mine.total))
-                if (mine.running) text else "${getString(R.string.download_paused)} · $text"
-            }
-            mine?.running == true -> getString(R.string.download_preparing)
-            installed -> getString(R.string.download_done)
-            partial -> getString(R.string.download_paused)
-            else -> ""
-        }
-        visible(R.id.game_delete, (installed || partial) && mine?.running != true)
-        visible(R.id.game_options, installed)
-    }
-
-    private fun size(bytes: Long) = Formatter.formatShortFileSize(this, bytes)
 
     private fun closeGame() {
         opened = null
         select(R.id.tab_library)
     }
 
-    private fun openGamePage(base: String) {
-        val game = opened ?: return
+    private fun browse(address: String) {
         mark(R.id.tab_steam)
         visible(R.id.game_page, false)
-        openWeb(R.id.tab_steam, base + game.appId)
-    }
-
-    private fun info(game: Game): String {
-        val played = if (game.minutes < 60) {
-            getString(R.string.played_minutes, game.minutes)
-        } else {
-            getString(R.string.played_hours, game.minutes / 60)
-        }
-        if (game.lastPlayed <= 0) return played
-        return "$played · ${getString(R.string.last_played, date(game.lastPlayed))}"
-    }
-
-    private val dates by lazy { DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.US) }
-
-    private fun date(seconds: Long) = dates.format(Date(seconds * 1000))
-
-    private fun setUpAccount() {
-        view<TextView>(R.id.account_name_label).text = session.account
-        view<TextView>(R.id.avatar).text = session.account.take(1).uppercase()
-        view<TextView>(R.id.version).text = packageManager.getPackageInfo(packageName, 0).versionName
-        view<View>(R.id.sign_out).setOnClickListener {
-            AlertDialog.Builder(this)
-                .setMessage(R.string.sign_out_question)
-                .setPositiveButton(R.string.sign_out) { _, _ -> signOut() }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
-        }
+        openWeb(R.id.tab_steam, address)
     }
 
     private fun signOut() {
@@ -627,12 +420,6 @@ class ShellActivity : Activity() {
         else -> R.string.error_steam
     }
 
-    private fun status(text: String?) {
-        val target = view<TextView>(R.id.library_status)
-        target.visibility = if (text == null) View.GONE else View.VISIBLE
-        target.text = text
-    }
-
     private fun visible(id: Int, on: Boolean) {
         view<View>(id).visibility = if (on) View.VISIBLE else View.GONE
     }
@@ -640,7 +427,8 @@ class ShellActivity : Activity() {
     private fun <T : View> view(id: Int): T = findViewById(id)
 
     private companion object {
-        const val STORE = "https://store.steampowered.com"
-        const val COMMUNITY = "https://steamcommunity.com"
+        const val STORE = GamePage.STORE
+        const val TAB = "tab"
+        const val OPENED = "opened"
     }
 }

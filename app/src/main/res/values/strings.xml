@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">GameDeck</string>
+    <string name="app_name" translatable="false">GameDeck</string>
+    <string name="tab_steam" translatable="false">Steam</string>
+    <string name="language_tag">en</string>
     <string name="sign_in_title">Sign in to Steam</string>
-    <string name="sign_in_subtitle">Your library, right on this phone. No PC needed.</string>
+    <string name="sign_in_subtitle">Your games, right on this phone. No PC needed.</string>
     <string name="step_open">Open the Steam app on another device</string>
     <string name="step_scan">Tap the Steam Guard shield, then scan this code</string>
     <string name="step_approve">Approve the sign-in</string>
-    <string name="use_password">Sign in on this phone</string>
+    <string name="use_password">Sign in with a password</string>
     <string name="status_connecting">Connecting to Steam…</string>
     <string name="status_scan">Scan with the Steam app</string>
     <string name="status_approve">Now approve it in the Steam app</string>
@@ -29,102 +31,128 @@
     <string name="error_session_expired">Your sign-in expired. Sign in again.</string>
     <string name="error_attempt_expired">The sign-in attempt timed out. Try again.</string>
     <string name="qr_placeholder">QR code</string>
+    <string name="qr_interval">The code changes about every 20 seconds.</string>
+    <string name="one_phone">Only have this phone?</string>
     <string name="not_affiliated">Not affiliated with Valve. Steam is a trademark of Valve Corporation.</string>
-    <string name="update">Update app</string>
+    <string name="update">Update the app</string>
     <string name="tab_library">Library</string>
-    <string name="tab_steam">Steam</string>
     <string name="tab_settings">Settings</string>
-    <string name="settings_games">GAMES</string>
-    <string name="settings_account">ACCOUNT</string>
-    <string name="windows_test">Test Windows</string>
-    <string name="windows_test_note">Downloads about 90 MB (600 MB on the phone) and runs two small Windows programs</string>
-    <string name="copy_report">Copy report</string>
-    <string name="settings_phone">THIS PHONE</string>
+    <string name="settings_app">App</string>
+    <string name="settings_phone">This phone</string>
+    <string name="settings_games">Games</string>
+    <string name="signed_in">Signed in to Steam</string>
+    <string name="language">Language</string>
+    <string name="language_phone">Same as the phone</string>
+    <string name="version_label">Version</string>
+    <string name="free_space">Free space</string>
     <string name="phone_ready">Has what running games needs</string>
     <string name="phone_needs_arm64">Games need a 64-bit ARM phone</string>
     <string name="phone_other_graphics">Experimental: games use this chip\'s own graphics driver, which is less tested than Snapdragon</string>
+    <string name="steam_client">Steam for Windows</string>
+    <string name="steam_client_note">Valve\'s own client. Games that need Steam start it by themselves.</string>
+    <string name="windows_test">Test Windows</string>
+    <string name="windows_test_note">Downloads about 90 MB (600 MB on the phone) and runs two small Windows programs</string>
+    <string name="copy_report">Copy report</string>
+    <string name="copied">Copied</string>
     <string name="search">Search your games</string>
     <string name="refresh">Refresh</string>
-    <string name="sort_recent">Recent</string>
+    <string name="sort_by">Sort by</string>
+    <string name="sort_recent">Recently played</string>
     <string name="sort_name">Name</string>
     <string name="sort_time">Play time</string>
-    <string name="jump_back_in">JUMP BACK IN</string>
+    <string name="filter_all">All</string>
+    <string name="filter_phone">On this phone</string>
+    <string name="jump_back_in">Jump back in</string>
     <string name="library_loading">Loading your library…</string>
     <string name="library_empty">No games on this account.</string>
+    <string name="none_on_phone">No games on this phone yet. Open a game and tap Download.</string>
+    <string name="nothing_found">Nothing found.</string>
+    <string name="try_again">Try again</string>
     <string name="back">Back</string>
+    <string name="store_page">Store page</string>
+    <string name="community_hub">Community hub</string>
+    <string name="stat_play_time">Play time</string>
+    <string name="stat_last_played">Last played</string>
+    <string name="never">Never</string>
+    <string name="hours_short">%1$d h</string>
+    <string name="minutes_short">%1$d min</string>
+    <string name="play">Play</string>
     <string name="download">Download</string>
     <string name="resume">Resume download</string>
     <string name="pause">Pause</string>
+    <string name="delete">Delete</string>
     <string name="delete_game">Delete from this phone</string>
     <string name="delete_game_question">Delete the downloaded files of %1$s?</string>
     <string name="metered_question">This is a metered connection. Games are often many gigabytes. Download anyway?</string>
     <string name="downloads">Downloads</string>
     <string name="download_preparing">Asking Steam for the file list…</string>
     <string name="download_progress">%1$s of %2$s</string>
+    <string name="percent">%1$d%%</string>
     <string name="download_paused">Paused</string>
     <string name="download_done">Downloaded</string>
     <string name="download_busy">Downloading %1$s. Pause it to start another.</string>
     <string name="error_space">Not enough space. Free %1$s and try again.</string>
     <string name="error_not_available">Steam offers no Windows download of this game to this account.</string>
     <string name="error_download">The download failed. Try again.</string>
-    <string name="store_page">Store page</string>
-    <string name="community_hub">Community hub</string>
-    <string name="played_minutes">Played %1$d min</string>
-    <string name="played_hours">Played %1$d h</string>
-    <string name="last_played">last %1$s</string>
     <string name="error_web_session">Steam no longer accepts the saved sign-in. Sign out in Settings and sign in again.</string>
-    <string name="qr_interval">The code changes about every 20 seconds.</string>
-    <string name="one_phone">Only one phone? Use the button below.</string>
-    <string name="your_games">YOUR GAMES</string>
-    <string name="play">Play</string>
-    <string name="stat_play_time">PLAY TIME</string>
-    <string name="stat_last_played">LAST PLAYED</string>
-    <string name="never">Never</string>
-    <string name="hours_short">%1$d h</string>
-    <string name="minutes_short">%1$d min</string>
     <string name="anti_cheat_warning">%1$s is protected by %2$s. It looks for anything unlike an ordinary PC, and a phone is that. The game may not start, and playing online could get your Steam account banned from it.</string>
     <string name="play_anyway">Play anyway</string>
     <string name="launch_settings">Launch settings</string>
-    <string name="signed_in">Signed in to Steam</string>
-    <string name="settings_about">ABOUT</string>
-    <string name="version_label">Version</string>
+    <string name="group_picture">Picture</string>
+    <string name="group_controls">Controls</string>
+    <string name="group_speed">Speed</string>
+    <string name="group_start">Start</string>
+    <string name="option_screen">Resolution</string>
+    <string name="option_screen_note">Lower is faster</string>
+    <string name="option_frame_limit">Frame rate</string>
+    <string name="option_textures">Textures</string>
+    <string name="option_textures_note">Smaller ones take less memory</string>
+    <string name="option_direct3d">Direct3D 8 to 11</string>
+    <string name="option_direct3d_note">What draws the picture</string>
+    <string name="picture_stretched">Fill the whole screen</string>
+    <string name="picture_stretched_note">May change the shape of the picture</string>
+    <string name="option_fps">Frame counter</string>
+    <string name="controls">Screen controls</string>
+    <string name="touch">Touch</string>
+    <string name="option_short_queue">Less input delay</string>
+    <string name="option_short_queue_note">May lower the frame rate</string>
+    <string name="option_fast_cores">Fast cores only</string>
+    <string name="option_fast_cores_note">Can help when frames come unevenly</string>
+    <string name="option_fast_translation">Faster translation</string>
+    <string name="option_fast_translation_note">Some games crash with it</string>
+    <string name="option_fast_sync">Fast thread sync</string>
+    <string name="option_fast_sync_note">Turn it off if the game hangs</string>
+    <string name="option_program">Program</string>
+    <string name="option_arguments">Extra arguments</string>
+    <string name="option_steam">Start Steam</string>
+    <string name="option_steam_note">Only for a game that asks for it</string>
+    <string name="option_reset">Reset to defaults</string>
+    <string name="option_reset_question">Reset all launch settings of this game?</string>
+    <string name="option_update">Check for a new version</string>
+    <string name="automatic">Automatic</string>
+    <string name="none">None</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
     <string name="games">Games</string>
-    <string name="starting">Starting %1$s…</string>
-    <string name="preparing_windows">Setting up Windows (the first time takes a few minutes)</string>
+    <string name="starting">Starting…</string>
+    <string name="preparing_windows">Setting up Windows. The first time takes a few minutes.</string>
+    <string name="step_download">Downloading Windows support: %1$d%%</string>
+    <string name="step_check">Checking the download…</string>
+    <string name="step_unpack">Unpacking…</string>
+    <string name="step_steam_download">Downloading Steam from Valve…</string>
+    <string name="step_steam_install">Installing Steam…</string>
+    <string name="signing_in_steam">Signing in to Steam…</string>
     <string name="closing">Closing the game…</string>
     <string name="no_program">No Windows program was found in this game. Choose one in Launch settings.</string>
     <string name="ended_early">Windows stopped before showing anything (code %1$d).</string>
-    <string name="game_failed">The game did not start.</string>
+    <string name="game_failed">The game did not start</string>
+    <string name="details">Show details</string>
     <string name="close">Close</string>
     <string name="closed_early">%1$s has closed. If it closed by itself, copy the report to find out why.</string>
     <string name="game_menu">Game menu</string>
     <string name="resume_game">Back to the game</string>
     <string name="keyboard">Keyboard</string>
     <string name="quit_game">Quit game</string>
-    <string name="automatic">Automatic</string>
-    <string name="none">none</string>
-    <string name="on">on</string>
-    <string name="off">off</string>
-    <string name="controls_value">Screen controls: %1$s</string>
-    <string name="touch_value">Touch: %1$s</string>
-    <string name="picture_fitted">Picture: keep its shape</string>
-    <string name="picture_stretched">Picture: fill the screen</string>
-    <string name="option_program">Program: %1$s</string>
-    <string name="option_arguments">Extra arguments: %1$s</string>
-    <string name="option_screen">Resolution: %1$s</string>
-    <string name="option_frame_limit">Frame rate: %1$s</string>
-    <string name="option_textures">Textures: %1$s</string>
-    <string name="option_direct3d">Direct3D 8 to 11: %1$s</string>
-    <string name="option_fast_sync">Fast thread sync: %1$s</string>
-    <string name="option_fast_cores">Fast cores only: %1$s</string>
-    <string name="option_fast_translation">Faster translation (may crash): %1$s</string>
-    <string name="option_short_queue">Less input delay: %1$s</string>
-    <string name="option_fps">Frame counter: %1$s</string>
-    <string name="option_steam">Steam, if the game asks for it: %1$s</string>
-    <string name="option_update">Check for a new version</string>
-    <string name="signing_in_steam">Signing in to Steam</string>
-    <string name="steam_client">Steam for Windows</string>
-    <string name="steam_client_note">Valve\'s own client, for signing in once. Games that need Steam start it by themselves.</string>
     <string-array name="texture_sizes">
         <item>Automatic</item>
         <item>Full size</item>
@@ -143,18 +171,18 @@
         <item>800×600</item>
     </string-array>
     <string-array name="frame_limits">
-        <item>the game decides</item>
-        <item>every screen refresh</item>
+        <item>The game decides</item>
+        <item>Every screen refresh</item>
         <item>60</item>
         <item>30</item>
     </string-array>
     <string-array name="controls">
-        <item>controller</item>
-        <item>keyboard keys</item>
-        <item>hidden</item>
+        <item>Controller</item>
+        <item>Keyboard keys</item>
+        <item>Hidden</item>
     </string-array>
     <string-array name="touch_modes">
-        <item>direct</item>
-        <item>trackpad</item>
+        <item>Direct</item>
+        <item>Trackpad</item>
     </string-array>
 </resources>

@@ -3,10 +3,14 @@ package app.gamedeck
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ColorFilter
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import kotlin.math.max
 import kotlin.math.min
@@ -36,7 +40,8 @@ class Art(val picture: Bitmap) {
 
 /**
  * Shows the whole picture, never cut or distorted. Where the frame has another shape, the rest of
- * it is filled with the same picture, blurred.
+ * it is filled with the same picture, blurred. In a frame much wider than the picture, the picture
+ * stands at the end and fades into the blur, which leaves a calm place for words at the start.
  */
 class ArtDrawable(private val art: Art) : Drawable() {
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -46,6 +51,8 @@ class ArtDrawable(private val art: Art) : Drawable() {
     private val shown = RectF()
     private val behind = RectF()
     private var framed = false
+    private var aside = false
+    private val fade = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
 
     override fun onBoundsChange(bounds: Rect) {
         val width = bounds.width().toFloat()
@@ -54,6 +61,13 @@ class ArtDrawable(private val art: Art) : Drawable() {
         centre(shown, whole.width() * fit, whole.height() * fit)
         // Under a picture that fills the frame the background would never be seen.
         framed = shown.width() < width - 1 || shown.height() < height - 1
+        aside = width > shown.width() * 1.25f && whole.width() > whole.height()
+        if (aside) {
+            shown.offsetTo(bounds.right - shown.width(), shown.top)
+            fade.shader = LinearGradient(
+                shown.left, 0f, shown.left + shown.width() * 0.4f, 0f, 0x00000000, 0xFF000000.toInt(), Shader.TileMode.CLAMP,
+            )
+        }
         val fill = max(width / art.blurred.width, height / art.blurred.height)
         centre(behind, art.blurred.width * fill, art.blurred.height * fill)
     }
@@ -66,7 +80,12 @@ class ArtDrawable(private val art: Art) : Drawable() {
             canvas.drawColor(0x40000000)
             canvas.restore()
         }
+        if (aside) canvas.saveLayer(shown, null)
         canvas.drawBitmap(art.picture, whole, shown, paint)
+        if (aside) {
+            canvas.drawRect(shown, fade)
+            canvas.restore()
+        }
     }
 
     private fun centre(into: RectF, width: Float, height: Float) {

@@ -1,0 +1,72 @@
+# Opens every page of the app on a real Android system and takes pictures of them.
+name: screens
+on:
+  pull_request:
+    paths: [app/**, tests/device/screens.sh, .github/workflows/screens.yml]
+  push:
+    branches: [main]
+    paths: [app/**, tests/device/screens.sh, .github/workflows/screens.yml]
+permissions:
+  contents: read
+concurrency:
+  group: screens-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - uses: actions/cache@v6
+        with:
+          path: |
+            work/llvm-mingw-*
+            work/Vulkan-Headers
+            work/SPIRV-Headers
+          key: d3d-${{ hashFiles('tools/d3d.sh') }}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-mingw-w64-x86-64
+      - run: ./gradlew --no-daemon assembleDebug
+        env:
+          D3D_WORK: ${{ github.workspace }}/work
+      - uses: actions/upload-artifact@v7
+        with:
+          name: screens-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  screens:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        # Before 13 the app itself keeps the chosen language, since then Android does.
+        android: [14]
+        part: [language, upright, sideways, small, languages]
+        include:
+          - { android: 12, part: language }
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: screens-apk
+      - name: Prepare the kernel and tools
+        run: |
+          grep -q binder /proc/filesystems || sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq adb imagemagick
+      - run: timeout 12m tests/device/screens.sh app-debug.apk ${{ matrix.android }} results ${{ matrix.part }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screens-${{ matrix.android }}-${{ matrix.part }}
+          path: results

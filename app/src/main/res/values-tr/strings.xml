@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="language_tag">tr</string>
+    <string name="sign_in_title">Steam’e giriş yap</string>
+    <string name="sign_in_subtitle">Oyunların bu telefonda. Bilgisayar gerekmez.</string>
+    <string name="step_open">Steam uygulamasını başka bir cihazda aç</string>
+    <string name="step_scan">Steam Guard kalkanına dokun ve bu kodu tara</string>
+    <string name="step_approve">Girişi onayla</string>
+    <string name="use_password">Parola ile giriş yap</string>
+    <string name="status_connecting">Steam’e bağlanılıyor…</string>
+    <string name="status_scan">Steam uygulamasıyla tara</string>
+    <string name="status_approve">Şimdi Steam uygulamasında onayla</string>
+    <string name="account_name">Steam hesap adı</string>
+    <string name="password">Parola</string>
+    <string name="sign_in">Giriş yap</string>
+    <string name="back_to_qr">QR koduna dön</string>
+    <string name="guard_approve">Bu girişi Steam uygulamasında onayla, sonra buraya dön.</string>
+    <string name="guard_approve_or_code">Steam uygulamasında onayla veya Steam Guard kodunu gir.</string>
+    <string name="guard_code">Uygulamadaki veya e-postadaki Steam Guard kodunu gir.</string>
+    <string name="guard_code_hint">Steam Guard kodu</string>
+    <string name="confirm">Onayla</string>
+    <string name="sign_out">Çıkış yap</string>
+    <string name="sign_out_question">Bu telefonda Steam’den çıkılsın mı?</string>
+    <string name="error_password">Hesap adı veya parola yanlış.</string>
+    <string name="error_code">Bu kod işe yaramadı. Güncel kodu dene.</string>
+    <string name="error_rate_limit">Çok fazla deneme. Biraz bekleyip yeniden dene.</string>
+    <string name="error_network">Bağlantı yok. İnterneti kontrol et.</string>
+    <string name="error_steam">Steam isteği kabul etmedi. Yeniden dene.</string>
+    <string name="error_session_expired">Girişinin süresi doldu. Yeniden giriş yap.</string>
+    <string name="error_attempt_expired">Giriş süresi doldu. Yeniden dene.</string>
+    <string name="qr_placeholder">QR kodu</string>
+    <string name="qr_interval">Kod yaklaşık 20 saniyede bir değişir.</string>
+    <string name="one_phone">Yalnızca bu telefon mu var?</string>
+    <string name="not_affiliated">Valve ile bağlantılı değildir. Steam, Valve Corporation’ın ticari markasıdır.</string>
+    <string name="update">Uygulamayı güncelle</string>
+    <string name="tab_library">Kütüphane</string>
+    <string name="tab_settings">Ayarlar</string>
+    <string name="settings_app">Uygulama</string>
+    <string name="settings_phone">Bu telefon</string>
+    <string name="settings_games">Oyunlar</string>
+    <string name="signed_in">Steam’e giriş yapıldı</string>
+    <string name="language">Dil</string>
+    <string name="language_phone">Telefonla aynı</string>
+    <string name="version_label">Sürüm</string>
+    <string name="free_space">Boş alan</string>
+    <string name="phone_ready">Oyunlar için gereken her şey var</string>
+    <string name="phone_needs_arm64">Oyunlar için 64 bit ARM telefon gerekir</string>
+    <string name="phone_other_graphics">Deneysel: oyunlar bu yonganın kendi grafik sürücüsünü kullanır; Snapdragon kadar denenmedi</string>
+    <string name="steam_client">Windows için Steam</string>
+    <string name="steam_client_note">Valve’ın kendi istemcisi. Steam gereken oyunlar onu kendileri başlatır.</string>
+    <string name="windows_test">Windows’u dene</string>
+    <string name="windows_test_note">Yaklaşık 90 MB indirir (telefonda 600 MB) ve iki küçük Windows programı çalıştırır</string>
+    <string name="copy_report">Raporu kopyala</string>
+    <string name="copied">Kopyalandı</string>
+    <string name="search">Oyunlarında ara</string>
+    <string name="refresh">Yenile</string>
+    <string name="sort_by">Sıralama</string>
+    <string name="sort_recent">Son oynananlar</string>
+    <string name="sort_name">Ad</string>
+    <string name="sort_time">Oynama süresi</string>
+    <string name="filter_all">Tümü</string>
+    <string name="filter_phone">Bu telefonda</string>
+    <string name="jump_back_in">Kaldığın yerden devam et</string>
+    <string name="library_loading">Kütüphanen yükleniyor…</string>
+    <string name="library_empty">Bu hesapta oyun yok.</string>
+    <string name="none_on_phone">Bu telefonda henüz oyun yok. Bir oyun aç ve İndir’e dokun.</string>
+    <string name="nothing_found">Hiçbir şey bulunamadı.</string>
+    <string name="try_again">Yeniden dene</string>
+    <string name="back">Geri</string>
+    <string name="store_page">Mağaza sayfası</string>
+    <string name="community_hub">Topluluk merkezi</string>
+    <string name="stat_play_time">Oynama süresi</string>
+    <string name="stat_last_played">Son oynama</string>
+    <string name="never">Hiç</string>
+    <string name="hours_short">%1$d sa</string>
+    <string name="minutes_short">%1$d dk</string>
+    <string name="play">Oyna</string>
+    <string name="download">İndir</string>
+    <string name="resume">İndirmeyi sürdür</string>
+    <string name="pause">Duraklat</string>
+    <string name="delete">Sil</string>
+    <string name="delete_game">Bu telefondan sil</string>
+    <string name="delete_game_question">%1$s için indirilen dosyalar silinsin mi?</string>
+    <string name="metered_question">Bu bağlantı kotalı. Oyunlar çoğu zaman gigabaytlarca yer tutar. Yine de indirilsin mi?</string>
+    <string name="downloads">İndirilenler</string>
+    <string name="download_preparing">Steam’den dosya listesi isteniyor…</string>
+    <string name="download_progress">%1$s / %2$s</string>
+    <string name="percent">%%%1$d</string>
+    <string name="download_paused">Duraklatıldı</string>
+    <string name="download_done">İndirildi</string>
+    <string name="download_busy">%1$s indiriliyor. Başkasını başlatmak için duraklat.</string>
+    <string name="error_space">Yeterli alan yok. %1$s boşalt ve yeniden dene.</string>
+    <string name="error_not_available">Steam bu oyunun Windows sürümünü bu hesaba sunmuyor.</string>
+    <string name="error_download">İndirme başarısız oldu. Yeniden dene.</string>
+    <string name="error_web_session">Steam kayıtlı girişi artık kabul etmiyor. Ayarlar’dan çıkış yapıp yeniden giriş yap.</string>
+    <string name="anti_cheat_warning">%1$s, %2$s ile korunuyor. Sıradan bir bilgisayara benzemeyen her şeyi arar; telefon da benzemez. Oyun başlamayabilir ve çevrimiçi oynamak Steam hesabının bu oyundan yasaklanmasına yol açabilir.</string>
+    <string name="play_anyway">Yine de oyna</string>
+    <string name="launch_settings">Başlatma ayarları</string>
+    <string name="group_picture">Görüntü</string>
+    <string name="group_controls">Kontroller</string>
+    <string name="group_speed">Hız</string>
+    <string name="group_start">Başlatma</string>
+    <string name="option_screen">Çözünürlük</string>
+    <string name="option_screen_note">Düşük olan daha hızlıdır</string>
+    <string name="option_frame_limit">Kare hızı</string>
+    <string name="option_textures">Dokular</string>
+    <string name="option_textures_note">Küçükler daha az bellek kullanır</string>
+    <string name="option_direct3d">Direct3D 8 – 11</string>
+    <string name="option_direct3d_note">Görüntüyü çizen</string>
+    <string name="picture_stretched">Tüm ekranı doldur</string>
+    <string name="picture_stretched_note">Görüntünün biçimini bozabilir</string>
+    <string name="option_fps">Kare sayacı</string>
+    <string name="controls">Ekran kontrolleri</string>
+    <string name="touch">Dokunma</string>
+    <string name="option_short_queue">Daha az kontrol gecikmesi</string>
+    <string name="option_short_queue_note">Kare hızını düşürebilir</string>
+    <string name="option_fast_cores">Yalnızca hızlı çekirdekler</string>
+    <string name="option_fast_cores_note">Kareler düzensiz geldiğinde yardımcı olabilir</string>
+    <string name="option_fast_translation">Daha hızlı çeviri</string>
+    <string name="option_fast_translation_note">Bazı oyunlar bununla çöker</string>
+    <string name="option_fast_sync">Hızlı iş parçacığı eşitleme</string>
+    <string name="option_fast_sync_note">Oyun donarsa kapat</string>
+    <string name="option_program">Program</string>
+    <string name="option_arguments">Ek parametreler</string>
+    <string name="option_steam">Steam’i başlat</string>
+    <string name="option_steam_note">Yalnızca oyun isterse</string>
+    <string name="option_reset">Varsayılana dön</string>
+    <string name="option_reset_question">Bu oyunun tüm başlatma ayarları sıfırlansın mı?</string>
+    <string name="option_update">Yeni sürümü denetle</string>
+    <string name="automatic">Otomatik</string>
+    <string name="none">Yok</string>
+    <string name="on">Açık</string>
+    <string name="off">Kapalı</string>
+    <string name="games">Oyunlar</string>
+    <string name="starting">Başlatılıyor…</string>
+    <string name="preparing_windows">Windows hazırlanıyor. İlk seferde birkaç dakika sürer.</string>
+    <string name="step_download">Windows desteği indiriliyor: %%%1$d</string>
+    <string name="step_check">İndirilen dosya denetleniyor…</string>
+    <string name="step_unpack">Açılıyor…</string>
+    <string name="step_steam_download">Steam, Valve’dan indiriliyor…</string>
+    <string name="step_steam_install">Steam kuruluyor…</string>
+    <string name="signing_in_steam">Steam’e giriş yapılıyor…</string>
+    <string name="closing">Oyun kapatılıyor…</string>
+    <string name="no_program">Bu oyunda Windows programı bulunamadı. Başlatma ayarlarından birini seç.</string>
+    <string name="ended_early">Windows bir şey göstermeden durdu (kod %1$d).</string>
+    <string name="game_failed">Oyun başlamadı</string>
+    <string name="details">Ayrıntılar</string>
+    <string name="close">Kapat</string>
+    <string name="closed_early">%1$s kapandı. Kendiliğinden kapandıysa nedenini öğrenmek için raporu kopyala.</string>
+    <string name="game_menu">Oyun menüsü</string>
+    <string name="resume_game">Oyuna dön</string>
+    <string name="keyboard">Klavye</string>
+    <string name="quit_game">Oyundan çık</string>
+    <string-array name="texture_sizes">
+        <item>Otomatik</item>
+        <item>Tam boyut</item>
+        <item>Yarım boyut, daha az bellek</item>
+        <item>Çeyrek boyut, en az bellek</item>
+    </string-array>
+    <string-array name="direct3d">
+        <item>DXVK</item>
+        <item>GameDeck’in kendisi (deneysel)</item>
+    </string-array>
+    <string-array name="screens">
+        <item>Otomatik</item>
+        <item>Daha hızlı (540p)</item>
+        <item>Daha keskin (1080p)</item>
+        <item>Ekran çözünürlüğü</item>
+        <item>800×600</item>
+    </string-array>
+    <string-array name="frame_limits">
+        <item>Oyun karar verir</item>
+        <item>Her ekran yenilemesinde</item>
+        <item>60</item>
+        <item>30</item>
+    </string-array>
+    <string-array name="controls">
+        <item>Oyun kolu</item>
+        <item>Klavye tuşları</item>
+        <item>Gizli</item>
+    </string-array>
+    <string-array name="touch_modes">
+        <item>Doğrudan</item>
+        <item>Dokunmatik yüzey</item>
+    </string-array>
+</resources>
