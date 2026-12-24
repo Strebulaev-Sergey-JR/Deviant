@@ -56,9 +56,11 @@ build() {
     echo "Not built for $folder: $(tr '\n' ' ' < "$objects/failed")"
     return 1
   fi
-  for source in "$here"/src[89]/*.cpp; do
-    folder9=${source%/*}
-    mv "$objects/$(basename "$source" .cpp).o" "$objects/${folder9: -1}/"
+  local version
+  for version in 8 9; do
+    for source in "$here/src$version"/*.cpp; do
+      mv "$objects/$(basename "$source" .cpp).o" "$objects/$version/"
+    done
   done
   local link=("$triple-clang++" "$@" -shared -static -s -Wl,--gc-sections,--enable-stdcall-fixup,--kill-at)
   "${link[@]}" -o "$out/$folder/dxgi.dll" "$here/src/dxgi.def" "$objects"/{dxgi,chip,com,vk,log,ready}.o -luser32
@@ -68,8 +70,8 @@ build() {
   # The same engine draws for Direct3D 9, inside a library of its own, and for 8 by way of 9.
   "${link[@]}" -o "$out/$folder/d3d9.dll" "$here/src9/d3d9.def" "$objects"/9/*.o \
     $(ls "$objects"/*.o | grep -v '/dxgi\.o$') -luser32 -lgdi32
-  "${link[@]}" -o "$out/$folder/d3d8.dll" "$here/src8/d3d8.def" "$objects"/{8,9}/*.o \
-    $(ls "$objects"/*.o | grep -v '/dxgi\.o$') -luser32 -lgdi32
+  "${link[@]}" -o "$out/$folder/d3d8.dll" "$here/src8/d3d8.def" \
+    $(ls "$objects"/*.o "$objects"/[89]/*.o | grep -v '/dxgi\.o$\|/d3d9\.o$') -luser32 -lgdi32
 }
 
 for architecture in "$@"; do

@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
  * started through the system's own loader, which only reads them.
  *
  * [extra] are variables for this run on top of the ones every Windows program gets here.
- * [ownDirect3D] has games draw through GameDeck's own Direct3D 11 instead of the ready-made one.
+ * [ownDirect3D] has games draw through GameDeck's own Direct3D instead of the ready-made one.
  */
 class Wine(
     private val context: Context,
@@ -69,14 +69,14 @@ class Wine(
         for ((architecture, system) in SYSTEM_FOLDERS) {
             val folder = File(prefix, "drive_c/windows/$system")
             val beside = File(folder, "ready").apply { mkdirs() }
-            for (name in listOf("d3d10core.dll", "d3d11.dll", "dxgi.dll")) {
+            for (name in OWN_LIBRARIES) {
                 val ready = File(runtime, "lib/wine/${if (older) "dxvk-legacy" else "dxvk"}/$architecture/$name")
                 val target = File(folder, name)
                 target.delete()
                 if (ownDirect3D) {
-                    ready.copyTo(File(beside, name), overwrite = true)
+                    if (ready.isFile) ready.copyTo(File(beside, name), overwrite = true)
                     context.assets.open("d3d/$architecture/$name").use { from -> target.outputStream().use { from.copyTo(it) } }
-                } else {
+                } else if (ready.isFile) {
                     ready.copyTo(target)
                 }
             }
@@ -281,6 +281,9 @@ class Wine(
 
         /** Where 64-bit and 32-bit programs find the libraries of Windows. */
         private val SYSTEM_FOLDERS = listOf("aarch64-windows" to "system32", "i386-windows" to "syswow64")
+
+        /** What GameDeck has of its own of Direct3D. */
+        private val OWN_LIBRARIES = listOf("d3d8.dll", "d3d9.dll", "d3d10core.dll", "d3d11.dll", "dxgi.dll")
 
         private val TRANSLATORS = mapOf(
             "dxvk" to listOf("d3d8", "d3d9", "d3d10core", "d3d11", "dxgi"),
