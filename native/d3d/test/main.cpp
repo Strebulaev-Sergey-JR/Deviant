@@ -31,7 +31,7 @@ void fail(const char* file, int line, const char* format, ...) {
 }
 
 P<ID3DBlob> compile(const char* source, const char* entry, const char* target) {
-    static auto run = reinterpret_cast<pD3DCompile>(reinterpret_cast<void*>(GetProcAddress(LoadLibraryA("d3dcompiler_47.dll"), "D3DCompile")));
+    static auto run = reinterpret_cast<pD3DCompile>(reinterpret_cast<void*>(GetProcAddress(LoadLibraryA(sizeof(void*) == 8 ? "d3dcompiler_47.dll" : "d3dcompiler_47_32.dll"), "D3DCompile")));
     P<ID3DBlob> code, errors;
     if (!run) {
         FAIL("no shader compiler");
@@ -140,6 +140,8 @@ void expect(const char* file, int line, const Picture& p, UINT x, UINT y, int r,
 }
 
 int main(int count, char** names) {
+    // On a phone nobody sees what is printed: the device test reads this file.
+    if (getenv("GAMEDECK_TEST_FILE")) freopen(getenv("GAMEDECK_TEST_FILE"), "w", stdout);
     setvbuf(stdout, nullptr, _IONBF, 0);
     D3D_FEATURE_LEVEL level;
     HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &device, &level, &context);

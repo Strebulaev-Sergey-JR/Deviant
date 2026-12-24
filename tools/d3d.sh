@@ -57,7 +57,7 @@ build() {
     return 1
   fi
   local link=("$triple-clang++" "$@" -shared -static -s -Wl,--gc-sections,--enable-stdcall-fixup,--kill-at)
-  "${link[@]}" -o "$out/$folder/dxgi.dll" "$here/src/dxgi.def" "$objects"/{dxgi,com,vk,log}.o -luser32
+  "${link[@]}" -o "$out/$folder/dxgi.dll" "$here/src/dxgi.def" "$objects"/{dxgi,com,vk,log,ready}.o -luser32
   "${link[@]}" -o "$out/$folder/d3d11.dll" "$here/src/d3d11.def" \
     $(ls "$objects"/*.o | grep -v '/dxgi\.o$') -luser32
 }

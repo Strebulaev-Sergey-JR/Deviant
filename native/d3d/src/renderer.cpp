@@ -1233,7 +1233,7 @@ void Renderer::updateImage(Image& image, const ImageRegion& to, const Staging& f
     copy.bufferOffset = from.offset;
     copy.bufferRowLength = rowPitch / image.format.bytes * image.format.block;
     copy.bufferImageHeight = slicePitch / rowPitch * image.format.block;
-    copy.imageSubresource = {image.copyAspects(), to.mip, to.layer, to.layers};
+    copy.imageSubresource = {image.copyAspects(), to.mip - image.dropped, to.layer, to.layers};
     copy.imageOffset = to.offset;
     copy.imageExtent = to.extent;
     if (image.lastUse < gpu.recording && !image.clearWaits) {
@@ -1258,6 +1258,9 @@ void Renderer::copyBuffer(Buffer& to, uint32_t toOffset, Buffer& from, uint32_t 
 
 void Renderer::copyImage(Image& to, uint32_t toMip, uint32_t toLayer, VkOffset3D at, Image& from, uint32_t fromMip, uint32_t fromLayer, VkOffset3D start,
                          VkExtent3D size) {
+    if (toMip < to.dropped || fromMip < from.dropped) return;
+    toMip -= to.dropped;
+    fromMip -= from.dropped;
     VkCommandBuffer c = prepareTransfer({&from}, {&to});
     auto& vk = gpu.vk;
     // A place in plain memory, as copies between it and images want it.

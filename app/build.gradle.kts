@@ -28,12 +28,38 @@ abstract class WindowsPrograms : DefaultTask() {
     }
 }
 
+/** GameDeck's own Direct3D for 64-bit and 32-bit games. */
+abstract class Direct3D : DefaultTask() {
+    @get:InputDirectory
+    abstract val sources: DirectoryProperty
+
+    @get:InputFile
+    abstract val script: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @get:Inject
+    abstract val commands: ExecOperations
+
+    @TaskAction
+    fun build() {
+        commands.exec { commandLine(script.get().asFile.path, output.dir("d3d").get().asFile.path, "arm64ec", "i386") }
+    }
+}
+
+val direct3d = tasks.register<Direct3D>("direct3d") {
+    sources.set(file("../native/d3d/src"))
+    script.set(file("../tools/d3d.sh"))
+}
+
 val windowsPrograms = tasks.register<WindowsPrograms>("windowsPrograms") {
     sources.set(file("../native/steam-signin"))
 }
 
 androidComponents.onVariants { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(windowsPrograms, WindowsPrograms::output)
+    variant.sources.assets?.addGeneratedSourceDirectory(direct3d, Direct3D::output)
 }
 
 android {

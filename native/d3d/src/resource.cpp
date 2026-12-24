@@ -80,6 +80,18 @@ Image::Image(Gpu& gpu, const ImageDesc& d) : Resource(gpu), desc(d) {
     depth = depthOnly(d.format) || (d.bind & D3D11_BIND_DEPTH_STENCIL);
     format = formatOf(d.format, depth);
     plain = d.usage == D3D11_USAGE_STAGING;
+
+    static const uint32_t asked = [] {
+        char value[8] = {};
+        GetEnvironmentVariableA("GAMEDECK_TEXTURE_SKIP", value, sizeof value);
+        return value[0] >= '1' && value[0] <= '2' && !value[1] ? uint32_t(value[0] - '0') : 0;
+    }();
+    // Only what is just looked at. It keeps a mip, a useful size and whole blocks.
+    bool fits = asked && d.dimension == D3D11_RESOURCE_DIMENSION_TEXTURE2D && (d.usage == D3D11_USAGE_DEFAULT || d.usage == D3D11_USAGE_IMMUTABLE) &&
+                d.bind == D3D11_BIND_SHADER_RESOURCE && !d.cpu && d.samples == 1 && !(d.misc & ~UINT(D3D11_RESOURCE_MISC_TEXTURECUBE));
+    while (fits && dropped < asked && d.mips > dropped + 1 && std::max(d.width, d.height) >> dropped >= 512 && std::min(d.width, d.height) >> dropped >= 8 &&
+           (format.block == 1 || (d.width % (8u << dropped) == 0 && d.height % (8u << dropped) == 0)))
+        dropped++;
 }
 
 Image::~Image() {
@@ -139,8 +151,8 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
     info.imageType = desc.dimension == D3D11_RESOURCE_DIMENSION_TEXTURE1D ? VK_IMAGE_TYPE_1D
                      : desc.dimension == D3D11_RESOURCE_DIMENSION_TEXTURE3D ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D;
     info.format = format.vk;
-    info.extent = extent(0);
-    info.mipLevels = desc.mips;
+    info.extent = extent(dropped);
+    info.mipLevels = desc.mips - dropped;
     info.arrayLayers = desc.layers;
     info.samples = VkSampleCountFlagBits(desc.samples);
     info.tiling = VK_IMAGE_TILING_OPTIMAL;
@@ -216,6 +228,7 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
             for (uint32_t i = 0; i < subresources() && !failed; i++) {
                 if (!data[i].pSysMem) continue;
                 uint32_t mip = i % desc.mips;
+                if (mip < dropped) continue;
                 SubresourceLayout l = packed(mip);
                 Staging staging = gpu.stage(l.size, alignment(format));
                 if (!staging.buffer) {
@@ -226,7 +239,7 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
                 VkBufferImageCopy copy = {};
                 copy.bufferOffset = staging.offset;
                 copy.bufferRowLength = l.rowPitch / format.bytes * format.block;
-                copy.imageSubresource = {copyAspects(), mip, i / desc.mips, 1};
+                copy.imageSubresource = {copyAspects(), mip - dropped, i / desc.mips, 1};
                 copy.imageExtent = extent(mip);
                 gpu.vk.CmdCopyBufferToImage(commands, staging.buffer, handle, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
             }
@@ -244,6 +257,12 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
 
 VkImageView Image::view(VkImageViewType type, const Format& f, VkImageAspectFlags aspects, VkImageUsageFlags usage, uint32_t mip, uint32_t mips,
                         uint32_t layer, uint32_t layers, bool swizzle) {
+    if (dropped) {
+        uint32_t end = std::max(mip + mips, dropped + 1);
+        mip = std::max(mip, dropped);
+        mips = end - mip;
+        mip -= dropped;
+    }
     VkImageViewUsageCreateInfo use = {VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO, nullptr, usage};
     VkImageViewCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, &use};
     info.image = handle;

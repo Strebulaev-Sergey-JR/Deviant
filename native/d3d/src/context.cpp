@@ -606,6 +606,7 @@ void Context::UpdateSubresource1(ID3D11Resource* resource, UINT subresource, con
     Image& i = *r->image();
     if (subresource >= i.subresources() || i.desc.samples > 1) return;
     uint32_t mip = subresource % i.desc.mips, layer = subresource / i.desc.mips;
+    if (mip < i.dropped) return;
     VkExtent3D whole = i.extent(mip);
     ImageRegion region = {mip, layer, 1, {}, whole};
     if (box) {

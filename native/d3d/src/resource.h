@@ -173,6 +173,9 @@ public:
     ImageDesc desc;
     Format format;
     bool depth;                 // whether it is one with depth
+    // On a phone with little memory: how many of the largest mips are not kept. The game is not
+    // told, and all numbers but those given to Vulkan are the game's.
+    uint32_t dropped = 0;
     VkImage handle = VK_NULL_HANDLE;
     Memory memory;
 

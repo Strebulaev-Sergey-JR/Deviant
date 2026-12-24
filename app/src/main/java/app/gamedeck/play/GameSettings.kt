@@ -11,6 +11,9 @@ enum class FrameLimit(val value: String?) { GAME(null), DISPLAY("screen"), SIXTY
 /** How large the textures of a game are loaded: AUTO goes by the phone's memory. */
 enum class Textures(val skipped: String?) { AUTO(null), FULL("0"), HALF("1"), QUARTER("2") }
 
+/** Whose Direct3D 11 a game draws with: the ready-made DXVK or GameDeck's own. */
+enum class Direct3D { READY, OWN }
+
 enum class Controls { GAMEPAD, KEYS, HIDDEN }
 
 enum class Touch { DIRECT, TRACKPAD }
@@ -30,6 +33,7 @@ data class GameSettings(
     val stretch: Boolean = false,
     val showFps: Boolean = false,
     val textures: Textures = Textures.AUTO,
+    val direct3d: Direct3D = Direct3D.READY,
     val fastSync: Boolean = true,
     val fastCores: Boolean = false,
     /** Faster translation of the game's instructions, which some games do not survive. */
@@ -50,6 +54,7 @@ data class GameSettings(
             .put("showFps", showFps)
             .put("startSteam", steam)
             .put("textures", textures.name)
+            .put("direct3d", direct3d.name)
             .put("fastSync", fastSync)
             .put("fastCores", fastCores)
             .put("fastTranslation", fastTranslation)
@@ -77,6 +82,7 @@ data class GameSettings(
                 showFps = json.optBoolean("showFps"),
                 steam = json.optBoolean("startSteam", true),
                 textures = Textures.valueOf(json.optString("textures", Textures.AUTO.name)),
+                direct3d = Direct3D.valueOf(json.optString("direct3d", Direct3D.READY.name)),
                 fastSync = json.optBoolean("fastSync", true),
                 fastCores = json.optBoolean("fastCores"),
                 fastTranslation = json.optBoolean("fastTranslation"),

@@ -356,7 +356,11 @@ HRESULT SwapChain::Present(UINT interval, UINT flags) {
     // to the player than with the three frames in between that Windows would allow.
     UINT asked = latency_;
     if (!asked) device_->GetMaximumFrameLatency(&asked);
-    size_t ahead = std::min(asked, 2u) - 1;
+    static const bool shortest = [] {
+        char value[4];
+        return GetEnvironmentVariableA("GAMEDECK_SHORT_QUEUE", value, sizeof value) && value[0] == '1';
+    }();
+    size_t ahead = shortest ? 0 : std::min(asked, 2u) - 1;
     while (tickets_.size() > ahead) {
         device_->queue().wait(tickets_.front());
         tickets_.pop_front();

@@ -1,6 +1,7 @@
 // dxgi.dll: which graphics chip and which screens there are.
 #include "com.h"
 #include "log.h"
+#include "ready.h"
 #include "swapmaker.h"
 
 #include <algorithm>
@@ -400,8 +401,11 @@ public:
         *out = nullptr;
         Com<ISwapChainMaker> maker;
         if (FAILED(device->QueryInterface(IID_SwapChainMaker, reinterpret_cast<void**>(maker.put())))) {
-            log("a swap chain for a device that is not GameDeck's");
-            return DXGI_ERROR_UNSUPPORTED;
+            // Direct3D 12 and 10 are still ready-made ones, which show pictures by themselves.
+            auto make = reinterpret_cast<HRESULT(WINAPI*)(REFIID, void**)>(ready("dxgi.dll", "CreateDXGIFactory1"));
+            Com<IDXGIFactory2> other;
+            if (!make || FAILED(make(__uuidof(IDXGIFactory2), reinterpret_cast<void**>(other.put())))) return DXGI_ERROR_UNSUPPORTED;
+            return other->CreateSwapChainForHwnd(device, window, desc, fullscreen, nullptr, out);
         }
         return maker->MakeSwapChain(this, window, desc, fullscreen, output, out);
     }
@@ -448,6 +452,8 @@ using namespace gd;
 
 extern "C" HRESULT WINAPI CreateDXGIFactory2(UINT flags, REFIID iid, void** out) {
     if (!out) return DXGI_ERROR_INVALID_CALL;
+    if (forSteam())
+        if (auto make = reinterpret_cast<HRESULT(WINAPI*)(UINT, REFIID, void**)>(ready("dxgi.dll", "CreateDXGIFactory2"))) return make(flags, iid, out);
     Com<Factory> made = new Factory(flags);
     return made->QueryInterface(iid, out);
 }
