@@ -28,6 +28,9 @@ jobs:
           repository: amphora-dev/amphora-engine
           ref: ${{ env.ENGINE_COMMIT }}
           persist-credentials: false
+      # ftp.gnu.org cannot be reached from GitHub's runners. A mirror is as safe: every archive is
+      # checked against the checksum in its recipe.
+      - run: sed -i 's|https://ftp.gnu.org/pub/gnu/|https://mirrors.kernel.org/gnu/|' project.conf
       - uses: ./.github/actions/setup-buildstream
       # A cold build takes hours, so what is already built is carried to the next run, also after
       # a failure.
