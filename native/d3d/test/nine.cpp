@@ -347,14 +347,15 @@ TEST(nine_coordinates_are_made) {
     SEE(s, 48, 48, texels[3]);
 }
 
+static DWORD bits(float f) {
+    DWORD v;
+    memcpy(&v, &f, 4);
+    return v;
+}
+
 TEST(nine_fog) {
     IDirect3DDevice9* d = nine();
     if (!d) return;
-    auto bits = [](float f) {
-        DWORD v;
-        memcpy(&v, &f, 4);
-        return v;
-    };
     OK(d->SetRenderState(D3DRS_FOGENABLE, TRUE));
     OK(d->SetRenderState(D3DRS_FOGCOLOR, 0x000000FF));
     OK(d->SetRenderState(D3DRS_FOGVERTEXMODE, D3DFOG_LINEAR));
@@ -363,13 +364,19 @@ TEST(nine_fog) {
     const float corners[] = {0, 1, 0.5f, 1, 1, 0.5f, 0, 0, 0.5f, 1, 0, 0.5f};
     OK(d->SetFVF(D3DFVF_XYZ));
     OK(d->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, corners, 12));
+    SEE(seen(d), 48, 16, 0xFFBFBFFF);
+}
+
+TEST(nine_table_fog) {
+    IDirect3DDevice9* d = nine();
+    if (!d) return;
+    OK(d->SetRenderState(D3DRS_FOGENABLE, TRUE));
+    OK(d->SetRenderState(D3DRS_FOGCOLOR, 0x000000FF));
     OK(d->SetRenderState(D3DRS_FOGTABLEMODE, D3DFOG_LINEAR));
     OK(d->SetRenderState(D3DRS_FOGSTART, bits(0.125f)));
     OK(d->SetRenderState(D3DRS_FOGEND, bits(0.625f)));
     rectangle(d, 0, 0, 16, 16, 0xFFFF0000, 0.25f);
-    Seen s = seen(d);
-    SEE(s, 8, 8, 0xFFBF0040);
-    SEE(s, 48, 16, 0xFFBFBFFF);
+    SEE(seen(d), 8, 8, 0xFFBF0040);
 }
 
 // ================ With shaders ================
