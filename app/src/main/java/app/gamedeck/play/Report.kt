@@ -11,11 +11,21 @@ import java.io.IOException
 
 /** What a player sends when something does not work: enough to tell why without seeing the phone. */
 object Report {
-    private const val LOG_LINES = 150
-    private const val STEAM_LINES = 25
-    private const val FILES = 60
-    private const val LOGCAT_LINES = 50
-    private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|wine|Fatal signal|avc: +denied|libc +:|GameDeck")
+    // Short enough to be pasted whole into a chat, with what tells most first.
+    private const val ERROR_LINES = 15
+    private const val LOG_LINES = 50
+    private const val LOGCAT_LINES = 20
+    private const val STEAM_LINES = 8
+    private const val FILES = 40
+    private const val LIMIT = 12_000
+    private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck")
+    private val ERRORS = Regex(":err:|^err: |^wine: |Unhandled|Assertion")
+
+    /** Lines that every start has by the hundred. */
+    private val NOISE = listOf(
+        "init_physical_device", "vulkan_init_once", "vkGetInstanceProcAddr", "vkGetDeviceProcAddr",
+        "lsteamclient disabled", "winebth",
+    )
 
     /** Noted when the game's desktop starts, for a report made later or from the library. */
     fun started(context: Context, appId: Int, command: List<String>) {
@@ -33,34 +43,31 @@ object Report {
         if (note.isNotEmpty()) appendLine(note)
         val started = file(context).takeIf { it.isFile }?.readText().orEmpty()
         appendLine("Started: ${started.substringAfter('\n')}")
+        val log = File(context.filesDir, "wine/wine.log").takeIf { it.isFile }
+        fun section(name: String, lines: List<String>) {
+            if (lines.isEmpty()) return
+            appendLine("$name:")
+            lines.forEach(::appendLine)
+        }
+        section("Errors", log?.let { file -> tail(file, ERROR_LINES) { ERRORS.containsMatchIn(it) && wanted(it) } }.orEmpty())
+        section("Running", running())
+        section("Android", android())
+        section("Log", log?.let { tail(it, LOG_LINES, ::wanted) }.orEmpty())
+        val steam = File(context.filesDir, "wine/prefix/drive_c/Program Files (x86)/Steam/logs")
+        for (name in listOf("console_log.txt", "steamui_html.txt", "webhelper.txt", "bootstrap_log.txt")) {
+            val file = File(steam, name)
+            if (file.isFile) section("Steam $name", tail(file, STEAM_LINES) { it.isNotBlank() })
+        }
         val appId = started.substringBefore('\n').toIntOrNull() ?: 0
         if (appId > 0) {
             // The names tell what a game is built with.
             val folder = Games.folder(context, appId)
-            appendLine("Files:")
-            folder.walkTopDown().maxDepth(2).drop(1).take(FILES)
-                .forEach { appendLine("  ${it.relativeTo(folder).path}${if (it.isDirectory) "/" else " ${it.length()}"}") }
+            section("Files", folder.listFiles().orEmpty().sorted().take(FILES).map { "  ${it.name}${if (it.isDirectory) "/" else ""}" })
         }
-        appendLine("Running:")
-        running().forEach(::appendLine)
-        appendLine("Android:")
-        android().forEach(::appendLine)
-        appendLine("Log:")
-        val log = File(context.filesDir, "wine/wine.log")
-        if (log.isFile) {
-            // Windows' own libraries and two lines every start has would push out everything else.
-            tail(log, LOG_LINES) {
-                (": builtin" !in it || "vulkan" in it) && "lsteamclient disabled" !in it
-            }.forEach(::appendLine)
-        }
-        val steam = File(context.filesDir, "wine/prefix/drive_c/Program Files (x86)/Steam/logs")
-        for (name in listOf("bootstrap_log.txt", "steamui_html.txt", "webhelper.txt")) {
-            val file = File(steam, name)
-            if (!file.isFile) continue
-            appendLine("Steam $name:")
-            tail(file, STEAM_LINES) { true }.forEach(::appendLine)
-        }
-    }
+    }.take(LIMIT)
+
+    /** Windows' own libraries say little, except the ones for graphics. */
+    private fun wanted(line: String) = (": builtin" !in line || "vulkan" in line) && NOISE.none { it in line }
 
     /** The Windows programs alive now, and what each of their threads is waiting in. */
     private fun running(): List<String> = File("/proc").listFiles().orEmpty().mapNotNull { process ->
@@ -79,7 +86,7 @@ object Report {
     private fun android(): List<String> = try {
         val logcat = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "brief", "-t", "3000"))
         logcat.inputStream.bufferedReader().useLines { all ->
-            all.filter { line -> TELLING.containsMatchIn(line) }.toList().takeLast(LOGCAT_LINES).map { it.take(250) }
+            all.filter { line -> !line.startsWith("V/") && "avc:" !in line && TELLING.containsMatchIn(line) }.toList().takeLast(LOGCAT_LINES).map { it.take(250) }
         }
     } catch (e: IOException) {
         listOf(e.toString())
