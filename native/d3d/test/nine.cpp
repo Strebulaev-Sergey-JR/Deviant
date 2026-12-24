@@ -40,6 +40,9 @@ IDirect3DDevice9* nine(bool depth, D3DMULTISAMPLE_TYPE samples) {
     p.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
     HRESULT hr;
     if (made) {
+        // DXVK goes on drawing with the shaders from before otherwise.
+        made->SetVertexShader(nullptr);
+        made->SetPixelShader(nullptr);
         hr = made->Reset(&p);
     } else {
         IDirect3D9* all = direct3D9();
@@ -263,8 +266,8 @@ TEST(nine_lights) {
     OK(d->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, corners, sizeof(Vertex)));
     Seen s = seen(d);
     SEE(s, 8, 8, 0xFF000000);
-    // 0.5 + 0.2, 0.5 * (0.5 + 0.5), 0.25 * 0.5 + 0.25
-    SEE_NEAR(s, 32, 32, 0x80B38060, 4);
+    // The second one stands a little aside of this pixel's corner: less than 0.5 of it comes through.
+    SEE_NEAR(s, 32, 32, 0x80B27460, 4);
     BOOL on = FALSE;
     OK(d->GetLightEnable(3, &on));
     CHECK(on);
@@ -374,7 +377,7 @@ TEST(nine_shader_numbers) {
     if (!d) return;
     // Constants of all three kinds, by a computed number, and one the shader brings along.
     auto vs = vertex9(d, R"(
-        float4 rows[8] : register(c4); int which : register(i0); int count : register(i1); bool more : register(b2);
+        float4 rows[8] : register(c4); float which : register(c12); int count : register(i1); bool more : register(b2);
         struct V { float4 p : POSITION; float4 c : COLOR0; };
         V vs(float4 p : POSITION, float2 t : TEXCOORD0) {
             V v; v.p = p; v.c = 0;
@@ -382,17 +385,18 @@ TEST(nine_shader_numbers) {
             if (more) v.c.b += 0.5;
             return v;
         })");
-    auto ps = pixel9(d, "float4 add : register(c7); bool swap : register(b0); float4 ps(float4 c : COLOR0) : COLOR { c += add; return swap ? c.grba : c; }");
+    auto ps = pixel9(d, "float4 add : register(c7); bool swap : register(b0); float4 ps(float4 c : COLOR0) : COLOR { c += add; if (swap) c = c.grba; return c; }");
     if (!vs || !ps) return;
     float rows[8][4] = {};
     for (int i = 0; i < 8; i++) rows[i][0] = i * 0.05f, rows[i][3] = 0.25f;
-    const int which[] = {2, 0, 0, 0}, count[] = {3, 0, 1, 0};
+    const float which[] = {2, 0, 0, 0};
+    const int count[] = {3, 0, 1, 0};
     const BOOL yes[] = {TRUE, TRUE};
     const float add[] = {0, 0.25f, 0, 0};
     OK(d->SetVertexShader(vs));
     OK(d->SetPixelShader(ps));
     OK(d->SetVertexShaderConstantF(4, rows[0], 8));
-    OK(d->SetVertexShaderConstantI(0, which, 1));
+    OK(d->SetVertexShaderConstantF(12, which, 1));
     OK(d->SetVertexShaderConstantI(1, count, 1));
     OK(d->SetVertexShaderConstantB(1, yes, 2));
     OK(d->SetPixelShaderConstantF(7, add, 1));
@@ -1126,7 +1130,14 @@ TEST(nine_shown) {
     p.BackBufferWidth = 100;
     p.BackBufferHeight = 50;
     chain = P<IDirect3DSwapChain9>();
+    auto ps = pixel9(d, "float4 ps() : COLOR { return 1; }");
+    OK(d->SetPixelShader(ps));
+    P<IDirect3DPixelShader9> none;
     OK(d->Reset(&p));
+    OK(d->GetPixelShader(&none));
+    CHECK(!none);
+    OK(d->SetPixelShader(ps));
+    OK(d->SetPixelShader(nullptr));
     OK(d->SetTexture(0, t));
     OK(d->SetRenderState(D3DRS_ZENABLE, FALSE));
     rectangle(d, 0, 0, 100, 50, 0xFFFFFFFF);

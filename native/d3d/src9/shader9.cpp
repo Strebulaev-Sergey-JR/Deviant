@@ -84,7 +84,6 @@ public:
                 if (at_ < end) i.p[0].token = t_[at_++], i.count = 1;
                 for (int n = 0; n < 4 && at_ < end; n++) i.numbers[n] = t_[at_++];
             } else {
-                bool first = true;
                 while (at_ < end && i.count < 6) {
                     Parameter p;
                     p.token = t_[at_++];
@@ -96,9 +95,7 @@ public:
                     // The predicate stands after the destination.
                     if (i.predicated && i.count == 1 && !i.predicate.token) i.predicate = p;
                     else i.p[i.count++] = p;
-                    first = false;
                 }
-                (void)first;
             }
             at_ = end;
             return true;
@@ -246,7 +243,7 @@ public:
         findLabels();
 
         Reader reader(in_.tokens, in_.major);
-        body(reader, false);
+        body(reader);
         if (error_.empty() && !blocks_.empty()) error_ = "a block that does not end";
         if (!error_.empty()) {
             error = error_;
@@ -454,14 +451,14 @@ private:
         case R_PREDICATE: return;
         default: return;
         }
+        // Two instructions side by side both read what was there before them, and may write parts of one register.
+        if (waiting_) return held_.push_back({to, v, mask});
         if (i.predicated || mask != 15) {
             Id old = load(v4(), to);
             v = merged(old, v, mask);
             if (i.predicated) v = choose(predicateOf(i), v, old);
         }
-        // Two instructions side by side both read what was there before them.
-        if (waiting_) held_.push_back({to, v});
-        else store(to, v);
+        store(to, v);
     }
     void writeAddress(const Instruction9& i, Id v, uint32_t mask) {
         Id old = load(s.tI32(4), address());
@@ -575,20 +572,17 @@ private:
         Reader reader(in_.tokens, in_.major);
         reader.at_ = at->second;
         depth9_++;
-        body(reader, true);
+        body(reader);
         depth9_--;
     }
-    void body(Reader& reader, bool called) {
+    void body(Reader& reader) {
         Instruction9 i;
         size_t outer = blocks_.size();
         bool more = reader.next(i);
         while (more && error_.empty()) {
             // Everything ends at the return on the outermost level; functions come after it.
             if (i.op == RET && blocks_.size() == outer) return;
-            if (i.op == LABEL) {
-                if (called) return;
-                return;
-            }
+            if (i.op == LABEL) return;
             Instruction9 following;
             size_t before = reader.at_;
             more = reader.next(following);
@@ -596,7 +590,7 @@ private:
             if (i.op == CALL || i.op == CALLNZ) reader.at_ = before;
             instruction(i);
             if (!waiting_) {
-                for (auto& [to, v] : held_) store(to, v);
+                for (auto& h : held_) store(h.to, h.mask == 15 ? h.value : merged(load(v4(), h.to), h.value, h.mask));
                 held_.clear();
             }
             if (i.op == CALL || i.op == CALLNZ) more = reader.next(following);
@@ -945,7 +939,11 @@ private:
     std::vector<Block> blocks_;
     std::map<uint32_t, size_t> labels_;
     bool waiting_ = false;
-    std::vector<std::pair<Id, Id>> held_;
+    struct Held {
+        Id to, value;
+        uint32_t mask;
+    };
+    std::vector<Held> held_;
 };
 
 }  // namespace
