@@ -67,6 +67,8 @@ public:
     void copyImage(Image& to, uint32_t toMip, uint32_t toLayer, VkOffset3D at, Image& from, uint32_t fromMip, uint32_t fromLayer, VkOffset3D start, VkExtent3D size);
     void copyCount(Buffer& to, uint32_t offset, Uav& from);
     void resolve(Image& to, uint32_t toMip, uint32_t toLayer, Image& from, uint32_t fromMip, uint32_t fromLayer, VkFormat format);
+    // With another size or format, which the chip changes on the way.
+    void blit(Image& to, uint32_t toMip, uint32_t toLayer, const VkOffset3D at[2], Image& from, uint32_t fromMip, uint32_t fromLayer, const VkOffset3D of[2], bool smooth);
     void clearColor(Rtv& view, const std::array<float, 4>& color, const std::vector<VkRect2D>* rects);
     void clearDepth(Dsv& view, VkImageAspectFlags aspects, float depth, uint8_t stencil, const std::vector<VkRect2D>* rects);
     void clearUav(Uav& view, const std::array<uint32_t, 4>& bits, bool fraction);

@@ -21,6 +21,8 @@ VkPrimitiveTopology topologyOf(D3D11_PRIMITIVE_TOPOLOGY t) {
     case D3D11_PRIMITIVE_TOPOLOGY_LINESTRIP: return VK_PRIMITIVE_TOPOLOGY_LINE_STRIP;
     case D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST: return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
     case D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP: return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
+    // Only Direct3D 9 has fans, under a number that is free here.
+    case D3D11_PRIMITIVE_TOPOLOGY(6): return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_FAN;
     case D3D11_PRIMITIVE_TOPOLOGY_LINELIST_ADJ: return VK_PRIMITIVE_TOPOLOGY_LINE_LIST_WITH_ADJACENCY;
     case D3D11_PRIMITIVE_TOPOLOGY_LINESTRIP_ADJ: return VK_PRIMITIVE_TOPOLOGY_LINE_STRIP_WITH_ADJACENCY;
     case D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST_ADJ: return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST_WITH_ADJACENCY;
@@ -1411,6 +1413,20 @@ void Renderer::clearUav(Uav& view, const std::array<uint32_t, 4>& bits, bool fra
     gpu.vk.CmdClearColorImage(c, image.handle, VK_IMAGE_LAYOUT_GENERAL, &value, 1, &range);
 }
 
+void Renderer::blit(Image& to, uint32_t toMip, uint32_t toLayer, const VkOffset3D at[2], Image& from, uint32_t fromMip, uint32_t fromLayer, const VkOffset3D of[2],
+                    bool smooth) {
+    if (toMip < to.dropped || fromMip < from.dropped) return;
+    VkCommandBuffer c = prepareTransfer({&from}, {&to});
+    VkImageBlit r = {};
+    r.srcSubresource = {from.format.aspects, fromMip - from.dropped, fromLayer, 1};
+    r.dstSubresource = {to.format.aspects, toMip - to.dropped, toLayer, 1};
+    for (int i = 0; i < 2; i++) {
+        r.srcOffsets[i] = of[i];
+        r.dstOffsets[i] = at[i];
+    }
+    gpu.vk.CmdBlitImage(c, from.handle, VK_IMAGE_LAYOUT_GENERAL, to.handle, VK_IMAGE_LAYOUT_GENERAL, 1, &r,
+                        smooth && from.format.aspects == VK_IMAGE_ASPECT_COLOR_BIT ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
+}
 void Renderer::generateMips(Srv& view) {
     if (!view.View::resource->image()) return;
     Image& image = *view.View::resource->image();

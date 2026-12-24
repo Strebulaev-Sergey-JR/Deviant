@@ -18,6 +18,9 @@ struct Format {
     explicit operator bool() const { return vk != VK_FORMAT_UNDEFINED; }
 };
 
+// Not a format of DXGI, and none of its numbers: red and blue change places in R10G10B10A2.
+constexpr DXGI_FORMAT DXGI_FORMAT_A2R10G10B10 = DXGI_FORMAT(0x7FFF0001);
+
 // [depth] is whether the image has depth in it: then its colour formats mean one of its aspects.
 Format formatOf(DXGI_FORMAT format, bool depth);
 // Whether an image of this format can only be one with depth.

@@ -430,7 +430,7 @@ VkImageAspectFlags sampledAspect(const Format& f) { return f.aspects & VK_IMAGE_
 
 }  // namespace
 
-HRESULT Srv::create(const D3D11_SHADER_RESOURCE_VIEW_DESC1* given) {
+HRESULT Srv::create(const D3D11_SHADER_RESOURCE_VIEW_DESC1* given, const VkComponentMapping* order) {
     Resource* r = View::resource.get();
     auto& d = desc_;
     if (given) d = *given;
@@ -505,6 +505,7 @@ HRESULT Srv::create(const D3D11_SHADER_RESOURCE_VIEW_DESC1* given) {
     layers = countFrom(askedLayers, layer, i.desc.layers);
     View::format = formatOf(d.Format, i.depth);
     if (!mips || !layers || !View::format) return E_INVALIDARG;
+    if (order) View::format.swizzle = *order;
     view = i.view(type, View::format, sampledAspect(View::format), VK_IMAGE_USAGE_SAMPLED_BIT, mip, mips, layer, layers, true);
     return view ? S_OK : E_INVALIDARG;
 }

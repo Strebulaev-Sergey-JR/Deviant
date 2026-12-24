@@ -321,7 +321,8 @@ public:
 class Srv final : public ViewOf<ID3D11ShaderResourceView1> {
 public:
     using ViewOf::ViewOf;
-    HRESULT create(const D3D11_SHADER_RESOURCE_VIEW_DESC1* desc);
+    // [order] says which part each number read is, where the format alone does not.
+    HRESULT create(const D3D11_SHADER_RESOURCE_VIEW_DESC1* desc, const VkComponentMapping* order = nullptr);
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override;
     void STDMETHODCALLTYPE GetDesc(D3D11_SHADER_RESOURCE_VIEW_DESC* out) override { memcpy(out, &desc_, sizeof *out); }
     void STDMETHODCALLTYPE GetDesc1(D3D11_SHADER_RESOURCE_VIEW_DESC1* out) override { *out = desc_; }
