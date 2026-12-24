@@ -10,11 +10,12 @@ prefix=$files/wine/prefix
 failed=0
 launch=0
 
-device() { adb -s localhost:5555 "$@"; }
+# A system that stops answering must fail the test, not sit until the job is thrown away with its logs.
+device() { timeout 180 adb -s localhost:5555 "$@"; }
 on() { device shell "$@"; }
 as_app() { on "run-as $package sh -c '$1'"; }
 
-say() { echo "== $*"; }
+say() { echo "== $(date +%T) $*"; }
 check() { # description, pattern, file
     if grep -qE "$2" "$3" 2>/dev/null; then say "PASS $1"; else say "FAIL $1"; failed=1; fi
 }
