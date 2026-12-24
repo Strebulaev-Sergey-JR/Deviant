@@ -1,6 +1,8 @@
 package app.gamedeck.play
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -31,9 +33,10 @@ import android.widget.TextView
 import android.window.OnBackInvokedDispatcher
 import app.amphora.sdk.internal.driver.WineDriver
 import app.gamedeck.Games
+import app.gamedeck.Phone
 import app.gamedeck.R
-import app.gamedeck.Wine
 import app.gamedeck.WindowsRuntime
+import app.gamedeck.Wine
 import app.gamedeck.goFullscreen
 import java.io.File
 import java.io.IOException
@@ -410,6 +413,13 @@ class GameActivity : Activity(), Desktop.Events {
             setPadding(48, 48, 48, 48)
             this.text = "${getString(R.string.game_failed)}\n$message\n\n$log"
         }
+        val report = "${title()}\n${Phone.chip}, Android API ${Build.VERSION.SDK_INT}\n$message\n$log"
+        val copy = Button(this).apply {
+            setText(R.string.copy_report)
+            setOnClickListener {
+                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(title(), report))
+            }
+        }
         val close = Button(this).apply {
             setText(R.string.close)
             setOnClickListener { leave() }
@@ -417,6 +427,7 @@ class GameActivity : Activity(), Desktop.Events {
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(close)
+            addView(copy)
             addView(text)
         }
         root.addView(ScrollView(this).apply { addView(column) })
