@@ -26,8 +26,8 @@ data class GameSettings(
     val touch: Touch = Touch.DIRECT,
     val stretch: Boolean = false,
     val showFps: Boolean = false,
-    /** Start the Steam client first. Off until asked for: it makes every launch far longer. */
-    val steam: Boolean = false,
+    /** Start the Steam client first: these are Steam's games, and many of them ask for it. */
+    val steam: Boolean = true,
 ) {
     fun save(context: Context, appId: Int) {
         val json = JSONObject()
@@ -39,7 +39,7 @@ data class GameSettings(
             .put("touch", touch.name)
             .put("stretch", stretch)
             .put("showFps", showFps)
-            .put("steam", steam)
+            .put("startSteam", steam)
         val file = file(context, appId)
         file.parentFile?.mkdirs()
         val next = File(file.path + ".new")
@@ -61,7 +61,7 @@ data class GameSettings(
                 touch = Touch.valueOf(json.getString("touch")),
                 stretch = json.optBoolean("stretch"),
                 showFps = json.optBoolean("showFps"),
-                steam = json.optBoolean("steam"),
+                steam = json.optBoolean("startSteam", true),
             )
         } catch (e: Exception) {
             GameSettings()

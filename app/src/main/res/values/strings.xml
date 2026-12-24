@@ -95,7 +95,7 @@
     <string name="ended_early">Windows stopped before showing anything (code %1$d).</string>
     <string name="game_failed">The game did not start.</string>
     <string name="close">Close</string>
-    <string name="closed_early">%1$s has closed. If it closed by itself, copy the report to find out why. If the game needs Steam, turn on \"Start Steam first\" in its launch options.</string>
+    <string name="closed_early">%1$s has closed. If it closed by itself, copy the report to find out why.</string>
     <string name="game_menu">Game menu</string>
     <string name="resume_game">Back to the game</string>
     <string name="keyboard">Keyboard</string>

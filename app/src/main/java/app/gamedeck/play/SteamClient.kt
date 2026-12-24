@@ -56,6 +56,9 @@ object SteamClient {
     /** The client with its own window, for signing in and for the store. */
     fun open(): List<String> = listOf(PATH) + OPTIONS
 
+    /** How often to look for a signed-in client before the game starts without one: some two minutes. */
+    private const val SIGN_IN_TRIES = 45
+
     /** Starts Steam, waits until somebody is signed in, runs the game and closes Steam after it. */
     fun play(wine: Wine, program: File, arguments: String, folder: File): List<String> {
         val script = File(wine.prefix, "drive_c/gamedeck-play.bat")
@@ -65,14 +68,27 @@ object SteamClient {
             listOf(
                 "@echo off",
                 "chcp 65001 >nul",
+                "echo Starting Steam...",
                 "start \"\" \"$PATH\" ${OPTIONS.joinToString(" ")} -silent",
+                // A client that nobody has signed in to, or that has died, never says it is ready.
+                "set /a tries=0",
                 ":wait",
+                "set /a tries+=1",
+                "if %tries% gtr $SIGN_IN_TRIES goto alone",
                 "ping -n 2 127.0.0.1 >nul",
                 "reg query \"HKCU\\Software\\Valve\\Steam\\ActiveProcess\" /v ActiveUser 2>nul | find \"0x\" >nul || goto wait",
                 "reg query \"HKCU\\Software\\Valve\\Steam\\ActiveProcess\" /v ActiveUser | find \"0x0\" >nul && goto wait",
+                "set signed=1",
+                "goto game",
+                ":alone",
+                "echo Steam did not sign in, starting the game without it...",
+                // It would only take memory from the game.
+                "taskkill /f /im steam.exe >nul 2>&1",
+                "taskkill /f /im steamwebhelper.exe >nul 2>&1",
+                ":game",
                 "cd /d \"${plain(Wine.windowsPath(folder))}\"",
                 "start \"\" /wait \"${plain(Wine.windowsPath(program))}\" ${plain(arguments)}",
-                "\"$PATH\" -shutdown",
+                "if defined signed \"$PATH\" -shutdown",
             ).joinToString("\r\n", postfix = "\r\n"),
         )
         return listOf("cmd.exe", "/c", "C:\\gamedeck-play.bat")

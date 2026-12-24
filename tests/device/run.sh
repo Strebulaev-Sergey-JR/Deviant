@@ -121,6 +121,10 @@ check "a 32-bit window appeared" '^window 1280 720 bits 32' "$results/window32.t
 
 say "a downloaded game, found and started the way Play does it"
 as_app "mkdir -p files/games/999/bin && cp files/test/window.exe files/games/999/bin/Game.exe"
+# Without Steam here; going through it is tried further on, once it is installed.
+echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false}' > "$results/999.json"
+device push "$results/999.json" /data/local/tmp/999.json >/dev/null
+as_app "mkdir -p files/settings && cp /data/local/tmp/999.json files/settings/999.json"
 launch=$((launch + 1))
 on am force-stop $package
 as_app "rm -f files/wine/prefix/drive_c/gamedeck-test.log"
@@ -186,6 +190,17 @@ steam="files/wine/prefix/drive_c/Program Files (x86)/Steam"
 for log in console_log bootstrap_log steamui_html cef_log webhelper_js connection_log; do
     as_app "cat \"$steam/logs/$log.txt\"" > "$results/steam.$log.txt" 2>&1
 done
+
+say "Play through a Steam that nobody has signed in to"
+on am force-stop $package
+as_app "rm -f files/settings/999.json files/wine/prefix/drive_c/gamedeck-test.log"
+device logcat -c
+launch=$((launch + 1))
+on "am start -n $package/.play.GameActivity --el launch $launch --ei app 999"
+wait_for '^window' 600
+sleep 5
+collect game-steam
+check "the game starts although Steam never signed in" '^window 1280 720' "$results/game-steam.test.log"
 
 head -50 "$results"/*.test.log
 exit $failed
