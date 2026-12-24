@@ -43,6 +43,8 @@ patch("src/d3d9/d3d9_device.cpp", "defined(__x86_64__) || defined(__ia64))",
       "defined(__x86_64__) || defined(__ia64)) && !defined(__arm64ec__)")
 # ARM64EC takes the x86 intrinsics from intrin.h, and cannot run x86 assembly.
 patch("src/util/util_bit.h", "#ifndef _MSC_VER\n", "#if !defined(_MSC_VER) && !defined(__arm64ec__)\n")
+patch("src/util/util_bit.h", "#include <intrin.h>\n",
+      "#include <intrin.h>\n#ifdef __arm64ec__\n#include <emmintrin.h>\n#endif\n")
 patch("src/util/util_bit.h", "    #elif defined(__GNUC__) || defined(__clang__)\n    uint32_t res;",
       "    #elif (defined(__GNUC__) || defined(__clang__)) && !defined(__arm64ec__)\n    uint32_t res;")
 # The import libraries in the source tree are for x86; ours are made below.
