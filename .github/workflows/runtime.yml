@@ -31,6 +31,11 @@ jobs:
       # ftp.gnu.org cannot be reached from GitHub's runners. A mirror is as safe: every archive is
       # checked against the checksum in its recipe.
       - run: sed -i 's|https://ftp.gnu.org/pub/gnu/|https://mirrors.kernel.org/gnu/|' project.conf
+      # The recipes build the Direct3D and OpenGL translators for ARMv8.2. Many phones still have
+      # ARMv8.0 cores (Snapdragon 680 among them), where the first newer instruction stops a game.
+      - run: |
+          sed -i 's/-march=armv8.2-a/-march=armv8-a/' scripts/d3d.sh scripts/mesa-wgl.sh
+          [ "$(grep -l -- '-march=armv8-a ' scripts/d3d.sh scripts/mesa-wgl.sh | wc -l)" = 2 ]
       - uses: ./.github/actions/setup-buildstream
       # A cold build takes hours, so what is already built is carried to the next run, also after
       # a failure.
@@ -51,8 +56,41 @@ jobs:
           timeout 320m ./bst -c /tmp/buildstream.conf build runtime.bst
           ./bst artifact checkout runtime.bst --directory out
           . out/artifacts/runtime.env
+          # The engine names a runtime after its sources, which the changed flags leave as they were.
+          built=$RUNTIME_NAME
+          RUNTIME_NAME=$built-armv8
+          cd out/artifacts
+          for file in "$built"*; do mv "$file" "$RUNTIME_NAME${file#"$built"}"; done
+          sed -i "s/$built/$RUNTIME_NAME/g" ./*.sha256 ./*.env ./*.json
+          cd ../..
           echo "name=$RUNTIME_NAME" >> "$GITHUB_OUTPUT"
           cat out/artifacts/runtime.env >> "$GITHUB_STEP_SUMMARY"
+      - name: Check that the translators run on any 64-bit ARM processor
+        run: |
+          mkdir check && tar -xJf out/artifacts/*.tar.xz -C check
+          python3 - check/lib/wine/{dxvk,vkd3d-proton,mesa-wgl}/aarch64-windows/*.dll <<'PY'
+          import struct, sys
+          failed = False
+          for path in sys.argv[1:]:
+              data = open(path, "rb").read()
+              pe = struct.unpack_from("<I", data, 0x3C)[0]
+              count = struct.unpack_from("<H", data, pe + 6)[0]
+              first = pe + 24 + struct.unpack_from("<H", data, pe + 20)[0]
+              found = 0
+              for i in range(count):
+                  entry = first + i * 40
+                  _, virtual, _, raw, offset = struct.unpack_from("<8sIIII", data, entry)
+                  if not struct.unpack_from("<I", data, entry + 36)[0] & 0x20000000:
+                      continue
+                  size = min(virtual, raw) // 4 * 4
+                  for (word,) in struct.iter_unpack("<I", data[offset:offset + size]):
+                      # ARMv8.1 atomics: atomic memory operations and compare-and-swap.
+                      found += (word & 0x3F200C00) == 0x38200000 or (word & 0x3FA07C00) == 0x08A07C00
+              print(path, found)
+              # The toolchain's own helpers test the processor first and are a handful.
+              failed |= found > 20
+          sys.exit(failed)
+          PY
       - name: Keep what was built
         id: export
         if: always() && steps.build.outcome != 'skipped'
