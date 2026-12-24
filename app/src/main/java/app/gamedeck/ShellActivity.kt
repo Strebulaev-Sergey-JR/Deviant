@@ -68,6 +68,8 @@ class ShellActivity : Activity() {
         setUpLibrary()
         setUpAccount()
         setUpDownloads()
+        view<TextView>(R.id.phone_chip).text = Phone.chip
+        view<TextView>(R.id.phone_verdict).setText(Phone.verdict)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
         }

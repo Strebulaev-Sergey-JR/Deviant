@@ -37,6 +37,11 @@
     <string name="settings_games">GAMES</string>
     <string name="settings_games_soon">Will appear once GameDeck can run games</string>
     <string name="settings_account">ACCOUNT</string>
+    <string name="settings_phone">THIS PHONE</string>
+    <string name="phone_ready">Has what running games needs</string>
+    <string name="phone_needs_arm64">Games need a 64-bit ARM phone</string>
+    <string name="phone_needs_android_11">Games need Android 11 or newer</string>
+    <string name="phone_graphics_pending">Graphics for this chip are still to be written</string>
     <string name="search">Search your games</string>
     <string name="refresh">Refresh</string>
     <string name="sort_recent">Recent</string>
