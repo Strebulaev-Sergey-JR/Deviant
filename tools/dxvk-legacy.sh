@@ -200,7 +200,7 @@ patch_in(context, "void D3D11CommonContext<ContextType>::UpdateTexture(",
 PY
 
 build() {
-  local architecture=$1 triple=$2 family=$3 folder=$4 flags=$5
+  local architecture=$1 triple=$2 family=$3 folder=$4 flags=$5 lto=$6
   local list
   list=$(printf "'%s'," $flags)
   cat > "cross-$architecture.txt" <<CROSS
@@ -221,7 +221,7 @@ cpu_family = '$family'
 cpu = '$family'
 endian = 'little'
 CROSS
-  meson setup "build-$architecture" --cross-file "cross-$architecture.txt" --buildtype release -Db_lto=true -Db_lto_mode=thin
+  meson setup "build-$architecture" --cross-file "cross-$architecture.txt" --buildtype release $lto
   # Only what the app puts in place: d3d10.dll itself is Windows' own on top of d3d10core.
   local libraries=(src/dxgi/dxgi.dll src/d3d8/d3d8.dll src/d3d9/d3d9.dll src/d3d10/d3d10core.dll src/d3d11/d3d11.dll)
   ninja -C "build-$architecture" "${libraries[@]}"
@@ -232,6 +232,7 @@ CROSS
   done
 }
 
-build arm64ec arm64ec-w64-mingw32 aarch64 aarch64-windows "-march=armv8-a"
-build i386 i686-w64-mingw32 x86 i386-windows "-march=nocona -mfpmath=sse -mstackrealign"
+# The linker does not find the libraries' own ARM64EC functions once it optimises the whole.
+build arm64ec arm64ec-w64-mingw32 aarch64 aarch64-windows "-march=armv8-a" ""
+build i386 i686-w64-mingw32 x86 i386-windows "-march=nocona -mfpmath=sse -mstackrealign" "-Db_lto=true -Db_lto_mode=thin"
 ls -lR "$out/lib/wine/dxvk-legacy"
