@@ -5,6 +5,7 @@
 #define VK_NO_PROTOTYPES
 #define VK_USE_PLATFORM_WIN32_KHR
 #include "common.h"
+#include <dxgi.h>
 #include <vulkan/vulkan.h>
 
 static PFN_vkGetInstanceProcAddr find;
@@ -21,6 +22,12 @@ int main(void)
     HWND window = CreateWindowA("static", "vulkan", WS_POPUP | WS_VISIBLE, 0, 0, width, height, 0, 0, 0, 0);
     HMODULE library = LoadLibraryA("vulkan-1.dll");
     MSG message;
+
+    /* What a Direct3D game asks first. The device test reads in Wine's log who answered. */
+    HRESULT (WINAPI *factory_for)(REFIID, void **) =
+        (void *)GetProcAddress(LoadLibraryA("dxgi.dll"), "CreateDXGIFactory1");
+    IDXGIFactory1 *factory = NULL;
+    if (factory_for) factory_for(&IID_IDXGIFactory1, (void **)&factory);
 
     if (!library) { note("vulkan missing"); return 1; }
     find = (PFN_vkGetInstanceProcAddr)(void *)GetProcAddress(library, "vkGetInstanceProcAddr");

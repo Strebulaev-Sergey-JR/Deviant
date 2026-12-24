@@ -35,6 +35,7 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
         server(120, "-w")
         if (!File(prefix, "system.reg").isFile) throw IOException("Windows did not finish setting itself up")
         addGraphics()
+        chooseGraphics()
         addFonts()
         done.writeText(version)
     }
@@ -53,6 +54,26 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
                 }
             }
         }
+    }
+
+    /**
+     * Games get the translators. Steam gets Wine's own Direct3D: its window stays empty when the
+     * translator finds the phone's graphics driver wanting. This is in the registry, not in the
+     * environment, because Steam starts the games and they must not inherit its choice.
+     */
+    private fun chooseGraphics() {
+        val overrides = File(temp, "graphics.reg")
+        fun section(key: String, names: List<String>, order: String) =
+            "[HKEY_CURRENT_USER\\Software\\Wine\\$key]\r\n" + names.joinToString("") { "\"$it\"=\"$order\"\r\n" } + "\r\n"
+        overrides.writeText(
+            "REGEDIT4\r\n\r\n" + section("DllOverrides", TRANSLATORS.values.flatten(), "native,builtin") +
+                listOf("steam.exe", "steamwebhelper.exe").joinToString("") {
+                    section("AppDefaults\\$it\\DllOverrides", TRANSLATORS.getValue("dxvk"), "builtin")
+                },
+        )
+        run(120, "regedit.exe", "/S", windowsPath(overrides))
+        server(120, "-w")
+        overrides.delete()
     }
 
     private fun addFonts() {
@@ -128,8 +149,8 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
             "WINEDEBUG" to "fixme-all",
             // Proton would hand Steam's own libraries over to a Linux Steam, which a phone has not got.
             "PROTON_DISABLE_LSTEAMCLIENT" to "1",
-            // Start menu entries mean nothing here. The translators must be used, not Wine's own.
-            "WINEDLLOVERRIDES" to "winemenubuilder.exe=d;" + TRANSLATORS.values.flatten().joinToString(",") + "=n,b",
+            // Start menu entries mean nothing here.
+            "WINEDLLOVERRIDES" to "winemenubuilder.exe=d",
             // The app scales the picture itself; Wine's own fullscreen scaling would be a second pass.
             "WINE_DISABLE_FULLSCREEN_HACK" to "1",
             // OpenGL games go through Vulkan as well.
@@ -163,7 +184,7 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
 
     companion object {
         /** Raise when [prepare] starts doing something more, so existing installs do it too. */
-        private const val PREFIX_VERSION = 1
+        private const val PREFIX_VERSION = 2
 
         private val TRANSLATORS = mapOf(
             "dxvk" to listOf("d3d8", "d3d9", "d3d10core", "d3d11", "dxgi"),

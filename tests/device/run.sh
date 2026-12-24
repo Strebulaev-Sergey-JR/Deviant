@@ -136,6 +136,7 @@ start vulkan.exe "WINEDEBUG=err+all,warn+vulkan,+vulkan"
 wait_for 'frames 200|failed|no device|cannot|missing' 300
 sleep 3
 collect vulkan
+check "a game's Direct3D is the translator" 'DXVK: v' "$results/vulkan.wine.log"
 # Frames cannot be checked here: Wine presents only on drivers that can hand Android a fence, as
 # phones' drivers do and the software one does not.
 check "a 3D game reaches the graphics driver" '^vulkan device ' "$results/vulkan.test.log"
@@ -167,6 +168,7 @@ watch_steam() { # name, extra variables
     as_app "cat \"$steam_logs/steamui_html.txt\"" > "$results/$1.html.txt" 2>&1
 }
 watch_steam steam "${STEAM_VARIABLES:-}"
+check "Steam opens its window" 'CreateResponse' "$results/steam.html.txt"
 as_app "ls -la \"$steam_logs\"" > "$results/steam.logs.txt" 2>&1
 
 steam="files/wine/prefix/drive_c/Program Files (x86)/Steam"

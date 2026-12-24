@@ -51,9 +51,7 @@ jobs:
       # Ends before the job does, so that the results are still uploaded.
       - run: timeout 50m tests/device/run.sh input/app-debug.apk input results
         env:
-          ONLY: steam
-          STEAM_MINUTES: 4
-          STEAM_VARIABLES: WINEDEBUG=err+all,+pid,+timestamp,+process,+loaddll,+threadname;WINEDLLOVERRIDES=dxgi,d3d11,d3d10core,d3d9,d3d8=b
+          STEAM_MINUTES: 5
       - uses: actions/upload-artifact@v7
         if: always()
         with:

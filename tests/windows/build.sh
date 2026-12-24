@@ -9,4 +9,4 @@ i686-w64-mingw32-gcc -O2 -static window.c -o "$out/window32.exe" -mwindows -lgdi
 # The Vulkan headers are the system's own; nothing else from there may get into a Windows build.
 headers=$(mktemp -d)
 cp -r /usr/include/vulkan /usr/include/vk_video "$headers/"
-x86_64-w64-mingw32-gcc -O2 -static -I "$headers" vulkan.c -o "$out/vulkan.exe" -mwindows
+x86_64-w64-mingw32-gcc -O2 -static -I "$headers" vulkan.c -o "$out/vulkan.exe" -mwindows -ldxguid
