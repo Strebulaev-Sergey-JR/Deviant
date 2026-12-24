@@ -1,5 +1,6 @@
 package app.gamedeck
 
+import app.gamedeck.play.LaunchOption
 import `in`.dragonbra.javasteam.enums.EResult
 import `in`.dragonbra.javasteam.steam.cdn.Client
 import `in`.dragonbra.javasteam.steam.cdn.DepotChunk
@@ -70,6 +71,23 @@ class GameContent(private val link: SteamLink, private val scope: CoroutineScope
         if (files.isEmpty()) throw NotAvailableException()
         return files.values.toList()
     }
+
+    /** How Steam starts the game, as its developer listed it. Call after [files]. */
+    fun launchOptions(appId: Int): List<LaunchOption> =
+        section(appId, "config")?.get("launch")?.children.orEmpty().mapNotNull { node ->
+            val program = node["executable"].value?.replace('\\', '/') ?: return@mapNotNull null
+            fun config(name: String) = node["config"][name].value.orEmpty()
+            LaunchOption(
+                program,
+                node["arguments"].value.orEmpty(),
+                node["workingdir"].value.orEmpty().replace('\\', '/'),
+                node["type"].value.orEmpty(),
+                config("oslist"),
+                config("osarch"),
+                config("betakey"),
+                node["description"].value.orEmpty(),
+            )
+        }
 
     /** Downloads, decrypts and unpacks [chunk]; the result matches the checksum in the manifest. */
     suspend fun chunk(depot: Depot, chunk: ChunkData): ByteArray = retry { server ->

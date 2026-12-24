@@ -1,59 +1,111 @@
 package app.gamedeck
 
 import android.content.Context
+import android.system.ErrnoException
+import android.system.Os
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
- * Runs Windows programs without a screen. Android does not let an app execute files it downloaded,
- * so every program is started through the system's own loader, which only reads them.
+ * Runs Windows programs. Android does not let an app execute files it downloaded, so every program is
+ * started through the system's own loader, which only reads them.
+ *
+ * [extra] are variables for this run on top of the ones every Windows program gets here.
  */
-class Wine(context: Context) {
+class Wine(context: Context, private val extra: Map<String, String> = emptyMap()) {
     private val runtime = WindowsRuntime.folder(context)
     private val base = File(context.filesDir, "wine")
-    private val prefix = File(base, "prefix")
+    val prefix = File(base, "prefix")
     private val home = File(base, "home")
     private val temp = File(context.cacheDir, "wine")
+    private val shaders = File(context.cacheDir, "shaders")
     val log = File(base, "wine.log")
 
     /** Makes the folder that Windows programs see as their computer. Slow the first time only. */
     fun prepare() {
-        for (folder in listOf(prefix, home, temp)) folder.mkdirs()
+        for (folder in listOf(prefix, home, temp, File(shaders, "fex"))) folder.mkdirs()
         log.delete()
-        if (File(prefix, "system.reg").isFile) return
-        run(300, "wineboot.exe", "--init")
+        val done = File(prefix, ".gamedeck")
+        val version = "${runtime.name} $PREFIX_VERSION"
+        val made = File(prefix, "system.reg").isFile
+        if (made && done.isFile && done.readText() == version) return
+        run(600, "wineboot.exe", if (made) "--update" else "--init")
         // The registry is on disk only once Wine's server has exited.
-        server(60, "-w")
+        server(120, "-w")
         if (!File(prefix, "system.reg").isFile) throw IOException("Windows did not finish setting itself up")
+        addGraphics()
+        addFonts()
+        done.writeText(version)
     }
 
-    /** Starts one program and returns what it printed. */
+    /** Puts the translators from DirectX and OpenGL to Vulkan where Windows programs look for them. */
+    private fun addGraphics() {
+        for ((folder, names) in TRANSLATORS) {
+            for ((architecture, system) in listOf("aarch64-windows" to "system32", "i386-windows" to "syswow64")) {
+                for (name in names) {
+                    val source = File(runtime, "lib/wine/$folder/$architecture/$name.dll")
+                    if (!source.isFile) continue
+                    val target = File(prefix, "drive_c/windows/$system/$name.dll")
+                    // The old file may be a link into an older runtime: never write through it.
+                    target.delete()
+                    source.copyTo(target)
+                }
+            }
+        }
+    }
+
+    private fun addFonts() {
+        val fonts = File(prefix, "drive_c/windows/Fonts")
+        fonts.mkdirs()
+        for (folder in listOf("share/wine/fonts", "share/fonts")) {
+            val files = File(runtime, folder).walkTopDown().filter { it.extension.lowercase() in setOf("ttf", "ttc") }
+            for (source in files) {
+                try {
+                    Os.symlink(source.path, File(fonts, source.name).path)
+                } catch (e: ErrnoException) {
+                    // Already there.
+                }
+            }
+        }
+    }
+
+    /** Starts one program, waits for it and returns what it printed. */
     fun run(seconds: Long, vararg command: String): String {
         val before = log.length()
-        start(seconds, listOf(File(runtime, "lib/wine/aarch64-unix/wine").path) + command)
+        wait(seconds, start(listOf(loader) + command, prefix))
         return log.readText().drop(before.toInt()).trim()
     }
+
+    /** Starts a program in a desktop of its own, shown by this app's driver. */
+    fun startDesktop(width: Int, height: Int, command: List<String>, folder: File): Process = start(
+        // A desktop not named "shell" has no taskbar.
+        listOf(loader, "explorer.exe", "/desktop=game,${width}x$height,android") + command,
+        folder,
+    )
 
     /** Ends everything still running. */
     fun stop() {
         try {
-            server(10, "-k")
+            server(20, "-k")
         } catch (e: IOException) {
             return
         }
     }
 
-    private fun server(seconds: Long, argument: String) =
-        start(seconds, listOf(File(runtime, "bin/wineserver").path, argument))
+    private val loader get() = File(runtime, "lib/wine/aarch64-unix/wine").path
 
-    private fun start(seconds: Long, command: List<String>) {
-        val process = ProcessBuilder(listOf("/system/bin/linker64") + command)
-            .directory(prefix)
-            .redirectErrorStream(true)
-            .redirectOutput(ProcessBuilder.Redirect.appendTo(log))
-            .apply { environment().putAll(environment) }
-            .start()
+    private fun server(seconds: Long, argument: String) =
+        wait(seconds, start(listOf(File(runtime, "bin/wineserver").path, argument), prefix))
+
+    private fun start(command: List<String>, folder: File): Process = ProcessBuilder(listOf("/system/bin/linker64") + command)
+        .directory(folder)
+        .redirectErrorStream(true)
+        .redirectOutput(ProcessBuilder.Redirect.appendTo(log))
+        .apply { environment().putAll(variables()) }
+        .start()
+
+    private fun wait(seconds: Long, process: Process) {
         if (!process.waitFor(seconds, TimeUnit.SECONDS)) {
             process.destroyForcibly()
             throw IOException("No answer after $seconds seconds")
@@ -62,8 +114,9 @@ class Wine(context: Context) {
         if (code != 0) throw IOException("Exit code $code")
     }
 
-    private val environment
-        get() = mapOf(
+    private fun variables(): Map<String, String> {
+        val shaderPath = windowsPath(shaders)
+        return mapOf(
             "WINEPREFIX" to prefix.path,
             "LD_LIBRARY_PATH" to File(runtime, "lib").path,
             "HOME" to home.path,
@@ -73,9 +126,42 @@ class Wine(context: Context) {
             "LANG" to "en_US.UTF-8",
             "LC_ALL" to "en_US.UTF-8",
             "WINEDEBUG" to "fixme-all",
-            // Start menu entries mean nothing here.
-            "WINEDLLOVERRIDES" to "winemenubuilder.exe=d",
+            // Start menu entries mean nothing here. The translators must be used, not Wine's own.
+            "WINEDLLOVERRIDES" to "winemenubuilder.exe=d;" + TRANSLATORS.values.flatten().joinToString(",") + "=n,b",
+            // The app scales the picture itself; Wine's own fullscreen scaling would be a second pass.
+            "WINE_DISABLE_FULLSCREEN_HACK" to "1",
+            // OpenGL games go through Vulkan as well.
+            "GALLIUM_DRIVER" to "zink",
+            "MESA_SHADER_CACHE_DIR" to shaders.path,
+            "MESA_DISK_CACHE_DATABASE" to "1",
+            "DXVK_SHADER_CACHE_PATH" to shaderPath,
+            "VKD3D_SHADER_CACHE_PATH" to shaderPath,
+            "GST_PLUGIN_SYSTEM_PATH_1_0" to File(runtime, "lib/gstreamer-1.0").path,
+            "WINE_GST_REGISTRY_DIR" to shaders.path,
             // FEX reads its settings from inside Windows, where Z: is the root folder.
-            "FEX_APP_CONFIG_LOCATION" to "Z:" + File(runtime, "share/fex-emu").path.replace('/', '\\') + "\\",
+            "FEX_APP_CONFIG_LOCATION" to windowsPath(File(runtime, "share/fex-emu")) + "\\",
+            "FEX_DISKCACHEPATH" to "$shaderPath\\fex\\",
+        ) + graphicsDriver() + extra
+    }
+
+    /**
+     * Qualcomm chips get the runtime's own driver, which is far ahead of the ones phones ship with.
+     * Elsewhere Wine uses the phone's driver.
+     */
+    private fun graphicsDriver(): Map<String, String> =
+        if (Phone.adreno) mapOf("WINE_ANDROID_VULKAN_HAL" to File(runtime, "lib/libvulkan_freedreno.so").path) else emptyMap()
+
+    companion object {
+        /** Raise when [prepare] starts doing something more, so existing installs do it too. */
+        private const val PREFIX_VERSION = 1
+
+        private val TRANSLATORS = mapOf(
+            "dxvk" to listOf("d3d8", "d3d9", "d3d10core", "d3d11", "dxgi"),
+            "vkd3d-proton" to listOf("d3d12", "d3d12core"),
+            "mesa-wgl" to listOf("opengl32", "libgallium_wgl"),
         )
+
+        /** [file] as Windows programs see it: every prefix has the whole file system as drive Z:. */
+        fun windowsPath(file: File): String = "Z:" + file.absolutePath.replace('/', '\\')
+    }
 }

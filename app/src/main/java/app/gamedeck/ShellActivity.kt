@@ -26,7 +26,10 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
+import app.gamedeck.play.GameActivity
+import app.gamedeck.play.showLaunchOptions
 import java.io.File
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -352,7 +355,16 @@ class ShellActivity : Activity() {
         view<View>(R.id.game_action).setOnClickListener {
             val game = opened ?: return@setOnClickListener
             val download = Downloads.current
-            if (download?.appId == game.appId && download.running) DownloadService.pause(this) else askToDownload(game)
+            if (download?.appId != game.appId && Games.installed(this, game.appId)) {
+                play(game)
+            } else if (download?.appId == game.appId && download.running) DownloadService.pause(this) else askToDownload(game)
+        }
+        view<View>(R.id.game_options).setOnClickListener {
+            val game = opened ?: return@setOnClickListener
+            showLaunchOptions(game.appId, game.name)
+        }
+        view<View>(R.id.steam_open).setOnClickListener {
+            if (canPlay()) GameActivity.openSteam(this) else toast(Phone.verdict)
         }
         view<View>(R.id.game_delete).setOnClickListener {
             val game = opened ?: return@setOnClickListener
@@ -364,6 +376,23 @@ class ShellActivity : Activity() {
         }
     }
 
+    private fun canPlay() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && "arm64-v8a" in Build.SUPPORTED_ABIS
+
+    private fun play(game: Game) {
+        if (!canPlay()) {
+            toast(Phone.verdict)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 0)
+        }
+        // A game gets all the memory, so the web pages go first.
+        dropPages(keep = null)
+        GameActivity.play(this, game.appId, game.name)
+    }
+
+    private fun toast(text: Int) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+
     private fun setUpWindowsTest() {
         view<View>(R.id.windows_test).setOnClickListener { WindowsTest.start(this) }
         view<View>(R.id.windows_copy).setOnClickListener {
@@ -373,7 +402,7 @@ class ShellActivity : Activity() {
     }
 
     private fun showWindowsTest() {
-        val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && "arm64-v8a" in Build.SUPPORTED_ABIS
+        val supported = canPlay()
         view<Button>(R.id.windows_test).apply {
             isEnabled = supported && !WindowsTest.running
             alpha = if (isEnabled) 1f else 0.45f
@@ -431,7 +460,7 @@ class ShellActivity : Activity() {
                     else -> R.string.download
                 },
             )
-            isEnabled = !installed && other == null
+            isEnabled = installed || other == null
             alpha = if (isEnabled) 1f else 0.45f
         }
         view<ProgressBar>(R.id.game_progress).apply {
@@ -439,7 +468,7 @@ class ShellActivity : Activity() {
             if (mine != null && mine.total > 0) progress = (mine.done * 1000 / mine.total).toInt()
         }
         view<TextView>(R.id.game_status).text = when {
-            other != null -> getString(R.string.download_busy, other.name)
+            other != null && !installed -> getString(R.string.download_busy, other.name)
             mine?.error == R.string.error_space -> getString(R.string.error_space, size(mine.missingSpace))
             mine?.error != null -> getString(mine.error)
             mine != null && mine.total > 0 -> {
@@ -447,11 +476,12 @@ class ShellActivity : Activity() {
                 if (mine.running) text else "${getString(R.string.download_paused)} · $text"
             }
             mine?.running == true -> getString(R.string.download_preparing)
-            installed -> "${getString(R.string.download_done)} · ${getString(R.string.play_soon)}"
+            installed -> getString(R.string.download_done)
             partial -> getString(R.string.download_paused)
             else -> ""
         }
         visible(R.id.game_delete, (installed || partial) && mine?.running != true)
+        visible(R.id.game_options, installed)
     }
 
     private fun size(bytes: Long) = Formatter.formatShortFileSize(this, bytes)

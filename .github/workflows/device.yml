@@ -1,0 +1,56 @@
+name: device
+# Plays through the app on a real Android system (64-bit ARM, software graphics).
+on:
+  pull_request:
+  push:
+    branches: [main, feat/play-games]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew --no-daemon assembleDebug
+      - name: Build the Windows test programs
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-mingw-w64-x86-64 gcc-mingw-w64-i686
+          tests/windows/build.sh "$RUNNER_TEMP/programs"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/programs/"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: device-input
+          path: ${{ runner.temp }}/programs
+          if-no-files-found: error
+
+  android:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: device-input
+          path: input
+      - name: Prepare the kernel and tools
+        run: |
+          grep -q binder /proc/filesystems || sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq adb
+      - run: tests/device/run.sh input/app-debug.apk input results
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: device-results
+          path: results

@@ -35,6 +35,7 @@ object Games {
 
     fun delete(context: Context, appId: Int) {
         marker(context, appId).delete()
+        File(context.filesDir, "games/$appId.launch.json").delete()
         folder(context, appId).deleteRecursively()
     }
 }

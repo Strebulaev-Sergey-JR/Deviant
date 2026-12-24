@@ -1,0 +1,126 @@
+#!/bin/bash
+# Runs the app on a real Android system in a container and drives Windows test programs through it.
+# Usage: run.sh APK PROGRAMS_FOLDER RESULTS_FOLDER
+set -u
+apk=$1 programs=$2 results=$3
+mkdir -p "$results"
+package=app.gamedeck
+files=/data/user/0/$package/files
+prefix=$files/wine/prefix
+failed=0
+launch=0
+
+device() { adb -s localhost:5555 "$@"; }
+on() { device shell "$@"; }
+as_app() { on "run-as $package sh -c '$1'"; }
+
+say() { echo "== $*"; }
+check() { # description, pattern, file
+    if grep -qE "$2" "$3" 2>/dev/null; then say "PASS $1"; else say "FAIL $1"; failed=1; fi
+}
+
+say "starting Android"
+docker run -d --name android --privileged -p 5555:5555 redroid/redroid:14.0.0_64only-latest \
+    androidboot.redroid_gpu_mode=guest androidboot.redroid_width=1280 androidboot.redroid_height=720 >/dev/null
+for _ in $(seq 120); do
+    adb connect localhost:5555 >/dev/null 2>&1
+    [ "$(on getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
+    sleep 2
+done
+on settings put global hidden_api_policy 1
+on svc power stayon true
+on settings put secure immersive_mode_confirmations confirmed
+device install -g "$apk" || exit 1
+for file in "$programs"/*.exe; do
+    device push "$file" /data/local/tmp/ >/dev/null
+done
+as_app "mkdir -p files/test && cp /data/local/tmp/*.exe files/test/"
+
+test_log() { as_app "cat files/wine/prefix/drive_c/gamedeck-test.log" 2>/dev/null | tr -d '\r'; }
+
+start() { # program, extra variables
+    launch=$((launch + 1))
+    on am force-stop $package
+    as_app "rm -f files/wine/prefix/drive_c/gamedeck-test.log"
+    device logcat -c
+    on "am start -n $package/.play.GameActivity --el launch $launch --es program 'Z:\\data\\user\\0\\$package\\files\\test\\$1' --es variables '$2'"
+}
+
+wait_for() { # pattern, seconds
+    for _ in $(seq $(($2 / 3))); do
+        test_log | grep -qE "$1" && return 0
+        sleep 3
+    done
+    return 1
+}
+
+collect() { # name
+    on screencap -p /sdcard/shot.png && device pull /sdcard/shot.png "$results/$1.png" >/dev/null
+    test_log > "$results/$1.test.log"
+    as_app "cat files/wine/wine.log" > "$results/$1.wine.log" 2>&1
+    device logcat -d > "$results/$1.logcat.txt"
+    on ps -A -o PID,RSS,NAME,ARGS > "$results/$1.ps.txt"
+}
+
+say "64-bit window, input, sound"
+start window.exe ""
+# The first start downloads the runtime and sets Windows up.
+wait_for '^window' 900
+sleep 8
+on input tap 200 500
+sleep 1
+on input keyevent KEYCODE_A
+sleep 1
+# The controller drawn on the screen: its A button.
+on input swipe 1188 650 1188 650 300
+sleep 4
+collect window
+check "a window appeared" '^window 1280 720 bits 64' "$results/window.test.log"
+check "a tap reached it" '^left ' "$results/window.test.log"
+check "a key reached it" '^key 65' "$results/window.test.log"
+check "a controller is seen" '^controller connected' "$results/window.test.log"
+check "a screen button is pressed" '^buttons 1000' "$results/window.test.log"
+check "sound plays" '^sound write 0 played [1-9]' "$results/window.test.log"
+
+say "menu and switching away"
+on input tap 640 15
+sleep 2
+on screencap -p /sdcard/shot.png && device pull /sdcard/shot.png "$results/menu.png" >/dev/null
+on input keyevent KEYCODE_BACK
+on input keyevent KEYCODE_HOME
+sleep 4
+on ps -A -o PID,STAT,NAME,ARGS > "$results/background.ps.txt"
+on "am start -n $package/.play.GameActivity"
+sleep 3
+on input tap 900 300
+sleep 3
+test_log > "$results/after.test.log"
+check "it goes on after switching away" '^left (8|9)[0-9][0-9] ' "$results/after.test.log"
+
+say "32-bit window"
+start window32.exe ""
+wait_for '^window' 180
+sleep 8
+collect window32
+check "a 32-bit window appeared" '^window 1280 720 bits 32' "$results/window32.test.log"
+
+say "Direct3D 11 on the system driver"
+start d3d.exe ""
+wait_for 'frames 200|device [89a-f]' 180
+sleep 3
+collect d3d-system
+
+say "Direct3D 11 on lavapipe"
+start d3d.exe "WINE_ANDROID_VULKAN_HAL=/vendor/lib64/hw/vulkan.lvp.so"
+wait_for 'frames 200|device [89a-f]' 180
+sleep 3
+collect d3d-lavapipe
+if grep -q 'frames 200' "$results/d3d-lavapipe.test.log" "$results/d3d-system.test.log"; then
+    say "PASS Direct3D shows frames"
+else
+    say "FAIL Direct3D shows frames"
+    failed=1
+fi
+
+head -50 "$results"/*.test.log
+exit $failed
