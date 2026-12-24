@@ -143,6 +143,7 @@ Format formatOf(DXGI_FORMAT format, bool depth) {
         f.swizzle = {ID, ID, ID, ONE};
         return f;
     }
+    case DXGI_FORMAT_A2R10G10B10: return plain(VK_FORMAT_A2R10G10B10_UNORM_PACK32, 4);
     case DXGI_FORMAT_BC1_TYPELESS: return blocks(VK_FORMAT_BC1_RGBA_UNORM_BLOCK, 8, true);
     case DXGI_FORMAT_BC1_UNORM: return blocks(VK_FORMAT_BC1_RGBA_UNORM_BLOCK, 8);
     case DXGI_FORMAT_BC1_UNORM_SRGB: return blocks(VK_FORMAT_BC1_RGBA_SRGB_BLOCK, 8);

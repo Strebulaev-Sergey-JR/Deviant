@@ -11,7 +11,7 @@ enum class FrameLimit(val value: String?) { GAME(null), DISPLAY("screen"), SIXTY
 /** How large the textures of a game are loaded: AUTO goes by the phone's memory. */
 enum class Textures(val skipped: String?) { AUTO(null), FULL("0"), HALF("1"), QUARTER("2") }
 
-/** Whose Direct3D 11 a game draws with: the ready-made DXVK or GameDeck's own. */
+/** Whose Direct3D, from 8 to 11, a game draws with: the ready-made DXVK or GameDeck's own. */
 enum class Direct3D { READY, OWN }
 
 enum class Controls { GAMEPAD, KEYS, HIDDEN }

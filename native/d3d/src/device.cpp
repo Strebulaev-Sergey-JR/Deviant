@@ -392,6 +392,15 @@ Ref<ShaderCode> Device::translateShader(const void* code, size_t size, Stage exp
     return made;
 }
 
+Ref<ShaderCode> Device::adopt(Translated translated) {
+    Ref<ShaderCode> made = new ShaderCode(*gpu_, std::move(translated));
+    if (!made->create()) return nullptr;
+    pipelines_->prepare(*made);
+    Guard guard(shaderLock_);
+    streamShaders_.push_back(made);
+    return made;
+}
+
 template <class Interface>
 HRESULT Device::createShader(const void* code, size_t size, Stage stage, Interface** out) {
     if (out) *out = nullptr;

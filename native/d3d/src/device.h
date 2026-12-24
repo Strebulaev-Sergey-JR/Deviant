@@ -158,6 +158,9 @@ public:
     void addFaces() { face_.reset(makeDeviceFace(this)); }
     HRESULT face(REFIID iid, void** out) { return face_ ? face_->ask(iid, out) : E_NOINTERFACE; }
 
+    // A shader that Direct3D 9 made by itself.
+    Ref<ShaderCode> adopt(Translated translated);
+
     ContextLock lock;
 
 private:
