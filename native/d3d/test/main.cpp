@@ -150,8 +150,13 @@ int main(int count, char** names) {
     printf("feature level %x\n", level);
     int failed = 0, run = 0;
     for (auto& t : tests()) {
-        // Named tests only, or all but one that is named with a minus.
-        if (count > 1 && names[1][0] == '-' ? !strcmp(names[1] + 1, t.name) : count > 1 && std::none_of(names + 1, names + count, [&](char* n) { return !strcmp(n, t.name); })) continue;
+        // Named tests only, or all but those whose names begin with what comes after a minus.
+        bool wanted = count == 1 || names[1][0] == '-';
+        for (int i = 1; i < count; i++) {
+            if (names[i][0] == '-') wanted &= strncmp(names[i] + 1, t.name, strlen(names[i] + 1)) != 0;
+            else wanted |= !strcmp(names[i], t.name);
+        }
+        if (!wanted) continue;
         printf("%s\n", t.name);
         int before = failures;
         t.run();

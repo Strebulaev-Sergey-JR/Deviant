@@ -66,7 +66,7 @@ jobs:
         run: |
           mkdir tests
           cp out/test.exe tests/
-          curl -fsSL -o tests/d3dcompiler_47.dll \
+          curl -fsSL --retry 5 --retry-all-errors -o tests/d3dcompiler_47.dll \
             https://raw.githubusercontent.com/mozilla/fxc2/807d26f4e4e9e9d0d0d6c1e05493b28eafb20e91/dll/d3dcompiler_47.dll
           [ "$(git hash-object tests/d3dcompiler_47.dll)" = b1202611d2b455389e785d9a187db0538627113a ]
       - name: Take GameDeck's own
@@ -82,7 +82,7 @@ jobs:
       - name: Take DXVK
         if: matrix.direct3d == 'dxvk'
         run: |
-          curl -fsSL -o dxvk.tar.gz https://github.com/doitsujin/dxvk/releases/download/v2.7.1/dxvk-2.7.1.tar.gz
+          curl -fsSL --retry 5 --retry-all-errors -o dxvk.tar.gz https://github.com/doitsujin/dxvk/releases/download/v2.7.1/dxvk-2.7.1.tar.gz
           echo "d85ce7c79f57ecd765aaa1b9e7007cb875e6fde9f6d331df799bce73d513ce87  dxvk.tar.gz" | sha256sum -c -
           tar -xzf dxvk.tar.gz
           cp dxvk-2.7.1/x64/{d3d11,dxgi}.dll tests/
@@ -90,7 +90,7 @@ jobs:
         env:
           WINEDEBUG: -all
           # DXVK divides by the rate of a screen that has none.
-          TESTS: ${{ matrix.direct3d == 'dxvk' && '-adapters_and_screens' || '' }}
+          TESTS: ${{ matrix.direct3d == 'dxvk' && '-adapters -shown' || '' }}
           WINEDLLOVERRIDES: d3d11,dxgi,d3dcompiler_47=n;mscoree,mshtml=
         run: |
           timeout 120 xvfb-run -a wineboot -i

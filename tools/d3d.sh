@@ -16,7 +16,7 @@ mkdir -p "$work"
 cd "$work"
 
 if [ ! -d "$TOOLCHAIN" ]; then
-  curl -fsSL -o toolchain.tar.xz "https://github.com/mstorsjo/llvm-mingw/releases/download/20260721/$TOOLCHAIN.tar.xz"
+  curl -fsSL --retry 5 --retry-all-errors -o toolchain.tar.xz "https://github.com/mstorsjo/llvm-mingw/releases/download/20260721/$TOOLCHAIN.tar.xz"
   echo "$TOOLCHAIN_SHA256  toolchain.tar.xz" | sha256sum -c -
   tar -xJf toolchain.tar.xz
   rm toolchain.tar.xz
