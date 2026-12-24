@@ -6,9 +6,12 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 
-/** Hides the system bars; a swipe from the edge shows them for a moment. */
-fun Activity.goFullscreen() {
-    keepClearOfCamera()
+/**
+ * Hides the system bars; a swipe from the edge shows them for a moment. A game takes the whole
+ * screen, [underCamera] too: a strip left beside the camera would be seen all the time.
+ */
+fun Activity.goFullscreen(underCamera: Boolean = false) {
+    if (!underCamera) keepClearOfCamera()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         window.setDecorFitsSystemWindows(false)
         window.insetsController?.apply {

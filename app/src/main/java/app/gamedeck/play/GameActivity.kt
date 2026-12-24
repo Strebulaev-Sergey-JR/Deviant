@@ -84,7 +84,7 @@ class GameActivity : Activity(), Desktop.Events {
         }
         root.addView(status, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
-        goFullscreen()
+        goFullscreen(underCamera = true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { toggleMenu() }
         }
@@ -464,7 +464,7 @@ class GameActivity : Activity(), Desktop.Events {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
-            goFullscreen()
+            goFullscreen(underCamera = true)
             if (pointer?.captured == true) pointer?.requestPointerCapture()
         }
     }
