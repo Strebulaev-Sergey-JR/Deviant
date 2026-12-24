@@ -107,6 +107,9 @@ object SteamClient {
                 "@echo off",
                 "chcp 65001 >nul",
                 "echo Starting Steam...",
+                // A client that was closed from outside leaves its last user written down, which would
+                // pass for being signed in before the new one has so much as started.
+                "reg add \"HKCU\\Software\\Valve\\Steam\\ActiveProcess\" /v ActiveUser /t REG_DWORD /d 0 /f >nul",
                 "start \"\" \"$PATH\" ${OPTIONS.joinToString(" ")} -silent",
                 // A client that nobody has signed in to, or that has died, never says it is ready.
                 "C:\\$WAITER $SIGN_IN_SECONDS",
