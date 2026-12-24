@@ -59,8 +59,8 @@ object Report {
         val translator = File(context.cacheDir, "wine/dxvk").listFiles().orEmpty().filter { it.extension == "log" }
         section(
             "Translator's logs",
-            translator.sortedBy { it.name }.joinToString("\n") { file ->
-                file.name + ":\n" + tail(file, TRANSLATOR_LINES) { it.isNotBlank() }
+            translator.sortedBy { it.name }.flatMap { file ->
+                listOf(file.name + ":") + tail(file, TRANSLATOR_LINES) { it.isNotBlank() }
             },
         )
         section("Running", running())
