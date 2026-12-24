@@ -22,7 +22,7 @@ object Report {
     private const val STEAM_LINES = 20
     private const val FILES = 40
     private const val ENGINE_LINES = 30
-    private const val TRANSLATOR_LINES = 45
+    private const val TRANSLATOR_LINES = 8
     private const val LIMIT = 12_000
     private const val SAMPLES = 12
     private const val EXITS = 2
@@ -104,7 +104,7 @@ object Report {
         val appId = started.substringBefore('\n').toIntOrNull() ?: 0
         section("Memory", samples(context).takeIf { it.isFile }?.readLines().orEmpty().takeLast(8))
         section("Running", running())
-        if (appId > 0) section("The game asks Steam for", SteamCalls.known(context, appId))
+        section("Steam for this game", steamState(context, appId))
         section("Ended", exits(context))
         // Unity games keep their own account of how far they got, and why they stopped.
         val engine = File(context.filesDir, "wine/prefix/drive_c/users/steamuser/AppData/LocalLow")
@@ -136,6 +136,22 @@ object Report {
         }
     // A report is sent to others: no sign-in may be in it, whatever printed one.
     }.replace(SIGN_INS, "<sign-in>").take(LIMIT)
+
+    /** Whether the game ran with a signed-in client, and what both sides said of each other. */
+    private fun steamState(context: Context, appId: Int): List<String> {
+        val prefix = File(context.filesDir, "wine/prefix/drive_c")
+        val state = read(File(prefix, "gamedeck-steam.txt")).trim()
+        val connection = File(prefix, "Program Files (x86)/Steam/logs/connection_log.txt")
+        val logon = if (!connection.isFile) {
+            emptyList()
+        } else {
+            tail(connection, 8) { "Log" in it || "U:1:" in it }.map { it.take(160) }
+        }
+        val game = File(prefix, "users/steamuser/AppData/LocalLow").walkTopDown().maxDepth(3)
+            .filter { it.name == "Player.log" && appId > 0 }.maxByOrNull { it.lastModified() }
+        val said = game?.let { log -> tail(log, 10) { "steam" in it.lowercase() && ":" in it && "(" !in it } }.orEmpty()
+        return listOf("  script: ${state.ifEmpty { "nothing yet" }}") + logon + said.map { "  game: ${it.trim().take(200)}" }
+    }
 
     /** Windows' own libraries say little, except the ones for graphics. */
     private fun wanted(line: String) = (": builtin" !in line || "vulkan" in line) && NOISE.none { it in line }

@@ -158,6 +158,7 @@ class GameActivity : Activity(), Desktop.Events {
         if (useSteam) {
             SteamClient.install(wine, cacheDir, ::say)
             signIn()
+            browser = SteamBrowser(start.program.name)
             return SteamClient.play(wine, start.program, start.arguments, start.folder) to start.folder
         }
         return listOf(Wine.windowsPath(start.program)) + split(start.arguments) to start.folder
@@ -248,6 +249,8 @@ class GameActivity : Activity(), Desktop.Events {
         watchMemory()
     }
 
+    private var browser: SteamBrowser? = null
+
     private fun watchMemory() {
         val app = applicationContext
         val game = appId
@@ -256,6 +259,7 @@ class GameActivity : Activity(), Desktop.Events {
             var seconds = 0L
             while (true) {
                 Report.sample(app, seconds)
+                browser?.look(SteamClient.signedIn(wine).let { it.isFile && "signed" in it.readText() })
                 Thread.sleep(SAMPLE_EVERY * 1000)
                 seconds += SAMPLE_EVERY
             }

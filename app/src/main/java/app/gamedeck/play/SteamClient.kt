@@ -81,9 +81,14 @@ object SteamClient {
     /** How often to look for a signed-in client before the game starts without one: some two minutes. */
     private const val SIGN_IN_TRIES = 60
 
+    /** Says "signed" or "alone" once [play] knows whether the game runs with Steam. */
+    fun signedIn(wine: Wine) = File(wine.prefix, "drive_c/gamedeck-steam.txt")
+
     /** Starts Steam, waits until somebody is signed in, runs the game and closes Steam after it. */
     fun play(wine: Wine, program: File, arguments: String, folder: File): List<String> {
         val script = File(wine.prefix, "drive_c/gamedeck-play.bat")
+        signedIn(wine).delete()
+        val state = "C:\\${signedIn(wine).name}"
         // Percent signs would be read as variables.
         fun plain(text: String) = text.replace("%", "%%")
         script.writeText(
@@ -101,8 +106,10 @@ object SteamClient {
                 "reg query \"HKCU\\Software\\Valve\\Steam\\ActiveProcess\" /v ActiveUser 2>nul | find \"0x\" >nul || goto wait",
                 "reg query \"HKCU\\Software\\Valve\\Steam\\ActiveProcess\" /v ActiveUser | find \"0x0\" >nul && goto wait",
                 "set signed=1",
+                "echo signed>$state",
                 "goto game",
                 ":alone",
+                "echo alone>$state",
                 "echo Steam did not sign in, starting the game without it...",
                 // It would only take memory from the game.
                 "taskkill /f /im steam.exe >nul 2>&1",
