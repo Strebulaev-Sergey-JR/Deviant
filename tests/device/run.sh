@@ -165,8 +165,8 @@ start vulkan.exe "WINEDEBUG=err+all,warn+vulkan,+vulkan"
 wait_for 'frames 200|failed|no device|cannot|missing' 300
 sleep 3
 collect vulkan-legacy
-# 0x40a003 is 1.10.3 the way Vulkan writes a version.
-check "the older translator loads" 'Engine name "DXVK", engine version 0x40a003' "$results/vulkan-legacy.wine.log"
+# 0x807001 is 2.7.1 the way Vulkan writes a version.
+check "the older translator loads" 'Engine name "DXVK", engine version 0x807001' "$results/vulkan-legacy.wine.log"
 check "a 3D game reaches the graphics driver through it" '^vulkan device ' "$results/vulkan-legacy.test.log"
 as_app "rm files/dxvk-legacy"
 
