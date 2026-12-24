@@ -11,3 +11,5 @@
 -dontwarn java.lang.management.**
 -dontwarn org.slf4j.**
 -dontwarn org.spongycastle.**
+# The network engine of JavaSteam's web socket connection is found as a service.
+-keep class io.ktor.client.engine.** { *; }
