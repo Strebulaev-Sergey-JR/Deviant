@@ -1,7 +1,14 @@
 // Direct3D 8.
 #include "check.h"
 
+// A few of its names are taken by what draws newer pictures.
+#include <objbase.h>
+#include <stdlib.h>
+namespace d8 {
 #include <d3d8.h>
+}
+__CRT_UUID_DECL(d8::IDirect3DTexture8, 0xe4cdd575, 0x2866, 0x4f01, 0xb1, 0x2e, 0x7e, 0xec, 0xe1, 0xec, 0x93, 0x58)
+using namespace d8;
 
 namespace {
 
