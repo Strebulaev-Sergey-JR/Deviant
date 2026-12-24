@@ -2,7 +2,8 @@ name: build
 on:
   pull_request:
   push:
-    branches: [main]
+    # A branch listed here besides main gets a signed APK with the run, and nothing is published.
+    branches: [main, feat/play-games]
 permissions:
   contents: read
 jobs:
@@ -39,7 +40,7 @@ jobs:
   publish:
     needs: apk
     # Forks have no signing key and no write access.
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.ref == 'refs/heads/main' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: write
