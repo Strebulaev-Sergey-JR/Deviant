@@ -401,7 +401,7 @@ public:
         *out = nullptr;
         Com<ISwapChainMaker> maker;
         if (FAILED(device->QueryInterface(IID_SwapChainMaker, reinterpret_cast<void**>(maker.put())))) {
-            // Direct3D 12 and 10 are still ready-made ones, which show pictures by themselves.
+            // Direct3D 12 is still a ready-made one, which shows pictures by itself.
             auto make = reinterpret_cast<HRESULT(WINAPI*)(REFIID, void**)>(ready("dxgi.dll", "CreateDXGIFactory1"));
             Com<IDXGIFactory2> other;
             if (!make || FAILED(make(__uuidof(IDXGIFactory2), reinterpret_cast<void**>(other.put())))) return DXGI_ERROR_UNSUPPORTED;

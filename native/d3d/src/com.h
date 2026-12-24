@@ -123,6 +123,7 @@ HRESULT answer(Self* self, REFIID iid, void** out) {
     }
     if constexpr (sizeof...(Rest)) return answer<Rest...>(self, iid, out);
     *out = nullptr;
+    if constexpr (requires { self->face(iid, out); }) return self->face(iid, out);
     return E_NOINTERFACE;
 }
 

@@ -69,7 +69,7 @@ class Wine(
         for ((architecture, system) in SYSTEM_FOLDERS) {
             val folder = File(prefix, "drive_c/windows/$system")
             val beside = File(folder, "ready").apply { mkdirs() }
-            for (name in listOf("d3d11.dll", "dxgi.dll")) {
+            for (name in listOf("d3d10core.dll", "d3d11.dll", "dxgi.dll")) {
                 val ready = File(runtime, "lib/wine/${if (older) "dxvk-legacy" else "dxvk"}/$architecture/$name")
                 val target = File(folder, name)
                 target.delete()

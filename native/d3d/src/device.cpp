@@ -807,17 +807,8 @@ extern "C" HRESULT WINAPI D3D11CreateDevice(IDXGIAdapter* adapter, D3D_DRIVER_TY
     return D3D11CreateDeviceAndSwapChain(adapter, type, software, flags, levels, count, sdk, nullptr, nullptr, out, level, context);
 }
 
-// The ready-made d3d10core.dll asks here for the device under its own: only a ready-made one will do.
-extern "C" HRESULT WINAPI D3D11CoreCreateDevice(IDXGIFactory*, IDXGIAdapter*, UINT flags, const D3D_FEATURE_LEVEL* levels, UINT count, ID3D11Device** out) {
-    auto factoryOf = reinterpret_cast<HRESULT(WINAPI*)(REFIID, void**)>(ready("dxgi.dll", "CreateDXGIFactory1"));
-    auto make = reinterpret_cast<HRESULT(WINAPI*)(IDXGIFactory*, IDXGIAdapter*, UINT, const D3D_FEATURE_LEVEL*, UINT, ID3D11Device**)>(
-        ready("d3d11.dll", "D3D11CoreCreateDevice"));
-    Com<IDXGIFactory> factory;
-    Com<IDXGIAdapter> adapter;
-    if (!factoryOf || !make || FAILED(factoryOf(__uuidof(IDXGIFactory), reinterpret_cast<void**>(factory.put()))) ||
-        FAILED(factory->EnumAdapters(0, adapter.put())))
-        return DXGI_ERROR_UNSUPPORTED;
-    return make(factory.get(), adapter.get(), flags, levels, count, out);
+extern "C" HRESULT WINAPI D3D11CoreCreateDevice(IDXGIFactory*, IDXGIAdapter* adapter, UINT flags, const D3D_FEATURE_LEVEL* levels, UINT count, ID3D11Device** out) {
+    return D3D11CreateDeviceAndSwapChain(adapter, D3D_DRIVER_TYPE_UNKNOWN, nullptr, flags, levels, count, D3D11_SDK_VERSION, nullptr, nullptr, out, nullptr, nullptr);
 }
 
 // For dxgi.dll, which tells games how much of the memory for pictures is in use.

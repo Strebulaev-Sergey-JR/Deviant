@@ -49,7 +49,7 @@ abstract class Direct3D : DefaultTask() {
 }
 
 val direct3d = tasks.register<Direct3D>("direct3d") {
-    sources.set(file("../native/d3d/src"))
+    sources.set(file("../native/d3d"))
     script.set(file("../tools/d3d.sh"))
 }
 

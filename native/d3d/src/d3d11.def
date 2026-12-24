@@ -3,4 +3,5 @@ EXPORTS
   D3D11CoreCreateDevice
   D3D11CreateDevice
   D3D11CreateDeviceAndSwapChain
+  GameDeckCreateDevice10
   GameDeckVideoMemory

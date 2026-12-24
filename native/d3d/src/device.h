@@ -153,6 +153,11 @@ public:
     Context& immediate() { return *immediate_; }
     HRESULT createImage(const ImageDesc& desc, const D3D11_SUBRESOURCE_DATA* data, bool shown, Ref<Image>& out);
 
+    // Whether it was made as a device of Direct3D 10.
+    bool hasFaces() const { return face_ != nullptr; }
+    void addFaces() { face_.reset(makeDeviceFace(this)); }
+    HRESULT face(REFIID iid, void** out) { return face_ ? face_->ask(iid, out) : E_NOINTERFACE; }
+
     ContextLock lock;
 
 private:
@@ -164,6 +169,7 @@ private:
     VkFormatFeatureFlags features(DXGI_FORMAT format, bool depth);
 
     std::atomic<ULONG> refs_ = 0;
+    std::unique_ptr<Face> face_;
     std::shared_ptr<Gpu> gpu_;
     Com<IDXGIAdapter> adapter_;
     D3D_FEATURE_LEVEL level_;

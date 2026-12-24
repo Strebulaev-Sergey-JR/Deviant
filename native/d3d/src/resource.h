@@ -1,6 +1,7 @@
 // Buffers, textures and views of them.
 #pragma once
 #include "com.h"
+#include "d3d10.h"
 #include "format.h"
 
 #include <array>
@@ -39,6 +40,9 @@ public:
     HRESULT STDMETHODCALLTYPE SetPrivateDataInterface(REFGUID guid, const IUnknown* object) override { return private_.set(guid, object); }
 
     Device* device() const { return device_; }
+    // The interfaces of Direct3D 10.
+    HRESULT face(REFIID iid, void** out) { return askFace<Interface>(this, device_, face_, iid, out); }
+    ~Child() override { delete face_.load(); }
 
 private:
     void deviceAddRef();
@@ -46,6 +50,7 @@ private:
 
     Device* device_;
     std::atomic<ULONG> refs_ = 0;
+    std::atomic<Face*> face_ = nullptr;
     PrivateData private_;
 };
 

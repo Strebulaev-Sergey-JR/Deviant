@@ -114,7 +114,7 @@
     <string name="option_screen">Resolution: %1$s</string>
     <string name="option_frame_limit">Frame rate: %1$s</string>
     <string name="option_textures">Textures: %1$s</string>
-    <string name="option_direct3d">Direct3D 11: %1$s</string>
+    <string name="option_direct3d">Direct3D 10 and 11: %1$s</string>
     <string name="option_fast_sync">Fast thread sync: %1$s</string>
     <string name="option_fast_cores">Fast cores only: %1$s</string>
     <string name="option_fast_translation">Faster translation (may crash): %1$s</string>
