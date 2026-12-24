@@ -35,3 +35,18 @@ BSD License: https://github.com/luben/zstd-jni/blob/master/LICENSE
 XZ for Java
 Copyright The XZ for Java authors
 BSD Zero Clause License: https://github.com/tukaani-project/xz-java/blob/master/COPYING
+
+Downloaded at run time (not part of the APK): the Windows runtime, built by .github/workflows/runtime.yml
+with the recipes of amphora-engine (Apache-2.0, https://github.com/amphora-dev/amphora-engine), which
+name the exact source of every part:
+
+Wine (Proton)                LGPL 2.1 or later
+FEX                          MIT License
+DXVK                         zlib License
+VKD3D-Proton                 LGPL 2.1
+Mesa (Turnip, Zink)          MIT License
+FFmpeg and GStreamer         LGPL
+GnuTLS, GMP, Nettle, libiconv  LGPL
+FreeType                     FreeType License
+Fossilize                    MIT License
+Liberation and Noto fonts    SIL Open Font License 1.1

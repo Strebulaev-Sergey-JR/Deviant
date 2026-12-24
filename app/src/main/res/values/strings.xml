@@ -37,6 +37,9 @@
     <string name="settings_games">GAMES</string>
     <string name="settings_games_soon">Will appear once GameDeck can run games</string>
     <string name="settings_account">ACCOUNT</string>
+    <string name="windows_test">Test Windows</string>
+    <string name="windows_test_note">Downloads about 90 MB (600 MB on the phone) and runs two small Windows programs</string>
+    <string name="copy_report">Copy report</string>
     <string name="settings_phone">THIS PHONE</string>
     <string name="phone_ready">Has what running games needs</string>
     <string name="phone_needs_arm64">Games need a 64-bit ARM phone</string>
