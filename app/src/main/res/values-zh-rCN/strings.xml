@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="language_tag">zh-CN</string>
     <string name="sign_in_title">登录 Steam</string>
     <string name="sign_in_subtitle">在这部手机上直接玩你的游戏，无需电脑。</string>
     <string name="step_open">在另一台设备上打开 Steam 应用</string>

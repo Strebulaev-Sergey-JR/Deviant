@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="language_tag">es</string>
     <string name="sign_in_title">Inicia sesión en Steam</string>
     <string name="sign_in_subtitle">Tus juegos en este mismo teléfono. Sin PC.</string>
     <string name="step_open">Abre la aplicación de Steam en otro dispositivo</string>

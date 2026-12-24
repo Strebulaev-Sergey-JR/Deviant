@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name" translatable="false">GameDeck</string>
     <string name="tab_steam" translatable="false">Steam</string>
+    <string name="language_tag">en</string>
     <string name="sign_in_title">Sign in to Steam</string>
     <string name="sign_in_subtitle">Your games, right on this phone. No PC needed.</string>
     <string name="step_open">Open the Steam app on another device</string>

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="language_tag">uk</string>
     <string name="sign_in_title">Вхід у Steam</string>
     <string name="sign_in_subtitle">Твої ігри просто на цьому телефоні. Без ПК.</string>
     <string name="step_open">Відкрий застосунок Steam на іншому пристрої</string>

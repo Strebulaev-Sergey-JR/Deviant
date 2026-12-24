@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="language_tag">ja</string>
     <string name="sign_in_title">Steam にサインイン</string>
     <string name="sign_in_subtitle">このスマホでそのままゲームを。PC は不要です。</string>
     <string name="step_open">別の端末で Steam アプリを開く</string>

@@ -39,6 +39,9 @@ object Language {
     fun current(context: Context): String =
         chosen(context).let { if (it.isEmpty()) context.getString(R.string.language_phone) else name(it) }
 
+    /** The language on the screen now, chosen or not. */
+    fun spoken(context: Context): String = name(context.getString(R.string.language_tag))
+
     /** Every screen and service passes its base context through here. */
     fun wrap(base: Context): Context {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return base

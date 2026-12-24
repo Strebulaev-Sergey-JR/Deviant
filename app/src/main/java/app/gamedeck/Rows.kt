@@ -38,11 +38,14 @@ class Rows(private val column: LinearLayout) {
 
     /** A row that only tells something. */
     fun info(icon: Int, name: String, note: () -> String? = { null }, value: () -> String? = { null }): View =
-        row(icon, name, note, value).also { it.background = null }
+        row(icon, name, note, value).also {
+            it.background = null
+            it.findViewById<TextView>(R.id.row_value).setTextColor(context.getColor(R.color.text_muted))
+        }
 
     /** A row that does something or opens something; [value] is what is chosen now. */
     fun action(
-        icon: Int?,
+        icon: Int,
         name: Int,
         note: Int? = null,
         danger: Boolean = false,
@@ -60,7 +63,7 @@ class Rows(private val column: LinearLayout) {
         setOnClickListener { done() }
     }
 
-    fun toggle(icon: Int?, name: Int, note: Int? = null, on: () -> Boolean, change: (Boolean) -> Unit): View {
+    fun toggle(icon: Int, name: Int, note: Int? = null, on: () -> Boolean, change: (Boolean) -> Unit): View {
         val row = row(icon, context.getString(name), { note?.let(context::getString) }, { null })
         val switch = row.findViewById<Switch>(R.id.row_switch)
         switch.visibility = View.VISIBLE
@@ -76,7 +79,7 @@ class Rows(private val column: LinearLayout) {
     }
 
     private fun row(
-        icon: Int?,
+        icon: Int,
         name: String,
         note: () -> String?,
         value: () -> String?,
@@ -84,9 +87,7 @@ class Rows(private val column: LinearLayout) {
     ): View {
         val row = inflater.inflate(R.layout.row, group, false)
         row.findViewById<TextView>(R.id.row_name).text = name
-        row.findViewById<ImageView>(R.id.row_icon).apply {
-            if (icon == null) visibility = View.GONE else setImageResource(icon)
-        }
+        row.findViewById<ImageView>(R.id.row_icon).setImageResource(icon)
         row.findViewById<View>(R.id.row_switch).visibility = View.GONE
         row.findViewById<View>(R.id.row_more).visibility = View.GONE
         update {

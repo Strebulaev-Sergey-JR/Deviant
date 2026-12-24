@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="language_tag">ko</string>
     <string name="sign_in_title">Steam 로그인</string>
     <string name="sign_in_subtitle">이 휴대폰에서 바로 게임을 즐기세요. PC가 필요 없습니다.</string>
     <string name="step_open">다른 기기에서 Steam 앱을 엽니다</string>

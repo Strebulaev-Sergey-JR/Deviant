@@ -10,7 +10,7 @@ import java.io.File
 /** What running Windows games needs from the hardware and Android, read from the phone itself. */
 object Phone {
     val chip: String
-        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Build.SOC_MODEL != Build.UNKNOWN) {
             "${Build.SOC_MANUFACTURER} ${Build.SOC_MODEL}"
         } else {
             Build.HARDWARE

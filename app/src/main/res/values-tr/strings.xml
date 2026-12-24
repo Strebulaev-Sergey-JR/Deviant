@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="language_tag">tr</string>
     <string name="sign_in_title">Steam’e giriş yap</string>
     <string name="sign_in_subtitle">Oyunların bu telefonda. Bilgisayar gerekmez.</string>
     <string name="step_open">Steam uygulamasını başka bir cihazda aç</string>

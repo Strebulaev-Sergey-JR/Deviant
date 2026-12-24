@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="language_tag">ru</string>
     <string name="sign_in_title">Вход в Steam</string>
     <string name="sign_in_subtitle">Твои игры прямо на этом телефоне. Без ПК.</string>
     <string name="step_open">Открой приложение Steam на другом устройстве</string>

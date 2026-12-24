@@ -36,7 +36,8 @@ class SignInActivity : Activity() {
         view<Button>(R.id.password_submit).setOnClickListener { submitPassword() }
         view<Button>(R.id.code_submit).setOnClickListener { submitCode() }
         view<TextView>(R.id.language).apply {
-            text = Language.current(context)
+            text = Language.spoken(context)
+            contentDescription = "${getString(R.string.language)}: $text"
             setOnClickListener { Language.choose(this@SignInActivity) }
         }
         onDone(R.id.password) { submitPassword() }

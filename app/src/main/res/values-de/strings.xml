@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="language_tag">de</string>
     <string name="sign_in_title">Bei Steam anmelden</string>
     <string name="sign_in_subtitle">Deine Spiele direkt auf diesem Handy. Ohne PC.</string>
     <string name="step_open">Öffne die Steam-App auf einem anderen Gerät</string>

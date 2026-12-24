@@ -450,7 +450,7 @@ class GameActivity : Activity(), Desktop.Events {
             pointer?.trackpad = settings.touch == Touch.TRACKPAD
             rows.refresh()
         }
-        rows.toggle(R.drawable.ic_picture, R.string.picture_stretched, on = { settings.stretch }) {
+        rows.toggle(R.drawable.ic_ratio, R.string.picture_stretched, on = { settings.stretch }) {
             change(settings.copy(stretch = it))
             fit()
         }

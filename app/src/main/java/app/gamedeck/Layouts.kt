@@ -17,7 +17,9 @@ class HeroLayout(context: Context, attrs: AttributeSet?) : FrameLayout(context, 
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val available = MeasureSpec.getSize(widthMeasureSpec)
-        val height = min(available * 215 / 460, resources.displayMetrics.heightPixels * 45 / 100)
+        // The library's banner leaves room for the games below it.
+        val percent = if (id == R.id.resume) 36 else 50
+        val height = min(available * 215 / 460, resources.displayMetrics.heightPixels * percent / 100)
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
     }
 }

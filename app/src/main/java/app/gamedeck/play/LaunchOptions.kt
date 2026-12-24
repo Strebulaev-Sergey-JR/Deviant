@@ -33,15 +33,15 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
             settings.copy(frameLimit = FrameLimit.entries[it])
         }
         pick(
-            R.drawable.ic_storage, R.string.option_textures, R.string.option_textures_note, R.array.texture_sizes,
+            R.drawable.ic_layers, R.string.option_textures, R.string.option_textures_note, R.array.texture_sizes,
             { it.textures.ordinal },
             shown = { Phone.olderTranslator(activity) || settings.direct3d == Direct3D.OWN },
         ) { settings.copy(textures = Textures.entries[it]) }
-        pick(R.drawable.ic_window, R.string.option_direct3d, R.string.option_direct3d_note, R.array.direct3d, { it.direct3d.ordinal }) {
+        pick(R.drawable.ic_cube, R.string.option_direct3d, R.string.option_direct3d_note, R.array.direct3d, { it.direct3d.ordinal }) {
             settings.copy(direct3d = Direct3D.entries[it])
         }
-        switch(R.string.picture_stretched, R.string.picture_stretched_note, { it.stretch }) { settings.copy(stretch = it) }
-        switch(R.string.option_fps, null, { it.showFps }) { settings.copy(showFps = it) }
+        switch(R.drawable.ic_ratio, R.string.picture_stretched, R.string.picture_stretched_note, { it.stretch }) { settings.copy(stretch = it) }
+        switch(R.drawable.ic_bars, R.string.option_fps, null, { it.showFps }) { settings.copy(showFps = it) }
 
         rows.group(R.string.group_controls)
         pick(R.drawable.ic_gamepad, R.string.controls, null, R.array.controls, { it.controls.ordinal }) {
@@ -52,12 +52,18 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         }
 
         rows.group(R.string.group_speed)
-        switch(R.string.option_short_queue, R.string.option_short_queue_note, { it.shortQueue }) { settings.copy(shortQueue = it) }
-        switch(R.string.option_fast_cores, R.string.option_fast_cores_note, { it.fastCores }) { settings.copy(fastCores = it) }
-        switch(R.string.option_fast_translation, R.string.option_fast_translation_note, { it.fastTranslation }) {
+        switch(R.drawable.ic_timer, R.string.option_short_queue, R.string.option_short_queue_note, { it.shortQueue }) {
+            settings.copy(shortQueue = it)
+        }
+        switch(R.drawable.ic_chip, R.string.option_fast_cores, R.string.option_fast_cores_note, { it.fastCores }) {
+            settings.copy(fastCores = it)
+        }
+        switch(R.drawable.ic_bolt, R.string.option_fast_translation, R.string.option_fast_translation_note, { it.fastTranslation }) {
             settings.copy(fastTranslation = it)
         }
-        switch(R.string.option_fast_sync, R.string.option_fast_sync_note, { it.fastSync }) { settings.copy(fastSync = it) }
+        switch(R.drawable.ic_sync, R.string.option_fast_sync, R.string.option_fast_sync_note, { it.fastSync }) {
+            settings.copy(fastSync = it)
+        }
 
         rows.group(R.string.group_start)
         rows.action(R.drawable.ic_play, R.string.option_program, value = {
@@ -66,7 +72,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         rows.action(R.drawable.ic_text, R.string.option_arguments, value = {
             settings.arguments.ifEmpty { activity.getString(R.string.none) }
         }) { editArguments() }
-        switch(R.string.option_steam, R.string.option_steam_note, { it.steam }) { settings.copy(steam = it) }
+        switch(R.drawable.ic_window, R.string.option_steam, R.string.option_steam_note, { it.steam }) { settings.copy(steam = it) }
 
         rows.group()
         rows.action(R.drawable.ic_refresh, R.string.option_reset, opens = false) {
@@ -95,8 +101,8 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         }
     }
 
-    private fun switch(name: Int, note: Int?, on: (GameSettings) -> Boolean, changed: (Boolean) -> GameSettings) {
-        rows.toggle(null, name, note, { on(settings) }) { save(changed(it)) }
+    private fun switch(icon: Int, name: Int, note: Int?, on: (GameSettings) -> Boolean, changed: (Boolean) -> GameSettings) {
+        rows.toggle(icon, name, note, { on(settings) }) { save(changed(it)) }
     }
 
     private fun chooseProgram() {

@@ -119,7 +119,8 @@ class GamePage(
     private fun Button.put(icon: Int, words: Int) {
         val picture = context.getDrawable(icon)!!.mutate().apply {
             setTint(context.getColor(R.color.on_accent))
-            setBounds(0, 0, px(22), px(22))
+            // A little lower: letters stand below the middle of their line.
+            setBounds(0, px(2), px(22), px(24))
         }
         text = SpannableString("  ${context.getString(words)}").apply {
             setSpan(ImageSpan(picture, ImageSpan.ALIGN_CENTER), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
