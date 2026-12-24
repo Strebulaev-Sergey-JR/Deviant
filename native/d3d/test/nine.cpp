@@ -40,7 +40,7 @@ IDirect3DDevice9* nine(bool depth, D3DMULTISAMPLE_TYPE samples) {
     p.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
     HRESULT hr;
     // DXVK remembers too much of what was set before a reset.
-    if (made && getenv("GAMEDECK_TEST_ANEW")) {
+    if (made && getenv("GAMEDECK_TEST_ANEW") && *getenv("GAMEDECK_TEST_ANEW")) {
         made->Release();
         made = nullptr;
     }
@@ -358,11 +358,12 @@ TEST(nine_fog) {
     OK(d->SetRenderState(D3DRS_FOGENABLE, TRUE));
     OK(d->SetRenderState(D3DRS_FOGCOLOR, 0x000000FF));
     OK(d->SetRenderState(D3DRS_FOGTABLEMODE, D3DFOG_LINEAR));
-    OK(d->SetRenderState(D3DRS_FOGSTART, bits(0)));
-    OK(d->SetRenderState(D3DRS_FOGEND, bits(1)));
+    OK(d->SetRenderState(D3DRS_FOGSTART, bits(0.125f)));
+    OK(d->SetRenderState(D3DRS_FOGEND, bits(0.625f)));
     rectangle(d, 0, 0, 16, 16, 0xFFFF0000, 0.25f);
     OK(d->SetRenderState(D3DRS_FOGTABLEMODE, D3DFOG_NONE));
     OK(d->SetRenderState(D3DRS_FOGVERTEXMODE, D3DFOG_LINEAR));
+    OK(d->SetRenderState(D3DRS_FOGSTART, bits(0)));
     OK(d->SetRenderState(D3DRS_FOGEND, bits(2)));
     const float corners[] = {0, 1, 0.5f, 1, 1, 0.5f, 0, 0, 0.5f, 1, 0, 0.5f};
     OK(d->SetFVF(D3DFVF_XYZ));
@@ -413,7 +414,7 @@ TEST(nine_shader_numbers) {
     float back[4];
     OK(d->GetVertexShaderConstantF(9, back, 1));
     CHECK(back[0] == rows[5][0]);
-    CHECK(FAILED(d->SetVertexShaderConstantF(256, rows[0], 1)));
+    CHECK(FAILED(d->SetVertexShaderConstantF(8190, rows[0], 3)));
 }
 
 TEST(nine_older_shaders) {
@@ -714,10 +715,10 @@ TEST(nine_instances) {
     SEE(s, 40, 56, 0xFF000000);
 }
 
-TEST(nine_planes_and_points) {
+TEST(nine_planes) {
     IDirect3DDevice9* d = nine();
     if (!d) return;
-    // Only what lies to the right of the middle, and points with pictures on them.
+    // Only what lies to the right of the middle.
     const float plane[] = {1, 0, 0, 0};
     OK(d->SetClipPlane(0, plane));
     OK(d->SetRenderState(D3DRS_CLIPPLANEENABLE, 1));
@@ -725,11 +726,18 @@ TEST(nine_planes_and_points) {
     OK(d->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1));
     OK(d->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TFACTOR));
     cover(d);
-    OK(d->SetRenderState(D3DRS_CLIPPLANEENABLE, 0));
+    Seen s = seen(d);
+    SEE(s, 48, 10, 0xFF336699);
+    SEE(s, 28, 10, 0xFF000000);
+}
+
+TEST(nine_points) {
+    IDirect3DDevice9* d = nine();
+    if (!d) return;
     const uint32_t texels[] = {0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFFFF};
     auto t = texture9(d, 2, 2, D3DFMT_A8R8G8B8, texels, 8);
     OK(d->SetTexture(0, t));
-    OK(d->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE));
+    OK(d->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1));
     OK(d->SetRenderState(D3DRS_POINTSPRITEENABLE, TRUE));
     const float size = 16;
     DWORD bits;
@@ -739,8 +747,6 @@ TEST(nine_planes_and_points) {
     OK(d->SetFVF(FLAT));
     OK(d->DrawPrimitiveUP(D3DPT_POINTLIST, 1, &point, sizeof point));
     Seen s = seen(d);
-    SEE(s, 48, 10, 0xFF336699);
-    SEE(s, 28, 10, 0xFF000000);
     SEE(s, 12, 28, texels[0]);
     SEE(s, 20, 28, texels[1]);
     SEE(s, 12, 36, texels[2]);
@@ -1148,7 +1154,8 @@ TEST(nine_forgets_at_reset) {
     auto ps = pixel9(d, "float4 ps() : COLOR { return 1; }");
     OK(d->SetPixelShader(ps));
     OK(d->SetRenderState(D3DRS_ALPHAREF, 9));
-    if (!nine()) return;
+    d = nine();
+    if (!d) return;
     P<IDirect3DPixelShader9> now;
     DWORD value = 1;
     OK(d->GetPixelShader(&now));

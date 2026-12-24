@@ -1143,8 +1143,10 @@ HRESULT Device9::GetPixelShader(IDirect3DPixelShader9** out) {
 
 HRESULT Device9::setNumbers(Numbers9& numbers, bool pixel, UINT start, const float* data, UINT count) {
     UINT most = pixel ? 224 : 256;
-    if (!data || start >= most) return D3DERR_INVALIDCALL;
-    count = std::min(count, most - start);  // what is past the end is passed over
+    // Vertices processed by software have more; what only they have is passed over.
+    if (!data || start > (pixel ? most : 8192) || count > (pixel ? most : 8192) - start) return D3DERR_INVALIDCALL;
+    if (start >= most) return D3D_OK;
+    count = std::min(count, most - start);
     auto entered = enter();
     if (recording_) {
         auto& to = pixel ? recording_->values.pixel : recording_->values.vertex;

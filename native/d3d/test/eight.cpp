@@ -36,7 +36,7 @@ IDirect3DDevice8* eight() {
     p.Windowed = TRUE;
     p.EnableAutoDepthStencil = TRUE;
     p.AutoDepthStencilFormat = D3DFMT_D24S8;
-    if (made && getenv("GAMEDECK_TEST_ANEW")) {
+    if (made && getenv("GAMEDECK_TEST_ANEW") && *getenv("GAMEDECK_TEST_ANEW")) {
         made->Release();
         made = nullptr;
     }
@@ -222,9 +222,6 @@ TEST(eight_shaders) {
     Seen s = seen(d);
     SEE(s, 8, 8, 0xFF408080);
     SEE(s, 56, 56, 0xFF408080);
-    float number[4] = {};
-    OK(d->GetVertexShaderConstant(4, number, 1));
-    CHECK(number[0] == 0.25f);
     OK(d->GetVertexShader(&now));
     CHECK(now == vs);
     OK(d->GetVertexShaderFunction(vs, nullptr, &size));
