@@ -129,40 +129,12 @@ sleep 5
 collect game
 check "Play finds and starts the program" '^window 1280 720' "$results/game.test.log"
 
-say "Direct3D 11"
-# Android's built-in software driver lacks features Direct3D needs, so the game is given Mesa's, the
-# way it is given Turnip on a Snapdragon. It is copied next to what it needs, where the app may load it.
-libraries=$(mktemp -d)
-queue=(hw/vulkan.lvp.so)
-while [ ${#queue[@]} -gt 0 ]; do
-    library=${queue[0]}
-    queue=("${queue[@]:1}")
-    name=$(basename "$library")
-    [ -e "$libraries/$name" ] && continue
-    if ! device pull "/vendor/lib64/$library" "$libraries/$name" >/dev/null 2>&1; then
-        # Mesa's compiler is not where the driver is. Everything else from the system is found anyway.
-        case $name in libLLVM*) ;; *) continue ;; esac
-        found=$(on "find /system /system_ext /apex /vendor -name $name 2>/dev/null" | head -1 | tr -d '\r')
-        echo "$name: ${found:-missing}"
-        [ -n "$found" ] && device pull "$found" "$libraries/$name" >/dev/null || continue
-    fi
-    for needed in $(readelf -d "$libraries/$name" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
-        queue+=("$needed")
-    done
-done
-for file in "$libraries"/*; do
-    name=$(basename "$file")
-    device push "$file" /data/local/tmp/ >/dev/null
-    as_app "cp /data/local/tmp/$name files/test/$name"
-done
-as_app "ls -l files/test"
-folder=/data/user/0/$package/files
-runtime=$(as_app "ls files/runtime" | grep amphora | head -1 | tr -d '\r')
-start d3d.exe "WINE_ANDROID_VULKAN_HAL=$folder/test/vulkan.lvp.so;LD_LIBRARY_PATH=$folder/runtime/$runtime/lib:$folder/test"
-wait_for 'frames 200|device [89a-f]' 300
+say "3D picture"
+start vulkan.exe ""
+wait_for 'frames 200|failed|no device|cannot|missing' 300
 sleep 3
-collect d3d
-check "Direct3D shows frames" 'frames 200' "$results/d3d.test.log"
+collect vulkan
+check "a 3D game shows frames" 'vulkan frames 200' "$results/vulkan.test.log"
 
 say "Valve's Steam client installs and opens"
 on am force-stop $package

@@ -6,6 +6,9 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Paths
 import java.util.concurrent.TimeUnit
 
 /**
@@ -23,7 +26,24 @@ object SteamClient {
     fun installed(wine: Wine) = File(wine.prefix, FOLDER).list().orEmpty().any { it.equals("steam.exe", ignoreCase = true) }
 
     fun install(wine: Wine, cache: File, step: (String) -> Unit) {
-        if (installed(wine)) return
+        if (!installed(wine)) installFromValve(wine, cache, step)
+        pointAtBrowser(File(wine.prefix, FOLDER))
+    }
+
+    /**
+     * Steam sees an ARM processor, takes it for 32-bit Windows and looks for its built-in browser in
+     * the folder that used to hold the 32-bit one. Valve only ships the 64-bit one now, so that name
+     * is made to lead to it. The link may be made before Steam has downloaded the browser.
+     */
+    private fun pointAtBrowser(steam: File) {
+        val cef = File(steam, "bin/cef")
+        cef.mkdirs()
+        val expected = File(cef, "cef.win7").toPath()
+        if (Files.exists(expected, LinkOption.NOFOLLOW_LINKS)) return
+        Files.createSymbolicLink(expected, Paths.get("cef.win7x64"))
+    }
+
+    private fun installFromValve(wine: Wine, cache: File, step: (String) -> Unit) {
         val setup = File(cache, "SteamSetup.exe")
         step("Downloading Steam from Valve")
         download(setup)
