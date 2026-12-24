@@ -53,7 +53,7 @@ jobs:
         env:
           ONLY: steam
           STEAM_MINUTES: 4
-          STEAM_VARIABLES: WINEDEBUG=err+all,+pid,+timestamp,+process,+loaddll,+threadname
+          STEAM_VARIABLES: WINEDEBUG=err+all,+pid,+timestamp,+process,+loaddll,+threadname;WINEDLLOVERRIDES=dxgi,d3d11,d3d10core,d3d9,d3d8=b
       - uses: actions/upload-artifact@v7
         if: always()
         with:
