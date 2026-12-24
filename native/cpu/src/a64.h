@@ -156,6 +156,9 @@ struct Assembler {
     // Memory that other threads change at the same time.
     void ldaxr(int log, Reg t, Reg n) { put(0x085FFC00u | uint32_t(log) << 30 | rn(n) | t); }
     void stlxr(int log, Reg failed, Reg t, Reg n) { put(0x0800FC00u | uint32_t(log) << 30 | rm(failed) | rn(n) | t); }
+    void ldar(int log, Reg t, Reg n) { put(LDAR | uint32_t(log) << 30 | rn(n) | t); }
+    void stlr(int log, Reg t, Reg n) { put(STLR | uint32_t(log) << 30 | rn(n) | t); }
+    static constexpr uint32_t LDAR = 0x08DFFC00, STLR = 0x089FFC00;
     void ldaxp(Reg a, Reg b, Reg n) { put(0xC87F8000u | uint32_t(b) << 10 | rn(n) | a); }
     void stlxp(Reg failed, Reg a, Reg b, Reg n) { put(0xC8208000u | rm(failed) | uint32_t(b) << 10 | rn(n) | a); }
     void barrier() { put(0xD5033BBFu); }

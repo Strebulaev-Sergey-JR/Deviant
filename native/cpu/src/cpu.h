@@ -47,7 +47,7 @@ struct alignas(16) State {
 struct Options {
     bool wide = false;    // 64-bit code
     bool strict = true;   // other threads see memory change in the order x86 promises
-    size_t room = 64u << 20;
+    size_t room = 128u << 20;  // a direct jump reaches no further
     // Reads the program's code: how many bytes there were of those asked for.
     size_t (*read)(void* context, uint64_t from, uint8_t* to, size_t count) = nullptr;
     void* context = nullptr;
@@ -66,6 +66,14 @@ public:
     // Runs until something happens that the translated code cannot deal with by itself. `state.pc`
     // is then the instruction it happened at, or the next one for Breakpoint, Interrupt and Syscall.
     Stop run(State& state, uint64_t finish);
+
+    // For when the processor stops inside translated code. `at` is where it stopped.
+    bool holds(const void* at) const;
+    // Which instruction of the program that was. Its registers are in their places as always.
+    uint64_t instructionAt(const void* at);
+    // Replaces an ordered load or store that cannot work at the address it was given. If this
+    // gives back true, the thread can go on from the same place.
+    bool unaligned(void* at);
 
     // The program's code there has changed.
     void forget(State& state, uint64_t from, uint64_t size);

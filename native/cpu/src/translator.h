@@ -31,6 +31,12 @@ struct Site {
     uint64_t target;
 };
 
+// From this word of a stretch on, the code belongs to the instruction at `pc`.
+struct Mark {
+    uint32_t word;
+    uint32_t pc;  // from the start of the stretch
+};
+
 class Translator : public Assembler {
 public:
     Translator(const Options& options, const Shared& shared) : options(options), shared(shared) {}
@@ -38,6 +44,7 @@ public:
     // Returns the start of the code, or nothing if there was no room. `end` is where reading ended.
     const uint32_t* translate(uint64_t pc, std::vector<Site>& sites, uint64_t& end);
     uint64_t instructions = 0;
+    std::vector<Mark> marks;  // of the last stretch
 
     static void writeShared(Assembler& a, Shared& shared);
 
@@ -55,6 +62,7 @@ private:
     struct Late {
         Label from;
         Carry carry;
+        uint32_t pc;
         std::function<void()> write;
     };
 
@@ -67,12 +75,14 @@ private:
     uint64_t start = 0;
     const uint32_t* startCode = nullptr;
     Carry carry = Carry::Subtracted;
+    uint32_t current = 0;  // the instruction being written, from the start of the stretch
     uint8_t wanted = 0;  // the entry of `live` for the instruction being written
 
     size_t read(uint64_t pc, uint8_t* to) const { return options.read(options.context, pc, to, 15); }
     uint8_t wantedAt(uint64_t pc) const;
     bool wants(uint8_t flags) const { return wanted & flags; }
 
+    void mark(uint32_t pc);
     void write(const Instruction& i);
 
     // Where execution goes on.
@@ -94,6 +104,7 @@ private:
     void constantAdd(bool x, bool sub, bool flags, Reg d, Reg n, int64_t value, Reg spare);
     Place place(const Instruction& i, int size);
     Reg wholePlace(const Instruction& i);
+    Reg wholePlace(const Place& at);
     bool ordered(const Instruction& i) const;
     void load(int size, Reg to, Place from, bool ordered);
     void store(int size, Reg from, Place to, bool ordered);

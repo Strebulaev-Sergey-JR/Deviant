@@ -161,7 +161,7 @@ void Translator::leave(Stop reason, uint64_t pc) {
 
 // Code that is seldom needed goes behind the rest. It starts with the flags as they are now.
 Label& Translator::atEnd(std::function<void()> write) {
-    late.push_back(std::make_unique<Late>(Late{{}, carry, std::move(write)}));
+    late.push_back(std::make_unique<Late>(Late{{}, carry, current, std::move(write)}));
     return late.back()->from;
 }
 
@@ -222,15 +222,16 @@ Translator::Place Translator::place(const Instruction& i, int size) {
     }
     // A small distance is left to the load or store. It cannot turn around the end of memory in
     // a way that a working program would see: nothing is ever there.
-    if (!offsetFits(offset, logOf(size))) {
+    if (offset && (ordered(i) || !offsetFits(offset, logOf(size)))) {
         constantAdd(x, false, false, PLACE, at, offset, BRIEF);
         return {PLACE, 0};
     }
     return {at, offset};
 }
 
-Reg Translator::wholePlace(const Instruction& i) {
-    const Place at = place(i, 1);
+Reg Translator::wholePlace(const Instruction& i) { return wholePlace(place(i, 1)); }
+
+Reg Translator::wholePlace(const Place& at) {
     if (!at.offset) return at.base;
     constantAdd(true, false, false, PLACE, at.base, at.offset, BRIEF);
     return PLACE;
@@ -239,14 +240,17 @@ Reg Translator::wholePlace(const Instruction& i) {
 // Other threads do not look at the stack, so its order does not matter.
 bool Translator::ordered(const Instruction& i) const { return options.strict && i.address.base != 4; }
 
+// The ordered kinds of load and store take no distance, and stop at some addresses that are not a
+// multiple of the size. Machine::unaligned then replaces the one that did.
+
 void Translator::load(int size, Reg to, Place from, bool ordered) {
-    ldr(logOf(size), to, from.base, from.offset);
-    if (ordered) barrierAfterLoad();
+    if (ordered) ldar(logOf(size), to, wholePlace(from));
+    else ldr(logOf(size), to, from.base, from.offset);
 }
 
 void Translator::store(int size, Reg from, Place to, bool ordered) {
-    if (ordered) barrierBeforeStore();
-    str(logOf(size), from, to.base, to.offset);
+    if (ordered) stlr(logOf(size), from, wholePlace(to));
+    else str(logOf(size), from, to.base, to.offset);
 }
 
 // Bits above the size asked for may be anything, except for what comes from memory.
@@ -948,10 +952,11 @@ void Translator::compareExchange(const Instruction& i) {
     compute(AluOp::Cmp, size, expected, {false, 0, T0}, T2, false);
     differs(expected);
     cbnz(x, T3, failed);
-    set(i, i.to, size, value, at);
+    // Only what is really written loses its upper half, but then even if the value stays the same.
+    if (size == 4 && i.to.kind == Operand::Register) mov(false, HOST[i.to.reg], value);
+    else set(i, i.to, size, value, at);
     b(end);
     bind(failed);
-    if (size == 4 && options.wide && i.to.kind == Operand::Register) mov(false, HOST[i.to.reg], T0);
     set(i, accumulator, size, T0, at);
     bind(end);
 }
@@ -1170,9 +1175,14 @@ void Translator::write(const Instruction& i) {
             const Reg to = size >= 4 ? HOST[i.to.reg] : T2;
             if (i.from.kind == Operand::Memory) {
                 at = place(i, i.fromSize);
-                if (isSigned) ldrs(x, logOf(i.fromSize), to, at.base, at.offset);
-                else ldr(logOf(i.fromSize), to, at.base, at.offset);
-                if (ordered(i)) barrierAfterLoad();
+                if (!isSigned) {
+                    load(i.fromSize, to, at, ordered(i));
+                } else if (ordered(i)) {
+                    load(i.fromSize, T2, at, true);
+                    sbfx(x, to, T2, 0, 8 * i.fromSize);
+                } else {
+                    ldrs(x, logOf(i.fromSize), to, at.base, at.offset);
+                }
             } else {
                 const int low = i.from.kind == Operand::High ? 8 : 0;
                 if (isSigned) sbfx(x, to, HOST[i.from.reg], low, 8 * i.fromSize);
@@ -1340,9 +1350,15 @@ void Translator::write(const Instruction& i) {
     }
 }
 
+void Translator::mark(uint32_t pc) {
+    current = pc;
+    marks.push_back({uint32_t(this->Assembler::code - startCode), pc});
+}
+
 const uint32_t* Translator::translate(uint64_t pc, std::vector<Site>& where, uint64_t& end) {
     code.clear();
     late.clear();
+    marks.clear();
     sites = &where;
     start = pc;
     startCode = this->Assembler::code;
@@ -1376,11 +1392,13 @@ const uint32_t* Translator::translate(uint64_t pc, std::vector<Site>& where, uin
 
     for (size_t n = 0; n < code.size(); n++) {
         wanted = live[n];
+        mark(uint32_t(code[n].pc - pc));
         write(code[n]);
     }
     if (!last.endsBlock()) go(at);
     for (size_t n = 0; n < late.size(); n++) {
         bind(late[n]->from);
+        mark(late[n]->pc);
         carry = late[n]->carry;
         late[n]->write();
     }

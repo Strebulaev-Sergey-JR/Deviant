@@ -1,5 +1,6 @@
 #include "cpu.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstring>
 #include <map>
@@ -148,6 +149,14 @@ struct Machine::Parts {
     uint32_t* room = nullptr;
     std::mutex mutex;
     std::map<uint64_t, Block> blocks;
+    // Everything that was ever translated, in the order it lies in memory.
+    struct Made {
+        uint32_t from;  // words from the start of the room
+        uint32_t firstMark;
+        uint64_t pc;
+    };
+    std::vector<Made> made;
+    std::vector<Mark> marks;
     std::vector<Site> sites;
     std::vector<std::unique_ptr<TableEntry[]>> tables;
     Counts counts;
@@ -200,9 +209,22 @@ struct Machine::Parts {
             return nullptr;
         }
         clean(first, a.code);
+        made.push_back({uint32_t(code - room), uint32_t(marks.size()), pc});
+        marks.insert(marks.end(), translator.marks.begin(), translator.marks.end());
         counts.blocks++;
         counts.words += uint64_t(a.code - first);
         return &blocks.emplace(pc, Block{code, end, {}}).first->second;
+    }
+
+    uint64_t instructionAt(const uint32_t* at) const {
+        const uint32_t word = uint32_t(at - room);
+        const auto next = std::upper_bound(made.begin(), made.end(), word, [](uint32_t w, const Made& m) { return w < m.from; });
+        if (next == made.begin()) return 0;
+        const Made& found = next[-1];
+        const uint32_t last = next == made.end() ? uint32_t(marks.size()) : next->firstMark;
+        uint32_t pc = 0;
+        for (uint32_t n = found.firstMark; n < last && marks[n].word <= word - found.from; n++) pc = marks[n].pc;
+        return found.pc + pc;
     }
 
     TableEntry& entry(State& state, uint64_t pc) {
@@ -254,6 +276,41 @@ Stop Machine::run(State& state, uint64_t finish) {
         if (state.stop != Stop::Link && state.stop != Stop::Lookup) return state.stop;
         link = state.stop == Stop::Link;
     }
+}
+
+bool Machine::holds(const void* at) const {
+    const auto* word = static_cast<const uint32_t*>(at);
+    return word >= parts->room && word < parts->room + parts->options.room / 4;
+}
+
+uint64_t Machine::instructionAt(const void* at) {
+    const std::lock_guard<std::mutex> lock(parts->mutex);
+    return parts->instructionAt(static_cast<const uint32_t*>(at));
+}
+
+bool Machine::unaligned(void* at) {
+    Parts& p = *parts;
+    const std::lock_guard<std::mutex> lock(p.mutex);
+    auto* const word = static_cast<uint32_t*>(at);
+    const uint32_t found = __atomic_load_n(word, __ATOMIC_ACQUIRE);
+    // Another thread may have been here first.
+    if ((found & 0xFC000000) == 0x14000000) return true;
+    const bool isLoad = (found & 0x3FFFFC00) == Assembler::LDAR, isStore = (found & 0x3FFFFC00) == Assembler::STLR;
+    if (!isLoad && !isStore) return false;
+    Assembler& a = p.translator;
+    uint32_t* const aside = a.code;
+    const Reg value = found & 31, base = found >> 5 & 31;
+    a.full = false;
+    if (isStore) a.barrier();
+    if (isLoad) a.ldr(int(found >> 30), value, base);
+    else a.str(int(found >> 30), value, base);
+    if (isLoad) a.barrierAfterLoad();
+    a.jump(word + 1);
+    if (a.full) return false;
+    p.made.push_back({uint32_t(aside - p.room), uint32_t(p.marks.size()), p.instructionAt(word)});
+    Parts::clean(aside, a.code);
+    Parts::aim(word, aside);
+    return true;
 }
 
 void Machine::forget(State& state, uint64_t from, uint64_t size) {

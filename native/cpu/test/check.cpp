@@ -1,10 +1,15 @@
 // Runs the same pieces and programs through the translator and compares.
 // Usage: check 32|64 CASES PROGRAM RESULTS
+#include <signal.h>
+#include <ucontext.h>
+
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+
+#include <unistd.h>
 
 #include "../src/cpu.h"
 #include "cases.h"
@@ -21,6 +26,22 @@ size_t readCode(void*, uint64_t from, uint8_t* to, size_t count) {
     if (count > CODE + CODE_SIZE - from) count = size_t(CODE + CODE_SIZE - from);
     memcpy(to, reinterpret_cast<const void*>(from), count);
     return count;
+}
+
+cpu::Machine* current = nullptr;
+uint32_t replaced = 0;
+
+void stopped(int signal, siginfo_t*, void* context) {
+    auto& machine = static_cast<ucontext_t*>(context)->uc_mcontext;
+    void* const at = reinterpret_cast<void*>(machine.pc);
+    if (signal == SIGBUS && current && current->holds(at) && current->unaligned(at)) {
+        replaced++;
+        return;
+    }
+    printf("signal %d at %llx, instruction %08x of %llx\n", signal, (unsigned long long)machine.pc, *static_cast<uint32_t*>(at),
+        current && current->holds(at) ? (unsigned long long)current->instructionAt(at) : 0ull);
+    fflush(stdout);
+    _exit(3);
 }
 
 double now() {
@@ -40,6 +61,10 @@ const char* const NAMES[16] = {"ax", "cx", "dx", "bx", "sp", "bp", "si", "di", "
 int main(int count, char** arguments) {
     if (count != 5) return 2;
     setvbuf(stdout, nullptr, _IOLBF, 0);
+    struct sigaction action = {};
+    action.sa_sigaction = stopped;
+    action.sa_flags = SA_SIGINFO;
+    for (const int signal : {SIGBUS, SIGSEGV, SIGILL}) sigaction(signal, &action, nullptr);
     const bool wide = atoi(arguments[1]) == 64;
     const uint32_t cases = uint32_t(atoi(arguments[2]));
     FILE* in = fopen(arguments[4], "rb");
@@ -70,6 +95,7 @@ int main(int count, char** arguments) {
             machine = std::make_unique<cpu::Machine>(options);
             if (!machine->ready()) return 2;
             table = nullptr;
+            current = machine.get();
         }
         memcpy(reinterpret_cast<void*>(CODE), c.code.data(), c.code.size());
         *reinterpret_cast<uint8_t*>(CODE + c.code.size()) = 0xCC;
@@ -98,7 +124,7 @@ int main(int count, char** arguments) {
         if (flags) printf("    flags were %x, are %x, should be %llx, differ in %llx\n", c.flags, state.flags(), (unsigned long long)right.flags, (unsigned long long)flags);
         if (sumData() != right.memory) printf("    memory differs\n");
     }
-    printf("%u of %u cases are wrong\n", wrong, cases);
+    printf("%u of %u cases are wrong, %u loads and stores were replaced\n", wrong, cases, replaced);
 
     if (!loadProgram(arguments[3])) return 2;
     uint32_t expected[PROGRAMS];
@@ -107,6 +133,7 @@ int main(int count, char** arguments) {
         options.strict = strict;
         cpu::Machine runner(options);
         if (!runner.ready()) return 2;
+        current = &runner;
         for (uint32_t which = 0; which < PROGRAMS; which++) {
             cpu::State state;
             uint64_t stack = PROGRAM_STACK;
