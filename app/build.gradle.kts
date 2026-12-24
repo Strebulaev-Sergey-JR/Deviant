@@ -13,6 +13,13 @@ android {
         // Android only updates an app to a higher version code, so it follows the CI run number.
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0)
         versionName = "0.10.0"
+        // Only what runs Windows programs is native code of our own, and that needs a 64-bit ARM phone.
+        externalNativeBuild.cmake.abiFilters("arm64-v8a")
+    }
+
+    externalNativeBuild.cmake {
+        path = file("../native/bcn/CMakeLists.txt")
+        version = "3.22.1"
     }
 
     // Updates keep the app's data only when every build is signed with the same key.
@@ -30,6 +37,8 @@ android {
 
     // Libraries ship the same metadata files for desktop Java, which the app does not use.
     packaging {
+        // Wine loads our library by its path, so it has to be a real file on the phone.
+        jniLibs.useLegacyPackaging = true
         resources.excludes += setOf("META-INF/versions/**", "META-INF/*.kotlin_module", "META-INF/INDEX.LIST", "META-INF/DEPENDENCIES")
     }
 

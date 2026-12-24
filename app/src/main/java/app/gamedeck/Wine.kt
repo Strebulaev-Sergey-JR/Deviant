@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
  *
  * [extra] are variables for this run on top of the ones every Windows program gets here.
  */
-class Wine(context: Context, private val extra: Map<String, String> = emptyMap()) {
+class Wine(private val context: Context, private val extra: Map<String, String> = emptyMap()) {
     private val runtime = WindowsRuntime.folder(context)
     private val base = File(context.filesDir, "wine")
     val prefix = File(base, "prefix")
@@ -141,15 +141,23 @@ class Wine(context: Context, private val extra: Map<String, String> = emptyMap()
             // FEX reads its settings from inside Windows, where Z: is the root folder.
             "FEX_APP_CONFIG_LOCATION" to windowsPath(File(runtime, "share/fex-emu")) + "\\",
             "FEX_DISKCACHEPATH" to "$shaderPath\\fex\\",
-        ) + graphicsDriver() + extra
+        ) + graphics(context) + extra
     }
 
     /**
      * Qualcomm chips get the runtime's own driver, which is far ahead of the ones phones ship with.
-     * Elsewhere Wine uses the phone's driver.
+     * Elsewhere Wine uses the phone's driver, with our layer adding the BC textures that PC games are
+     * made with and most of these drivers cannot read. Where the driver can, the layer does nothing.
      */
-    private fun graphicsDriver(): Map<String, String> =
-        if (Phone.adreno) mapOf("WINE_ANDROID_VULKAN_HAL" to File(runtime, "lib/libvulkan_freedreno.so").path) else emptyMap()
+    private fun graphics(context: Context): Map<String, String> = if (Phone.adreno) {
+        mapOf("WINE_ANDROID_VULKAN_HAL" to File(runtime, "lib/libvulkan_freedreno.so").path)
+    } else {
+        mapOf(
+            "WINE_ANDROID_VULKAN_LAYER" to File(context.applicationInfo.nativeLibraryDir, "libgamedeck_bcn.so").path,
+            // Wine loads a layer only when this is set too; it was made for one that records shaders.
+            "FOSSILIZE_DUMP_PATH" to shaders.path,
+        )
+    }
 
     companion object {
         /** Raise when [prepare] starts doing something more, so existing installs do it too. */

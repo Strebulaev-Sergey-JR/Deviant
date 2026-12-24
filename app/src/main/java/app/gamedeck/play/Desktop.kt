@@ -117,7 +117,8 @@ class Desktop(
 
     private val windows = HashMap<Int, Window>()
 
-    override fun desktopCreated() = Unit
+    // Wine waits for this answer before it makes the desktop's window.
+    override fun desktopCreated() = events.desktopReady()
 
     override fun windowCreated(window: Int, isDesktop: Boolean, draws3d: Boolean, parent: Int) {
         val win = windows[window] ?: Window(window).also { created ->
@@ -130,7 +131,6 @@ class Desktop(
                 created.client = Rect(0, 0, width, height)
                 created.visible = true
                 created.arrange()
-                events.desktopReady()
             } else {
                 windows[parent]?.let { adopt(created, it) }
             }
@@ -148,16 +148,15 @@ class Desktop(
 
     override fun windowMoved(window: Int, flags: Int, after: Int, style: Int, client: Rect, visible: Rect) {
         val win = windows[window] ?: return
+        // The desktop is as large as the last size it was given; an empty one says nothing.
+        if (window == handle) {
+            resize(visible.width(), visible.height())
+            return
+        }
         win.client = client
         win.bounds = visible
         win.visible = style and WS_VISIBLE != 0
         val parent = win.parent
-        if (window == handle) {
-            win.visible = true
-            resize(visible.width(), visible.height())
-            win.arrange()
-            return
-        }
         if (parent != null && flags and SWP_NOZORDER == 0) {
             parent.children.remove(win)
             parent.children.add(windows[after]?.let { parent.children.indexOf(it) + 1 } ?: 0, win)
@@ -197,6 +196,7 @@ class Desktop(
             it.bounds = Rect(0, 0, width, height)
             it.client = Rect(0, 0, width, height)
             root.place(it.frame, 0, 0, width, height)
+            it.arrange()
         }
         events.desktopResized(width, height)
     }

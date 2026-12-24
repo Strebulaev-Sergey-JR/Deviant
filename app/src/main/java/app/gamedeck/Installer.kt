@@ -33,6 +33,11 @@ object Games {
 
     fun complete(context: Context, appId: Int) = marker(context, appId).writeText("")
 
+    /** Forgets that a game is complete, so the next download compares every file with Steam's current ones. */
+    fun recheck(context: Context, appId: Int) {
+        marker(context, appId).delete()
+    }
+
     fun delete(context: Context, appId: Int) {
         marker(context, appId).delete()
         File(context.filesDir, "games/$appId.launch.json").delete()

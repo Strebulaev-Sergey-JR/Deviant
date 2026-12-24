@@ -361,7 +361,11 @@ class ShellActivity : Activity() {
         }
         view<View>(R.id.game_options).setOnClickListener {
             val game = opened ?: return@setOnClickListener
-            showLaunchOptions(game.appId, game.name)
+            showLaunchOptions(game.appId, game.name) {
+                Games.recheck(this, game.appId)
+                askToDownload(game)
+                showDownload()
+            }
         }
         view<View>(R.id.steam_open).setOnClickListener {
             if (canPlay()) GameActivity.openSteam(this) else toast(Phone.verdict)
