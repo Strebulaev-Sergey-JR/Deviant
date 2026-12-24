@@ -40,8 +40,8 @@
     <string name="settings_phone">THIS PHONE</string>
     <string name="phone_ready">Has what running games needs</string>
     <string name="phone_needs_arm64">Games need a 64-bit ARM phone</string>
-    <string name="phone_needs_android_12">Games need Android 12 or newer</string>
-    <string name="phone_needs_snapdragon">Games need a Snapdragon chip (Adreno graphics)</string>
+    <string name="phone_needs_android_11">Games need Android 11 or newer</string>
+    <string name="phone_graphics_pending">Graphics for this chip are still to be written</string>
     <string name="search">Search your games</string>
     <string name="refresh">Refresh</string>
     <string name="sort_recent">Recent</string>

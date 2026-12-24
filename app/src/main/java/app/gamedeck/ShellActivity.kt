@@ -69,7 +69,7 @@ class ShellActivity : Activity() {
         setUpAccount()
         setUpDownloads()
         view<TextView>(R.id.phone_chip).text = Phone.chip
-        view<TextView>(R.id.phone_verdict).setText(Phone.problem ?: R.string.phone_ready)
+        view<TextView>(R.id.phone_verdict).setText(Phone.verdict)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
         }
