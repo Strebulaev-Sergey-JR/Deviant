@@ -86,7 +86,7 @@ class ShellActivity : Activity() {
         refresh()
         SignIn.renewIfDue(this)
         // The store is the slowest page, so it starts loading before it is asked for.
-        view<View>(R.id.web_frame).postDelayed({ if (!isDestroyed) prepare(R.id.tab_steam, "$STORE/") }, 1500)
+        view<View>(R.id.web_frame).postDelayed({ if (!isDestroyed && !GameActivity.running(this)) prepare(R.id.tab_steam, "$STORE/") }, 1500)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -114,6 +114,15 @@ class ShellActivity : Activity() {
         super.onResume()
         // The game's process may still be on its way out when this screen comes back.
         if (::session.isInitialized) window.decorView.postDelayed(::reportEndedGame, 1000)
+        window.decorView.postDelayed(::resumeDownload, 1000)
+    }
+
+    /** A download that made way for a game goes on once no game is left. */
+    private fun resumeDownload() {
+        val (appId, name) = heldDownload ?: return
+        if (isFinishing || isDestroyed || GameActivity.running(this)) return
+        heldDownload = null
+        DownloadService.start(this, appId, name)
     }
 
     /** A game whose desktop closes takes its process with it, so it is here that this gets said. */
@@ -388,7 +397,10 @@ class ShellActivity : Activity() {
             }
         }
         view<View>(R.id.steam_open).setOnClickListener {
-            if (canPlay()) GameActivity.openSteam(this) else toast(Phone.verdict)
+            if (canPlay()) {
+                makeRoom()
+                GameActivity.openSteam(this)
+            } else toast(Phone.verdict)
         }
         view<View>(R.id.game_delete).setOnClickListener {
             val game = opened ?: return@setOnClickListener
@@ -402,6 +414,16 @@ class ShellActivity : Activity() {
 
     private fun canPlay() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && "arm64-v8a" in Build.SUPPORTED_ABIS
 
+    /** A game gets all the memory, the processor and the network. */
+    private fun makeRoom() {
+        dropPages(keep = null)
+        images.trim()
+        Downloads.current?.takeIf { it.running }?.let {
+            heldDownload = it.appId to it.name
+            DownloadService.pause(this)
+        }
+    }
+
     private fun play(game: Game) {
         if (!canPlay()) {
             toast(Phone.verdict)
@@ -410,8 +432,7 @@ class ShellActivity : Activity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 0)
         }
-        // A game gets all the memory, so the web pages go first.
-        dropPages(keep = null)
+        makeRoom()
         GameActivity.play(this, game.appId, game.name)
     }
 
@@ -586,6 +607,8 @@ class ShellActivity : Activity() {
     private fun <T : View> view(id: Int): T = findViewById(id)
 
     private companion object {
+        /** Outlives the screen, which Android may rebuild during a game. */
+        private var heldDownload: Pair<Int, String>? = null
         const val STORE = "https://store.steampowered.com"
         const val COMMUNITY = "https://steamcommunity.com"
     }

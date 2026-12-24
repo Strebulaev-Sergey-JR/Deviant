@@ -134,6 +134,7 @@ wait_for '^window' 180
 sleep 5
 collect game
 check "Play finds and starts the program" '^window 1280 720' "$results/game.test.log"
+check "Windows programs wait for one another the fast way" 'fsync: up and running' "$results/game.wine.log"
 
 say "3D picture"
 start vulkan.exe "WINEDEBUG=err+all,warn+vulkan,+vulkan"

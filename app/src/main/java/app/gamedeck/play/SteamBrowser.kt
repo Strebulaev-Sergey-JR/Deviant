@@ -10,37 +10,40 @@ import java.io.IOException
  * paused before it has grown. A paused one looks alive to Steam, so no further one follows. No file
  * of Steam's is touched, and the rest of the client, which the game talks to, runs as ever.
  */
-class SteamBrowser(private val game: String) {
-    private val paused = HashSet<Int>()
+class SteamBrowser(private val game: String, appId: Int) {
+    /** The ones stopped, which must stay so when the game's programs go on. */
+    var paused: Set<Int> = emptySet()
+        private set
+    private val folder = "\\games\\$appId\\"
     private var closed = false
 
     /** To be called every few seconds while the game's desktop lives. */
     fun look(signedIn: Boolean) {
         if (!signedIn) return
-        val programs = File("/proc").listFiles().orEmpty().mapNotNull { folder ->
-            val pid = folder.name.toIntOrNull() ?: return@mapNotNull null
+        var playing = false
+        val browsers = ArrayList<Int>()
+        for (entry in File("/proc").listFiles().orEmpty()) {
+            val pid = entry.name.toIntOrNull() ?: continue
             val command = try {
-                File(folder, "cmdline").readText().split('\u0000')
+                File(entry, "cmdline").readText().split('\u0000')
             } catch (e: IOException) {
-                return@mapNotNull null
+                continue
             }
-            val name = command.firstOrNull { it.endsWith(".exe", ignoreCase = true) } ?: return@mapNotNull null
-            pid to name.substringAfterLast('\\').substringAfterLast('/').lowercase()
+            val path = command.firstOrNull { it.endsWith(".exe", ignoreCase = true) } ?: continue
+            val name = path.substringAfterLast('\\').substringAfterLast('/')
+            if (name.equals(BROWSER, ignoreCase = true)) browsers.add(pid)
+            // A launcher may hand over to another program of the game's own.
+            if (name.equals(game, ignoreCase = true) || folder in path) playing = true
         }
-        val browsers = programs.filter { it.second == BROWSER }.map { it.first }
-        if (programs.none { it.second == game.lowercase() }) {
+        if (!playing) {
             // Steam cannot close down while part of it is paused.
             browsers.filter { it in paused }.forEach { Process.sendSignal(it, Process.SIGNAL_KILL) }
-            paused.clear()
+            paused = emptySet()
             return
         }
-        for (pid in browsers) {
-            if (!closed) {
-                Process.sendSignal(pid, Process.SIGNAL_KILL)
-            } else if (paused.add(pid)) {
-                Process.sendSignal(pid, SIGNAL_STOP)
-            }
-        }
+        // Stopped again every time: something may have let one go on.
+        browsers.forEach { Process.sendSignal(it, if (closed) SIGNAL_STOP else Process.SIGNAL_KILL) }
+        if (closed) paused = browsers.toSet()
         if (browsers.isNotEmpty()) closed = true
     }
 

@@ -113,6 +113,10 @@
     <string name="option_screen">Resolution: %1$s</string>
     <string name="option_frame_limit">Frame rate: %1$s</string>
     <string name="option_textures">Textures: %1$s</string>
+    <string name="option_fast_sync">Fast thread sync: %1$s</string>
+    <string name="option_fast_cores">Fast cores only: %1$s</string>
+    <string name="option_fast_translation">Faster translation (may crash): %1$s</string>
+    <string name="option_short_queue">Less input delay: %1$s</string>
     <string name="option_fps">Frame counter: %1$s</string>
     <string name="option_steam">Steam, if the game asks for it: %1$s</string>
     <string name="option_update">Check for a new version</string>

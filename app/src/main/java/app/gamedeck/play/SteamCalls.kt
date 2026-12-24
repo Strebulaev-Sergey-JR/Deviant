@@ -29,7 +29,7 @@ object SteamCalls {
             .filter { it.isFile && (it.name.endsWith(".dll", true) || it.name == "global-metadata.dat") }
             .filter { !it.name.startsWith("steam", true) }
             .forEach { scan(it, calls) }
-        if (calls.isEmpty()) return
+        // Written even when empty, or every launch would read the whole game again.
         file.writeText(calls.entries.joinToString("\n") { "  ${it.key}: ${it.value.joinToString(" ")}" })
     }
 

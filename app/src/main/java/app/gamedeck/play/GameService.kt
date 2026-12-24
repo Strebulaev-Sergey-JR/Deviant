@@ -9,11 +9,20 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.Process
+import android.system.OsConstants
 import app.gamedeck.R
 
 /** Tells Android a game is running, so it is not frozen or closed when the player looks elsewhere. */
 class GameService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
+
+    /** The app was swiped away: nothing of the game may stay behind holding memory. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        WinePrograms.signal(OsConstants.SIGKILL)
+        stopSelf()
+        Process.killProcess(Process.myPid())
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         getSystemService(NotificationManager::class.java)

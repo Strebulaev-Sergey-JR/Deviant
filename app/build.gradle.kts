@@ -6,8 +6,8 @@ plugins {
 
 /** The programs of our own that run inside Windows, built for it and carried in the APK. */
 abstract class WindowsPrograms : DefaultTask() {
-    @get:InputFile
-    abstract val source: RegularFileProperty
+    @get:InputDirectory
+    abstract val sources: DirectoryProperty
 
     @get:OutputDirectory
     abstract val output: DirectoryProperty
@@ -17,17 +17,19 @@ abstract class WindowsPrograms : DefaultTask() {
 
     @TaskAction
     fun build() {
-        commands.exec {
-            commandLine(
-                "x86_64-w64-mingw32-gcc", "-O2", "-static", "-s", source.get().asFile.path,
-                "-o", output.file("gamedeck-signin.exe").get().asFile.path, "-lcrypt32",
-            )
+        for (name in listOf("signin", "wait")) {
+            commands.exec {
+                commandLine(
+                    "x86_64-w64-mingw32-gcc", "-O2", "-static", "-s", sources.file("$name.c").get().asFile.path,
+                    "-o", output.file("gamedeck-$name.exe").get().asFile.path, "-lcrypt32", "-ladvapi32",
+                )
+            }
         }
     }
 }
 
 val windowsPrograms = tasks.register<WindowsPrograms>("windowsPrograms") {
-    source.set(file("../native/steam-signin/signin.c"))
+    sources.set(file("../native/steam-signin"))
 }
 
 androidComponents.onVariants { variant ->

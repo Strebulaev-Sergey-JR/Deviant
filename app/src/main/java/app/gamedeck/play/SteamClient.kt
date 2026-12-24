@@ -1,5 +1,6 @@
 package app.gamedeck.play
 
+import android.content.Context
 import app.gamedeck.Wine
 import java.io.File
 import java.io.FileOutputStream
@@ -78,14 +79,24 @@ object SteamClient {
     /** The client with its own window, for signing in and for the store. */
     fun open(): List<String> = listOf(PATH) + OPTIONS
 
-    /** How often to look for a signed-in client before the game starts without one: some two minutes. */
-    private const val SIGN_IN_TRIES = 60
+    /** How long to wait for a signed-in client before the game starts without one. */
+    private const val SIGN_IN_SECONDS = 120
+    private const val WAITER = "gamedeck-wait.exe"
 
     /** Says "signed" or "alone" once [play] knows whether the game runs with Steam. */
     fun signedIn(wine: Wine) = File(wine.prefix, "drive_c/gamedeck-steam.txt")
 
     /** Starts Steam, waits until somebody is signed in, runs the game and closes Steam after it. */
-    fun play(wine: Wine, program: File, arguments: String, folder: File): List<String> {
+    fun play(
+        context: Context,
+        wine: Wine,
+        program: File,
+        gameVariables: Map<String, String>,
+        arguments: String,
+        folder: File,
+    ): List<String> {
+        val waiter = File(wine.prefix, "drive_c/$WAITER")
+        context.assets.open(WAITER).use { from -> waiter.outputStream().use(from::copyTo) }
         val script = File(wine.prefix, "drive_c/gamedeck-play.bat")
         signedIn(wine).delete()
         val state = "C:\\${signedIn(wine).name}"
@@ -98,13 +109,8 @@ object SteamClient {
                 "echo Starting Steam...",
                 "start \"\" \"$PATH\" ${OPTIONS.joinToString(" ")} -silent",
                 // A client that nobody has signed in to, or that has died, never says it is ready.
-                "set /a tries=0",
-                ":wait",
-                "set /a tries+=1",
-                "if %tries% gtr $SIGN_IN_TRIES goto alone",
-                "ping -n 2 127.0.0.1 >nul",
-                "reg query \"HKCU\\Software\\Valve\\Steam\\ActiveProcess\" /v ActiveUser 2>nul | find \"0x\" >nul || goto wait",
-                "reg query \"HKCU\\Software\\Valve\\Steam\\ActiveProcess\" /v ActiveUser | find \"0x0\" >nul && goto wait",
+                "C:\\$WAITER $SIGN_IN_SECONDS",
+                "if errorlevel 1 goto alone",
                 "set signed=1",
                 "echo signed>$state",
                 "goto game",
@@ -115,6 +121,7 @@ object SteamClient {
                 "taskkill /f /im steam.exe >nul 2>&1",
                 "taskkill /f /im steamwebhelper.exe >nul 2>&1",
                 ":game",
+                *gameVariables.map { "set ${it.key}=${it.value}" }.toTypedArray(),
                 "cd /d \"${plain(Wine.windowsPath(folder))}\"",
                 "start \"\" /wait \"${plain(Wine.windowsPath(program))}\" ${plain(arguments)}",
                 "if defined signed \"$PATH\" -shutdown",

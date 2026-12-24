@@ -20,7 +20,8 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
     val prefix = File(base, "prefix")
     private val home = File(base, "home")
     private val temp = File(context.cacheDir, "wine")
-    private val shaders = File(context.cacheDir, "shaders")
+    // Kept with the app's files: Android empties caches when space runs short, and then games stutter again.
+    private val shaders = File(context.filesDir, "shaders")
     val log = File(base, "wine.log")
     private val older by lazy { Phone.olderTranslator(context) }
     private val translatorLogs = File(temp, "dxvk")
@@ -199,6 +200,11 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
             // FEX reads its settings from inside Windows, where Z: is the root folder.
             "FEX_APP_CONFIG_LOCATION" to windowsPath(File(runtime, "share/fex-emu")) + "\\",
             "FEX_DISKCACHEPATH" to "$shaderPath\\fex\\",
+            // Translated code is kept for the next run only when asked.
+            "FEX_DISKCACHE" to "1",
+            "FEX_PROFILESTATS" to "0",
+            // Waiting for one another without a round trip to Wine's server each time.
+            "WINEFSYNC" to "1",
         ) + graphics(context) + textures() + extra
     }
 

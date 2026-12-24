@@ -17,6 +17,9 @@ fun Activity.showLaunchOptions(appId: Int, name: String, update: () -> Unit) {
     }
     fun <T : Enum<T>> next(values: List<T>, now: T) = values[(now.ordinal + 1) % values.size]
 
+    fun toggle(label: Int, on: Boolean, changed: GameSettings) =
+        getString(label, getString(if (on) R.string.on else R.string.off)) to { save(changed) }
+
     val rows = listOfNotNull<Pair<String, () -> Unit>>(
         getString(R.string.option_program, settings.program ?: getString(R.string.automatic)) to { chooseProgram(appId, name, update) },
         getString(R.string.option_arguments, settings.arguments.ifEmpty { getString(R.string.none) }) to { editArguments(appId, name, update) },
@@ -45,6 +48,10 @@ fun Activity.showLaunchOptions(appId: Int, name: String, update: () -> Unit) {
             R.string.option_steam,
             getString(if (settings.steam) R.string.on else R.string.off),
         ) to { save(settings.copy(steam = !settings.steam)) },
+        toggle(R.string.option_fast_sync, settings.fastSync, settings.copy(fastSync = !settings.fastSync)),
+        toggle(R.string.option_fast_cores, settings.fastCores, settings.copy(fastCores = !settings.fastCores)),
+        toggle(R.string.option_fast_translation, settings.fastTranslation, settings.copy(fastTranslation = !settings.fastTranslation)),
+        toggle(R.string.option_short_queue, settings.shortQueue, settings.copy(shortQueue = !settings.shortQueue)),
         getString(R.string.option_update) to update,
     )
     AlertDialog.Builder(this)

@@ -58,6 +58,7 @@ class GameActivity : Activity(), Desktop.Events {
     private var menu: View? = null
     private var shown = false
     private var paused = false
+    private var visible = false
     private var audio: AudioFocusRequest? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -126,6 +127,14 @@ class GameActivity : Activity(), Desktop.Events {
         val variables = HashMap<String, String>()
         variables["WINE_ANDROID_SOCKET"] = "gamedeck-${Process.myPid()}"
         variables["WINE_ANDROID_RESOLV_CONF"] = File(filesDir, "wine/resolv.conf").path
+        if (!settings.fastSync) variables["WINEFSYNC"] = "0"
+        if (settings.fastCores) fastCores()?.let { variables["WINE_CPU_TOPOLOGY"] = it }
+        if (settings.fastTranslation && !settings.steam) variables["FEX_TSOENABLED"] = "0"
+        if (settings.shortQueue) {
+            val file = File(filesDir, "dxvk.conf")
+            file.writeText("dxgi.maxFrameLatency = 1\nd3d9.maxFrameLatency = 1\n")
+            variables["DXVK_CONFIG_FILE"] = Wine.windowsPath(file)
+        }
         settings.textures.skipped?.let { variables["GAMEDECK_TEXTURE_SKIP"] = it }
         settings.frameLimit.value?.let { variables["WINE_ANDROID_FRAME_RATE"] = it }
         if (settings.showFps) variables["DXVK_HUD"] = "fps,memory"
@@ -158,8 +167,8 @@ class GameActivity : Activity(), Desktop.Events {
         if (useSteam) {
             SteamClient.install(wine, cacheDir, ::say)
             signIn()
-            browser = SteamBrowser(start.program.name)
-            return SteamClient.play(wine, start.program, start.arguments, start.folder) to start.folder
+            browser = SteamBrowser(start.program.name, appId)
+            return SteamClient.play(this, wine, start.program, gameVariables(), start.arguments, start.folder) to start.folder
         }
         return listOf(Wine.windowsPath(start.program)) + split(start.arguments) to start.folder
     }
@@ -175,6 +184,24 @@ class GameActivity : Activity(), Desktop.Events {
         } catch (e: Exception) {
             Log.e(TAG, "could not sign Steam in", e)
         }
+    }
+
+    /** Settings for the game's own process only: Steam beside it keeps the careful ones. */
+    private fun gameVariables(): Map<String, String> =
+        if (settings.fastTranslation) mapOf("FEX_TSOENABLED" to "0") else emptyMap()
+
+    /** The fastest cores, as Wine wants them listed, or null where all are alike. */
+    private fun fastCores(): String? {
+        val speeds = (0 until Runtime.getRuntime().availableProcessors()).map { core ->
+            try {
+                File("/sys/devices/system/cpu/cpu$core/cpufreq/cpuinfo_max_freq").readText().trim().toLong()
+            } catch (e: Exception) {
+                return null
+            }
+        }
+        val slowest = speeds.minOrNull() ?: return null
+        val fast = speeds.indices.filter { speeds[it] > slowest }
+        return if (fast.size < 2) null else "${fast.size}:${fast.joinToString(",")}"
     }
 
     /** Windows programs look up addresses themselves and need to know whom to ask. */
@@ -210,7 +237,9 @@ class GameActivity : Activity(), Desktop.Events {
     private fun refreshRate(): Float {
         settings.frameLimit.value?.toFloatOrNull()?.let { return it }
         val display = getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
-        return display.supportedModes.maxOf { it.refreshRate }
+        val fastest = display.supportedModes.maxOf { it.refreshRate }
+        // A screen asked for more than the game draws only spends power and heat.
+        return if (settings.frameLimit == FrameLimit.GAME) minOf(60f, fastest) else fastest
     }
 
     private fun start(command: List<String>, folder: File) {
@@ -236,6 +265,9 @@ class GameActivity : Activity(), Desktop.Events {
         addScreenPad()
         addMenuButton()
         askForSound()
+
+        // The player may have left while everything was getting ready.
+        if (!visible) pause()
 
         Report.started(this, appId, command)
         val process = wine.startDesktop(width, height, command, folder)
@@ -432,6 +464,7 @@ class GameActivity : Activity(), Desktop.Events {
     private fun leave() {
         runOnUiThread {
             stopService(Intent(this, GameService::class.java))
+            WinePrograms.signal(OsConstants.SIGKILL)
             finish()
             root.postDelayed({ Process.killProcess(Process.myPid()) }, 300)
         }
@@ -496,6 +529,7 @@ class GameActivity : Activity(), Desktop.Events {
 
     override fun onStart() {
         super.onStart()
+        visible = true
         resumeGame()
         // A controller may have been plugged in or taken away meanwhile.
         addScreenPad()
@@ -504,36 +538,21 @@ class GameActivity : Activity(), Desktop.Events {
     /** A game nobody is looking at is stopped where it is, so it neither plays sound nor drains the battery. */
     override fun onStop() {
         screenPad?.release()
-        if (desktop != null && !isFinishing) {
-            paused = true
-            signal(OsConstants.SIGSTOP)
-        }
+        visible = false
+        if (desktop != null && !isFinishing) pause()
         super.onStop()
+    }
+
+    private fun pause() {
+        paused = true
+        WinePrograms.signal(OsConstants.SIGSTOP)
     }
 
     private fun resumeGame() {
         if (!paused) return
         paused = false
-        signal(OsConstants.SIGCONT)
-    }
-
-    /** Sends [signal] to every Windows program: they are the processes started with a Windows folder. */
-    private fun signal(signal: Int) {
-        for (entry in File("/proc").list().orEmpty()) {
-            val pid = entry.toIntOrNull() ?: continue
-            if (pid == Process.myPid()) continue
-            val environment = try {
-                File("/proc/$pid/environ").readText()
-            } catch (e: IOException) {
-                continue
-            }
-            if ("WINEPREFIX=" !in environment) continue
-            try {
-                Os.kill(pid, signal)
-            } catch (e: ErrnoException) {
-                Log.w(TAG, "cannot signal $pid")
-            }
-        }
+        // Steam's browser stays stopped, or it would grow again.
+        WinePrograms.signal(OsConstants.SIGCONT, browser?.paused.orEmpty())
     }
 
     private fun askForSound() {

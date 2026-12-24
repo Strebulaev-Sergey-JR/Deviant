@@ -30,6 +30,11 @@ data class GameSettings(
     val stretch: Boolean = false,
     val showFps: Boolean = false,
     val textures: Textures = Textures.AUTO,
+    val fastSync: Boolean = true,
+    val fastCores: Boolean = false,
+    /** Faster translation of the game's instructions, which some games do not survive. */
+    val fastTranslation: Boolean = false,
+    val shortQueue: Boolean = false,
     /** Start the Steam client first, for a game that asks for it. */
     val steam: Boolean = true,
 ) {
@@ -45,6 +50,10 @@ data class GameSettings(
             .put("showFps", showFps)
             .put("startSteam", steam)
             .put("textures", textures.name)
+            .put("fastSync", fastSync)
+            .put("fastCores", fastCores)
+            .put("fastTranslation", fastTranslation)
+            .put("shortQueue", shortQueue)
         val file = file(context, appId)
         file.parentFile?.mkdirs()
         val next = File(file.path + ".new")
@@ -68,6 +77,10 @@ data class GameSettings(
                 showFps = json.optBoolean("showFps"),
                 steam = json.optBoolean("startSteam", true),
                 textures = Textures.valueOf(json.optString("textures", Textures.AUTO.name)),
+                fastSync = json.optBoolean("fastSync", true),
+                fastCores = json.optBoolean("fastCores"),
+                fastTranslation = json.optBoolean("fastTranslation"),
+                shortQueue = json.optBoolean("shortQueue"),
             )
         } catch (e: Exception) {
             GameSettings()
