@@ -109,8 +109,22 @@ object SteamClient {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
+    /** Valve puts a signature of its own in front of the zip, which Android's reader will not look past. */
+    private fun skipToZip(input: InputStream) {
+        input.mark(1024)
+        val head = ByteArray(1024)
+        val length = input.read(head)
+        val start = (0..length - 4).firstOrNull {
+            head[it] == 'P'.code.toByte() && head[it + 1] == 'K'.code.toByte() && head[it + 2] == 3.toByte() && head[it + 3] == 4.toByte()
+        } ?: throw IOException("The Steam download is not an archive")
+        input.reset()
+        for (i in 0 until start) input.read()
+    }
+
     private fun unpack(archive: File, folder: File) {
-        ZipInputStream(archive.inputStream().buffered()).use { zip ->
+        val input = archive.inputStream().buffered()
+        skipToZip(input)
+        ZipInputStream(input).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
                 val file = File(folder, entry.name.replace('\\', '/'))
