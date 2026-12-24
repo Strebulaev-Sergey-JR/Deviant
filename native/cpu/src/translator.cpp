@@ -1,0 +1,1450 @@
+#include "translator.h"
+
+namespace cpu {
+
+namespace {
+
+// Where each register of the program lives.
+constexpr Reg HOST[16] = {8, 0, 1, 27, 23, 29, 25, 26, 2, 3, 4, 5, 19, 20, 21, 22};
+constexpr Reg COUNT = HOST[1], STACK = HOST[4], FRAME = HOST[5], SOURCE = HOST[6], DESTINATION = HOST[7];
+constexpr Reg STATE = 28, PARITY = 24, ADJUST = 14;
+// Free for each instruction. PLACE holds an address, or where to go on.
+constexpr Reg T0 = 9, T1 = 10, T2 = 11, T3 = 12, T4 = 13, T5 = 15, T6 = 6, T7 = 7, PLACE = 17;
+// Used by the small helpers below, so no operand is ever kept in them.
+constexpr Reg BRIEF = 16, FLAGS = 30;
+constexpr Reg SP = 31;
+constexpr int V0 = 16, V1 = 17;
+
+constexpr int LONGEST = 64;  // instructions in one stretch
+
+constexpr int logOf(int size) { return size == 1 ? 0 : size == 2 ? 1 : size == 4 ? 2 : 3; }
+
+#define FIELD(name) int(offsetof(State, name))
+
+}  // namespace
+
+// ---- Flags ----
+
+// What the code at `pc` still wants to know of the flags. It is only looked at, never run.
+uint8_t Translator::wantedAt(uint64_t pc) const {
+    uint8_t wanted = 0, settled = 0;
+    for (int step = 0; step < 8; step++) {
+        uint8_t bytes[15];
+        const Instruction i = decode(bytes, read(pc, bytes), pc, options.wide);
+        wanted |= i.reads & ~settled;
+        if (!i.maybe) settled |= i.writes | i.vague;
+        if (settled == ALL_FLAGS) return wanted;
+        if (i.op == Op::Jump || i.op == Op::Call) pc = i.target;
+        else if (i.endsBlock() || i.op == Op::JumpIf || i.op == Op::Loop || i.op == Op::JumpIfZeroCount) break;
+        else pc = i.next();
+    }
+    return wanted | (ALL_FLAGS & ~settled);
+}
+
+void Translator::carryAsAfter(Carry form) {
+    if (carry == form) return;
+    readFlags(FLAGS);
+    logicImm(false, 2, FLAGS, FLAGS, 1u << 29);
+    writeFlags(FLAGS);
+    carry = form;
+}
+
+// All but the parity, which the processor does not have.
+Cond Translator::condition(int x86) {
+    Cond result = AL;
+    switch (x86 >> 1) {
+        case 0: result = VS; break;
+        case 1: result = carry == Carry::Subtracted ? LO : HS; break;
+        case 2: result = EQ; break;
+        case 3: carryAsAfter(Carry::Subtracted); result = LS; break;
+        case 4: result = MI; break;
+        case 6: result = LT; break;
+        case 7: result = LE; break;
+    }
+    return x86 & 1 ? opposite(result) : result;
+}
+
+// The lowest bit becomes 1 where the parity flag is 0.
+void Translator::oddParity(Reg to) {
+    eor(false, to, PARITY, PARITY, LSR, 4);
+    eor(false, to, to, to, LSR, 2);
+    eor(false, to, to, to, LSR, 1);
+}
+
+// Flags of a result that no arithmetic set, with the carry and overflow given as 0 or 1.
+void Translator::flagsOf(Reg result, int size, Reg carryBit, Reg overflowBit) {
+    if (wants(PF)) mov(true, PARITY, result);
+    if (!wants(CF | ZF | SF | OF)) return;
+    const bool setCarry = wants(CF) && carryBit != ZR, setOverflow = wants(OF) && overflowBit != ZR;
+    carry = Carry::Subtracted;
+    if (setCarry && !setOverflow && !wants(ZF | SF)) {
+        cmp(false, ZR, carryBit);
+        return;
+    }
+    if (size >= 4) {
+        cmp(size == 8, result, ZR);
+    } else {
+        lsl(false, BRIEF, result, 32 - 8 * size);
+        cmp(false, BRIEF, ZR);
+    }
+    if (!setCarry && !setOverflow) return;
+    readFlags(FLAGS);
+    if (setCarry) {
+        logicImm(false, 2, BRIEF, carryBit, 1);
+        bfi(false, FLAGS, BRIEF, 29, 1);
+    }
+    if (setOverflow) bfi(false, FLAGS, overflowBit, 28, 1);
+    writeFlags(FLAGS);
+}
+
+// Changes the carry, and the overflow if it is given, and leaves the other flags alone.
+void Translator::changeFlags(Reg carryBit, Reg overflowBit) {
+    const bool setCarry = wants(CF), setOverflow = overflowBit >= 0 && wants(OF);
+    if (!setCarry && !setOverflow) return;
+    if (setCarry && !wants(ZF | SF | OF)) {
+        cmp(false, ZR, carryBit);
+        carry = Carry::Subtracted;
+        return;
+    }
+    readFlags(FLAGS);
+    if (setCarry) {
+        logicImm(false, 2, BRIEF, carryBit, 1);
+        bfi(false, FLAGS, BRIEF, 29, 1);
+        carry = Carry::Subtracted;
+    }
+    if (setOverflow) bfi(false, FLAGS, overflowBit, 28, 1);
+    writeFlags(FLAGS);
+}
+
+void Translator::changeZero(Reg zeroBit) {
+    if (!wants(ZF)) return;
+    readFlags(FLAGS);
+    bfi(false, FLAGS, zeroBit, 30, 1);
+    writeFlags(FLAGS);
+}
+
+// ---- Going on ----
+
+void Translator::go(uint64_t target) {
+    if (wantedAt(target) & CF) carryAsAfter(Carry::Subtracted);
+    if (target == start) {
+        jump(startCode);
+        return;
+    }
+    // Goes on to the next instruction until the place is known, and then straight there.
+    sites->push_back({this->Assembler::code, target});
+    jump(this->Assembler::code + 1);
+    movImm(PLACE, target);
+    call(shared.link);
+    put(uint32_t(sites->size() - 1));
+}
+
+void Translator::goTo(Reg target) {
+    carryAsAfter(Carry::Subtracted);
+    if (target != PLACE) mov(true, PLACE, target);
+    Label& miss = atEnd([this] { jump(shared.lookup); });
+    ldr(3, BRIEF, STATE, FIELD(table));
+    ubfx(true, T0, PLACE, 0, TABLE_BITS);
+    add(true, BRIEF, BRIEF, T0, LSL, 4);
+    ldp(T0, T1, BRIEF, 0);
+    sub(true, T0, T0, PLACE);
+    cbnz(true, T0, miss);
+    br(T1);
+}
+
+void Translator::leave(Stop reason, uint64_t pc) {
+    carryAsAfter(Carry::Subtracted);
+    movImm(PLACE, pc);
+    movImm(BRIEF, uint32_t(reason));
+    jump(shared.stop);
+}
+
+// Code that is seldom needed goes behind the rest. It starts with the flags as they are now.
+Label& Translator::atEnd(std::function<void()> write) {
+    late.push_back(std::make_unique<Late>(Late{{}, carry, std::move(write)}));
+    return late.back()->from;
+}
+
+void Translator::help(void (*function)(State*, uint32_t), uint32_t argument) {
+    carryAsAfter(Carry::Subtracted);
+    movImm(T6, argument);
+    movImm(T5, uint64_t(function));
+    call(shared.help);
+}
+
+// ---- Operands ----
+
+void Translator::constantAdd(bool x, bool sub, bool flags, Reg d, Reg n, int64_t value, Reg spare) {
+    const bool turned = value < 0;
+    const uint64_t distance = turned ? 0 - uint64_t(value) : uint64_t(value);
+    if (distance < 4096) {
+        addSubImm(x, sub != turned, flags, d, n, uint32_t(distance));
+    } else if (!(distance & 0xFFF) && distance >> 12 < 4096) {
+        addSubImm(x, sub != turned, flags, d, n, uint32_t(distance >> 12), true);
+    } else {
+        movImm(spare, x ? uint64_t(value) : uint32_t(value));
+        addSub(x, sub, flags, d, n, spare);
+    }
+}
+
+Translator::Place Translator::place(const Instruction& i, int size) {
+    const Address& a = i.address;
+    const bool x = a.wide;
+    if (a.relative) {
+        movImm(PLACE, x ? i.next() + a.offset : uint32_t(i.next() + a.offset));
+        return {PLACE, 0};
+    }
+    Reg at = -1;
+    if (a.base >= 0 && a.index >= 0) {
+        add(x, PLACE, HOST[a.base], HOST[a.index], LSL, a.scale);
+        at = PLACE;
+    } else if (a.base >= 0) {
+        at = HOST[a.base];
+        // The upper half of a register does not count in an address of 32 bits.
+        if (options.wide && !x) {
+            mov(false, PLACE, at);
+            at = PLACE;
+        }
+    } else if (a.index >= 0) {
+        lsl(x, PLACE, HOST[a.index], a.scale);
+        at = PLACE;
+    }
+    int32_t offset = a.offset;
+    if (at < 0) {
+        movImm(PLACE, x ? uint64_t(int64_t(offset)) : uint32_t(offset));
+        at = PLACE;
+        offset = 0;
+    }
+    if (a.segment >= 0) {
+        ldr(3, BRIEF, STATE, FIELD(segment) + 8 * (a.segment - 4));
+        add(options.wide, PLACE, at, BRIEF);
+        at = PLACE;
+    }
+    // A small distance is left to the load or store. It cannot turn around the end of memory in
+    // a way that a working program would see: nothing is ever there.
+    if (!offsetFits(offset, logOf(size))) {
+        constantAdd(x, false, false, PLACE, at, offset, BRIEF);
+        return {PLACE, 0};
+    }
+    return {at, offset};
+}
+
+Reg Translator::wholePlace(const Instruction& i) {
+    const Place at = place(i, 1);
+    if (!at.offset) return at.base;
+    constantAdd(true, false, false, PLACE, at.base, at.offset, BRIEF);
+    return PLACE;
+}
+
+// Other threads do not look at the stack, so its order does not matter.
+bool Translator::ordered(const Instruction& i) const { return options.strict && i.address.base != 4; }
+
+void Translator::load(int size, Reg to, Place from, bool ordered) {
+    ldr(logOf(size), to, from.base, from.offset);
+    if (ordered) barrierAfterLoad();
+}
+
+void Translator::store(int size, Reg from, Place to, bool ordered) {
+    if (ordered) barrierBeforeStore();
+    str(logOf(size), from, to.base, to.offset);
+}
+
+// Bits above the size asked for may be anything, except for what comes from memory.
+Reg Translator::get(const Instruction& i, const Operand& o, int size, Reg spare, Place& at) {
+    switch (o.kind) {
+        case Operand::Register: return HOST[o.reg];
+        case Operand::High: ubfx(false, spare, HOST[o.reg], 8, 8); return spare;
+        case Operand::Memory:
+            at = place(i, size);
+            load(size, spare, at, ordered(i));
+            return spare;
+        default: movImm(spare, size == 8 ? uint64_t(i.immediate) : uint32_t(i.immediate)); return spare;
+    }
+}
+
+Reg Translator::extended(Reg from, int size, bool isSigned, Reg to) {
+    if (size == 8) return from;
+    if (isSigned) sbfx(true, to, from, 0, 8 * size);
+    else ubfx(true, to, from, 0, 8 * size);
+    return to;
+}
+
+void Translator::set(const Instruction& i, const Operand& o, int size, Reg value, const Place& at) {
+    if (o.kind == Operand::Memory) store(size, value, at, ordered(i));
+    else if (o.kind == Operand::High) bfi(options.wide, HOST[o.reg], value, 8, 8);
+    else if (size < 4) bfi(options.wide, HOST[o.reg], value, 0, 8 * size);
+    else if (value != HOST[o.reg]) mov(size == 8, HOST[o.reg], value);
+}
+
+Translator::Second Translator::second(const Instruction& i, int size, Reg spare, Place& at) {
+    if (i.from.kind == Operand::Immediate) return {true, i.immediate, ZR};
+    return {false, 0, get(i, i.from, size, spare, at)};
+}
+
+Reg Translator::inRegister(const Second& s, int size, Reg spare) {
+    if (!s.constant) return s.reg;
+    movImm(spare, size == 8 ? uint64_t(s.value) : uint32_t(s.value));
+    return spare;
+}
+
+// ---- Arithmetic ----
+
+// Works out one of the eight basic operations with the flags that are wanted. Without `needed`
+// the result itself does not matter, and `result` is only a place to use.
+void Translator::compute(AluOp op, int size, Reg a, Second b, Reg result, bool needed) {
+    const bool x = size == 8, flags = wants(CF | ZF | SF | OF);
+    const bool sub = op == AluOp::Sub || op == AluOp::Cmp || op == AluOp::Sbb;
+    const bool withCarry = op == AluOp::Adc || op == AluOp::Sbb;
+    if (!needed && !wants(PF | AF)) result = ZR;
+
+    if (sub || withCarry || op == AluOp::Add) {
+        if (wants(AF)) {
+            if (!b.constant) eor(true, ADJUST, a, b.reg);
+            else if (b.value & 16) logicImm(true, 2, ADJUST, a, 16);
+            else mov(true, ADJUST, a);
+        }
+        const Carry form = sub ? Carry::Subtracted : Carry::Added;
+        if (withCarry && size < 4) {
+            withCarryNarrow(sub, size, a, b, result);
+        } else if (withCarry) {
+            const Reg other = inRegister(b, size, BRIEF);
+            carryAsAfter(form);
+            adcSbc(x, sub, flags, result, a, other);
+        } else if (size < 4 && flags) {
+            // At the top of a register the processor's flags are right for small numbers too.
+            const int up = 32 - 8 * size;
+            lsl(false, BRIEF, a, up);
+            if (b.constant) movImm(FLAGS, uint32_t(b.value) << up);
+            addSub(false, sub, true, BRIEF, BRIEF, b.constant ? FLAGS : b.reg, LSL, b.constant ? 0 : up);
+            if (result != ZR) lsr(false, result, BRIEF, up);
+            carry = form;
+        } else if (flags || result != ZR) {
+            if (b.constant) constantAdd(x, sub, flags, result, a, b.value, BRIEF);
+            else addSub(x, sub, flags, result, a, b.reg);
+            if (flags) carry = form;
+        }
+        if (wants(AF)) eor(true, ADJUST, ADJUST, result);
+        if (wants(PF)) mov(true, PARITY, result);
+        return;
+    }
+
+    if (!b.constant && b.reg == a) {
+        const Reg same = op == AluOp::Xor ? ZR : a;
+        // Even onto itself this clears the upper half.
+        if (needed && (result != same || (size == 4 && options.wide))) mov(size != 4, result, same);
+        flagsOf(same, size);
+        return;
+    }
+    const uint64_t value = x ? uint64_t(b.value) : uint32_t(b.value);
+    const bool direct = op == AluOp::And && size >= 4 && flags && !wants(CF);
+    const int kind = direct ? 3 : op == AluOp::And ? 0 : op == AluOp::Or ? 1 : 2;
+    const Reg to = result != ZR || direct ? result : BRIEF;
+    if (!needed && !flags && !wants(PF)) return;
+    if (!b.constant) {
+        logic(x, kind, to, a, b.reg);
+    } else if (!logicImm(x, kind, to, a, value)) {
+        movImm(BRIEF, value);
+        logic(x, kind, to, a, BRIEF);
+    }
+    if (direct) {
+        carry = Carry::Added;
+        if (wants(PF)) mov(true, PARITY, to);
+    } else {
+        flagsOf(to, size);
+    }
+}
+
+// The processor adds a carry only at the bottom of a register, so for small numbers this is done by hand.
+void Translator::withCarryNarrow(bool sub, int size, Reg a, Second b, Reg result) {
+    const int bits = 8 * size;
+    cset(T4, carry == Carry::Subtracted ? LO : HS);
+    ubfx(false, T6, a, 0, bits);
+    if (b.constant) movImm(T7, uint32_t(b.value) & ((1u << bits) - 1));
+    else ubfx(false, T7, b.reg, 0, bits);
+    addSub(false, sub, false, T3, T6, T7);
+    addSub(false, sub, false, T3, T3, T4);
+    if (wants(CF | ZF | SF | OF)) {
+        ubfx(false, T5, T3, bits, 1);
+        eor(false, T4, T6, T3);
+        eor(false, T6, sub ? T6 : T3, T7);
+        and_(false, T6, T6, T4);
+        ubfx(false, T6, T6, bits - 1, 1);
+        flagsOf(T3, size, T5, T6);
+    }
+    if (result != ZR) mov(false, result, T3);
+}
+
+// The processor changes memory in one go only where the address is a multiple of the size. x86 does
+// so anywhere, but programs hardly ever rely on it, so there it is a plain load and store.
+void Translator::evenOrNot(int size, Reg at, const std::function<void(bool)>& write) {
+    if (size == 1) {
+        write(true);
+    } else {
+        Label uneven, done;
+        logicImm(true, 0, T3, at, uint64_t(size - 1));
+        cbnz(false, T3, uneven);
+        write(true);
+        b(done);
+        bind(uneven);
+        barrier();
+        write(false);
+        bind(done);
+    }
+    barrier();
+}
+
+void Translator::loadLocked(bool even, int size, Reg at) {
+    if (even) ldaxr(logOf(size), T0, at);
+    else ldr(logOf(size), T0, at);
+}
+
+void Translator::storeLocked(bool even, int size, Reg value, Reg at, Label& again) {
+    if (!even) return str(logOf(size), value, at);
+    stlxr(logOf(size), T3, value, at);
+    cbnz(false, T3, again);
+}
+
+// Repeats a change until no other thread came in between. It turns T0 into T2.
+void Translator::lockedChange(const Instruction& i, int size, const std::function<void()>& change) {
+    const Reg at = wholePlace(i);
+    evenOrNot(size, at, [&](bool even) {
+        Label again;
+        bind(again);
+        loadLocked(even, size, at);
+        const uint8_t all = wanted;
+        wanted = 0;
+        change();
+        wanted = all;
+        storeLocked(even, size, T2, at, again);
+    });
+}
+
+void Translator::alu(const Instruction& i, AluOp op, Second b, bool keepCarry) {
+    const int size = i.size;
+    const bool needed = op != AluOp::Cmp, locked = i.lock && needed && i.to.kind == Operand::Memory;
+    Place at{};
+    Reg a = T0, result = T2;
+    if (locked) {
+        // Inside the loop the carry must not be turned round again each time.
+        if (op == AluOp::Adc || op == AluOp::Sbb) carryAsAfter(op == AluOp::Adc ? Carry::Added : Carry::Subtracted);
+        lockedChange(i, size, [&] { compute(op, size, T0, b, T2, true); });
+    } else {
+        a = get(i, i.to, size, T0, at);
+        if (needed && i.to.kind == Operand::Register && size >= 4) result = HOST[i.to.reg];
+    }
+    const uint8_t all = wanted;
+    const Carry form = carry;
+    const bool restore = keepCarry && wants(CF) && wants(ZF | SF | OF);
+    if (restore) readFlags(T6);
+    if (keepCarry) wanted &= ~CF;
+    compute(op, size, a, b, result, needed && !locked);
+    wanted = all;
+    if (restore) {
+        ubfx(false, T6, T6, 29, 1);
+        readFlags(FLAGS);
+        bfi(false, FLAGS, T6, 29, 1);
+        writeFlags(FLAGS);
+    }
+    if (keepCarry) carry = form;
+    if (needed && !locked) set(i, i.to, size, result, at);
+}
+
+// ---- Shifts ----
+
+void Translator::shift(const Instruction& i) {
+    const int size = i.size, bits = 8 * size, count = int(i.immediate);
+    const bool x = size == 8, left = i.kind == uint8_t(ShiftOp::Shl), isSigned = i.kind == uint8_t(ShiftOp::Sar);
+    const bool clears = size == 4 && options.wide && i.to.kind == Operand::Register;
+    if (!i.byCount && !count) {
+        if (clears) mov(false, HOST[i.to.reg], HOST[i.to.reg]);
+        return;
+    }
+    if (i.kind == uint8_t(ShiftOp::Rol) || i.kind == uint8_t(ShiftOp::Ror)) return rotate(i);
+
+    Place at{};
+    if (i.kind == uint8_t(ShiftOp::Rcl) || i.kind == uint8_t(ShiftOp::Rcr)) {
+        const Reg a = get(i, i.to, size, T0, at);
+        str(3, a, STATE, FIELD(argument));
+        if (!i.byCount) movImm(T1, uint64_t(count));
+        str(3, i.byCount ? COUNT : T1, STATE, FIELD(argument) + 8);
+        help(helpRotateThroughCarry, uint32_t(size) | uint32_t(i.kind == uint8_t(ShiftOp::Rcr)) << 8);
+        ldr(3, T2, STATE, FIELD(result));
+        return set(i, i.to, size, T2, at);
+    }
+
+    const Shift kind = left ? LSL : isSigned ? ASR : LSR;
+    const Reg a = get(i, i.to, size, T0, at);
+    const Reg result = i.to.kind == Operand::Register && size >= 4 ? HOST[i.to.reg] : T2;
+    const Reg from = size < 4 && !left ? extended(a, size, isSigned, T1) : a;
+    const bool any = wants(CF | PF | ZF | SF | OF), lost = wants(CF | OF);
+    const bool overflow = wants(OF) && (i.byCount || count == 1);
+
+    if (i.byCount && !any) {
+        shiftBy(x, kind, result, from, COUNT);
+        return set(i, i.to, size, result, at);
+    }
+    Label done;
+    if (i.byCount) {
+        // Shifting by nothing leaves the flags alone.
+        carryAsAfter(Carry::Subtracted);
+        logicImm(false, 0, T4, COUNT, x ? 63 : 31);
+        if (clears) mov(false, HOST[i.to.reg], HOST[i.to.reg]);
+        cbz(false, T4, done);
+        if (lost && (size >= 4 || !left)) {
+            // The last bit to go.
+            if (left) sub(false, T3, ZR, T4);
+            else addSubImm(false, true, false, T3, T4, 1);
+            shiftBy(x, LSR, T3, from, T3);
+            logicImm(false, 0, T3, T3, 1);
+        }
+    } else if (lost) {
+        if (!left) ubfx(x, T3, from, count - 1, 1);
+        else if (count <= bits) ubfx(x, T3, from, bits - count, 1);
+        else movImm(T3, 0);
+    }
+    if (overflow && !left && !isSigned) ubfx(x, T5, from, bits - 1, 1);
+
+    if (i.byCount) shiftBy(x, kind, result, from, T4);
+    else if (left) lsl(x, result, from, count);
+    else if (isSigned) asr(x, result, from, count);
+    else lsr(x, result, from, count);
+
+    if (lost && i.byCount && left && size < 4) ubfx(false, T3, result, bits, 1);
+    if (overflow && left) {
+        ubfx(x, T5, result, bits - 1, 1);
+        eor(false, T5, T5, T3);
+    }
+    if (any) flagsOf(result, size, wants(CF) ? T3 : ZR, overflow && !isSigned ? T5 : ZR);
+    set(i, i.to, size, result, at);
+    bind(done);
+}
+
+void Translator::rotate(const Instruction& i) {
+    const int size = i.size, bits = 8 * size, count = int(i.immediate);
+    const bool x = size == 8, left = i.kind == uint8_t(ShiftOp::Rol);
+    Place at{};
+    const Reg a = get(i, i.to, size, T0, at);
+    const Reg result = i.to.kind == Operand::Register && size >= 4 ? HOST[i.to.reg] : T2;
+    Reg from = a;
+    if (size < 4) {
+        // Small numbers are repeated until they fill a register, which then turns as a whole.
+        ubfx(false, T1, a, 0, bits);
+        if (size == 1) bfi(false, T1, T1, 8, 8);
+        bfi(false, T1, T1, 16, 16);
+        from = T1;
+    }
+    Label done;
+    if (i.byCount) {
+        if (wants(CF | OF)) {
+            carryAsAfter(Carry::Subtracted);
+            logicImm(false, 0, T4, COUNT, x ? 63 : 31);
+            if (size == 4 && options.wide && i.to.kind == Operand::Register) mov(false, a, a);
+            cbz(false, T4, done);
+        }
+        if (left) sub(false, T3, ZR, COUNT);
+        shiftBy(x, ROR, result, from, left ? T3 : COUNT);
+    } else {
+        const int width = x ? 64 : 32;
+        extr(x, result, from, from, left ? (width - count) % width : count);
+    }
+    if (wants(CF | OF)) {
+        ubfx(x, T3, result, left ? 0 : bits - 1, 1);
+        ubfx(x, T5, result, left ? bits - 1 : bits - 2, 1);
+        eor(false, T5, T5, T3);
+        changeFlags(T3, T5);
+    }
+    set(i, i.to, size, result, at);
+    bind(done);
+}
+
+void Translator::shiftDouble(const Instruction& i) {
+    const int size = i.size, bits = 8 * size, count = int(i.immediate);
+    const bool x = size == 8;
+    const bool clears = size == 4 && options.wide && i.to.kind == Operand::Register;
+    if (clears) mov(false, HOST[i.to.reg], HOST[i.to.reg]);
+    if (!i.byCount && !count) return;
+    Place at{};
+    const Reg a = get(i, i.to, size, T0, at), other = HOST[i.from.reg];
+    const Reg result = i.to.kind == Operand::Register && size >= 4 ? HOST[i.to.reg] : T2;
+    Label done;
+    if (i.byCount) {
+        carryAsAfter(Carry::Subtracted);
+        logicImm(false, 0, T4, COUNT, x ? 63 : 31);
+        cbz(false, T4, done);
+    }
+    if (wants(OF)) ubfx(x, T5, a, bits - 1, 1);
+
+    // Of 16 bits, both halves fit in one register.
+    Reg from = a;
+    if (size == 2) {
+        ubfx(false, T1, i.right ? a : other, 0, 16);
+        bfi(false, T1, i.right ? other : a, 16, 16);
+        from = T1;
+    }
+    const int width = x ? 64 : 32;
+    if (wants(CF)) {
+        if (!i.byCount) {
+            ubfx(x, T3, from, i.right ? count - 1 : width - count, 1);
+        } else {
+            if (i.right) addSubImm(false, true, false, T3, T4, 1);
+            else sub(false, T3, ZR, T4);
+            shiftBy(x, LSR, T3, from, T3);
+            logicImm(false, 0, T3, T3, 1);
+        }
+    }
+    if (size == 2) {
+        if (!i.byCount) movImm(T4, uint64_t(count));
+        shiftBy(false, i.right ? LSR : LSL, T2, T1, T4);
+        if (!i.right) lsr(false, T2, T2, 16);
+    } else if (!i.byCount) {
+        if (i.right) extr(x, result, other, a, count);
+        else extr(x, result, a, other, bits - count);
+    } else {
+        // What comes in moves by one first, so that the rest is never a whole register.
+        if (i.right) lsl(x, T6, other, 1);
+        else lsr(x, T6, other, 1);
+        mvn(false, T7, T4);
+        shiftBy(x, i.right ? LSL : LSR, T6, T6, T7);
+        shiftBy(x, i.right ? LSR : LSL, T7, a, T4);
+        orr(x, result, T7, T6);
+    }
+    if (wants(OF)) {
+        ubfx(x, T1, result, bits - 1, 1);
+        eor(false, T5, T5, T1);
+    }
+    flagsOf(result, size, wants(CF) ? T3 : ZR, wants(OF) ? T5 : ZR);
+    set(i, i.to, size, result, at);
+    bind(done);
+}
+
+// ---- Bits ----
+
+void Translator::bitTest(const Instruction& i) {
+    const int size = i.size, bits = 8 * size, log = logOf(size);
+    const bool x = size == 8, constant = i.from.kind == Operand::Immediate;
+    const bool changes = i.kind != uint8_t(BitOp::Test), inMemory = i.to.kind == Operand::Memory;
+    const int number = int(i.immediate);
+    Reg index = constant ? ZR : HOST[i.from.reg];
+
+    Reg base = ZR;
+    if (inMemory) {
+        base = wholePlace(i);
+        if (!constant) {
+            // The number may reach far beyond the operand, in both directions.
+            sbfx(true, T4, index, log + 3, bits - log - 3);
+            add(i.address.wide, PLACE, base, T4, LSL, log);
+            base = PLACE;
+        }
+    }
+    if (!constant && size == 2) {
+        ubfx(false, T5, index, 0, 4);
+        index = T5;
+    }
+    const auto change = [&](Reg from, Reg to) {
+        const int kind = i.kind == uint8_t(BitOp::Set) ? 1 : i.kind == uint8_t(BitOp::Reset) ? 0 : 2;
+        if (constant) {
+            const uint64_t bit = 1ull << number;
+            logicImm(x, kind, to, from, kind ? bit : x ? ~bit : uint32_t(~bit));
+        } else {
+            movImm(T1, 1);
+            shiftBy(x, LSL, T1, T1, index);
+            logic(x, kind, to, from, T1, LSL, 0, kind == 0);
+        }
+    };
+    const auto test = [&](Reg from) {
+        if (!wants(CF)) return;
+        if (constant) {
+            ubfx(x, T3, from, number, 1);
+        } else {
+            shiftBy(x, LSR, T3, from, index);
+            logicImm(false, 0, T3, T3, 1);
+        }
+    };
+
+    if (inMemory && changes && i.lock) {
+        evenOrNot(size, base, [&](bool even) {
+            Label again;
+            bind(again);
+            loadLocked(even, size, base);
+            change(T0, T2);
+            storeLocked(even, size, T2, base, again);
+        });
+        test(T0);
+    } else if (inMemory) {
+        load(size, T0, {base, 0}, ordered(i));
+        test(T0);
+        if (changes) {
+            change(T0, T2);
+            store(size, T2, {base, 0}, ordered(i));
+        }
+    } else {
+        const Reg a = HOST[i.to.reg];
+        test(a);
+        if (changes) {
+            const Reg result = size >= 4 ? a : T2;
+            change(a, result);
+            set(i, i.to, size, result, {});
+        }
+    }
+    if (wants(CF)) changeFlags(T3);
+}
+
+void Translator::scan(const Instruction& i) {
+    const int size = i.size, bits = 8 * size;
+    const bool x = size == 8;
+    Place at{};
+    Reg from = get(i, i.from, size, T0, at);
+    if (i.op == Op::CountBits) {
+        from = extended(from, size, false, T1);
+        toVector(V0, from);
+        countBits(V0, V0);
+        addAcross(V0, V0);
+        fromVector(T2, V0);
+        flagsOf(T2, 4);
+        if (wants(PF)) movImm(PARITY, 1);
+        if (wants(AF)) movImm(ADJUST, 0);
+        return set(i, i.to, size, T2, at);
+    }
+    if (i.op == Op::TrailingZeros || i.op == Op::LeadingZeros) {
+        if (size == 2) {
+            // A one just past the end stops the count there.
+            if (i.op == Op::TrailingZeros) {
+                logicImm(false, 1, T1, from, 0x10000);
+            } else {
+                lsl(false, T1, from, 16);
+                logicImm(false, 1, T1, T1, 0x8000);
+            }
+            from = T1;
+        }
+        if (i.op == Op::TrailingZeros) {
+            rbit(x, T2, from);
+            from = T2;
+        }
+        clz(x, T2, from);
+        lsr(false, T3, T2, logOf(size) + 3);
+        flagsOf(T2, 4, T3);
+        return set(i, i.to, size, T2, at);
+    }
+    if (size == 2) from = extended(from, 2, false, T1);
+    if (i.op == Op::ScanForward) {
+        rbit(x, T2, from);
+        clz(x, T2, T2);
+    } else {
+        clz(x, T2, from);
+        logicImm(false, 2, T2, T2, x ? 63 : 31);
+    }
+    // Without a single one there is nothing to tell, and the register stays as it was.
+    cmp(x, from, ZR);
+    carry = Carry::Subtracted;
+    csel(bits == 64, T2, T2, HOST[i.to.reg], NE);
+    set(i, i.to, size, T2, at);
+}
+
+// ---- Multiplying and dividing ----
+
+void Translator::multiply(const Instruction& i) {
+    const int size = i.size;
+    const bool flags = wants(CF | OF);
+    Place at{};
+    // Both flags tell that the upper half of the result matters. The comparison before this says so.
+    const auto tell = [&] {
+        ccmp(false, ZR, ZR, 1, EQ);
+        carry = Carry::Subtracted;
+    };
+    if (i.op == Op::Imul) {
+        const Reg a = get(i, i.from, size, T0, at);
+        const Reg to = HOST[i.to.reg];
+        Reg b = to;
+        if (i.fromSize) {
+            movImm(T1, size == 8 ? uint64_t(i.immediate) : uint32_t(i.immediate));
+            b = T1;
+        }
+        if (!flags) {
+            const Reg result = size >= 4 ? to : T2;
+            mul(size == 8, result, a, b);
+            return set(i, i.to, size, result, at);
+        }
+        if (size == 8) {
+            mulHigh(true, T3, a, b);
+            mul(true, T2, a, b);
+            addSub(true, true, true, ZR, T3, T2, ASR, 63);
+        } else if (size == 4) {
+            mulLong(true, T2, a, b);
+            cmpSigned(true, T2, T2, 2);
+        } else {
+            sbfx(false, T2, a, 0, 16);
+            sbfx(false, T3, b, 0, 16);
+            mul(false, T2, T2, T3);
+            cmpSigned(false, T2, T2, 1);
+        }
+        tell();
+        return set(i, i.to, size, T2, at);
+    }
+
+    const bool isSigned = i.op == Op::ImulWide;
+    const Reg low = HOST[0], high = HOST[2];
+    const Reg b = get(i, i.to, size, T0, at);
+    if (size == 8) {
+        mulHigh(isSigned, T3, low, b);
+        mul(true, low, low, b);
+        mov(true, high, T3);
+        if (!flags) return;
+        if (isSigned) addSub(true, true, true, ZR, high, low, ASR, 63);
+        else cmp(true, high, ZR);
+        return tell();
+    }
+    if (size == 4) {
+        mulLong(isSigned, T2, low, b);
+        mov(false, low, T2);
+        lsr(true, high, T2, 32);
+        if (!flags) return;
+        if (isSigned) cmpSigned(true, T2, T2, 2);
+        else cmp(false, high, ZR);
+        return tell();
+    }
+    const int bits = 8 * size;
+    extended(low, size, isSigned, T1);
+    extended(b, size, isSigned, T2);
+    mul(false, T2, T1, T2);
+    bfi(options.wide, low, T2, 0, 16);
+    lsr(false, T3, T2, bits);
+    if (size == 2) bfi(options.wide, high, T3, 0, 16);
+    if (!flags) return;
+    if (isSigned) cmpSigned(false, T2, T2, size == 1 ? 0 : 1);
+    else cmp(false, T3, ZR);
+    tell();
+}
+
+void Translator::divide(const Instruction& i) {
+    const int size = i.size, bits = 8 * size;
+    const bool isSigned = i.op == Op::Idiv;
+    const Reg low = HOST[0], high = HOST[2];
+    const uint64_t pc = i.pc;
+    Place at{};
+    const Reg given = get(i, i.to, size, T0, at);
+    Label& error = atEnd([this, pc] { leave(Stop::DivideError, pc); });
+    Label done;
+
+    if (size == 8) {
+        Label whole;
+        if (!isSigned) {
+            cbnz(true, high, whole);
+            cbz(true, given, error);
+            Assembler::divide(true, false, T3, low, given);
+            msub(true, high, T3, given, low);
+            mov(true, low, T3);
+            b(done);
+        }
+        bind(whole);
+        str(3, given, STATE, FIELD(argument));
+        // The flags are lost either way, and both ways must meet with them in the same form.
+        help(helpDivide, isSigned);
+        ldr(2, T0, STATE, FIELD(fault));
+        cbnz(false, T0, error);
+        bind(done);
+        return;
+    }
+
+    const Reg by = extended(given, size, isSigned, T2);
+    cbz(false, by, error);
+    const bool x = size == 4;
+    if (size == 1) {
+        if (isSigned) sbfx(false, T1, low, 0, 16);
+        else ubfx(false, T1, low, 0, 16);
+    } else if (size == 2) {
+        ubfx(false, T1, low, 0, 16);
+        bfi(false, T1, high, 16, 16);
+    } else {
+        if (!isSigned) {
+            // Mostly there is no upper half, and then a much shorter division does.
+            Label whole;
+            cbnz(false, high, whole);
+            Assembler::divide(false, false, T3, low, by);
+            msub(false, high, T3, by, low);
+            mov(false, low, T3);
+            b(done);
+            bind(whole);
+        }
+        mov(false, T1, low);
+        bfi(true, T1, high, 32, 32);
+    }
+    Assembler::divide(x, isSigned, T3, T1, by);
+    if (isSigned) {
+        sbfx(x, T4, T3, 0, bits);
+        sub(x, T4, T4, T3);
+    } else {
+        lsr(x, T4, T3, bits);
+    }
+    cbnz(x, T4, error);
+    msub(x, T4, T3, by, T1);
+    if (size == 1) {
+        bfi(options.wide, low, T3, 0, 8);
+        bfi(options.wide, low, T4, 8, 8);
+    } else if (size == 2) {
+        bfi(options.wide, low, T3, 0, 16);
+        bfi(options.wide, high, T4, 0, 16);
+    } else {
+        mov(false, low, T3);
+        mov(false, high, T4);
+    }
+    bind(done);
+}
+
+// ---- Exchanges ----
+
+void Translator::exchange(const Instruction& i) {
+    const int size = i.size;
+    Place at{};
+    if (i.to.kind == Operand::Memory) {
+        const Reg value = get(i, i.from, size, T1, at);
+        const Reg base = wholePlace(i);
+        evenOrNot(size, base, [&](bool even) {
+            Label again;
+            bind(again);
+            loadLocked(even, size, base);
+            storeLocked(even, size, value, base, again);
+        });
+        return set(i, i.from, size, T0, at);
+    }
+    mov(true, T0, get(i, i.to, size, T0, at));
+    const Reg other = get(i, i.from, size, T1, at);
+    if (size == 4) mov(false, HOST[i.to.reg], other);
+    else set(i, i.to, size, other, at);
+    set(i, i.from, size, T0, at);
+}
+
+void Translator::compareExchange(const Instruction& i) {
+    const int size = i.size, bits = 8 * size;
+    const bool x = size == 8;
+    const Reg expected = HOST[0];
+    const Operand accumulator = Operand::of(0);
+    Place at{};
+    const Reg value = get(i, i.from, size, T1, at);
+    const auto differs = [&](Reg with) {
+        eor(x, T3, T0, with);
+        if (size < 4) ubfx(false, T3, T3, 0, bits);
+    };
+    Label end;
+    if (i.lock && i.to.kind == Operand::Memory) {
+        const Reg base = wholePlace(i);
+        evenOrNot(size, base, [&](bool even) {
+            Label again, failed;
+            bind(again);
+            loadLocked(even, size, base);
+            differs(expected);
+            cbnz(x, T3, failed);
+            storeLocked(even, size, value, base, again);
+            bind(failed);
+        });
+        compute(AluOp::Cmp, size, expected, {false, 0, T0}, T2, false);
+        differs(expected);
+        cbz(x, T3, end);
+        set(i, accumulator, size, T0, at);
+        bind(end);
+        return;
+    }
+    Label failed;
+    mov(true, T0, get(i, i.to, size, T0, at));
+    compute(AluOp::Cmp, size, expected, {false, 0, T0}, T2, false);
+    differs(expected);
+    cbnz(x, T3, failed);
+    set(i, i.to, size, value, at);
+    b(end);
+    bind(failed);
+    if (size == 4 && options.wide && i.to.kind == Operand::Register) mov(false, HOST[i.to.reg], T0);
+    set(i, accumulator, size, T0, at);
+    bind(end);
+}
+
+void Translator::compareExchangePair(const Instruction& i) {
+    const Reg base = wholePlace(i);
+    if (i.size == 4) {
+        const Reg low = HOST[0], high = HOST[2];
+        mov(false, T4, low);
+        bfi(true, T4, high, 32, 32);
+        mov(false, T1, HOST[3]);
+        bfi(true, T1, HOST[1], 32, 32);
+        evenOrNot(8, base, [&](bool even) {
+            Label again, failed, end;
+            bind(again);
+            loadLocked(even, 8, base);
+            sub(true, T3, T0, T4);
+            cbnz(true, T3, failed);
+            storeLocked(even, 8, T1, base, again);
+            movImm(T5, 1);
+            b(end);
+            bind(failed);
+            movImm(T5, 0);
+            mov(false, low, T0);
+            lsr(true, high, T0, 32);
+            bind(end);
+        });
+        return changeZero(T5);
+    }
+    Label again, failed, end;
+    bind(again);
+    ldaxp(T0, T1, base);
+    eor(true, T2, T0, HOST[0]);
+    eor(true, T3, T1, HOST[2]);
+    orr(true, T2, T2, T3);
+    cbnz(true, T2, failed);
+    stlxp(T3, HOST[3], HOST[1], base);
+    cbnz(false, T3, again);
+    movImm(T5, 1);
+    b(end);
+    bind(failed);
+    movImm(T5, 0);
+    mov(true, HOST[0], T0);
+    mov(true, HOST[2], T1);
+    bind(end);
+    barrier();
+    changeZero(T5);
+}
+
+void Translator::exchangeAdd(const Instruction& i) {
+    const int size = i.size;
+    Place at{};
+    const Second value = {false, 0, get(i, i.from, size, T1, at)};
+    if (i.lock && i.to.kind == Operand::Memory) {
+        lockedChange(i, size, [&] { compute(AluOp::Add, size, T0, value, T2, true); });
+        compute(AluOp::Add, size, T0, value, T2, false);
+        return set(i, i.from, size, T0, at);
+    }
+    mov(true, T0, get(i, i.to, size, T0, at));
+    compute(AluOp::Add, size, T0, value, T2, true);
+    set(i, i.from, size, T0, at);
+    set(i, i.to, size, T2, at);
+}
+
+// ---- The stack and strings ----
+
+void Translator::push(int size, Reg value) {
+    if (value == STACK) {
+        mov(true, BRIEF, STACK);
+        value = BRIEF;
+    }
+    strPre(logOf(size), value, STACK, -size);
+}
+
+void Translator::pop(int size, Reg to) { ldrPost(logOf(size), to, STACK, size); }
+
+// T6 holds the direction.
+void Translator::step(const Instruction& i, Reg pointer) { add(options.wide, pointer, pointer, T6, LSL, logOf(i.size)); }
+
+void Translator::copyOrFill(const Instruction& i) {
+    const int size = i.size, log = logOf(size);
+    const bool x = options.wide, copies = i.op == Op::MoveString;
+    const Reg value = copies ? T0 : HOST[0];
+    Label done, back, backwards, each, one, many, finish;
+    cbz(x, COUNT, done);
+    if (options.strict) barrier();
+    ldr(2, T6, STATE, FIELD(direction));
+    tbnz(T6, 31, back);
+    if (copies) {
+        // Where the copy runs closely behind itself, it repeats a pattern, and big steps would not.
+        sub(true, T0, DESTINATION, SOURCE);
+        lsr(true, T0, T0, 5);
+        cbz(true, T0, each);
+    }
+    lsr(true, T1, COUNT, 5 - log);
+    cbz(true, T1, each);
+    if (!copies) fill(log, V0, HOST[0]);
+    bind(many);
+    if (copies) {
+        ldpQ(V0, V1, SOURCE, 0);
+        addSubImm(true, false, false, SOURCE, SOURCE, 32);
+    }
+    stpQ(V0, copies ? V1 : V0, DESTINATION, 0);
+    addSubImm(true, false, false, DESTINATION, DESTINATION, 32);
+    addSubImm(x, true, false, COUNT, COUNT, uint32_t(32 >> log));
+    addSubImm(true, true, false, T1, T1, 1);
+    cbnz(true, T1, many);
+    bind(each);
+    cbz(x, COUNT, finish);
+    bind(one);
+    if (copies) ldrPost(log, T0, SOURCE, size);
+    strPost(log, value, DESTINATION, size);
+    addSubImm(x, true, false, COUNT, COUNT, 1);
+    cbnz(x, COUNT, one);
+    b(finish);
+    bind(back);
+    bind(backwards);
+    if (copies) ldrPost(log, T0, SOURCE, -size);
+    strPost(log, value, DESTINATION, -size);
+    addSubImm(x, true, false, COUNT, COUNT, 1);
+    cbnz(x, COUNT, backwards);
+    bind(finish);
+    if (options.strict) barrier();
+    bind(done);
+}
+
+void Translator::string(const Instruction& i) {
+    const int size = i.size;
+    const bool x = options.wide, repeats = i.repeat || i.repeatNot;
+    if (i.address.segment >= 0) return leave(Stop::Unknown, i.pc);
+    if (repeats && (i.op == Op::MoveString || i.op == Op::StoreString)) return copyOrFill(i);
+    const bool compares = i.op == Op::ScanString || i.op == Op::CompareString;
+    Label done, out, again;
+    if (repeats) {
+        if (compares) carryAsAfter(Carry::Subtracted);
+        cbz(x, COUNT, done);
+    }
+    ldrs(true, 2, T6, STATE, FIELD(direction));
+    bind(again);
+    Reg a = HOST[0];
+    if (i.op == Op::MoveString || i.op == Op::LoadString || i.op == Op::CompareString) {
+        a = T0;
+        load(size, a, {SOURCE, 0}, options.strict);
+        step(i, SOURCE);
+    }
+    if (compares) load(size, T1, {DESTINATION, 0}, options.strict);
+    else if (i.op != Op::LoadString) store(size, a, {DESTINATION, 0}, options.strict);
+    if (i.op != Op::LoadString) step(i, DESTINATION);
+    if (repeats) {
+        addSubImm(x, true, false, COUNT, COUNT, 1);
+        if (compares) {
+            eor(size == 8, T3, a, T1);
+            if (size < 4) ubfx(false, T3, T3, 0, 8 * size);
+            if (i.repeat) cbnz(size == 8, T3, out);
+            else cbz(size == 8, T3, out);
+        }
+        cbnz(x, COUNT, again);
+    }
+    bind(out);
+    if (compares) compute(AluOp::Cmp, size, a, {false, 0, T1}, T2, false);
+    if (i.op == Op::LoadString) set(i, Operand::of(0), size, a, {});
+    bind(done);
+}
+
+// ---- One instruction ----
+
+void Translator::write(const Instruction& i) {
+    const int size = i.size;
+    const bool x = size == 8;
+    const int stack = options.wide ? 8 : 4;
+    Place at{};
+    switch (i.op) {
+        case Op::Alu: {
+            const Second b = second(i, size, T1, at);
+            return alu(i, AluOp(i.kind), b, false);
+        }
+        case Op::Test: {
+            const Reg a = get(i, i.to, size, T0, at);
+            const Second b = second(i, size, T1, at);
+            return compute(AluOp::And, size, a, b, T2, false);
+        }
+        case Op::Inc: return alu(i, AluOp::Add, {true, 1, ZR}, true);
+        case Op::Dec: return alu(i, AluOp::Sub, {true, 1, ZR}, true);
+        case Op::Neg: {
+            if (i.lock && i.to.kind == Operand::Memory) {
+                lockedChange(i, size, [&] { sub(x, T2, ZR, T0); });
+                return compute(AluOp::Sub, size, ZR, {false, 0, T0}, T2, false);
+            }
+            const Reg a = get(i, i.to, size, T0, at);
+            const Reg result = i.to.kind == Operand::Register && size >= 4 ? a : T2;
+            compute(AluOp::Sub, size, ZR, {false, 0, a}, result, true);
+            return set(i, i.to, size, result, at);
+        }
+        case Op::Not: {
+            if (i.lock && i.to.kind == Operand::Memory) return lockedChange(i, size, [&] { mvn(x, T2, T0); });
+            const Reg a = get(i, i.to, size, T0, at);
+            const Reg result = i.to.kind == Operand::Register && size >= 4 ? a : T2;
+            mvn(x, result, a);
+            return set(i, i.to, size, result, at);
+        }
+        case Op::Mov: {
+            if (i.to.kind == Operand::Memory) {
+                const Reg value = i.from.kind == Operand::Immediate && !i.immediate ? ZR : get(i, i.from, size, T1, at);
+                return store(size, value, place(i, size), ordered(i));
+            }
+            const Reg to = HOST[i.to.reg];
+            if (size >= 4 && i.from.kind == Operand::Immediate) return movImm(to, x ? uint64_t(i.immediate) : uint32_t(i.immediate));
+            if (size >= 4 && i.from.kind == Operand::Memory) return load(size, to, place(i, size), ordered(i));
+            const Reg from = get(i, i.from, size, T1, at);
+            // Even onto itself this clears the upper half.
+            if (size == 4 && options.wide) return mov(false, to, from);
+            return set(i, i.to, size, from, at);
+        }
+        case Op::MoveZero: case Op::MoveSign: {
+            const bool isSigned = i.op == Op::MoveSign;
+            const Reg to = size >= 4 ? HOST[i.to.reg] : T2;
+            if (i.from.kind == Operand::Memory) {
+                at = place(i, i.fromSize);
+                if (isSigned) ldrs(x, logOf(i.fromSize), to, at.base, at.offset);
+                else ldr(logOf(i.fromSize), to, at.base, at.offset);
+                if (ordered(i)) barrierAfterLoad();
+            } else {
+                const int low = i.from.kind == Operand::High ? 8 : 0;
+                if (isSigned) sbfx(x, to, HOST[i.from.reg], low, 8 * i.fromSize);
+                else ubfx(x, to, HOST[i.from.reg], low, 8 * i.fromSize);
+            }
+            return size < 4 ? set(i, i.to, size, to, at) : void();
+        }
+        case Op::Lea: {
+            const Address& a = i.address;
+            const Reg to = HOST[i.to.reg];
+            const bool wideSum = a.wide && x;
+            // Segments play no part here, and what does not fit is cut off.
+            if (size >= 4 && !a.relative && a.index < 0 && a.base >= 0 && a.wide == options.wide) {
+                if (a.offset) return constantAdd(wideSum, false, false, to, HOST[a.base], a.offset, BRIEF);
+                return mov(wideSum, to, HOST[a.base]);
+            }
+            Instruction plain = i;
+            plain.address.segment = -1;
+            return set(i, i.to, size, wholePlace(plain), at);
+        }
+        case Op::Push: {
+            if (i.from.kind == Operand::Immediate && !i.immediate) return push(size, ZR);
+            return push(size, get(i, i.from, size, T0, at));
+        }
+        case Op::Pop:
+            if (i.to.kind == Operand::Register && size >= 4 && i.to.reg != 4) return pop(size, HOST[i.to.reg]);
+            pop(size, T0);
+            // The address is worked out with the stack as it is afterwards.
+            if (i.to.kind == Operand::Memory) at = place(i, size);
+            return set(i, i.to, size, T0, at);
+        case Op::PushAll:
+            mov(true, T0, STACK);
+            for (int r = 0; r < 8; r++) push(4, r == 4 ? T0 : HOST[r]);
+            return;
+        case Op::PopAll:
+            for (int r = 7; r >= 0; r--) pop(4, r == 4 ? T0 : HOST[r]);
+            return;
+        case Op::Leave:
+            mov(true, STACK, FRAME);
+            return pop(stack, FRAME);
+        case Op::Shift: return shift(i);
+        case Op::ShiftDouble: return shiftDouble(i);
+        case Op::BitTest: return bitTest(i);
+        case Op::ScanForward: case Op::ScanReverse: case Op::TrailingZeros: case Op::LeadingZeros: case Op::CountBits:
+            return scan(i);
+        case Op::SwapBytes: return rev(x, HOST[i.to.reg], HOST[i.to.reg]);
+        case Op::Mul: case Op::ImulWide: case Op::Imul: return multiply(i);
+        case Op::Div: case Op::Idiv: return divide(i);
+        case Op::Exchange: return exchange(i);
+        case Op::CompareExchange: return compareExchange(i);
+        case Op::CompareExchangePair: return compareExchangePair(i);
+        case Op::ExchangeAdd: return exchangeAdd(i);
+        case Op::Widen:
+            if (size == 2) {
+                sbfx(false, T0, HOST[0], 0, 8);
+                return set(i, Operand::of(0), 2, T0, at);
+            }
+            return sbfx(x, HOST[0], HOST[0], 0, size * 4);
+        case Op::WidenPair:
+            if (size == 2) {
+                sbfx(false, T0, HOST[0], 15, 1);
+                return set(i, Operand::of(2), 2, T0, at);
+            }
+            return asr(x, HOST[2], HOST[0], size * 8 - 1);
+        case Op::MoveIf: {
+            const Reg value = get(i, i.from, size, T1, at), to = HOST[i.to.reg];
+            if (i.kind >> 1 == 5) {
+                Label skip;
+                if (size == 4 && options.wide) mov(false, to, to);
+                oddParity(T0);
+                if (i.kind & 1) tbz(T0, 0, skip);
+                else tbnz(T0, 0, skip);
+                set(i, i.to, size, value, at);
+                return bind(skip);
+            }
+            const Cond c = condition(i.kind);
+            const Reg result = size >= 4 ? to : T2;
+            csel(x, result, value, to, c);
+            return set(i, i.to, size, result, at);
+        }
+        case Op::SetIf:
+            if (i.kind >> 1 == 5) {
+                oddParity(T0);
+                logicImm(false, 0, T0, T0, 1);
+                if (!(i.kind & 1)) logicImm(false, 2, T0, T0, 1);
+            } else {
+                cset(T0, condition(i.kind));
+            }
+            if (i.to.kind == Operand::Memory) at = place(i, 1);
+            return set(i, i.to, 1, T0, at);
+        case Op::JumpIf: {
+            const uint64_t target = i.target;
+            if (i.kind >> 1 == 5) {
+                oddParity(T0);
+                Label& taken = atEnd([this, target] { go(target); });
+                return i.kind & 1 ? tbnz(T0, 0, taken) : tbz(T0, 0, taken);
+            }
+            const Cond c = condition(i.kind);
+            return b(c, atEnd([this, target] { go(target); }));
+        }
+        case Op::Loop: {
+            const uint64_t target = i.target;
+            Label& taken = atEnd([this, target] { go(target); });
+            addSubImm(options.wide, true, false, COUNT, COUNT, 1);
+            if (i.kind == 2) return cbnz(options.wide, COUNT, taken);
+            Label skip;
+            cbz(options.wide, COUNT, skip);
+            b(i.kind == 1 ? EQ : NE, taken);
+            return bind(skip);
+        }
+        case Op::JumpIfZeroCount: {
+            const uint64_t target = i.target;
+            return cbz(x, COUNT, atEnd([this, target] { go(target); }));
+        }
+        case Op::Jump: return go(i.target);
+        case Op::JumpTo: return goTo(get(i, i.from, size, T1, at));
+        case Op::Call:
+            movImm(T0, i.next());
+            push(stack, T0);
+            return go(i.target);
+        case Op::CallTo:
+            mov(true, T1, get(i, i.from, size, T1, at));
+            movImm(T0, i.next());
+            push(stack, T0);
+            return goTo(T1);
+        case Op::Return:
+            pop(stack, PLACE);
+            if (i.immediate) constantAdd(options.wide, false, false, STACK, STACK, i.immediate, BRIEF);
+            return goTo(PLACE);
+        case Op::MoveString: case Op::StoreString: case Op::LoadString: case Op::ScanString: case Op::CompareString:
+            return string(i);
+        case Op::Translate:
+            ubfx(true, T0, HOST[0], 0, 8);
+            add(options.wide, PLACE, HOST[3], T0);
+            load(1, T0, {PLACE, 0}, options.strict);
+            return set(i, Operand::of(0), 1, T0, at);
+        case Op::PushFlags: return help(helpFlagsToStack, uint32_t(size));
+        case Op::PopFlags: return help(helpFlagsFromStack, uint32_t(size));
+        case Op::LoadAh: return help(helpLoadAh, 0);
+        case Op::StoreAh: return help(helpStoreAh, 0);
+        case Op::ClearCarry: return changeFlags(ZR);
+        case Op::SetCarry:
+            if (!wants(CF)) return;
+            movImm(T0, 1);
+            return changeFlags(T0);
+        case Op::FlipCarry:
+            // It is enough to read it the other way round from here on.
+            carry = carry == Carry::Added ? Carry::Subtracted : Carry::Added;
+            return;
+        case Op::ClearDirection: case Op::SetDirection:
+            movImm(T0, i.op == Op::SetDirection ? 0xFFFFFFFF : 1);
+            return str(2, T0, STATE, FIELD(direction));
+        case Op::CpuId: return help(helpCpuId, options.wide);
+        case Op::TimeStamp: return help(helpTimeStamp, 0);
+        case Op::Fence: return barrier();
+        case Op::Nop: return;
+        case Op::Breakpoint: return leave(Stop::Breakpoint, i.next());
+        case Op::Interrupt:
+            movImm(T0, uint64_t(i.immediate));
+            str(3, T0, STATE, FIELD(argument));
+            return leave(Stop::Interrupt, i.next());
+        case Op::Syscall: return leave(Stop::Syscall, i.next());
+        case Op::Trap: return leave(Stop::Trap, i.pc);
+        case Op::Unknown: return leave(Stop::Unknown, i.pc);
+    }
+}
+
+const uint32_t* Translator::translate(uint64_t pc, std::vector<Site>& where, uint64_t& end) {
+    code.clear();
+    late.clear();
+    sites = &where;
+    start = pc;
+    startCode = this->Assembler::code;
+    carry = Carry::Subtracted;
+    full = false;
+
+    uint64_t at = pc;
+    while (code.size() < LONGEST) {
+        uint8_t bytes[15];
+        const Instruction i = decode(bytes, read(at, bytes), at, options.wide);
+        // What cannot be read stops the program only once it really gets there.
+        if (i.op == Op::Unknown && !code.empty()) break;
+        code.push_back(i);
+        at = i.next();
+        if (i.endsBlock()) break;
+    }
+    end = at > pc ? at : pc + 1;
+
+    const Instruction& last = code.back();
+    uint8_t after = ALL_FLAGS;
+    if (last.op == Op::Jump || last.op == Op::Call) after = wantedAt(last.target);
+    else if (!last.endsBlock()) after = wantedAt(at);
+    live.resize(code.size());
+    for (size_t n = code.size(); n-- > 0;) {
+        const Instruction& i = code[n];
+        if (i.op == Op::JumpIf || i.op == Op::Loop || i.op == Op::JumpIfZeroCount) after |= wantedAt(i.target);
+        live[n] = after;
+        if (!i.maybe) after &= uint8_t(~(i.writes | i.vague));
+        after |= i.reads;
+    }
+
+    for (size_t n = 0; n < code.size(); n++) {
+        wanted = live[n];
+        write(code[n]);
+    }
+    if (!last.endsBlock()) go(at);
+    for (size_t n = 0; n < late.size(); n++) {
+        bind(late[n]->from);
+        carry = late[n]->carry;
+        late[n]->write();
+    }
+    instructions += code.size();
+    return full ? nullptr : startCode;
+}
+
+// ---- What every stretch shares ----
+
+void Translator::writeShared(Assembler& a, Shared& shared) {
+    const auto save = [&] {
+        for (int r = 0; r < 16; r += 2) a.stp(HOST[r], HOST[r + 1], STATE, FIELD(gpr) + 8 * r);
+        a.stp(PARITY, ADJUST, STATE, FIELD(parity));
+        a.readFlags(T0);
+        a.str(2, T0, STATE, FIELD(nzcv));
+        for (int v = 0; v < 16; v += 2) a.stpQ(v, v + 1, STATE, FIELD(vector) + 16 * v);
+    };
+    const auto restore = [&] {
+        for (int v = 0; v < 16; v += 2) a.ldpQ(v, v + 1, STATE, FIELD(vector) + 16 * v);
+        a.ldr(2, T0, STATE, FIELD(nzcv));
+        a.writeFlags(T0);
+        a.ldp(PARITY, ADJUST, STATE, FIELD(parity));
+        for (int r = 0; r < 16; r += 2) a.ldp(HOST[r], HOST[r + 1], STATE, FIELD(gpr) + 8 * r);
+    };
+    constexpr int FRAME_SIZE = 160;
+
+    shared.enter = reinterpret_cast<void (*)(State*, const void*)>(a.code);
+    a.addSubImm(true, true, false, SP, SP, FRAME_SIZE);
+    for (int r = 0; r < 12; r += 2) a.stp(19 + r, 20 + r, SP, 8 * r);
+    for (int v = 0; v < 8; v += 2) a.stpD(8 + v, 9 + v, SP, 96 + 8 * v);
+    a.mov(true, STATE, 0);
+    a.mov(true, BRIEF, 1);
+    restore();
+    a.br(BRIEF);
+
+    shared.stop = a.code;
+    a.str(3, PLACE, STATE, FIELD(pc));
+    a.str(2, BRIEF, STATE, FIELD(stop));
+    save();
+    for (int v = 0; v < 8; v += 2) a.ldpD(8 + v, 9 + v, SP, 96 + 8 * v);
+    for (int r = 0; r < 12; r += 2) a.ldp(19 + r, 20 + r, SP, 8 * r);
+    a.addSubImm(true, false, false, SP, SP, FRAME_SIZE);
+    a.ret();
+
+    shared.link = a.code;
+    a.str(3, 30, STATE, FIELD(link));
+    a.movImm(BRIEF, uint32_t(Stop::Link));
+    a.jump(shared.stop);
+
+    shared.lookup = a.code;
+    a.movImm(BRIEF, uint32_t(Stop::Lookup));
+    a.jump(shared.stop);
+
+    shared.help = a.code;
+    a.str(3, 30, STATE, FIELD(link));
+    a.str(3, PLACE, STATE, FIELD(address));
+    save();
+    a.mov(true, 0, STATE);
+    a.mov(false, 1, T6);
+    a.blr(T5);
+    restore();
+    a.ldr(3, PLACE, STATE, FIELD(address));
+    a.ldr(3, 30, STATE, FIELD(link));
+    a.ret();
+}
+
+}  // namespace cpu
