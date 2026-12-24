@@ -2,6 +2,8 @@ package app.gamedeck
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.content.res.Configuration
@@ -70,6 +72,7 @@ class ShellActivity : Activity() {
         setUpDownloads()
         view<TextView>(R.id.phone_chip).text = Phone.chip
         view<TextView>(R.id.phone_verdict).setText(Phone.verdict)
+        setUpWindowsTest()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
         }
@@ -99,6 +102,8 @@ class ShellActivity : Activity() {
         Updater.bind(this, view(R.id.update))
         Downloads.listener = ::showDownload
         showDownload()
+        WindowsTest.listener = ::showWindowsTest
+        showWindowsTest()
     }
 
     override fun onDestroy() {
@@ -119,6 +124,7 @@ class ShellActivity : Activity() {
     override fun onStop() {
         Updater.unbind(view(R.id.update))
         Downloads.listener = null
+        WindowsTest.listener = null
         pages.values.forEach { it.onPause() }
         super.onStop()
     }
@@ -356,6 +362,28 @@ class ShellActivity : Activity() {
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()
         }
+    }
+
+    private fun setUpWindowsTest() {
+        view<View>(R.id.windows_test).setOnClickListener { WindowsTest.start(this) }
+        view<View>(R.id.windows_copy).setOnClickListener {
+            getSystemService(ClipboardManager::class.java)
+                .setPrimaryClip(ClipData.newPlainText(getString(R.string.windows_test), WindowsTest.report))
+        }
+    }
+
+    private fun showWindowsTest() {
+        val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && "arm64-v8a" in Build.SUPPORTED_ABIS
+        view<Button>(R.id.windows_test).apply {
+            isEnabled = supported && !WindowsTest.running
+            alpha = if (isEnabled) 1f else 0.45f
+        }
+        val report = view<TextView>(R.id.windows_report)
+        report.text = WindowsTest.report
+        // The first run is long, and the screen going off would freeze it half way.
+        report.keepScreenOn = WindowsTest.running
+        visible(R.id.windows_report, WindowsTest.report.isNotEmpty())
+        visible(R.id.windows_copy, WindowsTest.report.isNotEmpty() && !WindowsTest.running)
     }
 
     private fun askToDownload(game: Game) {
