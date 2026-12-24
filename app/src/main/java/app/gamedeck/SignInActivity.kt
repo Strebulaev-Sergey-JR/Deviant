@@ -40,6 +40,8 @@ class SignInActivity : Activity() {
             contentDescription = "${getString(R.string.language)}: $text"
             setOnClickListener { Language.choose(this@SignInActivity) }
         }
+        // Android gives password fields a typewriter font, which looks foreign next to the other fields.
+        view<EditText>(R.id.password).typeface = view<EditText>(R.id.account_name).typeface
         onDone(R.id.password) { submitPassword() }
         onDone(R.id.code) { submitCode() }
     }
