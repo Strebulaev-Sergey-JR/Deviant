@@ -104,8 +104,9 @@ jobs:
         if: failure()
         run: |
           cd tests
-          last=$(grep -E '^[a-z_0-9]+$' out.log | tail -n 1)
-          WINEDEBUG=+seh,+debugstr timeout 60 xvfb-run -a wine test.exe "$last" 2>&1 | grep -v '^info' | cut -c 1-300 | tail -n 40
+          last=$(tr -d '\r' < out.log | grep -E '^[a-z_0-9]+$' | tail -n 1)
+          echo "broke off in $last"
+          WINEDEBUG=+seh,+debugstr timeout 60 xvfb-run -a wine test.exe "$last" 2>&1 | grep -vE '^info|code=6ba|:call_|RtlRestoreContext' | cut -c 1-300 | tail -n 60
         env:
           WINEDLLOVERRIDES: d3d10core,d3d11,dxgi,d3dcompiler_47=n;mscoree,mshtml=
       - name: What was written on the way
