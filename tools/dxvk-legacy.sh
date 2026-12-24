@@ -76,6 +76,7 @@ build() {
   llvm-dlltool -m "$machine" ${suffix:+-k} -d lib32/libd3dcompiler_43.def -l "gamedeck/$family/libd3dcompiler_43.a"
   local list
   list=$(printf "'%s'," $flags)
+  # DXVK 1.10.3 relies on headers that newer compilers no longer include for it.
   cat > "cross-$architecture.txt" <<CROSS
 [binaries]
 c = '$triple-clang'
@@ -85,7 +86,7 @@ strip = '$triple-strip'
 windres = '$triple-windres'
 [built-in options]
 c_args = [${list%,}]
-cpp_args = [${list%,}]
+cpp_args = [${list%,}, '-include', 'algorithm', '-include', 'cstdint']
 [host_machine]
 system = 'windows'
 cpu_family = '$family'
