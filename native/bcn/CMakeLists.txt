@@ -34,7 +34,7 @@ target_include_directories(gamedeck_bcn PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${vu
 set_target_properties(gamedeck_bcn PROPERTIES CXX_VISIBILITY_PRESET hidden)
 target_compile_options(gamedeck_bcn PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 # the two exported names are also the Vulkan loader's: calls inside the layer must stay inside
-target_link_options(gamedeck_bcn PRIVATE -Wl,-Bsymbolic -Wl,--no-undefined)
+target_link_options(gamedeck_bcn PRIVATE -Wl,-Bsymbolic -Wl,--no-undefined -Wl,--exclude-libs,ALL)
 target_link_libraries(gamedeck_bcn PRIVATE ${CMAKE_DL_LIBS})
 
 if(NOT ANDROID)

@@ -15,6 +15,8 @@ const uint32_t kShader[] = {
 constexpr VkDeviceSize kChunkSize = 4 << 20;
 constexpr uint32_t kSetsPerPool = 64;
 constexpr VkDeviceSize kAlign = 256;  // no driver asks more of a storage buffer offset
+// The most one dispatch writes: every driver takes storage buffers of twice this.
+constexpr VkDeviceSize kPiece = 64 << 20;
 
 struct Push {
     uint32_t offset, rowStride, sliceStride, blocksX, blocksY, slices;
@@ -147,6 +149,38 @@ void restore(Device* d, VkCommandBuffer cmd, const CommandState* s) {
         d->CmdPushConstants(cmd, c.layout, c.stages, c.offset, static_cast<uint32_t>(c.data.size()), c.data.data());
 }
 
+// Cuts the jobs that are too large for one dispatch into single slices, and those into bands of blocks.
+std::vector<Job> split(const std::vector<Job>& jobs, const Image& image) {
+    std::vector<Job> pieces;
+    for (const Job& job : jobs) {
+        uint32_t blocksX = (job.imageExtent.width + 3) / 4, blocksY = (job.imageExtent.height + 3) / 4;
+        VkDeviceSize row = VkDeviceSize(blocksX) * 16 * texelBytes(image.format);
+        if (row * blocksY * job.slices <= kPiece) {
+            pieces.push_back(job);
+            continue;
+        }
+        uint32_t rows = static_cast<uint32_t>(std::max<VkDeviceSize>(kPiece / row, 1));
+        for (uint32_t z = 0; z < job.slices; z++) {
+            for (uint32_t y = 0; y < blocksY; y += rows) {
+                Job piece = job;
+                piece.offset += z * job.sliceStride + y * job.rowStride;
+                piece.slices = 1;
+                piece.imageOffset.y += 4 * y;
+                piece.imageExtent.height = std::min(job.imageExtent.height - 4 * y, 4 * rows);
+                piece.imageExtent.depth = 1;
+                if (image.type == VK_IMAGE_TYPE_3D) {
+                    piece.imageOffset.z += z;
+                } else {
+                    piece.subresource.baseArrayLayer += z;
+                    piece.subresource.layerCount = 1;
+                }
+                pieces.push_back(piece);
+            }
+        }
+    }
+    return pieces;
+}
+
 // Decodes every job into scratch memory with the compute shader, then copies from there into the image.
 void decode(Device* d, CommandState* s, VkCommandBuffer cmd, const Image& image, VkImage target,
             VkImageLayout layout, const std::vector<Job>& jobs) {
@@ -159,7 +193,7 @@ void decode(Device* d, CommandState* s, VkCommandBuffer cmd, const Image& image,
                        d->pipelines[image.format - VK_FORMAT_BC1_RGB_UNORM_BLOCK]);
 
     std::vector<std::pair<VkBuffer, VkBufferImageCopy>> copies;
-    for (const Job& job : jobs) {
+    for (const Job& job : split(jobs, image)) {
         uint32_t blocksX = (job.imageExtent.width + 3) / 4, blocksY = (job.imageExtent.height + 3) / 4;
         VkDeviceSize size = VkDeviceSize(blocksX) * blocksY * 16 * texelBytes(image.format) * job.slices;
         VkBuffer scratch;

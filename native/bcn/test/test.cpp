@@ -74,6 +74,8 @@ struct Gpu {
     Buffer base;
     PFN_vkCmdPushDescriptorSetKHR push;
     PFN_vkCmdPushDescriptorSetWithTemplateKHR pushTemplate;
+    PFN_vkCmdBindDescriptorSets2KHR bind2;  // null without VK_KHR_maintenance6
+    PFN_vkCmdPushConstants2KHR constants2;
 
     uint32_t memoryType(uint32_t bits, VkMemoryPropertyFlags wanted) {
         VkPhysicalDeviceMemoryProperties memory;
@@ -210,13 +212,26 @@ void createGpu(Gpu& g, bool layered) {
     VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
     features.pNext = &v13;
     features.features.textureCompressionBC = VK_TRUE;
-    const char* push = VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME;
+    std::vector<const char*> wanted = {VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME};
+    VkPhysicalDeviceMaintenance6FeaturesKHR maintenance6{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_6_FEATURES_KHR};
+    uint32_t available = 0;
+    vkEnumerateDeviceExtensionProperties(g.physical, nullptr, &available, nullptr);
+    std::vector<VkExtensionProperties> present(available);
+    vkEnumerateDeviceExtensionProperties(g.physical, nullptr, &available, present.data());
+    for (const auto& e : present)
+        if (!std::strcmp(e.extensionName, VK_KHR_MAINTENANCE_6_EXTENSION_NAME)) {
+            wanted.push_back(VK_KHR_MAINTENANCE_6_EXTENSION_NAME);
+            maintenance6.maintenance6 = VK_TRUE;
+            v13.pNext = &maintenance6;
+        }
+    std::printf("maintenance6: %s\n", wanted.size() > 1 ? "yes" : "no");
     VkDeviceCreateInfo device{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
     device.pNext = &features;
     device.queueCreateInfoCount = 1;
     device.pQueueCreateInfos = &queue;
-    device.enabledExtensionCount = 1;
-    device.ppEnabledExtensionNames = &push;
+    device.enabledExtensionCount = static_cast<uint32_t>(wanted.size());
+    device.ppEnabledExtensionNames = wanted.data();
     CHECK(vkCreateDevice(g.physical, &device, nullptr, &g.device));
     expect(features.features.textureCompressionBC, "vkCreateDevice leaves the application's structures alone");
     vkGetDeviceQueue(g.device, 0, 0, &g.queue);
@@ -224,6 +239,11 @@ void createGpu(Gpu& g, bool layered) {
         vkGetDeviceProcAddr(g.device, "vkCmdPushDescriptorSetKHR"));
     g.pushTemplate = reinterpret_cast<PFN_vkCmdPushDescriptorSetWithTemplateKHR>(
         vkGetDeviceProcAddr(g.device, "vkCmdPushDescriptorSetWithTemplateKHR"));
+
+    g.bind2 = reinterpret_cast<PFN_vkCmdBindDescriptorSets2KHR>(
+        vkGetDeviceProcAddr(g.device, "vkCmdBindDescriptorSets2KHR"));
+    g.constants2 = reinterpret_cast<PFN_vkCmdPushConstants2KHR>(
+        vkGetDeviceProcAddr(g.device, "vkCmdPushConstants2KHR"));
 
     VkCommandPoolCreateInfo pool{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
     CHECK(vkCreateCommandPool(g.device, &pool, nullptr, &g.pool));
@@ -441,7 +461,18 @@ std::vector<float> run(Gpu& g, const Format& f, const Shape& s, Path path, bool 
     // the state the upload has to leave as it found it
     vkCmdBindPipeline(g.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g.pipelines[s.depth > 1]);
     uint32_t dynamic = 256;
-    vkCmdBindDescriptorSets(g.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g.layout, 0, 1, &set, 1, &dynamic);
+    if (secondWay && g.bind2) {
+        VkBindDescriptorSetsInfoKHR bind{VK_STRUCTURE_TYPE_BIND_DESCRIPTOR_SETS_INFO_KHR};
+        bind.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+        bind.layout = g.layout;
+        bind.descriptorSetCount = 1;
+        bind.pDescriptorSets = &set;
+        bind.dynamicOffsetCount = 1;
+        bind.pDynamicOffsets = &dynamic;
+        g.bind2(g.cmd, &bind);
+    } else {
+        vkCmdBindDescriptorSets(g.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g.layout, 0, 1, &set, 1, &dynamic);
+    }
     VkDescriptorBufferInfo out{result.buffer, 0, resultSize};
     if (secondWay) {
         g.pushTemplate(g.cmd, g.update, g.layout, 1, &out);
@@ -453,7 +484,16 @@ std::vector<float> run(Gpu& g, const Format& f, const Shape& s, Path path, bool 
         g.push(g.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g.layout, 1, 1, &write);
     }
     uint32_t where[4] = {s.width, 0, 0, 0};
-    vkCmdPushConstants(g.cmd, g.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(where), where);
+    if (secondWay && g.constants2) {
+        VkPushConstantsInfoKHR constants{VK_STRUCTURE_TYPE_PUSH_CONSTANTS_INFO_KHR};
+        constants.layout = g.layout;
+        constants.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+        constants.size = sizeof(where);
+        constants.pValues = where;
+        g.constants2(g.cmd, &constants);
+    } else {
+        vkCmdPushConstants(g.cmd, g.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(where), where);
+    }
 
     VkImage uploadTo = path == Direct ? texture.image : middle.image;
     g.transition(uploadTo, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
@@ -683,6 +723,8 @@ int main() {
             compare(direct, layered, f, {36, 28, 5, 1, 2}, Direct, secondWay);
         readBack(layered, f, emulated);
     }
+    // more decoded texels than one dispatch takes
+    compare(direct, layered, kFormats[14], {3000, 3000, 1, 2, 1}, Direct, false);
 
     std::printf("%d failures, %d validation errors\n", failures, validationErrors);
     return failures || validationErrors ? 1 : 0;
