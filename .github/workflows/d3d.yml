@@ -143,7 +143,7 @@ jobs:
           WINEDLLOVERRIDES: d3d10core,d3d11,dxgi,d3dcompiler_47,d3dcompiler_47_32=n;mscoree,mshtml=
         run: |
           mkdir tests
-          cp program/test.exe libraries/${{ matrix.libraries }}-windows/*.dll tests/
+          cp program/test.exe libraries/*-windows/*.dll tests/
           cd tests
           curl -fsSL --retry 5 --retry-all-errors -O \
             https://raw.githubusercontent.com/mozilla/fxc2/807d26f4e4e9e9d0d0d6c1e05493b28eafb20e91/dll/${{ matrix.compiler }}
