@@ -98,7 +98,7 @@ jobs:
           cd tests
           timeout 90 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe $TESTS > out.log 2> wine.log || true
           grep -v '^info\|^    Objects\|^        \[' out.log | cut -c 1-1000 | head -n 400 || true
-          tail -n 1 out.log | grep -q ' 0 failed'
+          grep -qE '^[1-9][0-9]* tests, 0 failed' out.log
           ! grep -E 'VUID|SYNC-HAZARD|Validation Error' out.log
           # As on a phone with little memory.
           [ ${{ matrix.direct3d }} = dxvk ] || GAMEDECK_TEXTURE_SKIP=1 timeout 60 xvfb-run -a wine test.exe large_texture
@@ -134,7 +134,7 @@ jobs:
           echo "94611dad2b23978d35825a018c81b3947caaec174aa04c052849d37bc6a39e72  wine.tar" | sha256sum -c -
           tar -xf wine.tar
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ./hangover-*fex_*.deb ./hangover-wine_*.deb mesa-vulkan-drivers xvfb
+          sudo apt-get install -y --no-install-recommends ./hangover-*.deb mesa-vulkan-drivers xvfb
           wine --version
       - name: Draw
         env:
@@ -152,4 +152,4 @@ jobs:
           timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe > out.log 2> wine.log || true
           cut -c 1-1000 out.log | head -n 400
           grep -v '^$' wine.log | sort | uniq -c | sort -rn | head -n 40
-          tail -n 1 out.log | grep -q ' 0 failed'
+          grep -qE '^[1-9][0-9]* tests, 0 failed' out.log
