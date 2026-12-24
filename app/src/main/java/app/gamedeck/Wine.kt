@@ -147,7 +147,9 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
             "LANG" to "en_US.UTF-8",
             "LC_ALL" to "en_US.UTF-8",
             // Which libraries of its own a program loaded says what it is made with, for a report.
-            "WINEDEBUG" to "fixme-all,+loaddll",
+            "WINEDEBUG" to "fixme-all,+loaddll,+vulkan",
+            // Turnip says in Android's log how far it got in starting up.
+            "TU_DEBUG" to "startup",
             // Proton would hand Steam's own libraries over to a Linux Steam, which a phone has not got.
             "PROTON_DISABLE_LSTEAMCLIENT" to "1",
             // Start menu entries mean nothing here.
