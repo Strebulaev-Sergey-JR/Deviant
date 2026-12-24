@@ -161,7 +161,8 @@ fi
 say "Valve's Steam client installs and opens"
 steam_logs="files/wine/prefix/drive_c/Program Files (x86)/Steam/logs"
 part() { printf '%s' "$1" | base64 -w0 | tr '+/' '-_' | tr -d '='; }
-fake_token="$(part '{"typ":"JWT","alg":"EdDSA"}').$(part '{"sub":"76561197960287930","aud":["client","web"],"exp":2000000000}').c2lnbmF0dXJl"
+claims='{"iss":"steam","sub":"76561197960287930","aud":["client","web","renew","derive"],"exp":2000000000,"nbf":1700000000,"iat":1700000000,"jti":"0001_00000001_00001","oat":1700000000,"rt_exp":2000000000,"per":1,"ip_subject":"1.1.1.1","ip_confirmer":"1.1.1.1"}'
+fake_token="$(part '{"typ":"JWT","alg":"EdDSA"}').$(part "$claims").$(head -c 64 /dev/zero | base64 -w0 | tr '+/' '-_' | tr -d '=')"
 watch_steam() { # name, extra variables
     on am force-stop $package
     as_app "rm -f \"$steam_logs/steamui_html.txt\""
@@ -192,10 +193,12 @@ check "the app's sign-in is handed to Steam" 'ConnectCache' "$results/steam.loca
 as_app "ls -la \"$steam_logs\"" > "$results/steam.logs.txt" 2>&1
 
 steam="files/wine/prefix/drive_c/Program Files (x86)/Steam"
-for log in console_log bootstrap_log steamui_html cef_log webhelper_js connection_log; do
+for log in console_log bootstrap_log steamui_html cef_log webhelper_js connection_log steamui_login; do
     as_app "cat \"$steam/logs/$log.txt\"" > "$results/steam.$log.txt" 2>&1
 done
 echo "--- what Steam did with the sign-in"
+cat "$results/steam.steamui_login.txt" | tail -8
+grep -E 'U:1:22202|Log session|Logging' "$results/steam.connection_log.txt" | head -5
 grep -iE 'gamedecktest|logon|logging on|connectcache|token|refresh|auto' "$results"/steam.connection_log.txt "$results"/steam.console_log.txt | tail -30
 
 say "Play through a Steam that nobody has signed in to"
