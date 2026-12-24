@@ -156,7 +156,7 @@ public:
     HRESULT STDMETHODCALLTYPE GetDisplayModeEx(UINT swapchain_idx, D3DDISPLAYMODEEX* mode, D3DDISPLAYROTATION* rotation) override;
 
     // ---- For the objects it has made ----
-    Device& engine() { return *engine_; }
+    Device& engine() { return *engine_.get(); }
     Context& context() { return engine_->immediate(); }
     Context::Entered enter() { return engine_->immediate().enter(); }
     const State9& state() const { return state_; }

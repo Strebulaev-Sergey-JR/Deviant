@@ -4,6 +4,11 @@
 
 #include <algorithm>
 
+// The headers here lack it.
+#ifndef D3DPRESENT_FORCEIMMEDIATE
+#define D3DPRESENT_FORCEIMMEDIATE 0x00000100L
+#endif
+
 namespace gd {
 namespace {
 

@@ -1,6 +1,7 @@
 #include "format9.h"
 
 #include <cstring>
+#include <iterator>
 
 namespace gd {
 namespace {
