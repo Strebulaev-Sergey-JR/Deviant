@@ -6,6 +6,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.TimeUnit
 
 /**
  * Valve's own Steam client for Windows, installed from Valve's servers into the same Windows folder
@@ -19,7 +20,7 @@ object SteamClient {
     // The built-in browser's sandbox does not work under Wine.
     private const val OPTIONS = "-no-cef-sandbox"
 
-    fun installed(wine: Wine) = File(wine.prefix, "$FOLDER/steam.exe").isFile
+    fun installed(wine: Wine) = File(wine.prefix, FOLDER).list().orEmpty().any { it.equals("steam.exe", ignoreCase = true) }
 
     fun install(wine: Wine, cache: File, step: (String) -> Unit) {
         if (installed(wine)) return
@@ -27,9 +28,24 @@ object SteamClient {
         step("Downloading Steam from Valve")
         download(setup)
         step("Installing Steam")
-        wine.run(900, Wine.windowsPath(setup), "/S")
+        runInstaller(wine, setup)
         setup.delete()
         if (!installed(wine)) throw IOException("Steam did not install")
+    }
+
+    /**
+     * The installer puts the client in place and then registers a Windows service, which under Wine
+     * never finishes. Steam runs without it, so the installer gets a little longer and is ended.
+     */
+    private fun runInstaller(wine: Wine, setup: File) {
+        val installer = wine.begin(Wine.windowsPath(setup), "/S")
+        var inPlace = 0
+        for (second in 0 until 900) {
+            if (installer.waitFor(1, TimeUnit.SECONDS)) break
+            if (installed(wine) && ++inPlace > 30) break
+        }
+        installer.destroy()
+        wine.stop()
     }
 
     /** The client with its own window, for signing in and for the store. */

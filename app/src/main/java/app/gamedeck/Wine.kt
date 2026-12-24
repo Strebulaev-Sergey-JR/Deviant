@@ -70,6 +70,9 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
         }
     }
 
+    /** Starts one program without waiting for it. */
+    fun begin(vararg command: String): Process = start(listOf(loader) + command, prefix)
+
     /** Starts one program, waits for it and returns what it printed. */
     fun run(seconds: Long, vararg command: String): String {
         val before = log.length()

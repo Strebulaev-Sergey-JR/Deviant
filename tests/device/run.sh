@@ -78,7 +78,7 @@ sleep 1
 on input keyevent KEYCODE_A
 sleep 1
 # The controller drawn on the screen: its A button.
-on input swipe 1188 650 1188 650 300
+on input swipe 1142 626 1142 626 300
 sleep 4
 collect window
 check "a window appeared" '^window 1280 720 bits 64' "$results/window.test.log"
@@ -128,23 +128,17 @@ sleep 5
 collect game
 check "Play finds and starts the program" '^window 1280 720' "$results/game.test.log"
 
-say "Direct3D 11 on the system driver"
+say "Direct3D 11"
+# Android's built-in software driver lacks features Direct3D needs, so Mesa's takes its place here.
+device root >/dev/null
+sleep 3
+adb connect localhost:5555 >/dev/null
+on mount -o bind /vendor/lib64/hw/vulkan.lvp.so /vendor/lib64/hw/vulkan.pastel.so
 start d3d.exe ""
-wait_for 'frames 200|device [89a-f]' 180
+wait_for 'frames 200|device [89a-f]' 300
 sleep 3
-collect d3d-system
-
-say "Direct3D 11 on lavapipe"
-start d3d.exe "WINE_ANDROID_VULKAN_HAL=/vendor/lib64/hw/vulkan.lvp.so"
-wait_for 'frames 200|device [89a-f]' 180
-sleep 3
-collect d3d-lavapipe
-if grep -q 'frames 200' "$results/d3d-lavapipe.test.log" "$results/d3d-system.test.log"; then
-    say "PASS Direct3D shows frames"
-else
-    say "FAIL Direct3D shows frames"
-    failed=1
-fi
+collect d3d
+check "Direct3D shows frames" 'frames 200' "$results/d3d.test.log"
 
 say "Valve's Steam client installs and opens"
 on am force-stop $package
@@ -156,7 +150,11 @@ for _ in $(seq 100); do
     as_app "ls \"files/wine/prefix/drive_c/Program Files (x86)/Steam/logs\"" 2>/dev/null | grep -q . && break
     sleep 6
 done
-sleep 120
+# The client now updates itself, which takes long under translation.
+for minute in $(seq 10); do
+    sleep 60
+    on screencap -p /sdcard/shot.png && device pull /sdcard/shot.png "$results/steam-$minute.png" >/dev/null
+done
 collect steam
 as_app "ls -la \"files/wine/prefix/drive_c/Program Files (x86)/Steam\" \"files/wine/prefix/drive_c/Program Files (x86)/Steam/logs\"" > "$results/steam.files.txt" 2>&1
 
