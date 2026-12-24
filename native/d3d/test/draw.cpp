@@ -223,7 +223,7 @@ TEST(instances) {
     OK(device->CreateInputLayout(elements, 4, code->GetBufferPointer(), code->GetBufferSize(), &layout));
     auto corners = buffer(std::vector<float>{-1, 1, 1, 1, -1, -1, 1, -1}, D3D11_BIND_VERTEX_BUFFER);
     auto places = buffer(std::vector<float>{0, 0, 9, 9, -0.75f, -0.75f, -0.25f, -0.75f, 0.25f, -0.75f, 0.75f, -0.75f}, D3D11_BIND_VERTEX_BUFFER);
-    auto colors = buffer(std::vector<uint32_t>{0xFF0000FF, 0xFF00FF00, 0xFFFF0000}, D3D11_BIND_VERTEX_BUFFER);
+    auto colors = buffer(std::vector<uint32_t>{0xFFFFFFFF, 0xFFFFFFFF, 0xFF00FF00, 0xFFFF0000}, D3D11_BIND_VERTEX_BUFFER);
     context->VSSetShader(vs, nullptr, 0);
     context->PSSetShader(ps, nullptr, 0);
     context->IASetInputLayout(layout);
@@ -231,7 +231,7 @@ TEST(instances) {
     setVertices(corners, 8, 0, 0);
     setVertices(places, 8, 0, 1);
     setVertices(colors, 4, 0, 2);
-    // Places from the third on, colours from the second on: one for each two.
+    // Both from the third on; each colour serves two.
     context->DrawInstanced(4, 4, 0, 2);
     auto p = look(t.texture);
     // SV_InstanceID begins at zero whatever the first instance is.
@@ -740,7 +740,7 @@ TEST(tessellation) {
 TEST(stream_output) {
     const char* source = R"(struct V { float4 p : SV_Position; float2 e : EXTRA; };
         V vs(uint id : SV_VertexID) { V v; v.p = float4(id, id * 2, id * 3, 1); v.e = float2(id + 0.5, 7); return v; }
-        float4 pass(float4 p : POSITION) : SV_Position { return float4(p.x == 1 ? 3 : -1, p.x == 2 ? -3 : 1, 0.5, 1); }
+        float4 again(float4 p : POSITION) : SV_Position { return float4(p.x == 1 ? 3 : -1, p.x == 2 ? -3 : 1, 0.5, 1); }
         float4 ps() : SV_Target { return float4(1, 1, 0, 1); })";
     auto code = compile(source, "vs", "vs_5_0");
     if (!code) return;
@@ -770,7 +770,7 @@ TEST(stream_output) {
     CHECK(s.NumPrimitivesWritten == 3 && s.PrimitivesStorageNeeded == 3);
     // Drawn again, as many as were written.
     P<ID3DBlob> pass;
-    auto again = vertexShader(source, "pass", &pass);
+    auto again = vertexShader(source, "again", &pass);
     auto ps = pixelShader(source);
     D3D11_INPUT_ELEMENT_DESC element = {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0};
     P<ID3D11InputLayout> layout;

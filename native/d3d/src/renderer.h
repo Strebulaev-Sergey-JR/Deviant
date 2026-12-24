@@ -125,6 +125,7 @@ private:
     void endStreams();
     void startQueries();
     void stopQueries();
+    void stopCount(size_t index);
     static VkClearColorValue clearValue(const Format& format, const std::array<float, 4>& color);
     void setState();
     VkImageView missingImage(Dim dim, uint8_t returnType);
@@ -187,12 +188,15 @@ private:
     std::array<uint32_t, STAGES * 4> pushed_ = {};
     std::vector<PendingClear> clears_;
 
-    struct ActiveQuery {
-        Ref<Query> query;
-        QueryPools::Slot slot;
-        bool running = false;
+    std::vector<Ref<Query>> active_;
+    // What the chip counts just now: Vulkan has only one count of a kind at a time.
+    struct Count {
+        QueryPools::Kind kind;
+        uint32_t stream;
+        QueryPools::Shared slot;
     };
-    std::vector<ActiveQuery> active_;
+    std::vector<Count> counts_;
+    bool startCounts_ = false;
 
     // ---- Descriptors ----
     struct SetPool {

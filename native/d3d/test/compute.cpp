@@ -155,7 +155,7 @@ TEST(control_flow) {
         for (uint i = 0; i < 20; i++) { if (i == 3) continue; if (i > u(0)) break; sum += i; }
         o[0] = sum;
         uint n = 0; [loop] while (true) { n++; if (n * n > u(1)) break; } o[1] = n;
-        for (uint k = 0; k < 4; k++) { uint r; switch (k) { case 0: r = 10; break; case 1: case 2: r = 20 + k; break; default: r = 30; } o[2 + k] = r; }
+        for (uint k = 0; k < 4; k++) { uint r; switch (k) { case 0: r = 10; break; case 1: case 2: r = 20 + k; break; default: r = 30; break; } o[2 + k] = r; }
         uint table[5] = {3, 1, 4, 1, 5}; for (uint j = 0; j < 5; j++) table[j] += u(j % 2); uint t = 0; for (uint m = 0; m < 5; m++) t = t * 100 + table[(m + u(2)) % 5] % 100; o[6] = t;
         static const uint fixed[4] = {100, 200, 300, 400}; o[7] = fixed[u(2)];
         o[8] = 1; if (u(0) == 10) { o[8] = 2; if (u(1) == 0) return; o[8] = 3; return; } o[8] = 4;

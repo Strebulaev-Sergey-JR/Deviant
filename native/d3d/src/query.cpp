@@ -8,7 +8,7 @@ QueryPools::~QueryPools() {
     for (auto p : pools_) gpu_.vk.DestroyQueryPool(gpu_.device, p, nullptr);
 }
 
-QueryPools::Slot QueryPools::take(Kind kind) {
+QueryPools::Shared QueryPools::take(Kind kind) {
     Guard guard(lock_);
     auto& free = free_[kind];
     if (free.empty()) {
@@ -32,18 +32,14 @@ QueryPools::Slot QueryPools::take(Kind kind) {
     Slot s = free.back();
     free.pop_back();
     gpu_.vk.ResetQueryPool(gpu_.device, s.pool, s.index, 1);
-    return s;
-}
-
-void QueryPools::give(Kind kind, std::vector<Slot> slots) {
-    if (slots.empty()) return;
-    gpu_.later([this, kind, slots = std::move(slots)] {
-        Guard guard(lock_);
-        free_[kind].insert(free_[kind].end(), slots.begin(), slots.end());
+    return Shared(new Slot(s), [this, kind](const Slot* slot) {
+        gpu_.later([this, kind, s = *slot] {
+            Guard guard(lock_);
+            free_[kind].push_back(s);
+        });
+        delete slot;
     });
 }
-
-Query::~Query() { pools.give(kind(), std::move(slots)); }
 
 HRESULT Query::QueryInterface(REFIID iid, void** out) {
     if (desc.Query == D3D11_QUERY_OCCLUSION_PREDICATE || desc.Query >= D3D11_QUERY_SO_OVERFLOW_PREDICATE) {
@@ -61,8 +57,7 @@ bool Query::spans() const { return desc.Query != D3D11_QUERY_EVENT && desc.Query
 
 QueryPools::Kind Query::kind() const {
     switch (desc.Query) {
-    case D3D11_QUERY_OCCLUSION: return QueryPools::Precise;
-    case D3D11_QUERY_OCCLUSION_PREDICATE: return QueryPools::Occlusion;
+    case D3D11_QUERY_OCCLUSION: case D3D11_QUERY_OCCLUSION_PREDICATE: return QueryPools::Occlusion;
     case D3D11_QUERY_PIPELINE_STATISTICS: return QueryPools::Statistics;
     case D3D11_QUERY_TIMESTAMP: return QueryPools::Timestamp;
     default: return QueryPools::Stream;
@@ -99,7 +94,7 @@ HRESULT Query::read(void* data, UINT size) {
     uint32_t count = kind() == QueryPools::Statistics ? 11 : kind() == QueryPools::Stream ? 2 : 1;
     for (auto& s : slots) {
         uint64_t values[11] = {};
-        VkResult result = gpu.vk.GetQueryPoolResults(gpu.device, s.pool, s.index, 1, sizeof(uint64_t) * count, values, sizeof values,
+        VkResult result = gpu.vk.GetQueryPoolResults(gpu.device, s->pool, s->index, 1, sizeof(uint64_t) * count, values, sizeof values,
                                                      VK_QUERY_RESULT_64_BIT);
         if (result == VK_NOT_READY) return S_FALSE;
         if (result != VK_SUCCESS) return E_FAIL;

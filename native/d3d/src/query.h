@@ -14,10 +14,11 @@ public:
         VkQueryPool pool = VK_NULL_HANDLE;
         uint32_t index = 0;
     };
-    enum Kind : uint8_t { Occlusion, Precise, Statistics, Stream, Timestamp, KINDS };
-    Slot take(Kind kind);
-    // Gives slots back once the chip is done with them.
-    void give(Kind kind, std::vector<Slot> slots);
+    enum Kind : uint8_t { Occlusion, Statistics, Stream, Timestamp, KINDS };
+    // Several queries may add the same slot to what they count. It is used again once the last of
+    // them has let go of it and the chip is done with it. Null when there is none to be had.
+    using Shared = std::shared_ptr<const Slot>;
+    Shared take(Kind kind);
 
 private:
     Gpu& gpu_;
@@ -29,7 +30,6 @@ private:
 class Query final : public Child<ID3D11Query1> {
 public:
     Query(Device* device, Gpu& gpu, QueryPools& pools, const D3D11_QUERY_DESC1& desc) : Child(device), gpu(gpu), pools(pools), desc(desc) {}
-    ~Query() override;
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override;
     UINT STDMETHODCALLTYPE GetDataSize() override;
     void STDMETHODCALLTYPE GetDesc(D3D11_QUERY_DESC* out) override { memcpy(out, &desc, sizeof *out); }
@@ -38,6 +38,7 @@ public:
     // Whether it spans draws, rather than marking one moment.
     bool spans() const;
     QueryPools::Kind kind() const;
+    bool precise() const { return desc.Query == D3D11_QUERY_OCCLUSION; }
     uint32_t stream() const;
     // The answer, S_FALSE when the chip has not got there.
     HRESULT read(void* data, UINT size);
@@ -48,7 +49,7 @@ public:
 
     // By the recording thread, under the lock where the game reads them as well.
     Mutex lock;
-    std::vector<QueryPools::Slot> slots;
+    std::vector<QueryPools::Shared> slots;
     uint64_t submission = 0;
     // By the thread that draws:
     std::atomic<uint64_t> asked = 0;   // how often it was ended,

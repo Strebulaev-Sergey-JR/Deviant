@@ -416,7 +416,15 @@ HRESULT Srv::create(const D3D11_SHADER_RESOURCE_VIEW_DESC1* given) {
     auto& d = desc_;
     if (given) d = *given;
     if (Buffer* b = r->buffer()) {
-        if (!given || !(b->desc.BindFlags & D3D11_BIND_SHADER_RESOURCE)) return E_INVALIDARG;
+        if (!(b->desc.BindFlags & D3D11_BIND_SHADER_RESOURCE)) return E_INVALIDARG;
+        if (!given) {
+            // Only a buffer of structures says by itself what its elements are.
+            if (!(b->desc.MiscFlags & D3D11_RESOURCE_MISC_BUFFER_STRUCTURED)) return E_INVALIDARG;
+            d.Format = DXGI_FORMAT_UNKNOWN;
+            d.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
+            d.Buffer.FirstElement = 0;
+            d.Buffer.NumElements = b->desc.ByteWidth / b->desc.StructureByteStride;
+        }
         if (d.ViewDimension == D3D11_SRV_DIMENSION_BUFFEREX)
             return viewBuffer(*this, *b, d.Format, d.BufferEx.FirstElement, d.BufferEx.NumElements, d.BufferEx.Flags & D3D11_BUFFEREX_SRV_FLAG_RAW);
         if (d.ViewDimension != D3D11_SRV_DIMENSION_BUFFER) return E_INVALIDARG;
@@ -490,7 +498,16 @@ HRESULT Uav::create(const D3D11_UNORDERED_ACCESS_VIEW_DESC1* given) {
     auto& d = desc_;
     if (given) d = *given;
     if (Buffer* b = r->buffer()) {
-        if (!given || d.ViewDimension != D3D11_UAV_DIMENSION_BUFFER || !(b->desc.BindFlags & D3D11_BIND_UNORDERED_ACCESS)) return E_INVALIDARG;
+        if (!(b->desc.BindFlags & D3D11_BIND_UNORDERED_ACCESS)) return E_INVALIDARG;
+        if (!given) {
+            // Only a buffer of structures says by itself what its elements are.
+            if (!(b->desc.MiscFlags & D3D11_RESOURCE_MISC_BUFFER_STRUCTURED)) return E_INVALIDARG;
+            d.Format = DXGI_FORMAT_UNKNOWN;
+            d.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
+            d.Buffer.FirstElement = 0;
+            d.Buffer.NumElements = b->desc.ByteWidth / b->desc.StructureByteStride;
+        }
+        if (d.ViewDimension != D3D11_UAV_DIMENSION_BUFFER) return E_INVALIDARG;
         HRESULT hr = viewBuffer(*this, *b, d.Format, d.Buffer.FirstElement, d.Buffer.NumElements, d.Buffer.Flags & D3D11_BUFFER_UAV_FLAG_RAW);
         if (SUCCEEDED(hr) && (d.Buffer.Flags & (D3D11_BUFFER_UAV_FLAG_APPEND | D3D11_BUFFER_UAV_FLAG_COUNTER))) {
             D3D11_BUFFER_DESC count = {16, D3D11_USAGE_DEFAULT, D3D11_BIND_UNORDERED_ACCESS, 0, 0, 0};

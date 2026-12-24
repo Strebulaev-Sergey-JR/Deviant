@@ -756,6 +756,7 @@ bool Renderer::prepareDraw(bool indexed) {
         drawConflicts(true);
         look_ = false;
     }
+    if (startCounts_) startQueries();
 
     auto& vk = gpu.vk;
     if (dirty_ & PIPELINE) {
@@ -1116,62 +1117,81 @@ void Renderer::endStreams() {
 
 // ================ Queries ================
 
+// A query begins and ends in the middle of a pass: to begin a new pass for each would make a phone
+// carry the whole picture to memory and back.
 void Renderer::startQueries() {
-    for (auto& a : active_) {
-        if (a.running) continue;
-        a.slot = queryPools_.take(a.query->kind());
-        if (!a.slot.pool) continue;
-        auto kind = a.query->kind();
+    startCounts_ = false;
+    for (auto& q : active_) {
+        auto kind = q->kind();
+        uint32_t stream = q->stream();
+        if (std::any_of(counts_.begin(), counts_.end(), [&](auto& c) { return c.kind == kind && c.stream == stream; })) continue;
+        if (kind == QueryPools::Stream && !gpu.vk.CmdBeginQueryIndexedEXT) continue;
+        auto slot = queryPools_.take(kind);
+        if (!slot) continue;
         if (kind == QueryPools::Stream) {
-            if (!gpu.vk.CmdBeginQueryIndexedEXT) continue;
-            gpu.vk.CmdBeginQueryIndexedEXT(commands_, a.slot.pool, a.slot.index, 0, a.query->stream());
+            gpu.vk.CmdBeginQueryIndexedEXT(commands_, slot->pool, slot->index, 0, stream);
         } else {
-            bool precise = kind == QueryPools::Precise && gpu.caps.features.occlusionQueryPrecise;
-            gpu.vk.CmdBeginQuery(commands_, a.slot.pool, a.slot.index, precise ? VK_QUERY_CONTROL_PRECISE_BIT : 0);
+            bool precise = gpu.caps.features.occlusionQueryPrecise &&
+                           std::any_of(active_.begin(), active_.end(), [&](auto& a) { return a->kind() == kind && a->precise(); });
+            gpu.vk.CmdBeginQuery(commands_, slot->pool, slot->index, precise ? VK_QUERY_CONTROL_PRECISE_BIT : 0);
         }
-        a.running = true;
+        counts_.push_back({kind, stream, std::move(slot)});
     }
 }
 
-void Renderer::stopQueries() {
-    for (auto& a : active_) {
-        if (!a.running) continue;
-        if (a.query->kind() == QueryPools::Stream) gpu.vk.CmdEndQueryIndexedEXT(commands_, a.slot.pool, a.slot.index, a.query->stream());
-        else gpu.vk.CmdEndQuery(commands_, a.slot.pool, a.slot.index);
-        a.running = false;
-        Guard guard(a.query->lock);
-        a.query->slots.push_back(a.slot);
-        a.query->submission = gpu.recording;
+void Renderer::stopCount(size_t index) {
+    Count c = std::move(counts_[index]);
+    counts_.erase(counts_.begin() + ptrdiff_t(index));
+    if (c.kind == QueryPools::Stream) gpu.vk.CmdEndQueryIndexedEXT(commands_, c.slot->pool, c.slot->index, c.stream);
+    else gpu.vk.CmdEndQuery(commands_, c.slot->pool, c.slot->index);
+    for (auto& q : active_) {
+        if (q->kind() != c.kind || q->stream() != c.stream) continue;
+        Guard guard(q->lock);
+        q->slots.push_back(c.slot);
+        q->submission = gpu.recording;
     }
+    startCounts_ = true;
+}
+
+void Renderer::stopQueries() {
+    while (!counts_.empty()) stopCount(counts_.size() - 1);
+    startCounts_ = !active_.empty();
 }
 
 void Renderer::beginQuery(Query& query) {
     if (!query.spans()) return;
-    if (inPass_) endPass();
+    for (size_t i = 0; i < counts_.size(); i++) {
+        if (counts_[i].kind != query.kind() || counts_[i].stream != query.stream()) continue;
+        stopCount(i);
+        break;
+    }
     {
         Guard guard(query.lock);
-        queryPools_.give(query.kind(), std::move(query.slots));
         query.slots.clear();
     }
-    active_.push_back({&query, {}, false});
+    active_.push_back(&query);
+    startCounts_ = true;
 }
 
 void Renderer::endQuery(Query& query) {
     if (query.spans()) {
         for (size_t i = 0; i < active_.size(); i++) {
-            if (!(active_[i].query == &query)) continue;
-            // A query lives within one pass, and so ends with it.
-            if (active_[i].running) endPass();
+            if (!(active_[i] == &query)) continue;
+            for (size_t c = 0; c < counts_.size(); c++) {
+                if (counts_[c].kind != query.kind() || counts_[c].stream != query.stream()) continue;
+                stopCount(c);
+                break;
+            }
             active_.erase(active_.begin() + ptrdiff_t(i));
+            startCounts_ = !active_.empty();
             break;
         }
     } else if (query.desc.Query == D3D11_QUERY_TIMESTAMP) {
         auto slot = queryPools_.take(QueryPools::Timestamp);
-        if (slot.pool) gpu.vk.CmdWriteTimestamp2(commands(), VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, slot.pool, slot.index);
+        if (slot) gpu.vk.CmdWriteTimestamp2(commands(), VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, slot->pool, slot->index);
         Guard guard(query.lock);
-        queryPools_.give(QueryPools::Timestamp, std::move(query.slots));
         query.slots.clear();
-        if (slot.pool) query.slots.push_back(slot);
+        if (slot) query.slots.push_back(std::move(slot));
     }
     {
         Guard guard(query.lock);

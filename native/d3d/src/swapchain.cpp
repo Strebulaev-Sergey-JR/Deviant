@@ -186,7 +186,7 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait)
                         same ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
         if (showRate_) drawRate(commands, images_[index]);
         b.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-        b.dstStageMask = VK_PIPELINE_STAGE_2_NONE;
+        // The same stage again, for the semaphore to wait on the change of layout too.
         b.dstAccessMask = 0;
         b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
         b.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;

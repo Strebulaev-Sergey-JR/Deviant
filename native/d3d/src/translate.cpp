@@ -1013,7 +1013,7 @@ private:
         if (in_.stage == Stage::Domain) {
             for (uint32_t r = 0; r < patchCount_ && r < 32; r++) {
                 Id variable = s.variable(tVec4(), StorageClass::Input);
-                s.decorate(variable, Decoration::Location, {r});
+                s.decorate(variable, Decoration::Location, {31 - r});
                 s.decorate(variable, Decoration::Patch);
                 s.run(O::OpStore, {chain(StorageClass::Private, tVec4(), patchVar_, {s.u32(r)}), load(tVec4(), variable)});
             }
@@ -1065,9 +1065,10 @@ private:
         phase_ = Phase::Main;
 
         std::vector<Id> patchOut;
+        // Counted from the last place: those from the first on belong to the control points.
         for (uint32_t r = 0; r < patchCount_ && r < 32; r++) {
             Id variable = s.variable(tVec4(), StorageClass::Output);
-            s.decorate(variable, Decoration::Location, {r});
+            s.decorate(variable, Decoration::Location, {31 - r});
             s.decorate(variable, Decoration::Patch);
             patchOut.push_back(variable);
         }
