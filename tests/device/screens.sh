@@ -1,8 +1,8 @@
 #!/bin/bash
 # Takes a picture of every page of the app, upright and sideways, in several languages.
-# Usage: screens.sh APK ANDROID_VERSION RESULTS_FOLDER
+# Usage: screens.sh APK ANDROID_VERSION RESULTS_FOLDER PART, where a part is one of the functions at the end.
 set -u
-apk=$1 version=$2 results=$3
+apk=$1 version=$2 results=$3 part=$4
 mkdir -p "$results"
 package=app.gamedeck
 failed=0
@@ -65,61 +65,62 @@ pages() { # prefix
     on input swipe 500 900 500 200 200; sleep 1; shot "$1-settings-end"
 }
 
-say "signing in"
-on am start -W -n $package/.SignInActivity >/dev/null; sleep 7; shot signin-upright
-tap use_password && shot signin-password
-screen 2340x1080 420; sleep 1; shot signin-password-sideways
-on input keyevent KEYCODE_BACK
-on am force-stop $package; on am start -W -n $package/.SignInActivity >/dev/null; sleep 5; shot signin-sideways
+language() {
+    say "signing in"
+    on am start -W -n $package/.SignInActivity >/dev/null; sleep 6; shot a-signin
+    tap use_password && shot b-password
+    screen 2340x1080 420; shot x-password-sideways
+    on am force-stop $package; on am start -W -n $package/.SignInActivity >/dev/null; sleep 5; shot x-signin-sideways
 
-say "choosing a language in the app"
-screen 1080x2340 420
-demo; sleep 4
-tap tab_settings && tap Language && shot language-list
-tap "Deutsch" && sleep 2; shot language-chosen
-look
-if grep -q 'text="Einstellungen"' "$results/ui.xml"; then say "PASS the app speaks the chosen language"; else say "FAIL the app speaks the chosen language"; failed=1; fi
-on input keyevent KEYCODE_HOME; on am force-stop $package
-demo; sleep 4; look
-if grep -q 'text="Bibliothek"' "$results/ui.xml"; then say "PASS it is remembered"; else say "FAIL it is remembered"; failed=1; fi
-tap tab_settings && tap Sprache && tap English && sleep 2
-
-say "every page"
-pages upright-en
-screen 2340x1080 420; pages sideways-en
-if speak ru; then
-    screen 720x1280 320; pages small-ru
-    screen 1280x720 320; pages smallsideways-ru
+    say "choosing a language in the app"
     screen 1080x2340 420
-    for l in uk de fr es pt-BR pl tr zh-CN ja ko; do
-        speak $l; demo; sleep 3; tap tab_settings && shot "speaks-$l"
+    demo; sleep 4
+    tap tab_settings && tap Language && shot c-languages
+    tap "Deutsch" && sleep 2; shot d-chosen
+    look
+    if grep -q 'text="Einstellungen"' "$results/ui.xml"; then say "PASS the app speaks the chosen language"; else say "FAIL the app speaks the chosen language"; failed=1; fi
+    demo; sleep 4; look
+    if grep -q 'text="Bibliothek"' "$results/ui.xml"; then say "PASS it is remembered"; else say "FAIL it is remembered"; failed=1; fi
+    screen 2340x1080 420; pages x-de
+}
+
+upright() {
+    pages a
+    demo; sleep 4; tap filter_phone && shot b-filter
+    tap sort && shot b-sort
+    demo --ez empty true; sleep 5; shot c-empty
+    tap tab_steam; sleep 3; shot c-steam
+}
+
+sideways() {
+    screen 2340x1080 420; pages x
+    say "a game that cannot start"
+    on settings put global http_proxy 127.0.0.1:9
+    on "am start -n $package/.play.GameActivity --el launch 1 --ei app 620 --es title 'Portal 2' --es art https://cdn.cloudflare.steamstatic.com/steam/apps/620/header.jpg" >/dev/null
+    sleep 6; shot x-failed
+}
+
+small() {
+    speak ru
+    screen 720x1280 320; pages a
+    screen 1280x720 320; pages x
+}
+
+languages() {
+    for l in ru uk de fr es pt-BR pl tr zh-CN ja ko; do
+        speak $l; demo; sleep 3; tap resume && shot "$l-a"; tap row_name && shot "$l-b"; tap tab_settings && shot "$l-c"
     done
-    speak en
-fi
+}
 
-say "a page of Steam, an empty library, a filter"
-screen 1080x2340 420
-demo; sleep 4; tap filter_phone && shot filter
-tap sort && shot sort
-demo --ez empty true; sleep 5; shot empty
-tap tab_steam; sleep 3; shot steam
-
-say "a game that starts, and one that cannot"
-screen 2340x1080 420
-on settings put global http_proxy 127.0.0.1:9
-on am force-stop $package
-on "am start -n $package/.play.GameActivity --el launch 1 --ei app 620 --es title 'Portal 2' --es art https://cdn.cloudflare.steamstatic.com/steam/apps/620/header.jpg" >/dev/null
-sleep 6; shot game-failed
+$part
 
 look
 device logcat -d | grep -A25 -E 'FATAL EXCEPTION' > "$results/crash.txt"
 if [ -s "$results/crash.txt" ]; then say "FAIL the app crashed"; head -40 "$results/crash.txt"; failed=1; else say "PASS nothing crashed"; fi
 
 cd "$results" && rm -f ui.xml
-montage() { command montage "$@" 2>/dev/null; }
-montage signin-upright.png signin-password.png language-list.png language-chosen.png upright-en-*.png filter.png sort.png empty.png steam.png -tile 7x -geometry 420x+8+8 sheet-upright.jpg
-montage signin-sideways.png signin-password-sideways.png sideways-en-*.png game-failed.png -tile 2x -geometry 1100x+8+8 sheet-sideways.jpg
-[ -e small-ru-library.png ] && montage small-ru-*.png -tile 7x -geometry 420x+8+8 sheet-small.jpg
-[ -e smallsideways-ru-library.png ] && montage smallsideways-ru-*.png -tile 2x -geometry 1100x+8+8 sheet-smallsideways.jpg
-[ -e speaks-de.png ] && montage speaks-*.png -tile 5x -geometry 420x+8+8 sheet-languages.jpg
+# All of them on one sheet each way, to be looked at together.
+ls x-*.png >/dev/null 2>&1 && montage x-*.png -tile 2x -geometry 1000x+8+8 sheet-sideways.jpg
+upright=$(ls | grep 'png$' | grep -v '^x-')
+[ -n "$upright" ] && montage $upright -tile 6x -geometry 420x+8+8 sheet-upright.jpg
 exit $failed
