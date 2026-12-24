@@ -50,6 +50,10 @@ jobs:
           sudo apt-get install -y -qq adb
       # Ends before the job does, so that the results are still uploaded.
       - run: timeout 50m tests/device/run.sh input/app-debug.apk input results
+        env:
+          ONLY: steam
+          STEAM_MINUTES: 4
+          STEAM_VARIABLES: WINEDEBUG=err+all,+pid,+timestamp,+process,+loaddll,+threadname
       - uses: actions/upload-artifact@v7
         if: always()
         with:

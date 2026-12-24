@@ -69,6 +69,7 @@ collect() { # name
     on ps -A -o PID,RSS,NAME,ARGS > "$results/$1.ps.txt"
 }
 
+if [ "${ONLY:-}" != steam ]; then
 say "64-bit window, input, sound"
 start window.exe "WINEDEBUG=err+all,warn+explorer,+explorer,+process,+android,+loaddll"
 # The first start downloads the runtime and sets Windows up.
@@ -139,6 +140,8 @@ collect vulkan
 # phones' drivers do and the software one does not.
 check "a 3D game reaches the graphics driver" '^vulkan device ' "$results/vulkan.test.log"
 
+fi
+
 say "Valve's Steam client installs and opens"
 steam_logs="files/wine/prefix/drive_c/Program Files (x86)/Steam/logs"
 watch_steam() { # name, extra variables
@@ -149,7 +152,7 @@ watch_steam() { # name, extra variables
     on "am start -n $package/.play.GameActivity --el launch $launch --ez steam true --es variables '$2'"
     # The client first downloads itself, which takes long under translation.
     steam_failed=0
-    for minute in $(seq 9); do
+    for minute in $(seq "${STEAM_MINUTES:-9}"); do
         sleep 60
         on screencap -p /sdcard/shot.png && device pull /sdcard/shot.png "$results/$1-$minute.png" >/dev/null
         # A refusal is final: nothing more will happen.
@@ -163,8 +166,8 @@ watch_steam() { # name, extra variables
     on ps -A -o PID,RSS,ARGS | grep -i 'steam' | cut -c1-300 > "$results/$1.ps.txt"
     as_app "cat \"$steam_logs/steamui_html.txt\"" > "$results/$1.html.txt" 2>&1
 }
-watch_steam steam ""
-[ $steam_failed = 1 ] && watch_steam steam-singleblock "FEX_MULTIBLOCK=0"
+watch_steam steam "${STEAM_VARIABLES:-}"
+as_app "ls -la \"$steam_logs\"" > "$results/steam.logs.txt" 2>&1
 
 steam="files/wine/prefix/drive_c/Program Files (x86)/Steam"
 for log in console_log bootstrap_log steamui_html cef_log webhelper_js connection_log; do
