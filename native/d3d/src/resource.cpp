@@ -1,0 +1,634 @@
+#include "resource.h"
+
+#include "device.h"
+#include "log.h"
+
+#include <algorithm>
+
+namespace gd {
+
+// ================ Buffers ================
+
+Buffer::~Buffer() {
+    if (blocks_.empty()) return;
+    gpu.later([gpu = &gpu, blocks = std::move(blocks_)] {
+        for (auto& b : blocks) {
+            gpu->vk.DestroyBuffer(gpu->device, b.buffer, nullptr);
+            gpu->release(b.memory);
+        }
+    });
+}
+
+bool Buffer::grow(uint32_t count) {
+    Block block;
+    Use use = desc.Usage == D3D11_USAGE_STAGING && (desc.CPUAccessFlags & D3D11_CPU_ACCESS_READ) ? Use::Readback : Use::Upload;
+    VkBufferUsageFlags usage = ALL_BUFFER_USES;
+    if (gpu.caps.transformFeedback)
+        usage |= VK_BUFFER_USAGE_TRANSFORM_FEEDBACK_BUFFER_BIT_EXT | VK_BUFFER_USAGE_TRANSFORM_FEEDBACK_COUNTER_BUFFER_BIT_EXT;
+    if (!gpu.createBuffer(stride_ * count, usage, use, block.buffer, block.memory)) return false;
+    coherent = block.memory.coherent;
+    blocks_.push_back(block);
+    for (uint32_t i = count; i--;)
+        unused_.push_back({block.buffer, i * stride_, block.memory.mapped + i * stride_, block.memory.memory, block.memory.offset + i * stride_});
+    return true;
+}
+
+bool Buffer::create(const D3D11_SUBRESOURCE_DATA* data) {
+    // Rounded up, so that a shader that reads a whole register at the end stays inside.
+    stride_ = alignUp<VkDeviceSize>(std::max(desc.ByteWidth, 16u), 256);
+    if (!grow(1)) return false;
+    slice = front = unused_.back();
+    unused_.pop_back();
+    if (data && data->pSysMem) memcpy(slice.mapped, data->pSysMem, desc.ByteWidth);
+    else memset(slice.mapped, 0, stride_);
+    return true;
+}
+
+Slice Buffer::fresh() {
+    Guard guard(lock_);
+    if (unused_.empty() && !retired_.empty()) {
+        uint64_t done = gpu.completed();
+        while (!retired_.empty() && retired_.front().submission <= done) {
+            unused_.push_back(retired_.front().slice);
+            retired_.pop_front();
+        }
+    }
+    if (unused_.empty()) {
+        // Twice as many each time, up to a megabyte at once.
+        next_ = std::min<uint32_t>(next_ * 2, uint32_t(std::max<VkDeviceSize>(1, (1 << 20) / stride_)));
+        if (!grow(next_)) return front;
+    }
+    Slice s = unused_.back();
+    unused_.pop_back();
+    return s;
+}
+
+void Buffer::rename(const Slice& to) {
+    if (to == slice) return;
+    Slice old = std::exchange(slice, to);
+    writtenIn = readIn = 0;
+    Guard guard(lock_);
+    retired_.push_back({old, lastUse || earlyUse ? gpu.recording.load() : 0});
+}
+
+HRESULT Buffer::QueryInterface(REFIID iid, void** out) { return answer<ID3D11Buffer, ID3D11Resource, ID3D11DeviceChild>(this, iid, out); }
+
+// ================ Images ================
+
+Image::Image(Gpu& gpu, const ImageDesc& d) : Resource(gpu), desc(d) {
+    bind = d.bind;
+    depth = depthOnly(d.format) || (d.bind & D3D11_BIND_DEPTH_STENCIL);
+    format = formatOf(d.format, depth);
+    plain = d.usage == D3D11_USAGE_STAGING;
+}
+
+Image::~Image() {
+    if (!handle && !plainBuffer) return;
+    gpu.later([gpu = &gpu, handle = handle, buffer = plainBuffer, memory = memory] {
+        if (handle) gpu->vk.DestroyImage(gpu->device, handle, nullptr);
+        if (buffer) gpu->vk.DestroyBuffer(gpu->device, buffer, nullptr);
+        gpu->release(memory);
+    });
+}
+
+SubresourceLayout Image::packed(uint32_t mip) const {
+    VkExtent3D e = extent(mip);
+    uint32_t columns = (e.width + format.block - 1) / format.block, rows = (e.height + format.block - 1) / format.block;
+    // Whole texels in a row, and rows on borders that both the chip and wide loads like.
+    uint32_t row = alignUp(columns, format.bytes % 3 ? std::max(1u, 64u / format.bytes) : 4u) * format.bytes;
+    return {0, row, row * rows, VkDeviceSize(row) * rows * e.depth};
+}
+
+void Image::fill(uint8_t* to, const SubresourceLayout& layout, const Format& format, VkExtent3D size, const void* from, uint32_t rowPitch, uint32_t slicePitch) {
+    uint32_t columns = (size.width + format.block - 1) / format.block, rows = (size.height + format.block - 1) / format.block;
+    uint32_t bytes = columns * format.bytes;
+    auto source = static_cast<const uint8_t*>(from);
+    for (uint32_t z = 0; z < size.depth; z++) {
+        if (rowPitch == layout.rowPitch && bytes + 64 > rowPitch) {
+            memcpy(to + size_t(z) * layout.slicePitch, source + size_t(z) * slicePitch, size_t(rowPitch) * (rows - 1) + bytes);
+            continue;
+        }
+        for (uint32_t y = 0; y < rows; y++)
+            memcpy(to + size_t(z) * layout.slicePitch + size_t(y) * layout.rowPitch, source + size_t(z) * slicePitch + size_t(y) * rowPitch, bytes);
+    }
+}
+
+HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
+    if (!format) {
+        GD_LOG_SOME("a texture of format %d", desc.format);
+        return E_INVALIDARG;
+    }
+    if (plain) {
+        VkDeviceSize total = 0;
+        for (uint32_t i = 0; i < subresources(); i++) {
+            SubresourceLayout l = packed(i % desc.mips);
+            l.offset = total;
+            total = alignUp<VkDeviceSize>(total + l.size, 768);
+            layouts.push_back(l);
+        }
+        Use use = desc.cpu & D3D11_CPU_ACCESS_READ ? Use::Readback : Use::Upload;
+        if (!gpu.createBuffer(total, VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, use, plainBuffer, memory)) return E_OUTOFMEMORY;
+        for (uint32_t i = 0; i < subresources(); i++) {
+            if (data) fill(memory.mapped + layouts[i].offset, layouts[i], format, extent(i % desc.mips), data[i].pSysMem, data[i].SysMemPitch, data[i].SysMemSlicePitch);
+            else memset(memory.mapped + layouts[i].offset, 0, layouts[i].size);
+        }
+        return S_OK;
+    }
+
+    VkImageCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    info.imageType = desc.dimension == D3D11_RESOURCE_DIMENSION_TEXTURE1D ? VK_IMAGE_TYPE_1D
+                     : desc.dimension == D3D11_RESOURCE_DIMENSION_TEXTURE3D ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D;
+    info.format = format.vk;
+    info.extent = extent(0);
+    info.mipLevels = desc.mips;
+    info.arrayLayers = desc.layers;
+    info.samples = VkSampleCountFlagBits(desc.samples);
+    info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    info.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    if (desc.bind & D3D11_BIND_SHADER_RESOURCE) info.usage |= VK_IMAGE_USAGE_SAMPLED_BIT;
+    if (desc.bind & D3D11_BIND_RENDER_TARGET) info.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    if (desc.bind & D3D11_BIND_DEPTH_STENCIL) info.usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+    if (desc.bind & D3D11_BIND_UNORDERED_ACCESS) info.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
+    if (desc.misc & D3D11_RESOURCE_MISC_TEXTURECUBE) info.flags |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
+    // Some games look at any six layers as a cube without having said so.
+    else if (info.imageType == VK_IMAGE_TYPE_2D && desc.layers >= 6 && desc.width == desc.height && desc.samples == 1)
+        info.flags |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
+    if (info.imageType == VK_IMAGE_TYPE_3D && (desc.bind & D3D11_BIND_RENDER_TARGET)) info.flags |= VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT;
+
+    VkFormat family[8];
+    VkImageFormatListCreateInfo list = {VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO};
+    // Views with another format are allowed of an image without one, and of what a swap chain shows.
+    if (!depth && (format.typeless || dxgiOwner)) {
+        list.viewFormatCount = formatFamily(desc.format, family);
+        if (format.bytes == 4 && format.block == 1 && (desc.bind & D3D11_BIND_UNORDERED_ACCESS)) {
+            for (VkFormat f : {VK_FORMAT_R32_UINT, VK_FORMAT_R32_SINT, VK_FORMAT_R32_SFLOAT})
+                if (list.viewFormatCount < 8 && std::find(family, family + list.viewFormatCount, f) == family + list.viewFormatCount)
+                    family[list.viewFormatCount++] = f;
+        }
+        list.pViewFormats = family;
+        if (list.viewFormatCount > 1) {
+            info.flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_EXTENDED_USAGE_BIT;
+            info.pNext = &list;
+        }
+    }
+
+    VkPhysicalDeviceImageFormatInfo2 ask = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2, info.pNext};
+    ask.format = info.format;
+    ask.type = info.imageType;
+    ask.tiling = info.tiling;
+    ask.usage = info.usage;
+    ask.flags = info.flags;
+    VkImageFormatProperties2 can = {VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
+    if (gpu.vk.GetPhysicalDeviceImageFormatProperties2(gpu.physical, &ask, &can) != VK_SUCCESS || !(can.imageFormatProperties.sampleCounts & info.samples) ||
+        info.extent.width > can.imageFormatProperties.maxExtent.width || info.extent.height > can.imageFormatProperties.maxExtent.height ||
+        info.arrayLayers > can.imageFormatProperties.maxArrayLayers) {
+        GD_LOG_SOME("the chip has no texture of format %d, %ux%ux%u, %u samples, bound as %#x", desc.format, desc.width, desc.height, desc.layers,
+                    desc.samples, desc.bind);
+        return E_INVALIDARG;
+    }
+
+    if (gpu.vk.CreateImage(gpu.device, &info, nullptr, &handle) != VK_SUCCESS) return E_OUTOFMEMORY;
+    VkImageMemoryRequirementsInfo2 which = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_REQUIREMENTS_INFO_2, nullptr, handle};
+    VkMemoryDedicatedRequirements alone = {VK_STRUCTURE_TYPE_MEMORY_DEDICATED_REQUIREMENTS};
+    VkMemoryRequirements2 needs = {VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2, &alone};
+    gpu.vk.GetImageMemoryRequirements2(gpu.device, &which, &needs);
+    if (!gpu.allocate(needs.memoryRequirements, Use::Image, alone.prefersDedicatedAllocation, handle, memory) ||
+        gpu.vk.BindImageMemory(gpu.device, handle, memory.memory, memory.offset) != VK_SUCCESS)
+        return E_OUTOFMEMORY;
+
+    bool failed = false;
+    gpu.early([&](VkCommandBuffer commands) {
+        VkImageMemoryBarrier2 barrier = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+        barrier.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+        barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+        barrier.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        barrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+        barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.image = handle;
+        barrier.subresourceRange = {format.aspects, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS};
+        VkDependencyInfo dependency = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        dependency.imageMemoryBarrierCount = 1;
+        dependency.pImageMemoryBarriers = &barrier;
+        gpu.vk.CmdPipelineBarrier2(commands, &dependency);
+
+        VkImageSubresourceRange whole = barrier.subresourceRange;
+        if (data) {
+            for (uint32_t i = 0; i < subresources() && !failed; i++) {
+                if (!data[i].pSysMem) continue;
+                uint32_t mip = i % desc.mips;
+                SubresourceLayout l = packed(mip);
+                Staging staging = gpu.stage(l.size, alignment(format));
+                if (!staging.buffer) {
+                    failed = true;
+                    break;
+                }
+                fill(staging.mapped, l, format, extent(mip), data[i].pSysMem, data[i].SysMemPitch, data[i].SysMemSlicePitch);
+                VkBufferImageCopy copy = {};
+                copy.bufferOffset = staging.offset;
+                copy.bufferRowLength = l.rowPitch / format.bytes * format.block;
+                copy.imageSubresource = {copyAspects(), mip, i / desc.mips, 1};
+                copy.imageExtent = extent(mip);
+                gpu.vk.CmdCopyBufferToImage(commands, staging.buffer, handle, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
+            }
+        } else if (depth) {
+            VkClearDepthStencilValue zero = {};
+            gpu.vk.CmdClearDepthStencilImage(commands, handle, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &whole);
+        } else if (format.block == 1 && (desc.bind & (D3D11_BIND_RENDER_TARGET | D3D11_BIND_UNORDERED_ACCESS))) {
+            // New textures are black, and games rely on it for what they draw into.
+            VkClearColorValue zero = {};
+            gpu.vk.CmdClearColorImage(commands, handle, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &whole);
+        }
+    });
+    return failed ? E_OUTOFMEMORY : S_OK;
+}
+
+VkImageView Image::view(VkImageViewType type, const Format& f, VkImageAspectFlags aspects, VkImageUsageFlags usage, uint32_t mip, uint32_t mips,
+                        uint32_t layer, uint32_t layers, bool swizzle) {
+    VkImageViewUsageCreateInfo use = {VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO, nullptr, usage};
+    VkImageViewCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, &use};
+    info.image = handle;
+    info.viewType = type;
+    info.format = f.vk;
+    if (swizzle) info.components = f.swizzle;
+    info.subresourceRange = {aspects, mip, mips, layer, layers};
+    VkImageView view = VK_NULL_HANDLE;
+    if (gpu.vk.CreateImageView(gpu.device, &info, nullptr, &view) != VK_SUCCESS) return VK_NULL_HANDLE;
+    return view;
+}
+
+HRESULT DxgiSurface::GetDevice(REFIID iid, void** out) {
+    Com<ID3D11Device> device;
+    owner_->GetDevice(device.put());
+    return device->QueryInterface(iid, out);
+}
+HRESULT DxgiSurface::GetDesc(DXGI_SURFACE_DESC* out) {
+    if (!out) return DXGI_ERROR_INVALID_CALL;
+    *out = {image_.desc.width, image_.desc.height, image_.desc.format, {image_.desc.samples, 0}};
+    return S_OK;
+}
+HRESULT DxgiSurface::Map(DXGI_MAPPED_RECT* out, UINT flags) {
+    Com<ID3D11Device> device;
+    Com<ID3D11DeviceContext> context;
+    owner_->GetDevice(device.put());
+    device->GetImmediateContext(context.put());
+    D3D11_MAP type = (flags & DXGI_MAP_READ) && (flags & DXGI_MAP_WRITE) ? D3D11_MAP_READ_WRITE
+                     : flags & DXGI_MAP_READ ? D3D11_MAP_READ : flags & DXGI_MAP_DISCARD ? D3D11_MAP_WRITE_DISCARD : D3D11_MAP_WRITE;
+    D3D11_MAPPED_SUBRESOURCE mapped = {};
+    HRESULT hr = context->Map(owner_, 0, type, 0, &mapped);
+    if (SUCCEEDED(hr)) *out = {INT(mapped.RowPitch), static_cast<BYTE*>(mapped.pData)};
+    return hr;
+}
+HRESULT DxgiSurface::Unmap() {
+    Com<ID3D11Device> device;
+    Com<ID3D11DeviceContext> context;
+    owner_->GetDevice(device.put());
+    device->GetImmediateContext(context.put());
+    context->Unmap(owner_, 0);
+    return S_OK;
+}
+HRESULT DxgiSurface::GetUsage(DXGI_USAGE* out) {
+    if (!out) return DXGI_ERROR_INVALID_CALL;
+    *out = (image_.desc.bind & D3D11_BIND_SHADER_RESOURCE ? DXGI_USAGE_SHADER_INPUT : 0) |
+           (image_.desc.bind & D3D11_BIND_RENDER_TARGET ? DXGI_USAGE_RENDER_TARGET_OUTPUT : 0) |
+           (image_.desc.bind & D3D11_BIND_UNORDERED_ACCESS ? DXGI_USAGE_UNORDERED_ACCESS : 0) | (image_.dxgiOwner ? DXGI_USAGE_BACK_BUFFER : 0);
+    return S_OK;
+}
+
+HRESULT Texture1D::QueryInterface(REFIID iid, void** out) {
+    if (SUCCEEDED(answer<ID3D11Texture1D, ID3D11Resource, ID3D11DeviceChild>(this, iid, out))) return S_OK;
+    return dxgi(iid, out);
+}
+void Texture1D::GetDesc(D3D11_TEXTURE1D_DESC* out) {
+    auto& d = Image::desc;
+    *out = {d.width, d.mips, d.layers, d.format, d.usage, d.bind, d.cpu, d.misc};
+}
+HRESULT Texture2D::QueryInterface(REFIID iid, void** out) {
+    if (SUCCEEDED(answer<ID3D11Texture2D1, ID3D11Texture2D, ID3D11Resource, ID3D11DeviceChild>(this, iid, out))) return S_OK;
+    return dxgi(iid, out);
+}
+void Texture2D::GetDesc(D3D11_TEXTURE2D_DESC* out) {
+    auto& d = Image::desc;
+    *out = {d.width, d.height, d.mips, d.layers, d.format, {d.samples, 0}, d.usage, d.bind, d.cpu, d.misc};
+}
+void Texture2D::GetDesc1(D3D11_TEXTURE2D_DESC1* out) {
+    auto& d = Image::desc;
+    *out = {d.width, d.height, d.mips, d.layers, d.format, {d.samples, 0}, d.usage, d.bind, d.cpu, d.misc, D3D11_TEXTURE_LAYOUT_UNDEFINED};
+}
+HRESULT Texture3D::QueryInterface(REFIID iid, void** out) {
+    if (SUCCEEDED(answer<ID3D11Texture3D1, ID3D11Texture3D, ID3D11Resource, ID3D11DeviceChild>(this, iid, out))) return S_OK;
+    return dxgi(iid, out);
+}
+void Texture3D::GetDesc(D3D11_TEXTURE3D_DESC* out) {
+    auto& d = Image::desc;
+    *out = {d.width, d.height, d.depth, d.mips, d.format, d.usage, d.bind, d.cpu, d.misc};
+}
+void Texture3D::GetDesc1(D3D11_TEXTURE3D_DESC1* out) {
+    auto& d = Image::desc;
+    *out = {d.width, d.height, d.depth, d.mips, d.format, d.usage, d.bind, d.cpu, d.misc, D3D11_TEXTURE_LAYOUT_UNDEFINED};
+}
+
+Resource* resourceOf(ID3D11Resource* resource) {
+    if (!resource) return nullptr;
+    D3D11_RESOURCE_DIMENSION type;
+    resource->GetType(&type);
+    switch (type) {
+    case D3D11_RESOURCE_DIMENSION_BUFFER: return static_cast<Buffer*>(static_cast<ID3D11Buffer*>(resource));
+    case D3D11_RESOURCE_DIMENSION_TEXTURE1D: return static_cast<Texture1D*>(static_cast<ID3D11Texture1D*>(resource));
+    case D3D11_RESOURCE_DIMENSION_TEXTURE2D: return static_cast<Texture2D*>(static_cast<ID3D11Texture2D1*>(resource));
+    case D3D11_RESOURCE_DIMENSION_TEXTURE3D: return static_cast<Texture3D*>(static_cast<ID3D11Texture3D1*>(resource));
+    default: return nullptr;
+    }
+}
+
+ID3D11Resource* interfaceOf(Resource* resource) {
+    if (auto b = resource->buffer()) return b;
+    auto image = resource->image();
+    switch (image->desc.dimension) {
+    case D3D11_RESOURCE_DIMENSION_TEXTURE1D: return static_cast<Texture1D*>(image);
+    case D3D11_RESOURCE_DIMENSION_TEXTURE3D: return static_cast<Texture3D*>(image);
+    default: return static_cast<Texture2D*>(image);
+    }
+}
+
+// ================ Views ================
+
+View::~View() {
+    if (!view && texels_.empty()) return;
+    gpu.later([gpu = &gpu, view = view, texels = std::move(texels_)] {
+        if (view) gpu->vk.DestroyImageView(gpu->device, view, nullptr);
+        for (auto& t : texels) gpu->vk.DestroyBufferView(gpu->device, t.view, nullptr);
+    });
+}
+
+VkBufferView View::texels(const Slice& slice) {
+    for (auto& t : texels_)
+        if (t.slice == slice) return t.view;
+    // Contents that keep moving would leave a view behind for each place.
+    if (texels_.size() >= 32) {
+        gpu.later([gpu = &gpu, old = std::move(texels_)] {
+            for (auto& t : old) gpu->vk.DestroyBufferView(gpu->device, t.view, nullptr);
+        });
+        texels_.clear();
+    }
+    VkBufferViewCreateInfo info = {VK_STRUCTURE_TYPE_BUFFER_VIEW_CREATE_INFO};
+    info.buffer = slice.buffer;
+    info.format = format.vk;
+    info.offset = slice.offset + start;
+    // One view can only cover so many texels.
+    info.range = std::min<VkDeviceSize>(bytes / format.bytes, gpu.caps.properties.limits.maxTexelBufferElements) * format.bytes;
+    VkBufferView made = VK_NULL_HANDLE;
+    if (gpu.vk.CreateBufferView(gpu.device, &info, nullptr, &made) != VK_SUCCESS) return VK_NULL_HANDLE;
+    texels_.push_back({slice, made});
+    return made;
+}
+
+namespace {
+
+// Gives a view of a buffer its bytes; an element is what the shader counts in.
+HRESULT viewBuffer(View& v, const Buffer& b, DXGI_FORMAT format, UINT first, UINT count, bool raw) {
+    uint32_t element;
+    if (raw) {
+        element = 4;
+        v.raw = true;
+    } else if (format == DXGI_FORMAT_UNKNOWN) {
+        element = b.desc.StructureByteStride;
+        v.raw = true;
+    } else {
+        v.format = formatOf(format, false);
+        if (!v.format) return E_INVALIDARG;
+        element = v.format.bytes;
+    }
+    if (!element) return E_INVALIDARG;
+    v.start = VkDeviceSize(first) * element;
+    if (v.start >= b.desc.ByteWidth) return E_INVALIDARG;
+    v.bytes = std::min<VkDeviceSize>(VkDeviceSize(count) * element, b.desc.ByteWidth - v.start);
+    return S_OK;
+}
+
+uint32_t countFrom(UINT asked, uint32_t first, uint32_t all) { return first >= all ? 0 : std::min(asked, all - first); }
+
+VkImageAspectFlags sampledAspect(const Format& f) { return f.aspects & VK_IMAGE_ASPECT_DEPTH_BIT ? VK_IMAGE_ASPECT_DEPTH_BIT : f.aspects; }
+
+}  // namespace
+
+HRESULT Srv::create(const D3D11_SHADER_RESOURCE_VIEW_DESC1* given) {
+    Resource* r = View::resource.get();
+    auto& d = desc_;
+    if (given) d = *given;
+    if (Buffer* b = r->buffer()) {
+        if (!given || !(b->desc.BindFlags & D3D11_BIND_SHADER_RESOURCE)) return E_INVALIDARG;
+        if (d.ViewDimension == D3D11_SRV_DIMENSION_BUFFEREX)
+            return viewBuffer(*this, *b, d.Format, d.BufferEx.FirstElement, d.BufferEx.NumElements, d.BufferEx.Flags & D3D11_BUFFEREX_SRV_FLAG_RAW);
+        if (d.ViewDimension != D3D11_SRV_DIMENSION_BUFFER) return E_INVALIDARG;
+        return viewBuffer(*this, *b, d.Format, d.Buffer.FirstElement, d.Buffer.NumElements, false);
+    }
+    Image& i = *r->image();
+    if (!(i.desc.bind & D3D11_BIND_SHADER_RESOURCE) || i.plain) return E_INVALIDARG;
+    if (!given) {
+        d.Format = i.desc.format;
+        bool array = i.desc.layers > 1;
+        switch (i.desc.dimension) {
+        case D3D11_RESOURCE_DIMENSION_TEXTURE1D:
+            d.ViewDimension = array ? D3D11_SRV_DIMENSION_TEXTURE1DARRAY : D3D11_SRV_DIMENSION_TEXTURE1D;
+            d.Texture1DArray = {0, UINT(-1), 0, i.desc.layers};
+            break;
+        case D3D11_RESOURCE_DIMENSION_TEXTURE3D:
+            d.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE3D;
+            d.Texture3D = {0, UINT(-1)};
+            break;
+        default:
+            if (i.desc.misc & D3D11_RESOURCE_MISC_TEXTURECUBE) {
+                d.ViewDimension = i.desc.layers > 6 ? D3D11_SRV_DIMENSION_TEXTURECUBEARRAY : D3D11_SRV_DIMENSION_TEXTURECUBE;
+                d.TextureCubeArray = {0, UINT(-1), 0, i.desc.layers / 6};
+            } else if (i.desc.samples > 1) {
+                d.ViewDimension = array ? D3D11_SRV_DIMENSION_TEXTURE2DMSARRAY : D3D11_SRV_DIMENSION_TEXTURE2DMS;
+                d.Texture2DMSArray = {0, i.desc.layers};
+            } else {
+                d.ViewDimension = array ? D3D11_SRV_DIMENSION_TEXTURE2DARRAY : D3D11_SRV_DIMENSION_TEXTURE2D;
+                d.Texture2DArray = {0, UINT(-1), 0, i.desc.layers, 0};
+            }
+        }
+    } else if (d.Format == DXGI_FORMAT_UNKNOWN) {
+        d.Format = i.desc.format;
+    }
+    VkImageViewType type;
+    UINT askedMips = UINT(-1), askedLayers = 1;
+    layer = 0;
+    switch (d.ViewDimension) {
+    case D3D11_SRV_DIMENSION_TEXTURE1D: type = VK_IMAGE_VIEW_TYPE_1D; mip = d.Texture1D.MostDetailedMip; askedMips = d.Texture1D.MipLevels; break;
+    case D3D11_SRV_DIMENSION_TEXTURE1DARRAY:
+        type = VK_IMAGE_VIEW_TYPE_1D_ARRAY; mip = d.Texture1DArray.MostDetailedMip; askedMips = d.Texture1DArray.MipLevels;
+        layer = d.Texture1DArray.FirstArraySlice; askedLayers = d.Texture1DArray.ArraySize; break;
+    case D3D11_SRV_DIMENSION_TEXTURE2D: type = VK_IMAGE_VIEW_TYPE_2D; mip = d.Texture2D.MostDetailedMip; askedMips = d.Texture2D.MipLevels; break;
+    case D3D11_SRV_DIMENSION_TEXTURE2DARRAY:
+        type = VK_IMAGE_VIEW_TYPE_2D_ARRAY; mip = d.Texture2DArray.MostDetailedMip; askedMips = d.Texture2DArray.MipLevels;
+        layer = d.Texture2DArray.FirstArraySlice; askedLayers = d.Texture2DArray.ArraySize; break;
+    case D3D11_SRV_DIMENSION_TEXTURE2DMS: type = VK_IMAGE_VIEW_TYPE_2D; break;
+    case D3D11_SRV_DIMENSION_TEXTURE2DMSARRAY:
+        type = VK_IMAGE_VIEW_TYPE_2D_ARRAY; layer = d.Texture2DMSArray.FirstArraySlice; askedLayers = d.Texture2DMSArray.ArraySize; break;
+    case D3D11_SRV_DIMENSION_TEXTURE3D: type = VK_IMAGE_VIEW_TYPE_3D; mip = d.Texture3D.MostDetailedMip; askedMips = d.Texture3D.MipLevels; break;
+    case D3D11_SRV_DIMENSION_TEXTURECUBE:
+        type = VK_IMAGE_VIEW_TYPE_CUBE; mip = d.TextureCube.MostDetailedMip; askedMips = d.TextureCube.MipLevels; askedLayers = 6; break;
+    case D3D11_SRV_DIMENSION_TEXTURECUBEARRAY:
+        type = VK_IMAGE_VIEW_TYPE_CUBE_ARRAY; mip = d.TextureCubeArray.MostDetailedMip; askedMips = d.TextureCubeArray.MipLevels;
+        layer = d.TextureCubeArray.First2DArrayFace; askedLayers = d.TextureCubeArray.NumCubes == UINT(-1) ? UINT(-1) : d.TextureCubeArray.NumCubes * 6; break;
+    default: return E_INVALIDARG;
+    }
+    mips = countFrom(askedMips, mip, i.desc.mips);
+    layers = countFrom(askedLayers, layer, i.desc.layers);
+    View::format = formatOf(d.Format, i.depth);
+    if (!mips || !layers || !View::format) return E_INVALIDARG;
+    view = i.view(type, View::format, sampledAspect(View::format), VK_IMAGE_USAGE_SAMPLED_BIT, mip, mips, layer, layers, true);
+    return view ? S_OK : E_INVALIDARG;
+}
+HRESULT Srv::QueryInterface(REFIID iid, void** out) {
+    return answer<ID3D11ShaderResourceView1, ID3D11ShaderResourceView, ID3D11View, ID3D11DeviceChild>(this, iid, out);
+}
+
+HRESULT Uav::create(const D3D11_UNORDERED_ACCESS_VIEW_DESC1* given) {
+    Resource* r = View::resource.get();
+    auto& d = desc_;
+    if (given) d = *given;
+    if (Buffer* b = r->buffer()) {
+        if (!given || d.ViewDimension != D3D11_UAV_DIMENSION_BUFFER || !(b->desc.BindFlags & D3D11_BIND_UNORDERED_ACCESS)) return E_INVALIDARG;
+        HRESULT hr = viewBuffer(*this, *b, d.Format, d.Buffer.FirstElement, d.Buffer.NumElements, d.Buffer.Flags & D3D11_BUFFER_UAV_FLAG_RAW);
+        if (SUCCEEDED(hr) && (d.Buffer.Flags & (D3D11_BUFFER_UAV_FLAG_APPEND | D3D11_BUFFER_UAV_FLAG_COUNTER))) {
+            D3D11_BUFFER_DESC count = {16, D3D11_USAGE_DEFAULT, D3D11_BIND_UNORDERED_ACCESS, 0, 0, 0};
+            counter = new Buffer(device(), gpu, count);
+            if (!counter->create(nullptr)) return E_OUTOFMEMORY;
+        }
+        return hr;
+    }
+    Image& i = *r->image();
+    if (!(i.desc.bind & D3D11_BIND_UNORDERED_ACCESS) || i.plain) return E_INVALIDARG;
+    if (!given) {
+        d.Format = i.desc.format;
+        bool array = i.desc.layers > 1;
+        if (i.desc.dimension == D3D11_RESOURCE_DIMENSION_TEXTURE1D) {
+            d.ViewDimension = array ? D3D11_UAV_DIMENSION_TEXTURE1DARRAY : D3D11_UAV_DIMENSION_TEXTURE1D;
+            d.Texture1DArray = {0, 0, i.desc.layers};
+        } else if (i.desc.dimension == D3D11_RESOURCE_DIMENSION_TEXTURE3D) {
+            d.ViewDimension = D3D11_UAV_DIMENSION_TEXTURE3D;
+            d.Texture3D = {0, 0, UINT(-1)};
+        } else {
+            d.ViewDimension = array ? D3D11_UAV_DIMENSION_TEXTURE2DARRAY : D3D11_UAV_DIMENSION_TEXTURE2D;
+            d.Texture2DArray = {0, 0, i.desc.layers, 0};
+        }
+    } else if (d.Format == DXGI_FORMAT_UNKNOWN) {
+        d.Format = i.desc.format;
+    }
+    VkImageViewType type;
+    UINT askedLayers = 1;
+    switch (d.ViewDimension) {
+    case D3D11_UAV_DIMENSION_TEXTURE1D: type = VK_IMAGE_VIEW_TYPE_1D; mip = d.Texture1D.MipSlice; break;
+    case D3D11_UAV_DIMENSION_TEXTURE1DARRAY:
+        type = VK_IMAGE_VIEW_TYPE_1D_ARRAY; mip = d.Texture1DArray.MipSlice; layer = d.Texture1DArray.FirstArraySlice; askedLayers = d.Texture1DArray.ArraySize; break;
+    case D3D11_UAV_DIMENSION_TEXTURE2D: type = VK_IMAGE_VIEW_TYPE_2D; mip = d.Texture2D.MipSlice; break;
+    case D3D11_UAV_DIMENSION_TEXTURE2DARRAY:
+        type = VK_IMAGE_VIEW_TYPE_2D_ARRAY; mip = d.Texture2DArray.MipSlice; layer = d.Texture2DArray.FirstArraySlice; askedLayers = d.Texture2DArray.ArraySize; break;
+    // Of a volume all slices are there; which of them the game named only narrows it.
+    case D3D11_UAV_DIMENSION_TEXTURE3D: type = VK_IMAGE_VIEW_TYPE_3D; mip = d.Texture3D.MipSlice; break;
+    default: return E_INVALIDARG;
+    }
+    layers = countFrom(askedLayers, layer, i.desc.layers);
+    View::format = formatOf(d.Format, false);
+    if (mip >= i.desc.mips || !layers || !View::format) return E_INVALIDARG;
+    view = i.view(type, View::format, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_USAGE_STORAGE_BIT, mip, 1, layer, layers, false);
+    return view ? S_OK : E_INVALIDARG;
+}
+HRESULT Uav::QueryInterface(REFIID iid, void** out) {
+    return answer<ID3D11UnorderedAccessView1, ID3D11UnorderedAccessView, ID3D11View, ID3D11DeviceChild>(this, iid, out);
+}
+
+HRESULT Rtv::create(const D3D11_RENDER_TARGET_VIEW_DESC1* given) {
+    Resource* r = View::resource.get();
+    auto& d = desc_;
+    if (given) d = *given;
+    if (!r->image()) {
+        GD_LOG_SOME("drawing into a buffer");
+        return E_INVALIDARG;
+    }
+    Image& i = *r->image();
+    if (!(i.desc.bind & D3D11_BIND_RENDER_TARGET) || i.plain) return E_INVALIDARG;
+    if (!given) {
+        d.Format = i.desc.format;
+        bool array = i.desc.layers > 1;
+        if (i.desc.dimension == D3D11_RESOURCE_DIMENSION_TEXTURE1D) {
+            d.ViewDimension = array ? D3D11_RTV_DIMENSION_TEXTURE1DARRAY : D3D11_RTV_DIMENSION_TEXTURE1D;
+            d.Texture1DArray = {0, 0, i.desc.layers};
+        } else if (i.desc.dimension == D3D11_RESOURCE_DIMENSION_TEXTURE3D) {
+            d.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE3D;
+            d.Texture3D = {0, 0, UINT(-1)};
+        } else if (i.desc.samples > 1) {
+            d.ViewDimension = array ? D3D11_RTV_DIMENSION_TEXTURE2DMSARRAY : D3D11_RTV_DIMENSION_TEXTURE2DMS;
+            d.Texture2DMSArray = {0, i.desc.layers};
+        } else {
+            d.ViewDimension = array ? D3D11_RTV_DIMENSION_TEXTURE2DARRAY : D3D11_RTV_DIMENSION_TEXTURE2D;
+            d.Texture2DArray = {0, 0, i.desc.layers, 0};
+        }
+    } else if (d.Format == DXGI_FORMAT_UNKNOWN) {
+        d.Format = i.desc.format;
+    }
+    UINT askedLayers = 1, all = i.desc.layers;
+    VkImageViewType type = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
+    switch (d.ViewDimension) {
+    case D3D11_RTV_DIMENSION_TEXTURE1D: type = VK_IMAGE_VIEW_TYPE_1D; mip = d.Texture1D.MipSlice; break;
+    case D3D11_RTV_DIMENSION_TEXTURE1DARRAY:
+        type = VK_IMAGE_VIEW_TYPE_1D_ARRAY; mip = d.Texture1DArray.MipSlice; layer = d.Texture1DArray.FirstArraySlice; askedLayers = d.Texture1DArray.ArraySize; break;
+    case D3D11_RTV_DIMENSION_TEXTURE2D: type = VK_IMAGE_VIEW_TYPE_2D; mip = d.Texture2D.MipSlice; break;
+    case D3D11_RTV_DIMENSION_TEXTURE2DARRAY: mip = d.Texture2DArray.MipSlice; layer = d.Texture2DArray.FirstArraySlice; askedLayers = d.Texture2DArray.ArraySize; break;
+    case D3D11_RTV_DIMENSION_TEXTURE2DMS: type = VK_IMAGE_VIEW_TYPE_2D; break;
+    case D3D11_RTV_DIMENSION_TEXTURE2DMSARRAY: layer = d.Texture2DMSArray.FirstArraySlice; askedLayers = d.Texture2DMSArray.ArraySize; break;
+    case D3D11_RTV_DIMENSION_TEXTURE3D:
+        // The slices of a volume are drawn into as if they were layers.
+        mip = d.Texture3D.MipSlice; layer = d.Texture3D.FirstWSlice; askedLayers = d.Texture3D.WSize; all = i.extent(std::min(mip, 14u)).depth; break;
+    default: return E_INVALIDARG;
+    }
+    layers = countFrom(askedLayers, layer, all);
+    View::format = formatOf(d.Format, false);
+    if (mip >= i.desc.mips || !layers || !View::format) return E_INVALIDARG;
+    size = {i.extent(mip).width, i.extent(mip).height};
+    view = i.view(type, View::format, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, mip, 1, layer, layers, false);
+    return view ? S_OK : E_INVALIDARG;
+}
+HRESULT Rtv::QueryInterface(REFIID iid, void** out) {
+    return answer<ID3D11RenderTargetView1, ID3D11RenderTargetView, ID3D11View, ID3D11DeviceChild>(this, iid, out);
+}
+
+HRESULT Dsv::create(const D3D11_DEPTH_STENCIL_VIEW_DESC* given) {
+    Resource* r = View::resource.get();
+    auto& d = desc_;
+    if (given) d = *given;
+    if (!r->image() || !(r->image()->desc.bind & D3D11_BIND_DEPTH_STENCIL)) return E_INVALIDARG;
+    Image& i = *r->image();
+    if (!given) {
+        d.Format = i.desc.format;
+        d.ViewDimension = i.desc.samples > 1 ? D3D11_DSV_DIMENSION_TEXTURE2DMSARRAY : D3D11_DSV_DIMENSION_TEXTURE2DARRAY;
+        if (i.desc.samples > 1) d.Texture2DMSArray = {0, i.desc.layers};
+        else d.Texture2DArray = {0, 0, i.desc.layers};
+    } else if (d.Format == DXGI_FORMAT_UNKNOWN) {
+        d.Format = i.desc.format;
+    }
+    UINT askedLayers = 1;
+    VkImageViewType type = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
+    switch (d.ViewDimension) {
+    case D3D11_DSV_DIMENSION_TEXTURE1D: type = VK_IMAGE_VIEW_TYPE_1D; mip = d.Texture1D.MipSlice; break;
+    case D3D11_DSV_DIMENSION_TEXTURE1DARRAY:
+        type = VK_IMAGE_VIEW_TYPE_1D_ARRAY; mip = d.Texture1DArray.MipSlice; layer = d.Texture1DArray.FirstArraySlice; askedLayers = d.Texture1DArray.ArraySize; break;
+    case D3D11_DSV_DIMENSION_TEXTURE2D: type = VK_IMAGE_VIEW_TYPE_2D; mip = d.Texture2D.MipSlice; break;
+    case D3D11_DSV_DIMENSION_TEXTURE2DARRAY: mip = d.Texture2DArray.MipSlice; layer = d.Texture2DArray.FirstArraySlice; askedLayers = d.Texture2DArray.ArraySize; break;
+    case D3D11_DSV_DIMENSION_TEXTURE2DMS: type = VK_IMAGE_VIEW_TYPE_2D; break;
+    case D3D11_DSV_DIMENSION_TEXTURE2DMSARRAY: layer = d.Texture2DMSArray.FirstArraySlice; askedLayers = d.Texture2DMSArray.ArraySize; break;
+    default: return E_INVALIDARG;
+    }
+    layers = countFrom(askedLayers, layer, i.desc.layers);
+    View::format = i.format;
+    if (mip >= i.desc.mips || !layers) return E_INVALIDARG;
+    size = {i.extent(mip).width, i.extent(mip).height};
+    readOnly = (d.Flags & D3D11_DSV_READ_ONLY_DEPTH) && (!(i.format.aspects & VK_IMAGE_ASPECT_STENCIL_BIT) || (d.Flags & D3D11_DSV_READ_ONLY_STENCIL));
+    view = i.view(type, i.format, i.format.aspects, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, mip, 1, layer, layers, false);
+    return view ? S_OK : E_INVALIDARG;
+}
+HRESULT Dsv::QueryInterface(REFIID iid, void** out) { return answer<ID3D11DepthStencilView, ID3D11View, ID3D11DeviceChild>(this, iid, out); }
+
+}  // namespace gd

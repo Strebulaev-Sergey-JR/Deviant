@@ -1,0 +1,209 @@
+// The graphics chip: the Vulkan device, its memory, and what is known of how far it has got.
+#pragma once
+#include "vk.h"
+
+#include <atomic>
+#include <deque>
+#include <functional>
+#include <map>
+#include <memory>
+#include <utility>
+#include <vector>
+
+namespace gd {
+
+class Mutex {
+public:
+    void lock() { AcquireSRWLockExclusive(&lock_); }
+    void unlock() { ReleaseSRWLockExclusive(&lock_); }
+    SRWLOCK* native() { return &lock_; }
+
+private:
+    SRWLOCK lock_ = SRWLOCK_INIT;
+};
+class Guard {
+public:
+    explicit Guard(Mutex& m) : m_(m) { m_.lock(); }
+    ~Guard() { m_.unlock(); }
+    Guard(const Guard&) = delete;
+
+private:
+    Mutex& m_;
+};
+
+struct Chunk;
+
+struct Memory {
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    VkDeviceSize offset = 0, size = 0;
+    uint8_t* mapped = nullptr;
+    Chunk* chunk = nullptr;
+    bool coherent = true;
+};
+
+enum class Use : uint8_t { Image, Upload, Readback };
+
+struct Chunk {
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    VkDeviceSize size = 0;
+    uint8_t* mapped = nullptr;
+    uint32_t type = 0;
+    Use use = Use::Image;
+    std::map<VkDeviceSize, VkDeviceSize> free;  // from an offset to a length
+    VkDeviceSize used = 0;
+};
+
+struct StagingBlock {
+    VkBuffer buffer = VK_NULL_HANDLE;
+    Memory memory;
+    VkDeviceSize size = 0, used = 0;
+    std::atomic<uint32_t> held = 0;
+    std::atomic<uint64_t> submission = 0;  // the last that may copy from it
+    const std::atomic<uint64_t>* recording = nullptr;
+};
+
+// A piece of memory that the processor fills and the graphics chip copies from, once. The block it
+// is a part of waits until every such piece is let go of and the chip is done.
+class Staging {
+public:
+    Staging() = default;
+    Staging(StagingBlock* block, VkDeviceSize at) : buffer(block->buffer), offset(at), mapped(block->memory.mapped + at), block_(block) { block_->held++; }
+    Staging(const Staging& o) : buffer(o.buffer), offset(o.offset), mapped(o.mapped), block_(o.block_) {
+        if (block_) block_->held++;
+    }
+    Staging(Staging&& o) noexcept : buffer(o.buffer), offset(o.offset), mapped(o.mapped), block_(std::exchange(o.block_, nullptr)) {}
+    Staging& operator=(Staging o) noexcept {
+        std::swap(buffer, o.buffer);
+        std::swap(offset, o.offset);
+        std::swap(mapped, o.mapped);
+        std::swap(block_, o.block_);
+        return *this;
+    }
+    ~Staging() {
+        if (!block_) return;
+        // Commands that go ahead of the rest may miss the submission that is just being sent.
+        block_->submission = *block_->recording + 1;
+        block_->held--;
+    }
+
+    VkBuffer buffer = VK_NULL_HANDLE;
+    VkDeviceSize offset = 0;
+    uint8_t* mapped = nullptr;
+
+private:
+    StagingBlock* block_ = nullptr;
+};
+
+struct Caps {
+    VkPhysicalDeviceProperties properties = {};
+    VkPhysicalDeviceVulkan12Properties properties12 = {};
+    VkPhysicalDeviceMemoryProperties memory = {};
+    VkPhysicalDeviceFeatures features = {};
+    bool pipelineLibrary = false, transformFeedback = false, customBorder = false, depthClip = false, maintenance5 = false;
+    bool drawParameters = false, stencilExport = false, robustness2 = false, attributeDivisor = false, layerFromVertex = false;
+    bool samplerMinMax = false, mirrorClamp = false, pipelineCacheControl = false, conservative = false;
+};
+
+class Gpu {
+public:
+    static std::shared_ptr<Gpu> create();
+    ~Gpu();
+
+    Vk vk;
+    Caps caps;
+    VkInstance instance = VK_NULL_HANDLE;
+    VkPhysicalDevice physical = VK_NULL_HANDLE;
+    VkDevice device = VK_NULL_HANDLE;
+    VkQueue queue = VK_NULL_HANDLE;
+    Mutex queueLock;
+    VkPipelineCache pipelineCache = VK_NULL_HANDLE;
+    std::atomic<bool> lost = false;
+
+    // ---- Memory ----
+    bool allocate(const VkMemoryRequirements& needs, Use use, bool alone, VkImage image, Memory& out);
+    void release(const Memory& memory);
+    bool createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, Use use, VkBuffer& buffer, Memory& memory);
+    // Of all devices in the program.
+    static inline std::atomic<uint64_t> taken = 0;
+
+    // ---- Progress ----
+    // Every submission has a number. Work that is being put together now will go out as [recording].
+    std::atomic<uint64_t> recording = 1;
+    VkSemaphore timeline = VK_NULL_HANDLE;
+    uint64_t completed();
+    bool wait(uint64_t submission);
+
+    // Runs [free] once the chip has finished everything recorded until now.
+    void later(std::function<void()> free);
+    void collect();
+    // Waits for everything, and then frees everything.
+    void finish();
+
+    // ---- Work that goes ahead of the rest of a submission ----
+    // Holds the lock of the early commands while [use] writes to them.
+    template <class F>
+    void early(F use) {
+        Guard guard(earlyLock_);
+        if (VkCommandBuffer commands = earlyCommands()) use(commands);
+    }
+    bool hasEarly() {
+        Guard guard(earlyLock_);
+        return early_;
+    }
+    // The early commands so far, finished, or null; called when submitting.
+    VkCommandBuffer takeEarly();
+    Staging stage(VkDeviceSize size, VkDeviceSize alignment);
+
+    struct CommandPool {
+        VkCommandPool pool = VK_NULL_HANDLE;
+        VkCommandBuffer buffer = VK_NULL_HANDLE;
+        uint64_t submission = 0;
+    };
+    // A command buffer that has begun; it is used again once its submission is over.
+    VkCommandBuffer begin(std::deque<CommandPool>& pools);
+
+    void savePipelines(bool force);
+    std::atomic<uint32_t> newPipelines = 0;
+
+private:
+    bool createInstance();
+    bool createDevice();
+    void loadPipelines();
+    VkCommandBuffer earlyCommands();
+    int memoryType(uint32_t allowed, Use use) const;
+
+    Mutex memoryLock_;
+    std::vector<std::unique_ptr<Chunk>> chunks_;
+
+    std::atomic<uint64_t> completed_ = 0;
+
+    struct Garbage {
+        uint64_t submission;
+        std::function<void()> free;
+    };
+    Mutex garbageLock_;
+    std::deque<Garbage> garbage_;
+
+    Mutex earlyLock_;
+    std::deque<CommandPool> earlyPools_;
+    VkCommandBuffer early_ = VK_NULL_HANDLE;
+
+    Mutex stagingLock_;
+    std::vector<std::unique_ptr<StagingBlock>> staging_;
+    StagingBlock* filling_ = nullptr;
+    static constexpr VkDeviceSize STAGING_BLOCK = 4 << 20;
+
+    ULONGLONG savedAt_ = 0;
+};
+
+constexpr VkBufferUsageFlags ALL_BUFFER_USES =
+    VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT |
+    VK_BUFFER_USAGE_STORAGE_TEXEL_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+    VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
+
+template <class T>
+constexpr T alignUp(T value, T to) {
+    return (value + to - 1) / to * to;
+}
+
+}  // namespace gd

@@ -1,0 +1,107 @@
+# Builds GameDeck's own Direct3D and draws with it on Mesa's software driver under Wine.
+name: d3d
+on:
+  pull_request:
+    paths: [native/d3d/**, tools/d3d.sh, .github/workflows/d3d.yml]
+  push:
+    paths: [native/d3d/**, tools/d3d.sh, .github/workflows/d3d.yml]
+permissions:
+  contents: read
+concurrency:
+  group: d3d-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      D3D_WORK: ${{ github.workspace }}/work
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          path: |
+            work/llvm-mingw-*
+            work/Vulkan-Headers
+            work/SPIRV-Headers
+          key: d3d-${{ hashFiles('tools/d3d.sh') }}
+      - name: Build for the tests
+        run: tools/d3d.sh out x86_64
+      - name: Build for phones
+        run: tools/d3d.sh out arm64ec i386
+      - name: Build the tests
+        run: |
+          mkdir -p tests-out
+          work/llvm-mingw-*/bin/x86_64-w64-mingw32-clang++ -std=c++20 -O1 -static -Wall -o tests-out/test.exe \
+            native/d3d/test/*.cpp -luser32 -ld3d11 -ldxguid
+      - uses: actions/upload-artifact@v7
+        with:
+          name: d3d
+          path: out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tests
+          path: tests-out
+
+  draw:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: d3d
+          path: out
+      - uses: actions/download-artifact@v8
+        with:
+          name: tests
+          path: tests
+      - name: Install Wine and the software driver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends wine wine64 mesa-vulkan-drivers vulkan-validationlayers vulkan-tools xvfb
+          wine --version
+          vulkaninfo --summary | tail -n 20
+      - name: Fetch Microsoft's shader compiler and DXVK, to compare with
+        run: |
+          curl -fsSL -o tests/d3dcompiler_47.dll \
+            https://raw.githubusercontent.com/mozilla/fxc2/807d26f4e4e9e9d0d0d6c1e05493b28eafb20e91/dll/d3dcompiler_47.dll
+          [ "$(git hash-object tests/d3dcompiler_47.dll)" = b1202611d2b455389e785d9a187db0538627113a ]
+          curl -fsSL -o dxvk.tar.gz https://github.com/doitsujin/dxvk/releases/download/v2.7.1/dxvk-2.7.1.tar.gz
+          echo "d85ce7c79f57ecd765aaa1b9e7007cb875e6fde9f6d331df799bce73d513ce87  dxvk.tar.gz" | sha256sum -c -
+          tar -xzf dxvk.tar.gz
+          for kind in own dxvk; do cp -r tests "$kind"; done
+          cp out/x86_64-windows/*.dll own/
+          cp dxvk-2.7.1/x64/{d3d11,dxgi}.dll dxvk/
+      - name: Prepare Windows
+        env:
+          WINEDEBUG: -all
+          WINEDLLOVERRIDES: mscoree,mshtml=
+        run: xvfb-run -a wineboot -i
+      - name: Check the tests themselves with DXVK
+        env:
+          WINEDEBUG: -all
+          WINEDLLOVERRIDES: d3d11,dxgi,d3dcompiler_47=n;mscoree,mshtml=
+        run: cd dxvk && timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe
+      - name: Draw with GameDeck's own
+        env:
+          WINEDEBUG: -all,+debugstr
+          WINEDLLOVERRIDES: d3d11,dxgi,d3dcompiler_47=n;mscoree,mshtml=
+          VK_INSTANCE_LAYERS: VK_LAYER_KHRONOS_validation
+          VK_LAYER_ENABLES: VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT
+          VK_KHRONOS_VALIDATION_LOG_FILENAME: ${{ github.workspace }}/validation.log
+        run: |
+          cd own
+          timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe 2>wine.log
+          status=$?
+          exit $status
+      - name: What Vulkan's own checks say
+        if: always()
+        run: |
+          [ -e own/wine.log ] && grep -v '^$' own/wine.log | sort | uniq -c | sort -rn | head -n 60
+          [ -e validation.log ] || exit 0
+          grep -oE '(VUID|SYNC|UNASSIGNED)-[A-Za-z0-9_-]+' validation.log | sort | uniq -c | sort -rn
+          head -c 20000 validation.log
+          ! grep -qE 'Validation Error|SYNC-HAZARD' validation.log

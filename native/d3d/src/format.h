@@ -1,0 +1,30 @@
+// What each DXGI format is to Vulkan.
+#pragma once
+#include "vk.h"
+
+#include <dxgiformat.h>
+
+namespace gd {
+
+struct Format {
+    VkFormat vk = VK_FORMAT_UNDEFINED;
+    uint8_t bytes = 0;    // of a texel, or of a block
+    uint8_t block = 1;    // texels along a side of a block
+    VkImageAspectFlags aspects = VK_IMAGE_ASPECT_COLOR_BIT;
+    VkComponentMapping swizzle = {};
+    enum Numbers : uint8_t { Fraction, Signed, Unsigned } numbers = Fraction;
+    bool typeless = false;
+
+    explicit operator bool() const { return vk != VK_FORMAT_UNDEFINED; }
+};
+
+// [depth] is whether the image has depth in it: then its colour formats mean one of its aspects.
+Format formatOf(DXGI_FORMAT format, bool depth);
+// Whether an image of this format can only be one with depth.
+bool depthOnly(DXGI_FORMAT format);
+// The formats views of an image may take, itself included. Drivers keep an image compressed only when told.
+uint32_t formatFamily(DXGI_FORMAT format, VkFormat out[8]);
+// Changes the depth format where the driver lacks 24-bit depth.
+void useDepth32ForDepth24(bool use);
+
+}  // namespace gd
