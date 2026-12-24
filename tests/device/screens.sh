@@ -97,7 +97,14 @@ sideways() {
     say "a game that cannot start"
     on settings put global http_proxy 127.0.0.1:9
     on "am start -n $package/.play.GameActivity --el launch 1 --ei app 620 --es title 'Portal 2' --es art https://cdn.cloudflare.steamstatic.com/steam/apps/620/header.jpg" >/dev/null
-    sleep 6; shot x-failed
+    sleep 4; shot x-starting
+    for _ in $(seq 24); do
+        look; grep -q failed_why "$results/ui.xml" && break
+        sleep 2
+    done
+    if grep -q failed_why "$results/ui.xml"; then say "PASS it says why"; else say "FAIL it says why"; failed=1; fi
+    shot x-failed
+    tap failed_details && shot x-failed-log
 }
 
 small() {
