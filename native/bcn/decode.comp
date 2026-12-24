@@ -163,7 +163,7 @@ void bc7() {
     uint cb = modes7[m + 4u], ab = modes7[m + 5u], epb = modes7[m + 6u], spb = modes7[m + 7u];
     uint ib = modes7[m + 8u], ib2 = modes7[m + 9u];
     uint pos = mode + 1u;
-    uint partition = bits(pos, pb);
+    uint shape = bits(pos, pb);
     pos += pb;
     uint rotation = bits(pos, rb);
     pos += rb;
@@ -205,11 +205,11 @@ void bc7() {
         uint subset = 0u;
         bool anchor = t == 0u;
         if (ns == 2u) {
-            subset = (partitions2[partition] >> t) & 1u;
-            anchor = anchor || t == anchor2[partition];
+            subset = (partitions2[shape] >> t) & 1u;
+            anchor = anchor || t == anchor2[shape];
         } else if (ns == 3u) {
-            subset = (partitions3[partition] >> (2u * t)) & 3u;
-            anchor = anchor || t == anchor3a[partition] || t == anchor3b[partition];
+            subset = (partitions3[shape] >> (2u * t)) & 3u;
+            anchor = anchor || t == anchor3a[shape] || t == anchor3b[shape];
         }
         uint n = anchor ? ib - 1u : ib;
         uint index = bits(pos, n);
@@ -233,7 +233,7 @@ void bc7() {
 }
 
 // The endpoint fields of each BC6H mode in the order they are stored. A field is
-// endpoint + 4 * channel (12: the partition), its lowest bit and its width; R fields are stored
+// endpoint + 4 * channel (12: the shape), its lowest bit and its width; R fields are stored
 // with the highest bit first.
 #define F(field, low, count) (uint(field) | uint(low) << 4 | uint(count) << 8)
 #define R(field, low, count) (F(field, low, count) | 4096u)
@@ -368,13 +368,13 @@ void bc6h() {
     for (int i = 0; i < (two ? 4 : 2); i++)
         p[i] = ivec3(unquantize(p[i].r, n), unquantize(p[i].g, n), unquantize(p[i].b, n));
 
-    uint partition = uint(e[12]), ib = two ? 3u : 4u;
+    uint shape = uint(e[12]), ib = two ? 3u : 4u;
     for (uint t = 0u; t < 16u; t++) {
         uint subset = 0u;
         bool anchor = t == 0u;
         if (two) {
-            subset = (partitions2[partition] >> t) & 1u;
-            anchor = anchor || t == anchor2[partition];
+            subset = (partitions2[shape] >> t) & 1u;
+            anchor = anchor || t == anchor2[shape];
         }
         uint count = anchor ? ib - 1u : ib;
         int w = int(weight(bits(pos, count), ib));
