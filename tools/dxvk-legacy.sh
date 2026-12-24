@@ -212,7 +212,8 @@ strip = '$triple-strip'
 windres = '$triple-windres'
 [built-in options]
 c_args = [${list%,}]
-cpp_args = [${list%,}]
+# Newer C++ libraries no longer bring this header along with others.
+cpp_args = [$list'-include','algorithm']
 [properties]
 needs_exe_wrapper = true
 [host_machine]
@@ -224,7 +225,7 @@ CROSS
   meson setup "build-$architecture" --cross-file "cross-$architecture.txt" --buildtype release $lto
   # Only what the app puts in place: d3d10.dll itself is Windows' own on top of d3d10core.
   local libraries=(src/dxgi/dxgi.dll src/d3d8/d3d8.dll src/d3d9/d3d9.dll src/d3d10/d3d10core.dll src/d3d11/d3d11.dll)
-  ninja -C "build-$architecture" "${libraries[@]}"
+  ninja -k 0 -C "build-$architecture" "${libraries[@]}"
   mkdir -p "$out/lib/wine/dxvk-legacy/$folder"
   local library
   for library in "${libraries[@]}"; do
