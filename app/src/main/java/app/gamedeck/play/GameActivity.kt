@@ -153,7 +153,7 @@ class GameActivity : Activity(), Desktop.Events {
             return SteamClient.open() to wine.prefix
         }
         val start = Programs.choose(this, appId, settings) ?: throw IOException(getString(R.string.no_program))
-        val useSteam = settings.steam ?: Programs.usesSteam(Games.folder(this, appId))
+        val useSteam = settings.steam
         if (useSteam) {
             SteamClient.install(wine, cacheDir, ::say)
             return SteamClient.play(wine, start.program, start.arguments, start.folder) to start.folder

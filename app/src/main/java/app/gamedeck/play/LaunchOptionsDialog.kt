@@ -40,8 +40,8 @@ fun Activity.showLaunchOptions(appId: Int, name: String, update: () -> Unit) {
         // Automatic, yes, no.
         getString(
             R.string.option_steam,
-            getString(if (settings.steam == null) R.string.automatic else if (settings.steam) R.string.on else R.string.off),
-        ) to { save(settings.copy(steam = if (settings.steam == null) true else if (settings.steam) false else null)) },
+            getString(if (settings.steam) R.string.on else R.string.off),
+        ) to { save(settings.copy(steam = !settings.steam)) },
         getString(R.string.option_update) to update,
     )
     AlertDialog.Builder(this)

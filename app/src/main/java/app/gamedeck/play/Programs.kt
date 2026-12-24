@@ -95,10 +95,6 @@ object Programs {
         .sortedByDescending { it.length() }
         .toList()
 
-    /** True when the game links to Steam's library, which needs the Steam client to be running. */
-    fun usesSteam(root: File): Boolean = root.walkTopDown().maxDepth(6)
-        .any { it.name.equals("steam_api.dll", ignoreCase = true) || it.name.equals("steam_api64.dll", ignoreCase = true) }
-
     private val ORDINARY = setOf("", "default", "none")
     private val HELPERS = listOf(
         "redist", "unins", "setup", "install", "crashhandler", "crashreport", "vcredist", "dxsetup", "dotnet",
