@@ -335,6 +335,20 @@
                         </LinearLayout>
                     </LinearLayout>
 
+                    <TextView style="@style/Section" android:text="@string/settings_phone" />
+
+                    <LinearLayout style="@style/Group">
+
+                        <LinearLayout
+                            style="@style/Row"
+                            android:orientation="vertical">
+
+                            <TextView android:id="@+id/phone_chip" style="@style/RowTitle" />
+
+                            <TextView android:id="@+id/phone_verdict" style="@style/Note" />
+                        </LinearLayout>
+                    </LinearLayout>
+
                     <TextView style="@style/Section" android:text="@string/settings_account" />
 
                     <LinearLayout style="@style/Group">
