@@ -143,7 +143,9 @@ object Report {
             "$state:${read(File(thread, "wchan")).trim()}"
         }
         val summary = threads.groupingBy { it }.eachCount().entries.joinToString(" ") { "${it.key}x${it.value}" }
-        "  ${process.name} ${command.take(160)}\n    $summary"
+        val held = read(File(process, "status")).lineSequence().firstOrNull { it.startsWith("VmRSS:") }
+            ?.filter(Char::isDigit)?.toLongOrNull() ?: 0L
+        "  ${process.name} ${held shr 10} MB ${command.take(160)}\n    $summary"
     }
 
     /** What the system logged about this app: the graphics driver speaks here, and so do crashes. */

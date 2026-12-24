@@ -126,7 +126,7 @@ class GameActivity : Activity(), Desktop.Events {
         variables["WINE_ANDROID_SOCKET"] = "gamedeck-${Process.myPid()}"
         variables["WINE_ANDROID_RESOLV_CONF"] = File(filesDir, "wine/resolv.conf").path
         settings.frameLimit.value?.let { variables["WINE_ANDROID_FRAME_RATE"] = it }
-        if (settings.showFps) variables["DXVK_HUD"] = "fps"
+        if (settings.showFps) variables["DXVK_HUD"] = "fps,memory"
         if (appId > 0) {
             // What Steam itself sets for a game it starts.
             variables["SteamAppId"] = appId.toString()
