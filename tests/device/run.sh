@@ -73,7 +73,8 @@ start window.exe "WINEDEBUG=err+all,warn+explorer,+explorer,+process,+android,+l
 # The first start downloads the runtime and sets Windows up.
 wait_for '^window' 900
 sleep 8
-on input tap 200 500
+# Somewhere the on-screen controller does not cover.
+on input tap 750 300
 sleep 1
 on input keyevent KEYCODE_A
 sleep 1
@@ -129,12 +130,29 @@ collect game
 check "Play finds and starts the program" '^window 1280 720' "$results/game.test.log"
 
 say "Direct3D 11"
-# Android's built-in software driver lacks features Direct3D needs, so Mesa's takes its place here.
-device root >/dev/null
-sleep 3
-adb connect localhost:5555 >/dev/null
-on mount -o bind /vendor/lib64/hw/vulkan.lvp.so /vendor/lib64/hw/vulkan.pastel.so
-start d3d.exe ""
+# Android's built-in software driver lacks features Direct3D needs, so the game is given Mesa's, the
+# way it is given Turnip on a Snapdragon. It is copied next to what it needs, where the app may load it.
+libraries=$(mktemp -d)
+queue=(hw/vulkan.lvp.so)
+while [ ${#queue[@]} -gt 0 ]; do
+    library=${queue[0]}
+    queue=("${queue[@]:1}")
+    name=$(basename "$library")
+    [ -e "$libraries/$name" ] && continue
+    device pull "/vendor/lib64/$library" "$libraries/$name" >/dev/null 2>&1 || continue
+    for needed in $(readelf -d "$libraries/$name" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
+        queue+=("$needed")
+    done
+done
+for file in "$libraries"/*; do
+    name=$(basename "$file")
+    device push "$file" /data/local/tmp/ >/dev/null
+    as_app "cp /data/local/tmp/$name files/test/$name"
+done
+as_app "ls -l files/test"
+folder=/data/user/0/$package/files
+runtime=$(as_app "ls files/runtime" | grep amphora | head -1 | tr -d '\r')
+start d3d.exe "WINE_ANDROID_VULKAN_HAL=$folder/test/vulkan.lvp.so;LD_LIBRARY_PATH=$folder/runtime/$runtime/lib:$folder/test"
 wait_for 'frames 200|device [89a-f]' 300
 sleep 3
 collect d3d
