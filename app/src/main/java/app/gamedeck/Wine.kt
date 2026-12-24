@@ -70,9 +70,6 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
         }
     }
 
-    /** Starts one program without waiting for it. */
-    fun begin(vararg command: String): Process = start(listOf(loader) + command, prefix)
-
     /** Starts one program, waits for it and returns what it printed. */
     fun run(seconds: Long, vararg command: String): String {
         val before = log.length()
@@ -129,6 +126,8 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
             "LANG" to "en_US.UTF-8",
             "LC_ALL" to "en_US.UTF-8",
             "WINEDEBUG" to "fixme-all",
+            // Proton would hand Steam's own libraries over to a Linux Steam, which a phone has not got.
+            "PROTON_DISABLE_LSTEAMCLIENT" to "1",
             // Start menu entries mean nothing here. The translators must be used, not Wine's own.
             "WINEDLLOVERRIDES" to "winemenubuilder.exe=d;" + TRANSLATORS.values.flatten().joinToString(",") + "=n,b",
             // The app scales the picture itself; Wine's own fullscreen scaling would be a second pass.

@@ -4,72 +4,57 @@ import app.gamedeck.Wine
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.nio.file.Files
-import java.nio.file.LinkOption
-import java.nio.file.Paths
-import java.util.concurrent.TimeUnit
+import java.security.MessageDigest
+import java.util.zip.ZipInputStream
 
 /**
  * Valve's own Steam client for Windows, installed from Valve's servers into the same Windows folder
  * as the games. Games that talk to Steam get the real one, signed in by the player.
  */
 object SteamClient {
-    private const val INSTALLER = "https://cdn.akamai.steamstatic.com/client/installer/SteamSetup.exe"
+    private const val SERVER = "https://client-update.steamstatic.com"
     private const val FOLDER = "drive_c/Program Files (x86)/Steam"
     private const val PATH = "C:\\Program Files (x86)\\Steam\\steam.exe"
 
-    // The built-in browser's sandbox does not work under Wine.
-    private const val OPTIONS = "-no-cef-sandbox"
+    /**
+     * Steam's built-in browser draws nothing under Wine in its usual form: it has to stay in one
+     * process, without its sandbox and without the graphics card.
+     */
+    private val OPTIONS = listOf(
+        "-no-cef-sandbox", "-cef-disable-sandbox", "-cef-single-process", "-cef-in-process-gpu",
+        "-cef-disable-gpu", "-cef-disable-breakpad", "-no-shared-textures", "-noshaders",
+        "-nocrashmonitor", "-disable-winh264", "-vrdisable",
+    )
 
     fun installed(wine: Wine) = File(wine.prefix, FOLDER).list().orEmpty().any { it.equals("steam.exe", ignoreCase = true) }
 
-    fun install(wine: Wine, cache: File, step: (String) -> Unit) {
-        if (!installed(wine)) installFromValve(wine, cache, step)
-        pointAtBrowser(File(wine.prefix, FOLDER))
-    }
-
     /**
-     * Steam sees an ARM processor, takes it for 32-bit Windows and looks for its built-in browser in
-     * the folder that used to hold the 32-bit one. Valve only ships the 64-bit one now, so that name
-     * is made to lead to it. The link may be made before Steam has downloaded the browser.
+     * Puts the first piece of the 64-bit client in place; started, it downloads the rest itself.
+     * Valve's installer would give the 32-bit one here, because Wine on a phone reports an ARM
+     * processor, and Valve no longer updates that one.
      */
-    private fun pointAtBrowser(steam: File) {
-        val cef = File(steam, "bin/cef")
-        cef.mkdirs()
-        val expected = File(cef, "cef.win7").toPath()
-        if (Files.exists(expected, LinkOption.NOFOLLOW_LINKS)) return
-        Files.createSymbolicLink(expected, Paths.get("cef.win7x64"))
-    }
-
-    private fun installFromValve(wine: Wine, cache: File, step: (String) -> Unit) {
-        val setup = File(cache, "SteamSetup.exe")
+    fun install(wine: Wine, cache: File, step: (String) -> Unit) {
+        if (installed(wine)) return
         step("Downloading Steam from Valve")
-        download(setup)
+        val manifest = read("$SERVER/steam_client_win64")
+        // The package's own name and checksum are the last ones in its block, after those of its variants.
+        val block = manifest.substringAfter("\"steam_win64\"", "")
+        fun last(key: String) = Regex("\"$key\"\\s+\"([^\"]+)\"").findAll(block).lastOrNull()?.groupValues?.get(1)
+            ?: throw IOException("Valve's list of Steam files has changed")
+        val archive = File(cache, "steam.zip")
+        download("$SERVER/${last("file")}", archive)
+        if (sha256(archive) != last("sha2")) throw IOException("The Steam download is damaged")
         step("Installing Steam")
-        runInstaller(wine, setup)
-        setup.delete()
+        unpack(archive, File(wine.prefix, FOLDER))
+        archive.delete()
         if (!installed(wine)) throw IOException("Steam did not install")
     }
 
-    /**
-     * The installer puts the client in place and then registers a Windows service, which under Wine
-     * never finishes. Steam runs without it, so the installer gets a little longer and is ended.
-     */
-    private fun runInstaller(wine: Wine, setup: File) {
-        val installer = wine.begin(Wine.windowsPath(setup), "/S")
-        var inPlace = 0
-        for (second in 0 until 900) {
-            if (installer.waitFor(1, TimeUnit.SECONDS)) break
-            if (installed(wine) && ++inPlace > 30) break
-        }
-        installer.destroy()
-        wine.stop()
-    }
-
     /** The client with its own window, for signing in and for the store. */
-    fun open(): List<String> = listOf(PATH, OPTIONS)
+    fun open(): List<String> = listOf(PATH) + OPTIONS
 
     /** Starts Steam, waits until somebody is signed in, runs the game and closes Steam after it. */
     fun play(wine: Wine, program: File, arguments: String, folder: File): List<String> {
@@ -80,7 +65,7 @@ object SteamClient {
             listOf(
                 "@echo off",
                 "chcp 65001 >nul",
-                "start \"\" \"$PATH\" $OPTIONS -silent",
+                "start \"\" \"$PATH\" ${OPTIONS.joinToString(" ")} -silent",
                 ":wait",
                 "ping -n 2 127.0.0.1 >nul",
                 "reg query \"HKCU\\Software\\Valve\\Steam\\ActiveProcess\" /v ActiveUser 2>nul | find \"0x\" >nul || goto wait",
@@ -93,15 +78,50 @@ object SteamClient {
         return listOf("cmd.exe", "/c", "C:\\gamedeck-play.bat")
     }
 
-    private fun download(target: File) {
-        val connection = URL(INSTALLER).openConnection() as HttpURLConnection
+    private fun <T> fetch(address: String, use: (InputStream) -> T): T {
+        val connection = URL(address).openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 15_000
             connection.readTimeout = 30_000
             if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
-            connection.inputStream.use { input -> FileOutputStream(target).use { input.copyTo(it) } }
+            return connection.inputStream.use(use)
         } finally {
             connection.disconnect()
+        }
+    }
+
+    private fun read(address: String) = fetch(address) { it.readBytes().decodeToString() }
+
+    private fun download(address: String, target: File) {
+        fetch(address) { input -> FileOutputStream(target).use { input.copyTo(it) } }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(1 shl 16)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun unpack(archive: File, folder: File) {
+        ZipInputStream(archive.inputStream().buffered()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                val file = File(folder, entry.name.replace('\\', '/'))
+                if (!file.canonicalPath.startsWith(folder.canonicalPath + "/")) throw IOException("Bad path ${entry.name}")
+                if (entry.isDirectory) {
+                    file.mkdirs()
+                } else {
+                    file.parentFile?.mkdirs()
+                    FileOutputStream(file).use { zip.copyTo(it) }
+                }
+            }
         }
     }
 }
