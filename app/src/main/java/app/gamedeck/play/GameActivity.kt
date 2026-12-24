@@ -111,7 +111,7 @@ class GameActivity : Activity(), Desktop.Events {
         try {
             say(getString(R.string.starting, title()))
             WindowsRuntime.install(this, ::say)
-            wine = Wine(this, variables())
+            wine = Wine(this, variables(), ownDirect3D = settings.direct3d == Direct3D.OWN)
             // Whatever an earlier game left running would hold on to the old desktop.
             wine.stop()
             say(getString(R.string.preparing_windows))
@@ -138,10 +138,14 @@ class GameActivity : Activity(), Desktop.Events {
             val file = File(filesDir, "dxvk.conf")
             file.writeText("dxgi.maxFrameLatency = 1\nd3d9.maxFrameLatency = 1\n")
             variables["DXVK_CONFIG_FILE"] = Wine.windowsPath(file)
+            variables["GAMEDECK_SHORT_QUEUE"] = "1"
         }
         settings.textures.skipped?.let { variables["GAMEDECK_TEXTURE_SKIP"] = it }
         settings.frameLimit.value?.let { variables["WINE_ANDROID_FRAME_RATE"] = it }
-        if (settings.showFps) variables["DXVK_HUD"] = "fps,memory"
+        if (settings.showFps) {
+            variables["DXVK_HUD"] = "fps,memory"
+            variables["GAMEDECK_SHOW_RATE"] = "1"
+        }
         if (appId > 0) {
             // What Steam itself sets for a game it starts.
             variables["SteamAppId"] = appId.toString()

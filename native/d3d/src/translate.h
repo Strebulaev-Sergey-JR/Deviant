@@ -1,0 +1,60 @@
+// Turns a compiled Direct3D shader into SPIR-V.
+#pragma once
+#include "dxbc.h"
+
+#include <optional>
+
+namespace gd {
+
+// What one shader stage reads and writes, and at which binding of the stage's descriptor set.
+struct Binding {
+    enum class Kind : uint8_t { Constants, Sampler, Texture, TypedBuffer, RawBuffer, RwTexture, RwTypedBuffer, RwRawBuffer, Counter };
+    Kind kind;
+    uint8_t slot;
+    Dim dim = DIM_UNKNOWN;
+    uint8_t returnType = 5;       // 3 int, 4 uint, 5 float and everything read as one
+    uint8_t offsetIndex = 255;    // among the buffers whose start may lie between two aligned addresses
+    uint8_t reads = 0, writes = 0;
+    uint32_t size = 0;            // of constants, in bytes
+};
+
+struct TranslateOptions {
+    bool pointSize = true;        // the driver wants a point size from every shader that may draw points
+    bool readAnyFormat = false;   // images can be read without naming their format
+    bool preserveNan = false, flushDenorms = false;
+    bool dualSource = false;      // o1 is the second input of blending
+    uint32_t storageAlignment = 4;
+};
+
+struct StreamOutput {
+    struct Entry {
+        uint32_t stream;
+        std::string name;
+        uint32_t index;
+        uint8_t start, count, slot;
+        uint32_t offset;
+    };
+    std::vector<Entry> entries;
+    uint32_t strides[4] = {};
+    uint32_t rasterized = 0;      // the stream that is drawn; ~0 for none
+};
+
+struct Translated {
+    Stage stage = Stage::Vertex;
+    std::vector<uint32_t> code;
+    std::vector<Binding> bindings;
+    std::vector<SignatureElement> inputs;
+    uint32_t outputMask = 0;      // render targets a pixel shader writes
+    uint32_t patchSize = 0;       // control points a hull shader takes
+    bool perSample = false;
+    bool dualSourceReady = false; // writes exactly what blending with two inputs needs
+    bool streamOutput = false;
+    uint8_t geometryInput = 0;
+};
+
+// Where each stage finds the starts of its buffers among the push constants.
+constexpr uint32_t PUSH_BYTES_PER_STAGE = 16;
+
+std::optional<Translated> translate(const Dxbc& shader, const TranslateOptions& options, const StreamOutput* streams, std::string& error);
+
+}  // namespace gd

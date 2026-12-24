@@ -1,0 +1,106 @@
+// Blending, depth, rasterizer, sampler and vertex layout, and shaders.
+#pragma once
+#include "resource.h"
+#include "translate.h"
+
+namespace gd {
+
+class BlendState final : public Child<ID3D11BlendState1> {
+public:
+    BlendState(Device* device, const D3D11_BLEND_DESC1& desc);
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override { return answer<ID3D11BlendState1, ID3D11BlendState, ID3D11DeviceChild>(this, iid, out); }
+    void STDMETHODCALLTYPE GetDesc(D3D11_BLEND_DESC* out) override;
+    void STDMETHODCALLTYPE GetDesc1(D3D11_BLEND_DESC1* out) override { *out = desc; }
+
+    D3D11_BLEND_DESC1 desc;
+    VkPipelineColorBlendAttachmentState targets[8] = {};
+    bool dualSource = false;
+};
+
+class DepthState final : public Child<ID3D11DepthStencilState> {
+public:
+    DepthState(Device* device, const D3D11_DEPTH_STENCIL_DESC& desc);
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override { return answer<ID3D11DepthStencilState, ID3D11DeviceChild>(this, iid, out); }
+    void STDMETHODCALLTYPE GetDesc(D3D11_DEPTH_STENCIL_DESC* out) override { *out = desc; }
+
+    D3D11_DEPTH_STENCIL_DESC desc;
+    VkCompareOp compare;
+    VkStencilOpState front, back;
+};
+
+class RasterState final : public Child<ID3D11RasterizerState2> {
+public:
+    RasterState(Device* device, const D3D11_RASTERIZER_DESC2& desc) : Child(device), desc(desc) {}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override {
+        return answer<ID3D11RasterizerState2, ID3D11RasterizerState1, ID3D11RasterizerState, ID3D11DeviceChild>(this, iid, out);
+    }
+    void STDMETHODCALLTYPE GetDesc(D3D11_RASTERIZER_DESC* out) override { memcpy(out, &desc, sizeof *out); }
+    void STDMETHODCALLTYPE GetDesc1(D3D11_RASTERIZER_DESC1* out) override { memcpy(out, &desc, sizeof *out); }
+    void STDMETHODCALLTYPE GetDesc2(D3D11_RASTERIZER_DESC2* out) override { *out = desc; }
+
+    D3D11_RASTERIZER_DESC2 desc;
+};
+
+class SamplerState final : public Child<ID3D11SamplerState> {
+public:
+    SamplerState(Device* device, Gpu& gpu, const D3D11_SAMPLER_DESC& desc) : Child(device), gpu(gpu), desc(desc) {}
+    ~SamplerState() override;
+    bool create();
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override { return answer<ID3D11SamplerState, ID3D11DeviceChild>(this, iid, out); }
+    void STDMETHODCALLTYPE GetDesc(D3D11_SAMPLER_DESC* out) override { *out = desc; }
+
+    Gpu& gpu;
+    D3D11_SAMPLER_DESC desc;
+    VkSampler handle = VK_NULL_HANDLE;
+};
+
+struct VertexElement {
+    uint32_t reg, slot, offset;
+    VkFormat format;
+    uint32_t divisor;  // 0: moves on with each vertex; 1 and more: with so many instances
+    bool instanced;
+    bool operator==(const VertexElement&) const = default;
+};
+
+class InputLayout final : public Child<ID3D11InputLayout> {
+public:
+    InputLayout(Device* device, std::vector<VertexElement> elements) : Child(device), elements(std::move(elements)) {}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override { return answer<ID3D11InputLayout, ID3D11DeviceChild>(this, iid, out); }
+
+    std::vector<VertexElement> elements;
+};
+
+// What Vulkan needs of a shader. One is kept for the life of the device: games make the same again.
+class ShaderCode final : public Counted {
+public:
+    ShaderCode(Gpu& gpu, Translated translated);
+    ~ShaderCode() override;
+    bool create();
+
+    Gpu& gpu;
+    Translated info;
+    VkShaderModule module = VK_NULL_HANDLE;
+    VkDescriptorSetLayout layout = VK_NULL_HANDLE;
+    std::vector<uint8_t> bytes;    // the game's own, where a variant may be asked for
+    Ref<ShaderCode> dualSource;    // writes both inputs of blending
+    // Ready-made halves of pipelines: before the rasterizer one for each way it may be set.
+    Mutex libraryLock;
+    CONDITION_VARIABLE libraryReady = CONDITION_VARIABLE_INIT;
+    VkPipeline libraries[4] = {};
+    enum : uint8_t { None, Queued, Done } libraryState[4] = {};
+    // Of a compute shader: the whole pipeline.
+    VkPipelineLayout computeLayout = VK_NULL_HANDLE;
+};
+
+template <class Interface>
+class Shader final : public Child<Interface> {
+public:
+    Shader(Device* device, Ref<ShaderCode> code) : Child<Interface>(device), code(std::move(code)) {}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override { return answer<Interface, ID3D11DeviceChild>(this, iid, out); }
+
+    Ref<ShaderCode> code;
+};
+
+VkCompareOp compareOp(D3D11_COMPARISON_FUNC func);
+
+}  // namespace gd

@@ -1,0 +1,375 @@
+// Buffers, textures and views of them.
+#pragma once
+#include "com.h"
+#include "d3d10.h"
+#include "format.h"
+
+#include <array>
+
+namespace gd {
+
+class Device;
+
+// An object a game got from a device. What the game holds keeps the device alive too.
+template <class Interface, class Base = Counted>
+class Child : public Interface, public Base {
+public:
+    template <class... Args>
+    explicit Child(Device* device, Args&&... args) : Base(std::forward<Args>(args)...), device_(device) {}
+
+    ULONG STDMETHODCALLTYPE AddRef() override {
+        ULONG n = refs_.fetch_add(1, std::memory_order_relaxed) + 1;
+        if (n == 1) {
+            this->hold();
+            deviceAddRef();
+        }
+        return n;
+    }
+    ULONG STDMETHODCALLTYPE Release() override {
+        ULONG n = refs_.fetch_sub(1, std::memory_order_acq_rel) - 1;
+        if (n == 0) {
+            Device* device = device_;
+            this->drop();
+            deviceRelease(device);
+        }
+        return n;
+    }
+    void STDMETHODCALLTYPE GetDevice(ID3D11Device** out) override;
+    HRESULT STDMETHODCALLTYPE GetPrivateData(REFGUID guid, UINT* size, void* data) override { return private_.get(guid, size, data); }
+    HRESULT STDMETHODCALLTYPE SetPrivateData(REFGUID guid, UINT size, const void* data) override { return private_.set(guid, size, data); }
+    HRESULT STDMETHODCALLTYPE SetPrivateDataInterface(REFGUID guid, const IUnknown* object) override { return private_.set(guid, object); }
+
+    Device* device() const { return device_; }
+    // The interfaces of Direct3D 10.
+    HRESULT face(REFIID iid, void** out) { return askFace<Interface>(this, device_, face_, iid, out); }
+    ~Child() override { delete face_.load(); }
+
+private:
+    void deviceAddRef();
+    static void deviceRelease(Device* device);
+
+    Device* device_;
+    std::atomic<ULONG> refs_ = 0;
+    std::atomic<Face*> face_ = nullptr;
+    PrivateData private_;
+};
+
+class Buffer;
+class Image;
+
+class Resource : public Counted {
+public:
+    explicit Resource(Gpu& gpu) : gpu(gpu) {}
+
+    Gpu& gpu;
+    // Kept by the thread that records: when the chip last had to do with this, by submission and
+    // by the stretch between two barriers.
+    uint64_t lastUse = 0, writtenIn = 0, readIn = 0, passOf = 0;
+    // The submission ahead of which it was written, apart from the order of all else.
+    uint64_t earlyUse = 0;
+    bool clearWaits = false;
+    // Kept by the thread that draws, for what the processor reads: the last command that names it.
+    uint64_t lastCommand = 0;
+    uint32_t bind = 0;       // D3D11_BIND flags
+    bool dxgiOwner = false;  // whether it is what a swap chain shows
+
+    virtual Buffer* buffer() { return nullptr; }
+    virtual Image* image() { return nullptr; }
+};
+
+// Where the contents of a buffer are at present.
+struct Slice {
+    VkBuffer buffer = VK_NULL_HANDLE;
+    VkDeviceSize offset = 0;
+    uint8_t* mapped = nullptr;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    VkDeviceSize memoryOffset = 0;
+    bool operator==(const Slice& o) const { return buffer == o.buffer && offset == o.offset; }
+};
+
+class Buffer final : public Child<ID3D11Buffer, Resource> {
+public:
+    Buffer(Device* device, Gpu& gpu, const D3D11_BUFFER_DESC& desc) : Child(device, gpu), desc(desc) { bind = desc.BindFlags; }
+    ~Buffer() override;
+    bool create(const D3D11_SUBRESOURCE_DATA* data);
+
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override;
+    void STDMETHODCALLTYPE GetType(D3D11_RESOURCE_DIMENSION* out) override { *out = D3D11_RESOURCE_DIMENSION_BUFFER; }
+    void STDMETHODCALLTYPE SetEvictionPriority(UINT) override {}
+    UINT STDMETHODCALLTYPE GetEvictionPriority() override { return DXGI_RESOURCE_PRIORITY_NORMAL; }
+    void STDMETHODCALLTYPE GetDesc(D3D11_BUFFER_DESC* out) override { *out = desc; }
+
+    Buffer* buffer() override { return this; }
+
+    // An unused place for new contents, so that nobody waits for the chip to be done with the old.
+    // Any thread.
+    Slice fresh();
+    // Makes [slice] what commands from now on see. The recording thread.
+    void rename(const Slice& slice);
+    // Whether new contents may simply go to a new place.
+    bool renames() const {
+        return desc.Usage != D3D11_USAGE_STAGING && !(desc.BindFlags & (D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_STREAM_OUTPUT | D3D11_BIND_RENDER_TARGET)) &&
+               !(desc.MiscFlags & (D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX));
+    }
+
+    D3D11_BUFFER_DESC desc;
+    Slice slice;        // for the recording thread
+    Slice front;        // for the thread that draws
+    uint32_t stages = 0;  // where it was ever bound: bits of what to bind again
+    Ref<Buffer> counter;  // how much stream output has written
+    bool coherent = true;
+
+private:
+    struct Block {
+        VkBuffer buffer;
+        Memory memory;
+    };
+    struct Retired {
+        Slice slice;
+        uint64_t submission;
+    };
+    bool grow(uint32_t count);
+
+    VkDeviceSize stride_ = 0;
+    Mutex lock_;
+    std::vector<Block> blocks_;
+    std::vector<Slice> unused_;
+    std::deque<Retired> retired_;
+    uint32_t next_ = 1;
+};
+
+struct ImageDesc {
+    D3D11_RESOURCE_DIMENSION dimension;
+    UINT width, height, depth, mips, layers;
+    DXGI_FORMAT format;
+    UINT samples;
+    D3D11_USAGE usage;
+    UINT bind, cpu, misc;
+};
+
+struct SubresourceLayout {
+    VkDeviceSize offset;
+    uint32_t rowPitch, slicePitch;
+    VkDeviceSize size;
+};
+
+// What the three kinds of texture have in common.
+class Image : public Resource {
+public:
+    Image(Gpu& gpu, const ImageDesc& desc);
+    ~Image() override;
+    HRESULT create(const D3D11_SUBRESOURCE_DATA* data);
+    Image* image() override { return this; }
+
+    VkExtent3D extent(uint32_t mip) const {
+        return {std::max(1u, desc.width >> mip), std::max(1u, desc.height >> mip), std::max(1u, desc.depth >> mip)};
+    }
+    uint32_t subresources() const { return desc.mips * desc.layers; }
+    // How [mip] lies in plain memory, rows one after another.
+    SubresourceLayout packed(uint32_t mip) const;
+    VkImageView view(VkImageViewType type, const Format& format, VkImageAspectFlags aspects, VkImageUsageFlags usage, uint32_t mip, uint32_t mips,
+                     uint32_t layer, uint32_t layers, bool swizzle);
+    // Writes a part of an image from memory laid out as [rowPitch] says.
+    static void fill(uint8_t* to, const SubresourceLayout& layout, const Format& format, VkExtent3D size, const void* from, uint32_t rowPitch, uint32_t slicePitch);
+    // Where in plain memory texels may begin for the chip to copy them.
+    static VkDeviceSize alignment(const Format& f) { return f.bytes % 3 ? 16 : 48; }
+    VkImageAspectFlags copyAspects() const { return format.aspects & VK_IMAGE_ASPECT_DEPTH_BIT ? VK_IMAGE_ASPECT_DEPTH_BIT : format.aspects; }
+
+    ImageDesc desc;
+    Format format;
+    bool depth;                 // whether it is one with depth
+    // On a phone with little memory: how many of the largest mips are not kept. The game is not
+    // told, and all numbers but those given to Vulkan are the game's.
+    uint32_t dropped = 0;
+    VkImage handle = VK_NULL_HANDLE;
+    Memory memory;
+
+    // A texture the processor reads or writes is not an image at all but plain memory.
+    bool plain = false;
+    VkBuffer plainBuffer = VK_NULL_HANDLE;
+    std::vector<SubresourceLayout> layouts;
+};
+
+// What DXGI wants to know of a texture. Its life is that of the texture it is a part of.
+class DxgiSurface final : public IDXGISurface2, public IDXGIResource1 {
+public:
+    DxgiSurface(ID3D11Resource* owner, Image& image) : owner_(owner), image_(image) {}
+
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override { return owner_->QueryInterface(iid, out); }
+    ULONG STDMETHODCALLTYPE AddRef() override { return owner_->AddRef(); }
+    ULONG STDMETHODCALLTYPE Release() override { return owner_->Release(); }
+    HRESULT STDMETHODCALLTYPE SetPrivateData(REFGUID guid, UINT size, const void* data) override { return owner_->SetPrivateData(guid, size, data); }
+    HRESULT STDMETHODCALLTYPE SetPrivateDataInterface(REFGUID guid, const IUnknown* o) override { return owner_->SetPrivateDataInterface(guid, o); }
+    HRESULT STDMETHODCALLTYPE GetPrivateData(REFGUID guid, UINT* size, void* data) override { return owner_->GetPrivateData(guid, size, data); }
+    HRESULT STDMETHODCALLTYPE GetParent(REFIID iid, void** out) override { return GetDevice(iid, out); }
+    HRESULT STDMETHODCALLTYPE GetDevice(REFIID iid, void** out) override;
+    HRESULT STDMETHODCALLTYPE GetDesc(DXGI_SURFACE_DESC* out) override;
+    HRESULT STDMETHODCALLTYPE Map(DXGI_MAPPED_RECT* out, UINT flags) override;
+    HRESULT STDMETHODCALLTYPE Unmap() override;
+    HRESULT STDMETHODCALLTYPE GetDC(WINBOOL, HDC*) override { return DXGI_ERROR_INVALID_CALL; }
+    HRESULT STDMETHODCALLTYPE ReleaseDC(RECT*) override { return DXGI_ERROR_INVALID_CALL; }
+    HRESULT STDMETHODCALLTYPE GetResource(REFIID iid, void** out, UINT* index) override {
+        if (index) *index = 0;
+        return owner_->QueryInterface(iid, out);
+    }
+    HRESULT STDMETHODCALLTYPE GetSharedHandle(HANDLE*) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE GetUsage(DXGI_USAGE* out) override;
+    HRESULT STDMETHODCALLTYPE SetEvictionPriority(UINT) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE GetEvictionPriority(UINT* out) override {
+        *out = DXGI_RESOURCE_PRIORITY_NORMAL;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE CreateSubresourceSurface(UINT, IDXGISurface2**) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE CreateSharedHandle(const SECURITY_ATTRIBUTES*, DWORD, const WCHAR*, HANDLE*) override { return E_NOTIMPL; }
+
+private:
+    ID3D11Resource* owner_;
+    Image& image_;
+};
+
+template <class Interface>
+class Texture : public Child<Interface, Image> {
+public:
+    Texture(Device* device, Gpu& gpu, const ImageDesc& desc) : Child<Interface, Image>(device, gpu, desc), dxgi_(this, *this) {}
+
+    void STDMETHODCALLTYPE GetType(D3D11_RESOURCE_DIMENSION* out) override { *out = this->Image::desc.dimension; }
+    void STDMETHODCALLTYPE SetEvictionPriority(UINT) override {}
+    UINT STDMETHODCALLTYPE GetEvictionPriority() override { return DXGI_RESOURCE_PRIORITY_NORMAL; }
+
+protected:
+    HRESULT dxgi(REFIID iid, void** out) {
+        IUnknown* found = nullptr;
+        bool surface = this->Image::desc.mips == 1 && this->Image::desc.layers == 1 && this->Image::desc.dimension == D3D11_RESOURCE_DIMENSION_TEXTURE2D;
+        if (iid == __uuidof(IDXGIResource) || iid == __uuidof(IDXGIResource1)) found = static_cast<IDXGIResource1*>(&dxgi_);
+        else if (iid == __uuidof(IDXGIObject) || iid == __uuidof(IDXGIDeviceSubObject)) found = static_cast<IDXGIResource1*>(&dxgi_);
+        else if (surface && (iid == __uuidof(IDXGISurface) || iid == __uuidof(IDXGISurface1) || iid == __uuidof(IDXGISurface2))) found = static_cast<IDXGISurface2*>(&dxgi_);
+        if (!found) return E_NOINTERFACE;
+        found->AddRef();
+        *out = found;
+        return S_OK;
+    }
+
+    DxgiSurface dxgi_;
+};
+
+class Texture1D final : public Texture<ID3D11Texture1D> {
+public:
+    using Texture::Texture;
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override;
+    void STDMETHODCALLTYPE GetDesc(D3D11_TEXTURE1D_DESC* out) override;
+};
+class Texture2D final : public Texture<ID3D11Texture2D1> {
+public:
+    using Texture::Texture;
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override;
+    void STDMETHODCALLTYPE GetDesc(D3D11_TEXTURE2D_DESC* out) override;
+    void STDMETHODCALLTYPE GetDesc1(D3D11_TEXTURE2D_DESC1* out) override;
+};
+class Texture3D final : public Texture<ID3D11Texture3D1> {
+public:
+    using Texture::Texture;
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override;
+    void STDMETHODCALLTYPE GetDesc(D3D11_TEXTURE3D_DESC* out) override;
+    void STDMETHODCALLTYPE GetDesc1(D3D11_TEXTURE3D_DESC1* out) override;
+};
+
+// The object behind an interface the game hands back.
+Resource* resourceOf(ID3D11Resource* resource);
+ID3D11Resource* interfaceOf(Resource* resource);
+
+class View : public Counted {
+public:
+    explicit View(Resource* resource) : resource(resource), gpu(resource->gpu) {}
+    ~View() override;
+
+    Ref<Resource> resource;
+    Gpu& gpu;
+    // Of an image: which part.
+    VkImageView view = VK_NULL_HANDLE;
+    uint32_t mip = 0, mips = 1, layer = 0, layers = 1;
+    Format format;
+    // Of a buffer: which bytes.
+    VkDeviceSize start = 0, bytes = 0;
+    bool raw = false;  // read by words, not by a format
+
+    // The view of a buffer with a format, for where its contents are now.
+    VkBufferView texels(const Slice& slice);
+
+    bool overlaps(const View& o) const {
+        if (!(resource == o.resource.get())) return false;
+        if (resource->buffer()) return start < o.start + o.bytes && o.start < start + bytes;
+        if (mip >= o.mip + o.mips || o.mip >= mip + mips) return false;
+        // The slices of a volume are no layers.
+        return resource->image()->desc.depth > 1 || (layer < o.layer + o.layers && o.layer < layer + layers);
+    }
+
+private:
+    struct Texels {
+        Slice slice;
+        VkBufferView view;
+    };
+    std::vector<Texels> texels_;
+};
+
+template <class Interface>
+class ViewOf : public Child<Interface, View> {
+public:
+    ViewOf(Device* device, Resource* resource) : Child<Interface, View>(device, resource) {}
+    void STDMETHODCALLTYPE GetResource(ID3D11Resource** out) override { *out = referenced(interfaceOf(this->View::resource.get())); }
+};
+
+class Srv final : public ViewOf<ID3D11ShaderResourceView1> {
+public:
+    using ViewOf::ViewOf;
+    HRESULT create(const D3D11_SHADER_RESOURCE_VIEW_DESC1* desc);
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override;
+    void STDMETHODCALLTYPE GetDesc(D3D11_SHADER_RESOURCE_VIEW_DESC* out) override { memcpy(out, &desc_, sizeof *out); }
+    void STDMETHODCALLTYPE GetDesc1(D3D11_SHADER_RESOURCE_VIEW_DESC1* out) override { *out = desc_; }
+
+private:
+    D3D11_SHADER_RESOURCE_VIEW_DESC1 desc_ = {};
+};
+
+class Uav final : public ViewOf<ID3D11UnorderedAccessView1> {
+public:
+    using ViewOf::ViewOf;
+    HRESULT create(const D3D11_UNORDERED_ACCESS_VIEW_DESC1* desc);
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override;
+    void STDMETHODCALLTYPE GetDesc(D3D11_UNORDERED_ACCESS_VIEW_DESC* out) override { memcpy(out, &desc_, sizeof *out); }
+    void STDMETHODCALLTYPE GetDesc1(D3D11_UNORDERED_ACCESS_VIEW_DESC1* out) override { *out = desc_; }
+
+    Ref<Buffer> counter;
+
+private:
+    D3D11_UNORDERED_ACCESS_VIEW_DESC1 desc_ = {};
+};
+
+class Rtv final : public ViewOf<ID3D11RenderTargetView1> {
+public:
+    using ViewOf::ViewOf;
+    HRESULT create(const D3D11_RENDER_TARGET_VIEW_DESC1* desc);
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override;
+    void STDMETHODCALLTYPE GetDesc(D3D11_RENDER_TARGET_VIEW_DESC* out) override { memcpy(out, &desc_, sizeof *out); }
+    void STDMETHODCALLTYPE GetDesc1(D3D11_RENDER_TARGET_VIEW_DESC1* out) override { *out = desc_; }
+
+    VkExtent2D size = {};
+
+private:
+    D3D11_RENDER_TARGET_VIEW_DESC1 desc_ = {};
+};
+
+class Dsv final : public ViewOf<ID3D11DepthStencilView> {
+public:
+    using ViewOf::ViewOf;
+    HRESULT create(const D3D11_DEPTH_STENCIL_VIEW_DESC* desc);
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override;
+    void STDMETHODCALLTYPE GetDesc(D3D11_DEPTH_STENCIL_VIEW_DESC* out) override { *out = desc_; }
+
+    VkExtent2D size = {};
+    bool readOnly = false;
+
+private:
+    D3D11_DEPTH_STENCIL_VIEW_DESC desc_ = {};
+};
+
+}  // namespace gd

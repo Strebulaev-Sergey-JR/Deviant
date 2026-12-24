@@ -33,7 +33,7 @@ on svc power stayon true
 on settings put secure immersive_mode_confirmations confirmed
 device install -g "$apk" || exit 1
 as_app "mkdir -p files/test"
-for file in "$programs"/*.exe; do
+for file in "$programs"/*.exe "$programs"/*.dll; do
     # One by one: the app may open a file in /data/local/tmp but not list the folder.
     name=$(basename "$file")
     device push "$file" /data/local/tmp/ >/dev/null
@@ -169,6 +169,22 @@ collect vulkan-legacy
 check "the older translator loads" 'Engine name "DXVK", engine version 0x807001' "$results/vulkan-legacy.wine.log"
 check "a 3D game reaches the graphics driver through it" '^vulkan device ' "$results/vulkan-legacy.test.log"
 as_app "rm files/dxvk-legacy"
+
+say "GameDeck's own Direct3D 11"
+echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false,"direct3d":"OWN"}' > "$results/0.json"
+device push "$results/0.json" /data/local/tmp/0.json >/dev/null
+as_app "mkdir -p files/settings && cp /data/local/tmp/0.json files/settings/0.json"
+for program in direct3d direct3d32; do
+    # Without the tests that show a picture, for the same reason as above.
+    start "$program.exe|-shown" 'GAMEDECK_TEST_FILE=C:\\gamedeck-test.log'
+    wait_for '^[0-9]+ tests|^no device|the device is gone' 300
+    collect $program
+    # The container's driver is too old to draw with, and a phone's is not: what is drawn is checked
+    # by the d3d workflow, on an ARM machine as well.
+    check "$program: it is the one that is asked" 'gamedeck: (Direct3D on|.* is needed|.* lacks|the driver cannot)' "$results/$program.wine.log"
+    check "$program: it draws, or says that it cannot" '^[0-9]+ tests, 0 failed|^no device: 887a0004' "$results/$program.test.log"
+done
+as_app "rm files/settings/0.json"
 
 fi
 

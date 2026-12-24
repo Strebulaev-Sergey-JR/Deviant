@@ -1,0 +1,564 @@
+#include "gpu.h"
+
+#include "format.h"
+#include "log.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+namespace gd {
+
+std::shared_ptr<Gpu> Gpu::create() {
+    auto gpu = std::make_shared<Gpu>();
+    if (!gpu->vk.loadGlobal()) {
+        log("no Vulkan here");
+        return nullptr;
+    }
+    if (!gpu->createInstance() || !gpu->createDevice()) return nullptr;
+    gpu->loadPipelines();
+    return gpu;
+}
+
+Gpu::~Gpu() {
+    if (device) {
+        finish();
+        savePipelines(true);
+        for (auto& b : staging_) vk.DestroyBuffer(device, b->buffer, nullptr);
+        for (auto& p : earlyPools_) vk.DestroyCommandPool(device, p.pool, nullptr);
+        for (auto& c : chunks_) {
+            taken -= c->size;
+            vk.FreeMemory(device, c->memory, nullptr);
+        }
+        if (pipelineCache) vk.DestroyPipelineCache(device, pipelineCache, nullptr);
+        if (timeline) vk.DestroySemaphore(device, timeline, nullptr);
+        vk.DestroyDevice(device, nullptr);
+    }
+    if (instance) vk.DestroyInstance(instance, nullptr);
+}
+
+bool Gpu::createInstance() {
+    uint32_t version = 0;
+    vk.EnumerateInstanceVersion(&version);
+    if (version < VK_API_VERSION_1_3) {
+        log("Vulkan 1.3 is needed, the loader has %u.%u", VK_API_VERSION_MAJOR(version), VK_API_VERSION_MINOR(version));
+        return false;
+    }
+    VkApplicationInfo app = {VK_STRUCTURE_TYPE_APPLICATION_INFO};
+    app.pEngineName = "GameDeck";
+    app.engineVersion = 1;
+    app.apiVersion = VK_API_VERSION_1_3;
+    const char* extensions[] = {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME};
+    VkInstanceCreateInfo info = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
+    info.pApplicationInfo = &app;
+    info.enabledExtensionCount = 2;
+    info.ppEnabledExtensionNames = extensions;
+    VkResult result = vk.CreateInstance(&info, nullptr, &instance);
+    if (result != VK_SUCCESS) {
+        log("no Vulkan instance: %d", result);
+        return false;
+    }
+    return vk.loadInstance(instance);
+}
+
+bool Gpu::createDevice() {
+    uint32_t count = 0;
+    vk.EnumeratePhysicalDevices(instance, &count, nullptr);
+    std::vector<VkPhysicalDevice> devices(count);
+    vk.EnumeratePhysicalDevices(instance, &count, devices.data());
+    if (devices.empty()) {
+        log("no graphics chip");
+        return false;
+    }
+    // The first that is not a program pretending to be one.
+    physical = devices[0];
+    for (auto d : devices) {
+        VkPhysicalDeviceProperties2 p = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+        vk.GetPhysicalDeviceProperties2(d, &p);
+        if (p.properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_CPU) {
+            physical = d;
+            break;
+        }
+    }
+
+    vk.EnumerateDeviceExtensionProperties(physical, nullptr, &count, nullptr);
+    std::vector<VkExtensionProperties> known(count);
+    vk.EnumerateDeviceExtensionProperties(physical, nullptr, &count, known.data());
+    std::vector<const char*> extensions;
+    auto has = [&](const char* name) {
+        return std::any_of(known.begin(), known.end(), [&](auto& e) { return !strcmp(e.extensionName, name); });
+    };
+    auto want = [&](const char* name) {
+        if (!has(name)) return false;
+        extensions.push_back(name);
+        return true;
+    };
+
+    // ---- What the chip can do ----
+    VkPhysicalDeviceVulkan11Features f11 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES};
+    VkPhysicalDeviceVulkan12Features f12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, &f11};
+    VkPhysicalDeviceVulkan13Features f13 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES, &f12};
+    VkPhysicalDeviceFeatures2 all = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &f13};
+    auto add = [&](auto& feature) {
+        feature.pNext = all.pNext;
+        all.pNext = &feature;
+    };
+    VkPhysicalDeviceGraphicsPipelineLibraryFeaturesEXT library = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_FEATURES_EXT};
+    VkPhysicalDeviceTransformFeedbackFeaturesEXT feedback = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TRANSFORM_FEEDBACK_FEATURES_EXT};
+    VkPhysicalDeviceCustomBorderColorFeaturesEXT border = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CUSTOM_BORDER_COLOR_FEATURES_EXT};
+    VkPhysicalDeviceDepthClipEnableFeaturesEXT clip = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_CLIP_ENABLE_FEATURES_EXT};
+    VkPhysicalDeviceRobustness2FeaturesEXT robust = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT};
+    VkPhysicalDeviceVertexAttributeDivisorFeaturesEXT divisor = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VERTEX_ATTRIBUTE_DIVISOR_FEATURES_EXT};
+    VkPhysicalDeviceMaintenance5FeaturesKHR five = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_5_FEATURES_KHR};
+    if (has(VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME) && want(VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME)) {
+        extensions.push_back(VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME);
+        add(library);
+    }
+    if (want(VK_EXT_TRANSFORM_FEEDBACK_EXTENSION_NAME)) add(feedback);
+    if (want(VK_EXT_CUSTOM_BORDER_COLOR_EXTENSION_NAME)) add(border);
+    if (want(VK_EXT_DEPTH_CLIP_ENABLE_EXTENSION_NAME)) add(clip);
+    if (want(VK_EXT_ROBUSTNESS_2_EXTENSION_NAME)) add(robust);
+    if (want(VK_EXT_VERTEX_ATTRIBUTE_DIVISOR_EXTENSION_NAME)) add(divisor);
+    if (want(VK_KHR_MAINTENANCE_5_EXTENSION_NAME)) add(five);
+    caps.stencilExport = want(VK_EXT_SHADER_STENCIL_EXPORT_EXTENSION_NAME);
+    caps.conservative = want(VK_EXT_CONSERVATIVE_RASTERIZATION_EXTENSION_NAME);
+    want(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+    if (!want(VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
+        log("the driver cannot show pictures");
+        return false;
+    }
+
+    VkPhysicalDeviceProperties2 properties = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &caps.properties12};
+    caps.properties12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES};
+    VkPhysicalDeviceGraphicsPipelineLibraryPropertiesEXT libraryProperties = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_PROPERTIES_EXT};
+    if (has(VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME)) caps.properties12.pNext = &libraryProperties;
+    vk.GetPhysicalDeviceProperties2(physical, &properties);
+    caps.properties = properties.properties;
+    caps.properties12.pNext = nullptr;
+    if (caps.properties.apiVersion < VK_API_VERSION_1_3) {
+        log("%s has Vulkan %u.%u, 1.3 is needed", caps.properties.deviceName, VK_API_VERSION_MAJOR(caps.properties.apiVersion),
+            VK_API_VERSION_MINOR(caps.properties.apiVersion));
+        return false;
+    }
+    vk.GetPhysicalDeviceFeatures2(physical, &all);
+    if (!f13.dynamicRendering || !f13.synchronization2 || !f12.timelineSemaphore || !f13.shaderDemoteToHelperInvocation) {
+        log("%s lacks what drawing needs", caps.properties.deviceName);
+        return false;
+    }
+    caps.features = all.features;
+    caps.pipelineLibrary = library.graphicsPipelineLibrary && libraryProperties.graphicsPipelineLibraryFastLinking;
+    caps.transformFeedback = feedback.transformFeedback;
+    caps.customBorder = border.customBorderColors && border.customBorderColorWithoutFormat;
+    caps.depthClip = clip.depthClipEnable;
+    caps.robustness2 = robust.robustBufferAccess2 && robust.robustImageAccess2;
+    caps.attributeDivisor = divisor.vertexAttributeInstanceRateDivisor;
+    caps.maintenance5 = five.maintenance5;
+    caps.drawParameters = f11.shaderDrawParameters;
+    caps.layerFromVertex = f12.shaderOutputLayer;
+    caps.samplerMinMax = f12.samplerFilterMinmax;
+    caps.mirrorClamp = f12.samplerMirrorClampToEdge;
+    caps.pipelineCacheControl = f13.pipelineCreationCacheControl;
+
+    // Everything there is gets turned on but what costs speed and nobody asks for.
+    all.features.sparseBinding = all.features.sparseResidencyBuffer = all.features.sparseResidencyImage2D = false;
+    all.features.sparseResidencyImage3D = all.features.sparseResidencyAliased = false;
+    all.features.sparseResidency2Samples = all.features.sparseResidency4Samples = all.features.sparseResidency8Samples = all.features.sparseResidency16Samples = false;
+    f12.bufferDeviceAddressCaptureReplay = f12.bufferDeviceAddressMultiDevice = false;
+    f11.protectedMemory = false;
+    f11.multiview = f11.multiviewGeometryShader = f11.multiviewTessellationShader = false;
+
+    vk.GetPhysicalDeviceQueueFamilyProperties(physical, &count, nullptr);
+    std::vector<VkQueueFamilyProperties> families(count);
+    vk.GetPhysicalDeviceQueueFamilyProperties(physical, &count, families.data());
+    uint32_t family = 0;
+    constexpr VkQueueFlags needed = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT;
+    while (family < count && (families[family].queueFlags & needed) != needed) family++;
+    // Everything goes to the first queue that can do it all: phones have one.
+    if (family != 0) {
+        log("the first queue cannot draw");
+        return false;
+    }
+    float priority = 1;
+    VkDeviceQueueCreateInfo queues = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
+    queues.queueCount = 1;
+    queues.pQueuePriorities = &priority;
+    VkDeviceCreateInfo info = {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, &all};
+    info.queueCreateInfoCount = 1;
+    info.pQueueCreateInfos = &queues;
+    info.enabledExtensionCount = uint32_t(extensions.size());
+    info.ppEnabledExtensionNames = extensions.data();
+    VkResult result = vk.CreateDevice(physical, &info, nullptr, &device);
+    if (result != VK_SUCCESS) {
+        log("no Vulkan device: %d", result);
+        return false;
+    }
+    if (!vk.loadDevice(device)) return false;
+    vk.GetDeviceQueue(device, 0, 0, &queue);
+
+    VkPhysicalDeviceMemoryProperties2 memory = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2};
+    vk.GetPhysicalDeviceMemoryProperties2(physical, &memory);
+    caps.memory = memory.memoryProperties;
+
+    VkFormatProperties2 d24 = {VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_2};
+    vk.GetPhysicalDeviceFormatProperties2(physical, VK_FORMAT_D24_UNORM_S8_UINT, &d24);
+    useDepth32ForDepth24(!(d24.formatProperties.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT));
+
+    VkSemaphoreTypeCreateInfo type = {VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO};
+    type.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
+    VkSemaphoreCreateInfo semaphore = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, &type};
+    if (vk.CreateSemaphore(device, &semaphore, nullptr, &timeline) != VK_SUCCESS) return false;
+
+    log("Direct3D on %s, driver %s %s%s", caps.properties.deviceName, caps.properties12.driverName, caps.properties12.driverInfo,
+        caps.pipelineLibrary ? ", shaders ready ahead" : "");
+    return true;
+}
+
+// ================ Memory ================
+
+int Gpu::memoryType(uint32_t allowed, Use use) const {
+    constexpr VkMemoryPropertyFlags LOCAL = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, SEEN = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
+                                    COHERENT = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, CACHED = VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+    static const VkMemoryPropertyFlags wishes[3][3] = {
+        {LOCAL, 0, 0},
+        {LOCAL | SEEN | COHERENT, SEEN | COHERENT, SEEN},
+        {SEEN | COHERENT | CACHED, SEEN | CACHED, SEEN | COHERENT},
+    };
+    for (auto wish : wishes[int(use)]) {
+        int best = -1;
+        for (uint32_t i = 0; i < caps.memory.memoryTypeCount; i++) {
+            auto flags = caps.memory.memoryTypes[i].propertyFlags;
+            if (!(allowed >> i & 1) || (flags & wish) != wish || (flags & VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT) ||
+                (flags & VK_MEMORY_PROPERTY_PROTECTED_BIT))
+                continue;
+            // Writing goes faster past the cache than through it.
+            if (best < 0 || (use == Use::Upload && (caps.memory.memoryTypes[best].propertyFlags & CACHED) && !(flags & CACHED))) best = int(i);
+        }
+        if (best >= 0) return best;
+    }
+    return -1;
+}
+
+bool Gpu::allocate(const VkMemoryRequirements& needs, Use use, bool alone, VkImage image, Memory& out) {
+    int type = memoryType(needs.memoryTypeBits, use);
+    if (type < 0) return false;
+    VkDeviceSize whole = use == Use::Image ? 32 << 20 : 16 << 20;
+    alone |= needs.size > whole / 2;
+    bool coherent = caps.memory.memoryTypes[type].propertyFlags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    // What is flushed or read back must not share its last bytes with a neighbour.
+    VkDeviceSize alignment = std::max<VkDeviceSize>(needs.alignment, coherent ? 16 : caps.properties.limits.nonCoherentAtomSize);
+    VkDeviceSize size = alignUp(needs.size, alignment);
+
+    Guard guard(memoryLock_);
+    auto take = [&](Chunk& c, std::map<VkDeviceSize, VkDeviceSize>::iterator at) {
+        VkDeviceSize start = alignUp(at->first, alignment), from = at->first, length = at->second;
+        c.free.erase(at);
+        if (start > from) c.free[from] = start - from;
+        if (from + length > start + size) c.free[start + size] = from + length - start - size;
+        c.used += size;
+        out = {c.memory, start, size, c.mapped ? c.mapped + start : nullptr, &c, coherent};
+    };
+    if (!alone) {
+        for (auto& c : chunks_) {
+            if (c->type != uint32_t(type) || c->use != use) continue;
+            for (auto at = c->free.begin(); at != c->free.end(); ++at) {
+                VkDeviceSize start = alignUp(at->first, alignment);
+                if (start + size > at->first + at->second) continue;
+                take(*c, at);
+                return true;
+            }
+        }
+    }
+    auto chunk = std::make_unique<Chunk>();
+    chunk->type = uint32_t(type);
+    chunk->use = use;
+    VkMemoryAllocateInfo info = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    VkMemoryDedicatedAllocateInfo dedicated = {VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO};
+    dedicated.image = image;
+    if (alone && image) info.pNext = &dedicated;
+    info.memoryTypeIndex = uint32_t(type);
+    VkResult result = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    // When memory runs short a smaller piece may still be had.
+    for (VkDeviceSize ask = alone ? size : whole; ask >= size && result != VK_SUCCESS; ask /= 2) {
+        info.allocationSize = chunk->size = ask;
+        result = vk.AllocateMemory(device, &info, nullptr, &chunk->memory);
+    }
+    if (result != VK_SUCCESS) {
+        GD_LOG_SOME("no memory for %llu bytes: %d", static_cast<unsigned long long>(size), result);
+        return false;
+    }
+    if (use != Use::Image) {
+        void* mapped = nullptr;
+        if (vk.MapMemory(device, chunk->memory, 0, VK_WHOLE_SIZE, 0, &mapped) != VK_SUCCESS) {
+            vk.FreeMemory(device, chunk->memory, nullptr);
+            return false;
+        }
+        chunk->mapped = static_cast<uint8_t*>(mapped);
+    }
+    chunk->free[0] = chunk->size;
+    taken += chunk->size;
+    chunks_.push_back(std::move(chunk));
+    take(*chunks_.back(), chunks_.back()->free.begin());
+    return true;
+}
+
+void Gpu::release(const Memory& memory) {
+    if (!memory.chunk) return;
+    Guard guard(memoryLock_);
+    Chunk& c = *memory.chunk;
+    c.used -= memory.size;
+    auto [at, fresh] = c.free.emplace(memory.offset, memory.size);
+    auto next = std::next(at);
+    if (next != c.free.end() && at->first + at->second == next->first) {
+        at->second += next->second;
+        c.free.erase(next);
+    }
+    if (at != c.free.begin()) {
+        auto before = std::prev(at);
+        if (before->first + before->second == at->first) {
+            before->second += at->second;
+            c.free.erase(at);
+        }
+    }
+    if (c.used) return;
+    // One empty chunk of a kind is kept: a game that frees a level loads the next.
+    bool spare = false;
+    for (auto& other : chunks_) spare |= other.get() != &c && !other->used && other->type == c.type && other->use == c.use;
+    bool odd = c.size != VkDeviceSize(c.use == Use::Image ? 32 << 20 : 16 << 20);
+    if (!spare && !odd) return;
+    taken -= c.size;
+    vk.FreeMemory(device, c.memory, nullptr);
+    std::erase_if(chunks_, [&](auto& other) { return other.get() == &c; });
+}
+
+bool Gpu::createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, Use use, VkBuffer& buffer, Memory& memory) {
+    VkBufferCreateInfo info = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+    info.size = size;
+    info.usage = usage;
+    if (vk.CreateBuffer(device, &info, nullptr, &buffer) != VK_SUCCESS) return false;
+    VkBufferMemoryRequirementsInfo2 which = {VK_STRUCTURE_TYPE_BUFFER_MEMORY_REQUIREMENTS_INFO_2, nullptr, buffer};
+    VkMemoryRequirements2 needs = {VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2};
+    vk.GetBufferMemoryRequirements2(device, &which, &needs);
+    if (allocate(needs.memoryRequirements, use, false, VK_NULL_HANDLE, memory) &&
+        vk.BindBufferMemory(device, buffer, memory.memory, memory.offset) == VK_SUCCESS)
+        return true;
+    vk.DestroyBuffer(device, buffer, nullptr);
+    release(memory);
+    buffer = VK_NULL_HANDLE;
+    memory = {};
+    return false;
+}
+
+// ================ Progress ================
+
+uint64_t Gpu::completed() {
+    uint64_t value = 0;
+    if (vk.GetSemaphoreCounterValue(device, timeline, &value) == VK_ERROR_DEVICE_LOST) lost = true;
+    if (lost) value = recording - 1;
+    completed_ = value;
+    return value;
+}
+
+bool Gpu::wait(uint64_t submission) {
+    if (completed_ >= submission || lost) return !lost;
+    VkSemaphoreWaitInfo info = {VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO};
+    info.semaphoreCount = 1;
+    info.pSemaphores = &timeline;
+    info.pValues = &submission;
+    VkResult result = vk.WaitSemaphores(device, &info, 10'000'000'000ull);
+    if (result != VK_SUCCESS) {
+        log("the graphics chip does not answer: %d", result);
+        lost = true;
+        return false;
+    }
+    completed();
+    return true;
+}
+
+void Gpu::later(std::function<void()> free) {
+    Guard guard(garbageLock_);
+    garbage_.push_back({recording, std::move(free)});
+}
+
+void Gpu::finish() {
+    vk.DeviceWaitIdle(device);
+    while (true) {
+        std::deque<Garbage> all;
+        {
+            Guard guard(garbageLock_);
+            all.swap(garbage_);
+        }
+        if (all.empty()) return;
+        for (auto& g : all) g.free();
+    }
+}
+
+void Gpu::collect() {
+    uint64_t done = completed();
+    std::vector<std::function<void()>> ready;
+    {
+        Guard guard(garbageLock_);
+        while (!garbage_.empty() && garbage_.front().submission <= done) {
+            ready.push_back(std::move(garbage_.front().free));
+            garbage_.pop_front();
+        }
+    }
+    for (auto& free : ready) free();
+
+    // Large pieces are not kept, nor are more than a few of the others.
+    Guard guard(stagingLock_);
+    size_t kept = 0;
+    std::erase_if(staging_, [&](auto& b) {
+        if (b.get() == filling_ || b->held || b->submission > done) return false;
+        if (b->size == STAGING_BLOCK && ++kept <= 4) return false;
+        vk.DestroyBuffer(device, b->buffer, nullptr);
+        release(b->memory);
+        return true;
+    });
+}
+
+VkCommandBuffer Gpu::begin(std::deque<CommandPool>& pools) {
+    CommandPool pool;
+    if (!pools.empty() && pools.front().submission <= completed()) {
+        pool = pools.front();
+        pools.pop_front();
+        vk.ResetCommandPool(device, pool.pool, 0);
+    } else {
+        VkCommandPoolCreateInfo info = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+        info.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
+        if (vk.CreateCommandPool(device, &info, nullptr, &pool.pool) != VK_SUCCESS) return VK_NULL_HANDLE;
+        VkCommandBufferAllocateInfo buffers = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, nullptr, pool.pool, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1};
+        if (vk.AllocateCommandBuffers(device, &buffers, &pool.buffer) != VK_SUCCESS) return VK_NULL_HANDLE;
+    }
+    pool.submission = recording;
+    pools.push_back(pool);
+    VkCommandBufferBeginInfo info = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    vk.BeginCommandBuffer(pool.buffer, &info);
+    return pool.buffer;
+}
+
+VkCommandBuffer Gpu::earlyCommands() {
+    if (early_) return early_;
+    early_ = begin(earlyPools_);
+    if (!early_) return early_;
+    // What the previous submission wrote has to be there before it is written over.
+    VkMemoryBarrier2 barrier = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+    barrier.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+    barrier.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+    barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+    barrier.dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    VkDependencyInfo info = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+    info.memoryBarrierCount = 1;
+    info.pMemoryBarriers = &barrier;
+    vk.CmdPipelineBarrier2(early_, &info);
+    return early_;
+}
+
+VkCommandBuffer Gpu::takeEarly() {
+    Guard guard(earlyLock_);
+    VkCommandBuffer taken = early_;
+    if (!taken) return taken;
+    VkMemoryBarrier2 barrier = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+    barrier.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+    barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+    barrier.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+    VkDependencyInfo info = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+    info.memoryBarrierCount = 1;
+    info.pMemoryBarriers = &barrier;
+    vk.CmdPipelineBarrier2(taken, &info);
+    vk.EndCommandBuffer(taken);
+    // It may have begun before the submission it now goes out with.
+    earlyPools_.back().submission = recording;
+    early_ = VK_NULL_HANDLE;
+    return taken;
+}
+
+Staging Gpu::stage(VkDeviceSize size, VkDeviceSize alignment) {
+    alignment = std::max<VkDeviceSize>(alignment, 16);
+    Guard guard(stagingLock_);
+    if (filling_ && size <= STAGING_BLOCK / 2) {
+        VkDeviceSize at = alignUp(filling_->used, alignment);
+        if (at + size <= filling_->size) {
+            filling_->used = at + size;
+            return {filling_, at};
+        }
+    }
+    StagingBlock* block = nullptr;
+    if (size <= STAGING_BLOCK / 2) {
+        uint64_t done = completed();
+        for (auto& b : staging_)
+            if (b.get() != filling_ && b->size == STAGING_BLOCK && !b->held && b->submission <= done) block = b.get();
+    }
+    if (!block) {
+        auto fresh = std::make_unique<StagingBlock>();
+        fresh->size = size <= STAGING_BLOCK / 2 ? STAGING_BLOCK : size;
+        fresh->recording = &recording;
+        if (!createBuffer(fresh->size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, Use::Upload, fresh->buffer, fresh->memory)) return {};
+        block = fresh.get();
+        staging_.push_back(std::move(fresh));
+    }
+    block->used = size;
+    if (block->size == STAGING_BLOCK) filling_ = block;
+    return {block, 0};
+}
+
+// ================ Shaders kept from one run to the next ================
+
+namespace {
+
+std::string cachePath() {
+    char folder[MAX_PATH] = "";
+    DWORD length = GetEnvironmentVariableA("GAMEDECK_SHADER_CACHE", folder, sizeof folder);
+    if (!length || length >= sizeof folder) return {};
+    char program[MAX_PATH] = "";
+    GetModuleFileNameA(nullptr, program, sizeof program);
+    const char* name = strrchr(program, '\\');
+    return std::string(folder) + "\\" + (name ? name + 1 : program) + ".gamedeck";
+}
+
+}  // namespace
+
+void Gpu::loadPipelines() {
+    std::vector<char> data;
+    if (auto path = cachePath(); !path.empty()) {
+        if (FILE* file = fopen(path.c_str(), "rb")) {
+            fseek(file, 0, SEEK_END);
+            long size = ftell(file);
+            fseek(file, 0, SEEK_SET);
+            data.resize(size > 0 ? size_t(size) : 0);
+            if (fread(data.data(), 1, data.size(), file) != data.size()) data.clear();
+            fclose(file);
+        }
+    }
+    // The driver itself looks whether the data is its own.
+    VkPipelineCacheCreateInfo info = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+    info.initialDataSize = data.size();
+    info.pInitialData = data.data();
+    if (vk.CreatePipelineCache(device, &info, nullptr, &pipelineCache) == VK_SUCCESS) return;
+    info.initialDataSize = 0;
+    vk.CreatePipelineCache(device, &info, nullptr, &pipelineCache);
+}
+
+void Gpu::savePipelines(bool force) {
+    ULONGLONG now = GetTickCount64();
+    if (!newPipelines || (!force && now - savedAt_ < 20'000)) return;
+    savedAt_ = now;
+    newPipelines = 0;
+    auto path = cachePath();
+    if (path.empty()) return;
+    size_t size = 0;
+    vk.GetPipelineCacheData(device, pipelineCache, &size, nullptr);
+    std::vector<char> data(size);
+    if (!size || vk.GetPipelineCacheData(device, pipelineCache, &size, data.data()) != VK_SUCCESS) return;
+    // Written aside and then put in place: the game may be ended at any moment.
+    std::string aside = path + ".new";
+    FILE* file = fopen(aside.c_str(), "wb");
+    if (!file) return;
+    bool whole = fwrite(data.data(), 1, size, file) == size;
+    fclose(file);
+    if (whole) MoveFileExA(aside.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+
+}  // namespace gd

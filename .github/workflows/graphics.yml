@@ -2,10 +2,10 @@
 name: graphics
 on:
   pull_request:
-    paths: [native/**, .github/workflows/graphics.yml]
+    paths: [native/bcn/**, .github/workflows/graphics.yml]
   push:
     branches: [main]
-    paths: [native/**, .github/workflows/graphics.yml]
+    paths: [native/bcn/**, .github/workflows/graphics.yml]
 permissions:
   contents: read
 jobs:

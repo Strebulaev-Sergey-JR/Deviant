@@ -28,7 +28,10 @@ fun Activity.showLaunchOptions(appId: Int, name: String, update: () -> Unit) {
         },
         (getString(R.string.option_textures, word(R.array.texture_sizes, settings.textures.ordinal)) to {
             save(settings.copy(textures = next(Textures.entries, settings.textures)))
-        }).takeIf { Phone.olderTranslator(this) },
+        }).takeIf { Phone.olderTranslator(this) || settings.direct3d == Direct3D.OWN },
+        getString(R.string.option_direct3d, word(R.array.direct3d, settings.direct3d.ordinal)) to {
+            save(settings.copy(direct3d = next(Direct3D.entries, settings.direct3d)))
+        },
         getString(R.string.option_frame_limit, word(R.array.frame_limits, settings.frameLimit.ordinal)) to {
             save(settings.copy(frameLimit = next(FrameLimit.entries, settings.frameLimit)))
         },

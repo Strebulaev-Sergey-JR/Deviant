@@ -12,8 +12,13 @@ import java.util.concurrent.TimeUnit
  * started through the system's own loader, which only reads them.
  *
  * [extra] are variables for this run on top of the ones every Windows program gets here.
+ * [ownDirect3D] has games draw through GameDeck's own Direct3D 11 instead of the ready-made one.
  */
-class Wine(private val context: Context, private val extra: Map<String, String> = emptyMap()) {
+class Wine(
+    private val context: Context,
+    private val extra: Map<String, String> = emptyMap(),
+    private val ownDirect3D: Boolean = false,
+) {
     private val runtime = WindowsRuntime.folder(context)
     private val base = File(context.filesDir, "wine")
     val prefix = File(base, "prefix")
@@ -27,6 +32,11 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
 
     /** Makes the folder that Windows programs see as their computer. Slow the first time only. */
     fun prepare() {
+        setUp()
+        chooseDirect3D()
+    }
+
+    private fun setUp() {
         for (folder in listOf(prefix, home, temp, File(shaders, "fex"))) folder.mkdirs()
         log.delete()
         translatorLogs.deleteRecursively()
@@ -46,10 +56,39 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
         done.writeText(version)
     }
 
+    /**
+     * Whose Direct3D lies where games look for it. GameDeck's own keeps the ready-made one beside it,
+     * for Steam's windows and for the versions of Direct3D it does not have yet.
+     */
+    private fun chooseDirect3D() {
+        val app = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        val choice = if (ownDirect3D) "own $app" else "ready"
+        val done = File(prefix, ".direct3d")
+        if ((if (done.isFile) done.readText() else "ready") == choice) return
+        done.writeText("unfinished")
+        for ((architecture, system) in SYSTEM_FOLDERS) {
+            val folder = File(prefix, "drive_c/windows/$system")
+            val beside = File(folder, "ready").apply { mkdirs() }
+            for (name in listOf("d3d10core.dll", "d3d11.dll", "dxgi.dll")) {
+                val ready = File(runtime, "lib/wine/${if (older) "dxvk-legacy" else "dxvk"}/$architecture/$name")
+                val target = File(folder, name)
+                target.delete()
+                if (ownDirect3D) {
+                    ready.copyTo(File(beside, name), overwrite = true)
+                    context.assets.open("d3d/$architecture/$name").use { from -> target.outputStream().use { from.copyTo(it) } }
+                } else {
+                    ready.copyTo(target)
+                }
+            }
+        }
+        done.writeText(choice)
+    }
+
     /** Puts the translators from DirectX and OpenGL to Vulkan where Windows programs look for them. */
     private fun addGraphics() {
+        File(prefix, ".direct3d").delete()
         for ((folder, names) in TRANSLATORS) {
-            for ((architecture, system) in listOf("aarch64-windows" to "system32", "i386-windows" to "syswow64")) {
+            for ((architecture, system) in SYSTEM_FOLDERS) {
                 val from = if (older && folder == "dxvk") "dxvk-legacy" else folder
                 for (name in names) {
                     val source = File(runtime, "lib/wine/$from/$architecture/$name.dll")
@@ -194,6 +233,7 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
             // The older DXVK says what it made of the graphics chip only in files of its own.
             "DXVK_LOG_PATH" to windowsPath(translatorLogs),
             "VKD3D_SHADER_CACHE_PATH" to shaderPath,
+            "GAMEDECK_SHADER_CACHE" to shaderPath,
             "GST_PLUGIN_SYSTEM_PATH_1_0" to File(runtime, "lib/gstreamer-1.0").path,
             "WINE_GST_REGISTRY_DIR" to shaders.path,
             // FEX reads its settings from inside Windows, where Z: is the root folder.
@@ -211,10 +251,10 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
 
     /**
      * A PC game's textures do not fit beside everything else on a phone with little memory, and the
-     * game ends when they run out. The older translator can load the large ones at half size.
+     * game ends when they run out. The older translator and our own can load the large ones at half size.
      */
     private fun textures(): Map<String, String> {
-        return if (older && Memory.little(context)) mapOf("GAMEDECK_TEXTURE_SKIP" to "1") else emptyMap()
+        return if ((older || ownDirect3D) && Memory.little(context)) mapOf("GAMEDECK_TEXTURE_SKIP" to "1") else emptyMap()
     }
 
     /**
@@ -238,6 +278,9 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
 
         /** The on-screen keyboard of Windows, its event log and its printing. */
         private val UNUSED_SERVICES = listOf("TabletInputService", "eventlog", "Spooler")
+
+        /** Where 64-bit and 32-bit programs find the libraries of Windows. */
+        private val SYSTEM_FOLDERS = listOf("aarch64-windows" to "system32", "i386-windows" to "syswow64")
 
         private val TRANSLATORS = mapOf(
             "dxvk" to listOf("d3d8", "d3d9", "d3d10core", "d3d11", "dxgi"),
