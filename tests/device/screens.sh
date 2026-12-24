@@ -53,12 +53,13 @@ speak() { # Android 13 and later can be told from outside
 }
 demo() { on am force-stop $package; on am start -W -n $package/.DemoActivity "$@" >/dev/null; }
 
-pages() { # prefix, name of the first game's launch settings
+pages() { # prefix
     demo; sleep "${PATIENCE:-6}"; shot "$1-library"
     on input swipe 500 900 500 300 200; sleep 1.5; shot "$1-scrolled"
     demo; sleep 3
     tap resume && shot "$1-game"
-    tap "$2" && shot "$1-options"
+    # The first row of a game that is on the phone: its launch settings.
+    tap row_name && shot "$1-options"
     on input swipe 500 900 500 200 200; sleep 1; shot "$1-options-end"
     tap tab_settings && shot "$1-settings"
     on input swipe 500 900 500 200 200; sleep 1; shot "$1-settings-end"
@@ -84,11 +85,11 @@ if grep -q 'text="Bibliothek"' "$results/ui.xml"; then say "PASS it is remembere
 tap tab_settings && tap Sprache && tap English && sleep 2
 
 say "every page"
-pages upright-en "Launch settings"
-screen 2340x1080 420; pages sideways-en "Launch settings"
+pages upright-en
+screen 2340x1080 420; pages sideways-en
 if speak ru; then
-    screen 720x1280 320; pages small-ru $'\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438 \u0437\u0430\u043f\u0443\u0441\u043a\u0430'
-    screen 1280x720 320; pages smallsideways-ru $'\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438 \u0437\u0430\u043f\u0443\u0441\u043a\u0430'
+    screen 720x1280 320; pages small-ru
+    screen 1280x720 320; pages smallsideways-ru
     screen 1080x2340 420
     for l in uk de fr es pt-BR pl tr zh-CN ja ko; do
         speak $l; demo; sleep 3; tap tab_settings && shot "speaks-$l"
