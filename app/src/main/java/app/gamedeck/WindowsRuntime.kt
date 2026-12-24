@@ -16,11 +16,11 @@ import java.security.MessageDigest
  * named here and accepts it only with this checksum.
  */
 object WindowsRuntime {
-    private const val NAME = "amphora-wine-11.0-ef4ea8d32f17-fex-727948a-gfx-456c901a-armv8-legacy-5c9d8327"
+    private const val NAME = "amphora-wine-11.0-ef4ea8d32f17-fex-727948a-gfx-456c901a-armv8-legacy-f521a298"
     private const val URL_ = "https://github.com/Strebulaev-Sergey-JR/GameDeck/releases/download/$NAME/$NAME.tar.xz"
-    private const val SHA256 = "9095dd59ef9c59ba3a1b14c18760925fc702293218d74b089dd1f41f6d2d3691"
-    private const val SIZE = 89_589_620L
-    private const val UNPACKED = 619_356_917L
+    private const val SHA256 = "fef909a75802c618ceb6fbb1899160e2f0e189dd8f8ec3d9d3a835d2f9e4b635"
+    private const val SIZE = 89_608_028L
+    private const val UNPACKED = 619_365_109L
 
     fun folder(context: Context) = File(context.filesDir, "runtime/$NAME")
 
