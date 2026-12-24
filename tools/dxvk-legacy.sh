@@ -63,6 +63,9 @@ patch("src/util/sync/sync_spinlock.h", "        _mm_pause();\n",
 patch("src/d3d9/d3d9_include.h",
       "typedef struct _D3DDEVINFO_RESOURCEMANAGER\n{\n  char dummy;\n} "
       "D3DDEVINFO_RESOURCEMANAGER, * LPD3DDEVINFO_RESOURCEMANAGER;\n", "")
+patch("src/d3d10/d3d10_interfaces.h",
+      "__CRT_UUID_DECL(ID3D10StateBlock, 0x0803425a,0x57f5,0x4dd6,0x94,0x65,0xa8,0x75,0x70,0x83,0x4a,0x08);\n",
+      "")
 # The import libraries in the source tree are for x86; ours are made below.
 patch("meson.build", "if (cpu_family == 'x86_64')\n  dxvk_library_path = meson.source_root() + '/lib'\n"
       "else\n  dxvk_library_path = meson.source_root() + '/lib32'\nendif",
