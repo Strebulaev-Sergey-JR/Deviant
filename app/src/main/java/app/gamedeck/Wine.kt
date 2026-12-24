@@ -22,11 +22,14 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
     private val shaders = File(context.cacheDir, "shaders")
     val log = File(base, "wine.log")
     private val older by lazy { Phone.olderTranslator(context) }
+    private val translatorLogs = File(temp, "dxvk")
 
     /** Makes the folder that Windows programs see as their computer. Slow the first time only. */
     fun prepare() {
         for (folder in listOf(prefix, home, temp, File(shaders, "fex"))) folder.mkdirs()
         log.delete()
+        translatorLogs.deleteRecursively()
+        translatorLogs.mkdirs()
         val done = File(prefix, ".gamedeck")
         val version = "${runtime.name} $PREFIX_VERSION" + if (older) " older" else ""
         val made = File(prefix, "system.reg").isFile
@@ -168,6 +171,8 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
             "MESA_DISK_CACHE_DATABASE" to "1",
             "DXVK_SHADER_CACHE_PATH" to shaderPath,
             "DXVK_STATE_CACHE_PATH" to shaderPath,
+            // The older DXVK says what it made of the graphics chip only in files of its own.
+            "DXVK_LOG_PATH" to windowsPath(translatorLogs),
             "VKD3D_SHADER_CACHE_PATH" to shaderPath,
             "GST_PLUGIN_SYSTEM_PATH_1_0" to File(runtime, "lib/gstreamer-1.0").path,
             "WINE_GST_REGISTRY_DIR" to shaders.path,

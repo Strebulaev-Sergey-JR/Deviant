@@ -18,6 +18,7 @@ object Report {
     private const val STEAM_LINES = 8
     private const val FILES = 40
     private const val ENGINE_LINES = 30
+    private const val TRANSLATOR_LINES = 15
     private const val LIMIT = 12_000
     private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck")
     private val ERRORS = Regex(":err:|^err: |^wine: |Unhandled|Assertion")
@@ -55,6 +56,13 @@ object Report {
         val engine = File(context.filesDir, "wine/prefix/drive_c/users/steamuser/AppData/LocalLow")
             .walkTopDown().maxDepth(3).filter { it.name == "Player.log" }.maxByOrNull { it.lastModified() }
         section("Game's own log", engine?.let { file -> tail(file, ENGINE_LINES) { it.isNotBlank() } }.orEmpty())
+        val translator = File(context.cacheDir, "wine/dxvk").listFiles().orEmpty().filter { it.extension == "log" }
+        section(
+            "Translator's logs",
+            translator.sortedBy { it.name }.joinToString("\n") { file ->
+                file.name + ":\n" + tail(file, TRANSLATOR_LINES) { it.isNotBlank() }
+            },
+        )
         section("Running", running())
         section("Android", android())
         section("Log", log?.let { tail(it, LOG_LINES, ::wanted) }.orEmpty())
