@@ -4,10 +4,10 @@
 name: runtime
 on:
   pull_request:
-    paths: [.github/workflows/runtime.yml]
+    paths: [.github/workflows/runtime.yml, tools/dxvk-legacy.sh]
   push:
     branches: [main]
-    paths: [.github/workflows/runtime.yml]
+    paths: [.github/workflows/runtime.yml, tools/dxvk-legacy.sh]
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,12 +21,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     outputs:
-      name: ${{ steps.build.outputs.name }}
+      name: ${{ steps.legacy.outputs.name }}
     steps:
       - uses: actions/checkout@v7
         with:
           repository: amphora-dev/amphora-engine
           ref: ${{ env.ENGINE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          path: gamedeck
           persist-credentials: false
       # ftp.gnu.org cannot be reached from GitHub's runners. A mirror is as safe: every archive is
       # checked against the checksum in its recipe.
@@ -65,10 +69,28 @@ jobs:
           cd ../..
           echo "name=$RUNTIME_NAME" >> "$GITHUB_OUTPUT"
           cat out/artifacts/runtime.env >> "$GITHUB_STEP_SUMMARY"
+      - name: Add DXVK for older graphics chips
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -qq -y meson ninja-build glslang-tools
+          cd out/artifacts
+          old=${{ steps.build.outputs.name }}
+          new=$old-legacy
+          mkdir ../../stage && tar -xJf "$old.tar.xz" -C ../../stage
+          ../../gamedeck/tools/dxvk-legacy.sh ../../stage
+          rm "$old.tar.xz" "$old.tar.xz.sha256"
+          tar --format=ustar --sort=name --numeric-owner --owner=0 --group=0 --mode='u+rwX,go+rX,go-w' \
+            -C ../../stage $(ls -A ../../stage) -cf - | xz -6 --threads=4 --block-size=24MiB > "$new.tar.xz"
+          sha256sum "$new.tar.xz" > "$new.tar.xz.sha256"
+          sed -i -e "s/$old/$new/g" -e "s/^RUNTIME_SHA256=.*/RUNTIME_SHA256=$(cut -d' ' -f1 "$new.tar.xz.sha256")/" \
+            -e "s/^RUNTIME_SIZE=.*/RUNTIME_SIZE=$(stat -c%s "$new.tar.xz")/" \
+            -e "s/^RUNTIME_FILES=.*/RUNTIME_FILES=$(find ../../stage -type f | wc -l)/" \
+            -e "s/^RUNTIME_BYTES=.*/RUNTIME_BYTES=$(find ../../stage -type f -printf '%s\n' | awk '{s+=$1} END {print s}')/" runtime.env
+          echo "name=$new" >> "$GITHUB_OUTPUT"
+        id: legacy
       - name: Check that the translators run on any 64-bit ARM processor
         run: |
           mkdir check && tar -xJf out/artifacts/*.tar.xz -C check
-          python3 - check/lib/wine/{dxvk,vkd3d-proton,mesa-wgl}/aarch64-windows/*.dll <<'PY'
+          python3 - check/lib/wine/{dxvk,dxvk-legacy,vkd3d-proton,mesa-wgl}/aarch64-windows/*.dll <<'PY'
           import struct, sys
           failed = False
           for path in sys.argv[1:]:
