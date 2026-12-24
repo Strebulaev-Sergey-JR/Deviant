@@ -5,10 +5,12 @@ import android.app.AlertDialog
 import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.content.res.Configuration
+import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
+import android.text.format.Formatter
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -20,6 +22,7 @@ import android.widget.FrameLayout
 import android.widget.GridView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.window.OnBackInvokedDispatcher
 import java.io.File
@@ -64,6 +67,7 @@ class ShellActivity : Activity() {
         tabs.forEach { id -> view<View>(id).setOnClickListener { select(id) } }
         setUpLibrary()
         setUpAccount()
+        setUpDownloads()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
         }
@@ -91,6 +95,8 @@ class ShellActivity : Activity() {
         if (!::session.isInitialized) return
         web?.onResume()
         Updater.bind(this, view(R.id.update))
+        Downloads.listener = ::showDownload
+        showDownload()
     }
 
     override fun onDestroy() {
@@ -110,6 +116,7 @@ class ShellActivity : Activity() {
 
     override fun onStop() {
         Updater.unbind(view(R.id.update))
+        Downloads.listener = null
         pages.values.forEach { it.onPause() }
         super.onStop()
     }
@@ -329,8 +336,95 @@ class ShellActivity : Activity() {
         view<TextView>(R.id.game_last).text = if (game.lastPlayed > 0) date(game.lastPlayed) else getString(R.string.never)
         images.header(view<ImageView>(R.id.game_art), game)
         select(R.id.tab_library)
-        view<View>(R.id.game_store).requestFocus()
+        showDownload()
+        view<View>(R.id.game_action).requestFocus()
     }
+
+    private fun setUpDownloads() {
+        view<View>(R.id.game_action).setOnClickListener {
+            val game = opened ?: return@setOnClickListener
+            val download = Downloads.current
+            if (download?.appId == game.appId && download.running) DownloadService.pause(this) else askToDownload(game)
+        }
+        view<View>(R.id.game_delete).setOnClickListener {
+            val game = opened ?: return@setOnClickListener
+            AlertDialog.Builder(this)
+                .setMessage(getString(R.string.delete_game_question, game.name))
+                .setPositiveButton(R.string.delete_game) { _, _ -> delete(game) }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+    }
+
+    private fun askToDownload(game: Game) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // Only for the progress notification; the download works without it.
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 0)
+        }
+        if (!getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered) {
+            DownloadService.start(this, game.appId, game.name)
+            return
+        }
+        AlertDialog.Builder(this)
+            .setMessage(R.string.metered_question)
+            .setPositiveButton(R.string.download) { _, _ -> DownloadService.start(this, game.appId, game.name) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun delete(game: Game) {
+        view<View>(R.id.game_delete).isEnabled = false
+        view<View>(R.id.game_action).isEnabled = false
+        val app = applicationContext
+        worker.execute {
+            Games.delete(app, game.appId)
+            runOnUiThread {
+                view<View>(R.id.game_delete).isEnabled = true
+                if (Downloads.current?.appId == game.appId) Downloads.publish(null) else showDownload()
+            }
+        }
+    }
+
+    private fun showDownload() {
+        val game = opened ?: return
+        val download = Downloads.current
+        val mine = download?.takeIf { it.appId == game.appId }
+        val other = download?.takeIf { it.appId != game.appId && it.running }
+        val installed = mine == null && Games.installed(this, game.appId)
+        val partial = !installed && Games.partial(this, game.appId)
+        view<Button>(R.id.game_action).apply {
+            setText(
+                when {
+                    installed -> R.string.play
+                    mine?.running == true -> R.string.pause
+                    partial -> R.string.resume
+                    else -> R.string.download
+                },
+            )
+            isEnabled = !installed && other == null
+            alpha = if (isEnabled) 1f else 0.45f
+        }
+        view<ProgressBar>(R.id.game_progress).apply {
+            visibility = if (mine != null && mine.total > 0) View.VISIBLE else View.GONE
+            if (mine != null && mine.total > 0) progress = (mine.done * 1000 / mine.total).toInt()
+        }
+        view<TextView>(R.id.game_status).text = when {
+            other != null -> getString(R.string.download_busy, other.name)
+            mine?.error == R.string.error_space -> getString(R.string.error_space, size(mine.missingSpace))
+            mine?.error != null -> getString(mine.error)
+            mine != null && mine.total > 0 -> {
+                val text = getString(R.string.download_progress, size(mine.done), size(mine.total))
+                if (mine.running) text else "${getString(R.string.download_paused)} · $text"
+            }
+            mine?.running == true -> getString(R.string.download_preparing)
+            installed -> "${getString(R.string.download_done)} · ${getString(R.string.play_soon)}"
+            partial -> getString(R.string.download_paused)
+            else -> ""
+        }
+        visible(R.id.game_delete, (installed || partial) && mine?.running != true)
+    }
+
+    private fun size(bytes: Long) = Formatter.formatShortFileSize(this, bytes)
 
     private fun closeGame() {
         opened = null
@@ -372,6 +466,8 @@ class ShellActivity : Activity() {
     }
 
     private fun signOut() {
+        DownloadService.pause(this)
+        Downloads.publish(null)
         hideWeb()
         dropPages(keep = null)
         SteamWeb.clear()

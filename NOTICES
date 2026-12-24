@@ -3,3 +3,35 @@ Third-party components in the GameDeck application
 ZXing core
 Copyright ZXing authors
 Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+
+JavaSteam
+Copyright Long Bui and JavaSteam authors
+MIT License: https://github.com/Longi94/JavaSteam/blob/master/LICENSE
+
+Protocol Buffers
+Copyright Google LLC
+BSD 3-Clause License: https://github.com/protocolbuffers/protobuf/blob/main/LICENSE
+
+Kotlin standard library, kotlinx.coroutines and Ktor
+Copyright JetBrains s.r.o. and contributors
+Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+
+OkHttp and Okio
+Copyright Square, Inc.
+Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+
+Apache Commons Lang
+Copyright The Apache Software Foundation
+Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+
+Bouncy Castle
+Copyright The Legion of the Bouncy Castle Inc.
+MIT License: https://www.bouncycastle.org/licence.html
+
+zstd-jni and Zstandard
+Copyright Luben Karavelov; Meta Platforms, Inc.
+BSD License: https://github.com/luben/zstd-jni/blob/master/LICENSE
+
+XZ for Java
+Copyright The XZ for Java authors
+BSD Zero Clause License: https://github.com/tukaani-project/xz-java/blob/master/COPYING

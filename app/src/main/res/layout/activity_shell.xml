@@ -255,19 +255,34 @@
                     </LinearLayout>
 
                     <Button
+                        android:id="@+id/game_action"
                         style="@style/Primary"
                         android:layout_width="match_parent"
                         android:layout_height="54dp"
                         android:layout_marginTop="16dp"
-                        android:alpha="0.45"
-                        android:enabled="false"
-                        android:text="@string/play" />
+                        android:text="@string/download" />
+
+                    <ProgressBar
+                        android:id="@+id/game_progress"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:max="1000"
+                        android:visibility="gone" />
 
                     <TextView
+                        android:id="@+id/game_status"
                         style="@style/Note"
                         android:layout_gravity="center_horizontal"
-                        android:layout_marginTop="8dp"
-                        android:text="@string/play_soon" />
+                        android:layout_marginTop="8dp" />
+
+                    <Button
+                        android:id="@+id/game_delete"
+                        style="@style/Link"
+                        android:layout_gravity="center_horizontal"
+                        android:text="@string/delete_game"
+                        android:visibility="gone" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
