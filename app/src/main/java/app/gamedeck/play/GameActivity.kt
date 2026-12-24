@@ -69,6 +69,8 @@ class GameActivity : Activity(), Desktop.Events {
             return
         }
         marker.writeText(launch.toString())
+        // Read by the library if this process ends before the game has shown anything.
+        lastRun(this).writeText(title())
 
         appId = intent.getIntExtra(EXTRA_APP, 0)
         settings = GameSettings.load(this, appId)
@@ -265,6 +267,7 @@ class GameActivity : Activity(), Desktop.Events {
     private fun reveal() {
         if (shown) return
         shown = true
+        lastRun(this).delete()
         status.visibility = View.GONE
     }
 
@@ -376,6 +379,7 @@ class GameActivity : Activity(), Desktop.Events {
     }
 
     private fun quit() {
+        lastRun(this).delete()
         say(getString(R.string.closing))
         status.visibility = View.VISIBLE
         Thread {
@@ -397,6 +401,8 @@ class GameActivity : Activity(), Desktop.Events {
     private fun fail(message: String) = runOnUiThread {
         val log = if (::wine.isInitialized && wine.log.isFile) wine.log.readText().takeLast(3000) else ""
         Log.e(TAG, "failed: $message\n$log")
+        // This screen says what happened, so the library does not have to.
+        lastRun(this).delete()
         root.removeAllViews()
         val text = TextView(this).apply {
             setTextColor(Color.WHITE)
@@ -521,6 +527,13 @@ class GameActivity : Activity(), Desktop.Events {
         private fun intent(context: Context, title: String) = Intent(context, GameActivity::class.java)
             .putExtra(EXTRA_TITLE, title)
             .putExtra(EXTRA_LAUNCH, System.currentTimeMillis())
+
+        /** Holds the game's name while a game that has not shown a window is running. */
+        fun lastRun(context: Context) = File(context.filesDir, "last-run")
+
+        /** True while the game's process is alive, as when the player has only switched away from it. */
+        fun running(context: Context) = context.getSystemService(android.app.ActivityManager::class.java)
+            .runningAppProcesses.orEmpty().any { it.processName.endsWith(":game") }
 
         fun play(context: Context, appId: Int, title: String) =
             context.startActivity(intent(context, title).putExtra(EXTRA_APP, appId))

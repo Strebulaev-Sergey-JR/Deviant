@@ -31,10 +31,14 @@ on settings put global hidden_api_policy 1
 on svc power stayon true
 on settings put secure immersive_mode_confirmations confirmed
 device install -g "$apk" || exit 1
+as_app "mkdir -p files/test"
 for file in "$programs"/*.exe; do
+    # One by one: the app may open a file in /data/local/tmp but not list the folder.
+    name=$(basename "$file")
     device push "$file" /data/local/tmp/ >/dev/null
+    as_app "cp /data/local/tmp/$name files/test/$name"
 done
-as_app "mkdir -p files/test && cp /data/local/tmp/*.exe files/test/"
+as_app "ls -l files/test"
 
 test_log() { as_app "cat files/wine/prefix/drive_c/gamedeck-test.log" 2>/dev/null | tr -d '\r'; }
 

@@ -109,6 +109,28 @@ class ShellActivity : Activity() {
         showWindowsTest()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::session.isInitialized) reportSilentExit()
+    }
+
+    /** A game whose desktop closes takes its process with it, so it is here that this gets said. */
+    private fun reportSilentExit() {
+        val lastRun = GameActivity.lastRun(this)
+        if (!lastRun.isFile || GameActivity.running(this)) return
+        val name = lastRun.readText()
+        lastRun.delete()
+        val log = File(filesDir, "wine/wine.log").takeIf { it.isFile }?.readText()?.takeLast(6000).orEmpty()
+        val report = "$name\n${Phone.chip}, Android API ${Build.VERSION.SDK_INT}\n$log"
+        AlertDialog.Builder(this)
+            .setMessage(getString(R.string.closed_early, name))
+            .setPositiveButton(R.string.copy_report) { _, _ ->
+                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(name, report))
+            }
+            .setNegativeButton(R.string.close, null)
+            .show()
+    }
+
     override fun onDestroy() {
         worker.shutdownNow()
         dropPages(keep = null)
