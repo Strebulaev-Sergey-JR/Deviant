@@ -5,15 +5,22 @@ import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
+import android.view.View
 import android.widget.ImageView
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingDeque
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /** Game art: a small memory cache over files in the app cache. */
 class Images(private val folder: File) {
-    private val workers = Executors.newFixedThreadPool(6)
+    /** Newest first: after a fling, what is on screen loads before what has scrolled past. */
+    private val queue = object : LinkedBlockingDeque<Runnable>() {
+        override fun offer(element: Runnable) = offerFirst(element)
+    }
+    private val workers = ThreadPoolExecutor(6, 6, 0, TimeUnit.SECONDS, queue)
     private val main = Handler(Looper.getMainLooper())
     private val memory = object : LruCache<String, Art>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
         override fun sizeOf(key: String, value: Art) = value.bytes
@@ -55,24 +62,18 @@ class Images(private val folder: File) {
         }
     }
 
-    private fun put(view: ImageView, art: Art?) = view.setImageDrawable(art?.let(::ArtDrawable))
+    private fun put(view: ImageView, art: Art?) {
+        view.setImageDrawable(art?.let(::ArtDrawable))
+        // The name under a tile's picture is not drawn once the picture covers it.
+        (view.parent as? PosterLayout)?.findViewById<View>(R.id.name)?.visibility =
+            if (art == null) View.VISIBLE else View.INVISIBLE
+    }
 
     private fun read(key: String, url: String, sample: Int): Bitmap? = try {
         val file = File(folder, key)
         if (!file.exists()) {
             folder.mkdirs()
-            val connection = URL(url).openConnection() as HttpURLConnection
-            try {
-                connection.connectTimeout = 10_000
-                connection.readTimeout = 15_000
-                if (connection.responseCode == 200) {
-                    val part = File(folder, "$key.part")
-                    connection.inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
-                    part.renameTo(file)
-                }
-            } finally {
-                connection.disconnect()
-            }
+            download(url, key, file)
         }
         BitmapFactory.decodeFile(
             file.path,
@@ -80,8 +81,26 @@ class Images(private val folder: File) {
                 inSampleSize = sample
                 inPreferredConfig = Bitmap.Config.RGB_565
             },
-        )
+        ).also { if (it == null) file.delete() }
     } catch (e: Exception) {
         null
+    }
+
+    /** A finished connection is left open for the next picture; only a failed one is torn down. */
+    private fun download(url: String, key: String, file: File) {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        var done = false
+        try {
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 15_000
+            if (connection.responseCode != 200) return
+            // Two views can ask for one picture at once, so each thread writes its own part.
+            val part = File(folder, "$key.${Thread.currentThread().id}.part")
+            connection.inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
+            part.renameTo(file)
+            done = true
+        } finally {
+            if (!done) connection.disconnect()
+        }
     }
 }

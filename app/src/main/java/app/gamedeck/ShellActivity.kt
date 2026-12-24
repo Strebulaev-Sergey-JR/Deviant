@@ -289,9 +289,6 @@ class ShellActivity : Activity() {
                     status(if (it.isEmpty()) getString(R.string.library_empty) else null)
                 }.onFailure { status(getString(describe(it))) }
             }
-            val owned = result.getOrNull() ?: return@execute
-            val drawn = runCatching { Library.withArt(app, session, owned) }.getOrNull() ?: return@execute
-            if (drawn != owned) runOnUiThread { show(drawn) }
         }
     }
 
@@ -305,8 +302,8 @@ class ShellActivity : Activity() {
         val query = view<EditText>(R.id.search).text.toString().trim()
         val matching = if (query.isEmpty()) games else games.filter { it.name.contains(query, ignoreCase = true) }
         shown = when (sort) {
-            Sort.RECENT -> matching.sortedWith(compareByDescending<Game> { it.lastPlayed }.thenBy { it.name.lowercase() })
-            Sort.NAME -> matching.sortedBy { it.name.lowercase() }
+            Sort.RECENT -> matching.sortedWith(compareByDescending<Game> { it.lastPlayed }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+            Sort.NAME -> matching.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
             Sort.TIME -> matching.sortedByDescending { it.minutes }
         }
         view<Button>(R.id.sort).setText(sort.label)
@@ -357,7 +354,9 @@ class ShellActivity : Activity() {
         return "$played · ${getString(R.string.last_played, date(game.lastPlayed))}"
     }
 
-    private fun date(seconds: Long) = DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.US).format(Date(seconds * 1000))
+    private val dates by lazy { DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.US) }
+
+    private fun date(seconds: Long) = dates.format(Date(seconds * 1000))
 
     private fun setUpAccount() {
         view<TextView>(R.id.account_name_label).text = session.account

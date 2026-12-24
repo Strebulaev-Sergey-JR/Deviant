@@ -15,13 +15,20 @@ import kotlin.math.min
 class Art(val picture: Bitmap) {
     val blurred: Bitmap = blur(picture)
 
+    init {
+        // Sends the pixels to the GPU ahead of the first frame that needs them.
+        picture.prepareToDraw()
+    }
+
     val bytes get() = picture.byteCount + blurred.byteCount
 
     /** Halving down to a few pixels and drawing them stretched and filtered reads as a blur. */
     private fun blur(source: Bitmap): Bitmap {
         var small = source
         while (small.width > 32) {
-            small = Bitmap.createScaledBitmap(small, small.width / 2, max(1, small.height / 2), true)
+            val next = Bitmap.createScaledBitmap(small, small.width / 2, max(1, small.height / 2), true)
+            if (small !== source) small.recycle()
+            small = next
         }
         return small
     }
@@ -35,28 +42,37 @@ class ArtDrawable(private val art: Art) : Drawable() {
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val whole = Rect(0, 0, art.picture.width, art.picture.height)
 
-    override fun draw(canvas: Canvas) {
+    // Worked out when the size changes, so drawing a frame allocates nothing.
+    private val shown = RectF()
+    private val behind = RectF()
+    private var framed = false
+
+    override fun onBoundsChange(bounds: Rect) {
         val width = bounds.width().toFloat()
         val height = bounds.height().toFloat()
-        if (width <= 0 || height <= 0) return
         val fit = min(width / whole.width(), height / whole.height())
-        val shown = centred(whole.width() * fit, whole.height() * fit)
+        centre(shown, whole.width() * fit, whole.height() * fit)
         // Under a picture that fills the frame the background would never be seen.
-        if (shown.width() < width - 1 || shown.height() < height - 1) {
-            val fill = max(width / art.blurred.width, height / art.blurred.height)
+        framed = shown.width() < width - 1 || shown.height() < height - 1
+        val fill = max(width / art.blurred.width, height / art.blurred.height)
+        centre(behind, art.blurred.width * fill, art.blurred.height * fill)
+    }
+
+    override fun draw(canvas: Canvas) {
+        if (framed) {
             canvas.save()
             canvas.clipRect(bounds)
-            canvas.drawBitmap(art.blurred, null, centred(art.blurred.width * fill, art.blurred.height * fill), paint)
+            canvas.drawBitmap(art.blurred, null, behind, paint)
             canvas.drawColor(0x40000000)
             canvas.restore()
         }
         canvas.drawBitmap(art.picture, whole, shown, paint)
     }
 
-    private fun centred(width: Float, height: Float): RectF {
+    private fun centre(into: RectF, width: Float, height: Float) {
         val left = bounds.exactCenterX() - width / 2
         val top = bounds.exactCenterY() - height / 2
-        return RectF(left, top, left + width, top + height)
+        into.set(left, top, left + width, top + height)
     }
 
     override fun setAlpha(alpha: Int) {

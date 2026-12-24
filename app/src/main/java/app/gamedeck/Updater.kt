@@ -93,11 +93,12 @@ object Updater {
         connection.connectTimeout = 15_000
         connection.readTimeout = 30_000
         connection.useCaches = false
+        var done = false
         try {
             if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
-            return connection.inputStream.use(read)
+            return connection.inputStream.use(read).also { done = true }
         } finally {
-            connection.disconnect()
+            if (!done) connection.disconnect()
         }
     }
 }
