@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Rect
 import android.graphics.SurfaceTexture
-import android.os.Build
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -237,9 +236,7 @@ class Desktop(
 
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
                 // Without a vote some screens guess a low refresh rate from the first frames and stay there.
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    holder.surface.setFrameRate(frameRate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
-                }
+                holder.surface.setFrameRate(frameRate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
                 WineDriver.wine_surface_changed(win.handle, holder.surface, true)
             }
 

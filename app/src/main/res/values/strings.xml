@@ -42,7 +42,6 @@
     <string name="settings_phone">THIS PHONE</string>
     <string name="phone_ready">Has what running games needs</string>
     <string name="phone_needs_arm64">Games need a 64-bit ARM phone</string>
-    <string name="phone_needs_android_11">Games need Android 11 or newer</string>
     <string name="phone_other_graphics">Games use this chip\'s own graphics driver, which is less tested than Snapdragon</string>
     <string name="search">Search your games</string>
     <string name="refresh">Refresh</string>
@@ -83,6 +82,8 @@
     <string name="never">Never</string>
     <string name="hours_short">%1$d h</string>
     <string name="minutes_short">%1$d min</string>
+    <string name="anti_cheat_warning">%1$s is protected by %2$s. It looks for anything unlike an ordinary PC, and a phone is that. The game may not start, and playing online could get your Steam account banned from it.</string>
+    <string name="play_anyway">Play anyway</string>
     <string name="launch_settings">Launch settings</string>
     <string name="signed_in">Signed in to Steam</string>
     <string name="settings_about">ABOUT</string>

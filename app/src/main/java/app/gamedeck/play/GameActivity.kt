@@ -31,6 +31,7 @@ import android.widget.TextView
 import android.window.OnBackInvokedDispatcher
 import app.amphora.sdk.internal.driver.WineDriver
 import app.gamedeck.Games
+import app.gamedeck.Memory
 import app.gamedeck.Phone
 import app.gamedeck.R
 import app.gamedeck.DownloadService
@@ -59,7 +60,8 @@ class GameActivity : Activity(), Desktop.Events {
     private var gamepads: Gamepads? = null
     private var menu: View? = null
     private var shown = false
-    private var paused = false
+    @Volatile private var paused = false
+    @Volatile private var rested = false
     private var visible = false
     private var audio: AudioFocusRequest? = null
 
@@ -169,7 +171,7 @@ class GameActivity : Activity(), Desktop.Events {
         if (useSteam) {
             SteamClient.install(wine, cacheDir, ::say)
             signIn()
-            browser = SteamBrowser(start.program.name, appId)
+            browser = SteamBrowser(start.program.name, appId) { Memory.little(this) || Memory.runningOut(this) }
             return SteamClient.play(this, wine, start.program, gameVariables(), start.arguments, start.folder) to start.folder
         }
         return listOf(Wine.windowsPath(start.program)) + split(start.arguments) to start.folder
@@ -306,6 +308,8 @@ class GameActivity : Activity(), Desktop.Events {
             var seconds = 0L
             while (true) {
                 Report.sample(app, seconds)
+                // Android does not say so to a game that it keeps running in the background.
+                if (paused && !rested && Memory.runningOut(app)) runOnUiThread(::rest)
                 browser?.look(SteamClient.signedIn(wine).let { it.isFile && "signed" in it.readText() })
                 Thread.sleep(SAMPLE_EVERY * 1000)
                 seconds += SAMPLE_EVERY
@@ -560,9 +564,27 @@ class GameActivity : Activity(), Desktop.Events {
 
     private fun pause() {
         paused = true
+        rested = false
+        freeze.run()
+    }
+
+    /**
+     * Gives up a waiting game's memory. Until Android runs short of it the game keeps everything where
+     * it is, and going back to it takes no time at all.
+     */
+    private fun rest() {
+        if (!paused || rested) return
+        rested = true
         WinePrograms.rest()
-        // They have to be running to put their memory away, so they are stopped a moment later.
+        // They have to be running to put their memory away, so they are stopped again a moment later.
+        WinePrograms.signal(OsConstants.SIGCONT, browser?.paused.orEmpty())
         root.postDelayed(freeze, REST_TIME)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // The levels between these two only say that the game is out of sight.
+        if (level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_BACKGROUND) rest()
     }
 
     private val freeze = Runnable { WinePrograms.signal(OsConstants.SIGSTOP) }

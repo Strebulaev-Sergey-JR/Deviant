@@ -72,6 +72,10 @@ class GameContent(private val link: SteamLink, private val scope: CoroutineScope
         return files.values.toList()
     }
 
+    /** Whether Steam lists the game as protected by Valve's anti-cheat. Call after [files]. */
+    fun valveAntiCheat(appId: Int): Boolean =
+        section(appId, "common")?.get("category")?.get("category_8")?.value == "1"
+
     /** How Steam starts the game, as its developer listed it. Call after [files]. */
     fun launchOptions(appId: Int): List<LaunchOption> =
         section(appId, "config")?.get("launch")?.children.orEmpty().mapNotNull { node ->

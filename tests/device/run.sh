@@ -111,9 +111,19 @@ on input tap 900 300
 sleep 3
 test_log > "$results/after.test.log"
 check "it goes on after switching away" '^left (8|9)[0-9][0-9] ' "$results/after.test.log"
+as_app "cat files/wine/wine.log" | grep 'gamedeck: put to rest' > "$results/rest-early.log"
+check "a waiting game is stopped" '^ *[0-9]+ T.*window\.exe' "$results/background.ps.txt"
+if [ -s "$results/rest-early.log" ]; then say "FAIL a waiting game keeps its memory"; failed=1; else say "PASS a waiting game keeps its memory"; fi
+# What Android says when it is running out of memory.
+on input keyevent KEYCODE_HOME
+sleep 3
+on am send-trim-memory $package:game RUNNING_CRITICAL
+sleep 5
+on ps -A -o PID,STAT,NAME,ARGS > "$results/rested.ps.txt"
 as_app "cat files/wine/wine.log" | grep 'gamedeck: put to rest' > "$results/rest.log"
 head -5 "$results/rest.log"
-check "Windows programs put their memory away in the background" 'put to rest [1-9]' "$results/rest.log"
+check "a waiting game gives its memory up when Android runs short" 'put to rest [1-9]' "$results/rest.log"
+check "it is stopped again after that" '^ *[0-9]+ T.*window\.exe' "$results/rested.ps.txt"
 
 say "32-bit window"
 start window32.exe ""

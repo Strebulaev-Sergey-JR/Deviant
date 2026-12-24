@@ -42,7 +42,8 @@ android {
 
     defaultConfig {
         applicationId = "app.gamedeck"
-        minSdk = 29
+        // What runs Windows programs is built for Android 11.
+        minSdk = 30
         targetSdk = 36
         // Android only updates an app to a higher version code, so it follows the CI run number.
         val build = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0)

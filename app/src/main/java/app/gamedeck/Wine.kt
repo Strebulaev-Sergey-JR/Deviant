@@ -1,6 +1,5 @@
 package app.gamedeck
 
-import android.app.ActivityManager
 import android.content.Context
 import android.system.ErrnoException
 import android.system.Os
@@ -56,7 +55,7 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
                     val source = File(runtime, "lib/wine/$from/$architecture/$name.dll")
                     val target = File(prefix, "drive_c/windows/$system/$name.dll")
                     if (!source.isFile) {
-                        // The older DXVK has no Direct3D 8; the newer one's would not work on it.
+                        // A runtime without one of the older DXVK's libraries: the newer one's would not work.
                         if (from != folder) target.delete()
                         continue
                     }
@@ -215,9 +214,7 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
      * game ends when they run out. The older translator can load the large ones at half size.
      */
     private fun textures(): Map<String, String> {
-        val memory = ActivityManager.MemoryInfo()
-        context.getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
-        return if (older && memory.totalMem < LITTLE_MEMORY) mapOf("GAMEDECK_TEXTURE_SKIP" to "1") else emptyMap()
+        return if (older && Memory.little(context)) mapOf("GAMEDECK_TEXTURE_SKIP" to "1") else emptyMap()
     }
 
     /**
@@ -238,9 +235,6 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
     companion object {
         /** Raise when [prepare] starts doing something more, so existing installs do it too. */
         private const val PREFIX_VERSION = 5
-
-        /** A phone sold with 4 GB reports somewhat less, one with 6 GB well over this. */
-        private const val LITTLE_MEMORY = 5L shl 30
 
         /** The on-screen keyboard of Windows, its event log and its printing. */
         private val UNUSED_SERVICES = listOf("TabletInputService", "eventlog", "Spooler")

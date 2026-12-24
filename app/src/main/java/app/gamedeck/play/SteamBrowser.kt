@@ -6,11 +6,12 @@ import java.io.IOException
 
 /**
  * Steam's browser draws its windows and takes most of its memory, which a game on a small phone
- * needs. While a game runs it is stopped: closed once, and each one Steam starts in its place is
- * paused before it has grown. A paused one looks alive to Steam, so no further one follows. No file
- * of Steam's is touched, and the rest of the client, which the game talks to, runs as ever.
+ * needs. Where memory is [needed], it is stopped while a game runs: closed once, and each one Steam
+ * starts in its place is paused before it has grown. A paused one looks alive to Steam, so no
+ * further one follows. No file of Steam's is touched, and the rest of the client, which the game
+ * talks to, runs as ever.
  */
-class SteamBrowser(private val game: String, appId: Int) {
+class SteamBrowser(private val game: String, appId: Int, private val needed: () -> Boolean) {
     /** The ones stopped, which must stay so when the game's programs go on. */
     var paused: Set<Int> = emptySet()
         private set
@@ -20,7 +21,8 @@ class SteamBrowser(private val game: String, appId: Int) {
 
     /** To be called every few seconds while the game's desktop lives. */
     fun look(signedIn: Boolean) {
-        if (!signedIn) return
+        // Once stopped it stays so: coming and going would cost more than it saves.
+        if (!signedIn || !closed && !needed()) return
         var playing = false
         val helpers = ArrayList<Int>()
         val browsers = ArrayList<Int>()

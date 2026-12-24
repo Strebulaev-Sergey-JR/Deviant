@@ -28,6 +28,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
+import app.gamedeck.play.AntiCheat
 import app.gamedeck.play.GameActivity
 import app.gamedeck.play.Report
 import app.gamedeck.play.showLaunchOptions
@@ -444,6 +445,26 @@ class ShellActivity : Activity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 0)
         }
+        // Looks through the game's folders, which takes a moment for a large one.
+        Thread {
+            val guard = AntiCheat.found(applicationContext, game.appId)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (guard == null) start(game) else warn(game, guard)
+            }
+        }.start()
+    }
+
+    private fun warn(game: Game, guard: String) {
+        AlertDialog.Builder(this)
+            .setTitle(guard)
+            .setMessage(getString(R.string.anti_cheat_warning, game.name, guard))
+            .setPositiveButton(R.string.play_anyway) { _, _ -> start(game) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun start(game: Game) {
         makeRoom()
         GameActivity.play(this, game.appId, game.name)
     }

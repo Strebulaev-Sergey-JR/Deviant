@@ -47,7 +47,9 @@ object WindowsRuntime {
         parent.deleteRecursively()
         val staging = File(parent, "staging")
         if (!staging.mkdirs()) throw IOException("Cannot create the runtime folder")
-        XZInputStream(BufferedInputStream(archive.inputStream(), 1 shl 20)).use { untar(it, staging) }
+        XZInputStream(BufferedInputStream(archive.inputStream(), 1 shl 20)).use {
+            untar(it, staging, Phone.unusedTranslators)
+        }
         if (!staging.renameTo(target)) throw IOException("Cannot move the runtime into place")
         archive.delete()
     }

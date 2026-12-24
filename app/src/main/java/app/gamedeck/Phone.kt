@@ -58,10 +58,21 @@ object Phone {
     fun olderTranslator(context: Context): Boolean =
         File(context.filesDir, "dxvk-legacy").exists() || (adreno && (adrenoModel ?: 700) < 700)
 
+    /** Folders of the runtime that hold translators this graphics chip cannot run or has no need of. */
+    val unusedTranslators: List<String>
+        get() = when {
+            // Any other chip may turn out to need either.
+            !adreno -> emptyList()
+            else -> when (val model = adrenoModel) {
+                null -> emptyList()
+                in 0 until 700 -> listOf("lib/wine/dxvk/", "lib/wine/vkd3d-proton/")
+                else -> listOf("lib/wine/dxvk-legacy/")
+            }
+        }
+
     val verdict: Int
         get() = when {
             "arm64-v8a" !in Build.SUPPORTED_ABIS -> R.string.phone_needs_arm64
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.R -> R.string.phone_needs_android_11
             !adreno -> R.string.phone_other_graphics
             else -> R.string.phone_ready
         }

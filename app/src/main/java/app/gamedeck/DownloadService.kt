@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import app.gamedeck.play.AntiCheat
 import app.gamedeck.play.Programs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -103,6 +104,7 @@ class DownloadService : Service() {
                     GameContent(link, this).use { content ->
                         val files = content.files(appId)
                         Programs.save(this@DownloadService, appId, content.launchOptions(appId))
+                        AntiCheat.save(this@DownloadService, appId, content.valveAntiCheat(appId))
                         Installer(content, Games.folder(this@DownloadService, appId)) { done, total ->
                             synchronized(this@DownloadService) {
                                 state = state.copy(done = done, total = total)
