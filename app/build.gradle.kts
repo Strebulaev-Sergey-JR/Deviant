@@ -43,8 +43,10 @@ android {
         minSdk = 29
         targetSdk = 36
         // Android only updates an app to a higher version code, so it follows the CI run number.
-        versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0)
-        versionName = "0.10.0"
+        val build = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0)
+        versionCode = build
+        // Shown to the player, so that one build can be told from the next.
+        versionName = "0.10.$build"
         // Only what runs Windows programs is native code of our own, and that needs a 64-bit ARM phone.
         externalNativeBuild.cmake.abiFilters("arm64-v8a")
     }
