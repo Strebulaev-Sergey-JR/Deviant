@@ -32,6 +32,7 @@ import android.window.OnBackInvokedDispatcher
 import app.amphora.sdk.internal.driver.WineDriver
 import app.gamedeck.Games
 import app.gamedeck.R
+import app.gamedeck.Session
 import app.gamedeck.WindowsRuntime
 import app.gamedeck.Wine
 import app.gamedeck.goFullscreen
@@ -147,15 +148,30 @@ class GameActivity : Activity(), Desktop.Events {
         }
         if (intent.getBooleanExtra(EXTRA_STEAM, false)) {
             SteamClient.install(wine, cacheDir, ::say)
+            signIn()
             return SteamClient.open() to wine.prefix
         }
         val start = Programs.choose(this, appId, settings) ?: throw IOException(getString(R.string.no_program))
         val useSteam = settings.steam
         if (useSteam) {
             SteamClient.install(wine, cacheDir, ::say)
+            signIn()
             return SteamClient.play(wine, start.program, start.arguments, start.folder) to start.folder
         }
         return listOf(Wine.windowsPath(start.program)) + split(start.arguments) to start.folder
+    }
+
+    /** Gives the client the sign-in made in the app. Without that it still asks for one itself. */
+    private fun signIn() {
+        say(getString(R.string.signing_in_steam))
+        // Test builds can be told whom to sign in, having nobody signed in to the app.
+        val given = if (!debuggable) null else intent.getStringExtra(EXTRA_SIGN_IN)?.split(':')
+            ?.let { (account, steamId, token) -> Session(account, steamId, token) }
+        try {
+            SteamSignIn.hand(this, wine, given)
+        } catch (e: Exception) {
+            Log.e(TAG, "could not sign Steam in", e)
+        }
     }
 
     /** Windows programs look up addresses themselves and need to know whom to ask. */
@@ -533,6 +549,7 @@ class GameActivity : Activity(), Desktop.Events {
         private const val EXTRA_APP = "app"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_STEAM = "steam"
+        private const val EXTRA_SIGN_IN = "signin"
         private const val EXTRA_LAUNCH = "launch"
         private const val EXTRA_PROGRAM = "program"
         private const val EXTRA_VARIABLES = "variables"

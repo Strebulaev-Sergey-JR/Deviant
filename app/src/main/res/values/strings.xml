@@ -115,6 +115,7 @@
     <string name="option_fps">Frame counter: %1$s</string>
     <string name="option_steam">Start Steam first: %1$s</string>
     <string name="option_update">Check for a new version</string>
+    <string name="signing_in_steam">Signing in to Steam</string>
     <string name="steam_client">Steam for Windows</string>
     <string name="steam_client_note">Valve\'s own client, for signing in once. Games that need Steam start it by themselves.</string>
     <string-array name="screens">

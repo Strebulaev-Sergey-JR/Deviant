@@ -18,11 +18,13 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew --no-daemon assembleDebug
-      - name: Build the Windows test programs
+      - name: Get the Windows compilers
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 libvulkan-dev
+      - run: ./gradlew --no-daemon assembleDebug
+      - name: Build the Windows test programs
+        run: |
           tests/windows/build.sh "$RUNNER_TEMP/programs"
           cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/programs/"
       - uses: actions/upload-artifact@v7

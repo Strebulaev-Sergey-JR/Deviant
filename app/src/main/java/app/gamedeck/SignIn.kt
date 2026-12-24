@@ -1,5 +1,6 @@
 package app.gamedeck
 
+import app.gamedeck.play.SteamSignIn
 import android.content.Context
 import android.os.Build
 import android.os.Handler
@@ -114,6 +115,7 @@ object SignIn {
         worker.execute {
             drop()
             SessionStore(app).clear()
+            SteamSignIn.forget(app)
             session = null
             state = SignInState.Loading
             started = false

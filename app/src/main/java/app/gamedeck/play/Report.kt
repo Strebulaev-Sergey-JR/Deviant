@@ -26,6 +26,7 @@ object Report {
     private const val LIMIT = 12_000
     private const val SAMPLES = 20
     private const val EXITS = 2
+    private val SIGN_INS = Regex("eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_.-]+")
     private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck")
     private val ERRORS = Regex(":err:|^err: |^wine: |Unhandled|Assertion")
 
@@ -126,7 +127,8 @@ object Report {
             val folder = Games.folder(context, appId)
             section("Files", folder.listFiles().orEmpty().sorted().take(FILES).map { "  ${it.name}${if (it.isDirectory) "/" else ""}" })
         }
-    }.take(LIMIT)
+    // A report is sent to others: no sign-in may be in it, whatever printed one.
+    }.replace(SIGN_INS, "<sign-in>").take(LIMIT)
 
     /** Windows' own libraries say little, except the ones for graphics. */
     private fun wanted(line: String) = (": builtin" !in line || "vulkan" in line) && NOISE.none { it in line }

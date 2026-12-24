@@ -160,12 +160,15 @@ fi
 
 say "Valve's Steam client installs and opens"
 steam_logs="files/wine/prefix/drive_c/Program Files (x86)/Steam/logs"
+part() { printf '%s' "$1" | base64 -w0 | tr '+/' '-_' | tr -d '='; }
+fake_token="$(part '{"typ":"JWT","alg":"EdDSA"}').$(part '{"sub":"76561197960287930","aud":["client","web"],"exp":2000000000}').c2lnbmF0dXJl"
 watch_steam() { # name, extra variables
     on am force-stop $package
     as_app "rm -f \"$steam_logs/steamui_html.txt\""
     device logcat -c
     launch=$((launch + 1))
-    on "am start -n $package/.play.GameActivity --el launch $launch --ez steam true --es variables '$2'"
+    # A sign-in that Steam will refuse, to see that the client takes it up.
+    on "am start -n $package/.play.GameActivity --el launch $launch --ez steam true --es variables '$2' --es signin gamedecktest:76561197960287930:$fake_token"
     # The client first downloads itself, which takes long under translation.
     steam_failed=0
     for minute in $(seq "${STEAM_MINUTES:-9}"); do
@@ -184,12 +187,16 @@ watch_steam() { # name, extra variables
 }
 watch_steam steam "${STEAM_VARIABLES:-}"
 check "Steam opens its window" 'CreateResponse' "$results/steam.html.txt"
+as_app "cat \"files/wine/prefix/drive_c/users/steamuser/AppData/Local/Steam/local.vdf\"" > "$results/steam.local.txt" 2>&1
+check "the app's sign-in is handed to Steam" 'ConnectCache' "$results/steam.local.txt"
 as_app "ls -la \"$steam_logs\"" > "$results/steam.logs.txt" 2>&1
 
 steam="files/wine/prefix/drive_c/Program Files (x86)/Steam"
 for log in console_log bootstrap_log steamui_html cef_log webhelper_js connection_log; do
     as_app "cat \"$steam/logs/$log.txt\"" > "$results/steam.$log.txt" 2>&1
 done
+echo "--- what Steam did with the sign-in"
+grep -iE 'gamedecktest|logon|logging on|connectcache|token|refresh|auto' "$results"/steam.connection_log.txt "$results"/steam.console_log.txt | tail -30
 
 say "Play through a Steam that nobody has signed in to"
 on am force-stop $package
