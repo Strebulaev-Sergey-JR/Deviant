@@ -1,0 +1,43 @@
+# Builds the Vulkan layers under native/ and tests them on Mesa's software driver.
+name: graphics
+on:
+  pull_request:
+    paths: [native/**, .github/workflows/graphics.yml]
+  push:
+    branches: [main, feat/bc-textures]
+    paths: [native/**, .github/workflows/graphics.yml]
+permissions:
+  contents: read
+jobs:
+  bcn:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y glslc libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers
+      - name: Build
+        run: |
+          cmake -S native/bcn -B build/bcn -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/bcn -j
+      - name: Test, emulating
+        env:
+          BCN_FORCE_EMULATION: 1
+          VK_LAYER_PATH: ${{ github.workspace }}/build/bcn:/usr/share/vulkan/explicit_layer.d
+          VK_LAYER_ENABLES: VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT
+        run: build/bcn/bcn_test
+      - name: Test, passing through
+        env:
+          VK_LAYER_PATH: ${{ github.workspace }}/build/bcn:/usr/share/vulkan/explicit_layer.d
+        run: build/bcn/bcn_test
+      - name: Build for Android
+        run: |
+          cmake -S native/bcn -B build/android -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29
+          cmake --build build/android -j
+          "$ANDROID_NDK_ROOT"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm -D --defined-only \
+            build/android/libgamedeck_bcn.so
