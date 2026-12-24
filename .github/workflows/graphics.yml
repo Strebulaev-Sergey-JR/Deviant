@@ -4,7 +4,7 @@ on:
   pull_request:
     paths: [native/**, .github/workflows/graphics.yml]
   push:
-    branches: [main, feat/bc-textures]
+    branches: [main]
     paths: [native/**, .github/workflows/graphics.yml]
 permissions:
   contents: read
