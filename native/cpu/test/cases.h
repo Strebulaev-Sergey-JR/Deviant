@@ -280,7 +280,9 @@ private:
                 put({0x0F, 0xA3 | op << 3});
                 // In memory the number reaches further than the operand, so a small one is taken.
                 const bool memory = locked || random.one(3);
-                return modrm(memory ? 3 : source(), target(size), memory);
+                // One after the other: compilers differ in which argument they work out first.
+                const int number = memory ? 3 : source();
+                return modrm(number, target(size), memory);
             }
             case 18: {
                 chooseSize(false);
