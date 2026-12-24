@@ -141,6 +141,16 @@ check "a game's Direct3D is the translator" 'DXVK: v' "$results/vulkan.wine.log"
 # phones' drivers do and the software one does not.
 check "a 3D game reaches the graphics driver" '^vulkan device ' "$results/vulkan.test.log"
 
+say "3D picture with the DXVK for older graphics chips"
+as_app "touch files/dxvk-legacy"
+start vulkan.exe "WINEDEBUG=err+all,warn+vulkan,+vulkan"
+wait_for 'frames 200|failed|no device|cannot|missing' 300
+sleep 3
+collect vulkan-legacy
+check "the older translator loads" 'DXVK: v1\.10\.3' "$results/vulkan-legacy.wine.log"
+check "a 3D game reaches the graphics driver through it" '^vulkan device ' "$results/vulkan-legacy.test.log"
+as_app "rm files/dxvk-legacy"
+
 fi
 
 say "Valve's Steam client installs and opens"

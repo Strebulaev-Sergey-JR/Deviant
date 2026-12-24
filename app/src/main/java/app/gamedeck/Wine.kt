@@ -21,13 +21,14 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
     private val temp = File(context.cacheDir, "wine")
     private val shaders = File(context.cacheDir, "shaders")
     val log = File(base, "wine.log")
+    private val older by lazy { Phone.olderTranslator(context) }
 
     /** Makes the folder that Windows programs see as their computer. Slow the first time only. */
     fun prepare() {
         for (folder in listOf(prefix, home, temp, File(shaders, "fex"))) folder.mkdirs()
         log.delete()
         val done = File(prefix, ".gamedeck")
-        val version = "${runtime.name} $PREFIX_VERSION"
+        val version = "${runtime.name} $PREFIX_VERSION" + if (older) " older" else ""
         val made = File(prefix, "system.reg").isFile
         if (made && done.isFile && done.readText() == version) return
         run(600, "wineboot.exe", if (made) "--update" else "--init")
@@ -44,10 +45,15 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
     private fun addGraphics() {
         for ((folder, names) in TRANSLATORS) {
             for ((architecture, system) in listOf("aarch64-windows" to "system32", "i386-windows" to "syswow64")) {
+                val from = if (older && folder == "dxvk") "dxvk-legacy" else folder
                 for (name in names) {
-                    val source = File(runtime, "lib/wine/$folder/$architecture/$name.dll")
-                    if (!source.isFile) continue
+                    val source = File(runtime, "lib/wine/$from/$architecture/$name.dll")
                     val target = File(prefix, "drive_c/windows/$system/$name.dll")
+                    if (!source.isFile) {
+                        // The older DXVK has no Direct3D 8; the newer one's would not work on it.
+                        if (from != folder) target.delete()
+                        continue
+                    }
                     // The old file may be a link into an older runtime: never write through it.
                     target.delete()
                     source.copyTo(target)
@@ -161,6 +167,7 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
             "MESA_SHADER_CACHE_DIR" to shaders.path,
             "MESA_DISK_CACHE_DATABASE" to "1",
             "DXVK_SHADER_CACHE_PATH" to shaderPath,
+            "DXVK_STATE_CACHE_PATH" to shaderPath,
             "VKD3D_SHADER_CACHE_PATH" to shaderPath,
             "GST_PLUGIN_SYSTEM_PATH_1_0" to File(runtime, "lib/gstreamer-1.0").path,
             "WINE_GST_REGISTRY_DIR" to shaders.path,
@@ -187,7 +194,7 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
 
     companion object {
         /** Raise when [prepare] starts doing something more, so existing installs do it too. */
-        private const val PREFIX_VERSION = 2
+        private const val PREFIX_VERSION = 3
 
         private val TRANSLATORS = mapOf(
             "dxvk" to listOf("d3d8", "d3d9", "d3d10core", "d3d11", "dxgi"),
