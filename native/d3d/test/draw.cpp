@@ -759,17 +759,16 @@ TEST(stream_output) {
     context->SOSetTargets(1, &b, &zero);
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_POINTLIST);
     context->Begin(q);
-    context->Draw(2, 0);
+    context->Draw(3, 0);
+    // SV_VertexID begins at zero whatever the first vertex is.
     context->Draw(1, 2);
     context->End(q);
     auto v = contents<float>(out);
-    CHECK(v[0] == 0 && v[6] == 1 && v[7] == 2 && v[8] == 3 && v[12] == 2 && v[13] == 4);
-    if (v[6] != 1)
-        for (int i = 0; i < 36; i += 6) printf("    %g %g %g %g %g %g\n", v[i], v[i + 1], v[i + 2], v[i + 3], v[i + 4], v[i + 5]);
+    CHECK(v[0] == 0 && v[6] == 1 && v[7] == 2 && v[8] == 3 && v[12] == 2 && v[13] == 4 && v[18] == 0 && v[22] == 0.5f);
     CHECK(v[4] == 0.5f && v[5] == 7 && v[10] == 1.5f && v[16] == 2.5f);
     D3D11_QUERY_DATA_SO_STATISTICS s = {};
     while (context->GetData(q, &s, sizeof s, 0) == S_FALSE) Sleep(1);
-    CHECK(s.NumPrimitivesWritten == 3 && s.PrimitivesStorageNeeded == 3);
+    CHECK(s.NumPrimitivesWritten == 4 && s.PrimitivesStorageNeeded == 4);
     // Drawn again, as many as were written.
     P<ID3DBlob> pass;
     auto again = vertexShader(source, "again", &pass);
