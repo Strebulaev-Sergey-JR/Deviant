@@ -1,5 +1,6 @@
 package app.gamedeck.play
 
+import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -8,6 +9,9 @@ import app.gamedeck.Games
 import app.gamedeck.Phone
 import java.io.File
 import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** What a player sends when something does not work: enough to tell why without seeing the phone. */
 object Report {
@@ -20,6 +24,8 @@ object Report {
     private const val ENGINE_LINES = 30
     private const val TRANSLATOR_LINES = 45
     private const val LIMIT = 12_000
+    private const val SAMPLES = 20
+    private const val EXITS = 2
     private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck")
     private val ERRORS = Regex(":err:|^err: |^wine: |Unhandled|Assertion")
 
@@ -32,6 +38,42 @@ object Report {
     /** Noted when the game's desktop starts, for a report made later or from the library. */
     fun started(context: Context, appId: Int, command: List<String>) {
         file(context).writeText("$appId\n${command.joinToString(" ")}")
+        samples(context).delete()
+    }
+
+    private fun samples(context: Context) = File(context.filesDir, "memory")
+
+    /**
+     * Notes what memory is free and what the Windows programs hold. When Android ends a game for
+     * want of memory, nothing else says so, and it can only be seen beforehand.
+     */
+    fun sample(context: Context, seconds: Long) {
+        val memory = ActivityManager.MemoryInfo()
+        context.getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
+        val held = File("/proc").listFiles().orEmpty()
+            .filter { ".exe" in read(File(it, "cmdline")) }
+            .sumOf { process ->
+                read(File(process, "status")).lineSequence().firstOrNull { it.startsWith("VmRSS:") }
+                    ?.filter(Char::isDigit)?.toLongOrNull() ?: 0L
+            }
+        val line = "  ${seconds}s: ${memory.availMem shr 20} MB free of ${memory.totalMem shr 20}, " +
+            "Windows programs hold ${held shr 10} MB"
+        val file = samples(context)
+        val before = if (file.isFile) file.readLines() else emptyList()
+        file.writeText((before + line).takeLast(SAMPLES).joinToString("\n"))
+    }
+
+    /** Why Android says this app's game processes ended, newest first. */
+    private fun exits(context: Context): List<String> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
+        return context.getSystemService(ActivityManager::class.java)
+            .getHistoricalProcessExitReasons(null, 0, 16)
+            .filter { it.processName.endsWith(":game") }
+            .take(EXITS)
+            .map { exit ->
+                val time = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(exit.timestamp))
+                "  $time reason ${exit.reason}, status ${exit.status}, ${exit.rss shr 10} MB, ${exit.description.orEmpty()}"
+            }
     }
 
     fun copy(context: Context, title: String, note: String = "") {
@@ -52,6 +94,8 @@ object Report {
             lines.forEach(::appendLine)
         }
         section("Errors", log?.let { file -> tail(file, ERROR_LINES) { ERRORS.containsMatchIn(it) && wanted(it) } }.orEmpty())
+        section("Memory", samples(context).takeIf { it.isFile }?.readLines().orEmpty().takeLast(8))
+        section("Ended", exits(context))
         // Unity games keep their own account of how far they got, and why they stopped.
         val engine = File(context.filesDir, "wine/prefix/drive_c/users/steamuser/AppData/LocalLow")
             .walkTopDown().maxDepth(3).filter { it.name == "Player.log" }.maxByOrNull { it.lastModified() }

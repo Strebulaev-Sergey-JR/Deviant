@@ -112,13 +112,14 @@ class ShellActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (::session.isInitialized) reportSilentExit()
+        // The game's process may still be on its way out when this screen comes back.
+        if (::session.isInitialized) window.decorView.postDelayed(::reportEndedGame, 1000)
     }
 
     /** A game whose desktop closes takes its process with it, so it is here that this gets said. */
-    private fun reportSilentExit() {
+    private fun reportEndedGame() {
         val lastRun = GameActivity.lastRun(this)
-        if (!lastRun.isFile || GameActivity.running(this)) return
+        if (isFinishing || isDestroyed || !lastRun.isFile || GameActivity.running(this)) return
         val name = lastRun.readText()
         lastRun.delete()
         AlertDialog.Builder(this)

@@ -69,7 +69,7 @@ class GameActivity : Activity(), Desktop.Events {
             return
         }
         marker.writeText(launch.toString())
-        // Read by the library if this process ends before the game has shown anything.
+        // Read by the library if this process ends without the player having asked.
         lastRun(this).writeText(title())
 
         appId = intent.getIntExtra(EXTRA_APP, 0)
@@ -226,6 +226,19 @@ class GameActivity : Activity(), Desktop.Events {
             Thread.sleep(EXIT_GRACE)
             if (shown) leave() else fail(getString(R.string.ended_early, code))
         }, "wine").start()
+        watchMemory()
+    }
+
+    private fun watchMemory() {
+        val app = applicationContext
+        Thread({
+            var seconds = 0L
+            while (true) {
+                Report.sample(app, seconds)
+                Thread.sleep(SAMPLE_EVERY * 1000)
+                seconds += SAMPLE_EVERY
+            }
+        }, "memory").apply { isDaemon = true }.start()
     }
 
     /** Scales the desktop into the screen and tells the input layer where it went. */
@@ -268,7 +281,6 @@ class GameActivity : Activity(), Desktop.Events {
     private fun reveal() {
         if (shown) return
         shown = true
-        lastRun(this).delete()
         status.visibility = View.GONE
     }
 
@@ -525,6 +537,7 @@ class GameActivity : Activity(), Desktop.Events {
         private const val EXTRA_PROGRAM = "program"
         private const val EXTRA_VARIABLES = "variables"
         private const val DPI = 96
+        private const val SAMPLE_EVERY = 3L
         private const val REVEAL_AFTER = 20_000L
         private const val EXIT_GRACE = 4_000L
         private val SYSTEM_KEYS = setOf(
