@@ -47,8 +47,10 @@ start() { # program, extra variables
 }
 
 wait_for() { # pattern, seconds
-    for _ in $(seq $(($2 / 3))); do
+    for i in $(seq $(($2 / 3))); do
         test_log | grep -qE "$1" && return 0
+        # A game that has ended will not say anything more.
+        [ "$i" -gt 5 ] && ! on pidof $package:game >/dev/null && return 1
         sleep 3
     done
     return 1
@@ -63,7 +65,7 @@ collect() { # name
 }
 
 say "64-bit window, input, sound"
-start window.exe ""
+start window.exe "WINEDEBUG=err+all,warn+explorer,+explorer,+process,+android,+loaddll"
 # The first start downloads the runtime and sets Windows up.
 wait_for '^window' 900
 sleep 8
@@ -76,6 +78,12 @@ on input swipe 1188 650 1188 650 300
 sleep 4
 collect window
 check "a window appeared" '^window 1280 720 bits 64' "$results/window.test.log"
+# Nothing else can work without this one.
+if [ $failed = 1 ]; then
+    grep -v 'Downloading' "$results/window.logcat.txt" | grep -E 'GameDeck|wine|AndroidRuntime|DEBUG' | tail -40
+    tail -150 "$results/window.wine.log" | cut -c1-200
+    exit 1
+fi
 check "a tap reached it" '^left ' "$results/window.test.log"
 check "a key reached it" '^key 65' "$results/window.test.log"
 check "a controller is seen" '^controller connected' "$results/window.test.log"
@@ -104,6 +112,18 @@ sleep 8
 collect window32
 check "a 32-bit window appeared" '^window 1280 720 bits 32' "$results/window32.test.log"
 
+say "a downloaded game, found and started the way Play does it"
+as_app "mkdir -p files/games/999/bin && cp files/test/window.exe files/games/999/bin/Game.exe"
+launch=$((launch + 1))
+on am force-stop $package
+as_app "rm -f files/wine/prefix/drive_c/gamedeck-test.log"
+device logcat -c
+on "am start -n $package/.play.GameActivity --el launch $launch --ei app 999"
+wait_for '^window' 180
+sleep 5
+collect game
+check "Play finds and starts the program" '^window 1280 720' "$results/game.test.log"
+
 say "Direct3D 11 on the system driver"
 start d3d.exe ""
 wait_for 'frames 200|device [89a-f]' 180
@@ -121,6 +141,20 @@ else
     say "FAIL Direct3D shows frames"
     failed=1
 fi
+
+say "Valve's Steam client installs and opens"
+on am force-stop $package
+device logcat -c
+launch=$((launch + 1))
+on "am start -n $package/.play.GameActivity --el launch $launch --ez steam true"
+for _ in $(seq 100); do
+    device logcat -d | grep -qE 'GameDeck: (failed|the desktop ended)' && break
+    as_app "ls \"files/wine/prefix/drive_c/Program Files (x86)/Steam/logs\"" 2>/dev/null | grep -q . && break
+    sleep 6
+done
+sleep 120
+collect steam
+as_app "ls -la \"files/wine/prefix/drive_c/Program Files (x86)/Steam\" \"files/wine/prefix/drive_c/Program Files (x86)/Steam/logs\"" > "$results/steam.files.txt" 2>&1
 
 head -50 "$results"/*.test.log
 exit $failed
