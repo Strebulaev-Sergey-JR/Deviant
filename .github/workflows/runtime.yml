@@ -54,6 +54,27 @@ jobs:
           [ "$(grep -c 'CFLAGS="-O3 ' scripts/wine.sh)" = 2 ]
           grep -q 'cflags="-O3 ' scripts/d3d.sh
           ! grep -q 'mtune=cortex-x3' scripts/d3d.sh scripts/mesa-wgl.sh
+      # Newer releases than the recipes name. Neither changes what it asks of Wine.
+      - run: |
+          python3 - <<'PY'
+          def move(path, pairs):
+              text = open(path).read()
+              for old, new in pairs:
+                  # A recipe that has changed must not quietly stay as it was.
+                  assert old in text, (path, old)
+                  text = text.replace(old, new)
+              open(path, "w").write(text)
+
+          move("elements/fex/fex.bst", [
+              ("FEX_DESCRIBE: FEX-2611-79-g727948a", "FEX_DESCRIBE: FEX-2612.1"),
+              ("track: main", "track: FEX-2612.1"),
+              ("727948a503f1d90fcfb08c4194a18fdeb3f6a6d0", "89de358992ff7d14a789010f320d067866d9697d"),
+          ])
+          move("elements/dxvk/dxvk.bst", [
+              ("DXVK_DESCRIBE: v3.1.1-240-g9e57fa0b2c5b495", "DXVK_DESCRIBE: v3.2.1"),
+              ("9e57fa0b2c5b495ba1c890017d659935e5f1df65", "83247ae03db742faee609d31619a86dcdbfe0a3e"),
+          ])
+          PY
       - uses: ./.github/actions/setup-buildstream
       # A cold build takes hours, so what is already built is carried to the next run, also after
       # a failure.
@@ -89,9 +110,16 @@ jobs:
           cd out/artifacts
           old=${{ steps.build.outputs.name }}
           # A published runtime is never replaced, so a change to the script makes a new name.
-          new=$old-legacy-$(sha256sum ../../gamedeck/tools/dxvk-legacy.sh | cut -c1-8)
+          # So does a change to what is left out, which is written down here.
+          new=$old-legacy-$(cat ../../gamedeck/tools/dxvk-legacy.sh ../../gamedeck/.github/workflows/runtime.yml | sha256sum | cut -c1-8)
           mkdir ../../stage && tar -xJf "$old.tar.xz" -C ../../stage
           ../../gamedeck/tools/dxvk-legacy.sh ../../stage
+          # What neither a game nor Steam uses: a debugger, a recorder of shaders, a theme for windows
+          # and programs for a desktop that nobody sees.
+          for name in lib/wine/{aarch64,i386}-windows/{winedbg,wordpad,winhlp32,winefile,taskmgr,oleview,winemine,notepad,dxdiag}.exe \
+            lib/wine/{aarch64,i386}-windows/light.msstyles lib/libVkLayer_fossilize.so bin/fossilize-replay; do
+            rm -f "../../stage/$name"
+          done
           rm "$old.tar.xz" "$old.tar.xz.sha256"
           tar --format=ustar --sort=name --numeric-owner --owner=0 --group=0 --mode='u+rwX,go+rX,go-w' \
             -C ../../stage $(ls -A ../../stage) -cf - | xz -6 --threads=4 --block-size=24MiB > "$new.tar.xz"
