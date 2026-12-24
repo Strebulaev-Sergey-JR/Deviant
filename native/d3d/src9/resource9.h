@@ -11,6 +11,11 @@ namespace gd {
 
 class Device9;
 
+// What a game of Direct3D 8 sees of an object: it lives and is counted together with it.
+struct Face {
+    virtual ~Face() = default;
+};
+
 // The game's own references keep the device; what is bound is held besides.
 template <class Interface, class Base = Counted>
 class Object9 : public Interface, public Base {
@@ -38,6 +43,7 @@ public:
     }
     HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** out) override;
     Device9* device() const { return device_; }
+    std::unique_ptr<Face> face;
 
 private:
     void deviceAddRef();
@@ -186,6 +192,7 @@ public:
     UINT width() const { return storage->width(sub); }
     UINT height() const { return storage->height(sub); }
     D3DBOX whole() const { return storage->whole(sub); }
+    IUnknown* parent() const { return parent_; }
     // False for a rectangle that does not lie inside.
     bool boxOf(const RECT* rect, D3DBOX& out) const;
 

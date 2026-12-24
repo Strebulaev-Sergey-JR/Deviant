@@ -1143,7 +1143,8 @@ HRESULT Device9::GetPixelShader(IDirect3DPixelShader9** out) {
 
 HRESULT Device9::setNumbers(Numbers9& numbers, bool pixel, UINT start, const float* data, UINT count) {
     UINT most = pixel ? 224 : 256;
-    if (!data || start > most || count > most - start) return D3DERR_INVALIDCALL;
+    if (!data || start >= most) return D3DERR_INVALIDCALL;
+    count = std::min(count, most - start);  // what is past the end is passed over
     auto entered = enter();
     if (recording_) {
         auto& to = pixel ? recording_->values.pixel : recording_->values.vertex;
@@ -1160,8 +1161,8 @@ HRESULT Device9::setNumbers(Numbers9& numbers, bool pixel, UINT start, const flo
 namespace {
 
 HRESULT getFloats(const Numbers9& from, UINT most, UINT start, float* out, UINT count) {
-    if (!out || start > most || count > most - start) return D3DERR_INVALIDCALL;
-    memcpy(out, from.floats[start], count * size_t(16));
+    if (!out || start >= most) return D3DERR_INVALIDCALL;
+    memcpy(out, from.floats[start], std::min(count, most - start) * size_t(16));
     return D3D_OK;
 }
 

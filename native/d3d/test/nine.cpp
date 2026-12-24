@@ -39,10 +39,12 @@ IDirect3DDevice9* nine(bool depth, D3DMULTISAMPLE_TYPE samples) {
     p.AutoDepthStencilFormat = D3DFMT_D24S8;
     p.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
     HRESULT hr;
+    // DXVK remembers too much of what was set before a reset.
+    if (made && getenv("GAMEDECK_TEST_ANEW")) {
+        made->Release();
+        made = nullptr;
+    }
     if (made) {
-        // DXVK goes on drawing with the shaders from before otherwise.
-        made->SetVertexShader(nullptr);
-        made->SetPixelShader(nullptr);
         hr = made->Reset(&p);
     } else {
         IDirect3D9* all = direct3D9();
@@ -411,7 +413,7 @@ TEST(nine_shader_numbers) {
     float back[4];
     OK(d->GetVertexShaderConstantF(9, back, 1));
     CHECK(back[0] == rows[5][0]);
-    CHECK(FAILED(d->SetVertexShaderConstantF(255, rows[0], 2)));
+    CHECK(FAILED(d->SetVertexShaderConstantF(256, rows[0], 1)));
 }
 
 TEST(nine_older_shaders) {
@@ -1130,14 +1132,7 @@ TEST(nine_shown) {
     p.BackBufferWidth = 100;
     p.BackBufferHeight = 50;
     chain = P<IDirect3DSwapChain9>();
-    auto ps = pixel9(d, "float4 ps() : COLOR { return 1; }");
-    OK(d->SetPixelShader(ps));
-    P<IDirect3DPixelShader9> none;
     OK(d->Reset(&p));
-    OK(d->GetPixelShader(&none));
-    CHECK(!none);
-    OK(d->SetPixelShader(ps));
-    OK(d->SetPixelShader(nullptr));
     OK(d->SetTexture(0, t));
     OK(d->SetRenderState(D3DRS_ZENABLE, FALSE));
     rectangle(d, 0, 0, 100, 50, 0xFFFFFFFF);
@@ -1145,4 +1140,18 @@ TEST(nine_shown) {
     CHECK(s.width == 100 && s.height == 50);
     SEE(s, 90, 40, 0xFF00FF00);
     OK(d->Present(nullptr, nullptr, nullptr, nullptr));
+}
+
+TEST(nine_forgets_at_reset) {
+    IDirect3DDevice9* d = nine();
+    if (!d) return;
+    auto ps = pixel9(d, "float4 ps() : COLOR { return 1; }");
+    OK(d->SetPixelShader(ps));
+    OK(d->SetRenderState(D3DRS_ALPHAREF, 9));
+    if (!nine()) return;
+    P<IDirect3DPixelShader9> now;
+    DWORD value = 1;
+    OK(d->GetPixelShader(&now));
+    OK(d->GetRenderState(D3DRS_ALPHAREF, &value));
+    CHECK(!now && !value);
 }

@@ -40,9 +40,9 @@ build() {
   shift 2
   local objects="$work/objects-$folder" failed=0 source
   rm -rf "$objects"
-  mkdir -p "$objects/9" "$out/$folder"
+  mkdir -p "$objects/8" "$objects/9" "$out/$folder"
   # Every file is tried, so that one run tells all that is wrong.
-  printf '%s\0' "$here"/src/*.cpp "$here"/src9/*.cpp | xargs -0 -P "$(nproc)" -I{} sh -c '
+  printf '%s\0' "$here"/src/*.cpp "$here"/src9/*.cpp "$here"/src8/*.cpp | xargs -0 -P "$(nproc)" -I{} sh -c '
     name=$(basename "$1" .cpp); shift
     objects=$1; shift
     "$@" -c -o "$objects/$name.o" 2> "$objects/$name.log" || echo "$name" >> "$objects/failed"
@@ -56,16 +56,19 @@ build() {
     echo "Not built for $folder: $(tr '\n' ' ' < "$objects/failed")"
     return 1
   fi
-  for source in "$here"/src9/*.cpp; do
-    mv "$objects/$(basename "$source" .cpp).o" "$objects/9/"
+  for source in "$here"/src[89]/*.cpp; do
+    folder9=${source%/*}
+    mv "$objects/$(basename "$source" .cpp).o" "$objects/${folder9: -1}/"
   done
   local link=("$triple-clang++" "$@" -shared -static -s -Wl,--gc-sections,--enable-stdcall-fixup,--kill-at)
   "${link[@]}" -o "$out/$folder/dxgi.dll" "$here/src/dxgi.def" "$objects"/{dxgi,chip,com,vk,log,ready}.o -luser32
   "$triple-clang++" "${common[@]}" "$@" -shared -static -s -Wl,--enable-stdcall-fixup,--kill-at -o "$out/$folder/d3d10core.dll" "$here"/src10/d3d10core.{def,cpp}
   "${link[@]}" -o "$out/$folder/d3d11.dll" "$here/src/d3d11.def" \
     $(ls "$objects"/*.o | grep -v '/dxgi\.o$') -luser32
-  # The same engine draws for Direct3D 9, inside a library of its own.
+  # The same engine draws for Direct3D 9, inside a library of its own, and for 8 by way of 9.
   "${link[@]}" -o "$out/$folder/d3d9.dll" "$here/src9/d3d9.def" "$objects"/9/*.o \
+    $(ls "$objects"/*.o | grep -v '/dxgi\.o$') -luser32 -lgdi32
+  "${link[@]}" -o "$out/$folder/d3d8.dll" "$here/src8/d3d8.def" "$objects"/{8,9}/*.o \
     $(ls "$objects"/*.o | grep -v '/dxgi\.o$') -luser32 -lgdi32
 }
 
