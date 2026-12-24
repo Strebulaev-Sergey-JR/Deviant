@@ -8,6 +8,9 @@ enum class Screen { AUTO, LOW, HIGH, NATIVE, CLASSIC }
 
 enum class FrameLimit(val value: String?) { GAME(null), DISPLAY("screen"), SIXTY("60"), THIRTY("30") }
 
+/** How large the textures of a game are loaded: AUTO goes by the phone's memory. */
+enum class Textures(val skipped: String?) { AUTO(null), FULL("0"), HALF("1"), QUARTER("2") }
+
 enum class Controls { GAMEPAD, KEYS, HIDDEN }
 
 enum class Touch { DIRECT, TRACKPAD }
@@ -26,7 +29,8 @@ data class GameSettings(
     val touch: Touch = Touch.DIRECT,
     val stretch: Boolean = false,
     val showFps: Boolean = false,
-    /** Start the Steam client first: these are Steam's games, and many of them ask for it. */
+    val textures: Textures = Textures.AUTO,
+    /** Start the Steam client first, for a game that asks for it. */
     val steam: Boolean = true,
 ) {
     fun save(context: Context, appId: Int) {
@@ -40,6 +44,7 @@ data class GameSettings(
             .put("stretch", stretch)
             .put("showFps", showFps)
             .put("startSteam", steam)
+            .put("textures", textures.name)
         val file = file(context, appId)
         file.parentFile?.mkdirs()
         val next = File(file.path + ".new")
@@ -62,6 +67,7 @@ data class GameSettings(
                 stretch = json.optBoolean("stretch"),
                 showFps = json.optBoolean("showFps"),
                 steam = json.optBoolean("startSteam", true),
+                textures = Textures.valueOf(json.optString("textures", Textures.AUTO.name)),
             )
         } catch (e: Exception) {
             GameSettings()

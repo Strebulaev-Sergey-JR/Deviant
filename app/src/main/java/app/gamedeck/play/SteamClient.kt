@@ -53,6 +53,28 @@ object SteamClient {
         if (!installed(wine)) throw IOException("Steam did not install")
     }
 
+    /**
+     * Whether a game has anything to say to Steam: it carries Valve's library for that, or its
+     * program is wrapped in Valve's lock, which only a running Steam opens. Others start at once.
+     */
+    fun wanted(game: File): Boolean = game.walkTopDown().filter { it.isFile }.any { file ->
+        val name = file.name.lowercase()
+        name in LIBRARIES || (name.endsWith(".exe") && locked(file))
+    }
+
+    private val LIBRARIES = setOf("steam_api.dll", "steam_api64.dll", "steamclient.dll", "steamclient64.dll")
+
+    /** The lock keeps itself in a part of the program named ".bind", listed in its first bytes. */
+    private fun locked(program: File): Boolean = try {
+        program.inputStream().use { input ->
+            val head = ByteArray(4096)
+            val count = input.read(head)
+            count > 0 && ".bind" in String(head, 0, count, Charsets.ISO_8859_1)
+        }
+    } catch (e: IOException) {
+        false
+    }
+
     /** The client with its own window, for signing in and for the store. */
     fun open(): List<String> = listOf(PATH) + OPTIONS
 

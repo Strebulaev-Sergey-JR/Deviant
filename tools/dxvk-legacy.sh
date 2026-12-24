@@ -94,9 +94,9 @@ patch("src/dxvk/dxvk_adapter.cpp",
       "    if (vr != VK_SUCCESS)\n      throw DxvkError(\"DxvkAdapter: Failed to create device\");",
       "    if (vr != VK_SUCCESS)\n"
       "      throw DxvkError(str::format(\"DxvkAdapter: Failed to create device: \", int32_t(vr)));")
-# A phone with 4 GB cannot hold the textures of a PC game. With GAMEDECK_HALF_TEXTURES=1 a large
-# texture that is only ever sampled loses its largest mip, three quarters of its memory. The game
-# goes on numbering mips as before and is told the size it asked for.
+# A phone with 4 GB cannot hold the textures of a PC game. With GAMEDECK_TEXTURE_SKIP=1 or 2 a large
+# texture that is only ever sampled loses that many of its largest mips, each three quarters of what
+# was left. The game goes on numbering mips as before and is told the size it asked for.
 def patch_in(path, function, old, new):
     text = open(path).read()
     start = text.index(function)
@@ -109,8 +109,8 @@ patch(header, "      return m_desc.ArraySize * m_desc.MipLevels;\n    }\n",
       """      return m_desc.ArraySize * m_desc.MipLevels;
     }
 
-    void DropLargestMip(UINT FullWidth, UINT FullHeight) {
-      m_dropped = 1;
+    void DropLargestMips(UINT Count, UINT FullWidth, UINT FullHeight) {
+      m_dropped = Count;
       m_fullWidth = FullWidth;
       m_fullHeight = FullHeight;
     }
@@ -124,13 +124,13 @@ patch(header, "      return m_desc.ArraySize * m_desc.MipLevels;\n    }\n",
       if (!m_dropped)
         return true;
 
-      UINT mip = Subresource % (m_desc.MipLevels + 1);
-      UINT layer = Subresource / (m_desc.MipLevels + 1);
+      UINT mip = Subresource % (m_desc.MipLevels + m_dropped);
+      UINT layer = Subresource / (m_desc.MipLevels + m_dropped);
 
-      if (!mip)
+      if (mip < m_dropped)
         return false;
 
-      Subresource = layer * m_desc.MipLevels + mip - 1;
+      Subresource = layer * m_desc.MipLevels + mip - m_dropped;
       return true;
     }
 
@@ -158,29 +158,36 @@ patch("src/d3d11/d3d11_device.cpp", "#include <cstring>\n",
 patch_in("src/d3d11/d3d11_device.cpp", "D3D11Device::CreateTexture2D1(",
          """      Com<D3D11Texture2D> texture = new D3D11Texture2D(this, &desc, nullptr);
       m_initializer->InitTexture(texture->GetCommonTexture(), pInitialData);
-""", """      static const bool halve = env::getEnvVar("GAMEDECK_HALF_TEXTURES") == "1";
+""", """      static const std::string asked = env::getEnvVar("GAMEDECK_TEXTURE_SKIP");
+      static const UINT skip = asked == "2" ? 2 : asked == "1" ? 1 : 0;
       bool blocks = (desc.Format >= DXGI_FORMAT_BC1_TYPELESS && desc.Format <= DXGI_FORMAT_BC5_SNORM)
                  || (desc.Format >= DXGI_FORMAT_BC6H_TYPELESS && desc.Format <= DXGI_FORMAT_BC7_UNORM_SRGB);
-      bool drop = halve
-        && (desc.Usage == D3D11_USAGE_DEFAULT || desc.Usage == D3D11_USAGE_IMMUTABLE)
+      bool fits = (desc.Usage == D3D11_USAGE_DEFAULT || desc.Usage == D3D11_USAGE_IMMUTABLE)
         && desc.BindFlags == D3D11_BIND_SHADER_RESOURCE
         && !desc.CPUAccessFlags && desc.SampleDesc.Count == 1
         && !(desc.MiscFlags & ~D3D11_RESOURCE_MISC_TEXTURECUBE)
-        && desc.MipLevels > 1
-        && std::max(desc.Width, desc.Height) >= 512 && std::min(desc.Width, desc.Height) >= 8
-        && (!blocks || (desc.Width % 8 == 0 && desc.Height % 8 == 0));
+        ;
+
+      // As many as asked, but a texture keeps a mip, a useful size and whole blocks.
+      UINT drop = 0;
+      while (fits && drop < skip
+          && desc.MipLevels > drop + 1
+          && std::max(desc.Width, desc.Height) >> drop >= 512
+          && std::min(desc.Width, desc.Height) >> drop >= 8
+          && (!blocks || (desc.Width % (8u << drop) == 0 && desc.Height % (8u << drop) == 0)))
+        drop++;
 
       D3D11_COMMON_TEXTURE_DESC full = desc;
       std::vector<D3D11_SUBRESOURCE_DATA> data;
 
       if (drop) {
-        desc.Width /= 2;
-        desc.Height /= 2;
-        desc.MipLevels -= 1;
+        desc.Width >>= drop;
+        desc.Height >>= drop;
+        desc.MipLevels -= drop;
 
         if (pInitialData) {
           for (UINT layer = 0; layer < full.ArraySize; layer++) {
-            for (UINT mip = 1; mip < full.MipLevels; mip++)
+            for (UINT mip = drop; mip < full.MipLevels; mip++)
               data.push_back(pInitialData[layer * full.MipLevels + mip]);
           }
           pInitialData = data.data();
@@ -188,12 +195,12 @@ patch_in("src/d3d11/d3d11_device.cpp", "D3D11Device::CreateTexture2D1(",
 
         static std::atomic<bool> said = { false };
         if (!said.exchange(true))
-          Logger::info("GameDeck: large textures are loaded at half size");
+          Logger::info("GameDeck: large textures are loaded smaller");
       }
 
       Com<D3D11Texture2D> texture = new D3D11Texture2D(this, &desc, nullptr);
       if (drop)
-        texture->GetCommonTexture()->DropLargestMip(full.Width, full.Height);
+        texture->GetCommonTexture()->DropLargestMips(drop, full.Width, full.Height);
       m_initializer->InitTexture(texture->GetCommonTexture(), pInitialData);
 """)
 # The mips of views, copies and updates arrive in the game's numbering.
@@ -203,10 +210,17 @@ patch_in("src/d3d11/d3d11_device.cpp", "D3D11Device::CreateShaderResourceView1("
       auto texture = GetCommonTexture(pResource);
       if (texture && texture->DroppedMips()) {
         // All kinds of two-dimensional view begin with these two numbers.
-        if (desc.Texture2D.MostDetailedMip)
-          desc.Texture2D.MostDetailedMip -= 1;
-        else if (desc.Texture2D.MipLevels != UINT(-1) && desc.Texture2D.MipLevels > 1)
-          desc.Texture2D.MipLevels -= 1;
+        UINT dropped = texture->DroppedMips();
+
+        if (desc.Texture2D.MostDetailedMip >= dropped) {
+          desc.Texture2D.MostDetailedMip -= dropped;
+        } else {
+          UINT lost = dropped - desc.Texture2D.MostDetailedMip;
+          desc.Texture2D.MostDetailedMip = 0;
+
+          if (desc.Texture2D.MipLevels != UINT(-1))
+            desc.Texture2D.MipLevels = desc.Texture2D.MipLevels > lost ? desc.Texture2D.MipLevels - lost : 1;
+        }
       }
 """)
 context = "src/d3d11/d3d11_context.cpp"

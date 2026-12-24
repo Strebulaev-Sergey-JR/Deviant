@@ -209,7 +209,7 @@ class Wine(private val context: Context, private val extra: Map<String, String> 
     private fun textures(): Map<String, String> {
         val memory = ActivityManager.MemoryInfo()
         context.getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
-        return if (older && memory.totalMem < LITTLE_MEMORY) mapOf("GAMEDECK_HALF_TEXTURES" to "1") else emptyMap()
+        return if (older && memory.totalMem < LITTLE_MEMORY) mapOf("GAMEDECK_TEXTURE_SKIP" to "1") else emptyMap()
     }
 
     /**

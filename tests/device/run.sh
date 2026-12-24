@@ -204,6 +204,8 @@ grep -iE 'gamedecktest|logon|logging on|connectcache|token|refresh|auto' "$resul
 say "Play through a Steam that nobody has signed in to"
 on am force-stop $package
 as_app "rm -f files/settings/999.json files/wine/prefix/drive_c/gamedeck-test.log"
+# Steam is started only for a game that carries its library.
+as_app "touch files/games/999/bin/steam_api64.dll"
 device logcat -c
 launch=$((launch + 1))
 on "am start -n $package/.play.GameActivity --el launch $launch --ei app 999"

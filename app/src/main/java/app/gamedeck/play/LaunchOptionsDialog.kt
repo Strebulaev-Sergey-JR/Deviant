@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.widget.EditText
 import app.gamedeck.Games
+import app.gamedeck.Phone
 import app.gamedeck.R
 
 /** How one game is started: a list of rows, each tapped to change it. */
@@ -16,12 +17,15 @@ fun Activity.showLaunchOptions(appId: Int, name: String, update: () -> Unit) {
     }
     fun <T : Enum<T>> next(values: List<T>, now: T) = values[(now.ordinal + 1) % values.size]
 
-    val rows = listOf<Pair<String, () -> Unit>>(
+    val rows = listOfNotNull<Pair<String, () -> Unit>>(
         getString(R.string.option_program, settings.program ?: getString(R.string.automatic)) to { chooseProgram(appId, name, update) },
         getString(R.string.option_arguments, settings.arguments.ifEmpty { getString(R.string.none) }) to { editArguments(appId, name, update) },
         getString(R.string.option_screen, word(R.array.screens, settings.screen.ordinal)) to {
             save(settings.copy(screen = next(Screen.entries, settings.screen)))
         },
+        (getString(R.string.option_textures, word(R.array.texture_sizes, settings.textures.ordinal)) to {
+            save(settings.copy(textures = next(Textures.entries, settings.textures)))
+        }).takeIf { Phone.olderTranslator(this) },
         getString(R.string.option_frame_limit, word(R.array.frame_limits, settings.frameLimit.ordinal)) to {
             save(settings.copy(frameLimit = next(FrameLimit.entries, settings.frameLimit)))
         },
@@ -37,7 +41,6 @@ fun Activity.showLaunchOptions(appId: Int, name: String, update: () -> Unit) {
         getString(R.string.option_fps, getString(if (settings.showFps) R.string.on else R.string.off)) to {
             save(settings.copy(showFps = !settings.showFps))
         },
-        // Automatic, yes, no.
         getString(
             R.string.option_steam,
             getString(if (settings.steam) R.string.on else R.string.off),

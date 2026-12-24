@@ -31,6 +31,7 @@ import android.widget.TextView
 import android.window.OnBackInvokedDispatcher
 import app.amphora.sdk.internal.driver.WineDriver
 import app.gamedeck.Games
+import app.gamedeck.Phone
 import app.gamedeck.R
 import app.gamedeck.Session
 import app.gamedeck.WindowsRuntime
@@ -125,6 +126,7 @@ class GameActivity : Activity(), Desktop.Events {
         val variables = HashMap<String, String>()
         variables["WINE_ANDROID_SOCKET"] = "gamedeck-${Process.myPid()}"
         variables["WINE_ANDROID_RESOLV_CONF"] = File(filesDir, "wine/resolv.conf").path
+        settings.textures.skipped?.let { variables["GAMEDECK_TEXTURE_SKIP"] = it }
         settings.frameLimit.value?.let { variables["WINE_ANDROID_FRAME_RATE"] = it }
         if (settings.showFps) variables["DXVK_HUD"] = "fps,memory"
         if (appId > 0) {
@@ -152,7 +154,7 @@ class GameActivity : Activity(), Desktop.Events {
             return SteamClient.open() to wine.prefix
         }
         val start = Programs.choose(this, appId, settings) ?: throw IOException(getString(R.string.no_program))
-        val useSteam = settings.steam
+        val useSteam = settings.steam && SteamClient.wanted(Games.folder(this, appId))
         if (useSteam) {
             SteamClient.install(wine, cacheDir, ::say)
             signIn()
@@ -193,7 +195,8 @@ class GameActivity : Activity(), Desktop.Events {
     private fun desktopSize(): Pair<Int, Int> {
         val (width, height) = screenSize()
         val lines = when (settings.screen) {
-            Screen.AUTO -> 720
+            // Older graphics chips draw fewer points in time.
+            Screen.AUTO -> if (Phone.olderTranslator(this)) 540 else 720
             Screen.LOW -> 540
             Screen.HIGH -> 1080
             Screen.NATIVE -> height
