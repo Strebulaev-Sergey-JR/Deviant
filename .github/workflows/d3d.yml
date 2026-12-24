@@ -33,9 +33,10 @@ jobs:
           key: d3d-${{ hashFiles('tools/d3d.sh') }}
       - run: tools/d3d.sh out ${{ matrix.architecture }}
       - name: Build the tests
-        if: matrix.architecture == 'x86_64'
+        if: matrix.architecture != 'arm64ec'
         run: |
-          work/llvm-mingw-*/bin/x86_64-w64-mingw32-clang++ -std=c++20 -O1 -static -Wall -o out/test.exe \
+          target=${{ matrix.architecture == 'i386' && 'i686' || 'x86_64' }}
+          work/llvm-mingw-*/bin/$target-w64-mingw32-clang++ -std=c++20 -O1 -static -Wall -o out/test.exe \
             native/d3d/test/*.cpp -luser32 -ld3d11 -ldxguid
       - uses: actions/upload-artifact@v7
         with:
@@ -104,3 +105,51 @@ jobs:
       - name: What was written on the way
         if: always()
         run: "[ ! -e tests/wine.log ] || grep -v '^$' tests/wine.log | sort | uniq -c | sort -rn | head -n 60"
+
+  # As on a phone: an ARM processor, the libraries built for it, and the program translated by FEX.
+  draw-on-arm:
+    needs: build
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {program: x86_64, libraries: arm64ec, compiler: d3dcompiler_47.dll, hash: b1202611d2b455389e785d9a187db0538627113a}
+          - {program: i386, libraries: i386, compiler: d3dcompiler_47_32.dll, hash: dbfe9cee5cba456b6fb507fa134914f0392a6c84}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: d3d-${{ matrix.program }}
+          path: program
+      - uses: actions/download-artifact@v8
+        with:
+          name: d3d-${{ matrix.libraries }}
+          path: libraries
+      - name: Install Wine with FEX and the software driver
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o wine.tar \
+            https://github.com/AndreRH/hangover/releases/download/hangover-11.16/hangover_11.16_ubuntu2404_noble_arm64.tar
+          echo "94611dad2b23978d35825a018c81b3947caaec174aa04c052849d37bc6a39e72  wine.tar" | sha256sum -c -
+          tar -xf wine.tar
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ./hangover-*fex_*.deb ./hangover-wine_*.deb mesa-vulkan-drivers xvfb
+          wine --version
+      - name: Draw
+        env:
+          WINEDEBUG: -all
+          HODLL: libwow64fex.dll
+          WINEDLLOVERRIDES: d3d10core,d3d11,dxgi,d3dcompiler_47,d3dcompiler_47_32=n;mscoree,mshtml=
+        run: |
+          mkdir tests
+          cp program/test.exe libraries/${{ matrix.libraries }}-windows/*.dll tests/
+          cd tests
+          curl -fsSL --retry 5 --retry-all-errors -O \
+            https://raw.githubusercontent.com/mozilla/fxc2/807d26f4e4e9e9d0d0d6c1e05493b28eafb20e91/dll/${{ matrix.compiler }}
+          [ "$(git hash-object ${{ matrix.compiler }})" = ${{ matrix.hash }} ]
+          timeout 300 xvfb-run -a wineboot -i
+          timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe > out.log 2> wine.log || true
+          cut -c 1-1000 out.log | head -n 400
+          grep -v '^$' wine.log | sort | uniq -c | sort -rn | head -n 40
+          tail -n 1 out.log | grep -q ' 0 failed'

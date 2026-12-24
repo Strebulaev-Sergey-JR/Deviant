@@ -105,15 +105,18 @@ TEST(direct3d_10) {
     PIXEL_AT(m, 2, 12, 0xFF804000);
     PIXEL_AT(m, 12, 12, 0xFF80FFFF);
     staging->Unmap(0);
-    D3D10_QUERY_DATA_PIPELINE_STATISTICS counts = {};
-    CHECK(query->GetDataSize() == sizeof counts);
+    // DXVK gives the longer list of Direct3D 11, which has these first.
+    UINT64 counts[16] = {};
+    CHECK(query->GetDataSize() <= sizeof counts);
     HRESULT hr = S_FALSE;
     for (int i = 0; i < 2000 && hr == S_FALSE; i++) {
-        hr = query->GetData(&counts, sizeof counts, 0);
+        hr = query->GetData(counts, query->GetDataSize(), 0);
         Sleep(1);
     }
-    if (hr != S_OK || counts.IAVertices != 4 || counts.PSInvocations < 256)
-        FAIL("counted %08lx %u %u", static_cast<unsigned long>(hr), UINT(counts.IAVertices), UINT(counts.PSInvocations));
+    D3D10_QUERY_DATA_PIPELINE_STATISTICS counted;
+    memcpy(&counted, counts, sizeof counted);
+    if (hr != S_OK || counted.IAVertices != 4 || counted.PSInvocations < 256)
+        FAIL("counted %08lx %u %u", static_cast<unsigned long>(hr), UINT(counted.IAVertices), UINT(counted.PSInvocations));
 
     // What was set is the very same object when asked for.
     P<ID3D10Buffer> now;
