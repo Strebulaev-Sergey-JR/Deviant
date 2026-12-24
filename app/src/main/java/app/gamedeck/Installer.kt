@@ -29,6 +29,10 @@ object Games {
 
     fun installed(context: Context, appId: Int) = marker(context, appId).exists()
 
+    /** Every game that can be played right now, in one look at the disk. */
+    fun installed(context: Context): Set<Int> = File(context.filesDir, "games").list().orEmpty()
+        .filter { it.endsWith(".done") }.mapNotNull { it.removeSuffix(".done").toIntOrNull() }.toSet()
+
     /** True when a download was started and not finished. */
     fun partial(context: Context, appId: Int) = !installed(context, appId) && folder(context, appId).exists()
 

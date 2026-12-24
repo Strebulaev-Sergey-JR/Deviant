@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/game_page"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:visibility="gone">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <!-- Two columns sideways, one under the other upright: see arrangeGame. -->
+        <app.gamedeck.WideLayout
+            android:id="@+id/game_columns"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:baselineAligned="false"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <LinearLayout
+                android:id="@+id/game_about"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <app.gamedeck.HeroLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_tile">
+
+                    <ImageView
+                        android:id="@+id/game_art"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:importantForAccessibility="no" />
+
+                    <ImageButton
+                        android:id="@+id/game_back"
+                        style="@style/Round"
+                        android:layout_margin="10dp"
+                        android:background="@drawable/bg_circle"
+                        android:contentDescription="@string/back"
+                        android:src="@drawable/ic_back" />
+                </app.gamedeck.HeroLayout>
+
+                <TextView
+                    android:id="@+id/game_name"
+                    style="@style/PageTitle"
+                    android:layout_marginTop="14dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                    <LinearLayout style="@style/Stat">
+
+                        <TextView style="@style/Note" android:text="@string/stat_play_time" />
+
+                        <TextView android:id="@+id/game_time" style="@style/StatValue" />
+                    </LinearLayout>
+
+                    <LinearLayout style="@style/Stat" android:layout_marginStart="10dp">
+
+                        <TextView style="@style/Note" android:text="@string/stat_last_played" />
+
+                        <TextView android:id="@+id/game_last" style="@style/StatValue" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/game_actions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <Button android:id="@+id/game_action" style="@style/Primary" android:layout_height="56dp" android:textSize="17sp" />
+
+                <ProgressBar
+                    android:id="@+id/game_progress"
+                    style="@style/Bar"
+                    android:layout_marginTop="14dp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/game_status"
+                    style="@style/Note"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center" />
+
+                <LinearLayout
+                    android:id="@+id/game_rows"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:orientation="vertical" />
+            </LinearLayout>
+        </app.gamedeck.WideLayout>
+    </FrameLayout>
+</ScrollView>

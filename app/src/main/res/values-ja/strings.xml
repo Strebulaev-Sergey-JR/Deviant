@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sign_in_title">Steam にサインイン</string>
+    <string name="sign_in_subtitle">このスマホでそのままゲームを。PC は不要です。</string>
+    <string name="step_open">別の端末で Steam アプリを開く</string>
+    <string name="step_scan">Steam ガードの盾をタップし、このコードを読み取る</string>
+    <string name="step_approve">サインインを承認する</string>
+    <string name="use_password">パスワードでサインイン</string>
+    <string name="status_connecting">Steam に接続中…</string>
+    <string name="status_scan">Steam アプリで読み取ってください</string>
+    <string name="status_approve">Steam アプリで承認してください</string>
+    <string name="account_name">Steam アカウント名</string>
+    <string name="password">パスワード</string>
+    <string name="sign_in">サインイン</string>
+    <string name="back_to_qr">QR コードに戻る</string>
+    <string name="guard_approve">Steam アプリでこのサインインを承認し、ここに戻ってください。</string>
+    <string name="guard_approve_or_code">Steam アプリで承認するか、Steam ガードコードを入力してください。</string>
+    <string name="guard_code">アプリまたはメールの Steam ガードコードを入力してください。</string>
+    <string name="guard_code_hint">Steam ガードコード</string>
+    <string name="confirm">確認</string>
+    <string name="sign_out">サインアウト</string>
+    <string name="sign_out_question">このスマホで Steam からサインアウトしますか？</string>
+    <string name="error_password">アカウント名またはパスワードが違います。</string>
+    <string name="error_code">コードが無効です。現在のコードを試してください。</string>
+    <string name="error_rate_limit">試行回数が多すぎます。しばらく待ってからやり直してください。</string>
+    <string name="error_network">接続できません。インターネットを確認してください。</string>
+    <string name="error_steam">Steam が要求を受け付けませんでした。やり直してください。</string>
+    <string name="error_session_expired">サインインの有効期限が切れました。もう一度サインインしてください。</string>
+    <string name="error_attempt_expired">サインインが時間切れになりました。やり直してください。</string>
+    <string name="qr_placeholder">QR コード</string>
+    <string name="qr_interval">コードは約 20 秒ごとに変わります。</string>
+    <string name="one_phone">このスマホしかない場合は</string>
+    <string name="not_affiliated">Valve とは関係ありません。Steam は Valve Corporation の商標です。</string>
+    <string name="update">アプリを更新</string>
+    <string name="tab_library">ライブラリ</string>
+    <string name="tab_settings">設定</string>
+    <string name="settings_app">アプリ</string>
+    <string name="settings_phone">このスマホ</string>
+    <string name="settings_games">ゲーム</string>
+    <string name="signed_in">Steam にサインイン済み</string>
+    <string name="language">言語</string>
+    <string name="language_phone">スマホと同じ</string>
+    <string name="version_label">バージョン</string>
+    <string name="free_space">空き容量</string>
+    <string name="phone_ready">ゲームに必要なものが揃っています</string>
+    <string name="phone_needs_arm64">ゲームには 64 ビット ARM のスマホが必要です</string>
+    <string name="phone_other_graphics">実験的：このチップ自身のグラフィックドライバーを使います。Snapdragon ほど検証されていません</string>
+    <string name="steam_client">Windows 版 Steam</string>
+    <string name="steam_client_note">Valve 純正のクライアント。Steam が必要なゲームは自動で起動します。</string>
+    <string name="windows_test">Windows をテスト</string>
+    <string name="windows_test_note">約 90 MB をダウンロード（スマホ上では 600 MB）し、小さな Windows プログラムを 2 つ実行します</string>
+    <string name="copy_report">レポートをコピー</string>
+    <string name="copied">コピーしました</string>
+    <string name="search">ゲームを検索</string>
+    <string name="refresh">更新</string>
+    <string name="sort_by">並べ替え</string>
+    <string name="sort_recent">最近プレイした順</string>
+    <string name="sort_name">名前</string>
+    <string name="sort_time">プレイ時間</string>
+    <string name="filter_all">すべて</string>
+    <string name="filter_phone">このスマホ内</string>
+    <string name="jump_back_in">続きから遊ぶ</string>
+    <string name="library_loading">ライブラリを読み込み中…</string>
+    <string name="library_empty">このアカウントにはゲームがありません。</string>
+    <string name="none_on_phone">このスマホにはまだゲームがありません。ゲームを開いて「ダウンロード」をタップしてください。</string>
+    <string name="nothing_found">見つかりませんでした。</string>
+    <string name="try_again">再試行</string>
+    <string name="back">戻る</string>
+    <string name="store_page">ストアページ</string>
+    <string name="community_hub">コミュニティハブ</string>
+    <string name="stat_play_time">プレイ時間</string>
+    <string name="stat_last_played">最後のプレイ</string>
+    <string name="never">なし</string>
+    <string name="hours_short">%1$d 時間</string>
+    <string name="minutes_short">%1$d 分</string>
+    <string name="play">プレイ</string>
+    <string name="download">ダウンロード</string>
+    <string name="resume">ダウンロードを再開</string>
+    <string name="pause">一時停止</string>
+    <string name="delete">削除</string>
+    <string name="delete_game">このスマホから削除</string>
+    <string name="delete_game_question">%1$s のダウンロード済みファイルを削除しますか？</string>
+    <string name="metered_question">従量制の接続です。ゲームは数 GB 以上になることがよくあります。それでもダウンロードしますか？</string>
+    <string name="downloads">ダウンロード</string>
+    <string name="download_preparing">Steam にファイル一覧を問い合わせ中…</string>
+    <string name="download_progress">%1$s / %2$s</string>
+    <string name="percent">%1$d%%</string>
+    <string name="download_paused">一時停止中</string>
+    <string name="download_done">ダウンロード済み</string>
+    <string name="download_busy">%1$s をダウンロード中です。別のゲームを始めるには一時停止してください。</string>
+    <string name="error_space">空き容量が足りません。%1$s を空けてやり直してください。</string>
+    <string name="error_not_available">Steam はこのアカウントにこのゲームの Windows 版を提供していません。</string>
+    <string name="error_download">ダウンロードに失敗しました。やり直してください。</string>
+    <string name="error_web_session">保存したサインインを Steam が受け付けなくなりました。設定でサインアウトし、もう一度サインインしてください。</string>
+    <string name="anti_cheat_warning">%1$s は %2$s で保護されています。普通の PC と違うものを探す仕組みで、スマホはそれに当たります。ゲームが起動しないことがあり、オンラインで遊ぶと Steam アカウントがそのゲームから追放されるおそれがあります。</string>
+    <string name="play_anyway">それでもプレイ</string>
+    <string name="launch_settings">起動設定</string>
+    <string name="group_picture">画面</string>
+    <string name="group_controls">操作</string>
+    <string name="group_speed">速度</string>
+    <string name="group_start">起動</string>
+    <string name="option_screen">解像度</string>
+    <string name="option_screen_note">低いほど速くなります</string>
+    <string name="option_frame_limit">フレームレート</string>
+    <string name="option_textures">テクスチャ</string>
+    <string name="option_textures_note">小さいほどメモリを使いません</string>
+    <string name="option_direct3d">Direct3D 8～11</string>
+    <string name="option_direct3d_note">画面を描く仕組み</string>
+    <string name="picture_stretched">画面全体に広げる</string>
+    <string name="picture_stretched_note">映像の縦横比が変わることがあります</string>
+    <string name="option_fps">フレーム数の表示</string>
+    <string name="controls">画面上のボタン</string>
+    <string name="touch">タッチ</string>
+    <string name="option_short_queue">入力の遅れを減らす</string>
+    <string name="option_short_queue_note">フレームレートが下がることがあります</string>
+    <string name="option_fast_cores">高速コアのみ</string>
+    <string name="option_fast_cores_note">フレームが不安定なときに効くことがあります</string>
+    <string name="option_fast_translation">高速な命令変換</string>
+    <string name="option_fast_translation_note">一部のゲームは落ちます</string>
+    <string name="option_fast_sync">高速なスレッド同期</string>
+    <string name="option_fast_sync_note">ゲームが固まる場合はオフに</string>
+    <string name="option_program">プログラム</string>
+    <string name="option_arguments">追加の引数</string>
+    <string name="option_steam">Steam を起動</string>
+    <string name="option_steam_note">ゲームが必要とする場合のみ</string>
+    <string name="option_reset">初期設定に戻す</string>
+    <string name="option_reset_question">このゲームの起動設定をすべて初期設定に戻しますか？</string>
+    <string name="option_update">新しいバージョンを確認</string>
+    <string name="automatic">自動</string>
+    <string name="none">なし</string>
+    <string name="on">オン</string>
+    <string name="off">オフ</string>
+    <string name="games">ゲーム</string>
+    <string name="starting">起動中…</string>
+    <string name="preparing_windows">Windows を準備しています。初回は数分かかります。</string>
+    <string name="step_download">Windows の実行環境をダウンロード中：%1$d%%</string>
+    <string name="step_check">ダウンロードを確認中…</string>
+    <string name="step_unpack">展開中…</string>
+    <string name="step_steam_download">Valve から Steam をダウンロード中…</string>
+    <string name="step_steam_install">Steam をインストール中…</string>
+    <string name="signing_in_steam">Steam にサインイン中…</string>
+    <string name="closing">ゲームを終了しています…</string>
+    <string name="no_program">このゲームに Windows プログラムが見つかりません。起動設定で選んでください。</string>
+    <string name="ended_early">何も表示しないまま Windows が停止しました（コード %1$d）。</string>
+    <string name="game_failed">ゲームを起動できませんでした</string>
+    <string name="details">詳細を表示</string>
+    <string name="close">閉じる</string>
+    <string name="closed_early">%1$s が終了しました。勝手に終了した場合は、レポートをコピーして原因を調べてください。</string>
+    <string name="game_menu">ゲームメニュー</string>
+    <string name="resume_game">ゲームに戻る</string>
+    <string name="keyboard">キーボード</string>
+    <string name="quit_game">ゲームを終了</string>
+    <string-array name="texture_sizes">
+        <item>自動</item>
+        <item>元のサイズ</item>
+        <item>半分、メモリ少なめ</item>
+        <item>4 分の 1、メモリ最小</item>
+    </string-array>
+    <string-array name="direct3d">
+        <item>DXVK</item>
+        <item>GameDeck 独自（実験的）</item>
+    </string-array>
+    <string-array name="screens">
+        <item>自動</item>
+        <item>速さ優先 (540p)</item>
+        <item>鮮明さ優先 (1080p)</item>
+        <item>画面の解像度</item>
+        <item>800×600</item>
+    </string-array>
+    <string-array name="frame_limits">
+        <item>ゲームに任せる</item>
+        <item>画面の更新ごと</item>
+        <item>60</item>
+        <item>30</item>
+    </string-array>
+    <string-array name="controls">
+        <item>コントローラー</item>
+        <item>キーボードのキー</item>
+        <item>非表示</item>
+    </string-array>
+    <string-array name="touch_modes">
+        <item>直接</item>
+        <item>トラックパッド</item>
+    </string-array>
+</resources>

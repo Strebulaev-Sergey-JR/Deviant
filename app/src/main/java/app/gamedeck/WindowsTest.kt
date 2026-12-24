@@ -23,7 +23,7 @@ object WindowsTest {
         running = true
         report = "${Phone.chip}, Android API ${android.os.Build.VERSION.SDK_INT}"
         listener?.invoke()
-        val app = context.applicationContext
+        val app = Language.wrap(context.applicationContext)
         worker.execute {
             val wine = Wine(app)
             var last = ""
@@ -43,7 +43,7 @@ object WindowsTest {
 
             try {
                 WindowsRuntime.install(app, ::show)
-                show("Setting up Windows (the first time takes a few minutes)")
+                show(app.getString(R.string.preparing_windows))
                 timed(::show, "Windows is set up") { wine.prepare() }
                 timed(::show, "A 64-bit program ran") { show(wine.run(120, "cmd.exe", "/c", "ver")) }
                 // This one is made for a PC processor, so it only runs if translation works.

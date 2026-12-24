@@ -59,6 +59,8 @@ class DownloadService : Service() {
     private lateinit var wake: PowerManager.WakeLock
     private lateinit var wifi: WifiManager.WifiLock
 
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(Language.wrap(base))
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {

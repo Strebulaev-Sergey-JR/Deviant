@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/library_problem"
+        style="@style/Note"
+        android:layout_marginBottom="12dp"
+        android:drawableStart="@drawable/ic_warning"
+        android:drawablePadding="8dp"
+        android:drawableTint="@color/caution"
+        android:gravity="center_vertical"
+        android:visibility="gone" />
+
+    <app.gamedeck.HeroLayout
+        android:id="@+id/resume"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="14dp"
+        android:background="@drawable/bg_tile"
+        android:clickable="true"
+        android:focusable="true"
+        android:foreground="@drawable/fg_tile"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/resume_art"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_scrim" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:gravity="bottom"
+            android:orientation="horizontal"
+            android:padding="14dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/Note"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/jump_back_in"
+                    android:textColor="@color/accent" />
+
+                <TextView
+                    android:id="@+id/resume_name"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:maxLines="1"
+                    android:textColor="@color/text"
+                    android:textSize="20sp" />
+
+                <TextView android:id="@+id/resume_info" style="@style/Note" android:ellipsize="end" android:maxLines="1" />
+            </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/resume_play"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:layout_marginStart="12dp"
+                android:background="@drawable/bg_play"
+                android:contentDescription="@string/play"
+                android:src="@drawable/ic_play"
+                android:tint="@color/on_accent"
+                android:visibility="gone" />
+        </LinearLayout>
+    </app.gamedeck.HeroLayout>
+
+    <LinearLayout
+        android:id="@+id/downloading"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="14dp"
+        android:background="@drawable/bg_panel"
+        android:clickable="true"
+        android:focusable="true"
+        android:orientation="vertical"
+        android:padding="14dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/downloading_name"
+                style="@style/Body"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1" />
+
+            <TextView android:id="@+id/downloading_done" style="@style/Note" android:layout_marginStart="12dp" />
+        </LinearLayout>
+
+        <ProgressBar android:id="@+id/downloading_bar" style="@style/Bar" android:layout_marginTop="10dp" />
+    </LinearLayout>
+
+    <HorizontalScrollView
+        android:id="@+id/filters"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="14dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <TextView android:id="@+id/filter_all" style="@style/Chip" />
+
+            <TextView android:id="@+id/filter_phone" style="@style/Chip" android:layout_marginStart="8dp" />
+
+            <TextView
+                android:id="@+id/sort"
+                style="@style/Chip"
+                android:layout_marginStart="8dp"
+                android:drawableStart="@drawable/ic_sort" />
+        </LinearLayout>
+    </HorizontalScrollView>
+</LinearLayout>

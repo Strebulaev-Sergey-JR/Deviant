@@ -16,6 +16,8 @@ object Phone {
             Build.HARDWARE
         }
 
+    val canPlay get() = "arm64-v8a" in Build.SUPPORTED_ABIS
+
     /** Qualcomm's Adreno GPU, which the runtime has its own driver for. */
     val adreno: Boolean by lazy { File("/dev/kgsl-3d0").exists() }
 
@@ -72,7 +74,7 @@ object Phone {
 
     val verdict: Int
         get() = when {
-            "arm64-v8a" !in Build.SUPPORTED_ABIS -> R.string.phone_needs_arm64
+            !canPlay -> R.string.phone_needs_arm64
             !adreno -> R.string.phone_other_graphics
             else -> R.string.phone_ready
         }

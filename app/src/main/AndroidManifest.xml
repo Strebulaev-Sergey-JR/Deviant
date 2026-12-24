@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -14,9 +15,11 @@
     <application
         android:allowBackup="false"
         android:appCategory="game"
-        android:icon="@drawable/ic_launcher"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:theme="@style/Theme.GameDeck">
+        android:localeConfig="@xml/languages"
+        android:theme="@style/Theme.GameDeck"
+        tools:targetApi="33">
 
         <activity
             android:name=".SignInActivity"
@@ -40,7 +43,7 @@
         <!-- A process of its own: Wine's display driver owns the process it starts in. -->
         <activity
             android:name=".play.GameActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|touchscreen"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|touchscreen|locale|layoutDirection"
             android:exported="false"
             android:launchMode="singleTop"
             android:process=":game"

@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sign_in_title">登录 Steam</string>
+    <string name="sign_in_subtitle">在这部手机上直接玩你的游戏，无需电脑。</string>
+    <string name="step_open">在另一台设备上打开 Steam 应用</string>
+    <string name="step_scan">点按 Steam 令牌盾牌，然后扫描此二维码</string>
+    <string name="step_approve">批准登录</string>
+    <string name="use_password">使用密码登录</string>
+    <string name="status_connecting">正在连接 Steam…</string>
+    <string name="status_scan">用 Steam 应用扫描</string>
+    <string name="status_approve">现在请在 Steam 应用中批准</string>
+    <string name="account_name">Steam 账户名称</string>
+    <string name="password">密码</string>
+    <string name="sign_in">登录</string>
+    <string name="back_to_qr">返回二维码</string>
+    <string name="guard_approve">请在 Steam 应用中批准此次登录，然后回到这里。</string>
+    <string name="guard_approve_or_code">请在 Steam 应用中批准，或输入 Steam 令牌验证码。</string>
+    <string name="guard_code">请输入应用或邮件中的 Steam 令牌验证码。</string>
+    <string name="guard_code_hint">Steam 令牌验证码</string>
+    <string name="confirm">确认</string>
+    <string name="sign_out">退出登录</string>
+    <string name="sign_out_question">要在这部手机上退出 Steam 吗？</string>
+    <string name="error_password">账户名称或密码错误。</string>
+    <string name="error_code">验证码无效，请使用当前的验证码。</string>
+    <string name="error_rate_limit">尝试次数过多，请稍后再试。</string>
+    <string name="error_network">没有连接，请检查网络。</string>
+    <string name="error_steam">Steam 未接受请求，请重试。</string>
+    <string name="error_session_expired">登录已过期，请重新登录。</string>
+    <string name="error_attempt_expired">登录超时，请重试。</string>
+    <string name="qr_placeholder">二维码</string>
+    <string name="qr_interval">二维码大约每 20 秒更新一次。</string>
+    <string name="one_phone">只有这部手机？</string>
+    <string name="not_affiliated">与 Valve 无关。Steam 是 Valve Corporation 的商标。</string>
+    <string name="update">更新应用</string>
+    <string name="tab_library">库</string>
+    <string name="tab_settings">设置</string>
+    <string name="settings_app">应用</string>
+    <string name="settings_phone">这部手机</string>
+    <string name="settings_games">游戏</string>
+    <string name="signed_in">已登录 Steam</string>
+    <string name="language">语言</string>
+    <string name="language_phone">跟随手机</string>
+    <string name="version_label">版本</string>
+    <string name="free_space">可用空间</string>
+    <string name="phone_ready">具备运行游戏所需的条件</string>
+    <string name="phone_needs_arm64">游戏需要 64 位 ARM 手机</string>
+    <string name="phone_other_graphics">实验性：游戏使用此芯片自带的图形驱动，测试不如骁龙充分</string>
+    <string name="steam_client">Windows 版 Steam</string>
+    <string name="steam_client_note">Valve 官方客户端。需要 Steam 的游戏会自动启动它。</string>
+    <string name="windows_test">测试 Windows</string>
+    <string name="windows_test_note">下载约 90 MB（占用手机 600 MB），并运行两个小型 Windows 程序</string>
+    <string name="copy_report">复制报告</string>
+    <string name="copied">已复制</string>
+    <string name="search">搜索游戏</string>
+    <string name="refresh">刷新</string>
+    <string name="sort_by">排序方式</string>
+    <string name="sort_recent">最近玩过</string>
+    <string name="sort_name">名称</string>
+    <string name="sort_time">游戏时间</string>
+    <string name="filter_all">全部</string>
+    <string name="filter_phone">在手机上</string>
+    <string name="jump_back_in">继续游戏</string>
+    <string name="library_loading">正在加载游戏库…</string>
+    <string name="library_empty">此账户没有游戏。</string>
+    <string name="none_on_phone">手机上还没有游戏。打开一个游戏并点按“下载”。</string>
+    <string name="nothing_found">没有找到结果。</string>
+    <string name="try_again">重试</string>
+    <string name="back">返回</string>
+    <string name="store_page">商店页面</string>
+    <string name="community_hub">社区中心</string>
+    <string name="stat_play_time">游戏时间</string>
+    <string name="stat_last_played">上次游玩</string>
+    <string name="never">从未</string>
+    <string name="hours_short">%1$d 小时</string>
+    <string name="minutes_short">%1$d 分钟</string>
+    <string name="play">开始游戏</string>
+    <string name="download">下载</string>
+    <string name="resume">继续下载</string>
+    <string name="pause">暂停</string>
+    <string name="delete">删除</string>
+    <string name="delete_game">从手机中删除</string>
+    <string name="delete_game_question">要删除 %1$s 的已下载文件吗？</string>
+    <string name="metered_question">当前是按流量计费的网络。游戏通常有很多 GB。仍要下载吗？</string>
+    <string name="downloads">下载</string>
+    <string name="download_preparing">正在向 Steam 请求文件列表…</string>
+    <string name="download_progress">%1$s / %2$s</string>
+    <string name="percent">%1$d%%</string>
+    <string name="download_paused">已暂停</string>
+    <string name="download_done">已下载</string>
+    <string name="download_busy">正在下载 %1$s。暂停后才能开始另一个。</string>
+    <string name="error_space">空间不足。请腾出 %1$s 后重试。</string>
+    <string name="error_not_available">Steam 未向此账户提供该游戏的 Windows 版本。</string>
+    <string name="error_download">下载失败，请重试。</string>
+    <string name="error_web_session">Steam 不再接受已保存的登录。请在设置中退出后重新登录。</string>
+    <string name="anti_cheat_warning">%1$s 受 %2$s 保护。它会查找任何不像普通电脑的东西，而手机正是如此。游戏可能无法启动，联机游玩可能导致你的 Steam 账户在该游戏中被封禁。</string>
+    <string name="play_anyway">仍然开始</string>
+    <string name="launch_settings">启动设置</string>
+    <string name="group_picture">画面</string>
+    <string name="group_controls">操作</string>
+    <string name="group_speed">速度</string>
+    <string name="group_start">启动</string>
+    <string name="option_screen">分辨率</string>
+    <string name="option_screen_note">越低越快</string>
+    <string name="option_frame_limit">帧率</string>
+    <string name="option_textures">纹理</string>
+    <string name="option_textures_note">越小占用内存越少</string>
+    <string name="option_direct3d">Direct3D 8 至 11</string>
+    <string name="option_direct3d_note">用什么绘制画面</string>
+    <string name="picture_stretched">铺满整个屏幕</string>
+    <string name="picture_stretched_note">可能会使画面变形</string>
+    <string name="option_fps">帧数显示</string>
+    <string name="controls">屏幕按键</string>
+    <string name="touch">触控</string>
+    <string name="option_short_queue">降低操作延迟</string>
+    <string name="option_short_queue_note">可能会降低帧率</string>
+    <string name="option_fast_cores">仅用高速核心</string>
+    <string name="option_fast_cores_note">画面不流畅时可能有帮助</string>
+    <string name="option_fast_translation">更快的指令转译</string>
+    <string name="option_fast_translation_note">部分游戏会因此崩溃</string>
+    <string name="option_fast_sync">快速线程同步</string>
+    <string name="option_fast_sync_note">如果游戏卡死请关闭</string>
+    <string name="option_program">程序</string>
+    <string name="option_arguments">附加参数</string>
+    <string name="option_steam">启动 Steam</string>
+    <string name="option_steam_note">仅在游戏需要时</string>
+    <string name="option_reset">恢复默认</string>
+    <string name="option_reset_question">要恢复此游戏的所有启动设置吗？</string>
+    <string name="option_update">检查新版本</string>
+    <string name="automatic">自动</string>
+    <string name="none">无</string>
+    <string name="on">开</string>
+    <string name="off">关</string>
+    <string name="games">游戏</string>
+    <string name="starting">正在启动…</string>
+    <string name="preparing_windows">正在准备 Windows。第一次需要几分钟。</string>
+    <string name="step_download">正在下载 Windows 支持：%1$d%%</string>
+    <string name="step_check">正在检查下载的文件…</string>
+    <string name="step_unpack">正在解压…</string>
+    <string name="step_steam_download">正在从 Valve 下载 Steam…</string>
+    <string name="step_steam_install">正在安装 Steam…</string>
+    <string name="signing_in_steam">正在登录 Steam…</string>
+    <string name="closing">正在关闭游戏…</string>
+    <string name="no_program">在此游戏中没有找到 Windows 程序。请在启动设置中选择一个。</string>
+    <string name="ended_early">Windows 在显示任何内容之前就停止了（代码 %1$d）。</string>
+    <string name="game_failed">游戏未能启动</string>
+    <string name="details">详细信息</string>
+    <string name="close">关闭</string>
+    <string name="closed_early">%1$s 已关闭。如果是它自己关闭的，请复制报告以了解原因。</string>
+    <string name="game_menu">游戏菜单</string>
+    <string name="resume_game">返回游戏</string>
+    <string name="keyboard">键盘</string>
+    <string name="quit_game">退出游戏</string>
+    <string-array name="texture_sizes">
+        <item>自动</item>
+        <item>原始大小</item>
+        <item>一半大小，占用较少内存</item>
+        <item>四分之一大小，占用最少内存</item>
+    </string-array>
+    <string-array name="direct3d">
+        <item>DXVK</item>
+        <item>GameDeck 自有（实验性）</item>
+    </string-array>
+    <string-array name="screens">
+        <item>自动</item>
+        <item>更快 (540p)</item>
+        <item>更清晰 (1080p)</item>
+        <item>屏幕分辨率</item>
+        <item>800×600</item>
+    </string-array>
+    <string-array name="frame_limits">
+        <item>由游戏决定</item>
+        <item>每次屏幕刷新</item>
+        <item>60</item>
+        <item>30</item>
+    </string-array>
+    <string-array name="controls">
+        <item>手柄</item>
+        <item>键盘按键</item>
+        <item>隐藏</item>
+    </string-array>
+    <string-array name="touch_modes">
+        <item>直接</item>
+        <item>触控板</item>
+    </string-array>
+</resources>
