@@ -95,8 +95,8 @@ upright() {
 sideways() {
     screen 2340x1080 420; pages x
     say "a game that cannot start"
-    on settings put global http_proxy 127.0.0.1:9
-    on "am start -n $package/.play.GameActivity --el launch 1 --ei app 620 --es title 'Portal 2' --es art https://cdn.cloudflare.steamstatic.com/steam/apps/620/header.jpg" >/dev/null
+    # Nothing of this one is on the phone, so there is no program to run.
+    on "am start -n $package/.play.GameActivity --el launch 1 --ei app 70 --es title Half-Life --es art https://cdn.cloudflare.steamstatic.com/steam/apps/70/header.jpg" >/dev/null
     sleep 4; shot x-starting
     for _ in $(seq 24); do
         look; grep -q failed_why "$results/ui.xml" && break

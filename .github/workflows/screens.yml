@@ -4,6 +4,7 @@ on:
   pull_request:
     paths: [app/**, tests/device/screens.sh, .github/workflows/screens.yml]
   push:
+    branches: [main]
     paths: [app/**, tests/device/screens.sh, .github/workflows/screens.yml]
 permissions:
   contents: read
