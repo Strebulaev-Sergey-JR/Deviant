@@ -4,10 +4,10 @@
 name: runtime
 on:
   pull_request:
-    paths: [.github/workflows/runtime.yml, tools/dxvk-legacy.sh, native/wine/**, native/fex/**]
+    paths: [.github/workflows/runtime.yml, tools/dxvk-legacy.sh, native/wine/**, native/fex/**, native/turnip/**]
   push:
     branches: [main]
-    paths: [.github/workflows/runtime.yml, tools/dxvk-legacy.sh, native/wine/**, native/fex/**]
+    paths: [.github/workflows/runtime.yml, tools/dxvk-legacy.sh, native/wine/**, native/fex/**, native/turnip/**]
   workflow_dispatch:
 permissions:
   contents: read
@@ -95,13 +95,15 @@ jobs:
           PY
           rm small.sh
           bash -n scripts/wine.sh
-      # What Deviant changes in Wine and in FEX themselves.
+      # What Deviant changes in Wine, in FEX and in the driver for the graphics chip themselves.
       - run: |
           python3 - <<'PY'
           import glob, os, shutil
 
-          for part, after in (("wine", "  checkout-submodules: false\n"),
-                              ("fex", "  path: elements/fex/patches/suspend-all-threads-unlock.patch\n")):
+          for part, recipe, after in (
+                  ("wine", "wine/wine", "  checkout-submodules: false\n"),
+                  ("fex", "fex/fex", "  path: elements/fex/patches/suspend-all-threads-unlock.patch\n"),
+                  ("turnip", "mesa/turnip", "  path: elements/mesa/patches/turnip-kgsl-preserve-tp-ubwc-flag-hint.patch\n")):
               sources = ""
               # Files of our own that become a part of it.
               for source in sorted(glob.glob(f"gamedeck/native/{part}/*.[ch]")):
@@ -111,11 +113,11 @@ jobs:
                       patch.write(f"--- /dev/null\n+++ b/{target}\n@@ -0,0 +1,{len(lines)} @@\n")
                       patch.writelines("+" + line for line in lines)
               for patch in sorted(glob.glob(f"gamedeck/native/{part}/*.patch")):
-                  name = f"elements/{part}/patches/deviant-{os.path.basename(patch)}"
+                  name = f"elements/{os.path.dirname(recipe)}/patches/deviant-{os.path.basename(patch)}"
                   os.makedirs(os.path.dirname(name), exist_ok=True)
                   shutil.copy(patch, name)
                   sources += f"- kind: patch\n  path: {name}\n"
-              path = f"elements/{part}/{part}.bst"
+              path = f"elements/{recipe}.bst"
               text = open(path).read()
               # A recipe that has changed must not quietly stay as it was.
               assert sources and text.count(after) == 1, path
@@ -177,8 +179,8 @@ jobs:
           cd out/artifacts
           old=${{ steps.build.outputs.name }}
           # A published runtime is never replaced, so a change to the script makes a new name.
-          # So does a change to what is left out, which is written down here, or to Wine and FEX.
-          new=$old-legacy-$(cat ../../gamedeck/tools/dxvk-legacy.sh ../../gamedeck/.github/workflows/runtime.yml ../../gamedeck/native/{wine,fex}/*.patch ../../gamedeck/native/wine/*.[ch] | sha256sum | cut -c1-8)
+          # So does a change to what is left out, which is written down here, or to Wine, FEX and Turnip.
+          new=$old-legacy-$(cat ../../gamedeck/tools/dxvk-legacy.sh ../../gamedeck/.github/workflows/runtime.yml ../../gamedeck/native/{wine,fex,turnip}/*.patch ../../gamedeck/native/wine/*.[ch] | sha256sum | cut -c1-8)
           mkdir ../../stage && tar -xJf "$old.tar.xz" -C ../../stage
           ../../gamedeck/tools/dxvk-legacy.sh ../../stage
           # What neither a game nor Steam uses: a debugger, a recorder of shaders, a theme for windows
