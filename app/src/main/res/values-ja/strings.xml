@@ -97,32 +97,32 @@
     <string name="group_controls">操作</string>
     <string name="group_speed">速度と安定性</string>
     <string name="group_start">ゲームの起動（上級者向け）</string>
-    <string name="option_screen">画面の鮮明さ</string>
+    <string name="option_screen">解像度</string>
     <string name="option_screen_note">低いほど速く動きます</string>
-    <string name="option_frame_limit">フレームレートの上限</string>
-    <string name="option_textures">表面の細かさ</string>
+    <string name="option_frame_limit">FPS上限</string>
+    <string name="option_textures">テクスチャ品質</string>
     <string name="option_textures_note">下げるとメモリが減り、落ちにくくなります</string>
-    <string name="option_direct3d">描画エンジン</string>
+    <string name="option_direct3d">Direct3Dレンダラー</string>
     <string name="option_direct3d_note">画面が黒い・崩れる場合に変更</string>
-    <string name="option_translator">PCプロセッサの再現</string>
+    <string name="option_translator">x86トランスレーター</string>
     <string name="option_translator_note">起動しない・落ちる場合に変更</string>
     <string name="option_avx">AVX対応</string>
     <string name="option_avx_note">ゲームがAVXを要求する場合のみオン</string>
     <string name="picture_stretched">画面いっぱいに引き伸ばす</string>
     <string name="picture_stretched_note">黒帯が消えますが横長になることがあります</string>
-    <string name="option_fps">フレームレートを表示</string>
-    <string name="controls">画面上のボタン</string>
-    <string name="touch">タッチ</string>
+    <string name="option_fps">FPSカウンター</string>
+    <string name="controls">画面上の操作ボタン</string>
+    <string name="touch">タッチ入力</string>
     <string name="option_short_queue">タッチの反応を速く</string>
     <string name="option_short_queue_note">滑らかさが下がることがあります</string>
-    <string name="option_fast_cores">高性能コアのみ使う</string>
+    <string name="option_fast_cores">高性能コアのみ使用</string>
     <string name="option_fast_cores_note">カクつくときに。発熱は増えます</string>
-    <string name="option_fast_translation">プロセッサ再現を高速化</string>
+    <string name="option_fast_translation">高速x86変換</string>
     <string name="option_fast_translation_note">速くなりますが落ちるゲームもあります</string>
-    <string name="option_fast_sync">並列処理を高速化</string>
+    <string name="option_fast_sync">高速スレッド同期</string>
     <string name="option_fast_sync_note">固まる場合はオフ</string>
-    <string name="option_program">ゲームを起動するファイル</string>
-    <string name="option_arguments">起動コマンド</string>
+    <string name="option_program">実行ファイル</string>
+    <string name="option_arguments">起動オプション</string>
     <string name="option_steam">ゲームと一緒にSteamを起動</string>
     <string name="option_steam_note">Steam未起動と表示される場合にオン</string>
     <string name="option_reset">初期設定に戻す</string>
@@ -159,12 +159,12 @@
         <item>低</item>
     </string-array>
     <string-array name="direct3d">
-        <item>標準</item>
-        <item>Deviant（試験版）</item>
+        <item>DXVK</item>
+        <item>Deviant (ベータ)</item>
     </string-array>
     <string-array name="translators">
-        <item>標準</item>
-        <item>Deviant（試験版）</item>
+        <item>FEX</item>
+        <item>Deviant (ベータ)</item>
     </string-array>
     <string-array name="screens">
         <item>自動</item>
@@ -181,12 +181,12 @@
     </string-array>
     <string-array name="controls">
         <item>ゲームパッド</item>
-        <item>キーボードのキー</item>
-        <item>表示しない</item>
+        <item>キーボード</item>
+        <item>オフ</item>
     </string-array>
     <string-array name="touch_modes">
-        <item>触れた場所をクリック</item>
-        <item>ノートPCのタッチパッド風</item>
+        <item>ダイレクトタッチ</item>
+        <item>タッチパッド</item>
     </string-array>
     <string name="filter_unfinished">未完了</string>
     <string name="filter_favorite">お気に入り</string>
@@ -230,8 +230,8 @@
     <string name="free_of">空き %1$s / %2$s</string>
     <string name="phone_facts">機種：%1$s\nプロセッサ：%2$s\nメモリ（プレイ中に使用）：%3$s\nAndroid：%4$s\n\n%5$s</string>
     <string name="group_preset">かんたん設定</string>
-    <string name="option_preset">設定セット</string>
-    <string name="preset_own">自分用</string>
+    <string name="option_preset">設定プリセット</string>
+    <string name="preset_own">カスタム</string>
     <string name="preset_own_note">手動で変更しています</string>
     <string name="option_frame_limit_note">低いほど電池と発熱を抑えます</string>
     <string name="option_fps_note">隅の数字が大きいほど滑らかです</string>
@@ -241,10 +241,10 @@
     <string name="option_arguments_note">Steamと同じく、ゲームに渡す追加の文字</string>
     <string-array name="presets">
         <item>おすすめ</item>
-        <item>速さ優先</item>
-        <item>画質優先</item>
-        <item>電池を節約</item>
-        <item>起動しないとき</item>
+        <item>パフォーマンス</item>
+        <item>画質</item>
+        <item>省電力</item>
+        <item>互換性</item>
     </string-array>
     <string-array name="preset_notes">
         <item>ほとんどのゲームに最適</item>

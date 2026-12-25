@@ -97,32 +97,32 @@
     <string name="group_controls">Controles</string>
     <string name="group_speed">Velocidade e estabilidade</string>
     <string name="group_start">Início do jogo (avançado)</string>
-    <string name="option_screen">Nitidez da imagem</string>
+    <string name="option_screen">Resolução</string>
     <string name="option_screen_note">Menos nitidez roda mais rápido</string>
-    <string name="option_frame_limit">Limite de quadros por segundo</string>
-    <string name="option_textures">Detalhe das superfícies</string>
+    <string name="option_frame_limit">Limite de FPS</string>
+    <string name="option_textures">Qualidade das texturas</string>
     <string name="option_textures_note">Menos detalhe usa menos RAM e fecha menos</string>
-    <string name="option_direct3d">Motor gráfico</string>
+    <string name="option_direct3d">Renderizador Direct3D</string>
     <string name="option_direct3d_note">Troque se a imagem ficar preta ou com falhas</string>
-    <string name="option_translator">Emulação do processador de PC</string>
+    <string name="option_translator">Tradutor x86</string>
     <string name="option_translator_note">Troque se o jogo não iniciar ou fechar</string>
     <string name="option_avx">Suporte a AVX</string>
     <string name="option_avx_note">Ligue só se o jogo pedir AVX</string>
     <string name="picture_stretched">Esticar para a tela inteira</string>
     <string name="picture_stretched_note">Remove faixas pretas; a imagem pode ficar mais larga</string>
-    <string name="option_fps">Mostrar quadros por segundo</string>
+    <string name="option_fps">Contador de FPS</string>
     <string name="controls">Controles na tela</string>
-    <string name="touch">Toque</string>
+    <string name="touch">Entrada por toque</string>
     <string name="option_short_queue">Resposta mais rápida ao toque</string>
     <string name="option_short_queue_note">O jogo pode ficar menos fluido</string>
-    <string name="option_fast_cores">Usar só núcleos fortes</string>
+    <string name="option_fast_cores">Somente núcleos de desempenho</string>
     <string name="option_fast_cores_note">Tente se o jogo engasgar. O celular esquenta mais</string>
-    <string name="option_fast_translation">Acelerar a emulação do processador</string>
+    <string name="option_fast_translation">Tradução x86 rápida</string>
     <string name="option_fast_translation_note">Mais rápido, mas alguns jogos fecham</string>
-    <string name="option_fast_sync">Acelerar o trabalho paralelo</string>
+    <string name="option_fast_sync">Sincronização rápida de threads</string>
     <string name="option_fast_sync_note">Desligue se o jogo travar</string>
-    <string name="option_program">Arquivo que inicia o jogo</string>
-    <string name="option_arguments">Comandos de início</string>
+    <string name="option_program">Executável</string>
+    <string name="option_arguments">Opções de inicialização</string>
     <string name="option_steam">Abrir o Steam com o jogo</string>
     <string name="option_steam_note">Ligue se o jogo disser que o Steam não está aberto</string>
     <string name="option_reset">Restaurar ajustes</string>
@@ -159,12 +159,12 @@
         <item>Baixo</item>
     </string-array>
     <string-array name="direct3d">
-        <item>Padrão</item>
-        <item>Deviant, experimental</item>
+        <item>DXVK</item>
+        <item>Deviant (beta)</item>
     </string-array>
     <string-array name="translators">
-        <item>Padrão</item>
-        <item>Deviant, experimental</item>
+        <item>FEX</item>
+        <item>Deviant (beta)</item>
     </string-array>
     <string-array name="screens">
         <item>Automática</item>
@@ -180,13 +180,13 @@
         <item>30</item>
     </string-array>
     <string-array name="controls">
-        <item>Controle</item>
-        <item>Teclas do teclado</item>
-        <item>Nada</item>
+        <item>Gamepad</item>
+        <item>Teclado</item>
+        <item>Desativado</item>
     </string-array>
     <string-array name="touch_modes">
-        <item>Clique onde tocar</item>
-        <item>Como touchpad de notebook</item>
+        <item>Toque direto</item>
+        <item>Touchpad</item>
     </string-array>
     <string name="filter_unfinished">Incompletos</string>
     <string name="filter_favorite">Favoritos</string>
@@ -231,7 +231,7 @@
     <string name="phone_facts">Modelo: %1$s\nProcessador: %2$s\nRAM (memória usada ao jogar): %3$s\nAndroid: %4$s\n\n%5$s</string>
     <string name="group_preset">Ajuste rápido</string>
     <string name="option_preset">Perfil de ajustes</string>
-    <string name="preset_own">Meu</string>
+    <string name="preset_own">Personalizado</string>
     <string name="preset_own_note">Você mudou ajustes manualmente</string>
     <string name="option_frame_limit_note">Um limite menor gasta menos bateria e esquenta menos</string>
     <string name="option_fps_note">Um número no canto: quanto maior, mais fluido</string>
@@ -241,10 +241,10 @@
     <string name="option_arguments_note">Texto extra para o jogo, como no Steam</string>
     <string-array name="presets">
         <item>Recomendado</item>
-        <item>Mais rápido</item>
-        <item>Imagem melhor</item>
-        <item>Poupar bateria</item>
-        <item>Se o jogo não abrir</item>
+        <item>Desempenho</item>
+        <item>Qualidade</item>
+        <item>Economia de bateria</item>
+        <item>Compatibilidade</item>
     </string-array>
     <string-array name="preset_notes">
         <item>Bom equilíbrio para quase todos</item>

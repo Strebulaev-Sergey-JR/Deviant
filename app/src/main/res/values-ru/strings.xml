@@ -2,52 +2,52 @@
 <resources>
     <string name="language_tag">ru</string>
     <string name="sign_in_title">Вход в Steam</string>
-    <string name="sign_in_subtitle">Твои игры прямо на этом телефоне. Без ПК.</string>
-    <string name="step_open">Открой приложение Steam на другом устройстве</string>
-    <string name="step_scan">Нажми на щит Steam Guard и отсканируй этот код</string>
-    <string name="step_approve">Подтверди вход</string>
+    <string name="sign_in_subtitle">Игры из вашей библиотеки Steam — прямо на телефоне, без ПК</string>
+    <string name="step_open">Откройте Steam на другом устройстве</string>
+    <string name="step_scan">Откройте Steam Guard и отсканируйте QR-код</string>
+    <string name="step_approve">Подтвердите вход</string>
     <string name="use_password">Войти по паролю</string>
     <string name="status_connecting">Подключаемся к Steam…</string>
-    <string name="status_scan">Отсканируй в приложении Steam</string>
-    <string name="status_approve">Теперь подтверди вход в приложении Steam</string>
+    <string name="status_scan">Отсканируйте в приложении Steam</string>
+    <string name="status_approve">Подтвердите вход в приложении Steam</string>
     <string name="account_name">Имя аккаунта Steam</string>
     <string name="password">Пароль</string>
     <string name="sign_in">Войти</string>
     <string name="back_to_qr">Назад к QR-коду</string>
-    <string name="guard_approve">Подтверди вход в приложении Steam и вернись сюда.</string>
-    <string name="guard_approve_or_code">Подтверди в приложении Steam или введи код Steam Guard.</string>
-    <string name="guard_code">Введи код Steam Guard из приложения или письма.</string>
+    <string name="guard_approve">Подтвердите вход в приложении Steam и вернитесь сюда.</string>
+    <string name="guard_approve_or_code">Подтвердите вход в приложении Steam или введите код Steam Guard.</string>
+    <string name="guard_code">Введите код Steam Guard из приложения или письма.</string>
     <string name="guard_code_hint">Код Steam Guard</string>
     <string name="confirm">Подтвердить</string>
     <string name="sign_out">Выйти</string>
     <string name="sign_out_question">Выйти из Steam на этом телефоне?</string>
     <string name="error_password">Неверное имя аккаунта или пароль.</string>
-    <string name="error_code">Код не подошёл. Попробуй текущий.</string>
-    <string name="error_rate_limit">Слишком много попыток. Подожди немного и попробуй снова.</string>
-    <string name="error_network">Нет связи. Проверь интернет.</string>
-    <string name="error_steam">Steam не принял запрос. Попробуй ещё раз.</string>
-    <string name="error_session_expired">Срок входа истёк. Войди снова.</string>
-    <string name="error_attempt_expired">Время на вход вышло. Попробуй ещё раз.</string>
+    <string name="error_code">Неверный код. Введите актуальный.</string>
+    <string name="error_rate_limit">Слишком много попыток. Повторите позже.</string>
+    <string name="error_network">Нет соединения с интернетом.</string>
+    <string name="error_steam">Steam отклонил запрос. Повторите попытку.</string>
+    <string name="error_session_expired">Сессия истекла. Войдите снова.</string>
+    <string name="error_attempt_expired">Время входа истекло. Повторите попытку.</string>
     <string name="qr_placeholder">QR-код</string>
     <string name="one_phone">Есть только этот телефон?</string>
     <string name="update">Обновить приложение</string>
     <string name="tab_library">Библиотека</string>
     <string name="tab_settings">Настройки</string>
     <string name="settings_app">Приложение</string>
-    <string name="settings_phone">Этот телефон</string>
+    <string name="settings_phone">Устройство</string>
     <string name="settings_games">Игры</string>
     <string name="signed_in">Вход в Steam выполнен</string>
     <string name="language">Язык</string>
     <string name="language_phone">Как на телефоне</string>
     <string name="version_label">Версия</string>
-    <string name="free_space">Место для игр</string>
-    <string name="phone_ready">Есть всё, что нужно для игр</string>
-    <string name="phone_needs_arm64">Для игр нужен 64-битный телефон на ARM</string>
-    <string name="phone_other_graphics">Пробно: игры идут на графическом драйвере самого чипа, он проверен хуже, чем Snapdragon</string>
+    <string name="free_space">Хранилище</string>
+    <string name="phone_ready">Устройство поддерживается</string>
+    <string name="phone_needs_arm64">Нужен 64-битный процессор ARM</string>
+    <string name="phone_other_graphics">Экспериментальная поддержка: лучше всего игры работают на Snapdragon</string>
     <string name="steam_client">Открыть Steam для Windows</string>
-    <string name="steam_client_note">Нужно редко: игры, которым нужен Steam, запускают его сами</string>
-    <string name="windows_test">Проверить, запустятся ли игры</string>
-    <string name="windows_test_note">Короткая проверка. Скачает около 90 МБ и займёт 600 МБ памяти</string>
+    <string name="steam_client_note">Обычно не требуется: игры запускают его сами</string>
+    <string name="windows_test">Тест запуска игр</string>
+    <string name="windows_test_note">Проверяет среду Windows. Загрузка 90 МБ, на диске 600 МБ</string>
     <string name="copy_report">Скопировать отчёт</string>
     <string name="copied">Скопировано</string>
     <string name="search">Поиск по играм</string>
@@ -60,7 +60,7 @@
     <string name="jump_back_in">Продолжить игру</string>
     <string name="library_loading">Загружаем библиотеку…</string>
     <string name="library_empty">На этом аккаунте нет игр.</string>
-    <string name="none_on_phone">На телефоне пока нет игр. Открой игру и нажми «Скачать».</string>
+    <string name="none_on_phone">На телефоне пока нет игр. Откройте игру и нажмите «Скачать».</string>
     <string name="nothing_found">Ничего не найдено.</string>
     <string name="try_again">Повторить</string>
     <string name="back">Назад</string>
@@ -78,56 +78,56 @@
     <string name="delete">Удалить</string>
     <string name="delete_game">Удалить с телефона</string>
     <string name="delete_game_question">Удалить скачанные файлы игры %1$s?</string>
-    <string name="metered_question">Это платный или ограниченный интернет. Игры часто весят много гигабайт. Всё равно скачать?</string>
+    <string name="metered_question">Лимитное подключение. Игры часто весят много гигабайт. Скачать?</string>
     <string name="downloads">Загрузки</string>
-    <string name="download_preparing">Спрашиваем у Steam список файлов…</string>
+    <string name="download_preparing">Получаем список файлов…</string>
     <string name="download_progress">%1$s из %2$s</string>
     <string name="percent">%1$d %%</string>
     <string name="download_paused">На паузе</string>
     <string name="download_done">Скачано</string>
-    <string name="download_busy">Скачивается %1$s. Поставь её на паузу, чтобы начать другую.</string>
-    <string name="error_space">Не хватает места. Освободи %1$s и попробуй снова.</string>
-    <string name="error_not_available">Steam не даёт этому аккаунту версию игры для Windows.</string>
-    <string name="error_download">Не удалось скачать. Попробуй ещё раз.</string>
-    <string name="error_web_session">Steam больше не принимает сохранённый вход. Выйди в настройках и войди снова.</string>
-    <string name="anti_cheat_warning">Игру %1$s защищает %2$s. Он ищет всё, что не похоже на обычный ПК, а телефон как раз такой. Игра может не запуститься, а за игру по сети аккаунт Steam могут в ней заблокировать.</string>
+    <string name="download_busy">Скачивается %1$s. Поставьте загрузку на паузу, чтобы начать другую.</string>
+    <string name="error_space">Недостаточно места. Освободите %1$s и повторите.</string>
+    <string name="error_not_available">Для этого аккаунта в Steam нет версии игры для Windows.</string>
+    <string name="error_download">Ошибка загрузки. Повторите попытку.</string>
+    <string name="error_web_session">Steam больше не принимает сохранённый вход. Выйдите из аккаунта в настройках и войдите снова.</string>
+    <string name="anti_cheat_warning">%1$s защищена античитом %2$s. Он может принять телефон за подмену ПК: игра может не запуститься, а за игру по сети аккаунт Steam могут заблокировать в этой игре.</string>
     <string name="play_anyway">Всё равно играть</string>
     <string name="launch_settings">Настройки запуска</string>
-    <string name="group_picture">Картинка</string>
+    <string name="group_picture">Графика</string>
     <string name="group_controls">Управление</string>
-    <string name="group_speed">Скорость и стабильность</string>
-    <string name="group_start">Запуск игры (для опытных)</string>
-    <string name="option_screen">Чёткость картинки</string>
-    <string name="option_screen_note">Чем менее чётко, тем быстрее</string>
-    <string name="option_frame_limit">Ограничение кадров в секунду</string>
-    <string name="option_textures">Детализация поверхностей</string>
-    <string name="option_textures_note">Ниже детализация — меньше оперативной памяти и вылетов</string>
-    <string name="option_direct3d">Графический движок</string>
-    <string name="option_direct3d_note">Смени, если картинка чёрная или с ошибками</string>
-    <string name="option_translator">Эмуляция процессора ПК</string>
-    <string name="option_translator_note">Смени, если игра не запускается или вылетает</string>
-    <string name="option_avx">Поддержка AVX</string>
-    <string name="option_avx_note">Включай, только если игра пишет, что ей нужен AVX</string>
+    <string name="group_speed">Производительность и совместимость</string>
+    <string name="group_start">Запуск</string>
+    <string name="option_screen">Разрешение</string>
+    <string name="option_screen_note">Ниже разрешение — выше FPS</string>
+    <string name="option_frame_limit">Лимит FPS</string>
+    <string name="option_textures">Качество текстур</string>
+    <string name="option_textures_note">Ниже качество — меньше расход ОЗУ, реже вылеты</string>
+    <string name="option_direct3d">Рендер Direct3D</string>
+    <string name="option_direct3d_note">Смените при чёрном экране или артефактах</string>
+    <string name="option_translator">Транслятор x86</string>
+    <string name="option_translator_note">Смените, если игра не запускается или вылетает</string>
+    <string name="option_avx">Инструкции AVX</string>
+    <string name="option_avx_note">Включите, если игра требует AVX</string>
     <string name="picture_stretched">Растянуть на весь экран</string>
-    <string name="picture_stretched_note">Убирает чёрные полосы, но картинка может стать шире</string>
-    <string name="option_fps">Показывать кадры в секунду</string>
-    <string name="controls">Кнопки на экране</string>
-    <string name="touch">Касания</string>
-    <string name="option_short_queue">Быстрее отклик на нажатия</string>
-    <string name="option_short_queue_note">Плавность может стать хуже</string>
-    <string name="option_fast_cores">Только мощные ядра</string>
-    <string name="option_fast_cores_note">Попробуй, если игра дёргается. Телефон греется сильнее</string>
-    <string name="option_fast_translation">Ускорить эмуляцию процессора</string>
-    <string name="option_fast_translation_note">Быстрее, но некоторые игры вылетают</string>
-    <string name="option_fast_sync">Ускорить параллельную работу</string>
-    <string name="option_fast_sync_note">Выключи, если игра зависает</string>
-    <string name="option_program">Какой файл запускает игру</string>
-    <string name="option_arguments">Команды запуска</string>
-    <string name="option_steam">Запускать Steam вместе с игрой</string>
-    <string name="option_steam_note">Включи, если игра пишет, что Steam не запущен</string>
-    <string name="option_reset">Сбросить настройки</string>
+    <string name="picture_stretched_note">Без чёрных полос, но с искажением пропорций</string>
+    <string name="option_fps">Счётчик FPS</string>
+    <string name="controls">Экранное управление</string>
+    <string name="touch">Сенсорный ввод</string>
+    <string name="option_short_queue">Низкая задержка ввода</string>
+    <string name="option_short_queue_note">Короче очередь кадров, плавность может снизиться</string>
+    <string name="option_fast_cores">Только производительные ядра</string>
+    <string name="option_fast_cores_note">Меньше рывков, но сильнее нагрев</string>
+    <string name="option_fast_translation">Быстрая трансляция x86</string>
+    <string name="option_fast_translation_note">Выше FPS, но часть игр вылетает</string>
+    <string name="option_fast_sync">Быстрая синхронизация потоков</string>
+    <string name="option_fast_sync_note">Выключите, если игра зависает</string>
+    <string name="option_program">Исполняемый файл</string>
+    <string name="option_arguments">Аргументы запуска</string>
+    <string name="option_steam">Запускать клиент Steam</string>
+    <string name="option_steam_note">Для игр, которым нужен запущенный Steam</string>
+    <string name="option_reset">Сбросить настройки запуска</string>
     <string name="option_reset_question">Сбросить все настройки запуска этой игры?</string>
-    <string name="option_update">Проверить новую версию</string>
+    <string name="option_update">Проверить обновление игры</string>
     <string name="automatic">Автоматически</string>
     <string name="none">Нет</string>
     <string name="on">Включено</string>
@@ -142,12 +142,12 @@
     <string name="step_steam_install">Устанавливаем Steam…</string>
     <string name="signing_in_steam">Входим в Steam…</string>
     <string name="closing">Закрываем игру…</string>
-    <string name="no_program">В этой игре не нашлось программы для Windows. Выбери её в настройках запуска.</string>
-    <string name="ended_early">Windows остановилась, ничего не показав (код %1$d).</string>
+    <string name="no_program">Не найден исполняемый файл Windows. Выберите его в настройках запуска.</string>
+    <string name="ended_early">Windows завершила работу до запуска игры (код %1$d).</string>
     <string name="game_failed">Игра не запустилась</string>
     <string name="details">Подробности</string>
     <string name="close">Закрыть</string>
-    <string name="closed_early">Игра %1$s закрылась. Если она закрылась сама, скопируй отчёт, чтобы узнать почему.</string>
+    <string name="closed_early">%1$s закрылась. Если это произошло само, скопируйте отчёт.</string>
     <string name="game_menu">Меню игры</string>
     <string name="resume_game">Вернуться в игру</string>
     <string name="keyboard">Клавиатура</string>
@@ -159,46 +159,46 @@
         <item>Низкая</item>
     </string-array>
     <string-array name="direct3d">
-        <item>Обычный</item>
-        <item>Deviant, пробный</item>
+        <item>DXVK</item>
+        <item>Deviant (бета)</item>
     </string-array>
     <string-array name="translators">
-        <item>Обычная</item>
-        <item>Deviant, пробная</item>
+        <item>FEX</item>
+        <item>Deviant (бета)</item>
     </string-array>
     <string-array name="screens">
         <item>Автоматически</item>
-        <item>Низкая (540p)</item>
-        <item>Высокая (1080p)</item>
-        <item>Максимальная</item>
+        <item>540p</item>
+        <item>1080p</item>
+        <item>Родное</item>
         <item>800×600</item>
     </string-array>
     <string-array name="frame_limits">
-        <item>Без ограничения</item>
-        <item>Как у экрана</item>
-        <item>60</item>
-        <item>30</item>
+        <item>Без лимита</item>
+        <item>По частоте экрана</item>
+        <item>60 FPS</item>
+        <item>30 FPS</item>
     </string-array>
     <string-array name="controls">
         <item>Геймпад</item>
-        <item>Клавиши клавиатуры</item>
-        <item>Ничего</item>
+        <item>Клавиатура</item>
+        <item>Выключено</item>
     </string-array>
     <string-array name="touch_modes">
-        <item>Нажатие там, где коснулся</item>
-        <item>Как тачпад ноутбука</item>
+        <item>Прямое касание</item>
+        <item>Тачпад</item>
     </string-array>
-    <string name="filter_unfinished">Недокачанные</string>
+    <string name="filter_unfinished">Не докачаны</string>
     <string name="filter_favorite">Избранные</string>
-    <string name="filter_played">Играл</string>
-    <string name="filter_new">Не запускал</string>
-    <string name="favorite">В избранном</string>
-    <string name="favorite_note">Со звёздочкой и в начале списка</string>
+    <string name="filter_played">Запускались</string>
+    <string name="filter_new">Не запускались</string>
+    <string name="favorite">Избранное</string>
+    <string name="favorite_note">Отмечается звездой и показывается первой</string>
     <string name="settings_look">Оформление</string>
     <string name="theme">Тема</string>
     <string name="theme_own">Своя</string>
     <string name="theme_background">Цвет фона</string>
-    <string name="theme_accent">Цвет кнопок</string>
+    <string name="theme_accent">Акцентный цвет</string>
     <string name="back_midnight">Тёмно-синий</string>
     <string name="back_black">Чёрный</string>
     <string name="back_graphite">Серый</string>
@@ -220,73 +220,73 @@
     <string name="theme_ocean">Океан</string>
     <string name="theme_plum">Слива</string>
     <string name="theme_forest">Лес</string>
-    <string name="theme_crimson">Багровая</string>
-    <string name="version_note">Нажми, чтобы проверить обновление</string>
+    <string name="theme_crimson">Багрянец</string>
+    <string name="version_note">Проверить обновление</string>
     <string name="checking_updates">Проверяем обновления…</string>
-    <string name="up_to_date">У тебя последняя версия</string>
-    <string name="update_ready">Обновление скачано. Нажми «Обновить приложение»</string>
-    <string name="phone_details">Твой телефон</string>
-    <string name="free_space_note">Память для скачанных игр (не оперативная). Нажми, чтобы освободить</string>
+    <string name="up_to_date">Установлена последняя версия</string>
+    <string name="update_ready">Обновление скачано. Нажмите «Обновить приложение»</string>
+    <string name="phone_details">Об устройстве</string>
+    <string name="free_space_note">Место для игр (не ОЗУ). Нажмите, чтобы освободить</string>
     <string name="free_of">Свободно %1$s из %2$s</string>
-    <string name="phone_facts">Модель: %1$s\nПроцессор: %2$s\nОперативная память (занята во время игры): %3$s\nAndroid: %4$s\n\n%5$s</string>
-    <string name="group_preset">Быстрая настройка</string>
-    <string name="option_preset">Набор настроек</string>
-    <string name="preset_own">Свой</string>
-    <string name="preset_own_note">Ты менял настройки вручную</string>
-    <string name="option_frame_limit_note">Меньше кадров — меньше расход батареи и нагрев</string>
-    <string name="option_fps_note">Число в углу: чем больше, тем плавнее идёт игра</string>
-    <string name="controls_note">Что нарисовано поверх игры</string>
-    <string name="touch_note">Что делает палец на экране</string>
-    <string name="option_program_note">Смени, если открывается лаунчер или ничего</string>
-    <string name="option_arguments_note">Дополнительный текст для игры, как в Steam</string>
+    <string name="phone_facts">Модель: %1$s\nПроцессор: %2$s\nОЗУ: %3$s\nAndroid: %4$s\n\n%5$s</string>
+    <string name="group_preset">Пресет</string>
+    <string name="option_preset">Пресет настроек</string>
+    <string name="preset_own">Пользовательский</string>
+    <string name="preset_own_note">Настройки изменены вручную</string>
+    <string name="option_frame_limit_note">Ограничение снижает нагрев и расход батареи</string>
+    <string name="option_fps_note">Показывает кадры в секунду в углу экрана</string>
+    <string name="controls_note">Кнопки поверх игры</string>
+    <string name="touch_note">Как касания управляют курсором</string>
+    <string name="option_program_note">Смените, если открывается лаунчер или ничего</string>
+    <string name="option_arguments_note">Как «Параметры запуска» в Steam</string>
     <string-array name="presets">
         <item>Рекомендуемый</item>
-        <item>Быстрее</item>
-        <item>Красивее</item>
-        <item>Беречь батарею</item>
-        <item>Если игра не запускается</item>
+        <item>Производительность</item>
+        <item>Качество</item>
+        <item>Энергосбережение</item>
+        <item>Совместимость</item>
     </string-array>
     <string-array name="preset_notes">
-        <item>Подходит большинству игр</item>
-        <item>Плавнее, но картинка менее чёткая</item>
-        <item>Самая чёткая, может тормозить</item>
-        <item>30 кадров, меньше нагрев</item>
-        <item>Самые осторожные настройки</item>
+        <item>Настройки по умолчанию</item>
+        <item>540p, средние текстуры, быстрая трансляция x86</item>
+        <item>Разрешение экрана, высокие текстуры</item>
+        <item>540p, лимит 30 FPS</item>
+        <item>Без быстрой синхронизации: если игра зависает</item>
     </string-array>
     <string-array name="screen_notes">
-        <item>Приложение выберет под твой телефон</item>
-        <item>Самая быстрая</item>
-        <item>Чётко, нужен мощный телефон</item>
-        <item>Полная чёткость экрана</item>
-        <item>Для старых игр</item>
+        <item>Подбирается под устройство</item>
+        <item>Максимальный FPS</item>
+        <item>Нужен мощный телефон</item>
+        <item>Полное разрешение экрана</item>
+        <item>Для старых игр, формат 4:3</item>
     </string-array>
     <string-array name="frame_limit_notes">
-        <item>Решает игра</item>
-        <item>Столько, сколько показывает экран</item>
-        <item>Плавно</item>
-        <item>Лучше всего бережёт батарею</item>
+        <item>Определяет игра</item>
+        <item>Не выше частоты обновления экрана</item>
+        <item>Плавная картинка</item>
+        <item>Минимальный расход батареи</item>
     </string-array>
     <string-array name="texture_notes">
-        <item>По объёму оперативной памяти</item>
-        <item>Как задумано в игре, нужно больше всего памяти</item>
-        <item>Чуть размыто, памяти намного меньше</item>
-        <item>Размыто, памяти меньше всего</item>
+        <item>По объёму ОЗУ устройства</item>
+        <item>Оригинальные, больше всего ОЗУ</item>
+        <item>Половинное разрешение, ОЗУ заметно меньше</item>
+        <item>Четверть разрешения, минимум ОЗУ</item>
     </string-array>
     <string-array name="direct3d_notes">
-        <item>Подходит большинству игр</item>
-        <item>Наш собственный, ещё проверяется</item>
+        <item>Стандартный, работает поверх Vulkan</item>
+        <item>Собственный, в разработке</item>
     </string-array>
     <string-array name="translator_notes">
-        <item>Подходит большинству игр</item>
-        <item>Наша собственная, ещё проверяется</item>
+        <item>Стандартный</item>
+        <item>Собственный, в разработке</item>
     </string-array>
     <string-array name="control_notes">
-        <item>Для игр под контроллер</item>
+        <item>Для игр с поддержкой контроллера</item>
         <item>Для игр без поддержки контроллера</item>
-        <item>Экран остаётся чистым</item>
+        <item>Только игра, без кнопок</item>
     </string-array>
     <string-array name="touch_notes">
-        <item>Клик прямо под пальцем</item>
-        <item>Веди пальцем, чтобы двигать стрелку; коснись для клика</item>
+        <item>Клик в точке касания</item>
+        <item>Палец двигает курсор, тап — клик</item>
     </string-array>
 </resources>

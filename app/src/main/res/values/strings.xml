@@ -6,7 +6,7 @@
     <string name="sign_in_title">Sign in to Steam</string>
     <string name="sign_in_subtitle">Your games, right on this phone. No PC needed.</string>
     <string name="step_open">Open the Steam app on another device</string>
-    <string name="step_scan">Tap the Steam Guard shield, then scan this code</string>
+    <string name="step_scan">Open Steam Guard and scan the QR code</string>
     <string name="step_approve">Approve the sign-in</string>
     <string name="use_password">Sign in with a password</string>
     <string name="status_connecting">Connecting to Steam…</string>
@@ -36,19 +36,19 @@
     <string name="tab_library">Library</string>
     <string name="tab_settings">Settings</string>
     <string name="settings_app">App</string>
-    <string name="settings_phone">This phone</string>
+    <string name="settings_phone">Device</string>
     <string name="settings_games">Games</string>
     <string name="signed_in">Signed in to Steam</string>
     <string name="language">Language</string>
     <string name="language_phone">Same as the phone</string>
     <string name="version_label">Version</string>
-    <string name="free_space">Storage space for games</string>
+    <string name="free_space">Storage</string>
     <string name="phone_ready">Has what running games needs</string>
     <string name="phone_needs_arm64">Games need a 64-bit ARM phone</string>
     <string name="phone_other_graphics">Experimental: games use this chip\'s own graphics driver, which is less tested than Snapdragon</string>
     <string name="steam_client">Open Steam for Windows</string>
     <string name="steam_client_note">You rarely need this: games that require Steam start it themselves</string>
-    <string name="windows_test">Check that games can start</string>
+    <string name="windows_test">Game launch test</string>
     <string name="windows_test_note">Runs a short test. Downloads about 90 MB, takes 600 MB of storage</string>
     <string name="copy_report">Copy report</string>
     <string name="copied">Copied</string>
@@ -95,41 +95,41 @@
     <string name="anti_cheat_warning">%1$s is protected by %2$s. It looks for anything unlike an ordinary PC, and a phone is that. The game may not start, and playing online could get your Steam account banned from it.</string>
     <string name="play_anyway">Play anyway</string>
     <string name="launch_settings">Launch settings</string>
-    <string name="group_picture">Picture</string>
+    <string name="group_picture">Graphics</string>
     <string name="group_controls">Controls</string>
-    <string name="group_speed">Speed and stability</string>
-    <string name="group_start">Game start (for experts)</string>
-    <string name="option_screen">Picture sharpness</string>
-    <string name="option_screen_note">Less sharp runs faster</string>
-    <string name="option_frame_limit">Frames per second limit</string>
-    <string name="option_textures">Surface detail</string>
-    <string name="option_textures_note">Lower detail uses less RAM, so games close less often</string>
-    <string name="option_direct3d">Graphics engine</string>
-    <string name="option_direct3d_note">Change it if the picture is broken or black</string>
-    <string name="option_translator">PC processor emulation</string>
-    <string name="option_translator_note">Change it if the game does not start or crashes</string>
-    <string name="option_avx">AVX support</string>
-    <string name="option_avx_note">Turn on only if the game says it needs AVX</string>
-    <string name="picture_stretched">Stretch to the whole screen</string>
-    <string name="picture_stretched_note">Removes black bars, shapes may look wider</string>
-    <string name="option_fps">Show frames per second</string>
-    <string name="controls">Screen controls</string>
-    <string name="touch">Touch</string>
-    <string name="option_short_queue">Faster response to touches</string>
-    <string name="option_short_queue_note">The game may become less smooth</string>
-    <string name="option_fast_cores">Use only powerful cores</string>
-    <string name="option_fast_cores_note">Try it if the game stutters. The phone heats more</string>
-    <string name="option_fast_translation">Speed up the processor emulation</string>
-    <string name="option_fast_translation_note">More speed, but some games crash</string>
-    <string name="option_fast_sync">Speed up parallel work</string>
+    <string name="group_speed">Performance and compatibility</string>
+    <string name="group_start">Launch</string>
+    <string name="option_screen">Resolution</string>
+    <string name="option_screen_note">Lower resolution, higher FPS</string>
+    <string name="option_frame_limit">FPS limit</string>
+    <string name="option_textures">Texture quality</string>
+    <string name="option_textures_note">Lower quality uses less RAM, with fewer crashes</string>
+    <string name="option_direct3d">Direct3D renderer</string>
+    <string name="option_direct3d_note">Switch if the screen is black or glitched</string>
+    <string name="option_translator">x86 translator</string>
+    <string name="option_translator_note">Switch if the game does not start or crashes</string>
+    <string name="option_avx">AVX instructions</string>
+    <string name="option_avx_note">Turn on if the game requires AVX</string>
+    <string name="picture_stretched">Stretch to full screen</string>
+    <string name="picture_stretched_note">No black bars, but proportions are distorted</string>
+    <string name="option_fps">FPS counter</string>
+    <string name="controls">On-screen controls</string>
+    <string name="touch">Touch input</string>
+    <string name="option_short_queue">Low input latency</string>
+    <string name="option_short_queue_note">Shorter frame queue, may be less smooth</string>
+    <string name="option_fast_cores">Performance cores only</string>
+    <string name="option_fast_cores_note">Less stutter, more heat</string>
+    <string name="option_fast_translation">Fast x86 translation</string>
+    <string name="option_fast_translation_note">Higher FPS, but some games crash</string>
+    <string name="option_fast_sync">Fast thread synchronisation</string>
     <string name="option_fast_sync_note">Turn off if the game freezes</string>
-    <string name="option_program">Which file starts the game</string>
-    <string name="option_arguments">Launch commands</string>
-    <string name="option_steam">Start Steam with the game</string>
-    <string name="option_steam_note">Turn on if the game complains that Steam is not running</string>
-    <string name="option_reset">Reset to defaults</string>
+    <string name="option_program">Executable</string>
+    <string name="option_arguments">Launch arguments</string>
+    <string name="option_steam">Start the Steam client</string>
+    <string name="option_steam_note">For games that need Steam running</string>
+    <string name="option_reset">Reset launch settings</string>
     <string name="option_reset_question">Reset all launch settings of this game?</string>
-    <string name="option_update">Check for a new version</string>
+    <string name="option_update">Check for a game update</string>
     <string name="automatic">Automatic</string>
     <string name="none">None</string>
     <string name="on">On</string>
@@ -161,36 +161,36 @@
         <item>Low</item>
     </string-array>
     <string-array name="direct3d">
-        <item>Standard</item>
-        <item>Deviant, experimental</item>
+        <item>DXVK</item>
+        <item>Deviant (beta)</item>
     </string-array>
     <string-array name="translators">
-        <item>Standard</item>
-        <item>Deviant, experimental</item>
+        <item>FEX</item>
+        <item>Deviant (beta)</item>
     </string-array>
     <string-array name="screens">
         <item>Automatic</item>
-        <item>Low (540p)</item>
-        <item>High (1080p)</item>
-        <item>Maximum</item>
+        <item>540p</item>
+        <item>1080p</item>
+        <item>Native</item>
         <item>800×600</item>
     </string-array>
     <string-array name="frame_limits">
         <item>No limit</item>
-        <item>Match the screen</item>
-        <item>60</item>
-        <item>30</item>
+        <item>Screen refresh rate</item>
+        <item>60 FPS</item>
+        <item>30 FPS</item>
     </string-array>
     <string-array name="controls">
         <item>Gamepad</item>
-        <item>Keyboard keys</item>
-        <item>Nothing</item>
+        <item>Keyboard</item>
+        <item>Off</item>
     </string-array>
     <string-array name="touch_modes">
-        <item>Tap where you press</item>
-        <item>Like a laptop touchpad</item>
+        <item>Direct touch</item>
+        <item>Touchpad</item>
     </string-array>
-    <string name="filter_unfinished">Not finished</string>
+    <string name="filter_unfinished">Partly downloaded</string>
     <string name="filter_favorite">Favorites</string>
     <string name="filter_played">Played</string>
     <string name="filter_new">Never played</string>
@@ -200,7 +200,7 @@
     <string name="theme">Theme</string>
     <string name="theme_own">My own</string>
     <string name="theme_background">Background color</string>
-    <string name="theme_accent">Button color</string>
+    <string name="theme_accent">Accent color</string>
     <string name="back_midnight">Dark blue</string>
     <string name="back_black">Black</string>
     <string name="back_graphite">Gray</string>
@@ -227,68 +227,68 @@
     <string name="checking_updates">Checking for updates…</string>
     <string name="up_to_date">You have the latest version</string>
     <string name="update_ready">Update downloaded. Tap “Update the app”</string>
-    <string name="phone_details">Your phone</string>
+    <string name="phone_details">About this device</string>
     <string name="free_space_note">Room for downloaded games (not RAM). Tap to free some</string>
     <string name="free_of">%1$s free of %2$s</string>
     <string name="phone_facts">Model: %1$s\nProcessor: %2$s\nRAM (memory used while playing): %3$s\nAndroid: %4$s\n\n%5$s</string>
-    <string name="group_preset">Quick setup</string>
+    <string name="group_preset">Preset</string>
     <string name="option_preset">Settings preset</string>
-    <string name="preset_own">My own</string>
-    <string name="preset_own_note">You changed settings by hand</string>
-    <string name="option_frame_limit_note">A lower limit saves battery and heats less</string>
-    <string name="option_fps_note">A number in the corner that shows how smooth the game is</string>
-    <string name="controls_note">What is drawn over the game</string>
-    <string name="touch_note">What a finger on the screen does</string>
-    <string name="option_program_note">Change it if a launcher or nothing opens</string>
-    <string name="option_arguments_note">Extra text passed to the game, as in Steam</string>
+    <string name="preset_own">Custom</string>
+    <string name="preset_own_note">Settings changed by hand</string>
+    <string name="option_frame_limit_note">A limit reduces heat and battery drain</string>
+    <string name="option_fps_note">Frames per second in the corner</string>
+    <string name="controls_note">Buttons over the game</string>
+    <string name="touch_note">How touches move the cursor</string>
+    <string name="option_program_note">Switch if a launcher or nothing opens</string>
+    <string name="option_arguments_note">Like “Launch options” in Steam</string>
     <string-array name="presets">
         <item>Recommended</item>
-        <item>Faster</item>
-        <item>Better picture</item>
-        <item>Save battery</item>
-        <item>If the game won\'t start</item>
+        <item>Performance</item>
+        <item>Quality</item>
+        <item>Battery saver</item>
+        <item>Compatibility</item>
     </string-array>
     <string-array name="preset_notes">
-        <item>A good balance for most games</item>
-        <item>Smoother, the picture is less sharp</item>
-        <item>Sharpest, may run slower</item>
-        <item>30 frames, less heat</item>
-        <item>The most careful settings</item>
+        <item>Default settings</item>
+        <item>540p, medium textures, fast x86 translation</item>
+        <item>Screen resolution, high textures</item>
+        <item>540p, 30 FPS limit</item>
+        <item>No fast synchronisation: if the game freezes</item>
     </string-array>
     <string-array name="screen_notes">
-        <item>The app chooses for your phone</item>
-        <item>Fastest</item>
-        <item>Sharp, needs a strong phone</item>
-        <item>Your screen\'s full sharpness</item>
-        <item>For old games</item>
+        <item>Chosen for this device</item>
+        <item>Highest FPS</item>
+        <item>Needs a powerful phone</item>
+        <item>Full screen resolution</item>
+        <item>For old games, 4:3</item>
     </string-array>
     <string-array name="frame_limit_notes">
         <item>The game decides</item>
-        <item>As many as the screen can show</item>
-        <item>Smooth</item>
-        <item>Saves the most battery</item>
+        <item>No more than the screen can show</item>
+        <item>Smooth picture</item>
+        <item>Lowest battery drain</item>
     </string-array>
     <string-array name="texture_notes">
-        <item>Chosen by your phone\'s RAM</item>
-        <item>As the game intended, needs the most RAM</item>
-        <item>Slightly blurry, much less RAM</item>
-        <item>Blurry, the least RAM</item>
+        <item>Chosen by the device’s RAM</item>
+        <item>Original, the most RAM</item>
+        <item>Half resolution, much less RAM</item>
+        <item>Quarter resolution, the least RAM</item>
     </string-array>
     <string-array name="direct3d_notes">
-        <item>Works with most games</item>
-        <item>Our own, still being tested</item>
+        <item>Standard, runs on Vulkan</item>
+        <item>Our own, in development</item>
     </string-array>
     <string-array name="translator_notes">
-        <item>Works with most games</item>
-        <item>Our own, still being tested</item>
+        <item>Standard</item>
+        <item>Our own, in development</item>
     </string-array>
     <string-array name="control_notes">
-        <item>For games made for a controller</item>
+        <item>For games with controller support</item>
         <item>For games without controller support</item>
-        <item>The screen stays clean</item>
+        <item>The game only, no buttons</item>
     </string-array>
     <string-array name="touch_notes">
-        <item>The click happens under your finger</item>
-        <item>Slide to move the arrow, tap to click</item>
+        <item>Clicks where you touch</item>
+        <item>Slide to move the cursor, tap to click</item>
     </string-array>
 </resources>

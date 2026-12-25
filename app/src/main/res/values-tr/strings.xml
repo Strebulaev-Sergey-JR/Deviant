@@ -97,32 +97,32 @@
     <string name="group_controls">Kontroller</string>
     <string name="group_speed">Hız ve kararlılık</string>
     <string name="group_start">Oyun başlatma (ileri düzey)</string>
-    <string name="option_screen">Görüntü netliği</string>
+    <string name="option_screen">Çözünürlük</string>
     <string name="option_screen_note">Daha az netlik daha hızlı çalışır</string>
-    <string name="option_frame_limit">Saniyedeki kare sınırı</string>
-    <string name="option_textures">Yüzey ayrıntısı</string>
+    <string name="option_frame_limit">FPS sınırı</string>
+    <string name="option_textures">Doku kalitesi</string>
     <string name="option_textures_note">Az ayrıntı az RAM kullanır, oyun daha az kapanır</string>
-    <string name="option_direct3d">Grafik motoru</string>
+    <string name="option_direct3d">Direct3D oluşturucu</string>
     <string name="option_direct3d_note">Görüntü siyah veya bozuksa değiştir</string>
-    <string name="option_translator">PC işlemcisi öykünmesi</string>
+    <string name="option_translator">x86 çevirici</string>
     <string name="option_translator_note">Oyun açılmıyor veya kapanıyorsa değiştir</string>
     <string name="option_avx">AVX desteği</string>
     <string name="option_avx_note">Yalnızca oyun AVX isterse aç</string>
     <string name="picture_stretched">Tüm ekrana yay</string>
     <string name="picture_stretched_note">Siyah şeritleri kaldırır, görüntü genişleyebilir</string>
-    <string name="option_fps">Saniyedeki kareyi göster</string>
+    <string name="option_fps">FPS sayacı</string>
     <string name="controls">Ekran kontrolleri</string>
-    <string name="touch">Dokunma</string>
+    <string name="touch">Dokunma girişi</string>
     <string name="option_short_queue">Dokunuşa daha hızlı tepki</string>
     <string name="option_short_queue_note">Akıcılık azalabilir</string>
-    <string name="option_fast_cores">Yalnızca güçlü çekirdekler</string>
+    <string name="option_fast_cores">Yalnızca performans çekirdekleri</string>
     <string name="option_fast_cores_note">Oyun takılıyorsa dene. Telefon daha çok ısınır</string>
-    <string name="option_fast_translation">İşlemci öykünmesini hızlandır</string>
+    <string name="option_fast_translation">Hızlı x86 çevirisi</string>
     <string name="option_fast_translation_note">Daha hızlı, ama bazı oyunlar kapanır</string>
-    <string name="option_fast_sync">Paralel çalışmayı hızlandır</string>
+    <string name="option_fast_sync">Hızlı iş parçacığı eşitleme</string>
     <string name="option_fast_sync_note">Oyun donuyorsa kapat</string>
-    <string name="option_program">Oyunu başlatan dosya</string>
-    <string name="option_arguments">Başlatma komutları</string>
+    <string name="option_program">Çalıştırılabilir dosya</string>
+    <string name="option_arguments">Başlatma seçenekleri</string>
     <string name="option_steam">Oyunla birlikte Steam’i aç</string>
     <string name="option_steam_note">Oyun Steam açık değil diyorsa aç</string>
     <string name="option_reset">Varsayılana dön</string>
@@ -159,12 +159,12 @@
         <item>Düşük</item>
     </string-array>
     <string-array name="direct3d">
-        <item>Standart</item>
-        <item>Deviant, deneysel</item>
+        <item>DXVK</item>
+        <item>Deviant (beta)</item>
     </string-array>
     <string-array name="translators">
-        <item>Standart</item>
-        <item>Deviant, deneysel</item>
+        <item>FEX</item>
+        <item>Deviant (beta)</item>
     </string-array>
     <string-array name="screens">
         <item>Otomatik</item>
@@ -180,13 +180,13 @@
         <item>30</item>
     </string-array>
     <string-array name="controls">
-        <item>Oyun kolu</item>
-        <item>Klavye tuşları</item>
-        <item>Hiçbiri</item>
+        <item>Gamepad</item>
+        <item>Klavye</item>
+        <item>Kapalı</item>
     </string-array>
     <string-array name="touch_modes">
-        <item>Dokunduğun yere tıklar</item>
-        <item>Dizüstü dokunmatik yüzeyi gibi</item>
+        <item>Doğrudan dokunma</item>
+        <item>Dokunmatik yüzey</item>
     </string-array>
     <string name="filter_unfinished">Yarım kalanlar</string>
     <string name="filter_favorite">Favoriler</string>
@@ -231,7 +231,7 @@
     <string name="phone_facts">Model: %1$s\nİşlemci: %2$s\nRAM (oyun sırasında kullanılan bellek): %3$s\nAndroid: %4$s\n\n%5$s</string>
     <string name="group_preset">Hızlı ayar</string>
     <string name="option_preset">Ayar profili</string>
-    <string name="preset_own">Kendi ayarım</string>
+    <string name="preset_own">Özel</string>
     <string name="preset_own_note">Ayarları elle değiştirdin</string>
     <string name="option_frame_limit_note">Düşük sınır pili korur ve daha az ısıtır</string>
     <string name="option_fps_note">Köşedeki sayı: ne kadar büyükse o kadar akıcı</string>
@@ -241,10 +241,10 @@
     <string name="option_arguments_note">Steam’deki gibi oyuna verilen ek metin</string>
     <string-array name="presets">
         <item>Önerilen</item>
-        <item>Daha hızlı</item>
-        <item>Daha güzel görüntü</item>
+        <item>Performans</item>
+        <item>Kalite</item>
         <item>Pil tasarrufu</item>
-        <item>Oyun açılmıyorsa</item>
+        <item>Uyumluluk</item>
     </string-array>
     <string-array name="preset_notes">
         <item>Çoğu oyun için dengeli</item>
