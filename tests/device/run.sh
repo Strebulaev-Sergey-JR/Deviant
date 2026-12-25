@@ -77,39 +77,30 @@ claims='{"iss":"steam","sub":"76561197960287930","aud":["client","web","renew","
 fake_token="$(part '{"typ":"JWT","alg":"EdDSA"}').$(part "$claims").$(head -c 64 /dev/zero | base64 -w0 | tr '+/' '-_' | tr -d '=')"
 signin="--es signin gamedecktest:76561197960287930:$fake_token"
 here=$(cd "$(dirname "$0")" && pwd)
-# Does it matter what ran in a new Windows before Steam did?
-registry() { # name
-    for hive in system user userdef; do as_app "cat files/wine/prefix/$hive.reg" > "$results/$1.$hive.reg" 2>&1; done
+# Which part of the whole test makes Steam's browser come up?
+part_of_test() { # first line, line after the last
+    eval "$(awk -v from="$1" -v to="$2" 'index($0, from) == 1 { on = 1 } index($0, to) == 1 { on = 0 } on' "$0")"
 }
-case ${ORDER:-} in
-window|programs)
-    start window.exe "WINEDEBUG=err+all,+loaddll"
-    wait_for '^window' 600
-    sleep 10
-    collect window
-    ;;
+case $ORDER in
+input) part_of_test 'say "64-bit window, input' 'say "32-bit window"' ;;
+download) part_of_test 'say "a downloaded game' 'say "3D picture"' ;;
+legacy) part_of_test 'say "3D picture"' "say \"GameDeck's own Direct3D 11" ;;
+direct3d) part_of_test "say \"GameDeck's own Direct3D 11" "say \"GameDeck's own translator" ;;
+translator) part_of_test "say \"GameDeck's own translator" 'if grep -q gamedeckcpu' ;;
 esac
-if [ "$ORDER" = programs ]; then
-    start window32.exe ""
-    wait_for '^window' 60; sleep 5
-    start vulkan.exe "WINEDEBUG=err+all"
-    wait_for 'frames 200|failed|no device|cannot|missing' 60; sleep 3
-fi
 on am force-stop $package
 sleep 3
-registry before
 launch=$((launch + 1))
 say "first start of Steam, $ORDER"
-variables="--es variables ''"
-[ "$ORDER" = quiet ] && variables="--es variables 'WINEDEBUG=err+all'"
-on "am start -n $package/.play.GameActivity --el launch $launch --ez steam true $variables $signin"
+on "am start -n $package/.play.GameActivity --el launch $launch --ez steam true --es variables '' $signin"
 for i in $(seq 60); do [ "$(state steamui_login SetLoginState)" -ge 1 ] && break; sleep 3; done
 say "ready: $(state steamui_html CreateResponse) created, $(state steamui_html BrowserReady) ready, $(state steamui_login SetLoginState) signing in"
 collect first
 for log in steamui_html webhelper cef_log; do as_app "cat \"$logs/$log.txt\"" > "$results/first.$log.txt" 2>&1; done
 on am force-stop $package
 sleep 5
-registry after
+for hive in system user; do as_app "cat files/wine/prefix/$hive.reg" > "$results/$hive.reg" 2>&1; done
+as_app "find files -type f -size -200000k ! -name \"*.log\" -exec md5sum {} +" > "$results/files.txt" 2>&1
 exit 0
 if [ "$(state steamui_html BrowserReady)" = 0 ]; then
     # Steam was the first program ever here. Does it change anything if another one was there before?
