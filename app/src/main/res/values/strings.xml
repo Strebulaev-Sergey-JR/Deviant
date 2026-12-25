@@ -49,7 +49,7 @@
     <string name="steam_client">Open Steam for Windows</string>
     <string name="steam_client_note">You rarely need this: games that require Steam start it themselves</string>
     <string name="windows_test">Game launch test</string>
-    <string name="windows_test_note">Runs a short test. Downloads about 90 MB, takes 600 MB of storage</string>
+    <string name="windows_test_note">Runs a short test. Downloads about 90 MB, takes 500 MB of storage</string>
     <string name="copy_report">Copy report</string>
     <string name="copied">Copied</string>
     <string name="search">Search your games</string>

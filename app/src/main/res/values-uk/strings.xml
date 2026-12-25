@@ -47,7 +47,7 @@
     <string name="steam_client">Відкрити Steam для Windows</string>
     <string name="steam_client_note">Потрібно рідко: ігри, яким потрібен Steam, запускають його самі</string>
     <string name="windows_test">Перевірити, чи запустяться ігри</string>
-    <string name="windows_test_note">Коротка перевірка. Завантажить близько 90 МБ і займе 600 МБ пам’яті</string>
+    <string name="windows_test_note">Коротка перевірка. Завантажить близько 90 МБ і займе 500 МБ пам’яті</string>
     <string name="copy_report">Скопіювати звіт</string>
     <string name="copied">Скопійовано</string>
     <string name="search">Пошук серед ігор</string>

@@ -47,7 +47,7 @@
     <string name="steam_client">Windows için Steam’i aç</string>
     <string name="steam_client_note">Nadiren gerekir: Steam isteyen oyunlar onu kendisi açar</string>
     <string name="windows_test">Oyunlar açılıyor mu, denetle</string>
-    <string name="windows_test_note">Kısa bir test. Yaklaşık 90 MB indirir, 600 MB yer kaplar</string>
+    <string name="windows_test_note">Kısa bir test. Yaklaşık 90 MB indirir, 500 MB yer kaplar</string>
     <string name="copy_report">Raporu kopyala</string>
     <string name="copied">Kopyalandı</string>
     <string name="search">Oyunlarında ara</string>

@@ -47,7 +47,7 @@
     <string name="steam_client">Открыть Steam для Windows</string>
     <string name="steam_client_note">Обычно не требуется: игры запускают его сами</string>
     <string name="windows_test">Тест запуска игр</string>
-    <string name="windows_test_note">Проверяет среду Windows. Загрузка 90 МБ, на диске 600 МБ</string>
+    <string name="windows_test_note">Проверяет среду Windows. Загрузка 90 МБ, на диске 500 МБ</string>
     <string name="copy_report">Скопировать отчёт</string>
     <string name="copied">Скопировано</string>
     <string name="search">Поиск по играм</string>

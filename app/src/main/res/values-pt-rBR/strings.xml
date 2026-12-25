@@ -47,7 +47,7 @@
     <string name="steam_client">Abrir o Steam para Windows</string>
     <string name="steam_client_note">Raramente necessário: jogos que precisam do Steam o abrem sozinhos</string>
     <string name="windows_test">Testar se os jogos iniciam</string>
-    <string name="windows_test_note">Teste rápido. Baixa cerca de 90 MB e ocupa 600 MB</string>
+    <string name="windows_test_note">Teste rápido. Baixa cerca de 90 MB e ocupa 500 MB</string>
     <string name="copy_report">Copiar relatório</string>
     <string name="copied">Copiado</string>
     <string name="search">Buscar nos seus jogos</string>
