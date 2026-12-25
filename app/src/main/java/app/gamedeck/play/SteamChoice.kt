@@ -1,0 +1,91 @@
+package app.gamedeck.play
+
+import android.content.Context
+import app.gamedeck.ContentFile
+import app.gamedeck.GameContent
+import app.gamedeck.Games
+import app.gamedeck.Session
+import app.gamedeck.SteamLink
+import app.gamedeck.light.Needs
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeoutException
+
+/**
+ * Which Steam a game gets: Deviant's own light one where that can say everything the game asks, and
+ * Valve's client for all others. The app finds out by itself, and a game that turns out to need more
+ * gets Valve's from its next start on.
+ */
+object SteamChoice {
+    private fun file(context: Context, appId: Int) = File(context.filesDir, "games/$appId.steam")
+
+    /** What is known of a game, as long as the app is the one that found it out: the next may know more. */
+    private fun known(context: Context, appId: Int): JSONObject? = try {
+        file(context, appId).takeIf { it.isFile }?.let { JSONObject(it.readText()) }?.takeIf { it.optLong("version") == version(context) }
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun version(context: Context) = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+
+    /** Reads the game's programs once, when it has been downloaded or before its first start. */
+    fun scan(context: Context, appId: Int): Boolean {
+        val game = Games.folder(context, appId)
+        val versions = context.assets.open("steam/versions.txt").bufferedReader().useLines { lines -> lines.filter { it.isNotEmpty() }.toSet() }
+        val why = when {
+            SteamClient.lockedOrOwn(game) -> "Valve's lock or client"
+            AntiCheat.found(context, appId) != null -> "an anti-cheat"
+            else -> Needs.unknown(game, versions).joinToString()
+        }
+        save(context, appId, JSONObject().put("version", version(context)).put("why", why))
+        return why.isEmpty()
+    }
+
+    /** Asks Steam, while it is there for the download, for what a start would otherwise have to wait for. */
+    fun learn(context: Context, link: SteamLink, content: GameContent, appId: Int, session: Session, files: List<ContentFile>) = try {
+        SteamFacts.learn(context, link, content, appId, files.map { it.depot.id }.distinct())
+        SteamFacts.askLicence(context, link, appId, session.steamId.toLong())
+    } catch (e: IOException) {
+        // It is asked again at the first start.
+        null
+    } catch (e: TimeoutException) {
+        null
+    } catch (e: ExecutionException) {
+        null
+    }
+
+    /** Whether the light one will do, as far as the game's files and its earlier starts tell. */
+    fun light(context: Context, appId: Int): Boolean {
+        val known = known(context, appId) ?: return scan(context, appId)
+        return known.optString("why").isEmpty() && known.strings("missed").isEmpty()
+    }
+
+    /** The game asked for [what], and there was no true answer to give. */
+    @Synchronized
+    fun missed(context: Context, appId: Int, what: String) {
+        val known = known(context, appId) ?: return
+        val all = known.strings("missed")
+        if (what in all) return
+        save(context, appId, known.put("missed", JSONArray(all + what)))
+    }
+
+    private fun save(context: Context, appId: Int, all: JSONObject) = try {
+        file(context, appId).apply { parentFile?.mkdirs() }.writeText(all.toString())
+    } catch (e: IOException) {
+        // It is found out again at the next start.
+    }
+
+    /** Why a game has Valve's client, for a report, or nothing. */
+    fun why(context: Context, appId: Int): String =
+        known(context, appId)?.let { (listOf(it.optString("why")) + it.strings("missed")).filter(String::isNotEmpty).joinToString() }.orEmpty()
+
+    fun forget(context: Context, appId: Int) {
+        file(context, appId).delete()
+        // Of versions before this one.
+        File(context.filesDir, "games/$appId.calls").delete()
+        SteamFacts.forget(context, appId)
+    }
+}

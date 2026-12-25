@@ -153,6 +153,8 @@
     <string name="step_steam_update">Steam wird aktualisiert… %1$d%%</string>
     <string name="steam_asks">Steam hat die Anmeldung nicht angenommen, das Spiel startet ohne Steam. Passiert das wieder, in der App ab- und neu anmelden.</string>
     <string name="steam_alone">Steam hat nicht geantwortet, das Spiel startet ohne Steam.</string>
+    <string name="not_owned">Laut Steam gehört dieses Spiel nicht zu deinem Konto.</string>
+    <string name="plays_elsewhere">Dein Konto spielt gerade auf einem anderen Gerät. Beende das Spiel zuerst dort.</string>
     <string name="closing">Spiel wird beendet…</string>
     <string name="no_program">In diesem Spiel wurde kein Windows-Programm gefunden. Wähle eins in den Starteinstellungen.</string>
     <string name="ended_early">Windows wurde beendet, bevor etwas zu sehen war (Code %1$d).</string>

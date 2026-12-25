@@ -153,6 +153,8 @@
     <string name="step_steam_update">Steam を更新中… %1$d%%</string>
     <string name="steam_asks">Steam にサインインできなかったため、Steam なしで起動します。繰り返す場合は、アプリでサインアウトして再度サインインしてください。</string>
     <string name="steam_alone">Steam が応答しないため、Steam なしで起動します。</string>
+    <string name="not_owned">Steam によると、このアカウントはこのゲームを所有していません。</string>
+    <string name="plays_elsewhere">このアカウントは別の端末でプレイ中です。先にそちらのゲームを終了してください。</string>
     <string name="closing">ゲームを終了しています…</string>
     <string name="no_program">このゲームに Windows プログラムが見つかりません。起動設定で選んでください。</string>
     <string name="ended_early">何も表示しないまま Windows が停止しました（コード %1$d）。</string>

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the small programs that deal with the Steam client inside Windows, for the phone's own
-# processor: they need no translator then, and start at once. Usage: steam.sh OUTPUT_FOLDER
+# Builds the small program that deals with the Steam client inside Windows, for the phone's own
+# processor: it needs no translator then, and starts at once. Usage: steam.sh OUTPUT_FOLDER
 set -euo pipefail
 
 TOOLCHAIN=llvm-mingw-20260721-ucrt-ubuntu-22.04-x86_64
@@ -19,9 +19,7 @@ if [ ! -d "$TOOLCHAIN" ]; then
   rm toolchain.tar.xz
 fi
 
-# Not programs of the command line, or Windows would open a console beside each.
-for name in signin wait; do
-  "$work/$TOOLCHAIN/bin/aarch64-w64-mingw32-clang" -Os -march=armv8-a -mno-outline-atomics -Wall -Wextra -static -s -mwindows \
-    -ffunction-sections -fdata-sections -Wl,--gc-sections -o "$out/gamedeck-$name.exe" "$here/$name.c" -lcrypt32 -ladvapi32
-done
+# Not a program of the command line, or Windows would open a console beside it.
+"$work/$TOOLCHAIN/bin/aarch64-w64-mingw32-clang" -Os -march=armv8-a -mno-outline-atomics -Wall -Wextra -static -s -mwindows \
+  -ffunction-sections -fdata-sections -Wl,--gc-sections -o "$out/gamedeck-wait.exe" "$here/wait.c" -ladvapi32
 ls -l "$out"

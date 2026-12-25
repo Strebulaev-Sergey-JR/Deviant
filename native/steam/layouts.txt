@@ -1,0 +1,830 @@
+# Which calls each version of each part of Steam has, and in which order: what a game built against
+# that version counts on. Written down from the public headers of Steamworks.
+#
+# A part is named in brackets, then come its versions by the names games ask for them. A version is a
+# list of calls, or what another version has with "-" taken out first and "+" put in after.
+#
+# A call is Name(arguments)result, each a letter: v nothing, b yes or no, i a whole number of up to
+# 32 bits, l one of 64 bits or an identity, f and d numbers with a point, p an address or whatever is
+# as large as one, and sN something of N bytes handed over by value, in brackets among arguments.
+#
+# Calls of one name, and those whose addresses came to mean something else, have what tells them
+# apart after a slash. Microsoft's compiler, which games and Steam are built with, puts all of one
+# name together where the first of them stands, last one first.
+
+[Client]
+SteamClient006
+  CreateSteamPipe()i BReleaseSteamPipe(i)b CreateGlobalUser(p)i ConnectToGlobalUser(i)i CreateLocalUser(p)i ReleaseUser(ii)v GetISteamUser(iip)p
+    GetIVAC(i)p GetISteamGameServer(iip)p SetLocalIPBinding(ii)v GetUniverseName(i)p GetISteamFriends(iip)p GetISteamUtils(ip)p GetISteamBilling(iip)p
+    GetISteamMatchmaking(iip)p GetISteamApps(iip)p GetISteamContentServer(iip)p GetISteamMasterServerUpdater(iip)p GetISteamMatchmakingServers(iip)p
+    RunFrame()v GetIPCCallCount()i
+SteamClient007 from SteamClient006
+  - CreateGlobalUser GetIVAC GetUniverseName GetISteamBilling GetISteamApps
+  + after GetISteamMatchmakingServers: GetISteamGenericInterface(iip)p
+  + after GetIPCCallCount: GetISteamUserStats(iip)p GetISteamApps(iip)p GetISteamNetworking(iip)p SetWarningMessageHook(p)v
+    GetISteamRemoteStorage(iip)p
+SteamClient008 from SteamClient007
+  - CreateLocalUser GetISteamContentServer RunFrame GetIPCCallCount GetISteamRemoteStorage
+  + after ConnectToGlobalUser: CreateLocalUser(pi)i
+  + after GetISteamNetworking: GetISteamRemoteStorage(iip)p RunFrame()v GetIPCCallCount()i
+SteamClient009 from SteamClient008
+  + after GetISteamUserStats: GetISteamGameServerStats(iip)p
+SteamClient010 from SteamClient009
+  + after SetWarningMessageHook: BShutdownIfAllPipesClosed()b GetISteamHTTP(iip)p
+SteamClient011 from SteamClient010
+  + after GetISteamRemoteStorage: GetISteamScreenshots(iip)p
+SteamClient012 from SteamClient011
+  - GetISteamMasterServerUpdater
+  + after GetISteamHTTP: GetISteamUnifiedMessages(iip)p GetISteamController(iip)p GetISteamUGC(iip)p
+SteamClient013 from SteamClient012
+  + after GetISteamUGC: GetISteamInventory(iip)p GetISteamVideo(iip)p GetISteamAppList(iip)p
+SteamClient014 from SteamClient013
+  - GetISteamInventory GetISteamVideo
+  + after GetISteamAppList: GetISteamMusic(iip)p
+SteamClient015 from SteamClient014
+  + after GetISteamMusic: GetISteamMusicRemote(iip)p
+SteamClient016 from SteamClient015
+  + after GetISteamMusicRemote: GetISteamHTMLSurface(iip)p Set_SteamAPI_CPostAPIResultInProcess(p)v Remove_SteamAPI_CPostAPIResultInProcess(p)v
+    Set_SteamAPI_CCheckCallbackRegisteredInProcess(p)v
+SteamClient017 from SteamClient016
+  - GetISteamUnifiedMessages Set_SteamAPI_CPostAPIResultInProcess Remove_SteamAPI_CPostAPIResultInProcess
+  + after GetISteamHTTP: DEPRECATED_GetISteamUnifiedMessages(iip)p
+  + after GetISteamHTMLSurface: DEPRECATED_Set_SteamAPI_CPostAPIResultInProcess(p)v DEPRECATED_Remove_SteamAPI_CPostAPIResultInProcess(p)v
+  + after Set_SteamAPI_CCheckCallbackRegisteredInProcess: GetISteamInventory(iip)p GetISteamVideo(iip)p GetISteamParentalSettings(iip)p
+SteamClient018 from SteamClient017
+  + after GetISteamScreenshots: GetISteamGameSearch(iip)p
+  + after GetISteamParentalSettings: GetISteamInput(iip)p GetISteamParties(iip)p
+SteamClient019 from SteamClient018
+  + after GetISteamParties: GetISteamRemotePlay(iip)p
+SteamClient020 from SteamClient019
+  - SetLocalIPBinding
+  + after GetISteamGameServer: SetLocalIPBinding(pi)v
+  + after GetISteamRemotePlay: DestroyAllInterfaces()v
+SteamClient021 from SteamClient020
+  - DEPRECATED_GetISteamUnifiedMessages GetISteamAppList
+SteamClient023 from SteamClient021
+  - GetISteamGameSearch GetISteamMusicRemote
+
+[User]
+SteamUser004
+  GetHSteamUser()i LogOn(l)v LogOff()v BLoggedOn()b GetLogonState()i BConnected()b GetSteamID()s8 IsVACBanned(i)b RequireShowVACBannedMessage(i)b
+    AcknowledgeVACBanning(i)v NClientGameIDAdd(i)i RemoveClientGame(i)v SetClientGameServer(iii)v SetSteam2Ticket(pi)v AddServerNetAddress(ii)v
+    SetEmail(p)b GetSteamGameConnectToken(pi)i SetRegistryString(ipp)b GetRegistryString(ippi)b SetRegistryInt(ipi)b GetRegistryInt(ipp)b
+    InitiateGameConnection(piliiib)i TerminateGameConnection(ii)v SetSelfAsPrimaryChatDestination()v IsPrimaryChatDestination()b
+    RequestLegacyCDKey(i)v
+SteamUser005
+  GetHSteamUser()i LogOn(l)v LogOff()v BLoggedOn()b GetLogonState()i BConnected()b GetSteamID()s8 IsVACBanned(i)b RequireShowVACBannedMessage(i)b
+    AcknowledgeVACBanning(i)v SetSteam2Ticket(pi)v AddServerNetAddress(ii)v SetEmail(p)b SetRegistryString(ipp)b GetRegistryString(ippi)b
+    SetRegistryInt(ipi)b GetRegistryInt(ipp)b InitiateGameConnection(pilliib)i TerminateGameConnection(ii)v SetSelfAsPrimaryChatDestination()v
+    IsPrimaryChatDestination()b RequestLegacyCDKey(i)v SendGuestPassByEmail(plb)b SendGuestPassByAccountID(ilb)b AckGuestPass(p)b RedeemGuestPass(p)b
+    GetGuestPassToGiveCount()i GetGuestPassToRedeemCount()i GetGuestPassLastUpdateTime()i GetGuestPassToGiveInfo(ipppppppi)b
+    GetGuestPassToRedeemInfo(ipppppp)b GetGuestPassToRedeemSenderAddress(ipi)b GetGuestPassToRedeemSenderName(ipi)b AcknowledgeMessageByGID(p)v
+    SetLanguage(p)b TrackAppUsageEvent(lip)v SetAccountName(p)v SetPassword(p)v SetAccountCreationTime(i)v
+SteamUser006
+  GetHSteamUser()i LogOn(l)v LogOff()v BLoggedOn()b GetSteamID()s8 SetRegistryString(ipp)b GetRegistryString(ippi)b SetRegistryInt(ipi)b
+    GetRegistryInt(ipp)b InitiateGameConnection(pilliib)i TerminateGameConnection(ii)v TrackAppUsageEvent(lip)v
+SteamUser007 from SteamUser006
+  - InitiateGameConnection
+  + after GetRegistryInt: InitiateGameConnection(pilliibpi)i
+  + after TrackAppUsageEvent: RefreshSteam2Login()v
+SteamUser008 from SteamUser007
+  - LogOn LogOff SetRegistryString GetRegistryString SetRegistryInt GetRegistryInt
+SteamUser009 from SteamUser008
+  - InitiateGameConnection
+  + after GetSteamID: InitiateGameConnection(pilliib)i
+SteamUser010
+  GetHSteamUser()i BLoggedOn()b GetSteamID()s8 InitiateGameConnection(piliib)i TerminateGameConnection(ii)v TrackAppUsageEvent(lip)v
+SteamUser011
+  GetHSteamUser()i BLoggedOn()b GetSteamID()s8 InitiateGameConnection(piliib)i TerminateGameConnection(ii)v TrackAppUsageEvent(lip)v
+    GetUserDataFolder(pi)b StartVoiceRecording()v StopVoiceRecording()v GetCompressedVoice(pip)i DecompressVoice(pipip)i
+SteamUser012 from SteamUser011
+  + after DecompressVoice: GetAuthSessionTicket(pip)i BeginAuthSession(pil)i EndAuthSession(l)v CancelAuthTicket(i)v UserHasLicenseForApp(li)i
+SteamUser013 from SteamUser012
+  - GetCompressedVoice
+  + after StopVoiceRecording: GetAvailableVoice(pp)i GetVoice(bpipbpip)i
+SteamUser014 from SteamUser013
+  + after UserHasLicenseForApp: BIsBehindNAT()b AdvertiseGame(lii)v RequestEncryptedAppTicket(pi)l GetEncryptedAppTicket(pip)b
+SteamUser015 from SteamUser014
+  - DecompressVoice
+  + after GetVoice: DecompressVoice(pipipi)i GetVoiceOptimalSampleRate()i
+SteamUser016 from SteamUser015
+  - GetAvailableVoice GetVoice
+  + after StopVoiceRecording: GetAvailableVoice(ppi)i GetVoice(bpipbpipi)i
+SteamUser017 from SteamUser016
+  + after GetEncryptedAppTicket: GetGameBadgeLevel(ib)i GetPlayerSteamLevel()i
+SteamUser018 from SteamUser017
+  + after GetPlayerSteamLevel: RequestStoreAuthURL(p)l
+SteamUser019 from SteamUser018
+  + after RequestStoreAuthURL: BIsPhoneVerified()b BIsTwoFactorEnabled()b BIsPhoneIdentifying()b BIsPhoneRequiringVerification()b
+SteamUser020 from SteamUser019
+  + after BIsPhoneRequiringVerification: GetMarketEligibility()l GetDurationControl()l
+SteamUser021 from SteamUser020
+  - InitiateGameConnection TerminateGameConnection
+  + after GetSteamID: InitiateGameConnection_DEPRECATED(piliib)i TerminateGameConnection_DEPRECATED(ii)v
+  + after GetDurationControl: BSetDurationControlOnlineState(i)b
+SteamUser022 from SteamUser021
+  - GetAuthSessionTicket
+  + after GetVoiceOptimalSampleRate: GetAuthSessionTicket(pipp)i
+SteamUser023 from SteamUser022
+  + after GetAuthSessionTicket: GetAuthTicketForWebApi(p)i
+
+[Friends]
+SteamFriends001
+  GetPersonaName()p SetPersonaName(p)v GetPersonaState()i SetPersonaState(i)v AddFriend(l)b RemoveFriend(l)b HasFriend(l)b GetFriendRelationship(l)i
+    GetFriendPersonaState(l)i Deprecated_GetFriendGamePlayed(lppp)b GetFriendPersonaName(l)p AddFriendByName(p)i GetFriendCount()i
+    GetFriendByIndex(i)s8 SendMsgToFriend/Text(lip)v SetFriendRegValue(lpp)v GetFriendRegValue(lp)p GetFriendPersonaNameHistory(li)p
+    GetChatMessage(lipip)i SendMsgToFriend/Data(lipi)b GetChatIDOfChatHistoryStart(l)i SetChatHistoryStart(li)v ClearChatHistory(l)v
+    InviteFriendByEmail(p)b GetBlockedFriendCount()i GetFriendGamePlayed(lppp)b GetFriendGamePlayed2(lpppp)b
+SteamFriends002
+  GetPersonaName()p SetPersonaName(p)v GetPersonaState()i SetPersonaState(i)v GetFriendCount(i)i GetFriendByIndex(ii)s8 GetFriendRelationship(l)i
+    GetFriendPersonaState(l)i GetFriendPersonaName(l)p SetFriendRegValue(lpp)v GetFriendRegValue(lp)p GetFriendGamePlayed(lpppp)b
+    GetFriendPersonaNameHistory(li)p AddFriend(l)b RemoveFriend(l)b HasFriend(li)b AddFriendByName(p)i InviteFriendByEmail(p)b GetChatMessage(lipip)i
+    SendMsgToFriend(lipi)b GetChatIDOfChatHistoryStart(l)i SetChatHistoryStart(li)v ClearChatHistory(l)v GetClanCount()i GetClanByIndex(i)s8
+    GetClanName(l)p InviteFriendToClan(ll)b AcknowledgeInviteToClan(lb)b GetFriendCountFromSource(l)i GetFriendFromSourceByIndex(li)s8
+SteamFriends003
+  GetPersonaName()p SetPersonaName(p)v GetPersonaState()i GetFriendCount(i)i GetFriendByIndex(ii)s8 GetFriendRelationship(l)i
+    GetFriendPersonaState(l)i GetFriendPersonaName(l)p GetFriendAvatar(l)i GetFriendGamePlayed(lpppp)b GetFriendPersonaNameHistory(li)p HasFriend(li)b
+    GetClanCount()i GetClanByIndex(i)s8 GetClanName(l)p GetFriendCountFromSource(l)i GetFriendFromSourceByIndex(li)s8 IsUserInSource(ll)b
+    SetInGameVoiceSpeaking(lb)v ActivateGameOverlay(p)v
+SteamFriends004 from SteamFriends003
+  - GetFriendAvatar
+  + after GetFriendPersonaName: GetFriendAvatar(li)i
+SteamFriends005 from SteamFriends004
+  - GetFriendGamePlayed
+  + after GetFriendAvatar: GetFriendGamePlayed(lp)b
+  + after ActivateGameOverlay: ActivateGameOverlayToUser(pl)v ActivateGameOverlayToWebPage(p)v ActivateGameOverlayToStore(i)v SetPlayedWith(l)v
+SteamFriends006 from SteamFriends005
+  + after GetClanName: GetClanTag(l)p
+  + after SetPlayedWith: ActivateGameOverlayInviteDialog(l)v
+SteamFriends007 from SteamFriends006
+  - GetFriendAvatar
+  + after ActivateGameOverlayInviteDialog: GetSmallFriendAvatar(l)i GetMediumFriendAvatar(l)i GetLargeFriendAvatar(l)i
+SteamFriends008 from SteamFriends007
+  + after GetLargeFriendAvatar: RequestUserInformation(lb)b RequestClanOfficerList(l)l GetClanOwner(l)s8 GetClanOfficerCount(l)i
+    GetClanOfficerByIndex(li)s8 GetUserRestrictions()i
+SteamFriends009 from SteamFriends008
+  + after GetUserRestrictions: SetRichPresence(pp)b ClearRichPresence()v GetFriendRichPresence(lp)p GetFriendRichPresenceKeyCount(l)i
+    GetFriendRichPresenceKeyByIndex(li)p InviteUserToGame(lp)b GetCoplayFriendCount()i GetCoplayFriend(i)s8 GetFriendCoplayTime(l)i
+    GetFriendCoplayGame(l)i
+SteamFriends010 from SteamFriends009
+  + after GetClanTag: GetClanActivityCounts(lppp)b DownloadClanActivityCounts(pi)l
+  + after GetFriendCoplayGame: JoinClanChatRoom(l)l LeaveClanChatRoom(l)b GetClanChatMemberCount(l)i GetChatMemberByIndex(li)s8
+    SendClanChatMessage(lp)b GetClanChatMessage(lipipp)i IsClanChatAdmin(ll)b IsClanChatWindowOpenInSteam(l)b OpenClanChatWindowInSteam(l)b
+    CloseClanChatWindowInSteam(l)b SetListenForFriendsMessages(b)b ReplyToFriendMessage(lp)b GetFriendMessage(lipip)i
+SteamFriends011 from SteamFriends010
+  + after GetFriendRichPresenceKeyByIndex: RequestFriendRichPresence(l)v
+  + after GetFriendMessage: GetFollowerCount(l)l IsFollowing(l)l EnumerateFollowingList(i)l
+SteamFriends012 from SteamFriends011
+  - SetPersonaName
+  + after GetPersonaName: SetPersonaName(p)l
+SteamFriends013 from SteamFriends012
+  - ActivateGameOverlayToStore
+  + after ActivateGameOverlayToWebPage: ActivateGameOverlayToStore(ii)v
+SteamFriends014 from SteamFriends013
+  + after GetFriendPersonaNameHistory: GetPlayerNickname(l)p
+SteamFriends015 from SteamFriends014
+  + after GetFriendPersonaNameHistory: GetFriendSteamLevel(l)i
+  + after GetPlayerNickname: GetFriendsGroupCount()i GetFriendsGroupIDByIndex(i)i GetFriendsGroupName(i)p GetFriendsGroupMembersCount(i)i
+    GetFriendsGroupMembersList(ipi)v
+  + after EnumerateFollowingList: IsClanPublic(l)b IsClanOfficialGameGroup(l)b
+SteamFriends017 from SteamFriends015
+  - ActivateGameOverlayToWebPage
+  + after ActivateGameOverlayToUser: ActivateGameOverlayToWebPage(pi)v
+  + after IsClanOfficialGameGroup: GetNumChatsWithUnreadPriorityMessages()i ActivateGameOverlayRemotePlayTogetherInviteDialog(l)v
+    RegisterProtocolInOverlayBrowser(p)b ActivateGameOverlayInviteDialogConnectString(p)v RequestEquippedProfileItems(l)l BHasEquippedProfileItem(li)b
+    GetProfileItemPropertyString(lii)p GetProfileItemPropertyUint(lii)i
+SteamFriends018 from SteamFriends017
+  - SetPersonaName GetUserRestrictions
+
+[Utils]
+SteamUtils002
+  GetSecondsSinceAppActive()i GetSecondsSinceComputerActive()i GetConnectedUniverse()i GetServerRealTime()i GetIPCountry()p GetImageSize(ipp)b
+    GetImageRGBA(ipi)b GetCSERIPPort(pp)b GetCurrentBatteryPower()i GetAppID()i SetOverlayNotificationPosition(i)v IsAPICallCompleted(lp)b
+    GetAPICallFailureReason(l)i GetAPICallResult(lpiip)b
+SteamUtils004 from SteamUtils002
+  + after GetAPICallResult: RunFrame()v GetIPCCallCount()i SetWarningMessageHook(p)v IsOverlayEnabled()b
+SteamUtils005 from SteamUtils004
+  + after IsOverlayEnabled: BOverlayNeedsPresent()b CheckFileSignature(p)l ShowGamepadTextInput(iipi)b GetEnteredGamepadTextLength()i
+    GetEnteredGamepadTextInput(pi)b
+SteamUtils006 from SteamUtils005
+  + after GetEnteredGamepadTextInput: GetSteamUILanguage()p IsSteamRunningInVR()b
+SteamUtils007 from SteamUtils006
+  - ShowGamepadTextInput
+  + after CheckFileSignature: ShowGamepadTextInput(iipip)b
+  + after IsSteamRunningInVR: SetOverlayNotificationInset(ii)v
+SteamUtils008 from SteamUtils007
+  + after SetOverlayNotificationInset: IsSteamInBigPictureMode()b StartVRDashboard()v
+SteamUtils009 from SteamUtils008
+  + after StartVRDashboard: IsVRHeadsetStreamingEnabled()b SetVRHeadsetStreamingEnabled(b)v IsSteamChinaLauncher()b InitFilterText()b
+    FilterText(pipb)i GetIPv6ConnectivityState(i)i
+SteamUtils010 from SteamUtils009
+  - InitFilterText FilterText
+  + after IsSteamChinaLauncher: InitFilterText(i)b FilterText(ilppi)i
+  + after GetIPv6ConnectivityState: IsSteamRunningOnSteamDeck()b ShowFloatingGamepadTextInput(iiiii)b SetGameLauncherMode(b)v
+    DismissFloatingGamepadTextInput()b DismissGamepadTextInput()b
+SteamUtils011 from SteamUtils010
+  - GetCSERIPPort IsSteamRunningOnSteamDeck
+  + after DismissGamepadTextInput: IsRunningOnSteamHardware()i GetSteamHardwareDefaultConfig()i IsRunningUnderProton()b
+
+[Apps]
+STEAMAPPS_INTERFACE_VERSION001
+  GetAppData(ippi)i
+STEAMAPPS_INTERFACE_VERSION002
+  BIsSubscribed()b BIsLowViolence()b BIsCybercafe()b BIsVACBanned()b GetCurrentGameLanguage()p GetAvailableGameLanguages()p BIsSubscribedApp(i)b
+STEAMAPPS_INTERFACE_VERSION003 from STEAMAPPS_INTERFACE_VERSION002
+  + after BIsSubscribedApp: BIsDlcInstalled(i)b
+STEAMAPPS_INTERFACE_VERSION004 from STEAMAPPS_INTERFACE_VERSION003
+  + after BIsDlcInstalled: GetEarliestPurchaseUnixTime(i)i BIsSubscribedFromFreeWeekend()b GetDLCCount()i BGetDLCDataByIndex(ipppi)b InstallDLC(i)v
+    UninstallDLC(i)v
+STEAMAPPS_INTERFACE_VERSION005 from STEAMAPPS_INTERFACE_VERSION004
+  + after UninstallDLC: RequestAppProofOfPurchaseKey(i)v GetCurrentBetaName(pi)b MarkContentCorrupt(b)b GetInstalledDepots(pi)i GetAppInstallDir(ipi)i
+    BIsAppInstalled(i)b
+STEAMAPPS_INTERFACE_VERSION006 from STEAMAPPS_INTERFACE_VERSION005
+  - GetInstalledDepots
+  + after MarkContentCorrupt: GetInstalledDepots(ipi)i
+  + after BIsAppInstalled: GetAppOwner()s8 GetLaunchQueryParam(p)p
+STEAMAPPS_INTERFACE_VERSION007 from STEAMAPPS_INTERFACE_VERSION006
+  + after GetLaunchQueryParam: GetDlcDownloadProgress(ipp)b GetAppBuildId()i
+STEAMAPPS_INTERFACE_VERSION008 from STEAMAPPS_INTERFACE_VERSION007
+  + after GetAppBuildId: RequestAllProofOfPurchaseKeys()v GetFileDetails(p)l GetLaunchCommandLine(pi)i BIsSubscribedFromFamilySharing()b
+    BIsTimedTrial(pp)b SetDlcContext(i)b GetNumBetas(pp)i GetBetaInfo(ipppipi)b SetActiveBeta(p)b
+STEAMAPPS_INTERFACE_VERSION009 from STEAMAPPS_INTERFACE_VERSION008
+  - GetBetaInfo
+  + after GetNumBetas: GetBetaInfo(ipppipip)b
+  + after SetActiveBeta: SetGamePerformanceSetting(i)v SetGameRenderResolution(ii)v
+
+[UserStats]
+STEAMUSERSTATS_INTERFACE_VERSION001
+  GetNumStats(l)i GetStatName(li)p GetStatType(lp)i GetNumAchievements(l)i GetAchievementName(li)p GetNumGroupAchievements(l)i
+    GetGroupAchievementName(li)p RequestCurrentStats(l)b GetStat/Int(lpp)b GetStat/Float(lpp)b SetStat/Int(lpi)b SetStat/Float(lpf)b
+    UpdateAvgRateStat(lpfd)b GetAchievement(lpp)b GetGroupAchievement(lpp)b SetAchievement(lp)b SetGroupAchievement(lp)b StoreStats(l)b
+    ClearAchievement(lp)b ClearGroupAchievement(lp)b GetAchievementIcon(lp)i GetAchievementDisplayAttribute(lpp)p
+STEAMUSERSTATS_INTERFACE_VERSION002
+  GetNumStats(l)i GetStatName(li)p GetStatType(lp)i GetNumAchievements(l)i GetAchievementName(li)p RequestCurrentStats(l)b GetStat/Int(lpp)b
+    GetStat/Float(lpp)b SetStat/Int(lpi)b SetStat/Float(lpf)b UpdateAvgRateStat(lpfd)b GetAchievement(lpp)b SetAchievement(lp)b ClearAchievement(lp)b
+    StoreStats(l)b GetAchievementIcon(lp)i GetAchievementDisplayAttribute(lpp)p IndicateAchievementProgress(lpii)b
+STEAMUSERSTATS_INTERFACE_VERSION003
+  RequestCurrentStats()b GetStat/Int(pp)b GetStat/Float(pp)b SetStat/Int(pi)b SetStat/Float(pf)b UpdateAvgRateStat(pfd)b GetAchievement(pp)b
+    SetAchievement(p)b ClearAchievement(p)b StoreStats()b GetAchievementIcon(p)i GetAchievementDisplayAttribute(pp)p IndicateAchievementProgress(pii)b
+STEAMUSERSTATS_INTERFACE_VERSION004 from STEAMUSERSTATS_INTERFACE_VERSION003
+  + after IndicateAchievementProgress: RequestUserStats(l)l GetUserStat/Int(lpp)b GetUserStat/Float(lpp)b GetUserAchievement(lpp)b
+STEAMUSERSTATS_INTERFACE_VERSION005 from STEAMUSERSTATS_INTERFACE_VERSION004
+  + after GetUserAchievement: ResetAllStats(b)b FindOrCreateLeaderboard(pii)l FindLeaderboard(p)l GetLeaderboardName(l)p GetLeaderboardEntryCount(l)i
+    GetLeaderboardSortMethod(l)i GetLeaderboardDisplayType(l)i DownloadLeaderboardEntries(liii)l GetDownloadedLeaderboardEntry/Short(lippi)b
+    UploadLeaderboardScore(lipi)l
+STEAMUSERSTATS_INTERFACE_VERSION006 from STEAMUSERSTATS_INTERFACE_VERSION005
+  - UploadLeaderboardScore
+  + after GetDownloadedLeaderboardEntry/Short: UploadLeaderboardScore(liipi)l GetNumberOfCurrentPlayers()l
+STEAMUSERSTATS_INTERFACE_VERSION007 from STEAMUSERSTATS_INTERFACE_VERSION006
+  + after ClearAchievement: GetAchievementAndUnlockTime(ppp)b
+  + after GetUserAchievement: GetUserAchievementAndUnlockTime(lppp)b
+STEAMUSERSTATS_INTERFACE_VERSION008 from STEAMUSERSTATS_INTERFACE_VERSION007
+  - GetDownloadedLeaderboardEntry/Short
+  + after DownloadLeaderboardEntries: GetDownloadedLeaderboardEntry(lippi)b
+  + after UploadLeaderboardScore: AttachLeaderboardUGC(ll)l
+STEAMUSERSTATS_INTERFACE_VERSION009 from STEAMUSERSTATS_INTERFACE_VERSION008
+  + after DownloadLeaderboardEntries: DownloadLeaderboardEntriesForUsers(lpi)l
+STEAMUSERSTATS_INTERFACE_VERSION010 from STEAMUSERSTATS_INTERFACE_VERSION009
+  + after GetNumberOfCurrentPlayers: RequestGlobalAchievementPercentages()l GetMostAchievedAchievementInfo(pipp)i
+    GetNextMostAchievedAchievementInfo(ipipp)i GetAchievementAchievedPercent(pp)b RequestGlobalStats(i)l GetGlobalStat/Int64(pp)b
+    GetGlobalStat/Double(pp)b GetGlobalStatHistory/Int64(ppi)i GetGlobalStatHistory/Double(ppi)i
+STEAMUSERSTATS_INTERFACE_VERSION011 from STEAMUSERSTATS_INTERFACE_VERSION010
+  + after IndicateAchievementProgress: GetNumAchievements()i GetAchievementName(i)p
+STEAMUSERSTATS_INTERFACE_VERSION012 from STEAMUSERSTATS_INTERFACE_VERSION011
+  + after GetGlobalStatHistory/Double: GetAchievementProgressLimits/Int(ppp)b GetAchievementProgressLimits/Float(ppp)b
+STEAMUSERSTATS_INTERFACE_VERSION013 from STEAMUSERSTATS_INTERFACE_VERSION012
+  - RequestCurrentStats
+
+[RemoteStorage]
+STEAMREMOTESTORAGE_INTERFACE_VERSION001
+  FileWrite(ppi)b GetFileSize(p)i FileRead(ppi)i FileExists(p)b FileDelete(p)b GetFileCount()i GetFileNameAndSize(ip)p GetQuota(pp)b
+STEAMREMOTESTORAGE_INTERFACE_VERSION002 from STEAMREMOTESTORAGE_INTERFACE_VERSION001
+  - FileDelete
+STEAMREMOTESTORAGE_INTERFACE_VERSION003
+  FileWrite(ppi)b FileRead(ppi)i FileForget(p)b FileDelete(p)b FileShare(p)l FileExists(p)b FilePersisted(p)b GetFileSize(p)i GetFileTimestamp(p)l
+    GetFileCount()i GetFileNameAndSize(ip)p GetQuota(pp)b IsCloudEnabledForAccount()b IsCloudEnabledForApp()b SetCloudEnabledForApp(b)v
+    UGCDownload(l)l GetUGCDetails(lpppp)b UGCRead(lpi)i GetCachedUGCCount()i GetCachedUGCHandle(i)l
+STEAMREMOTESTORAGE_INTERFACE_VERSION004 from STEAMREMOTESTORAGE_INTERFACE_VERSION003
+  + after FileShare: SetSyncPlatforms(pi)b
+  + after GetFileTimestamp: GetSyncPlatforms(p)i
+STEAMREMOTESTORAGE_INTERFACE_VERSION005 from STEAMREMOTESTORAGE_INTERFACE_VERSION004
+  + after GetCachedUGCHandle: PublishFile(ppippip)l PublishWorkshopFile(ppippp)l UpdatePublishedFile((s40))l GetPublishedFileDetails(l)l
+    DeletePublishedFile(l)l EnumerateUserPublishedFiles(i)l SubscribePublishedFile(l)l EnumerateUserSubscribedFiles(i)l UnsubscribePublishedFile(l)l
+STEAMREMOTESTORAGE_INTERFACE_VERSION006
+  FileWrite(ppi)b FileRead(ppi)i FileForget(p)b FileDelete(p)b FileShare(p)l SetSyncPlatforms(pi)b FileExists(p)b FilePersisted(p)b GetFileSize(p)i
+    GetFileTimestamp(p)l GetSyncPlatforms(p)i GetFileCount()i GetFileNameAndSize(ip)p GetQuota(pp)b IsCloudEnabledForAccount()b
+    IsCloudEnabledForApp()b SetCloudEnabledForApp(b)v UGCDownload(l)l GetUGCDownloadProgress(lpp)b GetUGCDetails(lpppp)b UGCRead(lpi)i
+    GetCachedUGCCount()i GetCachedUGCHandle(i)l PublishWorkshopFile(ppippipi)l CreatePublishedFileUpdateRequest(l)l UpdatePublishedFileFile(lp)b
+    UpdatePublishedFilePreviewFile(lp)b UpdatePublishedFileTitle(lp)b UpdatePublishedFileDescription(lp)b UpdatePublishedFileVisibility(li)b
+    UpdatePublishedFileTags(lp)b CommitPublishedFileUpdate(l)l GetPublishedFileDetails(l)l DeletePublishedFile(l)l EnumerateUserPublishedFiles(i)l
+    SubscribePublishedFile(l)l EnumerateUserSubscribedFiles(i)l UnsubscribePublishedFile(l)l UpdatePublishedFileSetChangeDescription(lp)b
+    GetPublishedItemVoteDetails(l)l UpdateUserPublishedItemVote(lb)l GetUserPublishedItemVoteDetails(l)l EnumerateUserSharedWorkshopFiles(lipp)l
+    PublishVideo(ppippip)l SetUserPublishedFileAction(li)l EnumeratePublishedFilesByUserAction(ii)l EnumeratePublishedWorkshopFiles(iiiipp)l
+STEAMREMOTESTORAGE_INTERFACE_VERSION007 from STEAMREMOTESTORAGE_INTERFACE_VERSION006
+  - PublishVideo
+  + after EnumerateUserSharedWorkshopFiles: PublishVideo(ipppippip)l
+STEAMREMOTESTORAGE_INTERFACE_VERSION008 from STEAMREMOTESTORAGE_INTERFACE_VERSION007
+  + after SetSyncPlatforms: FileWriteStreamOpen(p)l FileWriteStreamWriteChunk(lpi)b FileWriteStreamClose(l)b FileWriteStreamCancel(l)b
+STEAMREMOTESTORAGE_INTERFACE_VERSION009 from STEAMREMOTESTORAGE_INTERFACE_VERSION008
+  - UGCRead
+  + after GetUGCDetails: UGCRead(lpii)i
+STEAMREMOTESTORAGE_INTERFACE_VERSION010 from STEAMREMOTESTORAGE_INTERFACE_VERSION009
+  - UGCDownload
+  + after SetCloudEnabledForApp: UGCDownload(li)l
+  + after EnumeratePublishedWorkshopFiles: UGCDownloadToLocation(lpi)l
+STEAMREMOTESTORAGE_INTERFACE_VERSION011 from STEAMREMOTESTORAGE_INTERFACE_VERSION010
+  - GetPublishedFileDetails
+  + after CommitPublishedFileUpdate: GetPublishedFileDetails(li)l
+STEAMREMOTESTORAGE_INTERFACE_VERSION012 from STEAMREMOTESTORAGE_INTERFACE_VERSION011
+  - UGCRead
+  + after GetUGCDetails: UGCRead(lpiii)i
+STEAMREMOTESTORAGE_INTERFACE_VERSION013 from STEAMREMOTESTORAGE_INTERFACE_VERSION012
+  + after FileRead: FileWriteAsync(ppi)l FileReadAsync(pii)l FileReadAsyncComplete(lpi)b
+STEAMREMOTESTORAGE_INTERFACE_VERSION014 from STEAMREMOTESTORAGE_INTERFACE_VERSION013
+  - GetQuota
+  + after GetFileNameAndSize: GetQuota/Int64(pp)b
+STEAMREMOTESTORAGE_INTERFACE_VERSION016 from STEAMREMOTESTORAGE_INTERFACE_VERSION014
+  + after UGCDownloadToLocation: GetLocalFileChangeCount()i GetLocalFileChange(ipp)p BeginFileWriteBatch()b EndFileWriteBatch()b
+
+[UGC]
+STEAMUGC_INTERFACE_VERSION001
+  CreateQueryUserUGCRequest(iiiiiii)l CreateQueryAllUGCRequest(iiiii)l SendQueryUGCRequest(l)l GetQueryUGCResult(lip)b ReleaseQueryUGCRequest(l)b
+    AddRequiredTag(lp)b AddExcludedTag(lp)b SetReturnLongDescription(lb)b SetReturnTotalOnly(lb)b SetCloudFileNameFilter(lp)b SetMatchAnyTag(lb)b
+    SetSearchText(lp)b SetRankedByTrendDays(li)b RequestUGCDetails(l)l
+STEAMUGC_INTERFACE_VERSION002
+  CreateQueryUserUGCRequest(iiiiiii)l CreateQueryAllUGCRequest(iiiii)l SendQueryUGCRequest(l)l GetQueryUGCResult(lip)b ReleaseQueryUGCRequest(l)b
+    AddRequiredTag(lp)b AddExcludedTag(lp)b SetReturnLongDescription(lb)b SetReturnTotalOnly(lb)b SetAllowCachedResponse(li)b
+    SetCloudFileNameFilter(lp)b SetMatchAnyTag(lb)b SetSearchText(lp)b SetRankedByTrendDays(li)b RequestUGCDetails(li)l CreateItem(ii)l
+    StartItemUpdate(il)l SetItemTitle(lp)b SetItemDescription(lp)b SetItemVisibility(li)b SetItemTags(lp)b SetItemContent(lp)b SetItemPreview(lp)b
+    SubmitItemUpdate(lp)l GetItemUpdateProgress(lpp)i SubscribeItem(l)l UnsubscribeItem(l)l GetNumSubscribedItems()i GetSubscribedItems(pi)i
+    GetItemInstallInfo(lppi)b GetItemUpdateInfo(lpppp)b
+STEAMUGC_INTERFACE_VERSION003 from STEAMUGC_INTERFACE_VERSION002
+  - GetItemInstallInfo
+  + after GetSubscribedItems: GetItemInstallInfo/Bool(lppip)b
+STEAMUGC_INTERFACE_VERSION004 from STEAMUGC_INTERFACE_VERSION003
+  - GetItemUpdateInfo GetItemInstallInfo/Bool
+  + after GetSubscribedItems: GetItemState(l)i GetItemInstallInfo(lppip)b
+  + after GetItemInstallInfo: GetItemDownloadInfo(lpp)b DownloadItem(lb)b
+STEAMUGC_INTERFACE_VERSION005 from STEAMUGC_INTERFACE_VERSION004
+  + after CreateQueryAllUGCRequest: CreateQueryUGCDetailsRequest(pi)l
+  + after GetQueryUGCResult: GetQueryUGCPreviewURL(lipi)b GetQueryUGCMetadata(lipi)b GetQueryUGCChildren(lipi)b GetQueryUGCStatistic(liip)b
+    GetQueryUGCNumAdditionalPreviews(li)i GetQueryUGCAdditionalPreview(liipip)b
+  + after SetReturnLongDescription: SetReturnMetadata(lb)b SetReturnChildren(lb)b SetReturnAdditionalPreviews(lb)b
+  + after SetItemDescription: SetItemMetadata(lp)b
+  + after GetItemUpdateProgress: AddItemToFavorites(il)l RemoveItemFromFavorites(il)l
+STEAMUGC_INTERFACE_VERSION006 from STEAMUGC_INTERFACE_VERSION005
+  + after SetReturnTotalOnly: SetLanguage(lp)b
+  + after SetItemDescription: SetItemUpdateLanguage(lp)b
+  + after GetItemUpdateProgress: SetUserItemVote(lb)l GetUserItemVote(l)l
+STEAMUGC_INTERFACE_VERSION007 from STEAMUGC_INTERFACE_VERSION006
+  + after GetQueryUGCAdditionalPreview: GetQueryUGCNumKeyValueTags(li)i GetQueryUGCKeyValueTag(liipipi)b
+  + after AddExcludedTag: SetReturnKeyValueTags(lb)b
+  + after SetRankedByTrendDays: AddRequiredKeyValueTag(lpp)b
+  + after SetItemPreview: RemoveItemKeyValueTags(lp)b AddItemKeyValueTag(lpp)b
+  + after DownloadItem: BInitWorkshopForGameServer(ip)b SuspendDownloads(b)v
+STEAMUGC_INTERFACE_VERSION008 from STEAMUGC_INTERFACE_VERSION007
+  - GetQueryUGCAdditionalPreview
+  + after GetQueryUGCNumAdditionalPreviews: GetQueryUGCAdditionalPreview(liipipip)b
+  + after AddItemKeyValueTag: AddItemPreviewFile(lpi)b AddItemPreviewVideo(lp)b UpdateItemPreviewFile(lip)b UpdateItemPreviewVideo(lip)b
+    RemoveItemPreview(li)b
+STEAMUGC_INTERFACE_VERSION009 from STEAMUGC_INTERFACE_VERSION008
+  + after AddExcludedTag: SetReturnOnlyIDs(lb)b
+  + after SuspendDownloads: StartPlaytimeTracking(pi)l StopPlaytimeTracking(pi)l StopPlaytimeTrackingForAllItems()l
+STEAMUGC_INTERFACE_VERSION010 from STEAMUGC_INTERFACE_VERSION009
+  + after SetReturnTotalOnly: SetReturnPlaytimeStats(li)b
+  + after StopPlaytimeTrackingForAllItems: AddDependency(ll)l RemoveDependency(ll)l AddAppDependency(li)l RemoveAppDependency(li)l
+    GetAppDependencies(l)l DeleteItem(l)l
+STEAMUGC_INTERFACE_VERSION012 from STEAMUGC_INTERFACE_VERSION010
+  - CreateQueryAllUGCRequest
+  + after CreateQueryUserUGCRequest: CreateQueryAllUGCRequest/Page(iiiii)l CreateQueryAllUGCRequest/Cursor(iiiip)l
+  + after SetItemPreview: SetAllowLegacyUpload(lb)b
+STEAMUGC_INTERFACE_VERSION013 from STEAMUGC_INTERFACE_VERSION012
+  - GetQueryUGCKeyValueTag
+  + after GetQueryUGCNumKeyValueTags: GetQueryUGCKeyValueTag/Index(liipipi)b GetQueryUGCKeyValueTag/Key(lippi)b
+  + after SetAllowLegacyUpload: RemoveAllItemKeyValueTags(l)b
+STEAMUGC_INTERFACE_VERSION014 from STEAMUGC_INTERFACE_VERSION013
+  + after AddRequiredTag: AddRequiredTagGroup(lp)b
+STEAMUGC_INTERFACE_VERSION015 from STEAMUGC_INTERFACE_VERSION014
+  + after GetQueryUGCResult: GetQueryUGCNumTags(li)i GetQueryUGCTag(liipi)b GetQueryUGCTagDisplayName(liipi)b
+  + after DeleteItem: ShowWorkshopEULA()b GetWorkshopEULAStatus()l
+STEAMUGC_INTERFACE_VERSION016 from STEAMUGC_INTERFACE_VERSION015
+  + after SetRankedByTrendDays: SetTimeCreatedDateRange(lii)b SetTimeUpdatedDateRange(lii)b
+STEAMUGC_INTERFACE_VERSION017 from STEAMUGC_INTERFACE_VERSION016
+  + after GetQueryUGCKeyValueTag/Key: GetQueryUGCContentDescriptors(lipi)i
+  + after RemoveItemPreview: AddContentDescriptor(li)b RemoveContentDescriptor(li)b
+STEAMUGC_INTERFACE_VERSION018 from STEAMUGC_INTERFACE_VERSION017
+  - SetItemTags
+  + after SetItemVisibility: SetItemTags(lpb)b
+  + after GetWorkshopEULAStatus: GetUserContentDescriptorPreferences(pi)i
+STEAMUGC_INTERFACE_VERSION020 from STEAMUGC_INTERFACE_VERSION018
+  + after GetQueryUGCKeyValueTag/Key: GetNumSupportedGameVersions(li)i GetSupportedGameVersionData(liippi)b
+  + after SetAllowCachedResponse: SetAdminQuery(lb)b
+  + after RemoveContentDescriptor: SetRequiredGameVersions(lpp)b
+STEAMUGC_INTERFACE_VERSION021 from STEAMUGC_INTERFACE_VERSION020
+  - GetNumSubscribedItems GetSubscribedItems
+  + after UnsubscribeItem: GetNumSubscribedItems(b)i GetSubscribedItems(pib)i
+  + after GetUserContentDescriptorPreferences: SetItemsDisabledLocally(pib)b SetSubscriptionsLoadOrder(pi)b MarkDownloadedItemAsUnused(l)b
+    GetNumDownloadedItems()i GetDownloadedItems(pi)i
+
+[Screenshots]
+STEAMSCREENSHOTS_INTERFACE_VERSION001
+  WriteScreenshot(piii)i AddScreenshotToLibrary(ppii)i TriggerScreenshot()v HookScreenshots(b)v SetLocation(ip)b TagUser(il)b
+STEAMSCREENSHOTS_INTERFACE_VERSION002 from STEAMSCREENSHOTS_INTERFACE_VERSION001
+  + after TagUser: TagPublishedFile(il)b
+STEAMSCREENSHOTS_INTERFACE_VERSION003 from STEAMSCREENSHOTS_INTERFACE_VERSION002
+  + after TagPublishedFile: IsScreenshotsHooked()b AddVRScreenshotToLibrary(ipp)i
+
+[Input]
+SteamInput001
+  Init()b Shutdown()b RunFrame()v GetConnectedControllers(p)i GetActionSetHandle(p)l ActivateActionSet(ll)v GetCurrentActionSet(l)l
+    ActivateActionSetLayer(ll)v DeactivateActionSetLayer(ll)v DeactivateAllActionSetLayers(l)v GetActiveActionSetLayers(lp)i
+    GetDigitalActionHandle(p)l GetDigitalActionData(ll)s2 GetDigitalActionOrigins(lllp)i GetAnalogActionHandle(p)l GetAnalogActionData(ll)s13
+    GetAnalogActionOrigins(lllp)i GetGlyphForActionOrigin(i)p GetStringForActionOrigin(i)p StopAnalogActionMomentum(ll)v GetMotionData(l)s40
+    TriggerVibration(lii)v SetLEDColor(liiii)v TriggerHapticPulse(lii)v TriggerRepeatedHapticPulse(liiiii)v ShowBindingPanel(l)b
+    GetInputTypeForHandle(l)i GetControllerForGamepadIndex(i)l GetGamepadIndexForController(l)i GetStringForXboxOrigin(i)p GetGlyphForXboxOrigin(i)p
+    GetActionOriginFromXboxOrigin(li)i TranslateActionOrigin(ii)i GetDeviceBindingRevision(lpp)b GetRemotePlaySessionID(l)i
+SteamInput002 from SteamInput001
+SteamInput005
+  Init(b)b Shutdown()b SetInputActionManifestFilePath(p)b RunFrame(b)v BWaitForData(bi)b BNewDataAvailable()b GetConnectedControllers(p)i
+    EnableDeviceCallbacks()v EnableActionEventCallbacks(p)v GetActionSetHandle(p)l ActivateActionSet(ll)v GetCurrentActionSet(l)l
+    ActivateActionSetLayer(ll)v DeactivateActionSetLayer(ll)v DeactivateAllActionSetLayers(l)v GetActiveActionSetLayers(lp)i
+    GetDigitalActionHandle(p)l GetDigitalActionData(ll)s2 GetDigitalActionOrigins(lllp)i GetStringForDigitalActionName(l)p GetAnalogActionHandle(p)l
+    GetAnalogActionData(ll)s13 GetAnalogActionOrigins(lllp)i GetGlyphPNGForActionOrigin(iii)p GetGlyphSVGForActionOrigin(ii)p
+    GetGlyphForActionOrigin_Legacy(i)p GetStringForActionOrigin(i)p GetStringForAnalogActionName(l)p StopAnalogActionMomentum(ll)v GetMotionData(l)s40
+    TriggerVibration(lii)v TriggerVibrationExtended(liiii)v TriggerSimpleHapticEvent(liiiii)v SetLEDColor(liiii)v Legacy_TriggerHapticPulse(lii)v
+    Legacy_TriggerRepeatedHapticPulse(liiiii)v ShowBindingPanel(l)b GetInputTypeForHandle(l)i GetControllerForGamepadIndex(i)l
+    GetGamepadIndexForController(l)i GetStringForXboxOrigin(i)p GetGlyphForXboxOrigin(i)p GetActionOriginFromXboxOrigin(li)i
+    TranslateActionOrigin(ii)i GetDeviceBindingRevision(lpp)b GetRemotePlaySessionID(l)i GetSessionInputConfigurationSettings()i
+SteamInput006 from SteamInput005
+  + after GetSessionInputConfigurationSettings: SetDualSenseTriggerEffect(lp)v
+SteamInput007 from SteamInput006
+
+[Controller]
+STEAMCONTROLLER_INTERFACE_VERSION
+  Init(p)b Shutdown()b RunFrame()v GetControllerState(ip)b TriggerHapticPulse(iii)v SetOverrideMode(p)v
+SteamController003
+  Init()b Shutdown()b RunFrame()v GetConnectedControllers(p)i ShowBindingPanel(l)b GetActionSetHandle(p)l ActivateActionSet(ll)v
+    GetCurrentActionSet(l)l GetDigitalActionHandle(p)l GetDigitalActionData(ll)s2 GetDigitalActionOrigins(lllp)i GetAnalogActionHandle(p)l
+    GetAnalogActionData(ll)s13 GetAnalogActionOrigins(lllp)i StopAnalogActionMomentum(ll)v TriggerHapticPulse(lii)v
+    TriggerRepeatedHapticPulse(liiiii)v
+SteamController004 from SteamController003
+  + after TriggerRepeatedHapticPulse: GetGamepadIndexForController(l)i GetControllerForGamepadIndex(i)l GetMotionData(l)s40
+    ShowDigitalActionOrigins(llfff)b ShowAnalogActionOrigins(llfff)b
+SteamController005 from SteamController004
+  + after TriggerRepeatedHapticPulse: TriggerVibration(lii)v SetLEDColor(liiii)v
+  + after ShowAnalogActionOrigins: GetStringForActionOrigin(i)p GetGlyphForActionOrigin(i)p
+SteamController006 from SteamController005
+  + after GetCurrentActionSet: ActivateActionSetLayer(ll)v DeactivateActionSetLayer(ll)v DeactivateAllActionSetLayers(l)v
+    GetActiveActionSetLayers(lp)i
+  + after GetGlyphForActionOrigin: GetInputTypeForHandle(l)i
+SteamController007
+  Init()b Shutdown()b RunFrame()v GetConnectedControllers(p)i GetActionSetHandle(p)l ActivateActionSet(ll)v GetCurrentActionSet(l)l
+    ActivateActionSetLayer(ll)v DeactivateActionSetLayer(ll)v DeactivateAllActionSetLayers(l)v GetActiveActionSetLayers(lp)i
+    GetDigitalActionHandle(p)l GetDigitalActionData(ll)s2 GetDigitalActionOrigins(lllp)i GetAnalogActionHandle(p)l GetAnalogActionData(ll)s13
+    GetAnalogActionOrigins(lllp)i GetGlyphForActionOrigin(i)p GetStringForActionOrigin(i)p StopAnalogActionMomentum(ll)v GetMotionData(l)s40
+    TriggerHapticPulse(lii)v TriggerRepeatedHapticPulse(liiiii)v TriggerVibration(lii)v SetLEDColor(liiii)v ShowBindingPanel(l)b
+    GetInputTypeForHandle(l)i GetControllerForGamepadIndex(i)l GetGamepadIndexForController(l)i GetStringForXboxOrigin(i)p GetGlyphForXboxOrigin(i)p
+    GetActionOriginFromXboxOrigin(li)i TranslateActionOrigin(ii)i GetControllerBindingRevision(lpp)b
+SteamController008 from SteamController007
+
+[AppTicket]
+STEAMAPPTICKET_INTERFACE_VERSION001
+  GetAppOwnershipTicketData(ipipppp)i
+
+[AppList]
+STEAMAPPLIST_INTERFACE_VERSION001
+  GetNumInstalledApps()i GetInstalledApps(pi)i GetAppName(ipi)i GetAppInstallDir(ipi)i GetAppBuildId(i)i
+
+[Matchmaking]
+SteamMatchMaking001
+  GetFavoriteGameCount()i GetFavoriteGame(ippppp)b AddFavoriteGame(iiiii)i RemoveFavoriteGame(iiii)b GetFavoriteGame2(ipppppp)b
+    AddFavoriteGame2(iiiiii)i RemoveFavoriteGame2(iiiii)b RequestLobbyList(lpi)v GetLobbyByIndex(i)s8 CreateLobby(lb)v JoinLobby(l)v LeaveLobby(l)v
+    InviteUserToLobby(ll)b GetNumLobbyMembers(l)i GetLobbyMemberByIndex(li)s8 GetLobbyData(lp)p SetLobbyData(lpp)b GetLobbyMemberData(llp)p
+    SetLobbyMemberData(lpp)b SendLobbyChatMsg(lpi)b GetLobbyChatEntry(lippip)i RequestLobbyData(l)b
+SteamMatchMaking002
+  GetFavoriteGameCount()i GetFavoriteGame(ipppppp)b AddFavoriteGame(iiiiii)i RemoveFavoriteGame(iiiii)b RequestLobbyList()v GetLobbyByIndex(i)s8
+    CreateLobby(b)v JoinLobby(l)v LeaveLobby(l)v InviteUserToLobby(ll)b GetNumLobbyMembers(l)i GetLobbyMemberByIndex(li)s8 GetLobbyData(lp)p
+    SetLobbyData(lpp)b GetLobbyMemberData(llp)p SetLobbyMemberData(lpp)v SendLobbyChatMsg(lpi)b GetLobbyChatEntry(lippip)i RequestLobbyData(l)b
+    SetLobbyGameServer(liil)v
+SteamMatchMaking003 from SteamMatchMaking002
+  + after RequestLobbyList: AddRequestLobbyListFilter(pp)v AddRequestLobbyListNumericalFilter(pii)v AddRequestLobbyListSlotsAvailableFilter()v
+  + after SetLobbyGameServer: GetLobbyGameServer(lppp)b SetLobbyMemberLimit(li)b GetLobbyMemberLimit(l)i SetLobbyVoiceEnabled(lb)v
+    RequestFriendsLobbies()b
+SteamMatchMaking004 from SteamMatchMaking003
+  - SetLobbyVoiceEnabled
+SteamMatchMaking005 from SteamMatchMaking004
+  - CreateLobby
+  + after AddRequestLobbyListSlotsAvailableFilter: AddRequestLobbyListNearValueFilter(pi)v
+  + after GetLobbyByIndex: CreateLobby(i)v
+  + after RequestFriendsLobbies: SetLobbyType(li)b GetLobbyOwner(l)s8 GetLobbyDistance(l)f
+SteamMatchMaking006 from SteamMatchMaking005
+  - RequestLobbyList AddRequestLobbyListSlotsAvailableFilter CreateLobby JoinLobby RequestFriendsLobbies GetLobbyDistance
+  + after RemoveFavoriteGame: RequestLobbyList()l
+  + after GetLobbyByIndex: CreateLobby(i)l JoinLobby(l)l
+SteamMatchMaking007 from SteamMatchMaking006
+  - AddRequestLobbyListFilter CreateLobby
+  + after RequestLobbyList: AddRequestLobbyListStringFilter(ppi)v
+  + after AddRequestLobbyListNearValueFilter: AddRequestLobbyListFilterSlotsAvailable(i)v
+  + after GetLobbyByIndex: CreateLobby(ii)l
+  + after SetLobbyData: GetLobbyDataCount(l)i GetLobbyDataByIndex(lipipi)b DeleteLobbyData(lp)b
+  + after SetLobbyType: SetLobbyJoinable(lb)b
+  + after GetLobbyOwner: SetLobbyOwner(ll)b
+SteamMatchMaking008 from SteamMatchMaking007
+  + after AddRequestLobbyListFilterSlotsAvailable: AddRequestLobbyListDistanceFilter(i)v AddRequestLobbyListResultCountFilter(i)v
+SteamMatchMaking009 from SteamMatchMaking008
+  + after AddRequestLobbyListResultCountFilter: AddRequestLobbyListCompatibleMembersFilter(l)v
+  + after SetLobbyOwner: SetLinkedLobby(ll)b
+
+[MatchmakingServers]
+SteamMatchMakingServers001
+  RequestInternetServerList(ipip)v RequestLANServerList(ip)v RequestFriendsServerList(ipip)v RequestFavoritesServerList(ipip)v
+    RequestHistoryServerList(ipip)v RequestSpectatorServerList(ipip)v GetServerDetails(ii)p CancelQuery(i)v RefreshQuery(i)v IsRefreshing(i)b
+    GetServerCount(i)i RefreshServer(ii)v PingServer(iip)i PlayerDetails(iip)i ServerRules(iip)i CancelServerQuery(i)v
+SteamMatchMakingServers002
+  RequestInternetServerList(ipip)p RequestLANServerList(ip)p RequestFriendsServerList(ipip)p RequestFavoritesServerList(ipip)p
+    RequestHistoryServerList(ipip)p RequestSpectatorServerList(ipip)p ReleaseRequest(p)v GetServerDetails(pi)p CancelQuery(p)v RefreshQuery(p)v
+    IsRefreshing(p)b GetServerCount(p)i RefreshServer(pi)v PingServer(iip)i PlayerDetails(iip)i ServerRules(iip)i CancelServerQuery(i)v
+SteamMatchMakingServers003 from SteamMatchMakingServers002
+  + after ServerRules: ServerFriends(iip)i
+
+[GameSearch]
+SteamMatchGameSearch001
+  AddGameSearchParams(pp)i SearchForGameWithLobby(lii)i SearchForGameSolo(ii)i AcceptGame()i DeclineGame()i RetrieveConnectionDetails(lpi)i
+    EndGameSearch()i SetGameHostParams(pp)i SetConnectionDetails(pi)i RequestPlayersForGame(iii)i HostConfirmGameStart(l)i
+    CancelRequestPlayersForGame()i SubmitPlayerResult(lli)i EndGame(l)i
+
+[Parties]
+SteamParties002
+  GetNumActiveBeacons()i GetBeaconByIndex(i)l GetBeaconDetails(lpppi)b JoinParty(l)l GetNumAvailableBeaconLocations(p)b
+    GetAvailableBeaconLocations(pi)b CreateBeacon(ippp)l OnReservationCompleted(ll)v CancelReservation(ll)v ChangeNumOpenSlots(li)l DestroyBeacon(l)b
+    GetBeaconLocationData((s16)ipi)b
+
+[HTTP]
+STEAMHTTP_INTERFACE_VERSION001
+  CreateHTTPRequest(ip)i SetHTTPRequestContextValue(il)b SetHTTPRequestNetworkActivityTimeout(ii)b SetHTTPRequestHeaderValue(ipp)b
+    SetHTTPRequestGetOrPostParameter(ipp)b SendHTTPRequest(ip)b DeferHTTPRequest(i)b PrioritizeHTTPRequest(i)b GetHTTPResponseHeaderSize(ipp)b
+    GetHTTPResponseHeaderValue(ippi)b GetHTTPResponseBodySize(ip)b GetHTTPResponseBodyData(ipi)b ReleaseHTTPRequest(i)b
+    GetHTTPDownloadProgressPct(ip)b SetHTTPRequestRawPostBody(ippi)b
+STEAMHTTP_INTERFACE_VERSION002 from STEAMHTTP_INTERFACE_VERSION001
+  + after SendHTTPRequest: SendHTTPRequestAndStreamResponse(ip)b
+  + after GetHTTPResponseBodyData: GetHTTPStreamingResponseBodyData(iipi)b
+  + after SetHTTPRequestRawPostBody: CreateCookieContainer(b)i ReleaseCookieContainer(i)b SetCookie(ippp)b SetHTTPRequestCookieContainer(ii)b
+    SetHTTPRequestUserAgentInfo(ip)b SetHTTPRequestRequiresVerifiedCertificate(ib)b SetHTTPRequestAbsoluteTimeoutMS(ii)b
+    GetHTTPRequestWasTimedOut(ip)b
+STEAMHTTP_INTERFACE_VERSION003 from STEAMHTTP_INTERFACE_VERSION002
+
+[HTMLSurface]
+STEAMHTMLSURFACE_INTERFACE_VERSION_001
+  Destroy(i)p Init()b Shutdown()b CreateBrowser(pp)l RemoveBrowser(i)v LoadURL(ipp)v SetSize(iii)v StopLoad(i)v Reload(i)v GoBack(i)v GoForward(i)v AddHeader(ipp)v
+    ExecuteJavascript(ip)v MouseUp(ii)v MouseDown(ii)v MouseDoubleClick(ii)v MouseMove(iii)v MouseWheel(ii)v KeyDown(iii)v KeyUp(iii)v KeyChar(iii)v
+    SetHorizontalScroll(ii)v SetVerticalScroll(ii)v SetKeyFocus(ib)v ViewSource(i)v CopyToClipboard(i)v PasteFromClipboard(i)v Find(ipbb)v
+    StopFind(i)v GetLinkAtPosition(iii)v AllowStartRequest(ib)v JSDialogResponse(ib)v FileLoadDialogResponse(ip)v
+STEAMHTMLSURFACE_INTERFACE_VERSION_002 from STEAMHTMLSURFACE_INTERFACE_VERSION_001
+  + after GetLinkAtPosition: SetCookie(ppppibb)v SetPageScaleFactor(ifii)v
+STEAMHTMLSURFACE_INTERFACE_VERSION_003 from STEAMHTMLSURFACE_INTERFACE_VERSION_002
+  + after SetPageScaleFactor: SetBackgroundMode(ib)v
+STEAMHTMLSURFACE_INTERFACE_VERSION_004 from STEAMHTMLSURFACE_INTERFACE_VERSION_003
+  + after SetBackgroundMode: SetDPIScalingFactor(if)v
+STEAMHTMLSURFACE_INTERFACE_VERSION_005 from STEAMHTMLSURFACE_INTERFACE_VERSION_004
+  - KeyDown
+  + after MouseWheel: KeyDown(iiib)v
+  + after SetDPIScalingFactor: OpenDeveloperTools(i)v
+
+[Inventory]
+STEAMINVENTORY_INTERFACE_V001
+  GetResultStatus(i)i GetResultItems(ipp)b GetResultTimestamp(i)i CheckResultSteamID(il)b DestroyResult(i)v GetAllItems(p)b GetItemsByID(ppi)b
+    SerializeResult(ipp)b DeserializeResult(ppib)b GenerateItems(pppi)b GrantPromoItems(p)b AddPromoItem(pi)b AddPromoItems(ppi)b ConsumeItem(pli)b
+    ExchangeItems(pppippi)b TransferItemQuantity(plil)b SendItemDropHeartbeat()v TriggerItemDrop(pi)b TradeItems(plppippi)b LoadItemDefinitions()b
+    GetItemDefinitionIDs(pp)b GetItemDefinitionProperty(ippp)b RequestEligiblePromoItemDefinitionsIDs(l)l GetEligiblePromoItemDefinitionIDs(lpp)b
+STEAMINVENTORY_INTERFACE_V002 from STEAMINVENTORY_INTERFACE_V001
+  + after GetResultItems: GetResultItemProperty(iippp)b
+  + after GetEligiblePromoItemDefinitionIDs: StartPurchase(ppi)l RequestPrices()l GetNumItemsWithPrices()i GetItemsWithPrices(ppi)b GetItemPrice(ip)b
+    StartUpdateProperties()l RemoveProperty(llp)b SetProperty/String(llpp)b SetProperty/Bool(llpb)b SetProperty/Int64(llpl)b SetProperty/Float(llpf)b
+    SubmitUpdateProperties(lp)b
+STEAMINVENTORY_INTERFACE_V003 from STEAMINVENTORY_INTERFACE_V002
+  - GetItemsWithPrices GetItemPrice
+  + after GetNumItemsWithPrices: GetItemsWithPrices(pppi)b GetItemPrice(ipp)b
+  + after SubmitUpdateProperties: InspectItem(pp)b
+
+[Networking]
+SteamNetworking001
+  CreateListenSocket(iii)i CreateP2PConnectionSocket(lii)i CreateConnectionSocket(iii)i DestroySocket(ib)b DestroyListenSocket(ib)b
+    SendDataOnSocket(ipib)b IsDataAvailableOnSocket(ip)b RetrieveDataFromSocket(ipip)b IsDataAvailable(ipp)b RetrieveData(ipipp)b
+    GetSocketInfo(ipppp)b GetListenSocketInfo(ipp)b
+SteamNetworking002 from SteamNetworking001
+  - CreateListenSocket CreateP2PConnectionSocket
+  + after start: CreateListenSocket(iiib)i CreateP2PConnectionSocket(liib)i
+  + after GetListenSocketInfo: GetSocketConnectionType(i)i GetMaxPacketSize(i)i
+SteamNetworking003 from SteamNetworking002
+  + after start: SendP2PPacket(lpii)b IsP2PPacketAvailable(p)b ReadP2PPacket(pipp)b AcceptP2PSessionWithUser(l)b CloseP2PSessionWithUser(l)b
+    GetP2PSessionState(lp)b
+SteamNetworking004 from SteamNetworking003
+  - SendP2PPacket IsP2PPacketAvailable ReadP2PPacket
+  + after start: SendP2PPacket(lpiii)b IsP2PPacketAvailable(pi)b ReadP2PPacket(pippi)b
+SteamNetworking005 from SteamNetworking004
+  + after CloseP2PSessionWithUser: CloseP2PChannelWithUser(li)b
+  + after GetP2PSessionState: AllowP2PPacketRelay(b)b
+SteamNetworking006 from SteamNetworking005
+  - CreateListenSocket CreateConnectionSocket
+  + after AllowP2PPacketRelay: CreateListenSocket(i(s20)ib)i
+  + after CreateP2PConnectionSocket: CreateConnectionSocket((s20)ii)i
+
+[NetworkingSockets]
+SteamNetworkingSockets002
+  CreateListenSocketIP(p)i ConnectByIPAddress(p)i CreateListenSocketP2P(i)i ConnectP2P(pi)i AcceptConnection(i)i CloseConnection(iipb)b
+    CloseListenSocket(i)b SetConnectionUserData(il)b GetConnectionUserData(i)l SetConnectionName(ip)v GetConnectionName(ipi)b
+    SendMessageToConnection(ipii)i FlushMessagesOnConnection(i)i ReceiveMessagesOnConnection(ipi)i ReceiveMessagesOnListenSocket(ipi)i
+    GetConnectionInfo(ip)b GetQuickConnectionStatus(ip)b GetDetailedConnectionStatus(ipi)i GetListenSocketAddress(ip)b CreateSocketPair(ppbpp)b
+    GetIdentity(p)b ReceivedRelayAuthTicket(pip)b FindRelayAuthTicketForServer(pip)i ConnectToHostedDedicatedServer(pi)i
+    GetHostedDedicatedServerPort()i GetHostedDedicatedServerPOPID()i GetHostedDedicatedServerAddress(p)b CreateHostedDedicatedServerListenSocket(i)i
+    RunCallbacks(p)v
+SteamNetworkingSockets004 from SteamNetworkingSockets002
+  - GetHostedDedicatedServerAddress
+  + after GetIdentity: InitAuthentication()i GetAuthenticationStatus(p)i
+  + after GetHostedDedicatedServerPOPID: GetHostedDedicatedServerAddress(p)i
+  + after CreateHostedDedicatedServerListenSocket: GetGameCoordinatorServerLogin(ppp)i
+SteamNetworkingSockets006
+  CreateListenSocketIP(pip)i ConnectByIPAddress(pip)i CreateListenSocketP2P(iip)i ConnectP2P(piip)i AcceptConnection(i)i CloseConnection(iipb)b
+    CloseListenSocket(i)b SetConnectionUserData(il)b GetConnectionUserData(i)l SetConnectionName(ip)v GetConnectionName(ipi)b
+    SendMessageToConnection(ipiip)i SendMessages(ipp)v FlushMessagesOnConnection(i)i ReceiveMessagesOnConnection(ipi)i
+    ReceiveMessagesOnListenSocket(ipi)i GetConnectionInfo(ip)b GetQuickConnectionStatus(ip)b GetDetailedConnectionStatus(ipi)i
+    GetListenSocketAddress(ip)b CreateSocketPair(ppbpp)b GetIdentity(p)b InitAuthentication()i GetAuthenticationStatus(p)i
+    ReceivedRelayAuthTicket(pip)b FindRelayAuthTicketForServer(pip)i ConnectToHostedDedicatedServer(piip)i GetHostedDedicatedServerPort()i
+    GetHostedDedicatedServerPOPID()i GetHostedDedicatedServerAddress(p)i CreateHostedDedicatedServerListenSocket(iip)i
+    GetGameCoordinatorServerLogin(ppp)i ConnectP2PCustomSignaling(ppip)i ReceivedP2PCustomSignal(pip)b GetCertificateRequest(ppp)b
+    SetCertificate(pip)b RunCallbacks(p)v
+SteamNetworkingSockets008 from SteamNetworkingSockets006
+  - ReceiveMessagesOnListenSocket
+  + after GetAuthenticationStatus: CreatePollGroup()i DestroyPollGroup(i)b SetConnectionPollGroup(ii)b ReceiveMessagesOnPollGroup(ipi)i
+SteamNetworkingSockets009 from SteamNetworkingSockets008
+  - ConnectP2PCustomSignaling RunCallbacks
+  + after GetGameCoordinatorServerLogin: ConnectP2PCustomSignaling(ppiip)i
+  + after SetCertificate: RunCallbacks()v
+SteamNetworkingSockets012 from SteamNetworkingSockets009
+  - GetQuickConnectionStatus
+  + after GetConnectionInfo: GetConnectionRealTimeStatus(ipip)i
+  + after CreateSocketPair: ConfigureConnectionLanes(iipp)i
+  + after SetCertificate: ResetIdentity(p)v
+  + after RunCallbacks: BeginAsyncRequestFakeIP(i)b GetFakeIP(ip)v CreateListenSocketP2PFakeIP(iip)i GetRemoteFakeIPForConnection(ip)i
+    CreateFakeUDPPort(i)p
+SteamNetworkingSockets013 from SteamNetworkingSockets012
+  - SendMessages
+  + after SendMessageToConnection: SendMessages(ippb)v
+
+[NetworkingSocketsSerialized]
+SteamNetworkingSocketsSerialized002
+  SendP2PRendezvous(lipi)v SendP2PConnectionFailure(liip)v GetCertAsync()l GetNetworkConfigJSON(pi)i CacheRelayTicket(pi)v
+    GetCachedRelayTicketCount()i GetCachedRelayTicket(ipi)i PostConnectionStateMsg(pi)v
+SteamNetworkingSocketsSerialized003 from SteamNetworkingSocketsSerialized002
+  - GetNetworkConfigJSON
+  + after GetCertAsync: GetNetworkConfigJSON(pip)i
+
+[NetworkingMessages]
+SteamNetworkingMessages002
+  SendMessageToUser(ppiii)i ReceiveMessagesOnChannel(ipi)i AcceptSessionWithUser(p)b CloseSessionWithUser(p)b CloseChannelWithUser(pi)b
+    GetSessionConnectionInfo(ppp)i
+
+[NetworkingUtils]
+SteamNetworkingUtils001
+  GetLocalPingLocation(p)f EstimatePingTimeBetweenTwoLocations(pp)i EstimatePingTimeFromLocalHost(p)i ConvertPingLocationToString(ppi)v
+    ParsePingLocationString(pp)b CheckPingDataUpToDate(f)b IsPingMeasurementInProgress()b GetPingToDataCenter(ip)i GetDirectPingToPOP(i)i
+    GetPOPCount()i GetPOPList(pi)i GetLocalTimestamp()l SetDebugOutputFunction(ip)v SetConfigValue(iipip)b GetConfigValue(iipppp)i
+    GetConfigValueInfo(ipppp)b GetFirstConfigValue()i SteamNetworkingIPAddr_ToString(pppb)v SteamNetworkingIPAddr_ParseString(pp)b
+    SteamNetworkingIdentity_ToString(ppp)v SteamNetworkingIdentity_ParseString(pp)b
+SteamNetworkingUtils002 from SteamNetworkingUtils001
+  - IsPingMeasurementInProgress
+  + after start: GetRelayNetworkStatus(p)i
+SteamNetworkingUtils003 from SteamNetworkingUtils002
+  + after start: AllocateMessage(i)p
+SteamNetworkingUtils004 from SteamNetworkingUtils003
+  - GetConfigValueInfo GetFirstConfigValue
+  + after SetDebugOutputFunction: GetIPv4FakeIPType(i)i GetRealIdentityForFakeIP(pp)i
+  + after GetConfigValue: GetConfigValueInfo(ipp)p IterateGenericEditableConfigValues(ib)i
+  + after SteamNetworkingIPAddr_ParseString: SteamNetworkingIPAddr_GetFakeIPType(p)i
+
+[NetworkingFakeUDPPort]
+SteamNetworkingFakeUDPPort001
+  DestroyFakeUDPPort()v SendMessageToFakeIP(ppii)i ReceiveMessages(pi)i ScheduleCleanup(p)v
+
+[GameServer]
+SteamGameServer002
+  LogOn()v LogOff()v BLoggedOn()b GSSetSpawnCount(i)v GSGetSteam2GetEncryptionKeyToSendToNewClient(ppi)b GSSendSteam2UserConnect(ipiiipi)b
+    GSSendSteam3UserConnect(lipi)b GSRemoveUserConnect(i)b GSSendUserDisconnect(li)b GSSendUserStatusResponse(lii)b Obsolete_GSSetStatus(iiiiiipppp)b
+    GSUpdateStatus(iiipp)b BSecure()b GetSteamID()s8 GSSetServerType(iiiipp)b GSSetServerType2(iiiiiippb)b GSUpdateStatus2(iiippp)b
+    GSCreateUnauthenticatedUser(p)b GSSetUserData(lpi)b GSUpdateSpectatorPort(i)v GSSetGameType(p)v
+SteamGameServer003
+  LogOn()v LogOff()v BLoggedOn()b BSecure()b GetSteamID()s8 GSGetSteam2GetEncryptionKeyToSendToNewClient(ppi)b GSSendUserConnect(iiipi)b
+    GSRemoveUserConnect(i)b GSSendUserDisconnect(li)b GSSetSpawnCount(i)v GSSetServerType(iiiiiippb)b GSUpdateStatus(iiippp)b
+    GSCreateUnauthenticatedUser(p)b GSSetUserData(lpi)b GSUpdateSpectatorPort(i)v GSSetGameType(p)v GSGetUserAchievementStatus(lp)b
+SteamGameServer004
+  LogOn()v LogOff()v BLoggedOn()b BSecure()b GetSteamID()s8 SendUserConnectAndAuthenticate(lipi)v CreateUnauthenticatedUserConnection()s8
+    SendUserDisconnect(l)v BUpdateUserData(lpi)b BSetServerType(iiiiiippb)b UpdateServerStatus(iiippp)v UpdateSpectatorPort(i)v SetGameType(p)v
+    BGetUserAchievementStatus(lp)b
+SteamGameServer005 from SteamGameServer004
+  - SendUserConnectAndAuthenticate BSetServerType
+  + after GetSteamID: SendUserConnectAndAuthenticate(ipip)b
+  + after BUpdateUserData: BSetServerType(iiiiippb)b
+SteamGameServer008 from SteamGameServer005
+  + after BGetUserAchievementStatus: GetGameplayStats()v RequestUserGroupStatus(ll)b GetPublicIP()i
+SteamGameServer009 from SteamGameServer008
+  + after GetPublicIP: SetGameData(p)v UserHasLicenseForApp(li)i
+SteamGameServer010 from SteamGameServer009
+  - SetGameType BGetUserAchievementStatus
+  + after UpdateSpectatorPort: SetGameTags(p)v
+  + after GetGameplayStats: GetServerReputation()l
+  + after UserHasLicenseForApp: GetAuthSessionTicket(pip)i BeginAuthSession(pil)i EndAuthSession(l)v CancelAuthTicket(i)v
+SteamGameServer011
+  InitGameServer(iiiiip)b SetProduct(p)v SetGameDescription(p)v SetModDir(p)v SetDedicatedServer(b)v LogOn(pp)v LogOnAnonymous()v LogOff()v
+    BLoggedOn()b BSecure()b GetSteamID()s8 WasRestartRequested()b SetMaxPlayerCount(i)v SetBotPlayerCount(i)v SetServerName(p)v SetMapName(p)v
+    SetPasswordProtected(b)v SetSpectatorPort(i)v SetSpectatorServerName(p)v ClearAllKeyValues()v SetKeyValue(pp)v SetGameTags(p)v SetGameData(p)v
+    SetRegion(p)v SendUserConnectAndAuthenticate(ipip)b CreateUnauthenticatedUserConnection()s8 SendUserDisconnect(l)v BUpdateUserData(lpi)b
+    GetAuthSessionTicket(pip)i BeginAuthSession(pil)i EndAuthSession(l)v CancelAuthTicket(i)v UserHasLicenseForApp(li)i RequestUserGroupStatus(ll)b
+    GetGameplayStats()v GetServerReputation()l GetPublicIP()i HandleIncomingPacket(piii)b GetNextOutgoingPacket(pipp)i EnableHeartbeats(b)v
+    SetHeartbeatInterval(i)v ForceHeartbeat()v AssociateWithClan(l)l ComputeNewPlayerCompatibility(l)l
+SteamGameServer012 from SteamGameServer011
+  - LogOn
+  + after SetDedicatedServer: LogOn(p)v
+SteamGameServer013 from SteamGameServer012
+  - GetPublicIP
+  + after GetServerReputation: GetPublicIP()s20
+SteamGameServer014 from SteamGameServer013
+  - SendUserConnectAndAuthenticate CreateUnauthenticatedUserConnection SendUserDisconnect BUpdateUserData EnableHeartbeats SetHeartbeatInterval
+    ForceHeartbeat
+  + after SetRegion: SetAdvertiseServerActive(b)v
+  + after ComputeNewPlayerCompatibility: SendUserConnectAndAuthenticate_DEPRECATED(ipip)b CreateUnauthenticatedUserConnection()s8
+    SendUserDisconnect_DEPRECATED(l)v BUpdateUserData(lpi)b SetMasterServerHeartbeatInterval_DEPRECATED(i)v ForceMasterServerHeartbeat_DEPRECATED()v
+SteamGameServer015 from SteamGameServer014
+  - GetAuthSessionTicket
+  + after SetAdvertiseServerActive: GetAuthSessionTicket(pipp)i
+
+[GameServerStats]
+SteamGameServerStats001
+  RequestUserStats(l)l GetUserStat/Int(lpp)b GetUserStat/Float(lpp)b GetUserAchievement(lpp)b SetUserStat/Int(lpi)b SetUserStat/Float(lpf)b
+    UpdateUserAvgRateStat(lpfd)b SetUserAchievement(lp)b ClearUserAchievement(lp)b StoreUserStats(l)l
+
+[MasterServerUpdater]
+SteamMasterServerUpdater001
+  SetActive(b)v SetHeartbeatInterval(i)v HandleIncomingPacket(piii)b GetNextOutgoingPacket(pipp)i SetBasicServerData(ibppibp)v ClearAllKeyValues()v
+    SetKeyValue(pp)v NotifyShutdown()v WasRestartRequested()b ForceHeartbeat()v AddMasterServer(p)b RemoveMasterServer(p)b GetNumMasterServers()i
+    GetMasterServerAddress(ipi)i
+
+[GameCoordinator]
+SteamGameCoordinator001
+  SendMessage(ipi)i IsMessageAvailable(p)b RetrieveMessage(ppip)i
+
+[GameStats]
+SteamGameStats001
+  GetNewSession(ilii)l EndSession(lii)l AddSessionAttributeInt(lpi)i AddSessionAttributeString(lpp)i AddSessionAttributeFloat(lpf)i AddNewRow(plp)i
+    CommitRow(l)i CommitOutstandingRows(l)i AddRowAttributeInt(lpi)i AddRowAtributeString(lpp)i AddRowAttributeFloat(lpf)i
+    AddSessionAttributeInt64(lpl)i AddRowAttributeInt64(lpl)i
+
+[UnifiedMessages]
+STEAMUNIFIEDMESSAGES_INTERFACE_VERSION001
+  SendMethod(ppil)l GetMethodResponseInfo(lpp)b GetMethodResponseData(lpib)b ReleaseMethod(l)b SendNotification(ppi)b
+
+[Music]
+STEAMMUSIC_INTERFACE_VERSION001
+  BIsEnabled()b BIsPlaying()b GetPlaybackStatus()i Play()v Pause()v PlayPrevious()v PlayNext()v SetVolume(f)v GetVolume()f
+
+[MusicRemote]
+STEAMMUSICREMOTE_INTERFACE_VERSION001
+  RegisterSteamMusicRemote(p)b DeregisterSteamMusicRemote()b BIsCurrentMusicRemote()b BActivationSuccess(b)b SetDisplayName(p)b SetPNGIcon_64x64(pi)b
+    EnablePlayPrevious(b)b EnablePlayNext(b)b EnableShuffled(b)b EnableLooped(b)b EnableQueue(b)b EnablePlaylists(b)b UpdatePlaybackStatus(i)b
+    UpdateShuffled(b)b UpdateLooped(b)b UpdateVolume(f)b CurrentEntryWillChange()b CurrentEntryIsAvailable(b)b UpdateCurrentEntryText(p)b
+    UpdateCurrentEntryElapsedSeconds(i)b UpdateCurrentEntryCoverArt(pi)b CurrentEntryDidChange()b QueueWillChange()b ResetQueueEntries()b
+    SetQueueEntry(iip)b SetCurrentQueueEntry(i)b QueueDidChange()b PlaylistWillChange()b ResetPlaylistEntries()b SetPlaylistEntry(iip)b
+    SetCurrentPlaylistEntry(i)b PlaylistDidChange()b
+
+[Video]
+STEAMVIDEO_INTERFACE_V001
+  GetVideoURL(i)v IsBroadcasting(p)b
+STEAMVIDEO_INTERFACE_V002
+  GetVideoURL(i)v IsBroadcasting(p)b GetOPFSettings(i)v GetOPFStringForApp(ipp)b
+STEAMVIDEO_INTERFACE_V007 from STEAMVIDEO_INTERFACE_V002
+
+[ParentalSettings]
+STEAMPARENTALSETTINGS_INTERFACE_VERSION001
+  BIsParentalLockEnabled()b BIsParentalLockLocked()b BIsAppBlocked(i)b BIsAppInBlockList(i)b BIsFeatureBlocked(i)b BIsFeatureInBlockList(i)b
+
+[RemotePlay]
+STEAMREMOTEPLAY_INTERFACE_VERSION001
+  GetSessionCount()i GetSessionID(i)i GetSessionSteamID(i)s8 GetSessionClientName(i)p GetSessionClientFormFactor(i)i BGetSessionClientResolution(ipp)b
+    BSendRemotePlayTogetherInvite(l)b
+STEAMREMOTEPLAY_INTERFACE_VERSION002 from STEAMREMOTEPLAY_INTERFACE_VERSION001
+  + after BGetSessionClientResolution: BStartRemotePlayTogether(b)b
+STEAMREMOTEPLAY_INTERFACE_VERSION003
+  GetSessionCount()i GetSessionID(i)i GetSessionSteamID(i)s8 GetSessionClientName(i)p GetSessionClientFormFactor(i)i BGetSessionClientResolution(ipp)b
+    ShowRemotePlayTogetherUI()b BSendRemotePlayTogetherInvite(l)b BEnableRemotePlayTogetherDirectInput()b DisableRemotePlayTogetherDirectInput()v
+    GetInput(pi)i SetMouseVisibility(ib)v SetMousePosition(iff)v CreateMouseCursor(iiiipi)i SetMouseCursor(ii)v
+STEAMREMOTEPLAY_INTERFACE_VERSION004 from STEAMREMOTEPLAY_INTERFACE_VERSION003
+  + after GetSessionID: BSessionRemotePlayTogether(i)b
+  + after GetSessionSteamID: GetSessionGuestID(i)i GetSmallSessionAvatar(i)i GetMediumSessionAvatar(i)i GetLargeSessionAvatar(i)i
+
+[Timeline]
+STEAMTIMELINE_INTERFACE_V001
+  SetTimelineStateDescription(pf)v ClearTimelineStateDescription(f)v AddTimelineEvent(pppiffi)v SetTimelineGameMode(i)v
+STEAMTIMELINE_INTERFACE_V004
+  SetTimelineTooltip(pf)v ClearTimelineTooltip(f)v SetTimelineGameMode(i)v AddInstantaneousTimelineEvent(pppifi)l AddRangeTimelineEvent(pppiffi)l
+    StartRangeTimelineEvent(pppifi)l UpdateRangeTimelineEvent(lpppii)v EndRangeTimelineEvent(lf)v RemoveTimelineEvent(l)v DoesEventRecordingExist(l)l
+    StartGamePhase()v EndGamePhase()v SetGamePhaseID(p)v DoesGamePhaseRecordingExist(p)l AddGamePhaseTag(pppi)v SetGamePhaseAttribute(ppi)v
+    OpenOverlayToGamePhase(p)v OpenOverlayToTimelineEvent(l)v

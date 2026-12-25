@@ -153,6 +153,8 @@
     <string name="step_steam_update">Atualizando o Steam… %1$d%%</string>
     <string name="steam_asks">O Steam não aceitou o login, e o jogo começa sem ele. Se acontecer de novo, saia da conta no app e entre outra vez.</string>
     <string name="steam_alone">O Steam não respondeu, e o jogo começa sem ele.</string>
+    <string name="not_owned">O Steam informa que a sua conta não tem este jogo.</string>
+    <string name="plays_elsewhere">Sua conta está jogando em outro dispositivo. Feche o jogo lá primeiro.</string>
     <string name="closing">Fechando o jogo…</string>
     <string name="no_program">Nenhum programa do Windows foi encontrado neste jogo. Escolha um nos ajustes de início.</string>
     <string name="ended_early">O Windows parou antes de mostrar algo (código %1$d).</string>

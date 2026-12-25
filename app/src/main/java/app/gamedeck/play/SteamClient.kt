@@ -78,7 +78,40 @@ object SteamClient {
         name in LIBRARIES || (name.endsWith(".exe") && locked(file))
     }
 
+    /** Whether the game brings what only Valve's client goes with: its lock, or a client of its own. */
+    fun lockedOrOwn(game: File): Boolean = game.walkTopDown().filter { it.isFile }.any { file ->
+        val name = file.name.lowercase()
+        name.startsWith("steamclient") || (name.endsWith(".exe") && locked(file))
+    }
+
     private val LIBRARIES = setOf("steam_api.dll", "steam_api64.dll", "steamclient.dll", "steamclient64.dll")
+
+    /**
+     * Starts a game beside Deviant's own light Steam: the waiter tells Windows where the libraries in
+     * [libraries] are and that [account] is signed in, starts the game and is gone.
+     */
+    fun playLight(context: Context, wine: Wine, program: File, arguments: String, folder: File, libraries: String, account: Long): List<String> {
+        state(wine).writeText("own")
+        return wait(
+            context, wine,
+            listOf(
+                "own=$libraries",
+                "user=$account",
+                "folder=${Wine.windowsPath(folder)}",
+                "program=\"${Wine.windowsPath(program)}\" ${arguments.replace('\n', ' ')}",
+            ),
+        )
+    }
+
+    /** Puts the waiter in place with what it has to do. */
+    private fun wait(context: Context, wine: Wine, plan: List<String>): List<String> {
+        val drive = File(wine.prefix, "drive_c")
+        context.assets.open(WAITER).use { from -> File(drive, WAITER).outputStream().use(from::copyTo) }
+        File(drive, PLAN).writeText(plan.joinToString("\n", postfix = "\n"))
+        // Of versions before this one.
+        for (old in listOf("gamedeck-play.bat", "gamedeck-signin.exe", "gamedeck-signin.reg")) File(drive, old).delete()
+        return listOf("C:\\$WAITER")
+    }
 
     /** The lock keeps itself in a part of the program named ".bind", listed in its first bytes. */
     private fun locked(program: File): Boolean = try {
@@ -92,7 +125,8 @@ object SteamClient {
     }
 
     /** The client with its own window, for signing in and for the store. */
-    fun open(): List<String> = listOf(PATH) + OPTIONS
+    fun open(context: Context, wine: Wine, signIn: List<String>): List<String> =
+        wait(context, wine, signIn + "folder=${PATH.substringBeforeLast('\\')}" + "program=\"$PATH\" ${OPTIONS.joinToString(" ")}")
 
     /** How long to wait for a client that says nothing before the game starts without one. */
     private const val SIGN_IN_SECONDS = 120
@@ -115,14 +149,12 @@ object SteamClient {
         gameVariables: Map<String, String>,
         arguments: String,
         folder: File,
+        signIn: List<String>,
     ): List<String> {
-        val waiter = File(wine.prefix, "drive_c/$WAITER")
-        context.assets.open(WAITER).use { from -> waiter.outputStream().use(from::copyTo) }
-        // Of versions before this one.
-        File(wine.prefix, "drive_c/gamedeck-play.bat").delete()
         state(wine).delete()
-        File(wine.prefix, "drive_c/$PLAN").writeText(
-            listOf(
+        return wait(
+            context, wine,
+            signIn + listOf(
                 "logs=${PATH.substringBeforeLast('\\')}\\logs",
                 "state=C:\\${state(wine).name}",
                 "seconds=$SIGN_IN_SECONDS",
@@ -130,10 +162,8 @@ object SteamClient {
                 "close=\"$PATH\" -shutdown",
                 "folder=${Wine.windowsPath(folder)}",
                 "program=\"${Wine.windowsPath(program)}\" ${arguments.replace('\n', ' ')}",
-                *gameVariables.map { "set ${it.key}=${it.value}" }.toTypedArray(),
-            ).joinToString("\n", postfix = "\n"),
+            ) + gameVariables.map { "set ${it.key}=${it.value}" },
         )
-        return listOf("C:\\$WAITER")
     }
 
     private fun <T> fetch(address: String, use: (InputStream) -> T): T {
