@@ -521,7 +521,9 @@ check "Steam's browser comes up through it" 'BrowserReady' "$results/own-steam.h
 below "it needs less memory than FEX" "$(together own-steam)" 1750000
 say "Steam without the archives it has unpacked"
 as_app "rm -f \"$steam_logs/bootstrap_log.txt\""
-watch_steam again ""
+# Where most of the memory is free, as on this machine, programs keep theirs. Told how fast to go they do
+# not ask how much is free: this is the pace on a phone that is running short.
+watch_steam again "GAMEDECK_KEEP_PACE=5000"
 as_app "cat \"$steam_logs/bootstrap_log.txt\"" > "$results/again.bootstrap_log.txt" 2>&1
 check "it starts without them" 'BrowserReady' "$results/again.html.txt"
 if grep -q 'Add pending download' "$results/again.bootstrap_log.txt"; then say "FAIL it does not download them again"; failed=1; else say "PASS it does not download them again"; fi
