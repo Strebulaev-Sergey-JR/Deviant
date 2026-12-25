@@ -24,7 +24,13 @@ uint32_t* takeCodeRoom(size_t size) {
     void* at = nullptr;
     SIZE_T whole = size;
     // As high as possible: the lower part belongs to the program.
+#ifdef __arm64ec__
+    // Marked as code for the processor itself, or it would be taken for x86 code.
+    struct { uint64_t kind, value; } parameter = {5, 0x40};
+    const NTSTATUS status = NtAllocateVirtualMemoryEx(nt::PROCESS, &at, &whole, MEM_RESERVE | MEM_COMMIT | MEM_TOP_DOWN, PAGE_EXECUTE_READWRITE, &parameter, 1);
+#else
     const NTSTATUS status = NtAllocateVirtualMemory(nt::PROCESS, &at, 0, &whole, MEM_RESERVE | MEM_COMMIT | MEM_TOP_DOWN, PAGE_EXECUTE_READWRITE);
+#endif
     return status ? nullptr : static_cast<uint32_t*>(at);
 }
 
@@ -39,7 +45,7 @@ uint64_t ticks() {
     asm volatile("isb; mrs %0, cntvct_el0" : "=r"(now));
     asm volatile("mrs %0, cntfrq_el0" : "=r"(rate));
     // As if the processor counted a thousand million times a second, whatever this one does.
-    return uint64_t((unsigned __int128)now * 1000000000 / rate);
+    return now / rate * 1000000000 + now % rate * 1000000000 / rate;
 }
 
 void waitWhile(const uint32_t* value, uint32_t is) { RtlWaitOnAddress(value, &is, 4, nullptr); }
@@ -93,8 +99,7 @@ namespace {
 
 void* heap() {
     // The place of the heap in the process block, behind the thread block's pointer to it.
-    const auto* thread = reinterpret_cast<uint8_t*>(NtCurrentTeb());
-    return *reinterpret_cast<void**>(*reinterpret_cast<uint8_t* const*>(thread + 0x60) + 0x30);
+    return *reinterpret_cast<void**>(*reinterpret_cast<uint8_t**>(cpu::nt::thread() + 0x60) + 0x30);
 }
 
 [[noreturn]] void stop() {
@@ -117,6 +122,4 @@ void operator delete[](void* at, size_t) noexcept { operator delete(at); }
 
 extern "C" void __cxa_pure_virtual() { stop(); }
 
-_LIBCPP_BEGIN_NAMESPACE_STD
-[[noreturn]] _LIBCPP_EXPORTED_FROM_ABI void __libcpp_verbose_abort(const char*, ...) _NOEXCEPT { stop(); }
-_LIBCPP_END_NAMESPACE_STD
+void std::__libcpp_verbose_abort(const char*, ...) noexcept { stop(); }

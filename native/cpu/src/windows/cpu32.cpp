@@ -1,11 +1,9 @@
 // Runs 32-bit programs for Wine, in the place of a processor that could do so by itself. Wine calls
 // the functions below; what each has to do is laid down by Windows' own layer for such programs.
 #include <cstring>
-#include <new>
 
 #include "../cpu.h"
-#include "nt.h"
-#include "pages.h"
+#include "common.h"
 
 extern "C" {
 NTSYSAPI NTSTATUS NTAPI Wow64RaiseException(int, EXCEPTION_RECORD*);
@@ -15,15 +13,6 @@ NTSYSAPI NTSTATUS NTAPI Wow64SystemServiceEx(UINT, UINT*);
 namespace cpu {
 
 namespace {
-
-struct Thread {
-    State state;
-};
-
-alignas(Machine) uint8_t machineRoom[sizeof(Machine)];
-alignas(Pages) uint8_t pagesRoom[sizeof(Pages)];
-Machine& machine() { return *std::launder(reinterpret_cast<Machine*>(machineRoom)); }
-Pages& pages() { return *std::launder(reinterpret_cast<Pages*>(pagesRoom)); }
 
 // Two calls out of the program: to the system, and to the parts of Wine outside of Windows.
 constexpr uint8_t TO_SYSTEM = 0x2E, TO_UNIX = 0x2F;
@@ -36,7 +25,7 @@ struct Reserved {
 };
 constexpr uint16_t WAS_SET = 1;
 Reserved& reserved() { return *static_cast<Reserved*>(nt::slot(nt::SLOT_CPU)); }
-State& current() { return static_cast<Thread*>(nt::slot(nt::SLOT_OWN))->state; }
+State& current() { return *static_cast<State*>(nt::slot(nt::SLOT_OWN)); }
 
 // ---- The state as Windows writes it down ----
 
@@ -107,10 +96,7 @@ void callOut(State& state, bool system) {
 void unknown(State& state) {
     uint8_t byte;
     if (!pages().read(state.pc, &byte, 1)) return raise(STATUS_ACCESS_VIOLATION, state.pc, 2, 8, state.pc);
-    nt::say("cpu: an instruction that is not known at", state.pc);
-    uint64_t bytes = 0;
-    pages().read(state.pc, reinterpret_cast<uint8_t*>(&bytes), 8);
-    nt::say("cpu: its bytes, last first:", bytes);
+    complain(state.pc);
     raise(STATUS_ILLEGAL_INSTRUCTION, state.pc);
 }
 
@@ -139,14 +125,7 @@ using namespace cpu;
 #define EXPORT extern "C"
 
 EXPORT NTSTATUS WINAPI BTCpuProcessInit() {
-    new (pagesRoom) Pages;
-    Options options;
-    options.strict = nt::isSet(L"GAMEDECK_CPU_STRICT", true);
-    options.newer = nt::hasNewerLoads();
-    options.read = [](void*, uint64_t from, uint8_t* to, size_t count) { return pages().read(from, to, count); };
-    options.loose = [](void*, uint64_t pc) { return pages().isLoose(pc); };
-    new (machineRoom) Machine(options);
-    if (!machine().ready()) return STATUS_NO_MEMORY;
+    if (!begin(false, nullptr)) return STATUS_NO_MEMORY;
 
     // The program finds these by address, so they have to lie where it can reach them.
     void* at = nullptr;
@@ -176,18 +155,18 @@ EXPORT NTSTATUS WINAPI BTCpuProcessInit() {
 EXPORT void WINAPI BTCpuProcessTerm(HANDLE, BOOL, NTSTATUS) {}
 
 EXPORT NTSTATUS WINAPI BTCpuThreadInit() {
-    auto* thread = new Thread;
+    auto* state = new State;
     // FS points to the block of the thread that 32-bit code knows, which lies behind the other.
-    auto* const block = reinterpret_cast<uint8_t*>(NtCurrentTeb());
-    thread->state.segment[0] = uint64_t(block) + uint64_t(int64_t(*reinterpret_cast<int32_t*>(block + 0x180C)));
-    nt::slot(nt::SLOT_OWN) = thread;
+    auto* const block = nt::thread();
+    state->segment[0] = uint64_t(block) + uint64_t(int64_t(*reinterpret_cast<int32_t*>(block + 0x180C)));
+    nt::slot(nt::SLOT_OWN) = state;
     return STATUS_SUCCESS;
 }
 
 EXPORT NTSTATUS WINAPI BTCpuThreadTerm(HANDLE thread, LONG) {
     if (thread != nt::THREAD || !nt::slot(nt::SLOT_OWN)) return STATUS_SUCCESS;
     machine().forgetThread(current());
-    delete static_cast<Thread*>(nt::slot(nt::SLOT_OWN));
+    delete &current();
     nt::slot(nt::SLOT_OWN) = nullptr;
     return STATUS_SUCCESS;
 }
@@ -238,7 +217,7 @@ EXPORT NTSTATUS WINAPI BTCpuSetContext(HANDLE thread, HANDLE, void*, WOW64_CONTE
 EXPORT NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* pointers) {
     EXCEPTION_RECORD& record = *pointers->ExceptionRecord;
     CONTEXT& context = *pointers->ContextRecord;
-    auto* thread = static_cast<Thread*>(nt::slot(nt::SLOT_OWN));
+    auto* const own = static_cast<State*>(nt::slot(nt::SLOT_OWN));
     const bool failed = record.ExceptionCode == DWORD(STATUS_ACCESS_VIOLATION) && record.NumberParameters >= 2;
     const uint64_t address = failed ? record.ExceptionInformation[1] : 0;
     if (record.ExceptionCode == DWORD(STATUS_DATATYPE_MISALIGNMENT) && machine().unaligned(reinterpret_cast<void*>(context.Pc))) {
@@ -246,11 +225,11 @@ EXPORT NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* pointers)
     }
     const bool changesCode = failed && record.ExceptionInformation[0] == 1 && pages().release(address);
     if (changesCode) machine().forget(address & ~(Pages::SIZE - 1), Pages::SIZE);
-    if (!thread) {
+    if (!own) {
         if (changesCode) NtContinue(&context, FALSE);
         return STATUS_SUCCESS;
     }
-    State& state = thread->state;
+    State& state = *own;
     Registers registers;
     readContext(registers, context);
     const bool helping = state.helping;
@@ -272,52 +251,16 @@ EXPORT NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* pointers)
     return STATUS_SUCCESS;
 }
 
-EXPORT BOOLEAN WINAPI BTCpuIsProcessorFeaturePresent(UINT feature) {
-    switch (feature) {
-        case PF_COMPARE_EXCHANGE_DOUBLE: case PF_MMX_INSTRUCTIONS_AVAILABLE: case PF_XMMI_INSTRUCTIONS_AVAILABLE:
-        case PF_RDTSC_INSTRUCTION_AVAILABLE: case PF_XMMI64_INSTRUCTIONS_AVAILABLE: case PF_SSE3_INSTRUCTIONS_AVAILABLE:
-        case PF_NX_ENABLED: case PF_FASTFAIL_AVAILABLE: case PF_SSSE3_INSTRUCTIONS_AVAILABLE: case PF_SSE4_1_INSTRUCTIONS_AVAILABLE:
-        case PF_SSE4_2_INSTRUCTIONS_AVAILABLE: case PF_RDTSCP_INSTRUCTION_AVAILABLE: return TRUE;
-        default: return FALSE;
-    }
-}
+EXPORT BOOLEAN WINAPI BTCpuIsProcessorFeaturePresent(UINT feature) { return hasFeature(feature); }
 
 EXPORT void WINAPI BTCpuUpdateProcessorInformation(void* information) {
-    // An Intel processor of the sixth family, the same as CPUID tells.
-    struct Information { USHORT architecture, level, revision, processors; ULONG features; };
-    auto& i = *static_cast<Information*>(information);
-    i.architecture = PROCESSOR_ARCHITECTURE_INTEL;
-    i.level = 6;
-    i.revision = 0x0F00;
+    describe(information, PROCESSOR_ARCHITECTURE_INTEL);
 }
 
 // ---- News about memory ----
 
-static void changed(const void* at, uint64_t size) {
-    if (!size) size = Pages::SIZE;
-    pages().drop(uint64_t(at), size);
-    machine().forget(uint64_t(at) & ~(Pages::SIZE - 1), size + Pages::SIZE);
-}
-
-// Of the memory around an address that was mapped or taken at once.
-static void allChanged(const void* at) {
-    MEMORY_BASIC_INFORMATION info;
-    auto* place = static_cast<const uint8_t*>(at);
-    void* whole = nullptr;
-    while (!NtQueryVirtualMemory(nt::PROCESS, place, 0, &info, sizeof(info), nullptr) && info.State != MEM_FREE) {
-        if (!whole) whole = info.AllocationBase;
-        if (info.AllocationBase != whole) break;
-        changed(info.BaseAddress, info.RegionSize);
-        place = static_cast<uint8_t*>(info.BaseAddress) + info.RegionSize;
-        if (uint64_t(place) >> 32) break;
-    }
-}
-
 EXPORT void WINAPI BTCpuFlushInstructionCache2(const void* at, SIZE_T size) { machine().forget(uint64_t(at), size); }
-EXPORT void WINAPI BTCpuFlushInstructionCacheHeavy(const void* at, SIZE_T size) {
-    if (at) machine().forget(uint64_t(at), size);
-    else machine().forget(0, 1ull << 32);
-}
+EXPORT void WINAPI BTCpuFlushInstructionCacheHeavy(const void* at, SIZE_T size) { forgetCode(at, size); }
 EXPORT void WINAPI BTCpuNotifyMemoryDirty(void* at, SIZE_T size) { changed(at, size); }
 EXPORT NTSTATUS WINAPI BTCpuNotifyMapViewOfSection(void*, void* at, void*, SIZE_T size, ULONG, ULONG) {
     changed(at, size);

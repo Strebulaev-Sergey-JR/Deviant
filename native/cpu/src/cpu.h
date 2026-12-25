@@ -21,6 +21,7 @@ enum class Stop : uint32_t {
     Unknown,             // an instruction that is not known, or code that cannot be read
     Full,                // no room for more translated code
     Stale,               // seen only by the runner: the code is not what it was
+    Foreign,             // came to code that is not x86
 };
 
 // A thread of the program while none of its code runs.
@@ -69,6 +70,8 @@ struct Options {
     void* context = nullptr;
     // Whether code there changes so often that it has to look at itself each time it runs.
     bool (*loose)(void* context, uint64_t pc) = nullptr;
+    // Whether code there is meant for the processor itself.
+    bool (*foreign)(void* context, uint64_t pc) = nullptr;
 };
 
 // The processor's own registers at some moment.

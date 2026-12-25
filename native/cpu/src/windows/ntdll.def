@@ -1,9 +1,11 @@
 LIBRARY ntdll.dll
 EXPORTS
     NtAllocateVirtualMemory
+    NtAllocateVirtualMemoryEx
     NtContinue
     NtFreeVirtualMemory
     NtProtectVirtualMemory
+    NtRaiseException
     NtQueryVirtualMemory
     NtTerminateProcess
     RtlAllocateHeap
@@ -18,6 +20,7 @@ EXPORTS
     LdrGetProcedureAddress
     RtlInitAnsiString
     __chkstk
+    __chkstk_arm64ec
     __wine_dbg_output
     atan2
     cos

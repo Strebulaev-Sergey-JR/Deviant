@@ -202,6 +202,8 @@ Stop Machine::run(State& state, uint64_t finish) {
             state.once = 0;
         } else if (!link && known.pc == key) {
             code = known.code;
+        } else if (p.options.foreign && p.options.foreign(p.options.context, state.pc)) {
+            return state.stop = Stop::Foreign;
         } else {
             const Holding holding(p.lock);
             if (Parts::Block* block = p.find(key)) {

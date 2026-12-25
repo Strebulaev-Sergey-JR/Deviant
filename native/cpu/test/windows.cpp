@@ -17,7 +17,6 @@ static void check(const char* name, bool good) {
     failures += !good;
 }
 
-static LONG WINAPI skip(EXCEPTION_POINTERS* p);
 static DWORD caughtCode;
 static ULONG_PTR caughtAddress;
 static void* resume;
@@ -40,14 +39,19 @@ using Function = int (*)();
 static void faults() {
     void* const handler = AddVectoredExceptionHandler(1, skip);
     int before = 41;
-    auto* const nowhere = reinterpret_cast<volatile int*>(0x1234);
-    __asm__ volatile("movl $1f, %0\n\tmovl (%1), %%eax\n1:" : "=m"(resume) : "r"(nowhere) : "eax", "memory");
+    volatile uintptr_t nowhere = 0x1234;
+#ifdef _WIN64
+#define AT_END "leaq 1f(%%rip), %%rax\n\tmovq %%rax, %0\n\t"
+#else
+#define AT_END "movl $1f, %0\n\t"
+#endif
+    __asm__ volatile(AT_END "movl (%1), %%eax\n1:" : "=m"(resume) : "r"(nowhere) : "eax", "memory");
     check("a read from nowhere", caughtCode == EXCEPTION_ACCESS_VIOLATION && caughtAddress == 0x1234 && ++before == 42);
-    __asm__ volatile("movl $1f, %0\n\txorl %%edx, %%edx\n\tmovl $5, %%eax\n\txorl %%ecx, %%ecx\n\tdivl %%ecx\n1:" : "=m"(resume) : : "eax", "ecx", "edx", "memory");
+    __asm__ volatile(AT_END "xorl %%edx, %%edx\n\tmovl $5, %%eax\n\txorl %%ecx, %%ecx\n\tdivl %%ecx\n1:" : "=m"(resume) : : "eax", "ecx", "edx", "memory");
     check("a division by zero", caughtCode == EXCEPTION_INT_DIVIDE_BY_ZERO);
-    __asm__ volatile("movl $1f, %0\n\tud2\n1:" : "=m"(resume) : : "memory");
+    __asm__ volatile(AT_END "ud2\n1:" : "=m"(resume) : : "eax", "memory");
     check("an instruction that is none", caughtCode == EXCEPTION_ILLEGAL_INSTRUCTION);
-    __asm__ volatile("movl $1f, %0\n\tint3\n1:" : "=m"(resume) : : "memory");
+    __asm__ volatile(AT_END "int3\n1:" : "=m"(resume) : : "eax", "memory");
     check("a breakpoint", caughtCode == EXCEPTION_BREAKPOINT);
     RemoveVectoredExceptionHandler(handler);
 }
@@ -65,7 +69,8 @@ static void changingCode() {
     // Writes over the instruction that comes right after.
     const uint8_t itself[] = {0xC6, 0x05, 0, 0, 0, 0, 7, 0xB8, 1, 0, 0, 0, 0xC3};
     memcpy(code + 64, itself, sizeof(itself));
-    const uint32_t place = uint32_t(uintptr_t(code + 64 + 8));
+    // The place is told from the end of the instruction in 64-bit code.
+    const uint32_t place = sizeof(void*) == 8 ? 1 : uint32_t(uintptr_t(code + 64 + 8));
     memcpy(code + 66, &place, 4);
     check("code that changes itself", Function(code + 64)() == 7);
     auto* const other = static_cast<uint8_t*>(VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));

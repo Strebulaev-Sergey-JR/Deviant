@@ -19,21 +19,32 @@ if [ ! -d "$TOOLCHAIN" ]; then
 fi
 export PATH="$work/$TOOLCHAIN/bin:$PATH"
 
-# It is loaded before any other library but these two, so it may ask nothing of the rest.
-llvm-dlltool -m arm64 -d "$here/windows/ntdll.def" -l libntdll-only.a
-llvm-dlltool -m arm64 -d "$here/windows/wow64.def" -l libwow64-only.a
-objects=()
-failed=0
-for source in "$here"/*.cpp "$here"/windows/*.cpp; do
-  object="$(basename "$source" .cpp).o"
-  aarch64-w64-mingw32-clang++ -std=c++20 -O2 -march=armv8-a -fno-exceptions -fno-rtti -fno-math-errno -fno-threadsafe-statics \
-    -fno-stack-protector -mno-outline-atomics -ffunction-sections -fdata-sections -DUNICODE -D_WIN32_WINNT=0x0A00 -Wall -Wextra -Wno-unused-parameter \
-    -Wno-missing-field-initializers -c -o "$object" "$source" || failed=1
-  objects+=("$object")
-done
-[ $failed = 0 ]
-builtins=$(aarch64-w64-mingw32-clang++ -print-libgcc-file-name)
-aarch64-w64-mingw32-clang++ -shared -nostdlib -s -Wl,--gc-sections,-e,DllMainCRTStartup -o "$out/gamedeckcpu32.dll" \
-  "$here/windows/cpu32.def" "${objects[@]}" libntdll-only.a libwow64-only.a "$builtins"
-llvm-readobj --coff-imports "$out/gamedeckcpu32.dll" | grep 'Name:' | sort | uniq -c
+# Loaded before any other library but these two, it may ask nothing of the rest.
+build() {
+  local bits=$1 machine=$2 triple=$3 failed=0 source object
+  local folder="$work/objects$bits" libraries=()
+  shift 3
+  rm -rf "$folder"
+  mkdir -p "$folder"
+  for source in "$@"; do
+    llvm-dlltool -m "$machine" -d "$here/windows/$source.def" -l "$folder/lib$source.a"
+    libraries+=("$folder/lib$source.a")
+  done
+  for source in "$here"/*.cpp "$here"/windows/{common,pages,system,"cpu$bits"}.cpp; do
+    object="$folder/$(basename "$source" .cpp).o"
+    [ "$(basename "$source")" = system_linux.cpp ] && continue
+    "$triple-clang++" -std=c++20 -O2 -march=armv8-a -fno-exceptions -fno-rtti -fno-math-errno -fno-threadsafe-statics \
+      -fno-stack-protector -mno-outline-atomics -ffunction-sections -fdata-sections -DUNICODE -D_WIN32_WINNT=0x0A00 -Wall -Wextra \
+      -Wno-unused-parameter -Wno-missing-field-initializers -c -o "$object" "$source" || failed=1
+  done
+  [ $failed = 0 ] || return 1
+  "$triple-clang++" -shared -nostdlib -s -Wl,--gc-sections,-e,DllMainCRTStartup -o "$out/gamedeckcpu$bits.dll" \
+    "$here/windows/cpu$bits.def" "$folder"/*.o "${libraries[@]}" "$("$triple-clang++" -print-libgcc-file-name)" || return 1
+  llvm-readobj --coff-imports "$out/gamedeckcpu$bits.dll" | grep 'Name:' | sort | uniq -c
+}
+
+result=0
+build 32 arm64 aarch64-w64-mingw32 ntdll wow64 || result=1
+build 64 arm64ec arm64ec-w64-mingw32 ntdll || result=1
 ls -l "$out"
+exit $result

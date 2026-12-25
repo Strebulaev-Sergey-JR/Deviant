@@ -79,8 +79,10 @@ jobs:
       - run: tools/cpu.sh out
       - name: Build a program for Windows
         run: |
-          work/llvm-mingw-*/bin/i686-w64-mingw32-clang++ -std=c++20 -O2 -static -Wall -o out/test32.exe \
-            native/cpu/test/windows.cpp -luser32
+          for kind in i686:32 x86_64:64; do
+            work/llvm-mingw-*/bin/${kind%:*}-w64-mingw32-clang++ -std=c++20 -O2 -static -Wall -o out/test${kind#*:}.exe \
+              native/cpu/test/windows.cpp -luser32
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: windows
@@ -115,12 +117,20 @@ jobs:
           WINEDLLOVERRIDES: mscoree,mshtml=
         run: |
           Xvfb :9 -screen 0 1280x720x24 2> /dev/null &
-          cp tests/gamedeckcpu32.dll ~/.wine/drive_c/windows/system32/
+          cp tests/gamedeckcpu*.dll ~/.wine/drive_c/windows/system32/
           cd tests
-          for translator in libwow64fex.dll gamedeckcpu32.dll; do
-            echo "== $translator"
-            HODLL=$translator timeout 120 wine test32.exe > out.log 2> wine.log || echo "ended with $?"
+          run() {
+            echo "== $1 $2"
+            timeout 60 wine "$1" > out.log 2> wine.log || echo "ended with $?"
             head -c 20000 out.log
             head -c 12000 wine.log
-          done
-          grep -q '^0 failed' out.log
+            grep -q '^0 failed' out.log
+          }
+          result=0
+          HODLL=libwow64fex.dll run test32.exe FEX || true
+          HODLL=gamedeckcpu32.dll run test32.exe own || result=1
+          run test64.exe FEX || true
+          wine reg add 'HKLM\Software\Microsoft\Wow64\amd64' /ve /d gamedeckcpu64.dll /f > /dev/null 2>&1
+          timeout 30 wineserver -w || true
+          run test64.exe own || result=1
+          exit $result

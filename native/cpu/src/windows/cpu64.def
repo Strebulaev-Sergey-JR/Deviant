@@ -1,0 +1,22 @@
+LIBRARY gamedeckcpu64.dll
+EXPORTS
+    BTCpu64FlushInstructionCache
+    BTCpu64IsProcessorFeaturePresent
+    BTCpu64NotifyMemoryDirty
+    BTCpu64NotifyReadFile
+    BeginSimulation
+    DispatchJump DATA
+    ExitToX64 DATA
+    FlushInstructionCacheHeavy
+    NotifyMapViewOfSection
+    NotifyMemoryAlloc
+    NotifyMemoryFree
+    NotifyMemoryProtect
+    NotifyUnmapViewOfSection
+    ProcessInit
+    ProcessTerm
+    ResetToConsistentState
+    RetToEntryThunk DATA
+    ThreadInit
+    ThreadTerm
+    UpdateProcessorInformation

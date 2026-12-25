@@ -1,0 +1,320 @@
+// Runs 64-bit programs for Wine. There, code for x86 and code for ARM live in one process and call
+// each other: Windows itself is ARM code that keeps its registers where x86 code expects them
+// (ARM64EC). Wine calls the functions below, and the compiler's own glue comes here for every step
+// from ARM code to x86 code.
+//
+// x86 code runs while the processor's stack is one made for the translator, and that stack starts
+// anew every time, so nothing may be kept on it while ARM code runs.
+#include <cstring>
+
+#include "common.h"
+
+namespace cpu {
+
+namespace {
+
+// What Windows keeps for each thread about the program's side.
+struct Area {
+    uint8_t simulating, inCallback;
+    uint64_t stackBase, stackLimit;
+    CONTEXT* context;
+    uint32_t* doorbell;
+    uint64_t unused;
+    State* state;  // the first of four places left to us
+};
+static_assert(offsetof(Area, state) == 0x30 && offsetof(Area, stackBase) == 8 && offsetof(Area, context) == 0x18);
+Area& area() { return **reinterpret_cast<Area**>(nt::thread() + 0x1788); }
+
+// A map with one bit for each page: whether its code is for ARM.
+bool isForeign(void*, uint64_t pc) {
+    if (pc >> 47) return false;
+    const auto* process = *reinterpret_cast<uint8_t**>(nt::thread() + 0x60);
+    const auto* map = *reinterpret_cast<const uint64_t* const*>(process + 0x368);
+    return map[pc >> 18] >> (pc >> 12 & 63) & 1;
+}
+
+void store(const State& state, CONTEXT& c) {
+    c = {};
+    c.ContextFlags = CONTEXT_FULL | CONTEXT_SEGMENTS;
+    c.SegCs = 0x33;
+    c.SegDs = c.SegEs = c.SegSs = c.SegGs = 0x2B;
+    c.SegFs = 0x53;
+    c.EFlags = state.flags();
+    c.MxCsr = state.vectorControl;
+    memcpy(&c.Rax, state.gpr, sizeof(state.gpr));
+    c.Rip = state.pc;
+    state.saveFloat(reinterpret_cast<uint8_t*>(&c.FltSave));
+}
+
+void load(State& state, const CONTEXT& c) {
+    memcpy(state.gpr, &c.Rax, sizeof(state.gpr));
+    state.pc = c.Rip;
+    state.setFlags(c.EFlags);
+    state.loadFloat(reinterpret_cast<const uint8_t*>(&c.FltSave));
+}
+
+// Hands the program over to Windows, which goes on from the program's own stack.
+[[noreturn]] void raise(State& state, EXCEPTION_RECORD& record) {
+    alignas(16) CONTEXT context;
+    store(state, context);
+    area().inCallback = 0;
+    area().simulating = 0;
+    const NTSTATUS status = NtRaiseException(&record, &context, TRUE);
+    NtTerminateProcess(nt::PROCESS, status);
+    __builtin_trap();
+}
+
+[[noreturn]] void raise(State& state, NTSTATUS code, uint32_t count = 0, uint64_t first = 0, uint64_t second = 0) {
+    EXCEPTION_RECORD record = {};
+    record.ExceptionCode = DWORD(code);
+    record.ExceptionAddress = reinterpret_cast<void*>(state.pc);
+    record.NumberParameters = count;
+    record.ExceptionInformation[0] = first;
+    record.ExceptionInformation[1] = second;
+    raise(state, record);
+}
+
+void stopped(State& state, Stop stop) {
+    switch (stop) {
+        case Stop::Syscall: raise(state, STATUS_EMULATION_SYSCALL);
+        case Stop::DivideError: raise(state, STATUS_INTEGER_DIVIDE_BY_ZERO);
+        case Stop::Breakpoint:
+            state.pc--;
+            raise(state, STATUS_BREAKPOINT, 1);
+        case Stop::Interrupt:
+            switch (state.argument[0]) {
+                case 0x2E: raise(state, STATUS_EMULATION_SYSCALL);
+                case 0x29: {
+                    state.pc -= 2;
+                    EXCEPTION_RECORD record = {};
+                    record.ExceptionCode = DWORD(STATUS_STACK_BUFFER_OVERRUN);
+                    record.ExceptionFlags = EXCEPTION_NONCONTINUABLE;
+                    record.ExceptionAddress = reinterpret_cast<void*>(state.pc);
+                    record.NumberParameters = 1;
+                    record.ExceptionInformation[0] = state.gpr[1];
+                    raise(state, record);
+                }
+                case 0x2C: raise(state, STATUS_ASSERTION_FAILURE);
+                case 0x2D: raise(state, STATUS_BREAKPOINT, 1, state.gpr[0]);
+                default:
+                    state.pc -= 2;
+                    raise(state, STATUS_ACCESS_VIOLATION, 2, 0, ~0ull);
+            }
+        case Stop::Trap: {
+            uint8_t byte = 0;
+            pages().read(state.pc, &byte, 1);
+            raise(state, byte == 0x0F ? STATUS_ILLEGAL_INSTRUCTION : STATUS_PRIVILEGED_INSTRUCTION);
+        }
+        case Stop::Full:
+            nt::say("cpu: no room for more code at", state.pc);
+            NtTerminateProcess(nt::PROCESS, STATUS_NO_MEMORY);
+            break;
+        default: {
+            uint8_t byte;
+            if (!pages().read(state.pc, &byte, 1)) raise(state, STATUS_ACCESS_VIOLATION, 2, 8, state.pc);
+            complain(state.pc);
+            raise(state, STATUS_ILLEGAL_INSTRUCTION);
+        }
+    }
+}
+
+}  // namespace
+
+// Runs x86 code until it comes to code for ARM. Gives back where to go in that code.
+extern "C" __attribute__((used)) uint64_t runUntilForeign(State* state) {
+    Area& own = area();
+    // Memory that we ask for ourselves must not come back here as news.
+    own.inCallback = 1;
+    own.simulating = 1;
+    const Stop stop = machine().run(*state, ~0ull);
+    if (stop != Stop::Foreign) stopped(*state, stop);
+    own.inCallback = 0;
+    own.simulating = 0;
+
+    // The only calls of this form are those of the compiler's glue to us, so this is a return.
+    const uint64_t to = state->pc;
+    constexpr uint32_t CALL_BY_X16 = 0xD63F0200;
+    if (reinterpret_cast<const uint32_t*>(to)[-1] == CALL_BY_X16) {
+        state->address = 0;
+        return to;
+    }
+    // Otherwise a call. Each function has its glue for that noted right before its start.
+    state->address = 1;
+    return to + uint64_t(int64_t(reinterpret_cast<const int32_t*>(to)[-1] & ~3));
+}
+
+extern "C" [[noreturn]] void resumeProgram(State* state);
+
+static_assert(offsetof(State, gpr) == 0 && offsetof(State, pc) == 0x80 && offsetof(State, address) == 0x88);
+static_assert(offsetof(State, vector) == 0x130);
+
+asm(R"(
+    .text
+    .balign 16
+    .globl "#resumeProgram"
+"#resumeProgram":
+    mov x17, x0
+    ldr x16, [x18, #0x1788]
+    b 2f
+
+    // A jump by way of a pointer. The program's return address goes where x86 code looks for it.
+    .globl DispatchJump
+DispatchJump:
+    // From ARM code to x86 code: x9 tells where to, x30 where from.
+    .globl ExitToX64
+ExitToX64:
+    str x30, [sp, #-8]!
+    b 1f
+
+    // The end of a call that x86 code made.
+    .globl RetToEntryThunk
+RetToEntryThunk:
+    mov x9, x30
+
+1:  ldr x16, [x18, #0x1788]
+    ldr x17, [x16, #0x30]
+    stp x8, x0, [x17]
+    stp x1, x27, [x17, #0x10]
+    mov x10, sp
+    stp x10, x29, [x17, #0x20]
+    stp x25, x26, [x17, #0x30]
+    stp x2, x3, [x17, #0x40]
+    stp x4, x5, [x17, #0x50]
+    stp x19, x20, [x17, #0x60]
+    stp x21, x22, [x17, #0x70]
+    str x9, [x17, #0x80]
+    add x10, x17, #0x130
+    stp q0, q1, [x10]
+    stp q2, q3, [x10, #0x20]
+    stp q4, q5, [x10, #0x40]
+    stp q6, q7, [x10, #0x60]
+    stp q8, q9, [x10, #0x80]
+    stp q10, q11, [x10, #0xA0]
+    stp q12, q13, [x10, #0xC0]
+    stp q14, q15, [x10, #0xE0]
+2:  ldr x10, [x16, #8]
+    and x10, x10, #~15
+    mov sp, x10
+    stp x17, xzr, [sp, #-16]!
+    mov x0, x17
+    bl "#runUntilForeign"
+    ldr x17, [sp]
+    add x10, x17, #0x130
+    ldp q0, q1, [x10]
+    ldp q2, q3, [x10, #0x20]
+    ldp q4, q5, [x10, #0x40]
+    ldp q6, q7, [x10, #0x60]
+    ldp q8, q9, [x10, #0x80]
+    ldp q10, q11, [x10, #0xA0]
+    ldp q12, q13, [x10, #0xC0]
+    ldp q14, q15, [x10, #0xE0]
+    mov x16, x0
+    ldp x8, x0, [x17]
+    ldp x1, x27, [x17, #0x10]
+    ldp x10, x29, [x17, #0x20]
+    ldp x25, x26, [x17, #0x30]
+    ldp x2, x3, [x17, #0x40]
+    ldp x4, x5, [x17, #0x50]
+    ldp x19, x20, [x17, #0x60]
+    ldp x21, x22, [x17, #0x70]
+    ldp x9, x11, [x17, #0x80]
+    cbnz x11, 3f
+    mov sp, x10
+    br x16
+    // The glue takes the arguments left on the stack by way of x4.
+3:  ldr x30, [x10], #8
+    mov x4, x10
+    and x10, x10, #~15
+    mov sp, x10
+    br x16
+)");
+
+}  // namespace cpu
+
+using namespace cpu;
+
+#define EXPORT extern "C"
+
+EXPORT NTSTATUS WINAPI ProcessInit() { return begin(true, isForeign) ? STATUS_SUCCESS : STATUS_NO_MEMORY; }
+EXPORT void WINAPI ProcessTerm(HANDLE, BOOL, NTSTATUS) {}
+
+EXPORT NTSTATUS WINAPI ThreadInit() {
+    auto* const state = new State;
+    state->segment[1] = uint64_t(nt::thread());
+    state->control = 0x27F;
+    area().state = state;
+    return STATUS_SUCCESS;
+}
+
+EXPORT NTSTATUS WINAPI ThreadTerm(HANDLE thread, LONG) {
+    if (thread != nt::THREAD || !area().state) return STATUS_SUCCESS;
+    machine().forgetThread(*area().state);
+    delete area().state;
+    area().state = nullptr;
+    return STATUS_SUCCESS;
+}
+
+EXPORT void WINAPI BeginSimulation() {
+    State& state = *area().state;
+    load(state, *area().context);
+    resumeProgram(&state);
+}
+
+// Something stopped the thread. If that was inside the program, the program's own state goes to
+// Windows in place of the processor's.
+EXPORT void WINAPI ResetToConsistentState(EXCEPTION_RECORD* record, CONTEXT* context, ARM64_NT_CONTEXT* native) {
+    State* const own = area().state;
+    const bool failed = record->ExceptionCode == DWORD(STATUS_ACCESS_VIOLATION) && record->NumberParameters >= 2;
+    const uint64_t address = failed ? record->ExceptionInformation[1] : 0;
+    const bool simulating = area().inCallback;
+    area().inCallback = 1;
+    const bool mended = record->ExceptionCode == DWORD(STATUS_DATATYPE_MISALIGNMENT) && machine().unaligned(reinterpret_cast<void*>(native->Pc));
+    const bool changesCode = failed && record->ExceptionInformation[0] == 1 && pages().release(address);
+    if (changesCode) machine().forget(address & ~(Pages::SIZE - 1), Pages::SIZE);
+
+    Registers registers;
+    memcpy(registers.x, native->X, sizeof(registers.x));
+    registers.sp = native->Sp;
+    registers.pc = native->Pc;
+    registers.nzcv = native->Cpsr & 0xF0000000;
+    memcpy(registers.v, native->V, sizeof(registers.v));
+    const bool inside = own && (own->helping || machine().holds(reinterpret_cast<void*>(native->Pc))) && machine().capture(*own, registers);
+    if (!inside) {
+        area().inCallback = simulating;
+        // Code for ARM keeps nothing in the registers that this way of going on loses.
+        if (changesCode) NtContinue(context, FALSE);
+        return;
+    }
+    own->helping = 0;
+    if (mended || changesCode) {
+        // The instruction runs again from its start.
+        own->once = changesCode && address >> 12 == own->pc >> 12;
+        resumeProgram(own);
+    }
+    record->ExceptionAddress = reinterpret_cast<void*>(own->pc);
+    raise(*own, *record);
+}
+
+EXPORT BOOLEAN WINAPI BTCpu64IsProcessorFeaturePresent(UINT feature) { return hasFeature(feature); }
+EXPORT void WINAPI UpdateProcessorInformation(void* information) { describe(information, PROCESSOR_ARCHITECTURE_AMD64); }
+
+// ---- News about memory ----
+
+EXPORT void WINAPI BTCpu64FlushInstructionCache(const void* at, SIZE_T size) { machine().forget(uint64_t(at), size); }
+EXPORT void WINAPI FlushInstructionCacheHeavy(const void* at, SIZE_T size) { forgetCode(at, size); }
+EXPORT void WINAPI BTCpu64NotifyMemoryDirty(void* at, SIZE_T size) { changed(at, size); }
+EXPORT NTSTATUS WINAPI NotifyMapViewOfSection(void*, void* at, void*, SIZE_T size, ULONG, ULONG) {
+    changed(at, size);
+    return STATUS_SUCCESS;
+}
+EXPORT void WINAPI NotifyUnmapViewOfSection(void* at, BOOL after, NTSTATUS) { if (!after) allChanged(at); }
+EXPORT void WINAPI NotifyMemoryAlloc(void* at, SIZE_T size, ULONG, ULONG, BOOL after, NTSTATUS status) {
+    if (after && !status) changed(at, size);
+}
+EXPORT void WINAPI NotifyMemoryFree(void* at, SIZE_T size, ULONG, BOOL after, NTSTATUS) {
+    if (after) return;
+    if (size) changed(at, size);
+    else allChanged(at);
+}
+EXPORT void WINAPI NotifyMemoryProtect(void* at, SIZE_T size, ULONG, BOOL, NTSTATUS) { changed(at, size); }
+EXPORT void WINAPI BTCpu64NotifyReadFile(HANDLE, void* at, SIZE_T size, BOOL after, NTSTATUS) { if (!after) changed(at, size); }
