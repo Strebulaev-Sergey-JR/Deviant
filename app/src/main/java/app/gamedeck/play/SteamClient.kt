@@ -78,7 +78,37 @@ object SteamClient {
         name in LIBRARIES || (name.endsWith(".exe") && locked(file))
     }
 
+    /** Whether the game brings what only Valve's client goes with: its lock, or a client of its own. */
+    fun lockedOrOwn(game: File): Boolean = game.walkTopDown().filter { it.isFile }.any { file ->
+        val name = file.name.lowercase()
+        name.startsWith("steamclient") || (name.endsWith(".exe") && locked(file))
+    }
+
     private val LIBRARIES = setOf("steam_api.dll", "steam_api64.dll", "steamclient.dll", "steamclient64.dll")
+
+    /**
+     * Starts a game beside Deviant's own light Steam: the waiter tells Windows where the libraries in
+     * [libraries] are and that [account] is signed in, starts the game and is gone.
+     */
+    fun playLight(context: Context, wine: Wine, program: File, arguments: String, folder: File, libraries: String, account: Long): List<String> {
+        val waiter = putWaiter(context, wine)
+        state(wine).writeText("own")
+        File(wine.prefix, "drive_c/$PLAN").writeText(
+            listOf(
+                "own=$libraries",
+                "user=$account",
+                "folder=${Wine.windowsPath(folder)}",
+                "program=\"${Wine.windowsPath(program)}\" ${arguments.replace('\n', ' ')}",
+            ).joinToString("\n", postfix = "\n"),
+        )
+        return listOf("C:\\${waiter.name}")
+    }
+
+    private fun putWaiter(context: Context, wine: Wine) = File(wine.prefix, "drive_c/$WAITER").also { waiter ->
+        context.assets.open(WAITER).use { from -> waiter.outputStream().use(from::copyTo) }
+        // Of versions before this one.
+        File(wine.prefix, "drive_c/gamedeck-play.bat").delete()
+    }
 
     /** The lock keeps itself in a part of the program named ".bind", listed in its first bytes. */
     private fun locked(program: File): Boolean = try {
@@ -116,10 +146,7 @@ object SteamClient {
         arguments: String,
         folder: File,
     ): List<String> {
-        val waiter = File(wine.prefix, "drive_c/$WAITER")
-        context.assets.open(WAITER).use { from -> waiter.outputStream().use(from::copyTo) }
-        // Of versions before this one.
-        File(wine.prefix, "drive_c/gamedeck-play.bat").delete()
+        val waiter = putWaiter(context, wine)
         state(wine).delete()
         File(wine.prefix, "drive_c/$PLAN").writeText(
             listOf(

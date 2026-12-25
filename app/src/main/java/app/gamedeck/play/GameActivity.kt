@@ -125,6 +125,10 @@ class GameActivity : Activity(), Desktop.Events {
         try {
             say(getString(R.string.starting))
             WindowsRuntime.install(this, ::say)
+            if (wantsSteam()) {
+                say(getString(R.string.signing_in_steam))
+                light = LightSteam.begin(applicationContext, appId)
+            }
             wine = Wine(
                 this,
                 variables(),
@@ -178,6 +182,7 @@ class GameActivity : Activity(), Desktop.Events {
             variables["SteamAppId"] = appId.toString()
             variables["SteamGameId"] = appId.toString()
         }
+        light?.let { variables += it.variables }
         // Test builds can be told more from outside, such as which graphics driver to use.
         if (debuggable) {
             intent.getStringExtra(EXTRA_VARIABLES)?.split(';')?.filter { '=' in it }?.forEach {
@@ -189,8 +194,13 @@ class GameActivity : Activity(), Desktop.Events {
 
     private val outOfOrder by lazy { settings.fastTranslation && !Programs.needsOrder(Games.folder(this, appId)) }
 
-    /** Whether Steam's client runs beside the game. */
-    private val besideSteam by lazy { settings.steam && SteamClient.wanted(Games.folder(this, appId)) }
+    /** Deviant's own light Steam, for a game that it can answer. */
+    private var light: LightSteam? = null
+
+    private fun wantsSteam() = appId > 0 && settings.steam && SteamClient.wanted(Games.folder(this, appId))
+
+    /** Whether Valve's client runs beside the game. */
+    private val besideSteam by lazy { light == null && wantsSteam() }
 
     /** What to run, and the folder to run it in. */
     private fun command(): Pair<List<String>, File> {
@@ -203,6 +213,7 @@ class GameActivity : Activity(), Desktop.Events {
             return SteamClient.open() to wine.prefix
         }
         val start = Programs.choose(this, appId, settings) ?: throw IOException(getString(R.string.no_program))
+        light?.let { return it.start(wine, start.program, start.arguments, start.folder) to start.folder }
         if (besideSteam) {
             SteamClient.install(this, wine, ::say)
             signIn()
@@ -318,6 +329,7 @@ class GameActivity : Activity(), Desktop.Events {
         Thread({
             val code = process.waitFor()
             Log.i(TAG, "the desktop ended with $code")
+            light?.finish()
             // The driver normally ends this process by itself. If it is still here, finish the job.
             Thread.sleep(EXIT_GRACE)
             if (shown) leave() else fail(getString(R.string.ended_early, code))
@@ -377,8 +389,6 @@ class GameActivity : Activity(), Desktop.Events {
 
     private fun watchMemory() {
         val app = applicationContext
-        val game = appId
-        Thread({ if (game > 0) SteamCalls.collect(app, game) }, "steam-calls").apply { isDaemon = true }.start()
         Thread({
             var seconds = 0L
             while (true) {
@@ -585,6 +595,7 @@ class GameActivity : Activity(), Desktop.Events {
         Thread {
             resumeGame()
             wine.stop()
+            light?.finish()
             Thread.sleep(EXIT_GRACE)
             leave()
         }.start()

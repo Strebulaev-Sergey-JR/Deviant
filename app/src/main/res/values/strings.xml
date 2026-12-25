@@ -155,6 +155,8 @@
     <string name="step_steam_update">Updating Steam… %1$d%%</string>
     <string name="steam_asks">Steam did not take the sign-in, so the game starts without it. If this happens again, sign out of the app and in again.</string>
     <string name="steam_alone">Steam did not answer, so the game starts without it.</string>
+    <string name="not_owned">Steam says that your account does not own this game.</string>
+    <string name="plays_elsewhere">Your account is playing on another device. Close the game there first.</string>
     <string name="closing">Closing the game…</string>
     <string name="no_program">No Windows program was found in this game. Choose one in Launch settings.</string>
     <string name="ended_early">Windows stopped before showing anything (code %1$d).</string>

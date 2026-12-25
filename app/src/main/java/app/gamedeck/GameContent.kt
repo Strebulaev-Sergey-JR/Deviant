@@ -137,7 +137,8 @@ class GameContent(private val link: SteamLink, private val scope: CoroutineScope
 
     private val products = HashMap<Int, PICSProductInfo?>()
 
-    private fun section(appId: Int, name: String): KeyValue? =
+    /** A part of what Steam lists about an app. */
+    fun section(appId: Int, name: String): KeyValue? =
         products.getOrPut(appId) { product(appId) }?.keyValues?.children?.firstOrNull { it.name == name }
 
     private fun setting(depot: KeyValue, name: String): String = depot["config"][name].value.orEmpty()

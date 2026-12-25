@@ -6,7 +6,7 @@ on:
     paths: [native/steam/**, tools/steamclient.sh, app/src/main/java/app/gamedeck/light/**, tests/steam/**, .github/workflows/steam.yml]
   push:
     branches: [main, work/steam]
-    paths: [native/steam/**, tools/steamclient.sh, app/src/main/java/app/gamedeck/light/**, tests/steam/**, .github/workflows/steam.yml]
+    paths: [native/steam/**, native/steam-signin/**, tools/steamclient.sh, app/**, tests/steam/**, .github/workflows/steam.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -58,6 +58,20 @@ jobs:
 
   # A game as a phone runs it: made for a PC, on an ARM processor, with our libraries in the place
   # of Valve's client. Valve's own library, which every game brings along, is fetched for this.
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew --no-daemon compileReleaseKotlin
+
   game:
     needs: build
     runs-on: ubuntu-24.04-arm

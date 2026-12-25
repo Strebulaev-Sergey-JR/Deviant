@@ -153,6 +153,8 @@
     <string name="step_steam_update">Steam güncelleniyor… %%%1$d</string>
     <string name="steam_asks">Steam girişi kabul etmedi, oyun onsuz başlıyor. Tekrar olursa uygulamadan çıkış yapıp yeniden girin.</string>
     <string name="steam_alone">Steam yanıt vermedi, oyun onsuz başlıyor.</string>
+    <string name="not_owned">Steam’e göre hesabınız bu oyuna sahip değil.</string>
+    <string name="plays_elsewhere">Hesabınızla başka bir cihazda oynanıyor. Önce oyunu orada kapatın.</string>
     <string name="closing">Oyun kapatılıyor…</string>
     <string name="no_program">Bu oyunda Windows programı bulunamadı. Başlatma ayarlarından birini seç.</string>
     <string name="ended_early">Windows bir şey göstermeden durdu (kod %1$d).</string>

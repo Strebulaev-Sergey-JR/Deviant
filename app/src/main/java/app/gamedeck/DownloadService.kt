@@ -15,6 +15,7 @@ import android.os.Looper
 import android.os.PowerManager
 import app.gamedeck.play.AntiCheat
 import app.gamedeck.play.Programs
+import app.gamedeck.play.SteamChoice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -107,6 +108,7 @@ class DownloadService : Service() {
                         val files = content.files(appId)
                         Programs.save(this@DownloadService, appId, content.launchOptions(appId))
                         AntiCheat.save(this@DownloadService, appId, content.valveAntiCheat(appId))
+                        SteamChoice.learn(this@DownloadService, link, content, appId, session, files)
                         Installer(content, Games.folder(this@DownloadService, appId)) { done, total ->
                             synchronized(this@DownloadService) {
                                 state = state.copy(done = done, total = total)
@@ -123,6 +125,7 @@ class DownloadService : Service() {
                 }
             }
             Games.complete(this, appId)
+            SteamChoice.scan(this, appId)
             Downloads.publish(null)
         } catch (e: CancellationException) {
             Downloads.publish(state.copy(running = false))
