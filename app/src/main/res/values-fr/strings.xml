@@ -371,4 +371,72 @@
     <string name="steam_family">Famille Steam</string>
     <string name="steam_support">Assistance Steam</string>
     <string name="steam_voice_title">Chat vocal</string>
+    <string name="done">Terminé</string>
+    <string name="edit_controls">Modifier les boutons</string>
+    <string name="edit_hint">Fais glisser les boutons</string>
+    <string name="pad_size">Taille</string>
+    <string name="pad_opacity">Opacité</string>
+    <string name="pad_button">Attribuer</string>
+    <string name="pad_add">Ajouter</string>
+    <string name="pad_layouts_title">Dispositions</string>
+    <string-array name="pad_layouts">
+        <item>Standard</item>
+        <item>Grands boutons</item>
+        <item>Jeu de tir</item>
+    </string-array>
+    <string-array name="key_layouts">
+        <item>Standard</item>
+        <item>Flèches, Z, X, C</item>
+        <item>WASD et souris</item>
+    </string-array>
+    <string-array name="control_kinds">
+        <item>Bouton</item>
+        <item>Stick</item>
+        <item>Croix directionnelle</item>
+    </string-array>
+    <string-array name="steers">
+        <item>Stick gauche</item>
+        <item>Stick droit</item>
+        <item>Croix directionnelle</item>
+        <item>WASD</item>
+        <item>Flèches</item>
+        <item>Souris</item>
+    </string-array>
+    <string-array name="mouse_buttons">
+        <item>Clic gauche</item>
+        <item>Clic droit</item>
+        <item>Clic molette</item>
+        <item>Molette vers le haut</item>
+        <item>Molette vers le bas</item>
+    </string-array>
+    <string-array name="mouse_labels">
+        <item>LMB</item>
+        <item>RMB</item>
+        <item>MMB</item>
+        <item>▲</item>
+        <item>▼</item>
+    </string-array>
+    <string name="key_space">Espace</string>
+    <string name="control_settings">Réglages des commandes</string>
+    <string name="camera_speed">Vitesse de la caméra</string>
+    <string name="camera_speed_note">Sensibilité du stick droit</string>
+    <string name="mouse_speed">Vitesse de la souris</string>
+    <string name="mouse_speed_note">Aussi pour le pavé tactile</string>
+    <string name="tilting">Visée gyroscopique</string>
+    <string name="tilting_note">Tourne le téléphone pour bouger la caméra</string>
+    <string-array name="tilt_modes">
+        <item>Désactivée</item>
+        <item>En visant</item>
+        <item>Toujours</item>
+    </string-array>
+    <string-array name="tilt_notes">
+        <item>Sticks uniquement</item>
+        <item>Tant que LT ou le clic droit est maintenu</item>
+        <item>En plus du stick droit</item>
+    </string-array>
+    <string name="vibration">Vibration</string>
+    <string name="vibration_note">De la manette ou, sans manette, du téléphone</string>
+    <string name="controller_buttons">Boutons de la manette</string>
+    <string name="controller_buttons_note">Échanger les boutons d’une manette connectée</string>
+    <string name="usual">Standard</string>
 </resources>

@@ -371,4 +371,72 @@
     <string name="steam_family">Семья Steam</string>
     <string name="steam_support">Поддержка Steam</string>
     <string name="steam_voice_title">Голосовой чат</string>
+    <string name="done">Готово</string>
+    <string name="edit_controls">Изменить кнопки</string>
+    <string name="edit_hint">Перетащите кнопки куда удобно</string>
+    <string name="pad_size">Размер</string>
+    <string name="pad_opacity">Видимость</string>
+    <string name="pad_button">Назначить</string>
+    <string name="pad_add">Добавить</string>
+    <string name="pad_layouts_title">Раскладки</string>
+    <string-array name="pad_layouts">
+        <item>Стандартная</item>
+        <item>Крупные кнопки</item>
+        <item>Для шутеров</item>
+    </string-array>
+    <string-array name="key_layouts">
+        <item>Стандартная</item>
+        <item>Стрелки, Z, X, C</item>
+        <item>WASD и мышь</item>
+    </string-array>
+    <string-array name="control_kinds">
+        <item>Кнопка</item>
+        <item>Стик</item>
+        <item>Крестовина</item>
+    </string-array>
+    <string-array name="steers">
+        <item>Левый стик</item>
+        <item>Правый стик</item>
+        <item>Крестовина</item>
+        <item>WASD</item>
+        <item>Стрелки</item>
+        <item>Мышь</item>
+    </string-array>
+    <string-array name="mouse_buttons">
+        <item>Левая кнопка мыши</item>
+        <item>Правая кнопка мыши</item>
+        <item>Средняя кнопка мыши</item>
+        <item>Колесо вверх</item>
+        <item>Колесо вниз</item>
+    </string-array>
+    <string-array name="mouse_labels">
+        <item>ЛКМ</item>
+        <item>ПКМ</item>
+        <item>СКМ</item>
+        <item>▲</item>
+        <item>▼</item>
+    </string-array>
+    <string name="key_space">Пробел</string>
+    <string name="control_settings">Настройки управления</string>
+    <string name="camera_speed">Скорость камеры</string>
+    <string name="camera_speed_note">Чувствительность правого стика</string>
+    <string name="mouse_speed">Скорость мыши</string>
+    <string name="mouse_speed_note">Действует и на тачпад</string>
+    <string name="tilting">Гироскоп</string>
+    <string name="tilting_note">Камера поворачивается вместе с телефоном</string>
+    <string-array name="tilt_modes">
+        <item>Выключен</item>
+        <item>При прицеливании</item>
+        <item>Всегда</item>
+    </string-array>
+    <string-array name="tilt_notes">
+        <item>Только стики</item>
+        <item>Пока зажата LT или правая кнопка мыши</item>
+        <item>Вместе с правым стиком</item>
+    </string-array>
+    <string name="vibration">Вибрация</string>
+    <string name="vibration_note">Геймпада, а без него — телефона</string>
+    <string name="controller_buttons">Кнопки геймпада</string>
+    <string name="controller_buttons_note">Переназначение кнопок подключённого геймпада</string>
+    <string name="usual">Стандартные</string>
 </resources>

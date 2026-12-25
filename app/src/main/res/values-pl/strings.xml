@@ -371,4 +371,72 @@
     <string name="steam_family">Rodzina Steam</string>
     <string name="steam_support">Pomoc techniczna Steam</string>
     <string name="steam_voice_title">Czat głosowy</string>
+    <string name="done">Gotowe</string>
+    <string name="edit_controls">Edytuj przyciski</string>
+    <string name="edit_hint">Przeciągnij przyciski w wybrane miejsca</string>
+    <string name="pad_size">Rozmiar</string>
+    <string name="pad_opacity">Krycie</string>
+    <string name="pad_button">Przypisz</string>
+    <string name="pad_add">Dodaj</string>
+    <string name="pad_layouts_title">Układy</string>
+    <string-array name="pad_layouts">
+        <item>Standardowy</item>
+        <item>Duże przyciski</item>
+        <item>Strzelanka</item>
+    </string-array>
+    <string-array name="key_layouts">
+        <item>Standardowy</item>
+        <item>Strzałki, Z, X, C</item>
+        <item>WASD i mysz</item>
+    </string-array>
+    <string-array name="control_kinds">
+        <item>Przycisk</item>
+        <item>Drążek</item>
+        <item>Krzyżak</item>
+    </string-array>
+    <string-array name="steers">
+        <item>Lewy drążek</item>
+        <item>Prawy drążek</item>
+        <item>Krzyżak</item>
+        <item>WASD</item>
+        <item>Strzałki</item>
+        <item>Mysz</item>
+    </string-array>
+    <string-array name="mouse_buttons">
+        <item>Lewy przycisk myszy</item>
+        <item>Prawy przycisk myszy</item>
+        <item>Środkowy przycisk myszy</item>
+        <item>Kółko w górę</item>
+        <item>Kółko w dół</item>
+    </string-array>
+    <string-array name="mouse_labels">
+        <item>LPM</item>
+        <item>PPM</item>
+        <item>ŚPM</item>
+        <item>▲</item>
+        <item>▼</item>
+    </string-array>
+    <string name="key_space">Spacja</string>
+    <string name="control_settings">Ustawienia sterowania</string>
+    <string name="camera_speed">Szybkość kamery</string>
+    <string name="camera_speed_note">Czułość prawego drążka</string>
+    <string name="mouse_speed">Szybkość myszy</string>
+    <string name="mouse_speed_note">Także dla touchpada</string>
+    <string name="tilting">Celowanie żyroskopem</string>
+    <string name="tilting_note">Obracaj telefon, by ruszać kamerą</string>
+    <string-array name="tilt_modes">
+        <item>Wyłączone</item>
+        <item>Podczas celowania</item>
+        <item>Zawsze</item>
+    </string-array>
+    <string-array name="tilt_notes">
+        <item>Tylko drążki</item>
+        <item>Gdy przytrzymujesz LT lub prawy przycisk myszy</item>
+        <item>Razem z prawym drążkiem</item>
+    </string-array>
+    <string name="vibration">Wibracje</string>
+    <string name="vibration_note">Pada, a bez niego telefonu</string>
+    <string name="controller_buttons">Przyciski pada</string>
+    <string name="controller_buttons_note">Zamień przyciski podłączonego pada</string>
+    <string name="usual">Standardowe</string>
 </resources>

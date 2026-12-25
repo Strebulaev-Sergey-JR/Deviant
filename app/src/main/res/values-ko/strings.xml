@@ -371,4 +371,72 @@
     <string name="steam_family">Steam 가족</string>
     <string name="steam_support">Steam 고객지원</string>
     <string name="steam_voice_title">음성 채팅</string>
+    <string name="done">완료</string>
+    <string name="edit_controls">버튼 편집</string>
+    <string name="edit_hint">버튼을 끌어서 배치하세요</string>
+    <string name="pad_size">크기</string>
+    <string name="pad_opacity">불투명도</string>
+    <string name="pad_button">키 지정</string>
+    <string name="pad_add">추가</string>
+    <string name="pad_layouts_title">배치</string>
+    <string-array name="pad_layouts">
+        <item>기본</item>
+        <item>큰 버튼</item>
+        <item>슈팅</item>
+    </string-array>
+    <string-array name="key_layouts">
+        <item>기본</item>
+        <item>방향키, Z, X, C</item>
+        <item>WASD와 마우스</item>
+    </string-array>
+    <string-array name="control_kinds">
+        <item>버튼</item>
+        <item>스틱</item>
+        <item>십자키</item>
+    </string-array>
+    <string-array name="steers">
+        <item>왼쪽 스틱</item>
+        <item>오른쪽 스틱</item>
+        <item>십자키</item>
+        <item>WASD</item>
+        <item>방향키</item>
+        <item>마우스</item>
+    </string-array>
+    <string-array name="mouse_buttons">
+        <item>마우스 왼쪽 버튼</item>
+        <item>마우스 오른쪽 버튼</item>
+        <item>마우스 가운데 버튼</item>
+        <item>휠 위로</item>
+        <item>휠 아래로</item>
+    </string-array>
+    <string-array name="mouse_labels">
+        <item>LMB</item>
+        <item>RMB</item>
+        <item>MMB</item>
+        <item>▲</item>
+        <item>▼</item>
+    </string-array>
+    <string name="key_space">스페이스</string>
+    <string name="control_settings">조작 설정</string>
+    <string name="camera_speed">카메라 속도</string>
+    <string name="camera_speed_note">오른쪽 스틱 감도</string>
+    <string name="mouse_speed">마우스 속도</string>
+    <string name="mouse_speed_note">터치패드에도 적용</string>
+    <string name="tilting">자이로 조준</string>
+    <string name="tilting_note">휴대폰을 기울여 카메라 이동</string>
+    <string-array name="tilt_modes">
+        <item>끔</item>
+        <item>조준 중에만</item>
+        <item>항상</item>
+    </string-array>
+    <string-array name="tilt_notes">
+        <item>스틱만 사용</item>
+        <item>LT 또는 마우스 오른쪽 버튼을 누르는 동안</item>
+        <item>오른쪽 스틱과 함께</item>
+    </string-array>
+    <string name="vibration">진동</string>
+    <string name="vibration_note">컨트롤러, 없으면 휴대폰 진동</string>
+    <string name="controller_buttons">컨트롤러 버튼</string>
+    <string name="controller_buttons_note">연결된 컨트롤러의 버튼 바꾸기</string>
+    <string name="usual">기본</string>
 </resources>

@@ -371,4 +371,72 @@
     <string name="steam_family">Família Steam</string>
     <string name="steam_support">Suporte Steam</string>
     <string name="steam_voice_title">Chat de voz</string>
+    <string name="done">Concluir</string>
+    <string name="edit_controls">Editar botões</string>
+    <string name="edit_hint">Arraste os botões para onde quiser</string>
+    <string name="pad_size">Tamanho</string>
+    <string name="pad_opacity">Opacidade</string>
+    <string name="pad_button">Atribuir</string>
+    <string name="pad_add">Adicionar</string>
+    <string name="pad_layouts_title">Layouts</string>
+    <string-array name="pad_layouts">
+        <item>Padrão</item>
+        <item>Botões grandes</item>
+        <item>Jogo de tiro</item>
+    </string-array>
+    <string-array name="key_layouts">
+        <item>Padrão</item>
+        <item>Setas, Z, X, C</item>
+        <item>WASD e mouse</item>
+    </string-array>
+    <string-array name="control_kinds">
+        <item>Botão</item>
+        <item>Analógico</item>
+        <item>Direcional</item>
+    </string-array>
+    <string-array name="steers">
+        <item>Analógico esquerdo</item>
+        <item>Analógico direito</item>
+        <item>Direcional</item>
+        <item>WASD</item>
+        <item>Setas</item>
+        <item>Mouse</item>
+    </string-array>
+    <string-array name="mouse_buttons">
+        <item>Botão esquerdo do mouse</item>
+        <item>Botão direito do mouse</item>
+        <item>Botão do meio do mouse</item>
+        <item>Roda para cima</item>
+        <item>Roda para baixo</item>
+    </string-array>
+    <string-array name="mouse_labels">
+        <item>LMB</item>
+        <item>RMB</item>
+        <item>MMB</item>
+        <item>▲</item>
+        <item>▼</item>
+    </string-array>
+    <string name="key_space">Espaço</string>
+    <string name="control_settings">Ajustes de controle</string>
+    <string name="camera_speed">Velocidade da câmera</string>
+    <string name="camera_speed_note">Sensibilidade do analógico direito</string>
+    <string name="mouse_speed">Velocidade do mouse</string>
+    <string name="mouse_speed_note">Também no touchpad</string>
+    <string name="tilting">Mira por giroscópio</string>
+    <string name="tilting_note">Gire o celular para mover a câmera</string>
+    <string-array name="tilt_modes">
+        <item>Desligada</item>
+        <item>Ao mirar</item>
+        <item>Sempre</item>
+    </string-array>
+    <string-array name="tilt_notes">
+        <item>Só analógicos</item>
+        <item>Enquanto LT ou o botão direito do mouse está pressionado</item>
+        <item>Junto com o analógico direito</item>
+    </string-array>
+    <string name="vibration">Vibração</string>
+    <string name="vibration_note">Do controle ou, sem ele, do celular</string>
+    <string name="controller_buttons">Botões do controle</string>
+    <string name="controller_buttons_note">Troque os botões de um controle conectado</string>
+    <string name="usual">Padrão</string>
 </resources>

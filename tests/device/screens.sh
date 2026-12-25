@@ -47,8 +47,8 @@ P
     failed=1
     return 1
 }
-width=1080 height=2340 lang=
-screen() { on wm size "$1"; on wm density "$2"; width=${1%x*} height=${1#*x}; sleep 2; }
+width=1080 height=2340 density=420 lang=
+screen() { on wm size "$1"; on wm density "$2"; width=${1%x*} height=${1#*x} density=$2; sleep 2; }
 speak() { # Android 13 and later can be told from outside
     [ "$version" -ge 13 ] && on cmd locale set-app-locales $package --user 0 --locales "$1"
 }
@@ -74,6 +74,13 @@ word() {
 import sys, xml.etree.ElementTree as tree
 for s in tree.parse(sys.argv[1]).iter("string"):
     if s.get("name") == sys.argv[2]: print(s.text.replace("\\'", "'").replace('\\"', '"'))
+P
+}
+words() { # the same for one of a list of strings, by its number
+    python3 - "app/src/main/res/values${lang:+-$lang}/strings.xml" "$1" "$2" <<'P'
+import sys, xml.etree.ElementTree as tree
+for a in tree.parse(sys.argv[1]).iter("string-array"):
+    if a.get("name") == sys.argv[2]: print(a.findall("item")[int(sys.argv[3])].text)
 P
 }
 shown() { # a resource name or words: is it on the screen now?
@@ -205,6 +212,10 @@ options() {
     shot o-graphics
     window "$(word controls)" o-controls
     window "$(word touch)" o-touch
+    window "$(word camera_speed)" o-camera
+    window "$(word mouse_speed)" o-mouse
+    flip "$(word vibration)" o-vibration
+    window "$(word controller_buttons)" o-buttons
     flip "$(word option_save_memory)" o-memory
     flip "$(word option_short_queue)" o-queue
     flip "$(word option_fast_cores)" o-cores
@@ -245,6 +256,55 @@ P
     # Upright is still the page's.
     before=$(names); on input swipe 540 $((y + 600)) 600 $y 300; sleep 2; after=$(names)
     if [ "$before" != "$after" ]; then say "PASS an upright swipe scrolls the page"; else say "FAIL an upright swipe scrolls the page"; failed=1; fi
+}
+
+# What is over a running game: the controller, the menu with its two pages, and the editor of the layout.
+play() { on am force-stop $package; on "am start -W -n $package/.play.GameActivity --el launch $(date +%s) --ei app 70 --es title Half-Life --ez look true" >/dev/null; sleep "${PATIENCE:-4}"; }
+hold() { on input swipe "$1" "$2" "$1" "$2" 2500 & sleep 1.2; shot "$3"; wait $!; }
+menu() { tap "$(word game_menu)"; }
+playing() {
+    play; shot p-gamepad
+    # Its A button, and its left stick away from where it is drawn.
+    local across=$((width - 69 * density / 160)) down=$((height - 47 * density / 160))
+    hold $across $down p-button
+    hold $((130 * density / 160)) $((height - 70 * density / 160)) p-stick
+    menu && shot p-menu
+    window "$(word controls)" p-controls
+    window "$(word touch)" p-touch
+    tap "$(word control_settings)" && shot p-settings
+    window "$(word camera_speed)" p-camera
+    window "$(word controller_buttons)" p-buttons
+    back; shot p-menu-again
+    look
+    if shown "$(word edit_controls)"; then say "PASS the second page leads back to the first"; else say "FAIL the second page leads back to the first"; failed=1; fi
+    tap "$(word edit_controls)" && shot p-editor
+    # The same A button, chosen and pulled up.
+    on input swipe $across $down $across $((height - 120 * density / 160)) 600
+    sleep 1; shot p-editor-moved
+    window "$(word pad_button)" p-assign
+    window "$(word pad_add)" p-add
+    window "$(word pad_layouts_title)" p-layouts
+    tap "$(word 'done')"; sleep 1; shot p-moved
+    if on run-as $package cat files/pads/70-pad.json | grep -q '"does":"A"'; then say "PASS the moved buttons are kept"; else say "FAIL the moved buttons are kept"; failed=1; fi
+    local layout
+    for layout in 1 2; do
+        menu && tap "$(word edit_controls)" && tap "$(word pad_layouts_title)" && tap "$(words pad_layouts $layout)" && tap "$(word 'done')" && shot "p-pad-$layout"
+    done
+    menu && tap "$(word controls)" && tap "$(words controls 1)" && back && sleep 1 && shot p-keys-0
+    for layout in 1 2; do
+        menu && tap "$(word edit_controls)" && tap "$(word pad_layouts_title)" && tap "$(words key_layouts $layout)" && tap "$(word 'done')" && shot "p-keys-$layout"
+    done
+}
+playing_wide() { screen 2340x1080 420; playing; }
+playing_small() { russian; screen 1280x720 320; playing; }
+playing_languages() {
+    screen 1280x720 320
+    local l
+    for l in de uk fr es pt-BR pl tr zh-CN ja ko; do
+        speak $l; lang=${l/-/-r}; play
+        menu && shot "$l-menu" && tap "$(word control_settings)" && shot "$l-settings" && back
+        tap "$(word edit_controls)" && on input tap $((width - 69 * density / 160)) $((height - 47 * density / 160)) && sleep 1 && shot "$l-editor"
+    done
 }
 
 russian() { speak ru; lang=ru; }

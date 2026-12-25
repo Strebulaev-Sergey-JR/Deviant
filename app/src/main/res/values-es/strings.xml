@@ -371,4 +371,72 @@
     <string name="steam_family">Familia de Steam</string>
     <string name="steam_support">Soporte de Steam</string>
     <string name="steam_voice_title">Chat de voz</string>
+    <string name="done">Listo</string>
+    <string name="edit_controls">Editar botones</string>
+    <string name="edit_hint">Arrastra los botones a su sitio</string>
+    <string name="pad_size">Tamaño</string>
+    <string name="pad_opacity">Opacidad</string>
+    <string name="pad_button">Asignar</string>
+    <string name="pad_add">Añadir</string>
+    <string name="pad_layouts_title">Esquemas</string>
+    <string-array name="pad_layouts">
+        <item>Estándar</item>
+        <item>Botones grandes</item>
+        <item>Shooter</item>
+    </string-array>
+    <string-array name="key_layouts">
+        <item>Estándar</item>
+        <item>Flechas, Z, X, C</item>
+        <item>WASD y ratón</item>
+    </string-array>
+    <string-array name="control_kinds">
+        <item>Botón</item>
+        <item>Stick</item>
+        <item>Cruceta</item>
+    </string-array>
+    <string-array name="steers">
+        <item>Stick izquierdo</item>
+        <item>Stick derecho</item>
+        <item>Cruceta</item>
+        <item>WASD</item>
+        <item>Flechas</item>
+        <item>Ratón</item>
+    </string-array>
+    <string-array name="mouse_buttons">
+        <item>Botón izquierdo del ratón</item>
+        <item>Botón derecho del ratón</item>
+        <item>Botón central del ratón</item>
+        <item>Rueda arriba</item>
+        <item>Rueda abajo</item>
+    </string-array>
+    <string-array name="mouse_labels">
+        <item>LMB</item>
+        <item>RMB</item>
+        <item>MMB</item>
+        <item>▲</item>
+        <item>▼</item>
+    </string-array>
+    <string name="key_space">Espacio</string>
+    <string name="control_settings">Ajustes de control</string>
+    <string name="camera_speed">Velocidad de cámara</string>
+    <string name="camera_speed_note">Sensibilidad del stick derecho</string>
+    <string name="mouse_speed">Velocidad del ratón</string>
+    <string name="mouse_speed_note">También para el panel táctil</string>
+    <string name="tilting">Apuntar con giroscopio</string>
+    <string name="tilting_note">Gira el teléfono para mover la cámara</string>
+    <string-array name="tilt_modes">
+        <item>No</item>
+        <item>Al apuntar</item>
+        <item>Siempre</item>
+    </string-array>
+    <string-array name="tilt_notes">
+        <item>Solo sticks</item>
+        <item>Mientras mantienes LT o el botón derecho del ratón</item>
+        <item>Junto con el stick derecho</item>
+    </string-array>
+    <string name="vibration">Vibración</string>
+    <string name="vibration_note">Del mando o, sin él, del teléfono</string>
+    <string name="controller_buttons">Botones del mando</string>
+    <string name="controller_buttons_note">Cambia los botones de un mando conectado</string>
+    <string name="usual">Estándar</string>
 </resources>

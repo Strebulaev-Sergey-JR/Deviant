@@ -121,6 +121,9 @@ on input keyevent KEYCODE_A
 sleep 1
 # The controller drawn on the screen: its A button.
 on input swipe 1142 626 1142 626 300
+sleep 1
+# And from there to X beside it, without lifting the finger.
+on input swipe 1142 626 1066 538 900
 sleep 4
 collect window
 on cmd locale set-app-locales $package --locales ru
@@ -144,6 +147,7 @@ check "a tap reached it" '^left ' "$results/window.test.log"
 check "a key reached it" '^key 65' "$results/window.test.log"
 check "a controller is seen" '^controller connected' "$results/window.test.log"
 check "a screen button is pressed" '^buttons 1000' "$results/window.test.log"
+check "a finger slides from one button to the next" '^buttons 4000' "$results/window.test.log"
 check "sound plays" '^sound write 0 played [1-9]' "$results/window.test.log"
 as_app "cat files/wine/prefix/user.reg" > "$results/user.reg"
 check "no window of tray icons over the game" '"ShowSystray"=dword:00000000' "$results/user.reg"

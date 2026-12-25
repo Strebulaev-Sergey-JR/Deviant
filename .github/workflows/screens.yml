@@ -59,6 +59,9 @@ jobs:
           - options
           - options_small
           - options_wide
+          - playing_wide
+          - playing_small
+          - playing_languages
           - slant
           - steam_small
           - steam_wide

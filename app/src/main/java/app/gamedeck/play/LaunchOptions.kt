@@ -70,6 +70,16 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         pick(R.drawable.ic_touch, R.string.touch, R.string.touch_note, R.array.touch_modes, { it.touch.ordinal }) {
             settings.copy(touch = Touch.entries[it])
         }
+        speed(R.drawable.ic_camera, R.string.camera_speed, R.string.camera_speed_note, { it.cameraSpeed }) { settings.copy(cameraSpeed = it) }
+        speed(R.drawable.ic_speed, R.string.mouse_speed, R.string.mouse_speed_note, { it.mouseSpeed }) { settings.copy(mouseSpeed = it) }
+        val turns = Tilt.possible(activity)
+        pick(R.drawable.ic_phone, R.string.tilting, R.string.tilting_note, R.array.tilt_modes, { it.tilting.ordinal }, shown = { turns }) {
+            settings.copy(tilting = Tilting.entries[it])
+        }
+        switch(R.drawable.ic_bolt, R.string.vibration, R.string.vibration_note, { it.vibration }) { settings.copy(vibration = it) }
+        rows.action(R.drawable.ic_gamepad, R.string.controller_buttons, R.string.controller_buttons_note, value = { padButtonWords(activity, settings) }) {
+            choosePadButtons(activity, { settings }, ::save)
+        }
 
         rows.group(R.string.group_speed)
         switch(R.drawable.ic_storage, R.string.option_save_memory, R.string.option_save_memory_note, { it.saveMemory }) {
@@ -130,6 +140,13 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         }
     }
 
+    private fun speed(icon: Int, name: Int, note: Int, now: (GameSettings) -> Int, changed: (Int) -> GameSettings) {
+        val words = SPEEDS.map { activity.getString(R.string.percent, it) }
+        rows.action(icon, name, note, value = { activity.getString(R.string.percent, now(settings)) }) {
+            activity.choose(activity.getString(name), words, SPEEDS.indexOf(now(settings))) { save(changed(SPEEDS[it])) }
+        }
+    }
+
     private fun switch(
         icon: Int,
         name: Int,
@@ -180,6 +197,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
             R.array.translators to R.array.translator_notes,
             R.array.controls to R.array.control_notes,
             R.array.touch_modes to R.array.touch_notes,
+            R.array.tilt_modes to R.array.tilt_notes,
         )
     }
 }

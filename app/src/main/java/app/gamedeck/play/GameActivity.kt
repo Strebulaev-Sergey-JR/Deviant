@@ -1,6 +1,5 @@
 package app.gamedeck.play
 
-import app.gamedeck.choose
 import app.gamedeck.Look
 import android.app.Activity
 import android.app.ActivityManager
@@ -29,7 +28,6 @@ import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.ImageButton
-import android.widget.LinearLayout
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
@@ -43,7 +41,6 @@ import app.gamedeck.Language
 import app.gamedeck.Memory
 import app.gamedeck.Phone
 import app.gamedeck.R
-import app.gamedeck.Rows
 import app.gamedeck.Savings
 import app.gamedeck.Session
 import app.gamedeck.WindowsRuntime
@@ -64,13 +61,16 @@ class GameActivity : Activity(), Desktop.Events {
     private lateinit var status: View
     private var images: Images? = null
     private lateinit var wine: Wine
-    private lateinit var settings: GameSettings
+    lateinit var settings: GameSettings
+        private set
     private var appId = 0
     private var desktop: Desktop? = null
     private var pointer: Pointer? = null
     private var screenPad: ScreenPad? = null
     private var gamepads: Gamepads? = null
-    private var menu: View? = null
+    private var tilt: Tilt? = null
+    private var menu: GameMenu? = null
+    private var editor: PadEditor? = null
     private var shown = false
     @Volatile private var paused = false
     @Volatile private var rested = false
@@ -107,13 +107,13 @@ class GameActivity : Activity(), Desktop.Events {
         setContentView(root)
         goFullscreen(underCamera = true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { toggleMenu() }
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::goBack)
         }
         startForegroundService(Intent(this, GameService::class.java).putExtra(GameService.EXTRA_TITLE, title()))
         Thread(::prepare, "prepare").start()
     }
 
-    private fun title() = intent.getStringExtra(EXTRA_TITLE) ?: getString(R.string.app_name)
+    fun title() = intent.getStringExtra(EXTRA_TITLE) ?: getString(R.string.app_name)
 
     private fun say(text: String) = runOnUiThread {
         status.findViewById<TextView>(R.id.start_step).text = text
@@ -122,6 +122,14 @@ class GameActivity : Activity(), Desktop.Events {
 
     /** Everything slow that has to be there before the game's desktop can start. */
     private fun prepare() {
+        // Test builds can show what is over a game without having one, to take pictures of it.
+        if (debuggable && intent.getBooleanExtra(EXTRA_LOOK, false)) {
+            runOnUiThread {
+                showDesktop()
+                reveal()
+            }
+            return
+        }
         try {
             say(getString(R.string.starting))
             WindowsRuntime.install(this, ::say)
@@ -282,17 +290,24 @@ class GameActivity : Activity(), Desktop.Events {
         return if (settings.frameLimit == FrameLimit.GAME) minOf(60f, fastest) else fastest
     }
 
-    private fun start(command: List<String>, folder: File) {
+    /** The game's desktop on the screen, and what the player controls it with. */
+    private fun showDesktop(): Desktop {
         val (width, height) = desktopSize()
         val desktop = Desktop(applicationContext, width, height, refreshRate(), this)
         this.desktop = desktop
-        val pointer = Pointer(this, desktop).also { it.trackpad = settings.touch == Touch.TRACKPAD }
+        val pointer = Pointer(this, desktop)
         this.pointer = pointer
         root.addView(desktop.root, 0, FrameLayout.LayoutParams(width, height))
         root.addView(pointer, FrameLayout.LayoutParams(-1, -1))
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> root.post(::fit) }
         root.post(::fit)
+        showControls()
+        addMenuButton()
+        return desktop
+    }
 
+    private fun start(command: List<String>, folder: File) {
+        val desktop = showDesktop()
         try {
             // The driver in this process and the programs find each other by this name.
             Os.setenv("WINE_ANDROID_SOCKET", "gamedeck-${Process.myPid()}", true)
@@ -301,9 +316,12 @@ class GameActivity : Activity(), Desktop.Events {
             fail(e.message ?: e.toString())
             return
         }
-        gamepads = Gamepads(this).also { it.start() }
-        addScreenPad()
-        addMenuButton()
+        gamepads = Gamepads(this).also {
+            it.set(settings)
+            it.start()
+        }
+        // The controller on the screen is plugged in only now that there is something to plug it into.
+        showControls()
         askForSound()
 
         // The library's process holds its screens and pictures; Android starts it again, as it was,
@@ -314,7 +332,7 @@ class GameActivity : Activity(), Desktop.Events {
         if (!visible) pause()
 
         Report.started(this, appId, command, settings)
-        val process = wine.startDesktop(width, height, command, folder)
+        val process = wine.startDesktop(desktop.width, desktop.height, command, folder)
         Thread({
             val code = process.waitFor()
             Log.i(TAG, "the desktop ended with $code")
@@ -394,7 +412,7 @@ class GameActivity : Activity(), Desktop.Events {
     }
 
     /** Scales the desktop into the screen and tells the input layer where it went. */
-    private fun fit() {
+    fun fit() {
         val desktop = desktop ?: return
         if (root.width == 0) return
         var scaleX = root.width.toFloat() / desktop.width
@@ -452,23 +470,48 @@ class GameActivity : Activity(), Desktop.Events {
         gamepads?.rumble(pad, low, high, milliseconds)
     }
 
-    private fun addScreenPad() {
+    val padShown get() = screenPad != null
+
+    /** Puts what the player has chosen about controls in force. */
+    private fun showControls() {
+        val desktop = desktop ?: return
+        val pointer = pointer ?: return
         screenPad?.let {
             it.release()
             root.removeView(it)
         }
         screenPad = null
-        val gamepads = gamepads ?: return
+        tilt?.stop()
+        tilt = null
+        pointer.trackpad = settings.touch == Touch.TRACKPAD
+        pointer.speed = settings.mouseSpeed / 100f
+        pointer.arrowWanted = false
+        val gamepads = gamepads
         // A controller in the player's hands makes the drawn one only cover the picture.
-        val wanted = settings.controls != Controls.HIDDEN && !gamepads.connected
-        gamepads.setScreenPad(wanted && settings.controls == Controls.GAMEPAD)
+        val wanted = settings.controls != Controls.HIDDEN && gamepads?.connected != true
+        gamepads?.setScreenPad(wanted && settings.controls == Controls.GAMEPAD)
         if (!wanted) return
-        val pad = ScreenPad(this, settings.controls == Controls.KEYS, gamepads::sendScreenPad) { action, code ->
-            desktop?.let { WineDriver.wine_keyboard_event(it.handle, action, code, 0) }
-        }
+        val asKeys = settings.controls == Controls.KEYS
+        val out = PadOutput(
+            pad = { gamepads?.sendScreenPad(it) },
+            key = { action, code -> if (desktop.handle != 0) WineDriver.wine_keyboard_event(desktop.handle, action, code, 0) },
+            mouse = pointer,
+        )
+        val pad = ScreenPad(this, PadLayout.load(this, appId, asKeys), out, pointer, settings.cameraSpeed / 100f)
         screenPad = pad
-        if (menu != null) pad.visibility = View.INVISIBLE
         root.addView(pad, root.indexOfChild(pointer) + 1, FrameLayout.LayoutParams(-1, -1))
+        if (settings.tilting != Tilting.OFF) tilt = Tilt(this, settings.tilting, asKeys, settings.cameraSpeed / 100f, out, pointer)
+        coverControls()
+    }
+
+    /** The drawn buttons would only show from behind the menu, and nothing on them stays held. */
+    private fun coverControls() {
+        val covered = menu != null || editor != null
+        screenPad?.let {
+            if (covered) it.release()
+            it.visibility = if (covered) View.INVISIBLE else View.VISIBLE
+        }
+        if (visible && !covered) tilt?.start() else tilt?.stop()
     }
 
     private fun addMenuButton() {
@@ -481,95 +524,67 @@ class GameActivity : Activity(), Desktop.Events {
             // A gamepad's presses belong to the game.
             isFocusable = false
             contentDescription = getString(R.string.game_menu)
-            setOnClickListener { toggleMenu() }
+            setOnClickListener { openMenu() }
         }
         root.addView(button, FrameLayout.LayoutParams(root.px(52), root.px(30), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
     }
 
-    private fun toggleMenu() {
-        menu?.let {
-            root.removeView(it)
-            menu = null
-            screenPad?.visibility = View.VISIBLE
-            return
-        }
-        if (desktop == null) return
-        val view = layoutInflater.inflate(R.layout.game_menu, root, false)
-        view.setOnClickListener { toggleMenu() }
-        view.findViewById<TextView>(R.id.menu_name).text = title()
-        val rows = Rows(view.findViewById(R.id.menu_left), compact = true)
-        val more = Rows(view.findViewById(R.id.menu_right), compact = true)
-        fun words(array: Int, index: Int) = resources.getStringArray(array)[index]
-
-        val back = view.findViewById<View>(R.id.menu_back)
-        back.setOnClickListener { toggleMenu() }
-        fun pick(icon: Int, name: Int, array: Int, told: Int, now: () -> Int, chosen: (Int) -> Unit) {
-            more.action(icon, name, value = { words(array, now()) }) {
-                choose(getString(name), resources.getStringArray(array).asList(), now(), resources.getStringArray(told).asList()) {
-                    chosen(it)
-                    more.refresh()
-                }
-            }
-        }
-        rows.group()
-        rows.action(R.drawable.ic_keyboard, R.string.keyboard, opens = false) {
-            toggleMenu()
-            showKeyboard()
-        }
-        rows.action(R.drawable.ic_camera, R.string.screenshot, opens = false) {
-            toggleMenu()
-            Screenshot.take(this, title(), desktop?.surface())
-        }
-        rows.group()
-        rows.action(R.drawable.ic_copy, R.string.copy_report, opens = false) {
-            toggleMenu()
-            copyReport()
-        }
-        rows.action(R.drawable.ic_exit, R.string.quit_game, danger = true) {
-            toggleMenu()
-            quit()
-        }
-        more.group()
-        pick(R.drawable.ic_gamepad, R.string.controls, R.array.controls, R.array.control_notes, { settings.controls.ordinal }) {
-            change(settings.copy(controls = Controls.entries[it]))
-            addScreenPad()
-        }
-        pick(R.drawable.ic_touch, R.string.touch, R.array.touch_modes, R.array.touch_notes, { settings.touch.ordinal }) {
-            change(settings.copy(touch = Touch.entries[it]))
-            pointer?.trackpad = settings.touch == Touch.TRACKPAD
-        }
-        more.toggle(R.drawable.ic_ratio, R.string.picture_stretched, on = { settings.stretch }) {
-            change(settings.copy(stretch = it))
-            fit()
-        }
-        // In the middle of the screen, and never wider than it.
-        // A screen too narrow for two columns has them one under the other.
-        if (root.width < root.px(MENU_WIDTH)) {
-            view.findViewById<LinearLayout>(R.id.menu_rows).orientation = LinearLayout.VERTICAL
-            for (id in listOf(R.id.menu_left, R.id.menu_right)) {
-                view.findViewById<View>(id).layoutParams = LinearLayout.LayoutParams(-1, -2)
-            }
-        }
-        view.findViewById<View>(R.id.menu_panel).layoutParams.width = minOf(root.width - root.px(20), root.px(MENU_WIDTH))
-        // The drawn buttons would only show from behind the menu.
-        screenPad?.visibility = View.INVISIBLE
-        menu = view
-        root.addView(view)
-        back.requestFocus()
+    private fun openMenu() {
+        if (desktop == null || menu != null || editor != null) return
+        val opened = GameMenu(this, root)
+        menu = opened
+        root.addView(opened.view)
+        opened.focus()
+        coverControls()
     }
 
-    private fun copyReport(note: String = "") {
+    fun closeMenu() {
+        val opened = menu ?: return
+        menu = null
+        root.removeView(opened.view)
+        coverControls()
+    }
+
+    /** The button of the phone, or the middle ones of a controller: out of what is open, or into the menu. */
+    private fun goBack() {
+        val menu = menu
+        val editor = editor
+        when {
+            editor != null -> editor.close()
+            menu != null -> menu.back()
+            else -> openMenu()
+        }
+    }
+
+    /** Lets the player move the buttons, over the game as it goes on. */
+    fun editControls() {
+        closeMenu()
+        val opened = PadEditor(this, appId, settings.controls == Controls.KEYS) {
+            editor?.let(root::removeView)
+            editor = null
+            showControls()
+        }
+        editor = opened
+        root.addView(opened, FrameLayout.LayoutParams(-1, -1))
+        coverControls()
+    }
+
+    fun takeScreenshot() = Screenshot.take(this, title(), desktop?.surface())
+
+    fun copyReport(note: String = "") {
         Report.copy(this, title(), note)
         // Newer Android shows by itself what was copied.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) toast(R.string.copied)
     }
 
-    private fun change(next: GameSettings) {
+    fun change(next: GameSettings) {
         settings = next
         next.save(this, appId)
+        gamepads?.set(next)
+        showControls()
     }
 
-    private fun showKeyboard() {
+    fun showKeyboard() {
         val pointer = pointer ?: return
         pointer.softKeyboard = true
         pointer.requestFocus()
@@ -578,7 +593,7 @@ class GameActivity : Activity(), Desktop.Events {
         input.showSoftInput(pointer, 0)
     }
 
-    private fun quit() {
+    fun quit() {
         lastRun(this).delete()
         say(getString(R.string.closing))
         status.visibility = View.VISIBLE
@@ -604,8 +619,13 @@ class GameActivity : Activity(), Desktop.Events {
         Log.e(TAG, "failed: $message\n$log")
         // This screen says what happened, so the library does not have to.
         lastRun(this).delete()
+        tilt?.stop()
+        tilt = null
         root.removeAllViews()
         menu = null
+        editor = null
+        screenPad = null
+        desktop = null
         val view = layoutInflater.inflate(R.layout.game_failed, root, false)
         view.findViewById<TextView>(R.id.failed_why).text = message
         view.findViewById<View>(R.id.failed_copy).setOnClickListener { copyReport(message) }
@@ -629,10 +649,10 @@ class GameActivity : Activity(), Desktop.Events {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (menu != null) return super.dispatchKeyEvent(event)
+        if (menu != null || editor != null) return super.dispatchKeyEvent(event)
         if (gamepads?.key(event) == true) {
             // Both middle buttons together open the menu, for playing without touching the screen.
-            if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE && event.action == KeyEvent.ACTION_UP) toggleMenu()
+            if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE && event.action == KeyEvent.ACTION_UP) openMenu()
             return true
         }
         val desktop = desktop
@@ -642,10 +662,10 @@ class GameActivity : Activity(), Desktop.Events {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
-        (menu == null && gamepads?.motion(event) == true) || super.dispatchGenericMotionEvent(event)
+        (menu == null && editor == null && gamepads?.motion(event) == true) || super.dispatchGenericMotionEvent(event)
 
     @Deprecated("Only called below Android 13")
-    override fun onBackPressed() = toggleMenu()
+    override fun onBackPressed() = goBack()
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -660,13 +680,16 @@ class GameActivity : Activity(), Desktop.Events {
         visible = true
         resumeGame()
         // A controller may have been plugged in or taken away meanwhile.
-        addScreenPad()
+        showControls()
     }
 
     /** A game nobody is looking at is stopped where it is, so it neither plays sound nor drains the battery. */
     override fun onStop() {
-        screenPad?.release()
         visible = false
+        screenPad?.release()
+        tilt?.stop()
+        gamepads?.quiet()
+        editor?.save()
         if (desktop != null && !isFinishing) pause()
         super.onStop()
     }
@@ -743,6 +766,7 @@ class GameActivity : Activity(), Desktop.Events {
         private const val EXTRA_LAUNCH = "launch"
         private const val EXTRA_PROGRAM = "program"
         private const val EXTRA_VARIABLES = "variables"
+        private const val EXTRA_LOOK = "look"
 
         /** Memory seen by other threads in any order: for FEX, and for Deviant's own translator. */
         private val FAST_TRANSLATION = mapOf("FEX_TSOENABLED" to "0", "GAMEDECK_CPU_STRICT" to "0")
@@ -754,7 +778,6 @@ class GameActivity : Activity(), Desktop.Events {
         private const val LONGEST_REST = 20_000L
         private const val REVEAL_AFTER = 20_000L
         private const val EXIT_GRACE = 4_000L
-        private const val MENU_WIDTH = 640
         private val SYSTEM_KEYS = setOf(
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE,
         )

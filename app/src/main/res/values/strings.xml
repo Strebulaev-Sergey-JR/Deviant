@@ -373,4 +373,72 @@
     <string name="steam_family">Steam Family</string>
     <string name="steam_support">Steam Support</string>
     <string name="steam_voice_title">Voice chat</string>
+    <string name="done">Done</string>
+    <string name="edit_controls">Edit buttons</string>
+    <string name="edit_hint">Drag the buttons where you want them</string>
+    <string name="pad_size">Size</string>
+    <string name="pad_opacity">Opacity</string>
+    <string name="pad_button">Assign</string>
+    <string name="pad_add">Add</string>
+    <string name="pad_layouts_title">Layouts</string>
+    <string-array name="pad_layouts">
+        <item>Standard</item>
+        <item>Large buttons</item>
+        <item>Shooter</item>
+    </string-array>
+    <string-array name="key_layouts">
+        <item>Standard</item>
+        <item>Arrow keys, Z, X, C</item>
+        <item>WASD and mouse</item>
+    </string-array>
+    <string-array name="control_kinds">
+        <item>Button</item>
+        <item>Stick</item>
+        <item>D-pad</item>
+    </string-array>
+    <string-array name="steers">
+        <item>Left stick</item>
+        <item>Right stick</item>
+        <item>D-pad</item>
+        <item>WASD</item>
+        <item>Arrow keys</item>
+        <item>Mouse</item>
+    </string-array>
+    <string-array name="mouse_buttons">
+        <item>Left mouse button</item>
+        <item>Right mouse button</item>
+        <item>Middle mouse button</item>
+        <item>Wheel up</item>
+        <item>Wheel down</item>
+    </string-array>
+    <string-array name="mouse_labels">
+        <item>LMB</item>
+        <item>RMB</item>
+        <item>MMB</item>
+        <item>▲</item>
+        <item>▼</item>
+    </string-array>
+    <string name="key_space">Space</string>
+    <string name="control_settings">Control settings</string>
+    <string name="camera_speed">Camera speed</string>
+    <string name="camera_speed_note">Sensitivity of the right stick</string>
+    <string name="mouse_speed">Mouse speed</string>
+    <string name="mouse_speed_note">Also for the touchpad</string>
+    <string name="tilting">Gyro aiming</string>
+    <string name="tilting_note">Turn the phone to move the camera</string>
+    <string-array name="tilt_modes">
+        <item>Off</item>
+        <item>While aiming</item>
+        <item>Always</item>
+    </string-array>
+    <string-array name="tilt_notes">
+        <item>Sticks only</item>
+        <item>While LT or the right mouse button is held</item>
+        <item>Together with the right stick</item>
+    </string-array>
+    <string name="vibration">Vibration</string>
+    <string name="vibration_note">Of the controller, or of the phone without one</string>
+    <string name="controller_buttons">Controller buttons</string>
+    <string name="controller_buttons_note">Swap buttons of a connected controller</string>
+    <string name="usual">Standard</string>
 </resources>

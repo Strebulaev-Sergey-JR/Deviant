@@ -51,6 +51,9 @@ enum class Controls { GAMEPAD, KEYS, HIDDEN }
 
 enum class Touch { DIRECT, TRACKPAD }
 
+/** How fast the camera and the mouse may be made, in percent of the usual. */
+val SPEEDS = listOf(50, 75, 100, 125, 150, 200, 300)
+
 /**
  * How one game is run. A file per game rather than shared preferences, because the game has a
  * process of its own and both processes change it.
@@ -63,6 +66,13 @@ data class GameSettings(
     val frameLimit: FrameLimit = FrameLimit.GAME,
     val controls: Controls = Controls.GAMEPAD,
     val touch: Touch = Touch.DIRECT,
+    /** Percent of the usual speed: of the right stick, and of the mouse and the trackpad. */
+    val cameraSpeed: Int = 100,
+    val mouseSpeed: Int = 100,
+    val tilting: Tilting = Tilting.OFF,
+    val vibration: Boolean = true,
+    /** What the buttons of a real controller do, see [PadButtons]. */
+    val padButtons: String = "",
     val stretch: Boolean = false,
     val showFps: Boolean = false,
     val textures: Textures = Textures.AUTO,
@@ -93,6 +103,11 @@ data class GameSettings(
             .put("frameLimit", frameLimit.name)
             .put("controls", controls.name)
             .put("touch", touch.name)
+            .put("cameraSpeed", cameraSpeed)
+            .put("mouseSpeed", mouseSpeed)
+            .put("tilting", tilting.name)
+            .put("vibration", vibration)
+            .put("padButtons", padButtons)
             .put("stretch", stretch)
             .put("showFps", showFps)
             .put("startSteam", steam)
@@ -128,6 +143,11 @@ data class GameSettings(
                 frameLimit = FrameLimit.valueOf(json.getString("frameLimit")),
                 controls = Controls.valueOf(json.getString("controls")),
                 touch = Touch.valueOf(json.getString("touch")),
+                cameraSpeed = json.optInt("cameraSpeed", 100),
+                mouseSpeed = json.optInt("mouseSpeed", 100),
+                tilting = Tilting.valueOf(json.optString("tilting", Tilting.OFF.name)),
+                vibration = json.optBoolean("vibration", true),
+                padButtons = json.optString("padButtons"),
                 stretch = json.optBoolean("stretch"),
                 showFps = json.optBoolean("showFps"),
                 steam = json.optBoolean("startSteam", true),
