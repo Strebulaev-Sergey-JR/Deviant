@@ -1,6 +1,7 @@
 // Runs the same pieces and programs through the translator and compares.
 // Usage: check 32|64 CASES PROGRAM RESULTS
 #include <signal.h>
+#include <sys/auxv.h>
 #include <ucontext.h>
 
 #include <chrono>
@@ -54,6 +55,31 @@ void show(const Case& c) {
     printf("\n");
 }
 
+void showVector(const uint8_t* v) {
+    for (int n = 15; n >= 0; n--) printf(n % 4 == 3 ? " %02x" : "%02x", v[n]);
+}
+
+template <class Bits, class Number> bool alikeAs(const Case& c, const uint8_t* a, const uint8_t* b) {
+    for (size_t n = 0; n < 16; n += sizeof(Bits)) {
+        Bits x, y;
+        memcpy(&x, a + n, sizeof(Bits));
+        memcpy(&y, b + n, sizeof(Bits));
+        if (x == y || (isNan(x) && isNan(y))) continue;
+        Number p, q;
+        memcpy(&p, &x, sizeof(p));
+        memcpy(&q, &y, sizeof(q));
+        const Number distance = p > q ? p - q : q - p, size = q < 0 ? -q : q;
+        if (!c.rough || !(distance <= size / 512)) return false;
+    }
+    return true;
+}
+
+bool alike(const Case& c, const uint8_t* a, const uint8_t* b) {
+    if (c.resultLane == 4) return alikeAs<uint32_t, float>(c, a, b);
+    if (c.resultLane == 8) return alikeAs<uint64_t, double>(c, a, b);
+    return memcmp(a, b, 16) == 0;
+}
+
 const char* const NAMES[16] = {"ax", "cx", "dx", "bx", "sp", "bp", "si", "di", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"};
 
 }  // namespace
@@ -74,6 +100,7 @@ int main(int count, char** arguments) {
     options.wide = wide;
     options.read = readCode;
     std::unique_ptr<cpu::Machine> machine;
+    const bool hasNewer = getauxval(AT_HWCAP) >> 15 & 1;  // the loads of ARMv8.3
     void* table = nullptr;
     uint32_t wrong = 0;
 
@@ -81,7 +108,9 @@ int main(int count, char** arguments) {
     for (uint32_t n = 0; n < cases; n++) {
         const Case c = maker.make();
         Result right;
+        VectorResult rightVectors;
         if (fread(&right, sizeof(right), 1, in) != 1) return 2;
+        if (c.vectors && fread(&rightVectors, sizeof(rightVectors), 1, in) != 1) return 2;
         if (!c.known) {
             if (wrong++ < 20) {
                 printf("case %u has an instruction that is not known\n", n);
@@ -92,6 +121,7 @@ int main(int count, char** arguments) {
         // Now and then a new start, also with the other way to treat memory.
         if (n % 2000 == 0) {
             options.strict = n / 2000 % 2 == 0;
+            options.newer = hasNewer && n / 2000 % 4 == 0;
             machine = std::make_unique<cpu::Machine>(options);
             if (!machine->ready()) return 2;
             table = nullptr;
@@ -99,10 +129,14 @@ int main(int count, char** arguments) {
         }
         memcpy(reinterpret_cast<void*>(CODE), c.code.data(), c.code.size());
         *reinterpret_cast<uint8_t*>(CODE + c.code.size()) = 0xCC;
-        fillData(c.seed);
+        fillData(c);
         cpu::State state;
         memcpy(state.gpr, c.gpr, sizeof(state.gpr));
         state.setFlags(c.flags);
+        memcpy(state.vector, c.vector, sizeof(state.vector));
+        memcpy(state.media, c.mediaValue, sizeof(state.media));
+        state.setVectorControl(c.control);
+        state.control = 0x27F;
         state.pc = CODE;
         state.table = table;
         const cpu::Stop stop = machine->run(state, 0);
@@ -112,7 +146,11 @@ int main(int count, char** arguments) {
         const uint64_t compared = 0xCD5 & ~uint64_t(c.undefined);
         const uint64_t flags = (state.flags() ^ right.flags) & compared;
         const bool registers = memcmp(state.gpr, right.gpr, sizeof(right.gpr)) == 0;
-        if (stop == cpu::Stop::Breakpoint && !flags && registers && sumData() == right.memory) continue;
+        const bool memory = c.rough || sumData(c.lane) == right.memory;
+        uint32_t vectors = 0;
+        for (int r = 0; r < (wide ? 16 : 8) && c.vectors; r++) if (!alike(c, state.vector[r], rightVectors.vector[r])) vectors |= 1u << r;
+        const bool media = !c.media || memcmp(state.media, rightVectors.media, sizeof(state.media)) == 0;
+        if (stop == cpu::Stop::Breakpoint && !flags && registers && memory && !vectors && media) continue;
         if (wrong++ >= 20) continue;
         printf("case %u is wrong: stopped with %u at %llx\n", n, uint32_t(stop), (unsigned long long)state.pc);
         show(c);
@@ -122,7 +160,22 @@ int main(int count, char** arguments) {
                 (unsigned long long)state.gpr[r], (unsigned long long)right.gpr[r]);
         }
         if (flags) printf("    flags were %x, are %x, should be %llx, differ in %llx\n", c.flags, state.flags(), (unsigned long long)right.flags, (unsigned long long)flags);
-        if (sumData() != right.memory) printf("    memory differs\n");
+        for (int r = 0; r < 16; r++) {
+            if (!(vectors >> r & 1)) continue;
+            printf("    xmm%d was", r);
+            showVector(c.vector[r]);
+            printf(", is");
+            showVector(state.vector[r]);
+            printf(", should be");
+            showVector(rightVectors.vector[r]);
+            printf("\n");
+        }
+        for (int r = 0; r < 8 && !media; r++) {
+            if (state.media[r] == rightVectors.media[r]) continue;
+            printf("    mm%d was %016llx, is %016llx, should be %016llx\n", r, (unsigned long long)c.mediaValue[r], (unsigned long long)state.media[r], (unsigned long long)rightVectors.media[r]);
+        }
+        if (c.control != 0x1F80) printf("    control %x\n", c.control);
+        if (!memory) printf("    memory differs\n");
     }
     printf("%u of %u cases are wrong, %u loads and stores were replaced\n", wrong, cases, replaced);
 
@@ -131,6 +184,7 @@ int main(int count, char** arguments) {
     if (fread(expected, sizeof(expected), 1, in) != 1) return 2;
     for (const bool strict : {true, false}) {
         options.strict = strict;
+        options.newer = false;
         cpu::Machine runner(options);
         if (!runner.ready()) return 2;
         current = &runner;
@@ -152,7 +206,7 @@ int main(int count, char** arguments) {
             const double translated = now() - start;
             const uint32_t own = run(which);
             const double native = now() - start - translated;
-            const bool good = stop == cpu::Stop::Finished && uint32_t(state.gpr[0]) == expected[which] && own == expected[which];
+            const bool good = stop == cpu::Stop::Finished && uint32_t(state.gpr[0]) == expected[which] && (which >= WHOLE_PROGRAMS || own == expected[which]);
             printf("%s program %u, %s memory: %.2f ms, compiled for this processor %.2f ms\n", good ? "right" : "WRONG",
                 which, strict ? "strict" : "loose", translated, native);
             if (good) continue;

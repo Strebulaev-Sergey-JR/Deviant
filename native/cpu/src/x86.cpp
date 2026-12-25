@@ -1,13 +1,14 @@
 #include "x86.h"
 
 #include <cstring>
+#include <utility>
 
 namespace cpu {
 
 bool Instruction::endsBlock() const {
     switch (op) {
         case Op::Unknown: case Op::Jump: case Op::JumpTo: case Op::Call: case Op::CallTo: case Op::Return:
-        case Op::Breakpoint: case Op::Interrupt: case Op::Syscall: case Op::Trap: return true;
+        case Op::Breakpoint: case Op::Interrupt: case Op::Syscall: case Op::Trap: case Op::RestoreFloat: return true;
         default: return false;
     }
 }
@@ -188,6 +189,8 @@ struct Reader {
         }
     }
 
+    bool vector(int code);
+    void floating(uint8_t code);
     void one(uint8_t code);
     void two(uint8_t code);
 };
@@ -359,6 +362,7 @@ void Reader::one(uint8_t code) {
             i.op = Op::Translate;
             i.address.wide = wide;
             return;
+        case 0xD8: case 0xD9: case 0xDA: case 0xDB: case 0xDC: case 0xDD: case 0xDE: case 0xDF: return floating(code);
         case 0xE0: case 0xE1: case 0xE2:
             if (shortAddress) return;
             jump(Op::Loop, 1);
@@ -413,8 +417,210 @@ void Reader::one(uint8_t code) {
     }
 }
 
+// Instructions of the x87 unit. Their meaning depends on the whole second byte.
+void Reader::floating(uint8_t code) {
+    const uint8_t modrm = at < end ? *at : 0;
+    const Operand there = place(4);
+    i.op = Op::Float;
+    i.code = uint16_t((code & 7) << 8 | modrm);
+    if (modrm < 0xC0) {
+        i.code &= 0x738;
+        i.to = there;
+        if (i.code == 0x120 || i.code == 0x520) i.op = Op::RestoreFloat;
+        return;
+    }
+    const int row = i.code & 0x7F8;
+    if (row == 0x3E8 || row == 0x3F0 || row == 0x7E8 || row == 0x7F0) flags(0, ALL_FLAGS);
+    else if ((code == 0xDA || code == 0xDB) && modrm < 0xE0) flags(conditionReads((modrm >> 3 & 3) == 3 ? 10 : 2 + 2 * (modrm >> 3 & 3)), 0);
+}
+
+// Instructions on vectors of 16 bytes and on the 8 bytes of MMX. The size is that of the operand
+// in memory, except where a general register takes part: then it is the size of that one.
+bool Reader::vector(int code) {
+    const int prefix = i.repeatNot ? PF2 : i.repeat ? PF3 : narrow ? P66 : 0;
+    const int low = code & 0xFF, table = code & (M38 | M3A), which = code | prefix;
+    const bool media = prefix == 0;
+    const auto done = [&](int size, bool store = false) {
+        i.op = Op::Vector;
+        i.code = uint16_t(which);
+        i.size = uint8_t(size);
+        if (store) std::swap(i.to, i.from);
+        return true;
+    };
+    const auto vectors = [&](int size, bool store = false) {
+        const Operand there = place(16);
+        i.from = there.kind == Operand::Register ? Operand{Operand::Vector, there.reg} : there;
+        i.to = {Operand::Vector, int8_t(modrmReg)};
+        return done(size, store);
+    };
+    // The same on 8 bytes without a prefix, and on 16 with one.
+    const auto either = [&](int size = 0) {
+        if (!media) return prefix == P66 && vectors(size ? size : 16);
+        vectors(size ? size : 8);
+        if (i.from.kind == Operand::Vector) i.from = {Operand::Media, int8_t(i.from.reg & 7)};
+        i.to = {Operand::Media, int8_t(modrmReg & 7)};
+        return true;
+    };
+    const auto constant = [&] {
+        i.immediate = take<uint8_t>();
+        return true;
+    };
+    const auto toGeneral = [&](int size) {
+        i.to = Operand::of(modrmReg);
+        i.size = uint8_t(size);
+        return true;
+    };
+    const int scalar = prefix == PF3 ? 4 : prefix == PF2 ? 8 : 16;
+
+    if (table == M38) {
+        if (low <= 0x0B || (low >= 0x1C && low <= 0x1E)) return either();
+        if (prefix != P66) return false;
+        switch (low) {
+            case 0x17:
+                vectors(16);
+                flags(0, ALL_FLAGS);
+                return true;
+            case 0x20: case 0x23: case 0x25: case 0x30: case 0x33: case 0x35: return vectors(8);
+            case 0x21: case 0x24: case 0x31: case 0x34: return vectors(4);
+            case 0x22: case 0x32: return vectors(2);
+            case 0x10: case 0x14: case 0x15: case 0x28: case 0x29: case 0x2A: case 0x2B: case 0x37: case 0x40: case 0x41:
+                return vectors(16);
+        }
+        return low >= 0x38 && low <= 0x3F && vectors(16);
+    }
+    if (table == M3A) {
+        if (low == 0x0F) return either() && constant();
+        if (prefix != P66) return false;
+        switch (low) {
+            case 0x0A: return vectors(4) && constant();
+            case 0x0B: return vectors(8) && constant();
+            case 0x08: case 0x09: case 0x0C: case 0x0D: case 0x0E: case 0x40: case 0x41: case 0x42:
+                return vectors(16) && constant();
+            case 0x60: case 0x61: case 0x62: case 0x63:
+                vectors(16);
+                flags(0, ALL_FLAGS);
+                return constant();
+            case 0x21: return vectors(4) && constant();
+            case 0x14: case 0x15: case 0x16: case 0x17: case 0x20: case 0x22: {
+                // Between a vector and a general register or memory.
+                const int size = low == 0x14 || low == 0x20 ? 1 : low == 0x15 ? 2 : low != 0x17 && rexW() ? 8 : 4;
+                const Operand there = place(4);
+                i.from = there;
+                i.to = {Operand::Vector, int8_t(modrmReg)};
+                return done(size, low < 0x20) && constant();
+            }
+        }
+        return false;
+    }
+
+    switch (low) {
+        case 0x10: return vectors(scalar);
+        case 0x11: return vectors(scalar, true);
+        case 0x12: return vectors(prefix == PF3 ? 16 : 8);
+        case 0x13: case 0x17: return prefix <= P66 && vectors(8, true);
+        case 0x16: return prefix != PF2 && vectors(prefix == PF3 ? 16 : 8);
+        case 0x14: case 0x15: case 0x28: case 0x54: case 0x55: case 0x56: case 0x57: return prefix <= P66 && vectors(16);
+        case 0x29: case 0x2B: return prefix <= P66 && vectors(16, true);
+        case 0x2A: {
+            if (prefix <= P66) {
+                vectors(8);
+                if (i.from.kind == Operand::Vector) i.from = {Operand::Media, int8_t(i.from.reg & 7)};
+                return true;
+            }
+            i.from = place(4);
+            i.to = {Operand::Vector, int8_t(modrmReg)};
+            return done(rexW() ? 8 : 4);
+        }
+        case 0x2C: case 0x2D:
+            vectors(prefix == P66 ? 16 : prefix == PF3 ? 4 : 8);
+            i.fromSize = i.size;
+            if (prefix > P66) return toGeneral(rexW() ? 8 : 4);
+            i.to = {Operand::Media, int8_t(modrmReg & 7)};
+            return true;
+        case 0x2E: case 0x2F:
+            if (prefix > P66) return false;
+            flags(0, ALL_FLAGS);
+            return vectors(prefix ? 8 : 4);
+        case 0x50: return prefix <= P66 && vectors(16) && i.from.kind == Operand::Vector && toGeneral(4);
+        case 0x52: case 0x53: return (prefix == 0 || prefix == PF3) && vectors(scalar);
+        case 0x51: case 0x58: case 0x59: case 0x5C: case 0x5D: case 0x5E: case 0x5F: return vectors(scalar);
+        case 0x5A: return vectors(prefix == 0 ? 8 : scalar);
+        case 0x5B: return prefix != PF2 && vectors(16);
+        case 0x60: case 0x61: case 0x62: return either(media ? 4 : 16);
+        case 0x6C: case 0x6D: return prefix == P66 && vectors(16);
+        case 0x6E: case 0x7E: {
+            if (low == 0x7E && prefix == PF3) return vectors(8);
+            if (prefix > P66) return false;
+            i.from = place(4);
+            i.to = {media ? Operand::Media : Operand::Vector, int8_t(media ? modrmReg & 7 : modrmReg)};
+            return done(rexW() ? 8 : 4, low == 0x7E);
+        }
+        case 0x6F: return prefix == PF3 ? vectors(16) : either();
+        case 0x7F:
+            if (prefix == PF3) return vectors(16, true);
+            if (!either()) return false;
+            std::swap(i.to, i.from);
+            return true;
+        case 0x70:
+            if (prefix <= P66) return either() && constant();
+            return vectors(16) && constant();
+        case 0x71: case 0x72: case 0x73: {
+            if (!either() || i.from.kind == Operand::Memory) return false;
+            i.to = i.from;
+            i.kind = modrmReg & 7;
+            const bool known = i.kind == 2 || i.kind == 6 || (low < 0x73 && i.kind == 4) || (low == 0x73 && !media && (i.kind & 3) == 3);
+            return constant() && known;
+        }
+        case 0x77: return media && done(8);
+        case 0x7C: case 0x7D: case 0xD0: return (prefix == P66 || prefix == PF2) && vectors(16);
+        case 0xC2: return vectors(scalar) && constant();
+        case 0xC6: return prefix <= P66 && vectors(16) && constant();
+        case 0xC4: {
+            if (prefix > P66) return false;
+            i.from = place(4);
+            i.to = {media ? Operand::Media : Operand::Vector, int8_t(media ? modrmReg & 7 : modrmReg)};
+            return done(2) && constant();
+        }
+        case 0xC5: return either() && i.from.kind != Operand::Memory && toGeneral(4) && constant();
+        case 0xD7: return either() && i.from.kind != Operand::Memory && toGeneral(4);
+        case 0xD6:
+            if (prefix == P66) return vectors(8, true);
+            if (prefix == 0 || !vectors(8) || i.from.kind == Operand::Memory) return false;
+            if (prefix == PF3) i.from = {Operand::Media, int8_t(i.from.reg & 7)};
+            else i.to = {Operand::Media, int8_t(i.to.reg & 7)};
+            return true;
+        case 0xE6: return prefix != 0 && vectors(prefix == PF3 ? 8 : 16);
+        case 0xE7:
+            if (!either()) return false;
+            std::swap(i.to, i.from);
+            return i.to.kind == Operand::Memory;
+        case 0xF0: return prefix == PF2 && vectors(16);
+        case 0xF7: return either() && i.from.kind != Operand::Memory;
+        case 0xFF: return false;
+    }
+    return (low >= 0x60 && low <= 0x76) || low >= 0xD1 ? either() : false;
+}
+
 void Reader::two(uint8_t code) {
     const int size = code & 1 ? wordSize() : 1;
+    if (code == 0x38 || code == 0x3A) {
+        const int which = take<uint8_t>() | (code == 0x38 ? M38 : M3A);
+        if (which == (M38 | 0xF0) || which == (M38 | 0xF1)) {
+            if (i.repeatNot) {
+                i.size = uint8_t(which & 1 ? wordSize() : 1);
+                i.from = place(i.size);
+                i.to = Operand::of(modrmReg);
+                i.op = Op::CheckSum;
+            } else {
+                registerAndPlace(wordSize(), !(which & 1));
+                i.op = Op::SwapMove;
+            }
+        } else {
+            vector(which);
+        }
+        return;
+    }
+    if (vector(code)) return;
     switch (code) {
         case 0x05: i.op = wide ? Op::Syscall : Op::Unknown; return;
         case 0x0B: i.op = Op::Trap; return;
@@ -440,8 +646,15 @@ void Reader::two(uint8_t code) {
         case 0xAD: return shiftDouble(true, true);
         case 0xAE: {
             const Operand there = place(4);
-            // Of these only the fences, which name a register, are known so far.
-            if (there.kind == Operand::Register && (modrmReg & 7) >= 5) i.op = Op::Fence;
+            i.kind = modrmReg & 7;
+            if (there.kind == Operand::Register) {
+                if (i.kind >= 5) i.op = Op::Fence;
+                return;
+            }
+            if (i.kind > 3) return;
+            i.to = there;
+            i.code = code;
+            i.op = i.kind == 1 ? Op::RestoreFloat : Op::Vector;
             return;
         }
         case 0xAF:
@@ -477,6 +690,10 @@ void Reader::two(uint8_t code) {
             registerAndPlace(size, false);
             i.op = Op::ExchangeAdd;
             return flags(0, ALL_FLAGS);
+        case 0xC3:
+            registerAndPlace(wordSize(), false);
+            if (i.to.kind == Operand::Memory) i.op = Op::Mov;
+            return;
         case 0xC7:
             i.size = rexW() ? 8 : 4;
             i.to = place(i.size);

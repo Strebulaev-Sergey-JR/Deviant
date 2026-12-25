@@ -1,25 +1,12 @@
 #include "translator.h"
 
+#include "registers.h"
+
 namespace cpu {
 
 namespace {
 
-// Where each register of the program lives.
-constexpr Reg HOST[16] = {8, 0, 1, 27, 23, 29, 25, 26, 2, 3, 4, 5, 19, 20, 21, 22};
-constexpr Reg COUNT = HOST[1], STACK = HOST[4], FRAME = HOST[5], SOURCE = HOST[6], DESTINATION = HOST[7];
-constexpr Reg STATE = 28, PARITY = 24, ADJUST = 14;
-// Free for each instruction. PLACE holds an address, or where to go on.
-constexpr Reg T0 = 9, T1 = 10, T2 = 11, T3 = 12, T4 = 13, T5 = 15, T6 = 6, T7 = 7, PLACE = 17;
-// Used by the small helpers below, so no operand is ever kept in them.
-constexpr Reg BRIEF = 16, FLAGS = 30;
-constexpr Reg SP = 31;
-constexpr int V0 = 16, V1 = 17;
-
 constexpr int LONGEST = 64;  // instructions in one stretch
-
-constexpr int logOf(int size) { return size == 1 ? 0 : size == 2 ? 1 : size == 4 ? 2 : 3; }
-
-#define FIELD(name) int(offsetof(State, name))
 
 }  // namespace
 
@@ -127,13 +114,14 @@ void Translator::changeZero(Reg zeroBit) {
 
 void Translator::go(uint64_t target) {
     if (wantedAt(target) & CF) carryAsAfter(Carry::Subtracted);
-    if (target == start) {
+    if (target == start && top == startTop) {
         jump(startCode);
         return;
     }
     // Goes on to the next instruction until the place is known, and then straight there.
     sites->push_back({this->Assembler::code, target});
     jump(this->Assembler::code + 1);
+    storeTop();
     movImm(PLACE, target);
     call(shared.link);
     put(uint32_t(sites->size() - 1));
@@ -142,7 +130,12 @@ void Translator::go(uint64_t target) {
 void Translator::goTo(Reg target) {
     carryAsAfter(Carry::Subtracted);
     if (target != PLACE) mov(true, PLACE, target);
-    Label& miss = atEnd([this] { jump(shared.lookup); });
+    if (top) logicImm(true, 1, PLACE, PLACE, uint64_t(top) << TOP_AT);
+    Label& miss = atEnd([this] {
+        if (top) ubfx(true, PLACE, PLACE, 0, TOP_AT);
+        storeTop();
+        jump(shared.lookup);
+    });
     ldr(3, BRIEF, STATE, FIELD(table));
     ubfx(true, T0, PLACE, 0, TABLE_BITS);
     add(true, BRIEF, BRIEF, T0, LSL, 4);
@@ -154,6 +147,7 @@ void Translator::goTo(Reg target) {
 
 void Translator::leave(Stop reason, uint64_t pc) {
     carryAsAfter(Carry::Subtracted);
+    storeTop();
     movImm(PLACE, pc);
     movImm(BRIEF, uint32_t(reason));
     jump(shared.stop);
@@ -161,7 +155,7 @@ void Translator::leave(Stop reason, uint64_t pc) {
 
 // Code that is seldom needed goes behind the rest. It starts with the flags as they are now.
 Label& Translator::atEnd(std::function<void()> write) {
-    late.push_back(std::make_unique<Late>(Late{{}, carry, current, std::move(write)}));
+    late.push_back(std::make_unique<Late>(Late{{}, carry, current, top, std::move(write)}));
     return late.back()->from;
 }
 
@@ -238,13 +232,14 @@ Reg Translator::wholePlace(const Place& at) {
 }
 
 // Other threads do not look at the stack, so its order does not matter.
-bool Translator::ordered(const Instruction& i) const { return options.strict && i.address.base != 4; }
+bool Translator::ordered(const Instruction& i) const { return options.strict && !i.onStack && i.op != Op::Vector && i.op != Op::Float; }
 
 // The ordered kinds of load and store take no distance, and stop at some addresses that are not a
 // multiple of the size. Machine::unaligned then replaces the one that did.
 
 void Translator::load(int size, Reg to, Place from, bool ordered) {
-    if (ordered) ldar(logOf(size), to, wholePlace(from));
+    if (ordered && options.newer) ldapr(logOf(size), to, wholePlace(from));
+    else if (ordered) ldar(logOf(size), to, wholePlace(from));
     else ldr(logOf(size), to, from.base, from.offset);
 }
 
@@ -1347,6 +1342,25 @@ void Translator::write(const Instruction& i) {
         case Op::Syscall: return leave(Stop::Syscall, i.next());
         case Op::Trap: return leave(Stop::Trap, i.pc);
         case Op::Unknown: return leave(Stop::Unknown, i.pc);
+        case Op::Vector: return vector(i);
+        case Op::Float: return floating(i);
+        case Op::RestoreFloat: return restoreFloat(i);
+        case Op::SwapMove: {
+            const Reg from = get(i, i.from, size, T0, at);
+            rev(x, T2, from);
+            if (size == 2) lsr(false, T2, T2, 16);
+            if (i.to.kind == Operand::Memory) at = place(i, size);
+            return set(i, i.to, size, T2, at);
+        }
+        case Op::CheckSum: {
+            const Reg from = get(i, i.from, size, T0, at);
+            str(3, from, STATE, FIELD(argument));
+            mov(false, T1, HOST[i.to.reg]);
+            str(3, T1, STATE, FIELD(argument) + 8);
+            help(helpCheckSum, uint32_t(size));
+            return ldr(3, HOST[i.to.reg], STATE, FIELD(result));
+        }
+        case Op::CopySegment: return leave(Stop::Unknown, i.pc);
     }
 }
 
@@ -1355,7 +1369,57 @@ void Translator::mark(uint32_t pc) {
     marks.push_back({uint32_t(this->Assembler::code - startCode), pc});
 }
 
-const uint32_t* Translator::translate(uint64_t pc, std::vector<Site>& where, uint64_t& end) {
+// Other threads do not look at the stack, so what is known to lie there needs no order. This finds
+// the registers that point there, for as long as the stretch lasts.
+void Translator::findStack() {
+    uint32_t known = 1u << 4;
+    const auto lose = [&](std::initializer_list<int> registers) {
+        for (const int r : registers) known &= ~(1u << r);
+    };
+    for (Instruction& i : code) {
+        i.onStack = i.address.base >= 0 && known >> i.address.base & 1;
+        const bool full = i.size == (options.wide ? 8 : 4);
+        bool stays = false;
+        switch (i.op) {
+            case Op::Mov: stays = full && i.from.kind == Operand::Register && known >> i.from.reg & 1; break;
+            case Op::Lea: stays = full && i.onStack && i.address.wide == options.wide; break;
+            case Op::Alu: stays = full && known >> i.to.reg & 1 && (i.from.kind == Operand::Immediate || i.kind == uint8_t(AluOp::Cmp)); break;
+            case Op::Inc: case Op::Dec: case Op::Test: stays = full && known >> i.to.reg & 1; break;
+            case Op::Mul: case Op::ImulWide: case Op::Div: case Op::Idiv: case Op::Widen: case Op::WidenPair: case Op::TimeStamp:
+            case Op::CompareExchangePair: lose({0, 2}); break;
+            case Op::CpuId: lose({0, 1, 2, 3}); break;
+            case Op::Exchange: case Op::ExchangeAdd: if (i.from.kind == Operand::Register) lose({i.from.reg}); break;
+            case Op::CompareExchange: case Op::Translate: case Op::Float: lose({0}); break;
+            case Op::Loop: lose({1}); break;
+            case Op::MoveString: case Op::StoreString: case Op::LoadString: case Op::ScanString: case Op::CompareString:
+                lose({0, 1, 6, 7}); break;
+            case Op::Vector: lose({0, 1, 2}); break;
+            case Op::PopAll: known = 0; break;
+            case Op::Leave: lose({5}); break;
+            default: break;
+        }
+        if (i.to.kind == Operand::Register || i.to.kind == Operand::High) known = stays ? known | 1u << i.to.reg : known & ~(1u << i.to.reg);
+        known |= 1u << 4;
+    }
+}
+
+// Instructions after which a single number may go on waiting, since they neither call a helper nor
+// go anywhere else.
+static bool lets(Op op) {
+    switch (op) {
+        case Op::Vector: case Op::Alu: case Op::Test: case Op::Mov: case Op::MoveZero: case Op::MoveSign: case Op::Lea:
+        case Op::Push: case Op::Pop: case Op::Inc: case Op::Dec: case Op::Not: case Op::Neg: case Op::Imul: case Op::Mul:
+        case Op::ImulWide: case Op::BitTest: case Op::MoveIf: case Op::SetIf: case Op::Widen: case Op::WidenPair: case Op::Nop:
+        case Op::SwapBytes: case Op::SwapMove: case Op::ShiftDouble: case Op::Float: return true;
+        default: return false;
+    }
+}
+
+const uint32_t* Translator::translate(uint64_t key, std::vector<Site>& where, uint64_t& end) {
+    const uint64_t pc = key & ((1ull << TOP_AT) - 1);
+    top = startTop = int(key >> TOP_AT);
+    wholes = 0;
+    for (int& w : waiting) w = -1;
     code.clear();
     late.clear();
     marks.clear();
@@ -1390,16 +1454,20 @@ const uint32_t* Translator::translate(uint64_t pc, std::vector<Site>& where, uin
         after |= i.reads;
     }
 
+    findStack();
     for (size_t n = 0; n < code.size(); n++) {
+        if (!lets(code[n].op)) settleAll();
         wanted = live[n];
         mark(uint32_t(code[n].pc - pc));
         write(code[n]);
     }
+    settleAll();
     if (!last.endsBlock()) go(at);
     for (size_t n = 0; n < late.size(); n++) {
         bind(late[n]->from);
         mark(late[n]->pc);
         carry = late[n]->carry;
+        top = late[n]->top;
         late[n]->write();
     }
     instructions += code.size();
@@ -1415,9 +1483,13 @@ void Translator::writeShared(Assembler& a, Shared& shared) {
         a.readFlags(T0);
         a.str(2, T0, STATE, FIELD(nzcv));
         for (int v = 0; v < 16; v += 2) a.stpQ(v, v + 1, STATE, FIELD(vector) + 16 * v);
+        for (int v = 0; v < 8; v++) a.strV(3, MEDIA + v, STATE, FIELD(media) + 8 * v);
     };
     const auto restore = [&] {
         for (int v = 0; v < 16; v += 2) a.ldpQ(v, v + 1, STATE, FIELD(vector) + 16 * v);
+        for (int v = 0; v < 8; v++) a.ldrV(3, MEDIA + v, STATE, FIELD(media) + 8 * v);
+        a.ldr(3, T0, STATE, FIELD(rounding));
+        a.writeRounding(T0);
         a.ldr(2, T0, STATE, FIELD(nzcv));
         a.writeFlags(T0);
         a.ldp(PARITY, ADJUST, STATE, FIELD(parity));
@@ -1441,6 +1513,7 @@ void Translator::writeShared(Assembler& a, Shared& shared) {
     for (int v = 0; v < 8; v += 2) a.ldpD(8 + v, 9 + v, SP, 96 + 8 * v);
     for (int r = 0; r < 12; r += 2) a.ldp(19 + r, 20 + r, SP, 8 * r);
     a.addSubImm(true, false, false, SP, SP, FRAME_SIZE);
+    a.writeRounding(ZR);
     a.ret();
 
     shared.link = a.code;
@@ -1456,6 +1529,7 @@ void Translator::writeShared(Assembler& a, Shared& shared) {
     a.str(3, 30, STATE, FIELD(link));
     a.str(3, PLACE, STATE, FIELD(address));
     save();
+    a.writeRounding(ZR);
     a.mov(true, 0, STATE);
     a.mov(false, 1, T6);
     a.blr(T5);

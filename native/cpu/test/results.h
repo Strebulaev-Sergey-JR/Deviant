@@ -11,12 +11,16 @@ namespace test {
 
 constexpr uint64_t SEED = 20261225;
 constexpr uint64_t CODE_SIZE = 8u << 20, PROGRAM_STACK = CODE + CODE_SIZE - 0x1000;
-constexpr uint32_t PROGRAMS = 7;
+constexpr uint32_t PROGRAMS = 11, WHOLE_PROGRAMS = 7;  // the others work with fractions
 
 struct Result {
     uint64_t gpr[16];
     uint64_t flags;
     uint64_t memory;
+};
+struct VectorResult {
+    uint8_t vector[16][16];
+    uint64_t media[8];
 };
 
 inline bool mapAt(uint64_t at, uint64_t size) {

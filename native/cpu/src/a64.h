@@ -165,7 +165,67 @@ struct Assembler {
     void barrierAfterLoad() { put(0xD50339BFu); }
     void barrierBeforeStore() { put(0xD5033ABFu); }
 
-    // Vectors, as far as whole numbers need them.
+    // Vectors. The words of whole families of instructions are put together here; `log` is the size
+    // of the numbers in them, and for fractions `wide` chooses between 64 and 32 bits.
+    static constexpr uint32_t FULL = 1u << 30;
+    static constexpr uint32_t same(int u, int log, uint32_t op) { return 0x4E200400u | uint32_t(u) << 29 | uint32_t(log) << 22 | op << 11; }
+    static constexpr uint32_t misc(int u, int log, uint32_t op) { return 0x4E200800u | uint32_t(u) << 29 | uint32_t(log) << 22 | op << 12; }
+    static constexpr uint32_t mix(int log, uint32_t op) { return 0x4E000800u | uint32_t(log) << 22 | op << 12; }
+    static constexpr uint32_t longer(int u, int log, uint32_t op) { return 0x0E200000u | uint32_t(u) << 29 | uint32_t(log) << 22 | op << 12; }
+    enum : uint32_t { ZIP1 = 3, ZIP2 = 7, UZP1 = 1, UZP2 = 5, TRN1 = 2, TRN2 = 6 };
+    static constexpr uint32_t AND = same(0, 0, 3), BIC = same(0, 1, 3), ORR = same(0, 2, 3), ORN = same(0, 3, 3);
+    static constexpr uint32_t EOR = same(1, 0, 3), BSL = same(1, 1, 3), BIT = same(1, 2, 3), BIF = same(1, 3, 3);
+
+    void v3(uint32_t word, int d, int n, int m) { put(word | rm(m) | rn(n) | uint32_t(d)); }
+    void v2(uint32_t word, int d, int n) { put(word | rn(n) | uint32_t(d)); }
+    void vmov(int d, int n) { v3(ORR, d, n, n); }
+    void vnot(int d, int n) { v2(misc(1, 0, 5), d, n); }
+    void vzero(int d) { put(0x6F00E400u | uint32_t(d)); }
+    void ext(int d, int n, int m, int bytes) { put(0x6E000000u | rm(m) | uint32_t(bytes) << 11 | rn(n) | uint32_t(d)); }
+    void lookUp(int d, int table, int places) { put(0x4E000000u | rm(places) | rn(table) | uint32_t(d)); }
+    static constexpr uint32_t lane(int log, int index) { return (uint32_t(index) << (log + 1) | 1u << log) << 16; }
+    void repeatLane(int log, int d, int n, int index) { put(0x4E000400u | lane(log, index) | rn(n) | uint32_t(d)); }
+    void moveLane(int log, int d, int to, int n, int from) { put(0x6E000400u | lane(log, to) | uint32_t(from) << (11 + log) | rn(n) | uint32_t(d)); }
+    void laneFrom(int log, int d, int index, Reg n) { put(0x4E001C00u | lane(log, index) | rn(n) | uint32_t(d)); }
+    void laneTo(int log, Reg d, int n, int index) { put(0x0E003C00u | uint32_t(log == 3) << 30 | lane(log, index) | rn(n) | uint32_t(d)); }
+    void vshl(int log, int d, int n, int by) { put(0x4F005400u | uint32_t((8 << log) + by) << 16 | rn(n) | uint32_t(d)); }
+    void vshr(bool isSigned, int log, int d, int n, int by) { put((isSigned ? 0x4F000400u : 0x6F000400u) | uint32_t((16 << log) - by) << 16 | rn(n) | uint32_t(d)); }
+    void vshrAdd(int log, int d, int n, int by) { put(0x6F001400u | uint32_t((16 << log) - by) << 16 | rn(n) | uint32_t(d)); }
+    void roundNarrow(bool upper, int log, int d, int n, int by) { put(0x0F008C00u | uint32_t(upper) << 30 | uint32_t((16 << log) - by) << 16 | rn(n) | uint32_t(d)); }
+    void lengthen(bool isSigned, int log, int d, int n, bool upper = false) { put((isSigned ? 0x0F00A400u : 0x2F00A400u) | uint32_t(upper) << 30 | uint32_t(8 << log) << 16 | rn(n) | uint32_t(d)); }
+    // Repeats a byte everywhere, or as the highest byte of every 32 bits.
+    void repeatByte(int d, int value) { constant(d, value, 14); }
+    void repeatHigh(int d, int value) { constant(d, value, 6); }
+    void constant(int d, int value, uint32_t kind) { put(0x4F000400u | uint32_t(value >> 5) << 16 | kind << 12 | uint32_t(value & 31) << 5 | uint32_t(d)); }
+
+    // Single fractions: 0 times, 1 divided by, 2 plus, 3 minus.
+    static constexpr uint32_t single(bool wide, uint32_t op) { return 0x1E200800u | uint32_t(wide) << 22 | op << 12; }
+    // And with one operand: 0 move, 1 without sign, 2 other sign, 3 root, 8 to 11 and 15 round to
+    // the nearest, up, down, towards zero and as set.
+    static constexpr uint32_t alone(bool wide, uint32_t op) { return 0x1E204000u | uint32_t(wide) << 22 | op << 15; }
+    void toDouble(int d, int n) { v2(0x1E22C000u, d, n); }
+    void toSingle(int d, int n) { v2(0x1E624000u, d, n); }
+    void compareFloat(bool wide, int n, int m) { put(0x1E202000u | uint32_t(wide) << 22 | rm(m) | rn(n)); }
+    void compareFloatIf(bool wide, int n, int m, int otherwise, Cond c) { put(0x1E200400u | uint32_t(wide) << 22 | rm(m) | uint32_t(c) << 12 | rn(n) | uint32_t(otherwise)); }
+    void chooseFloat(bool wide, int d, int n, int m, Cond c) { put(0x1E200C00u | uint32_t(wide) << 22 | rm(m) | uint32_t(c) << 12 | rn(n) | uint32_t(d)); }
+    void floatToWhole(bool x, bool wide, Reg d, int n) { put(0x1E380000u | sf(x) | uint32_t(wide) << 22 | rn(n) | uint32_t(d)); }
+    void wholeToFloat(bool x, bool wide, int d, Reg n) { put(0x1E220000u | sf(x) | uint32_t(wide) << 22 | rn(n) | uint32_t(d)); }
+    void toVector32(int v, Reg n) { put(0x1E270000u | rn(n) | uint32_t(v)); }
+    void fromVector64(Reg d, int v) { put(0x9E660000u | rn(v) | uint32_t(d)); }
+    void readRounding(Reg d) { put(0xD53B4400u | uint32_t(d)); }
+    void writeRounding(Reg n) { put(0xD51B4400u | uint32_t(n)); }
+    // Loads of up to 8 bytes clear the rest of the register.
+    void ldrV(int log, int t, Reg n, int64_t offset = 0) {
+        if (log == 4) return ldrQ(t, n, offset);
+        memory(0x3D400000u | uint32_t(log) << 30, 0x3C400000u | uint32_t(log) << 30, t, n, offset, log);
+    }
+    void strV(int log, int t, Reg n, int64_t offset = 0) {
+        if (log == 4) return strQ(t, n, offset);
+        memory(0x3D000000u | uint32_t(log) << 30, 0x3C000000u | uint32_t(log) << 30, t, n, offset, log);
+    }
+    void ldapr(int log, Reg t, Reg n) { put(LDAPR | uint32_t(log) << 30 | rn(n) | t); }
+    static constexpr uint32_t LDAPR = 0x38BFC000;
+
     void toVector(Reg v, Reg n) { put(0x9E670000u | rn(n) | v); }
     void fromVector(Reg d, Reg v) { put(0x1E260000u | rn(v) | d); }
     void countBits(Reg v, Reg n) { put(0x0E205800u | rn(n) | v); }

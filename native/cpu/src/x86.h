@@ -15,14 +15,19 @@ enum class Op : uint8_t {
     Widen, WidenPair, PushFlags, PopFlags, LoadAh, StoreAh, ClearCarry, SetCarry, FlipCarry,
     ClearDirection, SetDirection, Leave, PushAll, PopAll, MoveString, StoreString, LoadString,
     ScanString, CompareString, Nop, Fence, Breakpoint, Interrupt, Syscall, CpuId, TimeStamp, Trap, Translate,
+    Vector, Float, RestoreFloat, CheckSum, SwapMove, CopySegment,
 };
 
 enum class AluOp : uint8_t { Add, Or, Adc, Sbb, And, Sub, Xor, Cmp };
 enum class ShiftOp : uint8_t { Rol, Ror, Rcl, Rcr, Shl, Shr, Shl2, Sar };
 enum class BitOp : uint8_t { Test, Set, Reset, Complement };
 
+// The opcodes of vector instructions, with the prefix that chooses between their meanings and the
+// table that they come from: 0F, 0F 38 or 0F 3A.
+enum : uint16_t { P66 = 0x100, PF3 = 0x200, PF2 = 0x300, M38 = 0x400, M3A = 0x800 };
+
 struct Operand {
-    enum Kind : uint8_t { None, Register, High, Memory, Immediate } kind = None;
+    enum Kind : uint8_t { None, Register, High, Memory, Immediate, Vector, Media } kind = None;
     int8_t reg = 0;  // of High: the register whose second byte is meant
 
     static Operand of(int reg) { return {Register, int8_t(reg)}; }
@@ -47,12 +52,14 @@ struct Instruction {
     uint8_t length = 0;
     uint8_t size = 4;      // of the operands, in bytes
     uint8_t fromSize = 0;  // where it differs
+    uint16_t code = 0;     // of vector instructions, and of the x87 unit with all three digits
     uint8_t kind = 0;      // an AluOp, ShiftOp, BitOp or condition
     bool lock = false, repeat = false, repeatNot = false;
     bool right = false;    // of the double shifts, the one to the right
     bool byCount = false;  // shifted by CL
     uint8_t reads = 0, writes = 0;
     uint8_t vague = 0;     // left in a state the manual does not define
+    bool onStack = false;  // the address is known to lie on the stack
     bool maybe = false;    // the flags may also stay as they were
 
     uint64_t next() const { return pc + length; }

@@ -38,14 +38,23 @@ struct alignas(16) State {
     uint32_t fault = 0;
     uint64_t argument[3] = {};  // for helpers, with what they give back
     uint64_t result = 0;
+    uint32_t top = 0;            // of the x87 stack
+    uint32_t status = 0;         // of the x87 unit, without the top
+    uint32_t control = 0x37F;    // of the x87 unit
+    uint32_t vectorControl = 0x1F80;  // MXCSR
+    uint64_t rounding = 0;       // the same as the processor has it
+    alignas(16) uint8_t operand[16] = {};  // for helpers
     alignas(16) uint8_t vector[16][16] = {};
+    uint64_t media[8] = {};  // the numbers of the x87 unit as doubles, or those of MMX
 
     uint32_t flags() const;  // as x86 keeps them
     void setFlags(uint32_t flags);
+    void setVectorControl(uint32_t control);  // MXCSR
 };
 
 struct Options {
     bool wide = false;    // 64-bit code
+    bool newer = false;   // the processor has the loads of ARMv8.3 that ask for no more order than x86
     bool strict = true;   // other threads see memory change in the order x86 promises
     size_t room = 128u << 20;  // a direct jump reaches no further
     // Reads the program's code: how many bytes there were of those asked for.

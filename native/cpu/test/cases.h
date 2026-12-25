@@ -2,6 +2,7 @@
 // same number: an x86 processor runs them to tell what is right, and the translator has to agree.
 #pragma once
 #include <cstdint>
+#include <cstring>
 #include <initializer_list>
 #include <vector>
 
@@ -33,25 +34,71 @@ struct Random {
     }
 };
 
+// Fractions of all sorts, more of the ordinary ones than of the others.
+inline double fraction(Random& r, bool ordinary) {
+    static const double special[] = {0.0, -0.0, 1.0, -1.0, 0.5, 1.5, 2.5, -2.5, 1e-40, 1e-310, 3e9, -3e9, 2147483647.0, -2147483648.0, 1e20, -1e20, __builtin_inf(), -__builtin_inf(), __builtin_nan("")};
+    switch (r.below(4)) {
+        case 0: return ordinary ? special[r.below(8)] : special[r.below(19)];
+        case 1: return double(int32_t(r.next()) >> r.below(31));
+        default: {
+            const uint64_t bits = (r.next() & ((1ull << 52) - 1)) | uint64_t(1023 - 30 + r.below(60)) << 52 | r.next() >> 63 << 63;
+            double value;
+            memcpy(&value, &bits, 8);
+            return value;
+        }
+    }
+}
+
+inline void fillWith(Random& random, void* to, size_t size, int lane, bool ordinary) {
+    auto* bytes = static_cast<uint8_t*>(to);
+    for (size_t n = 0; n < size; n += lane ? size_t(lane) : 8) {
+        const uint64_t whole = lane ? 0 : random.one(4) ? random.value() : random.next();
+        const double wide = lane ? fraction(random, ordinary) : 0;
+        const float narrow = float(wide);
+        if (lane == 4) memcpy(bytes + n, &narrow, 4);
+        else if (lane == 8) memcpy(bytes + n, &wide, 8);
+        else memcpy(bytes + n, &whole, 8);
+    }
+}
+
 struct Case {
     std::vector<uint8_t> code;
     uint64_t gpr[16] = {};
     uint32_t flags = 0;
     uint32_t undefined = 0;  // flags that may come out either way
     uint64_t seed = 0;       // of the memory
+    // For those with vectors or fractions.
+    bool vectors = false, media = false, fractions87 = false;
+    int lane = 0;            // of the fractions, or 0 where every bit counts
+    int resultLane = -1;
+    bool rough = false;      // where only the first digits count
+    uint32_t control = 0x1F80;
+    alignas(16) uint8_t vector[16][16] = {};
+    uint64_t mediaValue[8] = {};
     bool known = true;       // whether the reader knew every instruction
 };
 
-inline void fillData(uint64_t seed) {
-    Random random{seed};
+inline void fillData(const Case& c) {
+    Random random{c.seed};
     auto* data = reinterpret_cast<uint64_t*>(uintptr_t(DATA));
+    if (c.lane) return fillWith(random, data, DATA_SIZE, c.lane, c.fractions87);
     for (uint64_t n = 0; n < DATA_SIZE / 8; n++) data[n] = random.next();
 }
 
-inline uint64_t sumData() {
+inline bool isNan(uint32_t bits) { return (bits & 0x7FFFFFFF) > 0x7F800000; }
+inline bool isNan(uint64_t bits) { return (bits & 0x7FFFFFFFFFFFFFFF) > 0x7FF0000000000000; }
+
+// What is not a number counts the same whichever it is: processors differ in that.
+inline uint64_t sumData(int lane) {
     uint64_t sum = 0;
     const auto* data = reinterpret_cast<const uint64_t*>(uintptr_t(DATA));
-    for (uint64_t n = 0; n < DATA_SIZE / 8; n++) sum = (sum ^ data[n]) * 0x100000001B3ull + (sum >> 47);
+    for (uint64_t n = 0; n < DATA_SIZE / 8; n++) {
+        uint64_t value = data[n];
+        if (lane == 8 && isNan(value)) value = 1;
+        if (lane == 4 && isNan(uint32_t(value))) value = (value & 0xFFFFFFFF00000000) | 1;
+        if (lane == 4 && isNan(uint32_t(value >> 32))) value = uint32_t(value) | 1ull << 32;
+        sum = (sum ^ value) * 0x100000001B3ull + (sum >> 47);
+    }
     return sum;
 }
 
@@ -76,6 +123,11 @@ public:
         c.flags = 2 | (uint32_t(random.next()) & 0x8D5);
         c.seed = random.next();
         undefined = 0;
+        if (random.one(2)) {
+            withVectors(c);
+            c.undefined = toHost(undefined);
+            return c;
+        }
         const int kind = int(random.below(20));
         if (kind == 0) division(c);
         const int count = 1 + int(random.below(6));
@@ -424,6 +476,258 @@ private:
             put({0xF6 | (size > 1)});
             modrm(isSigned ? 7 : 6, 1, false);
         });
+    }
+
+    // ---- Vectors ----
+
+    int vectorRegister() { return int(random.below(hasRex ? 16 : 8)); }
+
+    // Operands in memory have to lie at a multiple of 16.
+    void place(int reg, int place, bool memory) {
+        if (!memory) return modrm(reg, place, false);
+        if (reg & 8) rex |= 4;
+        const int distance = int(random.below(16)) * 16 - 128;
+        put({0x80 | (reg & 7) << 3 | (random.one(2) ? 6 : 7)});
+        putNumber(distance, 4);
+    }
+    void opcode(int prefix, int table, int code) {
+        static const uint8_t bytes[] = {0, 0x66, 0xF3, 0xF2};
+        if (prefix) prefixes.push_back(bytes[prefix]);
+        put({0x0F});
+        if (table) put({table});
+        put({code});
+    }
+    template <class T, size_t N> T pick(const T (&list)[N]) { return list[random.below(uint32_t(N))]; }
+
+    // On 16 bytes, or on the 8 of MMX, with every bit of the result known.
+    void wholeVector(bool media) {
+        static const uint8_t either[] = {0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6A, 0x6B, 0x74, 0x75, 0x76,
+            0xD1, 0xD2, 0xD3, 0xD4, 0xD5, 0xD8, 0xD9, 0xDA, 0xDB, 0xDC, 0xDD, 0xDE, 0xDF, 0xE0, 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE8,
+            0xE9, 0xEA, 0xEB, 0xEC, 0xED, 0xEE, 0xEF, 0xF1, 0xF2, 0xF3, 0xF4, 0xF5, 0xF6, 0xF8, 0xF9, 0xFA, 0xFB, 0xFC, 0xFD, 0xFE};
+        static const uint8_t either38[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0x1C, 0x1D, 0x1E};
+        static const uint8_t only[] = {0x6C, 0x6D, 0x54, 0x55, 0x56, 0x57, 0x14, 0x15};
+        static const uint8_t only38[] = {0x10, 0x14, 0x15, 0x17, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x28, 0x29, 0x2B, 0x30, 0x31, 0x32,
+            0x33, 0x34, 0x35, 0x37, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x40, 0x41};
+        static const uint8_t only3A[] = {0x0C, 0x0D, 0x0E, 0x0F, 0x21, 0x42, 0x60, 0x61, 0x62, 0x63};
+        const bool memory = random.one(4);
+        const int prefix = media ? 0 : 1;
+        size = 4;
+        if (media) hasRex = false;
+        const int to = vectorRegister(), from = vectorRegister();
+        const auto constant = [&] { putNumber(int64_t(random.next()), 1); };
+        switch (random.below(media ? 14 : 22)) {
+            case 0: case 1: case 2: case 3: case 4: opcode(prefix, 0, pick(either)); return place(to, from, memory);
+            case 5: case 6: opcode(prefix, 0x38, pick(either38)); return place(to, from, memory);
+            case 7: case 8: {
+                static const uint8_t kinds[] = {2, 4, 6}, wide[] = {2, 6, 3, 7};
+                const int code = 0x71 + int(random.below(3));
+                opcode(prefix, 0, code);
+                modrm(code < 0x73 ? pick(kinds) : wide[random.below(media ? 2 : 4)], to, false);
+                return putNumber(random.below(random.one(3) ? 70 : 20), 1);
+            }
+            case 9:
+                opcode(media ? 0 : 1 + int(random.below(3)), 0, 0x70);
+                place(to, from, memory);
+                return constant();
+            case 10: opcode(prefix, 0x3A, 0x0F); place(to, from, memory); return putNumber(random.below(40), 1);
+            case 11: opcode(prefix, 0, 0xD7); return modrm(target(4), from, false);
+            case 12: {
+                // To and from general registers.
+                const bool store = random.one(2);
+                if (hasRex && random.one(2)) rex |= 8;
+                opcode(prefix, 0, store ? 0x7E : 0x6E);
+                return modrm(to, store ? target(4) : source(), memory);
+            }
+            case 13:
+                if (random.one(2)) {
+                    opcode(prefix, 0, 0xC4);
+                    modrm(to, source(), memory);
+                    return constant();
+                }
+                opcode(prefix, 0, 0xC5);
+                modrm(target(4), from, false);
+                return constant();
+            case 14: opcode(random.one(2), 0, pick(only)); return place(to, from, memory);
+            case 15: case 16: opcode(1, 0x38, pick(only38)); return place(to, from, memory);
+            case 17: opcode(1, 0x3A, pick(only3A)); place(to, from, memory); return constant();
+            case 18: {
+                static const uint8_t codes[] = {0x14, 0x15, 0x16, 0x17, 0x20, 0x22};
+                const int code = pick(codes);
+                if (hasRex && random.one(2) && (code == 0x16 || code == 0x22)) rex |= 8;
+                opcode(1, 0x3A, code);
+                modrm(to, code < 0x20 ? target(4) : source(), memory);
+                return constant();
+            }
+            case 19: opcode(random.one(2), 0, 0xC6); place(to, from, memory); return constant();
+            default: return move(to, from, memory);
+        }
+    }
+
+    void move(int to, int from, bool memory) {
+        static const uint16_t moves[] = {0x010, 0x110, 0x210, 0x310, 0x011, 0x111, 0x211, 0x311, 0x028, 0x128, 0x029, 0x129, 0x16F, 0x26F,
+            0x17F, 0x27F, 0x27E, 0x1D6, 0x012, 0x112, 0x212, 0x312, 0x016, 0x116, 0x216, 0x013, 0x113, 0x017, 0x117, 0x02B, 0x1E7, 0x3F0, 0x050, 0x150};
+        const int code = pick(moves), low = code & 0xFF;
+        opcode(code >> 8, 0, low);
+        if (low == 0x50) return modrm(target(4), from, false);
+        const bool only = code == 0x112 || code == 0x116 || low == 0x13 || low == 0x17 || low == 0x2B || low == 0xE7 || low == 0xF0;
+        place(to, from, memory || only);
+    }
+
+    // On fractions, all of the same size.
+    void fractionVector(int lane) {
+        static const uint8_t arithmetic[] = {0x51, 0x58, 0x58, 0x59, 0x59, 0x5C, 0x5C, 0x5D, 0x5E, 0x5F};
+        const bool wide = lane == 8, memory = random.one(4);
+        const int all = wide ? 1 : 0, one = wide ? 3 : 2;
+        const int to = vectorRegister(), from = vectorRegister();
+        size = 4;
+        const auto constant = [&](uint32_t limit) { putNumber(random.below(limit), 1); };
+        switch (random.below(10)) {
+            case 0: case 1: opcode(all, 0, pick(arithmetic)); return place(to, from, memory);
+            case 2: case 3: case 4: case 5: opcode(one, 0, pick(arithmetic)); return place(to, from, memory);
+            case 6: opcode(random.one(2) ? all : one, 0, 0xC2); place(to, from, memory); return constant(8);
+            case 7: opcode(wide ? 1 : 3, 0, random.one(3) ? 0xD0 : 0x7C + int(random.below(2))); return place(to, from, memory);
+            case 8: {
+                const int code = random.one(3) ? 0x40 | int(wide) : random.one(2) ? 8 | int(wide) : 0x0A | int(wide);
+                opcode(1, 0x3A, code);
+                place(to, from, memory);
+                return constant(code >= 0x40 ? 256 : 8);
+            }
+            default: opcode(all, 0, 0x2E | int(random.below(2))); return place(to, from, memory);
+        }
+    }
+
+    // From one kind of number to another. Gives back what the result is made of.
+    int conversion(bool wide) {
+        static const uint16_t narrow[] = {0x05A, 0x25A, 0x15B, 0x25B, 0x22C, 0x22D, 0x05B, 0x22A, 0x32A, 0x2E6};
+        static const uint16_t doubles[] = {0x15A, 0x35A, 0x1E6, 0x3E6, 0x32C, 0x32D};
+        const int code = wide ? pick(doubles) : pick(narrow), low = code & 0xFF;
+        const bool memory = random.one(4);
+        size = 4;
+        if (hasRex && random.one(2) && (low == 0x2A || low == 0x2C || low == 0x2D)) rex |= 8;
+        opcode(code >> 8, 0, low);
+        if (low == 0x2C || low == 0x2D) place(target(4), vectorRegister(), memory);
+        else if (low == 0x2A) place(vectorRegister(), source(), memory);
+        else place(vectorRegister(), vectorRegister(), memory);
+        return low == 0x5A ? wide ? 4 : 8 : 0;
+    }
+
+    // The x87 unit. `depth` is how many numbers are on its stack.
+    int depth = 0;
+    void memory87(int code, int digit) {
+        put({code, 0x80 | digit << 3 | (random.one(2) ? 6 : 7)});
+        putNumber(int(random.below(32)) * 8 - 128, 4);
+    }
+    void float87() {
+        hasRex = false;
+        size = 4;
+        const int other = int(random.below(uint32_t(depth)));
+        const auto status = [&] {
+            put({0xDF, 0xE0, 0x25});
+            putNumber(0x7D00, 4);
+        };
+        if (depth < 3 || (depth < 7 && random.one(5))) {
+            depth++;
+            switch (random.below(8)) {
+                case 0: return put({0xD9, 0xE8});
+                case 1: return put({0xD9, 0xEE});
+                case 2: return memory87(0xDB, 0);
+                case 3: return memory87(0xDF, 0);
+                case 4: return put({0xD9, 0xC0 | (depth > 1 ? int(random.below(uint32_t(depth - 1))) : 0)});
+                default: return memory87(0xDD, 0);
+            }
+        }
+        static const uint8_t operations[] = {0, 1, 4, 5, 6, 7};
+        const int operation = pick(operations) << 3;
+        switch (random.below(14)) {
+            case 0: case 1: return put({0xD8, 0xC0 | operation | other});
+            case 2: return put({0xDC, 0xC0 | operation | other});
+            case 3: depth--; return put({0xDE, 0xC0 | operation | (other ? other : 1)});
+            case 4: return memory87(0xDC, operation >> 3);
+            case 5: return memory87(random.one(2) ? 0xDA : 0xDE, operation >> 3);
+            case 6: return put({0xD9, 0xC8 | other});
+            case 7: return put({0xD9, random.one(3) ? 0xFA : 0xE0 | int(random.below(2))});
+            case 8:
+                put({0xD8, 0xD0 | other});
+                return status();
+            case 9:
+                depth--;
+                put({0xDD, 0xE8 | other});
+                return status();
+            case 10: {
+                // Compares, and then may take the other number.
+                put({0xDB, 0xF0 | other});
+                static const uint8_t rows[] = {0xC0, 0xC8, 0xD0, 0xD8};
+                return put({0xDA | int(random.below(2)), pick(rows) | int(random.below(uint32_t(depth)))});
+            }
+            case 11: {
+                // As a whole number, rounded in one of the four ways.
+                const auto control = [&](int value) {
+                    put({0xC7, 0x86});
+                    putNumber(0x700, 4);
+                    putNumber(value, 4);
+                    put({0xD9, 0xAE});
+                    putNumber(0x700, 4);
+                };
+                control(0x27F | int(random.below(4)) << 10);
+                if (random.one(3)) {
+                    put({0xD9, 0xFC});
+                } else {
+                    static const uint8_t codes[] = {0xDB, 0xDF, 0xDF};
+                    const uint32_t which = random.below(3);
+                    memory87(codes[which], which == 2 ? 7 : 3);
+                    depth--;
+                }
+                return control(0x27F);
+            }
+            case 12: put({0xD9, 0xE4}); return status();
+            default: depth--; return memory87(0xDD, 3);
+        }
+    }
+
+    void withVectors(Case& c) {
+        c.vectors = true;
+        const uint32_t kind = random.below(20);
+        if (kind < 8) {
+            c.media = kind < 2;
+        } else if (kind < 17) {
+            c.lane = kind & 1 ? 8 : 4;
+        } else {
+            c.fractions87 = true;
+            c.lane = 8;
+        }
+        Random values{random.next()};
+        fillWith(values, c.vector, wide ? 256 : 128, c.lane, c.fractions87);
+        fillWith(values, c.mediaValue, sizeof(c.mediaValue), 0, false);
+        if (c.lane && !c.fractions87) {
+            if (random.one(4)) c.control |= random.below(4) << 13;
+            if (random.one(8)) c.control |= 0x8040;
+        }
+        const int count = 1 + int(random.below(c.lane ? 4 : 8));
+        if (c.fractions87) {
+            depth = 0;
+            for (int n = 0; n < count * 2 + 3; n++) append(c, [this] { float87(); });
+            while (depth) append(c, [this] { hasRex = false; depth--; memory87(0xDD, 3); });
+        } else if (c.lane && kind < 11) {
+            int lane = 0;
+            append(c, [&] { lane = conversion(c.lane == 8); });
+            c.resultLane = lane;
+        } else if (c.lane == 4 && random.one(12)) {
+            c.rough = true;
+            append(c, [&] {
+                size = 4;
+                opcode(random.one(2) ? 0 : 2, 0, 0x52 | int(random.below(2)));
+                const int to = vectorRegister();
+                place(to, vectorRegister(), false);
+            });
+        } else if (c.lane) {
+            for (int n = 0; n < count; n++) append(c, [&] { fractionVector(c.lane); });
+        } else {
+            for (int n = 0; n < count; n++) append(c, [&] {
+                if (!c.media && random.one(4)) any();
+                else wholeVector(c.media);
+            });
+        }
+        if (c.resultLane < 0) c.resultLane = c.lane;
     }
 
     void string(Case& c) {

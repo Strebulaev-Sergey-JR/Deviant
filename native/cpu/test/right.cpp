@@ -15,7 +15,13 @@ struct Frame {
     uint64_t gpr[16];
     uint64_t flags;
     uint64_t entry;
+    uint8_t vector[16][16];
+    uint64_t media[8];
+    uint32_t control;
+    uint32_t fractions87;
+    uint32_t control87;
 } frame;
+uint32_t standard = 0x1F80;
 uint64_t outside;
 void enterFrame();
 void leaveFrame();
@@ -28,6 +34,36 @@ asm(R"(
 enterFrame:
     push %rbx; push %rbp; push %r12; push %r13; push %r14; push %r15
     mov %rsp, outside
+    ldmxcsr frame+464
+    movups frame+144, %xmm0
+    movups frame+160, %xmm1
+    movups frame+176, %xmm2
+    movups frame+192, %xmm3
+    movups frame+208, %xmm4
+    movups frame+224, %xmm5
+    movups frame+240, %xmm6
+    movups frame+256, %xmm7
+    movups frame+272, %xmm8
+    movups frame+288, %xmm9
+    movups frame+304, %xmm10
+    movups frame+320, %xmm11
+    movups frame+336, %xmm12
+    movups frame+352, %xmm13
+    movups frame+368, %xmm14
+    movups frame+384, %xmm15
+    movq frame+400, %mm0
+    movq frame+408, %mm1
+    movq frame+416, %mm2
+    movq frame+424, %mm3
+    movq frame+432, %mm4
+    movq frame+440, %mm5
+    movq frame+448, %mm6
+    movq frame+456, %mm7
+    cmpl $0, frame+468
+    je 1f
+    fninit
+    fldcw frame+472
+1:
     pushq frame+128
     popfq
     mov frame+0, %rax; mov frame+8, %rcx; mov frame+16, %rdx; mov frame+24, %rbx
@@ -45,6 +81,32 @@ leaveFrame:
     pushfq
     popq frame+128
     cld
+    movups %xmm0, frame+144
+    movups %xmm1, frame+160
+    movups %xmm2, frame+176
+    movups %xmm3, frame+192
+    movups %xmm4, frame+208
+    movups %xmm5, frame+224
+    movups %xmm6, frame+240
+    movups %xmm7, frame+256
+    movups %xmm8, frame+272
+    movups %xmm9, frame+288
+    movups %xmm10, frame+304
+    movups %xmm11, frame+320
+    movups %xmm12, frame+336
+    movups %xmm13, frame+352
+    movups %xmm14, frame+368
+    movups %xmm15, frame+384
+    movq %mm0, frame+400
+    movq %mm1, frame+408
+    movq %mm2, frame+416
+    movq %mm3, frame+424
+    movq %mm4, frame+432
+    movq %mm5, frame+440
+    movq %mm6, frame+448
+    movq %mm7, frame+456
+    fninit
+    ldmxcsr standard
     pop %r15; pop %r14; pop %r13; pop %r12; pop %rbp; pop %rbx
     ret
 )");
@@ -56,6 +118,28 @@ asm(R"(
 enterFrame:
     push %ebx; push %ebp; push %esi; push %edi
     mov %esp, outside
+    ldmxcsr frame+464
+    movups frame+144, %xmm0
+    movups frame+160, %xmm1
+    movups frame+176, %xmm2
+    movups frame+192, %xmm3
+    movups frame+208, %xmm4
+    movups frame+224, %xmm5
+    movups frame+240, %xmm6
+    movups frame+256, %xmm7
+    movq frame+400, %mm0
+    movq frame+408, %mm1
+    movq frame+416, %mm2
+    movq frame+424, %mm3
+    movq frame+432, %mm4
+    movq frame+440, %mm5
+    movq frame+448, %mm6
+    movq frame+456, %mm7
+    cmpl $0, frame+468
+    je 1f
+    fninit
+    fldcw frame+472
+1:
     pushl frame+128
     popfl
     mov frame+0, %eax; mov frame+8, %ecx; mov frame+16, %edx; mov frame+24, %ebx
@@ -69,6 +153,24 @@ leaveFrame:
     pushfl
     popl frame+128
     cld
+    movups %xmm0, frame+144
+    movups %xmm1, frame+160
+    movups %xmm2, frame+176
+    movups %xmm3, frame+192
+    movups %xmm4, frame+208
+    movups %xmm5, frame+224
+    movups %xmm6, frame+240
+    movups %xmm7, frame+256
+    movq %mm0, frame+400
+    movq %mm1, frame+408
+    movq %mm2, frame+416
+    movq %mm3, frame+424
+    movq %mm4, frame+432
+    movq %mm5, frame+440
+    movq %mm6, frame+448
+    movq %mm7, frame+456
+    fninit
+    ldmxcsr standard
     pop %edi; pop %esi; pop %ebp; pop %ebx
     ret
 )");
@@ -101,16 +203,26 @@ int main(int count, char** arguments) {
             *code = 0xE9;
             memcpy(code + 1, &distance, 4);
         }
-        fillData(c.seed);
+        fillData(c);
         memcpy(frame.gpr, c.gpr, sizeof(frame.gpr));
         frame.flags = c.flags;
         frame.entry = CODE;
+        memcpy(frame.vector, c.vector, sizeof(frame.vector));
+        memcpy(frame.media, c.mediaValue, sizeof(frame.media));
+        frame.control = c.control;
+        frame.fractions87 = !c.media;
+        frame.control87 = 0x27F;
         if (c.known) enterFrame();
         Result r{};
         memcpy(r.gpr, frame.gpr, sizeof(r.gpr));
         r.flags = frame.flags;
-        r.memory = sumData();
+        r.memory = sumData(c.lane);
         fwrite(&r, sizeof(r), 1, out);
+        if (!c.vectors) continue;
+        VectorResult v;
+        memcpy(v.vector, frame.vector, sizeof(v.vector));
+        memcpy(v.media, frame.media, sizeof(v.media));
+        fwrite(&v, sizeof(v), 1, out);
     }
 
     if (!loadProgram(arguments[2])) return 2;
@@ -125,6 +237,9 @@ int main(int count, char** arguments) {
             *reinterpret_cast<uint64_t*>(uintptr_t(stack -= 8)) = uint64_t(uintptr_t(leaveFrame));
         }
         frame.gpr[4] = stack;
+        frame.control = standard;
+        frame.fractions87 = 1;
+        frame.control87 = 0x27F;
         frame.flags = 2;
         frame.entry = CODE;
         const auto start = std::chrono::steady_clock::now();

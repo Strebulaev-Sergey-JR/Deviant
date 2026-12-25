@@ -41,8 +41,12 @@ class Translator : public Assembler {
 public:
     Translator(const Options& options, const Shared& shared) : options(options), shared(shared) {}
 
+    // What is translated is named by its address together with the top of the x87 stack.
+    static constexpr int TOP_AT = 60;
+    static uint64_t keyOf(uint64_t pc, uint32_t top) { return pc | uint64_t(top) << TOP_AT; }
+
     // Returns the start of the code, or nothing if there was no room. `end` is where reading ended.
-    const uint32_t* translate(uint64_t pc, std::vector<Site>& sites, uint64_t& end);
+    const uint32_t* translate(uint64_t key, std::vector<Site>& sites, uint64_t& end);
     uint64_t instructions = 0;
     std::vector<Mark> marks;  // of the last stretch
 
@@ -63,6 +67,7 @@ private:
         Label from;
         Carry carry;
         uint32_t pc;
+        int top;
         std::function<void()> write;
     };
 
@@ -114,6 +119,46 @@ private:
     Second second(const Instruction& i, int size, Reg spare, Place& at);
     Reg inRegister(const Second& s, int size, Reg spare);
 
+    // Vectors. A single number that was worked out waits in a register of its own, since x86 keeps
+    // the rest of the register around it and mostly nobody ever looks at that.
+    void settle(int reg);
+    void settleAll();
+    int whole(int reg);                      // the register with all of it in place
+    int lowOf(int reg, int size);            // a register whose lowest number is right
+    int newLow(int reg, int size, int keep = -1);  // where to put a new lowest number
+    void forgetLow(int reg);                 // the whole register is about to be written
+    int from(const Instruction& i, int size, int spare);
+    void vector(const Instruction& i);
+    void singles(const Instruction& i);
+    void compareSingles(bool wide, int a, int b);
+    void vectorCompare(const Instruction& i);
+    void vectorShift(const Instruction& i);
+    void toWhole(Reg to, int from, bool wide, int size);
+    void toWholes(int to, int from);
+    void doublesToWholes(int to, int from);
+    void shuffle(int log, int to, int from, int places, int spare);
+    void shuffleTwo(int to, int from, int places);
+    void vectorHelp(const Instruction& i);
+
+    // The x87 unit. Which register is on top is known while translating: a stretch is translated
+    // again for every other top it is entered with.
+    int top = 0, startTop = 0;
+    uint8_t wholes = 0;  // of these numbers the exact whole one is kept as well
+    int place87(int n) const { return (top + n) & 7; }
+    int number(int n) const { return 16 + place87(n); }
+    void changed(int n) { wholes &= uint8_t(~(1 << place87(n))); }
+    void push87() { top = (top - 1) & 7; changed(0); }
+    void pop87() { changed(0); top = (top + 1) & 7; }
+    void storeTop();
+    void floating(const Instruction& i);
+    void arithmetic87(int op, int to, int a, int b);
+    void compare87(int a, int b);
+    void storeWhole87(const Instruction& i, int size, bool cut);
+    void round87();
+    void help87(uint32_t what);
+    void restoreFloat(const Instruction& i);
+    int waiting[16], waitingSize[16] = {}, nextWaiter = 0;
+
     // Instructions that need more than a few lines.
     void compute(AluOp op, int size, Reg a, Second b, Reg result, bool needed);
     void withCarryNarrow(bool sub, int size, Reg a, Second b, Reg result);
@@ -133,6 +178,7 @@ private:
     void compareExchange(const Instruction& i);
     void compareExchangePair(const Instruction& i);
     void exchangeAdd(const Instruction& i);
+    void findStack();
     void push(int size, Reg value);
     void pop(int size, Reg to);
     void string(const Instruction& i);
@@ -149,5 +195,11 @@ void helpRotateThroughCarry(State*, uint32_t sizeAndDirection);
 void helpDivide(State*, uint32_t isSigned);
 void helpCpuId(State*, uint32_t wide);
 void helpTimeStamp(State*, uint32_t);
+void helpVector(State*, uint32_t codeAndRegisters);
+void helpFloat(State*, uint32_t whatAndRegisters);
+void helpCheckSum(State*, uint32_t size);
+
+// What helpFloat is asked for besides the instructions named by their second byte after D9.
+enum : uint32_t { SAVE_ENVIRONMENT = 0x100, LOAD_ENVIRONMENT, SAVE_FLOAT, LOAD_FLOAT, SAVE_EXTENDED, LOAD_EXTENDED, SAVE_ALL, LOAD_ALL, SAVE_DECIMAL, LOAD_DECIMAL };
 
 }  // namespace cpu

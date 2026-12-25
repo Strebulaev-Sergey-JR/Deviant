@@ -1,4 +1,4 @@
-// Ordinary work, compiled for x86 and run both ways. It uses whole numbers only.
+// Ordinary work, compiled for x86 and run both ways.
 #include <stdint.h>
 
 extern "C" {
@@ -173,6 +173,100 @@ uint32_t pack() {
     return sum ^ out;
 }
 
+// The same with fractions.
+float cells[2][1 << 12];
+uint32_t bitsOf(double value) {
+    uint64_t bits;
+    memcpy(&bits, &value, 8);
+    return uint32_t(bits) ^ uint32_t(bits >> 32);
+}
+
+uint32_t spread() {
+    const uint32_t count = sizeof(cells[0]) / 4;
+    for (uint32_t i = 0; i < count; i++) cells[0][i] = float(random() >> 16) / 65536.0f;
+    for (int round = 0; round < 60; round++) {
+        const float* from = cells[round & 1];
+        float* to = cells[~round & 1];
+        for (uint32_t i = 1; i + 1 < count; i++) to[i] = from[i] * 0.5f + (from[i - 1] + from[i + 1]) * 0.25f;
+        to[0] = from[1];
+        to[count - 1] = from[count - 2];
+    }
+    float sum = 0;
+    for (uint32_t i = 0; i < count; i++) sum += cells[0][i];
+    return bitsOf(sum);
+}
+
+struct Point { double x, y, z, dx, dy, dz, weight; };
+
+uint32_t planets() {
+    static Point points[6];
+    for (Point& p : points) {
+        p.x = int32_t(random()) / 1e8;
+        p.y = int32_t(random()) / 1e8;
+        p.z = int32_t(random()) / 1e8;
+        p.dx = p.dy = p.dz = 0;
+        p.weight = (random() >> 20) / 100.0 + 1;
+    }
+    for (int step = 0; step < 1000; step++) {
+        for (int a = 0; a < 6; a++) {
+            for (int b = a + 1; b < 6; b++) {
+                const double x = points[a].x - points[b].x, y = points[a].y - points[b].y, z = points[a].z - points[b].z;
+                const double square = x * x + y * y + z * z + 0.01, force = 0.001 / (square * __builtin_sqrt(square));
+                points[a].dx -= x * points[b].weight * force;
+                points[a].dy -= y * points[b].weight * force;
+                points[a].dz -= z * points[b].weight * force;
+                points[b].dx += x * points[a].weight * force;
+                points[b].dy += y * points[a].weight * force;
+                points[b].dz += z * points[a].weight * force;
+            }
+        }
+        for (Point& p : points) {
+            p.x += p.dx * 0.001;
+            p.y += p.dy * 0.001;
+            p.z += p.dz * 0.001;
+        }
+    }
+    double sum = 0;
+    for (const Point& p : points) sum += p.x + p.y * 2 + p.z * 3;
+    return bitsOf(sum);
+}
+
+uint32_t matrices() {
+    static float a[24][24], b[24][24], c[24][24];
+    for (int i = 0; i < 24; i++) for (int k = 0; k < 24; k++) {
+        a[i][k] = float(int32_t(random()) >> 20) / 64.0f;
+        b[i][k] = float(int32_t(random()) >> 20) / 64.0f;
+    }
+    float sum = 0;
+    for (int round = 0; round < 12; round++) {
+        for (int i = 0; i < 24; i++) for (int k = 0; k < 24; k++) {
+            float value = 0;
+            for (int n = 0; n < 24; n++) value += a[i][n] * b[n][k];
+            c[i][k] = value;
+        }
+        for (int i = 0; i < 24; i++) for (int k = 0; k < 24; k++) a[i][k] = c[k][i] > 100 ? c[k][i] / 4096 : c[k][i] < -100 ? c[k][i] / 2048 : 1;
+        sum += c[round][round];
+    }
+    return bitsOf(sum);
+}
+
+uint32_t picture() {
+    int32_t inside = 0;
+    for (int y = 0; y < 40; y++) for (int x = 0; x < 60; x++) {
+        const double p = x / 20.0 - 2, q = y / 20.0 - 1;
+        double a = 0, b = 0;
+        int n = 0;
+        while (n < 100 && a * a + b * b < 4) {
+            const double t = a * a - b * b + p;
+            b = 2 * a * b + q;
+            a = t;
+            n++;
+        }
+        inside = inside * 31 + n + int32_t(a * 100);
+    }
+    return uint32_t(inside);
+}
+
 }  // namespace
 
 extern "C" __attribute__((section(".text.run"))) uint32_t run(uint32_t which) {
@@ -189,6 +283,10 @@ extern "C" __attribute__((section(".text.run"))) uint32_t run(uint32_t which) {
         case 4: return machine();
         case 5: return calls();
         case 6: return pack();
+        case 7: return spread();
+        case 8: return planets();
+        case 9: return matrices();
+        case 10: return picture();
         default: return 0;
     }
 }
