@@ -68,7 +68,8 @@ struct Emitter {
         c.fixes.push_back(one);
     }
     void address(u8 to, SymKind kind, void* of, i64 plus) {
-        if (kind == SymKind::Raw) {
+        // Fields lie wherever there was memory for the books of their class.
+        if (kind == SymKind::Raw || kind == SymKind::FieldPtr) {
             fix(Fix::Whole, kind, of, plus);
             for (u32 n = 0; n < 4; n++) n ? a.movk(true, to, 0, n) : a.movz(true, to, 0);
             return;

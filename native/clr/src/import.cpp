@@ -231,6 +231,7 @@ Ins* Importer::help(void* function, K ret, std::initializer_list<Ins*> arguments
         Place at{};
         at.where = isFloat(argument->kind) ? Place::Floating : Place::Integer;
         at.number = isFloat(argument->kind) ? floats++ : integers++;
+        at.mem = argument->kind == K::I32 ? M::I32 : argument->kind == K::I64 ? M::I64 : argument->kind == K::F32 ? M::F32 : M::F64;
         info->places.push_back(at);
     }
     if (ret != K::None) {
