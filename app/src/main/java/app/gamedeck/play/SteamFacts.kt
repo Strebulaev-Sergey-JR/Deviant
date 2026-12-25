@@ -51,8 +51,9 @@ class SteamFacts private constructor(private val saved: JSONObject) {
         val here = parts.toSet()
         return extras.map { one ->
             val mine = one.id in owned
-            // An older download did not write down its pieces, but took all that the account had.
-            Addition(one.id, one.name, mine, mine && !one.apart && (here.isEmpty() || here.containsAll(one.parts)))
+            // Those for other systems are listed too, so one that is here is enough. An older download did
+            // not write down its pieces, but took all that the account had.
+            Addition(one.id, one.name, mine, mine && !one.apart && (here.isEmpty() || one.parts.isEmpty() || one.parts.any { it in here }))
         }
     }
 
