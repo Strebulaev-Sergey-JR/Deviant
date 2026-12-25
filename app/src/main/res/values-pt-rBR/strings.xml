@@ -142,6 +142,10 @@
     <string name="step_steam_download">Baixando o Steam…</string>
     <string name="step_steam_install">Instalando o Steam…</string>
     <string name="signing_in_steam">Entrando no Steam…</string>
+    <string name="step_steam_start">Iniciando o Steam…</string>
+    <string name="step_steam_update">Atualizando o Steam… %1$d%%</string>
+    <string name="steam_asks">O Steam não aceitou o login, e o jogo começa sem ele. Se acontecer de novo, saia da conta no app e entre outra vez.</string>
+    <string name="steam_alone">O Steam não respondeu, e o jogo começa sem ele.</string>
     <string name="closing">Fechando o jogo…</string>
     <string name="no_program">Nenhum programa do Windows foi encontrado neste jogo. Escolha um nos ajustes de início.</string>
     <string name="ended_early">O Windows parou antes de mostrar algo (código %1$d).</string>

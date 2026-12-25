@@ -144,6 +144,10 @@
     <string name="step_steam_download">Downloading Steam…</string>
     <string name="step_steam_install">Installing Steam…</string>
     <string name="signing_in_steam">Signing in to Steam…</string>
+    <string name="step_steam_start">Starting Steam…</string>
+    <string name="step_steam_update">Updating Steam… %1$d%%</string>
+    <string name="steam_asks">Steam did not take the sign-in, so the game starts without it. If this happens again, sign out of the app and in again.</string>
+    <string name="steam_alone">Steam did not answer, so the game starts without it.</string>
     <string name="closing">Closing the game…</string>
     <string name="no_program">No Windows program was found in this game. Choose one in Launch settings.</string>
     <string name="ended_early">Windows stopped before showing anything (code %1$d).</string>

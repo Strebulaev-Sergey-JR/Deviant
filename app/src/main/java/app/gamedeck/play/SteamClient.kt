@@ -80,12 +80,15 @@ object SteamClient {
     /** The client with its own window, for signing in and for the store. */
     fun open(): List<String> = listOf(PATH) + OPTIONS
 
-    /** How long to wait for a signed-in client before the game starts without one. */
+    /** How long to wait for a client that says nothing before the game starts without one. */
     private const val SIGN_IN_SECONDS = 120
     private const val WAITER = "gamedeck-wait.exe"
 
-    /** Says "signed" or "alone" once [play] knows whether the game runs with Steam. */
-    fun signedIn(wine: Wine) = File(wine.prefix, "drive_c/gamedeck-steam.txt")
+    /**
+     * How far [play] is: "starting" and "updating 40" while the client gets ready, then "signed",
+     * "asks" for a client with nobody to sign in, or "alone" for one that never answered.
+     */
+    fun state(wine: Wine) = File(wine.prefix, "drive_c/gamedeck-steam.txt")
 
     /** Starts Steam, waits until somebody is signed in, runs the game and closes Steam after it. */
     fun play(
@@ -99,8 +102,9 @@ object SteamClient {
         val waiter = File(wine.prefix, "drive_c/$WAITER")
         context.assets.open(WAITER).use { from -> waiter.outputStream().use(from::copyTo) }
         val script = File(wine.prefix, "drive_c/gamedeck-play.bat")
-        signedIn(wine).delete()
-        val state = "C:\\${signedIn(wine).name}"
+        state(wine).delete()
+        val state = "C:\\${state(wine).name}"
+        val logs = PATH.substringBeforeLast('\\') + "\\logs"
         // Percent signs would be read as variables.
         fun plain(text: String) = text.replace("%", "%%")
         script.writeText(
@@ -113,13 +117,18 @@ object SteamClient {
                 "reg add \"HKCU\\Software\\Valve\\Steam\\ActiveProcess\" /v ActiveUser /t REG_DWORD /d 0 /f >nul",
                 "start \"\" \"$PATH\" ${OPTIONS.joinToString(" ")} -silent",
                 // A client that nobody has signed in to, or that has died, never says it is ready.
-                "C:\\$WAITER $SIGN_IN_SECONDS",
+                "C:\\$WAITER \"$logs\" $state $SIGN_IN_SECONDS",
+                "if errorlevel 2 goto asks",
                 "if errorlevel 1 goto alone",
                 "set signed=1",
                 "echo signed>$state",
                 "goto game",
+                ":asks",
+                "echo asks>$state",
+                "goto without",
                 ":alone",
                 "echo alone>$state",
+                ":without",
                 "echo Steam did not sign in, starting the game without it...",
                 // It would only take memory from the game.
                 "taskkill /f /im steam.exe >nul 2>&1",

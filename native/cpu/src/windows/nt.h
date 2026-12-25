@@ -21,6 +21,7 @@ NTSYSAPI NTSTATUS NTAPI NtTerminateProcess(HANDLE, NTSTATUS);
 NTSYSAPI NTSTATUS NTAPI RtlQueryEnvironmentVariable_U(void*, UNICODE_STRING*, UNICODE_STRING*);
 NTSYSAPI NTSTATUS NTAPI RtlWaitOnAddress(const void*, const void*, SIZE_T, const LARGE_INTEGER*);
 NTSYSAPI void NTAPI RtlWakeAddressSingle(const void*);
+NTSYSAPI void NTAPI RtlWakeAddressAll(const void*);
 NTSYSAPI NTSTATUS NTAPI RtlWow64GetThreadContext(HANDLE, WOW64_CONTEXT*);
 NTSYSAPI NTSTATUS NTAPI RtlWow64SetThreadContext(HANDLE, const WOW64_CONTEXT*);
 NTSYSAPI NTSTATUS NTAPI LdrGetDllHandle(const WCHAR*, ULONG*, const UNICODE_STRING*, HMODULE*);

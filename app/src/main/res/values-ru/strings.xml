@@ -142,6 +142,10 @@
     <string name="step_steam_download">Скачиваем Steam…</string>
     <string name="step_steam_install">Устанавливаем Steam…</string>
     <string name="signing_in_steam">Входим в Steam…</string>
+    <string name="step_steam_start">Запускаем Steam…</string>
+    <string name="step_steam_update">Обновляем Steam… %1$d%%</string>
+    <string name="steam_asks">Steam не принял вход, игра запускается без него. Если это повторится, выйдите из аккаунта в приложении и войдите снова.</string>
+    <string name="steam_alone">Steam не ответил, игра запускается без него.</string>
     <string name="closing">Закрываем игру…</string>
     <string name="no_program">В этой игре не нашлось программы для Windows. Выбери её в настройках запуска.</string>
     <string name="ended_early">Windows остановилась, ничего не показав (код %1$d).</string>

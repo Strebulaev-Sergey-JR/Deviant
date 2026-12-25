@@ -142,6 +142,10 @@
     <string name="step_steam_download">Steam wird geladen…</string>
     <string name="step_steam_install">Steam wird installiert…</string>
     <string name="signing_in_steam">Anmeldung bei Steam…</string>
+    <string name="step_steam_start">Steam wird gestartet…</string>
+    <string name="step_steam_update">Steam wird aktualisiert… %1$d%%</string>
+    <string name="steam_asks">Steam hat die Anmeldung nicht angenommen, das Spiel startet ohne Steam. Passiert das wieder, in der App ab- und neu anmelden.</string>
+    <string name="steam_alone">Steam hat nicht geantwortet, das Spiel startet ohne Steam.</string>
     <string name="closing">Spiel wird beendet…</string>
     <string name="no_program">In diesem Spiel wurde kein Windows-Programm gefunden. Wähle eins in den Starteinstellungen.</string>
     <string name="ended_early">Windows wurde beendet, bevor etwas zu sehen war (Code %1$d).</string>

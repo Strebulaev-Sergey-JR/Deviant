@@ -124,6 +124,45 @@ static void threads() {
     check("memory seen in order", good);
 }
 
+// Locks and counters at addresses that are no multiple of their size, some of them across two
+// parts of 16 bytes, which no processor for ARM changes at once.
+static void unevenLocks() {
+    alignas(64) static char room[1024];
+    bool good = true;
+    for (const int offset : {2, 5, 7}) {
+        auto* const section = reinterpret_cast<CRITICAL_SECTION*>(room + offset);
+        InitializeCriticalSection(section);
+        char* const counters = room + 512 + 128 * (offset == 5) + 256 * (offset == 7);
+        long plain = 0;
+        std::vector<std::thread> all;
+        for (int t = 0; t < 4; t++) all.emplace_back([&] {
+            for (int n = 0; n < 3000; n++) {
+                __asm__ volatile("lock incl %0" : "+m"(*reinterpret_cast<int*>(counters + 14)) : : "cc");
+                __asm__ volatile("lock incl %0" : "+m"(*reinterpret_cast<int*>(counters + 35)) : : "cc");
+                __asm__ volatile("lock incw %0" : "+m"(*reinterpret_cast<short*>(counters + 63)) : : "cc");
+                int one = 1;
+                __asm__ volatile("lock xaddl %1, %0" : "+m"(*reinterpret_cast<int*>(counters + 73)), "+r"(one) : : "cc");
+                EnterCriticalSection(section);
+                plain++;
+                LeaveCriticalSection(section);
+            }
+        });
+        for (auto& t : all) t.join();
+        int a, b, d;
+        short c;
+        memcpy(&a, counters + 14, 4);
+        memcpy(&b, counters + 35, 4);
+        memcpy(&c, counters + 63, 2);
+        memcpy(&d, counters + 73, 4);
+        if (a != 12000 || b != 12000 || c != 12000 || d != 12000 || plain != 12000) {
+            good = false;
+            printf("       at %d: %d %d %d %d %ld\n", offset, a, b, c, d, plain);
+        }
+        DeleteCriticalSection(section);
+    }
+    check("locks at odd addresses", good);
+}
+
 // What programs do that clean up memory by themselves.
 static volatile bool finish;
 static volatile uintptr_t low, high;
@@ -183,6 +222,66 @@ static void stopping() {
 #endif
 }
 
+// Writes new code again and again and runs it, so that there is always something to translate.
+static DWORD WINAPI writer(void* count) {
+    auto* const code = static_cast<uint8_t*>(VirtualAlloc(nullptr, 1 << 16, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
+    for (uint32_t n = 0; !finish; n++) {
+        uint8_t* const at = code + n % 1024 * 64;
+        const uint8_t bytes[] = {0xB8, uint8_t(n), uint8_t(n >> 8), uint8_t(n >> 16), 0, 0xC3};
+        memcpy(at, bytes, sizeof(bytes));
+        FlushInstructionCache(GetCurrentProcess(), at, sizeof(bytes));
+        const uint32_t got = reinterpret_cast<uint32_t (*)()>(at)();
+        if (got != (n & 0xFFFFFF)) {
+            printf("       code number %u gave %u\n", n, got);
+            return 1;
+        }
+        InterlockedIncrement(static_cast<volatile LONG*>(count));
+    }
+    return 0;
+}
+
+// Browsers look at their own threads all the time: stop one, see where it is, let it go on.
+static void looking() {
+    finish = false;
+    HANDLE all[4];
+    static volatile LONG counts[4];
+    for (int n = 0; n < 4; n++) all[n] = CreateThread(nullptr, 0, writer, const_cast<LONG*>(&counts[n]), 0, nullptr);
+    // At first nobody stops them.
+    Sleep(1000);
+    printf("       alone: %ld %ld %ld %ld\n", counts[0], counts[1], counts[2], counts[3]);
+    int lost = 0, gone = 0;
+    for (int n = 0; n < 4000; n++) {
+        const HANDLE one = all[n % 4];
+        CONTEXT context;
+        context.ContextFlags = CONTEXT_CONTROL;
+        if (SuspendThread(one) == DWORD(-1)) {
+            gone++;
+            continue;
+        }
+        GetThreadContext(one, &context);
+        // Nobody else may have let it go on in the meantime.
+        lost += ResumeThread(one) == 0;
+    }
+    bool going = true;
+    for (int n = 0; n < 4; n++) {
+        const LONG before = counts[n];
+        for (int wait = 0; wait < 200 && counts[n] == before; wait++) Sleep(10);
+        going &= counts[n] != before;
+    }
+    finish = true;
+    going &= WaitForMultipleObjects(4, all, TRUE, 10000) == WAIT_OBJECT_0;
+    for (const HANDLE one : all) {
+        DWORD result = 1;
+        GetExitCodeThread(one, &result);
+        if (result) printf("       a thread ended with %lx\n", result);
+        going &= result == 0;
+        CloseHandle(one);
+    }
+    if (lost) printf("       %d of 4000 went on although they were stopped\n", lost);
+    if (gone) printf("       %d times the thread was not there any more\n", gone);
+    check("looking at threads", going && !lost && !gone);
+}
+
 static LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM a, LPARAM b) {
     if (message == WM_APP) return LRESULT(a * 2 + b);
     return DefWindowProcW(window, message, a, b);
@@ -231,7 +330,11 @@ int main() {
     faults();
     changingCode();
     threads();
+    unevenLocks();
     stopping();
+    // Wine 11.16 itself crashes some of the 64-bit threads that are stopped. The one in the app does not.
+    if (getenv("GAMEDECK_TEST_NO_LOOKING")) printf("       threads are not looked at here\n");
+    else looking();
 
     WNDCLASSW kind = {};
     kind.lpfnWndProc = procedure;

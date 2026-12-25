@@ -132,6 +132,10 @@ sleep 8
 collect window32
 check "a 32-bit window appeared" '^window 1280 720 bits 32' "$results/window32.test.log"
 
+as_app "cat files/wine/prefix/system.reg" > "$results/system.reg"
+# Windows forgets a font that was registered from another folder, and Steam's windows need this one.
+check "Windows knows its own fonts" '^"Tahoma .TrueType."="tahoma\.ttf"' "$results/system.reg"
+
 say "a downloaded game, found and started the way Play does it"
 as_app "mkdir -p files/games/999/bin && cp files/test/window.exe files/games/999/bin/Game.exe"
 # Without Steam here; going through it is tried further on, once it is installed.
@@ -250,6 +254,7 @@ watch_steam() { # name, extra variables
 }
 watch_steam steam "${STEAM_VARIABLES:-}"
 check "Steam opens its window" 'CreateResponse' "$results/steam.html.txt"
+check "Steam's browser comes up in it" 'BrowserReady' "$results/steam.html.txt"
 as_app "cat \"files/wine/prefix/drive_c/users/steamuser/AppData/Local/Steam/local.vdf\"" > "$results/steam.local.txt" 2>&1
 check "the app's sign-in is handed to Steam" 'ConnectCache' "$results/steam.local.txt"
 as_app "ls -la \"$steam_logs\"" > "$results/steam.logs.txt" 2>&1
@@ -267,6 +272,7 @@ say "Play through a Steam that nobody has signed in to"
 on am force-stop $package
 as_app "rm -f files/settings/999.json files/wine/prefix/drive_c/gamedeck-test.log"
 # Steam is started only for a game that carries its library.
+as_app "mkdir -p files/games/999/bin && cp files/test/window.exe files/games/999/bin/Game.exe"
 as_app "touch files/games/999/bin/steam_api64.dll"
 device logcat -c
 launch=$((launch + 1))

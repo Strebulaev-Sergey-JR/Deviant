@@ -22,13 +22,14 @@ void clean(uint32_t* from, uint32_t* to) { __builtin___clear_cache(reinterpret_c
 
 uint64_t ticks() { return uint64_t(std::chrono::steady_clock::now().time_since_epoch().count()); }
 void waitWhile(const uint32_t* value, uint32_t is) { syscall(SYS_futex, value, FUTEX_WAIT_PRIVATE, is, nullptr, nullptr, 0); }
+void wakeAll(const uint32_t* value) { syscall(SYS_futex, value, FUTEX_WAKE_PRIVATE, 1 << 30, nullptr, nullptr, 0); }
 void wake(const uint32_t* value) { syscall(SYS_futex, value, FUTEX_WAKE_PRIVATE, 1, nullptr, nullptr, 0); }
 
 uint32_t self() {
     static thread_local const uint32_t number = uint32_t(syscall(SYS_gettid)) << 1;
     return number;
 }
-bool rescue(Lock&) { return false; }
+bool rescue(Lock&, Seen&) { return false; }
 
 double sine(double x) { return std::sin(x); }
 double cosine(double x) { return std::cos(x); }

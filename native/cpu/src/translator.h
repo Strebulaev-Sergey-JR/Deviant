@@ -198,6 +198,7 @@ private:
     void evenOrNot(int size, Reg at, const std::function<void(bool)>& write);
     void loadLocked(bool even, int size, Reg at);
     void storeLocked(bool even, int size, Reg value, Reg at, Label& again);
+    void swapUneven(int size, Reg value, Reg at);
     void lockedChange(const Instruction& i, int size, const std::function<void()>& change);
     void shift(const Instruction& i);
     void rotate(const Instruction& i);

@@ -48,6 +48,9 @@ class Wine(
         val version = "${runtime.name} $PREFIX_VERSION" + if (older) " older" else ""
         val made = File(prefix, "system.reg").isFile
         if (made && done.isFile && done.readText() == version) return
+        // Before Windows looks for fonts. Those that move into its folder later are struck off its list
+        // at the next start, and without Tahoma Steam's windows never open.
+        addFonts()
         run(600, "wineboot.exe", if (made) "--update" else "--init")
         // The registry is on disk only once Wine's server has exited.
         server(120, "-w")
@@ -55,7 +58,6 @@ class Wine(
         addGraphics()
         chooseGraphics()
         dropServices()
-        addFonts()
         done.writeText(version)
     }
 
@@ -194,8 +196,15 @@ class Wine(
         for (folder in listOf("share/wine/fonts", "share/fonts")) {
             val files = File(runtime, folder).walkTopDown().filter { it.extension.lowercase() in setOf("ttf", "ttc") }
             for (source in files) {
+                val link = File(fonts, source.name).path
                 try {
-                    Os.symlink(source.path, File(fonts, source.name).path)
+                    // One into an older runtime leads nowhere.
+                    if (Os.readlink(link) != source.path) Os.remove(link)
+                } catch (e: ErrnoException) {
+                    // Not there, or a font that a program brought along.
+                }
+                try {
+                    Os.symlink(source.path, link)
                 } catch (e: ErrnoException) {
                     // Already there.
                 }
@@ -319,7 +328,7 @@ class Wine(
 
     companion object {
         /** Raise when [prepare] starts doing something more, so existing installs do it too. */
-        private const val PREFIX_VERSION = 5
+        private const val PREFIX_VERSION = 6
 
         /** The on-screen keyboard of Windows, its event log and its printing. */
         private val UNUSED_SERVICES = listOf("TabletInputService", "eventlog", "Spooler")

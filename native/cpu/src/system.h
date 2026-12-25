@@ -15,6 +15,7 @@ uint64_t ticks();
 // Sleeps for as long as the value is the one given, or shorter.
 void waitWhile(const uint32_t* value, uint32_t is);
 void wake(const uint32_t* value);
+void wakeAll(const uint32_t* value);
 
 // Whether plain loads with a fence behind them take less time here than loads that ask for order
 // themselves. Neither way is the better one on all processors, so both are tried for a moment.
@@ -33,39 +34,58 @@ uint32_t self();
 // For when a lock is not given back in time. Programs stop each other's threads, to look for memory
 // nobody uses for example, and may stop one that holds a lock of ours. Then nobody could translate
 // any more, so that thread has to go on until it gives the lock back. True if the lock is ours now.
-bool rescue(Lock& lock);
+// `seen` belongs to the caller's wait: since when the lock has been in the hands of a thread that
+// stands still.
+struct Seen { uint32_t owner = 0, turn = 0; uint64_t since = 0; };
+bool rescue(Lock& lock, Seen& seen);
 
-// The value is the thread that has it, so that this is known at any moment, and one more where
-// somebody waits. Numbers of threads are even.
+// The lower half of the word is the thread that has it, so that this is known at any moment, and one
+// more where somebody waits. Numbers of threads are even. The upper half is who gets it next, if
+// that is settled.
 class Lock {
 public:
     void lock() {
         const uint32_t me = self();
-        uint32_t now = 0;
-        if (take(now, me)) return;
-        for (;;) {
-            // Others may be waiting as well, so whoever waited wakes the next one.
-            if (now == 0 && take(now, me | 1)) return;
-            if (now == 0) continue;
-            if (!(now & 1) && !take(now, now | 1)) continue;
-            waitWhile(&value, now | 1);
-            now = __atomic_load_n(&value, __ATOMIC_RELAXED);
-            if (now && rescue(*this)) return;
-        }
+        uint64_t now = 0;
+        if (!change(now, me)) wait(now, me);
+        __atomic_store_n(&turn, turn + 1, __ATOMIC_RELAXED);
     }
     void unlock() {
-        if (__atomic_exchange_n(&value, 0, __ATOMIC_RELEASE) & 1) wake(&value);
-        // Whoever let this thread go on wants it to go no further.
-        const uint32_t me = self();
-        while (__atomic_load_n(&held, __ATOMIC_ACQUIRE) == me) waitWhile(&held, me);
+        uint64_t now = __atomic_load_n(&word, __ATOMIC_RELAXED);
+        while (!change(now, now >> 32 ? now >> 32 | 1 : 0)) {}
+        if (now >> 32) {
+            // Whoever let this thread go on gets the lock from hand to hand. If another thread had it
+            // in between, that could be the one that stopped this thread, and would let it go on too
+            // early. And it wants this thread to go no further.
+            wakeAll(half());
+            const uint32_t me = self();
+            while (__atomic_load_n(&held, __ATOMIC_ACQUIRE) == me) waitWhile(&held, me);
+        } else if (now & 1) {
+            wake(half());
+        }
     }
 
 private:
-    friend bool rescue(Lock&);
-    bool take(uint32_t& now, uint32_t next) {
-        return __atomic_compare_exchange_n(&value, &now, next, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED);
+    friend bool rescue(Lock&, Seen&);
+    bool change(uint64_t& now, uint64_t next) {
+        return __atomic_compare_exchange_n(&word, &now, next, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
     }
-    uint32_t value = 0, held = 0;
+    void wait(uint64_t now, uint32_t me) {
+        Seen seen;
+        for (;;) {
+            // Others may be waiting as well, so whoever waited wakes the next one.
+            if (now == 0 && change(now, me | 1)) return;
+            if (now == 0 || (!(now & 1) && !change(now, now | 1))) continue;
+            waitWhile(half(), uint32_t(now | 1));
+            now = __atomic_load_n(&word, __ATOMIC_RELAXED);
+            if (now && rescue(*this, seen)) return;
+        }
+    }
+    const uint32_t* half() const { return reinterpret_cast<const uint32_t*>(&word); }
+
+    uint64_t word = 0;
+    uint32_t held = 0;  // the thread that was let go on
+    uint32_t turn = 0;  // how often it was taken
 };
 
 class Holding {

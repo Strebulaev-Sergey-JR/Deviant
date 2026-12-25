@@ -7,6 +7,7 @@
 // anew every time, so nothing may be kept on it while ARM code runs.
 #include <cstring>
 
+#include "../uneven.h"
 #include "common.h"
 
 namespace cpu {
@@ -329,6 +330,26 @@ EXPORT void WINAPI BeginSimulation() {
     resumeProgram(&state);
 }
 
+// Windows' own code asked for something at an odd address, on behalf of the program. The place of
+// each register is that of code for ARM that lives beside x86 code.
+static bool doForWindows(State& state, CONTEXT& to, const ARM64_NT_CONTEXT& native) {
+    auto& c = reinterpret_cast<ARM64EC_NT_CONTEXT&>(to);
+    uint64_t x[32];
+    memcpy(x, native.X, 31 * 8);
+    x[31] = native.Sp;
+    const int changed = doUneven(state, *reinterpret_cast<const uint32_t*>(native.Pc), x);
+    if (changed == NOT_DONE) return false;
+    if (changed != NOTHING_CHANGED) {
+        decltype(c.X0)* const places[31] = {&c.X0, &c.X1, &c.X2, &c.X3, &c.X4, &c.X5, &c.X6, &c.X7, &c.X8, &c.X9, &c.X10, &c.X11, &c.X12,
+            nullptr, nullptr, &c.X15, nullptr, nullptr, nullptr, &c.X19, &c.X20, &c.X21, &c.X22, nullptr, nullptr, &c.X25, &c.X26, &c.X27,
+            nullptr, &c.Fp, &c.Lr};
+        if (!places[changed]) return false;
+        *places[changed] = x[changed];
+    }
+    c.Pc += 4;
+    return true;
+}
+
 // Something stopped the thread. If that was inside the program, the program's own state goes to
 // Windows in place of the processor's.
 EXPORT void WINAPI ResetToConsistentState(EXCEPTION_RECORD* record, CONTEXT* context, ARM64_NT_CONTEXT* native) {
@@ -350,6 +371,7 @@ EXPORT void WINAPI ResetToConsistentState(EXCEPTION_RECORD* record, CONTEXT* con
     const bool inside = own && (own->helping || machine().holds(reinterpret_cast<void*>(native->Pc))) && machine().capture(*own, registers);
     if (!inside) {
         area().inCallback = simulating;
+        if (own && record->ExceptionCode == DWORD(STATUS_DATATYPE_MISALIGNMENT) && doForWindows(*own, *context, *native)) NtContinue(context, FALSE);
         // Code for ARM keeps nothing in the registers that this way of going on loses.
         if (changesCode) NtContinue(context, FALSE);
         return;
