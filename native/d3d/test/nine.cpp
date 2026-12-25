@@ -1360,3 +1360,115 @@ TEST(nine_forgets_at_reset) {
     OK(d->GetRenderState(D3DRS_ALPHAREF, &value));
     CHECK(!now && !value);
 }
+
+// ================ Smaller than was asked for ================
+
+// The same as shown_smaller, for what is told in other ways here: where a pixel is, copies, and points.
+TEST(shown_smaller_by_nine) {
+    IDirect3D9* all = direct3D9();
+    if (!all) return FAIL("no Direct3D 9");
+    HWND window = CreateWindowA("static", "smaller", WS_POPUP | WS_VISIBLE, 0, 0, 320, 200, nullptr, nullptr, GetModuleHandleA(nullptr), nullptr);
+    D3DPRESENT_PARAMETERS p = {};
+    p.BackBufferWidth = 320;
+    p.BackBufferHeight = 200;
+    p.BackBufferFormat = D3DFMT_A8R8G8B8;
+    p.BackBufferCount = 1;
+    p.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    p.hDeviceWindow = window;
+    p.Windowed = TRUE;
+    p.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+    P<IDirect3DDevice9> d;
+    SetEnvironmentVariableA("GAMEDECK_TEST_LEVEL", "4");
+    const HRESULT hr = all->CreateDevice(0, D3DDEVTYPE_HAL, window, D3DCREATE_HARDWARE_VERTEXPROCESSING, &p, &d);
+    SetEnvironmentVariableA("GAMEDECK_TEST_LEVEL", nullptr);
+    if (FAILED(hr)) return FAIL("no device of Direct3D 9: %08lx", static_cast<unsigned long>(hr));
+    P<IDirect3DTexture9> scene, copy;
+    P<IDirect3DSurface9> sceneIn, copyIn, screen;
+    OK(d->CreateTexture(320, 200, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &scene, nullptr));
+    OK(d->CreateTexture(320, 200, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &copy, nullptr));
+    OK(scene->GetSurfaceLevel(0, &sceneIn));
+    OK(copy->GetSurfaceLevel(0, &copyIn));
+    OK(d->GetRenderTarget(0, &screen));
+    auto vs = vertex9(d, "float4 vs(float4 p : POSITION) : POSITION { return p; }");
+    auto where = pixel9(d, R"(float4 ps(float2 p : VPOS) : COLOR {
+        if (p.x >= 20 && p.x < 60 && p.y >= 140) return frac((floor(p.x) + floor(p.y)) / 2) > 0.25 ? float4(1, 1, 1, 1) : float4(0, 0, 0, 1);
+        return p.x < 160 ? float4(1, 0, 0, 1) : float4(0, 1, 0, 1); })");
+    OK(d->SetRenderState(D3DRS_LIGHTING, FALSE));
+    OK(d->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE));
+    OK(d->SetRenderState(D3DRS_ZENABLE, FALSE));
+    OK(d->SetRenderState(D3DRS_POINTSIZE, 0x41000000));  // eight pixels
+    OK(d->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1));
+    bool points = false;
+    auto frame = [&] {
+        OK(d->SetRenderTarget(0, sceneIn));
+        OK(d->Clear(0, nullptr, D3DCLEAR_TARGET, 0xFF000000, 1, 0));
+        const float w = 1.f / 320, h = 1.f / 200, corners[] = {-1 - w, 1 + h, 0.5f, 1 - w, 1 + h, 0.5f, -1 - w, -1 + h, 0.5f, 1 - w, -1 + h, 0.5f};
+        OK(d->SetFVF(D3DFVF_XYZ));
+        OK(d->SetVertexShader(vs));
+        OK(d->SetPixelShader(where));
+        OK(d->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, corners, 12));
+        OK(d->SetVertexShader(nullptr));
+        OK(d->SetPixelShader(nullptr));
+        OK(d->SetTexture(0, nullptr));
+        OK(d->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG2));
+        rectangle(d, 200, 40, 260, 80, 0xFF0000FF);
+        if (points) {
+            const Flat point = {100, 100, 0.5f, 1, 0xFFFFFFFF, 0, 0};
+            OK(d->DrawPrimitiveUP(D3DPT_POINTLIST, 1, &point, sizeof point));
+        }
+        OK(d->StretchRect(sceneIn, nullptr, copyIn, nullptr, D3DTEXF_NONE));
+        OK(d->SetRenderTarget(0, screen));
+        OK(d->Clear(0, nullptr, D3DCLEAR_TARGET, 0xFF000000, 1, 0));
+        OK(d->SetTexture(0, copy));
+        OK(d->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1));
+        rectangle(d, -0.5f, -0.5f, 319.5f, 199.5f, 0);
+        OK(d->SetTexture(0, nullptr));
+        OK(d->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG2));
+        rectangle(d, 299.5f, 19.5f, 309.5f, 29.5f, 0xFFFFFFFF);
+    };
+    // True when the corner has every pixel that was drawn there.
+    auto right = [&](IDirect3DSurface9* surface) -> bool {
+        const Seen s = seen(d, surface);
+        SEE(s, 80, 60, 0xFFFF0000);
+        SEE(s, 180, 60, 0xFF00FF00);
+        SEE(s, 230, 60, 0xFF0000FF);
+        SEE(s, 270, 60, 0xFF00FF00);
+        for (UINT x = 30; x < 50; x++)
+            if (((s.at(x, 170) & 255) > 128) != (x & 1)) return false;
+        return true;
+    };
+    auto until = [&](bool sharp) -> bool {
+        for (ULONGLONG end = GetTickCount64() + 10000; GetTickCount64() < end;) {
+            for (int i = 0; i < 40; i++) {
+                frame();
+                CHECK(SUCCEEDED(d->Present(nullptr, nullptr, nullptr, nullptr)));
+                Sleep(4);
+            }
+            frame();
+            if (right(sceneIn) == sharp) return true;
+        }
+        return false;
+    };
+    frame();
+    CHECK(right(sceneIn));
+    CHECK(until(false));
+    right(copyIn);
+    right(screen);
+    SEE(seen(d, screen), 300, 20, 0xFFFFFFFF);
+    SEE(seen(d, screen), 298, 20, 0xFF00FF00);
+    // A point is as many pixels large as was said.
+    points = true;
+    CHECK(until(true));
+    const Seen s = seen(d, sceneIn);
+    SEE(s, 97, 97, 0xFFFFFFFF);
+    SEE(s, 103, 103, 0xFFFFFFFF);
+    SEE(s, 94, 100, 0xFFFF0000);
+    SEE(s, 106, 100, 0xFFFF0000);
+    scene = {};
+    copy = {};
+    sceneIn = {};
+    copyIn = {};
+    screen = {};
+    d = {};
+    DestroyWindow(window);
+}

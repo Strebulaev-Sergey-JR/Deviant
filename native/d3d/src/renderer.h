@@ -6,8 +6,10 @@
 // belong to, and copies that have nothing to do with the pass go ahead of it. What a pass must fetch
 // from memory and leave there is settled when the submission is put together from the tape.
 #pragma once
+#include "meter.h"
 #include "pipeline.h"
 #include "query.h"
+#include "scene.h"
 #include "sets.h"
 #include "store.h"
 #include "tape.h"
@@ -83,8 +85,8 @@ public:
 
     // Sends off what was recorded. [wait] and [signal] are for the picture on the screen.
     void submit(VkSemaphore wait = VK_NULL_HANDLE, VkSemaphore signal = VK_NULL_HANDLE);
-    // The same, unless there is nothing to send.
-    void flush();
+    // The same, unless there is nothing to send. [why] is counted then.
+    void flush(meter::Number why = meter::Submissions);
     // All of the game's frame has been sent off.
     void frameEnds();
     // What is in it is of no use any more. [view]: only this part of it.
@@ -117,6 +119,16 @@ public:
     void remake(Image& image, bool turned = false);
     // How long the chip is busy with a frame, in microseconds.
     uint32_t chipTime() const { return chipTime_; }
+    // The size of the game's picture, how long the screen shows one, and for how long the last frames at
+    // least lay finished before anybody took them, in microseconds.
+    void shows(VkExtent2D screen, uint32_t period, uint32_t waited) {
+        scene_.shows(screen, period);
+        waited_ = waited;
+    }
+    // Sees to it that an image has in it all that was drawn, in the size the game knows.
+    void complete(Image& image) {
+        if (!image.inFull) grow(image);
+    }
 
     Gpu& gpu;
 
@@ -173,8 +185,40 @@ private:
     void seen(Resource& r, bool anew);
     void mark(Resource& r, bool write);
     void use(Resource& r, bool write);
-    void attach(Attachment& a, View& view, bool write);
+    void attach(Attachment& a, View& view, bool write, bool small);
     Step& nextPass();
+    // From here on nothing that was set counts.
+    void nothingSet();
+
+    // ---- A scene smaller than the game asked for, see Scene ----
+    template <class F>
+    void eachTarget(F f) {
+        for (auto& c : colors_)
+            if (c) f(static_cast<View&>(*c));
+        if (depth_) f(static_cast<View&>(*depth_));
+    }
+    // Whether nothing of what is in there now will be there when it is drawn into next.
+    bool anew(const View& view) const;
+    // Whether an image is drawn into time and again.
+    static bool steady(const Resource& r, ULONGLONG now);
+    // Whether what is drawn next could be drawn smaller.
+    bool fitsPass();
+    // Settles the size of the next pass and has what it draws into ready for that. Outside of any pass.
+    void sizePass();
+    // Whether a shader may look at the smaller image as it is.
+    bool seesLittle(const Image& image, const Binding& b, Stage stage) const;
+    void grow(Image& image);
+    void shrink(Image& image);
+    // Has to do again and again what would not be needed were it as large as the game asked for.
+    void strange(Image& image);
+    // Whether all that goes from one image to the other can stay as small as it is.
+    bool staysSmall(Image& to, Image& from);
+    bool copySmall(Image& to, Image& from);
+    // All that is in it, or waits to be cleared, nobody will see.
+    void overwritten(Image& image);
+    void pushScales(VkPipelineLayout layout);
+    VkRect2D scaled(VkRect2D r) const;
+
     // Has the store bring back what is about to be used, and an image made anew for its latest views.
     void need(Resource& r, Want want);
     void needTargets();
@@ -189,6 +233,8 @@ private:
     void barrier();
     // Before copies that read and write these. Null when there is no memory for them.
     Reel* prepareTransfer(std::initializer_list<Resource*> reads, std::initializer_list<Resource*> writes);
+    // The same when all are known to be there.
+    Reel* transfer(std::initializer_list<Resource*> reads, std::initializer_list<Resource*> writes);
     // Whether they can be made ahead of the pass that is open.
     bool goesAhead(std::initializer_list<Resource*> reads, std::initializer_list<Resource*> writes);
     void await(std::initializer_list<Resource*> reads, std::initializer_list<Resource*> writes);
@@ -225,7 +271,7 @@ private:
     VkBufferView missingTexels(uint8_t returnType);
     static void betweenCopies(const Vk& vk, VkCommandBuffer c);
     static void afterAll(const Vk& vk, VkCommandBuffer c);
-    bool resolveInPass(Image& to, uint32_t toMip, uint32_t toLayer, Image& from, uint32_t fromMip, uint32_t fromLayer);
+    bool resolveInPass(Image& to, uint32_t toMip, uint32_t toLayer, Image& from, uint32_t fromMip, uint32_t fromLayer, bool small);
 
     Pipelines& pipelines_;
     QueryPools& queryPools_;
@@ -233,10 +279,15 @@ private:
     struct Work {
         uint64_t submission, frame;
         QueryPools::Shared from, to;
+        uint32_t level;
+        bool scene;
     };
     std::deque<Work> work_;
     QueryPools::Shared workFrom_;
-    uint64_t workEnd_ = 0, busy_ = 0, busyFrame_ = 0;  // when the last ended, and the work so far for one frame in nanoseconds
+    // When the last ended and when the last of the frame before did, and the work so far for one frame in nanoseconds.
+    uint64_t workEnd_ = 0, frameEnd_ = 0, busy_ = 0, busyFrame_ = 0;
+    uint32_t busyLevel_ = 0, waited_ = 0;
+    bool busyScene_ = false;
     uint32_t chipTime_ = 0;
     void measureWork();
     bool timeOf(const QueryPools::Shared& slot, uint64_t& ticks) const;
@@ -270,6 +321,16 @@ private:
     Ref<Image> straight_;
     uint32_t straightFrom_ = 0;
     Shown shown_;
+
+    // ---- A scene smaller than the game asked for ----
+    Scene scene_;
+    bool small_ = false;           // whether the pass is one of it
+    VkExtent2D aim_ = {};          // how large that is which it draws into, as the game knows it
+    uint32_t smallSlots_ = 0;      // which textures the pixel shader has to be told about
+    uint64_t scalesTold_ = ~0ull;
+    uint64_t sizedIn_ = 0;         // the frame since which sizes are as they are
+    bool sceneSeen_ = false, ontoScreen_ = false;
+    uint32_t screenDraws_ = 0;     // this frame, onto what the screen shows
 
     // ---- What is bound ----
     StageState stages_[STAGES];

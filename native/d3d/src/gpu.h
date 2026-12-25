@@ -155,6 +155,7 @@ struct Caps {
     bool samplerMinMax = false, mirrorClamp = false, pipelineCacheControl = false, conservative = false;
     // Passes may lack what a pipeline was made to draw into, and pictures of the screen be seen in another format.
     bool unusedAttachments = false, mutableScreen = false;
+    bool tellsWhenSeen = false;  // when a picture was first on the screen
 };
 
 // The way to the chip. All devices of a program go by the same one, so that a picture of one of

@@ -2,7 +2,6 @@
 
 #include "device.h"
 #include "log.h"
-#include "meter.h"
 #include "store.h"
 
 #include <algorithm>
@@ -58,7 +57,7 @@ constexpr int32_t USUAL = 120;
 
 }  // namespace
 
-Renderer::Renderer(Gpu& gpu, Pipelines& pipelines, QueryPools& queries) : gpu(gpu), pipelines_(pipelines), queryPools_(queries), sets_(gpu) {
+Renderer::Renderer(Gpu& gpu, Pipelines& pipelines, QueryPools& queries) : gpu(gpu), pipelines_(pipelines), queryPools_(queries), scene_(gpu), sets_(gpu) {
     if (gpu.createBuffer(ZEROS, ALL_BUFFER_USES, Use::Upload, zeros_, zerosMemory_)) memset(zerosMemory_.mapped, 0, ZEROS);
     VkSamplerCreateInfo sampler = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
     // What Direct3D uses where a game sets none.
@@ -101,23 +100,30 @@ Reel& Renderer::here() {
     if (!started_) {
         started_ = true;
         // Nothing set in another command buffer counts in this one.
-        dirty_ = ALL;
-        look_ = true;
-        bound_ = VK_NULL_HANDLE;
-        boundLayout_ = nullptr;
-        boundCompute_ = VK_NULL_HANDLE;
-        computeBound_ = zerosBound_ = false;
-        pushed_.fill(~0u);
-        push_ = true;
-        for (auto& s : stages_) s.dirty = true, s.set = VK_NULL_HANDLE;
+        nothingSet();
     }
     if (inPass_) return steps_[open_].reel;
     if (steps_.empty() || steps_.back().pass) steps_.emplace_back();
     return steps_.back().reel;
 }
 
-void Renderer::flush() {
-    if (started_ || !clears_.empty() || gpu.hasEarly()) submit();
+void Renderer::nothingSet() {
+    dirty_ = ALL;
+    look_ = true;
+    bound_ = VK_NULL_HANDLE;
+    boundLayout_ = nullptr;
+    boundCompute_ = VK_NULL_HANDLE;
+    computeBound_ = zerosBound_ = false;
+    pushed_.fill(~0u);
+    push_ = true;
+    scalesTold_ = ~0ull;
+    for (auto& s : stages_) s.dirty = true, s.set = VK_NULL_HANDLE;
+}
+
+void Renderer::flush(meter::Number why) {
+    if (!started_ && clears_.empty() && !gpu.hasEarly()) return;
+    if (why != meter::Submissions) meter::count(why);
+    submit();
 }
 
 void Renderer::submit(VkSemaphore wait, VkSemaphore signal) {
@@ -141,7 +147,7 @@ void Renderer::submit(VkSemaphore wait, VkSemaphore signal) {
         vk.CmdPipelineBarrier2(commands_, &info);
         if (auto to = workFrom_ ? queryPools_.take(QueryPools::Timestamp) : nullptr) {
             vk.CmdWriteTimestamp2(commands_, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, to->pool, to->index);
-            work_.push_back({gpu.recording, frame_, std::move(workFrom_), std::move(to)});
+            work_.push_back({gpu.recording, frame_, std::move(workFrom_), std::move(to), scene_.level(), sceneSeen_});
         }
         workFrom_.reset();
         vk.EndCommandBuffer(commands_);
@@ -194,19 +200,29 @@ void Renderer::measureWork() {
         if (timeOf(work_.front().from, from) && timeOf(work_.front().to, to)) {
             // An older Adreno begins to count anew whenever it was switched off for want of work, so an
             // end before the last one is no mistake but another count.
-            if (to < workEnd_) workEnd_ = 0;
+            if (to < workEnd_) workEnd_ = frameEnd_ = 0;
             // One may begin before the chip is through with the last. What began in the count before
             // this one cannot be told.
             const uint64_t time = from <= to ? uint64_t(double(to - std::max(from, workEnd_)) * double(gpu.caps.properties.limits.timestampPeriod)) : 0;
             meter::parts[meter::Drawn] += time;
-            workEnd_ = to;
             if (work_.front().frame != busyFrame_) {
+                const uint32_t busy = uint32_t(busy_ / 1000);
                 // A frame that took longer counts at once, one that was quick only by and by.
-                chipTime_ = std::max(uint32_t(busy_ / 1000), chipTime_ - chipTime_ / 16);
+                chipTime_ = std::max(busy, chipTime_ - chipTime_ / 16);
+                // Between two frames of which the first ended in another count there was a rest.
+                uint64_t since = frameEnd_ && workEnd_ ? uint64_t(double(workEnd_ - frameEnd_) * double(gpu.caps.properties.limits.timestampPeriod) / 1000) : ~0ull;
+                // When the game has to wait for its frames to be taken it is the chip or the screen that takes the time.
+                if (waited_ > 1500) since = busy;
+                if (busyScene_) scene_.measured(busy, uint32_t(std::min<uint64_t>(since, 10'000'000)), busyLevel_);
+                frameEnd_ = workEnd_;
                 busyFrame_ = work_.front().frame;
                 busy_ = 0;
+                busyScene_ = false;
             }
+            workEnd_ = to;
             busy_ += time;
+            busyLevel_ = work_.front().level;
+            busyScene_ |= work_.front().scene;
         }
         work_.pop_front();
     }
@@ -221,6 +237,12 @@ QueryPools::Shared Renderer::stamp(VkCommandBuffer c) {
 
 void Renderer::frameEnds() {
     frame_++;
+    if (scene_.next(sceneSeen_, screenDraws_ <= 1)) {
+        sizedIn_ = frame_;
+        meter::scene = uint32_t(Level::SIDES[scene_.level()] * 100 + 0.5f);
+    }
+    sceneSeen_ = false;
+    screenDraws_ = 0;
     if (timing_) {
         timing_ = false;
         timedIn_ = gpu.recording - 1;
@@ -283,8 +305,17 @@ void Renderer::play(bool over) {
         vk.CmdPipelineBarrier2(commands_, &d);
     }
     for (Step& s : steps_) {
-        if (s.pass) playPass(s, commands_, over);
-        else s.reel.play(vk, commands_);
+        if (s.pass) {
+            playPass(s, commands_, over);
+            continue;
+        }
+        PassTime time;
+        if (s.name && s.timed) time.from = stamp(commands_);
+        s.reel.play(vk, commands_);
+        if (!s.name || !s.timed) continue;
+        time.to = stamp(commands_);
+        time.what = std::to_string(s.size.width) + "x" + std::to_string(s.size.height) + ":" + s.name + ":none:1";
+        timed_.push_back(std::move(time));
     }
     if (straight_) {
         b.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
@@ -318,13 +349,13 @@ void Renderer::playPass(Step& p, VkCommandBuffer c, bool over) {
     // The mean of samples goes to a view of its own, for as long as this takes.
     auto meanOf = [&](const Attachment& a) {
         VkImageView view = VK_NULL_HANDLE;
-        if (straight_ == a.mean.get() && from >= straightFrom_)
+        if (straight_ == a.mean.get() && a.meanOn == a.mean->handle && from >= straightFrom_)
             for (int i = 0; i < 2; i++)
                 if (shown_.views[i] && shown_.formats[i] == a.seenAs) return shown_.views[i];
         VkImageViewCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
         VkImageViewUsageCreateInfo usage = {VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO, nullptr, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT};
         info.pNext = &usage;
-        info.image = a.mean->handle;
+        info.image = a.meanOn;
         info.viewType = VK_IMAGE_VIEW_TYPE_2D;
         info.format = a.seenAs;
         info.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, a.meanMip, 1, a.meanLayer, 1};
@@ -450,10 +481,10 @@ bool coversAll(const View& view) {
 }  // namespace
 
 // Has the latest pass draw into [view], with [a.load] saying what is there at first.
-void Renderer::attach(Attachment& a, View& view, bool write) {
+void Renderer::attach(Attachment& a, View& view, bool write, bool small) {
     Resource& r = *view.resource;
     a.view = &view;
-    a.handle = view.view;
+    a.handle = small ? view.small() : view.view;
     a.seenAs = view.seenAs;
     if (r.undefined)
         for (auto load : {&a.load, &a.stencilLoad})
@@ -468,6 +499,12 @@ void Renderer::attach(Attachment& a, View& view, bool write) {
     seen(r, whole);
     if (whole) r.whole = {tape_, open_};
     mark(r, write);
+    if (Image& i = *r.image(); write || anew) {
+        i.inLittle = small;
+        i.inFull = !small;
+        // It costs memory and may never be needed again.
+        if (!small && i.little.handle && !scene_.level() && frame_ - sizedIn_ > 600) i.forgetLittle();
+    }
     r.usedInPass = r.passOf = pass_;
     r.used = r.drawn = {tape_, open_};
 }
@@ -544,6 +581,9 @@ void Renderer::need(Resource& r, Want want) {
 }
 
 void Renderer::remake(Image& i, bool turned) {
+    complete(i);
+    // It would have to be made anew as well.
+    i.forgetLittle();
     const uint8_t ways = i.waysAsked;
     const bool was = i.turned;
     VkImage handle = VK_NULL_HANDLE;
@@ -704,21 +744,32 @@ Reel* Renderer::prepareTransfer(std::initializer_list<Resource*> reads, std::ini
         bool all = true;
         auto look = [&](Resource& r) {
             need(r, Want::Exact);
+            Image* i = r.image();
             // The numbers of a pixel are copied in the order the game believes them to be in.
-            if (Image* i = r.image(); i && i->turned) remake(*i);
+            if (i && i->turned) remake(*i);
+            if (i) complete(*i);
             all &= !r.altered;
         };
         for (auto r : reads) look(*r);
         for (auto r : writes) look(*r);
         return all;
     };
-    if (inPass_) {
-        if (!there()) return nullptr;
-        if (goesAhead(reads, writes)) return &steps_[open_].before;
+    if (!there()) return nullptr;
+    if (inPass_ && !goesAhead(reads, writes)) {
         // This may send what there is so far, upon which the store looks around.
         endPass();
+        if (!there()) return nullptr;
     }
-    if (!there()) return nullptr;
+    for (auto r : writes)
+        if (Image* i = r->image()) i->inLittle = false;
+    if (inPass_) return &steps_[open_].before;
+    await(reads, writes);
+    return &here();
+}
+
+Reel* Renderer::transfer(std::initializer_list<Resource*> reads, std::initializer_list<Resource*> writes) {
+    if (goesAhead(reads, writes)) return &steps_[open_].before;
+    endPass();
     await(reads, writes);
     return &here();
 }
@@ -729,6 +780,226 @@ VkCommandBuffer Renderer::prepare(std::initializer_list<Resource*> reads, std::i
     here();
     play(false);
     return commands_;
+}
+
+// ================ A smaller scene ================
+
+bool Renderer::anew(const View& view) const {
+    if (view.resource->undefined) return true;
+    VkImageAspectFlags left = view.format.aspects;
+    for (auto& c : clears_)
+        if (c.view == &view) left &= ~c.aspects;
+    return !left;
+}
+
+// What is drawn once and then looked at for long, as text may be, is worth all its pixels.
+bool Renderer::steady(const Resource& r, ULONGLONG now) { return now - r.drawnAt <= STEADY_GAP && now - r.drawnSince >= STEADY; }
+
+bool Renderer::fitsPass() {
+    const ULONGLONG now = GetTickCount64();
+    bool any = false, all = true;
+    eachTarget([&](View& v) {
+        const Image& i = *v.resource->image();
+        any = true;
+        // What was put in several samples stays there.
+        all = all && scene_.fits(i) && steady(i, now) && (i.desc.samples == 1 || scene_.holds(i) || anew(v));
+    });
+    // Of what shaders write elsewhere it is not known where it belongs.
+    for (uint32_t i = 0; i < GRAPHICS; i++) all &= !stages_[i].code || !stages_[i].code->opens;
+    // How large a point is was said in pixels.
+    all &= topology_ != D3D11_PRIMITIVE_TOPOLOGY_POINTLIST || stages_[uint32_t(Stage::Geometry)].code;
+    if (!any || !all) return false;
+    sceneSeen_ = true;
+    return scene_.level();
+}
+
+void Renderer::sizePass() {
+    bool small = fitsPass();
+    if (small)
+        eachTarget([&](View& v) {
+            Image& i = *v.resource->image();
+            if (!small || same(i.little.size, scene_.size())) return;
+            if (!anew(v)) complete(i);
+            if (i.lessen(scene_.size())) return;
+            i.unfit = true;
+            small = false;
+        });
+    VkExtent2D aim = {~0u, ~0u};
+    eachTarget([&](View& v) {
+        Image& i = *v.resource->image();
+        const VkExtent3D whole = i.extent(v.mip);
+        aim = {std::min(aim.width, whole.width), std::min(aim.height, whole.height)};
+        if ((small ? i.inLittle : i.inFull) || anew(v)) return;
+        if (scene_.fits(i)) strange(i);
+        if (small) shrink(i);
+        else grow(i);
+    });
+    if (small == small_ && same(aim, aim_)) return;
+    // What is looked at depends on the size it is looked at for.
+    if (small_ || scene_.level())
+        for (auto& s : stages_) s.dirty = true;
+    small_ = small;
+    aim_ = aim;
+    dirty_ |= VIEWPORTS | RASTER;
+}
+
+bool Renderer::seesLittle(const Image& i, const Binding& b, Stage stage) const {
+    if (!scene_.holds(i) || !scene_.level() || stage == Stage::Compute) return false;
+    if ((b.exact || b.measured) && (stage != Stage::Pixel || b.slot >= SCALED_TEXTURES)) return false;
+    // Depth, and samples, would be made large by taking the nearest, which looking at them does as well.
+    return small_ || (aim_.width <= i.little.size.width && aim_.height <= i.little.size.height) || i.depth || i.desc.samples > 1;
+}
+
+void Renderer::strange(Image& i) {
+    // Once after sizes have changed is as it should be.
+    if (i.strangeIn == frame_ || frame_ - sizedIn_ < 3) return;
+    i.strange = frame_ - i.strangeIn < 60 ? i.strange + 1 : 1;
+    i.strangeIn = frame_;
+    if (i.strange >= 4) i.unfit = true;
+}
+
+void Renderer::grow(Image& i) {
+    if (i.clearWaits) flushClears(&i);
+    if (i.inFull) return;
+    i.inFull = true;
+    if (i.undefined) return;
+    const VkExtent2D from = i.little.size, to = {i.desc.width, i.desc.height};
+    // Unless it is only that what would make its mean larger is not there yet.
+    if (i.desc.samples > 1 && !scene_.making()) i.unfit = true;
+    endPass();
+    const bool drawn = !(i.depth && i.desc.samples == 1) && (i.bind & (D3D11_BIND_RENDER_TARGET | D3D11_BIND_DEPTH_STENCIL));
+    const Scene::Growing* how = drawn ? scene_.growing(i) : nullptr;
+    const VkImageView whole = how ? i.drawable() : VK_NULL_HANDLE;
+    if (drawn && !whole) return;
+    await({}, {&i});
+    here();
+    Step& s = steps_.emplace_back();
+    s.name = "larger";
+    s.size = to;
+    s.timed = timing_;
+    if (!drawn) {
+        VkImageBlit r = {};
+        r.srcSubresource = r.dstSubresource = {i.format.aspects, 0, 0, 1};
+        r.srcOffsets[1] = {int32_t(from.width), int32_t(from.height), 1};
+        r.dstOffsets[1] = {int32_t(to.width), int32_t(to.height), 1};
+        put(s.reel, [a = i.little.handle, b = i.handle, r, filter = i.depth ? VK_FILTER_NEAREST : VK_FILTER_LINEAR](const Vk& vk, VkCommandBuffer c) {
+            vk.CmdBlitImage(c, a, VK_IMAGE_LAYOUT_GENERAL, b, VK_IMAGE_LAYOUT_GENERAL, 1, &r, filter);
+        });
+        return;
+    }
+    bool fresh = false;
+    const uint64_t words[2] = {i.little.serial, 0};
+    const VkDescriptorSet set = sets_.find(how->set, words, 2, fresh);
+    if (!set) return;
+    if (fresh) {
+        const VkDescriptorImageInfo picture = {VK_NULL_HANDLE, i.little.seen, VK_IMAGE_LAYOUT_GENERAL}, sampler = {how->sampler, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED};
+        VkWriteDescriptorSet writes[2] = {{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}, {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}};
+        for (uint32_t k = 0; k < 2; k++) {
+            writes[k].dstSet = set;
+            writes[k].dstBinding = k;
+            writes[k].descriptorCount = 1;
+            writes[k].descriptorType = k ? VK_DESCRIPTOR_TYPE_SAMPLER : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+            writes[k].pImageInfo = k ? &sampler : &picture;
+        }
+        gpu.vk.UpdateDescriptorSets(gpu.device, 2, writes, 0, nullptr);
+    }
+    const float w = float(from.width), h = float(from.height);
+    // The one shader wants to know how large what it looks at is, the other how much smaller.
+    const std::array<float, 4> sizes = i.desc.samples > 1 ? std::array{w / float(to.width), h / float(to.height), 0.f, 0.f} : std::array{w, h, 1 / w, 1 / h};
+    put(s.reel, [how = *how, whole, to, set, sizes, depth = i.depth](const Vk& vk, VkCommandBuffer c) {
+        VkRenderingAttachmentInfo a = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        a.imageView = whole;
+        a.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+        a.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        a.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo info = {VK_STRUCTURE_TYPE_RENDERING_INFO};
+        info.renderArea.extent = to;
+        info.layerCount = 1;
+        info.colorAttachmentCount = !depth;
+        info.pColorAttachments = &a;
+        if (depth) info.pDepthAttachment = &a;
+        const VkViewport viewport = {0, 0, float(to.width), float(to.height), 0, 1};
+        vk.CmdBeginRendering(c, &info);
+        vk.CmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, how.pipeline);
+        vk.CmdSetViewportWithCount(c, 1, &viewport);
+        vk.CmdSetScissorWithCount(c, 1, &info.renderArea);
+        vk.CmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, how.layout, 0, 1, &set, 0, nullptr);
+        vk.CmdPushConstants(c, how.layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof sizes, sizes.data());
+        vk.CmdDraw(c, 3, 1, 0, 0);
+        vk.CmdEndRendering(c);
+    });
+    meter::count(meter::Passes);
+    doneStages_ |= DRAWING;
+    nothingSet();
+}
+
+void Renderer::shrink(Image& i) {
+    if (i.clearWaits) flushClears(&i);
+    if (i.inLittle) return;
+    await({}, {&i});
+    VkImageBlit r = {};
+    r.srcSubresource = r.dstSubresource = {i.format.aspects, 0, 0, 1};
+    r.srcOffsets[1] = {int32_t(i.desc.width), int32_t(i.desc.height), 1};
+    r.dstOffsets[1] = {int32_t(i.little.size.width), int32_t(i.little.size.height), 1};
+    put([a = i.handle, b = i.little.handle, r, filter = i.depth ? VK_FILTER_NEAREST : VK_FILTER_LINEAR](const Vk& vk, VkCommandBuffer c) {
+        vk.CmdBlitImage(c, a, VK_IMAGE_LAYOUT_GENERAL, b, VK_IMAGE_LAYOUT_GENERAL, 1, &r, filter);
+    });
+    i.inLittle = true;
+}
+
+bool Renderer::copySmall(Image& to, Image& from) {
+    if (to.desc.samples != from.desc.samples || !staysSmall(to, from)) return false;
+    overwritten(to);
+    Reel* reel = transfer({&from}, {&to});
+    VkImageCopy r = {};
+    r.srcSubresource = r.dstSubresource = {from.format.aspects, 0, 0, 1};
+    r.extent = {scene_.size().width, scene_.size().height, 1};
+    put(*reel, [a = from.little.handle, b = to.little.handle, r](const Vk& vk, VkCommandBuffer c) {
+        vk.CmdCopyImage(c, a, VK_IMAGE_LAYOUT_GENERAL, b, VK_IMAGE_LAYOUT_GENERAL, 1, &r);
+    });
+    to.inFull = false;
+    to.inLittle = true;
+    return true;
+}
+
+bool Renderer::staysSmall(Image& to, Image& from) {
+    if (!scene_.level() || !scene_.holds(from) || from.clearWaits || to.depth != from.depth || to.format.bytes != from.format.bytes ||
+        to.format.aspects != from.format.aspects || to.format.numbers != from.format.numbers || !scene_.grows(to))
+        return false;
+    need(to, Want::Exact);
+    if (to.turned != from.turned) remake(to, from.turned);
+    return !to.altered && (same(to.little.size, scene_.size()) || to.lessen(scene_.size()));
+}
+
+void Renderer::overwritten(Image& i) {
+    std::erase_if(clears_, [&](auto& c) { return c.view->resource == &i; });
+    i.clearWaits = false;
+    discard(i, nullptr);
+}
+
+VkRect2D Renderer::scaled(VkRect2D r) const {
+    if (!small_) return r;
+    // Every pixel that has any of it.
+    const auto cut = [](int32_t& start, uint32_t& length, float by, uint32_t most) {
+        const float begin = std::max(0.f, float(start) * by), end = std::max(0.f, std::ceil((float(start) + float(length)) * by));
+        const uint32_t to = length ? std::min(uint32_t(end), most) : 0, from = std::min(uint32_t(begin), to);
+        start = int32_t(from);
+        length = to - from;
+    };
+    cut(r.offset.x, r.extent.width, scene_.across(), scene_.size().width);
+    cut(r.offset.y, r.extent.height, scene_.down(), scene_.size().height);
+    return r;
+}
+
+void Renderer::pushScales(VkPipelineLayout layout) {
+    const uint64_t now = uint64_t(small_) << 32 | smallSlots_;
+    if (now == scalesTold_) return;
+    scalesTold_ = now;
+    Scales s;
+    if (small_) s.wide[0] = 1 / scene_.across(), s.wide[1] = 1 / scene_.down();
+    if (smallSlots_) s.narrow[0] = scene_.across(), s.narrow[1] = scene_.down();
+    s.small = smallSlots_;
+    put([layout, s](const Vk& vk, VkCommandBuffer c) { vk.CmdPushConstants(c, layout, VK_SHADER_STAGE_ALL_GRAPHICS, SCALES_AT, sizeof s, &s); });
 }
 
 // ================ Binding ================
@@ -903,6 +1174,7 @@ void Renderer::needTargets() {
     for (auto& c : colors_)
         if (c) need(*c->View::resource, Want::Exact);
     if (depth_) need(*depth_->View::resource, Want::Exact);
+    sizePass();
 }
 
 Step& Renderer::nextPass() {
@@ -923,6 +1195,7 @@ void Renderer::beginPass() {
     VkExtent2D size = {~0u, ~0u};
     uint32_t layers = ~0u;
     passSamples_ = 1;
+    ontoScreen_ = false;
     auto add = [&](Attachment& a, View& view, VkExtent2D whole, bool write) {
         for (auto& c : clears_) {
             if (!(c.view == &view)) continue;
@@ -931,12 +1204,13 @@ void Renderer::beginPass() {
             a.value = c.value;
             c.aspects = 0;
         }
-        attach(a, view, write);
+        attach(a, view, write, small_);
         Resource& r = *view.resource;
         layers = std::min(layers, view.layers);
         size = {std::min(size.width, whole.width), std::min(size.height, whole.height)};
         passSamples_ = r.image()->desc.samples;
         towardsScreen_ |= r.dxgiOwner;
+        ontoScreen_ |= r.dxgiOwner;
         if (now - r.drawnAt > STEADY_GAP) r.drawnSince = now;
         r.drawnAt = now;
     };
@@ -959,7 +1233,7 @@ void Renderer::beginPass() {
     });
     // Another clear of a different part of the same resource may still be there.
     for (auto& c : clears_) c.view->resource->clearWaits = true;
-    p.size = size;
+    p.size = small_ ? scene_.size() : size;
     p.layers = layers;
     p.samples = passSamples_;
     inPass_ = true;
@@ -1003,19 +1277,24 @@ void Renderer::clearAlone(const PendingClear& c) {
     View& view = *c.view;
     need(*view.resource, Want::Exact);
     if (!view.view) return;
-    if (conflicts(*view.resource, true)) barrier();
+    Image& i = *view.resource->image();
+    // As small as that will be which is drawn over it.
+    bool small = !i.inFull || scene_.holds(i);
+    if (c.aspects == view.format.aspects)
+        small = scene_.level() && scene_.fits(i) && steady(i, GetTickCount64()) && (same(i.little.size, scene_.size()) || i.lessen(scene_.size()));
+    if (conflicts(i, true)) barrier();
     Step& p = nextPass();
     const bool color = view.format.aspects & VK_IMAGE_ASPECT_COLOR_BIT;
     Attachment& a = color ? p.colors[0] : p.depth;
     if (c.aspects & (VK_IMAGE_ASPECT_COLOR_BIT | VK_IMAGE_ASPECT_DEPTH_BIT)) a.load = VK_ATTACHMENT_LOAD_OP_CLEAR;
     if (c.aspects & VK_IMAGE_ASPECT_STENCIL_BIT) a.stencilLoad = VK_ATTACHMENT_LOAD_OP_CLEAR;
     a.value = c.value;
-    attach(a, view, true);
-    VkExtent3D size = view.resource->image()->extent(view.mip);
+    attach(a, view, true, small);
+    VkExtent3D size = i.extent(view.mip);
     p.count = color;
-    p.size = {size.width, size.height};
+    p.size = small ? i.little.size : VkExtent2D{size.width, size.height};
     p.layers = view.layers;
-    p.samples = view.resource->image()->desc.samples;
+    p.samples = i.desc.samples;
     doneStages_ |= DRAWING;
     look_ = true;
 }
@@ -1055,8 +1334,8 @@ void Renderer::clearColor(Rtv& view, const std::array<float, 4>& color, const st
         steps_[open_].colors[what.colorAttachment].written = true;
         std::vector<VkClearRect> where;
         if (rects)
-            for (auto& r : *rects) where.push_back({r, 0, view.layers});
-        else where.push_back({{{0, 0}, view.size}, 0, view.layers});
+            for (auto& r : *rects) where.push_back({scaled(r), 0, view.layers});
+        else where.push_back({scaled({{0, 0}, view.size}), 0, view.layers});
         if (where.empty()) return;
         steps_[open_].doings++;
         put([what, count = uint32_t(where.size()), where = arena_.keep(where.data(), where.size())](const Vk& vk, VkCommandBuffer c) {
@@ -1094,8 +1373,8 @@ void Renderer::clearDepth(Dsv& view, VkImageAspectFlags aspects, float depth, ui
         steps_[open_].depth.used = steps_[open_].depth.written = true;
         std::vector<VkClearRect> where;
         if (rects)
-            for (auto& r : *rects) where.push_back({r, 0, view.layers});
-        else where.push_back({{{0, 0}, view.size}, 0, view.layers});
+            for (auto& r : *rects) where.push_back({scaled(r), 0, view.layers});
+        else where.push_back({scaled({{0, 0}, view.size}), 0, view.layers});
         if (where.empty()) return;
         steps_[open_].doings++;
         put([what, count = uint32_t(where.size()), where = arena_.keep(where.data(), where.size())](const Vk& vk, VkCommandBuffer c) {
@@ -1144,6 +1423,11 @@ bool Renderer::stageConflicts(Stage stage, bool mark) {
             if (auto view = s.views[b.slot].get()) {
                 if (!mark && b.kind == Binding::Kind::Texture) needSampled(*view->View::resource, s, b, stage);
                 if (!mark && view->View::resource->clearWaits) flushClears(view->View::resource.get());
+                if (Image* i = mark ? nullptr : view->View::resource->image(); i && !i->inFull) {
+                    if (!seesLittle(*i, b, stage)) grow(*i);
+                    // The mean of samples is taken by the shader, for more pixels than there are.
+                    else if (i->desc.samples > 1 && !i->depth && !small_ && aim_.width > i->little.size.width) strange(*i);
+                }
                 look(*view->View::resource, false);
             }
             break;
@@ -1151,6 +1435,7 @@ bool Renderer::stageConflicts(Stage stage, bool mark) {
             if (auto view = uavs_[stage == Stage::Compute][b.slot].get()) {
                 if (!mark) need(*view->View::resource, Want::Exact);
                 if (!mark && view->View::resource->clearWaits) flushClears(view->View::resource.get());
+                if (Image* i = mark ? nullptr : view->View::resource->image()) complete(*i);
                 Resource* r = b.kind == Binding::Kind::Counter ? view->counter.get() : view->View::resource.get();
                 if (r) look(*r, b.writes);
             }
@@ -1231,7 +1516,12 @@ void Renderer::setState() {
             else if (cut) r = i < scissorCount_ ? scissors_[i] : D3D11_RECT{};
             r.left = std::max<LONG>(r.left, 0);
             r.top = std::max<LONG>(r.top, 0);
-            scissors[i] = {{r.left, r.top}, {uint32_t(std::max<LONG>(0, r.right - r.left)), uint32_t(std::max<LONG>(0, r.bottom - r.top))}};
+            scissors[i] = scaled({{r.left, r.top}, {uint32_t(std::max<LONG>(0, r.right - r.left)), uint32_t(std::max<LONG>(0, r.bottom - r.top))}});
+            if (!small_) continue;
+            viewports[i].x *= scene_.across();
+            viewports[i].width *= scene_.across();
+            viewports[i].y *= scene_.down();
+            viewports[i].height *= scene_.down();
         }
         put([count, v = arena_.keep(viewports, count), s = arena_.keep(scissors, count)](const Vk& vk, VkCommandBuffer c) {
             vk.CmdSetViewportWithCount(c, count, v);
@@ -1244,7 +1534,9 @@ void Renderer::setState() {
         auto& d = raster_ ? raster_->desc : plain;
         const VkCullModeFlags cull = d.CullMode == D3D11_CULL_NONE ? VK_CULL_MODE_NONE : d.CullMode == D3D11_CULL_FRONT ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_BACK_BIT;
         const VkFrontFace front = d.FrontCounterClockwise ? VK_FRONT_FACE_COUNTER_CLOCKWISE : VK_FRONT_FACE_CLOCKWISE;
-        put([cull, front, constant = float(d.DepthBias), most = gpu.caps.features.depthBiasClamp ? d.DepthBiasClamp : 0.f, slope = d.SlopeScaledDepthBias](
+        put([cull, front, constant = float(d.DepthBias), most = gpu.caps.features.depthBiasClamp ? d.DepthBiasClamp : 0.f,
+             // From one of fewer pixels to the next it is further down the slope.
+             slope = d.SlopeScaledDepthBias * (small_ ? scene_.down() : 1.f)](
                 const Vk& vk, VkCommandBuffer c) {
             vk.CmdSetCullMode(c, cull);
             vk.CmdSetFrontFace(c, front);
@@ -1311,6 +1603,7 @@ bool Renderer::prepareDraw(bool indexed) {
             }
             for (auto r : others) flushClears(r);
         }
+        if (small_ && inPass_ && !fitsPass()) endPass();
         if (!inPass_) needTargets();
         if (drawConflicts(false)) barrier();
     }
@@ -1362,6 +1655,7 @@ bool Renderer::prepareDraw(bool indexed) {
         for (uint32_t i = 0; i < GRAPHICS; i++)
             if (stages_[i].set) pushStarts(Stage(i), layout.handle);
     }
+    pushScales(layout.handle);
     if (dirty_ & (VERTICES | PIPELINE)) {
         VkBuffer buffers[32];
         VkDeviceSize offsets[32], sizes[32], strides[32];
@@ -1402,6 +1696,7 @@ bool Renderer::prepareDraw(bool indexed) {
     Step& p = steps_[open_];
     p.draws++;
     p.doings++;
+    screenDraws_ += ontoScreen_;
     p.depth.used |= depthActs_;
     p.depth.written |= depthWrites_;
     for (uint32_t left = colorWrites_; left; left &= left - 1) p.colors[__builtin_ctz(left)].written = true;
@@ -1531,7 +1826,14 @@ void Renderer::tell(const StageState& s, Stage stage, const Binding& b, Told& t,
         buffer(slice.serial);
         if (b.offsetIndex != 255) starts[b.offsetIndex / 4] |= uint32_t((at - start) / 4) << (b.offsetIndex % 4 * 8);
     };
-    auto image = [&](const View* v) {
+    auto image = [&](View* v) {
+        if (const Image* i = v ? v->resource->image() : nullptr; i && b.kind == Binding::Kind::Texture && seesLittle(*i, b, stage) && v->small()) {
+            t.image = {VK_NULL_HANDLE, v->small(), VK_IMAGE_LAYOUT_GENERAL};
+            t.words[0] = v->littleSerial;
+            t.words[1] = 1;
+            if (b.exact || b.measured) smallSlots_ |= 1u << b.slot;
+            return;
+        }
         const bool there = v && v->view, more = there && v->more && mayHalve(b) && !(b.samplers & ~halving);
         t.image = {VK_NULL_HANDLE, more ? v->more : there ? v->view : missingImage(b.dim, b.returnType), VK_IMAGE_LAYOUT_GENERAL};
         t.words[0] = more ? v->moreSerial : there ? v->serial : uint64_t(b.dim) << 8 | b.returnType;
@@ -1608,6 +1910,7 @@ bool Renderer::chooseSet(Stage stage) {
         }
         if (same) return moved;
     }
+    if (stage == Stage::Pixel) smallSlots_ = 0;
     Told told[MOST_BINDINGS];
     uint32_t starts[STARTS] = {}, k = 0;
     const uint32_t halved = stage == Stage::Pixel ? halving(s, bindings) : 0;
@@ -1677,7 +1980,7 @@ void Renderer::pushStarts(Stage stage, VkPipelineLayout layout) {
         vk.CmdPushConstants(c, layout, push, at, uint32_t(sizeof starts), starts.data());
     });
     // The two kinds of work share these bytes.
-    if (compute) std::fill_n(pushed_.begin(), GRAPHICS * starts.size(), ~0u), push_ = true;
+    if (compute) std::fill_n(pushed_.begin(), GRAPHICS * starts.size(), ~0u), push_ = true, scalesTold_ = ~0ull;
     else std::fill_n(pushed_.begin() + int(Stage::Compute) * starts.size(), starts.size(), ~0u);
 }
 
@@ -1821,7 +2124,7 @@ void Renderer::stopCount(size_t index) {
     for (auto& q : active_) {
         if (q->kind() != c.kind || q->stream() != c.stream) continue;
         Guard guard(q->lock);
-        q->slots.push_back(c.slot);
+        q->slots.push_back({c.slot, small_ && c.kind == QueryPools::Occlusion ? 1 / (scene_.across() * scene_.down()) : 1});
         q->submission = gpu.recording;
     }
     startCounts_ = true;
@@ -1865,7 +2168,7 @@ void Renderer::endQuery(Query& query) {
         if (slot) put([s = *slot](const Vk& vk, VkCommandBuffer c) { vk.CmdWriteTimestamp2(c, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, s.pool, s.index); });
         Guard guard(query.lock);
         query.slots.clear();
-        if (slot) query.slots.push_back(std::move(slot));
+        if (slot) query.slots.push_back({std::move(slot)});
     }
     {
         Guard guard(query.lock);
@@ -1917,7 +2220,8 @@ void Renderer::updateImage(Image& image, const ImageRegion& to, const Staging& f
     copy.imageSubresource = {image.copyAspects(), to.mip - image.dropped, to.layer, to.layers};
     copy.imageOffset = to.offset;
     copy.imageExtent = to.extent;
-    if (image.lastUse < gpu.recording && !image.clearWaits) {
+    if (image.lastUse < gpu.recording && !image.clearWaits && image.inFull) {
+        image.inLittle = false;
         gpu.early([&](VkCommandBuffer c) {
             // It may have been made, and filled, among the very same commands.
             betweenCopies(gpu.vk, c);
@@ -1946,6 +2250,11 @@ void Renderer::copyImage(Image& to, uint32_t toMip, uint32_t toLayer, VkOffset3D
     if (toMip < to.dropped || fromMip < from.dropped) return;
     toMip -= to.dropped;
     fromMip -= from.dropped;
+    if (size.width == to.desc.width && size.height == to.desc.height && size.width == from.desc.width && size.height == from.desc.height &&
+        to.subresources() == 1 && from.subresources() == 1 && to.desc.depth == 1 && from.desc.depth == 1 && !to.plain) {
+        if (copySmall(to, from)) return;
+        to.inFull = true;
+    }
     Reel* reel = prepareTransfer({&from}, {&to});
     if (!reel) return;
     // A place in plain memory, as copies between it and images want it.
@@ -2024,7 +2333,7 @@ void Renderer::copyCount(Buffer& to, uint32_t offset, Uav& from) {
 
 // The mean of samples just drawn is best taken while they are still in the chip: on its way to memory
 // goes one number for each pixel instead of all samples, and often these need not go there at all.
-bool Renderer::resolveInPass(Image& to, uint32_t toMip, uint32_t toLayer, Image& from, uint32_t fromMip, uint32_t fromLayer) {
+bool Renderer::resolveInPass(Image& to, uint32_t toMip, uint32_t toLayer, Image& from, uint32_t fromMip, uint32_t fromLayer, bool small) {
     if (from.drawn.tape != tape_ || !(to.bind & D3D11_BIND_RENDER_TARGET) || to.shares || to.depth || to.desc.depth > 1 || to.altered) return false;
     endPass(false);
     const uint32_t step = from.drawn.step;
@@ -2035,28 +2344,28 @@ bool Renderer::resolveInPass(Image& to, uint32_t toMip, uint32_t toLayer, Image&
         if (a.view->resource == &from && a.view->mip == fromMip && a.view->layer == fromLayer && a.view->layers == 1) found = &a;
     });
     const VkExtent3D size = to.extent(toMip), all = from.extent(fromMip);
-    if (!found || found == &p.depth || found->mean || found->discarded || p.layers != 1 || p.size.width != all.width || p.size.height != all.height ||
-        size.width != all.width || size.height != all.height)
+    if (!found || found == &p.depth || found->mean || found->discarded || p.layers != 1 || size.width != all.width || size.height != all.height ||
+        !same(p.size, small ? scene_.size() : VkExtent2D{all.width, all.height}))
         return false;
     const Format& f = found->view->format;
     if (f.numbers != Format::Fraction || to.turned != from.turned ||
         !(f.vk == to.format.vk || ((to.format.typeless || to.dxgiOwner) && to.viewable(f.vk))))
         return false;
     found->mean = &to;
+    found->meanOn = small ? to.little.handle : to.handle;
     found->meanMip = toMip;
     found->meanLayer = toLayer;
     p.fence |= to.used.tape == tape_;
     const bool whole = to.desc.mips == 1 && to.desc.layers == 1;
     if (whole) {
-        // Whatever was in it, or waits to be cleared, nobody sees.
-        std::erase_if(clears_, [&](auto& c) { return c.view->resource == &to; });
-        to.clearWaits = false;
-        discard(to, nullptr);
+        overwritten(to);
         seen(to, true);
     } else {
         needed(to);
     }
     to.undefined = false;
+    to.inLittle = small;
+    to.inFull = !small;
     to.lastUse = gpu.recording;
     to.writtenIn = p.stretch;
     to.version++;
@@ -2068,8 +2377,22 @@ bool Renderer::resolveInPass(Image& to, uint32_t toMip, uint32_t toLayer, Image&
 void Renderer::resolve(Image& to, uint32_t toMip, uint32_t toLayer, Image& from, uint32_t fromMip, uint32_t fromLayer, VkFormat) {
     need(to, Want::Exact);
     need(from, Want::Exact);
-    if (!to.clearWaits || (to.desc.mips == 1 && to.desc.layers == 1))
-        if (!from.clearWaits && resolveInPass(to, toMip, toLayer, from, fromMip, fromLayer)) return;
+    const bool all = to.subresources() == 1 && to.desc.depth == 1;
+    if (all && from.subresources() == 1 && staysSmall(to, from)) {
+        if (resolveInPass(to, 0, 0, from, 0, 0, true)) return;
+        overwritten(to);
+        Reel* reel = transfer({&from}, {&to});
+        VkImageResolve r = {};
+        r.srcSubresource = r.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        r.extent = {scene_.size().width, scene_.size().height, 1};
+        put(*reel, [a = from.little.handle, b = to.little.handle, r](const Vk& vk, VkCommandBuffer c) {
+            vk.CmdResolveImage(c, a, VK_IMAGE_LAYOUT_GENERAL, b, VK_IMAGE_LAYOUT_GENERAL, 1, &r);
+        });
+        to.inFull = false;
+        to.inLittle = true;
+        return;
+    }
+    if ((!to.clearWaits || all) && !from.clearWaits && from.inFull && (to.inFull || all) && resolveInPass(to, toMip, toLayer, from, fromMip, fromLayer, false)) return;
     Reel* reel = prepareTransfer({&from}, {&to});
     if (!reel) return;
     VkImageResolve r = {};
@@ -2155,7 +2478,24 @@ void Renderer::clearUav(Uav& view, const std::array<uint32_t, 4>& bits, bool fra
 void Renderer::blit(Image& to, uint32_t toMip, uint32_t toLayer, const VkOffset3D at[2], Image& from, uint32_t fromMip, uint32_t fromLayer, const VkOffset3D of[2],
                     bool smooth) {
     if (toMip < to.dropped || fromMip < from.dropped) return;
-    Reel* reel = prepareTransfer({&from}, {&to});
+    const auto all = [](const Image& i, const VkOffset3D o[2]) {
+        return !o[0].x && !o[0].y && o[1].x == int32_t(i.desc.width) && o[1].y == int32_t(i.desc.height) && i.subresources() == 1 && i.desc.depth == 1;
+    };
+    // No more of it is wanted than there is in the smaller one.
+    bool small = false;
+    if (scene_.holds(from) && all(from, of))
+        small = uint32_t(std::abs(at[1].x - at[0].x)) <= from.little.size.width && uint32_t(std::abs(at[1].y - at[0].y)) <= from.little.size.height;
+    Reel* reel = nullptr;
+    if (small) {
+        need(to, Want::Exact);
+        if (to.turned) remake(to);
+        complete(to);
+        if (to.altered) return;
+        to.inLittle = false;
+        reel = transfer({&from}, {&to});
+    } else {
+        reel = prepareTransfer({&from}, {&to});
+    }
     if (!reel) return;
     VkImageBlit r = {};
     r.srcSubresource = {from.format.aspects, fromMip - from.dropped, fromLayer, 1};
@@ -2164,8 +2504,9 @@ void Renderer::blit(Image& to, uint32_t toMip, uint32_t toLayer, const VkOffset3
         r.srcOffsets[i] = of[i];
         r.dstOffsets[i] = at[i];
     }
+    if (small) r.srcOffsets[1] = {int32_t(from.little.size.width), int32_t(from.little.size.height), of[1].z};
     const VkFilter filter = smooth && from.format.aspects == VK_IMAGE_ASPECT_COLOR_BIT ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
-    put(*reel, [a = from.handle, b = to.handle, r, filter](const Vk& vk, VkCommandBuffer c) {
+    put(*reel, [a = small ? from.little.handle : from.handle, b = to.handle, r, filter](const Vk& vk, VkCommandBuffer c) {
         vk.CmdBlitImage(c, a, VK_IMAGE_LAYOUT_GENERAL, b, VK_IMAGE_LAYOUT_GENERAL, 1, &r, filter);
     });
 }

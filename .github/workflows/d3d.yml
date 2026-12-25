@@ -64,6 +64,10 @@ jobs:
           clang++ -std=c++20 -O2 -fno-exceptions -fno-rtti -fno-math-errno -march=armv8-a -Wall -Wextra -o astc \
             native/d3d/test/host/astc.cpp native/d3d/src/astc.cpp
           ./astc "$(ls /usr/bin/astcenc* | head -n 1)"
+          for part in level pace; do
+            clang++ -std=c++20 -O2 -Wall -Wextra -o $part native/d3d/test/host/$part.cpp
+            ./$part
+          done
           clang++ -std=c++20 -O2 -fno-exceptions -fno-rtti -fno-math-errno -march=armv8-a -Wall -Wextra -o squeeze \
             native/d3d/test/host/squeeze.cpp native/d3d/src/squeeze.cpp
           ./squeeze

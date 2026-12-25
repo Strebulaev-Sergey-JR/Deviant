@@ -206,6 +206,7 @@ bool ShaderCode::create() {
     const bool moves = info.stage == Stage::Vertex || info.stage == Stage::Pixel || info.stage == Stage::Compute;
     for (auto& b : info.bindings) {
         kinds.push_back(types[int(b.kind)]);
+        opens |= b.kind >= Binding::Kind::RwTexture;
         if (b.kind != Binding::Kind::Constants) continue;
         constants.push_back(uint8_t(kinds.size() - 1));
         if (moves && moving < most) kinds.back() = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, moving++;

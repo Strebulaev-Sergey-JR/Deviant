@@ -13,7 +13,7 @@ enum Part : uint32_t {
     Behind,  // the game waits in Present for the frames it is ahead of
     Held,    // the game is held back, for its next frame to begin no sooner than it must
     Asked,   // the game waits for what it reads back or writes over
-    Paced,   // the game asked for fewer frames than the screen shows
+    Paced,   // a frame is kept, for all of them to be seen equally long
     Idle,    // the recording thread has nothing to do
     Screen,  // the recording thread waits for a picture of the screen
     Chip,    // the recording thread waits for the chip
@@ -21,12 +21,29 @@ enum Part : uint32_t {
     Drawn,   // the chip is at work
     PARTS
 };
-enum Number : uint32_t { Submissions, Passes, Draws, Dispatches, Pipelines, Answer /* from the game's beginning of a frame to its end on the chip */, NUMBERS };
+enum Number : uint32_t {
+    Submissions,
+    Passes,
+    Draws,
+    Dispatches,
+    Pipelines,
+    Answer,     // from the game's beginning of a frame to its end on the chip
+    // Why a frame went to the chip in more than one piece: the game wished it, or asked for something that
+    // was only just drawn, or the screen had no picture free. Else it was that the chip had nothing to do.
+    Wished,
+    Questions,
+    Roomless,
+    NUMBERS
+};
 
 inline std::atomic<uint64_t> parts[PARTS];  // in ticks of the clock, Drawn in nanoseconds; they only grow
 inline std::atomic<uint32_t> numbers[NUMBERS];
 // Set when a frame could not be shown because there is no window to see it in: its time says nothing.
 inline std::atomic<bool> unseen = false;
+// How large scenes are drawn, in hundredths of each side.
+inline std::atomic<uint32_t> scene = 100;
+// How many pictures the screen shows a second, as far as is known.
+inline std::atomic<uint32_t> rate = 0;
 // How many times the figures were written down, for whoever adds something to each of them.
 inline std::atomic<uint32_t> period = 0;
 

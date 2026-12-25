@@ -272,6 +272,72 @@ TEST(shown_and_measured) {
     DestroyWindow(window);
 }
 
+// A game that asks in each frame about something it ended in the one before: that is on its way, so the
+// frame stays in one piece. Only what was ended just now has to be sent off for an answer to come.
+TEST(shown_while_asking) {
+    HWND window = makeWindow(320, 200);
+    DXGI_SWAP_CHAIN_DESC d = plainChain(window, 320, 200);
+    P<IDXGISwapChain> chain;
+    OK(makeChain(d, &chain));
+    P<ID3D11Texture2D> back;
+    P<ID3D11RenderTargetView> view;
+    OK(chain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&back)));
+    OK(device->CreateRenderTargetView(back, nullptr, &view));
+    D3D11_QUERY_DESC q = {D3D11_QUERY_EVENT, 0};
+    P<ID3D11Query> ended[4], now;
+    for (auto& query : ended) OK(device->CreateQuery(&q, &query));
+    OK(device->CreateQuery(&q, &now));
+    auto vs = vertexShader("float4 vs(uint i : SV_VertexID) : SV_Position { return float4(i == 1 ? 3 : -1, i == 2 ? -3 : 1, 0.5, 1); }");
+    auto ps = pixelShader("float4 ps() : SV_Target { return float4(0, 1, 0, 1); }");
+    auto draw = [&] {
+        ID3D11RenderTargetView* views[] = {view};
+        D3D11_VIEWPORT all = {0, 0, 320, 200, 0, 1};
+        context->OMSetRenderTargets(1, views, nullptr);
+        context->RSSetViewports(1, &all);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context->VSSetShader(vs, nullptr, 0);
+        context->PSSetShader(ps, nullptr, 0);
+        context->Draw(3, 0);
+    };
+    uint32_t frames = 0, answers = 0;
+    auto frame = [&] {
+        draw();
+        if (frames) CHECK(context->GetData(ended[(frames - 1) % 4], nullptr, 0, 0) != DXGI_ERROR_INVALID_CALL);
+        // Ended in this very frame: whoever only looks has nothing cut in two either.
+        context->End(now);
+        context->GetData(now, nullptr, 0, D3D11_ASYNC_GETDATA_DONOTFLUSH);
+        draw();
+        context->End(ended[frames % 4]);
+        CHECK(SUCCEEDED(chain->Present(0, 0)));
+        frames++;
+        answers += frames >= 4 && context->GetData(ended[frames % 4], nullptr, 0, 0) == S_OK;
+    };
+    if (getenv("GAMEDECK_PACE")) {
+        std::string text = figures();
+        // The first figures may be of what was drawn before.
+        for (int part = 0; part < 2; part++) {
+            const std::string before = text;
+            for (ULONGLONG until = GetTickCount64() + 10000; GetTickCount64() < until && (text = figures()) == before;) frame();
+        }
+        printf("info: %s\n", text.c_str());
+        CHECK(figure(text, "frames") > 0 && figure(text, "questions") == 0 && figure(text, "wished") == 0);
+    } else {
+        for (int i = 0; i < 40; i++) frame();
+    }
+    CHECK(answers > 0);
+    // And without another frame both ways of asking come to an end.
+    for (UINT flags : {0u, UINT(D3D11_ASYNC_GETDATA_DONOTFLUSH)}) {
+        draw();
+        context->End(now);
+        HRESULT hr = S_FALSE;
+        for (ULONGLONG until = GetTickCount64() + 10000; GetTickCount64() < until && (hr = context->GetData(now, nullptr, 0, flags)) == S_FALSE;) Sleep(0);
+        CHECK(hr == S_OK);
+    }
+    context->ClearState();
+    chain = {};
+    DestroyWindow(window);
+}
+
 // A frame as games make them: samples whose mean is all that is looked at, depth beside it, constants
 // that change in the middle of a pass, and depth on the screen that has no part in anything.
 TEST(shown_in_few_passes) {
@@ -379,4 +445,275 @@ TEST(shown_in_few_passes) {
     context->ClearState();
     chain = {};
     DestroyWindow(window);
+}
+
+// A chip that cannot keep up gets less to do: what a game draws as large as the screen and looks at later
+// is drawn smaller. The game must not notice, and what it draws onto the screen itself stays as it is.
+// A device of its own is told to do so at once.
+struct Smaller {
+    explicit Smaller(const char* level) {
+        SetEnvironmentVariableA("GAMEDECK_TEST_LEVEL", level);
+        const HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &own, nullptr, &ownContext);
+        SetEnvironmentVariableA("GAMEDECK_TEST_LEVEL", nullptr);
+        if (FAILED(hr)) FAIL("no device: %08lx", static_cast<unsigned long>(hr));
+        device = own;
+        context = ownContext;
+        window = makeWindow(320, 200);
+        DXGI_SWAP_CHAIN_DESC d = plainChain(window, 320, 200);
+        if (FAILED(makeChain(d, &chain)) || FAILED(chain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&back.texture))) ||
+            FAILED(device->CreateRenderTargetView(back.texture, nullptr, &back.view)))
+            FAIL("no picture to draw into");
+        vs = vertexShader("float4 vs(uint i : SV_VertexID) : SV_Position { return float4(i == 1 ? 3 : -1, i == 2 ? -3 : 1, 0.5, 1); }");
+        behind = vertexShader("float4 vs(uint i : SV_VertexID) : SV_Position { return float4(i == 1 ? 3 : -1, i == 2 ? -3 : 1, 0.75, 1); }");
+        // Where it is on the screen is all these know. Every other pixel of a corner is white.
+        scene = pixelShader(R"(float4 ps(float4 p : SV_Position) : SV_Target {
+            int2 i = p.xy;
+            if (i.x >= 20 && i.x < 60 && i.y >= 140) return (i.x + i.y) & 1 ? float4(1, 1, 1, 1) : float4(0, 0, 0, 1);
+            return p.x < 160 ? float4(1, 0, 0, 1) : float4(0, 1, 0, 1); })");
+        paint = pixelShader("cbuffer C : register(b0) { float4 c; } float4 ps() : SV_Target { return c; }");
+        color = buffer(nullptr, 16, D3D11_BIND_CONSTANT_BUFFER);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context->VSSetShader(vs, nullptr, 0);
+        D3D11_RASTERIZER_DESC r = {D3D11_FILL_SOLID, D3D11_CULL_NONE};
+        r.DepthClipEnable = r.ScissorEnable = TRUE;
+        if (FAILED(device->CreateRasterizerState(&r, &cut))) FAIL("no scissors");
+    }
+    ~Smaller() {
+        context->ClearState();
+        context->Flush();
+        chain = {};
+        DestroyWindow(window);
+        device = before;
+        context = contextBefore;
+    }
+    void draw(ID3D11PixelShader* ps, std::vector<ID3D11ShaderResourceView*> reads = {}) {
+        context->PSSetShader(ps, nullptr, 0);
+        context->PSSetShaderResources(0, UINT(reads.size()), reads.data());
+        context->Draw(3, 0);
+        std::fill(reads.begin(), reads.end(), nullptr);
+        context->PSSetShaderResources(0, UINT(reads.size()), reads.data());
+    }
+    void part(float r, float g, float b, D3D11_RECT where) {
+        const float c[4] = {r, g, b, 1};
+        context->UpdateSubresource(color, 0, nullptr, c, 0, 0);
+        ID3D11Buffer* b0 = color;
+        context->PSSetConstantBuffers(0, 1, &b0);
+        context->RSSetState(cut);
+        context->RSSetScissorRects(1, &where);
+        draw(paint);
+        context->RSSetState(nullptr);
+    }
+    // Whether the corner has every pixel the game drew there.
+    static bool sharp(const Picture& p) {
+        for (UINT x = 30; x < 50; x++)
+            if (((p.at<uint32_t>(x, 170) & 255) > 128) != (x & 1)) return false;
+        return true;
+    }
+
+    ID3D11Device* const before = device;
+    ID3D11DeviceContext* const contextBefore = context;
+    P<ID3D11Device> own;
+    P<ID3D11DeviceContext> ownContext;
+    HWND window;
+    P<IDXGISwapChain> chain;
+    Target back;
+    P<ID3D11VertexShader> vs, behind;
+    P<ID3D11PixelShader> scene, paint;
+    P<ID3D11Buffer> color;
+    P<ID3D11RasterizerState> cut;
+};
+static P<ID3D11Texture2D> depthOf(UINT samples, ID3D11DepthStencilView** view, ID3D11ShaderResourceView** read = nullptr) {
+    D3D11_TEXTURE2D_DESC z = {320, 200, 1, 1, DXGI_FORMAT_R24G8_TYPELESS, {samples, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE, 0, 0};
+    P<ID3D11Texture2D> t;
+    D3D11_DEPTH_STENCIL_VIEW_DESC d = {DXGI_FORMAT_D24_UNORM_S8_UINT, samples > 1 ? D3D11_DSV_DIMENSION_TEXTURE2DMS : D3D11_DSV_DIMENSION_TEXTURE2D};
+    D3D11_SHADER_RESOURCE_VIEW_DESC s = {};
+    s.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+    s.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+    s.Texture2D.MipLevels = 1;
+    if (FAILED(device->CreateTexture2D(&z, nullptr, &t)) || FAILED(device->CreateDepthStencilView(t, &d, view)) || (read && FAILED(device->CreateShaderResourceView(t, &s, read))))
+        FAIL("no depth");
+    return t;
+}
+
+TEST(shown_smaller) {
+    Smaller s("4");
+    auto world = target(320, 200), grabbed = target(320, 200), after = target(320, 200, DXGI_FORMAT_R16G16B16A16_FLOAT), half = target(160, 100);
+    P<ID3D11DepthStencilView> depth;
+    P<ID3D11ShaderResourceView> depthRead;
+    auto deep = depthOf(1, &depth, &depthRead);
+    D3D11_DEPTH_STENCIL_DESC on = {TRUE, D3D11_DEPTH_WRITE_MASK_ALL, D3D11_COMPARISON_LESS_EQUAL}, off = {};
+    P<ID3D11DepthStencilState> tested, flat;
+    OK(device->CreateDepthStencilState(&on, &tested));
+    OK(device->CreateDepthStencilState(&off, &flat));
+    P<ID3D11SamplerState> smooth;
+    D3D11_SAMPLER_DESC how = {D3D11_FILTER_MIN_MAG_MIP_LINEAR, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE_ADDRESS_CLAMP};
+    how.MaxLOD = 100;
+    OK(device->CreateSamplerState(&how, &smooth));
+    auto halved = pixelShader(R"(Texture2D t : register(t0); Texture2D<float> z : register(t1); float4 ps(float4 p : SV_Position) : SV_Target {
+        uint w, h;
+        t.GetDimensions(w, h);
+        float4 c = t.Load(int3(p.xy, 0));
+        if (w != 320 || h != 200 || abs(z.Load(int3(p.xy, 0)) - 0.5) > 0.01) return float4(1, 0, 1, 1);
+        return float4(c.rgb * 0.5, 1); })");
+    auto everyOther = pixelShader("Texture2D t : register(t0); float4 ps(float4 p : SV_Position) : SV_Target { return t.Load(int3(p.xy * 2, 0)); }");
+    auto shown = pixelShader(R"(Texture2D t : register(t0); SamplerState s : register(s0); float4 ps(float4 p : SV_Position) : SV_Target {
+        int2 i = p.xy;
+        if (i.x >= 20 && i.x < 60 && i.y >= 140) return (i.x + i.y) & 1 ? float4(1, 1, 1, 1) : float4(0, 0, 0, 1);
+        return t.Sample(s, p.xy / float2(320, 200)); })");
+    P<ID3D11Query> seen;
+    D3D11_QUERY_DESC count = {D3D11_QUERY_OCCLUSION, 0};
+    OK(device->CreateQuery(&count, &seen));
+    P<ID3D11DeviceContext1> more;
+    OK(context->QueryInterface(__uuidof(ID3D11DeviceContext1), reinterpret_cast<void**>(&more)));
+    ID3D11SamplerState* samplers[] = {smooth};
+    context->PSSetSamplers(0, 1, samplers);
+    bool meddles = false;
+    auto frame = [&] {
+        clear(world, 0, 0, 0, 1);
+        context->ClearDepthStencilView(depth, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1, 0);
+        drawInto(world, depth);
+        context->OMSetDepthStencilState(tested, 0);
+        context->Begin(seen);
+        s.draw(s.scene);
+        context->End(seen);
+        s.part(0, 0, 1, {200, 40, 260, 80});
+        // Hidden by what is there.
+        context->VSSetShader(s.behind, nullptr, 0);
+        s.part(1, 1, 0, {0, 0, 320, 200});
+        context->VSSetShader(s.vs, nullptr, 0);
+        const float white[4] = {1, 1, 1, 1};
+        const D3D11_RECT box = {100, 100, 140, 130};
+        more->ClearView(world.view, white, &box, 1);
+        if (meddles) {
+            const std::vector<uint32_t> cyan(16, 0xFFFFFF00);
+            const D3D11_BOX where = {8, 8, 0, 12, 12, 1};
+            context->UpdateSubresource(world.texture, 0, &where, cyan.data(), 16, 0);
+            s.part(1, 1, 1, {300, 180, 310, 190});
+        }
+        context->CopyResource(grabbed.texture, world.texture);
+        context->OMSetDepthStencilState(flat, 0);
+        drawInto(after);
+        s.draw(halved, {grabbed.read, depthRead});
+        drawInto(half);
+        s.draw(everyOther, {after.read});
+        clear(s.back, 0, 0, 0, 1);
+        drawInto(s.back);
+        s.draw(shown, {after.read});
+        s.part(0, 0, 1, {300, 20, 310, 30});
+    };
+    auto right = [&] {
+        for (auto& t : {world, grabbed}) {
+            auto p = look(t.texture);
+            PIXEL(p, 80, 60, 255, 0, 0, 255);
+            PIXEL(p, 180, 60, 0, 255, 0, 255);
+            PIXEL(p, 230, 60, 0, 0, 255, 255);
+            PIXEL(p, 270, 60, 0, 255, 0, 255);
+            PIXEL(p, 120, 115, 255, 255, 255, 255);
+            PIXEL(p, 90, 115, 255, 0, 0, 255);
+        }
+        PIXEL(look(half.texture), 40, 30, 128, 0, 0, 255, 1);
+        PIXEL(look(half.texture), 115, 30, 0, 0, 128, 255, 1);
+        auto p = look(s.back.texture);
+        PIXEL(p, 80, 60, 128, 0, 0, 255, 1);
+        PIXEL(p, 180, 60, 0, 128, 0, 255, 1);
+        PIXEL(p, 230, 60, 0, 0, 128, 255, 1);
+        PIXEL(p, 120, 115, 128, 128, 128, 255, 1);
+        PIXEL(p, 305, 25, 0, 0, 255, 255);
+        CHECK(Smaller::sharp(p));
+        UINT64 pixels = 0;
+        while (context->GetData(seen, &pixels, sizeof pixels, 0) == S_FALSE) Sleep(1);
+        CHECK(pixels > 60000 && pixels < 68000);
+    };
+    frame();
+    right();
+    CHECK(Smaller::sharp(look(world.texture)));
+    // It begins once all of this has been drawn for a while.
+    auto until = [&](bool sharp) {
+        for (ULONGLONG end = GetTickCount64() + 10000; GetTickCount64() < end;) {
+            for (int i = 0; i < 20; i++) {
+                frame();
+                CHECK(SUCCEEDED(s.chain->Present(0, 0)));
+                Sleep(4);
+            }
+            frame();
+            if (Smaller::sharp(look(world.texture)) == sharp) return true;
+        }
+        return false;
+    };
+    CHECK(until(false));
+    right();
+    frame();
+    right();
+    // Now the game changes some of it by itself, each time. That is no good in another size.
+    meddles = true;
+    frame();
+    PIXEL(look(world.texture), 10, 10, 0, 255, 255, 255);
+    CHECK(until(true));
+    right();
+    PIXEL(look(world.texture), 10, 10, 0, 255, 255, 255);
+}
+
+// The same with several samples, whose mean goes to a texture, or onto the screen.
+TEST(shown_smaller_of_samples) {
+    Smaller s("3");
+    auto many = target(320, 200, DXGI_FORMAT_R8G8B8A8_UNORM, 4), mean = target(320, 200);
+    P<ID3D11DepthStencilView> depth;
+    auto deep = depthOf(4, &depth);
+    D3D11_DEPTH_STENCIL_DESC on = {TRUE, D3D11_DEPTH_WRITE_MASK_ALL, D3D11_COMPARISON_LESS_EQUAL};
+    P<ID3D11DepthStencilState> tested;
+    OK(device->CreateDepthStencilState(&on, &tested));
+    context->OMSetDepthStencilState(tested, 0);
+    auto shown = pixelShader("Texture2D t : register(t0); float4 ps(float4 p : SV_Position) : SV_Target { return t.Load(int3(p.xy, 0)); }");
+    bool onto = false;
+    auto frame = [&] {
+        clear(many, 0, 0, 0, 1);
+        context->ClearDepthStencilView(depth, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1, 0);
+        drawInto(many, depth);
+        s.draw(s.scene);
+        s.part(0, 0, 1, {200, 40, 260, 80});
+        if (onto) {
+            context->ResolveSubresource(s.back.texture, 0, many.texture, 0, DXGI_FORMAT_R8G8B8A8_UNORM);
+            drawInto(s.back);
+        } else {
+            context->ResolveSubresource(mean.texture, 0, many.texture, 0, DXGI_FORMAT_R8G8B8A8_UNORM);
+            clear(s.back, 0, 0, 0, 1);
+            drawInto(s.back);
+            s.draw(shown, {mean.read});
+        }
+        s.part(1, 1, 1, {300, 20, 310, 30});
+    };
+    auto right = [&](ID3D11Texture2D* t) {
+        auto p = look(t);
+        PIXEL(p, 80, 60, 255, 0, 0, 255);
+        PIXEL(p, 180, 60, 0, 255, 0, 255);
+        PIXEL(p, 230, 60, 0, 0, 255, 255);
+        return Smaller::sharp(p);
+    };
+    for (bool direct : {false, true}) {
+        onto = direct;
+        ID3D11Texture2D* const result = onto ? s.back.texture : mean.texture;
+        bool small = false;
+        for (ULONGLONG end = GetTickCount64() + 10000; GetTickCount64() < end && !small;) {
+            for (int i = 0; i < 40; i++) {
+                frame();
+                CHECK(SUCCEEDED(s.chain->Present(0, 0)));
+                Sleep(4);
+            }
+            frame();
+            small = !right(result);
+        }
+        CHECK(small);
+        PIXEL(look(s.back.texture), 305, 25, 255, 255, 255, 255);
+        PIXEL(look(s.back.texture), 80, 60, 255, 0, 0, 255);
+    }
+    // All at once somebody wants the samples themselves.
+    auto third = pixelShader("Texture2DMS<float4> t : register(t0); float4 ps(float4 p : SV_Position) : SV_Target { return t.Load(int2(p.xy), 2); }");
+    frame();
+    ID3D11ShaderResourceView* reads[] = {many.read};
+    auto copy = target(320, 200, DXGI_FORMAT_R8G8B8A8_UNORM, 4);
+    context->CopyResource(copy.texture, many.texture);
+    drawInto(mean);
+    reads[0] = copy.read;
+    s.draw(third, {reads[0]});
+    right(mean.texture);
 }

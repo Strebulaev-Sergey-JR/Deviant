@@ -88,6 +88,7 @@ Image::Image(Gpu& gpu, const ImageDesc& d) : Resource(gpu), desc(d) {
 
 Image::~Image() {
     if (keep && gpu.store) gpu.store->remove(*this);
+    forgetLittle();
     if (borrowed || (!handle && !plainBuffer)) return;
     if (shared) {
         {
@@ -213,19 +214,19 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
     return failed ? E_OUTOFMEMORY : S_OK;
 }
 
-HRESULT Image::make(VkFormat as, uint32_t less, VkImage& image, Memory& into, bool grow) const {
+HRESULT Image::make(VkFormat as, uint32_t less, VkImage& image, Memory& into, bool grow, const VkExtent2D* size) const {
     const uint32_t skipped = dropped + less;
     VkImageCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
     info.imageType = desc.dimension == D3D11_RESOURCE_DIMENSION_TEXTURE1D ? VK_IMAGE_TYPE_1D
                      : desc.dimension == D3D11_RESOURCE_DIMENSION_TEXTURE3D ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D;
     info.format = as;
-    info.extent = extent(skipped);
+    info.extent = size ? VkExtent3D{size->width, size->height, 1} : extent(skipped);
     info.mipLevels = desc.mips - skipped + (as != keptAs() && halves());
     info.arrayLayers = desc.layers;
     info.samples = VkSampleCountFlagBits(desc.samples);
     info.tiling = VK_IMAGE_TILING_OPTIMAL;
     info.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    if (desc.bind & D3D11_BIND_SHADER_RESOURCE) info.usage |= VK_IMAGE_USAGE_SAMPLED_BIT;
+    if ((desc.bind & D3D11_BIND_SHADER_RESOURCE) || size) info.usage |= VK_IMAGE_USAGE_SAMPLED_BIT;
     if (desc.bind & D3D11_BIND_RENDER_TARGET) info.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     if (desc.bind & D3D11_BIND_DEPTH_STENCIL) info.usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
     if (desc.bind & D3D11_BIND_UNORDERED_ACCESS) info.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
@@ -332,6 +333,71 @@ void Image::become(VkImage image, const Memory& now, VkFormat as, uint32_t less,
     absent = gone || !handle;
     altered = absent || instead;
     for (View* v : views) v->lookAgain();
+}
+
+bool Image::lessen(VkExtent2D size) {
+    forgetLittle();
+    inFull = true;
+    if (FAILED(make(keptAs(), 0, little.handle, little.memory, true, &size))) return false;
+    little.size = size;
+    VkImageViewUsageCreateInfo use = {VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO, nullptr, VK_IMAGE_USAGE_SAMPLED_BIT};
+    VkImageViewCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, &use};
+    info.image = little.handle;
+    info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    info.format = keptAs();
+    info.subresourceRange = {VkImageAspectFlags(depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT), 0, 1, 0, 1};
+    if (gpu.vk.CreateImageView(gpu.device, &info, nullptr, &little.seen) != VK_SUCCESS) {
+        forgetLittle();
+        return false;
+    }
+    little.serial = gpu.serial();
+    // Nobody has used it before, so this may go ahead of everything.
+    gpu.early([&](VkCommandBuffer c) {
+        VkImageMemoryBarrier2 b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+        b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        b.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+        b.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+        b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        b.image = little.handle;
+        b.subresourceRange = {format.aspects, 0, 1, 0, 1};
+        VkDependencyInfo d = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        d.imageMemoryBarrierCount = 1;
+        d.pImageMemoryBarriers = &b;
+        gpu.vk.CmdPipelineBarrier2(c, &d);
+    });
+    return true;
+}
+
+void Image::forgetLittle() {
+    inLittle = false;
+    if (!little.handle) return;
+    std::vector<VkImageView> old = {little.seen, little.whole};
+    {
+        Guard guard(gpu.viewsLock);
+        for (View* v : views)
+            if (v->littleView) old.push_back(std::exchange(v->littleView, VK_NULL_HANDLE));
+    }
+    gpu.later([gpu = &gpu, old = std::move(old), handle = little.handle, memory = little.memory] {
+        for (auto v : old) gpu->vk.DestroyImageView(gpu->device, v, nullptr);
+        gpu->vk.DestroyImage(gpu->device, handle, nullptr);
+        gpu->release(memory);
+    });
+    little = {};
+}
+
+VkImageView Image::drawable() {
+    if (little.whole && little.wholeOf == handle) return little.whole;
+    if (little.whole) gpu.later([gpu = &gpu, old = little.whole] { gpu->vk.DestroyImageView(gpu->device, old, nullptr); });
+    little.whole = VK_NULL_HANDLE;
+    VkImageViewUsageCreateInfo use = {VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO, nullptr,
+                                      VkImageUsageFlags(depth ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)};
+    VkImageViewCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, &use};
+    info.image = little.wholeOf = handle;
+    info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    info.format = keptAs();
+    info.subresourceRange = {format.aspects, 0, 1, 0, 1};
+    if (gpu.vk.CreateImageView(gpu.device, &info, nullptr, &little.whole) != VK_SUCCESS) little.whole = VK_NULL_HANDLE;
+    return little.whole;
 }
 
 bool Image::renew() {
@@ -651,15 +717,30 @@ bool View::lookAgain() {
     return view;
 }
 
+VkImageView View::small() {
+    const Image& i = *resource->image();
+    if (littleView || !i.little.handle) return littleView;
+    VkImageViewUsageCreateInfo use = {VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO, nullptr, usage_};
+    VkImageViewCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, &use};
+    info.image = i.little.handle;
+    info.viewType = type_;
+    info.format = seenAs;
+    if (swizzle_) info.components = format.swizzle;
+    info.subresourceRange = {aspects_, 0, 1, 0, 1};
+    if (gpu.vk.CreateImageView(gpu.device, &info, nullptr, &littleView) != VK_SUCCESS) littleView = VK_NULL_HANDLE;
+    littleSerial = gpu.serial();
+    return littleView;
+}
+
 View::~View() {
     if (listed_) {
         Guard guard(gpu.viewsLock);
         std::erase(resource->image()->views, this);
     }
-    if (!view && texels_.empty()) return;
-    gpu.later([gpu = &gpu, view = view, more = more, texels = std::move(texels_)] {
-        if (view) gpu->vk.DestroyImageView(gpu->device, view, nullptr);
-        if (more) gpu->vk.DestroyImageView(gpu->device, more, nullptr);
+    if (!view && !littleView && texels_.empty()) return;
+    gpu.later([gpu = &gpu, view = view, more = more, small = littleView, texels = std::move(texels_)] {
+        for (auto v : {view, more, small})
+            if (v) gpu->vk.DestroyImageView(gpu->device, v, nullptr);
         for (auto& t : texels) gpu->vk.DestroyBufferView(gpu->device, t.view, nullptr);
     });
 }
