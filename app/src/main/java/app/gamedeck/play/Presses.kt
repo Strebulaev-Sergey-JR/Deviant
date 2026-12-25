@@ -35,20 +35,21 @@ class Presses(private val names: List<String>) {
         news = false
         val lines = names.indices.mapNotNull { button -> held[button]?.let { button to it.sum() } }
             .sortedByDescending { it.second }.map { (button, count) ->
-                "${names[button]} $count times, middle hold ${middle(held[button]!!, count)} ms, shortest ${shortest[button]}, " +
+                "${names[button]} $count times, middle hold ${middle(button, count)} ms, shortest ${shortest[button]}, " +
                     "${nearEdge[button]} from near an edge"
             }
         return if (takenAway == 0) lines else listOf("Android took the fingers away $takenAway times") + lines
     }
 
     /** As many presses were shorter than this as were longer. */
-    private fun middle(all: IntArray, count: Int): String {
+    private fun middle(button: Int, count: Int): String {
+        val all = held[button]!!
         var passed = 0
         val step = all.indices.first { step ->
             passed += all[step]
             passed * 2 >= count
         }
-        return if (step == STEPS - 1) "over ${step * STEP}" else "${step * STEP}"
+        return if (step == STEPS - 1) "over ${step * STEP}" else "${maxOf(shortest[button], step * STEP.toLong())}"
     }
 
     private companion object {

@@ -130,8 +130,10 @@ private fun presses() {
     val told = listOf("X 7 times, middle hold over 1000 ms, shortest 2500, 0 from near an edge", "A 5 times, middle hold 92 ms, shortest 14, 1 from near an edge")
     same("what was pressed", presses.news(), told)
     same("nothing new", presses.news(), null)
+    presses.add(1, 338, false)
+    same("pressed once", presses.news()?.last(), "B 1 times, middle hold 338 ms, shortest 338, 0 from near an edge")
     presses.takenAway()
-    same("fingers taken away", presses.news(), listOf("Android took the fingers away 1 times") + told)
+    same("fingers taken away", presses.news(), listOf("Android took the fingers away 1 times") + told + "B 1 times, middle hold 338 ms, shortest 338, 0 from near an edge")
 }
 
 /** What the app decides by itself and needs no phone for. */
