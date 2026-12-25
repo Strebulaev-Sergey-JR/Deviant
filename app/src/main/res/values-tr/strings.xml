@@ -56,7 +56,7 @@
     <string name="sort_name">Ad</string>
     <string name="sort_time">Oynama süresi</string>
     <string name="filter_all">Tümü</string>
-    <string name="filter_phone">Bu telefonda</string>
+    <string name="filter_phone">İndirilenler</string>
     <string name="jump_back_in">Kaldığın yerden devam et</string>
     <string name="library_loading">Kütüphanen yükleniyor…</string>
     <string name="library_empty">Bu hesapta oyun yok.</string>

@@ -8,11 +8,11 @@
     <LinearLayout
         android:id="@+id/header"
         android:layout_width="match_parent"
-        android:layout_height="56dp"
+        android:layout_height="52dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp">
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp">
 
         <TextView style="@style/PageTitle" android:text="@string/tab_library" />
 
@@ -54,22 +54,21 @@
         android:id="@+id/search_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp" />
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp" />
 
     <ListView
         android:id="@+id/games"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="4dp"
         android:layout_weight="1"
         android:clipToPadding="false"
         android:divider="@null"
         android:dividerHeight="0dp"
         android:listSelector="@android:color/transparent"
-        android:paddingStart="16dp"
+        android:paddingStart="12dp"
         android:paddingTop="8dp"
-        android:paddingEnd="16dp"
-        android:paddingBottom="16dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="12dp"
         android:scrollbarStyle="outsideOverlay" />
 </LinearLayout>

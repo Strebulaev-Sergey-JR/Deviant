@@ -58,11 +58,11 @@
     <string name="sort_name">Name</string>
     <string name="sort_time">Play time</string>
     <string name="filter_all">All</string>
-    <string name="filter_phone">On this phone</string>
+    <string name="filter_phone">Downloaded</string>
     <string name="jump_back_in">Jump back in</string>
     <string name="library_loading">Loading your library…</string>
     <string name="library_empty">No games on this account.</string>
-    <string name="none_on_phone">No games on this phone yet. Open a game and tap Download.</string>
+    <string name="none_on_phone">No downloaded games yet. Open a game and tap Download.</string>
     <string name="nothing_found">Nothing found.</string>
     <string name="try_again">Try again</string>
     <string name="back">Back</string>

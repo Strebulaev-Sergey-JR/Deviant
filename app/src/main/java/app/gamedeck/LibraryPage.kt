@@ -6,12 +6,13 @@ import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ArrayAdapter
 import android.widget.BaseAdapter
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ListPopupWindow
 import android.widget.ListView
-import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.TextView
 
@@ -42,7 +43,7 @@ class LibraryPage(
     private val list: ListView = activity.findViewById(R.id.games)
     private val search: EditText = activity.findViewById(R.id.search)
     private val top: View = inflater.inflate(R.layout.library_top, list, false)
-    private val gap = list.px(10)
+    private val gap = list.px(8)
 
     private var games = emptyList<Game>()
     private var shown = emptyList<Game>()
@@ -134,17 +135,30 @@ class LibraryPage(
 
     private fun offered(show: Show) = show <= Show.DOWNLOADED || show == showing || count(show) > 0
 
-    /** A list that opens under what was pressed, with [now] marked in it. */
+    /** A list as wide as what was pressed, opening under it, with [now] marked in it. */
     private fun dropDown(anchor: View, words: List<String>, now: Int, chosen: (Int) -> Unit) {
-        PopupMenu(activity, anchor).apply {
-            words.forEachIndexed { i, word -> menu.add(0, i, i, word).isChecked = i == now }
-            menu.setGroupCheckable(0, true, true)
-            menu.getItem(now).isChecked = true
-            setOnMenuItemClickListener {
-                chosen(it.itemId)
-                true
-            }
-        }.show()
+        val popup = ListPopupWindow(activity)
+        popup.anchorView = anchor
+        popup.width = anchor.width
+        popup.verticalOffset = anchor.px(4)
+        popup.isModal = true
+        popup.setBackgroundDrawable(activity.getDrawable(R.drawable.bg_dropdown))
+        popup.setAdapter(object : ArrayAdapter<String>(activity, R.layout.dropdown_line, words) {
+            override fun getView(position: Int, recycled: View?, parent: ViewGroup) =
+                (super.getView(position, recycled, parent) as TextView).apply {
+                    isActivated = position == now
+                    compoundDrawablesRelative[2]?.mutate()?.alpha = if (position == now) 255 else 0
+                }
+        })
+        popup.setOnItemClickListener { _, _, position, _ ->
+            popup.dismiss()
+            chosen(position)
+        }
+        popup.show()
+        popup.listView?.apply {
+            divider = null
+            setSelection(now)
+        }
     }
 
     /** Looks again at what the player may have changed on another page. */

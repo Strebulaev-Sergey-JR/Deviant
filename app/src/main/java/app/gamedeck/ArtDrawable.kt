@@ -40,8 +40,8 @@ class Art(val picture: Bitmap) {
 
 /**
  * Shows the whole picture, never cut or distorted. Where the frame has another shape, the rest of
- * it is filled with the same picture, blurred. In a frame much wider than the picture, the picture
- * stands at the end and fades into the blur, which leaves a calm place for words at the start.
+ * it is filled with the same picture, blurred. The picture stands in the middle; where the blur is
+ * left on both sides of it, its edges fade into it.
  */
 class ArtDrawable(private val art: Art) : Drawable() {
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -51,7 +51,7 @@ class ArtDrawable(private val art: Art) : Drawable() {
     private val shown = RectF()
     private val behind = RectF()
     private var framed = false
-    private var aside = false
+    private var faded = false
     private val fade = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
 
     override fun onBoundsChange(bounds: Rect) {
@@ -61,11 +61,12 @@ class ArtDrawable(private val art: Art) : Drawable() {
         centre(shown, whole.width() * fit, whole.height() * fit)
         // Under a picture that fills the frame the background would never be seen.
         framed = shown.width() < width - 1 || shown.height() < height - 1
-        aside = width > shown.width() * 1.25f && whole.width() > whole.height()
-        if (aside) {
-            shown.offsetTo(bounds.right - shown.width(), shown.top)
+        faded = shown.width() < width - 1
+        if (faded) {
+            val solid = 0xFF000000.toInt()
             fade.shader = LinearGradient(
-                shown.left, 0f, shown.left + shown.width() * 0.4f, 0f, 0x00000000, 0xFF000000.toInt(), Shader.TileMode.CLAMP,
+                shown.left, 0f, shown.right, 0f,
+                intArrayOf(0, solid, solid, 0), floatArrayOf(0f, EDGE, 1 - EDGE, 1f), Shader.TileMode.CLAMP,
             )
         }
         val fill = max(width / art.blurred.width, height / art.blurred.height)
@@ -80,9 +81,9 @@ class ArtDrawable(private val art: Art) : Drawable() {
             canvas.drawColor(0x40000000)
             canvas.restore()
         }
-        if (aside) canvas.saveLayer(shown, null)
+        if (faded) canvas.saveLayer(shown, null)
         canvas.drawBitmap(art.picture, whole, shown, paint)
-        if (aside) {
+        if (faded) {
             canvas.drawRect(shown, fade)
             canvas.restore()
         }
@@ -104,4 +105,9 @@ class ArtDrawable(private val art: Art) : Drawable() {
 
     @Deprecated("Deprecated in Android")
     override fun getOpacity() = PixelFormat.OPAQUE
+
+    private companion object {
+        /** How much of the picture's width fades at each of its sides. */
+        const val EDGE = 0.08f
+    }
 }

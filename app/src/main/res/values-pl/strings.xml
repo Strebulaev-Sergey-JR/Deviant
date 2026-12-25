@@ -56,7 +56,7 @@
     <string name="sort_name">Nazwa</string>
     <string name="sort_time">Czas gry</string>
     <string name="filter_all">Wszystkie</string>
-    <string name="filter_phone">Na telefonie</string>
+    <string name="filter_phone">Pobrane</string>
     <string name="jump_back_in">Wróć do gry</string>
     <string name="library_loading">Wczytywanie biblioteki…</string>
     <string name="library_empty">Na tym koncie nie ma gier.</string>

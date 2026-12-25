@@ -56,7 +56,7 @@
     <string name="sort_name">Name</string>
     <string name="sort_time">Spielzeit</string>
     <string name="filter_all">Alle</string>
-    <string name="filter_phone">Auf dem Handy</string>
+    <string name="filter_phone">Heruntergeladen</string>
     <string name="jump_back_in">Weiterspielen</string>
     <string name="library_loading">Bibliothek wird geladen…</string>
     <string name="library_empty">Keine Spiele in diesem Account.</string>

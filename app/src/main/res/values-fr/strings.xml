@@ -56,7 +56,7 @@
     <string name="sort_name">Nom</string>
     <string name="sort_time">Temps de jeu</string>
     <string name="filter_all">Tous</string>
-    <string name="filter_phone">Sur ce téléphone</string>
+    <string name="filter_phone">Téléchargés</string>
     <string name="jump_back_in">Reprendre</string>
     <string name="library_loading">Chargement de la bibliothèque…</string>
     <string name="library_empty">Aucun jeu sur ce compte.</string>

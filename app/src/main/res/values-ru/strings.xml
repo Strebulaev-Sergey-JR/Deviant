@@ -56,11 +56,11 @@
     <string name="sort_name">По названию</string>
     <string name="sort_time">По времени в игре</string>
     <string name="filter_all">Все</string>
-    <string name="filter_phone">На телефоне</string>
+    <string name="filter_phone">Скачаны</string>
     <string name="jump_back_in">Продолжить игру</string>
     <string name="library_loading">Загружаем библиотеку…</string>
     <string name="library_empty">На этом аккаунте нет игр.</string>
-    <string name="none_on_phone">На телефоне пока нет игр. Откройте игру и нажмите «Скачать».</string>
+    <string name="none_on_phone">Скачанных игр пока нет. Откройте игру и нажмите «Скачать».</string>
     <string name="nothing_found">Ничего не найдено.</string>
     <string name="try_again">Повторить</string>
     <string name="back">Назад</string>
