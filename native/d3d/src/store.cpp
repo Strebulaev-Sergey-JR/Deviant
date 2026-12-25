@@ -546,8 +546,8 @@ void Store::look(Renderer& r, ULONGLONG now) {
     uint32_t counts[3] = {}, room = jobs_.size() < 6 ? uint32_t(6 - jobs_.size()) : 0;
     {
         Guard guard(lock_);
-        // The aim is half of what all would take.
-        bool above = gpu_.taken > (gpu_.taken + saved_) / 2;
+        // The aim is a quarter of what all would take.
+        bool above = gpu_.taken > (gpu_.taken + saved_) / 4;
         ULONGLONG idle = (above ? idle_ / 4 : idle_) * patience_;
         for (Image* i : images_) {
             Keep& k = *i->keep;

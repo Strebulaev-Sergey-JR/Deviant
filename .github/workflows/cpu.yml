@@ -59,7 +59,7 @@ jobs:
           name: right
           path: right
       - run: |
-          g++ -std=c++20 -O2 -Wall -Wextra -march=armv8-a -fwrapv -static -o check native/cpu/src/*.cpp \
+          g++ -std=c++20 -O2 -Wall -Wextra -march=armv8-a -fwrapv -static -pthread -o check native/cpu/src/*.cpp \
             native/cpu/test/check.cpp native/cpu/test/program.cpp
           setarch -R ./check ${{ matrix.bits }} "$CASES" right/program${{ matrix.bits }}.bin right/right${{ matrix.bits }}.bin
       - name: Show what was written

@@ -1656,7 +1656,7 @@ const uint32_t* Translator::translate(uint64_t key, uint32_t firstOfSites, uint6
 
 // ---- What every stretch shares ----
 
-void Translator::writeShared(Assembler& a, Shared& shared) {
+decltype(Shared::enter) Translator::writeShared(Assembler& a, Shared& shared) {
     const auto save = [&] {
         for (int r = 0; r < 16; r += 2) a.stp(HOST[r], HOST[r + 1], STATE, FIELD(gpr) + 8 * r);
         a.stp(PARITY, ADJUST, STATE, FIELD(parity));
@@ -1677,7 +1677,7 @@ void Translator::writeShared(Assembler& a, Shared& shared) {
     };
     constexpr int FRAME_SIZE = ENTRY_FRAME;
 
-    shared.enter = reinterpret_cast<void (*)(State*, const void*)>(a.code);
+    const auto enter = reinterpret_cast<decltype(Shared::enter)>(a.code);
     a.addSubImm(true, true, false, SP, SP, FRAME_SIZE);
     for (int r = 0; r < 12; r += 2) a.stp(19 + r, 20 + r, SP, 8 * r);
     for (int v = 0; v < 8; v += 2) a.stpD(8 + v, 9 + v, SP, 96 + 8 * v);
@@ -1758,6 +1758,7 @@ void Translator::writeShared(Assembler& a, Shared& shared) {
     a.ldr(3, PLACE, STATE, FIELD(address));
     a.ldr(3, 30, STATE, FIELD(link));
     a.ret();
+    return enter;
 }
 
 }  // namespace cpu
