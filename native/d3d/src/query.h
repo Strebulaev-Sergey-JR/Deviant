@@ -49,7 +49,11 @@ public:
 
     // By the recording thread, under the lock where the game reads them as well.
     Mutex lock;
-    std::vector<QueryPools::Shared> slots;
+    struct Part {
+        QueryPools::Shared slot;
+        float weight = 1;  // how many pixels the game would have seen for each that was drawn
+    };
+    std::vector<Part> slots;
     uint64_t submission = 0;
     // By the thread that draws:
     std::atomic<uint64_t> asked = 0;   // how often it was ended,

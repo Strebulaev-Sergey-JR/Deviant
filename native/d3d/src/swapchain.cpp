@@ -184,6 +184,9 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait,
     uint32_t index = 0;
     Acquire acquire = {};
     bool shown = false;
+    r.shows({picture.desc.width, picture.desc.height}, period, spare);
+    // What was drawn into it may still be small.
+    r.complete(picture);
     bool brighter = picture.format.vk == VK_FORMAT_R8G8B8A8_SRGB || picture.format.vk == VK_FORMAT_B8G8R8A8_SRGB || picture.format.vk == VK_FORMAT_R16G16B16A16_SFLOAT;
     for (int attempt = 0; attempt < 2 && !shown && surface_ && !gpu_.lost; attempt++) {
         if (!chain_ || stale_ || wait != wait_ || brighter != brighter_) {
@@ -228,6 +231,7 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait,
         Image* source = &picture;
         if (picture.desc.samples > 1 && resolved) {
             r.resolve(*resolved, 0, 0, picture, 0, 0, picture.format.vk);
+            r.complete(*resolved);
             source = resolved;
         }
         const auto& to = images_[index];

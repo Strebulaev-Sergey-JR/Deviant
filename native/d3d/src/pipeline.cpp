@@ -392,7 +392,7 @@ const PipelineLayout* Pipelines::layout(ShaderCode* const stages[5], bool indepe
     info.setLayoutCount = count;
     info.pSetLayouts = sets;
     // The same for all, so that they go together.
-    VkPushConstantRange push = {VK_SHADER_STAGE_ALL_GRAPHICS, 0, 5 * PUSH_BYTES_PER_STAGE};
+    VkPushConstantRange push = {VK_SHADER_STAGE_ALL_GRAPHICS, 0, SCALES_AT + sizeof(Scales)};
     info.pushConstantRangeCount = 1;
     info.pPushConstantRanges = &push;
     gpu_.vk.CreatePipelineLayout(gpu_.device, &info, nullptr, &known.handle);

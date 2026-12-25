@@ -156,7 +156,17 @@ protected:
         }
         return known;
     }
-    Id fragCoord() { return load(v4(), builtin(BuiltIn::FragCoord, v4(), StorageClass::Input)); }
+    // Where in the picture a pixel is, as the game counts however small what it draws into may be.
+    Id fragCoord() {
+        if (!scales_) {
+            Id block = s.ownType(O::OpTypeStruct, {v4()});
+            s.decorate(block, Decoration::Block);
+            s.decorateMember(block, 0, Decoration::Offset, {SCALES_AT});
+            scales_ = s.variable(block, StorageClass::PushConstant);
+        }
+        Id wide = load(v4(), chain(StorageClass::PushConstant, v4(), scales_, {s.u32(0)}));
+        return s.op(O::OpFMul, v4(), {load(v4(), builtin(BuiltIn::FragCoord, v4(), StorageClass::Input)), s.op(O::OpVectorShuffle, v4(), {wide, all(1), 0, 1, 4, 5})});
+    }
 
     void begin() {
         Id type = s.type(O::OpTypeFunction, {s.tVoid()});
@@ -282,7 +292,7 @@ protected:
     std::vector<uint32_t> locals_;
     Sampler samplers_[32];
     std::map<uint32_t, Id> builtins_;
-    Id extra_ = 0, entry_ = 0;
+    Id extra_ = 0, entry_ = 0, scales_ = 0;
     size_t head_ = 0;
     uint32_t outputMask_ = 0;
 };

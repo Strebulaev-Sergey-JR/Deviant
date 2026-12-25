@@ -27,6 +27,8 @@ inline std::atomic<uint64_t> parts[PARTS];  // in ticks of the clock, Drawn in n
 inline std::atomic<uint32_t> numbers[NUMBERS];
 // Set when a frame could not be shown because there is no window to see it in: its time says nothing.
 inline std::atomic<bool> unseen = false;
+// How large scenes are drawn, in hundredths of each side.
+inline std::atomic<uint32_t> scene = 100;
 // How many times the figures were written down, for whoever adds something to each of them.
 inline std::atomic<uint32_t> period = 0;
 

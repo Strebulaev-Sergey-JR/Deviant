@@ -778,7 +778,7 @@ void Store::look(Renderer& r, ULONGLONG now) {
                 k.seenUse = i->lastUse;
                 k.usedAt = now;
             }
-            if (k.job || k.state == Keep::Away || !room) continue;
+            if (k.job || k.state == Keep::Away || !room || !i->inFull) continue;
             auto take = [&](std::vector<Ref<Image>>& to) {
                 if (!i->tryHold()) return;
                 to.push_back(Ref<Image>(i));

@@ -158,6 +158,7 @@ void frame(uint32_t width, uint32_t height) {
     put("slow", slow);
     put("width", width);
     put("height", height);
+    put("scene", scene);
     for (uint32_t n = 0; n < PARTS; n++) put(names[n], microsOf(n, partsOf[n]));
     for (uint32_t n = 0; n < NUMBERS; n++) put(counted[n], numbersOf[n]);
     // As "time:part=time:part=time,...", of the parts only those that matter.

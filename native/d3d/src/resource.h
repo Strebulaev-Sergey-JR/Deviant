@@ -203,7 +203,8 @@ public:
     SubresourceLayout packed(uint32_t mip) const;
     // An image like this one with nothing in it, but kept [as] another format, or without the first [less]
     // mips. Unless memory may [grow] it has to fit in where there is room already.
-    HRESULT make(VkFormat as, uint32_t less, VkImage& image, Memory& memory, bool grow = true) const;
+    // [size]: of another size altogether, and to be made large again.
+    HRESULT make(VkFormat as, uint32_t less, VkImage& image, Memory& memory, bool grow = true, const VkExtent2D* size = nullptr) const;
     bool viewable(VkFormat as) const;
     // Puts another image in the place of the present one, for all views of it. The recording thread.
     void become(VkImage image, const Memory& memory, VkFormat instead, uint32_t gone, uint8_t ways = 0);
@@ -239,6 +240,27 @@ public:
     VkFormat keptAs() const { return turned ? otherOrder(format.vk) : format.vk; }
     VkImage handle = VK_NULL_HANDLE;
     Memory memory;
+
+    // Of what a scene is drawn into: a smaller one in its place for when the chip has too much to do, and
+    // which of the two has in it what the image should have. All of this is the recording thread's.
+    struct Little {
+        VkImage handle = VK_NULL_HANDLE;
+        Memory memory;
+        VkExtent2D size = {};
+        VkImageView seen = VK_NULL_HANDLE;    // as what the large one is made of again
+        uint64_t serial = 0;                  // of that view
+        VkImageView whole = VK_NULL_HANDLE;   // the large one, to be drawn into
+        VkImage wholeOf = VK_NULL_HANDLE;
+    } little;
+    bool inFull = true, inLittle = false;
+    // Whether it is no good to have it drawn smaller, and how often on end that has shown.
+    bool unfit = false;
+    uint32_t strange = 0;
+    uint64_t strangeIn = 0;
+    // Has a smaller one of this size, with nothing in it.
+    bool lessen(VkExtent2D size);
+    void forgetLittle();
+    VkImageView drawable();
 
     // A texture the processor reads or writes is not an image at all but plain memory.
     bool plain = false;
@@ -387,6 +409,10 @@ public:
     bool raw = false;  // read by words, not by a format
 
     uint64_t serial = 0, moreSerial = 0;  // of [view] and [more]
+    // The same of the smaller image, if there is one. The recording thread.
+    VkImageView small();
+    VkImageView littleView = VK_NULL_HANDLE;
+    uint64_t littleSerial = 0;
 
     // The view of a buffer with a format, for where its contents are now. Null when it cannot be had.
     struct Texels {

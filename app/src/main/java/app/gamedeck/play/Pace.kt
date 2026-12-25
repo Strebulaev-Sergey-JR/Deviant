@@ -126,10 +126,11 @@ object Pace {
         fun each(micros: Long) = "%.1f".format(java.util.Locale.US, maxOf(micros, 0L) / 1000.0 / count)
         val game = time - number("behind") - number("held") - number("asked") - number("paced")
         val ours = time - number("idle") - number("screen") - number("chip") - number("made")
+        val scene = number("scene").let { if (it in 1..99) " with scenes drawn at $it% of each side" else "" }
         return "${count * 1_000_000 / maxOf(time, 1)} frames a second, longest ${number("longest") / 1000} ms, ${number("slow")} of $count over 50. " +
             "Each: game ${each(game)} ms (waits ${each(number("behind"))}, held back ${each(number("held"))}, for data ${each(number("asked"))}, by its wish ${each(number("paced"))}), " +
             "our thread ${each(ours)} (waits for the screen ${each(number("screen"))}, for the chip ${each(number("chip"))}, makes pipelines ${each(number("made"))}), chip ${each(number("drawn"))}. Seen after ${each(number("answer"))}. " +
-            "${values["width"]}x${values["height"]}, ${number("draws") / count} draws, ${number("passes") / count} passes, " +
+            "${values["width"]}x${values["height"]}$scene, ${number("draws") / count} draws, ${number("passes") / count} passes, " +
             "${number("dispatches") / count} computations, ${number("submissions") / count} submissions, ${number("pipelines")} new pipelines${worst(values)}"
     }
 

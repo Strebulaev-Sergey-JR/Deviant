@@ -91,6 +91,7 @@ struct Attachment {
     uint32_t discarded = 0;  // after how many of the pass's doings, counted from one, the game gave it up
     // Where the mean of its samples goes when the pass is over.
     Ref<Image> mean;
+    VkImage meanOn = VK_NULL_HANDLE;  // the image itself, or the smaller one in its place
     uint32_t meanMip = 0, meanLayer = 0;
 };
 
@@ -110,6 +111,7 @@ struct Step {
     uint32_t draws = 0, doings = 0;
     uint64_t stretch = 0;
     bool timed = false;
+    const char* name = nullptr;  // of work that is no pass of the game's, to be timed as one
 
     template <class F>
     void each(F f) {
