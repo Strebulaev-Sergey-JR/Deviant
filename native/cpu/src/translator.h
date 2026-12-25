@@ -192,6 +192,8 @@ private:
     std::vector<Need> needs, outside;
     std::vector<uint64_t> todo;
     std::vector<uint64_t> told;
+    std::vector<uint32_t> onStack;  // which registers surely point to the stack before each instruction, one bit each
+    uint16_t singly = 0;            // vector registers that single numbers are put into, one bit each
     std::vector<uint8_t> source;  // the program's code as it was read
     std::vector<uint16_t> slots;  // finds an instruction by its address
     Pool<Late> late;
@@ -245,6 +247,9 @@ private:
     Entry* entryFor(int index);
     Entry& arrive(int index);
     bool fits(const Flow& flow) const;
+    bool loses(const uint8_t* here, const uint8_t* there) const;
+    int loss(const Flow& flow) const;
+    Entry& widen(Entry& e);
     void conform(const Flow& flow);
     bool wantsCarryAt(uint64_t pc) const;
     Label& wayTo(uint64_t target);
@@ -376,7 +381,7 @@ private:
     void compareExchangePair(const Instruction& i);
     void exchangeAdd(const Instruction& i);
     bool hasFrame(uint64_t pc);
-    void findFree(const Run& run);
+    void findFree();
     void push(int size, Reg value);
     void pop(int size, Reg to);
     void string(const Instruction& i);

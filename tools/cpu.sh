@@ -32,7 +32,7 @@ build() {
     llvm-dlltool -m "$machine" -d "$here/windows/$source.def" -l "$folder/lib$source.a"
     libraries+=("$folder/lib$source.a")
   done
-  for source in "$here"/*.cpp "$here"/windows/{common,modules,pages,system,"cpu$bits"}.cpp; do
+  for source in "$here"/*.cpp "$here"/windows/{common,modules,pages,places,system,watch,"cpu$bits"}.cpp; do
     object="$folder/$(basename "$source" .cpp).o"
     [ "$(basename "$source")" = system_linux.cpp ] && continue
     "$triple-clang++" -std=c++20 -O2 -march=armv8-a -fno-exceptions -fno-rtti -fno-math-errno -fno-builtin-pow -fno-threadsafe-statics \

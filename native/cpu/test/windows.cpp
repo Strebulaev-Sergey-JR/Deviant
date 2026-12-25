@@ -295,7 +295,7 @@ static void told() {
     printf("       order of memory: way %x, %d modules tell where it matters\n", about[0], about[1]);
     check("a program that tells where order matters", about[1] >= 1);
     printf("       %d parts ran often and were translated as a whole\n", about[2]);
-    check("code that runs often", about[2] >= 1);
+    check("code that runs often", getenv("GAMEDECK_TEST_WHOLE") ? about[2] >= 1 : !about[2]);
 }
 
 // How engines such as Unity hand their drawing over to a thread of its own: commands go into a ring,
@@ -602,6 +602,14 @@ int main() {
 
     HMODULE const library = LoadLibraryA("winmm.dll");
     check("a library", library && GetProcAddress(library, "timeGetTime"));
+    // What ran is kept for the next time once the program is quiet for a moment.
+    Sleep(2500);
+    int about[4];
+    __cpuid(about, 0x40000000);
+    if (about[1] == 0x69766544) {
+        __cpuid(about, 0x40000001);
+        printf("       %d stretches were translated ahead\n", about[3]);
+    }
     printf("%d failed\n", failures);
     return failures != 0;
 }

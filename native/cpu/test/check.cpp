@@ -224,6 +224,81 @@ bool changesLoops(cpu::Options options) {
     return good;
 }
 
+// What one run of the programs told of is translated ahead in the next one.
+struct Remembered {
+    std::vector<cpu::Ran> places;
+    size_t next = 0;
+    uint32_t news = 1;
+    static size_t likely(void* context, cpu::Ran* to, size_t most) {
+        auto& all = *static_cast<Remembered*>(context);
+        size_t count = 0;
+        while (count < most && all.next < all.places.size()) to[count++] = all.places[all.next++];
+        return count;
+    }
+};
+std::vector<cpu::Ran> nowTold;
+bool remembers(cpu::Options options, const uint32_t* expected) {
+    options.strict = true;
+    options.loads = cpu::Loads::Acquire;
+    options.stores = cpu::Stores::Release;
+    options.room = 128 << 20;
+    options.care = nullptr;
+    options.often = 10;
+    options.likely = Remembered::likely;
+    options.ran = [](void*, const cpu::Ran* places, size_t count) { nowTold.insert(nowTold.end(), places, places + count); };
+    Remembered all;
+    options.context = &all;
+    options.news = &all.news;
+    uint32_t wrong = 0;
+    const auto runAll = [&](bool apart) {
+        options.apart = apart;
+        all.next = 0;
+        nowTold.clear();
+        cpu::Counts counts;
+        {
+            cpu::Machine runner(options);
+            if (!runner.ready()) return counts;
+            current = &runner;
+            // Two turns, for what is made by the other thread to come into use.
+            for (uint32_t turn = 0; turn < 2; turn++) {
+                for (uint32_t which = 0; which < PROGRAMS; which++) {
+                    cpu::State state;
+                    prepare(state, which, options.wide);
+                    if (runner.run(state, FINISH) != cpu::Stop::Finished || uint32_t(state.gpr[0]) != expected[which]) wrong++;
+                    runner.forgetThread(state);
+                }
+            }
+            counts = runner.counts();
+        }
+        return counts;
+    };
+    runAll(false);
+    // Some were found to be of the other kind only later.
+    for (const cpu::Ran& place : nowTold) {
+        const bool again = std::any_of(nowTold.begin(), nowTold.end(), [&](const cpu::Ran& other) { return other.pc == place.pc && other.top == place.top && other.counted; });
+        if (place.counted || !again) all.places.push_back(place);
+    }
+    const size_t first = all.places.size();
+    const uint64_t ahead = runAll(false).ahead;
+    const size_t second = nowTold.size();
+    const uint64_t beside = runAll(true).ahead;
+    // Places that are no longer right cost time and nothing else.
+    for (size_t n = 0; n < first; n++) {
+        cpu::Ran place = all.places[n];
+        place.pc += 1 + n % 5;
+        all.places.push_back(place);
+        place.pc = n * 0x100001;
+        all.places.push_back(place);
+    }
+    all.places.erase(all.places.begin(), all.places.begin() + ptrdiff_t(first));
+    runAll(false);
+    runAll(true);
+    const bool good = !wrong && first > 50 && ahead == first && second == 0 && beside > 0;
+    printf("%s: of %zu places %llu were translated ahead and %zu were new, beside the program %llu, %u runs went wrong\n",
+        good ? "right" : "WRONG", first, (unsigned long long)ahead, second, (unsigned long long)beside, wrong);
+    return good;
+}
+
 // Code that is written while nothing in it changes, or only a little of it.
 bool looksAgain(cpu::Options options) {
     options.strict = true;
@@ -503,7 +578,7 @@ int main(int count, char** arguments) {
             fclose(out);
         }
     }
-    for (const std::string way : {"ordered", "newer", "distant", "fenced", "barred", "chosen", "older", "told", "loose", "first", "whole", "crowded", "suspicious"}) {
+    for (const std::string way : {"ordered", "newer", "distant", "fenced", "barred", "chosen", "older", "told", "loose", "first", "often", "whole", "crowded", "suspicious"}) {
         if (way == "newer" && !hasNewer) continue;
         if (way == "distant" && !extras.offsets) continue;
         options.strict = way != "loose";
@@ -523,8 +598,9 @@ int main(int count, char** arguments) {
             for (uint64_t at = from; at < to; at++) if (at * 2654435761u >> 29 & 7) bits[(at - from) / 64] |= 1ull << (at - from) % 64;
         };
         options.care = way == "suspicious" ? loose : nullptr;
-        // Only stretches, or all that belongs together at once, or as it is for programs.
-        options.often = way == "first" ? -1 : way == "whole" ? 0 : 10;
+        // As it is for programs, or only stretches, or all that belongs together at once, or once it ran often.
+        const bool asForPrograms = way == "ordered" || way == "newer" || way == "chosen" || way == "older";
+        options.often = asForPrograms ? cpu::Options().often : way == "first" ? -1 : way == "whole" ? 0 : cpu::Options::OFTEN;
         options.apart = way != "whole";
         // Here the room for code is too small for even one program at once.
         options.room = way == "crowded" ? 8 << 10 : 128 << 20;
@@ -572,5 +648,7 @@ int main(int count, char** arguments) {
     if (!changesRooms(options)) wrong++;
     if (!looksAgain(options)) wrong++;
     if (!changesLoops(options)) wrong++;
+    // Those before wrote their own code there.
+    if (!loadProgram(arguments[3]) || !remembers(options, expected)) wrong++;
     return wrong ? 1 : 0;
 }

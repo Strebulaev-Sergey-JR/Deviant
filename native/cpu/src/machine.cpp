@@ -226,13 +226,17 @@ struct Machine::Parts {
         }
         Jump& jump(uint32_t which) { return chunks[which >> NUMBERS]->jumps[which & ((1u << NUMBERS) - 1)]; }
 
+        // Above the address of a part, what kind of code it is.
+        static constexpr uint64_t WHOLE = 1ull << 62, LOOSE = 1ull << 63;
+
         void note(const Written& w) {
+            const uint64_t kind = w.runs.front().care == Care::Loose ? LOOSE : w.aside ? 0 : WHOLE;
             for (const int side : {0, 1}) {
                 for (size_t n = 0; n < w.parts[side].size(); n++) {
                     const Part& part = w.parts[side][n];
                     const size_t end = n + 1 < w.parts[side].size() ? w.parts[side][n + 1].firstMark : w.marks[side].size();
                     Chunk& chunk = chunkAt(part.from);
-                    chunk.made[side].add({uint32_t(part.from - start), chunk.marks[side].end(), part.pc});
+                    chunk.made[side].add({uint32_t(part.from - start), chunk.marks[side].end(), part.pc | kind});
                     chunk.marks[side].add(&w.marks[side][part.firstMark], end - part.firstMark);
                 }
             }
@@ -247,7 +251,7 @@ struct Machine::Parts {
         }
 
         // The instruction that a word of the code belongs to.
-        bool markOf(const uint32_t* at, Mark& mark, uint64_t& pc) const {
+        bool markOf(const uint32_t* at, Mark& mark, uint64_t& pc, uint64_t* kind = nullptr) const {
             const uint32_t word = uint32_t(at - start);
             const Chunk* const chunk = chunks[chunkOf(at)].get();
             if (!chunk) return false;
@@ -263,7 +267,8 @@ struct Machine::Parts {
             const Made& found = made[low - 1];
             const uint32_t end = low == made.size() ? marks.end() : made[low].firstMark;
             if (!marks.find(found.firstMark, end, word - found.from, mark)) return false;
-            pc = found.pc + mark.pc;
+            pc = (found.pc & ~(WHOLE | LOOSE)) + mark.pc;
+            if (kind) *kind = found.pc & (WHOLE | LOOSE);
             return true;
         }
 
@@ -334,13 +339,25 @@ struct Machine::Parts {
         Room* room;
         uint32_t *first, *aside;  // of that stretch
     };
-    static constexpr uint32_t WISHES = 64, DONE = 8;
+    static constexpr uint32_t WISHES = 64, DONE = 32;
     Wish wishes[WISHES];
-    struct { Written what; uint32_t room; } done[DONE];
+    struct { Written what; uint32_t room; bool ahead; } done[DONE];
     uint32_t wished = 0, served = 0, finished = 0, seen = 0;
     uint32_t alive = 0, bell = 0, leaving = 0;
     Translator maker;
     uint32_t makersRoom = 0;
+
+    // When there is nothing that anybody waits for, that thread goes on with what ran in an earlier run
+    // of the program, so that the program finds it there.
+    static constexpr size_t BATCH = 64, WORTH = 64, MOST_NEW = 1 << 16;
+    Ran likely[BATCH];
+    size_t likelyCount = 0, nextLikely = 0;
+    uint64_t aheadWords = 0;      // in this room
+    uint32_t looking = 0;         // it is in a room, or looks into a list, without anybody's wish
+    Room* present = nullptr;      // the newest room, for that thread
+    uint32_t changes = 0, changesSeen = 0;  // of the program's code
+    std::vector<Ran> fresh;       // what nobody had translated ahead
+    uint32_t newsSeen = 0;
 
     explicit Parts(const Options& given) : options(given), translator(options), maker(options) {
         maker.known = [](const void* parts, uint64_t pc) { return static_cast<const Parts*>(parts)->ranBefore(pc); };
@@ -353,6 +370,7 @@ struct Machine::Parts {
         ring();
         while (const uint32_t is = __atomic_load_n(&alive, __ATOMIC_ACQUIRE)) system::waitWhile(&alive, is);
         { const Holding untilItIsGone(lock); }
+        tell();
         for (TableEntry* table : tables) system::giveRoom(table, THREAD_SIZE);
     }
 
@@ -380,13 +398,14 @@ struct Machine::Parts {
         __atomic_store_n(&starts[newest ^= 1], room->start, __ATOMIC_RELEASE);
         // Threads go in through this without the lock, so not a moment earlier.
         __atomic_store_n(&enter, way, __ATOMIC_RELEASE);
+        __atomic_store_n(&present, room.get(), __ATOMIC_SEQ_CST);
         blocks.clear();
         units.clear();
         pages.clear();
         freeBlock = 0;
         lastPage = NOWHERE;
         // The other thread may be at work in a room, or look into a list, for longer than anybody else.
-        const bool idle = __atomic_load_n(&served, __ATOMIC_SEQ_CST) == wished;
+        const bool idle = __atomic_load_n(&served, __ATOMIC_SEQ_CST) == wished && !__atomic_load_n(&looking, __ATOMIC_SEQ_CST);
         if (idle) olderLists.clear();
         for (Fixed<uint64_t>& old : oldLists) olderLists.push_back(std::move(old));
         oldLists.clear();
@@ -614,14 +633,25 @@ struct Machine::Parts {
         Block& block = blocks[number - 1];
         // Whoever still comes by the first word of the old code goes on in the new one.
         if (replaces) aim(start + block.code, code);
-        block.length = foreign ? 1 : translator.runs.front().length & 0xFFFF;
-        block.care = foreign ? 0 : uint32_t(translator.runs.front().care) & 3;
         block.resting = block.worn = block.asked = 0;
-        block.counted = !foreign && translator.counted;
         block.code = uint32_t(code - start);
-        block.aside = foreign ? 0 : uint32_t(translator.aside - start);
+        if (foreign) {
+            block.length = 1;
+            block.care = block.counted = block.aside = 0;
+        } else {
+            describe(block, translator);
+            counts.loose += Care(block.care) == Care::Loose;
+            if (options.ran && Care(block.care) == Care::None && fresh.size() < MOST_NEW) fresh.push_back({pc, uint8_t(key >> Translator::TOP_AT), translator.counted});
+        }
         if (replaces) leadAllTo(number, code);
         return number;
+    }
+
+    void describe(Block& block, const Written& w) {
+        block.length = w.runs.front().length & 0xFFFF;
+        block.care = uint32_t(w.runs.front().care) & 3;
+        block.counted = w.counted;
+        block.aside = uint32_t(w.aside - rooms.back()->start);
     }
 
     // Has everybody who goes to that stretch go to this code.
@@ -741,18 +771,50 @@ struct Machine::Parts {
         block.asked = 1;
         wishes[wished % WISHES] = {key, rooms.back().get(), rooms.back()->start + block.code, rooms.back()->start + block.aside};
         __atomic_store_n(&wished, wished + 1, __ATOMIC_SEQ_CST);
+        if (hasHelp()) return ring();
+        while (served != wished) {
+            serve();
+            takeOver();
+        }
+    }
+
+    // Whether the other thread is there. It is started where it is not.
+    bool hasHelp() {
         if (options.apart && !alive) {
             alive = 1;
             if (!system::startThread([](void* parts) { static_cast<Parts*>(parts)->work(); }, this)) {
                 alive = 0;
                 options.apart = false;
+                // Nobody waits for work that is only likely to be of use.
+                options.likely = nullptr;
+                options.ran = nullptr;
             }
         }
-        if (options.apart) return ring();
-        while (served != wished) {
-            serve();
-            takeOver();
+        return options.apart;
+    }
+
+    // There may be something to translate ahead, or enough that is new to be kept in mind.
+    void lookAhead() {
+        if (!options.likely) return;
+        const uint32_t now = __atomic_load_n(options.news, __ATOMIC_RELAXED);
+        if (now == newsSeen && (alive || fresh.size() < WORTH)) return;
+        const bool isNew = now != newsSeen;
+        newsSeen = now;
+        if (options.apart) {
+            if (hasHelp() && isNew) ring();
+            return;
         }
+        while (ahead()) takeOver();
+    }
+
+    // Passes on what is new. Not for a thread that has the lock.
+    void tell() {
+        std::vector<Ran> all;
+        {
+            const Holding holding(lock);
+            all.swap(fresh);
+        }
+        if (options.ran && !all.empty()) options.ran(options.context, all.data(), all.size());
     }
 
     // What the other thread does.
@@ -765,45 +827,105 @@ struct Machine::Parts {
                     idle = 0;
                     continue;
                 }
+                if (ahead()) {
+                    idle = 0;
+                    continue;
+                }
                 // A program may end when its last thread does, so this one does not stay for nothing.
-                constexpr int SECONDS = 2;
-                if (idle++ < SECONDS) {
-                    system::waitWhile(&bell, rang, 1000);
+                constexpr int SECOND = 10, LONGEST = 2 * SECOND;
+                if (idle % SECOND == SECOND - 1) tell();
+                const bool looks = options.look && options.look(options.context);
+                if (idle++ < LONGEST || looks) {
+                    system::waitWhile(&bell, rang, 1000 / SECOND);
                     continue;
                 }
             }
             const Holding holding(lock);
-            if (served != wished && !leaving) continue;
+            if ((served != wished || bell != rang) && !leaving) continue;
             __atomic_store_n(&alive, 0, __ATOMIC_RELEASE);
             system::wakeAll(&alive);
             return;
         }
     }
 
-    void serve() {
-        const Wish wish = wishes[served % WISHES];
+    // Waits for a place for one more that is done. False if there is no use in that any more.
+    bool waitForPlace() {
         while (finished - __atomic_load_n(&seen, __ATOMIC_ACQUIRE) >= DONE) {
-            if (__atomic_load_n(&leaving, __ATOMIC_RELAXED)) return __atomic_store_n(&served, served + 1, __ATOMIC_RELEASE);
+            if (__atomic_load_n(&leaving, __ATOMIC_RELAXED)) return false;
             system::waitWhile(&seen, finished - DONE);
+            // Where nobody came by in all this time, nobody is kept waiting either.
+            if (finished - __atomic_load_n(&seen, __ATOMIC_ACQUIRE) >= DONE && lock.tryLock()) {
+                takeOver();
+                lock.unlock();
+            }
         }
-        Room& room = *wish.room;
-        bool good = __atomic_load_n(&starts[__atomic_load_n(&newest, __ATOMIC_RELAXED)], __ATOMIC_ACQUIRE) == room.start;
-        if (good && makersRoom != room.number) {
-            maker.shared = room.shared;
-            maker.ground = {};
-            good = room.take(maker.ground);
-            if (good) makersRoom = room.number;
-        }
-        if (good) {
-            good = maker.translate(wish.key, Translator::Kind::Whole);
-            if (!good && maker.full && room.take(maker.ground)) good = maker.translate(wish.key, Translator::Kind::Whole);
-        }
-        maker.key = wish.key;
-        if (!good) maker.first = nullptr;
+        return true;
+    }
+
+    // Whether there is a part of that room to write to, which is taken if there was none yet.
+    bool enterRoom(Room& room) {
+        if (makersRoom == room.number) return true;
+        maker.shared = room.shared;
+        maker.ground = {};
+        if (!room.take(maker.ground)) return false;
+        makersRoom = room.number;
+        aheadWords = 0;
+        return true;
+    }
+    bool makeIn(Room& room, uint64_t key, Translator::Kind kind) {
+        return maker.translate(key, kind) || (maker.full && room.take(maker.ground) && maker.translate(key, kind));
+    }
+
+    void hand(const Room& room, bool ahead) {
         auto& place = done[finished % DONE];
         std::swap(static_cast<Written&>(maker), place.what);
         place.room = room.number;
+        place.ahead = ahead;
         __atomic_store_n(&finished, finished + 1, __ATOMIC_RELEASE);
+    }
+
+    // Translates one more place that is likely to be needed. False if there is none.
+    bool ahead() {
+        // The program itself needs most of a room.
+        if (!options.likely || aheadWords > options.room / 4 / 4) return false;
+        if (nextLikely == likelyCount) {
+            nextLikely = 0;
+            likelyCount = options.likely(options.context, likely, BATCH);
+            if (!likelyCount) return false;
+        }
+        if (!waitForPlace()) return false;
+        const Ran& place = likely[nextLikely++];
+        const uint64_t key = Translator::keyOf(place.pc, place.top);
+        // From here on no room and no list goes away.
+        __atomic_store_n(&looking, 1, __ATOMIC_SEQ_CST);
+        Room& room = *__atomic_load_n(&present, __ATOMIC_SEQ_CST);
+        if (!ready(key) && !(options.leave && options.foreign(options.context, place.pc)) && enterRoom(room)) {
+            const uint32_t now = __atomic_load_n(&changes, __ATOMIC_ACQUIRE);
+            if (now != changesSeen) maker.forget();
+            changesSeen = now;
+            const Ground before = maker.ground;
+            const bool made = makeIn(room, key, place.counted && options.often >= 0 ? Translator::Kind::Counted : Translator::Kind::Stretch);
+            const Run* const run = made ? &maker.runs.front() : nullptr;
+            if (made && run->length && run->care == Care::None) {
+                aheadWords += uint64_t(maker.end[0] - maker.begin[0]) + uint64_t(maker.end[1] - maker.begin[1]);
+                hand(room, true);
+            } else if (made && maker.begin[0] == before.hot) {
+                maker.ground = before;
+            }
+        }
+        __atomic_store_n(&looking, 0, __ATOMIC_RELEASE);
+        return true;
+    }
+
+    void serve() {
+        const Wish wish = wishes[served % WISHES];
+        if (!waitForPlace()) return __atomic_store_n(&served, served + 1, __ATOMIC_RELEASE);
+        Room& room = *wish.room;
+        const bool good = __atomic_load_n(&starts[__atomic_load_n(&newest, __ATOMIC_RELAXED)], __ATOMIC_ACQUIRE) == room.start && enterRoom(room) &&
+            makeIn(room, wish.key, Translator::Kind::Whole);
+        maker.key = wish.key;
+        if (!good) maker.first = nullptr;
+        hand(room, false);
         if (good) {
             // The next one who comes to that stretch leaves it to take this over.
             __atomic_store_n(&counters[Shared::counterOf(wish.key)], (1u << options.often) - 1, __ATOMIC_RELAXED);
@@ -817,10 +939,22 @@ struct Machine::Parts {
     void takeOver() {
         while (seen != __atomic_load_n(&finished, __ATOMIC_ACQUIRE)) {
             const auto& place = done[seen % DONE];
-            if (place.room == rooms.back()->number) use(place.what);
+            if (place.room == rooms.back()->number) place.ahead ? useAhead(place.what) : use(place.what);
             __atomic_store_n(&seen, seen + 1, __ATOMIC_RELEASE);
             if (options.apart) system::wake(&seen);
         }
+    }
+
+    // Adds a stretch that nobody asked for yet.
+    void useAhead(const Written& w) {
+        if (entries(list.get())[placeOf(w.key)].code || !translator.isSame(w.runs.front())) return;
+        enlist(w);
+        Block& block = blocks[add(w.key, w.first) - 1];
+        block.code = uint32_t(w.first - rooms.back()->start);
+        describe(block, w);
+        counts.blocks++;
+        counts.ahead++;
+        __atomic_fetch_add(&facts.ahead, 1, __ATOMIC_RELAXED);
     }
 
     void use(const Written& w) {
@@ -997,6 +1131,7 @@ Stop Machine::run(State& state, uint64_t finish, bool stopped) {
         } else if (!plain || !(code = p.note(known, key))) {
             const Holding holding(p.lock);
             p.takeOver();
+            p.lookAhead();
             if (why == Stop::Stale) p.wear(key);
             if (why == Stop::Often) p.wish(key);
             // A direct jump reaches only as far as the same room.
@@ -1034,6 +1169,24 @@ uint64_t Machine::instructionAt(const void* at) {
     Mark mark;
     if (const Parts::Room* room = parts->roomOf(at)) room->markOf(static_cast<const uint32_t*>(at), mark, pc);
     return pc;
+}
+
+bool Machine::look(const void* at, Sight& sight) {
+    if (!holds(at)) return false;
+    const auto* const word = static_cast<const uint32_t*>(at);
+    const uint32_t now = __atomic_load_n(word, __ATOMIC_RELAXED);
+    const uint32_t distant = now & 0x3F200C00;
+    // Fences, loads and stores that keep the order, those that lock, and changes made at once.
+    sight.orders = (now & 0xFFFFF0FF) == 0xD50330BF || (now & 0x3F000000) == 0x08000000 || (now & 0x3FFFFC00) == Assembler::LDAPR ||
+        distant == 0x19000000 || (now & 0x3B200C00) == 0x38200000;
+    const Holding holding(parts->lock);
+    const Parts::Room* const room = parts->roomOf(at);
+    Mark mark;
+    uint64_t kind;
+    if (!room || !room->markOf(word, mark, sight.pc, &kind)) return false;
+    sight.whole = kind == Parts::Room::WHOLE;
+    sight.loose = kind == Parts::Room::LOOSE;
+    return true;
 }
 
 bool Machine::capture(State& state, const Registers& from) {
@@ -1131,6 +1284,7 @@ void Machine::forget(uint64_t from, uint64_t size) {
     Parts& p = *parts;
     const Holding holding(p.lock);
     p.translator.forget();
+    __atomic_fetch_add(&p.changes, 1, __ATOMIC_RELEASE);
     p.drop(from, from + size, false);
 }
 
@@ -1140,6 +1294,7 @@ void Machine::forget(uint64_t from, uint64_t size, const std::function<void()>& 
     p.translator.forget();
     p.drop(from, from + size, true);
     then();
+    __atomic_fetch_add(&p.changes, 1, __ATOMIC_RELEASE);
 }
 
 }  // namespace cpu

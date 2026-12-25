@@ -285,25 +285,50 @@ bool Translator::fits(const Flow& flow) const {
     return true;
 }
 
+// Whether single numbers would have to be put beside something from there on, where that is known not to be so here.
+bool Translator::loses(const uint8_t* here, const uint8_t* there) const {
+    for (int r = 0; r < 16; r++) if (singly >> r & 1 && here[r] <= 8 && there[r] > 8) return true;
+    return false;
+}
+
+// Of the places that ask for no more than is known, this tells how much each of them forgets.
+int Translator::loss(const Flow& flow) const {
+    int all = 0;
+    for (int r = 0; r < 16; r++) all += flow.used[r] - used[r];
+    return all;
+}
+
+// A place that is not written yet can still do with less, and whoever goes there already has that as well.
+Translator::Entry& Translator::widen(Entry& e) {
+    for (int r = 0; r < 16; r++) if (e.flow.used[r] < used[r]) e.flow.used[r] = used[r];
+    e.flow.cleared &= cleared;
+    return e;
+}
+
 // Where an instruction can be entered with just what is known now. If there is no such place yet, one
 // is added where that is worth it.
 Translator::Entry* Translator::entryFor(int index) {
     constexpr size_t MANY = 400, SMALL = 200;
+    constexpr int VERSIONS = 5;
     const Flow now = flowNow();
+    Entry *best = nullptr, *open = nullptr;
     int others = 0;
     bool loops = false;
     for (size_t n = 0; n < entries.size(); n++) {
         Entry& e = entries[n];
         if (int(e.index) != index || e.flow.top != now.top) continue;
-        const bool same = fits(e.flow) &&
-            !memcmp(e.flow.waiting, now.waiting, sizeof(now.waiting)) && !memcmp(e.flow.size, now.size, sizeof(now.size));
-        if (same) return &e;
         others++;
         loops |= e.written;
+        if (memcmp(e.flow.waiting, now.waiting, sizeof(now.waiting)) || memcmp(e.flow.size, now.size, sizeof(now.size))) continue;
+        if (!fits(e.flow)) open = e.written ? open : &e;
+        else if (!best || loss(e.flow) < loss(best->flow)) best = &e;
     }
-    // A loop is written a second time if it leaves other things behind than it started with, for it
-    // mostly does so each time.
-    if (kind != Kind::Whole || (others && (!loops || others > 1 || code.size() > SMALL || entries.size() > MANY))) return nullptr;
+    if (best && !loses(used, best->flow.used)) return best;
+    if (open && !loses(open->flow.used, used)) return &widen(*open);
+    // A loop is written once more if it leaves other things behind than it started with, for it mostly
+    // does so each time. The first time round little is known, above all where it was entered in the middle.
+    const bool may = kind == Kind::Whole && (!others || (loops && others < VERSIONS && code.size() <= SMALL && entries.size() <= MANY));
+    if (!may) return best ? best : open ? &widen(*open) : nullptr;
     Entry& e = entries.add();
     e = {uint32_t(index), now, {}, nullptr, false};
     return &e;
@@ -325,11 +350,17 @@ void Translator::conform(const Flow& flow) {
 // The place where an instruction is entered from here, once all is as that place asks for.
 Translator::Entry& Translator::arrive(int index) {
     if (Entry* const e = entryFor(index)) return *e;
+    Entry *best = nullptr, *open = nullptr;
     for (size_t n = 0; n < entries.size(); n++) {
         Entry& e = entries[n];
-        if (int(e.index) != index || !fits(e.flow)) continue;
-        conform(e.flow);
-        return e;
+        if (int(e.index) != index || e.flow.top != top) continue;
+        if (!fits(e.flow)) open = e.written ? open : &e;
+        else if (!best || loss(e.flow) < loss(best->flow)) best = &e;
+    }
+    if (open && (!best || loses(used, best->flow.used))) best = &widen(*open);
+    if (best) {
+        conform(best->flow);
+        return *best;
     }
     // One that relies on nothing, so that there never have to be many.
     cleared = 0;
@@ -517,7 +548,10 @@ Translator::Place Translator::place(const Instruction& i, int size) {
     const Address& a = i.address;
     const bool x = a.wide;
     if (a.relative) {
-        movImm(PLACE, x ? i.next() + a.offset : uint32_t(i.next() + a.offset));
+        const uint64_t to = x ? i.next() + a.offset : uint32_t(i.next() + a.offset);
+        const int32_t rest = to & 0xFFF;
+        if (rest && !needsWhole(i) && offsetFits(rest, logOf(size)) && adrp(PLACE, to)) return {PLACE, rest};
+        movImm(PLACE, to);
         return {PLACE, 0};
     }
     if (a.small) {
@@ -1928,27 +1962,27 @@ bool Translator::hasFrame(uint64_t pc) {
 }
 
 // Other threads do not look at the stack, so what is known to lie there needs no order. This finds
-// the registers that point there, as far as no other way leads in between. The rest is asked for.
-void Translator::findFree(const Run& run) {
+// the registers that point there on every way that leads to a place. The rest is asked for.
+void Translator::findFree() {
+    const size_t count = code.size();
     bool usesFrame = false;
-    for (uint32_t n = run.first; n < run.first + run.count; n++) usesFrame |= code[n].address.base == 5 && code[n].op != Op::Lea;
-    uint32_t known = 0;
-    told.assign((run.length + 63) / 64, 0);
-    if (options.free) options.free(options.context, run.pc, run.pc + run.length, told.data());
-    const auto lose = [&](std::initializer_list<int> registers) {
-        for (const int r : registers) known &= ~(1u << r);
-    };
-    for (uint32_t n = run.first; n < run.first + run.count; n++) {
-        Instruction& i = code[n];
-        if (n == run.first || meets[n]) known = 1u << 4 | (usesFrame && hasFrame(i.pc) ? 1u << 5 : 0);
+    for (const Instruction& i : code) usesFrame |= i.address.base == 5 && i.op != Op::Lea;
+    const auto isOnStack = [](const Instruction& i, uint32_t known) {
+        const Address& a = i.address;
         // Loops that copy from the stack to elsewhere add the distance between the two to a pointer.
-        const bool elsewhere = i.address.index >= 0 && i.address.base != 4;
-        const bool onStack = i.address.base >= 0 && !elsewhere && !i.address.small && known >> i.address.base & 1;
+        const bool elsewhere = a.index >= 0 && a.base != 4;
+        return a.base >= 0 && !elsewhere && !a.small && known >> a.base & 1;
+    };
+    // What still leads there after an instruction.
+    const auto after = [&](const Instruction& i, uint32_t known) {
+        const auto lose = [&](std::initializer_list<int> registers) {
+            for (const int r : registers) known &= ~(1u << r);
+        };
         const bool full = i.size == (options.wide ? 8 : 4);
         bool stays = false;
         switch (i.op) {
             case Op::Mov: stays = full && i.from.kind == Operand::Register && known >> i.from.reg & 1; break;
-            case Op::Lea: stays = full && onStack && i.address.wide == options.wide; break;
+            case Op::Lea: stays = full && isOnStack(i, known) && i.address.wide == options.wide; break;
             case Op::Alu: stays = full && known >> i.to.reg & 1 && (i.from.kind == Operand::Immediate || i.kind == uint8_t(AluOp::Cmp)); break;
             case Op::Inc: case Op::Dec: case Op::Test: stays = full && known >> i.to.reg & 1; break;
             case Op::Mul: case Op::ImulWide: case Op::Div: case Op::Idiv: case Op::Widen: case Op::WidenPair: case Op::TimeStamp:
@@ -1967,18 +2001,46 @@ void Translator::findFree(const Run& run) {
             default: break;
         }
         if (i.to.kind == Operand::Register || i.to.kind == Operand::High) known = stays ? known | 1u << i.to.reg : known & ~(1u << i.to.reg);
-        known |= 1u << 4;
-
-        const uint64_t at = i.pc - run.pc;
-        i.free = onStack || told[at / 64] >> at % 64 & 1;
-        if (i.free) continue;
-        const Address& a = i.address;
-        const bool fixed = a.base < 0 && a.index < 0 && !a.small;
-        // What Windows knows of a thread lies there, and is the business of that thread alone.
-        if (fixed && a.segment >= 4) i.free = true;
-        else if (fixed && a.offset && a.segment < 0 && options.constant && i.to.kind != Operand::Memory) {
-            const uint64_t place = (a.relative ? i.next() : 0) + uint64_t(a.offset);
-            i.free = options.constant(options.context, i.pc, a.wide ? place : uint32_t(place));
+        return known | 1u << 4;
+    };
+    // Where several ways meet, only what all of them know is known. Whoever comes from outside comes in at
+    // the start, and knows of nothing but the stack itself. A frame shows by what is done with it later.
+    constexpr uint32_t STACK = 1u << 4, FRAME = 1u << 5;
+    onStack.assign(count, ~0u);
+    onStack[0] = STACK | FRAME;
+    const auto arrives = [&](size_t n, uint32_t known) {
+        const uint32_t before = onStack[n];
+        known &= before;
+        if (before & ~known & FRAME && meets[n] && usesFrame && hasFrame(code[n].pc)) known |= FRAME;
+        onStack[n] = known;
+        return known != before;
+    };
+    arrives(0, STACK);
+    for (bool again = true; again;) {
+        again = false;
+        for (size_t n = 0; n < count; n++) {
+            const uint32_t then = after(code[n], onStack[n]);
+            // Only a way back makes it necessary to look at all of it once more.
+            if (next[n] >= 0) again |= arrives(size_t(next[n]), then) && size_t(next[n]) <= n;
+            if (target[n] >= 0) again |= arrives(size_t(target[n]), then) && size_t(target[n]) <= n;
+        }
+    }
+    for (const Run& run : runs) {
+        told.assign((run.length + 63) / 64, 0);
+        if (options.free) options.free(options.context, run.pc, run.pc + run.length, told.data());
+        for (uint32_t n = run.first; n < run.first + run.count; n++) {
+            Instruction& i = code[n];
+            const uint64_t at = i.pc - run.pc;
+            i.free = isOnStack(i, onStack[n]) || told[at / 64] >> at % 64 & 1;
+            if (i.free) continue;
+            const Address& a = i.address;
+            const bool fixed = a.base < 0 && a.index < 0 && !a.small;
+            // What Windows knows of a thread lies there, and is the business of that thread alone.
+            if (fixed && a.segment >= 4) i.free = true;
+            else if (fixed && a.offset && a.segment < 0 && options.constant && i.to.kind != Operand::Memory) {
+                const uint64_t place = (a.relative ? i.next() : 0) + uint64_t(a.offset);
+                i.free = options.constant(options.context, i.pc, a.wide ? place : uint32_t(place));
+            }
         }
     }
 }
@@ -2062,6 +2124,10 @@ void Translator::gather() {
         runs.push_back(run);
     }
 
+    singly = 0;
+    for (const Instruction& i : code) {
+        if (i.op == Op::Vector && i.to.kind == Operand::Vector && !(i.code & (M38 | M3A)) && (i.code & PF2) >= PF3) singly |= uint16_t(1 << i.to.reg);
+    }
     next.assign(code.size(), -1);
     target.assign(code.size(), -1);
     seen.assign(code.size(), -1);
@@ -2209,10 +2275,10 @@ void Translator::trace(Entry& first) {
         // for it makes way for one that leads out.
         if (jumps && this->Assembler::code == firstWord) nothing();
         if (all && i.op == Op::JumpIf && target[at] >= 0 && i.target < i.pc) {
-            // Back to the start of a loop, which comes right here if it is not there yet.
-            bool there = false;
-            for (size_t e = 0; e < entries.size(); e++) there |= int32_t(entries[e].index) == target[at];
-            if (!there) {
+            // Back to the start of a loop, which comes right here if it is not there yet for what is known
+            // by now. Elsewhere it would have to jump back and forth each time round.
+            const Entry* const e = entryFor(target[at]);
+            if (e && !e->written) {
                 branchIf(i, true, i.next());
                 at = size_t(target[at]);
                 continue;
@@ -2288,7 +2354,7 @@ bool Translator::translate(uint64_t asked, Kind as) {
         if (!isWorthIt()) return false;
     }
     findNeeds();
-    if (options.strict) for (const Run& run : runs) findFree(run);
+    if (options.strict) findFree();
 
     uses.clear();
     late.clear();
