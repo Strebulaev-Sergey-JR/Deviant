@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "../src/check.h"
 #include "../src/ir.h"
 #include "../src/marshal.h"
 #include "../src/program.h"
@@ -42,7 +43,27 @@ EXPECTED void mono_marshal_set_last_error() {}
 EXPECTED void* mono_threads_enter_gc_safe_region_internal(void*) { return nullptr; }
 EXPECTED void mono_threads_exit_gc_safe_region_internal(void*, void*) {}
 
+// Compiles all there is in some assemblies: clr --all LIBRARY_FOLDER NAME.dll...
+static int compileThem(int count, char** all) {
+    clr::addAllInternals();
+    clr::start(all[0]);
+    size_t failed = 0;
+    for (int n = 1; n < count; n++) {
+        std::string why;
+        clr::Assembly* const assembly = clr::loadAssembly((std::string(strchr(all[n], '/') ? "" : all[0]) + (strchr(all[n], '/') ? "" : "/") + all[n]).c_str(), &why);
+        if (!assembly) { printf("%s cannot be loaded: %s\n", all[n], why.c_str()); return 1; }
+        clr::Report report;
+        clr::compileAll(assembly, report);
+        printf("%s: %u methods compiled, %zu not, %zu functions absent\n", all[n], report.compiled, report.failed.size(), report.absent.size());
+        for (const std::string& one : report.failed) printf("  not compiled: %s\n", one.c_str());
+        for (const std::string& one : report.absent) printf("  absent: %s\n", one.c_str());
+        failed += report.failed.size();
+    }
+    return failed ? 1 : 0;
+}
+
 int main(int count, char** all) {
+    if (count > 3 && !strcmp(all[1], "--all")) return compileThem(count - 2, all + 2);
     if (count < 3) {
         fprintf(stderr, "clr LIBRARY_FOLDER PROGRAM.exe [arguments]\n");
         return 2;

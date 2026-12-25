@@ -23,6 +23,16 @@ const std::string& programFolder() { return folder; }
 const std::string& programName() { return name; }
 void setProgram(const std::string& at, const std::string& called) { folder = at; name = called; }
 
+void addAllInternals() {
+    addCoreInternals();
+    addThreadInternals();
+    addMarshalInternals();
+    addReflectionInternals();
+    addCultureInternals();
+    addFileInternals();
+    addSystemInternals();
+}
+
 int runMain(Assembly* assembly, Array* arguments) {
     Image* const image = assembly->image;
     Method* const main = methodFromToken(image, image->entryPoint(), {});
@@ -51,13 +61,7 @@ int runProgram(const char* library, const char* path, int count, char** argument
     std::vector<std::string> line{whole};
     for (int n = 0; n < count; n++) line.push_back(arguments[n]);
     setCommandLine(line);
-    addCoreInternals();
-    addThreadInternals();
-    addMarshalInternals();
-    addReflectionInternals();
-    addCultureInternals();
-    addFileInternals();
-    addSystemInternals();
+    addAllInternals();
     start(library);
     std::string why;
     entryAssembly = loadAssembly(whole.c_str(), &why);

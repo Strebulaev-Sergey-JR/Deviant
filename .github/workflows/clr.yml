@@ -25,15 +25,12 @@ jobs:
       - name: Install the reference
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -qq -y --no-install-recommends mono-mcs mono-runtime libmono-system-core4.0-cil libmono-system4.0-cil gdb > install.log 2>&1 || { tail -30 install.log; exit 1; }
+          sudo apt-get install -qq -y --no-install-recommends mono-mcs mono-runtime libmono-system-core4.0-cil libmono-system4.0-cil libmono-system-xml4.0-cil libmono-system-numerics4.0-cil libmono-system-runtime-serialization4.0-cil libmono-system-xml-linq4.0-cil libmono-system-data4.0-cil mono-utils time gdb > install.log 2>&1 || { tail -30 install.log; exit 1; }
       - name: Compare programs
         run: native/clr/test/programs.sh out/clr
-      - name: Look
+      - name: Compile the class library
         if: always()
-        run: |
-          cd native/clr/test/look; export LC_ALL=C.UTF-8
-          look() { mcs -nologo -optimize -out:/tmp/$1.exe $1.cs; echo "#### $1"; CLR_PRINT=$2 timeout 60 $GITHUB_WORKSPACE/out/clr /usr/lib/mono/4.5 /tmp/$1.exe 2>&1 | head -${3:-600}; echo "#### ended ${PIPESTATUS[0]}"; }
-          nm -D --undefined-only /usr/lib/libmono-native.so | grep -i "mono\|g_"
-          look a Nothing
-          look b Nothing
-          look c Nothing
+        run: native/clr/test/libraries.sh out/clr
+      - name: Run a compiler
+        if: always()
+        run: native/clr/test/compiler.sh out/clr
