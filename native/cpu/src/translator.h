@@ -17,6 +17,8 @@ struct Shared {
     const uint32_t* stop = nullptr;    // leaves with a reason
     const uint32_t* help = nullptr;    // calls a function and comes back
     void (*enter)(State*, const void*) = nullptr;
+    // The list of all stretches, for `lookup` to look into before it leaves.
+    const uint64_t* list = nullptr;
 };
 
 struct TableEntry {
@@ -24,6 +26,11 @@ struct TableEntry {
     const void* code;
 };
 constexpr int TABLE_BITS = 13;
+
+// The list starts with how far a key times HASH is shifted down for its place, and has its entries
+// from the third word on. Whatever is not in its place is in one of those behind it.
+constexpr uint64_t HASH = 0x9E3779B97F4A7C15;
+constexpr int NEARBY = 4;  // so many `lookup` tries
 
 // A jump whose place in memory is known when the stretch it goes to is.
 struct Site {

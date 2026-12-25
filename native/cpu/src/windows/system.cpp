@@ -41,8 +41,13 @@ void giveCodeRoom(uint32_t* room, size_t) {
 }
 
 void clean(uint32_t* from, uint32_t* to) {
-    uint64_t kinds;
-    asm volatile("mrs %0, ctr_el0" : "=r"(kinds));
+    // On some systems every look at this register is a call of the kernel.
+    static uint64_t known = 0;
+    uint64_t kinds = __atomic_load_n(&known, __ATOMIC_RELAXED);
+    if (!kinds) {
+        asm volatile("mrs %0, ctr_el0" : "=r"(kinds));
+        __atomic_store_n(&known, kinds, __ATOMIC_RELAXED);
+    }
     const uint64_t data = 4ull << (kinds >> 16 & 15), code = 4ull << (kinds & 15), end = uint64_t(to);
     // Some processors keep both caches alike by themselves, and say so.
     if (!(kinds >> 28 & 1)) for (uint64_t at = uint64_t(from) & ~(data - 1); at < end; at += data) asm volatile("dc cvau, %0" : : "r"(at) : "memory");
