@@ -157,7 +157,7 @@ std::vector<uint32_t> sampleShader(bool depth) {
 
 Scene::Scene(Gpu& gpu) : gpu_(gpu) {
     char value[4] = {};
-    if (GetEnvironmentVariableA("GAMEDECK_TEST_LEVEL", value, sizeof value)) fixed_ = std::clamp(value[0] - '0', 0, int(Level::COUNT) - 1);
+    if (variable("GAMEDECK_TEST_LEVEL", value, sizeof value)) fixed_ = std::clamp(value[0] - '0', 0, int(Level::COUNT) - 1);
 }
 
 Scene::~Scene() {

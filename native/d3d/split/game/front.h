@@ -143,13 +143,13 @@ struct Plain;
 template <Family F, class R, class T, class... A, R (STDMETHODCALLTYPE T::*M)(A...)>
 struct Plain<F, M> {
     using Type = R(STDMETHODCALLTYPE*)(Front*, A...);
-    static constexpr bool FITS = ((std::is_reference_v<A> || sizeof(A) <= 4) && ...);
+    static constexpr bool FITS = WIDE<M> || ((std::is_reference_v<A> || sizeof(A) <= 4) && ...);
     static R STDMETHODCALLTYPE atOnce(Front* self, A... a) {
-        // The few with numbers of 64 bits are of parts that the engine does not have.
         if constexpr (!FITS) {
             if constexpr (!std::is_void_v<R>) return NOT_THERE<R>;
         } else {
-            const uint32_t words[] = {addressOf(self), word<A>(a)...};
+            uint32_t words[1 + (0 + ... + wordsIn<A>())] = {addressOf(self)}, *to = words + 1;
+            (put<A>(to, a), ...);
             return resultOf<R>(cross(NUMBER<F, M>, words));
         }
     }
@@ -160,9 +160,19 @@ struct Plain<F, M> {
 
 private:
     template <class X>
-    static uint32_t word(X value) {
-        if constexpr (std::is_reference_v<X>) return addressOf(&value);
-        else return wordOf(value);
+    static constexpr size_t wordsIn() {
+        return std::is_reference_v<X> || sizeof(X) <= 4 ? 1 : 2;
+    }
+    template <class X>
+    static void put(uint32_t*& to, X value) {
+        if constexpr (std::is_reference_v<X>) {
+            *to++ = addressOf(&value);
+        } else if constexpr (wordsIn<X>() == 2) {
+            memcpy(to, &value, 8);
+            to += 2;
+        } else {
+            *to++ = wordOf(value);
+        }
     }
 };
 

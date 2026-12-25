@@ -36,6 +36,15 @@ inline constexpr ULONG (STDMETHODCALLTYPE IUnknown::*HOLD)() = &IUnknown::AddRef
 inline constexpr ULONG (STDMETHODCALLTYPE IUnknown::*LET_GO)() = &IUnknown::Release;
 using Unknown = Methods<ASK, HOLD, LET_GO>;
 
+// Whether a method takes a number of 64 bits, which is two words of a 32-bit game. For a processor of 64
+// bits a size looks the same, so these are named. Others that do are of parts the engine does not have.
+template <auto M>
+constexpr bool WIDE = false;
+template <>
+inline constexpr bool WIDE<&IDXGIKeyedMutex::AcquireSync> = true;
+template <>
+inline constexpr bool WIDE<&IDXGIKeyedMutex::ReleaseSync> = true;
+
 // ================ Direct3D 11 ================
 
 using DeviceChild11 = With<Unknown, &ID3D11DeviceChild::GetDevice, &ID3D11DeviceChild::GetPrivateData, &ID3D11DeviceChild::SetPrivateData,

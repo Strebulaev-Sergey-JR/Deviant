@@ -17,6 +17,7 @@ struct Reading {
     uint32_t last = 0;             // the word before
     const GUID* named = nullptr;   // the interface that was asked for
     bool lost = false;             // whether the engine gave something away that there is no front for
+    bool wide = false;             // whether what is of 64 bits here is so for the game too
     uint32_t next() { return last = *at++; }
 };
 
@@ -167,6 +168,8 @@ template <class T, class Before, class R>
 struct Argument {
     explicit Argument(Reading& r) {
         const uint32_t word = r.next();
+        if constexpr (std::is_integral_v<T> && sizeof(T) == 8)
+            if (r.wide) return void(value = word | static_cast<T>(r.next()) << 32);
         if constexpr (Handle<T>) value = handleOf<T>(word);
         else if constexpr (std::is_same_v<T, float>) value = std::bit_cast<float>(word);
         else if constexpr (std::is_pointer_v<T>) value = at<std::remove_pointer_t<T>>(word);
@@ -389,7 +392,7 @@ template <class R, class T, class... A, R (STDMETHODCALLTYPE T::*M)(A...)>
 struct Method<M> {
     static uint64_t run(uint32_t* words) {
         const Front* self = at<Front>(words[0]);
-        Reading reading = {.at = words + 1, .line = at<Line>(self->line)};
+        Reading reading = {.at = words + 1, .line = at<Line>(self->line), .wide = WIDE<M>};
         return step(reinterpret_cast<T*>(self->object), reading);
     }
 

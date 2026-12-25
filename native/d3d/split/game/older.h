@@ -94,8 +94,7 @@ struct Older {
         t.put<F, &D::SetMaterial>(&Given<F, &D::SetMaterial>::set);
         t.put<F, &D::DrawPrimitiveUP>(&drawGiven);
         t.put<F, &D::DrawIndexedPrimitiveUP>(&drawGivenIndexed);
-        t.wait<F, &D::SetRenderState, &D::SetTexture, &D::SetTextureStageState, &D::LightEnable, &D::SetVertexShader, &D::SetPixelShader, &D::DrawPrimitive,
-               &D::DrawIndexedPrimitive>();
+        t.wait<F, &D::SetRenderState, &D::SetTexture, &D::SetTextureStageState, &D::LightEnable, &D::DrawPrimitive, &D::DrawIndexedPrimitive>();
     }
 };
 

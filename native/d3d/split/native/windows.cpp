@@ -45,6 +45,11 @@ struct SmallIcon {
 
 #define ASK(name, ...) ask(Asked::name, {__VA_ARGS__})
 
+DWORD gd::variable(const char* name, char* out, DWORD size) {
+    const Seen<char> asked(name, strlen(name) + 1), value(nullptr, size);
+    return DWORD(value.copy(ASK(GetEnvironmentVariableA, asked, value, uint32_t(size)), out));
+}
+
 extern "C" {
 
 // ---- Windows ----

@@ -123,7 +123,7 @@ constexpr uint32_t RECORDS = FAMILIES;
     X(IsWindow) X(GetClientRect) X(GetWindowRect) X(EnumDisplaySettingsW) X(ChangeDisplaySettingsExW) X(GetMonitorInfoW)                \
     X(MonitorFromWindow) X(MonitorFromPoint) X(GetWindowLongW) X(SetWindowLongW) X(SetWindowPos) X(AdjustWindowRectEx) X(GetMenu)       \
     X(GetSystemMetrics) X(CreateIconIndirect) X(DestroyCursor) X(SetCursor) X(GetCursor) X(GetCursorPos) X(SetCursorPos) X(CreateBitmap) \
-    X(CreateCompatibleDC) X(CreateDIBSection) X(SelectObject) X(DeleteObject) X(DeleteDC) X(GdiFlush)
+    X(CreateCompatibleDC) X(CreateDIBSection) X(SelectObject) X(DeleteObject) X(DeleteDC) X(GdiFlush) X(GetEnvironmentVariableA)
 
 enum class Asked : uint32_t {
 #define X(name) name,

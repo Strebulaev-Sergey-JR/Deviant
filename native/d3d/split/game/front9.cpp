@@ -25,7 +25,7 @@ Table& table(Family f) { return tables[uint32_t(f)]; }
 
 void fillDevice(Table& t) {
     Older<DEVICE, D, D3DRECT, D3DLIGHT9>::put(t);
-    t.wait<DEVICE, &D::SetSamplerState, &D::SetVertexDeclaration, &D::SetFVF, &D::SetIndices>();
+    t.wait<DEVICE, &D::SetVertexShader, &D::SetPixelShader, &D::SetSamplerState, &D::SetVertexDeclaration, &D::SetFVF, &D::SetIndices>();
     t.put<DEVICE, &D::CheckResourceResidency>(&allThere);
     t.put<DEVICE, &D::SetScissorRect>(&Given<DEVICE, &D::SetScissorRect>::set);
     t.put<DEVICE, &D::SetStreamSource>(&setStream);
