@@ -31,7 +31,7 @@ jobs:
             g++ -std=c++20 -O2 -Wall -Wextra -m$bits -static -no-pie -fno-pie -o right$bits \
               native/cpu/test/right.cpp native/cpu/src/x86.cpp
             g++ -std=c++20 -O2 -m$bits -march=$([ $bits = 32 ] && echo i686 || echo x86-64) \
-              -ffreestanding -fwrapv -fno-pic -fno-pie -fno-stack-protector -fno-exceptions -fno-asynchronous-unwind-tables \
+              -ffreestanding -fno-math-errno -fwrapv -fno-pic -fno-pie -fno-stack-protector -fno-exceptions -fno-asynchronous-unwind-tables \
               -fno-tree-loop-distribute-patterns -fcf-protection=none -nostdlib -static -no-pie \
               -Wl,--build-id=none -Wl,-T,native/cpu/test/program.ld -o program$bits.elf native/cpu/test/program.cpp -lgcc
             objcopy -O binary program$bits.elf out/program$bits.bin
