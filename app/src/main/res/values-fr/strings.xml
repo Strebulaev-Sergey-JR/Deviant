@@ -30,7 +30,6 @@
     <string name="error_attempt_expired">Le délai de connexion est dépassé. Réessaie.</string>
     <string name="qr_placeholder">Code QR</string>
     <string name="one_phone">Tu n’as que ce téléphone ?</string>
-    <string name="not_affiliated">Sans lien avec Valve. Steam est une marque de Valve Corporation.</string>
     <string name="update">Mettre à jour l’application</string>
     <string name="tab_library">Bibliothèque</string>
     <string name="tab_settings">Réglages</string>
@@ -140,7 +139,7 @@
     <string name="step_download">Téléchargement de la prise en charge de Windows : %1$d %%</string>
     <string name="step_check">Vérification du téléchargement…</string>
     <string name="step_unpack">Décompression…</string>
-    <string name="step_steam_download">Téléchargement de Steam depuis Valve…</string>
+    <string name="step_steam_download">Téléchargement de Steam…</string>
     <string name="step_steam_install">Installation de Steam…</string>
     <string name="signing_in_steam">Connexion à Steam…</string>
     <string name="closing">Fermeture du jeu…</string>
@@ -161,11 +160,11 @@
         <item>Bas</item>
     </string-array>
     <string-array name="direct3d">
-        <item>Standard (DXVK)</item>
+        <item>Standard</item>
         <item>Deviant, expérimental</item>
     </string-array>
     <string-array name="translators">
-        <item>Standard (FEX)</item>
+        <item>Standard</item>
         <item>Deviant, expérimentale</item>
     </string-array>
     <string-array name="screens">

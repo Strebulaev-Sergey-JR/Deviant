@@ -30,7 +30,6 @@
     <string name="error_attempt_expired">登录超时，请重试。</string>
     <string name="qr_placeholder">二维码</string>
     <string name="one_phone">只有这部手机？</string>
-    <string name="not_affiliated">与 Valve 无关。Steam 是 Valve Corporation 的商标。</string>
     <string name="update">更新应用</string>
     <string name="tab_library">库</string>
     <string name="tab_settings">设置</string>
@@ -140,7 +139,7 @@
     <string name="step_download">正在下载 Windows 支持：%1$d%%</string>
     <string name="step_check">正在检查下载的文件…</string>
     <string name="step_unpack">正在解压…</string>
-    <string name="step_steam_download">正在从 Valve 下载 Steam…</string>
+    <string name="step_steam_download">正在下载 Steam…</string>
     <string name="step_steam_install">正在安装 Steam…</string>
     <string name="signing_in_steam">正在登录 Steam…</string>
     <string name="closing">正在关闭游戏…</string>
@@ -161,11 +160,11 @@
         <item>低</item>
     </string-array>
     <string-array name="direct3d">
-        <item>标准（DXVK）</item>
+        <item>标准</item>
         <item>Deviant，实验性</item>
     </string-array>
     <string-array name="translators">
-        <item>标准（FEX）</item>
+        <item>标准</item>
         <item>Deviant，实验性</item>
     </string-array>
     <string-array name="screens">

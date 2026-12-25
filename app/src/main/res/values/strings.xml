@@ -32,7 +32,6 @@
     <string name="error_attempt_expired">The sign-in attempt timed out. Try again.</string>
     <string name="qr_placeholder">QR code</string>
     <string name="one_phone">Only have this phone?</string>
-    <string name="not_affiliated">Not affiliated with Valve. Steam is a trademark of Valve Corporation.</string>
     <string name="update">Update the app</string>
     <string name="tab_library">Library</string>
     <string name="tab_settings">Settings</string>
@@ -142,7 +141,7 @@
     <string name="step_download">Downloading Windows support: %1$d%%</string>
     <string name="step_check">Checking the download…</string>
     <string name="step_unpack">Unpacking…</string>
-    <string name="step_steam_download">Downloading Steam from Valve…</string>
+    <string name="step_steam_download">Downloading Steam…</string>
     <string name="step_steam_install">Installing Steam…</string>
     <string name="signing_in_steam">Signing in to Steam…</string>
     <string name="closing">Closing the game…</string>
@@ -163,11 +162,11 @@
         <item>Low</item>
     </string-array>
     <string-array name="direct3d">
-        <item>Standard (DXVK)</item>
+        <item>Standard</item>
         <item>Deviant, experimental</item>
     </string-array>
     <string-array name="translators">
-        <item>Standard (FEX)</item>
+        <item>Standard</item>
         <item>Deviant, experimental</item>
     </string-array>
     <string-array name="screens">
