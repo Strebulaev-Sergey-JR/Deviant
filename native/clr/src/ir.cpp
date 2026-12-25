@@ -1,5 +1,7 @@
 #include "ir.h"
 
+#include "allocate.h"
+
 #include <cmath>
 
 namespace clr {
@@ -21,6 +23,7 @@ Compiler::~Compiler() {
     for (auto* block : blocks) delete block;
     for (auto* slot : slots) delete slot;
     for (auto* handler : handlers) delete handler;
+    for (auto* interval : intervals) delete interval;
 }
 
 Block* Compiler::newBlock() {

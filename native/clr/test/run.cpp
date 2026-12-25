@@ -9,7 +9,6 @@
 static void* plugin(const char* name) {
     if (!strncmp(name, "System.", 7)) return const_cast<char*>("libmono-native.so");
     if (!strcmp(name, "libc")) return const_cast<char*>("libc.so.6");
-    if (!strcmp(name, "libm")) return const_cast<char*>("libm.so.6");
     return nullptr;
 }
 

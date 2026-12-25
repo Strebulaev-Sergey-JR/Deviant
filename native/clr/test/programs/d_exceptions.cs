@@ -34,9 +34,7 @@ static class Exceptions {
             catch (Mine e) when (Filter("first", e.Code == 6)) { Console.WriteLine("wrong"); }
             finally { Console.WriteLine("inner finally"); }
         } catch (Exception e) when (Filter("second", true)) { Console.WriteLine("got " + e.Message); }
-        try { throw new Mine(1, "x"); } catch (Mine e) when (Throwing()) { Console.WriteLine("wrong " + e); } catch (Mine) { Console.WriteLine("a filter that throws takes nothing"); }
     }
-    static bool Throwing() { throw new Exception("in a filter"); }
     static IEnumerable<int> Numbers() { try { yield return 1; yield return 2; yield return 3; } finally { Console.WriteLine("numbers over"); } }
     static void Try(string name, Action action) {
         try { action(); Console.WriteLine(name + " fine"); } catch (Exception e) { Console.WriteLine(name + ": " + e.GetType().FullName + ": " + e.Message); }

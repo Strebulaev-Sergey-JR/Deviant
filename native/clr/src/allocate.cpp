@@ -14,7 +14,7 @@ constexpr i32 NEVER = INT32_MAX;
 
 struct Allocator {
     Compiler& c;
-    std::vector<Interval*> all;
+    std::vector<Interval*>& all;        // they are asked for while the code is written, too
     std::vector<Ins*> values;
     std::vector<std::vector<u64>> liveIn;
     std::vector<i32> calls, walls;       // where the caller-saved registers are lost, and where all are
@@ -22,8 +22,7 @@ struct Allocator {
     std::priority_queue<Interval*, std::vector<Interval*>, Later> waiting;
     std::vector<Interval*> active, inactive;
 
-    explicit Allocator(Compiler& compiler) : c(compiler) {}
-    ~Allocator() { for (Interval* const one : all) delete one; }
+    explicit Allocator(Compiler& compiler) : c(compiler), all(compiler.intervals) {}
 
     static bool has(const std::vector<u64>& bits, u32 n) { return bits[n / 64] >> (n % 64) & 1; }
 

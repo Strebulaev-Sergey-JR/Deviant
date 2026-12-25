@@ -130,6 +130,7 @@ struct Compiler {
     std::vector<Slot*> slots;
     std::vector<Region> regions;
     std::vector<Handler*> handlers;
+    std::vector<Interval*> intervals;
     std::vector<std::vector<Ins*>*> lists;
     std::vector<CallInfo*> calls;
     std::string failure;     // why it could not be compiled at all
