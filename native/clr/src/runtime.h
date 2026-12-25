@@ -79,6 +79,7 @@ struct Thread {
     u8 *low = nullptr, *high = nullptr;
     Object* object = nullptr;        // System.Threading.InternalThread
     Object* managed = nullptr;       // System.Threading.Thread
+    Object* context = nullptr;      // of remoting, when it is not the usual one
     Object* running = nullptr;       // the exception that is on its way
     u64 allocated = 0;
     void* waiting = nullptr;         // see locks.cpp

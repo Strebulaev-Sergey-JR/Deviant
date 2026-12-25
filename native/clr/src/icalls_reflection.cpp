@@ -386,7 +386,8 @@ Object* invokeFrom(Object* info, Object* self, Array* arguments, Object** thrown
     if (method->isAbstract()) return refuse(KNOWN("System", "MethodAccessException"), "Cannot invoke an abstract method.");
     Object* failure = nullptr;
     Object* const result = invokeBoxed(method, target, arguments, &failure);
-    if (failure) { store(thrown, failure); return nullptr; }
+    // What the method itself throws goes on from here, and the library puts it into another one.
+    if (failure) raise(failure);
     return made ? made : result;
 }
 

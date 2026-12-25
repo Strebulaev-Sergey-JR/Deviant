@@ -477,6 +477,18 @@ Object* loadPath(const std::string& path) {
     return assemblyObject(found);
 }
 
+// There is one context for everybody, unless a thread is told of another.
+Object* defaultContext() {
+    static Object* const context = [] {
+        Class* const cls = KNOWN("System.Runtime.Remoting.Contexts", "Context");
+        Object* const made = permanent(newObject(cls));
+        made->at<i32>(fieldOf(cls, "domain_id")->offset) = 1;
+        return made;
+    }();
+    return context;
+}
+Object* contextNow() { Object* const own = self()->context; return own ? own : defaultContext(); }
+
 const Internal system_[] = {
     INTERNAL("System.DateTime::GetSystemTimeAsFileTime", () -> i64 { return i64(sys::clock()); }),
     INTERNAL("System.Threading.Timer::GetTimeMonotonic", () -> i64 { return i64(sys::ticks()); }),
@@ -558,9 +570,9 @@ const Internal system_[] = {
     INTERNAL("System.AppDomain::InternalPushDomainRef", (Object*) -> void {}),
     INTERNAL("System.AppDomain::InternalPushDomainRefByID", (i32) -> void {}),
     INTERNAL("System.AppDomain::InternalPopDomainRef", () -> void {}),
-    INTERNAL("System.AppDomain::InternalSetContext", (Object* context) -> Object* { return context; }),
-    INTERNAL("System.AppDomain::InternalGetContext", () -> Object* { return nullptr; }),
-    INTERNAL("System.AppDomain::InternalGetDefaultContext", () -> Object* { return nullptr; }),
+    INTERNAL("System.AppDomain::InternalSetContext", (Object* context) -> Object* { Object* const before = contextNow(); store(&self()->context, context); return before; }),
+    INTERNAL("System.AppDomain::InternalGetContext", () -> Object* { return contextNow(); }),
+    INTERNAL("System.AppDomain::InternalGetDefaultContext", () -> Object* { return defaultContext(); }),
     INTERNAL("System.AppDomain::InternalGetProcessGuid", (String* wanted) -> Object* { static String* const guid = static_cast<String*>(permanent(wanted)); return guid; }),
     INTERNAL("System.AppDomain::InternalIsFinalizingForUnload", (i32) -> bool { return false; }),
     INTERNAL("System.AppDomain::createDomain", (String*, Object*) -> Object* { raise("NotSupportedException", "Programs have one application domain."); }),

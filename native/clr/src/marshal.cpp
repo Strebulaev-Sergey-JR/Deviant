@@ -410,7 +410,10 @@ void* resolveNative(Method* method) {
     if (findPlugin) if (const char* const path = static_cast<const char*>(findPlugin(library.c_str()))) handle = sys::loadLibrary(path, &why);
     if (!handle && image->assembly && !image->assembly->folder.empty() && library.find('/') == std::string::npos) handle = sys::loadLibrary((image->assembly->folder + library).c_str(), &why);
     if (!handle) handle = sys::loadLibrary(library.c_str(), &why);
-    if (!handle) { failLibrary("DllNotFoundException", library); }
+    if (!handle) {
+        note("%s cannot be loaded: %s", library.c_str(), why.c_str());
+        failLibrary("DllNotFoundException", library);
+    }
     void* found = nullptr;
     const bool wide = (flags & 6) == 4 || (flags & 6) == 6;
     if (!name.empty() && name[0] == '#') found = sys::findSymbol(handle, reinterpret_cast<const char*>(uintptr_t(atoi(name.c_str() + 1))));
