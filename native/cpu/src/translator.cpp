@@ -137,6 +137,8 @@ uint16_t Translator::wantedAt(uint64_t pc) const {
         size_t size;
         const uint8_t* const bytes = read(pc, size);
         const Instruction i = decode(bytes, size, pc, options.wide);
+        // Where the program stops, whoever looks at it sees all of them.
+        if (i.op == Op::Breakpoint || i.op == Op::Interrupt || i.op == Op::Syscall || i.op == Op::Trap || i.op == Op::Unknown) return wanted | (ALL_FLAGS & ~settled);
         wanted |= i.reads & ~settled;
         if (!i.maybe) settled |= i.writes | i.vague;
         if (settled == ALL_FLAGS) return wanted;
