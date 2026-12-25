@@ -30,7 +30,6 @@
     <string name="error_attempt_expired">Время на вход вышло. Попробуй ещё раз.</string>
     <string name="qr_placeholder">QR-код</string>
     <string name="one_phone">Есть только этот телефон?</string>
-    <string name="not_affiliated">Не связано с Valve. Steam является товарным знаком Valve Corporation.</string>
     <string name="update">Обновить приложение</string>
     <string name="tab_library">Библиотека</string>
     <string name="tab_settings">Настройки</string>
@@ -140,7 +139,7 @@
     <string name="step_download">Скачиваем поддержку Windows: %1$d %%</string>
     <string name="step_check">Проверяем скачанное…</string>
     <string name="step_unpack">Распаковываем…</string>
-    <string name="step_steam_download">Скачиваем Steam с серверов Valve…</string>
+    <string name="step_steam_download">Скачиваем Steam…</string>
     <string name="step_steam_install">Устанавливаем Steam…</string>
     <string name="signing_in_steam">Входим в Steam…</string>
     <string name="closing">Закрываем игру…</string>
@@ -161,11 +160,11 @@
         <item>Низкая</item>
     </string-array>
     <string-array name="direct3d">
-        <item>Обычный (DXVK)</item>
+        <item>Обычный</item>
         <item>Deviant, пробный</item>
     </string-array>
     <string-array name="translators">
-        <item>Обычная (FEX)</item>
+        <item>Обычная</item>
         <item>Deviant, пробная</item>
     </string-array>
     <string-array name="screens">

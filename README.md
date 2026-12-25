@@ -60,5 +60,4 @@ with the name of the game and your phone model. Read the report first and remove
 
 Deviant is free software under the [GNU GPL 3.0](LICENSE).
 
-Not affiliated with Valve. Steam is a trademark of Valve Corporation. Game art in the screenshots belongs
-to its owners. Third-party components are listed in [NOTICES](NOTICES).
+Third-party components are listed in [NOTICES](NOTICES).

@@ -30,7 +30,6 @@
     <string name="error_attempt_expired">O tempo para entrar acabou. Tente de novo.</string>
     <string name="qr_placeholder">Código QR</string>
     <string name="one_phone">Só tem este celular?</string>
-    <string name="not_affiliated">Sem vínculo com a Valve. Steam é uma marca da Valve Corporation.</string>
     <string name="update">Atualizar o app</string>
     <string name="tab_library">Biblioteca</string>
     <string name="tab_settings">Ajustes</string>
@@ -140,7 +139,7 @@
     <string name="step_download">Baixando o suporte ao Windows: %1$d%%</string>
     <string name="step_check">Verificando o download…</string>
     <string name="step_unpack">Descompactando…</string>
-    <string name="step_steam_download">Baixando o Steam da Valve…</string>
+    <string name="step_steam_download">Baixando o Steam…</string>
     <string name="step_steam_install">Instalando o Steam…</string>
     <string name="signing_in_steam">Entrando no Steam…</string>
     <string name="closing">Fechando o jogo…</string>
@@ -161,11 +160,11 @@
         <item>Baixo</item>
     </string-array>
     <string-array name="direct3d">
-        <item>Padrão (DXVK)</item>
+        <item>Padrão</item>
         <item>Deviant, experimental</item>
     </string-array>
     <string-array name="translators">
-        <item>Padrão (FEX)</item>
+        <item>Padrão</item>
         <item>Deviant, experimental</item>
     </string-array>
     <string-array name="screens">
