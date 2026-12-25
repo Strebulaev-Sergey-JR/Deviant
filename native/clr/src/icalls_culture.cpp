@@ -2,7 +2,7 @@
 #include <map>
 
 #include "icalls.h"
-#include "locale.h"
+#include "languages.h"
 
 namespace clr {
 

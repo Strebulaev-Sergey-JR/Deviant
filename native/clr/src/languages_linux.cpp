@@ -1,6 +1,6 @@
 #ifndef _WIN32
 // Only what tests need: English as it is written in America.
-#include "locale.h"
+#include "languages.h"
 
 namespace clr::sys {
 

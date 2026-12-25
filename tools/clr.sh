@@ -10,7 +10,7 @@ mkdir -p "$out"
 
 # The way back of an exception follows the chain of frames, so every function keeps one.
 flags=(-std=c++20 -O2 -g -march=armv8-a -fno-exceptions -fno-rtti -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -fno-strict-aliasing
-  -fno-math-errno -mno-outline-atomics -fno-stack-protector -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -I"$here/src")
+  -fno-math-errno -mno-outline-atomics -fno-stack-protector -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
 
 # All files at once, and what each of them has to say in its own turn.
 build() {
