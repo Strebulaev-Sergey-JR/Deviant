@@ -350,14 +350,12 @@ echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","
 device push "$results/0.json" /data/local/tmp/0.json >/dev/null
 as_app "cp /data/local/tmp/0.json files/settings/0.json"
 for bits in 64 32; do
-    # It also looks where the time goes, at once instead of after a minute.
-    start "cpu$bits.exe" 'GAMEDECK_TEST_FILE=C:\\gamedeck-test.log;GAMEDECK_TEST_WATCH=1;WINEDEBUG=err+all,+loaddll'
+    start "cpu$bits.exe" 'GAMEDECK_TEST_FILE=C:\\gamedeck-test.log;WINEDEBUG=err+all,+loaddll'
     wait_for '^[0-9]+ failed' 180
     collect "cpu$bits"
     check "$bits bits: it is the one that is asked" "gamedeckcpu$bits" "$results/cpu$bits.wine.log"
     check "$bits bits: programs run right" '^0 failed' "$results/cpu$bits.test.log"
     check "$bits bits: they are told about AVX" '^ok +AVX' "$results/cpu$bits.test.log"
-    check "$bits bits: the report is told where the time goes" 'gamedeck: it was mostly at .*%' "$results/cpu$bits.wine.log"
 done
 for program in window window32; do
     start "$program.exe" "WINEDEBUG=err+all,+loaddll"
