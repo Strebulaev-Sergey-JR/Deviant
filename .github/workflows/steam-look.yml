@@ -1,0 +1,36 @@
+# Takes pictures of Steam's public pages as the app dresses them, and as Steam sends them.
+name: steam-look
+on:
+  pull_request:
+    paths: [app/src/main/assets/steam/**, tests/steam/**, .github/workflows/steam-look.yml]
+  push:
+    branches: [main, feat/steam-look]
+    paths: [app/src/main/assets/steam/**, tests/steam/**, .github/workflows/steam-look.yml]
+permissions:
+  contents: read
+concurrency:
+  group: steam-look-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: npm install --no-save playwright@1.49.1 && npx playwright install --with-deps chromium
+      - run: node tests/steam/look.js results
+      # The first screens of all pages on one sheet, as they came and as they are dressed.
+      - if: always()
+        run: |
+          sudo apt-get install -yqq imagemagick fonts-noto-core >/dev/null
+          cd results
+          for n in before after; do
+              montage -label '%t' $(ls *-$n.png) -tile 5x -geometry 412x+8+8 sheet-$n.jpg
+              montage -label '%t' $(ls *-$n-[23].png) -tile 6x -geometry 412x+8+8 sheet-$n-scrolled.jpg
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: steam-look
+          path: results

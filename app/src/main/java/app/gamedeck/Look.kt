@@ -54,6 +54,13 @@ object Look {
         prefs(context).edit().putString("back", back).putString("accent", accent).apply()
     }
 
+    /** Whether Steam's pages are shown as Steam sends them rather than in the app's look. */
+    fun steamOriginal(context: Context) = prefs(context).getBoolean("steamOriginal", false)
+
+    fun setSteamOriginal(context: Context, original: Boolean) {
+        prefs(context).edit().putBoolean("steamOriginal", original).apply()
+    }
+
     /** Every screen calls this before it shows anything. */
     fun apply(activity: Activity) {
         activity.theme.applyStyle(back(activity).style, true)

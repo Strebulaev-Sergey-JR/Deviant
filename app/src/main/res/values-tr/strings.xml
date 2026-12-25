@@ -297,4 +297,6 @@
         <item>Tıklama parmağının altında</item>
         <item>İmleci kaydır, tıklamak için dokun</item>
     </string-array>
+    <string name="steam_original">Özgün Steam görünümü</string>
+    <string name="steam_original_note">Deviant tasarımı olmadan Steam sayfaları</string>
 </resources>

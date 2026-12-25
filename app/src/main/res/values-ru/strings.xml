@@ -297,4 +297,6 @@
         <item>Клик в точке касания</item>
         <item>Палец двигает курсор, тап — клик</item>
     </string-array>
+    <string name="steam_original">Оригинальный вид Steam</string>
+    <string name="steam_original_note">Страницы Steam без оформления Deviant</string>
 </resources>

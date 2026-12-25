@@ -297,4 +297,6 @@
         <item>O clique acontece sob o dedo</item>
         <item>Deslize para mover o ponteiro, toque para clicar</item>
     </string-array>
+    <string name="steam_original">Visual original do Steam</string>
+    <string name="steam_original_note">Páginas do Steam sem o design do Deviant</string>
 </resources>

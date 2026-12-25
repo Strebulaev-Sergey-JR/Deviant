@@ -159,6 +159,8 @@ android {
 
 dependencies {
     implementation("com.google.zxing:core:3.5.4")
+    // Runs the app's look in Steam's pages before their own scripts.
+    implementation("androidx.webkit:webkit:1.12.1")
     // Steam's network protocol, with the parts it needs for unpacking and decrypting game files.
     implementation("in.dragonbra:javasteam:1.8.0")
     implementation("com.google.protobuf:protobuf-java:4.31.1")

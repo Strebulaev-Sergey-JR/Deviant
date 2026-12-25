@@ -297,4 +297,6 @@
         <item>Kliknięcie pod palcem</item>
         <item>Przesuwaj, by ruszać kursorem, dotknij, by kliknąć</item>
     </string-array>
+    <string name="steam_original">Oryginalny wygląd Steam</string>
+    <string name="steam_original_note">Strony Steam bez wystroju Deviant</string>
 </resources>

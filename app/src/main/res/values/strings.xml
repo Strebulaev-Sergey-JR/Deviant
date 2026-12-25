@@ -299,4 +299,6 @@
         <item>Clicks where you touch</item>
         <item>Slide to move the cursor, tap to click</item>
     </string-array>
+    <string name="steam_original">Original Steam look</string>
+    <string name="steam_original_note">Steam’s pages without Deviant’s design</string>
 </resources>

@@ -98,6 +98,8 @@ upright() {
     on input keyevent KEYCODE_HOME; sleep 2; on input swipe 540 1800 540 300 300; sleep 3; shot d-plum-home
     demo; sleep 4; shot d-plum-library; tap resume && tap row_name && tap "Settings preset" && shot d-presets
     demo; sleep 4; tap resume && tap Favorite && shot d-favorite-page && tap game_back && shot d-favorite
+    demo --es web https://store.steampowered.com/app/620/; sleep 25; shot e-steam-page
+    on input swipe 500 1800 500 400 300; sleep 3; shot e-steam-page-scrolled
     demo --ez empty true; sleep 5; shot c-empty
     tap tab_steam; sleep 3; shot c-steam
 }

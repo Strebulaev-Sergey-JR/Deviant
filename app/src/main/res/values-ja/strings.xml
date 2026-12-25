@@ -297,4 +297,6 @@
         <item>指の下がクリックされます</item>
         <item>なぞって矢印を移動、タップでクリック</item>
     </string-array>
+    <string name="steam_original">Steam本来の表示</string>
+    <string name="steam_original_note">Deviantのデザインを使わないSteamのページ</string>
 </resources>

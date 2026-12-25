@@ -48,6 +48,11 @@ class SettingsPage(
 
         rows.group(R.string.settings_look)
         theme()
+        rows.toggle(R.drawable.ic_store, R.string.steam_original, R.string.steam_original_note, on = { Look.steamOriginal(activity) }) {
+            Look.setSteamOriginal(activity, it)
+            // The pages already open are made anew.
+            activity.recreate()
+        }
 
         rows.group(R.string.settings_app)
         rows.action(R.drawable.ic_language, R.string.language, value = { Language.current(activity) }) { Language.choose(activity) }

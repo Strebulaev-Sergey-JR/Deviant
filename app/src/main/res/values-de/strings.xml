@@ -297,4 +297,6 @@
         <item>Der Klick liegt unter dem Finger</item>
         <item>Wischen bewegt den Zeiger, Tippen klickt</item>
     </string-array>
+    <string name="steam_original">Originales Steam-Design</string>
+    <string name="steam_original_note">Steam-Seiten ohne das Deviant-Design</string>
 </resources>

@@ -11,6 +11,12 @@ import java.io.File
 class DemoActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // One of Steam's public pages as the app shows it; signed in nowhere.
+        intent.getStringExtra("web")?.let { address ->
+            Look.apply(this)
+            setContentView(SteamWeb.create(this, { _, _ -> }, {}).apply { loadUrl(address) })
+            return
+        }
         val steamId = "76561197960287930"
         SignIn.adopt(Session("player_one", steamId, "none"))
         val now = System.currentTimeMillis() / 1000

@@ -297,4 +297,6 @@
         <item>点击位置在手指下</item>
         <item>滑动移动指针，轻点点击</item>
     </string-array>
+    <string name="steam_original">Steam 原版外观</string>
+    <string name="steam_original_note">不使用 Deviant 设计的 Steam 页面</string>
 </resources>
