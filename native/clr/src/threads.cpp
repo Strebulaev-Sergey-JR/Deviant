@@ -84,6 +84,7 @@ struct Starting { Object* internal; Object* managed; Object* start; Object* argu
 void runThread(void* argument) {
     auto* const starting = static_cast<Starting*>(argument);
     Thread* const thread = attach();
+    thread->ownStart = true;
     belongTo(thread, starting->internal);
     store(&thread->managed, starting->managed);
     Object* volatile start = starting->start;
@@ -96,7 +97,7 @@ void runThread(void* argument) {
     invoke(run, start, arguments, &thrown);
     if (thrown && !isInstance(thrown, known.threadAbort)) {
         unhandled(thrown);
-        sys::endProcess(1);
+        if (!threadsMayFail()) sys::endProcess(1);
     }
     detach(thread);
 }

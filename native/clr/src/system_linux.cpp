@@ -127,6 +127,8 @@ bool start(void (*run)(void*), void* argument, size_t stack) {
     return !failed;
 }
 
+void endThread() { pthread_exit(nullptr); }
+
 void stackBounds(u8** low, u8** high) {
     pthread_attr_t how;
     void* at;

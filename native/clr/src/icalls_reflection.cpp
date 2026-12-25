@@ -611,12 +611,13 @@ const Internal fields[] = {
 
 // ---- Assemblies, modules and names
 
-struct NativeName { char *name, *culture, *hash; const u8* key; char token[17]; u32 algorithm, hashSize, flags; u16 version[4], arch; };
 char* copyText(const std::string& text) {
     char* const made = static_cast<char*>(sys::allocateNative(text.size() + 1));
     memcpy(made, text.c_str(), text.size() + 1);
     return made;
 }
+} // namespace
+
 void fillName(NativeName* out, const AssemblyName& name, const u8* key) {
     *out = {};
     out->name = copyText(name.name);
@@ -634,11 +635,12 @@ void freeName(NativeName* name, bool whole) {
     name->name = name->culture = nullptr;
     if (whole) sys::freeNative(name);
 }
-// The key as it lies in the file, with its length in front.
 const u8* keyOf(Image* image) {
     const Blob blob = image->blob(ASSEMBLY, 1, column::ASSEMBLY_KEY);
     return blob.size ? blob.data - (blob.size < 0x80 ? 1 : blob.size < 0x4000 ? 2 : 4) : nullptr;
 }
+
+namespace {
 
 std::string locationOf(Object* assembly) { return assemblyFrom(assembly)->image->path; }
 
@@ -744,8 +746,8 @@ const Internal modules[] = {
         AssemblyName name;
         if (!parseAssemblyName(from, name)) return false;
         fillName(out, name, nullptr);
-        *hasVersion = strcasestr(from, "Version=") != nullptr;
-        *hasToken = strcasestr(from, "PublicKeyToken=") != nullptr;
+        *hasVersion = mentions(from, "Version=");
+        *hasToken = mentions(from, "PublicKeyToken=");
         return true;
     }),
     INTERNAL("System.Reflection.AssemblyName::get_public_token", (u8* out, const u8* key, i32 size) -> void {

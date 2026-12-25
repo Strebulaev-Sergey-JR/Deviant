@@ -332,10 +332,12 @@ bool fail(Class* cls, const char* pattern, ...) {
     return false;
 }
 
+static u8* nearAt;
+size_t nearUsed() { return nearAt ? size_t(nearAt - sys::nearStart()) : 0; }
 void* takeNear(size_t size, size_t align) {
     const Guard guard(typeLock);
-    static u8* at;
     static u8* ready;
+    u8*& at = nearAt;
     at = reinterpret_cast<u8*>(alignUp(uintptr_t(at ? at : sys::nearStart()), align));
     u8* const place = at;
     at += size;

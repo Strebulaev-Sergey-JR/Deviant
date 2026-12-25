@@ -200,6 +200,7 @@ extern Arena typeArena;                  // only with the lock
 const char* kept(const std::string& text);
 
 void* takeNear(size_t size, size_t align = 8);
+size_t nearUsed();
 
 // Loading.
 Image* openImage(const char* path, std::string* why);

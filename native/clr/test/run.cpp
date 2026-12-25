@@ -1,4 +1,5 @@
 // Runs a C# program the way a console does. Usage: clr LIBRARY_FOLDER PROGRAM.exe [arguments]
+#include <signal.h>
 #include <stdlib.h>
 #include <unistd.h>
 

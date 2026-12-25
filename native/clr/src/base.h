@@ -87,6 +87,10 @@ extern void (*noteSink)(const char* text);
 std::string toUtf8(const char16* text, size_t length);
 std::u16string toUtf16(std::string_view text);
 inline bool same(const char* a, const char* b) { return a == b || !strcmp(a, b); }
+inline bool mentions(const char* text, const char* what) {   // whatever the size of the letters
+    for (const size_t length = strlen(what); *text; text++) if (!strncasecmp(text, what, length)) return true;
+    return false;
+}
 inline bool startsWith(const char* text, const char* with) { return !strncmp(text, with, strlen(with)); }
 
 using Guard = std::lock_guard<std::recursive_mutex>;

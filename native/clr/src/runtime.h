@@ -1,6 +1,8 @@
 // Objects in memory and what running code needs: the thread it runs on, making objects, casting,
 // calling, throwing.
 #pragma once
+#include <functional>
+
 #include "system.h"
 #include "types.h"
 
@@ -141,6 +143,11 @@ void wakeFinalizer();
 bool isMarking();
 void giveShaded(Thread* thread);
 void addEphemerons(Array* array);
+void stopWorld();                                          // all threads but this one, until startWorld
+void startWorld();
+void stopForGood();                                        // at the end: threads of the program that run its code
+void eachHeld(const std::function<void(Object*)>& each);   // what strong handles hold
+void eachStatics(const std::function<void(u8* at, Class* cls)>& each);  // fields of classes that hold references
 extern Object* tombstone;                                  // stands for a key that is gone
 extern void (*onCollection)(int stage);                    // 0 it begins, 1 the marks are complete, 2 it is over
 

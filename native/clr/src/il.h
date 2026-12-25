@@ -2,6 +2,9 @@
 #pragma once
 #include "base.h"
 
+// Windows has a word of its own like one of the instructions.
+#undef UNALIGNED
+
 namespace clr::il {
 
 enum : u16 {

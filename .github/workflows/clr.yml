@@ -45,9 +45,59 @@ jobs:
           sudo apt-get install -qq -y --no-install-recommends mono-mcs mono-runtime libmono-system-core4.0-cil libmono-system4.0-cil libmono-system-xml4.0-cil libmono-system-numerics4.0-cil libmono-system-runtime-serialization4.0-cil libmono-system-xml-linq4.0-cil libmono-system-data4.0-cil mono-utils time gdb > install.log 2>&1 || { tail -30 install.log; exit 1; }
       - name: Compare programs
         run: native/clr/test/programs.sh out/clr
+      - name: Drive it like a player
+        if: '!cancelled()'
+        run: |
+          mcs -unsafe -target:library -out:out/Guest.dll native/clr/test/embed/Guest.cs
+          run() { timeout 100 "$@" out/host out/libclr.so /usr/lib/mono/4.5 out/Guest.dll "$PWD/out/libnative.so"; }
+          run || { run gdb -q -batch -ex run -ex 'bt 30' -ex 'info registers' --args 2>&1 | tail -90; exit 1; }
+      - uses: actions/upload-artifact@v7
+        if: '!cancelled()'
+        with:
+          name: clr-guest
+          path: out/Guest.dll
       - name: Compile the class library
-        if: always()
+        if: '!cancelled()'
         run: native/clr/test/libraries.sh out/clr
       - name: Run a compiler
-        if: always()
+        if: '!cancelled()'
         run: native/clr/test/compiler.sh out/clr
+  windows:
+    needs: [library, programs]
+    if: '!cancelled()'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+          path: tests
+      - name: Install Wine for ARM
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o wine.tar \
+            https://github.com/AndreRH/hangover/releases/download/hangover-11.16/hangover_11.16_ubuntu2404_noble_arm64.tar
+          echo "94611dad2b23978d35825a018c81b3947caaec174aa04c052849d37bc6a39e72  wine.tar" | sha256sum -c -
+          tar -xf wine.tar
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends ./hangover-*.deb xvfb libmono-corlib4.5-cil libmono-system-core4.0-cil > install.log 2>&1 || { tail -50 install.log; exit 1; }
+          Xvfb :9 -screen 0 1280x720x24 &
+          sleep 1
+          DISPLAY=:9 HODLL=libwow64fex.dll WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml=' timeout 200 wineboot -i
+          timeout 60 wineserver -w || true
+      - name: Drive it from x64 code
+        env:
+          DISPLAY: ":9"
+          WINEDEBUG: "-all,err+all"
+        run: |
+          Xvfb :9 -screen 0 1280x720x24 2> /dev/null &
+          # As in a game: its own engine lies next to the player, and Wine puts ours in its place.
+          mkdir -p game/lib own/x86_64-windows
+          cp tests/{host.exe,native.dll,Guest.dll} game/
+          cp /usr/lib/mono/4.5/{mscorlib,System.Core,System}.dll game/lib/
+          cp tests/native.dll game/mono-2.0-bdwgc.dll
+          cp tests/mono-2.0-bdwgc.dll own/x86_64-windows/
+          cd game
+          WINEDLLPATH=$PWD/../own WINEDLLOVERRIDES='mscoree,mshtml=;*mono-2.0-bdwgc=b' timeout 120 wine host.exe ./mono-2.0-bdwgc.dll lib Guest.dll native.dll > out.log 2> wine.log || echo "ended with $?"
+          head -c 20000 out.log
+          head -c 12000 wine.log
+          grep -q '^all is well' out.log

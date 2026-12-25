@@ -32,8 +32,14 @@ build() {
 
 case $target in
   linux)
+    flags+=(-fPIC)
     build clang++ "$here"/src/*.cpp "$here"/test/run.cpp
     clang++ -rdynamic -pthread -o "$out/clr" "$objects"/*.o -ldl
+    # As a library as well, for the program that calls it like a game's player.
+    rm "$objects/run.o"
+    clang++ -shared -pthread -o "$out/libclr.so" "$objects"/*.o -ldl
+    clang++ -std=c++20 -O1 -g -pthread -o "$out/host" "$here/test/embed/host.cpp" -ldl
+    clang++ -std=c++20 -O2 -shared -fPIC -o "$out/libnative.so" "$here/test/embed/plugin.cpp"
     ;;
   windows)
     work=${CLR_WORK:-$(mktemp -d)}
@@ -50,6 +56,9 @@ case $target in
     arm64ec-w64-mingw32-clang++ -shared -static -s -Wl,-u,_load_config_used -o "$out/mono-2.0-bdwgc.dll" "$here/src/embed.def" "$objects"/*.o -lmingwex -lole32 -ladvapi32
     # Wine takes a library for one of its own by this mark behind the header.
     printf 'Wine builtin DLL\0' | dd of="$out/mono-2.0-bdwgc.dll" bs=1 seek=64 conv=notrunc status=none
+    # What calls it in a game is x64 code, and so are these.
+    x86_64-w64-mingw32-clang++ -std=c++20 -O2 -static -o "$out/host.exe" "$here/test/embed/host.cpp"
+    x86_64-w64-mingw32-clang++ -std=c++20 -O2 -shared -static -o "$out/native.dll" "$here/test/embed/plugin.cpp"
     ;;
   *) echo "what for?" >&2; exit 1 ;;
 esac

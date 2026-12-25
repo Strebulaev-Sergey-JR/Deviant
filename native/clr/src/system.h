@@ -44,6 +44,7 @@ struct Native;  // a thread as the system knows it
 Native* attachNative();                    // for the thread that asks
 void detachNative(Native* native);
 bool start(void (*run)(void*), void* argument, size_t stack);
+[[noreturn]] void endThread();
 void stackBounds(u8** low, u8** high);
 bool suspend(Native* native, Registers* out);  // the thread stands still when this returns
 void resume(Native* native);

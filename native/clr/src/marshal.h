@@ -60,6 +60,9 @@ Method* methodAt(void* entry);           // whose entry an address is
 Object* runAsync(Object* result);        // what BeginInvoke has put off
 
 extern void* (*findPlugin)(const char* name);  // where the player keeps its libraries
+void* addLibraries(void* load, void* symbol, void* close, void* data);  // functions that are asked last
+void removeLibraries(void* all);
+void renameLibrary(const char* from, const char* to);
 void* resolveNative(Method* method);           // throws when it is not there
 
 } // namespace clr

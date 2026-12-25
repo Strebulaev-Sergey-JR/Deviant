@@ -1,5 +1,7 @@
 #include "marshal.h"
 
+#include <cstdlib>
+
 #include "helpers.h"
 #include "import.h"
 #include "locks.h"
@@ -395,13 +397,47 @@ void failLibrary(const char* kind, const std::string& text) { raise(kind, kept(t
 
 } // namespace
 
+namespace {
+
+// Libraries the player keeps inside of itself, and names it wants to be read as others.
+struct Fallback {
+    void* (*load)(const char* name, int flags, char** why, void* data);
+    void* (*symbol)(void* library, const char* name, char** why, void* data);
+    void* data;
+};
+std::mutex librariesLock;
+std::vector<Fallback*> fallbacks;
+std::unordered_map<std::string, std::string> renamed;
+
+} // namespace
+
+void* addLibraries(void* load, void* symbol, void*, void* data) {
+    const std::lock_guard guard(librariesLock);
+    fallbacks.push_back(new Fallback{reinterpret_cast<decltype(Fallback::load)>(load), reinterpret_cast<decltype(Fallback::symbol)>(symbol), data});
+    return fallbacks.back();
+}
+void removeLibraries(void* all) {
+    const std::lock_guard guard(librariesLock);
+    std::erase(fallbacks, static_cast<Fallback*>(all));
+}
+void renameLibrary(const char* from, const char* to) {
+    const std::lock_guard guard(librariesLock);
+    if (to) renamed[from] = to; else renamed.erase(from);
+}
+
 void* resolveNative(Method* method) {
     if (method->native) return method->native;
     Method* const from = method->definition ? method->definition : method;
     Image* const image = from->cls->image;
     const u32 row = image->find(IMPL_MAP, column::MAP_MEMBER, encode(Coded::MemberForwarded, from->token));
     if (!row) raise("EntryPointNotFoundException", method->name);
-    const std::string library = image->text(MODULE_REF, image->get(IMPL_MAP, row, column::MAP_SCOPE), 0);
+    std::string library = image->text(MODULE_REF, image->get(IMPL_MAP, row, column::MAP_SCOPE), 0);
+    std::vector<Fallback*> others;
+    {
+        const std::lock_guard guard(librariesLock);
+        if (const auto found = renamed.find(library); found != renamed.end()) library = found->second;
+        others = fallbacks;
+    }
     const std::string name = image->text(IMPL_MAP, row, column::MAP_NAME);
     const u32 flags = image->get(IMPL_MAP, row, column::MAP_FLAGS);
     std::string why;
@@ -409,19 +445,22 @@ void* resolveNative(Method* method) {
     // First next to the game's code, then where the player says, then where the system looks.
     if (findPlugin) if (const char* const path = static_cast<const char*>(findPlugin(library.c_str()))) if (handle = sys::loadLibrary(path, &why); !handle) note("%s cannot be loaded: %s", path, why.c_str());
     if (!handle && image->assembly && !image->assembly->folder.empty() && library.find('/') == std::string::npos) handle = sys::loadLibrary((image->assembly->folder + library).c_str(), &why);
-    if (!handle) handle = sys::loadLibrary(library.c_str(), &why);
+    if (!handle) handle = sys::loadLibrary(library == "__Internal" ? "" : library.c_str(), &why);
+    const Fallback* inside = nullptr;
+    for (const Fallback* const one : others) if (!handle && (handle = one->load(library.c_str(), 1, nullptr, one->data))) inside = one;
     if (!handle) {
         note("%s cannot be loaded: %s", library.c_str(), why.c_str());
         failLibrary("DllNotFoundException", library);
     }
     void* found = nullptr;
+    const auto find = [&](const char* called) { return inside ? inside->symbol(handle, called, nullptr, inside->data) : sys::findSymbol(handle, called); };
     const bool wide = (flags & 6) == 4 || (flags & 6) == 6;
-    if (!name.empty() && name[0] == '#') found = sys::findSymbol(handle, reinterpret_cast<const char*>(uintptr_t(atoi(name.c_str() + 1))));
-    else if (flags & 1) found = sys::findSymbol(handle, name.c_str());
+    if (!name.empty() && name[0] == '#') found = find(reinterpret_cast<const char*>(uintptr_t(strtoul(name.c_str() + 1, nullptr, 10))));
+    else if (flags & 1) found = find(name.c_str());
     else {
-        if (wide) found = sys::findSymbol(handle, (name + "W").c_str());
-        if (!found) found = sys::findSymbol(handle, name.c_str());
-        if (!found && !wide) found = sys::findSymbol(handle, (name + "A").c_str());
+        if (wide) found = find((name + "W").c_str());
+        if (!found) found = find(name.c_str());
+        if (!found && !wide) found = find((name + "A").c_str());
     }
     if (!found) failLibrary("EntryPointNotFoundException", name + " in " + library);
     return method->native = found;

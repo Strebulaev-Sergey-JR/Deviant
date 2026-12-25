@@ -37,7 +37,7 @@ void work(void*) {
         guard.unlock();
         Object* thrown = nullptr;
         invoke(perform, nullptr, nullptr, &thrown);
-        if (thrown && !isInstance(thrown, known.threadAbort)) { unhandled(thrown); sys::endProcess(1); }
+        if (thrown && !isInstance(thrown, known.threadAbort)) { unhandled(thrown); if (!threadsMayFail()) sys::endProcess(1); }
         guard.lock();
     }
     workers--;

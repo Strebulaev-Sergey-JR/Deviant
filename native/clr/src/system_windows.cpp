@@ -139,6 +139,8 @@ bool start(void (*run)(void*), void* argument, size_t stack) {
     return true;
 }
 
+void endThread() { ExitThread(0); }
+
 void stackBounds(u8** low, u8** high) {
     const u8* const block = reinterpret_cast<const u8*>(NtCurrentTeb());
     *low = *reinterpret_cast<u8* const*>(block + DEALLOCATION_STACK);

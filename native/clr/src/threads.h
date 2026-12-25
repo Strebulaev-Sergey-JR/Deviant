@@ -19,6 +19,7 @@ void waitForFinalizers();
 void waitForForeground();                                        // until only background ones are left
 void tellDomain(const char* event, Object* about);
 void unhandled(Object* exception);                               // tells of one that ends the program
+bool threadsMayFail();                                           // an exception ends only the thread it is in
 extern Object* domain;                                           // System.AppDomain
 
 enum ThreadState : u32 { RUNNING = 0, STOP_REQUESTED = 1, BACKGROUND = 4, UNSTARTED = 8, STOPPED = 16, WAITING = 32, SUSPENDED = 64, ABORT_REQUESTED = 128 };

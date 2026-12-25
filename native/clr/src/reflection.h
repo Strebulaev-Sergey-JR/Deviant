@@ -35,6 +35,12 @@ bool isDefined(const Attributed& of, Class* wanted);
 Array* attributeData(const Attributed& of);
 void attributeArguments(Method* ctor, Image* image, const u8* data, u32 size, Object** fixed, Object** named);
 
+// The name of an assembly as the player and the class library read it.
+struct NativeName { char *name, *culture, *hash; const u8* key; char token[17]; u32 algorithm, hashSize, flags; u16 version[4], arch; };
+void fillName(NativeName* out, const AssemblyName& name, const u8* key);
+void freeName(NativeName* name, bool whole);
+const u8* keyOf(Image* image);                 // as it lies in the file, with its length in front
+
 Object* constantOf(Image* image, u32 token, Type* type);  // null when there is none
 u32 tokenOf(const Method* method);
 

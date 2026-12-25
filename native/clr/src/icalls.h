@@ -22,6 +22,7 @@ void addReflectionInternals();
 void addCultureInternals();
 void addFileInternals();
 void addSystemInternals();
+extern const void* unityTls;                                    // what the player lends to those who speak to servers
 
 // The value a field starts with, as it lies in the file.
 const u8* initialData(const Field* field, u32* size = nullptr);

@@ -681,6 +681,31 @@ void wakeFinalizer() {
 bool isMarking() { return markingNow; }
 void addEphemerons(Array* array) { ephemerons.add(array); }
 
+void stopWorld() {
+    threadLock.lock();
+    stopAll();
+}
+void startWorld() {
+    goOn();
+    threadLock.unlock();
+}
+void stopForGood() {
+    const Guard guard(threadLock);
+    for (Thread* thread = threads; thread; thread = thread->next) {
+        if (thread == self() || !thread->ownStart) continue;
+        // Only in the program's own code it holds no lock that somebody still needs. One that waits
+        // for something is as good as stopped.
+        for (int most = 100; most; most--) {
+            if (!sys::suspend(thread->native, &thread->stopped)) break;
+            if (findCode(thread->stopped.pc)) break;
+            sys::resume(thread->native);
+            sys::yield();
+        }
+    }
+}
+void eachHeld(const std::function<void(Object*)>& each) { handles.each([&](const HandleSlot& slot) { if (slot.taken && slot.object && slot.hold >= u8(Hold::Strong)) each(slot.object); }); }
+void eachStatics(const std::function<void(u8*, Class*)>& each) { statics.each([&](const Statics& one) { each(one.at, one.cls); }); }
+
 // ---- Handles
 
 u32 newHandle(Object* object, Hold hold) {

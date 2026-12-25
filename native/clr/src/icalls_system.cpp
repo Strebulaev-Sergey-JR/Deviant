@@ -5,11 +5,14 @@
 
 namespace clr {
 
+const void* unityTls;
+
 namespace {
 
 namespace files = sys::files;
 
 const Internal all[] = {
+    INTERNAL("Mono.Unity.UnityTls::GetUnityTlsInterface", () -> const void* { return unityTls; }),
     INTERNAL("System.Configuration.DefaultConfig::get_machine_config_path", () -> Object* { return newString("machine.config"); }),
     INTERNAL("System.Configuration.DefaultConfig::get_bundled_machine_config", () -> Object* { return nullptr; }),
     INTERNAL("System.Diagnostics.DefaultTraceListener::WriteWindowsDebugString", (const char16* text) -> void { size_t n = 0; while (text[n]) n++; note("%s", toUtf8(text, n).c_str()); }),
