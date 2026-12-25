@@ -14,12 +14,14 @@ import java.util.concurrent.TimeUnit
  * [extra] are variables for this run on top of the ones every Windows program gets here.
  * [ownDirect3D] has games draw through Deviant's own Direct3D instead of the ready-made one.
  * [ownTranslator] has Deviant's own translator run their instructions instead of FEX.
+ * [store] names what is kept for the next run, see [caches].
  */
 class Wine(
     private val context: Context,
     private val extra: Map<String, String> = emptyMap(),
     private val ownDirect3D: Boolean = false,
     private val ownTranslator: Boolean = false,
+    private val store: String = "windows",
 ) {
     private val runtime = WindowsRuntime.folder(context)
     private val base = File(context.filesDir, "wine")
@@ -41,7 +43,9 @@ class Wine(
     }
 
     private fun setUp() {
-        for (folder in listOf(prefix, home, temp, File(shaders, "fex"))) folder.mkdirs()
+        // Of versions before this one, where all programs shared what they kept, up to a gigabyte.
+        if (File(shaders, "fex").exists()) shaders.deleteRecursively()
+        for (folder in listOf(prefix, home, temp, shaders)) folder.mkdirs()
         log.delete()
         translatorLogs.deleteRecursively()
         translatorLogs.mkdirs()
@@ -274,8 +278,29 @@ class Wine(
         if (code != 0) throw IOException("Exit code $code")
     }
 
+    /**
+     * Where programs keep the shaders and the code translated for them. Each game has a folder of its
+     * own, which goes when the game does. FEX also reads the list of all code in it into the memory of
+     * every program, so a game must not get Steam's, and Steam's own ends early: what the client
+     * needs to start comes first.
+     */
+    fun caches(name: String): Map<String, String> {
+        val folder = File(shaders, name)
+        val code = File(folder, "fex")
+        code.mkdirs()
+        val path = windowsPath(folder)
+        return mapOf(
+            "MESA_SHADER_CACHE_DIR" to folder.path,
+            "DXVK_SHADER_CACHE_PATH" to path,
+            "DXVK_STATE_CACHE_PATH" to path,
+            "VKD3D_SHADER_CACHE_PATH" to path,
+            "GAMEDECK_SHADER_CACHE" to path,
+            "FEX_DISKCACHEPATH" to windowsPath(code) + "\\",
+            "FEX_DISKCACHEMAXFILESIZE" to ((if (name == STEAM) 64L else 256L) shl 20).toString(),
+        )
+    }
+
     private fun variables(): Map<String, String> {
-        val shaderPath = windowsPath(shaders)
         return mapOf(
             "WINEPREFIX" to prefix.path,
             "LD_LIBRARY_PATH" to File(runtime, "lib").path,
@@ -298,19 +323,13 @@ class Wine(
             "WINE_DISABLE_FULLSCREEN_HACK" to "1",
             // OpenGL games go through Vulkan as well.
             "GALLIUM_DRIVER" to "zink",
-            "MESA_SHADER_CACHE_DIR" to shaders.path,
             "MESA_DISK_CACHE_DATABASE" to "1",
-            "DXVK_SHADER_CACHE_PATH" to shaderPath,
-            "DXVK_STATE_CACHE_PATH" to shaderPath,
             // The older DXVK says what it made of the graphics chip only in files of its own.
             "DXVK_LOG_PATH" to windowsPath(translatorLogs),
-            "VKD3D_SHADER_CACHE_PATH" to shaderPath,
-            "GAMEDECK_SHADER_CACHE" to shaderPath,
             "GST_PLUGIN_SYSTEM_PATH_1_0" to File(runtime, "lib/gstreamer-1.0").path,
             "WINE_GST_REGISTRY_DIR" to shaders.path,
             // FEX reads its settings from inside Windows, where Z: is the root folder.
             "FEX_APP_CONFIG_LOCATION" to windowsPath(File(runtime, "share/fex-emu")) + "\\",
-            "FEX_DISKCACHEPATH" to "$shaderPath\\fex\\",
             // Translated code is kept for the next run only when asked.
             "FEX_DISKCACHE" to "1",
             "FEX_PROFILESTATS" to "0",
@@ -318,7 +337,7 @@ class Wine(
             "WINEFSYNC" to "1",
             // Lets each program move its memory out of the way when the player looks elsewhere.
             "LD_PRELOAD" to File(context.applicationInfo.nativeLibraryDir, "libgamedeck_rest.so").path,
-        ) + graphics(context) + textures() + extra
+        ) + caches(store) + graphics(context) + textures() + extra
     }
 
     /**
@@ -345,6 +364,14 @@ class Wine(
     }
 
     companion object {
+        /** The [store] of Steam's client, whose programs all games share. */
+        const val STEAM = "steam"
+
+        /** Removes what was kept for a game. */
+        fun forget(context: Context, appId: Int) {
+            File(context.filesDir, "shaders/$appId").deleteRecursively()
+        }
+
         /** Raise when [prepare] starts doing something more, so existing installs do it too. */
         private const val PREFIX_VERSION = 7
 

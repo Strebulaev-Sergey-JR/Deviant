@@ -53,6 +53,7 @@ object Games {
         marker(context, appId).delete()
         File(context.filesDir, "games/$appId.launch.json").delete()
         AntiCheat.forget(context, appId)
+        Wine.forget(context, appId)
         folder(context, appId).deleteRecursively()
     }
 }

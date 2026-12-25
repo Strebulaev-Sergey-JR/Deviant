@@ -358,6 +358,7 @@ watch_steam again ""
 as_app "cat \"$steam_logs/bootstrap_log.txt\"" > "$results/again.bootstrap_log.txt" 2>&1
 check "it starts without them" 'BrowserReady' "$results/again.html.txt"
 if grep -q 'Add pending download' "$results/again.bootstrap_log.txt"; then say "FAIL it does not download them again"; failed=1; else say "PASS it does not download them again"; fi
+below "the code translated for it stays small" "$(taken files/shaders)" 90000
 below "they are gone" "$(taken "\"files/wine/prefix/drive_c/Program Files (x86)/Steam/package\"")" 20000
 room again
 as_app "rm files/settings/0.json"
