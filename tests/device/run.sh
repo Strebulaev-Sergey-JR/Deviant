@@ -84,6 +84,11 @@ room() { # name
     say "room taken: $(as_app "du -sk files/runtime files/wine files/shaders cache" 2>/dev/null | tr '\t\n' '  ')"
 }
 
+taken() { as_app "du -sk $1" 2>/dev/null | cut -f1; }
+below() { # description, kilobytes, limit
+    if [ "${2:-0}" -gt 0 ] && [ "$2" -lt "$3" ]; then say "PASS $1: $2 KB"; else say "FAIL $1: $2 KB"; failed=1; fi
+}
+
 if [ "${ONLY:-}" != steam ]; then
 say "64-bit window, input, sound"
 start window.exe "WINEDEBUG=err+all,warn+explorer,+explorer,+process,+android,+loaddll"
@@ -122,10 +127,6 @@ check "sound plays" '^sound write 0 played [1-9]' "$results/window.test.log"
 as_app "cat files/wine/prefix/user.reg" > "$results/user.reg"
 check "no window of tray icons over the game" '"ShowSystray"=dword:00000000' "$results/user.reg"
 room window
-taken() { as_app "du -sk $1" 2>/dev/null | cut -f1; }
-below() { # description, kilobytes, limit
-    if [ "${2:-0}" -gt 0 ] && [ "$2" -lt "$3" ]; then say "PASS $1: $2 KB"; else say "FAIL $1: $2 KB"; failed=1; fi
-}
 below "Windows' libraries are on the disk once" "$(taken files/wine)" 60000
 below "the runtime has no pages of zeros on the disk" "$(taken files/runtime)" 560000
 for name in tabtip start cmd conhost; do
@@ -350,6 +351,14 @@ as_app "mkdir -p files/settings && cp /data/local/tmp/0.json files/settings/0.js
 watch_steam own-steam ""
 check "it is the one that is asked" 'gamedeckcpu64' "$results/own-steam.wine.log"
 check "Steam's browser comes up through it" 'BrowserReady' "$results/own-steam.html.txt"
+say "Steam without the archives it has unpacked"
+as_app "rm -f \"$steam_logs/bootstrap_log.txt\""
+watch_steam again ""
+as_app "cat \"$steam_logs/bootstrap_log.txt\"" > "$results/again.bootstrap_log.txt" 2>&1
+check "it starts without them" 'BrowserReady' "$results/again.html.txt"
+if grep -q 'Add pending download' "$results/again.bootstrap_log.txt"; then say "FAIL it does not download them again"; failed=1; else say "PASS it does not download them again"; fi
+below "they are gone" "$(taken "\"files/wine/prefix/drive_c/Program Files (x86)/Steam/package\"")" 20000
+room again
 as_app "rm files/settings/0.json"
 
 say "Play through a Steam that nobody has signed in to"

@@ -125,6 +125,7 @@ class GameActivity : Activity(), Desktop.Events {
             wine = Wine(this, variables(), ownDirect3D = settings.direct3d == Direct3D.OWN, ownTranslator = settings.translator == Translator.OWN)
             // Whatever an earlier game left running would hold on to the old desktop.
             wine.stop()
+            SteamClient.tidy(wine)
             say(getString(R.string.preparing_windows))
             wine.prepare()
             writeNameServers()

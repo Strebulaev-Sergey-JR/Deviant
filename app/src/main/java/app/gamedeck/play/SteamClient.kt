@@ -56,6 +56,20 @@ object SteamClient {
     }
 
     /**
+     * Removes the archives that the client has already unpacked, as large as a quarter of itself, and
+     * its own program from before the last update. It looks for them again only when it brings itself
+     * up to date. To be called while it does not run.
+     */
+    fun tidy(wine: Wine) {
+        val folder = File(wine.prefix, FOLDER)
+        val packages = File(folder, "package").listFiles().orEmpty()
+        // An update that is not finished still needs them.
+        if (packages.none { it.name.endsWith(".installed") } || packages.any { it.name.endsWith("(1)") }) return
+        packages.filter { ".zip." in it.name }.forEach { it.delete() }
+        File(folder, "steam.exe.old").delete()
+    }
+
+    /**
      * Whether a game has anything to say to Steam: it carries Valve's library for that, or its
      * program is wrapped in Valve's lock, which only a running Steam opens. Others start at once.
      */
