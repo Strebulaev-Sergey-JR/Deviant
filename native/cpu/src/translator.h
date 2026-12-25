@@ -157,6 +157,7 @@ private:
         uint8_t size[16];
         uint8_t used[16];
         uint32_t cleared = 0;
+        uint32_t stack = 0;  // of the registers that addresses are made from, those that surely point to the stack
     };
     // Code that is written on the cold side.
     struct Late {
@@ -192,8 +193,10 @@ private:
     std::vector<Need> needs, outside;
     std::vector<uint64_t> todo;
     std::vector<uint64_t> told;
-    std::vector<uint32_t> onStack;  // which registers surely point to the stack before each instruction, one bit each
-    uint16_t singly = 0;            // vector registers that single numbers are put into, one bit each
+    std::vector<uint8_t> frames;  // whether a frame begins there, or 0 where that was not asked yet
+    uint16_t singly = 0;          // vector registers that single numbers are put into, one bit each
+    uint32_t bases = 0;           // registers that addresses are made from, one bit each
+    bool usesFrame = false;
     std::vector<uint8_t> source;  // the program's code as it was read
     std::vector<uint16_t> slots;  // finds an instruction by its address
     Pool<Late> late;
@@ -246,10 +249,11 @@ private:
     void flowAs(const Flow& flow);
     Entry* entryFor(int index);
     Entry& arrive(int index);
-    bool fits(const Flow& flow) const;
-    bool loses(const uint8_t* here, const uint8_t* there) const;
-    int loss(const Flow& flow) const;
-    Entry& widen(Entry& e);
+    static bool fits(const Flow& here, const Flow& there);
+    bool loses(const Flow& here, const Flow& there) const;
+    int loss(const Flow& here, const Flow& there) const;
+    static Entry& widen(Entry& e, const Flow& now);
+    Flow flowAt(int index);
     void conform(const Flow& flow);
     bool wantsCarryAt(uint64_t pc) const;
     Label& wayTo(uint64_t target);
@@ -381,6 +385,12 @@ private:
     void compareExchangePair(const Instruction& i);
     void exchangeAdd(const Instruction& i);
     bool hasFrame(uint64_t pc);
+    // The registers for the stack and for a frame on it, and those that functions need not leave as they were.
+    static constexpr uint32_t THE_STACK = 1u << 4, THE_FRAME = 1u << 5, CALLED = 0xF07;
+    uint32_t onStack = THE_STACK;  // registers that surely point there now
+    bool isOnStack(const Instruction& i) const;
+    void follow(const Instruction& i);
+    uint32_t frameAt(int index);
     void findFree();
     void push(int size, Reg value);
     void pop(int size, Reg to);

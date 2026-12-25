@@ -257,6 +257,7 @@ Translator::Flow Translator::flowNow() const {
     Flow now;
     now.top = top;
     now.cleared = cleared;
+    now.stack = onStack & bases;
     for (int r = 0; r < 16; r++) {
         now.waiting[r] = int8_t(waiting[r]);
         now.size[r] = uint8_t(waiting[r] < 0 ? 0 : waitingSize[r]);
@@ -265,9 +266,16 @@ Translator::Flow Translator::flowNow() const {
     return now;
 }
 
+Translator::Flow Translator::flowAt(int index) {
+    Flow now = flowNow();
+    now.stack |= frameAt(index);
+    return now;
+}
+
 void Translator::flowAs(const Flow& flow) {
     top = flow.top;
     cleared = flow.cleared;
+    onStack = flow.stack;
     wholes = 0;
     loose = true;
     nextWaiter = 0;
@@ -279,38 +287,41 @@ void Translator::flowAs(const Flow& flow) {
 }
 
 // Whether everything that some place relies on is so.
-bool Translator::fits(const Flow& flow) const {
-    if (flow.top != top || flow.cleared & ~cleared) return false;
-    for (int r = 0; r < 16; r++) if (used[r] > flow.used[r]) return false;
+bool Translator::fits(const Flow& here, const Flow& there) {
+    if (there.top != here.top || there.cleared & ~here.cleared || there.stack & ~here.stack) return false;
+    for (int r = 0; r < 16; r++) if (here.used[r] > there.used[r]) return false;
     return true;
 }
 
-// Whether single numbers would have to be put beside something from there on, where that is known not to be so here.
-bool Translator::loses(const uint8_t* here, const uint8_t* there) const {
-    for (int r = 0; r < 16; r++) if (singly >> r & 1 && here[r] <= 8 && there[r] > 8) return true;
+// Whether something that is known here and matters would be forgotten there: that a register points to the
+// stack, or that single numbers have nothing beside them that would have to stay.
+bool Translator::loses(const Flow& here, const Flow& there) const {
+    if (here.stack & ~there.stack) return true;
+    for (int r = 0; r < 16; r++) if (singly >> r & 1 && here.used[r] <= 8 && there.used[r] > 8) return true;
     return false;
 }
 
-// Of the places that ask for no more than is known, this tells how much each of them forgets.
-int Translator::loss(const Flow& flow) const {
-    int all = 0;
-    for (int r = 0; r < 16; r++) all += flow.used[r] - used[r];
+// How much is forgotten in a place that fits.
+int Translator::loss(const Flow& here, const Flow& there) const {
+    int all = 16 * __builtin_popcount(here.stack & ~there.stack);
+    for (int r = 0; r < 16; r++) all += there.used[r] - here.used[r];
     return all;
 }
 
 // A place that is not written yet can still do with less, and whoever goes there already has that as well.
-Translator::Entry& Translator::widen(Entry& e) {
-    for (int r = 0; r < 16; r++) if (e.flow.used[r] < used[r]) e.flow.used[r] = used[r];
-    e.flow.cleared &= cleared;
+Translator::Entry& Translator::widen(Entry& e, const Flow& now) {
+    for (int r = 0; r < 16; r++) if (e.flow.used[r] < now.used[r]) e.flow.used[r] = now.used[r];
+    e.flow.cleared &= now.cleared;
+    e.flow.stack &= now.stack;
     return e;
 }
 
 // Where an instruction can be entered with just what is known now. If there is no such place yet, one
 // is added where that is worth it.
 Translator::Entry* Translator::entryFor(int index) {
-    constexpr size_t MANY = 400, SMALL = 200;
+    constexpr size_t MANY = 400;
     constexpr int VERSIONS = 5;
-    const Flow now = flowNow();
+    const Flow now = flowAt(index);
     Entry *best = nullptr, *open = nullptr;
     int others = 0;
     bool loops = false;
@@ -320,15 +331,17 @@ Translator::Entry* Translator::entryFor(int index) {
         others++;
         loops |= e.written;
         if (memcmp(e.flow.waiting, now.waiting, sizeof(now.waiting)) || memcmp(e.flow.size, now.size, sizeof(now.size))) continue;
-        if (!fits(e.flow)) open = e.written ? open : &e;
-        else if (!best || loss(e.flow) < loss(best->flow)) best = &e;
+        if (!fits(now, e.flow)) open = e.written ? open : &e;
+        else if (!best || loss(now, e.flow) < loss(now, best->flow)) best = &e;
     }
-    if (best && !loses(used, best->flow.used)) return best;
-    if (open && !loses(open->flow.used, used)) return &widen(*open);
+    if (best && !loses(now, best->flow)) return best;
+    if (open && !loses(open->flow, now)) return &widen(*open, now);
     // A loop is written once more if it leaves other things behind than it started with, for it mostly
     // does so each time. The first time round little is known, above all where it was entered in the middle.
-    const bool may = kind == Kind::Whole && (!others || (loops && others < VERSIONS && code.size() <= SMALL && entries.size() <= MANY));
-    if (!may) return best ? best : open ? &widen(*open) : nullptr;
+    const size_t written = size_t((cold ? otherCode : this->Assembler::code) - begin[0]);
+    const bool isShort = written < 200 + 8 * code.size() && entries.size() <= MANY;
+    const bool may = kind == Kind::Whole && (!others || (loops && others < VERSIONS && isShort));
+    if (!may) return best ? best : open ? &widen(*open, now) : nullptr;
     Entry& e = entries.add();
     e = {uint32_t(index), now, {}, nullptr, false};
     return &e;
@@ -344,20 +357,22 @@ void Translator::conform(const Flow& flow) {
         waitingSize[r] = flow.size[r];
     }
     cleared = flow.cleared;
+    onStack = flow.stack;
     memcpy(used, flow.used, sizeof(flow.used));
 }
 
 // The place where an instruction is entered from here, once all is as that place asks for.
 Translator::Entry& Translator::arrive(int index) {
     if (Entry* const e = entryFor(index)) return *e;
+    const Flow now = flowAt(index);
     Entry *best = nullptr, *open = nullptr;
     for (size_t n = 0; n < entries.size(); n++) {
         Entry& e = entries[n];
         if (int(e.index) != index || e.flow.top != top) continue;
-        if (!fits(e.flow)) open = e.written ? open : &e;
-        else if (!best || loss(e.flow) < loss(best->flow)) best = &e;
+        if (!fits(now, e.flow)) open = e.written ? open : &e;
+        else if (!best || loss(now, e.flow) < loss(now, best->flow)) best = &e;
     }
-    if (open && (!best || loses(used, best->flow.used))) best = &widen(*open);
+    if (open && (!best || loses(now, best->flow))) best = &widen(*open, now);
     if (best) {
         conform(best->flow);
         return *best;
@@ -365,8 +380,9 @@ Translator::Entry& Translator::arrive(int index) {
     // One that relies on nothing, so that there never have to be many.
     cleared = 0;
     useAll();
+    onStack = THE_STACK;
     Entry& e = entries.add();
-    e = {uint32_t(index), flowNow(), {}, nullptr, false};
+    e = {uint32_t(index), flowAt(index), {}, nullptr, false};
     return e;
 }
 
@@ -421,6 +437,7 @@ void Translator::noteCall(uint64_t next, Label& back) {
 // Comes right after a call, where the return of what was called leads.
 void Translator::comeBack(uint64_t to) {
     carry = Carry::Subtracted;
+    onStack &= ~CALLED;
     mark(to);
     if (!options.wide) {
         // T3 tells the top of the x87 stack. Functions leave there what they give back, if it is a fraction.
@@ -608,7 +625,7 @@ Reg Translator::wholePlace(const Place& at) {
     return PLACE;
 }
 
-bool Translator::ordered(const Instruction& i) const { return options.strict && !i.free && i.op != Op::Vector && i.op != Op::Float && i.op != Op::Wide; }
+bool Translator::ordered(const Instruction& i) const { return options.strict && !i.free && !isOnStack(i) && i.op != Op::Vector && i.op != Op::Float && i.op != Op::Wide; }
 
 // The ordered kinds of load and store take no distance, and stop at some addresses that are not a
 // multiple of the size. Machine::unaligned then replaces the one that did.
@@ -1961,77 +1978,71 @@ bool Translator::hasFrame(uint64_t pc) {
     return framed;
 }
 
-// Other threads do not look at the stack, so what is known to lie there needs no order. This finds
-// the registers that point there on every way that leads to a place. The rest is asked for.
-void Translator::findFree() {
-    const size_t count = code.size();
-    bool usesFrame = false;
-    for (const Instruction& i : code) usesFrame |= i.address.base == 5 && i.op != Op::Lea;
-    const auto isOnStack = [](const Instruction& i, uint32_t known) {
-        const Address& a = i.address;
-        // Loops that copy from the stack to elsewhere add the distance between the two to a pointer.
-        const bool elsewhere = a.index >= 0 && a.base != 4;
-        return a.base >= 0 && !elsewhere && !a.small && known >> a.base & 1;
+// Other threads do not look at the stack, so what is known to lie there needs no order.
+bool Translator::isOnStack(const Instruction& i) const {
+    const Address& a = i.address;
+    // Loops that copy from the stack to elsewhere add the distance between the two to a pointer.
+    const bool elsewhere = a.index >= 0 && a.base != 4;
+    return a.base >= 0 && !elsewhere && !a.small && onStack >> a.base & 1;
+}
+
+// Which registers still point there after an instruction.
+void Translator::follow(const Instruction& i) {
+    const auto lose = [this](std::initializer_list<int> registers) {
+        for (const int r : registers) onStack &= ~(1u << r);
     };
-    // What still leads there after an instruction.
-    const auto after = [&](const Instruction& i, uint32_t known) {
-        const auto lose = [&](std::initializer_list<int> registers) {
-            for (const int r : registers) known &= ~(1u << r);
-        };
-        const bool full = i.size == (options.wide ? 8 : 4);
-        bool stays = false;
-        switch (i.op) {
-            case Op::Mov: stays = full && i.from.kind == Operand::Register && known >> i.from.reg & 1; break;
-            case Op::Lea: stays = full && isOnStack(i, known) && i.address.wide == options.wide; break;
-            case Op::Alu: stays = full && known >> i.to.reg & 1 && (i.from.kind == Operand::Immediate || i.kind == uint8_t(AluOp::Cmp)); break;
-            case Op::Inc: case Op::Dec: case Op::Test: stays = full && known >> i.to.reg & 1; break;
-            case Op::Mul: case Op::ImulWide: case Op::Div: case Op::Idiv: case Op::Widen: case Op::WidenPair: case Op::TimeStamp:
-            case Op::CompareExchangePair: lose({0, 2}); break;
-            case Op::CpuId: lose({0, 1, 2, 3}); break;
-            case Op::Exchange: case Op::ExchangeAdd: if (i.from.kind == Operand::Register) lose({i.from.reg}); break;
-            case Op::CompareExchange: case Op::Translate: case Op::Float: lose({0}); break;
-            case Op::Loop: lose({1}); break;
-            case Op::MoveString: case Op::StoreString: case Op::LoadString: case Op::ScanString: case Op::CompareString:
-                lose({0, 1, 6, 7}); break;
-            case Op::Vector: case Op::Wide: case Op::ControlRegister: lose({0, 1, 2}); break;
-            case Op::Bits: if (i.first >= 0) lose({i.first}); break;
-            case Op::PopAll: known = 0; break;
-            case Op::Leave: lose({5}); break;
-            case Op::Call: case Op::CallTo: lose({0, 1, 2, 8, 9, 10, 11}); break;
-            default: break;
-        }
-        if (i.to.kind == Operand::Register || i.to.kind == Operand::High) known = stays ? known | 1u << i.to.reg : known & ~(1u << i.to.reg);
-        return known | 1u << 4;
-    };
-    // Where several ways meet, only what all of them know is known. Whoever comes from outside comes in at
-    // the start, and knows of nothing but the stack itself. A frame shows by what is done with it later.
-    constexpr uint32_t STACK = 1u << 4, FRAME = 1u << 5;
-    onStack.assign(count, ~0u);
-    onStack[0] = STACK | FRAME;
-    const auto arrives = [&](size_t n, uint32_t known) {
-        const uint32_t before = onStack[n];
-        known &= before;
-        if (before & ~known & FRAME && meets[n] && usesFrame && hasFrame(code[n].pc)) known |= FRAME;
-        onStack[n] = known;
-        return known != before;
-    };
-    arrives(0, STACK);
-    for (bool again = true; again;) {
-        again = false;
-        for (size_t n = 0; n < count; n++) {
-            const uint32_t then = after(code[n], onStack[n]);
-            // Only a way back makes it necessary to look at all of it once more.
-            if (next[n] >= 0) again |= arrives(size_t(next[n]), then) && size_t(next[n]) <= n;
-            if (target[n] >= 0) again |= arrives(size_t(target[n]), then) && size_t(target[n]) <= n;
-        }
+    const bool full = i.size == (options.wide ? 8 : 4);
+    bool stays = false;
+    switch (i.op) {
+        case Op::Mov: stays = full && i.from.kind == Operand::Register && onStack >> i.from.reg & 1; break;
+        case Op::Lea: stays = full && isOnStack(i) && i.address.wide == options.wide; break;
+        case Op::Alu: stays = full && onStack >> i.to.reg & 1 && (i.from.kind == Operand::Immediate || i.kind == uint8_t(AluOp::Cmp)); break;
+        case Op::Inc: case Op::Dec: case Op::Test: stays = full && onStack >> i.to.reg & 1; break;
+        case Op::Mul: case Op::ImulWide: case Op::Div: case Op::Idiv: case Op::Widen: case Op::WidenPair: case Op::TimeStamp:
+        case Op::CompareExchangePair: lose({0, 2}); break;
+        case Op::CpuId: lose({0, 1, 2, 3}); break;
+        case Op::Exchange: case Op::ExchangeAdd: if (i.from.kind == Operand::Register) lose({i.from.reg}); break;
+        case Op::CompareExchange: case Op::Translate: case Op::Float: lose({0}); break;
+        case Op::Loop: lose({1}); break;
+        case Op::MoveString: case Op::StoreString: case Op::LoadString: case Op::ScanString: case Op::CompareString:
+            lose({0, 1, 6, 7}); break;
+        case Op::Vector: case Op::Wide: case Op::ControlRegister: lose({0, 1, 2}); break;
+        case Op::Bits: if (i.first >= 0) lose({i.first}); break;
+        case Op::PopAll: onStack = 0; break;
+        case Op::Leave: lose({5}); break;
+        case Op::Call: case Op::CallTo: onStack &= ~CALLED; break;
+        default: break;
     }
+    if (i.to.kind == Operand::Register || i.to.kind == Operand::High) onStack = stays ? onStack | 1u << i.to.reg : onStack & ~(1u << i.to.reg);
+    onStack |= THE_STACK;
+}
+
+// Whether a frame begins on the stack where ways meet. That shows by what is done with it later.
+uint32_t Translator::frameAt(int index) {
+    if (!usesFrame) return 0;
+    uint8_t& known = frames[size_t(index)];
+    if (!known) known = hasFrame(code[size_t(index)].pc) ? 2 : 1;
+    return known == 2 ? THE_FRAME : 0;
+}
+
+// The rest of what needs no order, whatever way leads there: this is asked for.
+void Translator::findFree() {
+    usesFrame = false;
+    bases = 0;
+    if (!options.strict) return;
+    for (const Instruction& i : code) {
+        usesFrame |= i.address.base == 5 && i.op != Op::Lea;
+        if (i.address.base >= 0) bases |= 1u << i.address.base;
+        if (i.op == Op::Mov && i.from.kind == Operand::Register) bases |= 1u << i.from.reg;
+    }
+    frames.assign(code.size(), 0);
     for (const Run& run : runs) {
         told.assign((run.length + 63) / 64, 0);
         if (options.free) options.free(options.context, run.pc, run.pc + run.length, told.data());
         for (uint32_t n = run.first; n < run.first + run.count; n++) {
             Instruction& i = code[n];
             const uint64_t at = i.pc - run.pc;
-            i.free = isOnStack(i, onStack[n]) || told[at / 64] >> at % 64 & 1;
+            i.free = told[at / 64] >> at % 64 & 1;
             if (i.free) continue;
             const Address& a = i.address;
             const bool fixed = a.base < 0 && a.index < 0 && !a.small;
@@ -2287,7 +2298,10 @@ void Translator::trace(Entry& first) {
         wrote = false;
         goesOn = all && next[at] >= 0;
         left = 16;
+        // This counts before it jumps.
+        if (i.op == Op::Loop) follow(i);
         write(i);
+        follow(i);
         if (i.op == Op::Vector || i.op == Op::Wide || i.op == Op::Float) loose = true;
         if ((i.op == Op::Vector || i.op == Op::Wide) && i.to.kind == Operand::Vector) used[i.to.reg] = left;
         if (i.op == Op::RestoreFloat) useAll();
@@ -2354,7 +2368,7 @@ bool Translator::translate(uint64_t asked, Kind as) {
         if (!isWorthIt()) return false;
     }
     findNeeds();
-    if (options.strict) findFree();
+    findFree();
 
     uses.clear();
     late.clear();
@@ -2377,11 +2391,13 @@ bool Translator::translate(uint64_t asked, Kind as) {
     for (int& w : waiting) w = -1;
     top = startTop;
     cleared = 0;
+    onStack = THE_STACK;
     useAll();
     carry = Carry::Subtracted;
 
+    // Whoever comes from outside comes in here, and knows of nothing but the stack itself.
     Entry& entry = entries.add();
-    entry = {0, flowNow(), {}, startCode, kind != Kind::Whole};
+    entry = {0, flowAt(0), {}, startCode, kind != Kind::Whole};
     if (kind != Kind::Whole) {
         counted = kind == Kind::Counted && !isLoose();
         turn(true);
