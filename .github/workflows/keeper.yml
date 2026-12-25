@@ -45,7 +45,8 @@ jobs:
           persist-credentials: false
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -qq -y meson ninja-build glslang-tools bison flex python3-mako python3-yaml python3-packaging
+          sudo apt-get install -qq -y ninja-build glslang-tools bison flex python3-mako python3-yaml python3-packaging
+          sudo python3 -m pip install -q --break-system-packages meson==1.9.1
           commit=$(sed -n 's/^  ENGINE_COMMIT: //p' .github/workflows/runtime.yml)
           git init -q engine
           git -C engine fetch -q --depth 1 https://github.com/amphora-dev/amphora-engine "$commit"
