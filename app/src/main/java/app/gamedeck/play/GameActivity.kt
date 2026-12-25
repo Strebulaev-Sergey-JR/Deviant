@@ -28,6 +28,7 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
 import app.amphora.sdk.internal.driver.WineDriver
 import app.gamedeck.DownloadService
@@ -183,6 +184,7 @@ class GameActivity : Activity(), Desktop.Events {
         if (useSteam) {
             SteamClient.install(this, wine, ::say)
             signIn()
+            steamStarts = true
             browser = SteamBrowser(start.program.name, appId) { Memory.little(this) || Memory.runningOut(this) }
             return SteamClient.play(this, wine, start.program, gameVariables(), start.arguments, start.folder) to start.folder
         }
@@ -298,6 +300,7 @@ class GameActivity : Activity(), Desktop.Events {
             Thread.sleep(EXIT_GRACE)
             if (shown) leave() else fail(getString(R.string.ended_early, code))
         }, "wine").start()
+        if (steamStarts) Thread(::watchSteam, "steam-start").apply { isDaemon = true }.start()
         watchMemory()
     }
 
@@ -312,6 +315,44 @@ class GameActivity : Activity(), Desktop.Events {
 
     private var browser: SteamBrowser? = null
 
+    /** While Steam gets ready there is nothing to see but its script, so the start screen stays. */
+    @Volatile private var steamStarts = false
+
+    private fun steamState() = try {
+        SteamClient.state(wine).readText().trim()
+    } catch (e: IOException) {
+        ""
+    }
+
+    private fun watchSteam() {
+        var said = ""
+        while (steamStarts) {
+            val state = steamState()
+            if (state != said) {
+                said = state
+                Log.i(TAG, "Steam: $state")
+                when (state.substringBefore(' ')) {
+                    "starting" -> say(getString(R.string.step_steam_start))
+                    "updating" -> say(getString(R.string.step_steam_update, state.substringAfter(' ').toIntOrNull() ?: 0))
+                    "signed" -> say(getString(R.string.starting))
+                    "asks", "alone" -> {
+                        if (state == "asks") SteamSignIn.handAgain(wine)
+                        say(getString(R.string.starting))
+                        val why = if (state == "asks") R.string.steam_asks else R.string.steam_alone
+                        runOnUiThread { Toast.makeText(this, why, Toast.LENGTH_LONG).show() }
+                    }
+                }
+                if (state in setOf("signed", "asks", "alone")) {
+                    steamStarts = false
+                    // The game's window shows itself; one that does not is not hidden for ever.
+                    root.postDelayed(::reveal, REVEAL_AFTER)
+                    return
+                }
+            }
+            Thread.sleep(500)
+        }
+    }
+
     private fun watchMemory() {
         val app = applicationContext
         val game = appId
@@ -322,7 +363,7 @@ class GameActivity : Activity(), Desktop.Events {
                 Report.sample(app, seconds)
                 // Android does not say so to a game that it keeps running in the background.
                 if (paused && !rested && Memory.runningOut(app)) runOnUiThread(::rest)
-                browser?.look(SteamClient.signedIn(wine).let { it.isFile && "signed" in it.readText() })
+                browser?.look(steamState() == "signed")
                 Thread.sleep(SAMPLE_EVERY * 1000)
                 seconds += SAMPLE_EVERY
             }
@@ -367,7 +408,7 @@ class GameActivity : Activity(), Desktop.Events {
     override fun programWindowShown() = reveal()
 
     private fun reveal() {
-        if (shown) return
+        if (shown || steamStarts) return
         shown = true
         status.visibility = View.GONE
         // The game gets the memory of the picture shown while it was starting.

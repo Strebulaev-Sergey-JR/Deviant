@@ -54,6 +54,9 @@ struct alignas(16) State {
     alignas(16) uint8_t upper[16][16] = {};  // the upper halves of the registers of AVX
     alignas(16) uint8_t spare[16] = {};      // the upper half of what helpers get
     uint64_t written = 0;    // where code that has to look after itself wrote last
+    // What ARM code last loaded from an odd address, to store there next.
+    uint64_t exclusive = 0, exclusiveValue = 0;
+    uint32_t exclusiveSize = 0;
 
     uint32_t flags() const;  // as x86 keeps them
     void setFlags(uint32_t flags);

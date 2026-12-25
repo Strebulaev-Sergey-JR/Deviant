@@ -144,6 +144,10 @@
     <string name="step_steam_download">正在从 Valve 下载 Steam…</string>
     <string name="step_steam_install">正在安装 Steam…</string>
     <string name="signing_in_steam">正在登录 Steam…</string>
+    <string name="step_steam_start">正在启动 Steam…</string>
+    <string name="step_steam_update">正在更新 Steam… %1$d%%</string>
+    <string name="steam_asks">Steam 未接受登录，游戏将在没有 Steam 的情况下启动。如再次出现，请在应用中退出并重新登录。</string>
+    <string name="steam_alone">Steam 没有响应，游戏将在没有 Steam 的情况下启动。</string>
     <string name="closing">正在关闭游戏…</string>
     <string name="no_program">在此游戏中没有找到 Windows 程序。请在启动设置中选择一个。</string>
     <string name="ended_early">Windows 在显示任何内容之前就停止了（代码 %1$d）。</string>

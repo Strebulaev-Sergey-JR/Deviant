@@ -144,6 +144,10 @@
     <string name="step_steam_download">Valve から Steam をダウンロード中…</string>
     <string name="step_steam_install">Steam をインストール中…</string>
     <string name="signing_in_steam">Steam にサインイン中…</string>
+    <string name="step_steam_start">Steam を起動中…</string>
+    <string name="step_steam_update">Steam を更新中… %1$d%%</string>
+    <string name="steam_asks">Steam にサインインできなかったため、Steam なしで起動します。繰り返す場合は、アプリでサインアウトして再度サインインしてください。</string>
+    <string name="steam_alone">Steam が応答しないため、Steam なしで起動します。</string>
     <string name="closing">ゲームを終了しています…</string>
     <string name="no_program">このゲームに Windows プログラムが見つかりません。起動設定で選んでください。</string>
     <string name="ended_early">何も表示しないまま Windows が停止しました（コード %1$d）。</string>

@@ -1,4 +1,5 @@
 #include "translator.h"
+#include "uneven.h"
 
 #include <cstring>
 
@@ -408,7 +409,7 @@ void Translator::withCarryNarrow(bool sub, int size, Reg a, Second b, Reg result
 }
 
 // The processor changes memory in one go only where the address is a multiple of the size. x86 does
-// so anywhere, but programs hardly ever rely on it, so there it is a plain load and store.
+// so anywhere, so for other addresses there is a longer way.
 void Translator::evenOrNot(int size, Reg at, const std::function<void(bool)>& write) {
     if (size == 1) {
         write(true);
@@ -432,9 +433,76 @@ void Translator::loadLocked(bool even, int size, Reg at) {
 }
 
 void Translator::storeLocked(bool even, int size, Reg value, Reg at, Label& again) {
-    if (!even) return str(logOf(size), value, at);
-    stlxr(logOf(size), T3, value, at);
+    if (even) stlxr(logOf(size), T3, value, at);
+    else swapUneven(size, value, at);
     cbnz(false, T3, again);
+}
+
+// Puts `value` at an odd address if T0 is still there. T3 is not zero if it is not. The same as the
+// function of this name in uneven.cpp. The flags stay as they are.
+void Translator::swapUneven(int size, Reg value, Reg at) {
+    constexpr Reg SP = 31;
+    constexpr int ROOM = 64, COPY = 48;
+    const int log = logOf(size);
+    Reg free[6];
+    int count = 0;
+    for (const Reg r : {T1, T2, T4, T5, T6, T7, BRIEF, PLACE}) if (count < 6 && r != value && r != at) free[count++] = r;
+    const Reg start = free[0], offset = free[1], low = free[2], high = free[3], a = free[4], b2 = free[5];
+    Label across, end, spin, release;
+    addSubImm(true, true, false, SP, SP, ROOM);
+    for (int n = 0; n < 6; n += 2) stp(free[n], free[n + 1], SP, 8 * n);
+    ubfx(true, offset, at, 0, 4);
+    sub(true, start, at, offset);
+    movImm(T3, uint64_t(16 - size));
+    sub(true, T3, T3, offset);
+    tbnz(T3, 63, across);
+
+    // The 16 bytes around it are changed at once. A copy of them has the new value put in.
+    ldp(low, high, start, 0);
+    stp(low, high, SP, COPY);
+    addSubImm(true, false, false, T3, SP, COPY);
+    add(true, offset, offset, T3);
+    ldr(log, T3, offset);
+    eor(true, T3, T3, T0);
+    cbnz(true, T3, end);
+    str(log, value, offset);
+    ldp(a, b2, SP, COPY);
+    ldaxp(offset, T3, start);
+    eor(true, offset, offset, low);
+    eor(true, T3, T3, high);
+    orr(true, T3, T3, offset);
+    cbnz(true, T3, end);
+    stlxp(T3, a, b2, start);
+    b(end);
+
+    // Across two of them only a lock helps. Memory that cannot be written has to say so before.
+    bind(across);
+    for (const int last : {0, size - 1}) {
+        Label again;
+        addSubImm(true, false, false, start, at, uint32_t(last));
+        bind(again);
+        ldaxr(0, low, start);
+        stlxr(0, T3, low, start);
+        cbnz(false, T3, again);
+    }
+    movImm(start, uint64_t(&unevenLock));
+    movImm(low, 1);
+    bind(spin);
+    ldaxr(2, high, start);
+    cbnz(false, high, spin);
+    stlxr(2, T3, low, start);
+    cbnz(false, T3, spin);
+    ldr(log, T3, at);
+    eor(true, T3, T3, T0);
+    cbnz(true, T3, release);
+    str(log, value, at);
+    bind(release);
+    stlr(2, ZR, start);
+    bind(end);
+    for (int n = 0; n < 6; n += 2) ldp(free[n], free[n + 1], SP, 8 * n);
+    addSubImm(true, false, false, SP, SP, ROOM);
+    // Callers look at the lower half only.
+    orr(true, T3, T3, T3, LSR, 32);
 }
 
 // Repeats a change until no other thread came in between. It turns T0 into T2.

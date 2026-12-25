@@ -144,6 +144,10 @@
     <string name="step_steam_download">Téléchargement de Steam depuis Valve…</string>
     <string name="step_steam_install">Installation de Steam…</string>
     <string name="signing_in_steam">Connexion à Steam…</string>
+    <string name="step_steam_start">Démarrage de Steam…</string>
+    <string name="step_steam_update">Mise à jour de Steam… %1$d%%</string>
+    <string name="steam_asks">Steam n’a pas accepté la connexion, le jeu démarre sans lui. Si cela se répète, déconnectez-vous de l’appli puis reconnectez-vous.</string>
+    <string name="steam_alone">Steam n’a pas répondu, le jeu démarre sans lui.</string>
     <string name="closing">Fermeture du jeu…</string>
     <string name="no_program">Aucun programme Windows trouvé dans ce jeu. Choisis-en un dans les réglages de lancement.</string>
     <string name="ended_early">Windows s’est arrêté avant d’afficher quoi que ce soit (code %1$d).</string>

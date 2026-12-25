@@ -57,6 +57,11 @@ object SteamSignIn {
         done.writeText(mark)
     }
 
+    /** After the client did not take what it was given: the next start hands it over anew. */
+    fun handAgain(wine: Wine) {
+        File(wine.prefix, DONE).delete()
+    }
+
     /** For signing out of the app: the client must not stay signed in behind it. */
     fun forget(context: Context) {
         val prefix = Wine(context).prefix

@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "../cpu.h"
+#include "../uneven.h"
 #include "common.h"
 
 extern "C" {
@@ -307,7 +308,18 @@ EXPORT NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* pointers)
         }
         NtContinue(&context, FALSE);
     }
-    if (!inside) return STATUS_SUCCESS;
+    if (!inside) {
+        // Windows' own code may have been asked for something at an odd address.
+        if (record.ExceptionCode != DWORD(STATUS_DATATYPE_MISALIGNMENT)) return STATUS_SUCCESS;
+        uint64_t x[32];
+        memcpy(x, registers.x, sizeof(registers.x));
+        x[31] = registers.sp;
+        const int changed = doUneven(state, *reinterpret_cast<const uint32_t*>(context.Pc), x);
+        if (changed == NOT_DONE) return STATUS_SUCCESS;
+        if (changed != NOTHING_CHANGED) context.X[changed] = x[changed];
+        context.Pc += 4;
+        NtContinue(&context, FALSE);
+    }
     store(state, reserved().context);
     machine().leave(state, registers);
     writeContext(context, registers);

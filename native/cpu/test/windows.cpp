@@ -124,6 +124,45 @@ static void threads() {
     check("memory seen in order", good);
 }
 
+// Locks and counters at addresses that are no multiple of their size, some of them across two
+// parts of 16 bytes, which no processor for ARM changes at once.
+static void unevenLocks() {
+    alignas(64) static char room[1024];
+    bool good = true;
+    for (const int offset : {2, 5, 7}) {
+        auto* const section = reinterpret_cast<CRITICAL_SECTION*>(room + offset);
+        InitializeCriticalSection(section);
+        char* const counters = room + 512 + 128 * (offset == 5) + 256 * (offset == 7);
+        long plain = 0;
+        std::vector<std::thread> all;
+        for (int t = 0; t < 4; t++) all.emplace_back([&] {
+            for (int n = 0; n < 3000; n++) {
+                __asm__ volatile("lock incl %0" : "+m"(*reinterpret_cast<int*>(counters + 14)) : : "cc");
+                __asm__ volatile("lock incl %0" : "+m"(*reinterpret_cast<int*>(counters + 35)) : : "cc");
+                __asm__ volatile("lock incw %0" : "+m"(*reinterpret_cast<short*>(counters + 63)) : : "cc");
+                int one = 1;
+                __asm__ volatile("lock xaddl %1, %0" : "+m"(*reinterpret_cast<int*>(counters + 73)), "+r"(one) : : "cc");
+                EnterCriticalSection(section);
+                plain++;
+                LeaveCriticalSection(section);
+            }
+        });
+        for (auto& t : all) t.join();
+        int a, b, d;
+        short c;
+        memcpy(&a, counters + 14, 4);
+        memcpy(&b, counters + 35, 4);
+        memcpy(&c, counters + 63, 2);
+        memcpy(&d, counters + 73, 4);
+        if (a != 12000 || b != 12000 || c != 12000 || d != 12000 || plain != 12000) {
+            good = false;
+            printf("       at %d: %d %d %d %d %ld\n", offset, a, b, c, d, plain);
+        }
+        DeleteCriticalSection(section);
+    }
+    check("locks at odd addresses", good);
+}
+
 // What programs do that clean up memory by themselves.
 static volatile bool finish;
 static volatile uintptr_t low, high, rounds;
@@ -230,6 +269,7 @@ int main() {
     faults();
     changingCode();
     threads();
+    unevenLocks();
     stopping();
 
     WNDCLASSW kind = {};
