@@ -45,19 +45,22 @@
         new MutationObserver(function () {
             if (!style.isConnected) dress();
         }).observe(document.documentElement, { childList: true, subtree: true });
-        if (chat) messenger();
+        if (chat) messenger(config.back);
     });
 
     // The chat as phones know it: the list of friends, and a conversation over the whole screen.
-    function messenger() {
+    function messenger(label) {
         var page = document.documentElement;
         var back = document.createElement('button');
         back.id = 'dv-back';
         back.type = 'button';
         back.textContent = '‹';
-        back.setAttribute('aria-label', 'Back');
+        back.setAttribute('aria-label', label || 'Back');
         back.addEventListener('click', function () { page.classList.remove('dv-talking'); });
         document.body.appendChild(back);
+        new MutationObserver(function () {
+            if (!back.isConnected) document.body.appendChild(back);
+        }).observe(document.body, { childList: true });
         document.addEventListener('click', function (event) {
             var target = event.target;
             if (!target.closest || !target.closest('.friendsListContainer')) return;

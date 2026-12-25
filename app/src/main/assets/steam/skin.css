@@ -26,10 +26,11 @@ html.dv, html.dv * {
 }
 
 /* ---------------------------------------------------------------- nothing that is of no use */
-html.dv:not(.dv-careful) #footer,
-html.dv:not(.dv-careful) #footer_spacer,
-html.dv:not(.dv-careful) .footer_spacer,
-html.dv:not(.dv-careful) .footer_responsive_optin_spacer,
+/* Steam's footer is links about Steam and Valve, wider than a phone: it goes everywhere. */
+html.dv #footer,
+html.dv #footer_spacer,
+html.dv .footer_spacer,
+html.dv .footer_responsive_optin_spacer,
 html.dv:not(.dv-careful) footer,
 html.dv:not(.dv-careful) .responsive_optin_link,
 html.dv:not(.dv-careful) .mainmenu_footer,
@@ -166,11 +167,9 @@ html.dv .responsive_local_menu_tab {
     box-shadow: none !important;
 }
 html.dv .responsive_tab_control, html.dv .responsive_tab_control_inner { background: transparent !important; border: 0 !important; }
-html.dv .responsive_tab_control select, html.dv .responsive_tab_select {
+html.dv .responsive_tab_select {
     background-color: var(--dv-card) !important;
-    border: 1px solid var(--dv-edge) !important;
     border-radius: 12px !important;
-    padding: 8px 12px !important;
 }
 html.dv .app_tag {
     background: var(--dv-soft) !important;
@@ -276,3 +275,8 @@ html.dv .forum_topic { border-radius: 0 !important; }
 html.dv .apphub_Stats, html.dv .apphub_HomeHeader { background: transparent !important; border: 0 !important; }
 html.dv .discount_prices, html.dv .game_purchase_action_bg, html.dv .game_purchase_price,
 html.dv .apphub_StoreAppText { background: transparent !important; border: 0 !important; }
+html.dv .apphub_HomeHeader > div, html.dv .apphub_HomeHeader > div > div,
+html.dv .apphub_StoreAppData, html.dv .apphub_HeaderTop { background: transparent !important; }
+html.dv #CommunityTemplate div:has(> div > div > a > h1), html.dv #CommunityTemplate div:has(> div > div > div > a > h1) {
+    background: var(--dv-card) !important;
+}

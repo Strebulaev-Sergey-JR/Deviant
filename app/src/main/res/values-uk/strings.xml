@@ -293,4 +293,6 @@
         <item>Клік прямо під пальцем</item>
         <item>Веди пальцем, щоб рухати стрілку; торкнись для кліку</item>
     </string-array>
+    <string name="steam_original">Оригінальний вигляд Steam</string>
+    <string name="steam_original_note">Сторінки Steam без оформлення Deviant</string>
 </resources>

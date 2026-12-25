@@ -293,4 +293,6 @@
         <item>손가락 아래가 클릭됨</item>
         <item>밀어서 화살표 이동, 톡 눌러 클릭</item>
     </string-array>
+    <string name="steam_original">Steam 원래 모습</string>
+    <string name="steam_original_note">Deviant 디자인 없이 보는 Steam 페이지</string>
 </resources>

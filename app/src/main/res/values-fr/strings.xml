@@ -293,4 +293,6 @@
         <item>Le clic se fait sous le doigt</item>
         <item>Glissez pour bouger le pointeur, touchez pour cliquer</item>
     </string-array>
+    <string name="steam_original">Apparence d’origine de Steam</string>
+    <string name="steam_original_note">Les pages Steam sans le design de Deviant</string>
 </resources>
