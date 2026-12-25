@@ -119,8 +119,10 @@ struct Options {
     bool avx = false;     // tells the program that there is AVX; without that it works, but is not told of
     size_t room = 128u << 20;  // a direct jump reaches no further
     // Code that ran so often, as a power of two, is translated again together with all that belongs to
-    // it, on a thread of its own or by whoever comes there. Below zero this never happens.
-    int often = 10;
+    // it, on a thread of its own or by whoever comes there. Below zero this never happens, which is
+    // so for games as long as there are programs that it makes slower. The tests ask for it.
+    static constexpr int OFTEN = 10;
+    int often = -1;
     bool apart = true;
     // Reads the program's code: how many bytes there were of those asked for.
     size_t (*read)(void* context, uint64_t from, uint8_t* to, size_t count) = nullptr;
