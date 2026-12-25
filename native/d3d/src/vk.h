@@ -21,7 +21,7 @@ namespace gd {
     X(GetPhysicalDeviceMemoryProperties2) X(GetPhysicalDeviceQueueFamilyProperties) X(GetPhysicalDeviceFormatProperties2) \
     X(GetPhysicalDeviceImageFormatProperties2) X(EnumerateDeviceExtensionProperties) X(CreateDevice) X(GetDeviceProcAddr) \
     X(CreateWin32SurfaceKHR) X(DestroySurfaceKHR) X(GetPhysicalDeviceSurfaceSupportKHR)                                   \
-    X(GetPhysicalDeviceSurfaceCapabilitiesKHR) X(GetPhysicalDeviceSurfaceFormatsKHR) X(GetPhysicalDeviceSurfacePresentModesKHR)
+    X(GetPhysicalDeviceSurfaceCapabilitiesKHR) X(GetPhysicalDeviceSurfaceFormatsKHR)
 
 #define GD_DEVICE_FUNCTIONS(X)                                                                                            \
     X(DestroyDevice) X(GetDeviceQueue) X(DeviceWaitIdle) X(QueueSubmit2) X(QueueWaitIdle) X(AllocateMemory) X(FreeMemory) \
@@ -51,7 +51,7 @@ namespace gd {
 #define GD_OPTIONAL_FUNCTIONS(X)                                                                                          \
     X(CmdBindTransformFeedbackBuffersEXT) X(CmdBeginTransformFeedbackEXT) X(CmdEndTransformFeedbackEXT)                   \
     X(CmdBeginQueryIndexedEXT) X(CmdEndQueryIndexedEXT) X(CmdDrawIndirectByteCountEXT)                                    \
-    X(CmdBeginConditionalRenderingEXT) X(CmdEndConditionalRenderingEXT) X(CmdBindIndexBuffer2KHR)
+    X(CmdBeginConditionalRenderingEXT) X(CmdEndConditionalRenderingEXT) X(CmdBindIndexBuffer2KHR) X(WaitForPresentKHR)
 
 struct Vk {
     PFN_vkGetInstanceProcAddr GetInstanceProcAddr = nullptr;

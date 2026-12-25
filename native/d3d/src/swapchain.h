@@ -1,6 +1,7 @@
 // Shows what a game has drawn in its window.
 #pragma once
 #include "context.h"
+#include "pace.h"
 
 namespace gd {
 
@@ -14,19 +15,23 @@ public:
     bool turns(VkFormat picture) const;
 
     // [resolved] is where a picture with several samples goes on its way, else null.
-    // [begun]: when the game began the frame.
-    void present(Renderer& r, Image& picture, Image* resolved, bool wait, LONGLONG begun);
+    // [interval]: for how many pictures of the screen the game wants it to be seen, [begun]: when it began
+    // the frame.
+    void present(Renderer& r, Image& picture, Image* resolved, UINT interval, LONGLONG begun);
     void destroy();
 
-    // For how long the last frames lay finished before the chip or the screen took them, in
-    // microseconds: the least of them, and the last. Any thread.
-    std::atomic<uint32_t> spare = 0, latest = 0;
     HANDLE frameDone = nullptr;  // a semaphore the game waits on before it begins a frame
-    std::atomic<uint32_t> period = 16667;  // of the screen, in microseconds
+    // In microseconds, any thread: for how long the screen shows a picture, for how long the last frame lay
+    // finished before the chip or the screen took it, how long the chip needs for one, and how long the game
+    // has at least waited in each of the last ones.
+    std::atomic<uint32_t> period = 16667, waited = 0, busy = 0, slack = 0;
+    std::atomic<uint32_t> said = 16667;  // what Windows says of the first of these
 
 private:
-    bool create(const Format& picture, bool wait);
+    bool create(const Format& picture);
     void drop();
+    // Now and then finds out for some frames when they are seen, on a thread of its own as it has to wait for them.
+    static DWORD WINAPI watch(void* self);
     // Has how many frames there are a second ready to be copied into the picture. False when not.
     bool drawRate(VkBuffer& from, VkBufferImageCopy& copy);
 
@@ -36,7 +41,7 @@ private:
     VkSwapchainKHR chain_ = VK_NULL_HANDLE;
     VkFormat format_ = VK_FORMAT_UNDEFINED;
     VkExtent2D size_ = {};
-    bool wait_ = true, stale_ = false, brighter_ = false;
+    bool stale_ = false, brighter_ = false;
     bool bothLights_ = false;  // whether the pictures must be drawn into with light counted either way
     uint32_t copied_ = 0, turnAfter_ = 300;  // frames since the game last copied the picture, and after how many it is taken to be over
     std::vector<Renderer::Shown> images_;
@@ -48,7 +53,14 @@ private:
     std::deque<Acquire> acquires_;
     uint64_t previous_ = 0;
     LONGLONG previousBegun_ = 0;
-    uint32_t waits_[8] = {}, waited_ = 0;
+
+    static constexpr uint32_t WATCHED = 25, WATCH_EVERY = 500;
+    uint64_t number_ = 0;  // of the frame shown last
+    HANDLE watcher_ = nullptr, watchNow_ = nullptr;
+    Mutex watching_;  // held while frames are watched
+    std::atomic<uint64_t> watchFrom_ = 0;
+    std::atomic<bool> watchNoMore_ = false, watcherLeaves_ = false;
+    Rhythm rhythm_;
 
     bool showRate_ = false;
     uint32_t frames_ = 0, rate_ = 0;
@@ -148,8 +160,6 @@ public:
 
 private:
     HRESULT createPicture();
-    void pace(UINT interval);
-    void hold();
     void fillScreen(bool fill);
 
     std::atomic<ULONG> refs_ = 0;
@@ -164,7 +174,8 @@ private:
     Ref<Image> picture_, resolved_;
     UINT count_ = 0, latency_ = 0;
     std::deque<uint64_t> tickets_;
-    LONGLONG shownAt_ = 0, begunAt_ = 0, presentedAt_ = 0, frameTime_ = 0, held_ = 0;  // the last two in microseconds
+    Pace pace_;
+    LONGLONG shownAt_ = 0, begunAt_ = 0;
     bool filling_ = false;
     LONG style_ = 0, exStyle_ = 0;
     RECT place_ = {};

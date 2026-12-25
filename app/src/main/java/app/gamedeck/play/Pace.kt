@@ -130,7 +130,7 @@ object Pace {
         return "${count * 1_000_000 / maxOf(time, 1)} frames a second, longest ${number("longest") / 1000} ms, ${number("slow")} of $count over 50. " +
             "Each: game ${each(game)} ms (waits ${each(number("behind"))}, held back ${each(number("held"))}, for data ${each(number("asked"))}, by its wish ${each(number("paced"))}), " +
             "our thread ${each(ours)} (waits for the screen ${each(number("screen"))}, for the chip ${each(number("chip"))}, makes pipelines ${each(number("made"))}), chip ${each(number("drawn"))}. Seen after ${each(number("answer"))}. " +
-            "${values["width"]}x${values["height"]}$scene, ${number("draws") / count} draws, ${number("passes") / count} passes, " +
+            "${values["width"]}x${values["height"]}$scene on a screen of ${number("rate")} a second, ${number("draws") / count} draws, ${number("passes") / count} passes, " +
             "${number("dispatches") / count} computations, ${number("submissions") / count} submissions, ${number("pipelines")} new pipelines${worst(values)}"
     }
 

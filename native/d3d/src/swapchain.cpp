@@ -24,7 +24,16 @@ Presenter::Presenter(Gpu& gpu, HWND window) : gpu_(gpu), window_(window) {
     showRate_ = GetEnvironmentVariableA("GAMEDECK_SHOW_RATE", show, sizeof show) && show[0] == '1';
 }
 
-Presenter::~Presenter() { destroy(); }
+Presenter::~Presenter() {
+    destroy();
+    if (watcher_) {
+        watcherLeaves_ = true;
+        SetEvent(watchNow_);
+        WaitForSingleObject(watcher_, INFINITE);
+        CloseHandle(watcher_);
+    }
+    if (watchNow_) CloseHandle(watchNow_);
+}
 
 void Presenter::destroy() {
     drop();
@@ -36,6 +45,11 @@ void Presenter::destroy() {
 
 void Presenter::drop() {
     if (!chain_) return;
+    // Nobody may be waiting for one of its pictures.
+    watchNoMore_ = true;
+    const Guard watched(watching_);
+    watchFrom_ = 0;
+    watchNoMore_ = false;
     {
         Guard guard(gpu_.queueLock);
         gpu_.vk.QueueWaitIdle(gpu_.queue);
@@ -59,7 +73,7 @@ bool Presenter::turns(VkFormat picture) const {
     return otherOrder(picture) != picture && !has(picture) && has(otherOrder(picture));
 }
 
-bool Presenter::create(const Format& picture, bool wait) {
+bool Presenter::create(const Format& picture) {
     drop();
     stale_ = false;
     auto& vk = gpu_.vk;
@@ -83,9 +97,6 @@ bool Presenter::create(const Format& picture, bool wait) {
     vk.GetPhysicalDeviceSurfaceFormatsKHR(gpu_.physical, surface_, &count, nullptr);
     std::vector<VkSurfaceFormatKHR> formats(count);
     vk.GetPhysicalDeviceSurfaceFormatsKHR(gpu_.physical, surface_, &count, formats.data());
-    vk.GetPhysicalDeviceSurfacePresentModesKHR(gpu_.physical, surface_, &count, nullptr);
-    std::vector<VkPresentModeKHR> modes(count);
-    vk.GetPhysicalDeviceSurfacePresentModesKHR(gpu_.physical, surface_, &count, modes.data());
     if (formats.empty()) return false;
 
     // A copy between the two turns light into numbers and back, so both must count alike.
@@ -102,10 +113,6 @@ bool Presenter::create(const Format& picture, bool wait) {
                     return;
                 }
     }();
-    VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;
-    if (!wait)
-        for (VkPresentModeKHR want : {VK_PRESENT_MODE_IMMEDIATE_KHR, VK_PRESENT_MODE_MAILBOX_KHR})
-            if (std::find(modes.begin(), modes.end(), want) != modes.end()) mode = want;
 
     VkSwapchainCreateInfoKHR info = {VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
     info.surface = surface_;
@@ -125,7 +132,9 @@ bool Presenter::create(const Format& picture, bool wait) {
     }
     info.preTransform = caps.currentTransform;
     info.compositeAlpha = caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
-    info.presentMode = mode;
+    // Also when the game does not want to wait for the screen: a frame that comes late is shown as soon, and
+    // those there would be too many of nobody sees. They only make the phone hot, and the others uneven.
+    info.presentMode = VK_PRESENT_MODE_FIFO_KHR;
     info.clipped = VK_TRUE;
     VkResult result = vk.CreateSwapchainKHR(gpu_.device, &info, nullptr, &chain_);
     if (result != VK_SUCCESS) {
@@ -157,8 +166,25 @@ bool Presenter::create(const Format& picture, bool wait) {
     }
     format_ = chosen.format;
     size_ = size;
-    wait_ = wait;
+    number_ = 0;
     return true;
+}
+
+DWORD WINAPI Presenter::watch(void* self) {
+    Presenter& p = *static_cast<Presenter*>(self);
+    while (WaitForSingleObject(p.watchNow_, INFINITE) == WAIT_OBJECT_0 && !p.watcherLeaves_) {
+        const Guard watched(p.watching_);
+        LONGLONG before = 0;
+        for (uint64_t from = p.watchFrom_, i = from; from && i < from + WATCHED && !p.watchNoMore_; i++) {
+            if (p.gpu_.vk.WaitForPresentKHR(p.gpu_.device, p.chain_, i, 100'000'000) != VK_SUCCESS) break;
+            const LONGLONG now = meter::now();
+            if (before) p.rhythm_.seen(meter::micros(now - before));
+            before = now;
+        }
+        p.period = p.rhythm_.period(p.said);
+        meter::rate = (1'000'000 + p.period / 2) / p.period;
+    }
+    return 0;
 }
 
 namespace {
@@ -178,20 +204,20 @@ void wall(const Vk& vk, VkCommandBuffer c, VkPipelineStageFlags2 stage, VkAccess
 
 }  // namespace
 
-void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait, LONGLONG begun) {
+void Presenter::present(Renderer& r, Image& picture, Image* resolved, UINT interval, LONGLONG begun) {
     auto& vk = gpu_.vk;
-    LONGLONG waited = 0;
+    LONGLONG waiting = 0;
     uint32_t index = 0;
     Acquire acquire = {};
     bool shown = false;
-    r.shows({picture.desc.width, picture.desc.height}, period, spare);
+    r.shows({picture.desc.width, picture.desc.height}, period * std::max(interval, 1u), slack);
     // What was drawn into it may still be small.
     r.complete(picture);
     bool brighter = picture.format.vk == VK_FORMAT_R8G8B8A8_SRGB || picture.format.vk == VK_FORMAT_B8G8R8A8_SRGB || picture.format.vk == VK_FORMAT_R16G16B16A16_SFLOAT;
     for (int attempt = 0; attempt < 2 && !shown && surface_ && !gpu_.lost; attempt++) {
-        if (!chain_ || stale_ || wait != wait_ || brighter != brighter_) {
+        if (!chain_ || stale_ || brighter != brighter_) {
             r.flush();
-            if (!create(picture.format, wait)) break;
+            if (!create(picture.format)) break;
         }
         if (!acquire.semaphore) {
             if (acquires_.size() > images_.size()) {
@@ -216,7 +242,7 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait,
                 const meter::Span span(meter::Screen);
                 result = vk.AcquireNextImageKHR(gpu_.device, chain_, 2'000'000'000ull, acquire.semaphore, VK_NULL_HANDLE, &index);
             }
-            waited += meter::now() - from;
+            waiting += meter::now() - from;
         }
         if (result == VK_ERROR_OUT_OF_DATE_KHR) stale_ = true;
         else if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR) shown = true;
@@ -296,6 +322,16 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait,
         info.swapchainCount = 1;
         info.pSwapchains = &chain_;
         info.pImageIndices = &index;
+        const VkPresentIdKHR id = {VK_STRUCTURE_TYPE_PRESENT_ID_KHR, nullptr, 1, &++number_};
+        if (gpu_.caps.tellsWhenSeen) {
+            info.pNext = &id;
+            // The first ones come while the game begins.
+            if (number_ % WATCH_EVERY == 100) {
+                if (!watcher_ && (watchNow_ || (watchNow_ = CreateEventA(nullptr, FALSE, FALSE, nullptr)))) watcher_ = CreateThread(nullptr, 0, watch, this, 0, nullptr);
+                watchFrom_ = number_;
+                if (watcher_) SetEvent(watchNow_);
+            }
+        }
         VkResult result;
         {
             // Some drivers wait here for the chip or for the screen.
@@ -319,9 +355,8 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait,
         gpu_.wait(previous_);
     }
     const LONGLONG done = meter::now();
-    waited += done - from;
-    latest = waits_[waited_++ % std::size(waits_)] = uint32_t(std::min<LONGLONG>(meter::micros(waited), 1'000'000));
-    spare = *std::min_element(std::begin(waits_), std::end(waits_));
+    waited = uint32_t(std::min<LONGLONG>(meter::micros(waiting + done - from), 1'000'000));
+    busy = r.chipTime();
     if (previousBegun_) meter::count(meter::Answer, uint32_t(std::min<LONGLONG>(meter::micros(done - previousBegun_), 1'000'000)));
     previousBegun_ = begun;
     previous_ = gpu_.recording - 1;
@@ -414,7 +449,10 @@ DWORD screenRate() {
 }  // namespace
 
 HRESULT SwapChain::createPicture() {
-    presenter_->period = 1'000'000 / screenRate();
+    const uint32_t said = 1'000'000 / screenRate();
+    // What was found out about the screen still holds for a picture of another size.
+    if (presenter_->said.exchange(said) != said) presenter_->period = said;
+    if (!meter::rate) meter::rate = (1'000'000 + said / 2) / said;
     if (!desc_.Width || !desc_.Height) {
         RECT r = {};
         GetClientRect(window_, &r);
@@ -442,46 +480,20 @@ HRESULT SwapChain::createPicture() {
     return hr;
 }
 
-void SwapChain::pace(UINT interval) {
-    LARGE_INTEGER now, second;
-    QueryPerformanceFrequency(&second);
-    QueryPerformanceCounter(&now);
-    if (interval >= 2) {
-        LONGLONG next = shownAt_ + second.QuadPart * interval / screenRate();
-        // A frame that came late does not make the next one hurry.
-        if (next > now.QuadPart) {
-            const meter::Span span(meter::Paced);
-            Sleep(DWORD((next - now.QuadPart) * 1000 / second.QuadPart));
-            while (now.QuadPart < next) QueryPerformanceCounter(&now);
-        }
-    }
-    shownAt_ = now.QuadPart;
+// In microseconds, from when it was first asked.
+static int64_t sinceStart() {
+    static const LONGLONG start = meter::now();
+    return meter::micros(meter::now() - start) + 1;
 }
 
-// A game that is quicker than the chip fills the queue before it, and what the player does is seen
-// only when all of that has been drawn. So as long as finished frames lie waiting, the game begins the
-// next one later, by as much as they waited: it looks at the buttons later and nothing is drawn later.
-void SwapChain::hold() {
-    const LONGLONG now = meter::now();
-    // From one frame to the next with all there is in it, also what it was held back for. Without that
-    // part a slow chip's queue could never be emptied: the game would be held back for no longer than
-    // it works, however long the chip takes.
-    if (presentedAt_) {
-        const LONGLONG time = std::min<LONGLONG>(meter::micros(now - presentedAt_), 200'000);
-        frameTime_ += (time - frameTime_) / 8;
-    }
-    presentedAt_ = now;
-    // This much stays in the queue, for frames that take longer than the one before.
-    const LONGLONG margin = std::max<LONGLONG>(3000, frameTime_ / 6), spare = presenter_->spare, latest = presenter_->latest;
-    // The effect is seen only some frames later, so it is gone about slowly, and back at once, but only
-    // once for each frame that came late.
-    held_ += spare > margin ? (spare - margin) / 16 : std::min<LONGLONG>(latest - margin, 0);
-    held_ = std::clamp<LONGLONG>(held_, 0, std::min<LONGLONG>(frameTime_, 100'000));
-    if (held_ >= 1000) {
-        const meter::Span span(meter::Held);
-        Sleep(DWORD(held_ / 1000));
-    }
-    begunAt_ = meter::now();
+// To the microsecond, which Sleep() is not made for.
+static void rest(int64_t micros) {
+    using Delay = LONG(NTAPI*)(BOOLEAN, const LARGE_INTEGER*);
+    static const auto delay = reinterpret_cast<Delay>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtDelayExecution")));
+    LARGE_INTEGER time;
+    time.QuadPart = -micros * 10;
+    if (delay) delay(FALSE, &time);
+    else Sleep(DWORD(micros / 1000));
 }
 
 HRESULT SwapChain::Present(UINT interval, UINT flags) {
@@ -489,13 +501,17 @@ HRESULT SwapChain::Present(UINT interval, UINT flags) {
     if (device_->gpu().lost) return DXGI_ERROR_DEVICE_REMOVED;
     if (flags & DXGI_PRESENT_TEST) return S_OK;
     meter::frame(desc_.Width, desc_.Height);
-    pace(interval);
+    if (const int64_t kept = pace_.show(sinceStart(), presenter_->period, interval, presenter_->busy)) {
+        const meter::Span span(meter::Paced);
+        rest(kept);
+    }
+    shownAt_ = meter::now();
     auto& context = device_->immediate();
     uint64_t ticket;
     {
         auto entered = context.enter();
-        context.emit([presenter = presenter_, picture = picture_, resolved = resolved_, wait = interval != 0, begun = begunAt_](Renderer& r) {
-            presenter->present(r, *picture, resolved.get(), wait, begun);
+        context.emit([presenter = presenter_, picture = picture_, resolved = resolved_, interval, begun = begunAt_](Renderer& r) {
+            presenter->present(r, *picture, resolved.get(), interval, begun);
         });
         ticket = context.send();
     }
@@ -517,7 +533,12 @@ HRESULT SwapChain::Present(UINT interval, UINT flags) {
             tickets_.pop_front();
         }
     }
-    hold();
+    if (const int64_t held = pace_.hold(sinceStart(), presenter_->waited)) {
+        const meter::Span span(meter::Held);
+        rest(held);
+    }
+    presenter_->slack = pace_.slack();
+    begunAt_ = meter::now();
     return S_OK;
 }
 

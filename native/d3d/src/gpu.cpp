@@ -155,6 +155,13 @@ bool Connection::createDevice() {
         return false;
     }
     caps.mutableScreen = want(VK_KHR_SWAPCHAIN_MUTABLE_FORMAT_EXTENSION_NAME);
+    VkPhysicalDevicePresentIdFeaturesKHR numbered = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR};
+    VkPhysicalDevicePresentWaitFeaturesKHR awaited = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR};
+    if (has(VK_KHR_PRESENT_ID_EXTENSION_NAME) && want(VK_KHR_PRESENT_WAIT_EXTENSION_NAME)) {
+        extensions.push_back(VK_KHR_PRESENT_ID_EXTENSION_NAME);
+        add(numbered);
+        add(awaited);
+    }
 
     VkPhysicalDeviceProperties2 properties = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &caps.properties12};
     caps.properties12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES};
@@ -182,6 +189,7 @@ bool Connection::createDevice() {
     caps.attributeDivisor = divisor.vertexAttributeInstanceRateDivisor;
     caps.maintenance5 = five.maintenance5;
     caps.unusedAttachments = unused.dynamicRenderingUnusedAttachments;
+    caps.tellsWhenSeen = numbered.presentId && awaited.presentWait;
     caps.drawParameters = f11.shaderDrawParameters;
     caps.layerFromVertex = f12.shaderOutputLayer;
     caps.samplerMinMax = f12.samplerFilterMinmax;
@@ -236,8 +244,8 @@ bool Connection::createDevice() {
     caps.readsBlocks = !(blocks.formatProperties.bufferFeatures & VK_FORMAT_FEATURE_DISJOINT_BIT);
     useDepth32ForDepth24(!(d24.formatProperties.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT));
 
-    log("Direct3D on %s, driver %s %s%s", caps.properties.deviceName, caps.properties12.driverName, caps.properties12.driverInfo,
-        caps.pipelineLibrary ? ", shaders ready ahead" : "");
+    log("Direct3D on %s, driver %s %s%s%s", caps.properties.deviceName, caps.properties12.driverName, caps.properties12.driverInfo,
+        caps.pipelineLibrary ? ", shaders ready ahead" : "", caps.tellsWhenSeen ? ", tells when pictures are seen" : "");
     return true;
 }
 
