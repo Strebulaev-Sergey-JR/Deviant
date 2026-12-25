@@ -59,6 +59,10 @@
 #define BATCH       64u                  /* pieces written before the disk is waited for */
 #define PRESENT     ((uint64_t)1 << 63)
 #define SWAPPED     ((uint64_t)1 << 62)
+#define OF_A_FILE   ((uint64_t)1 << 61)
+#define FIRST_WRITE ((int64_t)2 << 30)   /* what one program may write to the disk at first */
+#define HOUR_WRITE  ((int64_t)1 << 30)   /* and each hour after that: disks wear out */
+#define SMALL       65536u               /* pages: one that takes less may be put away whole */
 #define KEEP_FREE   ((uint64_t)2 << 30)  /* room on the disk that is never taken */
 #define COLD_ROOM   16384u               /* pieces for the disk in one go */
 #define MOST_AREAS  40000                /* the kernel allows a process 65530 */
@@ -83,6 +87,7 @@ struct region
 {
     uintptr_t     start;
     struct piece *pieces;
+    uint32_t    (*sums)[PAGES];          /* of the pages in the file */
 };
 
 struct area
@@ -104,6 +109,7 @@ static char text[65536];
 static int file = -1, pagemap_fd = -1, reclaim_fd = -1;
 static ino_t file_inode;
 static int64_t may_write;                /* bytes this program may still write */
+static uint64_t wrote;
 static int pace = 5000;                  /* a round, in milliseconds */
 static unsigned int now;                 /* the round */
 static unsigned int rests;               /* how often all was put away at once */
@@ -157,7 +163,8 @@ static struct region *find_region( uintptr_t addr, int make )
 
     for (i = 0; i < count; i++) if (regions[i].start == start) return &regions[i];
     if (!make || count == REGIONS) return NULL;
-    if (!(regions[count].pieces = room( IN_REGION * sizeof(struct piece) ))) return NULL;
+    if (!regions[count].pieces && !(regions[count].pieces = room( IN_REGION * sizeof(struct piece) ))) return NULL;
+    if (!regions[count].sums && !(regions[count].sums = room( IN_REGION * sizeof(*regions->sums) ))) return NULL;
     regions[count].start = start;
     __atomic_store_n( &region_count, count + 1, __ATOMIC_RELEASE );
     return &regions[count];
@@ -362,6 +369,47 @@ static int has_room( uint64_t size )
     return !fstatvfs( file, &disk ) && (uint64_t)disk.f_bavail * disk.f_frsize > KEEP_FREE + size;
 }
 
+static uint32_t sum_of( const char *page )
+{
+    const uint64_t *word = (const uint64_t *)page;
+    uint64_t sum = 0x9E3779B97F4A7C15ull;
+    unsigned int i;
+
+    for (i = 0; i < PAGE / 8; i++) sum = (sum ^ word[i]) * 0xBF58476D1CE4E5B9ull, sum ^= sum >> 32;
+    return sum;
+}
+
+/* Writes a piece to its place, but not the pages that are there already. A page that still belongs
+ * to the file after it was copied was not altered before that. The sum is for the case that something
+ * else has taken the place of the piece in the meantime. */
+static int write_piece( uintptr_t addr, const char *copy, int known, int *written )
+{
+    struct region *region = find_region( addr, 0 );
+    uint32_t *sums = region->sums[(addr - region->start) / PIECE];
+    uint64_t pages[PAGES];
+    unsigned int i, from;
+
+    if (known && pread( pagemap_fd, pages, sizeof(pages), addr / PAGE * sizeof(*pages) ) != sizeof(pages)) known = 0;
+    for (i = 0; i < PAGES;)
+    {
+        for (from = i; i < PAGES; i++)
+        {
+            uint32_t sum = sum_of( copy + i * PAGE );
+            if (known && (pages[i] & (PRESENT | OF_A_FILE)) == (PRESENT | OF_A_FILE) && sums[i] == sum) break;
+            sums[i] = sum;
+        }
+        if (i > from)
+        {
+            if (!write_whole( copy + from * PAGE, (i - from) * PAGE, place_of( addr ) + from * PAGE )) return 0;
+            may_write -= (i - from) * PAGE;
+            wrote += (i - from) * PAGE;
+            *written = 1;
+        }
+        if (i < PAGES) i++;
+    }
+    return 1;
+}
+
 static void move( const uintptr_t *addrs, unsigned int count )
 {
     unsigned int i;
@@ -371,7 +419,7 @@ static void move( const uintptr_t *addrs, unsigned int count )
     for (i = 0; i < count; i++)
     {
         char *copy = copies + i * PIECE;
-        int prot;
+        int prot, state;
 
         good[i] = zero[i] = 0;
         if (!keeper_hold( (void *)addrs[i], PIECE, &prot ))
@@ -382,9 +430,8 @@ static void move( const uintptr_t *addrs, unsigned int count )
         keeper_let_go();
         if (!take_copy( copy, addrs[i] )) continue;
         if ((zero[i] = good[i] = is_zero( copy, PIECE ))) continue;
-        if (!(good[i] = write_whole( copy, PIECE, place_of( addrs[i] )))) continue;
-        may_write -= PIECE;
-        written = 1;
+        state = find_piece( addrs[i], 1 )->state;
+        good[i] = write_piece( addrs[i], copy, (state & (MOVED | LOST)) == MOVED, &written );
     }
     /* what did not get there must not be relied on */
     if (written && fdatasync( file )) return;
@@ -561,7 +608,7 @@ static void put_all_away(void)
 {
     struct round_counts counts = { 0, 0, 0, 0 };
     size_t i, budget;
-    int step, all = is_short();
+    int step, all = is_short();  /* and a small one is back soon */
 
     /* what is asked for in the first step is gone in the second */
     for (step = 0; step < 2; step++)
@@ -574,6 +621,7 @@ static void put_all_away(void)
             look( &areas[i], &counts, &budget, 0 );
         }
         give_back();
+        if (!step && counts.held + counts.compressed < SMALL) all = 1;
     }
     if (has_room( cold_count * PIECE ))
     {
@@ -589,8 +637,8 @@ static void put_all_away(void)
 /* What the app shows of each program. */
 static void tell( const struct round_counts *counts, size_t kept )
 {
-    int fd, count = snprintf( text, 256, "held %zu compressed %zu disk %zu left %lld rests %u way %d\n", counts->held * 4,
-                              counts->compressed * 4, kept * 64, (long long)(may_write >> 10), rests, way );
+    int fd, count = snprintf( text, 256, "held %zu compressed %zu disk %zu left %lld rests %u way %d wrote %llu\n", counts->held * 4,
+                              counts->compressed * 4, kept * 64, (long long)(may_write >> 10), rests, way, (unsigned long long)(wrote >> 10) );
 
     if ((fd = open( state_name, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600 )) == -1) return;
     if (write( fd, text, count ) == count && ftruncate( fd, count )) {}
@@ -603,8 +651,11 @@ static void *keep( void *arg )
     unsigned int times = 1;
     uint64_t faults;
     int idle = 0, asked;
+    static const struct round_counts nothing;
 
     setpriority( PRIO_PROCESS, 0, 15 );
+    /* the app sees from now on that there is somebody to ask */
+    tell( &nothing, 0 );
     asked = rest_unless_asked( pace * 3 );
     for (faults = come_back();; asked = rest_unless_asked( pace * times ))
     {
@@ -628,8 +679,9 @@ static void *keep( void *arg )
         if (budget < 1024) budget = 1024;
         /* how many rounds a piece must not be missed before it goes to the disk */
         wait = is_short() ? 3 : 6;
-        /* the aim is half of what it once took: above that it is tried harder */
-        most_level = held * 2 > most ? 4 : 6;
+        if (may_write < FIRST_WRITE) may_write += HOUR_WRITE / 3600000 * pace * times;
+        /* the aim is a quarter of what it once took: above that it is tried harder */
+        most_level = held * 4 > most ? 4 : 6;
         left = given = budget;
         cold_count = 0;
         for (i = 0; i < area_count; i++) look( &areas[i], &counts, &left, wait );
@@ -649,7 +701,7 @@ static void *keep( void *arg )
         }
         tell( &counts, kept );
         /* a small one is looked after less often, and so is one that has long settled */
-        times = all < 4096 ? 4 : counts.tried || cold_count || counts.held * 2 > most ? 1 : 2;
+        times = all < 4096 ? 4 : counts.tried || cold_count || counts.held * 4 > most ? 1 : 2;
 
         /* tried in vain: the program is using most of it, so there is no hurry */
         if (counts.back * 2 > given && budget > 2048) budget /= 2;
@@ -676,7 +728,7 @@ void keeper_start(void)
 
     if (!folder || !*folder || file != -1 || sysconf( _SC_PAGESIZE ) != PAGE) return;
     if ((value = getenv( "GAMEDECK_KEEP_PACE" )) && atoi( value ) > 0) pace = atoi( value );
-    may_write = (int64_t)1 << 30;
+    may_write = FIRST_WRITE;
     if ((value = getenv( "GAMEDECK_KEEP_MOST" )) && atoll( value ) > 0) may_write = atoll( value ) << 20;
 
     snprintf( name, sizeof(name), "%s/keep-%u", folder, (unsigned int)getpid() );

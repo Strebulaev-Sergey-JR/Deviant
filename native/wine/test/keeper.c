@@ -272,10 +272,19 @@ int main( int argc, char **argv )
     check( "less than half of the memory is left", after * 2 < before );
     check( "what nobody looks at is on the disk", field( "disk " ) > (NEVER - 16) * 1024 );
     /* more than once would wear the disk out */
-    check( "it is not written over and over", field( "left " ) > (1024 - 2 * (NEVER + SOMETIMES + CODE)) * 1024 );
+    check( "it is not written over and over", field( "wrote " ) < 2 * (NEVER + SOMETIMES + CODE) * 1024 );
     check( "moved code runs", ((int (*)(void))code)() == 42 );
     stop = 1;
     for (i = 0; i < count; i++) pthread_join( threads[i], NULL );
+
+    /* a word in every fourth piece: only its page is written again */
+    before = field( "wrote " );
+    for (n = 0; n < NEVER * MB / 8; n += 4 * PIECE / 8) ((uint64_t *)never)[n + 512] ^= 1;
+    sleep( 8 );
+    after = field( "wrote " ) - before;
+    printf( "       %zu KB written again\n", after );
+    check( "only what has changed is written again", after >= NEVER * 16 / 4 && after < NEVER * 1024 / 4 / 3 );
+    for (n = 0; n < NEVER * MB / 8; n += 4 * PIECE / 8) ((uint64_t *)never)[n + 512] ^= 1;
     for (n = 0; n < NEVER * MB / 8; n++) bad += ((uint64_t *)never)[n] != value( n );
     for (n = 1; n < CODE * MB / 8; n++) bad += ((uint64_t *)code)[n] != value( n + 7 );
     for (n = 0; n < EMPTY * MB / 8; n++) bad += ((uint64_t *)empty)[n] != 0;
