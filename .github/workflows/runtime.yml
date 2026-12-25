@@ -63,7 +63,7 @@ jobs:
           case " $* " in
             *" -c "*)
               # Exceptions of 32-bit Windows need no tables.
-              case "$*" in *i386-windows*|*i686*) set -- "$@" -fno-asynchronous-unwind-tables ;; esac
+              case "$*" in *i386-windows*|*i686*) set -- "$@" -fno-asynchronous-unwind-tables -fno-unwind-tables ;; esac
               case "$*" in
                 */dlls/ntdll/*|*/dlls/win32u/*|*/dlls/kernel*|*/dlls/user32/*|*/dlls/gdi32/*|*/dlls/wow64*) ;;
                 */dlls/ucrtbase/*|*/dlls/msvcr*|*/dlls/vcruntime*|*/dlls/concrt*|*/dlls/vcomp*|*/dlls/sechost/*) ;;
