@@ -11,6 +11,7 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.TextView
 
@@ -27,14 +28,14 @@ class LibraryPage(
 ) {
     private enum class Sort(val label: Int) { RECENT(R.string.sort_recent), NAME(R.string.sort_name), TIME(R.string.sort_time) }
 
-    /** Which games are listed. A chip with nothing behind it is not shown, but for the first two. */
-    private enum class Show(val chip: Int, val label: Int) {
-        ALL(R.id.filter_all, R.string.filter_all),
-        DOWNLOADED(R.id.filter_phone, R.string.filter_phone),
-        UNFINISHED(R.id.filter_unfinished, R.string.filter_unfinished),
-        FAVORITE(R.id.filter_favorite, R.string.filter_favorite),
-        PLAYED(R.id.filter_played, R.string.filter_played),
-        NEW(R.id.filter_new, R.string.filter_new),
+    /** Which games are listed. One with nothing behind it is not offered, but for the first two. */
+    private enum class Show(val label: Int) {
+        ALL(R.string.filter_all),
+        DOWNLOADED(R.string.filter_phone),
+        UNFINISHED(R.string.filter_unfinished),
+        FAVORITE(R.string.filter_favorite),
+        PLAYED(R.string.filter_played),
+        NEW(R.string.filter_new),
     }
 
     private val inflater = LayoutInflater.from(activity)
@@ -82,9 +83,12 @@ class LibraryPage(
             override fun afterTextChanged(s: Editable?) = Unit
         })
         activity.findViewById<View>(R.id.refresh).setOnClickListener { reload() }
-        Show.entries.forEach { show -> inTop<View>(show.chip).setOnClickListener { limit(show) } }
-        inTop<View>(R.id.sort).setOnClickListener {
-            activity.choose(activity.getString(R.string.sort_by), Sort.entries.map { activity.getString(it.label) }, sort.ordinal) {
+        inTop<View>(R.id.filter).setOnClickListener { anchor ->
+            val offered = Show.entries.filter { offered(it) }
+            dropDown(anchor, offered.map(::counted), offered.indexOf(showing)) { limit(offered[it]) }
+        }
+        inTop<View>(R.id.sort).setOnClickListener { anchor ->
+            dropDown(anchor, Sort.entries.map { activity.getString(it.label) }, sort.ordinal) {
                 sort = Sort.entries[it]
                 filter()
             }
@@ -124,6 +128,25 @@ class LibraryPage(
         Show.NEW -> game.minutes == 0
     }
 
+    private fun count(show: Show) = games.count { matches(it, show) }
+
+    private fun counted(show: Show) = "${activity.getString(show.label)}  ${count(show)}"
+
+    private fun offered(show: Show) = show <= Show.DOWNLOADED || show == showing || count(show) > 0
+
+    /** A list that opens under what was pressed, with [now] marked in it. */
+    private fun dropDown(anchor: View, words: List<String>, now: Int, chosen: (Int) -> Unit) {
+        PopupMenu(activity, anchor).apply {
+            words.forEachIndexed { i, word -> menu.add(0, i, i, word).isChecked = i == now }
+            menu.setGroupCheckable(0, true, true)
+            menu.getItem(now).isChecked = true
+            setOnMenuItemClickListener {
+                chosen(it.itemId)
+                true
+            }
+        }.show()
+    }
+
     /** Looks again at what the player may have changed on another page. */
     fun reread() {
         favorites = Favorites.all(activity)
@@ -152,14 +175,7 @@ class LibraryPage(
             problem?.let(::setText)
         }
         inTop<View>(R.id.filters).visibility = if (games.isEmpty()) View.GONE else View.VISIBLE
-        for (show in Show.entries) {
-            val count = games.count { matches(it, show) }
-            inTop<TextView>(show.chip).run {
-                text = "${activity.getString(show.label)}  $count"
-                isSelected = show == showing
-                visibility = if (count > 0 || isSelected || show <= Show.DOWNLOADED) View.VISIBLE else View.GONE
-            }
-        }
+        inTop<TextView>(R.id.filter).text = counted(showing)
         inTop<TextView>(R.id.sort).setText(sort.label)
 
         val last = last()?.takeIf { !searching && showing == Show.ALL }

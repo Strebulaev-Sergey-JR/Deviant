@@ -52,7 +52,6 @@
     <string name="copied">コピーしました</string>
     <string name="search">ゲームを検索</string>
     <string name="refresh">更新</string>
-    <string name="sort_by">並べ替え</string>
     <string name="sort_recent">最近プレイした順</string>
     <string name="sort_name">名前</string>
     <string name="sort_time">プレイ時間</string>

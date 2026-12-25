@@ -54,7 +54,6 @@
     <string name="copied">Copied</string>
     <string name="search">Search your games</string>
     <string name="refresh">Refresh</string>
-    <string name="sort_by">Sort by</string>
     <string name="sort_recent">Recently played</string>
     <string name="sort_name">Name</string>
     <string name="sort_time">Play time</string>

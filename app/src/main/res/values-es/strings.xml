@@ -52,7 +52,6 @@
     <string name="copied">Copiado</string>
     <string name="search">Buscar en tus juegos</string>
     <string name="refresh">Actualizar</string>
-    <string name="sort_by">Ordenar por</string>
     <string name="sort_recent">Jugados hace poco</string>
     <string name="sort_name">Nombre</string>
     <string name="sort_time">Tiempo de juego</string>

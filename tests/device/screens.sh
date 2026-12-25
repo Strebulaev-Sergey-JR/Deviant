@@ -86,7 +86,7 @@ language() {
 
 upright() {
     pages a
-    demo; sleep 4; tap filter_phone && shot b-filter
+    demo; sleep 4; tap filter && shot b-filter && tap "On this phone  2"
     tap sort && shot b-sort
     demo; sleep 4; tap tab_settings && tap Theme && shot d-themes && tap "Plum" && sleep 3 && shot d-plum
     demo; sleep 4; shot d-plum-library; tap resume && tap row_name && tap "Settings preset" && shot d-presets

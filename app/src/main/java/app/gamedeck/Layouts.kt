@@ -2,7 +2,6 @@ package app.gamedeck
 
 import android.content.Context
 import android.util.AttributeSet
-import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import kotlin.math.min
@@ -40,46 +39,3 @@ class FormLayout(context: Context, attrs: AttributeSet?) : ColumnLayout(context,
 
 /** Two columns side by side. */
 class WideLayout(context: Context, attrs: AttributeSet?) : ColumnLayout(context, attrs, 1000)
-
-/** Puts its children side by side and goes to a new line when the next one does not fit. */
-class FlowLayout(context: Context, attrs: AttributeSet?) : ViewGroup(context, attrs) {
-    private val gap = (8 * resources.displayMetrics.density).toInt()
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val width = MeasureSpec.getSize(widthMeasureSpec)
-        val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        for (i in 0 until childCount) {
-            val child = getChildAt(i)
-            if (child.visibility != GONE) {
-                measureChild(child, MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), free)
-            }
-        }
-        setMeasuredDimension(width, arrange(width, place = false))
-    }
-
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        arrange(r - l, place = true)
-    }
-
-    private fun arrange(width: Int, place: Boolean): Int {
-        var x = 0
-        var y = 0
-        var line = 0
-        for (i in 0 until childCount) {
-            val child = getChildAt(i)
-            if (child.visibility == GONE) continue
-            if (x > 0 && x + child.measuredWidth > width) {
-                x = 0
-                y += line + gap
-                line = 0
-            }
-            if (place) {
-                val left = if (layoutDirection == LAYOUT_DIRECTION_RTL) width - x - child.measuredWidth else x
-                child.layout(left, y, left + child.measuredWidth, y + child.measuredHeight)
-            }
-            x += child.measuredWidth + gap
-            line = maxOf(line, child.measuredHeight)
-        }
-        return y + line
-    }
-}

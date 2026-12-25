@@ -115,27 +115,22 @@
         <ProgressBar android:id="@+id/downloading_bar" style="@style/Bar" android:layout_marginTop="10dp" />
     </LinearLayout>
 
-    <app.gamedeck.FlowLayout
+    <!-- Which games and in what order: one line at any width, each opens its list. -->
+    <LinearLayout
         android:id="@+id/filters"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="14dp">
+        android:layout_marginBottom="14dp"
+        android:orientation="horizontal">
 
-        <TextView android:id="@+id/filter_all" style="@style/Chip" />
-
-        <TextView android:id="@+id/filter_phone" style="@style/Chip" />
-
-        <TextView android:id="@+id/filter_unfinished" style="@style/Chip" />
-
-        <TextView android:id="@+id/filter_favorite" style="@style/Chip" />
-
-        <TextView android:id="@+id/filter_played" style="@style/Chip" />
-
-        <TextView android:id="@+id/filter_new" style="@style/Chip" />
+        <TextView
+            android:id="@+id/filter"
+            style="@style/Dropdown" />
 
         <TextView
             android:id="@+id/sort"
-            style="@style/Chip"
+            style="@style/Dropdown"
+            android:layout_marginStart="8dp"
             android:drawableStart="@drawable/ic_sort" />
-    </app.gamedeck.FlowLayout>
+    </LinearLayout>
 </LinearLayout>

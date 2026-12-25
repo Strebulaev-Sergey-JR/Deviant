@@ -52,7 +52,6 @@
     <string name="copied">Скопировано</string>
     <string name="search">Поиск по играм</string>
     <string name="refresh">Обновить</string>
-    <string name="sort_by">Сортировка</string>
     <string name="sort_recent">Недавние</string>
     <string name="sort_name">По названию</string>
     <string name="sort_time">По времени в игре</string>

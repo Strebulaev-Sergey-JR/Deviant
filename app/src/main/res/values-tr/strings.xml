@@ -52,7 +52,6 @@
     <string name="copied">Kopyalandı</string>
     <string name="search">Oyunlarında ara</string>
     <string name="refresh">Yenile</string>
-    <string name="sort_by">Sıralama</string>
     <string name="sort_recent">Son oynananlar</string>
     <string name="sort_name">Ad</string>
     <string name="sort_time">Oynama süresi</string>
