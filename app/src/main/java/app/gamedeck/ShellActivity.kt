@@ -6,6 +6,8 @@ import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.os.Looper
+import android.os.Handler
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
@@ -168,6 +170,9 @@ class ShellActivity : Activity() {
         WindowsTest.listener = null
         pages.values.forEach { it.onPause() }
         super.onStop()
+        // A moment later it is clear whether the player left or only went on to another screen of ours.
+        val app = applicationContext
+        Handler(Looper.getMainLooper()).postDelayed({ LauncherIcon.followWhenAway(app) }, 1000)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
