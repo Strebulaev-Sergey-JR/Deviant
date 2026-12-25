@@ -1,6 +1,8 @@
 // Direct3D 8 as Windows declares it, kept apart from 9: they use the same names for different things.
 #pragma once
-#include "../src9/device9.h"
+#include "../src/vk.h"
+
+#include <d3d9.h>
 
 // What both have is that of 9, and what only 8 has lies in here.
 #pragma clang diagnostic push

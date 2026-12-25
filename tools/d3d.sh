@@ -69,9 +69,10 @@ build() {
   compile "$objects/9" "${how[@]}" -- "$here"/src9/*.cpp
   compile "$objects/8" "${how[@]}" -- "$here"/src8/*.cpp
   # What a 32-bit game sees of an engine that is not translated with it.
-  local front9=() front11=()
+  local front8=() front9=() front11=()
   if [ "$folder" = i386-windows ]; then
     compile "$objects/split" "${how[@]}" -- "$here"/split/game/*.cpp
+    front8=("$objects"/split/front{,8}.o)
     front9=("$objects"/split/front{,9}.o)
     front11=("$objects"/split/front{,11}.o)
   fi
@@ -86,13 +87,13 @@ build() {
   # The same engine draws for Direct3D 9, inside a library of its own, and for 8 by way of 9.
   "${link[@]}" -o "$out/$folder/d3d9.dll" "$here/src9/d3d9.def" "$objects"/9/*.o "${engine[@]}" "${front9[@]}" -luser32 -lgdi32
   rm "$objects/9/d3d9.o"
-  "${link[@]}" -o "$out/$folder/d3d8.dll" "$here/src8/d3d8.def" "$objects"/[89]/*.o "${engine[@]}" -luser32 -lgdi32
+  "${link[@]}" -o "$out/$folder/d3d8.dll" "$here/src8/d3d8.def" "$objects"/[89]/*.o "${engine[@]}" "${front8[@]}" -luser32 -lgdi32
 }
 
 # The engine by itself, for 32-bit games on a phone, see native/d3d/split.
 native() {
   local objects="$work/objects-native" sources=() source
-  for source in "$here"/{src,src9,split/native}/*.cpp; do
+  for source in "$here"/{src,src9,src8,split/native}/*.cpp; do
     case $source in */dxgi.cpp|*/d3d11.cpp|*/d3d9.cpp) ;; *) sources+=("$source") ;; esac
   done
   rm -rf "$objects"

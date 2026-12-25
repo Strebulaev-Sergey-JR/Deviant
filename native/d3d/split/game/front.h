@@ -14,6 +14,7 @@ bool connected();
 
 HRESULT createDevice11(IDXGIAdapter* adapter, UINT flags, const D3D_FEATURE_LEVEL* levels, UINT count, ID3D11Device** out);
 IDirect3D9Ex* create9(bool extended);
+d8::IDirect3D8* create8();
 uint64_t memoryInUse();
 
 // Has the engine do it, and gives what it has answered.

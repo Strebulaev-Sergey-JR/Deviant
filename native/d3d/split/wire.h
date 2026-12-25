@@ -45,6 +45,13 @@ struct Front {
     uint32_t copy;               // what the game writes into instead, when it is small
 };
 constexpr uint32_t TO_GO = 1u << 31;
+
+// What takes commands or has a window goes at once when the game lets go of it, whatever still waits.
+constexpr bool takesCommands(Family f) {
+    return f == Family::Context11 || f == Family::Device9 || f == Family::SwapChain9 || f == Family::Device8 || f == Family::SwapChain8;
+}
+constexpr bool goesAtOnce(Family f) { return takesCommands(f) || f == Family::Device11 || f == Family::SwapChain11; }
+
 static_assert(sizeof(Line) == 32 + 4 * LINE_WORDS && sizeof(Front) == 64);
 
 template <class T>

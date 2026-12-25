@@ -148,12 +148,8 @@ ULONG STDMETHODCALLTYPE release(Front* self) {
     if (ending()) return 0;
     dropKept(&root);
     Line* line = at<Line>(root.line);
-    // A command that waits may name it, so it goes after that. Whatever has a window or a line goes at once,
-    // and nothing that waits names it but the calls to itself.
-    const auto family = Family(root.family);
-    const bool atOnce = family == Family::Device11 || family == Family::Context11 || family == Family::SwapChain11 || family == Family::Device9 ||
-                        family == Family::SwapChain9;
-    if (!atOnce && line && line->used.load(std::memory_order_acquire)) {
+    // A command that waits may name it, so it goes after that.
+    if (!goesAtOnce(Family(root.family)) && line && line->used.load(std::memory_order_acquire)) {
         const uint32_t address = addressOf(&root);
         root.next = line->released.load();
         while (!line->released.compare_exchange_weak(root.next, address)) {}

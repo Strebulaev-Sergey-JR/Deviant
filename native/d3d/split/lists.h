@@ -9,6 +9,7 @@
 #include <dxgi1_6.h>
 
 #include "../src/swapmaker.h"
+#include "../src8/api8.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -213,6 +214,58 @@ using PixelShader9Methods = With<Child9<IDirect3DPixelShader9>, &IDirect3DPixelS
 using StateBlock9Methods = With<Child9<IDirect3DStateBlock9>, &IDirect3DStateBlock9::Capture, &IDirect3DStateBlock9::Apply>;
 using Query9Methods = With<Child9<IDirect3DQuery9>, &IDirect3DQuery9::GetType, &IDirect3DQuery9::GetDataSize, &IDirect3DQuery9::Issue, &IDirect3DQuery9::GetData>;
 
+// ================ Direct3D 8 ================
+
+template <class T>
+using Resource8Methods = With<Unknown, &T::GetDevice, &T::SetPrivateData, &T::GetPrivateData, &T::FreePrivateData>;
+template <class T>
+using Managed8Methods = With<Resource8Methods<T>, &T::SetPriority, &T::GetPriority, &T::PreLoad, &T::GetType>;
+template <class T>
+using Texture8Methods = With<Managed8Methods<T>, &T::SetLOD, &T::GetLOD, &T::GetLevelCount>;
+
+using Direct3D8Methods =
+    With<Unknown,
+#define M(name) &d8::IDirect3D8::name
+         M(RegisterSoftwareDevice), M(GetAdapterCount), M(GetAdapterIdentifier), M(GetAdapterModeCount), M(EnumAdapterModes), M(GetAdapterDisplayMode),
+         M(CheckDeviceType), M(CheckDeviceFormat), M(CheckDeviceMultiSampleType), M(CheckDepthStencilMatch), M(GetDeviceCaps), M(GetAdapterMonitor),
+         M(CreateDevice)>;
+#undef M
+
+using Device8Methods =
+    With<Unknown,
+#define M(name) &d8::IDirect3DDevice8::name
+         M(TestCooperativeLevel), M(GetAvailableTextureMem), M(ResourceManagerDiscardBytes), M(GetDirect3D), M(GetDeviceCaps), M(GetDisplayMode),
+         M(GetCreationParameters), M(SetCursorProperties), M(SetCursorPosition), M(ShowCursor), M(CreateAdditionalSwapChain), M(Reset), M(Present),
+         M(GetBackBuffer), M(GetRasterStatus), M(SetGammaRamp), M(GetGammaRamp), M(CreateTexture), M(CreateVolumeTexture), M(CreateCubeTexture),
+         M(CreateVertexBuffer), M(CreateIndexBuffer), M(CreateRenderTarget), M(CreateDepthStencilSurface), M(CreateImageSurface), M(CopyRects), M(UpdateTexture),
+         M(GetFrontBuffer), M(SetRenderTarget), M(GetRenderTarget), M(GetDepthStencilSurface), M(BeginScene), M(EndScene), M(Clear), M(SetTransform),
+         M(GetTransform), M(MultiplyTransform), M(SetViewport), M(GetViewport), M(SetMaterial), M(GetMaterial), M(SetLight), M(GetLight), M(LightEnable),
+         M(GetLightEnable), M(SetClipPlane), M(GetClipPlane), M(SetRenderState), M(GetRenderState), M(BeginStateBlock), M(EndStateBlock), M(ApplyStateBlock),
+         M(CaptureStateBlock), M(DeleteStateBlock), M(CreateStateBlock), M(SetClipStatus), M(GetClipStatus), M(GetTexture), M(SetTexture),
+         M(GetTextureStageState), M(SetTextureStageState), M(ValidateDevice), M(GetInfo), M(SetPaletteEntries), M(GetPaletteEntries),
+         M(SetCurrentTexturePalette), M(GetCurrentTexturePalette), M(DrawPrimitive), M(DrawIndexedPrimitive), M(DrawPrimitiveUP), M(DrawIndexedPrimitiveUP),
+         M(ProcessVertices), M(CreateVertexShader), M(SetVertexShader), M(GetVertexShader), M(DeleteVertexShader), M(SetVertexShaderConstant),
+         M(GetVertexShaderConstant), M(GetVertexShaderDeclaration), M(GetVertexShaderFunction), M(SetStreamSource), M(GetStreamSource), M(SetIndices),
+         M(GetIndices), M(CreatePixelShader), M(SetPixelShader), M(GetPixelShader), M(DeletePixelShader), M(SetPixelShaderConstant),
+         M(GetPixelShaderConstant), M(GetPixelShaderFunction), M(DrawRectPatch), M(DrawTriPatch), M(DeletePatch)>;
+#undef M
+
+using SwapChain8Methods = With<Unknown, &d8::IDirect3DSwapChain8::Present, &d8::IDirect3DSwapChain8::GetBackBuffer>;
+using Surface8Methods = With<Resource8Methods<d8::IDirect3DSurface8>, &d8::IDirect3DSurface8::GetContainer, &d8::IDirect3DSurface8::GetDesc,
+                             &d8::IDirect3DSurface8::LockRect, &d8::IDirect3DSurface8::UnlockRect>;
+using Volume8Methods = With<Resource8Methods<d8::IDirect3DVolume8>, &d8::IDirect3DVolume8::GetContainer, &d8::IDirect3DVolume8::GetDesc,
+                            &d8::IDirect3DVolume8::LockBox, &d8::IDirect3DVolume8::UnlockBox>;
+using Flat8Methods = With<Texture8Methods<d8::IDirect3DTexture8>, &d8::IDirect3DTexture8::GetLevelDesc, &d8::IDirect3DTexture8::GetSurfaceLevel,
+                          &d8::IDirect3DTexture8::LockRect, &d8::IDirect3DTexture8::UnlockRect, &d8::IDirect3DTexture8::AddDirtyRect>;
+using Cube8Methods = With<Texture8Methods<d8::IDirect3DCubeTexture8>, &d8::IDirect3DCubeTexture8::GetLevelDesc, &d8::IDirect3DCubeTexture8::GetCubeMapSurface,
+                          &d8::IDirect3DCubeTexture8::LockRect, &d8::IDirect3DCubeTexture8::UnlockRect, &d8::IDirect3DCubeTexture8::AddDirtyRect>;
+using Deep8Methods = With<Texture8Methods<d8::IDirect3DVolumeTexture8>, &d8::IDirect3DVolumeTexture8::GetLevelDesc, &d8::IDirect3DVolumeTexture8::GetVolumeLevel,
+                          &d8::IDirect3DVolumeTexture8::LockBox, &d8::IDirect3DVolumeTexture8::UnlockBox, &d8::IDirect3DVolumeTexture8::AddDirtyBox>;
+using Vertices8Methods =
+    With<Managed8Methods<d8::IDirect3DVertexBuffer8>, &d8::IDirect3DVertexBuffer8::Lock, &d8::IDirect3DVertexBuffer8::Unlock, &d8::IDirect3DVertexBuffer8::GetDesc>;
+using Indices8Methods =
+    With<Managed8Methods<d8::IDirect3DIndexBuffer8>, &d8::IDirect3DIndexBuffer8::Lock, &d8::IDirect3DIndexBuffer8::Unlock, &d8::IDirect3DIndexBuffer8::GetDesc>;
+
 // ================ All of them ================
 
 // The kinds of object: a name, its methods, and whether calls to it wait for the commands before them.
@@ -231,7 +284,11 @@ using Query9Methods = With<Child9<IDirect3DQuery9>, &IDirect3DQuery9::GetType, &
     X(Deep9, Deep9Methods, true) X(Vertices9, Vertices9Methods, true) X(Indices9, Indices9Methods, true)                                   \
     X(Declaration9, Declaration9Methods, true) X(VertexShader9, VertexShader9Methods, true) X(PixelShader9, PixelShader9Methods, true)     \
     X(StateBlock9, StateBlock9Methods, true) X(Query9, Query9Methods, true)
-#define GD_FAMILIES(X) GD_FAMILIES_11(X) GD_FAMILIES_9(X)
+#define GD_FAMILIES_8(X)                                                                                                                   \
+    X(Direct3D8, Direct3D8Methods, true) X(Device8, Device8Methods, true) X(SwapChain8, SwapChain8Methods, true)                           \
+    X(Surface8, Surface8Methods, true) X(Volume8, Volume8Methods, true) X(Flat8, Flat8Methods, true) X(Cube8, Cube8Methods, true)          \
+    X(Deep8, Deep8Methods, true) X(Vertices8, Vertices8Methods, true) X(Indices8, Indices8Methods, true)
+#define GD_FAMILIES(X) GD_FAMILIES_11(X) GD_FAMILIES_9(X) GD_FAMILIES_8(X)
 
 enum class Family : uint32_t {
 #define X(name, methods, waits) name,
@@ -256,7 +313,7 @@ constexpr bool waits[] = {
 
 // The number of a family's first method. Below them all are the few things the halves ask of each
 // other that are no methods.
-enum Own : uint32_t { CONNECT, EMPTY, LET_GO_OF, CREATE_11, CREATE_9, MEMORY_IN_USE, OWN_COUNT };
+enum Own : uint32_t { CONNECT, EMPTY, LET_GO_OF, CREATE_11, CREATE_9, CREATE_8, MEMORY_IN_USE, OWN_COUNT };
 constexpr uint32_t firstOf(Family f) {
     uint32_t n = OWN_COUNT;
     for (uint32_t i = 0; i < uint32_t(f); i++) n += numbers::counts[i];

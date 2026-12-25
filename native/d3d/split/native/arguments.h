@@ -51,57 +51,86 @@ struct Shape<DXGI_MAPPED_RECT> {
     };
     static void write(const DXGI_MAPPED_RECT& from, Small& to) { to = {from.Pitch, addressOf(from.pBits)}; }
 };
-template <>
-struct Shape<D3DLOCKED_RECT> {
+
+// Those of Direct3D 8 and 9 are alike.
+template <class T>
+struct Rows {
     struct Small {
         int32_t pitch;
         uint32_t bits;
     };
-    static void write(const D3DLOCKED_RECT& from, Small& to) { to = {from.Pitch, addressOf(from.pBits)}; }
+    static void write(const T& from, Small& to) { to = {from.Pitch, addressOf(from.pBits)}; }
 };
 template <>
-struct Shape<D3DLOCKED_BOX> {
+struct Shape<D3DLOCKED_RECT> : Rows<D3DLOCKED_RECT> {};
+template <>
+struct Shape<d8::D3DLOCKED_RECT> : Rows<d8::D3DLOCKED_RECT> {};
+
+template <class T>
+struct Slices {
     struct Small {
         int32_t row, slice;
         uint32_t bits;
     };
-    static void write(const D3DLOCKED_BOX& from, Small& to) { to = {from.RowPitch, from.SlicePitch, addressOf(from.pBits)}; }
+    static void write(const T& from, Small& to) { to = {from.RowPitch, from.SlicePitch, addressOf(from.pBits)}; }
 };
 template <>
-struct Shape<D3DPRESENT_PARAMETERS> {
+struct Shape<D3DLOCKED_BOX> : Slices<D3DLOCKED_BOX> {};
+template <>
+struct Shape<d8::D3DLOCKED_BOX> : Slices<d8::D3DLOCKED_BOX> {};
+
+template <class T, size_t BEFORE>
+struct Presented {
     struct Small {
-        uint32_t before[7], window, after[6];
+        uint32_t before[BEFORE], window, after[6];
     };
-    static_assert(offsetof(D3DPRESENT_PARAMETERS, SwapEffect) == 24 && sizeof(D3DPRESENT_PARAMETERS) - offsetof(D3DPRESENT_PARAMETERS, Windowed) == 24);
-    static void read(const Small& from, D3DPRESENT_PARAMETERS& to) {
+    static void read(const Small& from, T& to) {
+        static_assert(offsetof(T, SwapEffect) == 4 * (BEFORE - 1) && sizeof(T) - offsetof(T, Windowed) == 24);
         memcpy(&to, from.before, sizeof from.before);
         to.hDeviceWindow = handleOf<HWND>(from.window);
         memcpy(&to.Windowed, from.after, sizeof from.after);
     }
-    static void write(const D3DPRESENT_PARAMETERS& from, Small& to) {
+    static void write(const T& from, Small& to) {
         memcpy(to.before, &from, sizeof to.before);
         to.window = addressOf(from.hDeviceWindow);
         memcpy(to.after, &from.Windowed, sizeof to.after);
     }
 };
 template <>
-struct Shape<D3DDEVICE_CREATION_PARAMETERS> {
+struct Shape<D3DPRESENT_PARAMETERS> : Presented<D3DPRESENT_PARAMETERS, 7> {};
+template <>
+struct Shape<d8::D3DPRESENT_PARAMETERS> : Presented<d8::D3DPRESENT_PARAMETERS, 6> {};
+
+template <class T>
+struct Made {
     struct Small {
         uint32_t adapter, type, window, flags;
     };
-    static void write(const D3DDEVICE_CREATION_PARAMETERS& from, Small& to) {
+    static void write(const T& from, Small& to) {
         to = {from.AdapterOrdinal, uint32_t(from.DeviceType), addressOf(from.hFocusWindow), uint32_t(from.BehaviorFlags)};
     }
 };
 template <>
-struct Shape<D3DADAPTER_IDENTIFIER9> {
-    // The same but for four bytes at the end that only round it up.
+struct Shape<D3DDEVICE_CREATION_PARAMETERS> : Made<D3DDEVICE_CREATION_PARAMETERS> {};
+template <>
+struct Shape<d8::D3DDEVICE_CREATION_PARAMETERS> : Made<d8::D3DDEVICE_CREATION_PARAMETERS> {};
+
+// The same but for four bytes at the end that only round it up.
+template <class T, size_t WORDS>
+struct Named {
     struct Small {
-        uint32_t words[275];
+        uint32_t words[WORDS];
     };
-    static_assert(offsetof(D3DADAPTER_IDENTIFIER9, WHQLLevel) == sizeof(Small) - 4);
-    static void write(const D3DADAPTER_IDENTIFIER9& from, Small& to) { memcpy(&to, &from, sizeof to); }
+    static void write(const T& from, Small& to) {
+        static_assert(offsetof(T, WHQLLevel) == sizeof(Small) - 4);
+        memcpy(&to, &from, sizeof to);
+    }
 };
+template <>
+struct Shape<D3DADAPTER_IDENTIFIER9> : Named<D3DADAPTER_IDENTIFIER9, 275> {};
+template <>
+struct Shape<d8::D3DADAPTER_IDENTIFIER8> : Named<d8::D3DADAPTER_IDENTIFIER8, 267> {};
+
 template <>
 struct Shape<D3DPRESENTSTATS> {
     struct Small {
@@ -247,6 +276,16 @@ struct Argument<void**, Before, R> {
     bool object;
     uint32_t* to;
     void* value = nullptr;
+};
+template <class Before, class R>
+struct Argument<BYTE**, Before, R> {
+    explicit Argument(Reading& r) : to(at<uint32_t>(r.next())) {}
+    BYTE** get() { return to ? &value : nullptr; }
+    void done() {
+        if (to) *to = addressOf(value);
+    }
+    uint32_t* to;
+    BYTE* value = nullptr;
 };
 template <Handle T, class Before, class R>
 struct Argument<T*, Before, R> {

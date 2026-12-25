@@ -1,5 +1,6 @@
 // Direct3D 8, as another look at the objects of 9.
 #pragma once
+#include "../src9/device9.h"
 #include "api8.h"
 
 #include <optional>

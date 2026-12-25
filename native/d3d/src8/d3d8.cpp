@@ -3,6 +3,10 @@
 #include "../src/log.h"
 #include "../src/ready.h"
 
+#ifdef __i386__
+#include "../split/game/front.h"
+#endif
+
 #include <algorithm>
 
 // Within here plain names are those of Direct3D 8, and those with two colons before them are of 9.
@@ -751,6 +755,11 @@ HRESULT Direct3D8::CreateDevice(UINT adapter, D3DDEVTYPE type, HWND focus, DWORD
 extern "C" d8::IDirect3D8* WINAPI Direct3DCreate8(UINT version) {
     if (gd::forSteam())
         if (auto make = reinterpret_cast<d8::IDirect3D8*(WINAPI*)(UINT)>(gd::ready("d3d8.dll", "Direct3DCreate8"))) return make(version);
+#ifdef __i386__
+    // The engine may be there as the phone's own code.
+    if (gd::split::connected())
+        if (d8::IDirect3D8* made = gd::split::create8()) return made;
+#endif
     return gd::referenced<d8::IDirect3D8>(d8::faceOf<d8::Direct3D8>(new gd::Direct3D9(false)));
 }
 extern "C" void WINAPI DebugSetMute() {}

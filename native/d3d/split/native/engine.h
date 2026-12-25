@@ -29,6 +29,9 @@ GD_IS(IDirect3DSurface9, Surface9) GD_IS(IDirect3DVolume9, Volume9) GD_IS(IDirec
 GD_IS(IDirect3DVolumeTexture9, Deep9) GD_IS(IDirect3DVertexBuffer9, Vertices9) GD_IS(IDirect3DIndexBuffer9, Indices9)
 GD_IS(IDirect3DVertexDeclaration9, Declaration9) GD_IS(IDirect3DVertexShader9, VertexShader9) GD_IS(IDirect3DPixelShader9, PixelShader9)
 GD_IS(IDirect3DStateBlock9, StateBlock9) GD_IS(IDirect3DQuery9, Query9)
+GD_IS(d8::IDirect3D8, Direct3D8) GD_IS(d8::IDirect3DDevice8, Device8) GD_IS(d8::IDirect3DSwapChain8, SwapChain8) GD_IS(d8::IDirect3DSurface8, Surface8)
+GD_IS(d8::IDirect3DVolume8, Volume8) GD_IS(d8::IDirect3DTexture8, Flat8) GD_IS(d8::IDirect3DCubeTexture8, Cube8) GD_IS(d8::IDirect3DVolumeTexture8, Deep8)
+GD_IS(d8::IDirect3DVertexBuffer8, Vertices8) GD_IS(d8::IDirect3DIndexBuffer8, Indices8)
 #undef GD_IS
 
 template <class I>

@@ -2,7 +2,7 @@
 
 #include "../../src/device.h"
 #include "../../src/log.h"
-#include "../../src9/device9.h"
+#include "../../src8/device8.h"
 #include "arguments.h"
 
 #include <winternl.h>
@@ -47,6 +47,9 @@ Family familyOf(IUnknown* object) {
         X(IDirect3DVertexBuffer9, Vertices9) X(IDirect3DIndexBuffer9, Indices9) X(IDirect3DDevice9, Device9) X(IDirect3DSwapChain9, SwapChain9)
         X(IDirect3D9, Direct3D9) X(IDirect3DVolume9, Volume9) X(IDirect3DVertexDeclaration9, Declaration9) X(IDirect3DVertexShader9, VertexShader9)
         X(IDirect3DPixelShader9, PixelShader9) X(IDirect3DStateBlock9, StateBlock9) X(IDirect3DQuery9, Query9)
+        X(d8::IDirect3DTexture8, Flat8) X(d8::IDirect3DCubeTexture8, Cube8) X(d8::IDirect3DVolumeTexture8, Deep8) X(d8::IDirect3DSurface8, Surface8)
+        X(d8::IDirect3DVertexBuffer8, Vertices8) X(d8::IDirect3DIndexBuffer8, Indices8) X(d8::IDirect3DDevice8, Device8)
+        X(d8::IDirect3DSwapChain8, SwapChain8) X(d8::IDirect3D8, Direct3D8) X(d8::IDirect3DVolume8, Volume8)
 #undef X
         {IID_SwapChainMaker, Family::Maker11},
     };
@@ -60,21 +63,58 @@ Family familyOf(IUnknown* object) {
     return Family::Count;
 }
 
+// The device's first lives as long as the device.
+bool isFirst(SwapChain9* chain) {
+    Com<IDirect3DSwapChain9> first;
+    return SUCCEEDED(chain->device()->GetSwapChain(0, first.put())) && first.get() == chain;
+}
+
+template <class T>
+IUnknown* containerOf(T* part) {
+    IUnknown* whole = nullptr;
+    part->GetContainer(__uuidof(IUnknown), reinterpret_cast<void**>(&whole));
+    return whole;
+}
+
 // What a part lives and is counted with, given with a reference; null for what stands for itself.
 IUnknown* wholeOf(IUnknown* object, Family family) {
-    if (family == Family::Surface9) return referenced(static_cast<Surface9*>(static_cast<IDirect3DSurface9*>(object))->parent());
-    if (family == Family::Volume9) {
-        IUnknown* whole = nullptr;
-        static_cast<IDirect3DVolume9*>(object)->GetContainer(__uuidof(IUnknown), reinterpret_cast<void**>(&whole));
-        return whole;
+    switch (family) {
+    case Family::Surface9: return referenced(static_cast<Surface9*>(static_cast<IDirect3DSurface9*>(object))->parent());
+    case Family::Volume9: return containerOf(static_cast<IDirect3DVolume9*>(object));
+    case Family::SwapChain9: {
+        auto chain = static_cast<SwapChain9*>(static_cast<IDirect3DSwapChain9*>(object));
+        return isFirst(chain) ? referenced<IUnknown>(chain->device()) : nullptr;
     }
-    if (family != Family::SwapChain9) return nullptr;
-    // The device's first lives as long as the device.
-    auto chain = static_cast<IDirect3DSwapChain9*>(object);
-    Com<IDirect3DDevice9> device;
-    Com<IDirect3DSwapChain9> first;
-    if (FAILED(chain->GetDevice(device.put())) || FAILED(device->GetSwapChain(0, first.put())) || first.get() != chain) return nullptr;
-    return device.take();
+    case Family::Surface8: {
+        auto surface = static_cast<d8::Surface8*>(static_cast<d8::IDirect3DSurface8*>(object));
+        IUnknown* parent = surface->nine->parent();
+        if (!parent) return nullptr;
+        Com<IDirect3DSwapChain9> chain;
+        if (FAILED(parent->QueryInterface(__uuidof(IDirect3DSwapChain9), reinterpret_cast<void**>(chain.put())))) return containerOf(surface);
+        // A game of 8 does not get to see the device's first.
+        auto own = static_cast<SwapChain9*>(chain.get());
+        if (isFirst(own)) return referenced<IUnknown>(d8::deviceOf(own->device()));
+        return referenced<IUnknown>(d8::faceOf<d8::SwapChain8>(own));
+    }
+    case Family::Volume8: return containerOf(static_cast<d8::IDirect3DVolume8*>(object));
+    default: return nullptr;
+    }
+}
+
+// How many bytes there are and whether the game writes them again and again. Those of 8 lie the same.
+template <class Desc, class T>
+void measure(IUnknown* object, Front& front) {
+    Desc desc;
+    static_cast<T*>(object)->GetDesc(&desc);
+    front.size = desc.Size;
+    front.dynamic = (desc.Usage & D3DUSAGE_DYNAMIC) != 0;
+}
+// Whether the game has said that it uses the device in several threads.
+template <class Made, class T>
+bool severalThreads(IUnknown* object) {
+    Made made;
+    static_cast<T*>(object)->GetCreationParameters(&made);
+    return made.BehaviorFlags & D3DCREATE_MULTITHREADED;
 }
 
 void freeFront(Front& front) {
@@ -173,11 +213,13 @@ uint64_t create11(uint32_t* words) {
 
 uint64_t create9(uint32_t* words) { return frontOf(static_cast<IUnknown*>(referenced<IDirect3D9Ex>(new Direct3D9(words[0]))), Family::Direct3D9, nullptr); }
 
+uint64_t create8(uint32_t*) {
+    return frontOf(static_cast<IUnknown*>(referenced<d8::IDirect3D8>(d8::faceOf<d8::Direct3D8>(new Direct3D9(false)))), Family::Direct3D8, nullptr);
+}
+
 uint64_t letGoOf(uint32_t* words) {
     Front& front = *at<Front>(words[0]);
-    // Nothing that waits names any other kind, see release() in the game's half.
-    const auto family = Family(front.family);
-    if (family == Family::Context11 || family == Family::Device9 || family == Family::SwapChain9) drain(*at<Line>(front.line));
+    if (takesCommands(Family(front.family))) drain(*at<Line>(front.line));
     letGo(front);
     return 0;
 }
@@ -192,6 +234,7 @@ NTSTATUS WINAPI call(UINT* arguments) {
     case LET_GO_OF: result = letGoOf(words); break;
     case CREATE_11: result = create11(words); break;
     case CREATE_9: result = create9(words); break;
+    case CREATE_8: result = create8(words); break;
     case MEMORY_IN_USE: result = Gpu::taken; break;
     default:
         if (c.method >= ALL_METHODS) return NTSTATUS(0xC000000D);
@@ -233,7 +276,7 @@ uint32_t frontOf(IUnknown* object, Family family, Line* line) {
     if (!front) return 0;
     memset(static_cast<void*>(front), 0, sizeof(Front));
     uint32_t kind = uint32_t(family);
-    if (family == Family::Direct3D9) line = nullptr;
+    if (family == Family::Direct3D9 || family == Family::Direct3D8) line = nullptr;
     else if (!line) line = newLine();
     if (family == Family::Context11 && static_cast<ID3D11DeviceContext*>(object)->GetType() == D3D11_DEVICE_CONTEXT_DEFERRED) kind = RECORDS;
     if (family == Family::Buffer11) {
@@ -241,22 +284,13 @@ uint32_t frontOf(IUnknown* object, Family family, Line* line) {
         static_cast<ID3D11Buffer*>(object)->GetDesc(&desc);
         front->size = desc.ByteWidth;
         front->dynamic = desc.Usage == D3D11_USAGE_DYNAMIC;
-    } else if (family == Family::Vertices9) {
-        D3DVERTEXBUFFER_DESC desc;
-        static_cast<IDirect3DVertexBuffer9*>(object)->GetDesc(&desc);
-        front->size = desc.Size;
-        front->dynamic = (desc.Usage & D3DUSAGE_DYNAMIC) != 0;
-    } else if (family == Family::Indices9) {
-        D3DINDEXBUFFER_DESC desc;
-        static_cast<IDirect3DIndexBuffer9*>(object)->GetDesc(&desc);
-        front->size = desc.Size;
-        front->dynamic = (desc.Usage & D3DUSAGE_DYNAMIC) != 0;
     }
-    if (family == Family::Device9 && !line->fronts) {
-        D3DDEVICE_CREATION_PARAMETERS made;
-        static_cast<IDirect3DDevice9*>(object)->GetCreationParameters(&made);
-        line->guarded = (made.BehaviorFlags & D3DCREATE_MULTITHREADED) != 0;
-    }
+    if (family == Family::Vertices9) measure<D3DVERTEXBUFFER_DESC, IDirect3DVertexBuffer9>(object, *front);
+    if (family == Family::Indices9) measure<D3DINDEXBUFFER_DESC, IDirect3DIndexBuffer9>(object, *front);
+    if (family == Family::Vertices8) measure<d8::D3DVERTEXBUFFER_DESC, d8::IDirect3DVertexBuffer8>(object, *front);
+    if (family == Family::Indices8) measure<d8::D3DINDEXBUFFER_DESC, d8::IDirect3DIndexBuffer8>(object, *front);
+    if (family == Family::Device9 && !line->fronts) line->guarded = severalThreads<D3DDEVICE_CREATION_PARAMETERS, IDirect3DDevice9>(object);
+    if (family == Family::Device8 && !line->fronts) line->guarded = severalThreads<d8::D3DDEVICE_CREATION_PARAMETERS, d8::IDirect3DDevice8>(object);
     front->methods = tables[kind];
     front->object = reinterpret_cast<uint64_t>(object);
     front->line = addressOf(line);
