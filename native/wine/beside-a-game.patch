@@ -83,7 +83,15 @@ for a core.
  #include "file.h"
  #include "handle.h"
  #include "process.h"
-@@ -686,6 +687,7 @@ struct process *create_process( int fd, struct process *parent, unsigned int fla
+@@ -100,6 +101,7 @@ static struct list *process_get_kernel_obj_list( struct object *obj );
+ static void process_destroy( struct object *obj );
+ static void terminate_process( struct process *process, struct thread *skip, int exit_code );
+ static void set_process_affinity( struct process *process, affinity_t affinity );
++static void count_game( int more );
+ 
+ static const struct object_ops process_ops =
+ {
+@@ -686,6 +688,7 @@ struct process *create_process( int fd, struct process *parent, unsigned int fla
      process->is_system       = 0;
      process->debug_children  = 1;
      process->is_terminating  = 0;
@@ -91,7 +99,7 @@ for a core.
      process->imagelen        = 0;
      process->image           = NULL;
      process->job             = NULL;
-@@ -1008,6 +1010,8 @@ static void process_killed( struct process *process )
+@@ -1008,6 +1011,8 @@ static void process_killed( struct process *process )
  {
      assert( list_empty( &process->thread_list ));
      process->end_time = current_time;
@@ -100,7 +108,7 @@ for a core.
      close_process_desktop( process );
      process->winstation = 0;
      process->desktop = 0;
-@@ -1028,6 +1032,39 @@ static void process_killed( struct process *process )
+@@ -1028,6 +1033,39 @@ static void process_killed( struct process *process )
      signal_sync( process->sync );
  }
  
