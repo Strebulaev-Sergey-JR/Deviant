@@ -126,6 +126,8 @@ int main() {
         // A game that is always about as quick needs nothing to lie there.
         const Both even = both("chip of 42 ms, even game", 11111, between(28000, 32000), between(4000, 7000), between(40000, 44000));
         CHECK(even.held.rate > even.never.rate * 0.99 && even.held.answer < even.never.answer - 4);
+        // Frames as unlike as these are not made fewer for the sake of being even.
+        CHECK(even.held.rate > 23.2);
     }
     {
         // Another scene, and the chip needs three times as long or a third of it.
