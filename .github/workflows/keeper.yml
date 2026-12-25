@@ -1,6 +1,6 @@
 # Tests what goes into the runtime without building all of it, which takes most of an hour: the parts
-# of Wine that put away the memory a program does not use and play its sound, and the driver for the
-# graphics chip.
+# of Wine that put away the memory a program does not use, play its sound and tell what runs beside a
+# game, and the driver for the graphics chip.
 name: keeper
 on:
   pull_request:
@@ -36,7 +36,7 @@ jobs:
           gcc -std=gnu17 -O2 -Wall -Wextra -DKEEPER_TEST -D_GNU_SOURCE -rdynamic -o keeper \
             native/wine/keeper.c native/wine/test/keeper.c -pthread -ldl
           GAMEDECK_KEEP=$PWD/kept GAMEDECK_KEEP_CODE=$PWD/code GAMEDECK_KEEP_PACE=50 ./keeper 40
-  sound:
+  pieces:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
@@ -51,8 +51,12 @@ jobs:
               -DSOUND_TEST -Dclock_gettime=test_clock_gettime -Dpoll=test_poll -c -o output.o native/wine/wineaaudio.drv/sound.c
             gcc -std=gnu17 -O2 -g -Wall -Wextra -fsanitize=$checker -fno-sanitize-recover=all -Inative/wine/test \
               -o sound native/wine/test/sound.c output.o -pthread -lm
-            ./sound
+            timeout 120 ./sound
           done
+      - run: |
+          gcc -std=gnu17 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -D_GNU_SOURCE \
+            -DBESIDE_TEST -o beside native/wine/server/beside.c native/wine/test/beside.c
+          ./beside
   # The same source, patches and script as in the runtime, whose recipe is read here for all three.
   driver:
     runs-on: ubuntu-24.04

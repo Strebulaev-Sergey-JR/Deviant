@@ -105,14 +105,14 @@ jobs:
                   ("fex", "fex/fex", "  path: elements/fex/patches/suspend-all-threads-unlock.patch\n"),
                   ("turnip", "mesa/turnip", "  path: elements/mesa/patches/turnip-kgsl-preserve-tp-ubwc-flag-hint.patch\n")):
               sources = ""
-              # Files of our own that become a part of it: of ntdll, or of the library whose name their
-              # folder has.
+              # Files of our own that become a part of it: of ntdll, or of what their folder is called.
               for source in sorted(glob.glob(f"gamedeck/native/{part}/**/*.[ch]", recursive=True)):
                   folder = os.path.relpath(os.path.dirname(source), f"gamedeck/native/{part}")
                   if folder.startswith("test"):
                       continue
                   lines = open(source).read().splitlines(keepends=True)
-                  target = f"dlls/{'ntdll/unix' if folder == '.' else folder}/{os.path.basename(source)}"
+                  folder = {".": "dlls/ntdll/unix", "server": "server"}.get(folder, f"dlls/{folder}")
+                  target = f"{folder}/{os.path.basename(source)}"
                   with open(f"gamedeck/native/{part}/{target.replace('/', '-')}.patch", "w") as patch:
                       patch.write(f"--- /dev/null\n+++ b/{target}\n@@ -0,0 +1,{len(lines)} @@\n")
                       patch.writelines("+" + line for line in lines)

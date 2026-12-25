@@ -163,7 +163,15 @@ static void speaker(void)
 static float ring[CAPACITY * 2];
 static uint64_t wrote;
 
-static float wave(uint64_t frame) { return 0.5f * sinf((float)(frame % 4800) * (2.0f * (float)M_PI / 4800.0f)) + 0.25f; }
+static float wave(uint64_t frame)
+{
+    static float one[4800];
+    int i;
+
+    if (one[0] == 0.0f)
+        for (i = 4799; i >= 0; i--) one[i] = 0.5f * sinf((float)i * (2.0f * (float)M_PI / 4800.0f)) + 0.25f;
+    return one[frame % 4800];
+}
 
 static void program(struct sound *sound, unsigned int level)
 {
