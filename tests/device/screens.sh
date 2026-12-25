@@ -407,10 +407,11 @@ sideways() {
     done
     if grep -q failed_why "$results/ui.xml"; then say "PASS it says why"; else say "FAIL it says why"; failed=1; fi
     shot x-failed
-    say "a game that ends before it shows anything"
-    # By now Windows has said something about it, so there are details to be read. This program has
-    # nothing to do and leaves at once.
-    on "am force-stop $package; am start -n $package/.play.GameActivity --el launch 2 --es title Half-Life --es program 'C:\\windows\\system32\\rundll32.exe'" >/dev/null
+    say "Windows that cannot be set up"
+    # Its registry has nowhere to go. By then Windows has said a good deal, so there are details to be read.
+    on am force-stop $package
+    on "run-as $package sh -c 'rm -rf files/wine/prefix/system.reg && mkdir -p files/wine/prefix/system.reg'"
+    on "am start -n $package/.play.GameActivity --el launch 2 --ei app 70 --es title Half-Life" >/dev/null
     for _ in $(seq 60); do
         look; grep -q failed_why "$results/ui.xml" && break
         sleep 2
