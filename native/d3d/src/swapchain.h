@@ -17,8 +17,8 @@ public:
     void destroy();
 
     // For how long the last frames lay finished before the chip or the screen took them, in
-    // microseconds: the least of them. Any thread.
-    std::atomic<uint32_t> spare = 0;
+    // microseconds: the least of them, and the last. Any thread.
+    std::atomic<uint32_t> spare = 0, latest = 0;
     HANDLE frameDone = nullptr;  // a semaphore the game waits on before it begins a frame
 
 private:
