@@ -12,6 +12,9 @@ abstract class Screen(protected val page: SteamPage) {
     /** The tab of the app that asked for this screen, to go back to when it is left; 0 for none. */
     var cameFrom = 0
 
+    /** Set for what no tab leads to, the cart and the rest behind the bar's buttons: no tab is marked then. */
+    open val apart get() = false
+
     open fun shown() {}
 
     open fun hidden() {}

@@ -1,9 +1,12 @@
 package app.gamedeck.steam
 
 import android.app.Activity
+import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
@@ -53,6 +56,37 @@ class Skeleton(private val activity: Activity, private val shelves: Boolean) : V
 }
 
 /**
+ * The pull that fetches anew, kept to pulls: it lets a row that is being swiped sideways keep the
+ * gesture, which the library's own does not, and takes no slanting swipe for a pull.
+ */
+private class Pull(context: Context) : SwipeRefreshLayout(context) {
+    private var held = false
+    private var fromX = 0f
+    private var fromY = 0f
+    private var sideways = false
+
+    override fun requestDisallowInterceptTouchEvent(disallow: Boolean) {
+        held = disallow
+        parent?.requestDisallowInterceptTouchEvent(disallow)
+    }
+
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            held = false
+            sideways = false
+            fromX = event.x
+            fromY = event.y
+        } else if (event.actionMasked == MotionEvent.ACTION_MOVE) {
+            val across = abs(event.x - fromX)
+            if (across > slop && across > abs(event.y - fromY)) sideways = true
+        }
+        return !held && !sideways && super.onInterceptTouchEvent(event)
+    }
+
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+}
+
+/**
  * [content] with all that can stand in its way: the skeleton while it is first fetched, the words
  * when there is nothing or it failed, and the pull that fetches it anew.
  */
@@ -64,7 +98,7 @@ class Panel(
     private val reload: () -> Unit,
 ) {
     val view = FrameLayout(activity)
-    private val pull = SwipeRefreshLayout(activity)
+    private val pull = Pull(activity)
     private val skeleton = Skeleton(activity, shelves)
     private val state = activity.layoutInflater.inflate(R.layout.page_state, view, false)
 

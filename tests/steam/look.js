@@ -117,6 +117,25 @@ function wide() {
                     console.log(label, 'FAIL sticks out of the screen');
                     failed = true;
                 }
+                if (dressed && name === 'cart') {
+                    // The room of the menu row that is not shown must not stay as a gap above the cart.
+                    await page.evaluate(() => window.scrollTo(0, 0));
+                    const top = await page.evaluate(() => {
+                        const words = document.createTreeWalker(document.querySelector('section') || document.body, NodeFilter.SHOW_TEXT);
+                        const range = document.createRange();
+                        for (let node = words.nextNode(); node; node = words.nextNode()) {
+                            range.selectNodeContents(node);
+                            const box = range.getBoundingClientRect();
+                            if (node.nodeValue.trim() && box.height > 0) return Math.round(box.top);
+                        }
+                        return -1;
+                    });
+                    console.log(name, 'first words at', top);
+                    if (top > 60) {
+                        console.log(name, 'FAIL empty room above the page');
+                        failed = true;
+                    }
+                }
                 if (dressed) {
                     // A rule that hides too much leaves a page with nothing to read.
                     const read = await page.evaluate(() => document.body.innerText.trim().length);

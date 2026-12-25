@@ -81,12 +81,28 @@ class StoreApi(private val context: Context, private val session: Session) {
     /** The shelves of the store's front page, named by Steam. */
     fun front(): List<Shelf> {
         val reply = JSONObject(read("$STORE/api/featuredcategories?l=$language&cc=${country()}"))
-        return listOf("specials", "top_sellers", "new_releases", "coming_soon").mapNotNull { key ->
+        val shelves = listOf("specials", "top_sellers", "new_releases", "coming_soon")
+        val adult = adult(shelves.flatMap { reply.optJSONObject(it)?.optJSONArray("items").objects() }.map { it.optInt("id") })
+        return shelves.mapNotNull { key ->
             val shelf = reply.optJSONObject(key) ?: return@mapNotNull null
             val items = shelf.optJSONArray("items").objects().mapNotNull(::featured).distinctBy { it.appId }
+                .filterNot { it.appId in adult }
             if (items.isEmpty()) null else Shelf(shelf.optString("name"), items)
         }
     }
+
+    /** Which of [appIds] Steam marks as sexual: nobody asked to see them on the front page. */
+    private fun adult(appIds: List<Int>): Set<Int> = appIds.filter { it != 0 }.distinct().chunked(50).flatMap { batch ->
+        val input = JSONObject()
+            .put("ids", JSONArray(batch.map { JSONObject().put("appid", it) }))
+            .put("context", query())
+        val reply = JSONObject(read("$API/IStoreBrowseService/GetItems/v1/?input_json=${encode(input.toString())}"))
+        reply.getJSONObject("response").optJSONArray("store_items").objects().filter { game ->
+            val marks = game.optJSONArray("content_descriptorids")
+            // 3 is for adults only, 4 is frequent nudity or sex; 1, some nudity, is in many a great game.
+            marks != null && (0 until marks.length()).any { marks.optInt(it) == 3 || marks.optInt(it) == 4 }
+        }.map { it.optInt("appid") }
+    }.toSet()
 
     private fun featured(game: JSONObject): Item? {
         val id = game.optInt("id")

@@ -29,6 +29,7 @@ import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.LinearLayout
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
@@ -466,6 +467,7 @@ class GameActivity : Activity(), Desktop.Events {
             desktop?.let { WineDriver.wine_keyboard_event(it.handle, action, code, 0) }
         }
         screenPad = pad
+        if (menu != null) pad.visibility = View.INVISIBLE
         root.addView(pad, root.indexOfChild(pointer) + 1, FrameLayout.LayoutParams(-1, -1))
     }
 
@@ -488,22 +490,24 @@ class GameActivity : Activity(), Desktop.Events {
         menu?.let {
             root.removeView(it)
             menu = null
+            screenPad?.visibility = View.VISIBLE
             return
         }
         if (desktop == null) return
         val view = layoutInflater.inflate(R.layout.game_menu, root, false)
         view.setOnClickListener { toggleMenu() }
         view.findViewById<TextView>(R.id.menu_name).text = title()
-        val rows = Rows(view.findViewById(R.id.menu_rows), compact = true)
+        val rows = Rows(view.findViewById(R.id.menu_left), compact = true)
+        val more = Rows(view.findViewById(R.id.menu_right), compact = true)
         fun words(array: Int, index: Int) = resources.getStringArray(array)[index]
 
         val back = view.findViewById<View>(R.id.menu_back)
         back.setOnClickListener { toggleMenu() }
         fun pick(icon: Int, name: Int, array: Int, told: Int, now: () -> Int, chosen: (Int) -> Unit) {
-            rows.action(icon, name, value = { words(array, now()) }) {
+            more.action(icon, name, value = { words(array, now()) }) {
                 choose(getString(name), resources.getStringArray(array).asList(), now(), resources.getStringArray(told).asList()) {
                     chosen(it)
-                    rows.refresh()
+                    more.refresh()
                 }
             }
         }
@@ -517,19 +521,6 @@ class GameActivity : Activity(), Desktop.Events {
             Screenshot.take(this, title(), desktop?.surface())
         }
         rows.group()
-        pick(R.drawable.ic_gamepad, R.string.controls, R.array.controls, R.array.control_notes, { settings.controls.ordinal }) {
-            change(settings.copy(controls = Controls.entries[it]))
-            addScreenPad()
-        }
-        pick(R.drawable.ic_touch, R.string.touch, R.array.touch_modes, R.array.touch_notes, { settings.touch.ordinal }) {
-            change(settings.copy(touch = Touch.entries[it]))
-            pointer?.trackpad = settings.touch == Touch.TRACKPAD
-        }
-        rows.toggle(R.drawable.ic_ratio, R.string.picture_stretched, on = { settings.stretch }) {
-            change(settings.copy(stretch = it))
-            fit()
-        }
-        rows.group()
         rows.action(R.drawable.ic_copy, R.string.copy_report, opens = false) {
             toggleMenu()
             copyReport()
@@ -538,8 +529,30 @@ class GameActivity : Activity(), Desktop.Events {
             toggleMenu()
             quit()
         }
+        more.group()
+        pick(R.drawable.ic_gamepad, R.string.controls, R.array.controls, R.array.control_notes, { settings.controls.ordinal }) {
+            change(settings.copy(controls = Controls.entries[it]))
+            addScreenPad()
+        }
+        pick(R.drawable.ic_touch, R.string.touch, R.array.touch_modes, R.array.touch_notes, { settings.touch.ordinal }) {
+            change(settings.copy(touch = Touch.entries[it]))
+            pointer?.trackpad = settings.touch == Touch.TRACKPAD
+        }
+        more.toggle(R.drawable.ic_ratio, R.string.picture_stretched, on = { settings.stretch }) {
+            change(settings.copy(stretch = it))
+            fit()
+        }
         // In the middle of the screen, and never wider than it.
+        // A screen too narrow for two columns has them one under the other.
+        if (root.width < root.px(MENU_WIDTH)) {
+            view.findViewById<LinearLayout>(R.id.menu_rows).orientation = LinearLayout.VERTICAL
+            for (id in listOf(R.id.menu_left, R.id.menu_right)) {
+                view.findViewById<View>(id).layoutParams = LinearLayout.LayoutParams(-1, -2)
+            }
+        }
         view.findViewById<View>(R.id.menu_panel).layoutParams.width = minOf(root.width - root.px(20), root.px(MENU_WIDTH))
+        // The drawn buttons would only show from behind the menu.
+        screenPad?.visibility = View.INVISIBLE
         menu = view
         root.addView(view)
         back.requestFocus()
@@ -741,7 +754,7 @@ class GameActivity : Activity(), Desktop.Events {
         private const val LONGEST_REST = 20_000L
         private const val REVEAL_AFTER = 20_000L
         private const val EXIT_GRACE = 4_000L
-        private const val MENU_WIDTH = 420
+        private const val MENU_WIDTH = 640
         private val SYSTEM_KEYS = setOf(
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE,
         )

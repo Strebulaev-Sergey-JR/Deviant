@@ -4,6 +4,7 @@ import android.app.Activity
 import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -68,9 +69,14 @@ class SteamPage(
 
     init {
         segments.forEachIndexed { index, segment -> segment.setOnClickListener { select(index) } }
+        // The keyboard comes and goes without the screen being told otherwise.
+        root.setOnApplyWindowInsetsListener { view, insets ->
+            view.post(::arrange)
+            insets
+        }
         view<View>(R.id.steam_back).setOnClickListener { back() }
         view<View>(R.id.steam_search).setOnClickListener { search() }
-        view<View>(R.id.steam_cart).setOnClickListener { site("$STORE/cart/", activity.getString(R.string.steam_cart)) }
+        view<View>(R.id.steam_cart).setOnClickListener { site("$STORE/cart/", "", apart = true) }
         view<View>(R.id.steam_more).setOnClickListener { if (stacks[tab].lastOrNull() !is Menu) push(Menu(this)) }
         view<View>(R.id.steam_call).setOnClickListener { (stack.last() as? Talk)?.let { chatPage(it.friend.id, call = true) } }
         chat.changed = {
@@ -158,12 +164,14 @@ class SteamPage(
             if (inBar) bar.addView(tabs, 1, LinearLayout.LayoutParams(0, -1, 1f))
             else home.addView(tabs, 1, LinearLayout.LayoutParams(-1, tabs.px(40)))
         }
-        tabs.visibility = if (original || across && !inBar) View.GONE else View.VISIBLE
+        // Sideways with the keyboard up there is room for what is typed and found, and for nothing else.
+        val typing = root.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true
+        tabs.visibility = if (original || across && typing) View.GONE else View.VISIBLE
         view<TextView>(R.id.steam_title).apply {
             text = top.title ?: activity.getString(TITLES[tab])
             visibility = if (searching || inBar) View.GONE else View.VISIBLE
         }
-        segments.forEachIndexed { index, segment -> segment.isSelected = index == tab }
+        segments.forEachIndexed { index, segment -> segment.isSelected = index == tab && !top.apart }
     }
 
     private fun badge() {
@@ -275,7 +283,7 @@ class SteamPage(
     fun talk(friend: Friend) = push(Talk(this, friend))
 
     /** One of Steam's web pages, on top of the screen it was asked from. */
-    fun site(address: String, title: String? = null, from: Int = 0) {
+    fun site(address: String, title: String? = null, from: Int = 0, apart: Boolean = false) {
         if (stack.isEmpty()) stack.add(start(tab))
         val top = stack.last()
         if (original) {
@@ -283,7 +291,7 @@ class SteamPage(
             top.go(address)
             return render()
         }
-        push(WebScreen(this, address, title ?: "Steam").also { it.cameFrom = from })
+        push(WebScreen(this, address, title ?: "Steam", apart = apart || top.apart).also { it.cameFrom = from })
     }
 
     /** [address] asked for by another tab of the app, [from]; back returns there. */

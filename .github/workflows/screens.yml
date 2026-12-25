@@ -47,11 +47,25 @@ jobs:
       matrix:
         # Before 13 the app itself keeps the chosen language, since then Android does.
         android: [14]
-        part: [language, upright, sideways, small, languages]
+        part:
+          - language
+          - upright
+          - sideways
+          - small
+          - languages
+          - controls
+          - controls_small
+          - controls_wide
+          - options
+          - options_small
+          - options_wide
+          - slant
+          - steam_small
+          - steam_wide
         include:
           - { android: 12, part: language }
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 18
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -64,7 +78,7 @@ jobs:
           grep -q binder /proc/filesystems || sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
           sudo apt-get update -qq
           sudo apt-get install -y -qq adb imagemagick
-      - run: timeout 14m tests/device/screens.sh app-debug.apk ${{ matrix.android }} results ${{ matrix.part }}
+      - run: timeout 25m tests/device/screens.sh app-debug.apk ${{ matrix.android }} results ${{ matrix.part }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

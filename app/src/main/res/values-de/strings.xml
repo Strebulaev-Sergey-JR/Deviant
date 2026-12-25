@@ -132,6 +132,7 @@
     <string name="option_arguments">Startparameter</string>
     <string name="option_steam">Steam mit dem Spiel starten</string>
     <string name="option_steam_note">Einschalten, wenn das Spiel Steam vermisst</string>
+    <string name="reset">Zurücksetzen</string>
     <string name="option_reset">Zurücksetzen</string>
     <string name="option_reset_question">Alle Starteinstellungen dieses Spiels zurücksetzen?</string>
     <string name="option_update">Nach neuer Version suchen</string>
@@ -301,7 +302,7 @@
         <item>Wischen bewegt den Zeiger, Tippen klickt</item>
     </string-array>
     <string name="steam_original">Originales Steam-Design</string>
-    <string name="steam_original_note">Design und Ansichten von Deviant für Steam</string>
+    <string name="steam_original_note">Die Steam-Website, wie sie ist, statt des Designs von Deviant</string>
     <string name="steam_store">Shop</string>
     <string name="steam_wishlist">Wunschliste</string>
     <string name="steam_community">Community</string>

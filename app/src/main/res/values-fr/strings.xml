@@ -132,6 +132,7 @@
     <string name="option_arguments">Options de lancement</string>
     <string name="option_steam">Lancer Steam avec le jeu</string>
     <string name="option_steam_note">À activer si le jeu dit que Steam n’est pas lancé</string>
+    <string name="reset">Réinitialiser</string>
     <string name="option_reset">Rétablir les réglages</string>
     <string name="option_reset_question">Rétablir tous les réglages de lancement de ce jeu ?</string>
     <string name="option_update">Chercher une nouvelle version</string>
@@ -301,7 +302,7 @@
         <item>Glissez pour bouger le pointeur, touchez pour cliquer</item>
     </string-array>
     <string name="steam_original">Apparence d’origine de Steam</string>
-    <string name="steam_original_note">Habillage et écrans de Deviant pour Steam</string>
+    <string name="steam_original_note">Le site de Steam tel quel, au lieu du design de Deviant</string>
     <string name="steam_store">Magasin</string>
     <string name="steam_wishlist">Souhaits</string>
     <string name="steam_community">Communauté</string>

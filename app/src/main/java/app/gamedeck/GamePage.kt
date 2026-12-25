@@ -63,7 +63,7 @@ class GamePage(
         view<TextView>(R.id.game_last).text =
             if (next.lastPlayed > 0) activity.day(next.lastPlayed) else activity.getString(R.string.never)
         images.header(view(R.id.game_art), next)
-        view<View>(R.id.game_page).scrollTo(0, 0)
+        view<View>(R.id.game_scroll).scrollTo(0, 0)
         refresh()
         view<View>(R.id.game_action).requestFocus()
     }

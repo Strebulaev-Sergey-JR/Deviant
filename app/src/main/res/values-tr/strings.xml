@@ -132,6 +132,7 @@
     <string name="option_arguments">Başlatma seçenekleri</string>
     <string name="option_steam">Oyunla birlikte Steam’i aç</string>
     <string name="option_steam_note">Oyun Steam açık değil diyorsa aç</string>
+    <string name="reset">Sıfırla</string>
     <string name="option_reset">Varsayılana dön</string>
     <string name="option_reset_question">Bu oyunun tüm başlatma ayarları sıfırlansın mı?</string>
     <string name="option_update">Yeni sürümü denetle</string>
@@ -301,7 +302,7 @@
         <item>İmleci kaydır, tıklamak için dokun</item>
     </string-array>
     <string name="steam_original">Özgün Steam görünümü</string>
-    <string name="steam_original_note">Steam için Deviant tasarımı ve ekranları</string>
+    <string name="steam_original_note">Deviant tasarımı yerine Steam’in sitesi olduğu gibi</string>
     <string name="steam_store">Mağaza</string>
     <string name="steam_wishlist">İstek listesi</string>
     <string name="steam_community">Topluluk</string>

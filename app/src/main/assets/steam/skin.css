@@ -290,3 +290,128 @@ html.dv-shell [data-featuretarget^="store-menu"],
 html.dv-shell #StoreTemplate [role="navigation"].Panel { display: none !important; }
 /* The community's front page keeps all it shows inside its background, so only the picture goes. */
 html.dv:not(.dv-careful) .apphub_background { background-image: none !important; }
+
+/* The room left for the store's menu row, which is not shown inside the app. */
+html.dv-shell section[style*="--store-menu-overlap-height"] { --store-menu-overlap-height: 0px !important; }
+
+/* The buttons of the newer pages, the cart among them. */
+html.dv-store #StoreTemplate button[type="button"], html.dv-store #StoreTemplate button[type="submit"],
+html.dv button.DialogButton { border-radius: 12px !important; }
+
+/* ---------------------------------------------------------------- the community's front page and hubs */
+/* The two search fields: one box each, the button inside it. */
+html.dv .community_home_search_box, html.dv .community_home_search_box .community_home_shortcut_content,
+html.dv .community_home_search_content { background: transparent !important; box-shadow: none !important; }
+html.dv .community_home_search_content form {
+    display: flex !important;
+    align-items: center !important;
+    background: var(--dv-card) !important;
+    border: 1px solid var(--dv-edge) !important;
+    border-radius: 12px !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    height: 44px !important;
+}
+html.dv .community_home_search_content form input[type="text"] {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    height: 42px !important;
+    padding: 0 12px !important;
+    border: 0 !important;
+    background: transparent !important;
+    font-style: normal !important;
+}
+html.dv .community_home_search_content form input[type="image"] { flex: none !important; margin: 0 8px !important; position: static !important; }
+
+html.dv .community_home_search_apps, html.dv .community_home_search_players {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+}
+
+/* The page chooser ("All"): a box of a finger's height, its words off the edge, an arrow to say it opens. */
+html.dv select.responsive_tab_select {
+    height: 44px !important;
+    padding: 0 40px 0 14px !important;
+    font-size: 15px !important;
+    background: var(--dv-card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a0acbf' stroke-width='2.2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center / 18px !important;
+}
+
+/* The order of the front page: two even buttons on one line. The word before them says nothing more. */
+html.dv .community_home_sort_buttons {
+    display: flex !important;
+    gap: 8px !important;
+    font-size: 0 !important;
+    float: none !important;
+    padding: 0 12px !important;
+}
+html.dv .community_home_sort_buttons > a {
+    flex: 1 1 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-height: 40px !important;
+    margin: 0 !important;
+    font-size: 14px !important;
+    text-align: center !important;
+    text-transform: none !important;
+    background: var(--dv-high) !important;
+    border: 0 !important;
+    border-radius: 12px !important;
+    box-shadow: none !important;
+}
+html.dv .community_home_sort_buttons > a > span {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    color: var(--dv-text) !important;
+    line-height: 18px !important;
+    text-transform: none !important;
+}
+html.dv .community_home_sort_buttons > a.inner_bevel { background: var(--dv-soft) !important; }
+html.dv .community_home_sort_buttons > a.inner_bevel > span { color: var(--dv-accent) !important; }
+
+/* A hub's head: the name off the edge, then the picture, the words and the price one under another. */
+html.dv .apphub_HeaderTop { padding: 0 12px !important; }
+html.dv .apphub_StoreInfoHeader {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    height: auto !important;
+    padding: 12px !important;
+}
+html.dv .apphub_StoreAppLogo { float: none !important; width: 100% !important; max-width: none !important; height: auto !important; max-height: none !important; margin: 0 !important; border-radius: 12px !important; }
+html.dv .apphub_StoreAppText { float: none !important; width: auto !important; height: auto !important; margin: 0 !important; }
+html.dv .apphub_StoreAppData {
+    float: none !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 10px !important;
+    margin: 0 !important;
+}
+html.dv .apphub_StorePrice {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    float: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+}
+html.dv .apphub_StorePrice > div { float: none !important; position: static !important; }
+html.dv .apphub_StoreAppData > a { float: none !important; margin: 0 !important; }
+
+/* Cards: words that can be read, and nothing sticking past their round corners. */
+html.dv .apphub_Card { overflow: hidden !important; }
+html.dv .apphub_CardContentAuthorBlock {
+    background: transparent !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+}
+html.dv .apphub_CardTextContent, html.dv .apphub_StoreAppText, html.dv .apphub_CardContentNewsDesc,
+html.dv .apphub_UserReviewCardContent .title, html.dv .apphub_CardContentTitle { color: var(--dv-text) !important; }
+html.dv .found_helpful, html.dv .date_posted, html.dv .apphub_CardContentAppName a,
+html.dv .apphub_CardContentAuthorName a, html.dv .hours { color: var(--dv-muted) !important; }

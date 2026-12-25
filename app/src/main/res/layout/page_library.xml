@@ -70,5 +70,7 @@
         android:paddingTop="8dp"
         android:paddingEnd="12dp"
         android:paddingBottom="12dp"
+        android:fadingEdgeLength="28dp"
+        android:requiresFadingEdge="vertical"
         android:scrollbarStyle="outsideOverlay" />
 </LinearLayout>

@@ -1,9 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/game_page"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:orientation="vertical"
     android:visibility="gone">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="56dp"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp">
+
+        <ImageButton
+            android:id="@+id/game_back"
+            style="@style/Round"
+            android:contentDescription="@string/back"
+            android:src="@drawable/ic_back" />
+
+        <TextView
+            android:id="@+id/game_name"
+            style="@style/PageTitle"
+            android:layout_width="0dp"
+            android:layout_marginStart="14dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textSize="20sp" />
+    </LinearLayout>
+
+    <ScrollView
+    android:id="@+id/game_scroll"
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1">
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -17,7 +50,10 @@
             android:layout_gravity="center_horizontal"
             android:baselineAligned="false"
             android:orientation="vertical"
-            android:padding="16dp">
+            android:paddingStart="16dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="16dp">
 
             <LinearLayout
                 android:id="@+id/game_about"
@@ -35,41 +71,24 @@
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:importantForAccessibility="no" />
-
-                    <ImageButton
-                        android:id="@+id/game_back"
-                        style="@style/Round"
-                        android:layout_margin="10dp"
-                        android:background="@drawable/bg_circle"
-                        android:contentDescription="@string/back"
-                        android:src="@drawable/ic_back" />
                 </app.gamedeck.HeroLayout>
 
-                <TextView
-                    android:id="@+id/game_name"
-                    style="@style/PageTitle"
-                    android:layout_marginTop="14dp" />
+                <LinearLayout
+                    style="@style/Stat"
+                    android:layout_marginTop="12dp">
+
+                    <TextView style="@style/Note" android:layout_width="0dp" android:layout_weight="1" android:text="@string/stat_play_time" />
+
+                    <TextView android:id="@+id/game_time" style="@style/StatValue" />
+                </LinearLayout>
 
                 <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:baselineAligned="false"
-                    android:orientation="horizontal">
+                    style="@style/Stat"
+                    android:layout_marginTop="8dp">
 
-                    <LinearLayout style="@style/Stat">
+                    <TextView style="@style/Note" android:layout_width="0dp" android:layout_weight="1" android:text="@string/stat_last_played" />
 
-                        <TextView style="@style/Note" android:text="@string/stat_play_time" />
-
-                        <TextView android:id="@+id/game_time" style="@style/StatValue" />
-                    </LinearLayout>
-
-                    <LinearLayout style="@style/Stat" android:layout_marginStart="10dp">
-
-                        <TextView style="@style/Note" android:text="@string/stat_last_played" />
-
-                        <TextView android:id="@+id/game_last" style="@style/StatValue" />
-                    </LinearLayout>
+                    <TextView android:id="@+id/game_last" style="@style/StatValue" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -130,3 +149,4 @@
         </app.gamedeck.WideLayout>
     </FrameLayout>
 </ScrollView>
+</LinearLayout>

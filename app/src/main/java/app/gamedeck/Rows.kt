@@ -90,7 +90,12 @@ class Rows(private val column: LinearLayout, private val compact: Boolean = fals
         val row = inflater.inflate(R.layout.row, group, false)
         row.findViewById<TextView>(R.id.row_name).text = name
         row.findViewById<ImageView>(R.id.row_icon).setImageResource(icon)
-        row.findViewById<View>(R.id.row_switch).visibility = View.GONE
+        row.findViewById<Switch>(R.id.row_switch).apply {
+            visibility = View.GONE
+            // All rows' switches share one identifier, the unseen ones too: kept by it while the
+            // screen is made anew, the last one's state would be put into all of them.
+            isSaveEnabled = false
+        }
         row.findViewById<View>(R.id.row_more).visibility = View.GONE
         update {
             row.findViewById<TextView>(R.id.row_note).put(note())

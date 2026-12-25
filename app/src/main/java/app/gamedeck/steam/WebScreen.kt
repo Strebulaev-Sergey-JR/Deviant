@@ -19,6 +19,7 @@ open class WebScreen(
     private var address: String,
     override val title: String?,
     private val voice: Boolean = false,
+    override val apart: Boolean = false,
 ) : Screen(page) {
     private val frame = FrameLayout(page.activity)
     protected var web: WebView? = null

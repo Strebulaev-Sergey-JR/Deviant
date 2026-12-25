@@ -132,6 +132,7 @@
     <string name="option_arguments">Parámetros de lanzamiento</string>
     <string name="option_steam">Abrir Steam con el juego</string>
     <string name="option_steam_note">Actívalo si el juego dice que Steam no está abierto</string>
+    <string name="reset">Restablecer</string>
     <string name="option_reset">Restablecer ajustes</string>
     <string name="option_reset_question">¿Restablecer todos los ajustes de inicio de este juego?</string>
     <string name="option_update">Buscar una versión nueva</string>
@@ -301,7 +302,7 @@
         <item>Desliza para mover el puntero, toca para hacer clic</item>
     </string-array>
     <string name="steam_original">Aspecto original de Steam</string>
-    <string name="steam_original_note">Diseño y pantallas de Deviant para Steam</string>
+    <string name="steam_original_note">La web de Steam tal cual, en lugar del diseño de Deviant</string>
     <string name="steam_store">Tienda</string>
     <string name="steam_wishlist">Lista de deseos</string>
     <string name="steam_community">Comunidad</string>

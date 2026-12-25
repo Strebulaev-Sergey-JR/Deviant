@@ -132,6 +132,7 @@
     <string name="option_arguments">실행 옵션</string>
     <string name="option_steam">게임과 함께 Steam 실행</string>
     <string name="option_steam_note">Steam이 꺼져 있다고 하면 켜세요</string>
+    <string name="reset">초기화</string>
     <string name="option_reset">기본값으로 재설정</string>
     <string name="option_reset_question">이 게임의 실행 설정을 모두 재설정할까요?</string>
     <string name="option_update">새 버전 확인</string>
@@ -301,7 +302,7 @@
         <item>밀어서 화살표 이동, 톡 눌러 클릭</item>
     </string-array>
     <string name="steam_original">Steam 원래 모습</string>
-    <string name="steam_original_note">Steam에 Deviant 디자인과 화면 적용</string>
+    <string name="steam_original_note">Deviant 디자인 대신 Steam 웹사이트를 그대로 표시</string>
     <string name="steam_store">상점</string>
     <string name="steam_wishlist">찜 목록</string>
     <string name="steam_community">커뮤니티</string>
