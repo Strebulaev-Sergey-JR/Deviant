@@ -230,6 +230,7 @@ bool Connection::createDevice() {
         return false;
     }
     if (!vk.loadDevice(device)) return false;
+    caps.tellsWhenSeen &= vk.WaitForPresentKHR != nullptr;
     vk.GetDeviceQueue(device, 0, 0, &queue);
 
     VkPhysicalDeviceMemoryProperties2 memory = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2};
