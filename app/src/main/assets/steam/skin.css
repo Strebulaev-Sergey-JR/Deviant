@@ -323,6 +323,13 @@ html.dv .community_home_search_content form input[type="text"] {
 }
 html.dv .community_home_search_content form input[type="image"] { flex: none !important; margin: 0 8px !important; position: static !important; }
 
+html.dv .community_home_search_apps, html.dv .community_home_search_players {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+}
+
 /* The page chooser ("All"): a box of a finger's height, its words off the edge, an arrow to say it opens. */
 html.dv select.responsive_tab_select {
     height: 44px !important;
@@ -356,6 +363,8 @@ html.dv .community_home_sort_buttons > a {
 }
 html.dv .community_home_sort_buttons > a > span {
     background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
     color: var(--dv-text) !important;
     line-height: 18px !important;
     text-transform: none !important;
@@ -372,7 +381,7 @@ html.dv .apphub_StoreInfoHeader {
     height: auto !important;
     padding: 12px !important;
 }
-html.dv .apphub_StoreAppLogo { float: none !important; width: 100% !important; height: auto !important; margin: 0 !important; border-radius: 12px !important; }
+html.dv .apphub_StoreAppLogo { float: none !important; width: 100% !important; max-width: none !important; height: auto !important; max-height: none !important; margin: 0 !important; border-radius: 12px !important; }
 html.dv .apphub_StoreAppText { float: none !important; width: auto !important; height: auto !important; margin: 0 !important; }
 html.dv .apphub_StoreAppData {
     float: none !important;

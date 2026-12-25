@@ -91,9 +91,18 @@ drag() { # up or down: moves the page by about half a screen, without a fling
     on input swipe $((width / 2)) $from $((width / 2)) $to 500
     sleep 1
 }
-reach() { # scrolls until it is on the screen
+low() { # is it at the very bottom, with perhaps only a sliver of its row to be seen?
+    python3 - "$1" "$results/ui.xml" "$height" <<'P'
+import re, sys, xml.etree.ElementTree as tree
+for n in tree.parse(sys.argv[2]).iter("node"):
+    if sys.argv[1] in (n.get("text"), n.get("content-desc")):
+        sys.exit(0 if int(re.findall(r"-?\d+", n.get("bounds"))[3]) > int(sys.argv[3]) * 4 // 5 else 1)
+sys.exit(1)
+P
+}
+reach() { # scrolls until it is on the screen, clear of its lower edge if the page goes further
     for _ in 1 2 3 4 5 6 7 8; do
-        look; shown "$1" && return 0
+        look; shown "$1" && { low "$1" && drag up && look; return 0; }
         drag up
     done
     say "FAIL never on screen: $1"
