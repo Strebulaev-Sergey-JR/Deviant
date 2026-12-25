@@ -128,7 +128,9 @@ on wm density 320
 sleep 5
 on input tap 640 24
 sleep 2
-on screencap -p /sdcard/shot.png && device pull /sdcard/shot.png "$results/menu.png" >/dev/null
+on screencap -p /sdcard/shot.png && device pull /sdcard/shot.png "$results/menu-ru.png" >/dev/null
+# Closed again, for the tap below to open it rather than to fall beside it.
+on input keyevent KEYCODE_BACK
 on wm density reset
 on cmd locale set-app-locales $package --locales en
 check "a window appeared" '^window 1280 720 bits 64' "$results/window.test.log"
