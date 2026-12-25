@@ -1,4 +1,4 @@
-# Deviant
+# <img src="screenshots/icon.png" width="40" alt=""> Deviant
 
 **Your Steam games, on your Android phone. No PC, no streaming.**
 
@@ -19,9 +19,12 @@ right on the phone.
 ## What you get
 
 - Your library, the Steam store and community in one app
+- Filters: downloaded, not finished, favorites, played, never played
+- Ready-made launch presets, and every setting explained in plain words
+- Seven themes, or your own mix of colors
 - Downloads that you can pause and resume
 - On-screen controller or keyboard, and physical gamepads
-- Settings for each game: resolution, frame rate, texture size and more
+- Settings for each game: sharpness, frame rate, surface detail and more
 - Our own Direct3D 8 to 11 and our own x86 translator, both experimental, as a switch per game
   next to DXVK and FEX
 - Twelve languages
