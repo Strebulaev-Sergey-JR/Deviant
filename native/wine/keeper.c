@@ -369,14 +369,17 @@ static int has_room( uint64_t size )
     return !fstatvfs( file, &disk ) && (uint64_t)disk.f_bavail * disk.f_frsize > KEEP_FREE + size;
 }
 
-static uint32_t sum_of( const char *page )
+static uint64_t sum_of( const void *data, size_t size )
 {
-    const uint64_t *word = (const uint64_t *)page;
-    uint64_t sum = 0x9E3779B97F4A7C15ull;
-    unsigned int i;
+    const uint64_t *word = data, *end = (const uint64_t *)((const char *)data + size / 8 * 8);
+    uint64_t sum = size * 0x9E3779B97F4A7C15ull;
 
-    for (i = 0; i < PAGE / 8; i++) sum = (sum ^ word[i]) * 0xBF58476D1CE4E5B9ull, sum ^= sum >> 32;
-    return sum;
+    for (; word < end; word++)
+    {
+        sum = (sum ^ *word) * 0xD6E8FEB86659FD93ull;
+        sum ^= sum >> 32;
+    }
+    return sum ? sum : 1;
 }
 
 /* Writes a piece to its place, but not the pages that are there already. A page that still belongs
@@ -394,7 +397,7 @@ static int write_piece( uintptr_t addr, const char *copy, int known, int *writte
     {
         for (from = i; i < PAGES; i++)
         {
-            uint32_t sum = sum_of( copy + i * PAGE );
+            uint32_t sum = sum_of( copy + i * PAGE, PAGE );
             if (known && (pages[i] & (PRESENT | OF_A_FILE)) == (PRESENT | OF_A_FILE) && sums[i] == sum) break;
             sums[i] = sum;
         }
@@ -771,19 +774,6 @@ void keeper_start(void)
  * file, and each piece has a sum: one that the phone did not finish writing is not taken.
  */
 #define HEADER_ROOM( count ) (((count) * sizeof(uint64_t) + PAGE - 1) & ~(size_t)(PAGE - 1))
-
-static uint64_t sum_of( const void *data, size_t size )
-{
-    const uint64_t *word = data, *end = (const uint64_t *)((const char *)data + size / 8 * 8);
-    uint64_t sum = size * 0x9E3779B97F4A7C15ull;
-
-    for (; word < end; word++)
-    {
-        sum = (sum ^ *word) * 0xD6E8FEB86659FD93ull;
-        sum ^= sum >> 32;
-    }
-    return sum ? sum : 1;
-}
 
 struct kept_code
 {
