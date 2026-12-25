@@ -11,7 +11,7 @@
 
 #include <tuple>
 
-static const char* PLANES = R"(
+static const char* SHADERS = R"(
 struct V { float4 p : SV_Position; };
 V vs(uint id : SV_VertexID) { V v; v.p = float4(float2(id << 1 & 2, id & 2) * float2(2, -2) + float2(-1, 1), 0.5, 1); return v; }
 Texture2D<float> luma : register(t0);
@@ -59,8 +59,8 @@ static Picture seen(ID3D11Texture2D* t, UINT width, UINT height) {
     auto luma = planeOf(t, DXGI_FORMAT_R8_UNORM), chroma = planeOf(t, DXGI_FORMAT_R8G8_UNORM);
     auto to = target(width, height);
     drawInto(to);
-    auto vs = vertexShader(PLANES);
-    auto ps = pixelShader(PLANES);
+    auto vs = vertexShader(SHADERS);
+    auto ps = pixelShader(SHADERS);
     context->VSSetShader(vs, nullptr, 0);
     context->PSSetShader(ps, nullptr, 0);
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -161,8 +161,8 @@ TEST(video_pictures_change) {
     auto luma = planeOf(deep, DXGI_FORMAT_R16_UNORM), chroma = planeOf(deep, DXGI_FORMAT_R16G16_UNORM);
     auto to = target(W, H);
     drawInto(to);
-    auto vs = vertexShader(PLANES);
-    auto ps = pixelShader(PLANES);
+    auto vs = vertexShader(SHADERS);
+    auto ps = pixelShader(SHADERS);
     context->VSSetShader(vs, nullptr, 0);
     context->PSSetShader(ps, nullptr, 0);
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -186,7 +186,7 @@ TEST(video_pictures_change) {
         context->OMSetRenderTargets(1, &one, nullptr);
         D3D11_VIEWPORT port = {0, 0, float(W / scale), float(H / scale), 0, 1};
         context->RSSetViewports(1, &port);
-        auto fill = pixelShader(PLANES, name);
+        auto fill = pixelShader(SHADERS, name);
         context->PSSetShader(fill, nullptr, 0);
         context->Draw(3, 0);
     }
@@ -221,8 +221,8 @@ static Picture shown(ID3D11Texture2D* t) {
     if (FAILED(device->CreateShaderResourceView(t, nullptr, &view))) FAIL("no view");
     auto to = target(d.Width, d.Height);
     drawInto(to);
-    auto vs = vertexShader(PLANES);
-    auto ps = pixelShader(PLANES, "same");
+    auto vs = vertexShader(SHADERS);
+    auto ps = pixelShader(SHADERS, "same");
     context->VSSetShader(vs, nullptr, 0);
     context->PSSetShader(ps, nullptr, 0);
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -253,10 +253,10 @@ TEST(shared_textures) {
         PIXEL(shown(ours), 30, 30, i & 1 ? 255 : 0, i & 2 ? 255 : 0, i & 4 ? 255 : 0, 255);
     }
     // It stays when the one who made it goes.
-    into = nullptr;
-    theirs = nullptr;
-    other.context = nullptr;
-    other.device = nullptr;
+    into = {};
+    theirs = {};
+    other.context = {};
+    other.device = {};
     PIXEL(shown(ours), 5, 60, 255, 255, 255, 255);
     P<ID3D11Texture2D> nothing;
     CHECK(FAILED(device->OpenSharedResource(reinterpret_cast<HANDLE>(uintptr_t(0x4FFFFFF2)), __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&nothing))));
