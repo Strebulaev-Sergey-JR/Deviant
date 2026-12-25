@@ -364,8 +364,8 @@ void Translator::restoreFloat(const Instruction& i) {
     str(3, where, STATE, FIELD(argument));
     storeTop();
     help(helpFloat, i.code == 0xAE ? i.kind == 5 ? LOAD_PARTS : LOAD_ALL : i.code == 0x120 ? LOAD_ENVIRONMENT : LOAD_FLOAT);
-    movImm(PLACE, i.next());
-    jump(shared.lookup);
+    address(PLACE, i.next(), Fix::Program);
+    toShared(Fix::Lookup);
 }
 
 }  // namespace cpu

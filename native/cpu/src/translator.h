@@ -10,6 +10,20 @@
 
 namespace cpu {
 
+// A word of a stretch that depends on where things lie in memory. Put right, the stretch can be used
+// by another process as well.
+struct Fix {
+    enum Kind : uint8_t {
+        Program,                   // an address near the program's code, in this and the next words
+        Ours,                      // the same near the code of this library
+        Link, Lookup, Stop, Help,  // a jump to what every stretch shares
+        Number,                    // of a site
+    };
+    uint32_t word;  // from the start of the stretch
+    Kind kind;
+    uint64_t value;
+};
+
 // Code that every stretch shares.
 struct Shared {
     const uint32_t* link = nullptr;    // leaves to connect a jump with where it goes
@@ -19,6 +33,10 @@ struct Shared {
     void (*enter)(State*, const void*) = nullptr;
     // The list of all stretches, for `lookup` to look into before it leaves.
     const uint64_t* list = nullptr;
+
+    const uint32_t* at(Fix::Kind kind) const {
+        return kind == Fix::Link ? link : kind == Fix::Lookup ? lookup : kind == Fix::Stop ? stop : help;
+    }
 };
 
 struct TableEntry {
@@ -37,6 +55,12 @@ struct Site {
     uint32_t* at;
     uint64_t target;
     uint32_t* branch = nullptr;  // the one on a condition that leads only here, if it can go straight too
+};
+
+// Memory of the program that a stretch was made from.
+struct Source {
+    uint64_t from;
+    uint32_t size;
 };
 
 // From this word of a stretch on, the code belongs to the instruction at `pc`.
@@ -58,7 +82,16 @@ public:
     // Returns the start of the code, or nothing if there was no room. `end` is where reading ended.
     const uint32_t* translate(uint64_t key, std::vector<Site>& sites, uint64_t& end, bool once);
     uint64_t instructions = 0;
-    std::vector<Mark> marks;  // of the last stretch
+    // Of the last stretch. It can only be kept if `keepable`.
+    std::vector<Mark> marks;
+    std::vector<Fix> fixes;
+    std::vector<Source> sources;
+    bool keepable = false;
+
+    // Where the words of an address are, for a fix.
+    static int wordsOf(Fix::Kind kind, bool wide) { return kind == Fix::Ours || wide ? 3 : 2; }
+    // What `Ours` is counted from.
+    static uint64_t anchor();
 
     static void writeShared(Assembler& a, Shared& shared);
 
@@ -102,11 +135,16 @@ private:
 
     // Up to 15 bytes, as many as an instruction can have.
     const uint8_t* read(uint64_t pc, size_t& size) const;
-    uint8_t wantedAt(uint64_t pc) const;
+    uint8_t wantedAt(uint64_t pc);
+    void learned(const Instruction& i);
     bool wants(uint8_t flags) const { return wanted & flags; }
 
     void mark(uint32_t pc);
     void write(const Instruction& i);
+
+    // Addresses take the same number of words wherever they lead.
+    void address(Reg to, uint64_t value, Fix::Kind kind);
+    void toShared(Fix::Kind kind, bool back = false);
 
     // Where execution goes on.
     void go(uint64_t target);

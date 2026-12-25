@@ -30,12 +30,13 @@ const uint8_t* Translator::read(uint64_t pc, size_t& size) const {
     return piece + at;
 }
 
-uint8_t Translator::wantedAt(uint64_t pc) const {
+uint8_t Translator::wantedAt(uint64_t pc) {
     uint8_t wanted = 0, settled = 0;
     for (int step = 0; step < 8; step++) {
         size_t size;
         const uint8_t* const bytes = read(pc, size);
         const Instruction i = decode(bytes, size, pc, options.wide);
+        learned(i);
         wanted |= i.reads & ~settled;
         if (!i.maybe) settled |= i.writes | i.vague;
         if (settled == ALL_FLAGS) return wanted;
@@ -44,6 +45,14 @@ uint8_t Translator::wantedAt(uint64_t pc) const {
         else pc = i.next();
     }
     return wanted | (ALL_FLAGS & ~settled);
+}
+
+// What cannot be read may be there the next time.
+void Translator::learned(const Instruction& i) {
+    if (!options.keeps) return;
+    if (i.op == Op::Unknown) keepable = false;
+    if (!sources.empty() && sources.back().from + sources.back().size == i.pc) sources.back().size += i.length;
+    else sources.push_back({i.pc, i.length});
 }
 
 void Translator::carryAsAfter(Carry form) {
@@ -130,6 +139,22 @@ void Translator::changeZero(Reg zeroBit) {
 
 // ---- Going on ----
 
+void Translator::address(Reg to, uint64_t value, Fix::Kind kind) {
+    if (!options.keeps) return movImm(to, value);
+    fixes.push_back({uint32_t(this->Assembler::code - startCode), kind, value});
+    const int words = wordsOf(kind, options.wide);
+    for (int n = 0; n < words; n++) moveWide(words > 2, to, uint16_t(value >> 16 * n), n);
+}
+
+void Translator::toShared(Fix::Kind kind, bool back) {
+    if (options.keeps) fixes.push_back({uint32_t(this->Assembler::code - startCode), kind, 0});
+    const uint32_t* const to = shared.at(kind);
+    if (back) call(to);
+    else jump(to);
+}
+
+uint64_t Translator::anchor() { return uint64_t(&unevenLock); }
+
 void Translator::go(uint64_t target) {
     if (wantedAt(target) & CF) carryAsAfter(Carry::Subtracted);
     if (target == start && top == startTop) {
@@ -140,8 +165,9 @@ void Translator::go(uint64_t target) {
     sites->push_back({this->Assembler::code, target, nullptr});
     jump(this->Assembler::code + 1);
     storeTop();
-    movImm(PLACE, target);
-    call(shared.link);
+    address(PLACE, target, Fix::Program);
+    toShared(Fix::Link, true);
+    if (options.keeps) fixes.push_back({uint32_t(this->Assembler::code - startCode), Fix::Number, sites->size() - 1});
     put(uint32_t(sites->size() - 1));
 }
 
@@ -152,7 +178,7 @@ void Translator::goTo(Reg target) {
     Label& miss = atEnd([this] {
         if (top) ubfx(true, PLACE, PLACE, 0, TOP_AT);
         storeTop();
-        jump(shared.lookup);
+        toShared(Fix::Lookup);
     });
     ldr(3, BRIEF, STATE, FIELD(table));
     ubfx(true, T0, PLACE, 0, TABLE_BITS);
@@ -166,9 +192,9 @@ void Translator::goTo(Reg target) {
 void Translator::leave(Stop reason, uint64_t pc) {
     carryAsAfter(Carry::Subtracted);
     storeTop();
-    movImm(PLACE, pc);
+    address(PLACE, pc, Fix::Program);
     movImm(BRIEF, uint32_t(reason));
-    jump(shared.stop);
+    toShared(Fix::Stop);
 }
 
 // Code that is seldom needed goes behind the rest. It starts with the flags as they are now.
@@ -180,8 +206,8 @@ Label& Translator::atEnd(std::function<void()> write) {
 void Translator::help(void (*function)(State*, uint32_t), uint32_t argument) {
     carryAsAfter(Carry::Subtracted);
     movImm(T6, argument);
-    movImm(T5, uint64_t(function));
-    call(shared.help);
+    address(T5, uint64_t(function), Fix::Ours);
+    toShared(Fix::Help, true);
 }
 
 // ---- Operands ----
@@ -203,7 +229,12 @@ Translator::Place Translator::place(const Instruction& i, int size) {
     const Address& a = i.address;
     const bool x = a.wide;
     if (a.relative) {
-        movImm(PLACE, x ? i.next() + a.offset : uint32_t(i.next() + a.offset));
+        if (x) {
+            address(PLACE, i.next() + uint64_t(a.offset), Fix::Program);
+        } else {
+            keepable = false;
+            movImm(PLACE, uint32_t(i.next() + uint64_t(a.offset)));
+        }
         return {PLACE, 0};
     }
     if (a.small) {
@@ -485,7 +516,7 @@ void Translator::swapUneven(int size, Reg value, Reg at) {
         stlxr(0, T3, low, start);
         cbnz(false, T3, again);
     }
-    movImm(start, uint64_t(&unevenLock));
+    address(start, uint64_t(&unevenLock), Fix::Ours);
     movImm(low, 1);
     bind(spin);
     ldaxr(2, high, start);
@@ -1398,12 +1429,12 @@ void Translator::write(const Instruction& i) {
         case Op::Jump: return go(i.target);
         case Op::JumpTo: return goTo(get(i, i.from, size, T1, at));
         case Op::Call:
-            movImm(T0, i.next());
+            address(T0, i.next(), Fix::Program);
             push(stack, T0);
             return go(i.target);
         case Op::CallTo:
             mov(true, T1, get(i, i.from, size, T1, at));
-            movImm(T0, i.next());
+            address(T0, i.next(), Fix::Program);
             push(stack, T0);
             return goTo(T1);
         case Op::Return:
@@ -1544,6 +1575,9 @@ const uint32_t* Translator::translate(uint64_t key, std::vector<Site>& where, ui
     late.clear();
     ways.clear();
     marks.clear();
+    fixes.clear();
+    sources.clear();
+    keepable = options.keeps && !once;
     sites = &where;
     start = pc;
     startCode = this->Assembler::code;
@@ -1557,6 +1591,7 @@ const uint32_t* Translator::translate(uint64_t key, std::vector<Site>& where, ui
         const uint8_t* const bytes = read(at, size);
         const Instruction i = decode(bytes, size, at, options.wide);
         // What cannot be read stops the program only once it really gets there.
+        learned(i);
         if (i.op == Op::Unknown && !code.empty()) break;
         code.push_back(i);
         at = i.next();
@@ -1579,6 +1614,7 @@ const uint32_t* Translator::translate(uint64_t key, std::vector<Site>& where, ui
 
     looksAfterItself = options.loose && options.loose(options.context, pc);
     if (looksAfterItself) {
+        keepable = false;
         Label& stale = atEnd([this, pc] { leave(Stop::Stale, pc); });
         uint8_t bytes[LONGEST * 15];
         size_t size = 0;
@@ -1612,14 +1648,14 @@ const uint32_t* Translator::translate(uint64_t key, std::vector<Site>& where, ui
             // If that went into this very stretch, the rest of it may be new.
             const uint64_t next = code[n].next();
             ldr(3, BRIEF, STATE, FIELD(written));
-            movImm(PLACE, pc);
+            address(PLACE, pc, Fix::Program);
             sub(true, BRIEF, BRIEF, PLACE);
             lsr(true, BRIEF, BRIEF, 10);
             Label& changed = atEnd([this, next] {
                 carryAsAfter(Carry::Subtracted);
                 storeTop();
-                movImm(PLACE, next);
-                jump(shared.lookup);
+                address(PLACE, next, Fix::Program);
+                toShared(Fix::Lookup);
             });
             cbz(true, BRIEF, changed);
         }

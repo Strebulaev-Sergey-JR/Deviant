@@ -71,6 +71,7 @@ struct Options {
     bool newer = false;   // the processor has the loads of ARMv8.3 that ask for no more order than x86
     bool fences = false;  // plain loads with a fence behind them, which some processors do faster
     bool strict = true;   // other threads see memory change in the order x86 promises
+    bool keeps = false;   // stretches are made so that other processes can use them too
     bool avx = false;     // tells the program that there is AVX; without that it works, but is not told of
     size_t room = 128u << 20;  // a direct jump reaches no further
     // Reads the program's code: how many bytes there were of those asked for.

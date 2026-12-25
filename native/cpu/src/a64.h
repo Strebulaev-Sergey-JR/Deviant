@@ -109,6 +109,11 @@ struct Assembler : Words {
         }
     }
 
+    // Of an address, 16 bits at a time. The first of these words clears the rest.
+    void moveWide(bool x, Reg d, uint16_t part, int which) {
+        put((which ? 0x72800000u : 0x52800000u) | sf(x) | uint32_t(which) << 21 | uint32_t(part) << 5 | d);
+    }
+
     // Fields of bits.
     void ubfm(bool x, Reg d, Reg n, int r, int s) { put(0x53000000u | sf(x) | uint32_t(x) << 22 | uint32_t(r) << 16 | uint32_t(s) << 10 | rn(n) | d); }
     void sbfm(bool x, Reg d, Reg n, int r, int s) { put(0x13000000u | sf(x) | uint32_t(x) << 22 | uint32_t(r) << 16 | uint32_t(s) << 10 | rn(n) | d); }
