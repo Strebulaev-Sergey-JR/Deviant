@@ -101,13 +101,19 @@ class Wine(
         if (now == choice) return
         done.writeText("unfinished")
         val system = File(prefix, "drive_c/windows/system32")
+        // What it has kept of its work is of no use to another edition of it, nor to the other one.
+        var same = ownTranslator
         if (ownTranslator) {
             for (name in listOf(TRANSLATOR_32, TRANSLATOR_64)) {
                 val target = File(system, name)
+                val new = context.assets.open("cpu/$name").use { it.readBytes() }
+                if (target.isFile && target.readBytes().contentEquals(new)) continue
+                same = false
                 target.delete()
-                context.assets.open("cpu/$name").use { from -> target.outputStream().use { from.copyTo(it) } }
+                target.writeBytes(new)
             }
         }
+        if (!same) File(prefix, KEPT_TRANSLATIONS).deleteRecursively()
         val registry = File(prefix, "system.reg").readText()
         for ((machine, own, kept) in listOf(
             Triple("amd64", TRANSLATOR_64, ".translator-ready"),
@@ -339,6 +345,7 @@ class Wine(
         /** Deviant's own translator for 32-bit and for 64-bit programs, and where Windows looks up its name. */
         private const val TRANSLATOR_32 = "gamedeckcpu32.dll"
         private const val TRANSLATOR_64 = "gamedeckcpu64.dll"
+        private const val KEPT_TRANSLATIONS = "drive_c/gamedeck-cpu"
 
         /** What Deviant has of its own of Direct3D. */
         private val OWN_LIBRARIES = listOf("d3d8.dll", "d3d9.dll", "d3d10core.dll", "d3d11.dll", "dxgi.dll")
