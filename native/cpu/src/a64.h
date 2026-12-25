@@ -177,6 +177,7 @@ struct Assembler : Words {
     void stpD(Reg a, Reg b, Reg n, int offset) { put(0x6D000000u | (uint32_t(offset / 8) & 0x7F) << 15 | uint32_t(b) << 10 | rn(n) | a); }
 
     // Memory that other threads change at the same time.
+    void ldxr(int log, Reg t, Reg n) { put(0x085F7C00u | uint32_t(log) << 30 | rn(n) | t); }
     void ldaxr(int log, Reg t, Reg n) { put(0x085FFC00u | uint32_t(log) << 30 | rn(n) | t); }
     void stlxr(int log, Reg failed, Reg t, Reg n) { put(0x0800FC00u | uint32_t(log) << 30 | rm(failed) | rn(n) | t); }
     void ldar(int log, Reg t, Reg n) { put(LDAR | uint32_t(log) << 30 | rn(n) | t); }

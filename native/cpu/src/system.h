@@ -94,6 +94,13 @@ private:
         return __atomic_compare_exchange_n(&word, &now, next, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
     }
     void wait(uint64_t now, uint32_t me) {
+        // Mostly the other is done before this thread would be asleep.
+        constexpr int TURNS = 200;
+        for (int n = 0; n < TURNS && !(now & 1) && !(now >> 32); n++) {
+            if (now == 0 && change(now, me)) return;
+            asm volatile("yield");
+            now = __atomic_load_n(&word, __ATOMIC_RELAXED);
+        }
         Seen seen;
         for (;;) {
             // Others may be waiting as well, so whoever waited wakes the next one.

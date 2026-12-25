@@ -739,8 +739,10 @@ template <typename F> void Translator::evenOrNot(int size, Reg at, const F& writ
     barrier();
 }
 
-void Translator::loadLocked(bool even, int size, Reg at) {
-    if (even) ldaxr(logOf(size), T0, at);
+// Where something is stored in any case, that alone holds back what came before.
+void Translator::loadLocked(bool even, int size, Reg at, bool stores) {
+    if (even && stores) ldxr(logOf(size), T0, at);
+    else if (even) ldaxr(logOf(size), T0, at);
     else ldr(logOf(size), T0, at);
 }
 
@@ -823,7 +825,7 @@ template <typename F> void Translator::lockedChange(const Instruction& i, int si
     evenOrNot(size, at, [this, size, at, change](bool even) {
         Label again;
         bind(again);
-        loadLocked(even, size, at);
+        loadLocked(even, size, at, true);
         const uint8_t all = wanted;
         wanted = 0;
         change();
@@ -1078,7 +1080,7 @@ void Translator::bitTest(const Instruction& i) {
         evenOrNot(size, base, [this, size, base, change](bool even) {
             Label again;
             bind(again);
-            loadLocked(even, size, base);
+            loadLocked(even, size, base, true);
             change(T0, T2);
             storeLocked(even, size, T2, base, again);
         });
@@ -1235,28 +1237,40 @@ void Translator::divide(const Instruction& i) {
     const uint64_t pc = i.pc;
     Place at{};
     const Reg given = get(i, i.to, size, T0, at);
+    if (size == 8) {
+        // Mostly the upper half says nothing new. The flags are lost either way, and both ways must
+        // meet with them in the same form.
+        carryAsAfter(Carry::Subtracted);
+        Label* const back = wayBack();
+        Label& whole = atEnd([this, back, given, isSigned, pc] {
+            Label good;
+            str(3, given, STATE, FIELD(argument));
+            help(helpDivide, isSigned);
+            ldr(2, T0, STATE, FIELD(fault));
+            cbz(false, T0, good);
+            leave(Stop::DivideError, pc);
+            bind(good);
+            b(*back);
+        });
+        if (isSigned) {
+            asr(true, T1, low, 63);
+            sub(true, T1, T1, high);
+            cbnz(true, T1, whole);
+            // Neither by nothing, nor by -1, which may give more than fits.
+            addSubImm(true, false, false, T1, given, 1);
+            lsr(true, T1, T1, 1);
+            cbz(true, T1, whole);
+        } else {
+            cbnz(true, high, whole);
+            cbz(true, given, whole);
+        }
+        Assembler::divide(true, isSigned, T3, low, given);
+        msub(true, high, T3, given, low);
+        mov(true, low, T3);
+        return bind(*back);
+    }
     Label& error = atEnd([this, pc] { leave(Stop::DivideError, pc); });
     Label done;
-
-    if (size == 8) {
-        Label whole;
-        if (!isSigned) {
-            cbnz(true, high, whole);
-            cbz(true, given, error);
-            Assembler::divide(true, false, T3, low, given);
-            msub(true, high, T3, given, low);
-            mov(true, low, T3);
-            b(done);
-        }
-        bind(whole);
-        str(3, given, STATE, FIELD(argument));
-        // The flags are lost either way, and both ways must meet with them in the same form.
-        help(helpDivide, isSigned);
-        ldr(2, T0, STATE, FIELD(fault));
-        cbnz(false, T0, error);
-        bind(done);
-        return;
-    }
 
     const Reg by = extended(given, size, isSigned, T2);
     cbz(false, by, error);
@@ -1314,7 +1328,7 @@ void Translator::exchange(const Instruction& i) {
         evenOrNot(size, base, [this, size, base, value](bool even) {
             Label again;
             bind(again);
-            loadLocked(even, size, base);
+            loadLocked(even, size, base, true);
             storeLocked(even, size, value, base, again);
         });
         return set(i, i.from, size, T0, at);
@@ -1340,10 +1354,10 @@ void Translator::compareExchange(const Instruction& i) {
     Label end;
     if (i.lock && i.to.kind == Operand::Memory) {
         const Reg base = wholePlace(i);
-        evenOrNot(size, base, [this, size, base, value, expected, differs, x](bool even) {
+        evenOrNot(size, base, [this, size, base, value, differs, x](bool even) {
             Label again, failed;
             bind(again);
-            loadLocked(even, size, base);
+            loadLocked(even, size, base, false);
             differs(expected);
             cbnz(x, T3, failed);
             storeLocked(even, size, value, base, again);
@@ -1378,10 +1392,10 @@ void Translator::compareExchangePair(const Instruction& i) {
         bfi(true, T4, high, 32, 32);
         mov(false, T1, HOST[3]);
         bfi(true, T1, HOST[1], 32, 32);
-        evenOrNot(8, base, [this, base, low, high](bool even) {
+        evenOrNot(8, base, [this, base](bool even) {
             Label again, failed, end;
             bind(again);
-            loadLocked(even, 8, base);
+            loadLocked(even, 8, base, false);
             sub(true, T3, T0, T4);
             cbnz(true, T3, failed);
             storeLocked(even, 8, T1, base, again);

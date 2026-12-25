@@ -366,6 +366,7 @@ struct Machine::Parts {
         Assembler& a = translator;
         a.code = translator.ground.hot;
         a.limit = translator.ground.hotEnd;
+        a.full = false;  // it was the old room that had no place left
         // One to twelve bits next to each other above all addresses, so that one instruction can change them.
         do tags++; while (tags % 16 + tags / 16 % 16 >= 12);
         Shared& shared = translator.shared;

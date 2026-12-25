@@ -48,11 +48,12 @@ void stopped(int signal, siginfo_t* info, void* context) {
         replaced++;
         return;
     }
+    if (signal == SIGALRM) printf("this does not come to an end\n");
     // The place itself may be what is wrong, so nothing is read from there before the rest is told.
     printf("signal %d at %llx for %llx, case %u, x17 %llx, x30 %llx\n", signal, (unsigned long long)machine.pc, (unsigned long long)info->si_addr,
         caseNumber, (unsigned long long)machine.regs[17], (unsigned long long)machine.regs[30]);
     if (running) printf("    last stop %u at %llx, top %u\n", uint32_t(running->stop), (unsigned long long)running->pc, running->top);
-    if (current && current->holds(at)) printf("    instruction %08x of %llx\n", *static_cast<uint32_t*>(at), (unsigned long long)current->instructionAt(at));
+    if (signal != SIGALRM && current && current->holds(at)) printf("    instruction %08x of %llx\n", *static_cast<uint32_t*>(at), (unsigned long long)current->instructionAt(at));
     _exit(3);
 }
 
@@ -314,7 +315,7 @@ int main(int count, char** arguments) {
     struct sigaction action = {};
     action.sa_sigaction = stopped;
     action.sa_flags = SA_SIGINFO;
-    for (const int signal : {SIGBUS, SIGSEGV, SIGILL}) sigaction(signal, &action, nullptr);
+    for (const int signal : {SIGBUS, SIGSEGV, SIGILL, SIGALRM}) sigaction(signal, &action, nullptr);
     const bool wide = atoi(arguments[1]) == 64;
     const uint32_t cases = uint32_t(atoi(arguments[2]));
     FILE* in = fopen(arguments[4], "rb");
@@ -352,6 +353,7 @@ int main(int count, char** arguments) {
             // Mostly each piece is translated as a whole as soon as it comes.
             options.often = n / 2000 % 5 < 3 ? 0 : -1;
             options.apart = false;
+            alarm(60);
             machine = std::make_unique<cpu::Machine>(options);
             if (!machine->ready()) return 2;
             table = nullptr;
@@ -425,6 +427,7 @@ int main(int count, char** arguments) {
     }
     printf("%u of %u cases are wrong, %u loads and stores were replaced\n", wrong, cases, replaced);
 
+    alarm(120);
     if (!loadProgram(arguments[3])) return 2;
     uint32_t expected[PROGRAMS];
     if (fread(expected, sizeof(expected), 1, in) != 1) return 2;
@@ -509,6 +512,7 @@ int main(int count, char** arguments) {
         for (uint32_t which = 0; which < PROGRAMS; which++) {
             cpu::State state;
             prepare(state, which, wide);
+            alarm(60);
             const double start = now();
             const cpu::Stop stop = runner.run(state, FINISH);
             const double first = now() - start;
@@ -538,6 +542,7 @@ int main(int count, char** arguments) {
             (unsigned long long)counts.blocks, (unsigned long long)counts.instructions, (unsigned long long)counts.words,
             (unsigned long long)counts.coldWords, (unsigned long long)counts.wholes, learning);
     }
+    alarm(120);
     options.care = nullptr;
     if (!changesRooms(options)) wrong++;
     options.care = watched;

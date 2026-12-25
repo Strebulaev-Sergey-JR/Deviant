@@ -348,7 +348,7 @@ private:
     void withCarryNarrow(bool sub, int size, Reg a, Second b, Reg result);
     void alu(const Instruction& i, AluOp op, Second b, bool keepCarry);
     template <typename F> void evenOrNot(int size, Reg at, const F& write);
-    void loadLocked(bool even, int size, Reg at);
+    void loadLocked(bool even, int size, Reg at, bool stores);
     void storeLocked(bool even, int size, Reg value, Reg at, Label& again);
     void swapUneven(int size, Reg value, Reg at);
     template <typename F> void lockedChange(const Instruction& i, int size, const F& change);

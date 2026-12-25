@@ -162,10 +162,10 @@ ULONG WINAPI workAside(void* given) {
     delete static_cast<Work*>(given);
     Thread now = {};
     if (!NtQueryInformationThread(nt::THREAD, WHAT_IT_IS, &now, sizeof(now), nullptr)) {
-        const uint64_t others = now.affinity & ~fastestCores();
+        uint64_t others = now.affinity & ~fastestCores();
         if (others && others != now.affinity) NtSetInformationThread(nt::THREAD, WHERE_IT_MAY_RUN, &others, sizeof(others));
     }
-    const LONG less = -2;
+    LONG less = -2;
     NtSetInformationThread(nt::THREAD, HOW_URGENT_IT_IS, &less, sizeof(less));
     work.what(work.with);
     // No library was told of this thread, so none is told that it is over.
