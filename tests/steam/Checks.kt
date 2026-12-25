@@ -1,3 +1,4 @@
+import app.gamedeck.light.Cloud
 import app.gamedeck.light.Desk
 import app.gamedeck.light.Licence
 import app.gamedeck.light.Needs
@@ -6,11 +7,13 @@ import app.gamedeck.light.Packed
 import app.gamedeck.light.Save
 import app.gamedeck.light.SavePlaces
 import app.gamedeck.light.SaveRule
+import app.gamedeck.light.SaveSync
 import app.gamedeck.light.StatsBook
 import app.gamedeck.light.StatsPost
 import app.gamedeck.light.Step
 import app.gamedeck.light.planSaves
 import java.io.File
+import java.io.IOException
 import java.net.InetAddress
 import java.net.Socket
 import java.security.KeyPairGenerator
@@ -34,6 +37,7 @@ fun check(folder: File) {
     licence()
     saves()
     places(File(folder, "places"))
+    sync(File(folder, "sync"))
     needs(File(folder, "needs"))
     desk(File(folder, "desk"))
     println(if (failed == 0) "all right" else "$failed wrong")
@@ -169,6 +173,119 @@ private fun saves() {
     same("changed here, deleted elsewhere", plan(save("2"), null, "1"), Step.Act.SEND.name)
     same("changed on both, newer there", plan(save("2", 10), save("3", 20), "1"), "FETCH keep")
     same("changed on both, newer here", plan(save("2", 30), save("3", 20), "1"), "SEND keep")
+}
+
+/** Steam's cloud, with whatever may go wrong on the way to it. */
+private class FakeCloud : Cloud {
+    class Kept(val data: ByteArray, val time: Long)
+
+    val saves = LinkedHashMap<String, Kept>()
+    var number = 1L
+    var empty = false
+    var damaged = false
+    var breaksAfter = -1
+    var ended = ""
+
+    fun has(name: String, text: String, time: Long) {
+        saves[name] = Kept(text.toByteArray(), time)
+        number++
+    }
+
+    override fun list() = Cloud.Listing(number, if (empty) emptyList() else saves.map { (name, one) -> Cloud.Far(name, SaveSync.sha(one.data), one.data.size.toLong(), one.time) })
+    override fun read(save: Cloud.Far) = if (damaged) ByteArray(3) else saves.getValue(save.name).data
+    override fun change(up: List<String>, gone: List<String>, work: () -> Unit): Long {
+        ended = "broken off"
+        work()
+        ended = "sent $up, dropped $gone"
+        return ++number
+    }
+    override fun put(name: String, data: ByteArray, sha: String, time: Long) {
+        if (breaksAfter-- == 0) throw IOException("No connection")
+        saves[name] = Kept(data, time)
+    }
+    override fun drop(name: String) {
+        saves.remove(name)
+    }
+}
+
+private fun sync(folder: File) {
+    val own = File(folder, "own").apply { mkdirs() }
+    val kept = File(folder, "kept")
+    val places = SavePlaces(File(folder, "windows"), File(folder, "game"), own, emptyList(), ME)
+    fun fresh(room: Long = 1000) = SaveSync(places, room, 5, File(folder, "notes"), kept)
+    fun here() = own.walkTopDown().filter { it.isFile }.associate { it.relativeTo(own).invariantSeparatorsPath to it.readText() }.toSortedMap().toMap()
+    fun there(cloud: FakeCloud) = cloud.saves.mapValues { String(it.value.data) }.toSortedMap().toMap()
+    fun keptNow() = kept.walkTopDown().filter { it.isFile }.map { it.readText() }.toSet()
+    fun play(name: String, text: String, time: Long) = File(own, name).run {
+        parentFile.mkdirs()
+        writeText(text)
+        setLastModified(time * 1000)
+    }
+    fun fails(cloud: FakeCloud, room: Long = 1000, free: () -> Boolean = { true }) = try {
+        fresh(room).sync(cloud, free)
+        "went through"
+    } catch (e: IOException) {
+        e.message
+    }
+
+    val cloud = FakeCloud()
+    cloud.has("slot/one.sav", "a", 1000)
+    cloud.has("two.sav", "b", 1000)
+    same("while the game has them", fails(cloud) { false }, "The game has the saves")
+    same("nothing is written then", here(), emptyMap<String, String>())
+    fresh().sync(cloud) { true }
+    same("fetched", here(), mapOf("slot/one.sav" to "a", "two.sav" to "b"))
+    same("with their time", File(own, "two.sav").lastModified(), 1000_000L)
+    same("nothing left to send", fresh().unsent(), emptyList<String>())
+
+    play("two.sav", "b2", 2000)
+    play("three.sav", "c", 2000)
+    File(own, "slot/one.sav").delete()
+    same("what is left to send", fresh().unsent().toSet(), setOf("two.sav", "three.sav"))
+    cloud.breaksAfter = 1
+    same("broken off in the middle", fails(cloud), "No connection")
+    same("which Steam hears", cloud.ended, "broken off")
+    cloud.breaksAfter = -1
+    fresh().sync(cloud) { true }
+    same("sent", there(cloud), mapOf("three.sav" to "c", "two.sav" to "b2"))
+    same("only what was left", cloud.ended, "sent [two.sav], dropped [slot/one.sav]")
+    same("nothing changed here", here(), mapOf("three.sav" to "c", "two.sav" to "b2"))
+
+    cloud.empty = true
+    same("a cloud that seems empty", fails(cloud), "Steam's list of saves is not whole")
+    cloud.empty = false
+    cloud.has("two.sav", "b3", 3000)
+    cloud.damaged = true
+    same("a damaged save", fails(cloud), "The save came damaged")
+    same("nothing lost by either", here(), mapOf("three.sav" to "c", "two.sav" to "b2"))
+    cloud.damaged = false
+    fresh().sync(cloud) { true }
+    same("from another machine", here(), mapOf("three.sav" to "c", "two.sav" to "b3"))
+
+    cloud.has("two.sav", "theirs", 4000)
+    play("two.sav", "mine", 5000)
+    fresh().sync(cloud) { true }
+    same("the newer one is here", there(cloud)["two.sav"], "mine")
+    same("the older one is kept", "theirs" in keptNow(), true)
+    cloud.has("two.sav", "theirs again", 7000)
+    play("two.sav", "mine again", 6000)
+    fresh().sync(cloud) { true }
+    same("the newer one is there", here()["two.sav"], "theirs again")
+    same("this one is kept too", "mine again" in keptNow(), true)
+
+    play("big.sav", "x".repeat(50), 8000)
+    same("more than there is room for", fails(cloud, room = 40), "The saves do not fit in Steam's cloud")
+    same("nothing is sent then", "big.sav" in cloud.saves, false)
+    cloud.saves.remove("three.sav")
+    cloud.number++
+    fresh().sync(cloud) { true }
+    same("deleted on another machine", "three.sav" in here(), false)
+    same("but not without a copy", "c" in keptNow(), true)
+    File(folder, "notes").delete()
+    cloud.has("two.sav", "somewhere else", 9000)
+    fresh().sync(cloud) { true }
+    same("without a memory the newer one", here()["two.sav"], "somewhere else")
+    same("and the other is kept", "theirs again" in keptNow(), true)
 }
 
 private fun places(folder: File) {

@@ -4,6 +4,7 @@ import android.content.Context
 import app.gamedeck.Games
 import app.gamedeck.Wine
 import app.gamedeck.light.SavePlaces
+import app.gamedeck.light.SaveSync
 import app.gamedeck.light.StatsBook
 import `in`.dragonbra.javasteam.enums.EResult
 import `in`.dragonbra.javasteam.steam.handlers.steamuserstats.SteamUserStats
@@ -61,11 +62,11 @@ class SteamAccount(private val context: Context, val user: Long, val appId: Int)
         return own
     }
 
-    fun cloud(facts: SteamFacts): SteamSaves? {
+    fun cloud(facts: SteamFacts): SaveSync? {
         // A game without room there has no saves in Steam's cloud.
         if (facts.room <= 0) return null
         val places = SavePlaces(File(prefix, "drive_c"), Games.folder(context, appId), saves(), facts.rules, user)
-        return SteamSaves(appId, facts.build, places, facts.room, facts.mostSaves, File(place, "saves"), File(place, "kept"))
+        return SaveSync(places, facts.room, facts.mostSaves, File(place, "saves"), File(place, "kept"))
     }
 
     /** Takes what Steam knows of the stats. False when there are none in this game. */
