@@ -147,14 +147,14 @@ android {
         }
         // What the device test runs: the app as it is given out, with everything unused left out of
         // it, but open to the test.
-        create("tested") {
+        create("checked") {
             initWith(getByName("release"))
             isDebuggable = true
             signingConfig = signingConfigs.getByName("debug")
         }
     }
 
-    sourceSets["tested"].setRoot("src/debug")
+    sourceSets["checked"].setRoot("src/debug")
 }
 
 dependencies {
