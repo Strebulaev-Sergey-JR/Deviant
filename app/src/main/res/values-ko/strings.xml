@@ -56,7 +56,7 @@
     <string name="sort_name">이름</string>
     <string name="sort_time">플레이 시간</string>
     <string name="filter_all">전체</string>
-    <string name="filter_phone">휴대폰에 있음</string>
+    <string name="filter_phone">다운로드됨</string>
     <string name="jump_back_in">이어서 하기</string>
     <string name="library_loading">라이브러리를 불러오는 중…</string>
     <string name="library_empty">이 계정에 게임이 없습니다.</string>

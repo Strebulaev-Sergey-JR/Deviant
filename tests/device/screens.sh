@@ -86,7 +86,7 @@ language() {
 
 upright() {
     pages a
-    demo; sleep 4; tap filter && shot b-filter && tap "On this phone  2"
+    demo; sleep 4; tap filter && shot b-filter && tap "Downloaded  2"
     tap sort && shot b-sort
     demo; sleep 4; tap tab_settings && tap Theme && shot d-themes && tap "Plum" && sleep 3 && shot d-plum
     # Leaving the app puts the icon of the theme on the home screen.
@@ -106,7 +106,7 @@ sideways() {
     screen 2340x1080 420; pages x
     say "a game that cannot start"
     # Nothing of this one is on the phone, so there is no program to run.
-    on "am start -n $package/.play.GameActivity --el launch 1 --ei app 70 --es title Half-Life --es art https://cdn.cloudflare.steamstatic.com/steam/apps/70/header.jpg" >/dev/null
+    on "am start -n $package/.play.GameActivity --el launch 1 --ei app 70 --es title Half-Life --es art https://cdn.cloudflare.steamstatic.com/steam/apps/70/capsule_616x353.jpg" >/dev/null
     sleep 4; shot x-starting
     for _ in $(seq 24); do
         look; grep -q failed_why "$results/ui.xml" && break

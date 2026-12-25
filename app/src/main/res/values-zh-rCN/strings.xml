@@ -56,7 +56,7 @@
     <string name="sort_name">名称</string>
     <string name="sort_time">游戏时间</string>
     <string name="filter_all">全部</string>
-    <string name="filter_phone">在手机上</string>
+    <string name="filter_phone">已下载</string>
     <string name="jump_back_in">继续游戏</string>
     <string name="library_loading">正在加载游戏库…</string>
     <string name="library_empty">此账户没有游戏。</string>

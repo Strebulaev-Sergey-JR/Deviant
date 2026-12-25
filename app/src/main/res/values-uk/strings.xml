@@ -56,7 +56,7 @@
     <string name="sort_name">За назвою</string>
     <string name="sort_time">За часом у грі</string>
     <string name="filter_all">Усі</string>
-    <string name="filter_phone">На телефоні</string>
+    <string name="filter_phone">Завантажені</string>
     <string name="jump_back_in">Продовжити гру</string>
     <string name="library_loading">Завантажуємо бібліотеку…</string>
     <string name="library_empty">На цьому акаунті немає ігор.</string>

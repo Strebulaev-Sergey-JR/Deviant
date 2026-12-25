@@ -27,25 +27,25 @@
 
     <ImageView
         android:id="@+id/badge"
-        android:layout_width="26dp"
-        android:layout_height="26dp"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
         android:layout_gravity="top|end"
         android:layout_margin="6dp"
         android:background="@drawable/bg_badge"
         android:importantForAccessibility="no"
-        android:padding="6dp"
+        android:padding="5dp"
         android:tint="?attr/onAccent"
         android:visibility="gone" />
 
     <ImageView
         android:id="@+id/star"
-        android:layout_width="26dp"
-        android:layout_height="26dp"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
         android:layout_gravity="top|start"
         android:layout_margin="6dp"
         android:background="@drawable/bg_badge"
         android:importantForAccessibility="no"
-        android:padding="5dp"
+        android:padding="4dp"
         android:src="@drawable/ic_star_full"
         android:tint="?attr/onAccent"
         android:visibility="gone" />
