@@ -156,7 +156,8 @@ void Book::giveBack(std::vector<Kept> back) {
 
 std::vector<uint64_t> Book::batch(const std::vector<Kept>& pending, const std::vector<uint32_t>& known) {
     std::vector<uint32_t> skipped = known;
-    std::sort(skipped.begin(), skipped.end());
+    // Told how to compare, this is written out here. The ready-made one lies in a library that is not there.
+    std::sort(skipped.begin(), skipped.end(), [](uint32_t a, uint32_t b) { return a < b; });
     std::vector<const Kept*> chosen;
     size_t words = 0;
     for (const Kept& p : pending) {
