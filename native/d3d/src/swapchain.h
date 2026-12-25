@@ -15,17 +15,18 @@ public:
     bool turns(VkFormat picture) const;
 
     // [resolved] is where a picture with several samples goes on its way, else null.
-    // [interval]: for how many pictures of the screen the game wants it to be seen, [begun]: when it began
-    // the frame.
-    void present(Renderer& r, Image& picture, Image* resolved, UINT interval, LONGLONG begun);
+    // [interval]: for how many pictures of the screen the game wants it to be seen.
+    void present(Renderer& r, Image& picture, Image* resolved, UINT interval, Pace::Frame frame);
     void destroy();
 
     HANDLE frameDone = nullptr;  // a semaphore the game waits on before it begins a frame
-    // In microseconds, any thread: for how long the screen shows a picture, for how long the last frame lay
-    // finished before the chip or the screen took it, how long the chip needs for one, and how long the game
-    // has at least waited in each of the last ones.
-    std::atomic<uint32_t> period = 16667, waited = 0, busy = 0, slack = 0;
+    // In microseconds, any thread: for how long the screen shows a picture, how long the chip needs for a
+    // frame, and how long the game has at least waited in each of the last ones.
+    std::atomic<uint32_t> period = 16667, busy = 0, slack = 0;
     std::atomic<uint32_t> said = 16667;  // what Windows says of the first of these
+
+    // The frames that were taken since it was asked last. Any thread.
+    std::vector<Pace::Frame> taken();
 
 private:
     bool create(const Format& picture);
@@ -52,7 +53,9 @@ private:
     };
     std::deque<Acquire> acquires_;
     uint64_t previous_ = 0;
-    LONGLONG previousBegun_ = 0;
+    int64_t previousBegun_ = 0;
+    Mutex takenLock_;
+    std::vector<Pace::Frame> taken_;
 
     static constexpr uint32_t WATCHED = 25, WATCH_EVERY = 500;
     uint64_t number_ = 0;  // of the frame shown last
@@ -175,7 +178,7 @@ private:
     UINT count_ = 0, latency_ = 0;
     std::deque<uint64_t> tickets_;
     Pace pace_;
-    LONGLONG shownAt_ = 0, begunAt_ = 0;
+    LONGLONG shownAt_ = 0;
     bool filling_ = false;
     LONG style_ = 0, exStyle_ = 0;
     RECT place_ = {};

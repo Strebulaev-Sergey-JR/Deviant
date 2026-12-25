@@ -202,9 +202,20 @@ void wall(const Vk& vk, VkCommandBuffer c, VkPipelineStageFlags2 stage, VkAccess
     vk.CmdPipelineBarrier2(c, &d);
 }
 
+// In microseconds, from when it was first asked.
+int64_t sinceStart() {
+    static const LONGLONG start = meter::now();
+    return meter::micros(meter::now() - start) + 1;
+}
+
 }  // namespace
 
-void Presenter::present(Renderer& r, Image& picture, Image* resolved, UINT interval, LONGLONG begun) {
+std::vector<Pace::Frame> Presenter::taken() {
+    const Guard guard(takenLock_);
+    return std::exchange(taken_, {});
+}
+
+void Presenter::present(Renderer& r, Image& picture, Image* resolved, UINT interval, Pace::Frame frame) {
     auto& vk = gpu_.vk;
     LONGLONG waiting = 0;
     uint32_t index = 0;
@@ -354,11 +365,15 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, UINT inter
         const meter::Span span(meter::Chip);
         gpu_.wait(previous_);
     }
-    const LONGLONG done = meter::now();
-    waited = uint32_t(std::min<LONGLONG>(meter::micros(waiting + done - from), 1'000'000));
     busy = r.chipTime();
-    if (previousBegun_) meter::count(meter::Answer, uint32_t(std::min<LONGLONG>(meter::micros(done - previousBegun_), 1'000'000)));
-    previousBegun_ = begun;
+    frame.taken = sinceStart();
+    frame.ready = frame.taken - meter::micros(waiting + meter::now() - from);
+    if (previousBegun_) meter::count(meter::Answer, uint32_t(std::min<int64_t>(frame.taken - previousBegun_, 1'000'000)));
+    previousBegun_ = frame.begun;
+    {
+        const Guard guard(takenLock_);
+        taken_.push_back(frame);
+    }
     previous_ = gpu_.recording - 1;
     if (frameDone) ReleaseSemaphore(frameDone, 1, nullptr);
 }
@@ -480,12 +495,6 @@ HRESULT SwapChain::createPicture() {
     return hr;
 }
 
-// In microseconds, from when it was first asked.
-static int64_t sinceStart() {
-    static const LONGLONG start = meter::now();
-    return meter::micros(meter::now() - start) + 1;
-}
-
 // To the microsecond, which Sleep() is not made for.
 static void rest(int64_t micros) {
     using Delay = LONG(NTAPI*)(BOOLEAN, const LARGE_INTEGER*);
@@ -510,8 +519,8 @@ HRESULT SwapChain::Present(UINT interval, UINT flags) {
     uint64_t ticket;
     {
         auto entered = context.enter();
-        context.emit([presenter = presenter_, picture = picture_, resolved = resolved_, interval, begun = begunAt_](Renderer& r) {
-            presenter->present(r, *picture, resolved.get(), interval, begun);
+        context.emit([presenter = presenter_, picture = picture_, resolved = resolved_, interval, frame = pace_.frame()](Renderer& r) {
+            presenter->present(r, *picture, resolved.get(), interval, frame);
         });
         ticket = context.send();
     }
@@ -533,12 +542,12 @@ HRESULT SwapChain::Present(UINT interval, UINT flags) {
             tickets_.pop_front();
         }
     }
-    if (const int64_t held = pace_.hold(sinceStart(), presenter_->waited)) {
+    for (const Pace::Frame& frame : presenter_->taken()) pace_.taken(frame);
+    if (const int64_t held = pace_.hold(sinceStart())) {
         const meter::Span span(meter::Held);
         rest(held);
     }
     presenter_->slack = pace_.slack();
-    begunAt_ = meter::now();
     return S_OK;
 }
 

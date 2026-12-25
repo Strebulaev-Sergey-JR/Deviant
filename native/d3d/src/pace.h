@@ -39,8 +39,36 @@ private:
     uint32_t count_ = 0;
 };
 
+// What a time usually is: the middle one of the last few, so that a single long one changes nothing and a
+// lasting change is believed after three.
+class Usual {
+public:
+    void add(float value) { last_[count_++ % std::size(last_)] = value; }
+    void shrink(float part) {
+        for (float& v : last_) v -= v * part;
+    }
+    float value() const {
+        float sorted[std::size(last_)] = {};
+        const uint32_t count = std::min<uint32_t>(count_, std::size(last_));
+        std::copy_n(last_, count, sorted);
+        std::sort(sorted, sorted + count);
+        return count ? sorted[count / 2] : 0;
+    }
+
+private:
+    float last_[5] = {};
+    uint32_t count_ = 0;
+};
+
 class Pace {
 public:
+    // What became of a frame.
+    struct Frame {
+        int64_t begun = 0, held = 0;   // when the game began with it, and for how long it was kept from that
+        int64_t given = 0;             // when it was given away
+        int64_t ready = 0, taken = 0;  // when it was recorded, and when the chip and the screen had room for it
+    };
+
     // A frame is ready to be given away: for how long it is kept first. [period]: how long the screen shows
     // a picture, [interval]: for how many of them the game wants it to be seen, [busy]: how long the chip
     // needs for a frame.
@@ -52,37 +80,66 @@ public:
             choose(float(period));
         }
         const uint32_t times = interval > 1 ? interval : times_;
+        every_ = times > 1 ? int64_t(times) * period : 0;
         due_ += int64_t(times) * period;
         // Behind a frame that came a little late the next one still comes in time. After one that came
         // much later nothing has to be caught up with.
         if (times < 2 || !shown_ || now - due_ > period / 2) due_ = now;
         shown_ = std::max(now, due_);
-        return kept_ = shown_ - now;
+        if (begun_) game_.add(float(now - begun_));
+        return shown_ - now;
     }
 
-    // The game may go on: for how long it had better not begin the next frame. [waited]: for how long the
-    // last frame lay finished before the chip or the screen took it.
-    //
-    // A game that is quicker than they are fills the queue before them, and what the player does is seen
-    // only when all of that has been drawn. So the next frame begins as long after this one as the ones
-    // before did, only later by as much as this one came too early: the game looks at the buttons later,
-    // and nothing is drawn later.
-    int64_t hold(int64_t now, uint32_t waited) {
-        const int64_t early = waited + kept_, took = now - begun_;
-        if (!begun_ || took > PAUSE) {
-            begun_ = now;
-            return rested_ = 0;
+    // The frame that show() was asked about last. The two times that are missing are found out later.
+    Frame frame() const { return {begun_, rested_, shown_}; }
+
+    // A frame was taken. Each is told of once, in their order.
+    void taken(const Frame& frame) {
+        const int64_t gap = frame.taken - last_.taken, waited = frame.taken - frame.ready;
+        if (last_.taken && gap < PAUSE) {
+            const float each = each_.value();
+            owed_ = std::min(owed_ + float(frame.held), each);
+            if (waited > 100) {
+                // It lay there until there was room, so it is the chip or the screen that sets the pace.
+                each_.add(float(gap));
+                owed_ = std::min(owed_, std::max(0.f, each_.value() - float(waited)));
+            } else {
+                // They had to wait for it, as far as the game was held back that is why.
+                if (each > 0 && float(gap) > each) {
+                    margin_ = std::min(margin_ + std::min(float(gap) - each, owed_), each);
+                    owed_ = 0;
+                }
+                // And perhaps they have become quicker, which cannot be seen while they wait.
+                each_.shrink(1 / 16.f);
+            }
+            // In the long run as much is taken from the margin as late frames add to it: a hundredth of
+            // the time is what holding back may cost.
+            margin_ = std::max(LEAST, margin_ - each_.value() * 0.01f);
         }
-        apart_ += (std::fabs(float(early) - early_) - apart_) / 16;
-        early_ += (float(early) - early_) / 4;
-        // So much stays in the queue, for frames that take longer than the one before.
-        const float margin = 1500 + 3 * apart_;
-        const int64_t due = begun_ + int64_t(time_ + (std::min(early_, time_) - margin) * 0.2f);
-        // A frame that nobody had to wait for shows that it is the game that takes the time.
-        rested_ = early > 200 && due - now >= 200 ? std::min<int64_t>(due - now, PAUSE / 2) : 0;
-        time_ += (float(now + rested_ - begun_) - time_) / 16;
+        recording_.add(float(frame.ready - frame.given));
+        last_ = frame;
+    }
+
+    // The game may go on: for how long it had better not begin the next frame.
+    //
+    // A game that is quicker than the chip or the screen fills the queue before them, and what the player
+    // does is seen only when all of that has been drawn. So the next frame begins as late as it can and
+    // still be ready when there is room for it: the game looks at the buttons later, and nothing is drawn
+    // later. How much sooner than that it has to begin, as not all frames take equally long, is learnt from
+    // those that came too late.
+    int64_t hold(int64_t now) {
+        int64_t due = 0;
+        if (begun_ && now - begun_ < PAUSE) {
+            const float game = game_.value(), recording = recording_.value(), each = each_.value();
+            if (each > 0) {
+                const int64_t before = last_.begun == begun_ ? last_.taken : std::max(shown_ + int64_t(recording), last_.taken + int64_t(each));
+                due = before + int64_t(each - margin_ - game - recording);
+            }
+            if (every_) due = std::max(due, shown_ + every_ - int64_t(margin_ + game));
+        }
+        rested_ = due - now >= 200 ? std::min<int64_t>(due - now, PAUSE / 2) : 0;
         begun_ = now + rested_;
-        slack_[frames_++ % std::size(slack_)] = uint32_t(rested_ + waited);
+        slack_[frames_++ % std::size(slack_)] = uint32_t(rested_ + std::clamp<int64_t>(last_.taken - last_.ready, 0, PAUSE));
         return rested_;
     }
 
@@ -102,8 +159,15 @@ private:
     }
 
     static constexpr int64_t PAUSE = 200'000;  // a frame that takes longer says nothing about the next
-    int64_t shown_ = 0, due_ = 0, kept_ = 0, begun_ = 0, rested_ = 0;
-    float need_ = 0, time_ = 0, early_ = 0, apart_ = 0;
+    static constexpr float LEAST = 1500;
+    int64_t shown_ = 0, due_ = 0, begun_ = 0, rested_ = 0, every_ = 0;
+    float need_ = 0;
+    // How long the game takes for a frame, a thread of ours to record it, and the chip or the screen until
+    // there is room for the next one.
+    Usual game_, recording_, each_;
+    float margin_ = LEAST;
+    float owed_ = 0;  // how much sooner the last frames could have come if none had been held back
+    Frame last_;
     uint32_t times_ = 1, differs_ = 0, seen_ = 0, frames_ = 0;
     uint32_t slack_[8] = {};
 };
