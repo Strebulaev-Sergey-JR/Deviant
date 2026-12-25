@@ -10,6 +10,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 
 namespace cpu {
@@ -130,6 +131,9 @@ public:
 
     // The program's code there has changed.
     void forget(uint64_t from, uint64_t size);
+    // It may change from now on. `then` lets that happen, once nothing is left of what was translated
+    // and before anything can be translated anew.
+    void forget(uint64_t from, uint64_t size, const std::function<void()>& then);
     Counts counts() const;
 
 private:

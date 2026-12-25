@@ -613,4 +613,11 @@ void Machine::forget(uint64_t from, uint64_t size) {
     p.drop(from, from + size);
 }
 
+void Machine::forget(uint64_t from, uint64_t size, const std::function<void()>& then) {
+    Parts& p = *parts;
+    const Holding holding(p.lock);
+    p.drop(from, from + size);
+    then();
+}
+
 }  // namespace cpu

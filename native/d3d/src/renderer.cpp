@@ -2,6 +2,7 @@
 
 #include "device.h"
 #include "log.h"
+#include "meter.h"
 #include "store.h"
 
 #include <algorithm>
@@ -69,6 +70,8 @@ Renderer::~Renderer() {
     reset();
     clears_.clear();
     active_.clear();
+    work_.clear();
+    workFrom_.reset();
     passColors_ = {};
     passDepth_ = nullptr;
     auto& vk = gpu.vk;
@@ -92,6 +95,9 @@ Renderer::~Renderer() {
 VkCommandBuffer Renderer::commands() {
     if (commands_) return commands_;
     commands_ = gpu.begin(pools_);
+    // The chip may be so far behind that its answers would pile up.
+    if (work_.size() < 32) workFrom_ = queryPools_.take(QueryPools::Timestamp);
+    if (workFrom_) gpu.vk.CmdWriteTimestamp2(commands_, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, workFrom_->pool, workFrom_->index);
     // Nothing set in another command buffer counts in this one.
     dirty_ = ALL;
     look_ = true;
@@ -125,6 +131,11 @@ void Renderer::submit(VkSemaphore wait, VkSemaphore signal) {
         info.memoryBarrierCount = 1;
         info.pMemoryBarriers = &b;
         vk.CmdPipelineBarrier2(commands_, &info);
+        if (auto to = workFrom_ ? queryPools_.take(QueryPools::Timestamp) : nullptr) {
+            vk.CmdWriteTimestamp2(commands_, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, to->pool, to->index);
+            work_.push_back({gpu.recording, std::move(workFrom_), std::move(to)});
+        }
+        workFrom_.reset();
         vk.EndCommandBuffer(commands_);
     }
     VkCommandBufferSubmitInfo buffers[2] = {};
@@ -159,7 +170,29 @@ void Renderer::submit(VkSemaphore wait, VkSemaphore signal) {
     passes_ = 0;
     gpu.recording = number + 1;
     gpu.collect();
+    meter::count(meter::Submissions);
+    measureWork();
     submitting_ = false;
+}
+
+void Renderer::measureWork() {
+    const uint64_t completed = gpu.completed();
+    while (!work_.empty() && work_.front().submission <= completed) {
+        uint64_t times[2] = {};
+        const QueryPools::Shared* const slots[] = {&work_.front().from, &work_.front().to};
+        bool known = !gpu.lost;
+        for (int n = 0; n < 2 && known; n++) {
+            known = gpu.vk.GetQueryPoolResults(gpu.device, (*slots[n])->pool, (*slots[n])->index, 1, sizeof(uint64_t), &times[n], sizeof(uint64_t),
+                                               VK_QUERY_RESULT_64_BIT) == VK_SUCCESS;
+        }
+        // One may begin before the chip is through with the last.
+        times[0] = std::max(times[0], workEnd_);
+        if (known && times[1] > times[0]) {
+            workEnd_ = times[1];
+            meter::parts[meter::Drawn] += uint64_t(double(times[1] - times[0]) * double(gpu.caps.properties.limits.timestampPeriod));
+        }
+        work_.pop_front();
+    }
 }
 
 void Renderer::use(Resource& r, bool write) {
@@ -503,6 +536,7 @@ void Renderer::endPass() {
     gpu.vk.CmdEndRendering(commands_);
     inPass_ = false;
     look_ = true;
+    meter::count(meter::Passes);
     // A chip with nothing to do may as well begin with what there is of the frame.
     if (++passes_ >= 3 && !submitting_ && clears_.empty() && gpu.completed() + 1 >= gpu.recording) submit();
 }
@@ -797,6 +831,7 @@ void Renderer::setState() {
 
 bool Renderer::prepareDraw(bool indexed) {
     if (gpu.lost) return false;
+    meter::count(meter::Draws);
     commands();
     if ((dirty_ & TARGETS) && inPass_) {
         bool same = passDepth_ == depth_.get();
@@ -910,6 +945,7 @@ void Renderer::drawAuto() {
 bool Renderer::prepareDispatch() {
     auto& s = stages_[int(Stage::Compute)];
     if (!s.code || gpu.lost) return false;
+    meter::count(meter::Dispatches);
     endPass();
     commands();
     if (stageConflicts(Stage::Compute, false)) barrier();

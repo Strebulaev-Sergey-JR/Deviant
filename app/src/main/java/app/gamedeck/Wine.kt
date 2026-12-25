@@ -3,6 +3,7 @@ package app.gamedeck
 import android.content.Context
 import android.system.ErrnoException
 import android.system.Os
+import app.gamedeck.play.Pace
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -350,7 +351,8 @@ class Wine(
             "WINEFSYNC" to "1",
             // Lets each program move its memory out of the way when the player looks elsewhere.
             "LD_PRELOAD" to File(context.applicationInfo.nativeLibraryDir, "libgamedeck_rest.so").path,
-        ) + caches(store) + graphics(context) + textures() + (if (saving) Savings.variables(context) else emptyMap()) + extra
+        ) + caches(store) + graphics(context) + textures() + (if (saving) Savings.variables(context) else emptyMap()) +
+            Pace.variables(context) + extra
     }
 
     /**

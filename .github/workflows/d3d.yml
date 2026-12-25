@@ -124,6 +124,8 @@ jobs:
           timeout 120 xvfb-run -a wineboot -i
           cd tests
           export GAMEDECK_TEST_VIDEO="$(winepath -w video.mp4 2> /dev/null)"
+          mkdir pace
+          export GAMEDECK_PACE="$(winepath -w pace 2> /dev/null)" GAMEDECK_PACE_EVERY=1
           if [ ${{ matrix.direct3d }} = kept ]; then
             mkdir store
             export GAMEDECK_TEXTURE_STORE="$(winepath -w store 2> /dev/null)" GAMEDECK_TEXTURE_SETTLE=60 GAMEDECK_TEXTURE_IDLE=250 GAMEDECK_TEXTURE_LEAST=1
@@ -132,6 +134,10 @@ jobs:
           grep -v '^info\|^    Objects\|^        \[' out.log | cut -c 1-1000 | head -n 400 || true
           grep -qE '^[1-9][0-9]* tests, 0 failed' out.log
           if grep -E 'VUID|SYNC-HAZARD|Validation Error' out.log; then exit 1; fi
+          if [ ${{ matrix.direct3d }} != dxvk ]; then
+            cat pace/*
+            grep -qE 'frames [1-9].* drawn [1-9]' pace/*
+          fi
           if [ ${{ matrix.direct3d }} = kept ]; then
             cat store/state
             grep -qE 'left [1-9][0-9]* back [1-9]' store/state

@@ -145,6 +145,15 @@ private:
 
     Pipelines& pipelines_;
     QueryPools& queryPools_;
+    // How long the chip was at work on each submission, for the report.
+    struct Work {
+        uint64_t submission;
+        QueryPools::Shared from, to;
+    };
+    std::deque<Work> work_;
+    QueryPools::Shared workFrom_;
+    uint64_t workEnd_ = 0;
+    void measureWork();
 
     // ---- Recording ----
     std::deque<Gpu::CommandPool> pools_;

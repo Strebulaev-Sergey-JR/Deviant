@@ -1,10 +1,14 @@
 #include "stream.h"
 
+#include "meter.h"
+
 namespace gd {
 
 CommandQueue::CommandQueue(Renderer& renderer) : renderer_(renderer) {
     thread_ = CreateThread(nullptr, 1 << 20, thread, this, 0, nullptr);
-    if (thread_) SetThreadPriority(thread_, THREAD_PRIORITY_ABOVE_NORMAL);
+    if (!thread_) return;
+    SetThreadPriority(thread_, THREAD_PRIORITY_ABOVE_NORMAL);
+    SetThreadDescription(thread_, L"gd-record");
 }
 
 CommandQueue::~CommandQueue() {
@@ -56,7 +60,10 @@ DWORD WINAPI CommandQueue::thread(void* self) {
 void CommandQueue::loop() {
     lock_.lock();
     while (true) {
-        while (chunks_.empty() && !ending_) SleepConditionVariableSRW(&more_, lock_.native(), INFINITE, 0);
+        if (chunks_.empty() && !ending_) {
+            const meter::Span span(meter::Idle);
+            while (chunks_.empty() && !ending_) SleepConditionVariableSRW(&more_, lock_.native(), INFINITE, 0);
+        }
         if (chunks_.empty()) break;
         auto chunk = std::move(chunks_.front());
         chunks_.pop_front();

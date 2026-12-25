@@ -30,6 +30,7 @@ object Report {
     private const val SAMPLES = 12
     private const val EXITS = 2
     private const val PROGRAMS = 6
+    private const val PACE_LINES = 12
     private val SIZES = setOf("taken", "saved", "disk")
     private val SIGN_INS = Regex("eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_.-]+")
     private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck|Deviant")
@@ -49,6 +50,7 @@ object Report {
         val chosen = settings.copy(program = null, arguments = "").toString()
         file(context).writeText("$appId\n${command.joinToString(" ")}\nWith: $direct3d, $translator\n$chosen\n${free(context)} MB of memory were free before it")
         samples(context).delete()
+        Pace.started(context)
     }
 
     private fun samples(context: Context) = File(context.filesDir, "memory")
@@ -122,6 +124,7 @@ object Report {
         }
         section("Errors", log?.let { file -> tail(file, ERROR_LINES) { ERRORS.containsMatchIn(it) && wanted(it) } }.orEmpty())
         section("Crash", log?.let(::crash).orEmpty())
+        section("Speed", Pace.told(context, PACE_LINES))
         // What Deviant's own parts have to say, first of all what they cannot do.
         section("Own parts", log?.let { file -> tail(file, OWN_LINES) { it.startsWith("gamedeck: ") && "put to rest" !in it } }.orEmpty())
         val appId = started.substringBefore('\n').toIntOrNull() ?: 0

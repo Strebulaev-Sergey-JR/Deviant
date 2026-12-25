@@ -3,6 +3,7 @@
 #include "swapchain.h"
 
 #include "log.h"
+#include "meter.h"
 
 #include <algorithm>
 
@@ -141,6 +142,7 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait)
             if (acquires_.size() > images_.size()) {
                 acquire = acquires_.front();
                 acquires_.pop_front();
+                const meter::Span span(meter::Chip);
                 gpu_.wait(acquire.submission);
             } else {
                 VkSemaphoreCreateInfo info = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
@@ -151,6 +153,7 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait)
         if (result == VK_NOT_READY || result == VK_TIMEOUT) {
             // The chip may begin with the frame while the screen is waited for.
             r.flush();
+            const meter::Span span(meter::Screen);
             result = vk.AcquireNextImageKHR(gpu_.device, chain_, 2'000'000'000ull, acquire.semaphore, VK_NULL_HANDLE, &index);
         }
         if (result == VK_ERROR_OUT_OF_DATE_KHR) stale_ = true;
@@ -215,7 +218,10 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait)
         }
     }
     // Never more than two frames on the chip: what is drawn further ahead only comes later to the eye.
-    gpu_.wait(previous_);
+    {
+        const meter::Span span(meter::Chip);
+        gpu_.wait(previous_);
+    }
     previous_ = gpu_.recording - 1;
     gpu_.savePipelines(false);
     if (frameDone) ReleaseSemaphore(frameDone, 1, nullptr);
@@ -338,6 +344,7 @@ void SwapChain::pace(UINT interval) {
         LONGLONG next = shownAt_ + second.QuadPart * interval / rate;
         // A frame that came late does not make the next one hurry.
         if (next > now.QuadPart) {
+            const meter::Span span(meter::Paced);
             Sleep(DWORD((next - now.QuadPart) * 1000 / second.QuadPart));
             while (now.QuadPart < next) QueryPerformanceCounter(&now);
         }
@@ -349,6 +356,7 @@ HRESULT SwapChain::Present(UINT interval, UINT flags) {
     if (interval > 4) return DXGI_ERROR_INVALID_CALL;
     if (device_->gpu().lost) return DXGI_ERROR_DEVICE_REMOVED;
     if (flags & DXGI_PRESENT_TEST) return S_OK;
+    meter::frame(desc_.Width, desc_.Height);
     pace(interval);
     auto& context = device_->immediate();
     uint64_t ticket;
@@ -370,6 +378,7 @@ HRESULT SwapChain::Present(UINT interval, UINT flags) {
         return GetEnvironmentVariableA("GAMEDECK_SHORT_QUEUE", value, sizeof value) && value[0] == '1';
     }();
     size_t ahead = shortest ? 0 : std::min(asked, 2u) - 1;
+    const meter::Span span(meter::Behind);
     while (tickets_.size() > ahead) {
         device_->queue().wait(tickets_.front());
         tickets_.pop_front();

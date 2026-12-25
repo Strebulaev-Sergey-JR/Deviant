@@ -1,6 +1,7 @@
 #include "pipeline.h"
 
 #include "log.h"
+#include "meter.h"
 
 #include <algorithm>
 #include <type_traits>
@@ -233,6 +234,7 @@ struct Pipelines::Parts {
             return VK_NULL_HANDLE;
         }
         gpu.newPipelines++;
+        meter::count(meter::Pipelines);
         return out;
     }
 };
@@ -437,6 +439,7 @@ VkPipeline Pipelines::makeCompute(ShaderCode& code) {
     VkResult result = gpu_.vk.CreateComputePipelines(gpu_.device, gpu_.pipelineCache, 1, &info, nullptr, &out);
     if (result != VK_SUCCESS) GD_LOG_SOME("the driver refused a compute pipeline: %d", result);
     gpu_.newPipelines++;
+    meter::count(meter::Pipelines);
     Guard guard(code.libraryLock);
     code.computeLayout = l;
     code.libraries[0] = out;
