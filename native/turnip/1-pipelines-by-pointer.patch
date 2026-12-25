@@ -64,7 +64,7 @@ to its own copy does.
     const struct ir3_const_state *const_state = &link->const_state;
  
     return DIV_ROUND_UP(const_state->num_driver_params - IR3_DP_FS_DYNAMIC, 4);
-@@ -8632,16 +8636,16 @@ tu6_draw_common(struct tu_cmd_buffer *cmd,
+@@ -8632,16 +8636,19 @@ tu6_draw_common(struct tu_cmd_buffer *cmd,
                  /* note: draw_count is 0 for indirect */
                  uint32_t draw_count)
  {
@@ -72,6 +72,9 @@ to its own copy does.
 +   const struct tu_program_state *program = cmd->state.program;
     struct tu_render_pass_state *rp = &cmd->state.rp;
  
++   /* The tracepoint only reads the names, but its type does not say so. */
++   char(*stage_blake3)[BLAKE3_HEX_LEN] =
++      const_cast<char(*)[BLAKE3_HEX_LEN]>(program->stage_blake3);
     trace_start_draw(
        &cmd->rp_trace, &cmd->draw_cs, cmd, draw_count,
 -      cmd->state.program.stage_blake3[MESA_SHADER_VERTEX],
@@ -79,15 +82,15 @@ to its own copy does.
 -      cmd->state.program.stage_blake3[MESA_SHADER_TESS_EVAL],
 -      cmd->state.program.stage_blake3[MESA_SHADER_GEOMETRY],
 -      cmd->state.program.stage_blake3[MESA_SHADER_FRAGMENT]);
-+      cmd->state.program->stage_blake3[MESA_SHADER_VERTEX],
-+      cmd->state.program->stage_blake3[MESA_SHADER_TESS_CTRL],
-+      cmd->state.program->stage_blake3[MESA_SHADER_TESS_EVAL],
-+      cmd->state.program->stage_blake3[MESA_SHADER_GEOMETRY],
-+      cmd->state.program->stage_blake3[MESA_SHADER_FRAGMENT]);
++      stage_blake3[MESA_SHADER_VERTEX],
++      stage_blake3[MESA_SHADER_TESS_CTRL],
++      stage_blake3[MESA_SHADER_TESS_EVAL],
++      stage_blake3[MESA_SHADER_GEOMETRY],
++      stage_blake3[MESA_SHADER_FRAGMENT]);
  
     /* Emit state first, because it's needed for bandwidth calculations */
     uint32_t dynamic_draw_state_dirty = 0;
-@@ -8714,7 +8718,7 @@ tu6_draw_common(struct tu_cmd_buffer *cmd,
+@@ -8714,7 +8721,7 @@ tu6_draw_common(struct tu_cmd_buffer *cmd,
     }
  
     if (cmd->device->physical_device->info->props.has_rt_workaround &&
@@ -96,7 +99,7 @@ to its own copy does.
        tu_set_render_mode<CHIP>(cs, { .shader_uses_rt = true });
     }
  
-@@ -8972,7 +8976,7 @@ static uint32_t
+@@ -8972,7 +8979,7 @@ static uint32_t
  vs_params_offset(struct tu_cmd_buffer *cmd)
  {
     const struct tu_program_descriptor_linkage *link =

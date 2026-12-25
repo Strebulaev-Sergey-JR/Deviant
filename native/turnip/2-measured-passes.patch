@@ -611,7 +611,7 @@ What is drawn stays the same. Other chips keep what they had.
  
     if (!resuming && cmd->device->dbg_renderpass_stomp_cs) {
        tu_cs_emit_call(&cmd->cs, cmd->device->dbg_renderpass_stomp_cs);
-@@ -8682,6 +8722,9 @@ tu6_draw_common(struct tu_cmd_buffer *cmd,
+@@ -8685,6 +8725,9 @@ tu6_draw_common(struct tu_cmd_buffer *cmd,
     if (cmd->vk.dynamic_graphics_state.ds.stencil.test_enable)
        rp->drawcall_bandwidth_per_sample_sum += stencil_bandwidth * 2;
  
@@ -621,7 +621,7 @@ What is drawn stays the same. Other chips keep what they had.
     if (cmd->state.dirty & TU_CMD_DIRTY_FS)
        tu_flush_dynamic_input_attachments<CHIP>(cmd);
  
-@@ -9139,6 +9182,14 @@ tu6_emit_empty_vs_params(struct tu_cmd_buffer *cmd)
+@@ -9142,6 +9185,14 @@ tu6_emit_empty_vs_params(struct tu_cmd_buffer *cmd)
     cmd->state.last_vs_params.empty = true;
  }
  
@@ -636,7 +636,7 @@ What is drawn stays the same. Other chips keep what they had.
  template <chip CHIP>
  VKAPI_ATTR void VKAPI_CALL
  tu_CmdDraw(VkCommandBuffer commandBuffer,
-@@ -9153,6 +9204,7 @@ tu_CmdDraw(VkCommandBuffer commandBuffer,
+@@ -9156,6 +9207,7 @@ tu_CmdDraw(VkCommandBuffer commandBuffer,
     tu6_emit_vs_params(cmd, 0, firstVertex, firstInstance);
  
     tu6_draw_common<CHIP>(cmd, cs, false, vertexCount);
@@ -644,7 +644,7 @@ What is drawn stays the same. Other chips keep what they had.
  
     tu_cs_emit_pkt7(cs, CP_DRAW_INDX_OFFSET, 3);
     tu_cs_emit(cs, tu_draw_initiator(cmd, DI_SRC_SEL_AUTO_INDEX));
-@@ -9227,6 +9279,7 @@ tu_CmdDrawIndexed(VkCommandBuffer commandBuffer,
+@@ -9230,6 +9282,7 @@ tu_CmdDrawIndexed(VkCommandBuffer commandBuffer,
     tu6_emit_vs_params(cmd, 0, vertexOffset, firstInstance);
  
     tu6_draw_common<CHIP>(cmd, cs, true, indexCount);

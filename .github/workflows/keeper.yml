@@ -1,5 +1,6 @@
-# Tests what goes into the runtime without building all of it, which takes most of an hour: the part
-# of Wine that puts away the memory a program does not use, and the driver for the graphics chip.
+# Tests what goes into the runtime without building all of it, which takes most of an hour: the parts
+# of Wine that put away the memory a program does not use and play its sound, and the driver for the
+# graphics chip.
 name: keeper
 on:
   pull_request:
@@ -35,6 +36,23 @@ jobs:
           gcc -std=gnu17 -O2 -Wall -Wextra -DKEEPER_TEST -D_GNU_SOURCE -rdynamic -o keeper \
             native/wine/keeper.c native/wine/test/keeper.c -pthread -ldl
           GAMEDECK_KEEP=$PWD/kept GAMEDECK_KEEP_CODE=$PWD/code GAMEDECK_KEEP_PACE=50 ./keeper 40
+  sound:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          # The checker of races does not get along with addresses that are as random as they are here.
+          sudo sysctl -q vm.mmap_rnd_bits=28
+          for checker in address,undefined thread; do
+            gcc -std=gnu17 -O2 -g -Wall -Wextra -fsanitize=$checker -fno-sanitize-recover=all -Inative/wine/test \
+              -DSOUND_TEST -Dclock_gettime=test_clock_gettime -Dpoll=test_poll -c -o output.o native/wine/wineaaudio.drv/sound.c
+            gcc -std=gnu17 -O2 -g -Wall -Wextra -fsanitize=$checker -fno-sanitize-recover=all -Inative/wine/test \
+              -o sound native/wine/test/sound.c output.o -pthread -lm
+            ./sound
+          done
   # The same source, patches and script as in the runtime, whose recipe is read here for all three.
   driver:
     runs-on: ubuntu-24.04
