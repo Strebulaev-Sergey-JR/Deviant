@@ -43,7 +43,11 @@ private fun Activity.keepClearOfCamera() {
         }
         val portrait = view.resources.configuration.isPortrait
         val top = maxOf(cutout?.safeInsetTop ?: 0, if (portrait) statusBar else 0)
-        view.setPadding(cutout?.safeInsetLeft ?: 0, top, cutout?.safeInsetRight ?: 0, 0)
+        // The window is drawn edge to edge, so it is not shrunk for the keyboard: the content is.
+        val keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom
+        view.setPadding(cutout?.safeInsetLeft ?: 0, top, cutout?.safeInsetRight ?: 0, keyboard)
+        // While typing, the menu would only take what room is left.
+        view.findViewById<View>(R.id.rail)?.visibility = if (keyboard > 0) View.GONE else View.VISIBLE
         insets
     }
     content.requestApplyInsets()

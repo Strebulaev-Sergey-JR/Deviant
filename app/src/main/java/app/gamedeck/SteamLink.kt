@@ -9,6 +9,7 @@ import `in`.dragonbra.javasteam.steam.handlers.steamuser.SteamUser
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.callback.LoggedOnCallback
 import `in`.dragonbra.javasteam.steam.steamclient.SteamClient
 import `in`.dragonbra.javasteam.steam.steamclient.callbackmgr.CallbackManager
+import `in`.dragonbra.javasteam.steam.steamclient.callbackmgr.CallbackMsg
 import `in`.dragonbra.javasteam.steam.steamclient.callbacks.ConnectedCallback
 import `in`.dragonbra.javasteam.steam.steamclient.callbacks.DisconnectedCallback
 import org.bouncycastle.jce.provider.BouncyCastleProvider
@@ -82,6 +83,11 @@ class SteamLink(session: Session, loginId: Int) : Closeable {
             close()
             throw e
         }
+    }
+
+    /** Hears of everything of one kind that Steam sends from here on. */
+    fun <T : CallbackMsg> subscribe(kind: Class<T>, heard: (T) -> Unit) {
+        callbacks.subscribe(kind) { heard(it) }
     }
 
     override fun close() {

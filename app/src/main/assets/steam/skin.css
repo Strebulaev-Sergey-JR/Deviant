@@ -280,3 +280,9 @@ html.dv .apphub_StoreAppData, html.dv .apphub_HeaderTop { background: transparen
 html.dv #CommunityTemplate div:has(> div > div > a > h1), html.dv #CommunityTemplate div:has(> div > div > div > a > h1) {
     background: var(--dv-card) !important;
 }
+
+/* Inside the app's own bar and tabs, Steam's header and menus are not shown a second time. */
+html.dv-shell .responsive_header, html.dv-shell #global_header, html.dv-shell #store_nav_area,
+html.dv-shell #responsive_store_nav_ctn, html.dv-shell .responsive_local_menu_tab,
+html.dv-shell header:has(nav), html.dv-shell body > header { display: none !important; }
+html.dv-shell .responsive_page_content { padding-top: 0 !important; margin-top: 0 !important; }

@@ -51,7 +51,7 @@ jobs:
         include:
           - { android: 12, part: language }
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 15
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v7
         with:
@@ -64,7 +64,7 @@ jobs:
           grep -q binder /proc/filesystems || sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
           sudo apt-get update -qq
           sudo apt-get install -y -qq adb imagemagick
-      - run: timeout 12m tests/device/screens.sh app-debug.apk ${{ matrix.android }} results ${{ matrix.part }}
+      - run: timeout 14m tests/device/screens.sh app-debug.apk ${{ matrix.android }} results ${{ matrix.part }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

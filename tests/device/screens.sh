@@ -63,6 +63,36 @@ pages() { # prefix
     on input swipe 500 900 500 200 200; sleep 1; shot "$1-options-end"
     tap tab_settings && shot "$1-settings"
     on input swipe 500 900 500 200 200; sleep 1; shot "$1-settings-end"
+    tap tab_steam && sleep 12 && shot "$1-steam"
+    tap steam_tab_chat && shot "$1-chat" && tap Alex && shot "$1-talk"
+}
+
+# Words that must be on the screen for a step to count as done.
+expect() {
+    look
+    if grep -q "$1" "$results/ui.xml"; then say "PASS $2"; else say "FAIL $2"; failed=1; fi
+}
+
+steam() {
+    demo; sleep 4; tap tab_steam; sleep 15; shot f-store
+    expect 'id/item_name' "the store's shelves are filled"
+    on input swipe 500 1800 500 500 300; sleep 3; shot f-store-scrolled
+    tap steam_search && sleep 2 && on input text portal && sleep 10 && shot f-search
+    expect 'Portal 2' "the search finds a game"
+    tap "Portal 2" && sleep 15 && shot f-game
+    expect 'id/product_buy' "a game's page opens"
+    on input swipe 500 1800 500 500 300; sleep 3; shot f-game-scrolled
+    on input swipe 500 1800 500 200 200; sleep 3; shot f-game-end
+    tap steam_back && sleep 2 && shot f-back
+    tap steam_tab_wishlist && sleep 10 && shot f-wishlist
+    tap steam_tab_community && sleep 30 && shot f-community
+    tap steam_more && shot f-more
+    on input keyevent KEYCODE_BACK; sleep 1
+    tap steam_tab_chat && sleep 2 && shot f-chat
+    tap Alex && sleep 2 && shot f-talk
+    tap talk_line && sleep 2 && on input text hello && sleep 1 && shot f-typing
+    tap talk_send && sleep 2 && shot f-sent
+    expect 'text="hello"' "what was typed is in the conversation"
 }
 
 language() {
@@ -101,7 +131,7 @@ upright() {
     demo --es web https://store.steampowered.com/app/620/; sleep 25; shot e-steam-page
     on input swipe 500 1800 500 400 300; sleep 3; shot e-steam-page-scrolled
     demo --ez empty true; sleep 5; shot c-empty
-    tap tab_steam; sleep 3; shot c-steam
+    steam
 }
 
 sideways() {

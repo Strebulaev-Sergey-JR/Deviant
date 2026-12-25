@@ -51,6 +51,8 @@ object SteamWeb {
             .put("colors", colors)
             .put("css", file("skin.css"))
             .put("back", context.getString(R.string.back))
+            // The app has a bar and tabs of its own, so Steam's header goes.
+            .put("shell", true)
         return "${file("skin.js")}($config);"
     }
 
@@ -109,7 +111,15 @@ object SteamWeb {
     }"""
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun create(context: Context, onLoading: (WebView, Boolean) -> Unit, onGone: (WebView) -> Unit) = WebView(context).apply {
+    fun create(
+        context: Context,
+        onLoading: (WebView, Boolean) -> Unit,
+        onGone: (WebView) -> Unit,
+        /** The page has something to show, though it may still be loading. */
+        onShown: (WebView) -> Unit = {},
+        /** True for a link the app answers with a screen of its own. */
+        onLink: (Uri) -> Boolean = { false },
+    ) = WebView(context).apply {
         setBackgroundColor(Color.parseColor("#1B2838"))
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
@@ -131,7 +141,7 @@ object SteamWeb {
         }
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                if (isSteam(request.url)) return false
+                if (isSteam(request.url)) return request.isForMainFrame && request.hasGesture() && onLink(request.url)
                 if (request.isForMainFrame && request.url.scheme == "https") {
                     try {
                         view.context.startActivity(Intent(Intent.ACTION_VIEW, request.url))
@@ -148,6 +158,7 @@ object SteamWeb {
 
             override fun onPageCommitVisible(view: WebView, url: String?) {
                 if (skin != null && !early) view.evaluateJavascript(skin, null)
+                onShown(view)
             }
 
             override fun onPageFinished(view: WebView, url: String?) {

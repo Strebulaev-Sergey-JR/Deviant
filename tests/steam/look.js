@@ -12,7 +12,7 @@ const colors = {
     bg: '#0d111a', card: '#182030', high: '#253046', edge: '#2c384e', text: '#f4f7fb',
     muted: '#a0acbf', accent: '#3ddc84', 'on-accent': '#04160c', soft: 'rgba(61,220,132,0.16)',
 };
-const config = { colors, css: fs.readFileSync(path.join(assets, 'skin.css'), 'utf8') };
+const config = { colors, shell: true, css: fs.readFileSync(path.join(assets, 'skin.css'), 'utf8') };
 const script = `(${fs.readFileSync(path.join(assets, 'skin.js'), 'utf8')})(${JSON.stringify(config)})`;
 
 const STORE = 'https://store.steampowered.com';

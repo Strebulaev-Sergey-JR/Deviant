@@ -298,5 +298,41 @@
         <item>Палец двигает курсор, тап — клик</item>
     </string-array>
     <string name="steam_original">Оригинальный вид Steam</string>
-    <string name="steam_original_note">Страницы Steam без оформления Deviant</string>
+    <string name="steam_original_note">Оформление и экраны Deviant в разделе Steam</string>
+    <string name="steam_store">Магазин</string>
+    <string name="steam_wishlist">Желаемое</string>
+    <string name="steam_community">Сообщество</string>
+    <string name="steam_chat">Чат</string>
+    <string name="steam_search_hint">Поиск в магазине</string>
+    <string name="steam_cart">Корзина</string>
+    <string name="steam_more">Ещё</string>
+    <string name="steam_notifications">Уведомления</string>
+    <string name="steam_inventory">Инвентарь</string>
+    <string name="steam_market">Торговая площадка</string>
+    <string name="steam_profile">Профиль</string>
+    <string name="steam_account">Аккаунт</string>
+    <string name="store_free">Бесплатно</string>
+    <string name="store_buy">Купить на сайте Steam</string>
+    <string name="wish_add">В желаемое</string>
+    <string name="wish_remove">Убрать из желаемого</string>
+    <string name="in_library">В библиотеке</string>
+    <string name="game_about">Об игре</string>
+    <string name="game_developer">Разработчик</string>
+    <string name="game_publisher">Издатель</string>
+    <string name="game_released">Дата выхода</string>
+    <string name="game_genres">Жанр</string>
+    <string name="game_requirements">Системные требования</string>
+    <string name="game_full_page">Полная страница в Steam</string>
+    <string name="game_discuss">Обсуждения и руководства</string>
+    <string name="search_none">Ничего не найдено</string>
+    <string name="wishlist_empty">Список желаемого пуст</string>
+    <string name="chat_empty">Список друзей пуст</string>
+    <string name="chat_hint">Сообщение</string>
+    <string name="chat_send">Отправить</string>
+    <string name="chat_online">В сети</string>
+    <string name="chat_away">Отошёл</string>
+    <string name="chat_offline">Не в сети</string>
+    <string name="chat_playing">Играет: %1$s</string>
+    <string name="chat_no_messages">Сообщений пока нет</string>
+    <string name="chat_not_sent">Сообщение не отправлено</string>
 </resources>

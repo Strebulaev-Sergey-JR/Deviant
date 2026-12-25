@@ -298,5 +298,41 @@
         <item>なぞって矢印を移動、タップでクリック</item>
     </string-array>
     <string name="steam_original">Steam本来の表示</string>
-    <string name="steam_original_note">Deviantのデザインを使わないSteamのページ</string>
+    <string name="steam_original_note">Steam を Deviant のデザインと画面で表示</string>
+    <string name="steam_store">ストア</string>
+    <string name="steam_wishlist">ウィッシュリスト</string>
+    <string name="steam_community">コミュニティ</string>
+    <string name="steam_chat">チャット</string>
+    <string name="steam_search_hint">ストアを検索</string>
+    <string name="steam_cart">カート</string>
+    <string name="steam_more">その他</string>
+    <string name="steam_notifications">通知</string>
+    <string name="steam_inventory">インベントリ</string>
+    <string name="steam_market">コミュニティマーケット</string>
+    <string name="steam_profile">プロフィール</string>
+    <string name="steam_account">アカウント</string>
+    <string name="store_free">無料</string>
+    <string name="store_buy">Steam のサイトで購入</string>
+    <string name="wish_add">ウィッシュリストに追加</string>
+    <string name="wish_remove">ウィッシュリストから削除</string>
+    <string name="in_library">ライブラリにあります</string>
+    <string name="game_about">このゲームについて</string>
+    <string name="game_developer">開発元</string>
+    <string name="game_publisher">パブリッシャー</string>
+    <string name="game_released">リリース日</string>
+    <string name="game_genres">ジャンル</string>
+    <string name="game_requirements">システム要件</string>
+    <string name="game_full_page">Steam の全ページ</string>
+    <string name="game_discuss">ディスカッションとガイド</string>
+    <string name="search_none">見つかりませんでした</string>
+    <string name="wishlist_empty">ウィッシュリストは空です</string>
+    <string name="chat_empty">フレンドリストは空です</string>
+    <string name="chat_hint">メッセージ</string>
+    <string name="chat_send">送信</string>
+    <string name="chat_online">オンライン</string>
+    <string name="chat_away">退席中</string>
+    <string name="chat_offline">オフライン</string>
+    <string name="chat_playing">プレイ中: %1$s</string>
+    <string name="chat_no_messages">メッセージはまだありません</string>
+    <string name="chat_not_sent">メッセージを送信できませんでした</string>
 </resources>
