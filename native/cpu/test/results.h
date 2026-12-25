@@ -21,6 +21,7 @@ struct Result {
 struct VectorResult {
     uint8_t vector[16][16];
     uint64_t media[8];
+    uint8_t upper[16][16];
 };
 
 inline bool mapAt(uint64_t at, uint64_t size) {

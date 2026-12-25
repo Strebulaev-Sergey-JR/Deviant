@@ -49,8 +49,10 @@ struct alignas(16) State {
     uint32_t vectorControl = 0x1F80;  // MXCSR
     uint64_t rounding = 0;       // the same as the processor has it
     alignas(16) uint8_t operand[16] = {};  // for helpers
+    alignas(16) uint8_t spare[16] = {};
     alignas(16) uint8_t vector[16][16] = {};
     uint64_t media[8] = {};  // the numbers of the x87 unit as doubles, or those of MMX
+    alignas(16) uint8_t upper[16][16] = {};  // the upper halves of the registers of AVX
     uint64_t written = 0;    // where code that has to look after itself wrote last
 
     uint32_t flags() const;  // as x86 keeps them
@@ -66,6 +68,7 @@ struct Options {
     bool newer = false;   // the processor has the loads of ARMv8.3 that ask for no more order than x86
     bool fences = false;  // plain loads with a fence behind them, which some processors do faster
     bool strict = true;   // other threads see memory change in the order x86 promises
+    bool avx = false;     // tells the program that there is AVX; without that it works, but is not told of
     size_t room = 128u << 20;  // a direct jump reaches no further
     // Reads the program's code: how many bytes there were of those asked for.
     size_t (*read)(void* context, uint64_t from, uint8_t* to, size_t count) = nullptr;

@@ -363,7 +363,7 @@ void Translator::restoreFloat(const Instruction& i) {
     const Reg where = wholePlace(i);
     str(3, where, STATE, FIELD(argument));
     storeTop();
-    help(helpFloat, i.code == 0xAE ? LOAD_ALL : i.code == 0x120 ? LOAD_ENVIRONMENT : LOAD_FLOAT);
+    help(helpFloat, i.code == 0xAE ? i.kind == 5 ? LOAD_PARTS : LOAD_ALL : i.code == 0x120 ? LOAD_ENVIRONMENT : LOAD_FLOAT);
     movImm(PLACE, i.next());
     jump(shared.lookup);
 }

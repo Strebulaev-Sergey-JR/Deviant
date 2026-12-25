@@ -26,8 +26,10 @@ constexpr uint32_t shorten(int log) { return A::misc(0, log, 0x12); }
 constexpr uint32_t shortenSigned(int log) { return A::misc(0, log, 0x14); }
 constexpr uint32_t shortenToUnsigned(int log) { return A::misc(1, log, 0x12); }
 
+}  // namespace
+
 // Those that are a single instruction here too, with the operands in the same order.
-uint32_t oneForOne(int code) {
+uint32_t Translator::oneForOne(int code) {
     switch (code) {
         case 0x60: return A::mix(0, A::ZIP1);
         case 0x61: return A::mix(1, A::ZIP1);
@@ -83,8 +85,6 @@ uint32_t oneForOne(int code) {
         default: return 0;
     }
 }
-
-}  // namespace
 
 // ---- Numbers that wait ----
 
@@ -326,6 +326,26 @@ void Translator::vectorShift(const Instruction& i) {
     v3(same(low < 0xE0 || low >= 0xF0, log, 8), d, d, V1);
 }
 
+// Zero tells that nothing of the first is set, and the carry that nothing of the second is.
+void Translator::testFlags(int same, int other) {
+    fromVector64(T0, same);
+    laneTo(3, T1, same, 1);
+    orr(true, T0, T0, T1);
+    fromVector64(T1, other);
+    laneTo(3, T2, other, 1);
+    orr(true, T1, T1, T2);
+    cmp(true, T0, ZR);
+    cset(T2, EQ);
+    cmp(true, T1, ZR);
+    cset(T3, NE);
+    lsl(false, T2, T2, 30);
+    orr(false, T2, T2, T3, LSL, 29);
+    writeFlags(T2);
+    carry = Carry::Subtracted;
+    if (wants(PF)) movImm(PARITY, 1);
+    if (wants(AF)) movImm(ADJUST, 0);
+}
+
 void Translator::vectorHelp(const Instruction& i) {
     const int s = from(i, 16, V0);
     settleAll();
@@ -361,12 +381,12 @@ void Translator::vector(const Instruction& i) {
 
     if (table == 0 && low == 0xAE) {
         at = place(i, 4);
-        if (i.kind == 0) {
+        if (i.kind == 0 || i.kind == 4 || i.kind == 6) {
             settleAll();
             const Reg where = wholePlace(at);
             str(3, where, STATE, FIELD(argument));
             storeTop();
-            return help(helpFloat, SAVE_ALL);
+            return help(helpFloat, i.kind ? SAVE_PARTS : SAVE_ALL);
         }
         if (i.kind == 3) {
             ldr(2, T0, STATE, FIELD(vectorControl));
@@ -815,23 +835,7 @@ void Translator::vector(const Instruction& i) {
             const int s = from(i, 16, V0), d = keep();
             v3(AND, V1, d, s);
             v3(BIC, V2, s, d);
-            fromVector64(T0, V1);
-            laneTo(3, T1, V1, 1);
-            orr(true, T0, T0, T1);
-            fromVector64(T1, V2);
-            laneTo(3, T2, V2, 1);
-            orr(true, T1, T1, T2);
-            cmp(true, T0, ZR);
-            cset(T2, EQ);
-            cmp(true, T1, ZR);
-            cset(T3, NE);
-            lsl(false, T2, T2, 30);
-            orr(false, T2, T2, T3, LSL, 29);
-            writeFlags(T2);
-            carry = Carry::Subtracted;
-            if (wants(PF)) movImm(PARITY, 1);
-            if (wants(AF)) movImm(ADJUST, 0);
-            return;
+            return testFlags(V1, V2);
         }
         case M38 | P66 | 0x41: case M3A | P66 | 0x42: case M3A | P66 | 0x60: case M3A | P66 | 0x61: case M3A | P66 | 0x62:
         case M3A | P66 | 0x63: return vectorHelp(i);

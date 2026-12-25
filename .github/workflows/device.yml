@@ -44,6 +44,10 @@ jobs:
             "$GITHUB_WORKSPACE"/work/llvm-mingw-*/bin/${target%:*}-w64-mingw32-clang++ -std=c++20 -O1 -static -o "${target#*:}.exe" \
               "$GITHUB_WORKSPACE"/native/d3d/test/*.cpp -luser32 -ld3d11 -ldxguid
           done
+          for target in x86_64:cpu64 i686:cpu32; do
+            "$GITHUB_WORKSPACE"/work/llvm-mingw-*/bin/${target%:*}-w64-mingw32-clang++ -std=c++20 -O2 -static -o "${target#*:}.exe" \
+              "$GITHUB_WORKSPACE"/native/cpu/test/windows.cpp -luser32
+          done
           from=https://raw.githubusercontent.com/mozilla/fxc2/807d26f4e4e9e9d0d0d6c1e05493b28eafb20e91/dll
           curl -fsSL --retry 5 --retry-all-errors --remote-name-all "$from/d3dcompiler_47.dll" "$from/d3dcompiler_47_32.dll"
           [ "$(git hash-object d3dcompiler_47.dll)" = b1202611d2b455389e785d9a187db0538627113a ]

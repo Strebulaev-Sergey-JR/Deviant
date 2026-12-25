@@ -211,6 +211,12 @@ struct Assembler : Words {
     static constexpr uint32_t alone(bool wide, uint32_t op) { return 0x1E204000u | uint32_t(wide) << 22 | op << 15; }
     void toDouble(int d, int n) { v2(0x1E22C000u, d, n); }
     void toSingle(int d, int n) { v2(0x1E624000u, d, n); }
+    // Two multiplied and a third added, rounded only once. `kind`: 0 for a + n * m, 1 for a - n * m,
+    // 2 for -a - n * m, 3 for -a + n * m.
+    void fused(bool wide, int kind, int d, int n, int m, int a) {
+        put(0x1F000000u | uint32_t(wide) << 22 | uint32_t(kind >> 1) << 21 | rm(m) | uint32_t(kind & 1) << 15 | uint32_t(a) << 10 | rn(n) | uint32_t(d));
+    }
+    void lookUpTwo(int d, int table, int places) { put(0x4E002000u | rm(places) | rn(table) | uint32_t(d)); }
     void compareFloat(bool wide, int n, int m) { put(0x1E202000u | uint32_t(wide) << 22 | rm(m) | rn(n)); }
     void compareFloatIf(bool wide, int n, int m, int otherwise, Cond c) { put(0x1E200400u | uint32_t(wide) << 22 | rm(m) | uint32_t(c) << 12 | rn(n) | uint32_t(otherwise)); }
     void chooseFloat(bool wide, int d, int n, int m, Cond c) { put(0x1E200C00u | uint32_t(wide) << 22 | rm(m) | uint32_t(c) << 12 | rn(n) | uint32_t(d)); }

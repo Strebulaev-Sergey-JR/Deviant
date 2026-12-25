@@ -15,7 +15,7 @@ enum class Op : uint8_t {
     Widen, WidenPair, PushFlags, PopFlags, LoadAh, StoreAh, ClearCarry, SetCarry, FlipCarry,
     ClearDirection, SetDirection, Leave, PushAll, PopAll, MoveString, StoreString, LoadString,
     ScanString, CompareString, Nop, Fence, Breakpoint, Interrupt, Syscall, CpuId, TimeStamp, Trap, Translate,
-    Vector, Float, RestoreFloat, CheckSum, SwapMove, Enter, Decimal,
+    Vector, Float, RestoreFloat, CheckSum, SwapMove, Enter, Decimal, Wide, Bits, ControlRegister,
 };
 
 enum class AluOp : uint8_t { Add, Or, Adc, Sbb, And, Sub, Xor, Cmp };
@@ -61,6 +61,10 @@ struct Instruction {
     uint8_t reads = 0, writes = 0;
     uint8_t vague = 0;     // left in a state the manual does not define
     bool onStack = false;  // the address is known to lie on the stack
+    // Of AVX: one more register that is read, or none, one that chooses, both halves of 128 bits,
+    // and the bit that mostly tells 64 from 32 bits.
+    int8_t first = -1, mask = 0;
+    bool both = false, twice = false;
     bool maybe = false;    // the flags may also stay as they were
 
     uint64_t next() const { return pc + length; }

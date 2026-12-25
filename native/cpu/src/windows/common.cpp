@@ -8,6 +8,7 @@ namespace {
 
 alignas(Machine) uint8_t machineRoom[sizeof(Machine)];
 alignas(Pages) uint8_t pagesRoom[sizeof(Pages)];
+bool tellsOfAvx = false;
 
 }  // namespace
 
@@ -24,6 +25,7 @@ bool begin(bool wide, bool (*foreign)(void*, uint64_t), const void* leave) {
     options.read = [](void*, uint64_t from, uint8_t* to, size_t count) { return pages().read(from, to, count); };
     options.loose = [](void*, uint64_t pc) { return pages().isLoose(pc); };
     options.foreign = foreign;
+    options.avx = tellsOfAvx = nt::isSet(L"GAMEDECK_CPU_AVX", false);
     options.leave = leave;
     new (machineRoom) Machine(options);
     return machine().ready();
@@ -35,6 +37,7 @@ bool hasFeature(uint32_t feature) {
         case PF_RDTSC_INSTRUCTION_AVAILABLE: case PF_XMMI64_INSTRUCTIONS_AVAILABLE: case PF_SSE3_INSTRUCTIONS_AVAILABLE:
         case PF_NX_ENABLED: case PF_FASTFAIL_AVAILABLE: case PF_SSSE3_INSTRUCTIONS_AVAILABLE: case PF_SSE4_1_INSTRUCTIONS_AVAILABLE:
         case PF_SSE4_2_INSTRUCTIONS_AVAILABLE: case PF_RDTSCP_INSTRUCTION_AVAILABLE: return true;
+        case PF_XSAVE_ENABLED: case PF_AVX_INSTRUCTIONS_AVAILABLE: case PF_AVX2_INSTRUCTIONS_AVAILABLE: return tellsOfAvx;
         default: return false;
     }
 }

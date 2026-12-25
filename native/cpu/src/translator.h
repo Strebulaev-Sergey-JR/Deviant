@@ -152,6 +152,23 @@ private:
     void shuffle(int log, int to, int from, int places, int spare);
     void shuffleTwo(int to, int from, int places);
     void vectorHelp(const Instruction& i);
+    void testFlags(int same, int other);
+    static uint32_t oneForOne(int code);
+
+    // AVX. The upper halves of its registers are kept in the state, and those of `cleared` are
+    // known to be nothing.
+    uint32_t cleared = 0;
+    int upperOf(int reg, int spare);
+    void setUpper(int reg, int from);
+    void clearUpper(int reg);
+    void clearUppers();
+    void become(int reg, int from);
+    void lanes(const Instruction& i);
+    void fusedVector(const Instruction& i);
+    void compareAs(int to, int a, int b, bool wide, int kind);
+    void placesOfBytes(int times, int plus);
+    void wideVector(const Instruction& i);
+    void bits(const Instruction& i);
 
     // The x87 unit. Which register is on top is known while translating: a stretch is translated
     // again for every other top it is entered with.
@@ -170,7 +187,9 @@ private:
     void round87();
     void help87(uint32_t what);
     void restoreFloat(const Instruction& i);
-    int waiting[16], waitingSize[16] = {}, nextWaiter = 0;
+    // Of the first 16 the registers of the program; the others are here so that parts of longer
+    // instructions may work on registers of ours as if they were the program's.
+    int waiting[32], waitingSize[32] = {}, nextWaiter = 0;
 
     // Instructions that need more than a few lines.
     void compute(AluOp op, int size, Reg a, Second b, Reg result, bool needed);
@@ -206,14 +225,17 @@ void helpLoadAh(State*, uint32_t);
 void helpStoreAh(State*, uint32_t);
 void helpRotateThroughCarry(State*, uint32_t sizeAndDirection);
 void helpDivide(State*, uint32_t isSigned);
-void helpCpuId(State*, uint32_t wide);
+void helpCpuId(State*, uint32_t wideAndAvx);
 void helpTimeStamp(State*, uint32_t);
 void helpVector(State*, uint32_t codeAndRegisters);
+void helpWide(State*, uint32_t codeAndRegisters);
+void helpBits(State*, uint32_t spreads);
+void helpControlRegister(State*, uint32_t);
 void helpFloat(State*, uint32_t whatAndRegisters);
 void helpCheckSum(State*, uint32_t size);
 void helpDecimal(State*, uint32_t codeAndBase);
 
 // What helpFloat is asked for besides the instructions named by their second byte after D9.
-enum : uint32_t { SAVE_ENVIRONMENT = 0x100, LOAD_ENVIRONMENT, SAVE_FLOAT, LOAD_FLOAT, SAVE_EXTENDED, LOAD_EXTENDED, SAVE_ALL, LOAD_ALL, SAVE_DECIMAL, LOAD_DECIMAL };
+enum : uint32_t { SAVE_ENVIRONMENT = 0x100, LOAD_ENVIRONMENT, SAVE_FLOAT, LOAD_FLOAT, SAVE_EXTENDED, LOAD_EXTENDED, SAVE_ALL, LOAD_ALL, SAVE_DECIMAL, LOAD_DECIMAL, SAVE_PARTS, LOAD_PARTS };
 
 }  // namespace cpu

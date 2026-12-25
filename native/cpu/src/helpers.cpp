@@ -78,13 +78,21 @@ void helpDivide(State* state, uint32_t isSigned) {
     state->fault = 0;
 }
 
-void helpCpuId(State* state, uint32_t wide) {
+void helpCpuId(State* state, uint32_t wideAndAvx) {
+    const bool wide = wideAndAvx & 1, avx = wideAndAvx & 2;
     uint32_t a = 0, b = 0, c = 0, d = 0;
     // Tells only of what is really here: SSE up to 4.2, MMX, the x87 unit, the time stamp, both
     // paired exchanges, conditional moves, counting of bits and swapping moves.
+    // With AVX it is what came with it as well: AVX2, FMA, F16C, both sets for single bits.
     switch (uint32_t(state->gpr[0])) {
-        case 0: a = 1; b = 0x756E6547; d = 0x49656E69; c = 0x6C65746E; break;
-        case 1: a = 0x000006F0; c = (wide ? 1u << 13 : 0) | 0x00D80201; d = 0x07808111; break;
+        case 0: a = avx ? 13 : 1; b = 0x756E6547; d = 0x49656E69; c = 0x6C65746E; break;
+        case 1: a = 0x000006F0; c = (wide ? 1u << 13 : 0) | 0x00D80201 | (avx ? 0x3C001000 : 0); d = 0x07808111; break;
+        case 7: if (avx && !uint32_t(state->gpr[1])) b = 1u << 3 | 1u << 5 | 1u << 8; break;
+        case 13:
+            if (!avx) break;
+            if (uint32_t(state->gpr[1]) == 0) { a = 7; b = c = 832; }
+            if (uint32_t(state->gpr[1]) == 2) { a = 256; b = 576; }
+            break;
         case 0x80000000: a = 0x80000001; break;
         case 0x80000001: c = 1u << 5; d = wide ? 1u << 29 : 0; break;
     }
@@ -259,6 +267,105 @@ void helpVector(State* state, uint32_t codeAndRegisters) {
         // 60 to 63: a mask or an index, with the lengths given or marked by zero.
         compareText(state, code & 3, how, to, state->operand, codeAndRegisters >> 4 & 1);
     }
+}
+
+// Which parts of the state there are: those of the x87 unit, of SSE and of AVX.
+void helpControlRegister(State* state, uint32_t) {
+    state->gpr[0] = state->gpr[1] & 0xFFFFFFFF ? 0 : 7;
+    state->gpr[2] = 0;
+}
+
+// Gathers the bits that a mask names at the lower end, or spreads them from there.
+void helpBits(State* state, uint32_t spreads) {
+    const uint64_t from = state->argument[0];
+    uint64_t result = 0;
+    int n = 0;
+    for (uint64_t mask = state->argument[1]; mask; mask &= mask - 1, n++) {
+        const uint64_t bit = mask & (0 - mask);
+        if (spreads) result |= from >> n & 1 ? bit : 0;
+        else result |= from & bit ? 1ull << n : 0;
+    }
+    state->result = result;
+}
+
+namespace {
+
+// A register of AVX as one piece.
+struct Long {
+    uint8_t at[32];
+    Long(const State* state, uint32_t reg) {
+        memcpy(at, state->vector[reg], 16);
+        memcpy(at + 16, state->upper[reg], 16);
+    }
+    void put(State* state, uint32_t reg) const {
+        memcpy(state->vector[reg], at, 16);
+        memcpy(state->upper[reg], at + 16, 16);
+    }
+    uint64_t get(uint32_t n, uint32_t size) const {
+        uint64_t value = 0;
+        memcpy(&value, at + n * size, size);
+        return value;
+    }
+};
+
+}  // namespace
+
+void helpWide(State* state, uint32_t what) {
+    const uint32_t code = what & 0xFF, reg = what >> 8 & 15, first = what >> 12 & 15;
+    Long own(state, reg), other(state, first);
+    if (code == 0x42) {
+        // Sums of distances, with places of its own for each half.
+        const uint32_t how = what >> 16 & 0xFF;
+        Long result = own;
+        for (uint32_t part = 0; part < 2; part++) {
+            const uint32_t places = how >> 3 * part;
+            const uint8_t* const a = other.at + 16 * part + (places >> 2 & 1) * 4;
+            const uint8_t* const b = (part ? state->spare : state->operand) + (places & 3) * 4;
+            for (uint32_t n = 0; n < 8; n++) {
+                uint16_t sum = 0;
+                for (uint32_t k = 0; k < 4; k++) sum = uint16_t(sum + distance(a[n + k], b[k]));
+                memcpy(result.at + 16 * part + 2 * n, &sum, 2);
+            }
+        }
+        return result.put(state, reg);
+    }
+    const uint32_t scale = what >> 20 & 3, size = what >> 23 & 1 ? 8 : 4;
+    const bool both = what >> 22 & 1, wide = what >> 24 & 1;
+    uint32_t count = (both ? 32 : 16) / size;
+    const uint64_t base = state->argument[0];
+    const auto asks = [&](uint32_t n) { return other.at[n * size + size - 1] >> 7; };
+    if (code < 0x90) {
+        for (uint32_t n = 0; n < count; n++) {
+            auto* const at = reinterpret_cast<uint8_t*>(uintptr_t(base + n * size));
+            if (code == 0x8E) {
+                if (asks(n)) memcpy(at, own.at + n * size, size);
+            } else if (asks(n)) {
+                memcpy(own.at + n * size, at, size);
+            } else {
+                memset(own.at + n * size, 0, size);
+            }
+        }
+        if (code == 0x8E) return;
+        if (!both) memset(own.at + 16, 0, 16);
+        return own.put(state, reg);
+    }
+    // Numbers from all over the memory. The places are of 32 bits, or of 64.
+    const Long places(state, what >> 16 & 15);
+    const bool far = code & 1;
+    const uint32_t most = (both ? 32 : 16) / 8;
+    if (far && count > most) count = most;
+    for (uint32_t n = 0; n < count; n++) {
+        if (!asks(n)) continue;
+        const int64_t place = far ? int64_t(places.get(n, 8)) : int32_t(places.get(n, 4));
+        uint64_t at = base + (uint64_t(place) << scale);
+        if (!wide) at = uint32_t(at);
+        memcpy(own.at + n * size, reinterpret_cast<const void*>(uintptr_t(at)), size);
+    }
+    const uint32_t used = count * size;
+    memset(own.at + used, 0, 32 - used);
+    own.put(state, reg);
+    memset(state->vector[first], 0, 16);
+    memset(state->upper[first], 0, 16);
 }
 
 // ---- The x87 unit ----
@@ -552,6 +659,33 @@ void helpFloat(State* state, uint32_t what) {
         case SAVE_EXTENDED: return toExtended(a, memory);
         case LOAD_EXTENDED: return push(state, fromExtended(memory));
         case SAVE_ALL: return state->saveFloat(memory);
+        case SAVE_PARTS: case LOAD_PARTS: {
+            // The same with a mask of the parts that are meant, and with the upper halves of AVX
+            // at the end. What a part is where is told by the two ranges of each.
+            static const uint16_t ranges[4][3] = {{0, 24, 1}, {24, 8, 2}, {32, 128, 1}, {160, 256, 2}};
+            const uint32_t mask = uint32_t(state->gpr[0]) & 7;
+            uint8_t all[512];
+            uint64_t there;
+            memcpy(&there, memory + 512, 8);
+            state->saveFloat(all);
+            if (what == SAVE_PARTS) {
+                for (const auto& r : ranges) if (mask & r[2]) memcpy(memory + r[0], all + r[0], r[1]);
+                if (mask & 4) memcpy(memory + 576, state->upper, sizeof(state->upper));
+                there = (there & ~uint64_t(mask)) | mask;
+                memcpy(memory + 512, &there, 8);
+                return;
+            }
+            static const State fresh;
+            uint8_t empty[512];
+            fresh.saveFloat(empty);
+            for (const auto& r : ranges) if (mask & r[2]) memcpy(all + r[0], (there & r[2] ? memory : empty) + r[0], r[1]);
+            // The control of SSE is not part of what may be missing.
+            if (mask & 6) memcpy(all + 24, memory + 24, 4);
+            state->loadFloat(all);
+            if (mask & 4 && there & 4) memcpy(state->upper, memory + 576, sizeof(state->upper));
+            else if (mask & 4) memset(state->upper, 0, sizeof(state->upper));
+            return;
+        }
         case LOAD_ALL: return state->loadFloat(memory);
         case SAVE_DECIMAL: {
             uint64_t digits = uint64_t(__builtin_fabs(__builtin_nearbyint(a)));

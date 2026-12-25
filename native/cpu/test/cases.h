@@ -73,7 +73,8 @@ struct Case {
     int resultLane = -1;
     bool rough = false;      // where only the first digits count
     uint32_t control = 0x1F80;
-    alignas(16) uint8_t vector[16][16] = {};
+    alignas(16) uint8_t vector[16][16] = {}, upper[16][16] = {};
+    bool avx = false;
     uint64_t mediaValue[8] = {};
     bool known = true;       // whether the reader knew every instruction
 };
@@ -702,7 +703,265 @@ private:
         }
     }
 
+    // ---- AVX ----
+
+    // Puts the new prefix in the place of the old ones. What names the operands is there already.
+    void vex(int prefix, int table, int code, bool twice, bool both, int first, bool brief = true) {
+        const int last = (~first & 15) << 3 | int(both) << 2 | prefix;
+        std::vector<uint8_t> all;
+        if (brief && !table && !twice && !(rex & 3) && random.one(2)) {
+            all = {0xC5, uint8_t((rex & 4 ? 0 : 0x80) | last)};
+        } else {
+            const int which = table == 0x38 ? 2 : table == 0x3A ? 3 : 1;
+            all = {0xC4, uint8_t((~rex & 7) << 5 | which), uint8_t(int(twice) << 7 | last)};
+        }
+        all.push_back(uint8_t(code));
+        body.insert(body.begin(), all.begin(), all.end());
+        rex = 0;
+        hasRex = false;
+    }
+    int anyVector() { return int(random.below(wide ? 16 : 8)); }
+    int anyOf(int registers) { return int(random.below(uint32_t(registers))); }
+    // `reg`, `first` and `from` are vectors.
+    void three(int prefix, int table, int code, bool twice, bool both, int first, bool memoryOnly = false) {
+        modrm(anyVector(), anyVector(), memoryOnly || random.one(4));
+        vex(prefix, table, code, twice, both, first);
+    }
+    int general(bool changed) {
+        hasRex = wide;
+        return changed ? target(8) : source();
+    }
+
+    void wideWhole(Case& c) {
+        static const uint8_t plain[] = {0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6A, 0x6B, 0x6C, 0x6D, 0x74, 0x75, 0x76,
+            0xD1, 0xD2, 0xD3, 0xD4, 0xD5, 0xD8, 0xD9, 0xDA, 0xDB, 0xDC, 0xDD, 0xDE, 0xDF, 0xE0, 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE8,
+            0xE9, 0xEA, 0xEB, 0xEC, 0xED, 0xEE, 0xEF, 0xF1, 0xF2, 0xF3, 0xF4, 0xF5, 0xF6, 0xF8, 0xF9, 0xFA, 0xFB, 0xFC, 0xFD, 0xFE,
+            0x54, 0x55, 0x56, 0x57, 0x14, 0x15};
+        static const uint8_t plain38[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0x0C, 0x0D, 0x28, 0x29, 0x2B, 0x37, 0x38, 0x39, 0x3A, 0x3B,
+            0x3C, 0x3D, 0x3E, 0x3F, 0x40, 0x45, 0x46, 0x47};
+        static const uint8_t alone38[] = {0x1C, 0x1D, 0x1E, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x17,
+            0x0E, 0x0F, 0x18, 0x58, 0x59, 0x78, 0x79};
+        const bool both = random.one(2);
+        const auto constant = [&] { putNumber(int64_t(random.next()), 1); };
+        size = 4;
+        switch (random.below(24)) {
+            case 0: case 1: case 2: case 3: {
+                const int code = pick(plain);
+                return three(code >= 0x60 || random.one(2), 0, code, false, both, anyVector());
+            }
+            case 4: case 5: case 6: {
+                const int code = pick(plain38);
+                return three(1, 0x38, code, (code == 0x45 || code == 0x47) && random.one(2), both, anyVector());
+            }
+            case 7: case 8: return three(1, 0x38, pick(alone38), false, both, 0);
+            case 9: {
+                static const uint8_t halves[] = {0x16, 0x36, 0x19, 0x1A, 0x5A};
+                const int code = pick(halves);
+                const bool lone = code != 0x16 && code != 0x36;
+                return three(1, 0x38, code, false, true, lone ? 0 : anyVector(), code == 0x1A || code == 0x5A);
+            }
+            case 10: case 11: {
+                static const uint8_t codes[] = {0x0F, 0x0E, 0x0C, 0x0D, 0x02, 0x42, 0x04, 0x05};
+                const int code = pick(codes);
+                three(1, 0x3A, code, false, both, code == 4 || code == 5 ? 0 : anyVector());
+                return code == 0x0F ? putNumber(random.below(40), 1) : constant();
+            }
+            case 12: case 13: {
+                static const uint8_t codes[] = {0x06, 0x46, 0x00, 0x01, 0x18, 0x38, 0x19, 0x39};
+                const int code = pick(codes);
+                const bool lone = code < 2 || (code & 15) == 9;
+                three(1, 0x3A, code, code < 2, true, lone ? 0 : anyVector());
+                return constant();
+            }
+            case 14:
+                three(1, 0x3A, 0x4A + anyOf(3), false, both, anyVector());
+                return putNumber(anyVector() << 4, 1);
+            case 15: {
+                static const uint8_t kinds[] = {2, 4, 6}, wideKinds[] = {2, 6, 3, 7};
+                const int code = 0x71 + anyOf(3);
+                modrm(code < 0x73 ? pick(kinds) : pick(wideKinds), anyVector(), false);
+                vex(1, 0, code, false, both, anyVector());
+                return putNumber(random.below(random.one(3) ? 70 : 20), 1);
+            }
+            case 16: {
+                // Shuffles, with a prefix that tells of what.
+                if (random.one(2)) three(1 + anyOf(3), 0, 0x70, false, both, 0);
+                else three(anyOf(2), 0, 0xC6, false, both, anyVector());
+                return constant();
+            }
+            case 17: case 18: {
+                static const uint16_t moves[] = {0x010, 0x110, 0x011, 0x111, 0x16F, 0x26F, 0x17F, 0x27F, 0x212, 0x312, 0x216, 0x3F0};
+                const int code = pick(moves);
+                return three(code >> 8, 0, code & 0xFF, false, both, 0, code == 0x3F0);
+            }
+            case 19: {
+                static const uint16_t moves[] = {0x210, 0x310, 0x211, 0x311, 0x012, 0x112, 0x016, 0x116, 0x013, 0x113, 0x017, 0x117, 0x27E, 0x1D6};
+                const int code = pick(moves), low = code & 0xFF;
+                const bool scalar = low == 0x10 || low == 0x11, memory = low == 0x13 || low == 0x17 || code == 0x112 || code == 0x116 || random.one(2);
+                const bool lone = low == 0x13 || low == 0x17 || low == 0x7E || low == 0xD6 || (scalar && memory);
+                modrm(anyVector(), anyVector(), memory);
+                return vex(code >> 8, 0, low, false, false, lone ? 0 : anyVector());
+            }
+            case 20: {
+                // To general registers, and from there.
+                switch (random.below(5)) {
+                    case 0: modrm(general(true), anyVector(), false); return vex(1, 0, 0xD7, false, both, 0);
+                    case 1: modrm(general(true), anyVector(), false); return vex(anyOf(2), 0, 0x50, false, both, 0);
+                    case 2: modrm(anyVector(), general(false), random.one(3)); return vex(1, 0, 0x6E, wide && random.one(2), false, 0);
+                    case 3: {
+                        static const uint8_t codes[] = {0x20, 0x22, 0x21};
+                        const int code = pick(codes);
+                        const bool memory = random.one(3);
+                        modrm(anyVector(), code == 0x21 ? anyVector() : general(false), memory);
+                        vex(1, 0x3A, code, code == 0x22 && wide && random.one(2), false, anyVector());
+                        return constant();
+                    }
+                    default: {
+                        const int code = 0x14 + anyOf(4);
+                        modrm(anyVector(), general(true), random.one(3));
+                        vex(1, 0x3A, code, code == 0x16 && wide && random.one(2), false, 0);
+                        return constant();
+                    }
+                }
+            }
+            case 21: {
+                const int code = random.one(4) ? 0x41 : 0x60 + anyOf(4);
+                three(1, code == 0x41 ? 0x38 : 0x3A, code, false, false, 0);
+                return code == 0x41 ? void() : constant();
+            }
+            case 22:
+                if (random.one(3)) {
+                    put({0xC5, 0xF8 | int(both) << 2, 0x77});
+                    hasRex = false;
+                    return;
+                } else {
+                    static const uint8_t codes[] = {0x2C, 0x2D, 0x2E, 0x2F, 0x8C, 0x8E};
+                    const int code = pick(codes);
+                    return three(1, 0x38, code, code >= 0x8C && random.one(2), both, anyVector(), true);
+                }
+            default: return gather(c, both);
+        }
+    }
+
+    // Three different registers, and the one with the places made small first.
+    void gather(Case& c, bool both) {
+        const int count = wide ? 16 : 8, to = anyVector(), places = (to + 1 + anyOf(count - 2)) % count;
+        int mask = anyVector();
+        while (mask == to || mask == places) mask = anyVector();
+        const bool far = random.one(2);
+        modrm(2, places, false);
+        vex(1, 0, far ? 0x73 : 0x72, false, true, places);
+        putNumber(far ? 58 : 26, 1);
+        const std::vector<uint8_t> before = body;
+        body.clear();
+        rex = (to & 8 ? 4 : 0) | (places & 8 ? 2 : 0);
+        put({0x44 | (to & 7) << 3, anyOf(4) << 6 | (places & 7) << 3 | (random.one(2) ? 6 : 7)});
+        putNumber(anyOf(100), 1);
+        vex(1, 0x38, 0x90 | int(far) | anyOf(2) << 1, random.one(2), both, mask);
+        body.insert(body.begin(), before.begin(), before.end());
+        (void)c;
+    }
+
+    void wideFractions(int lane) {
+        const bool both = random.one(2), twice = lane == 8;
+        const int all = twice ? 1 : 0, one = twice ? 3 : 2;
+        static const uint8_t arithmetic[] = {0x58, 0x58, 0x59, 0x59, 0x5C, 0x5C, 0x5D, 0x5E, 0x5F};
+        size = 4;
+        switch (random.below(12)) {
+            case 0: case 1: return three(all, 0, pick(arithmetic), false, both, anyVector());
+            case 2: case 3: return three(one, 0, random.one(6) ? 0x51 : pick(arithmetic), false, false, anyVector());
+            case 4: case 5: case 6: case 7: {
+                static const uint8_t rows[] = {0x90, 0xA0, 0xB0};
+                const int kind = 6 + anyOf(10);
+                return three(1, 0x38, pick(rows) | kind, twice, kind >= 8 && kind & 1 ? false : both, anyVector());
+            }
+            case 8: {
+                const bool scalar = random.one(3);
+                three(scalar ? one : all, 0, 0xC2, false, !scalar && both, anyVector());
+                return putNumber(random.below(32), 1);
+            }
+            case 9:
+                if (random.one(3)) return three(all, 0, 0x51, false, both, 0);
+                return three(twice ? 1 : 3, 0, random.one(3) ? 0xD0 : 0x7C + anyOf(2), false, both, anyVector());
+            case 10: {
+                const int code = random.one(3) ? 0x40 | int(twice) : random.one(2) ? 8 | int(twice) : 0x0A | int(twice);
+                three(1, 0x3A, code, false, code != 0x41 && (code & 0x4A) != 0x0A && both, code == 8 || code == 9 ? 0 : anyVector());
+                return putNumber(random.below(code >= 0x40 ? 256 : 8), 1);
+            }
+            default: return three(all, 0, 0x2E | anyOf(2), false, false, 0);
+        }
+    }
+
+    int wideConversion(bool twice) {
+        static const uint16_t narrow[] = {0x05A, 0x15B, 0x25B, 0x05B, 0x2E6, 0x25A, 0x22C, 0x22D, 0x22A, 0x32A, 0x31D, 0x31D};
+        static const uint16_t doubles[] = {0x15A, 0x1E6, 0x3E6, 0x35A, 0x32C, 0x32D};
+        const int code = twice ? pick(doubles) : pick(narrow), low = code & 0xFF;
+        size = 4;
+        if (low == 0x1D) {
+            three(1, 0x3A, 0x1D, false, random.one(2), 0);
+            putNumber(random.below(8), 1);
+            return 0;
+        }
+        const bool scalar = code == 0x25A || code == 0x35A || low == 0x2C || low == 0x2D || low == 0x2A;
+        const int to = low == 0x2C || low == 0x2D ? general(true) : anyVector();
+        const int from = low == 0x2A ? general(false) : anyVector();
+        modrm(to, from, random.one(4));
+        vex(code >> 8, 0, low, wide && (low & 0xF0) == 0x20 && random.one(2), !scalar && random.one(2), code == 0x25A || code == 0x35A || low == 0x2A ? anyVector() : 0);
+        return low == 0x5A ? twice ? 4 : 8 : 0;
+    }
+
+    // Those on single bits of general registers.
+    void singleBits() {
+        const bool twice = wide && random.one(2), memory = random.one(3);
+        const int to = general(true), from = general(false);
+        size = twice ? 8 : 4;
+        switch (random.below(9)) {
+            case 0: modrm(to, from, memory); return vex(0, 0x38, 0xF2, twice, false, general(false));
+            case 1: {
+                modrm(1 + anyOf(3), from, memory);
+                return vex(0, 0x38, 0xF3, twice, false, general(true));
+            }
+            case 2: modrm(to, from, memory); return vex(0, 0x38, 0xF5, twice, false, general(false));
+            case 3: modrm(to, from, memory); return vex(2 + anyOf(2), 0x38, 0xF5, twice, false, general(false));
+            case 4: modrm(to, from, memory); return vex(3, 0x38, 0xF6, twice, false, general(true));
+            case 5: case 6: case 7: modrm(to, from, memory); return vex(anyOf(4), 0x38, 0xF7, twice, false, general(false));
+            default:
+                modrm(to, from, memory);
+                vex(3, 0x3A, 0xF0, twice, false, 0);
+                return putNumber(random.below(256), 1);
+        }
+    }
+
+    void withAvx(Case& c) {
+        c.vectors = c.avx = true;
+        const uint32_t kind = random.below(16);
+        c.lane = kind < 8 ? 0 : kind & 1 ? 8 : 4;
+        Random values{random.next()};
+        fillWith(values, c.vector, wide ? 256 : 128, c.lane, false);
+        fillWith(values, c.upper, wide ? 256 : 128, c.lane, false);
+        c.resultLane = c.lane;
+        if (c.lane && kind >= 14) {
+            append(c, [&] { c.resultLane = wideConversion(c.lane == 8); });
+            return;
+        }
+        if (!c.lane && random.one(30)) {
+            c.resultLane = 4;
+            append(c, [&] { three(1, 0x38, 0x13, false, random.one(2), 0); });
+            return;
+        }
+        const int count = 1 + int(random.below(c.lane ? 4 : 6));
+        for (int n = 0; n < count; n++) append(c, [&] {
+            const uint32_t which = random.below(12);
+            if (c.lane) return wideFractions(c.lane);
+            if (which == 0) return wholeVector(false);
+            if (which == 1) return any();
+            if (which < 4) return singleBits();
+            wideWhole(c);
+        });
+    }
+
     void withVectors(Case& c) {
+        if (random.one(2)) return withAvx(c);
         c.vectors = true;
         const uint32_t kind = random.below(20);
         if (kind < 8) {

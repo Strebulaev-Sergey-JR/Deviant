@@ -271,6 +271,9 @@ EXPORT NTSTATUS WINAPI BTCpuGetContext(HANDLE thread, HANDLE process, void*, WOW
     if (flags & 0x20) memcpy(context->ExtendedRegisters, real.ExtendedRegisters, sizeof(real.ExtendedRegisters));
     return status;
 }
+// Newer kinds of Wine leave it to us to stop a thread of the same process. One that is stopped with a
+// lock of ours goes on when somebody needs that.
+EXPORT NTSTATUS WINAPI BTCpuSuspendLocalThread(HANDLE thread, ULONG* before) { return NtSuspendThread(thread, before); }
 EXPORT NTSTATUS WINAPI BTCpuSetContext(HANDLE thread, HANDLE, void*, WOW64_CONTEXT* context) { return RtlWow64SetThreadContext(thread, context); }
 
 // Something stopped the thread. If that was inside the program, its state is written down, and the

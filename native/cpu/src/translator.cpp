@@ -260,7 +260,7 @@ Reg Translator::wholePlace(const Place& at) {
 }
 
 // Other threads do not look at the stack, so its order does not matter.
-bool Translator::ordered(const Instruction& i) const { return options.strict && !i.onStack && i.op != Op::Vector && i.op != Op::Float; }
+bool Translator::ordered(const Instruction& i) const { return options.strict && !i.onStack && i.op != Op::Vector && i.op != Op::Float && i.op != Op::Wide; }
 
 // The ordered kinds of load and store take no distance, and stop at some addresses that are not a
 // multiple of the size. Machine::unaligned then replaces the one that did.
@@ -1365,7 +1365,7 @@ void Translator::write(const Instruction& i) {
         case Op::ClearDirection: case Op::SetDirection:
             movImm(T0, i.op == Op::SetDirection ? 0xFFFFFFFF : 1);
             return str(2, T0, STATE, FIELD(direction));
-        case Op::CpuId: return help(helpCpuId, options.wide);
+        case Op::CpuId: return help(helpCpuId, uint32_t(options.wide) | uint32_t(options.avx) << 1);
         case Op::TimeStamp: return help(helpTimeStamp, uint32_t(i.kind));
         case Op::Fence: return barrier();
         case Op::Nop: return;
@@ -1378,6 +1378,9 @@ void Translator::write(const Instruction& i) {
         case Op::Trap: return leave(Stop::Trap, i.pc);
         case Op::Unknown: return leave(Stop::Unknown, i.pc);
         case Op::Vector: return vector(i);
+        case Op::Wide: return wideVector(i);
+        case Op::Bits: return bits(i);
+        case Op::ControlRegister: return help(helpControlRegister, options.wide);
         case Op::Float: return floating(i);
         case Op::RestoreFloat: return restoreFloat(i);
         case Op::SwapMove: {
@@ -1440,7 +1443,8 @@ void Translator::findStack() {
             case Op::Loop: lose({1}); break;
             case Op::MoveString: case Op::StoreString: case Op::LoadString: case Op::ScanString: case Op::CompareString:
                 lose({0, 1, 6, 7}); break;
-            case Op::Vector: lose({0, 1, 2}); break;
+            case Op::Vector: case Op::Wide: case Op::ControlRegister: lose({0, 1, 2}); break;
+            case Op::Bits: if (i.first >= 0) lose({i.first}); break;
             case Op::PopAll: known = 0; break;
             case Op::Leave: lose({5}); break;
             default: break;
@@ -1454,7 +1458,7 @@ void Translator::findStack() {
 // go anywhere else.
 static bool lets(Op op) {
     switch (op) {
-        case Op::Vector: case Op::Alu: case Op::Test: case Op::Mov: case Op::MoveZero: case Op::MoveSign: case Op::Lea:
+        case Op::Vector: case Op::Wide: case Op::Alu: case Op::Test: case Op::Mov: case Op::MoveZero: case Op::MoveSign: case Op::Lea:
         case Op::Push: case Op::Pop: case Op::Inc: case Op::Dec: case Op::Not: case Op::Neg: case Op::Imul: case Op::Mul:
         case Op::ImulWide: case Op::BitTest: case Op::MoveIf: case Op::SetIf: case Op::Widen: case Op::WidenPair: case Op::Nop:
         case Op::SwapBytes: case Op::SwapMove: case Op::ShiftDouble: case Op::Float: return true;
@@ -1467,6 +1471,7 @@ const uint32_t* Translator::translate(uint64_t key, std::vector<Site>& where, ui
     top = startTop = int(key >> TOP_AT);
     wholes = 0;
     for (int& w : waiting) w = -1;
+    cleared = 0;
     code.clear();
     late.clear();
     ways.clear();

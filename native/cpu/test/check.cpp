@@ -168,6 +168,7 @@ int main(int count, char** arguments) {
         state.setFlags(c.flags);
         memcpy(state.vector, c.vector, sizeof(state.vector));
         memcpy(state.media, c.mediaValue, sizeof(state.media));
+        memcpy(state.upper, c.upper, sizeof(state.upper));
         state.setVectorControl(c.control);
         state.control = 0x27F;
         state.pc = CODE;
@@ -182,8 +183,10 @@ int main(int count, char** arguments) {
         const bool memory = c.rough || sumData(c.lane) == right.memory;
         uint32_t vectors = 0;
         for (int r = 0; r < (wide ? 16 : 8) && c.vectors; r++) if (!alike(c, state.vector[r], rightVectors.vector[r])) vectors |= 1u << r;
+        uint32_t uppers = 0;
+        for (int r = 0; r < (wide ? 16 : 8) && c.vectors; r++) if (!alike(c, state.upper[r], rightVectors.upper[r])) uppers |= 1u << r;
         const bool media = !c.media || memcmp(state.media, rightVectors.media, sizeof(state.media)) == 0;
-        if (stop == cpu::Stop::Breakpoint && !flags && registers && memory && !vectors && media) continue;
+        if (stop == cpu::Stop::Breakpoint && !flags && registers && memory && !vectors && !uppers && media) continue;
         if (wrong++ >= 20) continue;
         printf("case %u is wrong: stopped with %u at %llx\n", n, uint32_t(stop), (unsigned long long)state.pc);
         show(c);
@@ -201,6 +204,16 @@ int main(int count, char** arguments) {
             showVector(state.vector[r]);
             printf(", should be");
             showVector(rightVectors.vector[r]);
+            printf("\n");
+        }
+        for (int r = 0; r < 16; r++) {
+            if (!(uppers >> r & 1)) continue;
+            printf("    upper%d was", r);
+            showVector(c.upper[r]);
+            printf(", is");
+            showVector(state.upper[r]);
+            printf(", should be");
+            showVector(rightVectors.upper[r]);
             printf("\n");
         }
         for (int r = 0; r < 8 && !media; r++) {

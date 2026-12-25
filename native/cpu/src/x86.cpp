@@ -221,6 +221,9 @@ struct Reader {
     void floating(uint8_t code);
     void one(uint8_t code);
     void two(uint8_t code);
+    void vex(uint8_t first);
+    bool newer(int code, bool both);
+    void bits(int code, int prefix);
 };
 
 void Reader::one(uint8_t code) {
@@ -688,9 +691,10 @@ void Reader::two(uint8_t code) {
         case 0x31: i.op = Op::TimeStamp; return;
         case 0xA2: i.op = Op::CpuId; return;
         case 0x01:
-            if (take<uint8_t>() != 0xF9) return;
-            i.op = Op::TimeStamp;
-            i.kind = 1;
+            switch (take<uint8_t>()) {
+                case 0xD0: i.op = Op::ControlRegister; return;
+                case 0xF9: i.op = Op::TimeStamp; i.kind = 1; return;
+            }
             return;
         case 0xA0: case 0xA1: case 0xA8: case 0xA9: return segmentOnStack(code & 1, code < 0xA8 ? 0x53 : 0x2B);
         case 0xA3: case 0xAB: case 0xB3: case 0xBB:
@@ -714,10 +718,11 @@ void Reader::two(uint8_t code) {
                 if (i.kind >= 5) i.op = Op::Fence;
                 return;
             }
-            if (i.kind > 3) return;
+            if (i.kind == 7) i.op = Op::Nop;  // only clears a line of the cache
+            if (i.kind == 7) return;
             i.to = there;
             i.code = code;
-            i.op = i.kind == 1 ? Op::RestoreFloat : Op::Vector;
+            i.op = i.kind == 1 || i.kind == 5 ? Op::RestoreFloat : Op::Vector;
             return;
         }
         case 0xAF:
@@ -784,6 +789,185 @@ void Reader::two(uint8_t code) {
     }
 }
 
+// Whether one of the older instructions has no register more in its AVX form.
+bool alone(int code) {
+    const int low = code & 0xFF, prefix = code & 0x300;
+    if (code & M38) return (low >= 0x1C && low <= 0x25) || low == 0x2A || (low >= 0x30 && low <= 0x35) || low == 0x17 || low == 0x41;
+    if (code & M3A) return low == 0x08 || low == 0x09 || (low >= 0x14 && low <= 0x17) || low >= 0x60;
+    switch (low) {
+        case 0x10: case 0x11: case 0x51: case 0x52: case 0x53: case 0x5A: return prefix <= P66;
+        case 0x12: case 0x16: return prefix > P66;
+        case 0x13: case 0x17: case 0x28: case 0x29: case 0x2B: case 0x2C: case 0x2D: case 0x2E: case 0x2F: case 0x50: case 0x5B:
+        case 0x6E: case 0x6F: case 0x70: case 0x7E: case 0x7F: case 0xC5: case 0xD6: case 0xD7: case 0xE6: case 0xE7: case 0xF0:
+        case 0xF7: return true;
+        default: return false;
+    }
+}
+
+// Those that came with AVX, AVX2, FMA and F16C. Where one does the same as another under a second
+// name, it is given the first.
+bool Reader::newer(int code, bool both) {
+    if ((code & 0x300) != P66) return false;
+    const int low = code & 0xFF;
+    const bool twice = i.twice;
+    const auto vectors = [&](int size, int as, bool store = false) {
+        const Operand there = place(16);
+        i.from = there.kind == Operand::Register ? Operand{Operand::Vector, there.reg} : there;
+        i.to = {Operand::Vector, int8_t(modrmReg)};
+        i.op = Op::Wide;
+        i.size = uint8_t(size);
+        i.code = uint16_t(as);
+        if (store) std::swap(i.to, i.from);
+        return true;
+    };
+    const auto constant = [&] {
+        i.immediate = take<uint8_t>();
+        return true;
+    };
+    const auto unary = [&] {
+        i.first = -1;
+        return true;
+    };
+    if (code & M38) {
+        switch (low) {
+            case 0x0C: case 0x0D: case 0x45: case 0x46: case 0x47: return vectors(16, code);
+            case 0x0E: case 0x0F:
+                vectors(16, code);
+                flags(0, ALL_FLAGS);
+                return unary();
+            case 0x13: return vectors(both ? 16 : 8, code) && unary();
+            case 0x16: case 0x36: return both && vectors(16, M38 | P66 | 0x16);
+            case 0x18: case 0x58: return vectors(4, M38 | P66 | 0x18) && unary();
+            case 0x19: case 0x59: return vectors(8, M38 | P66 | 0x18) && unary();
+            case 0x1A: case 0x5A: return both && vectors(16, M38 | P66 | 0x18) && i.from.kind == Operand::Memory && unary();
+            case 0x78: return vectors(1, M38 | P66 | 0x18) && unary();
+            case 0x79: return vectors(2, M38 | P66 | 0x18) && unary();
+            case 0x2C: case 0x2D: case 0x8C:
+                i.twice = low == 0x8C ? twice : low & 1;
+                return vectors(16, M38 | P66 | 0x8C) && i.from.kind == Operand::Memory;
+            case 0x2E: case 0x2F: case 0x8E:
+                i.twice = low == 0x8E ? twice : low & 1;
+                return vectors(16, M38 | P66 | 0x8E, true) && i.to.kind == Operand::Memory;
+            case 0x90: case 0x91: case 0x92: case 0x93: {
+                // The places are told by a vector, which takes the seat of the index.
+                if (end - at < 2 || (at[0] & 7) != 4 || at[0] >= 0xC0) return false;
+                const uint8_t sib = at[1];
+                vectors(16, M38 | P66 | (low & ~2));
+                i.address.index = -1;
+                i.address.scale = 0;
+                i.mask = int8_t((sib >> 3 & 7) | (rex & 2) << 2);
+                i.kind = sib >> 6;
+                return true;
+            }
+        }
+        const int row = low >> 4, column = low & 15;
+        if ((row == 9 || row == 0xA || row == 0xB) && column >= 6) {
+            const bool single = column >= 8 && column & 1;
+            return vectors(single ? twice ? 8 : 4 : 16, code);
+        }
+        return false;
+    }
+    if (!(code & M3A)) return false;
+    switch (low) {
+        case 0x00: case 0x01: return both && twice && vectors(16, M3A | P66) && unary() && constant();
+        case 0x02: return vectors(16, M3A | P66 | 0x0C) && constant();
+        case 0x04: return vectors(16, 0x70 | P66) && unary() && constant();
+        case 0x05: return vectors(16, code) && unary() && constant();
+        case 0x06: case 0x46: return both && vectors(16, M3A | P66 | 0x06) && constant();
+        case 0x18: case 0x38: return both && vectors(16, M3A | P66 | 0x18) && constant();
+        case 0x19: case 0x39: return both && vectors(16, M3A | P66 | 0x19, true) && unary() && constant();
+        case 0x1D: return vectors(both ? 16 : 8, code, true) && unary() && constant();
+        case 0x4A: case 0x4B: case 0x4C:
+            vectors(16, code);
+            constant();
+            i.mask = int8_t(i.immediate >> 4 & (wide ? 15 : 7));
+            return true;
+    }
+    return false;
+}
+
+// Those on general registers that came along with them.
+void Reader::bits(int code, int prefix) {
+    const int low = code & 0xFF;
+    i.size = wide && i.twice ? 8 : 4;
+    i.from = place(i.size);
+    i.to = Operand::of(modrmReg);
+    i.code = uint16_t(code | prefix);
+    constexpr uint8_t MOST = CF | ZF | SF | OF;
+    switch (code) {
+        case M38 | 0xF2: flags(0, MOST, AF | PF); break;
+        case M38 | 0xF3:
+            i.kind = modrmReg & 7;
+            if (i.kind < 1 || i.kind > 3) return;
+            i.to = Operand::of(i.first);
+            flags(0, MOST, AF | PF);
+            break;
+        case M38 | 0xF5: if (!prefix) flags(0, MOST, AF | PF); break;
+        case M38 | 0xF6: break;
+        case M38 | 0xF7: if (!prefix) flags(0, CF | ZF | OF, AF | PF | SF); break;
+        case M3A | 0xF0: i.immediate = take<uint8_t>(); break;
+        default: return;
+    }
+    const bool known = low == 0xF2 || low == 0xF3 ? prefix == 0 : low == 0xF5 ? prefix != P66 : low == 0xF6 || low == 0xF0 ? prefix == PF2 : true;
+    if (known) i.op = Op::Bits;
+}
+
+// The prefix of AVX has the older ones in it, and one more register.
+void Reader::vex(uint8_t start) {
+    uint8_t last = take<uint8_t>();
+    int table = 1;
+    rex = 0x40 | (last & 0x80 ? 0 : 4);
+    if (start == 0xC4) {
+        rex |= (last & 0x40 ? 0 : 2) | (last & 0x20 ? 0 : 1);
+        table = last & 31;
+        last = take<uint8_t>();
+        i.twice = last & 0x80;
+        if (i.twice) rex |= 8;
+    }
+    if (!wide) rex = 0x40;
+    narrow = (last & 3) == 1;
+    i.repeat = (last & 3) == 2;
+    i.repeatNot = (last & 3) == 3;
+    i.first = int8_t(~last >> 3 & (wide ? 15 : 7));
+    i.both = last & 4;
+    const int prefix = (last & 3) << 8, low = take<uint8_t>();
+    if (failed || table < 1 || table > 3) return;
+    const int code = low | (table == 2 ? M38 : table == 3 ? M3A : 0);
+    if ((table == 2 && low >= 0xF2 && low <= 0xF7) || (table == 3 && low == 0xF0)) return bits(code, prefix);
+    if (code == 0x77) {
+        i.op = prefix ? Op::Unknown : Op::Wide;
+        i.code = 0x77;
+        return;
+    }
+    if (code == 0xAE) {
+        two(0xAE);
+        if (i.kind != 2 && i.kind != 3) i.op = Op::Unknown;
+        i.both = false;
+        return;
+    }
+    const uint8_t* const operands = at;
+    if (newer(code | prefix, i.both)) return;
+    at = operands;
+    i.op = Op::Unknown;
+    if (!vector(code) || i.to.kind == Operand::Media || i.from.kind == Operand::Media) {
+        i.op = Op::Unknown;
+        return;
+    }
+    i.op = Op::Wide;
+    // The same with one operand more, from a register, for which it has to be there twice.
+    if (code >= 0x71 && code <= 0x73) {
+        const int8_t to = i.first;
+        i.first = i.to.reg;
+        i.to = {Operand::Vector, to};
+        i.from = {};
+    } else if (alone(i.code) || ((low == 0x10 || low == 0x11) && (i.to.kind == Operand::Memory || i.from.kind == Operand::Memory))) {
+        i.first = -1;
+    }
+    // Single numbers do not care which length is asked for.
+    if ((prefix >= PF3 && ((low >= 0x51 && low <= 0x5F && low != 0x5B) || low == 0x10 || low == 0x11 || low == 0x2A || low == 0x2C || low == 0x2D || low == 0xC2)) ||
+        low == 0x2E || low == 0x2F || code == (M3A | 0x0A) || code == (M3A | 0x0B)) i.both = false;
+}
+
 }  // namespace
 
 Instruction decode(const uint8_t* code, size_t available, uint64_t pc, bool wide) {
@@ -811,6 +995,8 @@ Instruction decode(const uint8_t* code, size_t available, uint64_t pc, bool wide
         if (byte == 0x0F) {
             const uint8_t second = r.take<uint8_t>();
             if (!r.failed) r.two(second);
+        } else if ((byte == 0xC4 || byte == 0xC5) && (wide || (r.at < r.end && *r.at >= 0xC0))) {
+            r.vex(byte);
         } else if ((byte & 0xF0) == 0x70) {
             r.jump(Op::JumpIf, 1);
             r.condition(Op::JumpIf, byte & 15);

@@ -3,6 +3,7 @@
 #include <sys/mman.h>
 
 #include <chrono>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -20,6 +21,7 @@ struct Frame {
     uint32_t control;
     uint32_t fractions87;
     uint32_t control87;
+    uint8_t upper[16][16];  // at 476
 } frame;
 uint32_t standard = 0x1F80;
 uint64_t outside;
@@ -51,6 +53,22 @@ enterFrame:
     movups frame+352, %xmm13
     movups frame+368, %xmm14
     movups frame+384, %xmm15
+    vinsertf128 $1, frame+476, %ymm0, %ymm0
+    vinsertf128 $1, frame+492, %ymm1, %ymm1
+    vinsertf128 $1, frame+508, %ymm2, %ymm2
+    vinsertf128 $1, frame+524, %ymm3, %ymm3
+    vinsertf128 $1, frame+540, %ymm4, %ymm4
+    vinsertf128 $1, frame+556, %ymm5, %ymm5
+    vinsertf128 $1, frame+572, %ymm6, %ymm6
+    vinsertf128 $1, frame+588, %ymm7, %ymm7
+    vinsertf128 $1, frame+604, %ymm8, %ymm8
+    vinsertf128 $1, frame+620, %ymm9, %ymm9
+    vinsertf128 $1, frame+636, %ymm10, %ymm10
+    vinsertf128 $1, frame+652, %ymm11, %ymm11
+    vinsertf128 $1, frame+668, %ymm12, %ymm12
+    vinsertf128 $1, frame+684, %ymm13, %ymm13
+    vinsertf128 $1, frame+700, %ymm14, %ymm14
+    vinsertf128 $1, frame+716, %ymm15, %ymm15
     movq frame+400, %mm0
     movq frame+408, %mm1
     movq frame+416, %mm2
@@ -97,6 +115,23 @@ leaveFrame:
     movups %xmm13, frame+352
     movups %xmm14, frame+368
     movups %xmm15, frame+384
+    vextractf128 $1, %ymm0, frame+476
+    vextractf128 $1, %ymm1, frame+492
+    vextractf128 $1, %ymm2, frame+508
+    vextractf128 $1, %ymm3, frame+524
+    vextractf128 $1, %ymm4, frame+540
+    vextractf128 $1, %ymm5, frame+556
+    vextractf128 $1, %ymm6, frame+572
+    vextractf128 $1, %ymm7, frame+588
+    vextractf128 $1, %ymm8, frame+604
+    vextractf128 $1, %ymm9, frame+620
+    vextractf128 $1, %ymm10, frame+636
+    vextractf128 $1, %ymm11, frame+652
+    vextractf128 $1, %ymm12, frame+668
+    vextractf128 $1, %ymm13, frame+684
+    vextractf128 $1, %ymm14, frame+700
+    vextractf128 $1, %ymm15, frame+716
+    vzeroupper
     movq %mm0, frame+400
     movq %mm1, frame+408
     movq %mm2, frame+416
@@ -127,6 +162,14 @@ enterFrame:
     movups frame+224, %xmm5
     movups frame+240, %xmm6
     movups frame+256, %xmm7
+    vinsertf128 $1, frame+476, %ymm0, %ymm0
+    vinsertf128 $1, frame+492, %ymm1, %ymm1
+    vinsertf128 $1, frame+508, %ymm2, %ymm2
+    vinsertf128 $1, frame+524, %ymm3, %ymm3
+    vinsertf128 $1, frame+540, %ymm4, %ymm4
+    vinsertf128 $1, frame+556, %ymm5, %ymm5
+    vinsertf128 $1, frame+572, %ymm6, %ymm6
+    vinsertf128 $1, frame+588, %ymm7, %ymm7
     movq frame+400, %mm0
     movq frame+408, %mm1
     movq frame+416, %mm2
@@ -161,6 +204,15 @@ leaveFrame:
     movups %xmm5, frame+224
     movups %xmm6, frame+240
     movups %xmm7, frame+256
+    vextractf128 $1, %ymm0, frame+476
+    vextractf128 $1, %ymm1, frame+492
+    vextractf128 $1, %ymm2, frame+508
+    vextractf128 $1, %ymm3, frame+524
+    vextractf128 $1, %ymm4, frame+540
+    vextractf128 $1, %ymm5, frame+556
+    vextractf128 $1, %ymm6, frame+572
+    vextractf128 $1, %ymm7, frame+588
+    vzeroupper
     movq %mm0, frame+400
     movq %mm1, frame+408
     movq %mm2, frame+416
@@ -179,10 +231,16 @@ constexpr bool WIDE = false;
 
 using namespace test;
 
+static_assert(offsetof(Frame, upper) == 476);
+
 int main(int count, char** arguments) {
     if (count != 4) return 2;
     const uint32_t cases = uint32_t(atoi(arguments[1]));
     if (!mapMemory()) return 2;
+    if (!__builtin_cpu_supports("avx2") || !__builtin_cpu_supports("fma") || !__builtin_cpu_supports("bmi2")) {
+        printf("This processor cannot tell what is right for AVX.\n");
+        return 2;
+    }
     FILE* out = fopen(arguments[3], "wb");
     if (!out) return 2;
 
@@ -209,6 +267,7 @@ int main(int count, char** arguments) {
         frame.entry = CODE;
         memcpy(frame.vector, c.vector, sizeof(frame.vector));
         memcpy(frame.media, c.mediaValue, sizeof(frame.media));
+        memcpy(frame.upper, c.upper, sizeof(frame.upper));
         frame.control = c.control;
         frame.fractions87 = !c.media;
         frame.control87 = 0x27F;
@@ -222,6 +281,7 @@ int main(int count, char** arguments) {
         VectorResult v;
         memcpy(v.vector, frame.vector, sizeof(v.vector));
         memcpy(v.media, frame.media, sizeof(v.media));
+        memcpy(v.upper, frame.upper, sizeof(v.upper));
         fwrite(&v, sizeof(v), 1, out);
     }
 
