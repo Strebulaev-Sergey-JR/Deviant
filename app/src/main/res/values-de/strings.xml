@@ -301,7 +301,7 @@
         <item>Wischen bewegt den Zeiger, Tippen klickt</item>
     </string-array>
     <string name="steam_original">Originales Steam-Design</string>
-    <string name="steam_original_note">Design und Ansichten von Deviant für Steam</string>
+    <string name="steam_original_note">Die Steam-Website, wie sie ist, statt des Designs von Deviant</string>
     <string name="steam_store">Shop</string>
     <string name="steam_wishlist">Wunschliste</string>
     <string name="steam_community">Community</string>

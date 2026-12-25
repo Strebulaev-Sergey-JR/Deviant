@@ -301,7 +301,7 @@
         <item>滑动移动指针，轻点点击</item>
     </string-array>
     <string name="steam_original">Steam 原版外观</string>
-    <string name="steam_original_note">Steam 使用 Deviant 的设计和界面</string>
+    <string name="steam_original_note">按原样显示 Steam 网站，不使用 Deviant 的设计</string>
     <string name="steam_store">商店</string>
     <string name="steam_wishlist">愿望单</string>
     <string name="steam_community">社区</string>

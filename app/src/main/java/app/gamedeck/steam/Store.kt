@@ -11,13 +11,13 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
-import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.TextView
 import app.gamedeck.R
+import app.gamedeck.SidewaysScroll
 import app.gamedeck.px
 import app.gamedeck.toast
 
@@ -67,10 +67,7 @@ class StoreHome(page: SteamPage) : Screen(page) {
                 card.setOnClickListener { page.product(item.appId) }
                 row.addView(card)
             }
-            shelves.addView(HorizontalScrollView(activity).apply {
-                isHorizontalScrollBarEnabled = false
-                addView(row)
-            })
+            shelves.addView(SidewaysScroll(activity).apply { addView(row) })
         }
         if (front.isEmpty()) panel.empty(R.string.search_none, R.drawable.ic_store) else panel.ready()
     }

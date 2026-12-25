@@ -301,7 +301,7 @@
         <item>Deslize para mover o ponteiro, toque para clicar</item>
     </string-array>
     <string name="steam_original">Visual original do Steam</string>
-    <string name="steam_original_note">Visual e telas do Deviant para a Steam</string>
+    <string name="steam_original_note">O site da Steam como é, em vez do design do Deviant</string>
     <string name="steam_store">Loja</string>
     <string name="steam_wishlist">Desejos</string>
     <string name="steam_community">Comunidade</string>

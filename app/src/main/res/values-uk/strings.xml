@@ -301,7 +301,7 @@
         <item>Веди пальцем, щоб рухати стрілку; торкнись для кліку</item>
     </string-array>
     <string name="steam_original">Оригінальний вигляд Steam</string>
-    <string name="steam_original_note">Оформлення й екрани Deviant у розділі Steam</string>
+    <string name="steam_original_note">Сайт Steam як є, замість дизайну Deviant</string>
     <string name="steam_store">Крамниця</string>
     <string name="steam_wishlist">Бажане</string>
     <string name="steam_community">Спільнота</string>

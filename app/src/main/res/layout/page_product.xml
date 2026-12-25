@@ -54,7 +54,7 @@
                 android:layout_width="match_parent"
                 android:layout_marginTop="10dp" />
 
-            <HorizontalScrollView
+            <app.gamedeck.SidewaysScroll
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
@@ -65,7 +65,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal" />
-            </HorizontalScrollView>
+            </app.gamedeck.SidewaysScroll>
 
             <TextView
                 style="@style/Section"

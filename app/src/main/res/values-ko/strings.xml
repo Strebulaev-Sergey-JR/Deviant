@@ -301,7 +301,7 @@
         <item>밀어서 화살표 이동, 톡 눌러 클릭</item>
     </string-array>
     <string name="steam_original">Steam 원래 모습</string>
-    <string name="steam_original_note">Steam에 Deviant 디자인과 화면 적용</string>
+    <string name="steam_original_note">Deviant 디자인 대신 Steam 웹사이트를 그대로 표시</string>
     <string name="steam_store">상점</string>
     <string name="steam_wishlist">찜 목록</string>
     <string name="steam_community">커뮤니티</string>

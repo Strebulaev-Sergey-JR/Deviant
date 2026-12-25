@@ -303,7 +303,7 @@
         <item>Slide to move the cursor, tap to click</item>
     </string-array>
     <string name="steam_original">Original Steam look</string>
-    <string name="steam_original_note">Deviant’s design and screens for Steam</string>
+    <string name="steam_original_note">Steam’s website as it is, instead of Deviant’s design</string>
     <string name="steam_store">Store</string>
     <string name="steam_wishlist">Wishlist</string>
     <string name="steam_community">Community</string>

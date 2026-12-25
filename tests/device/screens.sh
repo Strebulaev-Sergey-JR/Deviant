@@ -47,7 +47,8 @@ P
     failed=1
     return 1
 }
-screen() { on wm size "$1"; on wm density "$2"; sleep 2; }
+width=1080 height=2340 lang=
+screen() { on wm size "$1"; on wm density "$2"; width=${1%x*} height=${1#*x}; sleep 2; }
 speak() { # Android 13 and later can be told from outside
     [ "$version" -ge 13 ] && on cmd locale set-app-locales $package --user 0 --locales "$1"
 }
@@ -67,6 +68,181 @@ pages() { # prefix
     tap steam_tab_chat && shot "$1-chat" && tap Alex && shot "$1-talk"
 }
 
+# A string of the app in the language it is being shown in: taps and checks work in any of them.
+word() {
+    python3 - "app/src/main/res/values${lang:+-$lang}/strings.xml" "$1" <<'P'
+import sys, xml.etree.ElementTree as tree
+for s in tree.parse(sys.argv[1]).iter("string"):
+    if s.get("name") == sys.argv[2]: print(s.text.replace("\\'", "'").replace('\\"', '"'))
+P
+}
+shown() { # a resource name or words: is it on the screen now?
+    python3 - "$1" "$results/ui.xml" <<'P'
+import sys, xml.etree.ElementTree as tree
+want = sys.argv[1]
+try: nodes = tree.parse(sys.argv[2]).iter("node")
+except Exception: sys.exit(1)
+sys.exit(0 if any(n.get("resource-id", "").endswith("/" + want) or want in (n.get("text"), n.get("content-desc")) for n in nodes) else 1)
+P
+}
+drag() { # up or down: moves the page by about half a screen, without a fling
+    local from=$((height * 68 / 100)) to=$((height * 32 / 100))
+    [ "$1" = down ] && { from=$to; to=$((height * 68 / 100)); }
+    on input swipe $((width / 2)) $from $((width / 2)) $to 500
+    sleep 1
+}
+reach() { # scrolls until it is on the screen
+    for _ in 1 2 3 4 5 6 7 8; do
+        look; shown "$1" && return 0
+        drag up
+    done
+    say "FAIL never on screen: $1"
+    failed=1
+    return 1
+}
+press() { reach "$1" && tap "$1"; }
+back() { on input keyevent KEYCODE_BACK; sleep 1.2; }
+checked() { # words of a row: what its switch shows
+    look
+    python3 - "$1" "$results/ui.xml" <<'P'
+import re, sys, xml.etree.ElementTree as tree
+nodes = list(tree.parse(sys.argv[2]).iter("node"))
+def box(n): return list(map(int, re.findall(r"-?\d+", n.get("bounds"))))
+for n in nodes:
+    if n.get("text") != sys.argv[1]: continue
+    top, bottom = box(n)[1], box(n)[3]
+    for s in nodes:
+        if s.get("resource-id", "").endswith("/row_switch") and box(s)[1] < bottom + 60 and box(s)[3] > top - 60:
+            print(s.get("checked")); sys.exit()
+P
+}
+flip() { # words of a row, picture name: the switch must show each change, and keep showing it
+    reach "$1" || return
+    local before after again
+    before=$(checked "$1")
+    tap "$1"; sleep 2; reach "$1"
+    after=$(checked "$1"); shot "$2-flipped"
+    tap "$1"; sleep 2; reach "$1"
+    again=$(checked "$1")
+    if [ -n "$before" ] && [ "$before" != "$after" ] && [ "$before" = "$again" ]; then
+        say "PASS switch $2: $before, $after, $again"
+    else
+        say "FAIL switch $2: $before, $after, $again"; failed=1
+    fi
+}
+window() { # words of a row, picture name: what it opens, and the way back
+    press "$1" && sleep 1 && shot "$2" && back
+}
+
+# Every control of the library, a game's page and the settings.
+controls() {
+    demo; sleep 6; shot g-library
+    tap filter && shot g-filter-menu && back
+    for name in filter_phone filter_unfinished filter_favorite filter_played filter_new; do
+        demo; sleep 4; tap filter && look && at=$(word $name) && python3 - "$at" "$results/ui.xml" <<'P' > "$results/at"
+import re, sys, xml.etree.ElementTree as tree
+for n in tree.parse(sys.argv[2]).iter("node"):
+    if n.get("text", "").startswith(sys.argv[1] + " "):
+        a, b, c, d = map(int, re.findall(r"-?\d+", n.get("bounds"))); print((a + c) // 2, (b + d) // 2); break
+P
+        [ -s "$results/at" ] && { on input tap $(cat "$results/at"); sleep 2; shot "g-$name"; }
+    done
+    demo; sleep 4; tap sort && shot g-sort-menu && tap "$(word sort_name)" && sleep 1 && shot g-sort-name
+    tap sort && tap "$(word sort_time)" && sleep 1 && shot g-sort-time
+    demo; sleep 4; tap search && sleep 1.5 && on input text port && sleep 2 && shot g-search
+    on input text zzzz && sleep 2 && shot g-search-nothing
+    demo; sleep 4; tap refresh && sleep 4 && shot g-refresh
+
+    say "a game in each state"
+    demo; sleep 4; tap downloading && sleep 2 && shot g-downloading
+    demo; sleep 4; press Half-Life && sleep 2 && shot g-not-installed && drag up && shot g-not-installed-end
+    demo; sleep 4; tap resume && sleep 2 && shot g-installed
+    flip "$(word favorite)" g-favorite
+    window "$(word delete_game)" g-delete-question
+    press "$(word store_page)" && sleep 15 && shot g-store-page && back && sleep 1 && shot g-back-from-store
+    press "$(word community_hub)" && sleep 15 && shot g-hub && back
+    demo; sleep 4; tap resume && press game_back && sleep 1 && shot g-back-to-library
+
+    say "the settings"
+    demo; sleep 4; tap tab_settings && shot g-settings
+    window "$(word theme)" g-themes
+    window "$(word theme_background)" g-backgrounds
+    window "$(word theme_accent)" g-accents
+    flip "$(word steam_original)" g-original
+    window "$(word language)" g-languages
+    press "$(word version_label)" && shot g-version
+    window "$(word phone_details)" g-phone
+    drag up; shot g-settings-middle
+    press "$(word windows_test)" && sleep 3 && shot g-windows-test && drag up && shot g-windows-test-report
+    window "$(word sign_out)" g-sign-out
+
+    say "Steam as it is sent"
+    demo; sleep 4; tap tab_settings && press "$(word steam_original)" && sleep 3 && shot g-original-on
+    tap tab_steam && sleep 20 && shot g-original-store && drag up && shot g-original-store-scrolled
+    tap tab_settings && press "$(word steam_original)" && sleep 3 && shot g-original-off
+    tap tab_steam && sleep 10 && shot g-original-off-store
+}
+
+# Every row of a game's launch settings.
+options() {
+    demo; sleep 4; tap resume && press "$(word launch_settings)" && sleep 2 && shot o-top
+    window "$(word option_preset)" o-preset
+    for name in option_screen option_frame_limit option_direct3d option_translator; do window "$(word $name)" "o-$name"; done
+    flip "$(word picture_stretched)" o-stretched
+    flip "$(word option_fps)" o-fps
+    shot o-graphics
+    window "$(word controls)" o-controls
+    window "$(word touch)" o-touch
+    flip "$(word option_save_memory)" o-memory
+    flip "$(word option_short_queue)" o-queue
+    flip "$(word option_fast_cores)" o-cores
+    shot o-speed
+    flip "$(word option_fast_translation)" o-translation
+    flip "$(word option_fast_sync)" o-sync
+    window "$(word option_program)" o-program
+    window "$(word option_arguments)" o-arguments
+    flip "$(word option_steam)" o-steam
+    window "$(word option_reset)" o-reset
+    shot o-end
+    press options_back || { drag down; drag down; drag down; drag down; tap options_back; }
+    shot o-back
+}
+
+# A row of games must follow a finger that does not move quite level.
+slant() {
+    demo; sleep 4; tap tab_steam; sleep 15
+    local y before after down
+    look
+    y=$(python3 - "$results/ui.xml" <<'P'
+import re, sys, xml.etree.ElementTree as tree
+for n in tree.parse(sys.argv[1]).iter("node"):
+    if n.get("resource-id", "").endswith("/item_art"):
+        a, b, c, d = map(int, re.findall(r"-?\d+", n.get("bounds"))); print((b + d) // 2); break
+P
+)
+    names() { look; grep -o 'text="[^"]*" resource-id="app.gamedeck:id/item_name"[^>]*bounds="[^"]*"' "$results/ui.xml" | md5sum; }
+    for down in 250 450 600; do
+        before=$(names)
+        on input swipe 850 $y 300 $((y + down)) 250; sleep 2
+        after=$(names)
+        shot "s-slant-$down"
+        if [ "$before" != "$after" ]; then say "PASS a swipe 550 across and $down down moves the row"; else say "FAIL a swipe 550 across and $down down moves the row"; failed=1; fi
+        before=$after
+        on input swipe 300 $((y + 100)) 850 $((y + 100 - down / 4)) 250; sleep 2
+    done
+    # Upright is still the page's.
+    before=$(names); on input swipe 540 $((y + 600)) 600 $y 300; sleep 2; after=$(names)
+    if [ "$before" != "$after" ]; then say "PASS an upright swipe scrolls the page"; else say "FAIL an upright swipe scrolls the page"; failed=1; fi
+}
+
+russian() { speak ru; lang=ru; }
+controls_small() { russian; screen 720x1280 320; controls; }
+options_small() { russian; screen 720x1280 320; options; }
+controls_wide() { screen 2340x1080 420; controls; }
+options_wide() { screen 2340x1080 420; options; }
+steam_small() { russian; screen 720x1280 320; steam; }
+steam_wide() { screen 2340x1080 420; steam; }
+
 # Words that must be on the screen for a step to count as done.
 expect() {
     look
@@ -76,22 +252,22 @@ expect() {
 steam() {
     demo; sleep 4; tap tab_steam; sleep 15; shot f-store
     expect 'id/item_name' "the store's shelves are filled"
-    on input swipe 500 1800 500 500 300; sleep 3; shot f-store-scrolled
+    drag up; sleep 3; shot f-store-scrolled
     tap steam_search && sleep 2 && on input text portal && sleep 10 && shot f-search
     expect 'Portal 2' "the search finds a game"
     tap "Portal 2" && sleep 15 && shot f-game
     expect 'id/product_buy' "a game's page opens"
-    on input swipe 500 1800 500 500 300; sleep 3; shot f-game-scrolled
-    on input swipe 500 1800 500 200 200; sleep 3; shot f-game-end
+    drag up; sleep 3; shot f-game-scrolled
+    drag up; sleep 3; shot f-game-end
     tap steam_back && sleep 2 && shot f-back
     tap steam_tab_wishlist && sleep 10 && shot f-wishlist
     tap steam_tab_community && sleep 30 && shot f-community
-    on input swipe 500 1800 500 500 300; sleep 5; shot f-community-scrolled
+    drag up; sleep 5; shot f-community-scrolled
     tap steam_cart && sleep 30 && shot f-cart
     tap steam_back && sleep 2
     tap steam_more && shot f-more
     expect 'id/steam_back' "everything else of Steam has its screen"
-    on input swipe 500 1800 500 300 300; sleep 2; shot f-more-scrolled
+    drag up; sleep 2; shot f-more-scrolled
     on input keyevent KEYCODE_BACK; sleep 1
     tap steam_tab_chat && sleep 2 && shot f-chat
     tap Alex && sleep 2 && shot f-talk
@@ -175,9 +351,10 @@ look
 device logcat -d | grep -A25 -E 'FATAL EXCEPTION' > "$results/crash.txt"
 if [ -s "$results/crash.txt" ]; then say "FAIL the app crashed"; head -40 "$results/crash.txt"; failed=1; else say "PASS nothing crashed"; fi
 
-cd "$results" && rm -f ui.xml
-# All of them on one sheet each way, to be looked at together.
-ls x-*.png >/dev/null 2>&1 && montage x-*.png -tile 2x -geometry 1000x+8+8 sheet-sideways.jpg
-upright=$(ls | grep 'png$' | grep -v '^x-')
-[ -n "$upright" ] && montage $upright -tile 6x -geometry 420x+8+8 sheet-upright.jpg
+cd "$results" && rm -f ui.xml at
+# Sheets of a few pictures each, small enough to be read and big enough to see what is crooked.
+pictures=(*.png)
+for ((i = 0; i < ${#pictures[@]}; i += 8)); do
+    montage -label '%t' "${pictures[@]:i:8}" -tile 4x -geometry 540x1170+10+10 "$(printf 'sheet-%02d.jpg' $((i / 8 + 1)))"
+done
 exit $failed

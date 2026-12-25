@@ -301,7 +301,7 @@
         <item>なぞって矢印を移動、タップでクリック</item>
     </string-array>
     <string name="steam_original">Steam本来の表示</string>
-    <string name="steam_original_note">Steam を Deviant のデザインと画面で表示</string>
+    <string name="steam_original_note">Deviantのデザインではなく、Steamのウェブサイトをそのまま表示</string>
     <string name="steam_store">ストア</string>
     <string name="steam_wishlist">ウィッシュリスト</string>
     <string name="steam_community">コミュニティ</string>

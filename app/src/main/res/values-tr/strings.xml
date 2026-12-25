@@ -301,7 +301,7 @@
         <item>İmleci kaydır, tıklamak için dokun</item>
     </string-array>
     <string name="steam_original">Özgün Steam görünümü</string>
-    <string name="steam_original_note">Steam için Deviant tasarımı ve ekranları</string>
+    <string name="steam_original_note">Deviant tasarımı yerine Steam’in sitesi olduğu gibi</string>
     <string name="steam_store">Mağaza</string>
     <string name="steam_wishlist">İstek listesi</string>
     <string name="steam_community">Topluluk</string>

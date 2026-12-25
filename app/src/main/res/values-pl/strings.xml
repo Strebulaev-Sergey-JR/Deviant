@@ -301,7 +301,7 @@
         <item>Przesuwaj, by ruszać kursorem, dotknij, by kliknąć</item>
     </string-array>
     <string name="steam_original">Oryginalny wygląd Steam</string>
-    <string name="steam_original_note">Wygląd i ekrany Deviant w sekcji Steam</string>
+    <string name="steam_original_note">Strona Steam bez zmian, zamiast wyglądu Deviant</string>
     <string name="steam_store">Sklep</string>
     <string name="steam_wishlist">Życzenia</string>
     <string name="steam_community">Społeczność</string>

@@ -69,6 +69,9 @@ class Rows(private val column: LinearLayout, private val compact: Boolean = fals
         val row = row(icon, context.getString(name), { note?.let(context::getString) }, { null }, shown)
         val switch = row.findViewById<Switch>(R.id.row_switch)
         switch.visibility = View.VISIBLE
+        // All rows' switches share one identifier: restored by it after the screen is made anew, each
+        // would take the state of the last, and show off what is on.
+        switch.isSaveEnabled = false
         update {
             switch.isChecked = on()
             row.stateDescription = context.getString(if (on()) R.string.on else R.string.off)

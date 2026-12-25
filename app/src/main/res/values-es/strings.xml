@@ -301,7 +301,7 @@
         <item>Desliza para mover el puntero, toca para hacer clic</item>
     </string-array>
     <string name="steam_original">Aspecto original de Steam</string>
-    <string name="steam_original_note">Diseño y pantallas de Deviant para Steam</string>
+    <string name="steam_original_note">La web de Steam tal cual, en lugar del diseño de Deviant</string>
     <string name="steam_store">Tienda</string>
     <string name="steam_wishlist">Lista de deseos</string>
     <string name="steam_community">Comunidad</string>
