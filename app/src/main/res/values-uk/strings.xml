@@ -443,4 +443,5 @@
     <string name="controller_buttons_note">Перепризначення кнопок під’єднаного геймпада</string>
     <string name="usual">Стандартні</string>
     <string name="step_return">Повертаємося до гри…</string>
+    <string name="update_downloading">Завантажуємо оновлення…</string>
 </resources>

@@ -41,23 +41,39 @@ class ShellActivity : Activity() {
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(Language.wrap(base))
 
+    /** How the screen was before, until it is that way again. */
+    private var before: Bundle? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Look.apply(this)
-        val saved = SignIn.session ?: SessionStore(this).load()
-        if (saved == null) {
-            leave()
-            return
-        }
-        session = saved
         images = Images(File(cacheDir, "art"))
+        before = savedInstanceState
+        // The sign-in and the games are read while the screen is being put together.
+        worker.execute {
+            val saved = SignIn.session ?: SessionStore(this).load()
+            val games = saved?.let { Library.cached(this, it.steamId) }.orEmpty()
+            runOnUiThread {
+                when {
+                    isFinishing || isDestroyed -> Unit
+                    saved == null -> leave()
+                    else -> begin(saved, games)
+                }
+            }
+        }
         setContentView(R.layout.activity_shell)
+        view<View>(R.id.shell_root).visibility = View.INVISIBLE
+    }
+
+    private fun begin(saved: Session, games: List<Game>) {
+        SignIn.adopt(saved)
+        session = saved
         library = LibraryPage(this, images, ::openGame, ::play, ::refresh)
         page = GamePage(this, images, worker, ::play, ::openOptions, ::browse)
         settings = SettingsPage(this, session, images, worker, ::openSteam, ::browse, ::signOut)
         steam = SteamPage(
             this, session, images, worker,
-            owned = { appId -> Library.cached(this, session.steamId).firstOrNull { it.appId == appId } },
+            owned = { appId -> Library.owned(this, session.steamId, appId) },
             openGame = ::openGame,
             leave = ::select,
             asks = asks,
@@ -80,22 +96,24 @@ class ShellActivity : Activity() {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
         }
 
-        val games = Library.cached(this, session.steamId)
         library.show(games, loading = true)
         // The screen starts anew when the language changes, and after a game has had all the memory.
-        val before = savedInstanceState?.getInt(OPENED) ?: 0
-        games.firstOrNull { it.appId == before }?.let(::openGame)
-        select(savedInstanceState?.getInt(TAB)?.takeIf { it in tabs } ?: R.id.tab_library)
+        val open = before?.getInt(OPENED) ?: 0
+        games.firstOrNull { it.appId == open }?.let(::openGame)
+        select(before?.getInt(TAB)?.takeIf { it in tabs } ?: R.id.tab_library)
+        before = null
+        view<View>(R.id.shell_root).visibility = View.VISIBLE
         refresh()
         SignIn.renewIfDue(this)
         getReady()
+        if (started) follow()
     }
 
     /** An update of the app may bring another runtime. It is fetched now and not when a game is to start. */
     private fun getReady() {
         val app = applicationContext
         worker.execute {
-            if (Games.installed(app).isEmpty() || Ready.done(app)) return@execute
+            if (Games.onPhone(app).complete.isEmpty() || Ready.done(app)) return@execute
             if (getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered) return@execute
             runOnUiThread { if (started) DownloadService.getReady(this) }
         }
@@ -108,6 +126,7 @@ class ShellActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        before?.let { return outState.putAll(it) }
         outState.putInt(TAB, tab)
         outState.putInt(OPENED, opened?.appId ?: 0)
     }
@@ -127,7 +146,11 @@ class ShellActivity : Activity() {
     override fun onStart() {
         super.onStart()
         started = true
-        if (!::session.isInitialized) return
+        if (::session.isInitialized) follow()
+    }
+
+    /** Keeps what is on view up to date, for as long as it is. */
+    private fun follow() {
         steam.resume()
         Updater.bind(this, view(R.id.update))
         Downloads.listener = ::showDownload
@@ -139,7 +162,7 @@ class ShellActivity : Activity() {
     override fun onResume() {
         super.onResume()
         // The game's process may still be on its way out when this screen comes back.
-        if (::session.isInitialized) window.decorView.postDelayed(::reportEndedGame, 1000)
+        window.decorView.postDelayed(::reportEndedGame, 1000)
         window.decorView.postDelayed(::resumeDownload, 1000)
     }
 
@@ -167,16 +190,15 @@ class ShellActivity : Activity() {
     override fun onDestroy() {
         worker.shutdownNow()
         if (::steam.isInitialized) steam.drop(everything = true)
-        if (::images.isInitialized) images.close()
+        images.close()
         super.onDestroy()
     }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND && ::images.isInitialized) {
-            images.trim()
-            steam.trim()
-        }
+        if (level < ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) return
+        images.trim()
+        if (::steam.isInitialized) steam.trim()
     }
 
     override fun onStop() {
@@ -202,6 +224,7 @@ class ShellActivity : Activity() {
 
     /** Shoulder buttons of a gamepad move between tabs. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (!::session.isInitialized) return super.onKeyDown(keyCode, event)
         val step = when (keyCode) {
             KeyEvent.KEYCODE_BUTTON_L1 -> -1
             KeyEvent.KEYCODE_BUTTON_R1 -> 1
@@ -213,6 +236,7 @@ class ShellActivity : Activity() {
 
     private fun back() {
         when {
+            !::session.isInitialized -> finish()
             tab == R.id.tab_steam && steam.back() -> Unit
             optionsOpen && tab == R.id.tab_library -> closeOptions()
             opened != null && tab == R.id.tab_library -> closeGame()
@@ -352,7 +376,7 @@ class ShellActivity : Activity() {
         Downloads.publish(null)
         steam.drop(everything = true)
         SteamWeb.clear()
-        WebSession.clear()
+        WebSession.clear(this)
         Library.clear(this)
         Profile.clear(this)
         images.close()

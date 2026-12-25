@@ -443,4 +443,5 @@
     <string name="controller_buttons_note">Échanger les boutons d’une manette connectée</string>
     <string name="usual">Standard</string>
     <string name="step_return">Retour au jeu…</string>
+    <string name="update_downloading">Téléchargement de la mise à jour…</string>
 </resources>

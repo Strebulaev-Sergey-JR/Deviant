@@ -443,4 +443,5 @@
     <string name="controller_buttons_note">Bağlı oyun kolunun tuşlarını değiştirin</string>
     <string name="usual">Standart</string>
     <string name="step_return">Oyuna dönülüyor…</string>
+    <string name="update_downloading">Güncelleme indiriliyor…</string>
 </resources>

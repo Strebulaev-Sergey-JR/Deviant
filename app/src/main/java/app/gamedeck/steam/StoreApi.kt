@@ -69,7 +69,7 @@ class StoreApi(private val context: Context, private val session: Session) {
         val prefs = context.getSharedPreferences("store", Context.MODE_PRIVATE)
         prefs.getString("country.${session.steamId}", null)?.let { return it }
         val asked = runCatching {
-            val token = encode(WebSession.get(session).accessToken)
+            val token = encode(WebSession.get(context, session).accessToken)
             val input = encode(JSONObject().put("steamid", session.steamId).toString())
             JSONObject(read("$API/IUserAccountService/GetUserCountry/v1/?access_token=$token", "input_json=$input"))
                 .getJSONObject("response").getString("country")
@@ -216,7 +216,7 @@ class StoreApi(private val context: Context, private val session: Session) {
 
     /** The games the account wishes for, the most wished first. */
     fun wishlistIds(): List<Int> {
-        val token = runCatching { "&access_token=" + encode(WebSession.get(session).accessToken) }.getOrDefault("")
+        val token = runCatching { "&access_token=" + encode(WebSession.get(context, session).accessToken) }.getOrDefault("")
         val reply = JSONObject(read("$API/IWishlistService/GetWishlist/v1/?steamid=${session.steamId}$token"))
         return reply.getJSONObject("response").optJSONArray("items").objects()
             .sortedBy { it.optInt("priority").takeIf { p -> p > 0 } ?: Int.MAX_VALUE }
@@ -225,7 +225,7 @@ class StoreApi(private val context: Context, private val session: Session) {
 
     /** Puts a game on the wishlist or takes it off, as the button on the store's page does. */
     fun wish(appId: Int, on: Boolean) {
-        SteamWeb.applyCookies(WebSession.get(session))
+        SteamWeb.applyCookies(WebSession.get(context, session))
         val cookies = CookieManager.getInstance().getCookie(STORE).orEmpty()
         val id = cookies.split("; ").firstOrNull { it.startsWith("sessionid=") }?.substringAfter('=')
             ?: throw IOException("No session with the store")

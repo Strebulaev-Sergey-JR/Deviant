@@ -1,0 +1,6 @@
+# What Android translates to machine code as soon as the app is installed, and not only after it has
+# been used for a while. The app is small, so that is all of it, with what unpacks its downloads.
+HSPLapp/gamedeck/**->**(**)**
+Lapp/gamedeck/**;
+HPLorg/tukaani/xz/**->**(**)**
+Lorg/tukaani/xz/**;

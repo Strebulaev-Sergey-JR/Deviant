@@ -228,11 +228,11 @@ class Wine(
         }
     }
 
-    /** Starts one program, waits for it and returns what it printed. */
+    /** Starts one program, waits for it and returns what it printed, without what Wine says of itself. */
     fun run(seconds: Long, vararg command: String): String {
         val before = log.length()
         wait(seconds, start(listOf(loader) + command, prefix))
-        return log.readText().drop(before.toInt()).trim()
+        return log.readText().drop(before.toInt()).lines().filterNot(OF_WINE::containsMatchIn).joinToString("\n").trim()
     }
 
     /** Starts a program in a desktop of its own, shown by this app's driver. */
@@ -368,6 +368,9 @@ class Wine(
     }
 
     companion object {
+        /** A thread's number stands before each of its messages. */
+        private val OF_WINE = Regex("^([0-9a-f]{4}:|fsync: )")
+
         /** The [store] of Steam's client, whose programs all games share. */
         const val STEAM = "steam"
 

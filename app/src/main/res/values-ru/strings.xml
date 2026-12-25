@@ -443,4 +443,5 @@
     <string name="controller_buttons_note">Переназначение кнопок подключённого геймпада</string>
     <string name="usual">Стандартные</string>
     <string name="step_return">Возвращаемся в игру…</string>
+    <string name="update_downloading">Скачиваем обновление…</string>
 </resources>

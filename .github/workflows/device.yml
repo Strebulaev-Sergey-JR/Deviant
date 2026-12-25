@@ -35,6 +35,15 @@ jobs:
         env:
           D3D_WORK: ${{ github.workspace }}/work
           CPU_WORK: ${{ github.workspace }}/work
+      # build.yml, which looks at this on a pull request, would also publish what it has built.
+      - name: See that what Android is to translate ahead goes into the APK
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          ./gradlew --no-daemon assembleRelease
+          unzip -l app/build/outputs/apk/release/app-release.apk | grep assets/dexopt/baseline.prof
+        env:
+          D3D_WORK: ${{ github.workspace }}/work
+          CPU_WORK: ${{ github.workspace }}/work
       - name: Build the Windows test programs
         run: |
           tests/windows/build.sh "$RUNNER_TEMP/programs"

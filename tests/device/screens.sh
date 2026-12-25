@@ -53,6 +53,8 @@ speak() { # Android 13 and later can be told from outside
     [ "$version" -ge 13 ] && on cmd locale set-app-locales $package --user 0 --locales "$1"
 }
 demo() { on am force-stop $package; on am start -W -n $package/.DemoActivity "$@" >/dev/null; }
+# Whether the app has the phone's web engine loaded, which takes a moment and much memory.
+engine() { on "run-as $package sh -c 'grep -qi \"webview.*[.]apk\" /proc/\$(pidof $package)/maps'"; }
 
 pages() { # prefix
     demo; sleep "${PATIENCE:-6}"; shot "$1-library"
@@ -372,7 +374,9 @@ language() {
 
 upright() {
     pages a
-    demo; sleep 4; tap filter && shot b-filter && tap "Downloaded  2"
+    demo; sleep 4
+    if engine; then say "FAIL the library does without the phone's web engine"; failed=1; else say "PASS the library does without the phone's web engine"; fi
+    tap filter && shot b-filter && tap "Downloaded  2"
     tap sort && shot b-sort
     demo; sleep 4; tap tab_settings && tap Theme && shot d-themes && tap "Plum" && sleep 3 && shot d-plum
     # Leaving the app puts the icon of the theme on the home screen.
@@ -385,6 +389,7 @@ upright() {
     demo; sleep 4; shot d-plum-library; tap resume && tap row_name && tap "Settings preset" && shot d-presets
     demo; sleep 4; tap resume && tap Favorite && shot d-favorite-page && tap game_back && shot d-favorite
     demo --es web https://store.steampowered.com/app/620/; sleep 25; shot e-steam-page
+    if engine; then say "PASS the phone's web engine is there for a page of Steam's"; else say "FAIL the phone's web engine is there for a page of Steam's"; failed=1; fi
     on input swipe 500 1800 500 400 300; sleep 3; shot e-steam-page-scrolled
     demo --ez empty true; sleep 5; shot c-empty
     steam

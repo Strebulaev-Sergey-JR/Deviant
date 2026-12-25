@@ -443,4 +443,5 @@
     <string name="controller_buttons_note">Cambia los botones de un mando conectado</string>
     <string name="usual">Estándar</string>
     <string name="step_return">Volviendo al juego…</string>
+    <string name="update_downloading">Descargando la actualización…</string>
 </resources>

@@ -1,7 +1,7 @@
 package app.gamedeck
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
@@ -13,6 +13,8 @@ import java.net.URL
 import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+import kotlin.math.max
 
 /** Game art: a small memory cache over files in the app cache. */
 class Images(private val folder: File) {
@@ -31,8 +33,9 @@ class Images(private val folder: File) {
         // blurred page. The header itself, centred, looks better.
         val poster = game.poster?.takeUnless { it.substringBefore('?').endsWith("/portrait.png") }
         val url = poster ?: game.header ?: game.poster ?: classic(game.appId, "library_600x900_2x.jpg")
-        // Three covers share a phone's width, and more of them a wider screen's.
-        load(view, game.appId, url, view.resources.displayMetrics.run { minOf(widthPixels, heightPixels) / 3 })
+        // Three covers share a phone's width. On wider screens there are more of them, and none is larger than this.
+        val width = view.resources.displayMetrics.run { minOf(minOf(widthPixels, heightPixels) / 3, view.px(WIDEST_COVER)) }
+        load(view, game.appId, url, width, shape = 1.5f)
     }
 
     fun header(view: ImageView, game: Game) = header(view, game.appId, headerAddress(game))
@@ -51,9 +54,13 @@ class Images(private val folder: File) {
         memory.evictAll()
     }
 
-    /** [width] is how many pixels the picture is shown across: it is never made smaller than that. */
-    private fun load(view: ImageView, appId: Int, url: String, width: Int, plain: Boolean = false) {
-        val key = "${appId}_${url.hashCode()}"
+    /**
+     * [width] is how many pixels the picture is shown across, and as many of them it gets. [shape] is
+     * the height of its frame for a width of one, where that is known.
+     */
+    private fun load(view: ImageView, appId: Int, url: String, width: Int, plain: Boolean = false, shape: Float? = null) {
+        val name = "${appId}_${url.hashCode()}"
+        val key = "$name@$width"
         if (view.tag == key && view.drawable != null) return
         view.tag = key
         val ready = memory.get(key)
@@ -62,9 +69,9 @@ class Images(private val folder: File) {
         workers.execute {
             // The view may show another game by the time this runs.
             if (view.tag != key) return@execute
-            val picture = read(key, url, width) ?: return@execute
+            val art = read(name, url, width, plain, shape) ?: return@execute
             // A sticker is many frames, the first of which shows next to nothing.
-            val moving = if (plain) Apng.read(File(folder, key), view.resources) else null
+            val moving = if (plain) Apng.read(File(folder, name), view.resources) else null
             if (moving != null) {
                 main.post {
                     if (view.tag == key) {
@@ -74,7 +81,6 @@ class Images(private val folder: File) {
                 }
                 return@execute
             }
-            val art = Art(picture)
             memory.put(key, art)
             main.post { if (view.tag == key) put(view, art, plain) }
         }
@@ -87,24 +93,37 @@ class Images(private val folder: File) {
             if (art == null) View.VISIBLE else View.INVISIBLE
     }
 
-    private fun read(key: String, url: String, width: Int): Bitmap? = try {
-        val file = File(folder, key)
-        if (!file.exists()) {
-            folder.mkdirs()
-            download(url, key, file)
+    private fun read(name: String, url: String, width: Int, plain: Boolean, shape: Float?): Art? {
+        val file = File(folder, name)
+        return try {
+            if (!file.exists()) {
+                folder.mkdirs()
+                download(url, name, file)
+            }
+            val picture = decode(file, width)
+            // Nothing of what lies behind is seen where the picture fills its frame.
+            val fills = plain || shape != null && abs(picture.width * shape - picture.height) <= 1
+            Art(picture, if (fills) null else decode(file, Art.BLUR_WIDTH, forReading = true))
+        } catch (e: ImageDecoder.DecodeException) {
+            // It did not arrive whole, so the next time it is asked for again.
+            file.delete()
+            null
+        } catch (e: Exception) {
+            null
         }
-        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.path, size)
-        var sample = 1
-        while (size.outWidth / (sample * 2) >= width) sample *= 2
-        // All the colours the file has: with fewer, skies and shadows show bands.
-        BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }).also { if (it == null) file.delete() }
-    } catch (e: Exception) {
-        null
     }
 
+    /** In the size it is shown in: most of the work of reading a large picture is saved by that, and most of its memory. */
+    private fun decode(file: File, width: Int, forReading: Boolean = false): Bitmap =
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
+            val (wide, high) = info.size.width to info.size.height
+            if (wide > width) decoder.setTargetSize(width, max(1, (high.toLong() * width / wide).toInt()))
+            // Otherwise Android may put it where only the graphics chip can read it, which spares sending it there.
+            if (forReading) decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        }
+
     /** A finished connection is left open for the next picture; only a failed one is torn down. */
-    private fun download(url: String, key: String, file: File) {
+    private fun download(url: String, name: String, file: File) {
         val connection = URL(url).openConnection() as HttpURLConnection
         var done = false
         try {
@@ -112,7 +131,7 @@ class Images(private val folder: File) {
             connection.readTimeout = 15_000
             if (connection.responseCode != 200) return
             // Two views can ask for one picture at once, so each thread writes its own part.
-            val part = File(folder, "$key.${Thread.currentThread().id}.part")
+            val part = File(folder, "$name.${Thread.currentThread().id}.part")
             connection.inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
             part.renameTo(file)
             done = true
@@ -122,6 +141,9 @@ class Images(private val folder: File) {
     }
 
     companion object {
+        /** In the phone's own measure: with more room than this there is a fourth cover, or a fifth. */
+        private const val WIDEST_COVER = 148
+
         private fun classic(appId: Int, name: String) = "https://cdn.cloudflare.steamstatic.com/steam/apps/$appId/$name"
 
         fun headerAddress(game: Game) = game.header ?: classic(game.appId, "header.jpg")

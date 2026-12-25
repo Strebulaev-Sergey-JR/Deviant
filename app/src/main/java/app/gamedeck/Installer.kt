@@ -30,9 +30,15 @@ object Games {
 
     fun installed(context: Context, appId: Int) = marker(context, appId).exists()
 
-    /** Every game that can be played right now, in one look at the disk. */
-    fun installed(context: Context): Set<Int> = File(context.filesDir, "games").list().orEmpty()
-        .filter { it.endsWith(".done") }.mapNotNull { it.removeSuffix(".done").toIntOrNull() }.toSet()
+    /** The games that can be played right now, and those whose download was started and not finished. */
+    data class OnPhone(val complete: Set<Int>, val partial: Set<Int>)
+
+    /** All of them, in one look at the disk. */
+    fun onPhone(context: Context): OnPhone {
+        val names = File(context.filesDir, "games").list().orEmpty()
+        val complete = names.filter { it.endsWith(".done") }.mapNotNull { it.removeSuffix(".done").toIntOrNull() }.toSet()
+        return OnPhone(complete, names.mapNotNull { it.toIntOrNull() }.toSet() - complete)
+    }
 
     /** True when a download was started and not finished. */
     fun partial(context: Context, appId: Int) = !installed(context, appId) && folder(context, appId).exists()

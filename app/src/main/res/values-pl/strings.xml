@@ -443,4 +443,5 @@
     <string name="controller_buttons_note">Zamień przyciski podłączonego pada</string>
     <string name="usual">Standardowe</string>
     <string name="step_return">Powrót do gry…</string>
+    <string name="update_downloading">Pobieranie aktualizacji…</string>
 </resources>
