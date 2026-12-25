@@ -152,9 +152,25 @@ void keepTrace(Object* exception, const std::vector<u64>& trace, bool fresh) {
     fatal("the way back is gone");
 }
 
-bool onFault(sys::Registers& registers, sys::Fault, u64) {
+// Which methods were running, for whoever reads the log after a failure of the engine itself.
+void tellFrames(const u64* frame) {
+    const Thread* const thread = self();
+    if (!thread) return;
+    for (int most = 60; most && reinterpret_cast<const u8*>(frame) >= thread->low && reinterpret_cast<const u8*>(frame) < thread->high && !(uintptr_t(frame) & 7); most--) {
+        if (const Code* const code = findCode(frame[1] - 4)) note("    in %s at %x", nameOf(code->method, true).c_str(), u32(frame[1] - u64(uintptr_t(code->start))));
+        const u64* const above = reinterpret_cast<const u64*>(frame[0]);
+        if (above <= frame) break;
+        frame = above;
+    }
+}
+
+bool onFault(sys::Registers& registers, sys::Fault, u64 address) {
     const Code* const code = findCode(registers.pc);
-    if (!code) return false;
+    if (!code) {
+        note("a failure at %llx reaching for %llx", static_cast<unsigned long long>(registers.pc), static_cast<unsigned long long>(address));
+        tellFrames(reinterpret_cast<const u64*>(registers.x[29]));
+        return false;
+    }
     // It looks as if the failing instruction had called what raises the exception.
     if (!code->frame) {
         registers.sp -= 16;
@@ -173,7 +189,10 @@ bool onFault(sys::Registers& registers, sys::Fault, u64) {
 
 } // namespace
 
-void watchFaults() { sys::onFault(onFault); }
+void watchFaults() {
+    sys::onFault(onFault);
+    beforeEnd = [] { tellFrames(static_cast<const u64*>(__builtin_frame_address(0))); };
+}
 
 void walk(bool (*each)(const Frame& frame, void* data), void* data) {
     for (Step step(self(), __builtin_frame_address(0), self()->out); step.next();) if (!step.boundary && !each(step.frame, data)) return;

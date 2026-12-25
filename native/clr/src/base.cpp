@@ -1,5 +1,6 @@
 #include "base.h"
 
+#include <utility>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -78,6 +79,7 @@ void note(const char* pattern, ...) {
     fflush(stderr);
 }
 
+void (*beforeEnd)();
 void fatal(const char* pattern, ...) {
     va_list all;
     va_start(all, pattern);
@@ -86,6 +88,7 @@ void fatal(const char* pattern, ...) {
     if (noteSink) noteSink(text.c_str());
     fprintf(stderr, "clr: %s\n", text.c_str());
     fflush(stderr);
+    if (beforeEnd) std::exchange(beforeEnd, nullptr)();
     abort();
 }
 

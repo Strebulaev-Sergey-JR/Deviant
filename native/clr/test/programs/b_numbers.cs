@@ -62,7 +62,7 @@ static class Numbers {
         Try("checked double fine", () => checked((int)small));
         Try("checked nan", () => checked((long)nan));
         Try("double to long", () => (long)-1e15);
-        Console.WriteLine((byte)300 + zero + " " + (sbyte)(200 + zero) + " " + (short)(70000 + zero) + " " + (ushort)(minus) + " " + (char)(65 + zero));
+        Console.WriteLine(unchecked((byte)(300 + zero)) + " " + (sbyte)(200 + zero) + " " + (short)(70000 + zero) + " " + (ushort)(minus) + " " + (char)(65 + zero));
         Console.WriteLine((int)small + " " + (uint)(3.99 + zero) + " " + (float)(0.1 + zero) + " " + (double)(0.1f + zero));
         Console.WriteLine((ulong)(1e19 + zero) + " " + (double)(ulong.MaxValue - (ulong)zero) + " " + (float)(long.MinValue + zero));
         Console.WriteLine((nan == nan) + " " + (nan != nan) + " " + (nan < 1) + " " + (nan >= 1) + " " + !(nan < 1));

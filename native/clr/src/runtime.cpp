@@ -16,7 +16,7 @@ VTable* tableOf(Class* cls) {
     if (VTable* const table = cls->table.load(std::memory_order_acquire)) return table;
     const Guard guard(typeLock);
     if (VTable* const table = cls->table.load(std::memory_order_acquire)) return table;
-    if (!needTable(cls)) return nullptr;
+    if (!needTable(cls) || !needLayout(cls)) return nullptr;
     const size_t count = cls->slots.count;
     u8* const start = static_cast<u8*>(takeNear(INTERFACE_SLOTS * 8 + sizeof(VTable) + count * 8, 16));
     auto* const table = reinterpret_cast<VTable*>(start + INTERFACE_SLOTS * 8);

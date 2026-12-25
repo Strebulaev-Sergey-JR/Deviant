@@ -716,14 +716,12 @@ const Internal modules[] = {
         std::string why;
         Image* const image = openImage(file.c_str(), &why);
         if (!image || !image->rows[ASSEMBLY]) raise("BadImageFormatException", kept(file));
-        const bool ours = !image->assembly;
         AssemblyName name;
         name.name = image->name;
         name.culture = image->text(ASSEMBLY, 1, column::ASSEMBLY_CULTURE);
         for (int n = 0; n < 4; n++) name.version[n] = u16(image->get(ASSEMBLY, 1, column::ASSEMBLY_MAJOR + n));
         fillName(out, name, keyOf(image));
         store(base, static_cast<Object*>(newString("file://" + file)));
-        (void)ours;
     }),
     INTERNAL("System.Reflection.Assembly::InternalGetReferencedAssemblies", (Object* assembly) -> void* {
         Image* const image = assemblyFrom(assembly)->image;
