@@ -23,6 +23,7 @@ jobs:
       # The first screens of all pages on one sheet, as they came and as they are dressed.
       - if: always()
         run: |
+          sudo apt-get install -yqq imagemagick fonts-noto-core >/dev/null
           cd results
           for n in before after; do
               montage -label '%t' $(ls *-$n.png) -tile 5x -geometry 412x+8+8 sheet-$n.jpg
