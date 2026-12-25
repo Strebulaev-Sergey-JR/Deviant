@@ -423,6 +423,7 @@ Pipeline* Pipelines::graphics(const GraphicsKey& key) {
 
 // There is something to draw with this and no pipeline yet.
 Pipeline* Pipelines::hurry(const GraphicsKey& key, Pipeline& p) {
+    const meter::Span span(meter::Made);
     bool quick = linkable(key);
     if (!p.layout) p.layout = layout(key.stages, quick);
     if (quick) {

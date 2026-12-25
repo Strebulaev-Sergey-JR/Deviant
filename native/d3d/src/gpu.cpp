@@ -137,6 +137,7 @@ bool Connection::createDevice() {
     VkPhysicalDeviceRobustness2FeaturesEXT robust = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT};
     VkPhysicalDeviceVertexAttributeDivisorFeaturesEXT divisor = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VERTEX_ATTRIBUTE_DIVISOR_FEATURES_EXT};
     VkPhysicalDeviceMaintenance5FeaturesKHR five = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_5_FEATURES_KHR};
+    VkPhysicalDeviceDynamicRenderingUnusedAttachmentsFeaturesEXT unused = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_UNUSED_ATTACHMENTS_FEATURES_EXT};
     if (has(VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME) && want(VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME)) {
         extensions.push_back(VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME);
         add(library);
@@ -147,6 +148,7 @@ bool Connection::createDevice() {
     if (want(VK_EXT_ROBUSTNESS_2_EXTENSION_NAME)) add(robust);
     if (want(VK_EXT_VERTEX_ATTRIBUTE_DIVISOR_EXTENSION_NAME)) add(divisor);
     if (want(VK_KHR_MAINTENANCE_5_EXTENSION_NAME)) add(five);
+    if (want(VK_EXT_DYNAMIC_RENDERING_UNUSED_ATTACHMENTS_EXTENSION_NAME)) add(unused);
     caps.stencilExport = want(VK_EXT_SHADER_STENCIL_EXPORT_EXTENSION_NAME);
     caps.conservative = want(VK_EXT_CONSERVATIVE_RASTERIZATION_EXTENSION_NAME);
     want(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
@@ -154,6 +156,7 @@ bool Connection::createDevice() {
         log("the driver cannot show pictures");
         return false;
     }
+    caps.mutableScreen = want(VK_KHR_SWAPCHAIN_MUTABLE_FORMAT_EXTENSION_NAME);
 
     VkPhysicalDeviceProperties2 properties = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &caps.properties12};
     caps.properties12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES};
@@ -180,6 +183,7 @@ bool Connection::createDevice() {
     caps.robustness2 = robust.robustBufferAccess2 && robust.robustImageAccess2;
     caps.attributeDivisor = divisor.vertexAttributeInstanceRateDivisor;
     caps.maintenance5 = five.maintenance5;
+    caps.unusedAttachments = unused.dynamicRenderingUnusedAttachments;
     caps.drawParameters = f11.shaderDrawParameters;
     caps.layerFromVertex = f12.shaderOutputLayer;
     caps.samplerMinMax = f12.samplerFilterMinmax;

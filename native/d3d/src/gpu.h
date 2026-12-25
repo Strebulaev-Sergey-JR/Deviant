@@ -108,6 +108,8 @@ struct Caps {
     bool pipelineLibrary = false, transformFeedback = false, customBorder = false, readsBlocks = false, depthClip = false, maintenance5 = false;
     bool drawParameters = false, stencilExport = false, robustness2 = false, attributeDivisor = false, layerFromVertex = false;
     bool samplerMinMax = false, mirrorClamp = false, pipelineCacheControl = false, conservative = false;
+    // Passes may lack what a pipeline was made to draw into, and pictures of the screen be seen in another format.
+    bool unusedAttachments = false, mutableScreen = false;
 };
 
 // The way to the chip. All devices of a program go by the same one, so that a picture of one of

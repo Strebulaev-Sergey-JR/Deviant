@@ -3,11 +3,13 @@
 // Images stay in one layout, and what depends on what is followed by numbers instead: every resource
 // remembers in which stretch between two barriers it was last read and written. A phone's graphics
 // chip draws tile by tile, so a pass is left only when it has to be: clears wait for the pass they
-// belong to, and updates of what the pass has not touched go ahead of it.
+// belong to, and copies that have nothing to do with the pass go ahead of it. What a pass must fetch
+// from memory and leave there is settled when the submission is put together from the tape.
 #pragma once
 #include "pipeline.h"
 #include "query.h"
 #include "store.h"
+#include "tape.h"
 
 namespace gd {
 
@@ -82,8 +84,36 @@ public:
     void submit(VkSemaphore wait = VK_NULL_HANDLE, VkSemaphore signal = VK_NULL_HANDLE);
     // The same, unless there is nothing to send.
     void flush();
-    // For a swap chain: the commands, outside of any pass and after everything that writes [image].
-    VkCommandBuffer forPresent(Image& image) { return prepareTransfer({&image}, {}); }
+    // All of the game's frame has been sent off.
+    void frameEnds();
+    // What is in it is of no use any more. [view]: only this part of it.
+    void discard(Resource& r, const View* view);
+    // For a swap chain: outside of any pass and after everything that writes [image].
+    template <class F>
+    void forPresent(Image& image, F f) {
+        endPass(false);
+        await({&image}, {});
+        put(f);
+    }
+    // A picture of the screen, and how it is seen with each of two formats, if at all.
+    struct Shown {
+        VkImage image = VK_NULL_HANDLE;
+        VkImageView views[2] = {};
+        VkFormat formats[2] = {};
+    };
+    // Whether all of [picture] is drawn in this submission and nobody looks at it on the way: then it can
+    // as well be drawn straight into what the screen shows. [otherFormat]: but for the format it could.
+    bool straight(const Image& picture, const Shown& to, bool& otherFormat) const;
+    // Has it drawn there, in the general layout.
+    void drawStraight(Image& picture, const Shown& to);
+    // After all else in this submission.
+    template <class F>
+    void atEnd(F f) {
+        endPass(false);
+        put(f);
+    }
+    // How long the chip is busy with a frame, in microseconds.
+    uint32_t chipTime() const { return chipTime_; }
 
     Gpu& gpu;
 
@@ -104,19 +134,47 @@ private:
         VkClearValue value;
     };
 
-    VkCommandBuffer commands();
+    // ---- The tape ----
+    // Where commands go now, in the pass or behind the last one.
+    Reel& here();
+    template <class F>
+    void put(Reel& to, const F& f) {
+        to.add(arena_, f);
+    }
+    template <class F>
+    void put(const F& f) {
+        here().add(arena_, f);
+    }
+    // Gives everything on the tape to the driver. [over]: the game's frame ends with it.
+    void play(bool over);
+    void playPass(Step& pass, VkCommandBuffer c, bool over);
+    bool stays(const Attachment& a, bool over) const;
+    // Before anything looks at [r] that does not begin it anew.
+    void needed(Resource& r);
+    void seen(Resource& r, bool anew);
+    void mark(Resource& r, bool write);
     void use(Resource& r, bool write);
-    // Has the store bring back what is about to be used.
+    void attach(Attachment& a, View& view, bool write);
+    Step& nextPass();
+    // Has the store bring back what is about to be used, and an image made anew for its latest views.
     void need(Resource& r, Want want);
+    void remake(Image& image);
+    void needTargets();
     // The same for a texture that a shader looks at.
     void needSampled(Resource& r, const StageState& s, const Binding& b, Stage stage);
     // Whether what is drawn now is drawn anew many times a second, so that nothing of it lasts.
     bool fleeting() const;
     bool conflicts(const Resource& r, bool write) const;
+    // Whether the pass has to be left for it. For what was done before the pass it need only begin later.
+    bool clashes(Resource& r, bool write);
     // Makes everything done so far visible to what follows.
     void barrier();
-    // Before work outside a pass that reads and writes these. Null when there is no memory for them.
-    VkCommandBuffer prepareTransfer(std::initializer_list<Resource*> reads, std::initializer_list<Resource*> writes);
+    // Before copies that read and write these. Null when there is no memory for them.
+    Reel* prepareTransfer(std::initializer_list<Resource*> reads, std::initializer_list<Resource*> writes);
+    // Whether they can be made ahead of the pass that is open.
+    bool goesAhead(std::initializer_list<Resource*> reads, std::initializer_list<Resource*> writes);
+    void await(std::initializer_list<Resource*> reads, std::initializer_list<Resource*> writes);
+    // The same outside of any pass, for commands given to the driver at once.
     VkCommandBuffer prepare(std::initializer_list<Resource*> reads, std::initializer_list<Resource*> writes);
 
     bool prepareDraw(bool indexed);
@@ -125,7 +183,8 @@ private:
     bool stageConflicts(Stage stage, bool mark);
     bool drawConflicts(bool mark);
     void beginPass();
-    void endPass();
+    // [cut]: the chip may begin with what there is if it has nothing else to do.
+    void endPass(bool cut = true);
     void flushClears(const Resource* only = nullptr);
     void clearAlone(const PendingClear& clear);
     bool attached(const View& view) const;
@@ -141,27 +200,53 @@ private:
     void setState();
     VkImageView missingImage(Dim dim, uint8_t returnType);
     VkBufferView missingTexels(uint8_t returnType);
-    void betweenCopies(VkCommandBuffer c);
+    static void betweenCopies(const Vk& vk, VkCommandBuffer c);
+    static void afterAll(const Vk& vk, VkCommandBuffer c);
+    bool resolveInPass(Image& to, uint32_t toMip, uint32_t toLayer, Image& from, uint32_t fromMip, uint32_t fromLayer);
 
     Pipelines& pipelines_;
     QueryPools& queryPools_;
     // How long the chip was at work on each submission, for the report.
     struct Work {
-        uint64_t submission;
+        uint64_t submission, frame;
         QueryPools::Shared from, to;
     };
     std::deque<Work> work_;
     QueryPools::Shared workFrom_;
-    uint64_t workEnd_ = 0;
+    uint64_t workEnd_ = 0, busy_ = 0, busyFrame_ = 0;  // when the last ended, and the work so far for one frame in nanoseconds
+    uint32_t chipTime_ = 0;
     void measureWork();
+    bool timeOf(const QueryPools::Shared& slot, uint64_t& ticks) const;
+    // Every so often a frame is measured pass by pass. The chip empties itself before and after each
+    // pass of such a frame, so this one frame takes a little longer.
+    struct PassTime {
+        std::string what;
+        QueryPools::Shared from, to;
+    };
+    std::vector<PassTime> timed_;
+    uint64_t timedIn_ = 0;
+    uint32_t timedPeriod_ = 0;
+    bool timing_ = false;
+    QueryPools::Shared stamp(VkCommandBuffer c);
+    void tellPasses();
 
     // ---- Recording ----
     std::deque<Gpu::CommandPool> pools_;
-    VkCommandBuffer commands_ = VK_NULL_HANDLE;
+    VkCommandBuffer commands_ = VK_NULL_HANDLE;  // null until something is given to the driver
+    Arena arena_;
+    std::vector<Step> steps_;
+    uint64_t tape_ = 1, frame_ = 1;
+    uint32_t open_ = 0;     // the pass that is open
     uint64_t stretch_ = 1, pass_ = 0;
     VkPipelineStageFlags2 doneStages_ = 0;
     uint32_t passes_ = 0;   // since the last submission
+    bool started_ = false;  // whether this submission has anything in it
     bool submitting_ = false;
+    bool towardsScreen_ = false;  // whether what is shown is being drawn, which is not to be cut in two
+    // What is drawn into this from this step on goes straight to the screen.
+    Ref<Image> straight_;
+    uint32_t straightFrom_ = 0;
+    Shown shown_;
 
     // ---- What is bound ----
     StageState stages_[STAGES];
@@ -197,6 +282,8 @@ private:
     uint32_t dirty_ = ALL;
     bool look_ = true;             // whether resources have to be looked at again for conflicts
     bool inPass_ = false, streaming_ = false;
+    bool depthActs_ = false, depthWrites_ = false;  // whether depth or stencil has a part in what is drawn, and is changed
+    uint32_t colorWrites_ = 0;     // which colours are drawn into
     // What the pass draws into, which outlasts a game's setting other targets and these again.
     std::array<Ref<Rtv>, 8> passColors_;
     Ref<Dsv> passDepth_;

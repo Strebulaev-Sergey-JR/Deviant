@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <string>
 
 namespace gd::meter {
 
@@ -16,13 +17,18 @@ enum Part : uint32_t {
     Idle,    // the recording thread has nothing to do
     Screen,  // the recording thread waits for a picture of the screen
     Chip,    // the recording thread waits for the chip
+    Made,    // the recording thread has a pipeline made, or waits for it
     Drawn,   // the chip is at work
     PARTS
 };
 enum Number : uint32_t { Submissions, Passes, Draws, Dispatches, Pipelines, Answer /* from the game's beginning of a frame to its end on the chip */, NUMBERS };
 
-inline std::atomic<uint64_t> parts[PARTS];  // in ticks of the clock, Drawn in nanoseconds
+inline std::atomic<uint64_t> parts[PARTS];  // in ticks of the clock, Drawn in nanoseconds; they only grow
 inline std::atomic<uint32_t> numbers[NUMBERS];
+// Set when a frame could not be shown because there is no window to see it in: its time says nothing.
+inline std::atomic<bool> unseen = false;
+// How many times the figures were written down, for whoever adds something to each of them.
+inline std::atomic<uint32_t> period = 0;
 
 inline void count(Number n, uint32_t by = 1) { numbers[n].fetch_add(by, std::memory_order_relaxed); }
 inline LONGLONG now() {
@@ -30,19 +36,28 @@ inline LONGLONG now() {
     QueryPerformanceCounter(&t);
     return t.QuadPart;
 }
-inline LONGLONG micros(LONGLONG ticks) {
-    static const LONGLONG second = [] {
+inline LONGLONG second() {
+    static const LONGLONG ticks = [] {
         LARGE_INTEGER t;
         QueryPerformanceFrequency(&t);
         return t.QuadPart;
     }();
-    return ticks * 1000000 / second;
+    return ticks;
 }
+inline LONGLONG micros(LONGLONG ticks) { return ticks * 1000000 / second(); }
+
+// Whether since [from] no thread of the program ran for a while. Android stops a game that is out of
+// sight, and what it was waiting for then is nobody's fault.
+bool stoppedSince(LONGLONG from);
 
 class Span {
 public:
     explicit Span(Part part) : part_(part), start_(now()) {}
-    ~Span() { parts[part_].fetch_add(uint64_t(now() - start_), std::memory_order_relaxed); }
+    ~Span() {
+        const LONGLONG time = now() - start_;
+        if (time > second() / 2 && stoppedSince(start_)) return;
+        parts[part_].fetch_add(uint64_t(time), std::memory_order_relaxed);
+    }
     Span(const Span&) = delete;
 
 private:
@@ -54,5 +69,7 @@ private:
 bool wanted();
 // Called by the game's thread for each frame. Every so often it writes down how the time went.
 void frame(uint32_t width, uint32_t height);
+// What the passes of one frame took, in the words of the renderer, to go with the next figures.
+void sampled(std::string passes);
 
 }  // namespace gd::meter

@@ -71,6 +71,19 @@ public:
     uint64_t earlyUse = 0;
     bool clearWaits = false;
     uint32_t version = 0;  // goes up whenever it is written to
+    // Within the submission being put together: the pass and the step that had to do with it last, the
+    // pass a copy of it went ahead of, the last that drew into it if nobody has looked at that yet, and
+    // the one since which all that is in it was drawn, without being looked at on the way.
+    uint64_t usedInPass = 0, wentAhead = 0;
+    struct Place {
+        uint64_t tape = 0;
+        uint32_t step = 0;
+    } used, drawn, whole;
+    // For how many frames on end it began each of them empty, and whether that was relied upon.
+    uint64_t seenIn = 0;
+    int32_t anew = 0;
+    bool relied = false;
+    bool undefined = false;  // the game does not care what is in it
     // Of an image in the store: whether a part of it is gone, and whether it is anything but as the game made it.
     std::atomic<bool> absent = false, altered = false;
     // Kept by the thread that draws, for what the processor reads: the last command that names it.
@@ -153,6 +166,7 @@ struct ImageDesc {
     UINT samples;
     D3D11_USAGE usage;
     UINT bind, cpu, misc;
+    bool turned = false;  // to be kept in the order of bytes that the screen has
 };
 
 struct SubresourceLayout {
@@ -202,10 +216,13 @@ public:
     SubresourceLayout packed(uint32_t mip) const;
     // An image like this one with nothing in it, but kept [as] another format, or without the first [less] mips.
     HRESULT make(VkFormat as, uint32_t less, VkImage& image, Memory& memory) const;
+    bool viewable(VkFormat as) const;
     // Puts another image in the place of the present one, for all views of it. The recording thread.
-    void become(VkImage image, const Memory& memory, VkFormat instead, uint32_t gone);
+    void become(VkImage image, const Memory& memory, VkFormat instead, uint32_t gone, uint8_t ways = 0);
     // Makes those views that could not be had before. The recording thread.
     bool renew();
+    // Whether the image has to be made anew for a view that was asked for since.
+    bool narrow() const { return waysAsked & ~ways; }
     // Writes a part of an image from memory laid out as [rowPitch] says.
     static void fill(uint8_t* to, const SubresourceLayout& layout, const Format& format, VkExtent3D size, const void* from, uint32_t rowPitch, uint32_t slicePitch);
     // Where in plain memory texels may begin for the chip to copy them.
@@ -223,6 +240,15 @@ public:
     VkFormat instead = VK_FORMAT_UNDEFINED;
     std::unique_ptr<Keep> keep;
     std::vector<View*> views;  // behind the lock for views
+    // A chip keeps an image compressed only while it knows that nobody will look at it in certain ways.
+    // So these are left out until a view needs them, which few games ever do.
+    enum Way : uint8_t { AllFormats = 1, Stencil = 2 };
+    std::atomic<uint8_t> waysAsked = 0, ways = 0;  // the second of the present image
+    // What a swap chain shows may be kept in the order of bytes that the screen has, to be drawn straight
+    // into its pictures, until somebody copies it. Changed only behind the lock for views.
+    bool turned = false;
+    bool shownOnce = false;  // the game has said that it does not count on finding it as it was once it was shown
+    VkFormat keptAs() const { return turned ? otherOrder(format.vk) : format.vk; }
     VkImage handle = VK_NULL_HANDLE;
     Memory memory;
 
@@ -367,6 +393,7 @@ public:
     bool lookAgain();
     uint32_t mip = 0, mips = 1, layer = 0, layers = 1;
     Format format;
+    VkFormat seenAs = VK_FORMAT_UNDEFINED;  // what the format is for the chip just now
     // Of a buffer: which bytes.
     VkDeviceSize start = 0, bytes = 0;
     bool raw = false;  // read by words, not by a format
