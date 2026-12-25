@@ -104,6 +104,8 @@ check "a key reached it" '^key 65' "$results/window.test.log"
 check "a controller is seen" '^controller connected' "$results/window.test.log"
 check "a screen button is pressed" '^buttons 1000' "$results/window.test.log"
 check "sound plays" '^sound write 0 played [1-9]' "$results/window.test.log"
+as_app "cat files/wine/prefix/user.reg" > "$results/user.reg"
+check "no window of tray icons over the game" '"ShowSystray"=dword:00000000' "$results/user.reg"
 
 say "menu and switching away"
 on input tap 640 15
