@@ -17,6 +17,12 @@ extern void keeper_let_go(void);
 struct kept_code;
 extern struct kept_code *kept_code_open( int source, int64_t offset, size_t size );
 extern void kept_code_close( struct kept_code *code );
+/* What is known of a piece of 64 KB: that somebody used it, and whether it is there or was relocated
+ * and so only is in the program's own file. */
+enum { KEPT_HERE = 1, KEPT_ELSEWHERE = 2 };
+extern int kept_code_known( struct kept_code *code, size_t index );
+extern void kept_code_relocated( struct kept_code *code, size_t index );
+/* One piece, or several that follow one another. */
 extern void *kept_code_map( struct kept_code *code, size_t index, size_t size );
 extern int kept_code_put( struct kept_code *code, size_t index, const void *data, size_t size );
 

@@ -64,6 +64,26 @@ abstract class Translator : DefaultTask() {
     }
 }
 
+/** Deviant's own light Steam, as the libraries that games look for. */
+abstract class LightSteam : DefaultTask() {
+    @get:InputDirectory
+    abstract val sources: DirectoryProperty
+
+    @get:InputFile
+    abstract val script: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @get:Inject
+    abstract val commands: ExecOperations
+
+    @TaskAction
+    fun build() {
+        commands.exec { commandLine(script.get().asFile.path, output.dir("steam").get().asFile.path, "arm64ec", "i386") }
+    }
+}
+
 val direct3d = tasks.register<Direct3D>("direct3d") {
     sources.set(file("../native/d3d"))
     script.set(file("../tools/d3d.sh"))
@@ -82,10 +102,17 @@ val windowsPrograms = tasks.register<WindowsPrograms>("windowsPrograms") {
     mustRunAfter(direct3d, translator)
 }
 
+val lightSteam = tasks.register<LightSteam>("lightSteam") {
+    sources.set(file("../native/steam"))
+    script.set(file("../tools/steamclient.sh"))
+    mustRunAfter(direct3d, translator, windowsPrograms)
+}
+
 androidComponents.onVariants { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(windowsPrograms, WindowsPrograms::output)
     variant.sources.assets?.addGeneratedSourceDirectory(direct3d, Direct3D::output)
     variant.sources.assets?.addGeneratedSourceDirectory(translator, Translator::output)
+    variant.sources.assets?.addGeneratedSourceDirectory(lightSteam, LightSteam::output)
 }
 
 android {
@@ -161,6 +188,8 @@ dependencies {
     implementation("com.google.zxing:core:3.5.4")
     // Runs the app's look in Steam's pages before their own scripts.
     implementation("androidx.webkit:webkit:1.12.1")
+    // Hands baseline-prof.txt to Android on phones that got the app from no store.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     // The pull that fetches a screen anew.
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     // Steam's network protocol, with the parts it needs for unpacking and decrypting game files.

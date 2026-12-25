@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.os.SystemClock
 import android.text.InputType
+import android.view.HapticFeedbackConstants
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -27,14 +28,17 @@ import kotlin.math.roundToInt
  *
  * Touch works in one of two ways. Directly: the pointer goes where the finger is, a second finger is
  * the right button. As a trackpad: the finger moves the pointer, a tap clicks, two fingers tap for the
- * right button or drag to scroll, and holding then moving drags.
+ * right button or drag to scroll, and holding then moving drags. While the game has taken over the
+ * mouse only movements mean anything to it, so then every finger works as on a trackpad.
+ *
+ * The on-screen controller sees every finger first and passes on those that are not on a button.
  */
-@SuppressLint("ViewConstructor")
-class Pointer(context: Context, private val desktop: Desktop) : View(context) {
+@SuppressLint("ViewConstructor", "ClickableViewAccessibility")
+class Pointer(context: Context, private val desktop: Desktop) : Board(context) {
     var trackpad = false
         set(value) {
             field = value
-            invalidate()
+            showArrow()
         }
 
     /** Set by the game when it takes over the mouse, as shooters do: only movements matter then. */
@@ -47,8 +51,18 @@ class Pointer(context: Context, private val desktop: Desktop) : View(context) {
             } else {
                 releasePointerCapture()
             }
-            invalidate()
+            showArrow()
         }
+
+    /** A stick on the screen moves the pointer, so the player has to see it. */
+    var arrowWanted = false
+        set(value) {
+            field = value
+            showArrow()
+        }
+
+    /** The player's wish, 1 for the usual speed. */
+    var speed = 1f
 
     var softKeyboard = false
 
@@ -60,34 +74,60 @@ class Pointer(context: Context, private val desktop: Desktop) : View(context) {
 
     private var cursorX = desktop.width / 2f
     private var cursorY = desktop.height / 2f
-    private val slop = ViewConfiguration.get(context).scaledTouchSlop
-    private var downX = 0f
-    private var downY = 0f
-    private var lastX = 0f
-    private var lastY = 0f
-    private var downTime = 0L
-    private var moved = false
-    private var fingers = 0
-    private var dragging = false
-    private var scrolled = 0f
     private var remainderX = 0f
     private var remainderY = 0f
 
-    private val arrow = Path().apply {
-        moveTo(0f, 0f)
-        lineTo(0f, 17f)
-        lineTo(4.5f, 13f)
-        lineTo(8f, 20f)
-        lineTo(11f, 18.5f)
-        lineTo(7.5f, 12f)
-        lineTo(13f, 12f)
-        close()
-    }
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** The buttons held by touch, and those held on the on-screen controller. */
+    private var touched = 0
+    private var held = 0
+
+    private val arrow = Arrow(context)
 
     init {
         isFocusable = true
         isFocusableInTouchMode = true
+        val unit = resources.displayMetrics.density
+        place(arrow, 0, 0, (15 * unit).roundToInt(), (22 * unit).roundToInt())
+        showArrow()
+    }
+
+    /** Moved as a whole, so a moving pointer has nothing painted again. */
+    private class Arrow(context: Context) : View(context) {
+        private val shape = Path().apply {
+            moveTo(0f, 0f)
+            lineTo(0f, 17f)
+            lineTo(4.5f, 13f)
+            lineTo(8f, 20f)
+            lineTo(11f, 18.5f)
+            lineTo(7.5f, 12f)
+            lineTo(13f, 12f)
+            close()
+        }
+        private val inside = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1f
+            color = Color.BLACK
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val size = resources.displayMetrics.density
+            canvas.scale(size, size)
+            canvas.translate(0.5f, 0.5f)
+            canvas.drawPath(shape, inside)
+            canvas.drawPath(shape, edge)
+        }
+    }
+
+    private fun showArrow() {
+        arrow.visibility = if ((trackpad || arrowWanted) && !captured) VISIBLE else GONE
+        placeArrow()
+    }
+
+    private fun placeArrow() {
+        if (arrow.visibility != VISIBLE) return
+        arrow.translationX = offsetX + cursorX * scaleX_
+        arrow.translationY = offsetY + cursorY * scaleY_
     }
 
     fun setMapping(offsetX: Float, offsetY: Float, scaleX: Float, scaleY: Float) {
@@ -95,9 +135,7 @@ class Pointer(context: Context, private val desktop: Desktop) : View(context) {
         this.offsetY = offsetY
         scaleX_ = scaleX
         scaleY_ = scaleY
-        cursorX = cursorX.coerceIn(0f, desktop.width - 1f)
-        cursorY = cursorY.coerceIn(0f, desktop.height - 1f)
-        invalidate()
+        goTo(cursorX, cursorY)
     }
 
     fun setCursor(id: Int, width: Int, height: Int, hotspotX: Int, hotspotY: Int, pixels: IntArray?) {
@@ -112,15 +150,24 @@ class Pointer(context: Context, private val desktop: Desktop) : View(context) {
         }
     }
 
-    private fun desktopX(x: Float) = ((x - offsetX) / scaleX_).roundToInt().coerceIn(0, desktop.width - 1)
-
-    private fun desktopY(y: Float) = ((y - offsetY) / scaleY_).roundToInt().coerceIn(0, desktop.height - 1)
-
-    private fun send(action: Int, x: Int, y: Int, buttons: Int, scroll: Int = 0) {
-        if (desktop.handle != 0) WineDriver.wine_motion_event(desktop.handle, action, x, y, buttons, scroll)
+    private fun goTo(x: Float, y: Float) {
+        cursorX = x.coerceIn(0f, desktop.width - 1f)
+        cursorY = y.coerceIn(0f, desktop.height - 1f)
+        placeArrow()
     }
 
-    private fun sendRelative(action: Int, dx: Float, dy: Float, buttons: Int, scroll: Int = 0) {
+    /** To the place on the desktop that is under a place on this view. */
+    private fun goUnder(x: Float, y: Float) =
+        goTo(((x - offsetX) / scaleX_).roundToInt().toFloat(), ((y - offsetY) / scaleY_).roundToInt().toFloat())
+
+    /** Tells the game what the mouse does now: where it is, or only how far it went once the game has taken it over. */
+    private fun tell(action: Int, buttons: Int = touched or held, scroll: Int = 0) {
+        if (desktop.handle == 0) return
+        if (captured) WineDriver.wine_relative_motion_event(desktop.handle, action, 0, 0, buttons, scroll)
+        else WineDriver.wine_motion_event(desktop.handle, action, cursorX.toInt(), cursorY.toInt(), buttons, scroll)
+    }
+
+    private fun tellMoved(action: Int, dx: Float, dy: Float, buttons: Int, scroll: Int = 0) {
         remainderX += dx
         remainderY += dy
         val x = remainderX.toInt()
@@ -130,121 +177,220 @@ class Pointer(context: Context, private val desktop: Desktop) : View(context) {
         if (desktop.handle != 0) WineDriver.wine_relative_motion_event(desktop.handle, action, x, y, buttons, scroll)
     }
 
+    /** Moves the pointer by so many points of the desktop, as a mouse does. */
+    fun push(dx: Float, dy: Float) {
+        val x = dx * speed
+        val y = dy * speed
+        if (captured) {
+            tellMoved(MotionEvent.ACTION_MOVE, x, y, touched or held)
+        } else {
+            goTo(cursorX + x, cursorY + y)
+            tell(MotionEvent.ACTION_MOVE)
+        }
+    }
+
+    /** A mouse button on the on-screen controller. */
+    fun hold(button: Int, down: Boolean) {
+        held = if (down) held or button else held and button.inv()
+        if (touched and button == 0) tell(if (down) MotionEvent.ACTION_BUTTON_PRESS else MotionEvent.ACTION_BUTTON_RELEASE)
+    }
+
+    fun wheel(step: Int) = tell(MotionEvent.ACTION_SCROLL, scroll = step)
+
+    private fun press(button: Int) {
+        touched = touched or button
+        if (held and button == 0) tell(MotionEvent.ACTION_DOWN)
+    }
+
+    private fun lift() {
+        val gone = touched and held.inv()
+        touched = 0
+        if (gone != 0) tell(MotionEvent.ACTION_UP)
+    }
+
+    private val liftLater = Runnable(::lift)
+
     private fun click(button: Int) {
-        val x = cursorX.toInt()
-        val y = cursorY.toInt()
-        send(MotionEvent.ACTION_DOWN, x, y, button)
-        postDelayed({ send(MotionEvent.ACTION_UP, x, y, 0) }, CLICK_MS)
+        removeCallbacks(liftLater)
+        lift()
+        press(button)
+        postDelayed(liftLater, CLICK_MS)
     }
 
-    @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.isFromSource(InputDevice.SOURCE_MOUSE)) return mouse(event)
-        if (trackpad) return trackpadTouch(event)
-        val x = desktopX(event.x)
-        val y = desktopY(event.y)
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
+    // Fingers. Each has a place of its own here for as long as it is on the screen.
+
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private val ids = IntArray(FINGERS) { -1 }
+    private val xs = FloatArray(FINGERS)
+    private val ys = FloatArray(FINGERS)
+    private var count = 0
+
+    /** Decided by the first finger for all that join it. */
+    private var asTrackpad = false
+    private var main = -1
+    private var most = 0
+    private var downX = 0f
+    private var downY = 0f
+    private var downTime = 0L
+    private var lastX = 0f
+    private var lastY = 0f
+    private var moved = false
+    private var dragging = false
+    private var scrolled = 0f
+
+    private fun slot(id: Int): Int {
+        for (i in 0 until FINGERS) if (ids[i] == id) return i
+        return -1
+    }
+
+    fun fingerDown(id: Int, x: Float, y: Float) {
+        val slot = slot(-1)
+        if (slot < 0) return
+        ids[slot] = id
+        xs[slot] = x
+        ys[slot] = y
+        count++
+        if (count == 1) {
+            asTrackpad = trackpad || captured
+            main = slot
+            most = 1
+            moved = false
+            dragging = false
+            scrolled = 0f
+            downX = x
+            downY = y
+            downTime = SystemClock.uptimeMillis()
+            if (asTrackpad) {
+                postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
+            } else {
                 dragging = true
-                send(MotionEvent.ACTION_DOWN, x, y, MotionEvent.BUTTON_PRIMARY)
+                goUnder(x, y)
+                press(MotionEvent.BUTTON_PRIMARY)
             }
-            MotionEvent.ACTION_POINTER_DOWN -> {
-                // The second finger turns the press into a right click where the first one is.
-                if (dragging) {
-                    dragging = false
-                    send(MotionEvent.ACTION_UP, x, y, 0)
-                    send(MotionEvent.ACTION_DOWN, x, y, MotionEvent.BUTTON_SECONDARY)
-                    send(MotionEvent.ACTION_UP, x, y, 0)
-                }
-            }
-            MotionEvent.ACTION_MOVE -> if (dragging) send(MotionEvent.ACTION_MOVE, x, y, MotionEvent.BUTTON_PRIMARY)
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (dragging) send(MotionEvent.ACTION_UP, x, y, 0)
+        } else {
+            most = maxOf(most, count)
+            removeCallbacks(longPress)
+            // The second finger turns the press into a right click where the first one is.
+            if (!asTrackpad && dragging) {
                 dragging = false
+                lift()
+                press(MotionEvent.BUTTON_SECONDARY)
+                lift()
             }
         }
-        return true
+        measure()
     }
 
-    private fun trackpadTouch(event: MotionEvent): Boolean {
-        var centreX = 0f
-        var centreY = 0f
-        for (i in 0 until event.pointerCount) {
-            centreX += event.getX(i)
-            centreY += event.getY(i)
-        }
-        centreX /= event.pointerCount
-        centreY /= event.pointerCount
-
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                downX = event.x
-                downY = event.y
-                downTime = SystemClock.uptimeMillis()
-                moved = false
-                fingers = 1
-                scrolled = 0f
-                postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
-            }
-            MotionEvent.ACTION_POINTER_DOWN -> {
-                fingers = maxOf(fingers, event.pointerCount)
-                removeCallbacks(hold)
-            }
-            MotionEvent.ACTION_MOVE -> {
-                if (!moved && (abs(event.x - downX) > slop || abs(event.y - downY) > slop)) {
-                    moved = true
-                    if (!dragging) removeCallbacks(hold)
-                }
-                if (moved) move(centreX - lastX, centreY - lastY, event.pointerCount)
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                removeCallbacks(hold)
-                if (dragging) {
-                    dragging = false
-                    send(MotionEvent.ACTION_UP, cursorX.toInt(), cursorY.toInt(), 0)
-                } else if (!moved && event.actionMasked == MotionEvent.ACTION_UP &&
-                    SystemClock.uptimeMillis() - downTime < TAP_MS
-                ) {
-                    click(if (fingers > 1) MotionEvent.BUTTON_SECONDARY else MotionEvent.BUTTON_PRIMARY)
-                }
-            }
-        }
-        // The centre jumps when a finger lands or lifts, so it is measured again without that finger.
-        if (event.actionMasked == MotionEvent.ACTION_POINTER_UP) {
-            val gone = event.actionIndex
-            centreX = (centreX * event.pointerCount - event.getX(gone)) / (event.pointerCount - 1)
-            centreY = (centreY * event.pointerCount - event.getY(gone)) / (event.pointerCount - 1)
-        }
-        lastX = centreX
-        lastY = centreY
-        return true
+    /** Only notes where the finger is: all of them move at once, see [fingersMoved]. */
+    fun fingerMoved(id: Int, x: Float, y: Float) {
+        val slot = slot(id)
+        if (slot < 0 || (xs[slot] == x && ys[slot] == y)) return
+        xs[slot] = x
+        ys[slot] = y
+        stirred = true
     }
 
-    private val hold = Runnable {
+    private var stirred = false
+
+    fun fingersMoved() {
+        if (!stirred || count == 0) return
+        stirred = false
+        if (!asTrackpad) {
+            if (!dragging) return
+            goUnder(xs[main], ys[main])
+            tell(MotionEvent.ACTION_MOVE)
+            return
+        }
+        val beforeX = lastX
+        val beforeY = lastY
+        measure()
+        if (!moved && ids[main] >= 0 && (abs(xs[main] - downX) > slop || abs(ys[main] - downY) > slop)) {
+            moved = true
+            if (!dragging) removeCallbacks(longPress)
+        }
+        if (moved) drag(lastX - beforeX, lastY - beforeY)
+    }
+
+    fun fingerUp(id: Int) {
+        val slot = slot(id)
+        if (slot < 0) return
+        ids[slot] = -1
+        count--
+        if (slot == main && !asTrackpad && dragging) {
+            dragging = false
+            lift()
+        }
+        if (count > 0) {
+            // The middle between the fingers jumps when one of them is gone.
+            measure()
+            return
+        }
+        removeCallbacks(longPress)
+        if (!asTrackpad) return
+        if (dragging) {
+            dragging = false
+            lift()
+        } else if (!moved && SystemClock.uptimeMillis() - downTime < TAP_MS) {
+            click(if (most > 1) MotionEvent.BUTTON_SECONDARY else MotionEvent.BUTTON_PRIMARY)
+        }
+    }
+
+    fun fingersCancelled() {
+        if (count == 0) return
+        ids.fill(-1)
+        count = 0
+        removeCallbacks(longPress)
+        if (dragging) lift()
+        dragging = false
+    }
+
+    /** The middle between the fingers. */
+    private fun measure() {
+        var x = 0f
+        var y = 0f
+        for (i in 0 until FINGERS) {
+            if (ids[i] < 0) continue
+            x += xs[i]
+            y += ys[i]
+        }
+        lastX = x / count
+        lastY = y / count
+    }
+
+    private val longPress = Runnable {
         dragging = true
-        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-        send(MotionEvent.ACTION_DOWN, cursorX.toInt(), cursorY.toInt(), MotionEvent.BUTTON_PRIMARY)
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        press(MotionEvent.BUTTON_PRIMARY)
     }
 
-    private fun move(dx: Float, dy: Float, count: Int) {
+    private fun drag(dx: Float, dy: Float) {
         if (count > 1) {
             scrolled += dy
             val steps = (scrolled / SCROLL_STEP).toInt()
             if (steps != 0) {
                 scrolled -= steps * SCROLL_STEP
-                send(MotionEvent.ACTION_SCROLL, cursorX.toInt(), cursorY.toInt(), 0, steps)
+                wheel(steps)
             }
             return
         }
-        val buttons = if (dragging) MotionEvent.BUTTON_PRIMARY else 0
-        if (captured) {
-            sendRelative(MotionEvent.ACTION_MOVE, dx / scaleX_ * SPEED, dy / scaleY_ * SPEED, buttons)
-            return
+        push(dx / scaleX_ * SPEED, dy / scaleY_ * SPEED)
+    }
+
+    /** Fingers come here themselves only while no controller is drawn. */
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.isFromSource(InputDevice.SOURCE_MOUSE)) return mouse(event)
+        val index = event.actionIndex
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN ->
+                fingerDown(event.getPointerId(index), event.getX(index), event.getY(index))
+            MotionEvent.ACTION_MOVE -> {
+                for (i in 0 until event.pointerCount) fingerMoved(event.getPointerId(i), event.getX(i), event.getY(i))
+                fingersMoved()
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> fingerUp(event.getPointerId(index))
+            MotionEvent.ACTION_CANCEL -> fingersCancelled()
         }
-        cursorX = (cursorX + dx / scaleX_ * SPEED).coerceIn(0f, desktop.width - 1f)
-        cursorY = (cursorY + dy / scaleY_ * SPEED).coerceIn(0f, desktop.height - 1f)
-        send(MotionEvent.ACTION_MOVE, cursorX.toInt(), cursorY.toInt(), buttons)
-        invalidate()
+        return true
     }
 
     /** A real mouse, or a laptop trackpad. */
@@ -256,9 +402,13 @@ class Pointer(context: Context, private val desktop: Desktop) : View(context) {
         ) {
             return true
         }
-        cursorX = desktopX(event.x).toFloat()
-        cursorY = desktopY(event.y).toFloat()
-        send(event.action, cursorX.toInt(), cursorY.toInt(), event.buttonState, event.getAxisValue(MotionEvent.AXIS_VSCROLL).toInt())
+        goUnder(event.x, event.y)
+        if (desktop.handle != 0) {
+            WineDriver.wine_motion_event(
+                desktop.handle, event.action, cursorX.toInt(), cursorY.toInt(), event.buttonState or held,
+                event.getAxisValue(MotionEvent.AXIS_VSCROLL).toInt(),
+            )
+        }
         return true
     }
 
@@ -272,24 +422,11 @@ class Pointer(context: Context, private val desktop: Desktop) : View(context) {
         ) {
             return true
         }
-        sendRelative(event.action, event.x, event.y, event.buttonState, event.getAxisValue(MotionEvent.AXIS_VSCROLL).toInt())
+        tellMoved(
+            event.action, event.x * speed, event.y * speed, event.buttonState or held,
+            event.getAxisValue(MotionEvent.AXIS_VSCROLL).toInt(),
+        )
         return true
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        if (!trackpad || captured) return
-        val size = resources.displayMetrics.density
-        canvas.save()
-        canvas.translate(offsetX + cursorX * scaleX_, offsetY + cursorY * scaleY_)
-        canvas.scale(size, size)
-        paint.style = Paint.Style.FILL
-        paint.color = Color.WHITE
-        canvas.drawPath(arrow, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1f
-        paint.color = Color.BLACK
-        canvas.drawPath(arrow, paint)
-        canvas.restore()
     }
 
     override fun onCheckIsTextEditor() = softKeyboard
@@ -311,6 +448,7 @@ class Pointer(context: Context, private val desktop: Desktop) : View(context) {
     }
 
     private companion object {
+        const val FINGERS = 10
         const val CLICK_MS = 60L
         const val TAP_MS = 250L
         const val SCROLL_STEP = 40f

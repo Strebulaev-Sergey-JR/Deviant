@@ -149,6 +149,149 @@ TEST(constant_offsets) {
     CHECK(back == c && f == 32 && n == 16);
 }
 
+// Each draw covers its own of 64 squares, so that all of them are to be seen in the end.
+static void square(int n) {
+    D3D11_VIEWPORT v = {float(n % 8 * 8), float(n / 8 * 8), 8, 8, 0, 1};
+    context->RSSetViewports(1, &v);
+}
+static void put(ID3D11Buffer* b, const void* data, size_t size) {
+    D3D11_MAPPED_SUBRESOURCE m;
+    if (FAILED(context->Map(b, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return FAIL("cannot be written");
+    memcpy(m.pData, data, size);
+    context->Unmap(b, 0);
+}
+
+// More buffers of numbers than a chip can have told anew with each draw, all of them changing, for two
+// shaders that take different ones, and textures that come and go.
+TEST(numbers_and_textures) {
+    static const char* source = R"(
+        cbuffer A : register(b0) { float4 a; }; cbuffer B : register(b1) { float4 b; }; cbuffer C : register(b2) { float4 c; };
+        cbuffer D : register(b3) { float4 d; }; cbuffer E : register(b4) { float4 e; }; cbuffer F : register(b5) { float4 f; };
+        cbuffer G : register(b6) { float4 g; }; cbuffer H : register(b7) { float4 h; }; cbuffer I : register(b8) { float4 i; };
+        cbuffer J : register(b9) { float4 j; }; cbuffer K : register(b10) { float4 k; }; cbuffer L : register(b11) { float4 l; };
+        Texture2D one : register(t0); Texture2D two : register(t3); StructuredBuffer<float> raw : register(t5); SamplerState s;
+        float4 many(float4 p : SV_Position, float4 color : COLOR, float2 t : TEXCOORD) : SV_Target {
+            float4 sum = a + b * 2 + c * 3 + d * 4 + e * 5 + f * 6 + g * 7 + h * 8 + i * 9 + j * 10 + k * 11 + l * 12;
+            return float4(sum.x / 255, one.Sample(s, t).g, two.Sample(s, t).b, raw[1]);
+        }
+        float4 few(float4 p : SV_Position, float4 color : COLOR, float2 t : TEXCOORD) : SV_Target { return float4(d.x / 64, two.Sample(s, t).b, raw[0], 1); })";
+    auto t = target();
+    drawInto(t);
+    setFull("ps");
+    auto many = pixelShader(source, "many"), few = pixelShader(source, "few");
+    P<ID3D11Buffer> numbers[12];
+    ID3D11Buffer* bound[12];
+    for (int k = 0; k < 12; k++) {
+        numbers[k] = buffer(nullptr, 16, D3D11_BIND_CONSTANT_BUFFER, k % 3 == 2 ? D3D11_USAGE_DEFAULT : D3D11_USAGE_DYNAMIC);
+        bound[k] = numbers[k];
+    }
+    context->PSSetConstantBuffers(0, 12, bound);
+    // Begins where no chip lets a buffer begin.
+    auto raw = buffer(std::vector<float>{9, 9, 9, 0.25f, 0.5f, 9}, D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_DEFAULT, D3D11_RESOURCE_MISC_BUFFER_STRUCTURED);
+    D3D11_SHADER_RESOURCE_VIEW_DESC part = {DXGI_FORMAT_UNKNOWN, D3D11_SRV_DIMENSION_BUFFER, {}};
+    part.Buffer.FirstElement = 3;
+    part.Buffer.NumElements = 2;
+    P<ID3D11ShaderResourceView> view;
+    OK(device->CreateShaderResourceView(raw, &part, &view));
+    ID3D11ShaderResourceView* seen = view;
+    context->PSSetShaderResources(5, 1, &seen);
+    auto textured = [&](int n) {
+        // Gone again as soon as nothing holds it: the next may well get the same handle.
+        const uint8_t texel[4] = {0, uint8_t(n * 3), uint8_t(200 - n * 2), 255};
+        D3D11_TEXTURE2D_DESC d = {1, 1, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_SHADER_RESOURCE, 0, 0};
+        D3D11_SUBRESOURCE_DATA data = {texel, 4, 4};
+        P<ID3D11Texture2D> texture;
+        P<ID3D11ShaderResourceView> v;
+        if (FAILED(device->CreateTexture2D(&d, &data, &texture)) || FAILED(device->CreateShaderResourceView(texture, nullptr, &v))) FAIL("no texture");
+        return v;
+    };
+    P<ID3D11ShaderResourceView> kept[2] = {textured(0), textured(1)};
+    int shown[64][4];
+    for (int round = 0; round < 3; round++) {
+        clear(t, 0, 0, 0, 0);
+        for (int n = 0; n < 64; n++) {
+            square(n);
+            float sum = 0, fourth = 0;
+            for (int k = 0; k < 12; k++) {
+                const float v[4] = {float((n * (k + 1) + round) % 4)};
+                if (k % 3 == 2) context->UpdateSubresource(numbers[k], 0, nullptr, v, 0, 0);
+                else put(numbers[k], v, sizeof v);
+                sum += v[0] * float(k + 1);
+                if (k == 3) fourth = v[0];
+            }
+            // The same two in turn, and now and then another.
+            const int which = n % 5 == 4 ? n : n & 1;
+            P<ID3D11ShaderResourceView> now = n % 5 == 4 ? textured(n) : kept[n & 1];
+            ID3D11ShaderResourceView* v = now;
+            context->PSSetShaderResources(n % 3 ? 0 : 3, 1, &v);
+            context->PSSetShaderResources(n % 3 ? 3 : 0, 1, &v);
+            const bool all = n % 7 < 5;
+            context->PSSetShader(all ? many : few, nullptr, 0);
+            context->Draw(3, 0);
+            const int green = which * 3, blue = 200 - which * 2;
+            const int wanted[4] = {int(all ? sum : fourth * 255 / 64 + 0.5f), all ? green : blue, all ? blue : 64, all ? 128 : 255};
+            memcpy(shown[n], wanted, sizeof wanted);
+        }
+        auto p = look(t.texture);
+        for (int n = 0; n < 64; n++) PIXEL(p, UINT(n % 8 * 8 + 4), UINT(n / 8 * 8 + 4), shown[n][0], shown[n][1], shown[n][2], shown[n][3]);
+    }
+}
+
+// What was written into a buffer stays there, however many others of its size are written anew meanwhile,
+// and a list that is carried out late does not take away the place the game goes on writing to.
+TEST(places_of_buffers) {
+    auto t = target();
+    drawInto(t);
+    setFull("constant");
+    clear(t, 0, 0, 0, 0);
+    P<ID3D11Buffer> all[64];
+    auto color = [](int n) { return std::vector<float>{float(n) / 255, float(255 - n) / 255, float(n * 2) / 255, 1, 0, 0, 0, 0}; };
+    for (int n = 0; n < 64; n++) {
+        all[n] = buffer(nullptr, 32, D3D11_BIND_CONSTANT_BUFFER, D3D11_USAGE_DYNAMIC);
+        put(all[n], color(n).data(), 32);
+    }
+    auto busy = buffer(nullptr, 32, D3D11_BIND_CONSTANT_BUFFER, D3D11_USAGE_DYNAMIC);
+    for (int n = 0; n < 2000; n++) {
+        put(busy, color(200).data(), 32);
+        if (n % 500 == 499) context->Flush();
+    }
+    for (int n = 0; n < 64; n++) {
+        square(n);
+        setConstants(all[n]);
+        context->Draw(3, 0);
+    }
+    auto p = look(t.texture);
+    for (int n = 0; n < 64; n++) PIXEL(p, UINT(n % 8 * 8 + 4), UINT(n / 8 * 8 + 4), n, 255 - n, n * 2, 255, 0);
+
+    P<ID3D11DeviceContext> late;
+    OK(device->CreateDeferredContext(0, &late));
+    D3D11_MAPPED_SUBRESOURCE m;
+    OK(late->Map(busy, 0, D3D11_MAP_WRITE_DISCARD, 0, &m));
+    memcpy(m.pData, color(10).data(), 32);
+    late->Unmap(busy, 0);
+    P<ID3D11CommandList> list;
+    OK(late->FinishCommandList(FALSE, &list));
+    context->ExecuteCommandList(list, TRUE);
+    context->Flush();
+    // Others take the places that have become free, and must not find anybody in them.
+    P<ID3D11Buffer> others[24];
+    for (int n = 0; n < 24; n++) {
+        others[n] = buffer(nullptr, 32, D3D11_BIND_CONSTANT_BUFFER, D3D11_USAGE_DYNAMIC);
+        put(others[n], color(100 + n).data(), 32);
+    }
+    OK(context->Map(busy, 0, D3D11_MAP_WRITE_NO_OVERWRITE, 0, &m));
+    memcpy(m.pData, color(50).data(), 32);
+    context->Unmap(busy, 0);
+    drawInto(t);
+    for (int n = 0; n < 24; n++) {
+        square(n);
+        setConstants(others[n]);
+        context->Draw(3, 0);
+    }
+    p = look(t.texture);
+    for (int n = 0; n < 24; n++) PIXEL(p, UINT(n % 8 * 8 + 4), UINT(n / 8 * 8 + 4), 100 + n, 155 - n, 200 + n * 2, 255, 0);
+}
+
 TEST(indices_and_no_overwrite) {
     auto t = target();
     clear(t, 0, 0, 0, 1);

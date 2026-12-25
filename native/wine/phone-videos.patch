@@ -1,0 +1,136 @@
+Videos are decoded by the phone's chip and get their colours from vector code.
+
+Both elements are in phone_elements.c beside these files. Here they only take the places of the ones
+that GStreamer has: where a decoder is chosen for a pipeline, where a player looks for one by itself,
+and where a picture is converted for the game.
+
+--- a/dlls/winegstreamer/Makefile.in
++++ b/dlls/winegstreamer/Makefile.in
+@@ -20,6 +20,9 @@ SOURCES = \
+ 	media_sink.c \
+ 	media_source.c \
+ 	mfplat.c \
++	phone_codec.c \
++	phone_elements.c \
++	picture.c \
+ 	quartz_parser.c \
+ 	quartz_transform.c \
+ 	resampler.c \
+--- a/dlls/winegstreamer/unix_private.h
++++ b/dlls/winegstreamer/unix_private.h
+@@ -59,6 +59,12 @@ extern bool link_element_to_sink(GstElement *element, GstPad *sink_pad);
+ extern bool push_event(GstPad *pad, GstEvent *event);
+ extern void set_max_threads(GstElement *element);
+ 
++/* phone_elements.c */
++
++/* The factory to use in place of one for a decoder, which is the same where there is no better one. */
++extern GstElementFactory *phone_factory(GstElementFactory *factory);
++extern GstElement *create_video_converter(void);
++
+ /* wg_format.c */
+ 
+ extern void wg_format_from_caps(struct wg_format *format, const GstCaps *caps);
+--- a/dlls/winegstreamer/unixlib.c
++++ b/dlls/winegstreamer/unixlib.c
+@@ -150,7 +150,7 @@ GstElement *find_element(GstElementFactoryListType type, GstCaps *element_sink_c
+             continue;
+         }
+ 
+-        element = factory_create_element(GST_ELEMENT_FACTORY(tmp->data));
++        element = factory_create_element(phone_factory(GST_ELEMENT_FACTORY(tmp->data)));
+     }
+ 
+     gst_plugin_feature_list_free(transforms);
+--- a/dlls/winegstreamer/wg_parser.c
++++ b/dlls/winegstreamer/wg_parser.c
+@@ -639,14 +639,28 @@ static gint find_videoconv_cb(gconstpointer a, gconstpointer b)
+     return 0;
+ }
+ 
++/* The same, with the phone's decoder in the place of those that decode on the processor. */
++static GValueArray *phone_factories(GValueArray *factories)
++{
++    GValueArray *ret = g_value_array_copy(factories);
++    guint i;
++
++    for (i = 0; i < ret->n_values; i++)
++    {
++        GValue *value = g_value_array_get_nth(ret, i);
++        g_value_set_object(value, phone_factory(g_value_get_object(value)));
++    }
++    return ret;
++}
++
+ static GValueArray *autoplug_sort_cb(GstElement *bin, GstPad *pad,
+         GstCaps *caps, GValueArray *factories, gpointer user)
+ {
+     struct wg_parser *parser = user;
+-    GValueArray *ret = g_value_array_copy(factories);
++    GValueArray *ret = phone_factories(factories);
+ 
+     if (!parser->use_mediaconv)
+-        return NULL;
++        return ret;
+ 
+     GST_DEBUG("parser %p.", parser);
+ 
+@@ -654,6 +668,12 @@ static GValueArray *autoplug_sort_cb(GstElement *bin, GstPad *pad,
+     return ret;
+ }
+ 
++static GValueArray *stream_autoplug_sort_cb(GstElement *bin, GstPad *pad,
++        GstCaps *caps, GValueArray *factories, gpointer user)
++{
++    return phone_factories(factories);
++}
++
+ static void no_more_pads_cb(GstElement *element, gpointer user)
+ {
+     struct wg_parser *parser = user;
+@@ -1214,7 +1234,7 @@ static bool stream_create_post_processing_elements(GstPad *pad, struct wg_parser
+         /* decodebin considers many YUV formats to be "raw", but some quartz
+          * filters can't handle those. Also, videoflip can't handle all "raw"
+          * formats either. Add a videoconvert to swap color spaces. */
+-        if (!(element = create_element("videoconvert", "base"))
++        if (!(element = create_video_converter())
+                 || !append_element(parser->container, element, &first, &last))
+             return false;
+ 
+@@ -1235,7 +1255,7 @@ static bool stream_create_post_processing_elements(GstPad *pad, struct wg_parser
+ 
+         /* videoflip does not support 15 and 16-bit RGB so add a second videoconvert
+          * to do the final conversion. */
+-        if (!(element = create_element("videoconvert", "base"))
++        if (!(element = create_video_converter())
+                 || !append_element(parser->container, element, &first, &last))
+             return false;
+ 
+@@ -1306,6 +1326,7 @@ static bool stream_decodebin_create(struct wg_parser_stream *stream)
+ 
+     g_signal_connect(stream->decodebin, "pad-added", G_CALLBACK(stream_decodebin_pad_added_cb), stream);
+     g_signal_connect(stream->decodebin, "autoplug-select", G_CALLBACK(autoplug_select_cb), stream);
++    g_signal_connect(stream->decodebin, "autoplug-sort", G_CALLBACK(stream_autoplug_sort_cb), stream);
+     g_signal_connect(stream->decodebin, "no-more-pads", G_CALLBACK(stream_decodebin_no_more_pads_cb), stream);
+ 
+     pthread_mutex_lock(&parser->mutex);
+--- a/dlls/winegstreamer/wg_transform.c
++++ b/dlls/winegstreamer/wg_transform.c
+@@ -672,7 +672,7 @@ static bool transform_create_decoder_elements(struct wg_transform *transform,
+      */
+     if ((factory = gst_element_get_factory(element)) &&
+             (shortname = gst_plugin_feature_get_name(GST_PLUGIN_FEATURE(factory))) &&
+-            !strcmp(shortname, "avdec_h264"))
++            strstr(shortname, "avdec_h264"))
+     {
+         if (!(capsfilter = create_element("capsfilter", "good")) ||
+                 !append_element(transform->container, capsfilter, first, last))
+@@ -751,7 +751,7 @@ static bool transform_create_converter_elements(struct wg_transform *transform,
+ 
+     if (g_str_has_prefix(output_mime, "video/"))
+     {
+-        if (!(element = create_element("videoconvert", "base"))
++        if (!(element = create_video_converter())
+                 || !append_element(transform->container, element, first, last))
+             return false;
+         /* Let GStreamer choose a default number of threads. */

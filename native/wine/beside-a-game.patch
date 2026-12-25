@@ -1,0 +1,235 @@
+What runs beside a game stays out of its way.
+
+Helpers that only wait for a game to crash are not started. While a game runs, Steam and the services
+of Windows keep to the slow cores and give way there (server/beside.c says which they are and why).
+And wineserver itself goes before most threads: whatever waits for it, waits for as long as it waits
+for a core.
+
+--- a/dlls/ntdll/unix/process.c
++++ b/dlls/ntdll/unix/process.c
+@@ -257,6 +257,33 @@ static NTSTATUS get_non_pe_file_info( int fd, struct pe_image_info *info )
+ }
+ 
+ 
++/***********************************************************************
++ *           is_crash_helper
++ *
++ * Programs that sit beside a game only to report its crash to the game's makers. Each has its memory
++ * and threads all the time, and the reports would be about Wine. A game that does not find its own,
++ * because somebody deleted it, goes on without.
++ */
++static BOOL is_crash_helper( const UNICODE_STRING *path )
++{
++    static const char *const names[] = { "unitycrashhandler64.exe", "unitycrashhandler32.exe",
++                                         "unitycrashhandler.exe", "crashpad_handler.exe" };
++    const WCHAR *name = path->Buffer + path->Length / sizeof(WCHAR);
++    unsigned int i, j, len;
++
++    while (name > path->Buffer && name[-1] != '\\' && name[-1] != '/') name--;
++    len = path->Buffer + path->Length / sizeof(WCHAR) - name;
++    for (i = 0; i < ARRAY_SIZE(names); i++)
++    {
++        if (strlen( names[i] ) != len) continue;
++        for (j = 0; j < len; j++)
++            if ((name[j] >= 'A' && name[j] <= 'Z' ? name[j] + 'a' - 'A' : name[j]) != names[i][j]) break;
++        if (j == len) return TRUE;
++    }
++    return FALSE;
++}
++
++
+ /***********************************************************************
+  *           get_pe_file_info
+  */
+@@ -764,6 +791,8 @@ NTSTATUS WINAPI NtCreateUserProcess( HANDLE *process_handle_ptr, HANDLE *thread_
+     TRACE( "%s image %s cmdline %s parent %p machine %x\n", debugstr_us( &path ),
+            debugstr_us( &params->ImagePathName ), debugstr_us( &params->CommandLine ), parent, machine );
+ 
++    if (is_crash_helper( &path )) return STATUS_OBJECT_NAME_NOT_FOUND;
++
+     unixdir = get_unix_curdir( params );
+ 
+     InitializeObjectAttributes( &attr, &path, OBJ_CASE_INSENSITIVE, 0, 0 );
+--- a/server/Makefile.in
++++ b/server/Makefile.in
+@@ -3,6 +3,7 @@ PROGRAMS = wineserver
+ SOURCES = \
+ 	async.c \
+ 	atom.c \
++	beside.c \
+ 	change.c \
+ 	class.c \
+ 	clipboard.c \
+--- a/server/mapping.c
++++ b/server/mapping.c
+@@ -511,7 +511,10 @@ static int add_process_view( struct thread *thread, struct memory_view *view )
+             free( process->image );
+             process->image = NULL;
+             if (get_view_nt_name( view, &name ) && (process->image = memdup( name.str, name.len )))
++            {
+                 process->imagelen = name.len;
++                set_process_kind( process );
++            }
+             process->image_info = view->image;
+             list_add_head( &process->views, &view->entry );
+             return 1;
+--- a/server/process.c
++++ b/server/process.c
+@@ -57,6 +57,7 @@
+ #include "winternl.h"
+ #include "ddk/wdm.h"
+ 
++#include "beside.h"
+ #include "file.h"
+ #include "handle.h"
+ #include "process.h"
+@@ -100,6 +101,7 @@ static struct list *process_get_kernel_obj_list( struct object *obj );
+ static void process_destroy( struct object *obj );
+ static void terminate_process( struct process *process, struct thread *skip, int exit_code );
+ static void set_process_affinity( struct process *process, affinity_t affinity );
++static void count_game( int more );
+ 
+ static const struct object_ops process_ops =
+ {
+@@ -686,6 +688,7 @@ struct process *create_process( int fd, struct process *parent, unsigned int fla
+     process->is_system       = 0;
+     process->debug_children  = 1;
+     process->is_terminating  = 0;
++    process->kind            = PROGRAM_OTHER;
+     process->imagelen        = 0;
+     process->image           = NULL;
+     process->job             = NULL;
+@@ -1008,6 +1011,8 @@ static void process_killed( struct process *process )
+ {
+     assert( list_empty( &process->thread_list ));
+     process->end_time = current_time;
++    if (process->kind == PROGRAM_GAME) count_game( -1 );
++    process->kind = PROGRAM_OTHER;
+     close_process_desktop( process );
+     process->winstation = 0;
+     process->desktop = 0;
+@@ -1028,6 +1033,39 @@ static void process_killed( struct process *process )
+     signal_sync( process->sync );
+ }
+ 
++int games_running;
++
++/* a game more or less: what runs beside it gets other cores when it is the first or was the last */
++static void count_game( int more )
++{
++    struct process *process;
++    struct thread *thread;
++
++    games_running += more;
++    if (games_running != (more > 0)) return;
++    LIST_FOR_EACH_ENTRY( process, &process_list, struct process, entry )
++        if (process->kind == PROGRAM_BESIDE)
++            LIST_FOR_EACH_ENTRY( thread, &process->thread_list, struct thread, proc_entry )
++                place_thread( thread );
++}
++
++/* the program of a process has become known */
++void set_process_kind( struct process *process )
++{
++    const enum program kind = program_kind( process->image, process->imagelen / sizeof(WCHAR) );
++
++    if (process->kind == kind) return;
++    if (process->kind == PROGRAM_GAME) count_game( -1 );
++    process->kind = kind;
++    if (process->kind == PROGRAM_GAME) count_game( 1 );
++    else if (process->kind == PROGRAM_BESIDE && games_running)
++    {
++        struct thread *thread;
++        LIST_FOR_EACH_ENTRY( thread, &process->thread_list, struct thread, proc_entry )
++            place_thread( thread );
++    }
++}
++
+ /* add a thread to a process running threads list */
+ void add_process_thread( struct process *process, struct thread *thread )
+ {
+--- a/server/process.h
++++ b/server/process.h
+@@ -63,6 +63,7 @@ struct process
+     unsigned int         is_system:1;     /* is it a system process? */
+     unsigned int         debug_children:1;/* also debug all child processes */
+     unsigned int         is_terminating:1;/* is process terminating? */
++    unsigned int         kind:2;          /* enum program: does it run beside a game? */
+     data_size_t          imagelen;        /* length of image path in bytes */
+     WCHAR               *image;           /* main exe image full path */
+     struct job          *job;             /* job object associated with this process */
+@@ -97,6 +98,8 @@ struct process
+ extern unsigned int alloc_ptid( void *ptr );
+ extern void free_ptid( unsigned int id );
+ extern void *get_ptid_entry( unsigned int id );
++extern int games_running;
++extern void set_process_kind( struct process *process );
+ extern struct process *create_process( int fd, struct process *parent, unsigned int flags,
+                                        const struct startup_info_data *info,
+                                        const struct security_descriptor *sd, const obj_handle_t *handles,
+--- a/server/thread.c
++++ b/server/thread.c
+@@ -53,6 +53,7 @@
+ #include "winternl.h"
+ #include "ddk/wdm.h"
+ 
++#include "beside.h"
+ #include "file.h"
+ #include "handle.h"
+ #include "process.h"
+@@ -254,6 +255,8 @@ void init_threading(void)
+         else if (rlimit.rlim_max == -1) nice_limit = -20;
+         if (nice_limit >= 0 && debug_level) fprintf(stderr, "wine: RLIMIT_NICE is <= 20, unable to use setpriority safely\n");
+     }
++    /* A game's threads wait for this one and for one another through it, so it goes before most of them. */
++    if (nice_limit < 0) setpriority( PRIO_PROCESS, getpid(), nice_limit / 2 );
+     if (nice_limit < 0 && debug_level) fprintf(stderr, "wine: Using setpriority to control niceness in the [%d,%d] range\n", nice_limit, -nice_limit );
+ }
+ 
+@@ -268,6 +271,7 @@ static void apply_thread_priority( struct thread *thread )
+     if (effective_priority >= LOW_REALTIME_PRIORITY) effective_priority = LOW_REALTIME_PRIORITY - 1;
+     /* map an NT application band [1,15] priority to [-nice_limit, nice_limit] */
+     niceness = (min + (effective_priority - 1) * range / 14);
++    if (games_running && thread->process->kind == PROGRAM_BESIDE) niceness = min( niceness + 10, 19 );
+     setpriority( PRIO_PROCESS, thread->unix_tid, niceness );
+ }
+ 
+@@ -816,6 +820,13 @@ int set_thread_affinity( struct thread *thread, affinity_t affinity )
+                     CPU_SET( i, &set );
+                 }
+             }
++        if (games_running && thread->process->kind == PROGRAM_BESIDE && slow_cores_here())
++        {
++            cpu_set_t slow;
++            CPU_AND( &slow, &set, slow_cores_here() );
++            /* Windows may have been told of the fast cores only, for the game's sake. */
++            set = CPU_COUNT( &slow ) ? slow : *slow_cores_here();
++        }
+         ret = sched_setaffinity( thread->unix_tid, sizeof(set), &set );
+     }
+ #endif
+@@ -823,6 +834,14 @@ int set_thread_affinity( struct thread *thread, affinity_t affinity )
+     return ret;
+ }
+ 
++/* give a thread the cores and the priority that it should have now */
++void place_thread( struct thread *thread )
++{
++    if (thread->state == TERMINATED || thread->unix_tid == -1) return;
++    set_thread_affinity( thread, thread->affinity );
++    apply_thread_priority( thread );
++}
++
+ affinity_t get_thread_affinity( struct thread *thread )
+ {
+     affinity_t mask = 0;
+--- a/server/thread.h
++++ b/server/thread.h
+@@ -132,6 +132,7 @@ extern int get_effective_thread_priority( struct thread *thread );
+ extern unsigned int set_thread_priority( struct thread *thread, int priority );
+ extern unsigned int set_thread_base_priority( struct thread *thread, int base_priority );
+ extern void set_thread_disable_boost( struct thread *thread, int disable_boost );
++extern void place_thread( struct thread *thread );
+ extern int set_thread_affinity( struct thread *thread, affinity_t affinity );
+ extern int suspend_thread( struct thread *thread );
+ extern int resume_thread( struct thread *thread );

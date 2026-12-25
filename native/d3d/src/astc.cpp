@@ -10,12 +10,33 @@
 #include <cmath>
 #include <cstring>
 
+#if defined(__aarch64__) || defined(__arm64ec__)
+#include <arm_neon.h>
+#define GD_NEON 1
+#endif
+
 #pragma float_control(precise, off)
 
 namespace gd {
 namespace {
 
-constexpr uint32_t MOST = 36;  // texels in a block
+constexpr uint32_t MOST = 36;            // texels in a block
+constexpr uint32_t ROOM = MOST + 12;     // places for them, so that whole vectors can be read and written
+
+// Four texels at a time.
+using F4 = float __attribute__((vector_size(16)));
+using I4 = int32_t __attribute__((vector_size(16)));
+
+F4 at(const float* p) {
+    F4 v;
+    memcpy(&v, p, 16);
+    return v;
+}
+void put(float* p, F4 v) { memcpy(p, &v, 16); }
+float total(F4 v) { return v[0] + v[1] + v[2] + v[3]; }
+F4 most(F4 a, F4 b) { return a > b ? a : b; }
+F4 least(F4 a, F4 b) { return a < b ? a : b; }
+F4 fraction(F4 v) { return least(most(v, F4{}), F4{1, 1, 1, 1}); }
 
 // ================ How numbers are counted ================
 
@@ -104,7 +125,7 @@ uint32_t weightOf(const Count& c, uint32_t code) {
 struct Tables {
     // Weights by size, not by code, so that turning a line round is easy.
     uint8_t weightCode[12][32], weightValue[12][32];
-    uint8_t nearestWeight[12][65];
+    uint8_t nearestWeight[12][65], nearestValue[12][65];
     uint8_t colorCode[17][256], colorValue[17][256];  // for every colour the nearest there is
     uint8_t trits[243], quints[125];
     int16_t modes[13][13][12][2];  // by width, height, count of weights, and whether there are two of each
@@ -158,6 +179,7 @@ Tables::Tables() {
             for (uint32_t i = 1; i < levels; i++)
                 if (std::abs(weightValue[q][i] - v) < std::abs(weightValue[q][best] - v)) best = i;
             nearestWeight[q][v] = uint8_t(best);
+            nearestValue[q][v] = weightValue[q][best];
         }
     }
     for (int q = 0; q < 17; q++)
@@ -262,7 +284,7 @@ const Tables& tables() {
 
 struct Way {
     uint8_t width, height, quant;  // of the weights; quant is a place in WEIGHTS
-    bool two;                      // opacity has weights of its own
+    bool two;                      // one of the numbers of a colour has weights of its own
 };
 
 struct Layout {
@@ -270,11 +292,47 @@ struct Layout {
     int mode;
     uint32_t color;    // a place in COLORS
     uint32_t points;   // of the grid
+    uint32_t block;
     // Every texel's weight is made of up to four points, in sixteenths.
-    uint8_t at[MOST][4], share[MOST][4];
-    float total[MOST];  // of every point's shares
-    bool whole;         // a point for every texel
+    uint8_t at[4][ROOM], share[4][ROOM];
+    bool whole;  // a point for every texel
+    // The other way round: the points that come closest to what the texels wish for, first for the rows, [down]
+    // by point and texel, and then within them, [across] by texel and point.
+    float down[6][6], across[6][8];
 };
+
+// How points along one side of a block are to be set for texels to come out as close as can be.
+void inverse(uint32_t block, uint32_t points, float (&out)[6][6]) {
+    float shares[6][6] = {}, a[6][12] = {};
+    const uint32_t scale = (1024 + block / 2) / (block - 1);
+    for (uint32_t x = 0; x < block; x++) {
+        const uint32_t s = (scale * x * (points - 1) + 32) >> 6;
+        shares[x][s >> 4] += float(16 - (s & 15)) / 16;
+        if (s & 15) shares[x][(s >> 4) + 1] += float(s & 15) / 16;
+    }
+    for (uint32_t i = 0; i < points; i++) {
+        for (uint32_t k = 0; k < points; k++)
+            for (uint32_t x = 0; x < block; x++) a[i][k] += shares[x][i] * shares[x][k];
+        // Far outside of what weights can be nothing is won.
+        a[i][i] += 0.02f;
+        for (uint32_t x = 0; x < block; x++) a[i][6 + x] = shares[x][i];
+    }
+    for (uint32_t i = 0; i < points; i++) {
+        const float by = 1 / a[i][i];
+        for (float& v : a[i]) v *= by;
+        for (uint32_t k = 0; k < points; k++) {
+            if (k == i) continue;
+            const float times = a[k][i];
+            for (uint32_t n = 0; n < 12; n++) a[k][n] -= times * a[i][n];
+        }
+    }
+    for (uint32_t i = 0; i < points; i++) {
+        // What is even stays so.
+        float sum = 0;
+        for (uint32_t x = 0; x < block; x++) sum += a[i][6 + x];
+        for (uint32_t x = 0; x < block; x++) out[i][x] = a[i][6 + x] / sum;
+    }
+}
 
 constexpr uint32_t NONE = ~0u;
 
@@ -291,6 +349,7 @@ struct Plans {
     static Layout make(uint32_t block, bool opacity, uint32_t lines, Way way) {
         Layout l = {};
         l.way = way;
+        l.block = block;
         l.mode = tables().modes[way.width][way.height][way.quant][way.two];
         l.points = uint32_t(way.width) * way.height;
         l.whole = way.width == block && way.height == block;
@@ -304,11 +363,15 @@ struct Plans {
             uint32_t first = (s >> 4) + (t >> 4) * way.width, fs = s & 15, ft = t & 15, both = (fs * ft + 8) >> 4;
             const uint32_t at[4] = {first, first + 1, first + way.width, first + way.width + 1}, share[4] = {16 - fs - ft + both, fs - both, ft - both, both};
             for (int k = 0; k < 4; k++) {
-                l.share[i][k] = uint8_t(share[k]);
-                l.at[i][k] = uint8_t(share[k] ? at[k] : first);
-                l.total[l.at[i][k]] += float(share[k]);
+                l.share[k][i] = uint8_t(share[k]);
+                l.at[k][i] = uint8_t(share[k] ? at[k] : first);
             }
         }
+        inverse(block, way.height, l.down);
+        float within[6][6] = {};
+        inverse(block, way.width, within);
+        for (uint32_t x = 0; x < block; x++)
+            for (uint32_t p = 0; p < way.width; p++) l.across[x][p] = within[p][x];
         return l;
     }
 
@@ -321,15 +384,15 @@ struct Plans {
                 if (l.mode >= 0 && l.color != NONE) p.layouts[p.count++] = l;
             }
         };
-        put(6, false, 1, {{6, 6, 2, false}, {5, 5, 5, false}, {4, 4, 8, false}});
+        put(6, false, 1, {{6, 6, 2, false}, {5, 5, 5, false}, {4, 4, 8, false}, {4, 4, 2, true}});
         put(6, true, 1, {{6, 6, 1, false}, {5, 5, 3, false}, {4, 4, 7, false}, {4, 4, 2, true}});
         put(6, false, 2, {{6, 6, 0, false}, {5, 5, 1, false}, {4, 4, 4, false}});
         put(6, true, 2, {{6, 6, 0, false}, {4, 4, 1, false}});
-        put(5, false, 1, {{5, 5, 5, false}, {4, 4, 8, false}});
+        put(5, false, 1, {{5, 5, 5, false}, {4, 4, 8, false}, {4, 4, 2, true}});
         put(5, true, 1, {{5, 5, 2, false}, {5, 5, 4, false}, {4, 4, 2, true}});
         put(5, false, 2, {{5, 5, 2, false}, {5, 5, 1, false}});
         put(5, true, 2, {{5, 5, 0, false}, {4, 4, 1, false}});
-        put(4, false, 1, {{4, 4, 8, false}, {4, 4, 11, false}});
+        put(4, false, 1, {{4, 4, 8, false}, {4, 4, 11, false}, {4, 4, 2, true}});
         put(4, true, 1, {{4, 4, 5, false}, {4, 4, 7, false}, {4, 4, 2, true}});
         put(4, false, 2, {{4, 4, 5, false}, {4, 4, 3, false}});
         put(4, true, 2, {{4, 4, 2, false}, {4, 4, 1, false}});
@@ -343,68 +406,86 @@ const Plans& plans() {
 // ================ One block ================
 
 struct Texels {
-    float c[4][MOST];
-    uint32_t count;
+    alignas(16) float c[4][ROOM];  // the last one again behind the last
+    uint32_t count, lanes;         // and in how many vectors they are
     bool opacity;
+};
+
+// One where a texel is on a line, for each line, and zero elsewhere and behind the last.
+struct Sides {
+    alignas(16) float in[2][ROOM];
+
+    explicit Sides(uint32_t count) {
+        for (uint32_t i = 0; i < ROOM; i++) in[0][i] = i < count ? 1.f : 0.f;
+    }
+    void split(uint64_t mask, uint32_t count) {
+        for (uint32_t i = 0; i < count; i++) in[1][i] = float(mask >> i & 1), in[0][i] = 1 - in[1][i];
+        for (uint32_t i = count; i < ROOM; i++) in[0][i] = in[1][i] = 0;
+    }
 };
 
 struct Line {
     float from[4], to[4];
+    float left[4];  // of each number, squared, what lies beside the line
 };
 
-// The line through colours that lies closest to them, with its ends at the outermost.
-Line fit(const Texels& x, const uint8_t* on, uint32_t which, uint32_t numbers) {
-    float mean[4] = {}, count = 0;
-    float chosen[MOST];
-    for (uint32_t i = 0; i < x.count; i++) {
-        chosen[i] = on[i] == which ? 1.f : 0.f;
-        count += chosen[i];
+// The line through colours that lies closest to them, with its ends at the outermost. Only the numbers of
+// a colour whose bits are in [which] are looked at.
+Line fit(const Texels& x, const float* in, uint32_t which) {
+    F4 many = {}, sums[4] = {}, off[4][ROOM / 4];
+    for (uint32_t l = 0; l < x.lanes; l++) {
+        const F4 on = at(in + l * 4);
+        many += on;
+        for (uint32_t k = 0; k < 4; k++) sums[k] += at(x.c[k] + l * 4) * on;
     }
-    if (count == 0) count = 1;
-    for (uint32_t k = 0; k < 4; k++) {
-        float sum = 0;
-        for (uint32_t i = 0; i < x.count; i++) sum += x.c[k][i] * chosen[i];
-        mean[k] = sum / count;
-    }
-    float spread[4][4] = {};
-    for (uint32_t a = 0; a < numbers; a++)
-        for (uint32_t b = a; b < numbers; b++) {
-            float sum = 0;
-            for (uint32_t i = 0; i < x.count; i++) sum += (x.c[a][i] - mean[a]) * (x.c[b][i] - mean[b]) * chosen[i];
-            spread[a][b] = spread[b][a] = sum;
+    const float count = std::max(total(many), 1.f);
+    float mean[4];
+    for (uint32_t k = 0; k < 4; k++) mean[k] = total(sums[k]) / count;
+    for (uint32_t k = 0; k < 4; k++)
+        for (uint32_t l = 0; l < x.lanes; l++) off[k][l] = (at(x.c[k] + l * 4) - mean[k]) * at(in + l * 4);
+    F4 spread[4] = {};
+    for (uint32_t a = 0; a < 4; a++)
+        for (uint32_t b = a; b < 4; b++) {
+            if (!(which >> a & which >> b & 1)) continue;
+            F4 sum = {};
+            for (uint32_t l = 0; l < x.lanes; l++) sum += off[a][l] * off[b][l];
+            spread[a][b] = spread[b][a] = total(sum);
         }
     // Its direction is the one the spread turns every other into.
-    uint32_t most = 0;
-    for (uint32_t a = 1; a < numbers; a++)
-        if (spread[a][a] > spread[most][most]) most = a;
-    float way[4] = {};
-    for (uint32_t a = 0; a < numbers; a++) way[a] = spread[most][a];
+    uint32_t widest = 0;
+    for (uint32_t a = 1; a < 4; a++)
+        if (spread[a][a] > spread[widest][widest]) widest = a;
+    F4 way = spread[widest];
+    auto turned = [&] { return spread[0] * way[0] + spread[1] * way[1] + spread[2] * way[2] + spread[3] * way[3]; };
     for (int turn = 0; turn < 6; turn++) {
-        float next[4] = {}, size = 0;
-        for (uint32_t a = 0; a < numbers; a++)
-            for (uint32_t b = 0; b < numbers; b++) next[a] += spread[a][b] * way[b];
-        for (float n : next) size = std::max(size, std::fabs(n));
+        const F4 next = turned();
+        const F4 positive = most(next, -next);
+        const float size = std::max(std::max(positive[0], positive[1]), std::max(positive[2], positive[3]));
         if (size < 1e-6f) break;
-        for (uint32_t a = 0; a < 4; a++) way[a] = next[a] / size;
+        way = next * (1 / size);
     }
-    float length = way[0] * way[0] + way[1] * way[1] + way[2] * way[2] + way[3] * way[3];
+    const float length = total(way * way);
     Line l;
     if (length < 1e-9f) {
-        for (int k = 0; k < 4; k++) l.from[k] = l.to[k] = mean[k];
+        for (int k = 0; k < 4; k++) l.from[k] = l.to[k] = mean[k], l.left[k] = 0;
         return l;
     }
-    float least = 1e9f, largest = -1e9f;
-    for (uint32_t i = 0; i < x.count; i++) {
-        float t = ((x.c[0][i] - mean[0]) * way[0] + (x.c[1][i] - mean[1]) * way[1] + (x.c[2][i] - mean[2]) * way[2] + (x.c[3][i] - mean[3]) * way[3]) / length;
-        if (chosen[i] == 0.f) continue;
-        least = std::min(least, t);
-        largest = std::max(largest, t);
+    const F4 next = turned();
+    const float along = total(next * way) / length;
+    for (uint32_t k = 0; k < 4; k++) l.left[k] = spread[k][k] + way[k] * (way[k] * along - 2 * next[k]) / length;
+    constexpr F4 far = {1e9f, 1e9f, 1e9f, 1e9f};
+    F4 low = far, high = -far;
+    for (uint32_t i = 0; i < x.lanes; i++) {
+        const F4 t = off[0][i] * way[0] + off[1][i] * way[1] + off[2][i] * way[2] + off[3][i] * way[3], on = at(in + i * 4);
+        low = least(low, on > 0.5f ? t : far);
+        high = most(high, on > 0.5f ? t : -far);
     }
+    float first = std::min(std::min(low[0], low[1]), std::min(low[2], low[3])) / length, last = std::max(std::max(high[0], high[1]), std::max(high[2], high[3])) / length;
     // The chip takes the darker end first.
-    if (way[0] + way[1] + way[2] < 0) std::swap(least, largest);
+    if (way[0] + way[1] + way[2] < 0) std::swap(first, last);
     for (int k = 0; k < 4; k++) {
-        l.from[k] = std::clamp(mean[k] + way[k] * least, 0.f, 255.f);
-        l.to[k] = std::clamp(mean[k] + way[k] * largest, 0.f, 255.f);
+        l.from[k] = std::clamp(mean[k] + way[k] * first, 0.f, 255.f);
+        l.to[k] = std::clamp(mean[k] + way[k] * last, 0.f, 255.f);
     }
     return l;
 }
@@ -414,128 +495,160 @@ struct Tried {
     const Layout* layout = nullptr;
     uint32_t lines = 1, seed = 0;
     bool opacity = false;
+    uint32_t alone = 4;        // the number with weights of its own, if there is one
     uint8_t weights[2][MOST];  // by size
     uint8_t colors[16];        // codes
 };
 
 // The weights the texels wish for, as far as the grid and its steps can give them.
-void settle(const Layout& l, uint32_t count, const float* wish, uint8_t* weights, float* got) {
-    const Tables& t = tables();
-    float points[MOST];
+void settle(const Tables& t, const Layout& l, const Texels& x, const float* wish, uint8_t* weights, float* got) {
+    alignas(16) float points[ROOM];
     if (l.whole) {
-        memcpy(points, wish, count * sizeof(float));
+        memcpy(points, wish, x.count * sizeof(float));
     } else {
-        for (uint32_t p = 0; p < l.points; p++) points[p] = 0;
-        for (uint32_t i = 0; i < count; i++)
-            for (int k = 0; k < 4; k++) points[l.at[i][k]] += wish[i] * float(l.share[i][k]);
-        for (uint32_t p = 0; p < l.points; p++) points[p] /= l.total[p];
-        // The mean of what is around is too even: what is missing is put on top.
-        for (int turn = 0; turn < 2; turn++) {
-            float more[MOST] = {};
-            for (uint32_t i = 0; i < count; i++) {
-                float is = 0;
-                for (int k = 0; k < 4; k++) is += points[l.at[i][k]] * float(l.share[i][k]);
-                float off = wish[i] - is * (1 / 16.f);
-                for (int k = 0; k < 4; k++) more[l.at[i][k]] += off * float(l.share[i][k]);
+        const uint32_t block = l.block, wide = l.way.width;
+        for (uint32_t p = 0; p < l.way.height; p++) {
+            F4 a = {}, b = {};
+            for (uint32_t y = 0; y < block; y++) {
+                a += at(wish + y * block) * l.down[p][y];
+                b += at(wish + y * block + 4) * l.down[p][y];
             }
-            for (uint32_t p = 0; p < l.points; p++) points[p] = std::clamp(points[p] + 1.4f * more[p] / l.total[p], 0.f, 1.f);
+            F4 c = {}, d = {};
+            for (uint32_t i = 0; i < block; i++) {
+                const float v = i < 4 ? a[i] : b[i - 4];
+                c += at(l.across[i]) * v;
+                d += at(l.across[i] + 4) * v;
+            }
+            put(points + p * wide, c);
+            put(points + p * wide + 4, d);
         }
     }
-    uint32_t values[MOST];
+    alignas(16) int32_t steps[ROOM];
+    for (uint32_t p = 0; p < l.points; p += 4) {
+        const I4 v = __builtin_convertvector(fraction(at(points + p)) * 64.f + 0.5f, I4);
+        memcpy(steps + p, &v, 16);
+    }
+    uint8_t values[ROOM] = {}, mixed[ROOM];
     for (uint32_t p = 0; p < l.points; p++) {
-        weights[p] = t.nearestWeight[l.way.quant][uint32_t(std::clamp(points[p], 0.f, 1.f) * 64.f + 0.5f)];
-        values[p] = t.weightValue[l.way.quant][weights[p]];
+        weights[p] = t.nearestWeight[l.way.quant][steps[p]];
+        values[p] = t.nearestValue[l.way.quant][steps[p]];
     }
-    if (l.whole) {
-        for (uint32_t i = 0; i < count; i++) got[i] = float(values[i]) * (1 / 64.f);
-    } else {
-        for (uint32_t i = 0; i < count; i++) {
-            uint32_t sum = 8;
-            for (int k = 0; k < 4; k++) sum += values[l.at[i][k]] * l.share[i][k];
-            got[i] = float(sum >> 4) * (1 / 64.f);
+    const uint8_t* are = values;
+    if (!l.whole) {
+        are = mixed;
+#ifdef GD_NEON
+        const uint8x16x2_t table = {{vld1q_u8(values), vld1q_u8(values + 16)}};
+        for (uint32_t i = 0; i < x.count; i += 16) {
+            uint16x8_t low = vdupq_n_u16(8), high = low;
+            for (int k = 0; k < 4; k++) {
+                const uint8x16_t v = vqtbl2q_u8(table, vld1q_u8(l.at[k] + i)), s = vld1q_u8(l.share[k] + i);
+                low = vmlal_u8(low, vget_low_u8(v), vget_low_u8(s));
+                high = vmlal_high_u8(high, v, s);
+            }
+            vst1q_u8(mixed + i, vshrn_high_n_u16(vshrn_n_u16(low, 4), high, 4));
         }
+#else
+        for (uint32_t i = 0; i < x.count; i++) {
+            uint32_t sum = 8;
+            for (int k = 0; k < 4; k++) sum += uint32_t(values[l.at[k][i]]) * l.share[k][i];
+            mixed[i] = uint8_t(sum >> 4);
+        }
+#endif
     }
+    for (uint32_t i = 0; i < x.count; i++) got[i] = float(are[i]) * (1 / 64.f);
+    for (uint32_t i = x.count; i < x.lanes * 4; i++) got[i] = 0;
 }
 
-void attempt(const Texels& x, const Layout& l, const Line* lines, uint32_t count, const uint8_t* on, uint32_t seed, Tried& best) {
-    const Tables& t = tables();
-    const uint32_t numbers = x.opacity ? 4 : 3, together = l.way.two ? 3 : numbers;
+// [alone] is the number that gets weights of its own, and is not on the line; 4 for none.
+void attempt(const Tables& t, const Texels& x, const Layout& l, const Line* lines, uint32_t count, uint32_t alone, const Sides& sides, uint32_t seed, Tried& best) {
+    const uint32_t numbers = x.opacity ? 4 : 3, planes = l.way.two ? 2 : 1;
     Tried now;
     now.layout = &l;
     now.lines = count;
     now.seed = seed;
     now.opacity = x.opacity;
+    now.alone = alone;
 
-    float wish[MOST], alone[MOST], got[2][MOST];
-    float start[2][4], way[2][4], scale[2], alphaScale = 0;
+    alignas(16) float wish[ROOM], got[2][ROOM];
+    F4 along[ROOM / 4] = {};
     for (uint32_t n = 0; n < count; n++) {
-        float length = 0;
-        for (uint32_t k = 0; k < 4; k++) {
-            start[n][k] = lines[n].from[k];
-            way[n][k] = k < together ? lines[n].to[k] - lines[n].from[k] : 0;
-            length += way[n][k] * way[n][k];
+        float way[4], length = 0;
+        for (uint32_t k = 0; k < numbers; k++) {
+            way[k] = k == alone ? 0 : lines[n].to[k] - lines[n].from[k];
+            length += way[k] * way[k];
         }
-        scale[n] = length > 1e-6f ? 1 / length : 0;
+        const float scale = length > 1e-6f ? 1 / length : 0;
+        for (uint32_t i = 0; i < x.lanes; i++) {
+            F4 v = {};
+            for (uint32_t k = 0; k < numbers; k++) v += (at(x.c[k] + i * 4) - lines[n].from[k]) * way[k];
+            along[i] += fraction(v * scale) * at(sides.in[n] + i * 4);
+        }
     }
-    for (uint32_t i = 0; i < x.count; i++) {
-        uint32_t n = on[i];
-        float along = (x.c[0][i] - start[n][0]) * way[n][0] + (x.c[1][i] - start[n][1]) * way[n][1] + (x.c[2][i] - start[n][2]) * way[n][2] +
-                      (x.c[3][i] - start[n][3]) * way[n][3];
-        wish[i] = std::clamp(along * scale[n], 0.f, 1.f);
-    }
-    settle(l, x.count, wish, now.weights[0], got[0]);
-    float low = 255, high = 0;
+    for (uint32_t i = 0; i < x.lanes; i++) put(wish + i * 4, along[i]);
+    settle(t, l, x, wish, now.weights[0], got[0]);
     if (l.way.two) {
-        for (uint32_t i = 0; i < x.count; i++) low = std::min(low, x.c[3][i]), high = std::max(high, x.c[3][i]);
-        alphaScale = high > low ? 1 / (high - low) : 0;
-        for (uint32_t i = 0; i < x.count; i++) alone[i] = (x.c[3][i] - low) * alphaScale;
-        settle(l, x.count, alone, now.weights[1], got[1]);
+        const float* c = x.c[alone];
+        F4 low = at(c), high = low;
+        for (uint32_t i = 1; i < x.lanes; i++) low = least(low, at(c + i * 4)), high = most(high, at(c + i * 4));
+        const float first = std::min(std::min(low[0], low[1]), std::min(low[2], low[3])), last = std::max(std::max(high[0], high[1]), std::max(high[2], high[3]));
+        const float scale = last > first ? 1 / (last - first) : 0;
+        for (uint32_t i = 0; i < x.lanes; i++) put(wish + i * 4, (at(c + i * 4) - first) * scale);
+        settle(t, l, x, wish, now.weights[1], got[1]);
     }
 
     // The ends that suit the weights there now are, and what the chip makes of it all.
     now.error = 0;
-    for (uint32_t n = 0; n < count; n++) {
-        uint8_t* codes = now.colors + n * numbers * 2;
+    auto& value = t.colorValue[l.color];
+    for (uint32_t n = 0; n < count && now.error < best.error; n++) {
+        F4 aa[2] = {}, ab[2] = {}, bb[2] = {}, ax[4] = {}, bx[4] = {};
+        for (uint32_t i = 0; i < x.lanes; i++) {
+            const F4 in = at(sides.in[n] + i * 4);
+            F4 a[2], b[2];
+            for (uint32_t p = 0; p < planes; p++) {
+                b[p] = at(got[p] + i * 4) * in;
+                a[p] = in - b[p];
+                aa[p] += a[p] * a[p];
+                ab[p] += a[p] * b[p];
+                bb[p] += b[p] * b[p];
+            }
+            for (uint32_t k = 0; k < numbers; k++) {
+                const uint32_t p = k == alone;
+                ax[k] += a[p] * at(x.c[k] + i * 4);
+                bx[k] += b[p] * at(x.c[k] + i * 4);
+            }
+        }
         int ends[2][4];
         for (uint32_t k = 0; k < numbers; k++) {
-            const float* w = got[k == 3 && l.way.two];
-            float aa = 0, ab = 0, bb = 0, ax = 0, bx = 0;
-            for (uint32_t i = 0; i < x.count; i++) {
-                float in = on[i] == n ? 1.f : 0.f, b = w[i] * in, a = in - b;
-                aa += a * a;
-                ab += a * b;
-                bb += b * b;
-                ax += a * x.c[k][i];
-                bx += b * x.c[k][i];
-            }
-            float whole = aa * bb - ab * ab, from, to;
+            const uint32_t p = k == alone;
+            const float a = total(aa[p]), m = total(ab[p]), b = total(bb[p]), u = total(ax[k]), v = total(bx[k]), whole = a * b - m * m;
+            float from, to;
             if (whole > 1e-3f) {
-                from = (ax * bb - bx * ab) / whole;
-                to = (bx * aa - ax * ab) / whole;
+                from = (u * b - v * m) / whole;
+                to = (v * a - u * m) / whole;
             } else {
-                from = to = aa + bb > 0 ? (ax + bx) / (aa + 2 * ab + bb) : 0;
+                from = to = a + b > 0 ? (u + v) / (a + 2 * m + b) : 0;
             }
             ends[0][k] = int(std::clamp(from + 0.5f, 0.f, 255.f));
             ends[1][k] = int(std::clamp(to + 0.5f, 0.f, 255.f));
         }
-        auto& value = t.colorValue[l.color];
-        int sums[2] = {value[ends[0][0]] + value[ends[0][1]] + value[ends[0][2]], value[ends[1][0]] + value[ends[1][1]] + value[ends[1][2]]};
+        const int sums[2] = {value[ends[0][0]] + value[ends[0][1]] + value[ends[0][2]], value[ends[1][0]] + value[ends[1][1]] + value[ends[1][2]]};
         // The other way round would mean another colour to the chip. This happens to nearly even ones.
         if (sums[1] < sums[0]) {
             for (uint32_t k = 0; k < 3; k++) ends[0][k] = ends[1][k] = (ends[0][k] + ends[1][k] + 1) / 2;
         }
+        uint8_t* codes = now.colors + n * numbers * 2;
+        F4 error = {};
         for (uint32_t k = 0; k < numbers; k++) {
             codes[k * 2] = t.colorCode[l.color][ends[0][k]];
             codes[k * 2 + 1] = t.colorCode[l.color][ends[1][k]];
-            float a = value[ends[0][k]], b = float(value[ends[1][k]]) - a;
-            const float* w = got[k == 3 && l.way.two];
-            float sum = 0;
-            for (uint32_t i = 0; i < x.count; i++) {
-                float off = (a + b * w[i] - x.c[k][i]) * (on[i] == n ? 1.f : 0.f);
-                sum += off * off;
+            const float a = value[ends[0][k]], b = float(value[ends[1][k]]) - a;
+            const float* w = got[k == alone];
+            for (uint32_t i = 0; i < x.lanes; i++) {
+                const F4 off = (at(w + i * 4) * b + a - at(x.c[k] + i * 4)) * at(sides.in[n] + i * 4);
+                error += off * off;
             }
-            now.error += sum;
         }
+        now.error += total(error);
     }
     if (now.error < best.error) best = now;
 }
@@ -545,18 +658,24 @@ void attempt(const Texels& x, const Layout& l, const Line* lines, uint32_t count
 struct Bits {
     uint64_t word[2] = {};
     void put(uint32_t at, uint32_t value, uint32_t count) {
-        for (uint32_t i = 0; i < count; i++) word[(at + i) >> 6] |= uint64_t(value >> i & 1) << ((at + i) & 63);
+        const uint64_t v = value & ((1ull << count) - 1);
+        word[at >> 6] |= v << (at & 63);
+        if ((at & 63) + count > 64) word[1] |= v >> (64 - at);
     }
 };
 
 // A row of numbers, digits and bits mixed. [turned] writes it from the last bit of the block backwards.
 void write(Bits& bits, uint32_t at, const Count& c, const uint8_t* codes, uint32_t count, bool turned) {
     const Tables& t = tables();
-    uint32_t end = at + bitsOf(c, count);
+    const uint32_t end = bitsOf(c, count), mask = (1u << c.bits) - 1;
+    Bits row;
+    uint32_t to = 0;
     auto put = [&](uint32_t value, uint32_t n) {
-        for (uint32_t i = 0; i < n && at < end; i++, at++) bits.put(turned ? 127 - at : at, value >> i & 1, 1);
+        // What is not there of the last digits is all zeros.
+        n = std::min(n, end - to);
+        row.put(to, value, n);
+        to += n;
     };
-    uint32_t mask = (1u << c.bits) - 1;
     if (c.trits) {
         for (uint32_t i = 0; i < count; i += 5) {
             uint32_t v[5] = {}, powers[5] = {1, 3, 9, 27, 81}, all = 0;
@@ -582,6 +701,13 @@ void write(Bits& bits, uint32_t at, const Count& c, const uint8_t* codes, uint32
     } else {
         for (uint32_t i = 0; i < count; i++) put(codes[i], c.bits);
     }
+    if (turned) {
+        bits.word[1] |= __builtin_bitreverse64(row.word[0]);
+        bits.word[0] |= __builtin_bitreverse64(row.word[1]);
+    } else {
+        bits.word[0] |= row.word[0] << at;
+        bits.word[1] |= row.word[1] << at | row.word[0] >> (64 - at);
+    }
 }
 
 void store(const Tried& b, uint8_t* out) {
@@ -605,7 +731,7 @@ void store(const Tried& b, uint8_t* out) {
     for (uint32_t p = 0; p < l.points; p++)
         for (uint32_t k = 0; k < planes; k++) codes[p * planes + k] = t.weightCode[l.way.quant][b.weights[k][p]];
     write(bits, 0, WEIGHTS[l.way.quant], codes, l.points * planes, true);
-    if (l.way.two) bits.put(128 - weightBits(l.way) - 2, 3, 2);
+    if (l.way.two) bits.put(128 - weightBits(l.way) - 2, b.alone, 2);
     memcpy(out, bits.word, 16);
 }
 
@@ -617,88 +743,130 @@ void storeEven(const uint8_t* color, uint8_t* out) {
     memcpy(out, bits.word, 16);
 }
 
-// Splits the texels in two by colour, and finds the pattern of the format that comes closest.
-uint32_t split(const Texels& x, uint32_t block, uint8_t* on, uint32_t skip) {
+// Splits the texels in two by colour, and finds the two patterns of the format that come closest.
+void split(const Tables& t, const Texels& x, const Sides& whole, uint32_t block, uint32_t (&out)[2]) {
     // From the two that lie farthest apart, moved to the middle of their own a few times.
-    uint32_t a = 0, b = 0;
-    auto apart = [&](const float* c, uint32_t i) {
-        float sum = 0;
-        for (int k = 0; k < 4; k++) sum += (x.c[k][i] - c[k]) * (x.c[k][i] - c[k]);
-        return sum;
+    alignas(16) float apart[ROOM];
+    auto farthest = [&](const float* c) {
+        for (uint32_t l = 0; l < x.lanes; l++) {
+            F4 sum = {};
+            for (int k = 0; k < 4; k++) sum += (at(x.c[k] + l * 4) - c[k]) * (at(x.c[k] + l * 4) - c[k]);
+            put(apart + l * 4, sum);
+        }
+        return uint32_t(std::max_element(apart, apart + x.count) - apart);
     };
-    float one[4] = {x.c[0][0], x.c[1][0], x.c[2][0], x.c[3][0]}, far = -1;
-    for (uint32_t i = 0; i < x.count; i++)
-        if (float d = apart(one, i); d > far) far = d, a = i;
+    float one[4] = {x.c[0][0], x.c[1][0], x.c[2][0], x.c[3][0]}, two[4], all[4];
+    const uint32_t a = farthest(one);
     for (int k = 0; k < 4; k++) one[k] = x.c[k][a];
-    far = -1;
-    for (uint32_t i = 0; i < x.count; i++)
-        if (float d = apart(one, i); d > far) far = d, b = i;
-    float two[4] = {x.c[0][b], x.c[1][b], x.c[2][b], x.c[3][b]};
+    const uint32_t b = farthest(one);
+    for (int k = 0; k < 4; k++) {
+        two[k] = x.c[k][b];
+        F4 sum = {};
+        for (uint32_t l = 0; l < x.lanes; l++) sum += at(x.c[k] + l * 4) * at(whole.in[0] + l * 4);
+        all[k] = total(sum);
+    }
     uint64_t mask = 0;
     for (int turn = 0; turn < 4; turn++) {
-        uint64_t before = mask;
-        float sums[2][4] = {}, counts[2] = {};
+        const uint64_t before = mask;
+        F4 sums[4] = {}, many = {};
         mask = 0;
-        for (uint32_t i = 0; i < x.count; i++) {
-            bool second = apart(two, i) < apart(one, i);
-            mask |= uint64_t(second) << i;
-            counts[second]++;
-            for (int k = 0; k < 4; k++) sums[second][k] += x.c[k][i];
+        for (uint32_t l = 0; l < x.lanes; l++) {
+            F4 first = {}, second = {}, c[4];
+            for (int k = 0; k < 4; k++) {
+                c[k] = at(x.c[k] + l * 4);
+                first += (c[k] - one[k]) * (c[k] - one[k]);
+                second += (c[k] - two[k]) * (c[k] - two[k]);
+            }
+            const I4 nearer = second < first, bits = nearer & I4{1, 2, 4, 8};
+            mask |= uint64_t(uint32_t(bits[0] + bits[1] + bits[2] + bits[3])) << (l * 4);
+            const F4 on = (nearer ? F4{1, 1, 1, 1} : F4{}) * at(whole.in[0] + l * 4);
+            many += on;
+            for (int k = 0; k < 4; k++) sums[k] += c[k] * on;
         }
+        mask &= (1ull << x.count) - 1;
         if (mask == before) break;
+        const float there = total(many), here = float(x.count) - there;
         for (int k = 0; k < 4; k++) {
-            if (counts[0] > 0) one[k] = sums[0][k] / counts[0];
-            if (counts[1] > 0) two[k] = sums[1][k] / counts[1];
+            const float sum = total(sums[k]);
+            if (here > 0) one[k] = (all[k] - sum) / here;
+            if (there > 0) two[k] = sum / there;
         }
     }
-    auto& parts = tables().parts[block - 4];
-    uint32_t best = 0, least = ~0u;
-    for (uint32_t i = 0; i < parts.count; i++) {
-        if (i == skip) continue;
-        uint32_t off = uint32_t(std::popcount(parts.mask[i] ^ mask));
-        off = std::min(off, x.count - off);
-        if (off < least) least = off, best = i;
+    auto& parts = t.parts[block - 4];
+    alignas(16) uint8_t off[1024 + 16];
+    uint32_t i = 0;
+#ifdef GD_NEON
+    const uint64x2_t wanted = vdupq_n_u64(mask);
+    const uint8x8_t count = vdup_n_u8(uint8_t(x.count));
+    for (; i < parts.count; i += 8) {
+        uint8x16_t n[4];
+        for (int k = 0; k < 4; k++) n[k] = vcntq_u8(vreinterpretq_u8_u64(veorq_u64(vld1q_u64(parts.mask + i + k * 2), wanted)));
+        const uint8x16_t sum = vpaddq_u8(vpaddq_u8(n[0], n[1]), vpaddq_u8(n[2], n[3]));
+        const uint8x8_t is = vget_low_u8(vpaddq_u8(sum, sum));
+        vst1_u8(off + i, vmin_u8(is, vsub_u8(count, is)));
     }
-    for (uint32_t i = 0; i < x.count; i++) on[i] = uint8_t(parts.mask[best] >> i & 1);
-    return best;
+#else
+    for (; i < parts.count; i++) {
+        const uint32_t is = uint32_t(std::popcount(parts.mask[i] ^ mask));
+        off[i] = uint8_t(std::min(is, x.count - is));
+    }
+#endif
+    for (uint32_t& found : out) {
+        uint8_t closest = 255;
+        for (uint32_t k = 0; k < parts.count; k++) closest = std::min(closest, off[k]);
+        found = uint32_t(static_cast<const uint8_t*>(memchr(off, closest, parts.count)) - off);
+        off[found] = 255;
+    }
 }
 
 float encodeBlock(const uint8_t (&texels)[MOST][4], uint32_t block, uint8_t* out) {
     Texels x;
     x.count = block * block;
-    uint32_t first, differs = 0;
+    x.lanes = (x.count + 3) / 4;
+    uint32_t first, differs = 0, together = ~0u;
     memcpy(&first, texels[0], 4);
-    x.opacity = false;
     for (uint32_t i = 0; i < x.count; i++) {
         uint32_t word;
         memcpy(&word, texels[i], 4);
         differs |= word ^ first;
-        x.opacity |= texels[i][3] != 255;
-        for (int k = 0; k < 4; k++) x.c[k][i] = texels[i][k];
+        together &= word;
     }
     if (!differs) {
         if (out) storeEven(texels[0], out);
         return 0;
     }
+    x.opacity = together >> 24 != 255;
+    for (uint32_t i = 0; i < x.lanes * 4; i++)
+        for (int k = 0; k < 4; k++) x.c[k][i] = texels[std::min(i, x.count - 1)][k];
+    const Tables& t = tables();
     auto& all = plans().plans[block - 4][x.opacity];
-    const uint32_t numbers = x.opacity ? 4 : 3;
+    const uint32_t which = x.opacity ? 15 : 7;
+    // Below this nobody sees what another way would better.
+    const float enough = float(x.count) * 2;
     Tried best;
-    uint8_t on[MOST] = {};
-    Line lines[2] = {fit(x, on, 0, numbers)};
-    // With weights of its own opacity must not bend the line of the colours.
-    Line colors = x.opacity ? fit(x, on, 0, 3) : lines[0];
-    for (uint32_t i = 0; i < all[0].count; i++) {
+    Sides sides(x.count);
+    Line lines[2] = {fit(x, sides.in[0], which)};
+    for (uint32_t i = 0; i < all[0].count && best.error > enough; i++) {
         auto& l = all[0].layouts[i];
-        attempt(x, l, l.way.two ? &colors : lines, 1, on, 0, best);
+        if (!l.way.two) {
+            attempt(t, x, l, lines, 1, 4, sides, 0, best);
+            continue;
+        }
+        // The number that is off the line the most goes its own way, and must not bend that of the others.
+        const float* left = lines[0].left;
+        const uint32_t alone = uint32_t(std::max_element(left, left + 4) - left);
+        if (left[alone] < enough / 2) continue;
+        const Line others = fit(x, sides.in[0], which & ~(1u << alone));
+        attempt(t, x, l, &others, 1, alone, sides, 0, best);
     }
     // Two lines only where one is seen to fail, for it takes as long again.
     if (best.error > float(x.count) * 12) {
-        uint32_t skip = NONE;
-        for (int turn = 0; turn < 2; turn++) {
-            uint32_t part = split(x, block, on, skip);
-            skip = part;
-            for (uint32_t n = 0; n < 2; n++) lines[n] = fit(x, on, n, numbers);
-            for (uint32_t i = 0; i < all[1].count; i++) attempt(x, all[1].layouts[i], lines, 2, on, tables().parts[block - 4].seed[part], best);
+        uint32_t parts[2];
+        split(t, x, sides, block, parts);
+        for (uint32_t part : parts) {
+            sides.split(t.parts[block - 4].mask[part], x.count);
+            for (uint32_t n = 0; n < 2; n++) lines[n] = fit(x, sides.in[n], which);
+            for (uint32_t i = 0; i < all[1].count; i++) attempt(t, x, all[1].layouts[i], lines, 2, 4, sides, t.parts[block - 4].seed[part], best);
         }
     }
     if (out) store(best, out);

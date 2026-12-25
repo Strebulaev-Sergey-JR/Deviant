@@ -47,7 +47,7 @@
     <string name="steam_client">Windows版Steamを開く</string>
     <string name="steam_client_note">通常は不要です。Steamが必要なゲームは自分で起動します</string>
     <string name="windows_test">ゲームが起動するか確認</string>
-    <string name="windows_test_note">短いテストです。約90MBをダウンロードし500MBを使います</string>
+    <string name="windows_test_note">短いテストです。約80MBをダウンロードし500MBを使います</string>
     <string name="copy_report">レポートをコピー</string>
     <string name="copied">コピーしました</string>
     <string name="screenshot">スクリーンショット</string>
@@ -144,7 +144,6 @@
     <string name="starting">起動中…</string>
     <string name="preparing_windows">Windows を準備しています。初回は数分かかります。</string>
     <string name="step_download">Windows の実行環境をダウンロード中：%1$d%%</string>
-    <string name="step_check">ダウンロードを確認中…</string>
     <string name="step_unpack">展開中…</string>
     <string name="step_steam_download">Steam をダウンロード中…</string>
     <string name="step_steam_install">Steam をインストール中…</string>
@@ -153,6 +152,8 @@
     <string name="step_steam_update">Steam を更新中… %1$d%%</string>
     <string name="steam_asks">Steam にサインインできなかったため、Steam なしで起動します。繰り返す場合は、アプリでサインアウトして再度サインインしてください。</string>
     <string name="steam_alone">Steam が応答しないため、Steam なしで起動します。</string>
+    <string name="not_owned">Steam によると、このアカウントはこのゲームを所有していません。</string>
+    <string name="plays_elsewhere">このアカウントは別の端末でプレイ中です。先にそちらのゲームを終了してください。</string>
     <string name="closing">ゲームを終了しています…</string>
     <string name="no_program">このゲームに Windows プログラムが見つかりません。起動設定で選んでください。</string>
     <string name="ended_early">何も表示しないまま Windows が停止しました（コード %1$d）。</string>
@@ -171,12 +172,14 @@
         <item>低</item>
     </string-array>
     <string-array name="direct3d">
+        <item>自動</item>
         <item>DXVK</item>
-        <item>Deviant (ベータ)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="translators">
+        <item>自動</item>
         <item>FEX</item>
-        <item>Deviant (ベータ)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>自動</item>
@@ -285,12 +288,14 @@
         <item>ぼやけるがメモリ最少</item>
     </string-array>
     <string-array name="direct3d_notes">
-        <item>ほとんどのゲームで動作</item>
-        <item>独自開発、テスト中</item>
+        <item>ゲームと端末に合わせて選択</item>
+        <item>標準、Vulkan上で動作</item>
+        <item>スマホ向けの独自開発</item>
     </string-array>
     <string-array name="translator_notes">
-        <item>ほとんどのゲームで動作</item>
-        <item>独自開発、テスト中</item>
+        <item>ゲームと端末に合わせて選択</item>
+        <item>標準</item>
+        <item>スマホ向けの独自開発</item>
     </string-array>
     <string-array name="control_notes">
         <item>コントローラー対応ゲーム向け</item>
@@ -371,4 +376,74 @@
     <string name="steam_family">Steamファミリー</string>
     <string name="steam_support">Steamサポート</string>
     <string name="steam_voice_title">ボイスチャット</string>
+    <string name="done">完了</string>
+    <string name="edit_controls">ボタンの編集</string>
+    <string name="edit_hint">ボタンをドラッグして配置</string>
+    <string name="pad_size">サイズ</string>
+    <string name="pad_opacity">不透明度</string>
+    <string name="pad_button">割り当て</string>
+    <string name="pad_add">追加</string>
+    <string name="pad_layouts_title">レイアウト</string>
+    <string-array name="pad_layouts">
+        <item>標準</item>
+        <item>大きいボタン</item>
+        <item>シューター</item>
+    </string-array>
+    <string-array name="key_layouts">
+        <item>標準</item>
+        <item>矢印キー、Z、X、C</item>
+        <item>WASDとマウス</item>
+    </string-array>
+    <string-array name="control_kinds">
+        <item>ボタン</item>
+        <item>スティック</item>
+        <item>十字キー</item>
+    </string-array>
+    <string-array name="steers">
+        <item>左スティック</item>
+        <item>右スティック</item>
+        <item>十字キー</item>
+        <item>WASD</item>
+        <item>矢印キー</item>
+        <item>マウス</item>
+    </string-array>
+    <string-array name="mouse_buttons">
+        <item>マウス左ボタン</item>
+        <item>マウス右ボタン</item>
+        <item>マウス中央ボタン</item>
+        <item>ホイール上</item>
+        <item>ホイール下</item>
+    </string-array>
+    <string-array name="mouse_labels">
+        <item>左</item>
+        <item>右</item>
+        <item>中</item>
+        <item>▲</item>
+        <item>▼</item>
+    </string-array>
+    <string name="key_space">スペース</string>
+    <string name="control_settings">操作設定</string>
+    <string name="camera_speed">カメラ速度</string>
+    <string name="camera_speed_note">右スティックの感度</string>
+    <string name="mouse_speed">マウス速度</string>
+    <string name="mouse_speed_note">タッチパッドにも適用</string>
+    <string name="tilting">ジャイロエイム</string>
+    <string name="tilting_note">端末を傾けてカメラを動かす</string>
+    <string-array name="tilt_modes">
+        <item>オフ</item>
+        <item>照準中のみ</item>
+        <item>常時</item>
+    </string-array>
+    <string-array name="tilt_notes">
+        <item>スティックのみ</item>
+        <item>LTまたはマウス右ボタンを押している間</item>
+        <item>右スティックと併用</item>
+    </string-array>
+    <string name="vibration">振動</string>
+    <string name="vibration_note">コントローラー、なければスマホが振動</string>
+    <string name="controller_buttons">コントローラーのボタン</string>
+    <string name="controller_buttons_note">接続したコントローラーのボタンを入れ替え</string>
+    <string name="usual">標準</string>
+    <string name="step_return">ゲームに戻っています…</string>
+    <string name="update_downloading">アップデートをダウンロードしています…</string>
 </resources>

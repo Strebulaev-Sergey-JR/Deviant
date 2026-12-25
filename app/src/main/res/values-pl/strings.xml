@@ -47,7 +47,7 @@
     <string name="steam_client">Otwórz Steam dla Windows</string>
     <string name="steam_client_note">Rzadko potrzebne: gry wymagające Steam uruchamiają go same</string>
     <string name="windows_test">Sprawdź, czy gry się uruchomią</string>
-    <string name="windows_test_note">Krótki test. Pobiera około 90 MB i zajmuje 500 MB</string>
+    <string name="windows_test_note">Krótki test. Pobiera około 80 MB i zajmuje 500 MB</string>
     <string name="copy_report">Kopiuj raport</string>
     <string name="copied">Skopiowano</string>
     <string name="screenshot">Zrzut ekranu</string>
@@ -144,7 +144,6 @@
     <string name="starting">Uruchamianie…</string>
     <string name="preparing_windows">Przygotowywanie Windows. Za pierwszym razem trwa to kilka minut.</string>
     <string name="step_download">Pobieranie obsługi Windows: %1$d%%</string>
-    <string name="step_check">Sprawdzanie pobranych plików…</string>
     <string name="step_unpack">Rozpakowywanie…</string>
     <string name="step_steam_download">Pobieranie Steam…</string>
     <string name="step_steam_install">Instalowanie Steam…</string>
@@ -153,6 +152,8 @@
     <string name="step_steam_update">Aktualizowanie Steam… %1$d%%</string>
     <string name="steam_asks">Steam nie przyjął logowania, gra startuje bez niego. Jeśli to się powtórzy, wyloguj się z aplikacji i zaloguj ponownie.</string>
     <string name="steam_alone">Steam nie odpowiedział, gra startuje bez niego.</string>
+    <string name="not_owned">Steam podaje, że Twoje konto nie ma tej gry.</string>
+    <string name="plays_elsewhere">Na Twoim koncie trwa gra na innym urządzeniu. Najpierw zamknij ją tam.</string>
     <string name="closing">Zamykanie gry…</string>
     <string name="no_program">W tej grze nie znaleziono programu Windows. Wybierz go w ustawieniach uruchamiania.</string>
     <string name="ended_early">Windows zatrzymał się, zanim cokolwiek pokazał (kod %1$d).</string>
@@ -171,12 +172,14 @@
         <item>Niska</item>
     </string-array>
     <string-array name="direct3d">
+        <item>Automatycznie</item>
         <item>DXVK</item>
-        <item>Deviant (beta)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="translators">
+        <item>Automatycznie</item>
         <item>FEX</item>
-        <item>Deviant (beta)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>Automatycznie</item>
@@ -285,12 +288,14 @@
         <item>Rozmyte, najmniej RAM</item>
     </string-array>
     <string-array name="direct3d_notes">
-        <item>Działa z większością gier</item>
-        <item>Nasz własny, wciąż testowany</item>
+        <item>Dobierany do gry i telefonu</item>
+        <item>Standardowy, działa na Vulkanie</item>
+        <item>Nasz własny, na telefony</item>
     </string-array>
     <string-array name="translator_notes">
-        <item>Działa z większością gier</item>
-        <item>Nasza własna, wciąż testowana</item>
+        <item>Dobierany do gry i telefonu</item>
+        <item>Standardowy</item>
+        <item>Nasz własny, na telefony</item>
     </string-array>
     <string-array name="control_notes">
         <item>Do gier pod kontroler</item>
@@ -371,4 +376,74 @@
     <string name="steam_family">Rodzina Steam</string>
     <string name="steam_support">Pomoc techniczna Steam</string>
     <string name="steam_voice_title">Czat głosowy</string>
+    <string name="done">Gotowe</string>
+    <string name="edit_controls">Edytuj przyciski</string>
+    <string name="edit_hint">Przeciągnij przyciski w wybrane miejsca</string>
+    <string name="pad_size">Rozmiar</string>
+    <string name="pad_opacity">Krycie</string>
+    <string name="pad_button">Przypisz</string>
+    <string name="pad_add">Dodaj</string>
+    <string name="pad_layouts_title">Układy</string>
+    <string-array name="pad_layouts">
+        <item>Standardowy</item>
+        <item>Duże przyciski</item>
+        <item>Strzelanka</item>
+    </string-array>
+    <string-array name="key_layouts">
+        <item>Standardowy</item>
+        <item>Strzałki, Z, X, C</item>
+        <item>WASD i mysz</item>
+    </string-array>
+    <string-array name="control_kinds">
+        <item>Przycisk</item>
+        <item>Drążek</item>
+        <item>Krzyżak</item>
+    </string-array>
+    <string-array name="steers">
+        <item>Lewy drążek</item>
+        <item>Prawy drążek</item>
+        <item>Krzyżak</item>
+        <item>WASD</item>
+        <item>Strzałki</item>
+        <item>Mysz</item>
+    </string-array>
+    <string-array name="mouse_buttons">
+        <item>Lewy przycisk myszy</item>
+        <item>Prawy przycisk myszy</item>
+        <item>Środkowy przycisk myszy</item>
+        <item>Kółko w górę</item>
+        <item>Kółko w dół</item>
+    </string-array>
+    <string-array name="mouse_labels">
+        <item>LPM</item>
+        <item>PPM</item>
+        <item>ŚPM</item>
+        <item>▲</item>
+        <item>▼</item>
+    </string-array>
+    <string name="key_space">Spacja</string>
+    <string name="control_settings">Ustawienia sterowania</string>
+    <string name="camera_speed">Szybkość kamery</string>
+    <string name="camera_speed_note">Czułość prawego drążka</string>
+    <string name="mouse_speed">Szybkość myszy</string>
+    <string name="mouse_speed_note">Także dla touchpada</string>
+    <string name="tilting">Celowanie żyroskopem</string>
+    <string name="tilting_note">Obracaj telefon, by ruszać kamerą</string>
+    <string-array name="tilt_modes">
+        <item>Wyłączone</item>
+        <item>Podczas celowania</item>
+        <item>Zawsze</item>
+    </string-array>
+    <string-array name="tilt_notes">
+        <item>Tylko drążki</item>
+        <item>Gdy przytrzymujesz LT lub prawy przycisk myszy</item>
+        <item>Razem z prawym drążkiem</item>
+    </string-array>
+    <string name="vibration">Wibracje</string>
+    <string name="vibration_note">Pada, a bez niego telefonu</string>
+    <string name="controller_buttons">Przyciski pada</string>
+    <string name="controller_buttons_note">Zamień przyciski podłączonego pada</string>
+    <string name="usual">Standardowe</string>
+    <string name="step_return">Powrót do gry…</string>
+    <string name="update_downloading">Pobieranie aktualizacji…</string>
 </resources>

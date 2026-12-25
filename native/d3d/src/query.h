@@ -42,6 +42,8 @@ public:
     uint32_t stream() const;
     // The answer, S_FALSE when the chip has not got there.
     HRESULT read(void* data, UINT size);
+    // It was ended, and what was asked before is of no interest any more.
+    void ask() { asked++, patience = 0; }
 
     Gpu& gpu;
     QueryPools& pools;
@@ -49,11 +51,16 @@ public:
 
     // By the recording thread, under the lock where the game reads them as well.
     Mutex lock;
-    std::vector<QueryPools::Shared> slots;
+    struct Part {
+        QueryPools::Shared slot;
+        float weight = 1;  // how many pixels the game would have seen for each that was drawn
+    };
+    std::vector<Part> slots;
     uint64_t submission = 0;
     // By the thread that draws:
     std::atomic<uint64_t> asked = 0;   // how often it was ended,
-    uint64_t flushed = 0;              // for how many of these work was sent off, and
+    uint64_t flushed = 0;              // for how many of these it was seen to that the chip gets to them,
+    uint32_t patience = 0;             // how often it was only looked whether the answer is there, and
     std::atomic<uint64_t> done = 0;   // how many of these the recording thread has seen
 };
 

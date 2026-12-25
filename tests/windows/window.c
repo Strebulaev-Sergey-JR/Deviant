@@ -62,6 +62,24 @@ static void play_tone(void)
     note("sound write %u played %lu", result, time.u.sample);
 }
 
+/* A game that finds no helper for its crashes has to go on without one, and must not be given any. */
+static void start_crash_helper(void)
+{
+    static const char helper[] = "C:\\UnityCrashHandler64.exe";
+    char self[MAX_PATH];
+    STARTUPINFOA startup = { sizeof(startup) };
+    PROCESS_INFORMATION process;
+
+    GetModuleFileNameA(NULL, self, sizeof(self));
+    if (!CopyFileA(self, helper, FALSE)) note("no copy of itself");
+    if (!CreateProcessA(helper, NULL, NULL, NULL, FALSE, CREATE_SUSPENDED, NULL, NULL, &startup, &process)) {
+        note("crash helper refused %lu", GetLastError());
+        return;
+    }
+    note("crash helper started");
+    TerminateProcess(process.hProcess, 0);
+}
+
 int main(void)
 {
     WNDCLASSA type = {0};
@@ -81,6 +99,7 @@ int main(void)
     SetForegroundWindow(window);
     note("window %d %d bits %u", GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), (unsigned)sizeof(void *) * 8);
     play_tone();
+    start_crash_helper();
 
     for (;;)
     {

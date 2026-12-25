@@ -83,6 +83,9 @@ public:
         put(decorations_, spv::Op::OpMemberDecorate, words);
     }
 
+    // A value that is a colour, whatever else is known of it: at most about one, and never below nothing.
+    void colour(Id value) { put(names_, spv::Op::OpName, {value, 'c'}); }
+
     void mode(spv::ExecutionMode m, std::initializer_list<uint32_t> args = {}) { modes_.push_back({uint32_t(m), args}); }
 
     // An instruction of the body that has a result.
@@ -123,6 +126,7 @@ public:
             words.insert(words.end(), m.args.begin(), m.args.end());
             put(out, spv::Op::OpExecutionMode, words);
         }
+        out.insert(out.end(), names_.begin(), names_.end());
         out.insert(out.end(), decorations_.begin(), decorations_.end());
         out.insert(out.end(), globals_.begin(), globals_.end());
         out.insert(out.end(), body.begin(), body.end());
@@ -169,7 +173,7 @@ private:
     }
 
     uint32_t bound_ = 1;
-    std::vector<uint32_t> capabilities_, extensions_, decorations_, globals_, interface_;
+    std::vector<uint32_t> capabilities_, extensions_, names_, decorations_, globals_, interface_;
     std::vector<std::string_view> extensionNames_;
     std::vector<Mode> modes_;
     std::map<std::vector<uint32_t>, Id> known_;

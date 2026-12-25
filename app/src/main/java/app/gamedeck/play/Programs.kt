@@ -83,29 +83,27 @@ object Programs {
             }
         }
         val start = listed.firstNotNullOfOrNull(::start)
-            ?: all(root).firstOrNull()?.let { Start(it, "", it.parentFile ?: root) }
+            ?: Facts.of(context, appId).programs.firstOrNull()?.let { File(root, it) }?.let { Start(it, "", it.parentFile ?: root) }
             ?: return null
         return if (settings.arguments.isEmpty()) start else Start(start.program, settings.arguments, start.folder)
     }
 
-    /** Every program of a game that could be the game, the biggest first. */
-    fun all(root: File): List<File> = root.walkTopDown().maxDepth(5)
-        .filter { it.isFile && it.name.endsWith(".exe", ignoreCase = true) }
-        .filter { file -> HELPERS.none { it in file.path.removePrefix(root.path).lowercase() } }
-        .sortedByDescending { it.length() }
-        .toList()
+    /** Whether a file of a game, by its path in it, could be the game. */
+    fun likely(path: String): Boolean =
+        path.endsWith(".exe", ignoreCase = true) && path.count { it == '/' } < 5 && HELPERS.none { it in path.lowercase() }
 
     /**
-     * Whether the game is made with an engine that is known to crash when its threads see memory
-     * change out of order. Unity hands every command of its drawing to another thread that way.
+     * Whether a file, by its path in a game, is of an engine that is known to crash when its threads see
+     * memory change out of order. Unity hands every command of its drawing to another thread that way.
      */
-    fun needsOrder(root: File): Boolean = root.walkTopDown().maxDepth(3).any { file ->
-        file.name.equals("UnityPlayer.dll", ignoreCase = true) ||
+    fun needsOrder(path: String): Boolean {
+        val name = path.substringAfterLast('/')
+        return name.equals("UnityPlayer.dll", ignoreCase = true) ||
             // Older ones have it all in the program itself, but always this folder beside it.
-            file.name.endsWith("_Data") && UNITY_FILES.any { File(file, it).exists() }
+            name in UNITY_FILES && path.substringBeforeLast('/', "").endsWith("_Data")
     }
 
-    private val UNITY_FILES = listOf("globalgamemanagers", "data.unity3d", "mainData")
+    private val UNITY_FILES = setOf("globalgamemanagers", "data.unity3d", "mainData")
     private val ORDINARY = setOf("", "default", "none")
     private val HELPERS = listOf(
         "redist", "unins", "setup", "install", "crashhandler", "crashreport", "vcredist", "dxsetup", "dotnet",
