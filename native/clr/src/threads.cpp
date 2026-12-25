@@ -24,6 +24,7 @@ struct Life {
 
 std::atomic<u32> nextId{1};
 std::atomic<int> foreground;
+std::atomic_ref<u32> stateField(Object* internal) { return std::atomic_ref<u32>(internal->at<u32>(CLR_FIELD(known.internalThread, "state")->offset)); }
 Thread* finalizer;
 std::mutex endLock;
 std::condition_variable ended;
@@ -46,6 +47,8 @@ void belongTo(Thread* thread, Object* internal) {
     lifeOf(internal)->thread = thread;
     internal->at<i64>(CLR_FIELD(known.internalThread, "thread_id")->offset) = i64(sys::threadId());
     internal->at<Thread*>(CLR_FIELD(known.internalThread, "runtime_thread_info")->offset) = thread;
+    // The program waits at its end for all that are not in the background.
+    if (!(stateField(internal).load() & BACKGROUND)) foreground++;
 }
 
 } // namespace
@@ -88,8 +91,6 @@ void runThread(void* argument) {
     Object* volatile start = starting->start;
     Object* volatile given = starting->argument;
     changeState(thread->object, RUNNING, UNSTARTED);
-    if (!(stateOf(thread->object) & BACKGROUND)) foreground++;
-    else thread->background = true;
     starting->ready = 1;  // from here on it belongs to nobody but the one who made it
     Method* const run = findMethod(start->cls(), "Invoke", -1, false);
     Object* thrown = nullptr;
@@ -136,7 +137,6 @@ Thread* attach(bool main) {
         threads = thread;
         sys::setCurrent(thread);
     }
-    if (main) foreground++;
     return thread;
 }
 
@@ -223,7 +223,6 @@ bool join(Object* internal, i32 milliseconds) {
     return result == 0;
 }
 
-static std::atomic_ref<u32> stateField(Object* internal) { return std::atomic_ref<u32>(internal->at<u32>(CLR_FIELD(known.internalThread, "state")->offset)); }
 void changeState(Object* internal, u32 set, u32 clear) {
     std::atomic_ref<u32> state = stateField(internal);
     u32 before = state.load();

@@ -83,7 +83,7 @@ struct Thread {
     Object* running = nullptr;       // the exception that is on its way
     u64 allocated = 0;
     void* waiting = nullptr;         // see locks.cpp
-    std::atomic<bool> background{false}, interrupted{false}, inWait{false};
+    std::atomic<bool> interrupted{false}, inWait{false};
     bool ownStart = false, leaving = false;
     sys::Registers stopped = {};
     bool isStopped = false;
