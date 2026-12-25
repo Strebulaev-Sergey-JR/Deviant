@@ -1,0 +1,128 @@
+# Tests Deviant's own engine for C# programs: what the distribution's Mono says is right.
+name: clr
+on:
+  pull_request:
+    paths: [native/clr/**, tools/clr.sh, .github/workflows/clr.yml]
+  push:
+    branches: [work/clr, feat/ninety]
+    paths: [native/clr/**, tools/clr.sh, .github/workflows/clr.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: clr-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  library:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          path: work
+          key: clr-toolchain-20260721
+      - name: Build the library for games
+        run: CLR_WORK=$PWD/work tools/clr.sh windows out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: clr-windows
+          path: out
+  programs:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build
+        run: tools/clr.sh linux out
+      - name: Install the reference
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends mono-mcs mono-runtime libmono-system-core4.0-cil libmono-system4.0-cil libmono-system-xml4.0-cil libmono-system-numerics4.0-cil libmono-system-runtime-serialization4.0-cil libmono-system-xml-linq4.0-cil libmono-system-data4.0-cil mono-utils time gdb > install.log 2>&1 || { tail -30 install.log; exit 1; }
+      - name: Compare programs
+        run: native/clr/test/programs.sh out/clr
+      - name: Drive it like a player
+        if: '!cancelled()'
+        run: |
+          mcs -unsafe -target:library -out:out/Guest.dll native/clr/test/embed/Guest.cs
+          with() { timeout 100 gdb -q -batch -ex run -ex 'bt 30' -ex 'info registers' --args out/host out/libclr.so /usr/lib/mono/4.5 out/Guest.dll "$PWD/out/libnative.so" 2>&1 | tail -90; }
+          timeout 100 out/host out/libclr.so /usr/lib/mono/4.5 out/Guest.dll "$PWD/out/libnative.so" || { with; exit 1; }
+      - name: Prepare programs and run them from the disk
+        if: '!cancelled()'
+        run: native/clr/test/store.sh out/clr
+      - name: Compile the class library
+        if: '!cancelled()'
+        run: native/clr/test/libraries.sh out/clr
+      - name: Run a compiler
+        if: '!cancelled()'
+        run: native/clr/test/compiler.sh out/clr
+  windows:
+    needs: library
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: clr-windows
+          path: tests
+      - name: Install Wine for ARM
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o wine.tar \
+            https://github.com/AndreRH/hangover/releases/download/hangover-11.16/hangover_11.16_ubuntu2404_noble_arm64.tar
+          echo "94611dad2b23978d35825a018c81b3947caaec174aa04c052849d37bc6a39e72  wine.tar" | sha256sum -c -
+          tar -xf wine.tar
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends ./hangover-*.deb xvfb mono-mcs libmono-system-core4.0-cil > install.log 2>&1 || { tail -50 install.log; exit 1; }
+          Xvfb :9 -screen 0 1280x720x24 &
+          sleep 1
+          DISPLAY=:9 HODLL=libwow64fex.dll WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml=' timeout 200 wineboot -i
+          timeout 60 wineserver -w || true
+      - name: Drive it from x64 code
+        env:
+          DISPLAY: ":9"
+          WINEDEBUG: "-all,err+all"
+        run: |
+          Xvfb :9 -screen 0 1280x720x24 2> /dev/null &
+          # As in a game: its own engine lies next to the player, and Wine puts ours in its place.
+          mkdir -p game/lib own/x86_64-windows
+          cp tests/{host.exe,native.dll} game/
+          mcs -unsafe -target:library -out:game/Guest.dll native/clr/test/embed/Guest.cs
+          cp /usr/lib/mono/4.5/{mscorlib,System.Core,System}.dll game/lib/
+          cp tests/native.dll game/mono-2.0-bdwgc.dll
+          cp tests/mono-2.0-bdwgc.dll own/x86_64-windows/
+          cd game
+          export WINEDLLPATH=$PWD/../own WINEDLLOVERRIDES='mscoree,mshtml=;*mono-2.0-bdwgc=b'
+          game() { timeout 120 wine host.exe ./mono-2.0-bdwgc.dll "$@" native.dll; }
+          if ! game lib Guest.dll > out.log 2> wine.log || ! grep -q '^all is well' out.log; then
+            head -c 12000 out.log
+            head -c 6000 wine.log
+            # Once more, with what Wine itself says about the first failures.
+            WINEDEBUG=err+all,+seh,+loaddll game lib Guest.dll 2>&1 | grep -a 'loaddll:.*\(mono\|native\|host\|ntdll\|arm64ec\)\|trace:seh\|ok \|FAILED' | head -c 30000
+            exit 1
+          fi
+          cat out.log
+          # A game that is not to have our engine gets its own: here that is one without any function.
+          (unset WINEDLLPATH; WINEDLLOVERRIDES='mscoree,mshtml=' game lib Guest.dll 2> /dev/null) | tee plain.log
+          grep -q '^FAILED there is no mono_set_dirs' plain.log
+          # A failure in x64 code below the game's C# code ends the game, instead of going round for ever.
+          (WINEDLLOVERRIDES="$WINEDLLOVERRIDES;winedbg.exe=" timeout 60 wine host.exe ./mono-2.0-bdwgc.dll lib Guest.dll native.dll fail; echo "ended with $?") > fail.log 2>&1 || true
+          sed -n '/it fails now/,$p' fail.log | head -12
+          grep -q 'it fails now' fail.log
+          ! grep -q 'it goes on\|ended with \(0\|124\)$' fail.log
+          # The check before the first start, and then the game with what that has compiled.
+          mkdir managed store
+          cp lib/*.dll Guest.dll managed/
+          printf 'x\0mono_jit_init_version\0mono_runtime_invoke\0' > player.dll
+          timeout 200 wine ../tests/clr-prepare.exe ./mono-2.0-bdwgc.dll managed player.dll store > prepare.log 2>&1 || echo "the check ended with $?"
+          tail -c 3000 prepare.log
+          head -c 6000 store/verdict
+          grep -q '^yes' store/verdict
+          CLR_STORE=store game managed managed/Guest.dll > again.log 2>&1 || echo "ended with $?"
+          grep '^all is well' again.log || { head -c 12000 again.log; exit 1; }
