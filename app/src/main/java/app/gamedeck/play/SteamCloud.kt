@@ -16,7 +16,6 @@ import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesCloudSteamcli
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesCloudSteamclient.ClientCloudFileUploadBlockDetails
 import `in`.dragonbra.javasteam.steam.handlers.steamunifiedmessages.SteamUnifiedMessages
 import `in`.dragonbra.javasteam.steam.handlers.steamunifiedmessages.callback.ServiceMethodResponse
-import `in`.dragonbra.javasteam.steam.steamclient.SteamClient
 import `in`.dragonbra.javasteam.types.AsyncJobSingle
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -25,7 +24,8 @@ import java.util.zip.ZipInputStream
 import `in`.dragonbra.javasteam.rpc.service.Cloud as Service
 
 /** The saves of [appId] on Steam's servers. [build] is the version of the game that made those sent from here. */
-class SteamCloud(private val steam: SteamClient, private val appId: Int, private val build: Int) : Cloud {
+class SteamCloud(private val joined: SteamLine.Joined, private val appId: Int, private val build: Int) : Cloud {
+    private val steam = joined.link.steam
     private val service = steam.getHandler(SteamUnifiedMessages::class.java)!!.createService(Service::class.java)
     private var batch = 0L
 
@@ -43,8 +43,7 @@ class SteamCloud(private val steam: SteamClient, private val appId: Int, private
     override fun read(save: Cloud.Far): ByteArray {
         val said = service.clientFileDownload(CCloud_ClientFileDownload_Request.newBuilder().setAppid(appId).setFilename(save.name).setRealm(REALM).build()).body()
         if (said.encrypted) throw IOException("The save is locked")
-        val address = "${if (said.useHttps) "https" else "http"}://${said.urlHost}${said.urlPath}"
-        val packed = web(address, "GET", said.requestHeadersList.associate { it.name to it.value }, null)
+        val packed = web(said.urlHost + said.urlPath, "GET", said.requestHeadersList.associate { it.name to it.value }, null)
         if (said.fileSize == said.rawFileSize) return packed
         return ZipInputStream(packed.inputStream()).use { zip ->
             zip.nextEntry ?: throw IOException("The save came damaged")
@@ -55,7 +54,7 @@ class SteamCloud(private val steam: SteamClient, private val appId: Int, private
     override fun change(up: List<String>, gone: List<String>, work: () -> Unit): Long {
         val said = service.beginAppUploadBatch(
             CCloud_BeginAppUploadBatch_Request.newBuilder().setAppid(appId).setMachineName(Build.MODEL).addAllFilesToUpload(up).addAllFilesToDelete(gone)
-                .setClientId(steam.steamID!!.convertToUInt64() xor Build.MODEL.hashCode().toLong()).setAppBuildId(build.toLong()).build(),
+                .setClientId(joined.letters.instance).setAppBuildId(build.toLong()).build(),
         ).body()
         batch = said.batchId
         var whole = false
@@ -105,15 +104,17 @@ class SteamCloud(private val steam: SteamClient, private val appId: Int, private
             data.copyOfRange(from, if (block.blockLength > 0) from + block.blockLength else data.size)
         }
         val method = METHODS[block.httpMethod] ?: throw IOException("An unknown way to send a save")
-        web("${if (block.useHttps) "https" else "http"}://${block.urlHost}${block.urlPath}", method, block.requestHeadersList.associate { it.name to it.value }, body)
+        web(block.urlHost + block.urlPath, method, block.requestHeadersList.associate { it.name to it.value }, body)
     }
 
-    private fun web(address: String, method: String, headers: Map<String, String>, body: ByteArray?): ByteArray {
-        val connection = URL(address).openConnection() as HttpURLConnection
+    /** Always encrypted, also where Steam would do without: Android allows nothing else. */
+    private fun web(place: String, method: String, headers: Map<String, String>, body: ByteArray?): ByteArray {
+        val connection = URL("https://$place").openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 15_000
             connection.readTimeout = 30_000
             connection.requestMethod = method
+            if (body != null) connection.setRequestProperty("Content-Type", "application/octet-stream")
             for ((name, value) in headers) if (!name.equals("Content-Length", true) && !name.equals("Host", true)) connection.setRequestProperty(name, value)
             if (body != null) {
                 connection.doOutput = true

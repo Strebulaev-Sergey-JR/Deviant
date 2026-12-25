@@ -64,7 +64,7 @@ class SteamLater : JobService() {
         val facts = SteamFacts.load(this, game) ?: return true
         val account = SteamAccount(this, user, game)
         account.sendStats(joined)
-        account.cloud(facts)?.sync(SteamCloud(joined.link.steam, game, facts.build)) { !stopped }
+        account.cloud(facts)?.sync(SteamCloud(joined, game, facts.build)) { !stopped }
         account.done()
         return true
     }

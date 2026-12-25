@@ -21,6 +21,7 @@ import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserverL
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserverLbs.CMsgClientLBSGetLBEntriesResponse
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserverLbs.CMsgClientLBSSetScore
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserverLbs.CMsgClientLBSSetScoreResponse
+import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserverLogin.CMsgClientLogonResponse
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserverUserstats.CMsgClientStoreUserStats2
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserverUserstats.CMsgClientStoreUserStatsResponse
 import `in`.dragonbra.javasteam.steam.handlers.ClientMsgHandler
@@ -61,7 +62,15 @@ class SteamLetters : ClientMsgHandler() {
     private val tickets = LinkedHashMap<Int, CMsgAuthTicket>()
     private val sequence = AtomicInteger()
 
+    /** Steam's number for this sign-on, by which it tells apart where a save comes from. */
+    @Volatile
+    var instance = 0L
+        private set
+
     override fun handleMsg(packetMsg: IPacketMsg) {
+        if (packetMsg.msgType == EMsg.ClientLogOnResponse && packetMsg.isProto) {
+            instance = ClientMsgProtobuf<CMsgClientLogonResponse.Builder>(CMsgClientLogonResponse::class.java, packetMsg).body.clientInstanceId
+        }
         if (packetMsg.msgType == EMsg.ClientGameConnectTokens) {
             val given = ClientMsgProtobuf<CMsgClientGameConnectTokens.Builder>(CMsgClientGameConnectTokens::class.java, packetMsg).body
             given.tokensList.forEach { tokens += it.toByteArray() }

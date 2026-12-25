@@ -232,7 +232,7 @@ class LightSteam private constructor(
     @Synchronized
     private fun sync() {
         val joined = line.now ?: throw IOException("No connection")
-        account.cloud(facts)?.sync(SteamCloud(joined.link.steam, appId, facts.build)) { !plays }
+        account.cloud(facts)?.sync(SteamCloud(joined, appId, facts.build)) { !plays }
     }
 
     // --- The connection
@@ -574,7 +574,7 @@ class LightSteam private constructor(
         plays = false
         try {
             account.sendStats(joined)
-            account.cloud(facts)?.sync(SteamCloud(joined.link.steam, appId, facts.build)) { over() }
+            account.cloud(facts)?.sync(SteamCloud(joined, appId, facts.build)) { over() }
             if (!over()) return
             account.done()
             if (SteamAccount.open(context, me).isEmpty()) SteamLater.stop(context)
