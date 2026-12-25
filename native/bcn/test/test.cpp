@@ -671,6 +671,9 @@ void queries(Gpu& g, const Format& f) {
     expect((properties.formatProperties.optimalTilingFeatures & wanted) == wanted &&
                (properties3.optimalTilingFeatures & wanted) == wanted,
            std::string(f.name) + ": format features");
+    // Only where they are decoded, which these drivers have to be told to have done.
+    bool marked = properties.formatProperties.bufferFeatures & VK_FORMAT_FEATURE_DISJOINT_BIT;
+    expect(marked == (std::getenv("BCN_FORCE_EMULATION") != nullptr), std::string(f.name) + ": the mark of what was decoded");
     VkPhysicalDeviceImageFormatInfo2 info{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2};
     info.format = f.format;
     info.type = VK_IMAGE_TYPE_2D;

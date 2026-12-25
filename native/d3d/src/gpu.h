@@ -32,6 +32,7 @@ private:
 };
 
 struct Chunk;
+class Store;
 
 struct Memory {
     VkDeviceMemory memory = VK_NULL_HANDLE;
@@ -52,6 +53,8 @@ struct Chunk {
     std::map<VkDeviceSize, VkDeviceSize> free;  // from an offset to a length
     VkDeviceSize used = 0;
     bool alone = false;  // made for one resource, and gone with it
+    bool leaving = false;  // about to be emptied: nothing new goes here
+    ULONGLONG emptySince = 0;
 };
 
 struct StagingBlock {
@@ -100,7 +103,7 @@ struct Caps {
     VkPhysicalDeviceVulkan12Properties properties12 = {};
     VkPhysicalDeviceMemoryProperties memory = {};
     VkPhysicalDeviceFeatures features = {};
-    bool pipelineLibrary = false, transformFeedback = false, customBorder = false, depthClip = false, maintenance5 = false;
+    bool pipelineLibrary = false, transformFeedback = false, customBorder = false, readsBlocks = false, depthClip = false, maintenance5 = false;
     bool drawParameters = false, stencilExport = false, robustness2 = false, attributeDivisor = false, layerFromVertex = false;
     bool samplerMinMax = false, mirrorClamp = false, pipelineCacheControl = false, conservative = false;
 };
@@ -149,9 +152,17 @@ public:
     // ---- Memory ----
     bool allocate(const VkMemoryRequirements& needs, Use use, bool alone, VkImage image, Memory& out);
     void release(const Memory& memory);
+    // A piece that is mostly empty and holds only what is [ours], by how much of each piece that is. It
+    // takes nothing new until this is asked again.
+    Chunk* sparsest(const std::map<Chunk*, VkDeviceSize>& ours);
     bool createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, Use use, VkBuffer& buffer, Memory& memory);
     // Of all devices in the program.
     static inline std::atomic<uint64_t> taken = 0;
+
+    // Where textures go that nobody looks at. Null when they stay.
+    std::unique_ptr<Store> store;
+    // Held while an image becomes another one, and while a view of it is made.
+    Mutex viewsLock;
 
     // ---- Progress ----
     // Every submission has a number. Work that is being put together now will go out as [recording].

@@ -111,7 +111,8 @@ private:
     std::vector<uint32_t> immediate_;
     uint8_t usedInputs_[64] = {};
     uint64_t usedRegisters_ = 0; // the same for every kind
-    bool comparedTexture_[128] = {}, plainTexture_[128] = {}, atomicUav_[64] = {}, loadedUav_[64] = {}, writtenUav_[64] = {}, countedUav_[64] = {};
+    bool comparedTexture_[128] = {}, plainTexture_[128] = {}, exactTexture_[128] = {}, measuredTexture_[128] = {}, atomicUav_[64] = {}, loadedUav_[64] = {}, writtenUav_[64] = {}, countedUav_[64] = {};
+    uint16_t lookedAt_[128] = {};
     uint32_t inputPoints_ = 0, outputPoints_ = 0, geometryVertices_ = 0, geometryInstances_ = 1;
     float maxTess_ = 64;
     bool hasControlPhase_ = false;
@@ -241,11 +242,27 @@ private:
             }
             case OP_DCL_HS_MAX_TESSFACTOR: memcpy(&maxTess_, &i.extra, 4); break;
             case OP_DCL_THREAD_GROUP: s.mode(spv::ExecutionMode::LocalSize, {i.tokens[1], i.tokens[2], i.tokens[3]}); break;
-            case OP_SAMPLE_C: case OP_SAMPLE_C_LZ: case OP_GATHER4_C: comparedTexture_[slotOf(2)] = true; break;
-            case OP_GATHER4_PO_C: comparedTexture_[slotOf(3)] = true; break;
-            case OP_SAMPLE: case OP_SAMPLE_L: case OP_SAMPLE_D: case OP_SAMPLE_B: case OP_LD: case OP_LD_MS: case OP_GATHER4:
-                plainTexture_[slotOf(2)] = true; break;
-            case OP_GATHER4_PO: plainTexture_[slotOf(3)] = true; break;
+            case OP_SAMPLE_C: case OP_SAMPLE_C_LZ: case OP_GATHER4_C:
+                comparedTexture_[slotOf(2)] = true;
+                lookedAt_[slotOf(2)] |= 1u << (slotOf(3) & 15);
+                break;
+            case OP_GATHER4_PO_C:
+                comparedTexture_[slotOf(3)] = true;
+                lookedAt_[slotOf(3)] |= 1u << (slotOf(4) & 15);
+                break;
+            case OP_SAMPLE: case OP_SAMPLE_L: case OP_SAMPLE_D: case OP_SAMPLE_B: case OP_GATHER4:
+                plainTexture_[slotOf(2)] = true;
+                lookedAt_[slotOf(2)] |= 1u << (slotOf(3) & 15);
+                break;
+            case OP_LD: case OP_LD_MS:
+                plainTexture_[slotOf(2)] = true;
+                exactTexture_[slotOf(2)] = true;
+                break;
+            case OP_GATHER4_PO:
+                plainTexture_[slotOf(3)] = true;
+                lookedAt_[slotOf(3)] |= 1u << (slotOf(4) & 15);
+                break;
+            case OP_RESINFO: case OP_LOD: measuredTexture_[slotOf(2)] = true; break;
             case OP_LD_UAV_TYPED: case OP_LD_RAW: loadedUav_[slotOf(2) & 63] |= i.operands[2].type == REG_UAV; break;
             case OP_LD_STRUCTURED: loadedUav_[slotOf(3) & 63] |= i.operands[3].type == REG_UAV; break;
             case OP_STORE_UAV_TYPED: case OP_STORE_RAW: case OP_STORE_STRUCTURED:
@@ -378,7 +395,8 @@ private:
                 place(t.variable, next);
                 textures_[slot] = t;
                 list.push_back({.kind = t.dim == DIM_BUFFER ? Binding::Kind::TypedBuffer : Binding::Kind::Texture, .slot = uint8_t(slot),
-                                .dim = t.dim, .returnType = uint8_t(i.extra & 15)});
+                                .dim = t.dim, .returnType = uint8_t(i.extra & 15), .exact = exactTexture_[slot], .measured = measuredTexture_[slot],
+                                .samplers = lookedAt_[slot]});
                 break;
             }
             case OP_DCL_RESOURCE_RAW: case OP_DCL_RESOURCE_STRUCTURED: {

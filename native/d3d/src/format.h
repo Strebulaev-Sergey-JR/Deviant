@@ -30,6 +30,11 @@ bool depthOnly(DXGI_FORMAT format);
 uint32_t formatFamily(DXGI_FORMAT format, VkFormat out[8]);
 // What the colours of a [planar] picture are kept as, two numbers for every four texels.
 DXGI_FORMAT coloursOf(DXGI_FORMAT format);
+// What an image of this format could be made smaller from: 0 when it cannot, 1 when it is four
+// fractions of 8 bits, 2 when these are with red and blue changed over, 3 when the chip has to decode it.
+int smallerKind(VkFormat format);
+// Whether its numbers count light the way eyes do.
+bool isLight(VkFormat format);
 // Changes the depth format where the driver lacks 24-bit depth.
 void useDepth32ForDepth24(bool use);
 

@@ -7,6 +7,7 @@
 #pragma once
 #include "pipeline.h"
 #include "query.h"
+#include "store.h"
 
 namespace gd {
 
@@ -87,6 +88,7 @@ public:
     Gpu& gpu;
 
 private:
+    friend class Store;
     static constexpr uint32_t GRAPHICS = 5;
 
     struct StageState {
@@ -104,11 +106,18 @@ private:
 
     VkCommandBuffer commands();
     void use(Resource& r, bool write);
+    // Has the store bring back what is about to be used.
+    void need(Resource& r, Want want);
+    // The same for a texture that a shader looks at.
+    void needSampled(Resource& r, const StageState& s, const Binding& b, Stage stage);
+    // Whether what is drawn now is drawn anew many times a second, so that nothing of it lasts.
+    bool fleeting() const;
     bool conflicts(const Resource& r, bool write) const;
     // Makes everything done so far visible to what follows.
     void barrier();
-    // Before work outside a pass that reads and writes these.
+    // Before work outside a pass that reads and writes these. Null when there is no memory for them.
     VkCommandBuffer prepareTransfer(std::initializer_list<Resource*> reads, std::initializer_list<Resource*> writes);
+    VkCommandBuffer prepare(std::initializer_list<Resource*> reads, std::initializer_list<Resource*> writes);
 
     bool prepareDraw(bool indexed);
     bool prepareDispatch();

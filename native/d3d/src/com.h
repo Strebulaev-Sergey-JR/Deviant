@@ -19,6 +19,12 @@ namespace gd {
 class Counted {
 public:
     void hold() { held_.fetch_add(1, std::memory_order_relaxed); }
+    // For one that is only known by its address: false when it is already on its way out.
+    bool tryHold() {
+        uint32_t held = held_.load(std::memory_order_relaxed);
+        while (held && !held_.compare_exchange_weak(held, held + 1, std::memory_order_acquire, std::memory_order_relaxed)) {}
+        return held;
+    }
     void drop() {
         if (held_.fetch_sub(1, std::memory_order_acq_rel) == 1) delete this;
     }
