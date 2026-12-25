@@ -2,10 +2,10 @@
 name: screens
 on:
   pull_request:
-    paths: [app/**, tests/device/screens.sh, .github/workflows/screens.yml]
+    paths: [app/**, tests/app/**, tests/device/screens.sh, .github/workflows/screens.yml]
   push:
     branches: [main]
-    paths: [app/**, tests/device/screens.sh, .github/workflows/screens.yml]
+    paths: [app/**, tests/app/**, tests/device/screens.sh, .github/workflows/screens.yml]
   # For a branch that is to be looked at before its pull request.
   workflow_dispatch:
 permissions:
@@ -24,6 +24,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - name: Check what needs no phone
+        run: |
+          kotlinc app/src/main/java/app/gamedeck/play/Suspects.kt tests/app/*.kt -include-runtime -d checks.jar
+          java -jar checks.jar
       - uses: gradle/actions/setup-gradle@v6
       - uses: actions/cache@v6
         with:

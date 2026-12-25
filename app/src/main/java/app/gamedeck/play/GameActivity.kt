@@ -69,7 +69,7 @@ class GameActivity : Activity(), Desktop.Events {
         private set
     private var appId = 0
     private lateinit var parts: Parts.Choice
-    private var trial: Trial? = null
+    @Volatile private var trial: Trial? = null
     private var putAway: PutAway? = null
     private var desktop: Desktop? = null
     private var pointer: Pointer? = null
@@ -143,7 +143,7 @@ class GameActivity : Activity(), Desktop.Events {
             say(getString(R.string.starting))
             Parts.judge(this, File(filesDir, "wine/wine.log"))
             parts = Parts.choose(this, appId, settings)
-            if (wantsSteam()) {
+            if (wantsSteam() && parts.steam) {
                 say(getString(R.string.signing_in_steam))
                 light = LightSteam.begin(applicationContext, appId)
             }
@@ -358,7 +358,10 @@ class GameActivity : Activity(), Desktop.Events {
 
         Report.started(this, appId, command, settings, parts)
         // Steam's own window and the programs of the tests are no game to judge the parts by.
-        if (appId > 0 && !(debuggable && intent.hasExtra(EXTRA_PROGRAM))) trial = Parts.begin(this, appId, settings, parts)
+        if (appId > 0 && !(debuggable && intent.hasExtra(EXTRA_PROGRAM))) {
+            trial = Parts.begin(this, appId, settings, parts, light != null, steamStarts)
+            if (!visible) trial?.left()
+        }
         Thread({
             // Its programs take over how urgent the thread that starts them is, and this screen's own is more so.
             Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT)
@@ -428,6 +431,7 @@ class GameActivity : Activity(), Desktop.Events {
                 }
                 if (state in setOf("signed", "asks", "alone")) {
                     steamStarts = false
+                    trial?.begins()
                     // The game's window shows itself; one that does not is not hidden for ever.
                     root.postDelayed(::reveal, REVEAL_AFTER)
                     return
@@ -650,6 +654,7 @@ class GameActivity : Activity(), Desktop.Events {
     fun quit() {
         lastRun(this).delete()
         trial?.left()
+        trial = null
         say(getString(R.string.closing))
         status.visibility = View.VISIBLE
         Thread {
@@ -745,6 +750,7 @@ class GameActivity : Activity(), Desktop.Events {
     override fun onStart() {
         super.onStart()
         visible = true
+        trial?.back()
         resumeGame()
         // A controller may have been plugged in or taken away meanwhile.
         showControls()
@@ -757,7 +763,10 @@ class GameActivity : Activity(), Desktop.Events {
         tilt?.stop()
         gamepads?.quiet()
         editor?.save()
-        if (desktop != null && !isFinishing) pause()
+        if (desktop != null && !isFinishing) {
+            trial?.left()
+            pause()
+        }
         super.onStop()
     }
 

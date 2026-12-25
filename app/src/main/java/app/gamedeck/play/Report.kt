@@ -46,9 +46,10 @@ object Report {
     fun started(context: Context, appId: Int, command: List<String>, settings: GameSettings, parts: Parts.Choice) {
         val direct3d = if (parts.direct3d) "Deviant's own Direct3D" else "DXVK"
         val translator = if (parts.translator) "Deviant's own translator" else "FEX"
+        val without = if (parts.without.isEmpty()) "" else "; does not get on with our ${parts.without.joinToString()}"
         // What the player typed stays with the player.
         val chosen = settings.copy(program = null, arguments = "").toString()
-        file(context).writeText("$appId\n${command.joinToString(" ")}\nWith: $direct3d, $translator\n$chosen\n${free(context)} MB of memory were free before it")
+        file(context).writeText("$appId\n${command.joinToString(" ")}\nWith: $direct3d, $translator$without\n$chosen\n${free(context)} MB of memory were free before it")
         samples(context).delete()
         Pace.started(context)
     }

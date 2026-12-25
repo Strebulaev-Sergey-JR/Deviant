@@ -127,7 +127,6 @@ class LightSteam private constructor(
     private val asked = HashMap<Long, MutableList<(Person?) -> Unit>>()
     private val gathering = AtomicBoolean()
     private val presenting = AtomicBoolean()
-    private val counted = AtomicBoolean()
     private val finished = AtomicBoolean()
 
     /** For what has its time and order. Like the next one it takes nothing more once the game is over. */
@@ -366,10 +365,6 @@ class LightSteam private constructor(
     override fun ready() {
         account.begin()
         plays = true
-        if (counted.compareAndSet(false, true)) {
-            account.started()
-            soon(STARTING) { account.lasted() }
-        }
         if (online()) fresh.await(if (stats.known) KNOWN else UNKNOWN, TimeUnit.SECONDS)
     }
 
@@ -584,24 +579,28 @@ class LightSteam private constructor(
         }
     }
 
-    /** The player has ended the game. What does not go to Steam now goes later by itself. */
+    /**
+     * The game is over. What does not go to Steam now goes later by itself. The player ending the game
+     * and the game's end both come here: the second waits for the first, as the app's process ends
+     * after it.
+     */
     fun finish() {
-        if (!finished.compareAndSet(false, true)) return
-        // However short it was, it was meant.
-        account.lasted()
-        desk.close()
-        val whole = askers.submit {
-            bring()
-            line.now?.link?.apps?.notifyGamesPlayed(emptyList(), Utils.getOSType())
+        synchronized(finished) {
+            if (!finished.compareAndSet(false, true)) return
+            desk.close()
+            val whole = askers.submit {
+                bring()
+                line.now?.link?.apps?.notifyGamesPlayed(emptyList(), Utils.getOSType())
+            }
+            try {
+                whole.get(FINISH, TimeUnit.SECONDS)
+            } catch (e: TimeoutException) {
+                Log.i(TAG, "Steam gets the rest later")
+            } catch (e: ExecutionException) {
+                Log.w(TAG, "could not finish", e.cause)
+            }
+            stop()
         }
-        try {
-            whole.get(FINISH, TimeUnit.SECONDS)
-        } catch (e: TimeoutException) {
-            Log.i(TAG, "Steam gets the rest later")
-        } catch (e: ExecutionException) {
-            Log.w(TAG, "could not finish", e.cause)
-        }
-        stop()
     }
 
     private fun stop() {
@@ -634,11 +633,7 @@ class LightSteam private constructor(
         /** Seconds between two promises to send later what is left. */
         private const val LATER = 60L
 
-        /** So many starts in a row that came to nothing are no accident. */
-        private const val SHORT_STARTS = 2
-
         /** In milliseconds. */
-        private const val STARTING = 60_000L
         private const val LEFT = 1_500L
         private const val GATHER = 1_000L
         private const val STRANGER = 10_000L
@@ -662,12 +657,6 @@ class LightSteam private constructor(
             val light = LightSteam(context, session, appId, lock ?: return null)
             var good = false
             try {
-                if (light.account.endedSoon() >= SHORT_STARTS) {
-                    // Valve's client may do better.
-                    light.account.lasted()
-                    SteamChoice.missed(context, appId, "a start that lasts")
-                    return null
-                }
                 good = light.known()
                 return light.takeIf { good }
             } catch (e: NotAllowedException) {

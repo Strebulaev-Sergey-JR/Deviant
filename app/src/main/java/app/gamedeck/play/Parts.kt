@@ -11,27 +11,27 @@ import android.util.Log
 import android.view.PixelCopy
 import android.view.SurfaceView
 import app.gamedeck.Phone
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import kotlin.math.abs
 
 /**
- * Whose Direct3D and whose translator run a game when the player leaves that to the app. Deviant's
- * own are made for phones and come first wherever the phone has what they need. A game that ends in
- * its first minutes with them, or never shows a picture, is started with the ready-made ones from
- * then on, until the app is updated: an update may be just what that game was waiting for.
+ * Which of Deviant's own parts run a game when the player leaves that to the app: its Direct3D, its
+ * translator and its light Steam. They are made for phones and come first wherever the phone has what
+ * they need. A game that comes to nothing with them does without the one at fault, see [Suspects],
+ * until the app is updated: an update may be just what that game was waiting for.
  */
 object Parts {
-    /** Which of the two are Deviant's own. */
-    class Choice(val direct3d: Boolean, val translator: Boolean)
-
-    private const val GOOD = "good"
-    private const val DOUBTFUL = "doubtful"
-    private const val FAILED = "failed"
+    /** Which of them are to run a game, and which it does not get on with. */
+    class Choice(val direct3d: Boolean, val translator: Boolean, val steam: Boolean, val without: Set<Own>)
 
     /** No game takes longer than this to show anything at all. */
-    private const val PATIENCE = 90_000L
+    internal const val PATIENCE = 90_000L
+
+    /** A game that ends by itself so soon has hardly been played. */
+    private const val SHORT = 60_000L
 
     /** Ends that say nothing of the game: the player's doing, or Android's. */
     private val OUTSIDE = setOf(
@@ -40,48 +40,72 @@ object Parts {
     )
 
     private fun folder(context: Context) = File(context.filesDir, "parts")
-    private fun verdict(context: Context, appId: Int) = File(folder(context), "$appId")
+    private fun file(context: Context, appId: Int) = File(folder(context), "$appId")
     internal fun trial(context: Context) = File(folder(context), "trial")
     internal fun version(context: Context) = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
 
-    private fun known(context: Context, appId: Int): String? = try {
-        verdict(context, appId).readText().split(' ').let { (version, word) -> word.takeIf { version == version(context).toString() } }
+    internal fun names(parts: Set<Own>) = JSONArray(parts.map { it.name })
+    private fun JSONObject.parts(name: String): Set<Own> = getJSONArray(name).let { all -> (0 until all.length()).map { Own.valueOf(all.getString(it)) }.toSet() }
+
+    private fun known(context: Context, appId: Int): Suspects = try {
+        val all = JSONObject(file(context, appId).readText())
+        if (all.getLong("version") != version(context)) Suspects()
+        else Suspects(all.parts("guilty"), all.parts("out"), all.parts("tried"), all.parts("cleared"), all.getBoolean("doubtful"))
     } catch (e: Exception) {
-        null
+        Suspects()
     }
 
-    private fun say(context: Context, appId: Int, word: String) {
-        Log.i("Deviant", "own parts with $appId: $word")
+    private fun learned(context: Context, appId: Int, now: Suspects) {
+        val without = if (now.without.isEmpty()) "all of them" else "without ${now.without.joinToString()}"
+        Log.i("Deviant", "own parts with $appId: $without${if (now.doubtful) ", doubtful" else ""}")
         folder(context).mkdirs()
-        verdict(context, appId).writeText("${version(context)} $word")
-    }
-
-    fun choose(context: Context, appId: Int, settings: GameSettings): Choice {
-        val gaveUp = known(context, appId) == FAILED
-        return Choice(
-            when (settings.direct3d) {
-                Direct3D.AUTO -> !gaveUp && Phone.drawsOwn(context)
-                else -> settings.direct3d == Direct3D.OWN
-            },
-            when (settings.translator) {
-                Translator.AUTO -> !gaveUp && Phone.canPlay
-                else -> settings.translator == Translator.OWN
-            },
+        file(context, appId).writeText(
+            JSONObject().put("version", version(context)).put("guilty", names(now.guilty)).put("out", names(now.out))
+                .put("tried", names(now.tried)).put("cleared", names(now.cleared)).put("doubtful", now.doubtful).toString(),
         )
     }
 
-    /** Watches a run whose parts the app has chosen, unless it is known already that they go together. */
-    fun begin(context: Context, appId: Int, settings: GameSettings, choice: Choice): Trial? {
-        val chosen = settings.direct3d == Direct3D.AUTO && choice.direct3d || settings.translator == Translator.AUTO && choice.translator
-        return if (chosen && known(context, appId) != GOOD) Trial(context, appId) else null
+    fun choose(context: Context, appId: Int, settings: GameSettings): Choice {
+        val without = known(context, appId).without
+        return Choice(
+            when (settings.direct3d) {
+                Direct3D.AUTO -> Own.DIRECT3D !in without && Phone.drawsOwn(context)
+                else -> settings.direct3d == Direct3D.OWN
+            },
+            when (settings.translator) {
+                Translator.AUTO -> Own.TRANSLATOR !in without && Phone.canPlay
+                else -> settings.translator == Translator.OWN
+            },
+            Own.STEAM !in without,
+            without,
+        )
     }
 
-    internal fun good(context: Context, appId: Int) = say(context, appId, GOOD)
+    /**
+     * Watches a run with parts that the app has chosen, unless it is known already that they go
+     * together. [light] is whether the light Steam runs it, [waits] whether Valve's client starts first.
+     */
+    fun begin(context: Context, appId: Int, settings: GameSettings, choice: Choice, light: Boolean, waits: Boolean): Trial? {
+        val took = buildSet {
+            if (settings.direct3d == Direct3D.AUTO && choice.direct3d) add(Own.DIRECT3D)
+            if (settings.translator == Translator.AUTO && choice.translator) add(Own.TRANSLATOR)
+            if (light) add(Own.STEAM)
+        }
+        return if (known(context, appId).suspected(took).isEmpty()) null else Trial(context, appId, took, waits)
+    }
 
-    internal fun failed(context: Context, appId: Int) = say(context, appId, FAILED)
+    internal fun good(context: Context, appId: Int, took: Set<Own>) = learned(context, appId, known(context, appId).good(took))
+
+    internal fun failed(context: Context, appId: Int, took: Set<Own>) {
+        val known = known(context, appId)
+        // Where the light Steam has found out itself what it lacks, the next start has Valve's client.
+        // That is one part less already.
+        val gone = Own.STEAM in took && !SteamChoice.light(context, appId)
+        learned(context, appId, if (gone) known.calm() else known.failed(took))
+    }
 
     fun forget(context: Context, appId: Int) {
-        verdict(context, appId).delete()
+        file(context, appId).delete()
     }
 
     /**
@@ -97,19 +121,25 @@ object Parts {
         }
         file.delete()
         if (run.optLong("version") != version(context)) return
-        val began = run.optLong("began")
+        val written = run.optLong("written")
         // The first end since then is that run's; the list has the latest first.
         val end = context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 16)
-            .lastOrNull { it.processName.endsWith(":game") && it.timestamp >= began } ?: return
+            .lastOrNull { it.processName.endsWith(":game") && it.timestamp >= written } ?: return
         val appId = run.optInt("app")
-        val bySelf = !run.optBoolean("left") && end.reason !in OUTSIDE
+        val took = run.parts("took")
+        val left = run.optBoolean("left")
+        val outside = end.reason in OUTSIDE
+        // Both are 0 as long as Valve's client is getting ready.
+        val began = run.optLong("began")
+        val since = run.optLong("since")
+        val black = if (left) run.optBoolean("black") else since > 0 && end.timestamp - since > PATIENCE
         when {
-            !run.optBoolean("picture") -> if (bySelf || end.timestamp - began > PATIENCE) failed(context, appId)
-            !bySelf -> return
-            broke(log) -> failed(context, appId)
-            // Perhaps the player only looked in and left by the game's own menu. Not twice, though.
-            known(context, appId) == DOUBTFUL -> failed(context, appId)
-            else -> say(context, appId, DOUBTFUL)
+            !run.optBoolean("picture") -> if (black || !left && !outside) failed(context, appId, took)
+            left -> learned(context, appId, known(context, appId).calm())
+            outside -> return
+            broke(log) -> failed(context, appId, took)
+            began > 0 && end.timestamp - began < SHORT -> learned(context, appId, known(context, appId).short(took))
+            else -> learned(context, appId, known(context, appId).calm())
         }
     }
 
@@ -120,10 +150,15 @@ object Parts {
     }
 }
 
-/** One run with Deviant's own parts, until it is clear whether the game gets on with them. */
-class Trial(private val context: Context, private val appId: Int) {
-    private val began = System.currentTimeMillis()
+/** One run with the parts it [took] of Deviant's own, until it is clear whether the game gets on with them. */
+class Trial(private val context: Context, private val appId: Int, private val took: Set<Own>, waits: Boolean) {
+    private val written = System.currentTimeMillis()
+
+    /** When the game itself began, and since when it is on the screen: Valve's client may take minutes before it. */
+    private var began = if (waits) 0L else written
+    private var since = began
     private var left = false
+    private var black = false
     private var picture = false
     private var lookedAt = 0L
     private var played = 0L
@@ -139,17 +174,25 @@ class Trial(private val context: Context, private val appId: Int) {
         val file = Parts.trial(context)
         file.parentFile?.mkdirs()
         file.writeText(
-            JSONObject().put("app", appId).put("version", Parts.version(context)).put("began", began)
-                .put("picture", picture).put("left", left).toString(),
+            JSONObject().put("app", appId).put("version", Parts.version(context)).put("written", written).put("took", Parts.names(took))
+                .put("began", began).put("since", since).put("picture", picture).put("left", left).put("black", black).toString(),
         )
     }
 
     @Synchronized
-    private fun finish(verdict: (Context, Int) -> Unit) {
+    private fun finish(verdict: (Context, Int, Set<Own>) -> Unit) {
         if (over) return
         over = true
         Parts.trial(context).delete()
-        verdict(context, appId)
+        verdict(context, appId, took)
+    }
+
+    /** Valve's client is ready, and the game's own programs begin. */
+    @Synchronized
+    fun begins() {
+        began = System.currentTimeMillis()
+        since = began
+        write()
     }
 
     /** To be called every few seconds while the game is on the screen. A few minutes with a picture are enough. */
@@ -187,9 +230,21 @@ class Trial(private val context: Context, private val appId: Int) {
         write()
     }
 
-    /** The player ends the game. */
+    /** The player goes away from the game or ends it. Perhaps that is because nothing was to be seen for long. */
+    @Synchronized
     fun left() {
+        if (left) return
         left = true
+        black = !picture && since > 0 && System.currentTimeMillis() - since > Parts.PATIENCE
+        write()
+    }
+
+    @Synchronized
+    fun back() {
+        if (!left) return
+        left = false
+        black = false
+        if (since > 0) since = System.currentTimeMillis()
         write()
     }
 

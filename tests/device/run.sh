@@ -380,22 +380,30 @@ play_game() {
 }
 # It only computes, writes down what came out, and is gone before it has shown anything.
 as_app "cp files/test/cpu64.exe files/games/999/bin/Game.exe"
-play_game
-# The game takes the whole process of the app with it as it ends.
-for _ in $(seq 40); do
-    sleep 3
-    on pidof $package:game >/dev/null || break
-    device logcat -d | grep -q 'own parts with 999' && break
+# One of our parts is left out at a time. The translator is the first or the second, by whether this
+# phone can draw with our Direct3D.
+: > "$results/gave-up.said.txt"
+for turn in 1 2 3; do
+    play_game
+    # The game takes the whole process of the app with it as it ends.
+    for _ in $(seq 40); do
+        sleep 3
+        on pidof $package:game >/dev/null || break
+        device logcat -d | grep -q 'the desktop ended with' && sleep 3 && break
+    done
+    collect gives-up-$turn
+    cat "$results/gives-up-$turn.logcat.txt" >> "$results/gave-up.said.txt"
+    # What came of the last start may be judged only at this one.
+    grep -q 'own parts with 999: without TRANSLATOR' "$results/gave-up.said.txt" && break
 done
-collect gives-up
-check "ours were tried first" 'gamedeckcpu64' "$results/gives-up.wine.log"
+check "ours were tried first" 'gamedeckcpu64' "$results/gives-up-1.wine.log"
 as_app "cp files/test/window.exe files/games/999/bin/Game.exe && rm -f files/wine/prefix/drive_c/gamedeck-test.log"
 play_game
 wait_for '^window' 180
 sleep 3
 collect gave-up
-cat "$results/gives-up.logcat.txt" "$results/gave-up.logcat.txt" > "$results/gave-up.said.txt"
-check "the app sees that it came to nothing" 'own parts with 999: failed' "$results/gave-up.said.txt"
+cat "$results/gave-up.logcat.txt" >> "$results/gave-up.said.txt"
+check "the app sees that it came to nothing, and leaves out the translator alone" 'own parts with 999: without TRANSLATOR' "$results/gave-up.said.txt"
 check "its next start works" '^window 1280 720' "$results/gave-up.test.log"
 if grep -q gamedeckcpu "$results/gave-up.wine.log"; then say "FAIL with the ready-made ones"; failed=1; else say "PASS with the ready-made ones"; fi
 as_app "rm -rf files/parts"
