@@ -221,6 +221,54 @@ static void stopping() {
 #endif
 }
 
+// Writes new code again and again and runs it, so that there is always something to translate.
+static DWORD WINAPI writer(void* count) {
+    auto* const code = static_cast<uint8_t*>(VirtualAlloc(nullptr, 1 << 16, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
+    for (uint32_t n = 0; !finish; n++) {
+        uint8_t* const at = code + n % 1024 * 64;
+        const uint8_t bytes[] = {0xB8, uint8_t(n), uint8_t(n >> 8), uint8_t(n >> 16), 0, 0xC3};
+        memcpy(at, bytes, sizeof(bytes));
+        FlushInstructionCache(GetCurrentProcess(), at, sizeof(bytes));
+        if (reinterpret_cast<uint32_t (*)()>(at)() != (n & 0xFFFFFF)) return 1;
+        InterlockedIncrement(static_cast<volatile LONG*>(count));
+    }
+    return 0;
+}
+
+// Browsers look at their own threads all the time: stop one, see where it is, let it go on.
+static void looking() {
+    finish = false;
+    HANDLE all[4];
+    static volatile LONG counts[4];
+    for (int n = 0; n < 4; n++) all[n] = CreateThread(nullptr, 0, writer, const_cast<LONG*>(&counts[n]), 0, nullptr);
+    int lost = 0;
+    for (int n = 0; n < 4000; n++) {
+        const HANDLE one = all[n % 4];
+        CONTEXT context;
+        context.ContextFlags = CONTEXT_CONTROL;
+        SuspendThread(one);
+        GetThreadContext(one, &context);
+        // Nobody else may have let it go on in the meantime.
+        lost += ResumeThread(one) == 0;
+    }
+    bool going = true;
+    for (int n = 0; n < 4; n++) {
+        const LONG before = counts[n];
+        for (int wait = 0; wait < 200 && counts[n] == before; wait++) Sleep(10);
+        going &= counts[n] != before;
+    }
+    finish = true;
+    going &= WaitForMultipleObjects(4, all, TRUE, 10000) == WAIT_OBJECT_0;
+    for (const HANDLE one : all) {
+        DWORD result = 1;
+        GetExitCodeThread(one, &result);
+        going &= result == 0;
+        CloseHandle(one);
+    }
+    if (lost) printf("       %d of 4000 went on although they were stopped\n", lost);
+    check("looking at threads", going && !lost);
+}
+
 static LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM a, LPARAM b) {
     if (message == WM_APP) return LRESULT(a * 2 + b);
     return DefWindowProcW(window, message, a, b);
@@ -271,6 +319,7 @@ int main() {
     threads();
     unevenLocks();
     stopping();
+    looking();
 
     WNDCLASSW kind = {};
     kind.lpfnWndProc = procedure;
