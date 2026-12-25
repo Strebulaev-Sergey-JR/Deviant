@@ -88,7 +88,9 @@ void Translator::floating(const Instruction& i) {
     const auto save = [&](int size, int value) {
         const Place at = place(i, size);
         strV(logOf(size), value, at.base, at.offset);
+        if (!i.address.relative) stored87 = {i.next(), i.address, size, value};
     };
+    const auto isBack = [&](int size) { return stored87.next == i.pc && stored87.size == size && stored87.address == i.address; };
     const auto withAddress = [&](uint32_t what) {
         const Reg where = wholePlace(i);
         str(3, where, STATE, FIELD(argument));
@@ -119,6 +121,7 @@ void Translator::floating(const Instruction& i) {
         switch (group << 4 | row) {
             case 0x10:
                 push87();
+                if (isBack(4)) return toDouble(number(0), stored87.value);
                 load(4, number(0));
                 return toDouble(number(0), number(0));
             case 0x12: case 0x13:
@@ -198,7 +201,10 @@ void Translator::floating(const Instruction& i) {
                 bind(*back);
                 return pop87();
             }
-            case 0x50: push87(); return load(8, number(0));
+            case 0x50:
+                push87();
+                if (!isBack(8)) return load(8, number(0));
+                return stored87.value == number(0) ? void() : vmov(number(0), stored87.value);
             case 0x51: storeWhole87(i, 8, true); return pop87();
             case 0x52: return save(8, number(0));
             case 0x53: save(8, number(0)); return pop87();

@@ -742,6 +742,26 @@ private:
                 return control(0x27F);
             }
             case 12: put({0xD9, 0xE4}); return status();
+            case 13:
+                if (random.one(2)) {
+                    // Rounds the number by storing it and loading it again, and leaves a whole one there.
+                    const int code = random.one(2) ? 0xD9 : 0xDD, base = random.one(2) ? 6 : 7;
+                    const int distance = int(random.below(32)) * 8 - 128;
+                    const auto at = [&](int first, int digit) {
+                        put({first, 0x80 | digit << 3 | base});
+                        putNumber(distance, 4);
+                    };
+                    at(code, random.one(2) ? 3 : 2);
+                    if (body[1] >> 3 & 1) {
+                        at(code, 0);
+                    } else {
+                        // It is there twice then.
+                        at(code, 0);
+                        put({0xDE, 0xC1});
+                    }
+                    return at(0xDD, 2);
+                }
+                [[fallthrough]];
             default: depth--; return memory87(0xDD, 3);
         }
     }

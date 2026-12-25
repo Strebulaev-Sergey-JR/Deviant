@@ -41,6 +41,7 @@ struct Address {
     bool wide = false;      // computed in 64 bits
     bool small = false;     // computed in 16 bits, which only old code does
     int64_t offset = 0;
+    bool operator==(const Address&) const = default;
 };
 
 struct Instruction {

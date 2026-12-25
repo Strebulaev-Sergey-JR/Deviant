@@ -344,6 +344,13 @@ private:
     // again for every other top it is entered with.
     int top = 0, startTop = 0;
     uint8_t wholes = 0;  // of these numbers the exact whole one is kept as well
+    // What was stored last, and the instruction after that. Compilers round a number by storing it and
+    // loading it again at once, and nobody has to wait for memory to get back what is still at hand.
+    struct {
+        uint64_t next = 0;
+        Address address;
+        int size = 0, value = 0;
+    } stored87;
     int place87(int n) const { return (top + n) & 7; }
     int number(int n) const { return 16 + place87(n); }
     void changed(int n) { wholes &= uint8_t(~(1 << place87(n))); }

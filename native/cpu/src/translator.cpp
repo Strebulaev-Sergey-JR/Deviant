@@ -281,6 +281,7 @@ void Translator::flowAs(const Flow& flow) {
     top = flow.top;
     cleared = flow.cleared;
     onStack = flow.stack;
+    stored87.next = 0;
     wholes = 0;
     loose = true;
     nextWaiter = 0;
