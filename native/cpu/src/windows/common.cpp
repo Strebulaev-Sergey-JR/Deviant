@@ -20,6 +20,7 @@ bool begin(bool wide, bool (*foreign)(void*, uint64_t)) {
     options.wide = wide;
     options.strict = nt::isSet(L"GAMEDECK_CPU_STRICT", true);
     options.newer = nt::hasNewerLoads();
+    options.fences = options.strict && system::fencesAreFaster(options.newer);
     options.read = [](void*, uint64_t from, uint8_t* to, size_t count) { return pages().read(from, to, count); };
     options.loose = [](void*, uint64_t pc) { return pages().isLoose(pc); };
     options.foreign = foreign;

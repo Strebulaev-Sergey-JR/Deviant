@@ -16,6 +16,10 @@ uint64_t ticks();
 void waitWhile(const uint32_t* value, uint32_t is);
 void wake(const uint32_t* value);
 
+// Whether plain loads with a fence behind them take less time here than loads that ask for order
+// themselves. Neither way is the better one on all processors, so both are tried for a moment.
+bool fencesAreFaster(bool newer);
+
 double sine(double);
 double cosine(double);
 double tangent(double);

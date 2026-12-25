@@ -14,6 +14,7 @@
 #include <unistd.h>
 
 #include "../src/cpu.h"
+#include "../src/system.h"
 #include "cases.h"
 #include "results.h"
 
@@ -203,6 +204,8 @@ int main(int count, char** arguments) {
     if (!loadProgram(arguments[3])) return 2;
     uint32_t expected[PROGRAMS];
     if (fread(expected, sizeof(expected), 1, in) != 1) return 2;
+    printf("fences are %s than ordered loads, %s than newer ones\n", cpu::system::fencesAreFaster(false) ? "faster" : "no faster",
+        !hasNewer ? "unlike" : cpu::system::fencesAreFaster(true) ? "faster" : "no faster");
     // What became of one program, to be read.
     for (uint32_t which = 0; which < PROGRAMS; which++) {
         options.strict = true;

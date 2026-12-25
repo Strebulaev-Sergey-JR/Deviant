@@ -30,7 +30,6 @@ NTSYSAPI NTSTATUS NTAPI NtYieldExecution();
 NTSYSAPI NTSTATUS NTAPI NtSuspendThread(HANDLE, ULONG*);
 NTSYSAPI NTSTATUS NTAPI NtResumeThread(HANDLE, ULONG*);
 NTSYSAPI NTSTATUS NTAPI NtGetContextThread(HANDLE, CONTEXT*);
-NTSYSAPI void* NTAPI RtlCreateHeap(ULONG, void*, SIZE_T, SIZE_T, void*, void*);
 NTSYSAPI int __cdecl __wine_dbg_output(const char*);
 }
 
