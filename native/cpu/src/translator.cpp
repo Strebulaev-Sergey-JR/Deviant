@@ -129,8 +129,9 @@ void Translator::lookAtItself() {
 
 // ---- Flags ----
 
-// What the code at `pc` still wants to know of the flags. It is only looked at, never run.
-uint8_t Translator::wantedAt(uint64_t pc) const {
+// What the code at `pc` still wants to know of the flags, and in the upper byte those of which it was
+// not found out. It is only looked at, never run.
+uint16_t Translator::wantedAt(uint64_t pc) const {
     uint8_t wanted = 0, settled = 0;
     for (int step = 0; step < 8; step++) {
         size_t size;
@@ -143,7 +144,7 @@ uint8_t Translator::wantedAt(uint64_t pc) const {
         else if (i.endsBlock() || i.op == Op::JumpIf || i.op == Op::Loop || i.op == Op::JumpIfZeroCount) break;
         else pc = i.next();
     }
-    return wanted | (ALL_FLAGS & ~settled);
+    return uint16_t(wanted | (ALL_FLAGS & ~settled) << 8);
 }
 
 void Translator::carryAsAfter(Carry form) {
@@ -231,7 +232,7 @@ void Translator::changeZero(Reg zeroBit) {
 // ---- Going on ----
 
 void Translator::go(uint64_t target) {
-    if (wantedAt(target) & CF) carryAsAfter(Carry::Subtracted);
+    if (wantedAt(target) & (CF | CF << 8)) carryAsAfter(Carry::Subtracted);
     if (target == start && top == startTop) {
         jump(startCode);
         return;
@@ -289,7 +290,7 @@ void Translator::comeBack(uint64_t next) {
 void Translator::callTo(uint64_t target, uint64_t next) {
     // This is how old code finds out where it is. It never comes back.
     if (target == next) return go(target);
-    if (wantedAt(target) & CF) carryAsAfter(Carry::Subtracted);
+    if (wantedAt(target) & (CF | CF << 8)) carryAsAfter(Carry::Subtracted);
     Label back;
     noteCall(next, back);
     const uint64_t key = keyOf(target, uint32_t(top));
@@ -1826,27 +1827,33 @@ const uint32_t* Translator::translate(uint64_t key, uint64_t& end, bool once) {
     end = pc + (sourceSize ? sourceSize : 1);
 
     const Instruction& last = code.back();
-    uint8_t after = ALL_FLAGS;
-    if (last.op == Op::Jump || last.op == Op::Call) after = wantedAt(last.target);
-    else if (!last.endsBlock()) after = wantedAt(at);
-    // Across a call or a return nobody asks for these two after work on whole numbers. Comparisons of
-    // fractions are another matter: they tell more in them, and helpers of compilers pass that on.
+    // Of these two nobody asks long after work on whole numbers, across a call or a return least of all.
+    // Comparisons of fractions are another matter: they tell more in them, and helpers of compilers
+    // pass that on.
+    constexpr uint8_t RARE = PF | AF;
     const bool leaves = last.op == Op::Call || last.op == Op::CallTo || last.op == Op::JumpTo || last.op == Op::Return;
-    uint8_t beyond = leaves ? PF | AF : 0;
-    // And what moving the stack leaves in the flags means nothing at all.
+    uint8_t after = 0, beyond = 0;
+    const auto comesTo = [&](uint16_t there) {
+        after |= uint8_t(there) | uint8_t(there >> 8 & ~RARE);
+        beyond |= uint8_t(there >> 8 & RARE);
+    };
+    if (last.op == Op::Jump) comesTo(wantedAt(last.target));
+    else if (!last.endsBlock()) comesTo(wantedAt(at));
+    else if (last.op == Op::Call) comesTo(uint16_t(wantedAt(last.target) & ~(RARE | RARE << 8)) | RARE << 8);
+    else if (leaves) comesTo(ALL_FLAGS << 8);
+    else after = ALL_FLAGS;
+    // And what moving the stack leaves in the flags before a call or a return means nothing at all.
     bool untouched = leaves;
     flagsLeave = true;
     live.resize(code.size());
     for (size_t n = code.size(); n-- > 0;) {
         const Instruction& i = code[n];
         if (i.op == Op::JumpIf || i.op == Op::Loop || i.op == Op::JumpIfZeroCount) {
-            const uint8_t there = wantedAt(i.target);
-            after |= there;
-            beyond &= uint8_t(~there);
+            comesTo(wantedAt(i.target));
             untouched = false;
         }
         const bool fractions = i.op == Op::Vector || i.op == Op::Wide || i.op == Op::Float || i.op == Op::StoreAh || i.op == Op::PopFlags;
-        live[n] = fractions ? after : after & uint8_t(~beyond);
+        live[n] = fractions ? after | beyond : after;
         if (untouched && i.writes) {
             const bool moves = i.op == Op::Alu && i.from.kind == Operand::Immediate && i.to.kind == Operand::Register && i.to.reg == 4;
             if (moves && i.kind != uint8_t(AluOp::Cmp)) {
@@ -1860,7 +1867,6 @@ const uint32_t* Translator::translate(uint64_t key, uint64_t& end, bool once) {
             beyond &= uint8_t(~(i.writes | i.vague));
         }
         after |= i.reads;
-        beyond &= uint8_t(~i.reads);
     }
 
     // What is done only once is not kept, and what cannot be read leaves nothing to look at.

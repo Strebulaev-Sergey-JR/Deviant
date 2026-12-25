@@ -135,7 +135,7 @@ private:
     static uint64_t sumOf(const uint8_t* bytes, size_t size);
     void wayAgain();
     void lookAtItself();
-    uint8_t wantedAt(uint64_t pc) const;
+    uint16_t wantedAt(uint64_t pc) const;
     bool wants(uint8_t flags) const { return wanted & flags; }
 
     void mark(uint32_t pc);
