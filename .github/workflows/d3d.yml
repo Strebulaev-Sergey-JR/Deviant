@@ -277,6 +277,8 @@ jobs:
           [ "$(git hash-object ${{ matrix.compiler }})" = ${{ matrix.hash }} ]
           # One screen for all of it: Wine's own programs outlive the first command and would lose theirs.
           Xvfb :9 -screen 0 1280x720x24 &
+          # Windows that starts before its screen does without one, and then nothing can be shown.
+          timeout 20 bash -c 'until [ -S /tmp/.X11-unix/X9 ]; do sleep 0.2; done'
           export DISPLAY=:9
           timeout 300 wineboot -i
           export GAMEDECK_TEST_VIDEO="$(winepath -w video.mp4 2> /dev/null)"
