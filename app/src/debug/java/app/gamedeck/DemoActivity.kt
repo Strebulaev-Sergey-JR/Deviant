@@ -31,7 +31,13 @@ class DemoActivity : Activity() {
                 )
             }
         }
-        File(filesDir, "library.json").writeText(JSONObject().put("steamid", steamId).put("games", games).toString())
+        // One game without library art, whose wide picture stands on a blurred copy of itself.
+        val art = JSONObject().put(
+            "550",
+            JSONObject().put("v", 2).put("h", "https://cdn.cloudflare.steamstatic.com/steam/apps/550/header.jpg"),
+        )
+        File(filesDir, "library.json")
+            .writeText(JSONObject().put("steamid", steamId).put("games", games).put("art", art).toString())
         val folder = File(filesDir, "games")
         for (id in listOf(620, 105600)) {
             File(folder, "$id/bin").mkdirs()

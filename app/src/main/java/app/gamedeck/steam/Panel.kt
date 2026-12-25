@@ -114,6 +114,13 @@ class Panel(
         say(activity.getString(words), R.drawable.ic_warning, activity.getColor(R.color.caution), retry = true)
     }
 
+    /** As before anything arrived. */
+    fun reset() {
+        filled = false
+        done()
+        state.visibility = View.GONE
+    }
+
     fun done() {
         pull.isRefreshing = false
         skeleton.visibility = View.GONE
