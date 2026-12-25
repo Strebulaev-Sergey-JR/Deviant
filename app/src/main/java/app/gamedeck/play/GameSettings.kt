@@ -4,6 +4,35 @@ import android.content.Context
 import org.json.JSONObject
 import java.io.File
 
+/**
+ * Ready mixes of the settings that decide speed and picture. Controls, the program and what is
+ * typed for it are the player's and stay as they are.
+ */
+enum class Preset {
+    RECOMMENDED, FASTER, PICTURE, BATTERY, COMPATIBLE;
+
+    fun apply(to: GameSettings): GameSettings {
+        val d = GameSettings()
+        val base = to.copy(
+            screen = d.screen, frameLimit = d.frameLimit, textures = d.textures, direct3d = d.direct3d,
+            translator = d.translator, avx = d.avx, fastSync = d.fastSync, fastCores = d.fastCores,
+            fastTranslation = d.fastTranslation, shortQueue = d.shortQueue,
+        )
+        return when (this) {
+            RECOMMENDED -> base
+            FASTER -> base.copy(screen = Screen.LOW, textures = Textures.HALF, fastTranslation = true)
+            PICTURE -> base.copy(screen = Screen.NATIVE, textures = Textures.FULL)
+            BATTERY -> base.copy(screen = Screen.LOW, frameLimit = FrameLimit.THIRTY)
+            COMPATIBLE -> base.copy(fastSync = false)
+        }
+    }
+
+    companion object {
+        /** The mix these settings are, or null for the player's own. */
+        fun of(settings: GameSettings) = entries.firstOrNull { it.apply(settings) == settings }
+    }
+}
+
 enum class Screen { AUTO, LOW, HIGH, NATIVE, CLASSIC }
 
 enum class FrameLimit(val value: String?) { GAME(null), DISPLAY("screen"), SIXTY("60"), THIRTY("30") }

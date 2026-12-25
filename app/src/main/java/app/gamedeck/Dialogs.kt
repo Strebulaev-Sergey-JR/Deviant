@@ -2,8 +2,14 @@ package app.gamedeck
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.res.ColorStateList
+import android.view.View
+import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.widget.ArrayAdapter
+import android.widget.RadioButton
+import android.widget.TextView
 import android.widget.Toast
 
 /** A window of its own would bring the system bars back over the full-screen app. */
@@ -17,14 +23,36 @@ fun AlertDialog.Builder.showFullscreen(): AlertDialog {
     return dialog
 }
 
-/** Lets the player pick one of [words]; [done] is told only about a change. */
-fun Activity.choose(title: String, words: List<String>, now: Int, done: (Int) -> Unit) {
+/**
+ * Lets the player pick one of [words]; [done] is told only about a change. [notes] say under each
+ * word what it does, and [swatches] show the colour it stands for.
+ */
+fun Activity.choose(
+    title: String,
+    words: List<String>,
+    now: Int,
+    notes: List<String>? = null,
+    swatches: List<Int>? = null,
+    done: (Int) -> Unit,
+) {
+    val items = object : ArrayAdapter<String>(this, R.layout.choice, R.id.choice_name, words) {
+        override fun getView(position: Int, recycled: View?, parent: ViewGroup): View =
+            super.getView(position, recycled, parent).apply {
+                findViewById<RadioButton>(R.id.choice_mark).isChecked = position == now
+                findViewById<TextView>(R.id.choice_note).run {
+                    text = notes?.getOrNull(position)
+                    visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
+                }
+                findViewById<View>(R.id.choice_swatch).run {
+                    val colour = swatches?.getOrNull(position)
+                    visibility = if (colour == null) View.GONE else View.VISIBLE
+                    if (colour != null) backgroundTintList = ColorStateList.valueOf(colour)
+                }
+            }
+    }
     AlertDialog.Builder(this)
         .setTitle(title)
-        .setSingleChoiceItems(words.toTypedArray(), now) { dialog, which ->
-            dialog.dismiss()
-            if (which != now) done(which)
-        }
+        .setAdapter(items) { _, which -> if (which != now) done(which) }
         .setNegativeButton(android.R.string.cancel, null)
         .showFullscreen()
 }

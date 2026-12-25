@@ -16,6 +16,14 @@ object Phone {
             Build.HARDWARE
         }
 
+    /** What its maker calls the phone. */
+    val name: String
+        get() = if (Build.MODEL.startsWith(Build.MANUFACTURER, ignoreCase = true)) {
+            Build.MODEL
+        } else {
+            "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}"
+        }
+
     val canPlay get() = "arm64-v8a" in Build.SUPPORTED_ABIS
 
     /** Qualcomm's Adreno GPU, which the runtime has its own driver for. */

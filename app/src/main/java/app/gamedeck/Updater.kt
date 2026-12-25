@@ -50,6 +50,29 @@ object Updater {
         }
     }
 
+    /** Looks for a newer build when asked to, and says what came of it. */
+    fun check(activity: Activity) {
+        val app = activity.applicationContext
+        worker.execute {
+            val found = runCatching { fetchNewer(app) }
+            main.post {
+                found.onSuccess {
+                    ready = it
+                    show()
+                }
+                if (!activity.isDestroyed) {
+                    activity.toast(
+                        when {
+                            found.isFailure -> R.string.error_network
+                            found.getOrNull() == null -> R.string.up_to_date
+                            else -> R.string.update_ready
+                        },
+                    )
+                }
+            }
+        }
+    }
+
     fun unbind(view: Button) {
         if (button === view) button = null
     }

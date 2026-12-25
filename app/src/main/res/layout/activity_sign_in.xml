@@ -51,14 +51,6 @@
                     android:gravity="center"
                     android:text="@string/status_connecting"
                     android:textSize="14sp" />
-
-                <TextView
-                    style="@style/Note"
-                    android:layout_width="200dp"
-                    android:layout_marginTop="2dp"
-                    android:gravity="center"
-                    android:text="@string/qr_interval"
-                    android:textSize="12sp" />
             </LinearLayout>
 
             <app.gamedeck.FormLayout
@@ -112,7 +104,7 @@
                         android:layout_marginTop="4dp"
                         android:layout_marginBottom="6dp"
                         android:text="@string/sign_in_subtitle"
-                        android:textColor="@color/text_muted" />
+                        android:textColor="?attr/textMuted" />
 
                     <LinearLayout style="@style/StepLine">
 

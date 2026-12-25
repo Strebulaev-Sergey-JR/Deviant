@@ -29,7 +29,6 @@
     <string name="error_session_expired">로그인이 만료되었습니다. 다시 로그인하세요.</string>
     <string name="error_attempt_expired">로그인 시간이 초과되었습니다. 다시 시도하세요.</string>
     <string name="qr_placeholder">QR 코드</string>
-    <string name="qr_interval">코드는 약 20초마다 바뀝니다.</string>
     <string name="one_phone">이 휴대폰만 있나요?</string>
     <string name="not_affiliated">Valve와 관련이 없습니다. Steam은 Valve Corporation의 상표입니다.</string>
     <string name="update">앱 업데이트</string>
@@ -42,14 +41,14 @@
     <string name="language">언어</string>
     <string name="language_phone">휴대폰과 동일</string>
     <string name="version_label">버전</string>
-    <string name="free_space">남은 공간</string>
+    <string name="free_space">게임 저장 공간</string>
     <string name="phone_ready">게임 실행에 필요한 것을 갖추고 있습니다</string>
     <string name="phone_needs_arm64">게임에는 64비트 ARM 휴대폰이 필요합니다</string>
     <string name="phone_other_graphics">실험적: 이 칩의 자체 그래픽 드라이버를 사용하며 Snapdragon보다 덜 검증되었습니다</string>
-    <string name="steam_client">Windows용 Steam</string>
-    <string name="steam_client_note">Valve의 정식 클라이언트입니다. Steam이 필요한 게임은 스스로 실행합니다.</string>
-    <string name="windows_test">Windows 테스트</string>
-    <string name="windows_test_note">약 90MB를 다운로드하고(휴대폰에서 600MB) 작은 Windows 프로그램 두 개를 실행합니다</string>
+    <string name="steam_client">Windows용 Steam 열기</string>
+    <string name="steam_client_note">보통 필요 없음: Steam이 필요한 게임은 알아서 실행합니다</string>
+    <string name="windows_test">게임이 실행되는지 확인</string>
+    <string name="windows_test_note">짧은 테스트. 약 90MB를 받고 600MB를 사용합니다</string>
     <string name="copy_report">보고서 복사</string>
     <string name="copied">복사됨</string>
     <string name="search">게임 검색</string>
@@ -98,36 +97,36 @@
     <string name="launch_settings">실행 설정</string>
     <string name="group_picture">화면</string>
     <string name="group_controls">조작</string>
-    <string name="group_speed">속도</string>
-    <string name="group_start">실행</string>
-    <string name="option_screen">해상도</string>
-    <string name="option_screen_note">낮을수록 빠릅니다</string>
-    <string name="option_frame_limit">프레임 속도</string>
-    <string name="option_textures">텍스처</string>
-    <string name="option_textures_note">작을수록 메모리를 적게 씁니다</string>
-    <string name="option_direct3d">Direct3D 8~11</string>
-    <string name="option_direct3d_note">화면을 그리는 방식</string>
-    <string name="option_translator">프로세서 명령 변환</string>
-    <string name="option_translator_note">게임 명령을 휴대폰 명령으로 바꾸는 방식</string>
-    <string name="option_avx">AVX 명령</string>
-    <string name="option_avx_note">게임이 AVX를 요구하면 켜세요. 다른 게임은 느려질 수 있습니다</string>
-    <string name="picture_stretched">화면 전체 채우기</string>
-    <string name="picture_stretched_note">화면 비율이 달라질 수 있습니다</string>
-    <string name="option_fps">프레임 표시</string>
+    <string name="group_speed">속도와 안정성</string>
+    <string name="group_start">게임 시작(고급)</string>
+    <string name="option_screen">화면 선명도</string>
+    <string name="option_screen_note">덜 선명할수록 빠릅니다</string>
+    <string name="option_frame_limit">초당 프레임 제한</string>
+    <string name="option_textures">표면 디테일</string>
+    <string name="option_textures_note">낮추면 램을 덜 쓰고 덜 튕깁니다</string>
+    <string name="option_direct3d">그래픽 엔진</string>
+    <string name="option_direct3d_note">화면이 검거나 깨지면 바꾸세요</string>
+    <string name="option_translator">PC 프로세서 에뮬레이션</string>
+    <string name="option_translator_note">게임이 안 켜지거나 튕기면 바꾸세요</string>
+    <string name="option_avx">AVX 지원</string>
+    <string name="option_avx_note">게임이 AVX를 요구할 때만 켜세요</string>
+    <string name="picture_stretched">화면 전체로 늘리기</string>
+    <string name="picture_stretched_note">검은 띠가 없어지지만 넓어 보일 수 있습니다</string>
+    <string name="option_fps">초당 프레임 표시</string>
     <string name="controls">화면 버튼</string>
     <string name="touch">터치</string>
-    <string name="option_short_queue">입력 지연 줄이기</string>
-    <string name="option_short_queue_note">프레임 속도가 낮아질 수 있습니다</string>
-    <string name="option_fast_cores">빠른 코어만 사용</string>
-    <string name="option_fast_cores_note">프레임이 고르지 않을 때 도움이 됩니다</string>
-    <string name="option_fast_translation">더 빠른 명령 변환</string>
-    <string name="option_fast_translation_note">일부 게임은 튕길 수 있습니다</string>
-    <string name="option_fast_sync">빠른 스레드 동기화</string>
+    <string name="option_short_queue">터치 반응 빠르게</string>
+    <string name="option_short_queue_note">덜 부드러워질 수 있습니다</string>
+    <string name="option_fast_cores">고성능 코어만 사용</string>
+    <string name="option_fast_cores_note">끊기면 켜 보세요. 발열이 늘어납니다</string>
+    <string name="option_fast_translation">프로세서 에뮬레이션 가속</string>
+    <string name="option_fast_translation_note">빨라지지만 일부 게임은 튕깁니다</string>
+    <string name="option_fast_sync">병렬 작업 가속</string>
     <string name="option_fast_sync_note">게임이 멈추면 끄세요</string>
-    <string name="option_program">프로그램</string>
-    <string name="option_arguments">추가 인수</string>
-    <string name="option_steam">Steam 실행</string>
-    <string name="option_steam_note">게임이 요구할 때만</string>
+    <string name="option_program">게임을 시작하는 파일</string>
+    <string name="option_arguments">실행 명령어</string>
+    <string name="option_steam">게임과 함께 Steam 실행</string>
+    <string name="option_steam_note">Steam이 꺼져 있다고 하면 켜세요</string>
     <string name="option_reset">기본값으로 재설정</string>
     <string name="option_reset_question">이 게임의 실행 설정을 모두 재설정할까요?</string>
     <string name="option_update">새 버전 확인</string>
@@ -157,38 +156,139 @@
     <string name="quit_game">게임 종료</string>
     <string-array name="texture_sizes">
         <item>자동</item>
-        <item>원래 크기</item>
-        <item>절반 크기, 메모리 적게</item>
-        <item>4분의 1 크기, 메모리 최소</item>
+        <item>높음</item>
+        <item>중간</item>
+        <item>낮음</item>
     </string-array>
     <string-array name="direct3d">
-        <item>DXVK</item>
-        <item>Deviant 자체(실험적)</item>
+        <item>표준(DXVK)</item>
+        <item>Deviant(실험용)</item>
     </string-array>
     <string-array name="translators">
-        <item>FEX</item>
-        <item>Deviant 자체(실험적)</item>
+        <item>표준(FEX)</item>
+        <item>Deviant(실험용)</item>
     </string-array>
     <string-array name="screens">
         <item>자동</item>
-        <item>더 빠르게(540p)</item>
-        <item>더 선명하게(1080p)</item>
-        <item>화면 해상도</item>
+        <item>낮음(540p)</item>
+        <item>높음(1080p)</item>
+        <item>최고</item>
         <item>800×600</item>
     </string-array>
     <string-array name="frame_limits">
-        <item>게임이 결정</item>
-        <item>화면 새로 고침마다</item>
+        <item>제한 없음</item>
+        <item>화면에 맞춤</item>
         <item>60</item>
         <item>30</item>
     </string-array>
     <string-array name="controls">
-        <item>컨트롤러</item>
+        <item>게임패드</item>
         <item>키보드 키</item>
-        <item>숨김</item>
+        <item>없음</item>
     </string-array>
     <string-array name="touch_modes">
-        <item>직접</item>
-        <item>트랙패드</item>
+        <item>누른 곳을 클릭</item>
+        <item>노트북 터치패드처럼</item>
+    </string-array>
+    <string name="filter_unfinished">받다 만 게임</string>
+    <string name="filter_favorite">즐겨찾기</string>
+    <string name="filter_played">해 본 게임</string>
+    <string name="filter_new">안 해 본 게임</string>
+    <string name="favorite">즐겨찾기</string>
+    <string name="favorite_note">라이브러리에서 빨리 찾기</string>
+    <string name="settings_look">화면 꾸미기</string>
+    <string name="theme">테마</string>
+    <string name="theme_own">내 테마</string>
+    <string name="theme_background">배경색</string>
+    <string name="theme_accent">버튼 색</string>
+    <string name="back_midnight">남색</string>
+    <string name="back_black">검정</string>
+    <string name="back_graphite">회색</string>
+    <string name="back_ocean">바다색</string>
+    <string name="back_plum">보라</string>
+    <string name="back_forest">초록</string>
+    <string name="back_wine">와인색</string>
+    <string name="colour_green">초록</string>
+    <string name="colour_blue">파랑</string>
+    <string name="colour_cyan">청록</string>
+    <string name="colour_violet">연보라</string>
+    <string name="colour_pink">분홍</string>
+    <string name="colour_red">빨강</string>
+    <string name="colour_orange">주황</string>
+    <string name="colour_yellow">노랑</string>
+    <string name="theme_midnight">한밤</string>
+    <string name="theme_oled">완전한 검정</string>
+    <string name="theme_graphite">흑연</string>
+    <string name="theme_ocean">바다</string>
+    <string name="theme_plum">자두</string>
+    <string name="theme_forest">숲</string>
+    <string name="theme_crimson">진홍</string>
+    <string name="version_note">눌러서 업데이트 확인</string>
+    <string name="checking_updates">업데이트 확인 중…</string>
+    <string name="up_to_date">최신 버전입니다</string>
+    <string name="update_ready">업데이트를 받았습니다. ‘앱 업데이트’를 누르세요</string>
+    <string name="phone_details">내 휴대폰</string>
+    <string name="free_space_note">받은 게임을 두는 공간(램 아님). 눌러서 비우기</string>
+    <string name="free_of">%2$s 중 %1$s 남음</string>
+    <string name="phone_facts">모델: %1$s\n프로세서: %2$s\n램(게임 중 사용하는 메모리): %3$s\nAndroid: %4$s\n\n%5$s</string>
+    <string name="group_preset">빠른 설정</string>
+    <string name="option_preset">설정 묶음</string>
+    <string name="preset_own">직접 설정</string>
+    <string name="preset_own_note">설정을 직접 바꿨습니다</string>
+    <string name="option_frame_limit_note">낮출수록 배터리와 발열이 줄어듭니다</string>
+    <string name="option_fps_note">구석의 숫자가 클수록 부드럽습니다</string>
+    <string name="controls_note">게임 위에 표시할 것</string>
+    <string name="touch_note">화면에 손가락을 댔을 때의 동작</string>
+    <string name="option_program_note">런처가 뜨거나 아무것도 안 뜨면 바꾸세요</string>
+    <string name="option_arguments_note">Steam처럼 게임에 넘기는 추가 문구</string>
+    <string-array name="presets">
+        <item>추천</item>
+        <item>더 빠르게</item>
+        <item>더 좋은 화질</item>
+        <item>배터리 절약</item>
+        <item>게임이 안 켜질 때</item>
+    </string-array>
+    <string-array name="preset_notes">
+        <item>대부분의 게임에 알맞음</item>
+        <item>더 부드럽고 덜 선명</item>
+        <item>가장 선명, 느려질 수 있음</item>
+        <item>30프레임, 발열 감소</item>
+        <item>가장 조심스러운 설정</item>
+    </string-array>
+    <string-array name="screen_notes">
+        <item>휴대폰에 맞춰 선택</item>
+        <item>가장 빠름</item>
+        <item>선명, 좋은 휴대폰 필요</item>
+        <item>화면 그대로의 선명도</item>
+        <item>옛날 게임용</item>
+    </string-array>
+    <string-array name="frame_limit_notes">
+        <item>게임이 결정</item>
+        <item>화면이 보여 줄 수 있는 만큼</item>
+        <item>부드러움</item>
+        <item>배터리를 가장 아낌</item>
+    </string-array>
+    <string-array name="texture_notes">
+        <item>휴대폰 램 용량에 따라</item>
+        <item>원래 화질, 램을 가장 많이 사용</item>
+        <item>약간 흐림, 램 훨씬 적게</item>
+        <item>흐림, 램 가장 적게</item>
+    </string-array>
+    <string-array name="direct3d_notes">
+        <item>대부분의 게임에서 작동</item>
+        <item>자체 제작, 시험 중</item>
+    </string-array>
+    <string-array name="translator_notes">
+        <item>대부분의 게임에서 작동</item>
+        <item>자체 제작, 시험 중</item>
+    </string-array>
+    <string-array name="control_notes">
+        <item>패드용 게임에 알맞음</item>
+        <item>패드를 지원하지 않는 게임용</item>
+        <item>화면이 깨끗함</item>
+    </string-array>
+    <string-array name="touch_notes">
+        <item>손가락 아래가 클릭됨</item>
+        <item>밀어서 화살표 이동, 톡 눌러 클릭</item>
     </string-array>
 </resources>

@@ -46,6 +46,7 @@ class ShellActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Look.apply(this)
         val saved = SignIn.session ?: SessionStore(this).load()
         if (saved == null) {
             leave()
@@ -56,7 +57,7 @@ class ShellActivity : Activity() {
         setContentView(R.layout.activity_shell)
         library = LibraryPage(this, images, ::openGame, ::play, ::refresh)
         page = GamePage(this, images, worker, ::play, ::openOptions, ::browse)
-        settings = SettingsPage(this, session, ::openSteam, ::signOut)
+        settings = SettingsPage(this, session, images, worker, ::openSteam, ::browse, ::signOut)
         arrange(resources.configuration)
 
         tabs.forEach { id ->
@@ -207,6 +208,7 @@ class ShellActivity : Activity() {
         visible(R.id.options_page, id == R.id.tab_library && optionsOpen)
         visible(R.id.settings_page, id == R.id.tab_settings)
         if (id == R.id.tab_settings) settings.refresh()
+        if (id == R.id.tab_library && opened == null) library.reread()
         val web = pages[R.id.tab_steam]
         when {
             id != R.id.tab_steam -> hideWeb()
@@ -404,6 +406,7 @@ class ShellActivity : Activity() {
         SteamWeb.clear()
         WebSession.clear()
         Library.clear(this)
+        Profile.clear(this)
         images.close()
         File(cacheDir, "art").deleteRecursively()
         SignIn.signOut(this) { leave() }

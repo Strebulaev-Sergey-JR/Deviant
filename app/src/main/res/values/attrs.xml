@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a theme may change. -->
+<resources>
+    <attr name="bgTop" format="color" />
+    <attr name="bgBottom" format="color" />
+    <attr name="card" format="color" />
+    <attr name="cardHigh" format="color" />
+    <attr name="cardEdge" format="color" />
+    <attr name="text" format="color" />
+    <attr name="textMuted" format="color" />
+    <attr name="accent" format="color" />
+    <attr name="accentSoft" format="color" />
+    <attr name="onAccent" format="color" />
+    <attr name="menuBg" format="color" />
+</resources>

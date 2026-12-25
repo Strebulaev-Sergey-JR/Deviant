@@ -29,7 +29,6 @@
     <string name="error_session_expired">Ta connexion a expiré. Connecte-toi de nouveau.</string>
     <string name="error_attempt_expired">Le délai de connexion est dépassé. Réessaie.</string>
     <string name="qr_placeholder">Code QR</string>
-    <string name="qr_interval">Le code change toutes les 20 secondes environ.</string>
     <string name="one_phone">Tu n’as que ce téléphone ?</string>
     <string name="not_affiliated">Sans lien avec Valve. Steam est une marque de Valve Corporation.</string>
     <string name="update">Mettre à jour l’application</string>
@@ -42,14 +41,14 @@
     <string name="language">Langue</string>
     <string name="language_phone">Comme le téléphone</string>
     <string name="version_label">Version</string>
-    <string name="free_space">Espace libre</string>
+    <string name="free_space">Stockage pour les jeux</string>
     <string name="phone_ready">A tout ce qu’il faut pour les jeux</string>
     <string name="phone_needs_arm64">Les jeux demandent un téléphone ARM 64 bits</string>
     <string name="phone_other_graphics">Expérimental : les jeux utilisent le pilote graphique de cette puce, moins testé que Snapdragon</string>
-    <string name="steam_client">Steam pour Windows</string>
-    <string name="steam_client_note">Le vrai client de Valve. Les jeux qui ont besoin de Steam le lancent eux-mêmes.</string>
-    <string name="windows_test">Tester Windows</string>
-    <string name="windows_test_note">Télécharge environ 90 Mo (600 Mo sur le téléphone) et lance deux petits programmes Windows</string>
+    <string name="steam_client">Ouvrir Steam pour Windows</string>
+    <string name="steam_client_note">Rarement utile : les jeux qui ont besoin de Steam le lancent eux-mêmes</string>
+    <string name="windows_test">Vérifier que les jeux démarrent</string>
+    <string name="windows_test_note">Test rapide. Télécharge environ 90 Mo et occupe 600 Mo</string>
     <string name="copy_report">Copier le rapport</string>
     <string name="copied">Copié</string>
     <string name="search">Rechercher dans tes jeux</string>
@@ -98,36 +97,36 @@
     <string name="launch_settings">Réglages de lancement</string>
     <string name="group_picture">Image</string>
     <string name="group_controls">Commandes</string>
-    <string name="group_speed">Vitesse</string>
-    <string name="group_start">Lancement</string>
-    <string name="option_screen">Résolution</string>
-    <string name="option_screen_note">Plus elle est basse, plus c’est rapide</string>
-    <string name="option_frame_limit">Images par seconde</string>
-    <string name="option_textures">Textures</string>
-    <string name="option_textures_note">Les petites prennent moins de mémoire</string>
-    <string name="option_direct3d">Direct3D 8 à 11</string>
-    <string name="option_direct3d_note">Ce qui dessine l’image</string>
-    <string name="option_translator">Traduction du processeur</string>
-    <string name="option_translator_note">Ce qui change les instructions du jeu en celles du téléphone</string>
-    <string name="option_avx">Instructions AVX</string>
-    <string name="option_avx_note">À activer si le jeu demande AVX. Les autres peuvent ralentir</string>
-    <string name="picture_stretched">Remplir tout l’écran</string>
-    <string name="picture_stretched_note">Peut déformer l’image</string>
-    <string name="option_fps">Compteur d’images</string>
+    <string name="group_speed">Vitesse et stabilité</string>
+    <string name="group_start">Démarrage du jeu (avancé)</string>
+    <string name="option_screen">Netteté de l’image</string>
+    <string name="option_screen_note">Moins net, c’est plus rapide</string>
+    <string name="option_frame_limit">Limite d’images par seconde</string>
+    <string name="option_textures">Détail des surfaces</string>
+    <string name="option_textures_note">Moins de détails : moins de RAM et moins de plantages</string>
+    <string name="option_direct3d">Moteur graphique</string>
+    <string name="option_direct3d_note">À changer si l’image est noire ou abîmée</string>
+    <string name="option_translator">Émulation du processeur PC</string>
+    <string name="option_translator_note">À changer si le jeu ne démarre pas ou plante</string>
+    <string name="option_avx">Prise en charge d’AVX</string>
+    <string name="option_avx_note">À activer seulement si le jeu exige AVX</string>
+    <string name="picture_stretched">Étirer sur tout l’écran</string>
+    <string name="picture_stretched_note">Supprime les bandes noires, l’image peut paraître élargie</string>
+    <string name="option_fps">Afficher les images par seconde</string>
     <string name="controls">Commandes à l’écran</string>
     <string name="touch">Toucher</string>
-    <string name="option_short_queue">Moins de délai des commandes</string>
-    <string name="option_short_queue_note">Peut réduire les images par seconde</string>
-    <string name="option_fast_cores">Cœurs rapides seulement</string>
-    <string name="option_fast_cores_note">Aide quand les images sont irrégulières</string>
-    <string name="option_fast_translation">Traduction plus rapide</string>
-    <string name="option_fast_translation_note">Fait planter certains jeux</string>
-    <string name="option_fast_sync">Synchronisation rapide des threads</string>
+    <string name="option_short_queue">Réaction plus rapide au toucher</string>
+    <string name="option_short_queue_note">Le jeu peut devenir moins fluide</string>
+    <string name="option_fast_cores">Seulement les cœurs puissants</string>
+    <string name="option_fast_cores_note">À essayer en cas de saccades. Le téléphone chauffe plus</string>
+    <string name="option_fast_translation">Accélérer l’émulation du processeur</string>
+    <string name="option_fast_translation_note">Plus rapide, mais certains jeux plantent</string>
+    <string name="option_fast_sync">Accélérer le travail en parallèle</string>
     <string name="option_fast_sync_note">À désactiver si le jeu se fige</string>
-    <string name="option_program">Programme</string>
-    <string name="option_arguments">Arguments supplémentaires</string>
-    <string name="option_steam">Lancer Steam</string>
-    <string name="option_steam_note">Seulement si le jeu le demande</string>
+    <string name="option_program">Fichier qui lance le jeu</string>
+    <string name="option_arguments">Commandes de lancement</string>
+    <string name="option_steam">Lancer Steam avec le jeu</string>
+    <string name="option_steam_note">À activer si le jeu dit que Steam n’est pas lancé</string>
     <string name="option_reset">Rétablir les réglages</string>
     <string name="option_reset_question">Rétablir tous les réglages de lancement de ce jeu ?</string>
     <string name="option_update">Chercher une nouvelle version</string>
@@ -157,38 +156,139 @@
     <string name="quit_game">Quitter le jeu</string>
     <string-array name="texture_sizes">
         <item>Automatique</item>
-        <item>Taille complète</item>
-        <item>Demi-taille, moins de mémoire</item>
-        <item>Quart de taille, le moins de mémoire</item>
+        <item>Élevé</item>
+        <item>Moyen</item>
+        <item>Bas</item>
     </string-array>
     <string-array name="direct3d">
-        <item>DXVK</item>
-        <item>Celui de Deviant (expérimental)</item>
+        <item>Standard (DXVK)</item>
+        <item>Deviant, expérimental</item>
     </string-array>
     <string-array name="translators">
-        <item>FEX</item>
-        <item>Celui de Deviant (expérimental)</item>
+        <item>Standard (FEX)</item>
+        <item>Deviant, expérimentale</item>
     </string-array>
     <string-array name="screens">
         <item>Automatique</item>
-        <item>Plus rapide (540p)</item>
-        <item>Plus net (1080p)</item>
-        <item>Résolution de l’écran</item>
+        <item>Basse (540p)</item>
+        <item>Haute (1080p)</item>
+        <item>Maximale</item>
         <item>800×600</item>
     </string-array>
     <string-array name="frame_limits">
-        <item>Le jeu décide</item>
-        <item>À chaque rafraîchissement</item>
+        <item>Sans limite</item>
+        <item>Comme l’écran</item>
         <item>60</item>
         <item>30</item>
     </string-array>
     <string-array name="controls">
         <item>Manette</item>
         <item>Touches du clavier</item>
-        <item>Masquées</item>
+        <item>Rien</item>
     </string-array>
     <string-array name="touch_modes">
-        <item>Direct</item>
-        <item>Pavé tactile</item>
+        <item>Clic là où vous touchez</item>
+        <item>Comme un pavé tactile</item>
+    </string-array>
+    <string name="filter_unfinished">Incomplets</string>
+    <string name="filter_favorite">Favoris</string>
+    <string name="filter_played">Joués</string>
+    <string name="filter_new">Jamais joués</string>
+    <string name="favorite">Favori</string>
+    <string name="favorite_note">Pour le retrouver vite dans la bibliothèque</string>
+    <string name="settings_look">Apparence</string>
+    <string name="theme">Thème</string>
+    <string name="theme_own">Personnel</string>
+    <string name="theme_background">Couleur de fond</string>
+    <string name="theme_accent">Couleur des boutons</string>
+    <string name="back_midnight">Bleu nuit</string>
+    <string name="back_black">Noir</string>
+    <string name="back_graphite">Gris</string>
+    <string name="back_ocean">Bleu mer</string>
+    <string name="back_plum">Violet</string>
+    <string name="back_forest">Vert</string>
+    <string name="back_wine">Bordeaux</string>
+    <string name="colour_green">Vert</string>
+    <string name="colour_blue">Bleu</string>
+    <string name="colour_cyan">Turquoise</string>
+    <string name="colour_violet">Lilas</string>
+    <string name="colour_pink">Rose</string>
+    <string name="colour_red">Rouge</string>
+    <string name="colour_orange">Orange</string>
+    <string name="colour_yellow">Jaune</string>
+    <string name="theme_midnight">Minuit</string>
+    <string name="theme_oled">Noir pur</string>
+    <string name="theme_graphite">Graphite</string>
+    <string name="theme_ocean">Océan</string>
+    <string name="theme_plum">Prune</string>
+    <string name="theme_forest">Forêt</string>
+    <string name="theme_crimson">Cramoisi</string>
+    <string name="version_note">Touchez pour chercher une mise à jour</string>
+    <string name="checking_updates">Recherche de mises à jour…</string>
+    <string name="up_to_date">Vous avez la dernière version</string>
+    <string name="update_ready">Mise à jour téléchargée. Touchez « Mettre à jour »</string>
+    <string name="phone_details">Votre téléphone</string>
+    <string name="free_space_note">Place pour les jeux téléchargés (pas la RAM). Touchez pour libérer</string>
+    <string name="free_of">%1$s libres sur %2$s</string>
+    <string name="phone_facts">Modèle : %1$s\nProcesseur : %2$s\nRAM (mémoire utilisée en jeu) : %3$s\nAndroid : %4$s\n\n%5$s</string>
+    <string name="group_preset">Réglage rapide</string>
+    <string name="option_preset">Profil de réglages</string>
+    <string name="preset_own">Personnel</string>
+    <string name="preset_own_note">Vous avez modifié des réglages à la main</string>
+    <string name="option_frame_limit_note">Une limite basse économise la batterie et chauffe moins</string>
+    <string name="option_fps_note">Un chiffre dans le coin : plus il est haut, plus c’est fluide</string>
+    <string name="controls_note">Ce qui est affiché par-dessus le jeu</string>
+    <string name="touch_note">Ce que fait un doigt sur l’écran</string>
+    <string name="option_program_note">À changer si un lanceur ou rien ne s’ouvre</string>
+    <string name="option_arguments_note">Texte ajouté pour le jeu, comme dans Steam</string>
+    <string-array name="presets">
+        <item>Recommandé</item>
+        <item>Plus rapide</item>
+        <item>Plus belle image</item>
+        <item>Économiser la batterie</item>
+        <item>Si le jeu ne démarre pas</item>
+    </string-array>
+    <string-array name="preset_notes">
+        <item>Bon équilibre pour la plupart</item>
+        <item>Plus fluide, moins net</item>
+        <item>Le plus net, peut ralentir</item>
+        <item>30 images, moins de chaleur</item>
+        <item>Les réglages les plus prudents</item>
+    </string-array>
+    <string-array name="screen_notes">
+        <item>L’appli choisit selon le téléphone</item>
+        <item>La plus rapide</item>
+        <item>Nette, demande un téléphone puissant</item>
+        <item>Toute la netteté de l’écran</item>
+        <item>Pour les vieux jeux</item>
+    </string-array>
+    <string-array name="frame_limit_notes">
+        <item>Le jeu décide</item>
+        <item>Autant que l’écran peut afficher</item>
+        <item>Fluide</item>
+        <item>Économise le plus la batterie</item>
+    </string-array>
+    <string-array name="texture_notes">
+        <item>Selon la RAM du téléphone</item>
+        <item>Comme prévu par le jeu, le plus de RAM</item>
+        <item>Un peu flou, bien moins de RAM</item>
+        <item>Flou, le moins de RAM</item>
+    </string-array>
+    <string-array name="direct3d_notes">
+        <item>Fonctionne avec la plupart des jeux</item>
+        <item>Le nôtre, encore en test</item>
+    </string-array>
+    <string-array name="translator_notes">
+        <item>Fonctionne avec la plupart des jeux</item>
+        <item>La nôtre, encore en test</item>
+    </string-array>
+    <string-array name="control_notes">
+        <item>Pour les jeux faits pour la manette</item>
+        <item>Pour les jeux sans manette</item>
+        <item>L’écran reste dégagé</item>
+    </string-array>
+    <string-array name="touch_notes">
+        <item>Le clic se fait sous le doigt</item>
+        <item>Glissez pour bouger le pointeur, touchez pour cliquer</item>
     </string-array>
 </resources>
