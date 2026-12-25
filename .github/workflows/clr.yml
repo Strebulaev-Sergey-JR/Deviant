@@ -102,8 +102,8 @@ jobs:
           # As in a game: its own engine lies next to the player, and Wine puts ours in its place.
           mkdir -p game/lib own/x86_64-windows
           cp tests/{host.exe,native.dll} game/
-          mcs -unsafe -target:library -out:game/Guest.dll native/clr/test/embed/Guest.cs
-          cp /usr/lib/mono/4.5/{mscorlib,System.Core,System}.dll game/lib/
+          mcs -unsafe -d:WINDOWS -target:library -out:game/Guest.dll native/clr/test/embed/Guest.cs
+          cp /usr/lib/mono/4.5/{mscorlib,System.Core,System,System.Configuration,System.Security,System.Xml,Mono.Security}.dll game/lib/
           cp tests/native.dll game/mono-2.0-bdwgc.dll
           cp tests/mono-2.0-bdwgc.dll own/x86_64-windows/
           cd game

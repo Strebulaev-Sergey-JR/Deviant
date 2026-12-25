@@ -1,9 +1,9 @@
 #ifdef _WIN32
+#include "net.h"
+
 #include <winsock2.h>
 #include <mswsock.h>
 #include <ws2tcpip.h>
-
-#include "net.h"
 
 namespace clr::sys::net {
 

@@ -30,6 +30,7 @@ void addAllInternals() {
     addCultureInternals();
     addUnicodeInternals();
     addNetInternals();
+    if constexpr (sys::WINDOWS) addProcessInternals();
     addFileInternals();
     addSystemInternals();
     addWrittenInternals();

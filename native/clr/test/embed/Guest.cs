@@ -103,6 +103,33 @@ namespace Guest {
             var words = new Dictionary<string, int>(); foreach (string word in "one two three two three three".Split(' ')) { int n; words.TryGetValue(word, out n); words[word] = n + 1; }
             return string.Join(";", words) + " " + 1234.5678.ToString("N2", System.Globalization.CultureInfo.InvariantCulture) + " " + new DateTime(2024, 2, 29).AddYears(1).ToString("yyyy-MM-dd") + " " + typeof(Player).GetProperty("Kind").GetValue(new Player(), null) + " " + Encoding.UTF8.GetByteCount("caf\u00e9") + " " + Environment.OSVersion.Platform;
         }
+#if WINDOWS
+        // This program started once more, which then only says a word, and what Windows knows of the two.
+        public static string OtherPrograms(string path) {
+            var told = new StringBuilder();
+            using (var own = System.Diagnostics.Process.GetCurrentProcess()) told.Append(own.ProcessName.ToLowerInvariant()).Append(own.Modules.Count > 3).Append(own.WorkingSet64 > 1 << 20).Append(own.Threads != null);
+            var with = new System.Diagnostics.ProcessStartInfo(path, "say \"a b\"") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardInput = true };
+            with.EnvironmentVariables["CLR_GUEST"] = "there";
+            using (var other = System.Diagnostics.Process.Start(with)) {
+                other.StandardInput.WriteLine("and back");
+                other.StandardInput.Close();
+                told.Append(' ').Append(other.StandardOutput.ReadToEnd().Trim()).Append(' ').Append(other.WaitForExit(20000)).Append(other.ExitCode);
+            }
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("there is none.exe") { UseShellExecute = false }); } catch (System.ComponentModel.Win32Exception e) { told.Append(' ').Append(e.NativeErrorCode); }
+            return told.ToString();
+        }
+#endif
+        // Another thread and this one speak over a connection, and a reader is let go when it is closed.
+        public static string Connection() {
+            var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); listener.Start();
+            var client = new System.Net.Sockets.TcpClient(); var connecting = client.ConnectAsync(System.Net.IPAddress.Loopback, ((System.Net.IPEndPoint)listener.LocalEndpoint).Port);
+            var server = listener.AcceptTcpClient(); connecting.Wait(); listener.Stop();
+            var room = new byte[16]; var reading = client.GetStream().ReadAsync(room, 0, 16); server.GetStream().Write(new byte[] { 104, 105 }, 0, 2);
+            string how = Encoding.ASCII.GetString(room, 0, reading.Result);
+            var waits = new Thread(() => { try { server.Client.Receive(new byte[1]); how += " came back"; } catch (Exception) { how += " let go"; } });
+            waits.Start(); Thread.Sleep(200); server.Client.Close(); bool ended = waits.Join(10000); client.Close();
+            return how + " " + ended + " " + System.Net.Dns.GetHostAddresses("127.0.0.1")[0];
+        }
     }
     public static class Entry { static void Main(string[] all) { } }
 }

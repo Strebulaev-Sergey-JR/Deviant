@@ -1,9 +1,8 @@
 #ifdef _WIN32
+#include "rights.h"
+
 #include <windows.h>
 #include <aclapi.h>
-#include <sddl.h>
-
-#include "rights.h"
 
 namespace clr::sys::rights {
 
