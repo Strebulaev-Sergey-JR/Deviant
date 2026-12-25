@@ -347,6 +347,7 @@ bool Gpu::allocate(const VkMemoryRequirements& needs, Use use, bool alone, VkIma
 
 void Gpu::release(const Memory& memory) {
     if (!memory.chunk) return;
+    if (memory.target) targets -= memory.size;
     Guard guard(memoryLock_);
     Chunk& c = *memory.chunk;
     c.used -= memory.size;
@@ -372,6 +373,23 @@ void Gpu::release(const Memory& memory) {
     taken -= c.size;
     vk.FreeMemory(device, c.memory, nullptr);
     std::erase_if(chunks_, [&](auto& other) { return other.get() == &c; });
+}
+
+Gpu::Account Gpu::account() {
+    Account a;
+    a.targets = targets;
+    {
+        Guard guard(stagingLock_);
+        for (auto& b : staging_) a.staging += b->memory.size;
+    }
+    Guard guard(memoryLock_);
+    for (auto& c : chunks_) {
+        (c->use == Use::Image ? a.images : a.buffers) += c->used;
+        a.loose += c->size - c->used;
+    }
+    a.images -= std::min(a.images, a.targets);
+    a.buffers -= std::min(a.buffers, a.staging);
+    return a;
 }
 
 Chunk* Gpu::sparsest(const std::map<Chunk*, VkDeviceSize>& ours) {

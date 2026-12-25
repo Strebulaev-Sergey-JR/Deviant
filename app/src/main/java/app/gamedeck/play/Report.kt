@@ -31,7 +31,7 @@ object Report {
     private const val EXITS = 2
     private const val PROGRAMS = 6
     private const val PACE_LINES = 12
-    private val SIZES = setOf("taken", "saved", "disk")
+    private val SIZES = setOf("taken", "saved", "disk", "textures", "targets", "buffers", "staging", "loose")
     private val SIGN_INS = Regex("eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_.-]+")
     private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck|Deviant")
     private val ERRORS = Regex(":err:|^err: |^wine: |Unhandled|Assertion")

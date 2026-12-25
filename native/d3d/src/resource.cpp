@@ -299,6 +299,10 @@ HRESULT Image::make(VkFormat as, uint32_t less, VkImage& image, Memory& into) co
         into = {};
         return E_OUTOFMEMORY;
     }
+    if (desc.bind & (D3D11_BIND_RENDER_TARGET | D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_UNORDERED_ACCESS)) {
+        into.target = true;
+        gpu.targets += into.size;
+    }
     return S_OK;
 }
 
