@@ -51,7 +51,13 @@ html.dv:not(.dv-careful) .static_takeover_ctn,
 html.dv:not(.dv-careful) .home_page_takeover_sizer,
 html.dv:not(.dv-careful) .home_page_takeover_sizer_mobile,
 html.dv:not(.dv-careful) .apphub_background,
-html.dv:not(.dv-careful) .profile_header_bg_texture { display: none !important; }
+html.dv:not(.dv-careful) .apphub_HeaderBottomBG_ctn,
+html.dv:not(.dv-careful) .open_in_steam_container,
+html.dv:not(.dv-careful) .home_seasonal_banners,
+html.dv:not(.dv-careful) #StoreTemplate section a[href*="digitalgiftcards"] { display: none !important; }
+html.dv:not(.dv-careful) .profile_header_bg, html.dv:not(.dv-careful) .profile_header_bg_texture {
+    background: none !important;
+}
 html.dv .responsive_page_frame, html.dv .responsive_page_content, html.dv .responsive_page_template_content,
 html.dv .game_page_background, html.dv .page_content_ctn, html.dv .home_page_body_ctn, html.dv .home_ctn,
 html.dv .pagecontent, html.dv .apphub_Content, html.dv .profile_page, html.dv .profile_content,
@@ -74,6 +80,31 @@ html.dv .responsive_page_menu .menuitem, html.dv .responsive_page_menu .submenui
     text-shadow: none !important;
 }
 html.dv .menuitem.supernav_active, html.dv .submenuitem.active { color: var(--dv-accent) !important; }
+
+/* The newer pages' bar, and the store's row of menus under it. */
+html.dv header, html.dv header nav { background-color: var(--dv-bg) !important; background-image: none !important; }
+html.dv-store .Panel.Focusable:has(button.Focusable), html.dv-store .Panel.Focusable:has(button.Focusable) > div {
+    background: var(--dv-bg) !important;
+    box-shadow: none !important;
+}
+
+/* The search field of the bar: one box, with the button inside it. */
+html.dv .responsive_header form > div, html.dv header form > div {
+    background: var(--dv-card) !important;
+    border: 1px solid var(--dv-edge) !important;
+    border-radius: 14px !important;
+    overflow: hidden !important;
+    box-shadow: none !important;
+}
+html.dv .responsive_header form input, html.dv header form input,
+html.dv #CommunityTemplate input[type="text"], html.dv #StoreTemplate input[type="text"] {
+    background: transparent !important;
+    border: 0 !important;
+}
+html.dv .responsive_header form button, html.dv header form button {
+    background: transparent !important;
+    color: var(--dv-accent) !important;
+}
 
 /* ---------------------------------------------------------------- what is pressed */
 html.dv [class*="btn_green"], html.dv [class*="btnv6_green"], html.dv .btn_addtocart > a,
@@ -117,6 +148,36 @@ html.dv .dropcontainer, html.dv .popup_menu, html.dv .popup_body, html.dv .searc
     border-color: var(--dv-edge) !important;
     border-radius: 12px !important;
 }
+
+html.dv .btnv6_white_transparent {
+    background: var(--dv-high) !important;
+    border: 0 !important;
+    border-radius: 12px !important;
+    color: var(--dv-text) !important;
+}
+html.dv .btnv6_white_transparent span { color: var(--dv-text) !important; }
+html.dv form button[type="submit"]:not(header button):not(.responsive_header button) {
+    background: var(--dv-accent) !important;
+    border-radius: 12px !important;
+    color: var(--dv-on-accent) !important;
+}
+html.dv .responsive_local_menu_tab {
+    background-color: var(--dv-high) !important;
+    box-shadow: none !important;
+}
+html.dv .responsive_tab_control, html.dv .responsive_tab_control_inner { background: transparent !important; border: 0 !important; }
+html.dv .responsive_tab_control select, html.dv .responsive_tab_select {
+    background-color: var(--dv-card) !important;
+    border: 1px solid var(--dv-edge) !important;
+    border-radius: 12px !important;
+    padding: 8px 12px !important;
+}
+html.dv .app_tag {
+    background: var(--dv-soft) !important;
+    border-radius: 10px !important;
+    color: var(--dv-accent) !important;
+}
+html.dv .user_reviews a, html.dv .dev_row a, html.dv .user_reviews .game_review_summary { color: var(--dv-accent) !important; }
 
 /* ---------------------------------------------------------------- words */
 html.dv body, html.dv .game_area_description, html.dv .game_description_snippet,
@@ -198,3 +259,20 @@ html.dv-chat.dv-talking #dv-back {
 html.dv-chat.dv-talking .chat_main.singlewindow .chatTabs, html.dv-chat.dv-talking .chat_main.singlewindow .ChatTabs {
     padding-left: 52px !important;
 }
+
+/* ---------------------------------------------------------------- page by page */
+html.dv:not(.dv-careful) .ctn_background {
+    background: var(--dv-card) !important;
+    border-radius: 16px !important;
+}
+html.dv .page_header_ctn, html.dv .search_page .page_content_ctn, html.dv .sortbox { background: transparent !important; }
+html.dv .searchbar, html.dv .search_results_filtered_warning, html.dv .user_reviews,
+html.dv .apphub_HomeHeaderContent, html.dv .apphub_HeaderBottom, html.dv .forum_area, html.dv .rightbox {
+    background: var(--dv-card) !important;
+    border: 0 !important;
+    border-radius: 14px !important;
+}
+html.dv .forum_topic { border-radius: 0 !important; }
+html.dv .apphub_Stats, html.dv .apphub_HomeHeader { background: transparent !important; border: 0 !important; }
+html.dv .discount_prices, html.dv .game_purchase_action_bg, html.dv .game_purchase_price,
+html.dv .apphub_StoreAppText { background: transparent !important; border: 0 !important; }

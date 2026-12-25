@@ -22,7 +22,7 @@ const PAGES = {
     app: `${STORE}/app/620/`,
     search: `${STORE}/search/?term=portal`,
     wishlist: `${STORE}/wishlist/profiles/76561197960287930/`,
-    profile: `${COMMUNITY}/profiles/76561197960287930/`,
+    profile: `${COMMUNITY}/id/robinwalker/`,
     hub: `${COMMUNITY}/app/620`,
     discussions: `${COMMUNITY}/app/620/discussions/`,
     market: `${COMMUNITY}/market/`,

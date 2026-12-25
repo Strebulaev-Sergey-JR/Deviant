@@ -20,6 +20,14 @@ jobs:
           persist-credentials: false
       - run: npm install --no-save playwright@1.49.1 && npx playwright install --with-deps chromium
       - run: node tests/steam/look.js results
+      # The first screens of all pages on one sheet, as they came and as they are dressed.
+      - if: always()
+        run: |
+          cd results
+          for n in before after; do
+              montage -label '%t' $(ls *-$n.png) -tile 5x -geometry 412x+8+8 sheet-$n.jpg
+              montage -label '%t' $(ls *-$n-[23].png) -tile 6x -geometry 412x+8+8 sheet-$n-scrolled.jpg
+          done
       - uses: actions/upload-artifact@v7
         if: always()
         with:
