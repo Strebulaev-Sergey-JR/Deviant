@@ -40,6 +40,17 @@ void giveCodeRoom(uint32_t* room, size_t) {
     NtFreeVirtualMemory(nt::PROCESS, &at, &whole, MEM_RELEASE);
 }
 
+void* takeRoom(size_t size) {
+    void* at = nullptr;
+    SIZE_T whole = size;
+    if (NtAllocateVirtualMemory(nt::PROCESS, &at, 0, &whole, MEM_RESERVE | MEM_COMMIT | MEM_TOP_DOWN, PAGE_READWRITE)) {
+        NtTerminateProcess(nt::PROCESS, STATUS_NO_MEMORY);
+    }
+    return at;
+}
+
+void giveRoom(void* room, size_t size) { giveCodeRoom(static_cast<uint32_t*>(room), size); }
+
 void clean(uint32_t* from, uint32_t* to) {
     // On some systems every look at this register is a call of the kernel.
     static uint64_t known = 0;

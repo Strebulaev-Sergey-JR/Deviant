@@ -62,6 +62,7 @@ bool aimBranch(uint32_t* branch, const uint32_t* to) {
 }
 
 constexpr uint64_t NOWHERE = ~0ull, PAGE = 0x1000;
+constexpr size_t TABLE_SIZE = sizeof(TableEntry) << TABLE_BITS;
 
 }  // namespace
 
@@ -129,10 +130,11 @@ struct Machine::Parts {
     std::vector<std::unique_ptr<uint64_t[]>> oldLists, olderLists;
     size_t taken = 0;
     std::vector<std::unique_ptr<Room>> rooms;
-    std::vector<std::unique_ptr<TableEntry[]>> tables;
+    std::vector<TableEntry*> tables;  // of the threads
     Counts counts;
 
     explicit Parts(const Options& given) : options(given), translator(options, shared) { newRoom(); }
+    ~Parts() { for (TableEntry* table : tables) system::giveRoom(table, TABLE_SIZE); }
 
     bool newRoom() {
         auto room = std::make_unique<Room>();
@@ -155,7 +157,7 @@ struct Machine::Parts {
         newList(list ? numbers.size() : 1 << 12);
         if (rooms.size() > 1) rooms.erase(rooms.begin());
         if (!rooms.empty()) for (const Site& site : rooms.back()->sites) part(site);
-        for (const auto& table : tables) clear(table.get());
+        for (TableEntry* table : tables) clear(table);
         rooms.push_back(std::move(room));
         return true;
     }
@@ -306,8 +308,17 @@ struct Machine::Parts {
     }
 
     static TableEntry& entry(void* table, uint64_t key) { return static_cast<TableEntry*>(table)[key & ((1u << TABLE_BITS) - 1)]; }
+    // Zeros are nobody's key anywhere but in the first place, where a key of 0 belongs. So a new table
+    // is as good as empty, and a thread that runs little code has only a little of it in memory.
+    static TableEntry* newTable() {
+        auto* const table = static_cast<TableEntry*>(system::takeRoom(TABLE_SIZE));
+        table[0].pc = NOWHERE;
+        return table;
+    }
     static void clear(TableEntry* table) {
-        for (size_t n = 0; n < size_t(1) << TABLE_BITS; n++) __atomic_store_n(&table[n].pc, NOWHERE, __ATOMIC_RELAXED);
+        for (size_t n = 0; n < size_t(1) << TABLE_BITS; n++) {
+            if (__atomic_load_n(&table[n].pc, __ATOMIC_RELAXED)) __atomic_store_n(&table[n].pc, NOWHERE, __ATOMIC_RELAXED);
+        }
     }
 
     // Has a jump that went straight to another stretch ask for the way again.
@@ -349,8 +360,8 @@ struct Machine::Parts {
         __atomic_store_n(&entries(list.get())[placeOf(key)].code, nullptr, __ATOMIC_RELAXED);
         // A thread that just found it there notes that down first and then looks once more.
         __atomic_thread_fence(__ATOMIC_SEQ_CST);
-        for (const auto& table : tables) {
-            TableEntry& e = entry(table.get(), key);
+        for (TableEntry* table : tables) {
+            TableEntry& e = entry(table, key);
             if (__atomic_load_n(&e.pc, __ATOMIC_RELAXED) == key) __atomic_store_n(&e.pc, NOWHERE, __ATOMIC_RELAXED);
         }
     }
@@ -383,9 +394,8 @@ Stop Machine::run(State& state, uint64_t finish, bool stopped) {
     Parts& p = *parts;
     if (!state.table) {
         const Holding holding(p.lock);
-        p.tables.push_back(std::make_unique<TableEntry[]>(size_t(1) << TABLE_BITS));
-        state.table = p.tables.back().get();
-        Parts::clear(p.tables.back().get());
+        p.tables.push_back(Parts::newTable());
+        state.table = p.tables.back();
     }
     bool link = false;
     for (;; stopped = false) {
@@ -529,7 +539,8 @@ void Machine::forgetThread(State& state) {
     const Holding holding(parts->lock);
     auto& tables = parts->tables;
     for (size_t n = 0; n < tables.size(); n++) {
-        if (tables[n].get() != state.table) continue;
+        if (tables[n] != state.table) continue;
+        system::giveRoom(tables[n], TABLE_SIZE);
         tables.erase(tables.begin() + ptrdiff_t(n));
         break;
     }

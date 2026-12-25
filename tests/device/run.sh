@@ -69,6 +69,7 @@ collect() { # name
     on ps -A -o PID,RSS,NAME,ARGS > "$results/$1.ps.txt"
     held > "$results/$1.memory.txt"
     on dumpsys meminfo $package:game > "$results/$1.app.txt"
+    pieces > "$results/$1.pieces.txt"
 }
 
 # What each program of the app holds: what is shared counts by the part of it, in kilobytes.
@@ -78,6 +79,19 @@ held() {
         # Not with echo, which would take the "\t" in a Windows path for a tab.
         printf "%s\n" "$(grep -E "^(Pss|Pss_Anon|Pss_File|Rss|SwapPss):" $p/smaps_rollup | tr -s " " | cut -d" " -f1,2 | tr "\n" " ") $(tr "\0" " " < $p/cmdline | cut -c1-150)"
     done' 2>/dev/null | sort -t' ' -k4 -rn
+}
+
+# The largest pieces of memory that the largest programs hold, in kilobytes: in memory, of these its
+# own, and set aside.
+pieces() {
+    for id in $(on ps -A -o PID,RSS,ARGS | grep -E 'exe|:game' | sort -k2 -rn | head -4 | tr -s ' ' | sed 's/^ //' | cut -d' ' -f1); do
+        echo "== $(as_app "cat /proc/$id/cmdline" 2>/dev/null | tr '\0' ' ' | cut -c1-120)"
+        as_app "cat /proc/$id/smaps" 2>/dev/null | tr -d '\r' | awk '
+            /^[0-9a-f]+-[0-9a-f]+ / { name = $1 " " $2; for (i = 6; i <= NF; i++) name = name " " $i }
+            /^Size:/ { size = $2 } /^Pss:/ { pss = $2 }
+            /^Private_Dirty:/ { dirty = $2 }
+            /^VmFlags:/ { if (pss > 0) print pss, dirty, size, name }' | sort -rn | head -40
+    done
 }
 
 # The room that the app's files take on the disk, in kilobytes.
