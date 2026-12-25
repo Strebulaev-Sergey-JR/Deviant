@@ -366,4 +366,5 @@
     <string name="steam_preferences">Налаштування крамниці</string>
     <string name="steam_family">Родина Steam</string>
     <string name="steam_support">Підтримка Steam</string>
+    <string name="steam_voice_title">Голосовий чат</string>
 </resources>

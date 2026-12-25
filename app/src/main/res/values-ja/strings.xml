@@ -366,4 +366,5 @@
     <string name="steam_preferences">ストア設定</string>
     <string name="steam_family">Steamファミリー</string>
     <string name="steam_support">Steamサポート</string>
+    <string name="steam_voice_title">ボイスチャット</string>
 </resources>

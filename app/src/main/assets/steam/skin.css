@@ -97,7 +97,7 @@ html.dv .responsive_header form > div, html.dv header form > div {
     box-shadow: none !important;
 }
 html.dv .responsive_header form input, html.dv header form input,
-html.dv #CommunityTemplate input[type="text"], html.dv #StoreTemplate input[type="text"] {
+html.dv:not(.dv-careful) #CommunityTemplate input[type="text"], html.dv:not(.dv-careful) #StoreTemplate input[type="text"] {
     background: transparent !important;
     border: 0 !important;
 }

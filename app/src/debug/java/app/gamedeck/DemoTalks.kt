@@ -15,7 +15,7 @@ class DemoTalks : Talks {
         Message(false, "Are you playing tonight?", now - 90_000),
         Message(true, "Yes, after nine", now - 89_000),
         Message(false, "Then Portal 2, the second chapter. I have a long message here to see how it wraps on a narrow screen.", now - 120),
-        Message(false, "[sticker type=\"Winter2019CozyYul\" limit=\"0\"][/sticker]", now - 100),
+        Message(false, "[sticker type=\"Happy Painter\" limit=\"0\"][/sticker]", now - 100),
         Message(false, "Look: https://store.steampowered.com/app/620/", now - 90),
     )
 

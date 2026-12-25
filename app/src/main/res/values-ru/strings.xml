@@ -366,4 +366,5 @@
     <string name="steam_preferences">Настройки магазина</string>
     <string name="steam_family">Семья Steam</string>
     <string name="steam_support">Поддержка Steam</string>
+    <string name="steam_voice_title">Голосовой чат</string>
 </resources>

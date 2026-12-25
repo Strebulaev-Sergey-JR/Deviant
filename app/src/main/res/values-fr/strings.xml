@@ -366,4 +366,5 @@
     <string name="steam_preferences">Préférences du magasin</string>
     <string name="steam_family">Famille Steam</string>
     <string name="steam_support">Assistance Steam</string>
+    <string name="steam_voice_title">Chat vocal</string>
 </resources>

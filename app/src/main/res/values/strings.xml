@@ -368,4 +368,5 @@
     <string name="steam_preferences">Store preferences</string>
     <string name="steam_family">Steam Family</string>
     <string name="steam_support">Steam Support</string>
+    <string name="steam_voice_title">Voice chat</string>
 </resources>

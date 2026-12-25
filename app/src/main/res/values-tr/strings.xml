@@ -366,4 +366,5 @@
     <string name="steam_preferences">Mağaza tercihleri</string>
     <string name="steam_family">Steam Ailesi</string>
     <string name="steam_support">Steam Destek</string>
+    <string name="steam_voice_title">Sesli sohbet</string>
 </resources>

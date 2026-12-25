@@ -1,5 +1,7 @@
 package app.gamedeck.steam
 
+import android.net.Uri
+
 /**
  * A message as it is shown: Steam writes stickers, pictures and faces into the text as marks. Only
  * Steam's own addresses are fetched by themselves; any other stays a link to press.
@@ -20,7 +22,7 @@ class Rich(val text: String, val picture: String? = null, val small: Boolean = f
             val whole = message.trim()
             STICKER.find(whole)?.let {
                 val name = it.groupValues[1].ifEmpty { it.groupValues[2] }
-                return Rich(whole.removeRange(it.range).trim(), "$ECONOMY/sticker/${name.replace(" ", "%20")}", name = name)
+                return Rich(whole.removeRange(it.range).trim(), "$ECONOMY/sticker/${Uri.encode(name)}", name = name)
             }
             FACE.matchEntire(whole)?.let {
                 val name = it.groupValues[1].ifEmpty { it.groupValues[2] }

@@ -366,4 +366,5 @@
     <string name="steam_preferences">商店偏好设置</string>
     <string name="steam_family">Steam 家庭</string>
     <string name="steam_support">Steam 客服</string>
+    <string name="steam_voice_title">语音聊天</string>
 </resources>

@@ -366,4 +366,5 @@
     <string name="steam_preferences">Shopeinstellungen</string>
     <string name="steam_family">Steam-Familie</string>
     <string name="steam_support">Steam-Support</string>
+    <string name="steam_voice_title">Sprachchat</string>
 </resources>

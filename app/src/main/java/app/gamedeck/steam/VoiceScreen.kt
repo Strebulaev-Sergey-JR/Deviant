@@ -12,7 +12,7 @@ import app.gamedeck.SteamWeb
  * are, whatever else is opened.
  */
 class VoiceScreen(page: SteamPage) :
-    WebScreen(page, "${SteamPage.COMMUNITY}/chat/", page.activity.getString(R.string.steam_voice), voice = true) {
+    WebScreen(page, "${SteamPage.COMMUNITY}/chat/", page.activity.getString(R.string.steam_voice_title), voice = true) {
     private val handler = Handler(Looper.getMainLooper())
     private var talking = false
     private var silent = 0
