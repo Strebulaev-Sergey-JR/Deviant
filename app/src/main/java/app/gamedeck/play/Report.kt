@@ -43,9 +43,9 @@ object Report {
     )
 
     /** Noted when the game's desktop starts, for a report made later or from the library. */
-    fun started(context: Context, appId: Int, command: List<String>, settings: GameSettings) {
-        val direct3d = if (settings.direct3d == Direct3D.OWN) "Deviant's own Direct3D" else "DXVK"
-        val translator = if (settings.translator == Translator.OWN) "Deviant's own translator" else "FEX"
+    fun started(context: Context, appId: Int, command: List<String>, settings: GameSettings, parts: Parts.Choice) {
+        val direct3d = if (parts.direct3d) "Deviant's own Direct3D" else "DXVK"
+        val translator = if (parts.translator) "Deviant's own translator" else "FEX"
         // What the player typed stays with the player.
         val chosen = settings.copy(program = null, arguments = "").toString()
         file(context).writeText("$appId\n${command.joinToString(" ")}\nWith: $direct3d, $translator\n$chosen\n${free(context)} MB of memory were free before it")

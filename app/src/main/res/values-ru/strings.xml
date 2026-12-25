@@ -171,12 +171,14 @@
         <item>Низкая</item>
     </string-array>
     <string-array name="direct3d">
+        <item>Автоматически</item>
         <item>DXVK</item>
-        <item>Deviant (бета)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="translators">
+        <item>Автоматически</item>
         <item>FEX</item>
-        <item>Deviant (бета)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>Автоматически</item>
@@ -285,12 +287,14 @@
         <item>Четверть разрешения, минимум ОЗУ</item>
     </string-array>
     <string-array name="direct3d_notes">
+        <item>Подбирается под игру и телефон</item>
         <item>Стандартный, работает поверх Vulkan</item>
-        <item>Собственный, в разработке</item>
+        <item>Собственный, сделан для телефонов</item>
     </string-array>
     <string-array name="translator_notes">
+        <item>Подбирается под игру и телефон</item>
         <item>Стандартный</item>
-        <item>Собственный, в разработке</item>
+        <item>Собственный, сделан для телефонов</item>
     </string-array>
     <string-array name="control_notes">
         <item>Для игр с поддержкой контроллера</item>

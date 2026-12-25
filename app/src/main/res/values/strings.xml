@@ -173,12 +173,14 @@
         <item>Low</item>
     </string-array>
     <string-array name="direct3d">
+        <item>Automatic</item>
         <item>DXVK</item>
-        <item>Deviant (beta)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="translators">
+        <item>Automatic</item>
         <item>FEX</item>
-        <item>Deviant (beta)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>Automatic</item>
@@ -287,12 +289,14 @@
         <item>Quarter resolution, the least RAM</item>
     </string-array>
     <string-array name="direct3d_notes">
+        <item>Chosen for this game and phone</item>
         <item>Standard, runs on Vulkan</item>
-        <item>Our own, in development</item>
+        <item>Our own, made for phones</item>
     </string-array>
     <string-array name="translator_notes">
+        <item>Chosen for this game and phone</item>
         <item>Standard</item>
-        <item>Our own, in development</item>
+        <item>Our own, made for phones</item>
     </string-array>
     <string-array name="control_notes">
         <item>For games with controller support</item>

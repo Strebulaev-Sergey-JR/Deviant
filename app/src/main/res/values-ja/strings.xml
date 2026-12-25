@@ -171,12 +171,14 @@
         <item>低</item>
     </string-array>
     <string-array name="direct3d">
+        <item>自動</item>
         <item>DXVK</item>
-        <item>Deviant (ベータ)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="translators">
+        <item>自動</item>
         <item>FEX</item>
-        <item>Deviant (ベータ)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>自動</item>
@@ -285,12 +287,14 @@
         <item>ぼやけるがメモリ最少</item>
     </string-array>
     <string-array name="direct3d_notes">
-        <item>ほとんどのゲームで動作</item>
-        <item>独自開発、テスト中</item>
+        <item>ゲームと端末に合わせて選択</item>
+        <item>標準、Vulkan上で動作</item>
+        <item>スマホ向けの独自開発</item>
     </string-array>
     <string-array name="translator_notes">
-        <item>ほとんどのゲームで動作</item>
-        <item>独自開発、テスト中</item>
+        <item>ゲームと端末に合わせて選択</item>
+        <item>標準</item>
+        <item>スマホ向けの独自開発</item>
     </string-array>
     <string-array name="control_notes">
         <item>コントローラー対応ゲーム向け</item>

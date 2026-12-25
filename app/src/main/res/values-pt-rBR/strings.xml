@@ -171,12 +171,14 @@
         <item>Baixo</item>
     </string-array>
     <string-array name="direct3d">
+        <item>Automático</item>
         <item>DXVK</item>
-        <item>Deviant (beta)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="translators">
+        <item>Automático</item>
         <item>FEX</item>
-        <item>Deviant (beta)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>Automática</item>
@@ -285,12 +287,14 @@
         <item>Borrado, o mínimo de RAM</item>
     </string-array>
     <string-array name="direct3d_notes">
-        <item>Funciona com a maioria dos jogos</item>
-        <item>O nosso, ainda em testes</item>
+        <item>Conforme o jogo e o celular</item>
+        <item>Padrão, funciona sobre Vulkan</item>
+        <item>O nosso, feito para celulares</item>
     </string-array>
     <string-array name="translator_notes">
-        <item>Funciona com a maioria dos jogos</item>
-        <item>A nossa, ainda em testes</item>
+        <item>Conforme o jogo e o celular</item>
+        <item>Padrão</item>
+        <item>O nosso, feito para celulares</item>
     </string-array>
     <string-array name="control_notes">
         <item>Para jogos feitos para controle</item>

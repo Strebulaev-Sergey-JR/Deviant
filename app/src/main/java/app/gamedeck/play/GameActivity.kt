@@ -66,6 +66,8 @@ class GameActivity : Activity(), Desktop.Events {
     lateinit var settings: GameSettings
         private set
     private var appId = 0
+    private lateinit var parts: Parts.Choice
+    private var trial: Trial? = null
     private var desktop: Desktop? = null
     private var pointer: Pointer? = null
     private var screenPad: ScreenPad? = null
@@ -136,12 +138,14 @@ class GameActivity : Activity(), Desktop.Events {
         }
         try {
             say(getString(R.string.starting))
+            Parts.judge(this, File(filesDir, "wine/wine.log"))
+            parts = Parts.choose(this, appId, settings)
             WindowsRuntime.install(this, ::say)
             wine = Wine(
                 this,
                 variables(),
-                ownDirect3D = settings.direct3d == Direct3D.OWN,
-                ownTranslator = settings.translator == Translator.OWN,
+                ownDirect3D = parts.direct3d,
+                ownTranslator = parts.translator,
                 store = if (besideSteam || intent.getBooleanExtra(EXTRA_STEAM, false)) Wine.STEAM else appId.toString(),
                 saving = settings.saveMemory,
             )
@@ -334,7 +338,9 @@ class GameActivity : Activity(), Desktop.Events {
         // The player may have left while everything was getting ready.
         if (!visible) pause()
 
-        Report.started(this, appId, command, settings)
+        Report.started(this, appId, command, settings, parts)
+        // Steam's own window and the programs of the tests are no game to judge the parts by.
+        if (appId > 0 && !(debuggable && intent.hasExtra(EXTRA_PROGRAM))) trial = Parts.begin(this, appId, settings, parts)
         Thread({
             // Its programs take over how urgent the thread that starts them is, and this screen's own is more so.
             Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT)
@@ -345,6 +351,7 @@ class GameActivity : Activity(), Desktop.Events {
                 return@Thread
             }
             Log.i(TAG, "the desktop ended with $code")
+            trial?.ended()
             // The driver normally ends this process by itself. If it is still here, finish the job.
             Thread.sleep(EXIT_GRACE)
             if (shown) leave() else fail(getString(R.string.ended_early, code))
@@ -429,11 +436,21 @@ class GameActivity : Activity(), Desktop.Events {
                 Pace.sample(this, seconds)
                 if (rate.look()) runOnUiThread(::askForRate)
                 browser?.look(programs, steamState() == "signed")
+                trial?.look(SystemClock.elapsedRealtime())
+                if (trial?.wantsPicture == true) runOnUiThread(::lookForPicture)
             }
             val settled = seconds > SETTLED_AFTER && browser?.settled != false
             Thread.sleep(if (settled) SELDOM else OFTEN)
         }
     }
+
+    /** A game that draws with windows alone has shown a picture with the first of them. */
+    private fun lookForPicture() {
+        val surface = desktop?.surface()
+        if (surface != null) trial?.lookAt(surface) else if (shown && !steamStarts && windowShown) trial?.shown()
+    }
+
+    private var windowShown = false
 
     /** Scales the desktop into the screen and tells the input layer where it went. */
     fun fit() {
@@ -470,7 +487,10 @@ class GameActivity : Activity(), Desktop.Events {
 
     override fun desktopResized(width: Int, height: Int) = fit()
 
-    override fun programWindowShown() = reveal()
+    override fun programWindowShown() {
+        windowShown = true
+        reveal()
+    }
 
     private fun reveal() {
         if (shown || steamStarts) return
@@ -620,6 +640,7 @@ class GameActivity : Activity(), Desktop.Events {
 
     fun quit() {
         lastRun(this).delete()
+        trial?.left()
         say(getString(R.string.closing))
         status.visibility = View.VISIBLE
         Thread {

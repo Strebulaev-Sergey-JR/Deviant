@@ -171,12 +171,14 @@
         <item>低</item>
     </string-array>
     <string-array name="direct3d">
+        <item>自动</item>
         <item>DXVK</item>
-        <item>Deviant (测试版)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="translators">
+        <item>自动</item>
         <item>FEX</item>
-        <item>Deviant (测试版)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>自动</item>
@@ -285,12 +287,14 @@
         <item>模糊，内存最少</item>
     </string-array>
     <string-array name="direct3d_notes">
-        <item>适用于大多数游戏</item>
-        <item>自研版本，仍在测试</item>
+        <item>按游戏和手机选择</item>
+        <item>标准，基于 Vulkan</item>
+        <item>自研，专为手机打造</item>
     </string-array>
     <string-array name="translator_notes">
-        <item>适用于大多数游戏</item>
-        <item>自研版本，仍在测试</item>
+        <item>按游戏和手机选择</item>
+        <item>标准</item>
+        <item>自研，专为手机打造</item>
     </string-array>
     <string-array name="control_notes">
         <item>适合手柄游戏</item>

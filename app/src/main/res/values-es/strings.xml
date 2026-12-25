@@ -171,12 +171,14 @@
         <item>Bajo</item>
     </string-array>
     <string-array name="direct3d">
+        <item>Automático</item>
         <item>DXVK</item>
-        <item>Deviant (beta)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="translators">
+        <item>Automático</item>
         <item>FEX</item>
-        <item>Deviant (beta)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>Automática</item>
@@ -285,12 +287,14 @@
         <item>Borroso, la mínima RAM</item>
     </string-array>
     <string-array name="direct3d_notes">
-        <item>Funciona con casi todos los juegos</item>
-        <item>El nuestro, aún en pruebas</item>
+        <item>Según el juego y el teléfono</item>
+        <item>Estándar, funciona sobre Vulkan</item>
+        <item>El nuestro, hecho para teléfonos</item>
     </string-array>
     <string-array name="translator_notes">
-        <item>Funciona con casi todos los juegos</item>
-        <item>La nuestra, aún en pruebas</item>
+        <item>Según el juego y el teléfono</item>
+        <item>Estándar</item>
+        <item>El nuestro, hecho para teléfonos</item>
     </string-array>
     <string-array name="control_notes">
         <item>Para juegos pensados para mando</item>

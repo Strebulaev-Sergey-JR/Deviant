@@ -48,7 +48,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         pick(
             R.drawable.ic_layers, R.string.option_textures, R.string.option_textures_note, R.array.texture_sizes,
             { it.textures.ordinal },
-            shown = { Phone.olderTranslator(activity) || settings.direct3d == Direct3D.OWN },
+            shown = { Phone.olderTranslator(activity) || parts().direct3d },
         ) { settings.copy(textures = Textures.entries[it]) }
         pick(R.drawable.ic_cube, R.string.option_direct3d, R.string.option_direct3d_note, R.array.direct3d, { it.direct3d.ordinal }) {
             settings.copy(direct3d = Direct3D.entries[it])
@@ -58,7 +58,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         }
         switch(
             R.drawable.ic_layers, R.string.option_small_textures, R.string.option_small_textures_note, { it.smallTextures },
-            shown = { settings.direct3d == Direct3D.OWN && settings.saveMemory },
+            shown = { parts().direct3d && settings.saveMemory },
         ) { settings.copy(smallTextures = it) }
         switch(R.drawable.ic_ratio, R.string.picture_stretched, R.string.picture_stretched_note, { it.stretch }) { settings.copy(stretch = it) }
         switch(R.drawable.ic_bars, R.string.option_fps, R.string.option_fps_note, { it.showFps }) { settings.copy(showFps = it) }
@@ -96,7 +96,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
             R.drawable.ic_bolt, R.string.option_fast_translation, R.string.option_fast_translation_note, { it.fastTranslation },
             shown = { !needsOrder },
         ) { settings.copy(fastTranslation = it) }
-        switch(R.drawable.ic_chip, R.string.option_avx, R.string.option_avx_note, { it.avx }, shown = { settings.translator == Translator.OWN }) {
+        switch(R.drawable.ic_chip, R.string.option_avx, R.string.option_avx_note, { it.avx }, shown = { parts().translator }) {
             settings.copy(avx = it)
         }
         switch(R.drawable.ic_sync, R.string.option_fast_sync, R.string.option_fast_sync_note, { it.fastSync }) {
@@ -117,6 +117,8 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
             activity.ask(activity.getString(R.string.option_reset_question), R.string.reset) { save(GameSettings()) }
         }
     }
+
+    private fun parts() = Parts.choose(activity, appId, settings)
 
     private fun save(next: GameSettings) {
         settings = next

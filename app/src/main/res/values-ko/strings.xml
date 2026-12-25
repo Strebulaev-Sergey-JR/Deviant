@@ -171,12 +171,14 @@
         <item>낮음</item>
     </string-array>
     <string-array name="direct3d">
+        <item>자동</item>
         <item>DXVK</item>
-        <item>Deviant (베타)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="translators">
+        <item>자동</item>
         <item>FEX</item>
-        <item>Deviant (베타)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>자동</item>
@@ -285,12 +287,14 @@
         <item>흐림, 램 가장 적게</item>
     </string-array>
     <string-array name="direct3d_notes">
-        <item>대부분의 게임에서 작동</item>
-        <item>자체 제작, 시험 중</item>
+        <item>게임과 휴대폰에 맞게 선택</item>
+        <item>표준, Vulkan으로 작동</item>
+        <item>휴대폰용 자체 제작</item>
     </string-array>
     <string-array name="translator_notes">
-        <item>대부분의 게임에서 작동</item>
-        <item>자체 제작, 시험 중</item>
+        <item>게임과 휴대폰에 맞게 선택</item>
+        <item>표준</item>
+        <item>휴대폰용 자체 제작</item>
     </string-array>
     <string-array name="control_notes">
         <item>패드용 게임에 알맞음</item>

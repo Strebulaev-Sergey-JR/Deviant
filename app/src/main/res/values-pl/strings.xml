@@ -171,12 +171,14 @@
         <item>Niska</item>
     </string-array>
     <string-array name="direct3d">
+        <item>Automatycznie</item>
         <item>DXVK</item>
-        <item>Deviant (beta)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="translators">
+        <item>Automatycznie</item>
         <item>FEX</item>
-        <item>Deviant (beta)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>Automatycznie</item>
@@ -285,12 +287,14 @@
         <item>Rozmyte, najmniej RAM</item>
     </string-array>
     <string-array name="direct3d_notes">
-        <item>Działa z większością gier</item>
-        <item>Nasz własny, wciąż testowany</item>
+        <item>Dobierany do gry i telefonu</item>
+        <item>Standardowy, działa na Vulkanie</item>
+        <item>Nasz własny, na telefony</item>
     </string-array>
     <string-array name="translator_notes">
-        <item>Działa z większością gier</item>
-        <item>Nasza własna, wciąż testowana</item>
+        <item>Dobierany do gry i telefonu</item>
+        <item>Standardowy</item>
+        <item>Nasz własny, na telefony</item>
     </string-array>
     <string-array name="control_notes">
         <item>Do gier pod kontroler</item>

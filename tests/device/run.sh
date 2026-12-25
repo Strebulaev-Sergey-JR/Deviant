@@ -41,6 +41,14 @@ for file in "$programs"/*.exe "$programs"/*.dll; do
 done
 as_app "ls -l files/test"
 
+# The launch settings that differ from the usual ones, for a program of the tests.
+settings() { # JSON
+    echo "$1" > "$results/0.json"
+    device push "$results/0.json" /data/local/tmp/0.json >/dev/null
+    as_app "mkdir -p files/settings && cp /data/local/tmp/0.json files/settings/0.json"
+}
+READY='{"renderer":"READY","x86":"READY"}'
+
 test_log() { as_app "cat files/wine/prefix/drive_c/gamedeck-test.log" 2>/dev/null | tr -d '\r'; }
 
 start() { # program, extra variables
@@ -149,6 +157,7 @@ check "a controller is seen" '^controller connected' "$results/window.test.log"
 check "a screen button is pressed" '^buttons 1000' "$results/window.test.log"
 check "a finger slides from one button to the next" '^buttons 4000' "$results/window.test.log"
 check "sound plays" '^sound write 0 played [1-9]' "$results/window.test.log"
+check "left to itself the app takes its own translator" 'gamedeckcpu64' "$results/window.wine.log"
 as_app "cat files/wine/prefix/user.reg" > "$results/user.reg"
 check "no window of tray icons over the game" '"ShowSystray"=dword:00000000' "$results/user.reg"
 room window
@@ -258,6 +267,7 @@ check "Play finds and starts the program" '^window 1280 720' "$results/game.test
 check "Windows programs wait for one another the fast way" 'fsync: up and running' "$results/game.wine.log"
 
 say "3D picture"
+settings "$READY"
 start vulkan.exe "WINEDEBUG=err+all,warn+vulkan,+vulkan"
 wait_for 'frames 200|failed|no device|cannot|missing' 300
 sleep 3
@@ -276,7 +286,7 @@ collect vulkan-legacy
 # 0x807001 is 2.7.1 the way Vulkan writes a version.
 check "the older translator loads" 'Engine name "DXVK", engine version 0x807001' "$results/vulkan-legacy.wine.log"
 check "a 3D game reaches the graphics driver through it" '^vulkan device ' "$results/vulkan-legacy.test.log"
-as_app "rm files/dxvk-legacy"
+as_app "rm files/dxvk-legacy files/settings/0.json"
 
 say "Deviant's own Direct3D 11"
 echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false,"direct3d":"OWN"}' > "$results/0.json"
@@ -320,11 +330,42 @@ for program in window window32; do
 done
 as_app "rm files/settings/0.json"
 # And back to the ready-made one, as somebody would who is not content with ours.
+settings "$READY"
 start window.exe "WINEDEBUG=err+all,+loaddll"
 wait_for '^window' 180
 collect back
 check "the ready-made one comes back" '^window 1280 720' "$results/back.test.log"
 if grep -q gamedeckcpu "$results/back.wine.log"; then say "FAIL ours is out of the way then"; failed=1; else say "PASS ours is out of the way then"; fi
+as_app "rm files/settings/0.json"
+
+say "a game that ends at once with our own parts"
+play_game() {
+    launch=$((launch + 1))
+    on am force-stop $package
+    device logcat -c
+    on "am start -n $package/.play.GameActivity --el launch $launch --ei app 999 --es variables 'WINEDEBUG=err+all,+loaddll'"
+}
+# It only computes, writes down what came out, and is gone before it has shown anything.
+as_app "cp files/test/cpu64.exe files/games/999/bin/Game.exe"
+play_game
+# The game takes the whole process of the app with it as it ends.
+for _ in $(seq 40); do
+    sleep 3
+    on pidof $package:game >/dev/null || break
+    device logcat -d | grep -q 'own parts with 999' && break
+done
+collect gives-up
+check "ours were tried first" 'gamedeckcpu64' "$results/gives-up.wine.log"
+as_app "cp files/test/window.exe files/games/999/bin/Game.exe && rm -f files/wine/prefix/drive_c/gamedeck-test.log"
+play_game
+wait_for '^window' 180
+sleep 3
+collect gave-up
+cat "$results/gives-up.logcat.txt" "$results/gave-up.logcat.txt" > "$results/gave-up.said.txt"
+check "the app sees that it came to nothing" 'own parts with 999: failed' "$results/gave-up.said.txt"
+check "its next start works" '^window 1280 720' "$results/gave-up.test.log"
+if grep -q gamedeckcpu "$results/gave-up.wine.log"; then say "FAIL with the ready-made ones"; failed=1; else say "PASS with the ready-made ones"; fi
+as_app "rm -rf files/parts"
 
 say "a Windows folder and a runtime as earlier versions of the app left them"
 on am force-stop $package
@@ -384,6 +425,7 @@ watch_steam() { # name, extra variables
     on ps -A -o PID,RSS,ARGS | grep -i 'steam' | cut -c1-300 > "$results/$1.ps.txt"
     as_app "cat \"$steam_logs/steamui_html.txt\"" > "$results/$1.html.txt" 2>&1
 }
+settings "$READY"
 watch_steam steam "${STEAM_VARIABLES:-}"
 held > "$results/steam.memory.txt"
 room steam

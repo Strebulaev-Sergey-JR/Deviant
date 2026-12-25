@@ -24,7 +24,7 @@ enum class Preset {
             FASTER -> base.copy(screen = Screen.LOW, textures = Textures.HALF)
             PICTURE -> base.copy(screen = Screen.NATIVE, textures = Textures.FULL, smallTextures = false)
             BATTERY -> base.copy(screen = Screen.LOW, frameLimit = FrameLimit.THIRTY)
-            COMPATIBLE -> base.copy(fastSync = false)
+            COMPATIBLE -> base.copy(direct3d = Direct3D.READY, translator = Translator.READY, fastSync = false)
         }
     }
 
@@ -41,11 +41,11 @@ enum class FrameLimit(val value: String?) { GAME(null), DISPLAY("screen"), SIXTY
 /** How large the textures of a game are loaded: AUTO goes by the phone's memory. */
 enum class Textures(val skipped: String?) { AUTO(null), FULL("0"), HALF("1"), QUARTER("2") }
 
-/** Whose Direct3D, from 8 to 11, a game draws with: the ready-made DXVK or Deviant's own. */
-enum class Direct3D { READY, OWN }
+/** Whose Direct3D, from 8 to 11, a game draws with: the ready-made DXVK or Deviant's own. AUTO is up to [Parts]. */
+enum class Direct3D { AUTO, READY, OWN }
 
 /** What turns a game's x86 instructions into the phone's own: the ready-made FEX or Deviant's own. */
-enum class Translator { READY, OWN }
+enum class Translator { AUTO, READY, OWN }
 
 enum class Controls { GAMEPAD, KEYS, HIDDEN }
 
@@ -76,8 +76,8 @@ data class GameSettings(
     val stretch: Boolean = false,
     val showFps: Boolean = false,
     val textures: Textures = Textures.AUTO,
-    val direct3d: Direct3D = Direct3D.READY,
-    val translator: Translator = Translator.READY,
+    val direct3d: Direct3D = Direct3D.AUTO,
+    val translator: Translator = Translator.AUTO,
     /** Deviant's own translator tells the game that the processor has AVX. */
     val avx: Boolean = false,
     val fastSync: Boolean = true,
@@ -112,8 +112,8 @@ data class GameSettings(
             .put("showFps", showFps)
             .put("startSteam", steam)
             .put("textures", textures.name)
-            .put("direct3d", direct3d.name)
-            .put("translator", translator.name)
+            .put(DIRECT3D, direct3d.name)
+            .put(TRANSLATOR, translator.name)
             .put("avx", avx)
             .put("fastSync", fastSync)
             .put("fastCores", fastCores)
@@ -132,28 +132,37 @@ data class GameSettings(
         /** Not the name it had when the preset for speed turned it on too: that was not the player's choice. */
         private const val OUT_OF_ORDER = "outOfOrder"
 
+        /** Under their old names the ready-made ones were written for every game, whether chosen or not. */
+        private const val DIRECT3D = "renderer"
+        private const val TRANSLATOR = "x86"
+
         private fun file(context: Context, appId: Int) = File(context.filesDir, "settings/$appId.json")
+
+        /** What is written under [name], or [otherwise] where nothing is or nothing that this version knows. */
+        private inline fun <reified T : Enum<T>> JSONObject.one(name: String, otherwise: T): T =
+            enumValues<T>().firstOrNull { it.name == optString(name) } ?: otherwise
 
         fun load(context: Context, appId: Int): GameSettings = try {
             val json = JSONObject(file(context, appId).readText())
+            val d = GameSettings()
             GameSettings(
-                program = if (json.isNull("program")) null else json.getString("program"),
+                program = if (json.isNull("program")) null else json.optString("program"),
                 arguments = json.optString("arguments"),
-                screen = Screen.valueOf(json.getString("screen")),
-                frameLimit = FrameLimit.valueOf(json.getString("frameLimit")),
-                controls = Controls.valueOf(json.getString("controls")),
-                touch = Touch.valueOf(json.getString("touch")),
+                screen = json.one("screen", d.screen),
+                frameLimit = json.one("frameLimit", d.frameLimit),
+                controls = json.one("controls", d.controls),
+                touch = json.one("touch", d.touch),
                 cameraSpeed = json.optInt("cameraSpeed", 100),
                 mouseSpeed = json.optInt("mouseSpeed", 100),
-                tilting = Tilting.valueOf(json.optString("tilting", Tilting.OFF.name)),
+                tilting = json.one("tilting", d.tilting),
                 vibration = json.optBoolean("vibration", true),
                 padButtons = json.optString("padButtons"),
                 stretch = json.optBoolean("stretch"),
                 showFps = json.optBoolean("showFps"),
                 steam = json.optBoolean("startSteam", true),
-                textures = Textures.valueOf(json.optString("textures", Textures.AUTO.name)),
-                direct3d = Direct3D.valueOf(json.optString("direct3d", Direct3D.READY.name)),
-                translator = Translator.valueOf(json.optString("translator", Translator.READY.name)),
+                textures = json.one("textures", d.textures),
+                direct3d = json.one(DIRECT3D, if (json.optString("direct3d") == Direct3D.OWN.name) Direct3D.OWN else d.direct3d),
+                translator = json.one(TRANSLATOR, if (json.optString("translator") == Translator.OWN.name) Translator.OWN else d.translator),
                 avx = json.optBoolean("avx"),
                 fastSync = json.optBoolean("fastSync", true),
                 fastCores = json.optBoolean("fastCores"),

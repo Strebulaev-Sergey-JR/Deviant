@@ -171,12 +171,14 @@
         <item>Bas</item>
     </string-array>
     <string-array name="direct3d">
+        <item>Automatique</item>
         <item>DXVK</item>
-        <item>Deviant (bêta)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="translators">
+        <item>Automatique</item>
         <item>FEX</item>
-        <item>Deviant (bêta)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>Automatique</item>
@@ -285,12 +287,14 @@
         <item>Flou, le moins de RAM</item>
     </string-array>
     <string-array name="direct3d_notes">
-        <item>Fonctionne avec la plupart des jeux</item>
-        <item>Le nôtre, encore en test</item>
+        <item>Selon le jeu et le téléphone</item>
+        <item>Standard, fonctionne sur Vulkan</item>
+        <item>Le nôtre, fait pour les téléphones</item>
     </string-array>
     <string-array name="translator_notes">
-        <item>Fonctionne avec la plupart des jeux</item>
-        <item>La nôtre, encore en test</item>
+        <item>Selon le jeu et le téléphone</item>
+        <item>Standard</item>
+        <item>Le nôtre, fait pour les téléphones</item>
     </string-array>
     <string-array name="control_notes">
         <item>Pour les jeux faits pour la manette</item>
