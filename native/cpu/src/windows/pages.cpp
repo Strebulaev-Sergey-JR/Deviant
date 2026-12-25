@@ -30,6 +30,7 @@ const Pages::Page* Pages::find(uint64_t page) {
     MEMORY_BASIC_INFORMATION info;
     if (NtQueryVirtualMemory(nt::PROCESS, reinterpret_cast<void*>(page), 0, &info, sizeof(info), nullptr)) return nullptr;
     if (info.State != MEM_COMMIT || info.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return nullptr;
+    for (const Change& c : changes) if (page >= c.from && page < c.to) return &changing;
     Page next = {Fixed, known != pages.end() ? known->second.times : uint8_t(0), info.Protect};
     if (isWritable(info.Protect)) {
         if (next.times >= OFTEN) next.kind = Loose;
@@ -76,6 +77,17 @@ void Pages::drop(uint64_t from, uint64_t size) {
     while (at != pages.end() && at->first < from + size) {
         if (at->second.kind == Watched && at->second.protection) protect(at->first, at->second.protection);
         at = pages.erase(at);
+    }
+}
+
+void Pages::change(uint64_t from, uint64_t size, bool done) {
+    const Change change = {from & ~(SIZE - 1), (from + size + SIZE - 1) & ~(SIZE - 1)};
+    const system::Holding holding(lock);
+    if (!done) return changes.push_back(change);
+    for (size_t n = 0; n < changes.size(); n++) {
+        if (changes[n].from != change.from || changes[n].to != change.to) continue;
+        changes[n] = changes.back();
+        return changes.pop_back();
     }
 }
 

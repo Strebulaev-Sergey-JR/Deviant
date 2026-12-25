@@ -288,8 +288,7 @@ EXPORT NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* pointers)
     if (record.ExceptionCode == DWORD(STATUS_DATATYPE_MISALIGNMENT) && machine().unaligned(reinterpret_cast<void*>(context.Pc))) {
         NtContinue(&context, FALSE);
     }
-    const bool changesCode = failed && record.ExceptionInformation[0] == 1 && pages().release(address);
-    if (changesCode) machine().forget(address & ~(Pages::SIZE - 1), Pages::SIZE);
+    const bool changesCode = failed && record.ExceptionInformation[0] == 1 && release(address);
     if (!own) {
         if (changesCode) NtContinue(&context, FALSE);
         return STATUS_SUCCESS;
@@ -351,5 +350,5 @@ EXPORT void WINAPI BTCpuNotifyMemoryFree(void* at, SIZE_T size, ULONG, BOOL afte
     if (size) changed(at, size);
     else allChanged(at);
 }
-EXPORT void WINAPI BTCpuNotifyMemoryProtect(void* at, SIZE_T size, ULONG, BOOL, NTSTATUS) { changed(at, size); }
+EXPORT void WINAPI BTCpuNotifyMemoryProtect(void* at, SIZE_T size, ULONG, BOOL after, NTSTATUS) { protecting(at, size, after); }
 EXPORT void WINAPI BTCpuNotifyReadFile(HANDLE, void* at, SIZE_T size, BOOL after, NTSTATUS) { if (!after) changed(at, size); }

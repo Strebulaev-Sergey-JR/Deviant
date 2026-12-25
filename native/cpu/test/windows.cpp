@@ -105,7 +105,8 @@ static void codeForThreads() {
             for (int n = 0; n < TURNS; n++) {
                 const int number = page << 16 | t << 8 | n;
                 memcpy(own + 1, &number, 4);
-                FlushInstructionCache(GetCurrentProcess(), own, sizeof(start));
+                // An x86 processor notices by itself, so not every program says it.
+                if (n % 2) FlushInstructionCache(GetCurrentProcess(), own, sizeof(start));
                 wrong += Function(own)() != number;
             }
         }
@@ -121,6 +122,7 @@ static void codeForThreads() {
         }
     });
     for (auto& t : all) t.join();
+    if (wrong) printf("       %d of %d were what had been there before\n", int(wrong), THREADS * PAGES * TURNS);
     check("code written for several threads", !wrong);
     VirtualFree(code, 0, MEM_RELEASE);
 }

@@ -14,8 +14,12 @@ bool begin(bool wide, bool (*foreign)(void*, uint64_t) = nullptr, const void* le
 bool hasFeature(uint32_t feature);
 void describe(void* information, uint16_t architecture);
 
-// The program itself changes memory there, or how it may be used.
+// The program itself changes memory there.
 void changed(const void* at, uint64_t size);
+// It changes how the memory may be used: this is called before that and after it.
+void protecting(const void* at, uint64_t size, bool after);
+// After a failed write. True if it only failed because of code that was translated, and can be tried again.
+bool release(uint64_t address);
 // The same for all the memory that was mapped or taken together with an address.
 void allChanged(const void* at);
 // Only the code there is new. Without an address, all of it.
