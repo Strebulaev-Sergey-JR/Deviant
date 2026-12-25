@@ -34,11 +34,16 @@ GD_FAMILIES(X)
 
 template <auto M>
 struct Tag;
+// Some headers say of their methods that they throw nothing, which would make them others than those meant.
+template <class T, class R, class... A>
+consteval auto plain(R (STDMETHODCALLTYPE T::*method)(A...)) {
+    return method;
+}
 template <auto M, auto... All>
 consteval uint32_t placeIn(Methods<All...>) {
     uint32_t place = 0;
     bool found = false;
-    ((found = found || std::is_same_v<Tag<M>, Tag<All>>, place += !found), ...);
+    ((found = found || std::is_same_v<Tag<plain(M)>, Tag<plain(All)>>, place += !found), ...);
     return found ? place : ~0u;
 }
 template <Family F, auto M>
