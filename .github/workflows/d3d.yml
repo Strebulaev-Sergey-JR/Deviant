@@ -151,7 +151,7 @@ jobs:
           if [ ${{ matrix.direct3d }} = own ]; then
             mkdir shaders
             for turn in 1 2; do
-              GAMEDECK_SHADER_CACHE="$(winepath -w shaders 2> /dev/null)" timeout 60 xvfb-run -a wine test.exe again_the_same again_nine 2> again.log
+              GAMEDECK_SHADER_CACHE="$(winepath -w shaders 2> /dev/null)" timeout 60 xvfb-run -a wine test.exe again_the_same again_nine > again.log 2>&1 || { cat again.log; exit 1; }
               grep 'pipelines were asked for' again.log
             done
             ls -l shaders
