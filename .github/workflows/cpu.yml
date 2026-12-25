@@ -146,4 +146,8 @@ jobs:
             GAMEDECK_CPU_AVX=1 HODLL=gamedeckcpu32.dll HODLL64=gamedeckcpu64.dll run test$bits.exe "own with AVX" || result=1
             grep -q '^ok.*AVX' out.log || result=1
           done
+          # What a player can ask for in the settings of a game: faster, but memory is out of order.
+          for n in 1 2 3; do
+            GAMEDECK_CPU_STRICT=0 HODLL64=gamedeckcpu64.dll run test64.exe "own without the order of memory" || true
+          done
           exit $result

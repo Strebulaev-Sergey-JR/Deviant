@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <stdexcept>
@@ -122,6 +123,56 @@ static void threads() {
     }
     giver.join();
     check("memory seen in order", good);
+}
+
+// How engines such as Unity hand their drawing over to a thread of its own: commands go into a ring,
+// and only how far it is filled tells the other thread that they are there. Without the order that
+// x86 promises, the end of a command is still what was there a round before.
+static void ring() {
+    struct Command {
+        uint64_t number;
+        float setup[24];
+        uint64_t last[2];
+    };
+    constexpr uint32_t SIZE = 16384, ROOM = SIZE / sizeof(Command), COUNT = 3000000;
+    static uint8_t memory[SIZE];
+    static struct {
+        alignas(64) volatile uint32_t filled;
+        alignas(64) volatile uint32_t emptied;
+    } count;
+    count.filled = count.emptied = 0;
+    const DWORD start = GetTickCount();
+    std::thread drawing([] {
+        for (uint32_t n = 0; n < COUNT; n++) {
+            Command command;
+            command.number = n;
+            for (int k = 0; k < 24; k++) command.setup[k] = float(n + uint32_t(k));
+            while (n - count.emptied >= ROOM) _mm_pause();
+            auto* const to = reinterpret_cast<Command*>(memory) + n % ROOM;
+            memcpy(to, &command, offsetof(Command, last));
+            __asm__ volatile("" : : : "memory");
+            const_cast<volatile uint64_t&>(to->last[0]) = n * 3ull;
+            const_cast<volatile uint64_t&>(to->last[1]) = n * 5ull;
+            __asm__ volatile("" : : : "memory");
+            count.filled = n + 1;
+        }
+    });
+    uint32_t stale = 0, ends = 0;
+    for (uint32_t n = 0; n < COUNT; n++) {
+        while (count.filled == n) _mm_pause();
+        __asm__ volatile("" : : : "memory");
+        Command command;
+        memcpy(&command, reinterpret_cast<Command*>(memory) + n % ROOM, sizeof(command));
+        __asm__ volatile("" : : : "memory");
+        count.emptied = n + 1;
+        const bool head = command.number == n && command.setup[0] == float(n) && command.setup[23] == float(n + 23);
+        const bool end = command.last[0] == n * 3ull && command.last[1] == n * 5ull;
+        stale += !head || !end;
+        ends += head && !end;
+    }
+    drawing.join();
+    printf("       %u stale commands of %u, %u of them only at the end, %lu ms\n", stale, COUNT, ends, GetTickCount() - start);
+    check("commands for another thread", !stale);
 }
 
 // Locks and counters at addresses that are no multiple of their size, some of them across two
@@ -330,6 +381,7 @@ int main() {
     faults();
     changingCode();
     threads();
+    ring();
     unevenLocks();
     stopping();
     // Wine 11.16 itself crashes some of the 64-bit threads that are stopped. The one in the app does not.
