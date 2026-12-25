@@ -167,7 +167,8 @@ void tellFrames(const u64* frame) {
 bool onFault(sys::Registers& registers, sys::Fault, u64 address) {
     const Code* const code = findCode(registers.pc);
     if (!code) {
-        note("a failure at %llx reaching for %llx", static_cast<unsigned long long>(registers.pc), static_cast<unsigned long long>(address));
+        const auto wide = [](u64 value) { return static_cast<unsigned long long>(value); };
+        note("a failure at %llx reaching for %llx, called from %llx, frame %llx, stack %llx", wide(registers.pc), wide(address), wide(registers.x[30]), wide(registers.x[29]), wide(registers.sp));
         if (const Code* const by = findCode(registers.x[30] - 4)) note("    called by %s at %x", nameOf(by->method, true).c_str(), u32(registers.x[30] - u64(uintptr_t(by->start))));
         tellFrames(reinterpret_cast<const u64*>(registers.x[29]));
         return false;

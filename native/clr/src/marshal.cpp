@@ -407,7 +407,7 @@ void* resolveNative(Method* method) {
     std::string why;
     void* handle = nullptr;
     // First next to the game's code, then where the player says, then where the system looks.
-    if (findPlugin) if (const char* const path = static_cast<const char*>(findPlugin(library.c_str()))) handle = sys::loadLibrary(path, &why);
+    if (findPlugin) if (const char* const path = static_cast<const char*>(findPlugin(library.c_str()))) if (handle = sys::loadLibrary(path, &why); !handle) note("%s cannot be loaded: %s", path, why.c_str());
     if (!handle && image->assembly && !image->assembly->folder.empty() && library.find('/') == std::string::npos) handle = sys::loadLibrary((image->assembly->folder + library).c_str(), &why);
     if (!handle) handle = sys::loadLibrary(library.c_str(), &why);
     if (!handle) {

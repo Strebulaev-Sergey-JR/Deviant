@@ -1,2 +1,3 @@
-using System; using System.Threading;
-static class A { static void Main() { Console.WriteLine("start"); var a = new AutoResetEvent(false); var b = new ManualResetEvent(true); Console.WriteLine(WaitHandle.WaitAny(new WaitHandle[] { a, b }, 1000)); } }
+using System; using System.Reflection;
+class NoteAttribute : Attribute { public NoteAttribute(string t) { } public int Level { get; set; } public Type Of; }
+[Note("class", Level = 3, Of = typeof(A))] class A { static void Main() { Console.WriteLine("start"); var d = typeof(A).GetCustomAttributesData(); Console.WriteLine(d.Count); Console.WriteLine(d[0].Constructor); Console.WriteLine(d[0].ConstructorArguments.Count); Console.WriteLine(d[0].NamedArguments.Count); Console.WriteLine(d[0].ConstructorArguments[0]);  Console.WriteLine(d[0].NamedArguments[0]); Console.WriteLine(d[0].NamedArguments[1]); Console.WriteLine(d[0]); } }

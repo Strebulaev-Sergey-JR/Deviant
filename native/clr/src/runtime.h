@@ -194,7 +194,7 @@ Method* callerOf(int skip);
 
 // ---- Threads (threads.cpp)
 
-Thread* attach(bool main = false);
+Thread* attach();
 void detach(Thread* thread);
 inline Thread* self() { return sys::current(); }
 extern std::recursive_mutex threadLock;

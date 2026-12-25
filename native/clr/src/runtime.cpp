@@ -416,7 +416,7 @@ void start(const char* library) {
     Assembly* const corlib = loadAssembly((std::string(library) + "/mscorlib.dll").c_str(), &why);
     if (!corlib) fatal("the class library cannot be loaded: %s", why.c_str());
     if (!initTypes(corlib)) fatal("the class library is not one we know: %s", missing());
-    attach(true);
+    attach();
     watchFaults();
     tombstone = permanent(newObject(known.object));
     // The library leaves this one to the engine.

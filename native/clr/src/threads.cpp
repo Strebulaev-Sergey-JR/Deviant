@@ -123,7 +123,7 @@ void finalize(void*) {
 
 } // namespace
 
-Thread* attach(bool main) {
+Thread* attach() {
     if (Thread* const already = self()) return already;
     auto* const thread = new Thread();
     thread->id = nextId++;
