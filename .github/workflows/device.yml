@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # For a branch that is to be tried before its pull request.
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

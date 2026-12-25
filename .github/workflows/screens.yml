@@ -6,6 +6,8 @@ on:
   push:
     branches: [main]
     paths: [app/**, tests/device/screens.sh, .github/workflows/screens.yml]
+  # For a branch that is to be looked at before its pull request.
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
