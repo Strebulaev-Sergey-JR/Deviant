@@ -290,6 +290,10 @@ if grep -q gamedeckcpu "$results/back.wine.log"; then say "FAIL ours is out of t
 
 fi
 
+if [ "${ONLY:-}" = programs ]; then
+    head -50 "$results"/*.test.log
+    exit $failed
+fi
 say "Valve's Steam client installs and opens"
 steam_logs="files/wine/prefix/drive_c/Program Files (x86)/Steam/logs"
 part() { printf '%s' "$1" | base64 -w0 | tr '+/' '-_' | tr -d '='; }
@@ -297,16 +301,20 @@ claims='{"iss":"steam","sub":"76561197960287930","aud":["client","web","renew","
 fake_token="$(part '{"typ":"JWT","alg":"EdDSA"}').$(part "$claims").$(head -c 64 /dev/zero | base64 -w0 | tr '+/' '-_' | tr -d '=')"
 watch_steam() { # name, extra variables
     on am force-stop $package
-    as_app "rm -f \"$steam_logs/steamui_html.txt\""
+    as_app "rm -f \"$steam_logs/steamui_html.txt\" \"$steam_logs/steamui_login.txt\""
     device logcat -c
     launch=$((launch + 1))
     # A sign-in that Steam will refuse, to see that the client takes it up.
     on "am start -n $package/.play.GameActivity --el launch $launch --ez steam true --es variables '$2' --es signin gamedecktest:76561197960287930:$fake_token"
     # The client first downloads itself, which takes long under translation.
     steam_failed=0
-    for minute in $(seq "${STEAM_MINUTES:-9}"); do
-        sleep 60
-        on screencap -p /sdcard/shot.png && device pull /sdcard/shot.png "$results/$1-$minute.png" >/dev/null
+    for _ in $(seq $((${STEAM_MINUTES:-9} * 12))); do
+        sleep 5
+        # That is all this waits for. A moment later its window is drawn as well.
+        if as_app "cat \"$steam_logs/steamui_login.txt\"" 2>/dev/null | grep -q SetLoginState; then
+            sleep 10
+            break
+        fi
         # A refusal is final: nothing more will happen.
         if device logcat -d | grep -q 'Deviant: failed' ||
             as_app "cat \"$steam_logs/steamui_html.txt\"" 2>/dev/null | grep -q 'Timed out waiting for webhelper'; then
@@ -333,6 +341,15 @@ echo "--- what Steam did with the sign-in"
 cat "$results/steam.steamui_login.txt" | tail -8
 grep -E 'U:1:22202|Log session|Logging' "$results/steam.connection_log.txt" | head -5
 grep -iE 'gamedecktest|logon|logging on|connectcache|token|refresh|auto' "$results"/steam.connection_log.txt "$results"/steam.console_log.txt | tail -30
+
+say "Steam through Deviant's own translator"
+echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false,"translator":"OWN"}' > "$results/0.json"
+device push "$results/0.json" /data/local/tmp/0.json >/dev/null
+as_app "mkdir -p files/settings && cp /data/local/tmp/0.json files/settings/0.json"
+watch_steam own-steam ""
+check "it is the one that is asked" 'gamedeckcpu64' "$results/own-steam.wine.log"
+check "Steam's browser comes up through it" 'BrowserReady' "$results/own-steam.html.txt"
+as_app "rm files/settings/0.json"
 
 say "Play through a Steam that nobody has signed in to"
 on am force-stop $package
