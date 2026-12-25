@@ -360,17 +360,18 @@ TEST(shown_in_few_passes) {
     frame();
     right(look(back));
 
-    // A game that all of a sudden does look at what a frame left behind gets it from the next one on.
-    for (int i = 0; i < 4; i++) {
+    // A game that all of a sudden does look at what a frame left behind gets it from the next one on. The
+    // first of these still belongs to the frame above.
+    for (int i = 0; i < 5; i++) {
         drawInto(many, smallDepth);
         context->OMSetDepthStencilState(nullptr, 0);
         context->PSSetShader(plain, nullptr, 0);
-        if (i == 1) {
+        if (i == 2) {
             clear(many, 0, 0, 0, 1);
             context->ClearDepthStencilView(smallDepth, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 0.25f, 0);
         }
         // What is there now lies in front of this.
-        if (i != 1) context->Draw(3, 0);
+        if (i != 2) context->Draw(3, 0);
         CHECK(SUCCEEDED(chain->Present(0, 0)));
     }
     context->ResolveSubresource(mean.texture, 0, many.texture, 0, DXGI_FORMAT_R8G8B8A8_UNORM);

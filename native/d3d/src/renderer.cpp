@@ -543,17 +543,17 @@ void Renderer::need(Resource& r, Want want) {
     look_ = true;
 }
 
-void Renderer::remake(Image& i) {
+void Renderer::remake(Image& i, bool turned) {
     const uint8_t ways = i.waysAsked;
-    const bool turned = i.turned;
+    const bool was = i.turned;
     VkImage handle = VK_NULL_HANDLE;
     Memory memory;
     auto turn = [&](bool to) {
         Guard guard(gpu.viewsLock);
         i.turned = to;
     };
-    turn(false);
-    if (FAILED(i.make(i.format.vk, i.gone, handle, memory))) return turn(turned);
+    turn(turned);
+    if (FAILED(i.make(i.keptAs(), i.gone, handle, memory))) return turn(was);
     VkCommandBuffer c = prepare({&i}, {});
     VkImageMemoryBarrier2 b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
     b.srcStageMask = b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
@@ -573,7 +573,7 @@ void Renderer::remake(Image& i) {
         copy.extent = i.extent(m);
         copies.push_back(copy);
     }
-    if (turned) {
+    if (turned != was) {
         VkImageBlit whole = {};
         whole.srcSubresource = whole.dstSubresource = copies[0].srcSubresource;
         whole.srcOffsets[1] = whole.dstOffsets[1] = {int32_t(i.desc.width), int32_t(i.desc.height), 1};
