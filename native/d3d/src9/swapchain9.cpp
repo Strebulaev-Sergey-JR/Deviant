@@ -145,6 +145,7 @@ HRESULT SwapChain9::Present(const RECT* from, const RECT* to, HWND window, const
     {
         auto entered = d.enter();
         picture_->storage->ready();
+        d.letGo();
     }
     UINT interval = flags & D3DPRESENT_FORCEIMMEDIATE ? 0 : intervalOf(parameters_.PresentationInterval);
     HRESULT hr = chain_->Present(interval, 0);

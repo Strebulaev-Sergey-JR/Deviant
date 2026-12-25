@@ -51,6 +51,29 @@ bool isLight(VkFormat f) {
     return f == VK_FORMAT_R8G8B8A8_SRGB || f == VK_FORMAT_B8G8R8A8_SRGB || f == VK_FORMAT_BC2_SRGB_BLOCK || f == VK_FORMAT_BC3_SRGB_BLOCK || f == VK_FORMAT_BC7_SRGB_BLOCK;
 }
 
+std::string nameOf(VkFormat f) {
+    switch (f) {
+    case VK_FORMAT_R8G8B8A8_UNORM: return "rgba8";
+    case VK_FORMAT_R8G8B8A8_SRGB: return "rgba8srgb";
+    case VK_FORMAT_B8G8R8A8_UNORM: return "bgra8";
+    case VK_FORMAT_B8G8R8A8_SRGB: return "bgra8srgb";
+    case VK_FORMAT_A2B10G10R10_UNORM_PACK32: return "rgb10a2";
+    case VK_FORMAT_B10G11R11_UFLOAT_PACK32: return "r11g11b10f";
+    case VK_FORMAT_R16G16B16A16_SFLOAT: return "rgba16f";
+    case VK_FORMAT_R32G32B32A32_SFLOAT: return "rgba32f";
+    case VK_FORMAT_R16G16_SFLOAT: return "rg16f";
+    case VK_FORMAT_R16_SFLOAT: return "r16f";
+    case VK_FORMAT_R32_SFLOAT: return "r32f";
+    case VK_FORMAT_R8G8_UNORM: return "rg8";
+    case VK_FORMAT_R8_UNORM: return "r8";
+    case VK_FORMAT_D16_UNORM: return "d16";
+    case VK_FORMAT_D32_SFLOAT: return "d32f";
+    case VK_FORMAT_D24_UNORM_S8_UINT: return "d24s8";
+    case VK_FORMAT_D32_SFLOAT_S8_UINT: return "d32fs8";
+    default: return "format" + std::to_string(int(f));
+    }
+}
+
 void useDepth32ForDepth24(bool use) { depth32 = use; }
 
 bool depthOnly(DXGI_FORMAT format) {
@@ -189,7 +212,32 @@ Format formatOf(DXGI_FORMAT format, bool depth) {
 
 DXGI_FORMAT coloursOf(DXGI_FORMAT format) { return format == DXGI_FORMAT_NV12 ? DXGI_FORMAT_R8G8_TYPELESS : DXGI_FORMAT_R16G16_TYPELESS; }
 
-uint32_t formatFamily(DXGI_FORMAT format, VkFormat out[8]) {
+VkFormat otherLight(VkFormat f) {
+    switch (f) {
+    case VK_FORMAT_R8G8B8A8_UNORM: return VK_FORMAT_R8G8B8A8_SRGB;
+    case VK_FORMAT_R8G8B8A8_SRGB: return VK_FORMAT_R8G8B8A8_UNORM;
+    case VK_FORMAT_B8G8R8A8_UNORM: return VK_FORMAT_B8G8R8A8_SRGB;
+    case VK_FORMAT_B8G8R8A8_SRGB: return VK_FORMAT_B8G8R8A8_UNORM;
+    default: return f;
+    }
+}
+
+VkFormat otherOrder(VkFormat f) {
+    switch (f) {
+    case VK_FORMAT_R8G8B8A8_UNORM: return VK_FORMAT_B8G8R8A8_UNORM;
+    case VK_FORMAT_R8G8B8A8_SRGB: return VK_FORMAT_B8G8R8A8_SRGB;
+    case VK_FORMAT_B8G8R8A8_UNORM: return VK_FORMAT_R8G8B8A8_UNORM;
+    case VK_FORMAT_B8G8R8A8_SRGB: return VK_FORMAT_R8G8B8A8_SRGB;
+    default: return f;
+    }
+}
+
+uint32_t formatFamily(DXGI_FORMAT format, bool all, VkFormat out[8]) {
+    if (!all) {
+        out[0] = formatOf(format, false).vk;
+        out[1] = otherLight(out[0]);
+        return out[1] == out[0] ? 1 : 2;
+    }
     if (formatOf(format, false).planar) format = format == DXGI_FORMAT_NV12 ? DXGI_FORMAT_R8_TYPELESS : DXGI_FORMAT_R16_TYPELESS;
     // Each family begins with its typeless member and the others follow it in the numbering.
     struct { DXGI_FORMAT first, last; } static const families[] = {

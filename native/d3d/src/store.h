@@ -1,11 +1,12 @@
 // Keeps textures out of memory that nobody looks at, and the others small.
 //
 // Games load far more textures than any one picture shows, as large as a PC can take them. Each of
-// them is read back once, when it has stopped changing, and put on the disk under a name made of its
-// contents. From there it can be had again at any time, in this run and in the next. So one that was
-// not drawn for a while leaves the memory, but for its smallest sizes, and comes back when it is
-// drawn. Meanwhile a thread nobody waits for makes a smaller one of it in a format of phones, once
-// and for all. What the game draws into and then leaves alone waits in plain memory, compressed.
+// them is put on the disk once, as the game hands it over, under a name made of its contents. From
+// there it can be had again at any time, in this run and in the next. So one that was not drawn for a
+// while leaves the memory, but for its smallest sizes, and comes back when it is drawn. Meanwhile
+// threads nobody waits for make a smaller one of it in a format of phones, once and for all. One that
+// comes without mips gets one, of half the size, for where it is drawn far smaller than it is. What the
+// game draws into and then leaves alone waits in plain memory.
 #pragma once
 #include "resource.h"
 
@@ -15,6 +16,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace gd {
 
@@ -24,6 +26,21 @@ struct Digest {
     uint64_t a = 0x243F6A8885A308D3ull, b = 0x13198A2E03707344ull;
     void add(const void* data, size_t size);
     bool operator==(const Digest& o) const { return a == o.a && b == o.b; }
+};
+
+// Contents that lie beside the image for a moment, counted as long as they are there.
+struct Aside {
+    std::vector<uint8_t> bytes;
+    std::shared_ptr<std::atomic<int64_t>> all;
+    Aside(size_t size, std::shared_ptr<std::atomic<int64_t>> count) : bytes(size), all(std::move(count)) { *all += int64_t(size); }
+    ~Aside() { *all -= int64_t(bytes.size()); }
+    Aside(const Aside&) = delete;
+};
+
+// One mip of one layer as the game has handed it over, row after row without gaps.
+struct Handed {
+    Digest digest;
+    std::shared_ptr<const Aside> aside;  // null when there was no room, or no need
 };
 
 // What the store knows of an image. The recording thread's, but for what is said.
@@ -42,6 +59,13 @@ struct Keep {
     VkDeviceSize size = 0;  // when whole
     Digest digest;
     std::shared_ptr<std::vector<uint8_t>> bytes;  // of a target that is away
+    bool squeezed = false;                        // and whether they were made shorter
+    // What the game has handed over since [partsOf], of every mip of every layer.
+    std::vector<std::shared_ptr<const Handed>> parts;
+    uint32_t partsOf = 0;
+    // How often it did, and whether the first of it is known from an earlier run. Any thread.
+    std::atomic<uint32_t> times = 0;
+    std::atomic<bool> known = false;
 };
 
 // What an image is needed for.
@@ -60,8 +84,11 @@ public:
     // Any thread. Whether the store may have to do with an image that was just made.
     void add(Image& image);
     void remove(Image& image);
-    // Makes the image from what is on the disk, if its contents are known. Any thread, before add().
+    // Makes the image from what is on the disk, if its contents are known, and remembers them if not. Any
+    // thread, before add().
     bool recognize(Image& image, const D3D11_SUBRESOURCE_DATA* data);
+    // Any thread. Remembers all of one mip that is about to be written. Null when that is of no use.
+    std::shared_ptr<const Handed> take(Image& image, uint32_t mip, uint32_t layer, const void* data, uint32_t rowPitch);
 
     // ---- The recording thread ----
     // Does a little of all that is to be done, as a part of the submission that is about to go out.
@@ -69,6 +96,8 @@ public:
     // The image is about to be used, and it is not all there. True when its views have changed. If it is
     // still marked as altered after it was wanted exactly, there is no memory for it.
     bool bring(Image& image, Want want);
+    // What was taken is in the image now, which was at version [before] until then.
+    void handed(Image& image, uint32_t mip, uint32_t layer, std::shared_ptr<const Handed> part, uint32_t before);
 
 private:
     struct Head;
@@ -80,16 +109,19 @@ private:
         uint32_t block = 0;
     };
     enum class Outcome : uint8_t { Good, NoRoom, Gone };
-    struct Part {
-        uint32_t mip, layer, y, rows, at;  // [at]: the row in the picture for decoding
-    };
     struct Job;
+    struct Found {
+        Digest name;
+        uint64_t size, used;
+    };
 
     Store(Gpu& gpu, std::string folder);
-    std::string pathOf(const Digest& digest) const;
+    std::string pathOf(const Digest& digest, bool sure = true) const;
     bool shrinks(const Image& image) const;
+    bool knows(const Digest& digest);
     Outcome load(const Image& image, const Digest& digest, bool whole, Fresh& out);
-    Outcome fill(const Image& image, const std::vector<uint8_t>& bytes, Fresh& out);
+    Outcome fill(const Image& image, const std::vector<uint8_t>* bytes, bool squeezed, Fresh& out);
+    bool ready(const Image& image, VkDeviceSize size, uint32_t block, Fresh& out);
     void put(Image& image, Fresh& fresh, Keep::State state);
     void discard(Fresh& fresh);
     void leave(Renderer& renderer, Image& image);
@@ -100,18 +132,20 @@ private:
     bool advance(Renderer& renderer, Job& job);
     void tidy(Renderer& renderer);
     void readBack(Renderer& renderer, Job& job);
-    void decode(Renderer& renderer, Job& job);
-    // On a thread of its own:
+    // On threads of its own:
     void examine(Job& job);
-    void encode(Job& job);
+    void choose(Job& job);
+    void encode(Job& job, uint32_t place, uint32_t row, uint32_t rows);
     void finishSmall(Job& job);
-    void choose(Job& job, const uint8_t* texels, uint32_t rowPitch, uint32_t width, uint32_t rows);
     bool write(Job& job);
+    bool makeRoom(uint64_t bytes);
+    void forget(const Digest& digest);
     void clean();
+    void confirm(const Digest& digest, bool look);
     std::string state();
     void report(ULONGLONG now);
 
-    void run(bool urgent, std::function<void()> work);
+    void run(bool urgent, std::function<void()> work, bool first = false);
     static DWORD WINAPI worker(void* store);
     static DWORD WINAPI loader(void* store);
     void work(bool urgent);
@@ -125,15 +159,20 @@ private:
 
     Mutex lock_;
     std::vector<Image*> images_;
-    std::unordered_map<uint64_t, uint64_t> known_;  // what is on the disk: both halves of the names
+    std::unordered_multimap<uint64_t, uint64_t> known_;  // what is on the disk: both halves of the names
+    std::unordered_set<uint64_t> used_;                  // second halves of those that this run had to do with, turned round while one is at work on them
+    std::deque<Found> old_;                              // from earlier runs, those not used for longest first
     uint64_t onDisk_ = 0;
+    const std::shared_ptr<std::atomic<int64_t>> aside_ = std::make_shared<std::atomic<int64_t>>(0);
 
     std::vector<std::unique_ptr<Job>> jobs_;
-    ULONGLONG lookedAt_ = 0, reportedAt_ = 0, tidiedAt_ = 0;
+    std::deque<std::pair<ULONGLONG, Digest>> unsure_;  // files that may not be on the disk in full yet
+    Mutex unsureLock_;
+    ULONGLONG lookedAt_ = 0, reportedAt_ = 0, tidyAt_ = 0, hurriedAt_ = 0;
     uint32_t hurried_ = 0, patience_ = 1;
     VkDeviceSize loaded_ = 0;  // in this submission
     VkDeviceSize saved_ = 0;   // what the images would take beyond what they do
-    uint32_t calm_ = 0, jobsBegun_ = 0;
+    uint32_t jobsBegun_ = 0;
     uint32_t counts_[3] = {}, left_ = 0;
     std::atomic<uint32_t> back_ = 0, shrunk_ = 0;
 

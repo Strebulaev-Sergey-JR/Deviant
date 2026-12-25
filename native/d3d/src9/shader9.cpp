@@ -284,7 +284,7 @@ private:
         if (in_.major >= 3) return;
         for (uint32_t i = 0; i < 2; i++) {
             if (!(in_.reads >> i & 1)) continue;
-            pixelInputs_[i] = load(v4(), input(i, pixel_.flat));
+            pixelInputs_[i] = colourInput(i, pixel_.flat);
         }
         for (uint32_t i = 0; i < 8; i++) {
             if (!(in_.reads >> (PLACE_TEXCOORD0 + i) & 1)) continue;
@@ -877,6 +877,7 @@ private:
             Id& known = placeInputs_[at];
             if (!known) {
                 if (pixel_.pointSprite && usage == D3DDECLUSAGE_TEXCOORD) known = pointCoordinate();
+                else if (usage == D3DDECLUSAGE_COLOR && index < 2) known = colourInput(at, pixel_.flat);
                 else known = load(v4(), input(at, pixel_.flat && usage == D3DDECLUSAGE_COLOR));
             }
             Id& v = pixelInputs_[reg];

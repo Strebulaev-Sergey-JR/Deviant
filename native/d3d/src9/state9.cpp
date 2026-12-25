@@ -265,9 +265,9 @@ HRESULT StateBlock9::Capture() {
         values.lights = now.lights;
     } else {
         for (DWORD i : mask.lights)
-            if (auto at = now.lights.find(i); at != now.lights.end()) values.lights[i].light = at->second.light;
+            if (const Light9* l = now.lights.find(i)) values.lights.at(i).light = l->light;
         for (DWORD i : mask.lightsOn)
-            if (auto at = now.lights.find(i); at != now.lights.end()) values.lights[i].on = at->second.on;
+            if (const Light9* l = now.lights.find(i)) values.lights.at(i).on = l->on;
     }
     return D3D_OK;
 }
@@ -316,8 +316,8 @@ HRESULT StateBlock9::Apply() {
     if (mask.allLights) {
         d.setLights(values.lights);
     } else {
-        for (DWORD i : mask.lights) d.SetLight(i, &values.lights[i].light);
-        for (DWORD i : mask.lightsOn) d.LightEnable(i, values.lights[i].on);
+        for (DWORD i : mask.lights) d.SetLight(i, &values.lights.at(i).light);
+        for (DWORD i : mask.lightsOn) d.LightEnable(i, values.lights.at(i).on);
     }
     return D3D_OK;
 }

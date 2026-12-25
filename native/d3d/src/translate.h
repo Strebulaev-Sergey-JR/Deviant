@@ -18,6 +18,7 @@ struct Binding {
     uint32_t size = 0;            // of constants, in bytes
     bool exact = false;           // of a texture: single texels of it are read,
     bool measured = false;        // or its size,
+    bool leveled = false;         // or a mip of the shader's choosing,
     uint16_t samplers = 0;        // and with which samplers it is looked at
 };
 
@@ -57,6 +58,15 @@ struct Translated {
 
 // Where each stage finds the starts of its buffers among the push constants.
 constexpr uint32_t PUSH_BYTES_PER_STAGE = 16;
+
+// Behind those, for pixels: what they have to know when what they are drawn into, or look at, is smaller
+// than the game believes. A place in it times [wide] is the one the game knows, and one that the game names
+// times [narrow] is where it really is. [small] are those of the first textures that are, a bit each.
+struct Scales {
+    float wide[2] = {1, 1}, narrow[2] = {1, 1};
+    uint32_t small = 0;
+};
+constexpr uint32_t SCALES_AT = 5 * PUSH_BYTES_PER_STAGE, SCALED_TEXTURES = 32;
 
 std::optional<Translated> translate(const Dxbc& shader, const TranslateOptions& options, const StreamOutput* streams, std::string& error);
 

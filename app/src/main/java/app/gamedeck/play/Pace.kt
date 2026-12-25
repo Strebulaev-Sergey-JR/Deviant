@@ -17,6 +17,9 @@ object Pace {
     private const val LINES = 48
     private const val WITHOUT_FRAMES = 15L
     private const val THREADS = 5
+    private const val MEASURED = 3
+    /** What the kernel tells of a Qualcomm chip, where an app may read it. */
+    private const val CHIP = "/sys/class/kgsl/kgsl-3d0"
     /** The kernel counts the time of threads in hundredths of a second. */
     private const val TICKS = 100
     private val STEAM = setOf("steam.exe", "steamwebhelper.exe", "explorer.exe", "services.exe")
@@ -29,6 +32,7 @@ object Pace {
 
     private fun folder(context: Context) = File(context.filesDir, "pace")
     private fun lines(context: Context) = File(folder(context), "lines")
+    private fun passes(context: Context) = File(folder(context), "passes")
 
     fun variables(context: Context): Map<String, String> =
         mapOf("GAMEDECK_PACE" to Wine.windowsPath(folder(context).apply { mkdirs() }))
@@ -58,7 +62,8 @@ object Pace {
         return said
     }
 
-    fun told(context: Context, count: Int): List<String> = read(lines(context)).lines().filter { it.isNotBlank() }.takeLast(count)
+    fun told(context: Context, count: Int): List<String> =
+        read(lines(context)).lines().filter { it.isNotBlank() }.takeLast(count) + read(passes(context)).lines().filter { it.isNotBlank() }
 
     /** Called every few seconds while a game runs. */
     fun sample(context: Context, seconds: Long) {
@@ -78,12 +83,40 @@ object Pace {
         lookedAt = now
         val frames = state?.let { (file, values) ->
             seen = file.lastModified()
+            values["sampled"]?.let { keep(passes(context), "  ${seconds}s, one frame pass by pass: ${measured(it)}", MEASURED) }
             frames(values)
         }
         if (frames == null && busy.isEmpty()) return
-        val line = "  ${seconds}s: ${frames ?: "no word of frames"}\n    busy: $busy; ${speed()}${heat(context)}${touches()}"
-        val file = lines(context)
-        file.writeText((read(file).lines().filter { it.isNotBlank() } + line.lines()).takeLast(LINES).joinToString("\n"))
+        val line = "  ${seconds}s: ${frames ?: "no word of frames"}\n    busy: $busy; ${speed()}${chip()}${heat(context)}${touches()}"
+        keep(lines(context), line, LINES)
+    }
+
+    private fun keep(file: File, text: String, most: Int) =
+        file.writeText((read(file).lines().filter { it.isNotBlank() } + text.lines()).takeLast(most).joinToString("\n"))
+
+    private fun millis(micros: Long) = "%.1f".format(java.util.Locale.US, micros / 1000.0)
+
+    /** The passes as native/d3d/src/renderer.cpp tells them: size, colours, depth with a mark when it counted, draws, microseconds. */
+    private fun measured(passes: String): String = passes.split(',').joinToString("; ") { pass ->
+        val parts = pass.split(':')
+        if (parts.size < 5) return@joinToString "outside of them ${millis(parts.last().toLongOrNull() ?: 0L)} ms"
+        val (size, colours, depth, draws, time) = parts
+        val used = if (depth.endsWith("!") || depth == "none") "" else " unused"
+        "$size $colours, depth ${depth.trimEnd('!')}$used, $draws draws ${millis(time.toLongOrNull() ?: 0L)}"
+    }
+
+    /** The longest frames, each with what was waited for in it. */
+    private fun worst(values: Map<String, String>): String {
+        val frames = values["worst"]?.split(',').orEmpty().map { it.split(':') }
+        if (frames.isEmpty()) return ""
+        return ". The longest: " + frames.joinToString { frame ->
+            val waits = frame.drop(1).joinToString { part ->
+                val name = part.substringBefore('=')
+                val value = part.substringAfter('=').toLongOrNull() ?: 0L
+                if (name == "pipelines") "$value new pipelines" else "$name ${millis(value)}"
+            }
+            millis(frame[0].toLongOrNull() ?: 0L) + if (waits.isEmpty()) "" else " ($waits)"
+        }
     }
 
     private fun frames(values: Map<String, String>): String? {
@@ -92,12 +125,13 @@ object Pace {
         val time = number("time")
         fun each(micros: Long) = "%.1f".format(java.util.Locale.US, maxOf(micros, 0L) / 1000.0 / count)
         val game = time - number("behind") - number("held") - number("asked") - number("paced")
-        val ours = time - number("idle") - number("screen") - number("chip")
+        val ours = time - number("idle") - number("screen") - number("chip") - number("made")
+        val scene = number("scene").let { if (it in 1..99) " with scenes drawn at $it% of each side" else "" }
         return "${count * 1_000_000 / maxOf(time, 1)} frames a second, longest ${number("longest") / 1000} ms, ${number("slow")} of $count over 50. " +
             "Each: game ${each(game)} ms (waits ${each(number("behind"))}, held back ${each(number("held"))}, for data ${each(number("asked"))}, by its wish ${each(number("paced"))}), " +
-            "our thread ${each(ours)} (waits for the screen ${each(number("screen"))}, for the chip ${each(number("chip"))}), chip ${each(number("drawn"))}. Seen after ${each(number("answer"))}. " +
-            "${values["width"]}x${values["height"]}, ${number("draws") / count} draws, ${number("passes") / count} passes, " +
-            "${number("dispatches") / count} computations, ${number("submissions") / count} submissions, ${number("pipelines")} new pipelines"
+            "our thread ${each(ours)} (waits for the screen ${each(number("screen"))}, for the chip ${each(number("chip"))}, makes pipelines ${each(number("made"))}), chip ${each(number("drawn"))}. Seen after ${each(number("answer"))}. " +
+            "${values["width"]}x${values["height"]}$scene on a screen of ${number("rate")} a second, ${number("draws") / count} draws, ${number("passes") / count} passes, " +
+            "${number("dispatches") / count} computations, ${number("submissions") / count} submissions, ${number("pipelines")} new pipelines${worst(values)}"
     }
 
     /** The threads of the game: of [program], or else of the program that holds most memory. */
@@ -126,6 +160,14 @@ object Pace {
             of("scaling_cur_freq")?.let { now -> of("cpuinfo_max_freq")?.let { most -> now to most } }
         }.groupBy { it.second }.maxByOrNull { it.key }?.value?.maxByOrNull { it.first } ?: return "speed unknown"
         return "${fastest.first / 1000} of ${fastest.second / 1000} MHz"
+    }
+
+    /** How fast the graphics chip runs just now, where the phone lets an app know. */
+    private fun chip(): String {
+        val now = read(File(CHIP, "gpuclk")).trim().toLongOrNull() ?: return ""
+        val most = read(File(CHIP, "max_gpuclk")).trim().toLongOrNull()?.let { " of ${it / 1_000_000}" }.orEmpty()
+        val busy = read(File(CHIP, "gpu_busy_percentage")).filter { it.isDigit() }.let { if (it.isEmpty()) "" else ", busy $it%" }
+        return ", chip ${now / 1_000_000}$most MHz$busy"
     }
 
     private fun heat(context: Context) = ", heat ${context.getSystemService(PowerManager::class.java).currentThermalStatus}"
