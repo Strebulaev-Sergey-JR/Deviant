@@ -87,7 +87,7 @@ enum { FRESH, USED, TRIED, PROBED };     /* what is known of a piece */
 #define SLICES    20
 #define MOST_BACK 75u
 #define LEAST     256u                   /* pages tried in a round, however much comes back */
-#define STOPPED   2000                   /* milliseconds late: this thread was not only busy */
+#define STOPPED   2500                   /* milliseconds without a sign of life: it was not only busy */
 
 struct piece
 {
@@ -132,6 +132,8 @@ static int rest_seen;
 static int hurried;                      /* a test, which has no time for the pace of a phone */
 static int calm;                         /* rounds in which nothing is tried that came back before */
 static int away;                         /* rounds in which HERE stays, since all was put away */
+static int64_t last_sign;                /* when this thread was last seen to be alive */
+static int was_stopped;                  /* and was not for long, since the last round */
 static unsigned int strain;              /* the most that came back in a slice of the last round */
 static unsigned int most_level = 6;      /* how rarely a piece in use is tried again */
 static char state_name[512];
@@ -162,6 +164,16 @@ static int64_t milliseconds(void)
     return (int64_t)time.tv_sec * 1000 + time.tv_nsec / 1000000;
 }
 
+/* Called at least every quarter of a second: whoever is not heard from for much longer was stopped,
+ * whatever it was at just then. */
+static void sign_of_life(void)
+{
+    const int64_t time = milliseconds();
+
+    if (last_sign && time - last_sign > STOPPED) was_stopped = 1;
+    last_sign = time;
+}
+
 /* How often a page was not in memory and had to be brought back. */
 static uint64_t come_back(void)
 {
@@ -179,18 +191,18 @@ static int wait_for( unsigned int rounds )
     const unsigned int slice = pace > SLICES ? pace / SLICES : 1;
     unsigned int left = rounds * SLICES;
     uint64_t before = come_back(), after;
-    int64_t began;
 
     for (strain = 0; left; left--, before = after)
     {
+        sign_of_life();
+        if (was_stopped) return STARTED_AGAIN;
         if (asked_to_rest && *asked_to_rest != rest_seen) return ASKED;
-        began = milliseconds();
         rest( slice );
-        if (milliseconds() - began > slice + STOPPED) return STARTED_AGAIN;
         after = come_back();
         if (after - before > strain) strain = after - before;
     }
-    return asked_to_rest && *asked_to_rest != rest_seen ? ASKED : WAITED;
+    sign_of_life();
+    return was_stopped ? STARTED_AGAIN : asked_to_rest && *asked_to_rest != rest_seen ? ASKED : WAITED;
 }
 
 static void *room( size_t size )
@@ -452,6 +464,7 @@ static void move( const uintptr_t *addrs, unsigned int count )
     int written = 0;
     char zero[BATCH], good[BATCH];
 
+    sign_of_life();
     for (i = 0; i < count; i++)
     {
         char *copy = copies + i * PIECE;
@@ -551,6 +564,7 @@ static void look( const struct area *area, struct round_counts *counts, size_t *
     {
         size_t count = (end - addr) / PAGE, i, k;
 
+        sign_of_life();
         if (count > sizeof(pagemap) / sizeof(*pagemap)) count = sizeof(pagemap) / sizeof(*pagemap);
         if (pread( pagemap_fd, pagemap, count * sizeof(*pagemap), addr / PAGE * sizeof(*pagemap) ) !=
             (ssize_t)(count * sizeof(*pagemap))) return;
@@ -766,6 +780,9 @@ static void *keep( void *arg )
         if (why == STARTED_AGAIN)
         {
             bring_back();
+            /* that may have taken long */
+            last_sign = 0;
+            was_stopped = 0;
             away = 0;
             /* what it does now says little of what it will do */
             calm = 3;
