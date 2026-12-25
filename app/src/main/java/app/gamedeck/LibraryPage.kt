@@ -164,6 +164,8 @@ class LibraryPage(
             Sort.NAME -> matching.sortedWith(byName)
             Sort.TIME -> matching.sortedWith(compareByDescending(Game::minutes).then(byName))
         }
+        // Favorites lead in every order; the rest keep it.
+        shown = shown.sortedByDescending { it.appId in favorites }
         showTop(searching = query.isNotEmpty())
         rows.notifyDataSetChanged()
     }
@@ -268,7 +270,9 @@ class LibraryPage(
             tile.visibility = if (game == null) View.INVISIBLE else View.VISIBLE
             if (game == null) continue
             tile.findViewById<TextView>(R.id.name).text = game.name
-            tile.contentDescription = game.name
+            val favorite = game.appId in favorites
+            tile.findViewById<View>(R.id.star).visibility = if (favorite) View.VISIBLE else View.GONE
+            tile.contentDescription = if (favorite) "${game.name}, ${activity.getString(R.string.favorite)}" else game.name
             tile.setOnClickListener { open(game) }
             images.cover(tile.findViewById(R.id.art), game)
             showState(tile, game)

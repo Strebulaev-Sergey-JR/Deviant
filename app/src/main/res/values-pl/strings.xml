@@ -193,7 +193,7 @@
     <string name="filter_played">Grane</string>
     <string name="filter_new">Nigdy niegrane</string>
     <string name="favorite">Ulubiona</string>
-    <string name="favorite_note">Łatwo ją znajdziesz w bibliotece</string>
+    <string name="favorite_note">Z gwiazdką i na początku listy</string>
     <string name="settings_look">Wygląd</string>
     <string name="theme">Motyw</string>
     <string name="theme_own">Własny</string>

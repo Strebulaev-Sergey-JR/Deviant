@@ -195,7 +195,7 @@
     <string name="filter_played">Played</string>
     <string name="filter_new">Never played</string>
     <string name="favorite">Favorite</string>
-    <string name="favorite_note">Find it quickly in the library</string>
+    <string name="favorite_note">Marked with a star and listed first</string>
     <string name="settings_look">Look</string>
     <string name="theme">Theme</string>
     <string name="theme_own">My own</string>

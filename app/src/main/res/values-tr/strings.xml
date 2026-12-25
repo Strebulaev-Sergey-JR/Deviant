@@ -193,7 +193,7 @@
     <string name="filter_played">Oynananlar</string>
     <string name="filter_new">Hiç oynanmayan</string>
     <string name="favorite">Favori</string>
-    <string name="favorite_note">Kitaplıkta hızlıca bul</string>
+    <string name="favorite_note">Yıldızla işaretlenir ve en başta gösterilir</string>
     <string name="settings_look">Görünüm</string>
     <string name="theme">Tema</string>
     <string name="theme_own">Kendi temam</string>

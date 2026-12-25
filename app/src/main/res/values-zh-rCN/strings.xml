@@ -193,7 +193,7 @@
     <string name="filter_played">玩过</string>
     <string name="filter_new">没玩过</string>
     <string name="favorite">已收藏</string>
-    <string name="favorite_note">方便在游戏库中快速找到</string>
+    <string name="favorite_note">加上星标并排在最前</string>
     <string name="settings_look">外观</string>
     <string name="theme">主题</string>
     <string name="theme_own">自定义</string>

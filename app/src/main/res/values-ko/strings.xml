@@ -193,7 +193,7 @@
     <string name="filter_played">해 본 게임</string>
     <string name="filter_new">안 해 본 게임</string>
     <string name="favorite">즐겨찾기</string>
-    <string name="favorite_note">라이브러리에서 빨리 찾기</string>
+    <string name="favorite_note">별표가 붙고 목록 맨 앞에 표시</string>
     <string name="settings_look">화면 꾸미기</string>
     <string name="theme">테마</string>
     <string name="theme_own">내 테마</string>

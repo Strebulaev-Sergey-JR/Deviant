@@ -193,7 +193,7 @@
     <string name="filter_played">プレイ済み</string>
     <string name="filter_new">未プレイ</string>
     <string name="favorite">お気に入り</string>
-    <string name="favorite_note">ライブラリですぐ見つかります</string>
+    <string name="favorite_note">星が付き、一覧の先頭に表示</string>
     <string name="settings_look">見た目</string>
     <string name="theme">テーマ</string>
     <string name="theme_own">自分用</string>

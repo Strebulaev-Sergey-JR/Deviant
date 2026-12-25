@@ -193,7 +193,7 @@
     <string name="filter_played">Играл</string>
     <string name="filter_new">Не запускал</string>
     <string name="favorite">В избранном</string>
-    <string name="favorite_note">Чтобы быстро находить в библиотеке</string>
+    <string name="favorite_note">Со звёздочкой и в начале списка</string>
     <string name="settings_look">Оформление</string>
     <string name="theme">Тема</string>
     <string name="theme_own">Своя</string>

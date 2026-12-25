@@ -193,7 +193,7 @@
     <string name="filter_played">Jogados</string>
     <string name="filter_new">Nunca jogados</string>
     <string name="favorite">Favorito</string>
-    <string name="favorite_note">Para achar rápido na biblioteca</string>
+    <string name="favorite_note">Com uma estrela e no começo da lista</string>
     <string name="settings_look">Aparência</string>
     <string name="theme">Tema</string>
     <string name="theme_own">Meu tema</string>

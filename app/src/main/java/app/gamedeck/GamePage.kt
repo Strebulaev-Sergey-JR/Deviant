@@ -3,11 +3,8 @@ package app.gamedeck
 import android.app.Activity
 import android.net.ConnectivityManager
 import android.os.Build
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.ImageSpan
 import android.view.View
-import android.widget.Button
+import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
 import java.util.concurrent.Executor
@@ -83,14 +80,16 @@ class GamePage(
         val other = Downloads.current?.takeIf { it.appId != game.appId && it.running }
         val installed = onPhone(game)
         val partial = !installed && Games.partial(activity, game.appId)
-        view<Button>(R.id.game_action).apply {
+        view<View>(R.id.game_action).apply {
             val (icon, words) = when {
                 installed -> R.drawable.ic_play to R.string.play
                 mine?.running == true -> R.drawable.ic_pause to R.string.pause
                 partial -> R.drawable.ic_download to R.string.resume
                 else -> R.drawable.ic_download to R.string.download
             }
-            put(icon, words)
+            view<ImageView>(R.id.game_action_icon).setImageResource(icon)
+            view<TextView>(R.id.game_action_words).setText(words)
+            contentDescription = activity.getString(words)
             isEnabled = installed || other == null
             alpha = if (isEnabled) 1f else 0.45f
         }
@@ -116,19 +115,6 @@ class GamePage(
             visibility = if (status == null) View.GONE else View.VISIBLE
         }
         rows.refresh()
-    }
-
-    /** The picture stands right before the words, in the middle of the button. */
-    private fun Button.put(icon: Int, words: Int) {
-        val picture = context.getDrawable(icon)!!.mutate().apply {
-            setTint(context.themed(R.attr.onAccent))
-            // A little lower: letters stand below the middle of their line.
-            setBounds(0, px(2), px(22), px(24))
-        }
-        text = SpannableString("  ${context.getString(words)}").apply {
-            setSpan(ImageSpan(picture, ImageSpan.ALIGN_CENTER), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        contentDescription = context.getString(words)
     }
 
     private fun download(game: Game) {
