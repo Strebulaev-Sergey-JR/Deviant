@@ -120,7 +120,7 @@ jobs:
               --disable-tests --disable-win16 --disable-amd_ags_x64 --enable-wineandroid_drv --with-aaudio --without-freetype \
               --without-gnutls --without-ffmpeg --without-x --without-wayland --without-udev --without-usb
           files="server/wineserver dlls/ntdll/ntdll.so dlls/wineaaudio.drv/wineaaudio.so dlls/wineaaudio.drv/aarch64-windows/wineaaudio.drv"
-          files="$files $(sed -n 's/^\t\(wg_[a-z_]*\|unixlib\|phone_[a-z]*\|picture\)\.c.*/dlls\/winegstreamer\/\1.o/p' ../dlls/winegstreamer/Makefile.in | tr '\n' ' ')"
+          files="$files $(cd .. && grep -l 'pragma makedep unix' dlls/winegstreamer/*.c | sed 's/c$/o/' | tr '\n' ' ')"
           make -s -k -j"$(nproc)" $files
   # The same source, patches and script as in the runtime, whose recipe is read here for all three.
   driver:
