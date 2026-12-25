@@ -442,4 +442,5 @@
     <string name="controller_buttons">Przyciski pada</string>
     <string name="controller_buttons_note">Zamień przyciski podłączonego pada</string>
     <string name="usual">Standardowe</string>
+    <string name="step_return">Powrót do gry…</string>
 </resources>

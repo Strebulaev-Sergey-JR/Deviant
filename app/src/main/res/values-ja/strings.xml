@@ -442,4 +442,5 @@
     <string name="controller_buttons">コントローラーのボタン</string>
     <string name="controller_buttons_note">接続したコントローラーのボタンを入れ替え</string>
     <string name="usual">標準</string>
+    <string name="step_return">ゲームに戻っています…</string>
 </resources>

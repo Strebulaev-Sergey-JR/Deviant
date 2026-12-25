@@ -53,6 +53,7 @@ import app.gamedeck.steam.Voice
 import app.gamedeck.toast
 import java.io.File
 import java.io.IOException
+import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
 /**
@@ -69,6 +70,7 @@ class GameActivity : Activity(), Desktop.Events {
     private var appId = 0
     private lateinit var parts: Parts.Choice
     private var trial: Trial? = null
+    private var putAway: PutAway? = null
     private var desktop: Desktop? = null
     private var pointer: Pointer? = null
     private var screenPad: ScreenPad? = null
@@ -768,6 +770,18 @@ class GameActivity : Activity(), Desktop.Events {
     private fun rest() {
         if (!paused || rested) return
         rested = true
+        val stays = browser?.paused.orEmpty()
+        thread(name = "rest") {
+            val memory = PutAway.of(WinePrograms.alive().map { it.pid } - stays)
+            runOnUiThread {
+                if (!paused) return@runOnUiThread
+                putAway = memory
+                putToRest()
+            }
+        }
+    }
+
+    private fun putToRest() {
         // Steam's browser stays stopped and cannot answer.
         val before = Savings.rests(this) - browser?.paused.orEmpty()
         WinePrograms.rest()
@@ -796,9 +810,24 @@ class GameActivity : Activity(), Desktop.Events {
         if (!paused) return
         paused = false
         root.removeCallbacks(freeze)
-        // Steam's browser stays stopped, or it would grow again.
-        WinePrograms.signal(OsConstants.SIGCONT, browser?.paused.orEmpty())
+        val memory = putAway ?: return goOn()
+        putAway = null
+        say(getString(R.string.step_return))
+        status.visibility = View.VISIBLE
+        thread(name = "return") {
+            val began = SystemClock.elapsedRealtime()
+            val bytes = memory.bringBack(LONGEST_RETURN)
+            Log.i(TAG, "${bytes shr 20} MB came back in ${SystemClock.elapsedRealtime() - began} ms")
+            runOnUiThread {
+                if (paused) return@runOnUiThread
+                goOn()
+                if (shown) status.visibility = View.GONE
+            }
+        }
     }
+
+    /** Steam's browser stays stopped, or it would grow again. */
+    private fun goOn() = WinePrograms.signal(OsConstants.SIGCONT, browser?.paused.orEmpty())
 
     private fun askForSound() {
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
@@ -841,6 +870,7 @@ class GameActivity : Activity(), Desktop.Events {
         private val LIBRARY_SERVICES = setOf(DownloadService::class.java.name, Voice::class.java.name)
         private const val REST_TIME = 2_000L
         private const val LONGEST_REST = 20_000L
+        private const val LONGEST_RETURN = 4_000L
         private const val REVEAL_AFTER = 20_000L
         private const val EXIT_GRACE = 4_000L
         private val SYSTEM_KEYS = setOf(

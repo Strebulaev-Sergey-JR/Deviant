@@ -444,4 +444,5 @@
     <string name="controller_buttons">Controller buttons</string>
     <string name="controller_buttons_note">Swap buttons of a connected controller</string>
     <string name="usual">Standard</string>
+    <string name="step_return">Returning to the game…</string>
 </resources>

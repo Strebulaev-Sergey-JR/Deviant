@@ -201,6 +201,13 @@ as_app "cat files/wine/wine.log" | grep 'gamedeck: put to rest' > "$results/rest
 head -5 "$results/rest.log"
 check "a waiting game gives its memory up when Android runs short" 'put to rest [1-9]' "$results/rest.log"
 check "it is stopped again after that" '^ *[0-9]+ T.*window\.exe' "$results/rested.ps.txt"
+on "am start -n $package/.play.GameActivity"
+sleep 6
+on input tap 700 300
+sleep 3
+collect returned
+check "its memory is brought back when the player returns" 'Deviant *: [1-9][0-9]* MB came back' "$results/returned.logcat.txt"
+check "and it goes on" '^left 7[0-9][0-9] ' "$results/returned.test.log"
 
 say "a download from Steam, by nobody in particular"
 fetch() { # name, more for the start

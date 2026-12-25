@@ -442,4 +442,5 @@
     <string name="controller_buttons">컨트롤러 버튼</string>
     <string name="controller_buttons_note">연결된 컨트롤러의 버튼 바꾸기</string>
     <string name="usual">기본</string>
+    <string name="step_return">게임으로 돌아가는 중…</string>
 </resources>

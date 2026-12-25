@@ -89,6 +89,9 @@ class Desktop(
         val frame = Board(context)
         val inside = Board(context)
         var picture: TextureView? = null
+
+        /** Its picture was given back because nobody can see it, see [giveBack]. */
+        var covered = false
         var surface: SurfaceView? = null
         var bounds = Rect()
         var client = Rect()
@@ -151,6 +154,7 @@ class Desktop(
             }
         }
         if (draws3d && win.surface == null) addSurface(win)
+        uncover()
     }
 
     override fun windowDestroyed(window: Int) {
@@ -159,6 +163,7 @@ class Desktop(
             it.children.remove(win)
             it.inside.removeView(win.frame)
         }
+        uncover()
     }
 
     override fun windowMoved(window: Int, flags: Int, after: Int, style: Int, client: Rect, visible: Rect) {
@@ -179,6 +184,7 @@ class Desktop(
         win.arrange()
         win.attach()
         parent?.restack()
+        uncover()
         if (win.visible && parent?.handle == handle && visible.width() >= 64 && visible.height() >= 64) {
             events.programWindowShown()
         }
@@ -194,13 +200,58 @@ class Desktop(
         adopt(win, new)
         win.attach()
         new.restack()
+        uncover()
+    }
+
+    /** The windows that nobody can see any of, because what a game draws lies over all of the desktop. */
+    private fun hidden(): Set<Window> {
+        val desktop = windows[handle] ?: return emptySet()
+        val screen = Rect(0, 0, width, height)
+        fun fills(win: Window, left: Int, top: Int): Boolean {
+            val place = Rect(win.client).apply { offset(left, top) }
+            return win.visible && place.contains(screen) &&
+                (win.surface?.holder?.surface?.isValid == true || win.children.any { fills(it, place.left, place.top) })
+        }
+        val top = desktop.children.indexOfFirst { fills(it, 0, 0) }
+        return if (top < 0) emptySet() else desktop.children.drop(top).toSet() + desktop
+    }
+
+    /** Whatever can be seen again is drawn again, and what stays hidden is given back a while later. */
+    private fun uncover() {
+        val hidden = hidden()
+        for (win in windows.values) if (win.covered && win !in hidden) {
+            win.covered = false
+            addPicture(win)
+        }
+        root.removeCallbacks(giveBack)
+        if (hidden.isNotEmpty()) root.postDelayed(giveBack, SETTLED)
+    }
+
+    /** The pictures of the desktop and of its windows are as large as the game's own, three of each. */
+    private val giveBack = Runnable {
+        for (win in hidden()) {
+            val picture = win.picture ?: continue
+            win.covered = true
+            win.picture = null
+            win.frame.removeView(picture)
+            WineDriver.wine_surface_changed(win.handle, nowhere, false)
+        }
+    }
+
+    /**
+     * Where a window draws whose picture is given back. The driver holds on to the last surface it was
+     * given, and with it to the memory, until it gets another. This one takes nothing.
+     */
+    private val nowhere by lazy {
+        val texture = SurfaceTexture(false)
+        Surface(texture).also { texture.release() }
     }
 
     private fun adopt(win: Window, parent: Window) {
         win.parent = parent
         parent.children.add(0, win)
         // Only the desktop and the windows on it have a picture; deeper ones are part of theirs.
-        if (parent.handle == handle && win.picture == null) addPicture(win)
+        if (parent.handle == handle && win.picture == null && !win.covered) addPicture(win)
     }
 
     private fun resize(newWidth: Int, newHeight: Int) {
@@ -253,6 +304,7 @@ class Desktop(
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
                 vote(holder.surface)
                 WineDriver.wine_surface_changed(win.handle, holder.surface, true)
+                uncover()
             }
 
             override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -274,5 +326,6 @@ class Desktop(
     private companion object {
         const val SWP_NOZORDER = 0x0004
         const val WS_VISIBLE = 0x10000000
+        const val SETTLED = 5_000L
     }
 }

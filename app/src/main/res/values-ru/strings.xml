@@ -442,4 +442,5 @@
     <string name="controller_buttons">Кнопки геймпада</string>
     <string name="controller_buttons_note">Переназначение кнопок подключённого геймпада</string>
     <string name="usual">Стандартные</string>
+    <string name="step_return">Возвращаемся в игру…</string>
 </resources>

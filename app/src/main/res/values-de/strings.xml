@@ -442,4 +442,5 @@
     <string name="controller_buttons">Controller-Tasten</string>
     <string name="controller_buttons_note">Tasten eines verbundenen Controllers tauschen</string>
     <string name="usual">Standard</string>
+    <string name="step_return">Zurück zum Spiel…</string>
 </resources>
