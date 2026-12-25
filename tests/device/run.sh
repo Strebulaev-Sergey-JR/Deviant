@@ -78,6 +78,7 @@ root="/proc/$(docker inspect -f '{{.State.Pid}}' android)/root/data/data/$packag
 steam="$root/wine/prefix/drive_c/Program Files (x86)/Steam/logs"
 lines() { sudo cat "$steam/$1.txt" 2>/dev/null | grep -c "$2"; }
 perf=$(ls /usr/lib/linux-tools/*/perf /usr/bin/perf 2>/dev/null | head -1)
+sudo sysctl -q -w kernel.kptr_restrict=0 kernel.perf_event_paranoid=-1
 say "perf: $perf"
 one() { # name, translator, seconds, profile
     echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false,"translator":"'$2'"}' > "$results/0.json"
@@ -118,17 +119,18 @@ one() { # name, translator, seconds, profile
     collect "$1"
 }
 one first READY 150 0
-one ready READY 25 1
 one own OWN 25 1
 one own2 OWN 60 0
-cold=1 one own-cold OWN 60 0
-cold=1 one ready-cold READY 60 0
+one own3 OWN 60 0
+one ready2 READY 60 0
+one ready3 READY 60 0
 # About as much as a phone of the middle class has to give.
 docker update --cpus 1 android >/dev/null
-one ready-slow READY 100 1
+one ready-slow READY 120 0
 one ready-slow2 READY 120 0
-one own-slow OWN 100 1
+one own-slow OWN 45 1
 one own-slow2 OWN 120 0
+one own-slow3 OWN 120 0
 grep "STARTUP" -r "$results" | head
 sudo cat "$steam/steamui_html.txt" | grep STARTUP
 sudo cat "$steam/bootstrap_log.txt" > "$results/bootstrap.txt"

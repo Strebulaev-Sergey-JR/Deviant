@@ -61,15 +61,21 @@ bool aimBranch(uint32_t* branch, const uint32_t* to) {
     return true;
 }
 
-constexpr uint64_t NOWHERE = ~0ull;
+constexpr uint64_t NOWHERE = ~0ull, PAGE = 0x1000;
 
 }  // namespace
 
 struct Machine::Parts {
+    // A stretch. The numbers of others start at 1, so that 0 is none.
     struct Block {
-        const uint32_t* code;
-        uint64_t end;
-        std::vector<Site> from;  // the jumps that lead straight here
+        uint64_t key;
+        uint32_t length;  // of the program's code
+        uint32_t from;    // the first of the jumps that lead straight here
+        uint32_t next;    // the one before it that starts in the same page
+    };
+    struct Way {
+        Site site;
+        uint32_t next;
     };
     struct Made {
         uint32_t from;  // words from the start of the room
@@ -108,7 +114,20 @@ struct Machine::Parts {
     Shared shared;
     Translator translator;
     system::Lock lock;
-    std::map<uint64_t, Block> blocks;
+    std::vector<Block> blocks;
+    std::vector<Way> ways;
+    uint32_t freeBlock = 0, freeWay = 0;
+    std::map<uint64_t, uint32_t> pages;  // the last stretch that starts in each page
+    uint64_t lastPage = NOWHERE;
+    uint32_t* lastOfPage = nullptr;
+
+    // Where the code of each stretch is. Threads look into this list at any time. An entry stays
+    // with its key for good, and only its code goes when the stretch is dropped. A list that was
+    // replaced has no code left, and is kept for those who are still looking.
+    std::unique_ptr<uint64_t[]> list;
+    std::vector<uint32_t> numbers;  // of the stretches, in the order of the list
+    std::vector<std::unique_ptr<uint64_t[]>> oldLists, olderLists;
+    size_t taken = 0;
     std::vector<std::unique_ptr<Room>> rooms;
     std::vector<std::unique_ptr<TableEntry[]>> tables;
     Counts counts;
@@ -126,6 +145,13 @@ struct Machine::Parts {
         Translator::writeShared(a, shared);
         clean(room->start, a.code);
         blocks.clear();
+        ways.clear();
+        pages.clear();
+        freeBlock = freeWay = 0;
+        lastPage = NOWHERE;
+        olderLists = std::move(oldLists);
+        oldLists.clear();
+        newList(list ? numbers.size() : 1 << 12);
         if (rooms.size() > 1) rooms.erase(rooms.begin());
         if (!rooms.empty()) for (const Site& site : rooms.back()->sites) part(site);
         for (const auto& table : tables) clear(table.get());
@@ -177,16 +203,105 @@ struct Machine::Parts {
         }
     }
 
-    Block* find(uint64_t key) {
-        const auto found = blocks.find(key);
-        if (found != blocks.end()) return &found->second;
-        uint64_t end = 0;
-        if (options.leave && options.foreign(options.context, key & ((1ull << Translator::TOP_AT) - 1))) {
-            const uint32_t* way = wayOut(key);
-            return way ? &blocks.emplace(key, Block{way, key + 1, {}}).first->second : nullptr;
+    static uint64_t addressOf(uint64_t key) { return key & ((1ull << Translator::TOP_AT) - 1); }
+    static TableEntry* entries(uint64_t* list) { return reinterpret_cast<TableEntry*>(list + 2); }
+    static const TableEntry* entries(const uint64_t* list) { return reinterpret_cast<const TableEntry*>(list + 2); }
+
+    // Makes an empty list the one to use. What was in the other is gone.
+    void newList(size_t size) {
+        auto next = std::make_unique<uint64_t[]>(2 + 2 * (size + NEARBY));
+        next[0] = uint64_t(64 - __builtin_ctzll(size));
+        for (size_t n = 0; n < size + NEARBY; n++) entries(next.get())[n].pc = NOWHERE;
+        const size_t before = numbers.size();
+        list.swap(next);
+        numbers.assign(size, 0);
+        taken = 0;
+        __atomic_store_n(&shared.list, list.get(), __ATOMIC_RELEASE);
+        if (!next) return;
+        for (size_t n = 0; n < before; n++) __atomic_store_n(&entries(next.get())[n].code, nullptr, __ATOMIC_RELAXED);
+        __atomic_thread_fence(__ATOMIC_SEQ_CST);
+        oldLists.push_back(std::move(next));
+    }
+
+    // The place of a key in the list, or the free one where it belongs.
+    size_t placeOf(uint64_t key) const {
+        size_t at = key * HASH >> list[0];
+        for (const TableEntry* e = entries(list.get()); e[at].pc != key && e[at].pc != NOWHERE;) at = (at + 1) & (numbers.size() - 1);
+        return at;
+    }
+
+    // The code of a stretch, if there is any. This one may be asked without the lock.
+    const void* ready(uint64_t key) const {
+        const uint64_t* const now = __atomic_load_n(&shared.list, __ATOMIC_ACQUIRE);
+        const TableEntry* const e = entries(now) + (key * HASH >> now[0]);
+        for (int n = 0; n < NEARBY; n++) {
+            if (__atomic_load_n(&e[n].pc, __ATOMIC_ACQUIRE) == key) return __atomic_load_n(&e[n].code, __ATOMIC_ACQUIRE);
         }
-        const uint32_t* code = translate(key, end, false);
-        return code ? &blocks.emplace(key, Block{code, end, {}}).first->second : nullptr;
+        return nullptr;
+    }
+
+    void enlist(uint64_t key, const void* code, uint32_t number) {
+        const size_t at = placeOf(key);
+        TableEntry& e = entries(list.get())[at];
+        numbers[at] = number;
+        taken += e.pc == NOWHERE;
+        __atomic_store_n(&e.code, code, __ATOMIC_RELEASE);
+        __atomic_store_n(&e.pc, key, __ATOMIC_RELEASE);
+    }
+
+    // Adds a stretch and returns its number.
+    uint32_t add(uint64_t key, const uint32_t* code, uint64_t length) {
+        if (2 * (taken + 1) > numbers.size()) {
+            struct Kept { uint64_t key; const void* code; uint32_t number; };
+            std::vector<Kept> kept;
+            const TableEntry* const e = entries(list.get());
+            for (size_t n = 0; n < numbers.size(); n++) if (e[n].code) kept.push_back({e[n].pc, e[n].code, numbers[n]});
+            // Those that are gone take no place in the new one.
+            newList(numbers.size() * (kept.size() * 4 > numbers.size() ? 2 : 1));
+            for (const Kept& k : kept) enlist(k.key, k.code, k.number);
+        }
+        if (!freeBlock) {
+            blocks.push_back({0, 0, 0, 0});
+            freeBlock = uint32_t(blocks.size());
+        }
+        const uint32_t number = freeBlock;
+        Block& block = blocks[number - 1];
+        freeBlock = block.next;
+        // Most stretches are in the same page as the one before.
+        const uint64_t page = addressOf(key) / PAGE;
+        if (page != lastPage) {
+            lastPage = page;
+            lastOfPage = &pages[page];
+        }
+        block = {key, uint32_t(length), 0, *lastOfPage};
+        *lastOfPage = number;
+        enlist(key, code, number);
+        return number;
+    }
+
+    // The number of a stretch, which is translated if it was not yet. 0 if there is no room.
+    uint32_t find(uint64_t key) {
+        const size_t at = placeOf(key);
+        if (entries(list.get())[at].code) return numbers[at];
+        const uint64_t pc = addressOf(key);
+        uint64_t end = pc + 1;
+        const uint32_t* const code = options.leave && options.foreign(options.context, pc) ? wayOut(key) : translate(key, end, false);
+        return code ? add(key, code, end - pc) : 0;
+    }
+
+    const uint32_t* codeOf(uint32_t number) const {
+        return static_cast<const uint32_t*>(entries(list.get())[placeOf(blocks[number - 1].key)].code);
+    }
+
+    void lead(const Site& site, uint32_t number) {
+        if (!freeWay) {
+            ways.push_back({{}, 0});
+            freeWay = uint32_t(ways.size());
+        }
+        const uint32_t way = freeWay;
+        freeWay = ways[way - 1].next;
+        ways[way - 1] = {site, blocks[number - 1].from};
+        blocks[number - 1].from = way;
     }
 
     static TableEntry& entry(void* table, uint64_t key) { return static_cast<TableEntry*>(table)[key & ((1u << TABLE_BITS) - 1)]; }
@@ -200,13 +315,55 @@ struct Machine::Parts {
         if (site.branch) aimBranch(site.branch, site.at);
     }
 
-    std::map<uint64_t, Block>::iterator drop(std::map<uint64_t, Block>::iterator at) {
-        for (const Site& site : at->second.from) part(site);
-        for (const auto& table : tables) {
-            TableEntry& e = entry(table.get(), at->first);
-            if (e.pc == at->first) __atomic_store_n(&e.pc, NOWHERE, __ATOMIC_RELAXED);
+    // Drops the stretches that have something of the program's code from here to there.
+    void drop(uint64_t from, uint64_t to) {
+        // No stretch is longer than this.
+        constexpr uint64_t LONGEST = 64 * 15;
+        auto page = pages.lower_bound((from > LONGEST ? from - LONGEST : 0) / PAGE);
+        for (; page != pages.end() && page->first * PAGE < to; ++page) {
+            for (uint32_t* link = &page->second; *link;) {
+                const uint32_t number = *link;
+                Block& block = blocks[number - 1];
+                const uint64_t pc = addressOf(block.key);
+                if (pc >= to || pc + block.length <= from) {
+                    link = &block.next;
+                    continue;
+                }
+                *link = block.next;
+                forget(block.key);
+                while (block.from) {
+                    const uint32_t way = block.from;
+                    part(ways[way - 1].site);
+                    block.from = ways[way - 1].next;
+                    ways[way - 1].next = freeWay;
+                    freeWay = way;
+                }
+                block.next = freeBlock;
+                freeBlock = number;
+            }
         }
-        return blocks.erase(at);
+    }
+
+    void forget(uint64_t key) {
+        __atomic_store_n(&entries(list.get())[placeOf(key)].code, nullptr, __ATOMIC_RELAXED);
+        // A thread that just found it there notes that down first and then looks once more.
+        __atomic_thread_fence(__ATOMIC_SEQ_CST);
+        for (const auto& table : tables) {
+            TableEntry& e = entry(table.get(), key);
+            if (__atomic_load_n(&e.pc, __ATOMIC_RELAXED) == key) __atomic_store_n(&e.pc, NOWHERE, __ATOMIC_RELAXED);
+        }
+    }
+
+    // The code of a stretch that is known already, noted down for this thread.
+    const void* note(TableEntry& known, uint64_t key) {
+        const void* const code = ready(key);
+        if (!code) return nullptr;
+        known.code = code;
+        __atomic_store_n(&known.pc, key, __ATOMIC_RELEASE);
+        __atomic_thread_fence(__ATOMIC_SEQ_CST);
+        if (ready(key) == code) return code;
+        __atomic_store_n(&known.pc, NOWHERE, __ATOMIC_RELAXED);
+        return nullptr;
     }
 };
 
@@ -248,20 +405,21 @@ Stop Machine::run(State& state, uint64_t finish, bool stopped) {
             code = known.code;
         } else if (p.options.foreign && (state.top || !p.options.leave) && p.options.foreign(p.options.context, state.pc)) {
             return state.stop = Stop::Foreign;
-        } else {
+        } else if (link || !(code = p.note(known, key))) {
             const Holding holding(p.lock);
-            if (Parts::Block* block = p.find(key)) {
-                code = block->code;
+            if (const uint32_t number = p.find(key)) {
+                const uint32_t* const start = p.codeOf(number);
+                code = start;
                 if (link) {
                     // The word behind the call that led here tells which jump it was. A direct one
                     // reaches only as far as the same room.
-                    const auto* number = reinterpret_cast<const uint32_t*>(state.link);
-                    Parts::Room* const room = p.roomOf(number);
+                    const auto* jump = reinterpret_cast<const uint32_t*>(state.link);
+                    Parts::Room* const room = p.roomOf(jump);
                     if (room && room->holds(code)) {
-                        const Site& site = room->sites[*number];
-                        aim(site.at, block->code);
-                        if (site.branch) aimBranch(site.branch, block->code);
-                        block->from.push_back(site);
+                        const Site& site = room->sites[*jump];
+                        aim(site.at, start);
+                        if (site.branch) aimBranch(site.branch, start);
+                        p.lead(site, number);
                     }
                 }
                 known.code = code;
@@ -273,8 +431,7 @@ Stop Machine::run(State& state, uint64_t finish, bool stopped) {
         p.shared.enter(&state, code);
         if (state.stop == Stop::Stale) {
             const Holding holding(p.lock);
-            const auto found = p.blocks.find(Translator::keyOf(state.pc, state.top));
-            if (found != p.blocks.end()) p.drop(found);
+            p.drop(state.pc, state.pc + 1);
         } else if (state.stop != Stop::Link && state.stop != Stop::Lookup) {
             return state.stop;
         }
@@ -381,15 +538,7 @@ void Machine::forgetThread(State& state) {
 void Machine::forget(uint64_t from, uint64_t size) {
     Parts& p = *parts;
     const Holding holding(p.lock);
-    // No stretch is longer than this.
-    constexpr uint64_t LONGEST = 64 * 15;
-    for (uint32_t top = 0; top < 8; top++) {
-        auto at = p.blocks.lower_bound(Translator::keyOf(from > LONGEST ? from - LONGEST : 0, top));
-        while (at != p.blocks.end() && at->first < Translator::keyOf(from + size, top)) {
-            if (at->second.end <= Translator::keyOf(from, 0)) ++at;
-            else at = p.drop(at);
-        }
-    }
+    p.drop(from, from + size);
 }
 
 }  // namespace cpu

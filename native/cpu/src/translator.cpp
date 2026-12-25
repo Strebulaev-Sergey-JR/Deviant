@@ -1699,7 +1699,28 @@ void Translator::writeShared(Assembler& a, Shared& shared) {
     a.movImm(BRIEF, uint32_t(Stop::Link));
     a.jump(shared.stop);
 
+    // Each thread remembers only some places. Mostly the list of all has the others.
     shared.lookup = a.code;
+    Label away;
+    a.ldr(2, T0, STATE, FIELD(top));
+    a.cbnz(false, T0, away);
+    a.movImm(T0, uint64_t(&shared.list));
+    a.ldr(3, T0, T0);
+    a.movImm(T1, HASH);
+    a.mul(true, T1, PLACE, T1);
+    a.ldr(3, T2, T0);
+    a.shiftBy(true, LSR, T1, T1, T2);
+    a.add(true, T0, T0, T1, LSL, 4);
+    for (int n = 1; n <= NEARBY; n++) {
+        Label next;
+        a.ldp(T1, T2, T0, 16 * n);
+        a.sub(true, T1, T1, PLACE);
+        a.cbnz(true, T1, next);
+        a.cbz(true, T2, away);
+        a.br(T2);
+        a.bind(next);
+    }
+    a.bind(away);
     a.movImm(BRIEF, uint32_t(Stop::Lookup));
     a.jump(shared.stop);
 
