@@ -294,7 +294,7 @@ class GameActivity : Activity(), Desktop.Events {
         // The player may have left while everything was getting ready.
         if (!visible) pause()
 
-        Report.started(this, appId, command)
+        Report.started(this, appId, command, settings)
         val process = wine.startDesktop(width, height, command, folder)
         Thread({
             val code = process.waitFor()

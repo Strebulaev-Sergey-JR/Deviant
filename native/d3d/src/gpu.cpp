@@ -11,34 +11,58 @@
 namespace gd {
 
 std::shared_ptr<Gpu> Gpu::create() {
-    auto gpu = std::make_shared<Gpu>();
-    if (!gpu->vk.loadGlobal()) {
-        log("no Vulkan here");
-        return nullptr;
+    static Mutex lock;
+    static std::weak_ptr<Connection>& known = *new std::weak_ptr<Connection>;
+    std::shared_ptr<Connection> connection;
+    {
+        Guard guard(lock);
+        connection = known.lock();
+        if (!connection) {
+            connection = std::make_shared<Connection>();
+            if (!connection->open()) return nullptr;
+            known = connection;
+        }
     }
-    if (!gpu->createInstance() || !gpu->createDevice()) return nullptr;
+    auto gpu = std::make_shared<Gpu>(std::move(connection));
+    VkSemaphoreTypeCreateInfo type = {VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO};
+    type.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
+    VkSemaphoreCreateInfo semaphore = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, &type};
+    if (gpu->vk.CreateSemaphore(gpu->device, &semaphore, nullptr, &gpu->timeline) != VK_SUCCESS) return nullptr;
     gpu->loadPipelines();
     return gpu;
 }
 
+Gpu::Gpu(std::shared_ptr<Connection> connection)
+    : connection_(std::move(connection)), vk(connection_->vk), caps(connection_->caps), instance(connection_->instance), physical(connection_->physical),
+      device(connection_->device), queue(connection_->queue), queueLock(connection_->queueLock) {}
+
 Gpu::~Gpu() {
-    if (device) {
-        finish();
-        savePipelines(true);
-        for (auto& b : staging_) vk.DestroyBuffer(device, b->buffer, nullptr);
-        for (auto& p : earlyPools_) vk.DestroyCommandPool(device, p.pool, nullptr);
-        for (auto& c : chunks_) {
-            taken -= c->size;
-            vk.FreeMemory(device, c->memory, nullptr);
-        }
-        if (pipelineCache) vk.DestroyPipelineCache(device, pipelineCache, nullptr);
-        if (timeline) vk.DestroySemaphore(device, timeline, nullptr);
-        vk.DestroyDevice(device, nullptr);
+    finish();
+    savePipelines(true);
+    for (auto& b : staging_) vk.DestroyBuffer(device, b->buffer, nullptr);
+    for (auto& p : earlyPools_) vk.DestroyCommandPool(device, p.pool, nullptr);
+    for (auto& c : chunks_) {
+        taken -= c->size;
+        vk.FreeMemory(device, c->memory, nullptr);
     }
+    if (pipelineCache) vk.DestroyPipelineCache(device, pipelineCache, nullptr);
+    if (timeline) vk.DestroySemaphore(device, timeline, nullptr);
+}
+
+Connection::~Connection() {
+    if (device) vk.DestroyDevice(device, nullptr);
     if (instance) vk.DestroyInstance(instance, nullptr);
 }
 
-bool Gpu::createInstance() {
+bool Connection::open() {
+    if (!vk.loadGlobal()) {
+        log("no Vulkan here");
+        return false;
+    }
+    return createInstance() && createDevice();
+}
+
+bool Connection::createInstance() {
     uint32_t version = 0;
     vk.EnumerateInstanceVersion(&version);
     if (version < VK_API_VERSION_1_3) {
@@ -62,7 +86,7 @@ bool Gpu::createInstance() {
     return vk.loadInstance(instance);
 }
 
-bool Gpu::createDevice() {
+bool Connection::createDevice() {
     uint32_t count = 0;
     vk.EnumeratePhysicalDevices(instance, &count, nullptr);
     std::vector<VkPhysicalDevice> devices(count);
@@ -203,11 +227,6 @@ bool Gpu::createDevice() {
     VkFormatProperties2 d24 = {VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_2};
     vk.GetPhysicalDeviceFormatProperties2(physical, VK_FORMAT_D24_UNORM_S8_UINT, &d24);
     useDepth32ForDepth24(!(d24.formatProperties.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT));
-
-    VkSemaphoreTypeCreateInfo type = {VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO};
-    type.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
-    VkSemaphoreCreateInfo semaphore = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, &type};
-    if (vk.CreateSemaphore(device, &semaphore, nullptr, &timeline) != VK_SUCCESS) return false;
 
     log("Direct3D on %s, driver %s %s%s", caps.properties.deviceName, caps.properties12.driverName, caps.properties12.driverInfo,
         caps.pipelineLibrary ? ", shaders ready ahead" : "");
@@ -381,7 +400,11 @@ void Gpu::later(std::function<void()> free) {
 }
 
 void Gpu::finish() {
-    vk.DeviceWaitIdle(device);
+    {
+        // Other devices of the program may be at work.
+        Guard guard(queueLock);
+        vk.DeviceWaitIdle(device);
+    }
     while (true) {
         std::deque<Garbage> all;
         {
@@ -453,6 +476,33 @@ VkCommandBuffer Gpu::earlyCommands() {
     info.pMemoryBarriers = &barrier;
     vk.CmdPipelineBarrier2(early_, &info);
     return early_;
+}
+
+bool Gpu::now(const std::function<void(VkCommandBuffer)>& use) {
+    std::deque<CommandPool> pools;
+    VkCommandBuffer commands = begin(pools);
+    bool done = false;
+    if (commands) {
+        use(commands);
+        VkMemoryBarrier2 barrier = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+        barrier.srcStageMask = barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        barrier.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+        VkDependencyInfo info = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        info.memoryBarrierCount = 1;
+        info.pMemoryBarriers = &barrier;
+        vk.CmdPipelineBarrier2(commands, &info);
+        vk.EndCommandBuffer(commands);
+        VkCommandBufferSubmitInfo buffer = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO};
+        buffer.commandBuffer = commands;
+        VkSubmitInfo2 submit = {VK_STRUCTURE_TYPE_SUBMIT_INFO_2};
+        submit.commandBufferInfoCount = 1;
+        submit.pCommandBufferInfos = &buffer;
+        Guard guard(queueLock);
+        done = vk.QueueSubmit2(queue, 1, &submit, VK_NULL_HANDLE) == VK_SUCCESS && vk.QueueWaitIdle(queue) == VK_SUCCESS;
+    }
+    for (auto& p : pools) vk.DestroyCommandPool(device, p.pool, nullptr);
+    return done;
 }
 
 VkCommandBuffer Gpu::takeEarly() {

@@ -66,7 +66,7 @@ public:
     HRESULT STDMETHODCALLTYPE CreatePredicate(const D3D11_QUERY_DESC* desc, ID3D11Predicate** out) override;
     HRESULT STDMETHODCALLTYPE CreateCounter(const D3D11_COUNTER_DESC*, ID3D11Counter**) override { return DXGI_ERROR_UNSUPPORTED; }
     HRESULT STDMETHODCALLTYPE CreateDeferredContext(UINT flags, ID3D11DeviceContext** out) override;
-    HRESULT STDMETHODCALLTYPE OpenSharedResource(HANDLE, REFIID, void**) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE OpenSharedResource(HANDLE handle, REFIID iid, void** out) override;
     HRESULT STDMETHODCALLTYPE CheckFormatSupport(DXGI_FORMAT format, UINT* out) override;
     HRESULT STDMETHODCALLTYPE CheckMultisampleQualityLevels(DXGI_FORMAT format, UINT samples, UINT* out) override;
     void STDMETHODCALLTYPE CheckCounterInfo(D3D11_COUNTER_INFO* out) override { *out = {}; }
@@ -88,8 +88,8 @@ public:
     HRESULT STDMETHODCALLTYPE CreateRasterizerState1(const D3D11_RASTERIZER_DESC1* desc, ID3D11RasterizerState1** out) override;
     HRESULT STDMETHODCALLTYPE CreateDeviceContextState(UINT flags, const D3D_FEATURE_LEVEL* levels, UINT count, UINT sdk, REFIID emulated,
                                                        D3D_FEATURE_LEVEL* chosen, ID3DDeviceContextState** out) override;
-    HRESULT STDMETHODCALLTYPE OpenSharedResource1(HANDLE, REFIID, void**) override { return E_NOTIMPL; }
-    HRESULT STDMETHODCALLTYPE OpenSharedResourceByName(LPCWSTR, DWORD, REFIID, void**) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE OpenSharedResource1(HANDLE handle, REFIID iid, void** out) override;
+    HRESULT STDMETHODCALLTYPE OpenSharedResourceByName(LPCWSTR name, DWORD access, REFIID iid, void** out) override;
     void STDMETHODCALLTYPE GetImmediateContext2(ID3D11DeviceContext2** out) override;
     HRESULT STDMETHODCALLTYPE CreateDeferredContext2(UINT flags, ID3D11DeviceContext2** out) override;
     void STDMETHODCALLTYPE GetResourceTiling(ID3D11Resource*, UINT*, D3D11_PACKED_MIP_DESC*, D3D11_TILE_SHAPE*, UINT*, UINT, D3D11_SUBRESOURCE_TILING*) override {}
@@ -164,6 +164,8 @@ public:
     ContextLock lock;
 
 private:
+    HRESULT createPicture(const ImageDesc& desc, const D3D11_SUBRESOURCE_DATA* data, Ref<Image>& out);
+    HRESULT openShared(uint32_t number, REFIID iid, void** out);
     Ref<ShaderCode> translateShader(const void* code, size_t size, Stage expected, const StreamOutput* streams);
     template <class Interface>
     HRESULT createShader(const void* code, size_t size, Stage stage, Interface** out);

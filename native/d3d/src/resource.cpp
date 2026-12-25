@@ -95,7 +95,16 @@ Image::Image(Gpu& gpu, const ImageDesc& d) : Resource(gpu), desc(d) {
 }
 
 Image::~Image() {
-    if (!handle && !plainBuffer) return;
+    if (borrowed || (!handle && !plainBuffer)) return;
+    if (shared) {
+        {
+            Guard guard(shared->lock);
+            if (shared->user == this) shared->user = nullptr;
+        }
+        WakeAllConditionVariable(&shared->turned);
+        gpu.later([held = std::move(shared)] {});
+        return;
+    }
     gpu.later([gpu = &gpu, handle = handle, buffer = plainBuffer, memory = memory] {
         if (handle) gpu->vk.DestroyImage(gpu->device, handle, nullptr);
         if (buffer) gpu->vk.DestroyBuffer(gpu->device, buffer, nullptr);
@@ -108,7 +117,8 @@ SubresourceLayout Image::packed(uint32_t mip) const {
     uint32_t columns = (e.width + format.block - 1) / format.block, rows = (e.height + format.block - 1) / format.block;
     // Whole texels in a row, and rows on borders that both the chip and wide loads like.
     uint32_t row = alignUp(columns, format.bytes % 3 ? std::max(1u, 64u / format.bytes) : 4u) * format.bytes;
-    return {0, row, row * rows, VkDeviceSize(row) * rows * e.depth};
+    // The colours of a video's picture follow in rows as long, half as many.
+    return {0, row, row * rows, VkDeviceSize(row) * (format.planar ? rows + rows / 2 : rows) * e.depth};
 }
 
 void Image::fill(uint8_t* to, const SubresourceLayout& layout, const Format& format, VkExtent3D size, const void* from, uint32_t rowPitch, uint32_t slicePitch) {
@@ -208,8 +218,14 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
         gpu.vk.BindImageMemory(gpu.device, handle, memory.memory, memory.offset) != VK_SUCCESS)
         return E_OUTOFMEMORY;
 
+    // What other devices see must be there before they do anything with it.
+    if (desc.misc & (D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX)) {
+        shared = std::make_shared<SharedImage>(gpu.shared_from_this(), desc, handle, memory);
+        shares = gpu.shares = true;
+    }
+
     bool failed = false;
-    gpu.early([&](VkCommandBuffer commands) {
+    auto begin = [&](VkCommandBuffer commands) {
         VkImageMemoryBarrier2 barrier = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
         barrier.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
         barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
@@ -251,8 +267,166 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
             VkClearColorValue zero = {};
             gpu.vk.CmdClearColorImage(commands, handle, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &whole);
         }
-    });
+    };
+    if (shared) failed |= !gpu.now(begin);
+    else gpu.early(begin);
     return failed ? E_OUTOFMEMORY : S_OK;
+}
+
+void Image::adopt(std::shared_ptr<SharedImage> of) {
+    handle = of->handle;
+    memory = of->memory;
+    shared = std::move(of);
+    shares = gpu.shares = true;
+}
+
+void Image::adoptColours(const Image& whole) {
+    borrowed = true;
+    memory = whole.memory;
+    plainBuffer = whole.plainBuffer;
+    for (uint32_t i = 0; i < subresources(); i++) {
+        auto& l = whole.layouts[i];
+        uint32_t rows = extent(i % desc.mips).height;
+        layouts.push_back({l.offset + l.slicePitch, l.rowPitch, l.rowPitch * rows, VkDeviceSize(l.rowPitch) * rows});
+    }
+}
+
+// ================ Images of several devices ================
+
+namespace {
+
+struct Shared {
+    Mutex lock;
+    std::map<uint32_t, std::weak_ptr<SharedImage>> images;
+    uint32_t last = 0;
+};
+Shared& everyShared() {
+    // Never destroyed: images may still be let go of while the program ends.
+    static Shared& all = *new Shared;
+    return all;
+}
+
+struct SharedName {
+    char mark[8];
+    DWORD process;
+    uint32_t number;
+};
+constexpr char MARK[8] = {'g', 'd', 's', 'h', 'a', 'r', 'e', '1'};
+
+}  // namespace
+
+SharedImage::SharedImage(std::shared_ptr<Gpu> gpu, const ImageDesc& desc, VkImage handle, const Memory& memory)
+    : gpu(std::move(gpu)), desc(desc), handle(handle), memory(memory) {}
+
+SharedImage::~SharedImage() {
+    if (number) {
+        Guard guard(everyShared().lock);
+        everyShared().images.erase(number);
+    }
+    gpu->vk.DestroyImage(gpu->device, handle, nullptr);
+    gpu->release(memory);
+}
+
+std::shared_ptr<SharedImage> SharedImage::find(uint32_t number) {
+    Guard guard(everyShared().lock);
+    auto known = everyShared().images.find(number);
+    return known == everyShared().images.end() ? nullptr : known->second.lock();
+}
+
+namespace {
+
+uint32_t numberOf(const std::shared_ptr<SharedImage>& image) {
+    auto& all = everyShared();
+    Guard guard(all.lock);
+    if (!image->number) {
+        // Told apart by its size from the handles of Windows, as its own are.
+        image->number = 0x40000000 | (++all.last << 2 & 0x3FFFFFFC) | 2;
+        all.images[image->number] = image;
+    }
+    return image->number;
+}
+
+}  // namespace
+
+uint32_t sharedNumber(HANDLE handle) {
+    SharedName name = {};
+    if (const void* seen = MapViewOfFile(handle, FILE_MAP_READ, 0, 0, sizeof name)) {
+        memcpy(&name, seen, sizeof name);
+        UnmapViewOfFile(seen);
+    }
+    return !memcmp(name.mark, MARK, sizeof MARK) && name.process == GetCurrentProcessId() ? name.number : 0;
+}
+
+HRESULT DxgiSurface::GetSharedHandle(HANDLE* out) {
+    if (!out) return E_INVALIDARG;
+    *out = nullptr;
+    if (!image_.shared || (image_.desc.misc & D3D11_RESOURCE_MISC_SHARED_NTHANDLE)) return E_INVALIDARG;
+    *out = reinterpret_cast<HANDLE>(uintptr_t(numberOf(image_.shared)));
+    return S_OK;
+}
+
+HRESULT DxgiSurface::CreateSharedHandle(const SECURITY_ATTRIBUTES* attributes, DWORD, const WCHAR* name, HANDLE* out) {
+    if (!out) return E_INVALIDARG;
+    *out = nullptr;
+    if (!image_.shared || !(image_.desc.misc & D3D11_RESOURCE_MISC_SHARED_NTHANDLE)) return E_INVALIDARG;
+    HANDLE made = CreateFileMappingW(INVALID_HANDLE_VALUE, const_cast<SECURITY_ATTRIBUTES*>(attributes), PAGE_READWRITE, 0, sizeof(SharedName), name);
+    if (!made) return HRESULT_FROM_WIN32(GetLastError());
+    if (name && GetLastError() == ERROR_ALREADY_EXISTS) {
+        CloseHandle(made);
+        return DXGI_ERROR_NAME_ALREADY_EXISTS;
+    }
+    void* to = MapViewOfFile(made, FILE_MAP_WRITE, 0, 0, sizeof(SharedName));
+    if (!to) {
+        CloseHandle(made);
+        return E_OUTOFMEMORY;
+    }
+    SharedName is = {{}, GetCurrentProcessId(), numberOf(image_.shared)};
+    memcpy(is.mark, MARK, sizeof MARK);
+    memcpy(to, &is, sizeof is);
+    UnmapViewOfFile(to);
+    *out = made;
+    return S_OK;
+}
+
+HRESULT KeyedMutex::GetDevice(REFIID iid, void** out) {
+    Com<ID3D11Device> device;
+    owner_->GetDevice(device.put());
+    return device->QueryInterface(iid, out);
+}
+
+HRESULT KeyedMutex::AcquireSync(UINT64 key, DWORD milliseconds) {
+    SharedImage& s = *image_.shared;
+    ULONGLONG until = GetTickCount64() + milliseconds;
+    Guard guard(s.lock);
+    if (s.user == &image_) return DXGI_ERROR_INVALID_CALL;
+    while (s.user || s.key != key) {
+        ULONGLONG now = GetTickCount64();
+        if (milliseconds != INFINITE && now >= until) return HRESULT(WAIT_TIMEOUT);
+        SleepConditionVariableSRW(&s.turned, s.lock.native(), milliseconds == INFINITE ? INFINITE : DWORD(until - now), 0);
+    }
+    s.user = &image_;
+    return S_OK;
+}
+
+HRESULT KeyedMutex::ReleaseSync(UINT64 key) {
+    SharedImage& s = *image_.shared;
+    {
+        Guard guard(s.lock);
+        if (s.user != &image_) return DXGI_ERROR_INVALID_CALL;
+    }
+    // The next one's work must come after all that was done here.
+    Com<ID3D11Device> device;
+    Com<ID3D11DeviceContext> context;
+    owner_->GetDevice(device.put());
+    device->GetImmediateContext(context.put());
+    context->Flush();
+    {
+        Guard guard(s.lock);
+        s.key = key;
+        s.user = nullptr;
+    }
+    WakeAllConditionVariable(&s.turned);
+    return S_OK;
 }
 
 VkImageView Image::view(VkImageViewType type, const Format& f, VkImageAspectFlags aspects, VkImageUsageFlags usage, uint32_t mip, uint32_t mips,
@@ -426,6 +600,14 @@ HRESULT viewBuffer(View& v, const Buffer& b, DXGI_FORMAT format, UINT first, UIN
 
 uint32_t countFrom(UINT asked, uint32_t first, uint32_t all) { return first >= all ? 0 : std::min(asked, all - first); }
 
+// What a view with [format] is of: the image, or of a video's picture the plane that is kept like that.
+Image* planeFor(Image& i, DXGI_FORMAT format) {
+    if (!i.chroma) return &i;
+    Format f = formatOf(format, false);
+    if (!f || f.planar || f.block != 1) return nullptr;
+    return f.bytes == i.format.bytes ? &i : f.bytes == i.chroma->format.bytes ? i.chroma.get() : nullptr;
+}
+
 VkImageAspectFlags sampledAspect(const Format& f) { return f.aspects & VK_IMAGE_ASPECT_DEPTH_BIT ? VK_IMAGE_ASPECT_DEPTH_BIT : f.aspects; }
 
 }  // namespace
@@ -449,7 +631,10 @@ HRESULT Srv::create(const D3D11_SHADER_RESOURCE_VIEW_DESC1* given, const VkCompo
         if (d.ViewDimension != D3D11_SRV_DIMENSION_BUFFER) return E_INVALIDARG;
         return viewBuffer(*this, *b, d.Format, d.Buffer.FirstElement, d.Buffer.NumElements, false);
     }
-    Image& i = *r->image();
+    Image* seen = planeFor(*r->image(), d.Format);
+    if (!seen) return E_INVALIDARG;
+    View::resource = seen;
+    Image& i = *seen;
     if (!(i.desc.bind & D3D11_BIND_SHADER_RESOURCE) || i.plain) return E_INVALIDARG;
     if (!given) {
         d.Format = i.desc.format;
@@ -536,7 +721,10 @@ HRESULT Uav::create(const D3D11_UNORDERED_ACCESS_VIEW_DESC1* given) {
         }
         return hr;
     }
-    Image& i = *r->image();
+    Image* seen = planeFor(*r->image(), d.Format);
+    if (!seen) return E_INVALIDARG;
+    View::resource = seen;
+    Image& i = *seen;
     if (!(i.desc.bind & D3D11_BIND_UNORDERED_ACCESS) || i.plain) return E_INVALIDARG;
     if (!given) {
         d.Format = i.desc.format;
@@ -585,7 +773,10 @@ HRESULT Rtv::create(const D3D11_RENDER_TARGET_VIEW_DESC1* given) {
         GD_LOG_SOME("drawing into a buffer");
         return E_INVALIDARG;
     }
-    Image& i = *r->image();
+    Image* seen = planeFor(*r->image(), d.Format);
+    if (!seen) return E_INVALIDARG;
+    View::resource = seen;
+    Image& i = *seen;
     if (!(i.desc.bind & D3D11_BIND_RENDER_TARGET) || i.plain) return E_INVALIDARG;
     if (!given) {
         d.Format = i.desc.format;

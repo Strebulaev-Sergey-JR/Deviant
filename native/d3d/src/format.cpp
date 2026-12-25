@@ -165,11 +165,19 @@ Format formatOf(DXGI_FORMAT format, bool depth) {
     case DXGI_FORMAT_BC7_TYPELESS: return blocks(VK_FORMAT_BC7_UNORM_BLOCK, 16, true);
     case DXGI_FORMAT_BC7_UNORM: return blocks(VK_FORMAT_BC7_UNORM_BLOCK, 16);
     case DXGI_FORMAT_BC7_UNORM_SRGB: return blocks(VK_FORMAT_BC7_SRGB_BLOCK, 16);
+    case DXGI_FORMAT_NV12: case DXGI_FORMAT_P010: case DXGI_FORMAT_P016: {
+        Format f = format == DXGI_FORMAT_NV12 ? plain(VK_FORMAT_R8_UNORM, 1, Format::Fraction, true) : plain(VK_FORMAT_R16_UNORM, 2, Format::Fraction, true);
+        f.planar = true;
+        return f;
+    }
     default: return {};
     }
 }
 
+DXGI_FORMAT coloursOf(DXGI_FORMAT format) { return format == DXGI_FORMAT_NV12 ? DXGI_FORMAT_R8G8_TYPELESS : DXGI_FORMAT_R16G16_TYPELESS; }
+
 uint32_t formatFamily(DXGI_FORMAT format, VkFormat out[8]) {
+    if (formatOf(format, false).planar) format = format == DXGI_FORMAT_NV12 ? DXGI_FORMAT_R8_TYPELESS : DXGI_FORMAT_R16_TYPELESS;
     // Each family begins with its typeless member and the others follow it in the numbering.
     struct { DXGI_FORMAT first, last; } static const families[] = {
         {DXGI_FORMAT_R32G32B32A32_TYPELESS, DXGI_FORMAT_R32G32B32A32_SINT}, {DXGI_FORMAT_R16G16B16A16_TYPELESS, DXGI_FORMAT_R16G16B16A16_SINT},

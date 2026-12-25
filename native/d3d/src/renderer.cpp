@@ -163,12 +163,16 @@ void Renderer::use(Resource& r, bool write) {
     else r.readIn = stretch_;
 }
 
-bool Renderer::conflicts(const Resource& r, bool write) const { return r.writtenIn == stretch_ || (write && r.readIn == stretch_); }
+bool Renderer::conflicts(const Resource& r, bool write) const {
+    // What another device did to it is only known to lie in front of this submission.
+    if (r.shares && r.lastUse < gpu.recording) return true;
+    return r.writtenIn == stretch_ || (write && r.readIn == stretch_);
+}
 
 void Renderer::barrier() {
     endPass();
     VkMemoryBarrier2 b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
-    b.srcStageMask = doneStages_ ? doneStages_ : VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+    b.srcStageMask = doneStages_ && !gpu.shares ? doneStages_ : VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
     b.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
     b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
     b.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;

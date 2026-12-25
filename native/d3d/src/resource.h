@@ -72,6 +72,7 @@ public:
     uint64_t lastCommand = 0;
     uint32_t bind = 0;       // D3D11_BIND flags
     bool dxgiOwner = false;  // whether it is what a swap chain shows
+    bool shares = false;     // whether other devices see it as well
 
     virtual Buffer* buffer() { return nullptr; }
     virtual Image* image() { return nullptr; }
@@ -153,12 +154,37 @@ struct SubresourceLayout {
     VkDeviceSize size;
 };
 
+// An image that several devices of the program see, there for as long as one of them holds it.
+struct SharedImage {
+    SharedImage(std::shared_ptr<Gpu> gpu, const ImageDesc& desc, VkImage handle, const Memory& memory);
+    ~SharedImage();
+    // Null when there is none, or not in this program.
+    static std::shared_ptr<SharedImage> find(uint32_t number);
+
+    const std::shared_ptr<Gpu> gpu;  // the one whose memory it is in
+    const ImageDesc desc;
+    const VkImage handle;
+    const Memory memory;
+    uint32_t number = 0;  // by which other devices ask for it
+    std::shared_ptr<SharedImage> chroma;
+
+    // Whose turn it is, for games that have the devices take turns.
+    Mutex lock;
+    CONDITION_VARIABLE turned = CONDITION_VARIABLE_INIT;
+    uint64_t key = 0;
+    const Image* user = nullptr;
+};
+
 // What the three kinds of texture have in common.
 class Image : public Resource {
 public:
     Image(Gpu& gpu, const ImageDesc& desc);
     ~Image() override;
     HRESULT create(const D3D11_SUBRESOURCE_DATA* data);
+    // Becomes the same image as that of another device.
+    void adopt(std::shared_ptr<SharedImage> of);
+    // Becomes the colours in the plain memory of [whole], behind its brightness.
+    void adoptColours(const Image& whole);
     Image* image() override { return this; }
 
     VkExtent3D extent(uint32_t mip) const {
@@ -188,6 +214,13 @@ public:
     bool plain = false;
     VkBuffer plainBuffer = VK_NULL_HANDLE;
     std::vector<SubresourceLayout> layouts;
+
+    // Of a picture of a video: its colours, an image half as wide and high. This one is the brightness
+    // alone, and what is done to the whole is done to both.
+    Ref<Image> chroma;
+    // Whether the memory is that of the image these are the colours of.
+    bool borrowed = false;
+    std::shared_ptr<SharedImage> shared;
 };
 
 // What DXGI wants to know of a texture. Its life is that of the texture it is a part of.
@@ -212,7 +245,7 @@ public:
         if (index) *index = 0;
         return owner_->QueryInterface(iid, out);
     }
-    HRESULT STDMETHODCALLTYPE GetSharedHandle(HANDLE*) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE GetSharedHandle(HANDLE* out) override;
     HRESULT STDMETHODCALLTYPE GetUsage(DXGI_USAGE* out) override;
     HRESULT STDMETHODCALLTYPE SetEvictionPriority(UINT) override { return S_OK; }
     HRESULT STDMETHODCALLTYPE GetEvictionPriority(UINT* out) override {
@@ -220,17 +253,41 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE CreateSubresourceSurface(UINT, IDXGISurface2**) override { return E_NOTIMPL; }
-    HRESULT STDMETHODCALLTYPE CreateSharedHandle(const SECURITY_ATTRIBUTES*, DWORD, const WCHAR*, HANDLE*) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE CreateSharedHandle(const SECURITY_ATTRIBUTES* attributes, DWORD access, const WCHAR* name, HANDLE* out) override;
 
 private:
     ID3D11Resource* owner_;
     Image& image_;
 };
 
+// The turns that devices take with a shared texture. It too is a part of the texture.
+class KeyedMutex final : public IDXGIKeyedMutex {
+public:
+    KeyedMutex(ID3D11Resource* owner, Image& image) : owner_(owner), image_(image) {}
+
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override { return owner_->QueryInterface(iid, out); }
+    ULONG STDMETHODCALLTYPE AddRef() override { return owner_->AddRef(); }
+    ULONG STDMETHODCALLTYPE Release() override { return owner_->Release(); }
+    HRESULT STDMETHODCALLTYPE SetPrivateData(REFGUID guid, UINT size, const void* data) override { return owner_->SetPrivateData(guid, size, data); }
+    HRESULT STDMETHODCALLTYPE SetPrivateDataInterface(REFGUID guid, const IUnknown* o) override { return owner_->SetPrivateDataInterface(guid, o); }
+    HRESULT STDMETHODCALLTYPE GetPrivateData(REFGUID guid, UINT* size, void* data) override { return owner_->GetPrivateData(guid, size, data); }
+    HRESULT STDMETHODCALLTYPE GetParent(REFIID iid, void** out) override { return GetDevice(iid, out); }
+    HRESULT STDMETHODCALLTYPE GetDevice(REFIID iid, void** out) override;
+    HRESULT STDMETHODCALLTYPE AcquireSync(UINT64 key, DWORD milliseconds) override;
+    HRESULT STDMETHODCALLTYPE ReleaseSync(UINT64 key) override;
+
+private:
+    ID3D11Resource* owner_;
+    Image& image_;
+};
+
+// The handle Windows' own way: an object that can be named and passed on. Zero when it is not one of ours.
+uint32_t sharedNumber(HANDLE handle);
+
 template <class Interface>
 class Texture : public Child<Interface, Image> {
 public:
-    Texture(Device* device, Gpu& gpu, const ImageDesc& desc) : Child<Interface, Image>(device, gpu, desc), dxgi_(this, *this) {}
+    Texture(Device* device, Gpu& gpu, const ImageDesc& desc) : Child<Interface, Image>(device, gpu, desc), dxgi_(this, *this), turns_(this, *this) {}
 
     void STDMETHODCALLTYPE GetType(D3D11_RESOURCE_DIMENSION* out) override { *out = this->Image::desc.dimension; }
     void STDMETHODCALLTYPE SetEvictionPriority(UINT) override {}
@@ -243,6 +300,7 @@ protected:
         if (iid == __uuidof(IDXGIResource) || iid == __uuidof(IDXGIResource1)) found = static_cast<IDXGIResource1*>(&dxgi_);
         else if (iid == __uuidof(IDXGIObject) || iid == __uuidof(IDXGIDeviceSubObject)) found = static_cast<IDXGIResource1*>(&dxgi_);
         else if (surface && (iid == __uuidof(IDXGISurface) || iid == __uuidof(IDXGISurface1) || iid == __uuidof(IDXGISurface2))) found = static_cast<IDXGISurface2*>(&dxgi_);
+        else if (this->Image::shared && (this->Image::desc.misc & D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX) && iid == __uuidof(IDXGIKeyedMutex)) found = &turns_;
         if (!found) return E_NOINTERFACE;
         found->AddRef();
         *out = found;
@@ -250,6 +308,7 @@ protected:
     }
 
     DxgiSurface dxgi_;
+    KeyedMutex turns_;
 };
 
 class Texture1D final : public Texture<ID3D11Texture1D> {
@@ -314,8 +373,12 @@ private:
 template <class Interface>
 class ViewOf : public Child<Interface, View> {
 public:
-    ViewOf(Device* device, Resource* resource) : Child<Interface, View>(device, resource) {}
-    void STDMETHODCALLTYPE GetResource(ID3D11Resource** out) override { *out = referenced(interfaceOf(this->View::resource.get())); }
+    ViewOf(Device* device, Resource* resource) : Child<Interface, View>(device, resource), whole_(resource) {}
+    void STDMETHODCALLTYPE GetResource(ID3D11Resource** out) override { *out = referenced(interfaceOf(whole_.get())); }
+
+private:
+    // What the game made the view of; the view itself may be of one plane of it.
+    Ref<Resource> whole_;
 };
 
 class Srv final : public ViewOf<ID3D11ShaderResourceView1> {

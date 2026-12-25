@@ -38,6 +38,13 @@ jobs:
           target=${{ matrix.architecture == 'i386' && 'i686' || 'x86_64' }}
           work/llvm-mingw-*/bin/$target-w64-mingw32-clang++ -std=c++20 -O1 -static -Wall -o out/test.exe \
             native/d3d/test/*.cpp -luser32 -ld3d11 -ldxguid
+      - name: Make a short video
+        if: matrix.architecture != 'arm64ec'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          ffmpeg -loglevel error -f lavfi -i color=red:s=320x240:d=1:r=25 -f lavfi -i color=blue:s=160x240:d=1:r=25 \
+            -filter_complex overlay=160:0 -c:v libx264 -pix_fmt yuv420p out/video.mp4
       - uses: actions/upload-artifact@v7
         with:
           name: d3d-${{ matrix.architecture }}
@@ -61,12 +68,13 @@ jobs:
       - name: Install Wine and the software driver
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends wine wine64 mesa-vulkan-drivers vulkan-validationlayers xvfb
+          sudo apt-get install -y --no-install-recommends wine wine64 mesa-vulkan-drivers vulkan-validationlayers xvfb \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
           wine --version
       - name: Fetch Microsoft's shader compiler
         run: |
           mkdir tests
-          cp out/test.exe tests/
+          cp out/{test.exe,video.mp4} tests/
           curl -fsSL --retry 5 --retry-all-errors -o tests/d3dcompiler_47.dll \
             https://raw.githubusercontent.com/mozilla/fxc2/807d26f4e4e9e9d0d0d6c1e05493b28eafb20e91/dll/d3dcompiler_47.dll
           [ "$(git hash-object tests/d3dcompiler_47.dll)" = b1202611d2b455389e785d9a187db0538627113a ]
@@ -92,13 +100,14 @@ jobs:
           WINEDEBUG: -all
           # DXVK divides by the rate of a screen that has none, keeps shaders at a reset, and does not
           # follow the documentation for planes without shaders, for fog of vertices that are where they
-          # belong on the screen, and for copies of several parts.
-          TESTS: ${{ matrix.direct3d == 'dxvk' && '-adapters -shown -nine_forgets -nine_planes -nine_table -eight_copies' || '' }}
+          # belong on the screen, and for copies of several parts. To share it needs a Wine of its own.
+          TESTS: ${{ matrix.direct3d == 'dxvk' && '-adapters -shown -nine_forgets -nine_planes -nine_table -eight_copies -shared -played' || '' }}
           GAMEDECK_TEST_ANEW: ${{ matrix.direct3d == 'dxvk' && '1' || '' }}
           WINEDLLOVERRIDES: d3d8,d3d9,d3d10core,d3d11,dxgi,d3dcompiler_47=n;mscoree,mshtml=
         run: |
           timeout 120 xvfb-run -a wineboot -i
           cd tests
+          export GAMEDECK_TEST_VIDEO="$(winepath -w video.mp4 2> /dev/null)"
           timeout 90 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe $TESTS > out.log 2> wine.log || true
           grep -v '^info\|^    Objects\|^        \[' out.log | cut -c 1-1000 | head -n 400 || true
           grep -qE '^[1-9][0-9]* tests, 0 failed' out.log
@@ -137,7 +146,8 @@ jobs:
           echo "94611dad2b23978d35825a018c81b3947caaec174aa04c052849d37bc6a39e72  wine.tar" | sha256sum -c -
           tar -xf wine.tar
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ./hangover-*.deb mesa-vulkan-drivers xvfb
+          sudo apt-get install -y --no-install-recommends ./hangover-*.deb mesa-vulkan-drivers xvfb \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
           wine --version
       - name: Draw
         env:
@@ -146,7 +156,7 @@ jobs:
           WINEDLLOVERRIDES: d3d8,d3d9,d3d10core,d3d11,dxgi,d3dcompiler_47,d3dcompiler_47_32=n;mscoree,mshtml=
         run: |
           mkdir tests
-          cp program/test.exe libraries/*-windows/*.dll tests/
+          cp program/{test.exe,video.mp4} libraries/*-windows/*.dll tests/
           cd tests
           curl -fsSL --retry 5 --retry-all-errors -O \
             https://raw.githubusercontent.com/mozilla/fxc2/807d26f4e4e9e9d0d0d6c1e05493b28eafb20e91/dll/${{ matrix.compiler }}
@@ -155,6 +165,7 @@ jobs:
           Xvfb :9 -screen 0 1280x720x24 &
           export DISPLAY=:9
           timeout 300 wineboot -i
+          export GAMEDECK_TEST_VIDEO="$(winepath -w video.mp4 2> /dev/null)"
           # Several times, since what goes wrong between threads does not do so each time.
           for turn in 1 2 3 4; do
             WINEDEBUG=-all,+loaddll timeout 120 wine test.exe > out.log 2> wine.log || true
@@ -164,6 +175,7 @@ jobs:
               tail -n 60 wine.log
               exit 1
             fi
+            grep -A 3 '^played_video' out.log
             tail -n 1 out.log
           done
           grep -v '^$\|loaddll' wine.log | sort | uniq -c | sort -rn | head -n 40

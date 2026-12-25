@@ -14,6 +14,7 @@ struct Format {
     VkComponentMapping swizzle = {};
     enum Numbers : uint8_t { Fraction, Signed, Unsigned } numbers = Fraction;
     bool typeless = false;
+    bool planar = false;  // a picture of a video: this is of its brightness, and its colours lie apart
 
     explicit operator bool() const { return vk != VK_FORMAT_UNDEFINED; }
 };
@@ -27,6 +28,8 @@ Format formatOf(DXGI_FORMAT format, bool depth);
 bool depthOnly(DXGI_FORMAT format);
 // The formats views of an image may take, itself included. Drivers keep an image compressed only when told.
 uint32_t formatFamily(DXGI_FORMAT format, VkFormat out[8]);
+// What the colours of a [planar] picture are kept as, two numbers for every four texels.
+DXGI_FORMAT coloursOf(DXGI_FORMAT format);
 // Changes the depth format where the driver lacks 24-bit depth.
 void useDepth32ForDepth24(bool use);
 

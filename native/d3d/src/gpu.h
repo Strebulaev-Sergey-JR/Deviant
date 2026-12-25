@@ -104,10 +104,11 @@ struct Caps {
     bool samplerMinMax = false, mirrorClamp = false, pipelineCacheControl = false, conservative = false;
 };
 
-class Gpu {
-public:
-    static std::shared_ptr<Gpu> create();
-    ~Gpu();
+// The way to the chip. All devices of a program go by the same one, so that a picture of one of
+// them can be shown by another.
+struct Connection {
+    ~Connection();
+    bool open();
 
     Vk vk;
     Caps caps;
@@ -116,8 +117,33 @@ public:
     VkDevice device = VK_NULL_HANDLE;
     VkQueue queue = VK_NULL_HANDLE;
     Mutex queueLock;
+
+private:
+    bool createInstance();
+    bool createDevice();
+};
+
+class Gpu : public std::enable_shared_from_this<Gpu> {
+public:
+    static std::shared_ptr<Gpu> create();
+    explicit Gpu(std::shared_ptr<Connection> connection);
+    ~Gpu();
+
+private:
+    std::shared_ptr<Connection> connection_;
+
+public:
+    const Vk& vk;
+    const Caps& caps;
+    const VkInstance instance;
+    const VkPhysicalDevice physical;
+    const VkDevice device;
+    const VkQueue queue;
+    Mutex& queueLock;
     VkPipelineCache pipelineCache = VK_NULL_HANDLE;
     std::atomic<bool> lost = false;
+    // Whether there are images that other devices see as well.
+    std::atomic<bool> shares = false;
 
     // ---- Memory ----
     bool allocate(const VkMemoryRequirements& needs, Use use, bool alone, VkImage image, Memory& out);
@@ -150,6 +176,8 @@ public:
         Guard guard(earlyLock_);
         return early_;
     }
+    // Has the chip do something at once, and waits for it.
+    bool now(const std::function<void(VkCommandBuffer)>& use);
     // The early commands so far, finished, or null; called when submitting.
     VkCommandBuffer takeEarly();
     Staging stage(VkDeviceSize size, VkDeviceSize alignment);
@@ -166,8 +194,6 @@ public:
     std::atomic<uint32_t> newPipelines = 0;
 
 private:
-    bool createInstance();
-    bool createDevice();
     void loadPipelines();
     VkCommandBuffer earlyCommands();
     int memoryType(uint32_t allowed, Use use) const;
