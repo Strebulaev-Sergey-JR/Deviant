@@ -38,6 +38,18 @@ Handle standard(int which);
 bool pipe(Handle* read, Handle* write, i32* error);
 bool duplicate(Handle fromProcess, Handle from, Handle toProcess, Handle* to, i32 access, i32 inherit, i32 options, i32* error);
 std::string temporaryFolder();
+
+// Files that are read as memory. Errors here have numbers of their own.
+struct Mapping;
+struct View;
+enum MappingError : i32 { NEEDS_SIZE = 1, SMALLER = 2, MISSING = 3, THERE = 4, NOT_OPENED = 6, NEEDS_ROOM = 7, BAD_MODE = 8, NOT_MAPPED = 9, REFUSED = 10 };
+enum MappingAccess : i32 { READ_WRITE, READ, WRITE, COPY, READ_RUN, READ_WRITE_RUN };
+Mapping* openMapping(const char16* path, i32 mode, const char16* name, i64* capacity, i32 access, i32* error);
+Mapping* openMapping(Handle file, i64* capacity, i32 access, i32* error);
+void closeMapping(Mapping* mapping);
+i32 openView(Mapping* mapping, i64 offset, i64* size, i32 access, View** view, void** at);
+void flushView(View* view);
+bool closeView(View* view);
 bool diskSpace(const char16* path, u64* available, u64* total, u64* free, i32* error);
 u32 driveKind(const char16* root);
 std::string driveFormat(const char16* root);

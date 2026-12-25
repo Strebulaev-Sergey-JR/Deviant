@@ -31,7 +31,7 @@ Array* makeRanked(Class* array, const i32* numbers, u32 count) {
 void init(Class* cls) { runStaticInit(cls); }
 Object* cast(Object* object, Class* cls) {
     if (!object || clr::isInstance(object, cls)) return object;
-    clr::raise("InvalidCastException", kept("Unable to cast object of type '" + nameOf(object->cls()) + "' to type '" + nameOf(cls) + "'."));
+    clr::raise("InvalidCastException", "Specified cast is not valid.");
 }
 Object* isInstance(Object* object, Class* cls) { return clr::isInstance(object, cls); }
 

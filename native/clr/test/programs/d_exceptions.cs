@@ -55,7 +55,8 @@ static class Exceptions {
         Try("array type", () => strings[0] = new object());
         Try("array fine", () => strings[0] = "s");
         Try("divide", () => Console.WriteLine(three / zero));
-        Try("size", () => Console.WriteLine(new int[zero - 5].Length));
+        // The reference calls it a lack of memory on ARM and an overflow on x64.
+        Try("size", () => { try { Console.WriteLine(new int[zero - 5].Length); } catch (Exception e) when (e is OverflowException || e is OutOfMemoryException) { Console.WriteLine("no such size"); } });
         Try("static", () => Failing.Touch());
         Try("static again", () => Console.WriteLine(Failing.Value));
         Try("char", () => Console.WriteLine("abc"[three]));

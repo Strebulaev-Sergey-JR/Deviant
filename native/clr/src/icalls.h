@@ -21,6 +21,7 @@ void addMarshalInternals();
 void addReflectionInternals();
 void addCultureInternals();
 void addFileInternals();
+void addSystemInternals();
 
 // The value a field starts with, as it lies in the file.
 const u8* initialData(const Field* field, u32* size = nullptr);

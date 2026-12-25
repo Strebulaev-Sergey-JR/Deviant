@@ -6,6 +6,9 @@
 
 namespace clr {
 
+// The number of a text says which one it is, and that of a type object whether it is by reference.
+static bool movable(SymKind kind) { return kind != SymKind::Text && kind != SymKind::TypeObject && kind != SymKind::Entry; }
+
 Cond opposite(Cond cond) {
     static constexpr Cond other[] = {Cond::Ne, Cond::Eq, Cond::Ge, Cond::Gt, Cond::Le, Cond::Lt, Cond::GeU, Cond::GtU, Cond::LeU, Cond::LtU,
         Cond::FNe, Cond::FEq, Cond::FGeU, Cond::FGtU, Cond::FLeU, Cond::FLtU, Cond::FGe, Cond::FGt, Cond::FLe, Cond::FLt};
@@ -189,7 +192,7 @@ Ins* simplify(Compiler& c, Ins* ins) {
                     if (a->op == Op::Add && constant(a->in[1])) {
                         ins->in[0] = a->in[0];
                         ins->in[1] = number(a->in[1]->imm + by);
-                    } else if (a->op == Op::SlotAddr || a->op == Op::Sym) {
+                    } else if (a->op == Op::SlotAddr || (a->op == Op::Sym && movable(a->sym))) {
                         Ins* const moved = c.make(a->op, a->kind);
                         moved->ref = a->ref;
                         moved->sym = a->sym;

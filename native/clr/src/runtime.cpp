@@ -419,6 +419,9 @@ void start(const char* library) {
     attach(true);
     watchFaults();
     tombstone = permanent(newObject(known.object));
+    // The library leaves this one to the engine.
+    if (!needLayout(known.string)) fatal("texts cannot be used: %s", known.string->failure);
+    store(reinterpret_cast<Object**>(staticsOf(known.string) + fieldOf(known.string, "Empty")->offset), static_cast<Object*>(intern(newString(0), true)));
     onCollection = [](int stage) { if (stage == 1) forgetMonitors(); };
     startThreads();
     isStarted = true;

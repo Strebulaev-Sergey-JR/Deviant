@@ -57,6 +57,7 @@ int runProgram(const char* library, const char* path, int count, char** argument
     addReflectionInternals();
     addCultureInternals();
     addFileInternals();
+    addSystemInternals();
     start(library);
     std::string why;
     entryAssembly = loadAssembly(whole.c_str(), &why);

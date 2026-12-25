@@ -5,6 +5,7 @@
 #include <fnmatch.h>
 #include <stdlib.h>
 #include <sys/file.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/time.h>
@@ -223,6 +224,58 @@ bool pipe(Handle* read, Handle* write, i32* error) {
 }
 bool duplicate(Handle, Handle from, Handle, Handle* to, i32, i32, i32, i32* error) { const int file = dup(int(from)); *to = file; return result(file < 0, error); }
 std::string temporaryFolder() { const char* const said = getenv("TMPDIR"); std::string at = said && *said ? said : "/tmp"; if (at.back() != '/') at += '/'; return at; }
+
+struct Mapping { int file; bool ours; i64 size; };
+struct View { u8* at; size_t size; };
+
+static Mapping* mappingOf(int file, bool ours, i64* capacity, i32 access, i32* error) {
+    struct stat about;
+    *error = 0;
+    if (fstat(file, &about)) *error = NOT_OPENED;
+    else if (!*capacity && !about.st_size) *error = NEEDS_SIZE;
+    else if (*capacity && *capacity < about.st_size) *error = SMALLER;
+    else if (*capacity > about.st_size && (access == READ || ftruncate(file, *capacity))) *error = REFUSED;
+    if (*error) { if (ours) ::close(file); return nullptr; }
+    if (!*capacity) *capacity = about.st_size;
+    return new Mapping{file, ours, *capacity};
+}
+Mapping* openMapping(const char16* path, i32 mode, const char16*, i64* capacity, i32 access, i32* error) {
+    if (!path) {
+        if (*capacity <= 0) { *error = NEEDS_ROOM; return nullptr; }
+        const int file = memfd_create("shared", MFD_CLOEXEC);
+        if (file < 0) { *error = NOT_MAPPED; return nullptr; }
+        return mappingOf(file, true, capacity, access, error);
+    }
+    static constexpr int modes[] = {-1, O_CREAT | O_EXCL, O_CREAT | O_TRUNC, 0, O_CREAT, O_TRUNC, -1};
+    if (mode < 1 || mode > 5) { *error = BAD_MODE; return nullptr; }
+    const int file = ::open(narrow(path).c_str(), O_CLOEXEC | modes[mode] | (access == READ || access == READ_RUN || access == COPY ? O_RDONLY : O_RDWR), 0666);
+    if (file < 0) { *error = errno == ENOENT ? MISSING : errno == EEXIST ? THERE : errno == EACCES ? REFUSED : NOT_OPENED; return nullptr; }
+    return mappingOf(file, true, capacity, access, error);
+}
+Mapping* openMapping(Handle file, i64* capacity, i32 access, i32* error) { return mappingOf(int(file), false, capacity, access, error); }
+void closeMapping(Mapping* mapping) {
+    if (mapping->ours) ::close(mapping->file);
+    delete mapping;
+}
+i32 openView(Mapping* mapping, i64 offset, i64* size, i32 access, View** view, void** at) {
+    if (offset < 0 || offset > mapping->size || *size > mapping->size - offset) return REFUSED;
+    if (!*size) *size = mapping->size - offset;
+    const i64 before = offset % sysconf(_SC_PAGESIZE);
+    const size_t whole = size_t(*size + before);
+    const int may = access == READ ? PROT_READ : access == READ_RUN ? PROT_READ | PROT_EXEC : access == READ_WRITE_RUN ? PROT_READ | PROT_WRITE | PROT_EXEC : PROT_READ | PROT_WRITE;
+    void* const start = mmap(nullptr, whole, may, access == COPY ? MAP_PRIVATE : MAP_SHARED, mapping->file, offset - before);
+    if (start == MAP_FAILED) return errno == EACCES ? REFUSED : NOT_MAPPED;
+    *view = new View{static_cast<u8*>(start), whole};
+    *at = static_cast<u8*>(start) + before;
+    return 0;
+}
+void flushView(View* view) { msync(view->at, view->size, MS_SYNC); }
+bool closeView(View* view) {
+    const bool good = !munmap(view->at, view->size);
+    delete view;
+    return good;
+}
+
 bool diskSpace(const char16* path, u64* available, u64* total, u64* free, i32* error) {
     struct statvfs about;
     if (!result(statvfs(narrow(path).c_str(), &about), error)) return false;
