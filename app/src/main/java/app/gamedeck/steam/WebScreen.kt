@@ -59,7 +59,11 @@ class WebScreen(page: SteamPage, private var address: String, override val title
                 progress.visibility = if (busy) View.VISIBLE else View.GONE
                 if (!busy) show(view)
             },
-            onGone = { destroy() },
+            // The engine under the page died: said, with a way to try again.
+            onGone = {
+                destroy()
+                panel.failed(R.string.error_steam)
+            },
             onShown = ::show,
             onLink = ::link,
         )
@@ -108,8 +112,7 @@ class WebScreen(page: SteamPage, private var address: String, override val title
         web = null
         frame.removeView(gone)
         gone.destroy()
-        panel.empty(R.string.search_none, R.drawable.ic_store)
-        panel.done()
+        panel.reset()
         progress.visibility = View.GONE
     }
 }
