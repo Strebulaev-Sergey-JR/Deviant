@@ -177,7 +177,7 @@ little of that was used: 16 MB in each process of a browser. Pages of zeros are 
  {
      if (force_exec_prot && (unix_prot & PROT_READ) && !(unix_prot & PROT_EXEC))
      {
-@@ -2085,6 +2150,96 @@
+@@ -2085,6 +2150,99 @@
  }
  
  
@@ -221,7 +221,7 @@ little of that was used: 16 MB in each process of a browser. Pages of zeros are 
 + *
 + * Read the code around an address if that was put off. virtual_mutex must be held by caller.
 + */
-+static BOOL fill_deferred_code( char *addr )
++static BOOL fill_deferred_code( char *addr, ULONG_PTR err, int unix_prot )
 +{
 +    struct deferred_code *code;
 +
@@ -229,7 +229,10 @@ little of that was used: 16 MB in each process of a browser. Pages of zeros are 
 +    {
 +        if (addr < code->base) break;
 +        if (addr >= code->base + code->size) continue;
-+        if (code->filled[(addr - code->base) / DEFERRED_CHUNK]) return FALSE;
++        /* another thread may have read it while this one was waiting for the lock */
++        if (code->filled[(addr - code->base) / DEFERRED_CHUNK])
++            return (err == EXCEPTION_READ_FAULT && (unix_prot & PROT_READ)) ||
++                   (err == EXCEPTION_EXECUTE_FAULT && (unix_prot & PROT_EXEC));
 +        return fill_deferred_chunk( code, (addr - code->base) / DEFERRED_CHUNK );
 +    }
 +    return FALSE;
@@ -274,7 +277,7 @@ little of that was used: 16 MB in each process of a browser. Pages of zeros are 
  /***********************************************************************
   *           mprotect_range
   *
-@@ -3352,6 +3507,66 @@
+@@ -3352,6 +3510,66 @@
  
  
  /***********************************************************************
@@ -341,7 +344,7 @@ little of that was used: 16 MB in each process of a browser. Pages of zeros are 
   *           map_image_into_view
   *
   * Map an executable (PE format) image into an existing view.
-@@ -3364,7 +3579,7 @@
+@@ -3364,7 +3582,7 @@
      IMAGE_DOS_HEADER *dos;
      IMAGE_NT_HEADERS *nt;
      IMAGE_SECTION_HEADER *sections = NULL, *sec;
@@ -350,7 +353,7 @@ little of that was used: 16 MB in each process of a browser. Pages of zeros are 
      NTSTATUS status = STATUS_CONFLICTING_ADDRESSES;
      int i;
      off_t pos;
-@@ -3373,6 +3588,7 @@
+@@ -3373,6 +3591,7 @@
      char *ptr = view->base;
      SIZE_T header_size, header_map_size, total_size = view->size;
      SIZE_T align_mask = max( image_info->alignment - 1, page_mask );
@@ -358,7 +361,7 @@ little of that was used: 16 MB in each process of a browser. Pages of zeros are 
      INT_PTR delta;
  
      TRACE_(module)( "mapping PE file %s at %p-%p\n", debugstr_us(nt_name), ptr, ptr + total_size );
-@@ -3402,6 +3618,7 @@
+@@ -3402,6 +3621,7 @@
          sec = sections;
      }
      imports = get_data_dir( nt, total_size, IMAGE_DIRECTORY_ENTRY_IMPORT );
@@ -366,7 +369,7 @@ little of that was used: 16 MB in each process of a browser. Pages of zeros are 
  
      /* check for non page-aligned binary */
  
-@@ -3498,6 +3715,12 @@
+@@ -3498,6 +3718,12 @@
           *       fall back to read(), so we don't need to check anything here.
           */
          end = file_start + file_size;
@@ -379,7 +382,7 @@ little of that was used: 16 MB in each process of a browser. Pages of zeros are 
          if (sec[i].PointerToRawData >= st.st_size ||
              end > ((st.st_size + sector_align) & ~sector_align) ||
              end < file_start ||
-@@ -3521,6 +3744,28 @@
+@@ -3521,6 +3747,28 @@
          }
      }
  
@@ -408,11 +411,11 @@ little of that was used: 16 MB in each process of a browser. Pages of zeros are 
  #ifdef __aarch64__
      if ((dir = get_data_dir( nt, total_size, IMAGE_DIRECTORY_ENTRY_LOAD_CONFIG )))
      {
-@@ -5010,6 +5255,13 @@
+@@ -5010,6 +5258,13 @@
      mutex_lock( &virtual_mutex );  /* no need for signal masking inside signal handler */
      vprot = get_host_page_vprot( page );
  
-+    if (get_unix_prot( vprot ) != PROT_NONE && fill_deferred_code( page ))
++    if (get_unix_prot( vprot ) != PROT_NONE && fill_deferred_code( page, err, get_unix_prot( vprot )))
 +    {
 +        mutex_unlock( &virtual_mutex );
 +        rec->ExceptionCode = STATUS_SUCCESS;
@@ -422,11 +425,10 @@ little of that was used: 16 MB in each process of a browser. Pages of zeros are 
  #ifdef __APPLE__
      /* Rosetta on Apple Silicon misreports certain write faults as read faults. */
      if (err == EXCEPTION_READ_FAULT && (get_unix_prot( vprot ) & PROT_READ))
-@@ -5258,6 +5510,33 @@
- }
+@@ -5259,6 +5514,33 @@
  
  
-+/***********************************************************************
+ /***********************************************************************
 + *           virtual_fill_deferred
 + *
 + * Make sure that the kernel can read a buffer, see struct deferred_code.
@@ -453,9 +455,18 @@ little of that was used: 16 MB in each process of a browser. Pages of zeros are 
 +}
 +
 +
- /***********************************************************************
++/***********************************************************************
   *           virtual_check_buffer_for_read
   *
+  * Check if a memory buffer can be read, triggering page faults if needed for DIB section access.
+@@ -7350,6 +7632,7 @@
+     }
+     else
+     {
++        virtual_fill_deferred( addr, size );  /* it may be this process by its real handle */
+         SERVER_START_REQ( read_process_memory )
+         {
+             req->handle = wine_server_obj_handle( process );
 --- a/dlls/ntdll/unix/unix_private.h
 +++ b/dlls/ntdll/unix/unix_private.h
 @@ -333,6 +333,7 @@
