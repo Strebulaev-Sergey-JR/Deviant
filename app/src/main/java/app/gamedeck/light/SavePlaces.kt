@@ -4,7 +4,7 @@ import java.io.File
 
 /** Files that Steam keeps for a game which does not ask it to: [root] is one of Steam's names for a folder. */
 class SaveRule(val root: String, val path: String, val pattern: String, val deep: Boolean) {
-    /** Which system it is for, or none for all. */
+    /** For a file with one on each line. */
     fun line() = listOf(root, path, pattern, if (deep) "1" else "0").joinToString("\t")
 
     companion object {

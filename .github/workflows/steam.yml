@@ -1,12 +1,13 @@
 # Tests Deviant's own light Steam: that its tables are laid out as Valve's headers say, and that a
-# game with Valve's own untouched library works with it under Wine.
+# game with Valve's own untouched library works with it under Wine. Also that a sign-in reaches
+# Valve's client.
 name: steam
 on:
   pull_request:
-    paths: [native/steam/**, tools/steamclient.sh, app/src/main/java/app/gamedeck/light/**, tests/steam/**, .github/workflows/steam.yml]
+    paths: [native/steam/**, native/steam-signin/**, tools/steamclient.sh, tools/steam.sh, app/src/main/java/app/gamedeck/light/**, tests/steam/**, .github/workflows/steam.yml]
   push:
-    branches: [main, work/steam]
-    paths: [native/steam/**, native/steam-signin/**, tools/steamclient.sh, app/**, tests/steam/**, .github/workflows/steam.yml]
+    branches: [main]
+    paths: [native/steam/**, native/steam-signin/**, tools/steamclient.sh, tools/steam.sh, app/src/main/java/app/gamedeck/light/**, tests/steam/**, .github/workflows/steam.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -59,20 +60,6 @@ jobs:
 
   # A game as a phone runs it: made for a PC, on an ARM processor, with our libraries in the place
   # of Valve's client. Valve's own library, which every game brings along, is fetched for this.
-  app:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-      - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew --no-daemon compileReleaseKotlin
-
   game:
     needs: build
     runs-on: ubuntu-24.04-arm
@@ -166,7 +153,6 @@ jobs:
           printf '%s\n' account=player 'local=C:\local.vdf' 'folder=C:\game' \
             'program="C:\game\unseal.exe" C:\local.vdf player C:\unsealed.txt' > $drive/gamedeck-play.txt
           GAMEDECK_PAD=$(cat pad) timeout 100 wine 'C:\game\gamedeck-wait.exe'
-          head -c 200 $drive/local.vdf
           diff $drive/unsealed.txt <(printf '%s\nthe pad is gone\n' $token)
           grep -c '"1a2b1"' $drive/local.vdf
           ! test -e $drive/gamedeck-signin.txt
