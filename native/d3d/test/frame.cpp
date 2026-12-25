@@ -5,7 +5,7 @@ static const char* WHOLE = "float4 vs(uint i : SV_VertexID) : SV_Position { retu
 
 // One triangle over all of what is drawn into.
 static void whole(ID3D11PixelShader* ps) {
-    static auto vs = vertexShader(WHOLE);
+    auto vs = vertexShader(WHOLE);
     context->VSSetShader(vs, nullptr, 0);
     context->PSSetShader(ps, nullptr, 0);
     context->IASetInputLayout(nullptr);
@@ -101,4 +101,138 @@ TEST(views_asked_for_later) {
     p = look(shown.texture);
     PIXEL(p, 1, 1, 128, 51, 0, 255);
     PIXEL(p, 6, 1, 191, 51, 0, 255);
+}
+
+// What a game gives up is gone, and what it draws afterwards is there.
+TEST(given_up) {
+    P<ID3D11DeviceContext1> one;
+    OK(context->QueryInterface(__uuidof(ID3D11DeviceContext1), reinterpret_cast<void**>(&one)));
+    auto t = target(), other = target();
+    D3D11_TEXTURE2D_DESC d = {64, 64, 1, 1, DXGI_FORMAT_D24_UNORM_S8_UINT, {1, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_DEPTH_STENCIL, 0, 0};
+    P<ID3D11Texture2D> deep;
+    P<ID3D11DepthStencilView> z;
+    OK(device->CreateTexture2D(&d, nullptr, &deep));
+    OK(device->CreateDepthStencilView(deep, nullptr, &z));
+    auto red = pixelShader("float4 ps() : SV_Target { return float4(1, 0, 0, 1); }"), green = pixelShader("float4 ps() : SV_Target { return float4(0, 1, 0, 1); }");
+    D3D11_VIEWPORT left = {0, 0, 32, 64, 0, 1}, right = {32, 0, 32, 64, 0, 1};
+
+    // The depth after the last draw, with the pass still open, and then another pass with the same colour.
+    clear(t, 0, 0, 1, 1);
+    context->ClearDepthStencilView(z, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1, 0);
+    drawInto(t, z);
+    context->RSSetViewports(1, &left);
+    whole(red);
+    one->DiscardView(z);
+    drawInto(t);
+    context->RSSetViewports(1, &right);
+    whole(green);
+    auto p = look(t.texture);
+    PIXEL(p, 5, 5, 255, 0, 0, 255);
+    PIXEL(p, 50, 5, 0, 255, 0, 255);
+
+    // Given up, and drawn into again in the very same pass.
+    drawInto(t);
+    whole(red);
+    one->DiscardView(t.view);
+    whole(green);
+    PIXEL(look(t.texture), 20, 20, 0, 255, 0, 255);
+
+    // A clear that is given up again, and one that follows.
+    clear(t, 1, 1, 1, 1);
+    one->DiscardResource(t.texture);
+    drawInto(t);
+    whole(red);
+    PIXEL(look(t.texture), 20, 20, 255, 0, 0, 255);
+    one->DiscardView(t.view);
+    clear(t, 0, 0, 1, 1);
+    PIXEL(look(t.texture), 20, 20, 0, 0, 255, 255);
+
+    // Two clears with another target in between: only the last is seen.
+    clear(t, 1, 0, 0, 1);
+    drawInto(other);
+    read(t.read);
+    whole(pixelShader("Texture2D t : register(t0); float4 ps() : SV_Target { return t.Load(int3(1, 1, 0)); }"));
+    read(nullptr);
+    clear(t, 0, 1, 0, 1);
+    PIXEL(look(other.texture), 9, 9, 255, 0, 0, 255);
+    PIXEL(look(t.texture), 9, 9, 0, 255, 0, 255);
+}
+
+// Copies in the middle of a pass, some of which have to do with it and some do not.
+TEST(copies_between_draws) {
+    auto t = target(), a = target(), b = target();
+    auto sum = pixelShader("Texture2D x : register(t0); Texture2D y : register(t1); cbuffer C : register(b0) { float4 c; }"
+                           "float4 ps(float4 p : SV_Position) : SV_Target { int3 at = int3(p.xy, 0); return x.Load(at) + y.Load(at) + c; }");
+    const float none[4] = {}, faint[4] = {0, 0, 0.2f, 0}, more[4] = {0, 0, 0.4f, 0};
+    auto c = buffer(none, 16, D3D11_BIND_CONSTANT_BUFFER);
+    ID3D11Buffer* constants = c;
+    clear(a, 0.2f, 0, 0, 0);
+    clear(b, 0, 0.2f, 0, 0);
+    clear(t, 0, 0, 0, 1);
+    drawInto(t);
+    context->PSSetConstantBuffers(0, 1, &constants);
+    read(a.read, 0);
+    read(b.read, 1);
+    auto strip = [&](float from) {
+        D3D11_VIEWPORT v = {from, 0, 16, 64, 0, 1};
+        context->RSSetViewports(1, &v);
+        whole(sum);
+    };
+    strip(0);
+    // The constants were read by the draw before: it must not see the new ones.
+    context->UpdateSubresource(c, 0, nullptr, faint, 0, 0);
+    strip(16);
+    // One texture becomes the other, and then changes itself.
+    read(nullptr, 1);
+    context->CopyResource(b.texture, a.texture);
+    read(b.read, 1);
+    context->UpdateSubresource(c, 0, nullptr, more, 0, 0);
+    strip(32);
+    std::vector<uint32_t> white(64 * 64, 0x000000FF);
+    read(nullptr, 0);
+    context->UpdateSubresource(a.texture, 0, nullptr, white.data(), 256, 0);
+    read(a.read, 0);
+    strip(48);
+    read(nullptr, 0);
+    read(nullptr, 1);
+    auto p = look(t.texture);
+    PIXEL(p, 8, 8, 51, 51, 0, 0);
+    PIXEL(p, 24, 8, 51, 51, 51, 0);
+    PIXEL(p, 40, 8, 102, 0, 102, 0);
+    PIXEL(p, 56, 8, 255, 0, 102, 0);
+}
+
+// The mean of the samples, taken where they were drawn, and again after more was drawn over them.
+TEST(means_of_samples) {
+    auto many = target(64, 64, DXGI_FORMAT_R8G8B8A8_UNORM, 4), first = target(), second = target();
+    auto red = pixelShader("float4 ps() : SV_Target { return float4(1, 0, 0, 1); }"), green = pixelShader("float4 ps() : SV_Target { return float4(0, 1, 0, 1); }");
+    clear(first, 1, 1, 1, 1);
+    clear(many, 0, 0, 1, 1);
+    drawInto(many);
+    D3D11_VIEWPORT left = {0, 0, 32, 64, 0, 1};
+    context->RSSetViewports(1, &left);
+    whole(red);
+    context->ResolveSubresource(first.texture, 0, many.texture, 0, DXGI_FORMAT_R8G8B8A8_UNORM);
+    D3D11_VIEWPORT top = {0, 0, 64, 32, 0, 1};
+    context->RSSetViewports(1, &top);
+    whole(green);
+    context->ResolveSubresource(second.texture, 0, many.texture, 0, DXGI_FORMAT_R8G8B8A8_UNORM);
+    auto p = look(first.texture), q = look(second.texture);
+    PIXEL(p, 5, 5, 255, 0, 0, 255);
+    PIXEL(p, 40, 5, 0, 0, 255, 255);
+    PIXEL(q, 5, 5, 0, 255, 0, 255);
+    PIXEL(q, 5, 40, 255, 0, 0, 255);
+    PIXEL(q, 40, 40, 0, 0, 255, 255);
+    // Into one mip of several.
+    D3D11_TEXTURE2D_DESC d = {128, 128, 2, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE, 0, 0};
+    P<ID3D11Texture2D> mips;
+    OK(device->CreateTexture2D(&d, nullptr, &mips));
+    clear(many, 0, 1, 1, 1);
+    drawInto(many);
+    context->RSSetViewports(1, &left);
+    whole(red);
+    context->ResolveSubresource(mips, 1, many.texture, 0, DXGI_FORMAT_R8G8B8A8_UNORM);
+    PIXEL(look(mips, 1), 5, 5, 255, 0, 0, 255);
+    PIXEL(look(mips, 1), 60, 5, 0, 255, 255, 255);
+    PIXEL(look(mips), 60, 5, 0, 0, 0, 0);
 }

@@ -802,6 +802,27 @@ void Context::ClearView(ID3D11View* view, const FLOAT color[4], const D3D11_RECT
     }
 }
 
+void Context::DiscardResource(ID3D11Resource* given) {
+    if (!given) return;
+    Resource* r = resourceOf(given);
+    if (!r->image() || r->image()->plain) return;
+    auto entered = enter();
+    emit([r = Ref<Resource>(r)](Renderer& to) { to.discard(*r, nullptr); });
+}
+
+void Context::DiscardView1(ID3D11View* view, const D3D11_RECT*, UINT count) {
+    // Of a part of it nothing is gained.
+    if (!view || count) return;
+    Com<ID3D11RenderTargetView> target;
+    Com<ID3D11DepthStencilView> depth;
+    Ref<View> v;
+    if (SUCCEEDED(view->QueryInterface(__uuidof(ID3D11RenderTargetView), reinterpret_cast<void**>(target.put())))) v = own(target.get());
+    else if (SUCCEEDED(view->QueryInterface(__uuidof(ID3D11DepthStencilView), reinterpret_cast<void**>(depth.put())))) v = own(depth.get());
+    if (!v || !v->resource->image()) return;
+    auto entered = enter();
+    emit([v = std::move(v)](Renderer& to) { to.discard(*v->resource, v.get()); });
+}
+
 // ================ Queries ================
 
 void Context::Begin(ID3D11Asynchronous* given) {

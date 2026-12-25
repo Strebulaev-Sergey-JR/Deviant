@@ -33,6 +33,8 @@ bool depthOnly(DXGI_FORMAT format);
 uint32_t formatFamily(DXGI_FORMAT format, bool all, VkFormat out[8]);
 // The same numbers with light counted the other way, or the format itself when there is no such thing.
 VkFormat otherLight(VkFormat format);
+// The same with red and blue in each other's place, for four plain bytes; else the format itself.
+VkFormat otherOrder(VkFormat format);
 // What the colours of a [planar] picture are kept as, two numbers for every four texels.
 DXGI_FORMAT coloursOf(DXGI_FORMAT format);
 // What an image of this format could be made smaller from: 0 when it cannot, 1 when it is four

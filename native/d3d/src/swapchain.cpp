@@ -42,9 +42,21 @@ void Presenter::drop() {
     }
     for (auto s : drawn_) gpu_.vk.DestroySemaphore(gpu_.device, s, nullptr);
     drawn_.clear();
+    for (auto& i : images_)
+        for (auto v : i.views)
+            if (v) gpu_.vk.DestroyImageView(gpu_.device, v, nullptr);
     images_.clear();
     gpu_.vk.DestroySwapchainKHR(gpu_.device, chain_, nullptr);
     chain_ = VK_NULL_HANDLE;
+}
+
+bool Presenter::turns(VkFormat picture) const {
+    uint32_t count = 0;
+    gpu_.vk.GetPhysicalDeviceSurfaceFormatsKHR(gpu_.physical, surface_, &count, nullptr);
+    std::vector<VkSurfaceFormatKHR> formats(count);
+    gpu_.vk.GetPhysicalDeviceSurfaceFormatsKHR(gpu_.physical, surface_, &count, formats.data());
+    auto has = [&](VkFormat f) { return std::any_of(formats.begin(), formats.end(), [&](auto& s) { return s.format == f; }); };
+    return otherOrder(picture) != picture && !has(picture) && has(otherOrder(picture));
 }
 
 bool Presenter::create(const Format& picture, bool wait) {
@@ -81,7 +93,9 @@ bool Presenter::create(const Format& picture, bool wait) {
     const VkFormat plain[] = {VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM}, light[] = {VK_FORMAT_B8G8R8A8_SRGB, VK_FORMAT_R8G8B8A8_SRGB};
     VkSurfaceFormatKHR chosen = formats[0];
     [&] {
-        for (VkFormat want : brighter_ ? light : plain)
+        // The picture's own is best: what is drawn into it may then be drawn straight to the screen.
+        const auto& usual = brighter_ ? light : plain;
+        for (VkFormat want : {otherOrder(picture.vk) != picture.vk ? picture.vk : usual[0], usual[0], usual[1]})
             for (auto& f : formats)
                 if (f.format == want && f.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
                     chosen = f;
@@ -101,7 +115,14 @@ bool Presenter::create(const Format& picture, bool wait) {
     info.imageColorSpace = chosen.colorSpace;
     info.imageExtent = size;
     info.imageArrayLayers = 1;
-    info.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    info.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | (caps.supportedUsageFlags & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
+    const VkFormat lights[] = {chosen.format, otherLight(chosen.format)};
+    VkImageFormatListCreateInfo list = {VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO, nullptr, 2, lights};
+    const bool both = bothLights_ && gpu_.caps.mutableScreen && lights[0] != lights[1];
+    if (both) {
+        info.flags = VK_SWAPCHAIN_CREATE_MUTABLE_FORMAT_BIT_KHR;
+        info.pNext = &list;
+    }
     info.preTransform = caps.currentTransform;
     info.compositeAlpha = caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
     info.presentMode = mode;
@@ -113,8 +134,21 @@ bool Presenter::create(const Format& picture, bool wait) {
         return false;
     }
     vk.GetSwapchainImagesKHR(gpu_.device, chain_, &count, nullptr);
-    images_.resize(count);
-    vk.GetSwapchainImagesKHR(gpu_.device, chain_, &count, images_.data());
+    std::vector<VkImage> images(count);
+    vk.GetSwapchainImagesKHR(gpu_.device, chain_, &count, images.data());
+    for (VkImage i : images) {
+        Renderer::Shown shown;
+        shown.image = i;
+        for (int k = 0; k < (both ? 2 : 1) && info.imageUsage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT; k++) {
+            VkImageViewCreateInfo view = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+            view.image = i;
+            view.viewType = VK_IMAGE_VIEW_TYPE_2D;
+            view.format = shown.formats[k] = lights[k];
+            view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            if (vk.CreateImageView(gpu_.device, &view, nullptr, &shown.views[k]) != VK_SUCCESS) shown.views[k] = VK_NULL_HANDLE;
+        }
+        images_.push_back(shown);
+    }
     VkSemaphoreCreateInfo semaphore = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
     for (uint32_t i = 0; i < count; i++) {
         VkSemaphore s = VK_NULL_HANDLE;
@@ -126,6 +160,23 @@ bool Presenter::create(const Format& picture, bool wait) {
     wait_ = wait;
     return true;
 }
+
+namespace {
+
+// Before something is copied into what was just written.
+void wall(const Vk& vk, VkCommandBuffer c, VkPipelineStageFlags2 stage, VkAccessFlags2 access) {
+    VkMemoryBarrier2 b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+    b.srcStageMask = stage;
+    b.srcAccessMask = access;
+    b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+    b.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    VkDependencyInfo d = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+    d.memoryBarrierCount = 1;
+    d.pMemoryBarriers = &b;
+    vk.CmdPipelineBarrier2(c, &d);
+}
+
+}  // namespace
 
 void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait, LONGLONG begun) {
     auto& vk = gpu_.vk;
@@ -152,8 +203,11 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait,
         }
         VkResult result = vk.AcquireNextImageKHR(gpu_.device, chain_, 0, acquire.semaphore, VK_NULL_HANDLE, &index);
         if (result == VK_NOT_READY || result == VK_TIMEOUT) {
-            // The chip may begin with the frame while the screen is waited for.
-            r.flush();
+            // The chip may begin with the frame while the screen is waited for. But a frame that is drawn
+            // straight to the screen has to know where to, and a quick chip has the time.
+            bool other = false;
+            const Image& last = resolved && picture.desc.samples > 1 ? *resolved : picture;
+            if (!(r.chipTime() < period * 3 / 5 && last.desc.width == size_.width && last.desc.height == size_.height && r.straight(last, images_[0], other))) r.flush();
             const LONGLONG from = meter::now();
             {
                 const meter::Span span(meter::Screen);
@@ -176,32 +230,52 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait,
             r.resolve(*resolved, 0, 0, picture, 0, 0, picture.format.vk);
             source = resolved;
         }
-        VkCommandBuffer commands = r.forPresent(*source);
-        VkImageMemoryBarrier2 b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
-        b.srcStageMask = b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
-        b.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-        b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        b.image = images_[index];
-        b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-        VkDependencyInfo d = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-        d.imageMemoryBarrierCount = 1;
-        d.pImageMemoryBarriers = &b;
-        vk.CmdPipelineBarrier2(commands, &d);
-        VkImageBlit blit = {};
-        blit.srcSubresource = blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        blit.srcOffsets[1] = {int32_t(source->desc.width), int32_t(source->desc.height), 1};
-        blit.dstOffsets[1] = {int32_t(size_.width), int32_t(size_.height), 1};
-        bool same = source->desc.width == size_.width && source->desc.height == size_.height;
-        vk.CmdBlitImage(commands, source->handle, VK_IMAGE_LAYOUT_GENERAL, images_[index], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
-                        same ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
-        if (showRate_) drawRate(commands, images_[index]);
-        b.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-        // The same stage again, for the semaphore to wait on the change of layout too.
-        b.dstAccessMask = 0;
-        b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        b.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-        vk.CmdPipelineBarrier2(commands, &d);
+        const auto& to = images_[index];
+        const bool same = source->desc.width == size_.width && source->desc.height == size_.height;
+        VkBuffer rate = VK_NULL_HANDLE;
+        VkBufferImageCopy rateCopy = {};
+        if (showRate_ && !drawRate(rate, rateCopy)) rate = VK_NULL_HANDLE;
+        bool otherFormat = false;
+        if (same && r.straight(*source, to, otherFormat)) {
+            if (rate)
+                r.atEnd([rate, rateCopy, image = to.image](const Vk& vk, VkCommandBuffer c) {
+                    wall(vk, c, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+                    vk.CmdCopyBufferToImage(c, rate, image, VK_IMAGE_LAYOUT_GENERAL, 1, &rateCopy);
+                });
+            r.drawStraight(*source, to);
+        } else {
+            VkImageBlit blit = {};
+            blit.srcSubresource = blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            blit.srcOffsets[1] = {int32_t(source->desc.width), int32_t(source->desc.height), 1};
+            blit.dstOffsets[1] = {int32_t(size_.width), int32_t(size_.height), 1};
+            r.forPresent(*source, [=, from = source->handle, image = to.image](const Vk& vk, VkCommandBuffer c) {
+                VkImageMemoryBarrier2 b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+                b.srcStageMask = b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+                b.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+                b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+                b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                b.image = image;
+                b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+                VkDependencyInfo d = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+                d.imageMemoryBarrierCount = 1;
+                d.pImageMemoryBarriers = &b;
+                vk.CmdPipelineBarrier2(c, &d);
+                vk.CmdBlitImage(c, from, VK_IMAGE_LAYOUT_GENERAL, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, same ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
+                if (rate) {
+                    wall(vk, c, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+                    vk.CmdCopyBufferToImage(c, rate, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &rateCopy);
+                }
+                b.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+                // The same stage again, for the semaphore to wait on the change of layout too.
+                b.dstAccessMask = 0;
+                b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+                b.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+                vk.CmdPipelineBarrier2(c, &d);
+            });
+            if (picture.shownOnce) r.discard(picture, nullptr);
+        }
+        // Only the way light is counted is in the way of drawing straight into it: from the next one on it is not.
+        if (otherFormat && gpu_.caps.mutableScreen && !bothLights_) bothLights_ = stale_ = true;
         r.submit(acquire.semaphore, drawn_[index]);
         acquires_.push_back({acquire.semaphore, gpu_.recording - 1});
         VkPresentInfoKHR info = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
@@ -243,7 +317,7 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait,
     if (frameDone) ReleaseSemaphore(frameDone, 1, nullptr);
 }
 
-void Presenter::drawRate(VkCommandBuffer commands, VkImage image) {
+bool Presenter::drawRate(VkBuffer& from, VkBufferImageCopy& copy) {
     ULONGLONG now = GetTickCount64();
     frames_++;
     if (!since_) since_ = now;
@@ -261,9 +335,9 @@ void Presenter::drawRate(VkCommandBuffer commands, VkImage image) {
     uint32_t dot = std::max(2u, size_.height / 200), width = (4 * uint32_t(std::strlen(text)) + 1) * dot, height = 7 * dot;
     // In from the corner, which phones round off, and above the buttons drawn over the game.
     uint32_t left = size_.height / 7, top = size_.height / 90;
-    if (left + width > size_.width || top + height > size_.height) return;
+    if (left + width > size_.width || top + height > size_.height) return false;
     Staging s = gpu_.stage(VkDeviceSize(width) * height * 4, 16);
-    if (!s.buffer) return;
+    if (!s.buffer) return false;
     auto pixels = reinterpret_cast<uint32_t*>(s.mapped);
     std::fill_n(pixels, width * height, 0xFF000000u);
     for (uint32_t i = 0; text[i]; i++) {
@@ -273,19 +347,12 @@ void Presenter::drawRate(VkCommandBuffer commands, VkImage image) {
             for (uint32_t x = 0; x < 3 * dot; x++)
                 if (glyph[y / dot] >> (2 - x / dot) & 1) pixels[(y + dot) * width + dot + i * 4 * dot + x] = ~0u;
     }
-    VkMemoryBarrier2 b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
-    b.srcStageMask = b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
-    b.srcAccessMask = b.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-    VkDependencyInfo d = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-    d.memoryBarrierCount = 1;
-    d.pMemoryBarriers = &b;
-    gpu_.vk.CmdPipelineBarrier2(commands, &d);
-    VkBufferImageCopy copy = {};
     copy.bufferOffset = s.offset;
     copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
     copy.imageOffset = {int32_t(left), int32_t(top), 0};
     copy.imageExtent = {width, height, 1};
-    gpu_.vk.CmdCopyBufferToImage(commands, s.buffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+    from = s.buffer;
+    return true;
 }
 
 // ================ What the game holds ================
@@ -325,7 +392,18 @@ HRESULT SwapChain::create() {
     return S_OK;
 }
 
+namespace {
+
+DWORD screenRate() {
+    DEVMODEW mode = {};
+    mode.dmSize = sizeof mode;
+    return EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &mode) && mode.dmDisplayFrequency > 1 ? mode.dmDisplayFrequency : 60;
+}
+
+}  // namespace
+
 HRESULT SwapChain::createPicture() {
+    presenter_->period = 1'000'000 / screenRate();
     if (!desc_.Width || !desc_.Height) {
         RECT r = {};
         GetClientRect(window_, &r);
@@ -335,6 +413,7 @@ HRESULT SwapChain::createPicture() {
     ImageDesc d = {D3D11_RESOURCE_DIMENSION_TEXTURE2D, desc_.Width, desc_.Height, 1, 1, 1, desc_.Format, desc_.SampleDesc.Count, D3D11_USAGE_DEFAULT,
                    D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE, 0, 0};
     if (desc_.BufferUsage & DXGI_USAGE_UNORDERED_ACCESS) d.bind |= D3D11_BIND_UNORDERED_ACCESS;
+    else d.turned = d.samples == 1 && presenter_->turns(formatOf(d.format, false).vk);
     HRESULT hr = device_->createImage(d, nullptr, true, picture_);
     if (FAILED(hr) && d.samples > 1) {
         // As many samples as the chip has.
@@ -346,6 +425,9 @@ HRESULT SwapChain::createPicture() {
         d.samples = 1;
         hr = device_->createImage(d, nullptr, true, resolved_);
     }
+    // Windows shows another of the buffers each time, and gives the game one it cannot know.
+    if (SUCCEEDED(hr)) picture_->shownOnce = desc_.SwapEffect == DXGI_SWAP_EFFECT_FLIP_DISCARD;
+    if (resolved_) resolved_->shownOnce = true;
     return hr;
 }
 
@@ -354,10 +436,7 @@ void SwapChain::pace(UINT interval) {
     QueryPerformanceFrequency(&second);
     QueryPerformanceCounter(&now);
     if (interval >= 2) {
-        DEVMODEW mode = {};
-        mode.dmSize = sizeof mode;
-        DWORD rate = EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &mode) && mode.dmDisplayFrequency > 1 ? mode.dmDisplayFrequency : 60;
-        LONGLONG next = shownAt_ + second.QuadPart * interval / rate;
+        LONGLONG next = shownAt_ + second.QuadPart * interval / screenRate();
         // A frame that came late does not make the next one hurry.
         if (next > now.QuadPart) {
             const meter::Span span(meter::Paced);

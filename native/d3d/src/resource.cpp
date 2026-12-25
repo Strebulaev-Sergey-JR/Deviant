@@ -81,6 +81,7 @@ Image::Image(Gpu& gpu, const ImageDesc& d) : Resource(gpu), desc(d) {
     depth = depthOnly(d.format) || (d.bind & D3D11_BIND_DEPTH_STENCIL);
     format = formatOf(d.format, depth);
     plain = d.usage == D3D11_USAGE_STAGING;
+    turned = d.turned && otherOrder(format.vk) != format.vk;
     // What other devices see stays as it is, blocks are never compressed any further, nor is what shaders
     // write to freely.
     if (d.misc & (D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX)) ways = AllFormats | Stencil;
@@ -169,7 +170,7 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
         gpu.store->add(*this);
         return S_OK;
     }
-    if (HRESULT hr = make(format.vk, 0, handle, memory); FAILED(hr)) return hr;
+    if (HRESULT hr = make(keptAs(), 0, handle, memory); FAILED(hr)) return hr;
 
     // What other devices see must be there before they do anything with it.
     if (desc.misc & (D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX)) {
@@ -249,11 +250,11 @@ HRESULT Image::make(VkFormat as, uint32_t less, VkImage& image, Memory& into) co
         info.flags |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
     if (info.imageType == VK_IMAGE_TYPE_3D && (desc.bind & D3D11_BIND_RENDER_TARGET)) info.flags |= VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT;
 
-    VkFormat family[8];
+    VkFormat family[8] = {};
     VkImageFormatListCreateInfo list = {VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO};
     VkImageStencilUsageCreateInfo stencil = {VK_STRUCTURE_TYPE_IMAGE_STENCIL_USAGE_CREATE_INFO, nullptr, info.usage & ~VkImageUsageFlags(VK_IMAGE_USAGE_SAMPLED_BIT)};
     // Views with another format are allowed of an image without one, and of what a swap chain shows.
-    if (as != format.vk) {
+    if (as != keptAs()) {
         // Of the smaller formats there are two: as it is, and with light the way eyes see it.
         list.viewFormatCount = format.typeless ? 2 : 1;
         family[0] = as;
@@ -270,6 +271,8 @@ HRESULT Image::make(VkFormat as, uint32_t less, VkImage& image, Memory& into) co
                 if (list.viewFormatCount < 8 && std::find(family, family + list.viewFormatCount, f) == family + list.viewFormatCount)
                     family[list.viewFormatCount++] = f;
         }
+        if (turned)
+            for (auto& f : family) f = otherOrder(f);
         list.pViewFormats = family;
         if (list.viewFormatCount > 1) {
             info.flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_EXTENDED_USAGE_BIT;
@@ -622,12 +625,13 @@ bool View::look(VkImageViewType type, VkImageAspectFlags aspects, VkImageUsageFl
 
 bool View::lookAgain() {
     Image& i = *resource->image();
+    seenAs = i.turned ? otherOrder(format.vk) : format.vk;
     if (!i.handle) return i.absent;
     VkImageViewUsageCreateInfo use = {VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO, nullptr, usage_};
     VkImageViewCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, &use};
     info.image = i.handle;
     info.viewType = type_;
-    info.format = format.vk;
+    info.format = seenAs;
     if (i.instead) {
         if (!smallerKind(format.vk)) {
             // The smaller format has no such numbers: it has to become what it was, before it is used.

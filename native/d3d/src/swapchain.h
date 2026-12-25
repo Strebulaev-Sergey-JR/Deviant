@@ -10,6 +10,8 @@ public:
     Presenter(Gpu& gpu, HWND window);
     ~Presenter();
     bool ready() const { return surface_; }
+    // Whether the screen has the same kind of picture, but with the bytes in the other order. Any thread.
+    bool turns(VkFormat picture) const;
 
     // [resolved] is where a picture with several samples goes on its way, else null.
     // [begun]: when the game began the frame.
@@ -20,11 +22,13 @@ public:
     // microseconds: the least of them, and the last. Any thread.
     std::atomic<uint32_t> spare = 0, latest = 0;
     HANDLE frameDone = nullptr;  // a semaphore the game waits on before it begins a frame
+    std::atomic<uint32_t> period = 16667;  // of the screen, in microseconds
 
 private:
     bool create(const Format& picture, bool wait);
     void drop();
-    void drawRate(VkCommandBuffer commands, VkImage image);
+    // Has how many frames there are a second ready to be copied into the picture. False when not.
+    bool drawRate(VkBuffer& from, VkBufferImageCopy& copy);
 
     Gpu& gpu_;
     HWND window_;
@@ -33,7 +37,8 @@ private:
     VkFormat format_ = VK_FORMAT_UNDEFINED;
     VkExtent2D size_ = {};
     bool wait_ = true, stale_ = false, brighter_ = false;
-    std::vector<VkImage> images_;
+    bool bothLights_ = false;  // whether the pictures must be drawn into with light counted either way
+    std::vector<Renderer::Shown> images_;
     std::vector<VkSemaphore> drawn_;
     struct Acquire {
         VkSemaphore semaphore;

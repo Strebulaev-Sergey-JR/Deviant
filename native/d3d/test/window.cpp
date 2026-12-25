@@ -227,14 +227,17 @@ TEST(shown_and_measured) {
         CHECK(SUCCEEDED(chain->Present(0, 0)));
         Sleep(5);
     };
+    // Once it is plain that every frame begins with a clear, all of it is drawn into the screen's own picture.
     std::string text;
-    for (ULONGLONG until = GetTickCount64() + 10000; GetTickCount64() < until && text.find("320x200:rgba8-cleared:none:7:") == std::string::npos;) {
+    const char* pass = "8-cleared-shown:none:7:";
+    for (ULONGLONG until = GetTickCount64() + 10000; GetTickCount64() < until && text.find(pass) == std::string::npos;) {
         for (int i = 0; i < 40; i++) frame();
         text = figures();
     }
     printf("info: %s\n", text.c_str());
     CHECK(text.find(" sampled outside:") != std::string::npos);
-    CHECK(text.find("320x200:rgba8-cleared:none:7:") != std::string::npos);
+    CHECK(text.find(",320x200:") != std::string::npos);
+    CHECK(text.find(pass) != std::string::npos);
     CHECK(figure(text, "drawn") > 0);
 
     // Another program stops this one for a while, as Android does with a game out of sight.
@@ -264,6 +267,114 @@ TEST(shown_and_measured) {
     for (auto& t : {before, text}) CHECK(figure(t, "longest") >= 0 && figure(t, "longest") < 1.2e6);
     CloseHandle(other.hThread);
     CloseHandle(other.hProcess);
+    context->ClearState();
+    chain = {};
+    DestroyWindow(window);
+}
+
+// A frame as games make them: samples whose mean is all that is looked at, depth beside it, constants
+// that change in the middle of a pass, and depth on the screen that has no part in anything.
+TEST(shown_in_few_passes) {
+    HWND window = makeWindow(320, 200);
+    DXGI_SWAP_CHAIN_DESC d = plainChain(window, 320, 200);
+    P<IDXGISwapChain> chain;
+    OK(makeChain(d, &chain));
+    P<ID3D11Texture2D> back, deep, small;
+    P<ID3D11RenderTargetView> view;
+    P<ID3D11DepthStencilView> depth, smallDepth;
+    OK(chain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&back)));
+    OK(device->CreateRenderTargetView(back, nullptr, &view));
+    D3D11_TEXTURE2D_DESC z = {320, 200, 1, 1, DXGI_FORMAT_D24_UNORM_S8_UINT, {1, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_DEPTH_STENCIL, 0, 0};
+    OK(device->CreateTexture2D(&z, nullptr, &deep));
+    OK(device->CreateDepthStencilView(deep, nullptr, &depth));
+    z.Width = z.Height = 64;
+    z.SampleDesc.Count = 4;
+    OK(device->CreateTexture2D(&z, nullptr, &small));
+    OK(device->CreateDepthStencilView(small, nullptr, &smallDepth));
+    auto many = target(64, 64, DXGI_FORMAT_R8G8B8A8_UNORM, 4), mean = target(64, 64);
+    D3D11_DEPTH_STENCIL_DESC off = {};
+    P<ID3D11DepthStencilState> flat;
+    OK(device->CreateDepthStencilState(&off, &flat));
+    auto vs = vertexShader("float4 vs(uint i : SV_VertexID) : SV_Position { return float4(i == 1 ? 3 : -1, i == 2 ? -3 : 1, 0.5, 1); }");
+    auto plain = pixelShader("cbuffer C : register(b0) { float4 c; } float4 ps() : SV_Target { return c; }");
+    auto both = pixelShader("cbuffer C : register(b0) { float4 c; } Texture2D t : register(t0); float4 ps(float4 p : SV_Position) : SV_Target { return t.Load(int3(9, 9, 0)) + c; }");
+    const float green[4] = {0, 1, 0, 1}, blue[4] = {0, 0, 1, 0}, black[4] = {};
+    auto a = buffer(green, 16, D3D11_BIND_CONSTANT_BUFFER), b = buffer(blue, 16, D3D11_BIND_CONSTANT_BUFFER);
+    auto put = [&](ID3D11Buffer* c) { context->PSSetConstantBuffers(0, 1, &c); };
+    auto frame = [&] {
+        context->VSSetShader(vs, nullptr, 0);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        clear(many, 1, 0, 0, 1);
+        context->ClearDepthStencilView(smallDepth, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1, 0);
+        context->OMSetDepthStencilState(nullptr, 0);
+        drawInto(many, smallDepth);
+        context->PSSetShader(plain, nullptr, 0);
+        context->UpdateSubresource(a, 0, nullptr, green, 0, 0);
+        put(a);
+        context->Draw(3, 0);
+        ID3D11RenderTargetView* views[] = {view};
+        context->ClearRenderTargetView(view, black);
+        context->OMSetRenderTargets(1, views, depth);
+        context->OMSetDepthStencilState(flat, 0);
+        context->ResolveSubresource(mean.texture, 0, many.texture, 0, DXGI_FORMAT_R8G8B8A8_UNORM);
+        D3D11_VIEWPORT whole = {0, 0, 320, 200, 0, 1};
+        context->RSSetViewports(1, &whole);
+        context->PSSetShader(both, nullptr, 0);
+        ID3D11ShaderResourceView* reads[] = {mean.read};
+        context->PSSetShaderResources(0, 1, reads);
+        put(b);
+        context->Draw(3, 0);
+        // The chip has already drawn with this one, but not in this pass.
+        const float red[4] = {1, 0, 0, 0};
+        context->UpdateSubresource(a, 0, nullptr, red, 0, 0);
+        put(a);
+        D3D11_VIEWPORT half = {0, 0, 160, 200, 0, 1};
+        context->RSSetViewports(1, &half);
+        context->Draw(3, 0);
+        reads[0] = nullptr;
+        context->PSSetShaderResources(0, 1, reads);
+    };
+    auto right = [&](const Picture& p) {
+        PIXEL(p, 10, 10, 255, 255, 0, 255);
+        PIXEL(p, 300, 10, 0, 255, 255, 255);
+    };
+    frame();
+    right(look(back));
+    std::string text;
+    const char *first = "64x64x4:rgba8-cleared-dropped:", *deepToo = "s8-cleared-dropped!:1:", *second = "8-cleared-shown:none:2:";
+    const bool read = getenv("GAMEDECK_PACE");
+    ULONGLONG until = GetTickCount64() + 10000;
+    for (int i = 0; i < 160 || (read && GetTickCount64() < until && text.find(second) == std::string::npos); i++) {
+        frame();
+        CHECK(SUCCEEDED(chain->Present(0, 0)));
+        if (i > 160) Sleep(5);
+        if (i % 40 == 39 && read) text = figures();
+    }
+    if (read) {
+        printf("info: %s\n", text.c_str());
+        // Neither the samples nor their depth leave the chip, and the screen is drawn in one go.
+        CHECK(text.find(first) != std::string::npos);
+        CHECK(text.find(deepToo) != std::string::npos);
+        CHECK(text.find(second) != std::string::npos);
+    }
+    frame();
+    right(look(back));
+
+    // A game that all of a sudden does look at what a frame left behind gets it from the next one on.
+    for (int i = 0; i < 4; i++) {
+        drawInto(many, smallDepth);
+        context->OMSetDepthStencilState(nullptr, 0);
+        context->PSSetShader(plain, nullptr, 0);
+        if (i == 1) {
+            clear(many, 0, 0, 0, 1);
+            context->ClearDepthStencilView(smallDepth, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 0.25f, 0);
+        }
+        // What is there now lies in front of this.
+        if (i != 1) context->Draw(3, 0);
+        CHECK(SUCCEEDED(chain->Present(0, 0)));
+    }
+    context->ResolveSubresource(mean.texture, 0, many.texture, 0, DXGI_FORMAT_R8G8B8A8_UNORM);
+    PIXEL(look(mean.texture), 30, 30, 0, 0, 0, 255);
     context->ClearState();
     chain = {};
     DestroyWindow(window);

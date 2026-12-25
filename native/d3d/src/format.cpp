@@ -222,6 +222,16 @@ VkFormat otherLight(VkFormat f) {
     }
 }
 
+VkFormat otherOrder(VkFormat f) {
+    switch (f) {
+    case VK_FORMAT_R8G8B8A8_UNORM: return VK_FORMAT_B8G8R8A8_UNORM;
+    case VK_FORMAT_R8G8B8A8_SRGB: return VK_FORMAT_B8G8R8A8_SRGB;
+    case VK_FORMAT_B8G8R8A8_UNORM: return VK_FORMAT_R8G8B8A8_UNORM;
+    case VK_FORMAT_B8G8R8A8_SRGB: return VK_FORMAT_R8G8B8A8_SRGB;
+    default: return f;
+    }
+}
+
 uint32_t formatFamily(DXGI_FORMAT format, bool all, VkFormat out[8]) {
     if (!all) {
         out[0] = formatOf(format, false).vk;
