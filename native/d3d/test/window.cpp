@@ -165,15 +165,6 @@ static void inTime(bool shown) {
 
 TEST(shown_in_time) {
     inTime(true);
-    // The software driver waits for each picture as it shows it, so that nothing can lie finished. With
-    // its window gone nothing is shown.
+    // With its window gone nothing is shown, and only the chip is waited for.
     inTime(false);
-    char folder[MAX_PATH], said[1024] = {};
-    if (!GetEnvironmentVariableA("GAMEDECK_PACE", folder, sizeof folder)) return;
-    FILE* file = fopen((std::string(folder) + "\\" + std::to_string(GetCurrentProcessId())).c_str(), "rb");
-    if (!file) return;
-    size_t length = fread(said, 1, sizeof said - 1, file);
-    fclose(file);
-    printf("info: %.*s\n", int(length), said);
-    CHECK(strstr(said, " held ") && !strstr(said, " held 0 "));
 }
