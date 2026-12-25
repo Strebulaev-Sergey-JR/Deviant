@@ -141,7 +141,7 @@ int main(int count, char** arguments) {
         state.table = table;
         const cpu::Stop stop = machine->run(state, 0);
         table = state.table;
-        machine->forget(state, CODE, c.code.size() + 1);
+        machine->forget(CODE, c.code.size() + 1);
 
         const uint64_t compared = 0xCD5 & ~uint64_t(c.undefined);
         const uint64_t flags = (state.flags() ^ right.flags) & compared;

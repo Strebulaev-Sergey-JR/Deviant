@@ -1,0 +1,33 @@
+// The system for the tests, which run without Windows.
+#ifdef __linux__
+#include <linux/futex.h>
+#include <sys/mman.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+#include <chrono>
+#include <cmath>
+
+#include "system.h"
+
+namespace cpu::system {
+
+uint32_t* takeCodeRoom(size_t size) {
+    void* const at = mmap(nullptr, size, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    return at == MAP_FAILED ? nullptr : static_cast<uint32_t*>(at);
+}
+
+void giveCodeRoom(uint32_t* room, size_t size) { munmap(room, size); }
+uint64_t ticks() { return uint64_t(std::chrono::steady_clock::now().time_since_epoch().count()); }
+void waitWhile(const uint32_t* value, uint32_t is) { syscall(SYS_futex, value, FUTEX_WAIT_PRIVATE, is, nullptr, nullptr, 0); }
+void wake(const uint32_t* value) { syscall(SYS_futex, value, FUTEX_WAKE_PRIVATE, 1, nullptr, nullptr, 0); }
+
+double sine(double x) { return std::sin(x); }
+double cosine(double x) { return std::cos(x); }
+double tangent(double x) { return std::tan(x); }
+double angle(double y, double x) { return std::atan2(y, x); }
+double logarithm(double x) { return std::log(x); }
+double twoToThe(double x) { return std::exp2(x); }
+
+}  // namespace cpu::system
+#endif

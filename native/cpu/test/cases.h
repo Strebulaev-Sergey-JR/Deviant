@@ -547,7 +547,11 @@ private:
                 opcode(prefix, 0, 0xC5);
                 modrm(target(4), from, false);
                 return constant();
-            case 14: opcode(random.one(2), 0, pick(only)); return place(to, from, memory);
+            case 14: {
+                const int code = pick(only);
+                opcode(random.one(2), 0, code);
+                return place(to, from, memory);
+            }
             case 15: case 16: opcode(1, 0x38, pick(only38)); return place(to, from, memory);
             case 17: opcode(1, 0x3A, pick(only3A)); place(to, from, memory); return constant();
             case 18: {
@@ -605,9 +609,9 @@ private:
         size = 4;
         if (hasRex && random.one(2) && (low == 0x2A || low == 0x2C || low == 0x2D)) rex |= 8;
         opcode(code >> 8, 0, low);
-        if (low == 0x2C || low == 0x2D) place(target(4), vectorRegister(), memory);
-        else if (low == 0x2A) place(vectorRegister(), source(), memory);
-        else place(vectorRegister(), vectorRegister(), memory);
+        const int to = low == 0x2C || low == 0x2D ? target(4) : vectorRegister();
+        const int from = low == 0x2A ? source() : vectorRegister();
+        place(to, from, memory);
         return low == 0x5A ? wide ? 4 : 8 : 0;
     }
 
@@ -715,7 +719,8 @@ private:
             c.rough = true;
             append(c, [&] {
                 size = 4;
-                opcode(random.one(2) ? 0 : 2, 0, 0x52 | int(random.below(2)));
+                const int code = 0x52 | int(random.below(2));
+                opcode(random.one(2) ? 0 : 2, 0, code);
                 const int to = vectorRegister();
                 place(to, vectorRegister(), false);
             });

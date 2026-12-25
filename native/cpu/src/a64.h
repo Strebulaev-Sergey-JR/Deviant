@@ -15,7 +15,7 @@ enum Shift : uint8_t { LSL, LSR, ASR, ROR };
 
 // A place in the code that is jumped to before or after it is known.
 struct Label {
-    static constexpr int MAX = 12;
+    static constexpr int MAX = 128;
     uint32_t* at = nullptr;
     uint32_t* uses[MAX];
     int count = 0;
@@ -153,6 +153,7 @@ struct Assembler : Words {
     void str(int log, Reg t, Reg n, int64_t offset = 0) { memory(0x39000000u | uint32_t(log) << 30, 0x38000000u | uint32_t(log) << 30, t, n, offset, log); }
     // Extends the sign to 64 or 32 bits.
     void ldrs(bool x, int log, Reg t, Reg n, int64_t offset = 0) {
+        if (!x && log == 2) return ldr(log, t, n, offset);
         const uint32_t kind = uint32_t(log) << 30 | (x ? 0u : 1u << 22);
         memory(0x39800000u | kind, 0x38800000u | kind, t, n, offset, log);
     }

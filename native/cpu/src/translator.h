@@ -33,8 +33,10 @@ struct Site {
 
 // From this word of a stretch on, the code belongs to the instruction at `pc`.
 struct Mark {
-    uint32_t word;
-    uint32_t pc;  // from the start of the stretch
+    uint64_t word : 16, pc : 10;  // both from the start of the stretch
+    uint64_t top : 3;             // of the x87 stack
+    uint64_t added : 1;           // the carry is not the other way round
+    uint64_t waiting : 24;        // of each waiting place, whose it is, whether it is double, and whether it is used
 };
 
 class Translator : public Assembler {
@@ -46,7 +48,7 @@ public:
     static uint64_t keyOf(uint64_t pc, uint32_t top) { return pc | uint64_t(top) << TOP_AT; }
 
     // Returns the start of the code, or nothing if there was no room. `end` is where reading ended.
-    const uint32_t* translate(uint64_t key, std::vector<Site>& sites, uint64_t& end);
+    const uint32_t* translate(uint64_t key, std::vector<Site>& sites, uint64_t& end, bool once);
     uint64_t instructions = 0;
     std::vector<Mark> marks;  // of the last stretch
 

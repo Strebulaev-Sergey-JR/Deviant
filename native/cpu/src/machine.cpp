@@ -3,15 +3,10 @@
 #include <algorithm>
 #include <cstring>
 #include <map>
-#include <mutex>
 #include <vector>
 
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <sys/mman.h>
-#endif
-
+#include "registers.h"
+#include "system.h"
 #include "translator.h"
 
 namespace cpu {
@@ -45,110 +40,140 @@ void State::setVectorControl(uint32_t control) {
 
 // ---- The runner ----
 
+using system::Holding;
+
+namespace {
+
+void clean(uint32_t* from, uint32_t* to) { __builtin___clear_cache(reinterpret_cast<char*>(from), reinterpret_cast<char*>(to)); }
+
+// One instruction is replaced at once, so another thread that runs it sees the old or the new.
+void aim(uint32_t* site, const uint32_t* to) {
+    __atomic_store_n(site, 0x14000000u | (uint32_t(to - site) & 0x03FFFFFF), __ATOMIC_RELEASE);
+    clean(site, site + 1);
+}
+
+constexpr uint64_t NOWHERE = ~0ull;
+constexpr size_t MOST_ROOMS = 8;
+
+}  // namespace
+
 struct Machine::Parts {
     struct Block {
         const uint32_t* code;
         uint64_t end;
-        std::vector<uint32_t> from;  // the jumps that lead straight here
+        std::vector<uint32_t*> from;  // the jumps that lead straight here
     };
-
-    Options options;
-    Shared shared;
-    Translator translator;
-    uint32_t* room = nullptr;
-    std::mutex mutex;
-    std::map<uint64_t, Block> blocks;
-    // Everything that was ever translated, in the order it lies in memory.
     struct Made {
         uint32_t from;  // words from the start of the room
         uint32_t firstMark;
         uint64_t pc;
     };
-    std::vector<Made> made;
-    std::vector<Mark> marks;
-    std::vector<Site> sites;
+    // Memory for code, as large as a direct jump reaches. When it is full, everything starts anew
+    // in another one, since threads may still be on their way through the old.
+    struct Room {
+        uint32_t* start = nullptr;
+        size_t size = 0;
+        uint32_t* used = nullptr;
+        std::vector<Made> made;  // all that was ever translated, in the order it lies in memory
+        std::vector<Mark> marks;
+        std::vector<Site> sites;
+
+        ~Room() { if (start) system::giveCodeRoom(start, size); }
+        bool holds(const void* at) const { return at >= start && at < start + size / 4; }
+
+        // The instruction that a word of the code belongs to.
+        const Mark* markOf(const uint32_t* at, uint64_t& pc) const {
+            const uint32_t word = uint32_t(at - start);
+            const auto next = std::upper_bound(made.begin(), made.end(), word, [](uint32_t w, const Made& m) { return w < m.from; });
+            if (next == made.begin()) return nullptr;
+            const Made& found = next[-1];
+            const uint32_t last = next == made.end() ? uint32_t(marks.size()) : next->firstMark;
+            const Mark* mark = nullptr;
+            for (uint32_t n = found.firstMark; n < last && marks[n].word <= word - found.from; n++) mark = &marks[n];
+            if (mark) pc = found.pc + mark->pc;
+            return mark;
+        }
+    };
+
+    Options options;
+    Shared shared;
+    Translator translator;
+    system::Lock lock;
+    std::map<uint64_t, Block> blocks;
+    std::vector<std::unique_ptr<Room>> rooms;
     std::vector<std::unique_ptr<TableEntry[]>> tables;
     Counts counts;
 
-    explicit Parts(const Options& given) : options(given), translator(options, shared) {
-#ifdef _WIN32
-        room = static_cast<uint32_t*>(VirtualAlloc(nullptr, options.room, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
-#else
-        void* at = mmap(nullptr, options.room, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-        room = at == MAP_FAILED ? nullptr : static_cast<uint32_t*>(at);
-#endif
-        if (!room) return;
+    explicit Parts(const Options& given) : options(given), translator(options, shared) { newRoom(); }
+
+    bool newRoom() {
+        if (rooms.size() == MOST_ROOMS) return false;
+        auto room = std::make_unique<Room>();
+        room->size = options.room;
+        room->start = system::takeCodeRoom(options.room);
+        if (!room->start) return false;
         Assembler& a = translator;
-        a.code = room;
-        a.limit = room + options.room / 4;
+        a.code = room->start;
+        a.limit = room->start + options.room / 4;
         Translator::writeShared(a, shared);
-        clean(room, a.code);
+        clean(room->start, a.code);
+        blocks.clear();
+        for (const auto& table : tables) clear(table.get());
+        rooms.push_back(std::move(room));
+        return true;
     }
 
-    ~Parts() {
-        if (!room) return;
-#ifdef _WIN32
-        VirtualFree(room, 0, MEM_RELEASE);
-#else
-        munmap(room, options.room);
-#endif
+    Room* roomOf(const void* at) const {
+        for (const auto& room : rooms) if (room->holds(at)) return room.get();
+        return nullptr;
     }
 
-    static void clean(uint32_t* from, uint32_t* to) {
-        __builtin___clear_cache(reinterpret_cast<char*>(from), reinterpret_cast<char*>(to));
-    }
-
-    // One instruction is replaced at once, so another thread that runs it sees the old or the new.
-    static void aim(uint32_t* site, const uint32_t* to) {
-        __atomic_store_n(site, 0x14000000u | (uint32_t(to - site) & 0x03FFFFFF), __ATOMIC_RELEASE);
-        clean(site, site + 1);
+    const uint32_t* translate(uint64_t key, uint64_t& end, bool once) {
+        for (;;) {
+            Room& room = *rooms.back();
+            Assembler& a = translator;
+            uint32_t* const first = a.code;
+            const size_t known = room.sites.size();
+            if (const uint32_t* code = translator.translate(key, room.sites, end, once)) {
+                clean(first, a.code);
+                room.made.push_back({uint32_t(code - room.start), uint32_t(room.marks.size()), key & ((1ull << Translator::TOP_AT) - 1)});
+                room.marks.insert(room.marks.end(), translator.marks.begin(), translator.marks.end());
+                counts.blocks++;
+                counts.words += uint64_t(a.code - first);
+                return code;
+            }
+            a.code = first;
+            room.sites.resize(known);
+            if (!newRoom()) return nullptr;
+        }
     }
 
     Block* find(uint64_t key) {
-        const uint64_t pc = key & ((1ull << Translator::TOP_AT) - 1);
         const auto found = blocks.find(key);
         if (found != blocks.end()) return &found->second;
-        Assembler& a = translator;
-        uint32_t* const first = a.code;
-        const size_t known = sites.size();
         uint64_t end = 0;
-        const uint32_t* code = translator.translate(key, sites, end);
-        if (!code) {
-            a.code = first;
-            sites.resize(known);
-            return nullptr;
+        const uint32_t* code = translate(key, end, false);
+        return code ? &blocks.emplace(key, Block{code, end, {}}).first->second : nullptr;
+    }
+
+    static TableEntry& entry(void* table, uint64_t key) { return static_cast<TableEntry*>(table)[key & ((1u << TABLE_BITS) - 1)]; }
+    static void clear(TableEntry* table) {
+        for (size_t n = 0; n < size_t(1) << TABLE_BITS; n++) __atomic_store_n(&table[n].pc, NOWHERE, __ATOMIC_RELAXED);
+    }
+
+    std::map<uint64_t, Block>::iterator drop(std::map<uint64_t, Block>::iterator at) {
+        for (uint32_t* const site : at->second.from) aim(site, site + 1);
+        for (const auto& table : tables) {
+            TableEntry& e = entry(table.get(), at->first);
+            if (e.pc == at->first) __atomic_store_n(&e.pc, NOWHERE, __ATOMIC_RELAXED);
         }
-        clean(first, a.code);
-        made.push_back({uint32_t(code - room), uint32_t(marks.size()), pc});
-        marks.insert(marks.end(), translator.marks.begin(), translator.marks.end());
-        counts.blocks++;
-        counts.words += uint64_t(a.code - first);
-        return &blocks.emplace(key, Block{code, end, {}}).first->second;
-    }
-
-    uint64_t instructionAt(const uint32_t* at) const {
-        const uint32_t word = uint32_t(at - room);
-        const auto next = std::upper_bound(made.begin(), made.end(), word, [](uint32_t w, const Made& m) { return w < m.from; });
-        if (next == made.begin()) return 0;
-        const Made& found = next[-1];
-        const uint32_t last = next == made.end() ? uint32_t(marks.size()) : next->firstMark;
-        uint32_t pc = 0;
-        for (uint32_t n = found.firstMark; n < last && marks[n].word <= word - found.from; n++) pc = marks[n].pc;
-        return found.pc + pc;
-    }
-
-    TableEntry& entry(State& state, uint64_t pc) {
-        return static_cast<TableEntry*>(state.table)[pc & ((1u << TABLE_BITS) - 1)];
-    }
-
-    static void empty(TableEntry* table) {
-        for (size_t n = 0; n < size_t(1) << TABLE_BITS; n++) table[n] = {~0ull, nullptr};
+        return blocks.erase(at);
     }
 };
 
 Machine::Machine(const Options& options) : parts(std::make_unique<Parts>(options)) {}
 Machine::~Machine() = default;
-bool Machine::ready() const { return parts->room; }
+bool Machine::ready() const { return !parts->rooms.empty(); }
 
 Counts Machine::counts() const {
     Counts result = parts->counts;
@@ -159,54 +184,115 @@ Counts Machine::counts() const {
 Stop Machine::run(State& state, uint64_t finish) {
     Parts& p = *parts;
     if (!state.table) {
-        const std::lock_guard<std::mutex> lock(p.mutex);
+        const Holding holding(p.lock);
         p.tables.push_back(std::make_unique<TableEntry[]>(size_t(1) << TABLE_BITS));
         state.table = p.tables.back().get();
-        Parts::empty(p.tables.back().get());
+        Parts::clear(p.tables.back().get());
     }
     bool link = false;
     for (;;) {
         if (state.pc == finish) return Stop::Finished;
-        const void* code;
-        {
-            const std::lock_guard<std::mutex> lock(p.mutex);
-            Parts::Block* block = p.find(Translator::keyOf(state.pc, state.top));
-            if (!block) return Stop::Full;
-            code = block->code;
-            if (link) {
-                // The word behind the call that led here tells which jump it was.
-                const uint32_t number = *reinterpret_cast<const uint32_t*>(state.link);
-                Parts::aim(p.sites[number].at, block->code);
-                block->from.push_back(number);
-            } else {
-                p.entry(state, state.pc) = {Translator::keyOf(state.pc, state.top), code};
+        const uint64_t key = Translator::keyOf(state.pc, state.top);
+        const void* code = nullptr;
+        TableEntry& known = Parts::entry(state.table, key);
+        if (state.once) {
+            const Holding holding(p.lock);
+            uint64_t end;
+            code = p.translate(key, end, true);
+            state.once = 0;
+        } else if (!link && known.pc == key) {
+            code = known.code;
+        } else {
+            const Holding holding(p.lock);
+            if (Parts::Block* block = p.find(key)) {
+                code = block->code;
+                if (link) {
+                    // The word behind the call that led here tells which jump it was. A direct one
+                    // reaches only as far as the same room.
+                    const auto* number = reinterpret_cast<const uint32_t*>(state.link);
+                    Parts::Room* const room = p.roomOf(number);
+                    if (room && room->holds(code)) {
+                        aim(room->sites[*number].at, block->code);
+                        block->from.push_back(room->sites[*number].at);
+                    }
+                }
+                known.code = code;
+                known.pc = key;
             }
         }
+        if (!code) return Stop::Full;
         p.shared.enter(&state, code);
-        if (state.stop != Stop::Link && state.stop != Stop::Lookup) return state.stop;
+        if (state.stop == Stop::Stale) {
+            const Holding holding(p.lock);
+            const auto found = p.blocks.find(Translator::keyOf(state.pc, state.top));
+            if (found != p.blocks.end()) p.drop(found);
+        } else if (state.stop != Stop::Link && state.stop != Stop::Lookup) {
+            return state.stop;
+        }
         link = state.stop == Stop::Link;
     }
 }
 
-bool Machine::holds(const void* at) const {
-    const auto* word = static_cast<const uint32_t*>(at);
-    return word >= parts->room && word < parts->room + parts->options.room / 4;
-}
+bool Machine::holds(const void* at) const { return parts->roomOf(at); }
 
 uint64_t Machine::instructionAt(const void* at) {
-    const std::lock_guard<std::mutex> lock(parts->mutex);
-    return parts->instructionAt(static_cast<const uint32_t*>(at));
+    const Holding holding(parts->lock);
+    uint64_t pc = 0;
+    if (const Parts::Room* room = parts->roomOf(at)) room->markOf(static_cast<const uint32_t*>(at), pc);
+    return pc;
+}
+
+bool Machine::capture(State& state, const Registers& from) {
+    Parts& p = *parts;
+    // A helper finds the state saved, and its own place in the code next to it.
+    const bool helping = state.helping;
+    const auto* at = reinterpret_cast<const uint32_t*>(helping ? state.helping - 4 : from.pc);
+    const Holding holding(p.lock);
+    const Parts::Room* room = p.roomOf(at);
+    if (!room) return false;
+    uint64_t pc = 0;
+    const Mark* mark = room->markOf(at, pc);
+    if (!mark) return false;
+    state.pc = pc;
+    state.top = mark->top;
+    if (helping) return true;
+    for (int r = 0; r < 16; r++) state.gpr[r] = p.options.wide ? from.x[HOST[r]] : uint32_t(from.x[HOST[r]]);
+    state.nzcv = mark->added ? from.nzcv ^ 1u << 29 : from.nzcv;
+    state.parity = from.x[PARITY];
+    state.adjust = from.x[ADJUST];
+    memcpy(state.vector, from.v, sizeof(state.vector));
+    for (int n = 0; n < 8; n++) memcpy(&state.media[n], from.v[MEDIA + n], 8);
+    for (int n = 0; n < WAITERS; n++) {
+        const uint32_t waiter = mark->waiting >> 6 * n & 63;
+        if (waiter & 32) memcpy(state.vector[waiter & 15], from.v[WAITING + n], waiter & 16 ? 8 : 4);
+    }
+    return true;
+}
+
+void Machine::leave(State& state, Registers& registers) {
+    const auto* frame = reinterpret_cast<const uint64_t*>(state.frame);
+    for (int n = 0; n < 12; n++) registers.x[19 + n] = frame[n];
+    for (int n = 0; n < 8; n++) memcpy(registers.v[8 + n], &frame[12 + n], 8);
+    registers.sp = state.frame + ENTRY_FRAME;
+    registers.pc = registers.x[30];
+    state.helping = 0;
+    state.stop = Stop::Lookup;
 }
 
 bool Machine::unaligned(void* at) {
     Parts& p = *parts;
-    const std::lock_guard<std::mutex> lock(p.mutex);
+    const Holding holding(p.lock);
+    Parts::Room* const room = p.roomOf(at);
+    if (!room) return false;
     auto* const word = static_cast<uint32_t*>(at);
     const uint32_t found = __atomic_load_n(word, __ATOMIC_ACQUIRE);
     // Another thread may have been here first.
     if ((found & 0xFC000000) == 0x14000000) return true;
-    const bool isLoad = (found & 0x3FFFFC00) == Assembler::LDAR || (found & 0x3FFFFC00) == Assembler::LDAPR, isStore = (found & 0x3FFFFC00) == Assembler::STLR;
-    if (!isLoad && !isStore) return false;
+    const uint32_t kind = found & 0x3FFFFC00;
+    const bool isLoad = kind == Assembler::LDAR || kind == Assembler::LDAPR, isStore = kind == Assembler::STLR;
+    uint64_t pc = 0;
+    const Mark* mark = room->markOf(word, pc);
+    if ((!isLoad && !isStore) || !mark || room != p.rooms.back().get()) return false;
     Assembler& a = p.translator;
     uint32_t* const aside = a.code;
     const Reg value = found & 31, base = found >> 5 & 31;
@@ -217,29 +303,27 @@ bool Machine::unaligned(void* at) {
     if (isLoad) a.barrierAfterLoad();
     a.jump(word + 1);
     if (a.full) return false;
-    p.made.push_back({uint32_t(aside - p.room), uint32_t(p.marks.size()), p.instructionAt(word)});
-    Parts::clean(aside, a.code);
-    Parts::aim(word, aside);
+    Mark copy = *mark;
+    copy.word = 0;
+    room->made.push_back({uint32_t(aside - room->start), uint32_t(room->marks.size()), pc - copy.pc});
+    room->marks.push_back(copy);
+    clean(aside, a.code);
+    aim(word, aside);
     return true;
 }
 
-void Machine::forget(State& state, uint64_t from, uint64_t size) {
+void Machine::forget(uint64_t from, uint64_t size) {
     Parts& p = *parts;
-    const std::lock_guard<std::mutex> lock(p.mutex);
+    const Holding holding(p.lock);
     // No stretch is longer than this.
     constexpr uint64_t LONGEST = 64 * 15;
     for (uint32_t top = 0; top < 8; top++) {
         auto at = p.blocks.lower_bound(Translator::keyOf(from > LONGEST ? from - LONGEST : 0, top));
         while (at != p.blocks.end() && at->first < Translator::keyOf(from + size, top)) {
-            if (at->second.end <= from) {
-                ++at;
-                continue;
-            }
-            for (const uint32_t number : at->second.from) Parts::aim(p.sites[number].at, p.sites[number].at + 1);
-            at = p.blocks.erase(at);
+            if (at->second.end <= Translator::keyOf(from, 0)) ++at;
+            else at = p.drop(at);
         }
     }
-    if (state.table) Parts::empty(static_cast<TableEntry*>(state.table));
 }
 
 }  // namespace cpu

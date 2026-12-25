@@ -29,6 +29,8 @@ constexpr int WHOLE = 8;
 
 constexpr int logOf(int size) { return size == 1 ? 0 : size == 2 ? 1 : size == 4 ? 2 : size == 8 ? 3 : 4; }
 
+constexpr int ENTRY_FRAME = 160;  // what lies on the processor's stack while code runs
+
 #define FIELD(name) int(offsetof(State, name))
 
 }  // namespace cpu

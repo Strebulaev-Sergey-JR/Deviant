@@ -1,9 +1,7 @@
 // The parts of x86 too rare to be written out in place.
-#include <chrono>
-#include <cmath>
-#include <cstdlib>
 #include <cstring>
 
+#include "system.h"
 #include "translator.h"
 
 namespace cpu {
@@ -97,7 +95,7 @@ void helpCpuId(State* state, uint32_t wide) {
 }
 
 void helpTimeStamp(State* state, uint32_t) {
-    const uint64_t now = uint64_t(std::chrono::steady_clock::now().time_since_epoch().count());
+    const uint64_t now = system::ticks();
     state->gpr[0] = uint32_t(now);
     state->gpr[2] = now >> 32;
 }
@@ -176,6 +174,8 @@ void compareText(State* state, uint32_t code, uint32_t how, const uint8_t* first
         uint32_t(a.length < count) << 7 | (found & 1) << 11);
 }
 
+int distance(int a, int b) { return a > b ? a - b : b - a; }
+
 }  // namespace
 
 void helpVector(State* state, uint32_t codeAndRegisters) {
@@ -197,7 +197,7 @@ void helpVector(State* state, uint32_t codeAndRegisters) {
         uint16_t result[8] = {};
         memcpy(a, to, 16);
         for (uint32_t n = 0; n < 8; n++) {
-            for (uint32_t k = 0; k < 4; k++) result[n] = uint16_t(result[n] + std::abs(a[(how >> 2 & 1) * 4 + n + k] - state->operand[(how & 3) * 4 + k]));
+            for (uint32_t k = 0; k < 4; k++) result[n] = uint16_t(result[n] + distance(a[(how >> 2 & 1) * 4 + n + k], state->operand[(how & 3) * 4 + k]));
         }
         memcpy(to, result, 16);
     } else {
@@ -209,6 +209,114 @@ void helpVector(State* state, uint32_t codeAndRegisters) {
 // ---- The x87 unit ----
 
 namespace {
+
+uint64_t bitsOf(double value) {
+    uint64_t bits;
+    memcpy(&bits, &value, 8);
+    return bits;
+}
+
+double fromBits(uint64_t bits) {
+    double value;
+    memcpy(&value, &bits, 8);
+    return value;
+}
+
+constexpr uint64_t SIGN = 1ull << 63, REST = (1ull << 52) - 1;
+int exponentOf(double value) { return int(bitsOf(value) >> 52 & 0x7FF); }
+bool isFinite(double value) { return exponentOf(value) != 0x7FF; }
+bool isNumber(double value) { return value == value; }
+
+// Times a power of two.
+double scaled(double value, int by) {
+    if (value == 0 || !isFinite(value)) return value;
+    for (; by > 1000; by -= 1000) value *= fromBits(uint64_t(1023 + 1000) << 52);
+    // Below the normal numbers it must be rounded only once, so all but the last step stay above.
+    if (by < -960) {
+        const int whole = exponentOf(value) ? exponentOf(value) - 1023 : -1074;
+        if (whole + by < -1022 && whole > -960) {
+            value *= fromBits(uint64_t(1023 - 960 - whole) << 52);
+            by += whole + 960;
+            if (by < -1000) return value * 0.0;
+            return value * fromBits(uint64_t(1023 + by) << 52);
+        }
+        for (; by < -1000; by += 1000) value *= fromBits(uint64_t(1023 - 1000) << 52);
+    }
+    return value * fromBits(uint64_t(1023 + by) << 52);
+}
+
+double logarithm2(double value) {
+    if (!(value > 0) || !isFinite(value)) return system::logarithm(value);
+    int exponent = 0;
+    if (!exponentOf(value)) {
+        value *= fromBits(uint64_t(1023 + 60) << 52);
+        exponent = -60;
+    }
+    exponent += exponentOf(value) - 1023;
+    double part = fromBits((bitsOf(value) & REST) | 1023ull << 52);
+    if (part > 1.4142135623730951) {
+        part /= 2;
+        exponent++;
+    }
+    return exponent + system::logarithm(part) * 1.44269504088896340736;
+}
+
+// The logarithm of one more than the value, exact for small ones too.
+double logarithmOfNext(double value) {
+    const double next = 1 + value;
+    if (next == 1) return value;
+    if (!(next > 0) || !isFinite(next)) return system::logarithm(next);
+    return system::logarithm(next) * value / (next - 1);
+}
+
+// Two to the power of the value, less one.
+double powerLessOne(double value) {
+    constexpr double LN2 = 0.693147180559945309417;
+    const double power = system::twoToThe(value);
+    if (power == 1) return value * LN2;
+    if (value > 0.5 || value < -0.5) return power - 1;
+    return (power - 1) * (value * LN2) / system::logarithm(power);
+}
+
+// What is left of a division, worked out bit by bit so that nothing is lost, with the lowest bits
+// of the quotient.
+double remainderOf(double a, double b, bool nearest, uint32_t& quotient) {
+    quotient = 0;
+    if (!isNumber(a) || !isNumber(b) || !isFinite(a) || b == 0) return fromBits(0xFFF8000000000000);
+    if (!isFinite(b) || a == 0) return a;
+    int up = exponentOf(a), down = exponentOf(b);
+    uint64_t left = bitsOf(a) & REST, by = bitsOf(b) & REST;
+    if (up) left |= 1ull << 52; else up = 1;
+    if (down) by |= 1ull << 52; else down = 1;
+    while (!(by >> 52)) {
+        by <<= 1;
+        down--;
+    }
+    if (up >= down) {
+        for (; up > down; up--) {
+            const bool fits = left >= by;
+            if (fits) left -= by;
+            quotient = quotient << 1 | uint32_t(fits);
+            left <<= 1;
+        }
+        const bool fits = left >= by;
+        if (fits) left -= by;
+        quotient = quotient << 1 | uint32_t(fits);
+    }
+    double result = scaled(double(left), up - 1075);
+    const double size = fromBits(bitsOf(b) & ~SIGN);
+    bool other = false;
+    if (nearest) {
+        const double half = size / 2;
+        if (result > half || (result == half && quotient & 1)) {
+            result = size - result;
+            quotient++;
+            other = true;
+        }
+    }
+    if ((bitsOf(a) >> 63) != uint64_t(other)) result = -result;
+    return result;
+}
 
 double number(const State* state, uint32_t n) {
     double value;
@@ -259,10 +367,10 @@ double fromExtended(const uint8_t* from) {
     const int exponent = top & 0x7FFF;
     double value;
     if (exponent == 0x7FFF) {
-        const uint64_t bits = 0x7FF0000000000000 | (whole << 1 >> 12) | (whole << 1 ? 1ull << 51 : 0);
+        const uint64_t bits = 0x7FF0000000000000 | (whole << 1 >> 12) | uint64_t((whole & 0x7FF) != 0 && !(whole << 1 >> 12));
         memcpy(&value, &bits, 8);
     } else {
-        value = std::ldexp(double(whole), exponent - 16383 - 63);
+        value = scaled(double(whole), exponent - 16383 - 63);
     }
     return top & 0x8000 ? -value : value;
 }
@@ -270,20 +378,8 @@ double fromExtended(const uint8_t* from) {
 constexpr uint32_t C0 = 0x100, C1 = 0x200, C2 = 0x400, C3 = 0x4000;
 
 void remainder(State* state, bool nearest) {
-    const double a = number(state, 0), b = number(state, 1);
-    int quotient = 0;
-    double result;
-    if (nearest) {
-        result = std::remquo(a, b, &quotient);
-        if (quotient < 0) quotient = -quotient;
-    } else {
-        result = std::fmod(a, b);
-        // Only the lowest three bits of the quotient are told.
-        const double eight = std::fmod(std::fabs(a), 8 * std::fabs(b));
-        if (std::isfinite(eight) && b != 0) quotient = int(eight / std::fabs(b));
-        if (std::isfinite(eight) && quotient && eight < quotient * std::fabs(b)) quotient--;
-    }
-    setNumber(state, 0, result);
+    uint32_t quotient;
+    setNumber(state, 0, remainderOf(number(state, 0), number(state, 1), nearest, quotient));
     state->status = (quotient & 4 ? C0 : 0) | (quotient & 2 ? C3 : 0) | (quotient & 1 ? C1 : 0);
 }
 
@@ -303,7 +399,7 @@ void loadEnvironment(State* state, const uint8_t* from) {
     state->top = words[1] >> 11 & 7;
 }
 
-void saveAll(State* state, uint8_t* to) {
+void saveAll(const State* state, uint8_t* to) {
     memset(to, 0, 160);
     const uint16_t status = uint16_t(state->status | state->top << 11);
     memcpy(to, &state->control, 2);
@@ -317,52 +413,75 @@ void saveAll(State* state, uint8_t* to) {
 
 }  // namespace
 
+void State::saveFloat(uint8_t* to) const {
+    saveAll(this, to);
+    memcpy(to + 160, vector, 256);
+}
+
+void State::loadFloat(const uint8_t* from) {
+    uint16_t words[2];
+    memcpy(words, from, 4);
+    control = words[0];
+    status = words[1] & 0x4700;
+    top = words[1] >> 11 & 7;
+    uint32_t mode;
+    memcpy(&mode, from + 24, 4);
+    setVectorControl(mode);
+    for (uint32_t n = 0; n < 8; n++) setNumber(this, n, fromExtended(from + 32 + 16 * n));
+    memcpy(vector, from + 160, 256);
+}
+
 void helpFloat(State* state, uint32_t what) {
     auto* const memory = reinterpret_cast<uint8_t*>(uintptr_t(state->argument[0]));
     const double a = number(state, 0), b = number(state, 1);
     switch (what) {
         case 0xE5: {
-            uint32_t kind = std::isnan(a) ? C0 : std::isinf(a) ? C0 | C2 : a == 0 ? C3 : std::isnormal(a) ? C2 : C2 | C3;
+            uint32_t kind = !isNumber(a) ? C0 : !isFinite(a) ? C0 | C2 : a == 0 ? C3 : exponentOf(a) ? C2 : C2 | C3;
             if (state->top == 0) kind = C0 | C3;
-            state->status = kind | (std::signbit(a) ? C1 : 0);
+            state->status = kind | (bitsOf(a) >> 63 ? C1 : 0);
             return;
         }
-        case 0xF0: return setNumber(state, 0, std::expm1(a * 0.693147180559945309417));
-        case 0xF1: return pop(state, b * std::log2(a));
+        case 0xF0: return setNumber(state, 0, powerLessOne(a));
+        case 0xF1: return pop(state, b * logarithm2(a));
         case 0xF2:
-            setNumber(state, 0, std::tan(a));
+            setNumber(state, 0, system::tangent(a));
             push(state, 1);
             state->status = 0;
             return;
-        case 0xF3: return pop(state, std::atan2(b, a));
+        case 0xF3: return pop(state, system::angle(b, a));
         case 0xF4: {
             if (a == 0) {
-                setNumber(state, 0, -INFINITY);
+                setNumber(state, 0, -__builtin_inf());
                 return push(state, a);
             }
-            if (!std::isfinite(a)) {
-                setNumber(state, 0, std::fabs(a));
+            if (!isFinite(a)) {
+                setNumber(state, 0, __builtin_fabs(a));
                 return push(state, a);
             }
-            const double exponent = std::logb(a);
+            int exponent = exponentOf(a) - 1023;
+            double part = a;
+            if (exponent == -1023) {
+                part *= fromBits(uint64_t(1023 + 60) << 52);
+                exponent = exponentOf(part) - 1023 - 60;
+            }
             setNumber(state, 0, exponent);
-            return push(state, std::scalbn(a, -int(exponent)));
+            return push(state, fromBits((bitsOf(part) & (SIGN | REST)) | 1023ull << 52));
         }
         case 0xF5: return remainder(state, true);
         case 0xF8: return remainder(state, false);
-        case 0xF9: return pop(state, b * std::log1p(a) * 1.44269504088896340736);
+        case 0xF9: return pop(state, b * logarithmOfNext(a) * 1.44269504088896340736);
         case 0xFB:
-            setNumber(state, 0, std::sin(a));
-            push(state, std::cos(a));
+            setNumber(state, 0, system::sine(a));
+            push(state, system::cosine(a));
             state->status = 0;
             return;
         case 0xFD: {
-            const double by = std::trunc(b);
-            if (std::isnan(b)) return setNumber(state, 0, b);
-            return setNumber(state, 0, std::scalbn(a, by > 5000 ? 5000 : by < -5000 ? -5000 : int(by)));
+            const double by = __builtin_trunc(b);
+            if (!isNumber(b)) return setNumber(state, 0, b);
+            return setNumber(state, 0, scaled(a, by > 5000 ? 5000 : by < -5000 ? -5000 : int(by)));
         }
-        case 0xFE: setNumber(state, 0, std::sin(a)); state->status = 0; return;
-        case 0xFF: setNumber(state, 0, std::cos(a)); state->status = 0; return;
+        case 0xFE: setNumber(state, 0, system::sine(a)); state->status = 0; return;
+        case 0xFF: setNumber(state, 0, system::cosine(a)); state->status = 0; return;
         case SAVE_ENVIRONMENT: return saveEnvironment(state, memory);
         case LOAD_ENVIRONMENT: return loadEnvironment(state, memory);
         case SAVE_FLOAT:
@@ -377,30 +496,15 @@ void helpFloat(State* state, uint32_t what) {
             return;
         case SAVE_EXTENDED: return toExtended(a, memory);
         case LOAD_EXTENDED: return push(state, fromExtended(memory));
-        case SAVE_ALL:
-            saveAll(state, memory);
-            memcpy(memory + 160, state->vector, 256);
-            return;
-        case LOAD_ALL: {
-            uint16_t words[2];
-            memcpy(words, memory, 4);
-            state->control = words[0];
-            state->status = words[1] & 0x4700;
-            state->top = words[1] >> 11 & 7;
-            uint32_t control;
-            memcpy(&control, memory + 24, 4);
-            state->setVectorControl(control);
-            for (uint32_t n = 0; n < 8; n++) setNumber(state, n, fromExtended(memory + 32 + 16 * n));
-            memcpy(state->vector, memory + 160, 256);
-            return;
-        }
+        case SAVE_ALL: return state->saveFloat(memory);
+        case LOAD_ALL: return state->loadFloat(memory);
         case SAVE_DECIMAL: {
-            uint64_t digits = uint64_t(std::fabs(std::nearbyint(a)));
+            uint64_t digits = uint64_t(__builtin_fabs(__builtin_nearbyint(a)));
             for (int n = 0; n < 9; n++) {
                 memory[n] = uint8_t(digits % 10 | digits / 10 % 10 << 4);
                 digits /= 100;
             }
-            memory[9] = std::signbit(a) ? 0x80 : 0;
+            memory[9] = bitsOf(a) >> 63 ? 0x80 : 0;
             return;
         }
         case LOAD_DECIMAL: {

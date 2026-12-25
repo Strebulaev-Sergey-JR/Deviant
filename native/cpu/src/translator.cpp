@@ -1,5 +1,7 @@
 #include "translator.h"
 
+#include <cstring>
+
 #include "registers.h"
 
 namespace cpu {
@@ -1366,7 +1368,15 @@ void Translator::write(const Instruction& i) {
 
 void Translator::mark(uint32_t pc) {
     current = pc;
-    marks.push_back({uint32_t(this->Assembler::code - startCode), pc});
+    Mark m{};
+    m.word = uint32_t(this->Assembler::code - startCode) & 0xFFFF;
+    m.pc = pc & 0x3FF;
+    m.top = uint32_t(top) & 7;
+    m.added = carry == Carry::Added;
+    uint32_t all = 0;
+    for (int r = 0; r < 16; r++) if (waiting[r] >= 0) all |= uint32_t(32 | (waitingSize[r] == 8 ? 16 : 0) | r) << 6 * (waiting[r] - WAITING);
+    m.waiting = all & 0xFFFFFF;
+    marks.push_back(m);
 }
 
 // Other threads do not look at the stack, so what is known to lie there needs no order. This finds
@@ -1415,7 +1425,7 @@ static bool lets(Op op) {
     }
 }
 
-const uint32_t* Translator::translate(uint64_t key, std::vector<Site>& where, uint64_t& end) {
+const uint32_t* Translator::translate(uint64_t key, std::vector<Site>& where, uint64_t& end, bool once) {
     const uint64_t pc = key & ((1ull << TOP_AT) - 1);
     top = startTop = int(key >> TOP_AT);
     wholes = 0;
@@ -1430,7 +1440,7 @@ const uint32_t* Translator::translate(uint64_t key, std::vector<Site>& where, ui
     full = false;
 
     uint64_t at = pc;
-    while (code.size() < LONGEST) {
+    while (code.size() < (once ? 1 : LONGEST)) {
         uint8_t bytes[15];
         const Instruction i = decode(bytes, read(at, bytes), at, options.wide);
         // What cannot be read stops the program only once it really gets there.
@@ -1454,6 +1464,28 @@ const uint32_t* Translator::translate(uint64_t key, std::vector<Site>& where, ui
         after |= i.reads;
     }
 
+    if (options.loose && options.loose(options.context, pc)) {
+        Label& stale = atEnd([this, pc] { leave(Stop::Stale, pc); });
+        uint8_t bytes[LONGEST * 15];
+        size_t size = 0;
+        for (const Instruction& i : code) {
+            uint8_t part[15];
+            read(i.pc, part);
+            memcpy(bytes + size, part, i.length);
+            size += i.length;
+        }
+        for (size_t n = 0; n < size;) {
+            const int step = size - n >= 8 ? 8 : size - n >= 4 ? 4 : 1;
+            uint64_t value = 0;
+            memcpy(&value, bytes + n, size_t(step));
+            if (n % 248 == 0) movImm(PLACE, pc + n);
+            ldr(logOf(step), T0, PLACE, int64_t(n % 248));
+            movImm(T1, value);
+            eor(true, T0, T0, T1);
+            cbnz(true, T0, stale);
+            n += size_t(step);
+        }
+    }
     findStack();
     for (size_t n = 0; n < code.size(); n++) {
         if (!lets(code[n].op)) settleAll();
@@ -1465,9 +1497,9 @@ const uint32_t* Translator::translate(uint64_t key, std::vector<Site>& where, ui
     if (!last.endsBlock()) go(at);
     for (size_t n = 0; n < late.size(); n++) {
         bind(late[n]->from);
-        mark(late[n]->pc);
         carry = late[n]->carry;
         top = late[n]->top;
+        mark(late[n]->pc);
         late[n]->write();
     }
     instructions += code.size();
@@ -1495,13 +1527,15 @@ void Translator::writeShared(Assembler& a, Shared& shared) {
         a.ldp(PARITY, ADJUST, STATE, FIELD(parity));
         for (int r = 0; r < 16; r += 2) a.ldp(HOST[r], HOST[r + 1], STATE, FIELD(gpr) + 8 * r);
     };
-    constexpr int FRAME_SIZE = 160;
+    constexpr int FRAME_SIZE = ENTRY_FRAME;
 
     shared.enter = reinterpret_cast<void (*)(State*, const void*)>(a.code);
     a.addSubImm(true, true, false, SP, SP, FRAME_SIZE);
     for (int r = 0; r < 12; r += 2) a.stp(19 + r, 20 + r, SP, 8 * r);
     for (int v = 0; v < 8; v += 2) a.stpD(8 + v, 9 + v, SP, 96 + 8 * v);
     a.mov(true, STATE, 0);
+    a.addSubImm(true, false, false, T0, SP, 0);
+    a.str(3, T0, STATE, FIELD(frame));
     a.mov(true, BRIEF, 1);
     restore();
     a.br(BRIEF);
@@ -1529,10 +1563,12 @@ void Translator::writeShared(Assembler& a, Shared& shared) {
     a.str(3, 30, STATE, FIELD(link));
     a.str(3, PLACE, STATE, FIELD(address));
     save();
+    a.str(3, 30, STATE, FIELD(helping));
     a.writeRounding(ZR);
     a.mov(true, 0, STATE);
     a.mov(false, 1, T6);
     a.blr(T5);
+    a.str(3, ZR, STATE, FIELD(helping));
     restore();
     a.ldr(3, PLACE, STATE, FIELD(address));
     a.ldr(3, 30, STATE, FIELD(link));

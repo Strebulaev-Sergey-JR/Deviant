@@ -20,6 +20,7 @@ enum class Stop : uint32_t {
     Breakpoint, Interrupt, Syscall, Trap, DivideError,
     Unknown,             // an instruction that is not known, or code that cannot be read
     Full,                // no room for more translated code
+    Stale,               // seen only by the runner: the code is not what it was
 };
 
 // A thread of the program while none of its code runs.
@@ -34,6 +35,9 @@ struct alignas(16) State {
     uint64_t link = 0;
     uint64_t segment[2] = {};  // where FS and GS start
     void* table = nullptr;
+    uint64_t frame = 0;    // the processor's own stack while code runs
+    uint64_t helping = 0;  // not zero while a helper runs, and then where it was called from
+    uint32_t once = 0;     // asks for one instruction only, not to be kept
     int32_t direction = 1;
     uint32_t fault = 0;
     uint64_t argument[3] = {};  // for helpers, with what they give back
@@ -50,6 +54,9 @@ struct alignas(16) State {
     uint32_t flags() const;  // as x86 keeps them
     void setFlags(uint32_t flags);
     void setVectorControl(uint32_t control);  // MXCSR
+    // The x87 unit and the vectors in the form of FXSAVE, 512 bytes.
+    void saveFloat(uint8_t* to) const;
+    void loadFloat(const uint8_t* from);
 };
 
 struct Options {
@@ -60,6 +67,15 @@ struct Options {
     // Reads the program's code: how many bytes there were of those asked for.
     size_t (*read)(void* context, uint64_t from, uint8_t* to, size_t count) = nullptr;
     void* context = nullptr;
+    // Whether code there changes so often that it has to look at itself each time it runs.
+    bool (*loose)(void* context, uint64_t pc) = nullptr;
+};
+
+// The processor's own registers at some moment.
+struct Registers {
+    uint64_t x[31], sp, pc;
+    uint32_t nzcv;
+    alignas(16) uint8_t v[32][16];
 };
 
 struct Counts {
@@ -84,8 +100,15 @@ public:
     // gives back true, the thread can go on from the same place.
     bool unaligned(void* at);
 
+    // Fills the state from the registers of a thread that stopped inside translated code, or inside
+    // a helper called from there. False if it was neither.
+    bool capture(State& state, const Registers& registers);
+    // Makes the registers look as if the thread had just come back to `run`, which then goes on
+    // with whatever the state says.
+    void leave(State& state, Registers& registers);
+
     // The program's code there has changed.
-    void forget(State& state, uint64_t from, uint64_t size);
+    void forget(uint64_t from, uint64_t size);
     Counts counts() const;
 
 private:
