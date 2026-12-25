@@ -127,8 +127,9 @@ bool Presenter::create(const Format& picture, bool wait) {
     return true;
 }
 
-void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait) {
+void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait, LONGLONG begun) {
     auto& vk = gpu_.vk;
+    LONGLONG waited = 0;
     uint32_t index = 0;
     Acquire acquire = {};
     bool shown = false;
@@ -153,8 +154,12 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait)
         if (result == VK_NOT_READY || result == VK_TIMEOUT) {
             // The chip may begin with the frame while the screen is waited for.
             r.flush();
-            const meter::Span span(meter::Screen);
-            result = vk.AcquireNextImageKHR(gpu_.device, chain_, 2'000'000'000ull, acquire.semaphore, VK_NULL_HANDLE, &index);
+            const LONGLONG from = meter::now();
+            {
+                const meter::Span span(meter::Screen);
+                result = vk.AcquireNextImageKHR(gpu_.device, chain_, 2'000'000'000ull, acquire.semaphore, VK_NULL_HANDLE, &index);
+            }
+            waited += meter::now() - from;
         }
         if (result == VK_ERROR_OUT_OF_DATE_KHR) stale_ = true;
         else if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR) shown = true;
@@ -218,10 +223,17 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait)
         }
     }
     // Never more than two frames on the chip: what is drawn further ahead only comes later to the eye.
+    const LONGLONG from = meter::now();
     {
         const meter::Span span(meter::Chip);
         gpu_.wait(previous_);
     }
+    const LONGLONG done = meter::now();
+    waited += done - from;
+    waits_[waited_++ % std::size(waits_)] = uint32_t(std::min<LONGLONG>(meter::micros(waited), 1'000'000));
+    spare = *std::min_element(std::begin(waits_), std::end(waits_));
+    if (previousBegun_) meter::count(meter::Answer, uint32_t(std::min<LONGLONG>(meter::micros(done - previousBegun_), 1'000'000)));
+    previousBegun_ = begun;
     previous_ = gpu_.recording - 1;
     gpu_.savePipelines(false);
     if (frameDone) ReleaseSemaphore(frameDone, 1, nullptr);
@@ -352,6 +364,27 @@ void SwapChain::pace(UINT interval) {
     shownAt_ = now.QuadPart;
 }
 
+// A game that is quicker than the chip fills the queue before it, and what the player does is seen
+// only when all of that has been drawn. So as long as finished frames lie waiting, the game begins the
+// next one later, by as much as they waited: it looks at the buttons later and nothing is drawn later.
+void SwapChain::hold() {
+    const LONGLONG now = meter::now();
+    if (begunAt_) {
+        const LONGLONG time = std::min<LONGLONG>(meter::micros(now - begunAt_), 200'000);
+        frameTime_ += (time - frameTime_) / 8;
+    }
+    // This much stays in the queue, for frames that take longer than the one before.
+    const LONGLONG margin = std::max<LONGLONG>(3000, frameTime_ / 6), spare = presenter_->spare;
+    // The effect is seen only some frames later, so it is gone about slowly, and back faster.
+    held_ += spare > margin ? (spare - margin) / 16 : (spare - margin) / 4;
+    held_ = std::clamp<LONGLONG>(held_, 0, std::min<LONGLONG>(frameTime_, 100'000));
+    if (held_ >= 1000) {
+        const meter::Span span(meter::Held);
+        Sleep(DWORD(held_ / 1000));
+    }
+    begunAt_ = meter::now();
+}
+
 HRESULT SwapChain::Present(UINT interval, UINT flags) {
     if (interval > 4) return DXGI_ERROR_INVALID_CALL;
     if (device_->gpu().lost) return DXGI_ERROR_DEVICE_REMOVED;
@@ -362,8 +395,8 @@ HRESULT SwapChain::Present(UINT interval, UINT flags) {
     uint64_t ticket;
     {
         auto entered = context.enter();
-        context.emit([presenter = presenter_, picture = picture_, resolved = resolved_, wait = interval != 0](Renderer& r) {
-            presenter->present(r, *picture, resolved.get(), wait);
+        context.emit([presenter = presenter_, picture = picture_, resolved = resolved_, wait = interval != 0, begun = begunAt_](Renderer& r) {
+            presenter->present(r, *picture, resolved.get(), wait, begun);
         });
         ticket = context.send();
     }
@@ -378,11 +411,14 @@ HRESULT SwapChain::Present(UINT interval, UINT flags) {
         return GetEnvironmentVariableA("GAMEDECK_SHORT_QUEUE", value, sizeof value) && value[0] == '1';
     }();
     size_t ahead = shortest ? 0 : std::min(asked, 2u) - 1;
-    const meter::Span span(meter::Behind);
-    while (tickets_.size() > ahead) {
-        device_->queue().wait(tickets_.front());
-        tickets_.pop_front();
+    {
+        const meter::Span span(meter::Behind);
+        while (tickets_.size() > ahead) {
+            device_->queue().wait(tickets_.front());
+            tickets_.pop_front();
+        }
     }
+    hold();
     return S_OK;
 }
 

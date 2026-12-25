@@ -108,3 +108,54 @@ TEST(shown_the_old_way) { present(DXGI_SWAP_EFFECT_DISCARD, 1, DXGI_FORMAT_R8G8B
 TEST(shown_the_new_way) { present(DXGI_SWAP_EFFECT_FLIP_DISCARD, 2, DXGI_FORMAT_B8G8R8A8_UNORM, 1); }
 TEST(shown_brighter) { present(DXGI_SWAP_EFFECT_DISCARD, 1, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, 1); }
 TEST(shown_from_samples) { present(DXGI_SWAP_EFFECT_DISCARD, 1, DXGI_FORMAT_R8G8B8A8_UNORM, 4); }
+
+// A game that is quicker than the chip: it is held back, but the chip never waits for it.
+TEST(shown_in_time) {
+    HWND window = makeWindow(320, 200);
+    P<IDXGIDevice> dxgi;
+    P<IDXGIAdapter> adapter;
+    P<IDXGIFactory> factory;
+    OK(device->QueryInterface(__uuidof(IDXGIDevice), reinterpret_cast<void**>(&dxgi)));
+    OK(dxgi->GetAdapter(&adapter));
+    OK(adapter->GetParent(__uuidof(IDXGIFactory), reinterpret_cast<void**>(&factory)));
+    DXGI_SWAP_CHAIN_DESC d = {};
+    d.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    d.SampleDesc.Count = 1;
+    d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    d.BufferCount = 1;
+    d.OutputWindow = window;
+    d.Windowed = TRUE;
+    P<IDXGISwapChain> chain;
+    OK(factory->CreateSwapChain(device, &d, &chain));
+    auto work = computeShader(R"(
+        RWStructuredBuffer<uint> o : register(u0);
+        [numthreads(64, 1, 1)] void cs(uint3 id : SV_DispatchThreadID) {
+            uint x = id.x + 1;
+            for (uint i = 0; i < 4000; i++) x = x * 1664525 + (x >> 7) + i;
+            o[id.x] = x;
+        })");
+    std::vector<uint32_t> zeros(65536);
+    auto out = buffer(zeros, D3D11_BIND_UNORDERED_ACCESS, D3D11_USAGE_DEFAULT, D3D11_RESOURCE_MISC_BUFFER_STRUCTURED);
+    P<ID3D11UnorderedAccessView> view;
+    OK(device->CreateUnorderedAccessView(out, nullptr, &view));
+    ID3D11UnorderedAccessView* views[] = {view};
+    LARGE_INTEGER second, from, to;
+    QueryPerformanceFrequency(&second);
+    double times[4] = {};
+    for (double& time : times) {
+        QueryPerformanceCounter(&from);
+        for (int i = 0; i < 40; i++) {
+            context->CSSetShader(work, nullptr, 0);
+            context->CSSetUnorderedAccessViews(0, 1, views, nullptr);
+            context->Dispatch(1024, 1, 1);
+            OK(chain->Present(0, 0));
+        }
+        QueryPerformanceCounter(&to);
+        time = double(to.QuadPart - from.QuadPart) * 1000 / double(second.QuadPart) / 40;
+    }
+    printf("info: a frame took %.1f %.1f %.1f %.1f ms\n", times[0], times[1], times[2], times[3]);
+    CHECK(times[3] < times[0] * 1.4 + 3);
+    context->ClearState();
+    chain = {};
+    DestroyWindow(window);
+}
