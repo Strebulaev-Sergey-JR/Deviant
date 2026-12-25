@@ -544,6 +544,7 @@ bool Reader::vector(int code) {
             case 0x21: case 0x24: case 0x31: case 0x34: return vectors(4);
             case 0x22: case 0x32: return vectors(2);
             case 0x10: case 0x14: case 0x15: case 0x28: case 0x29: case 0x2A: case 0x2B: case 0x37: case 0x40: case 0x41:
+            case 0xDB: case 0xDC: case 0xDD: case 0xDE: case 0xDF:
                 return vectors(16);
         }
         return low >= 0x38 && low <= 0x3F && vectors(16);
@@ -554,7 +555,7 @@ bool Reader::vector(int code) {
         switch (low) {
             case 0x0A: return vectors(4) && constant();
             case 0x0B: return vectors(8) && constant();
-            case 0x08: case 0x09: case 0x0C: case 0x0D: case 0x0E: case 0x40: case 0x41: case 0x42:
+            case 0x08: case 0x09: case 0x0C: case 0x0D: case 0x0E: case 0x40: case 0x41: case 0x42: case 0x44: case 0xDF:
                 return vectors(16) && constant();
             case 0x60: case 0x61: case 0x62: case 0x63:
                 vectors(16);
@@ -792,7 +793,7 @@ void Reader::two(uint8_t code) {
 // Whether one of the older instructions has no register more in its AVX form.
 bool alone(int code) {
     const int low = code & 0xFF, prefix = code & 0x300;
-    if (code & M38) return (low >= 0x1C && low <= 0x25) || low == 0x2A || (low >= 0x30 && low <= 0x35) || low == 0x17 || low == 0x41;
+    if (code & M38) return (low >= 0x1C && low <= 0x25) || low == 0x2A || (low >= 0x30 && low <= 0x35) || low == 0x17 || low == 0x41 || low == 0xDB;
     if (code & M3A) return low == 0x08 || low == 0x09 || (low >= 0x14 && low <= 0x17) || low >= 0x60;
     switch (low) {
         case 0x10: case 0x11: case 0x51: case 0x52: case 0x53: case 0x5A: return prefix <= P66;

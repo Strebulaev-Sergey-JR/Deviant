@@ -64,12 +64,54 @@ jobs:
           setarch -R ./check ${{ matrix.bits }} "$CASES" right/program${{ matrix.bits }}.bin right/right${{ matrix.bits }}.bin
       - name: Show what was written
         if: always()
-        run: for file in written*.bin; do objdump -D -b binary -m aarch64 "$file" > "${file%.bin}.txt"; done
+        run: for file in written*.bin whole*.bin; do objdump -D -b binary -m aarch64 "$file" > "${file%.bin}.txt"; done
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: written${{ matrix.bits }}
-          path: written*.txt
+          path: |
+            written*.txt
+            whole*.txt
+
+  # The programs once more, through this translator and through that of the main branch in turns, since
+  # one runner is not like another.
+  speed:
+    if: github.event_name == 'workflow_dispatch'
+    needs: right
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: right
+          path: right
+      - name: Compare
+        run: |
+          git worktree add -q old origin/main
+          for side in . old; do
+            (cd $side && g++ -std=c++20 -O2 -march=armv8-a -fwrapv -static -pthread -o check native/cpu/src/*.cpp \
+              native/cpu/test/check.cpp native/cpu/test/program.cpp)
+          done
+          lscpu | grep -i 'model name' || true
+          for bits in 64 32; do
+            # Only what comes after the pieces: what each program gives.
+            tail -c 44 right/right$bits.bin > end.bin
+            for turn in 1 2 3 4 5; do
+              for side in . old; do
+                setarch -R $side/check $bits 0 right/program$bits.bin end.bin | sed "s/^/$side /" >> times$bits.txt || true
+              done
+            done
+            echo "== $bits bits: the best of five in ms, before and now, and compiled for this processor"
+            awk '$2 == "right" && $3 == "program" { sub(",", "", $4); key = $5 " " $4; if (!(key in seen)) { seen[key] = 1; order[++count] = key }
+                time = $7 + 0; own = $13 + 0
+                if (!(($1, key) in best) || time < best[$1, key]) best[$1, key] = time
+                if (!(key in native) || own < native[key]) native[key] = own }
+              END { for (n = 1; n <= count; n++) printf "%-12s %8.2f %8.2f %8.2f\n", order[n], best["old", order[n]], best[".", order[n]], native[order[n]] }' times$bits.txt
+          done
 
   build:
     runs-on: ubuntu-24.04
@@ -85,11 +127,15 @@ jobs:
           path: work/llvm-mingw-*
           key: cpu-${{ hashFiles('tools/cpu.sh') }}
       - run: tools/cpu.sh out
-      - name: Build a program for Windows
+      - name: Build programs for Windows
         run: |
           for kind in i686:32 x86_64:64; do
             work/llvm-mingw-*/bin/${kind%:*}-w64-mingw32-clang++ -std=c++20 -O2 -static -Wall -o out/test${kind#*:}.exe \
               native/cpu/test/windows.cpp -luser32
+          done
+          for kind in i686:32 x86_64:64 aarch64:arm; do
+            work/llvm-mingw-*/bin/${kind%:*}-w64-mingw32-clang++ -std=c++20 -O2 -static -s -Wall -o out/bench${kind#*:}.exe \
+              native/cpu/test/bench.cpp native/cpu/test/program.cpp
           done
       - uses: actions/upload-artifact@v7
         with:
@@ -136,14 +182,22 @@ jobs:
           }
           result=0
           HODLL=libwow64fex.dll run test32.exe FEX || true
-          HODLL=gamedeckcpu32.dll run test32.exe own || result=1
+          GAMEDECK_TEST_WATCH=1 HODLL=gamedeckcpu32.dll run test32.exe own || result=1
+          # What the translator tells the report of the app.
+          for words in 'translator: [1-9][0-9]* pieces' 'the busiest thread took .* of [1-9]' 'it was mostly at .*%'; do
+            grep -q "^gamedeck: $words" wine.log || result=1
+          done
           run test64.exe FEX || true
           # Its Wine loses threads of 64-bit programs that are stopped in a bad moment: it takes any
           # address for one of the program's. The device workflow looks at them with the app's Wine.
           export GAMEDECK_TEST_NO_LOOKING=1
           HODLL64=gamedeckcpu64.dll run test64.exe own || result=1
           for bits in 32 64; do
-            GAMEDECK_CPU_AVX=1 HODLL=gamedeckcpu32.dll HODLL64=gamedeckcpu64.dll run test$bits.exe "own with AVX" || result=1
+            GAMEDECK_TEST_WHOLE=1 GAMEDECK_CPU_AVX=1 HODLL=gamedeckcpu32.dll HODLL64=gamedeckcpu64.dll run test$bits.exe "own with AVX" || result=1
             grep -q '^ok.*AVX' out.log || result=1
+            # Each of them ran before, which is remembered.
+            grep -q ' [1-9][0-9]* stretches were translated ahead' out.log || result=1
           done
+          HODLL=gamedeckcpu32.dll HODLL64=gamedeckcpu64.dll timeout 200 wine bench64.exe || result=1
+          for kind in x64 x86 arm; do grep -q "^core .* $kind:.*first runs" bench.txt || result=1; done
           exit $result

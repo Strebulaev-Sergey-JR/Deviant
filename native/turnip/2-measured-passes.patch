@@ -1,0 +1,711 @@
+On the smallest Adreno 6xx, whether a pass is drawn in tiles is measured, not guessed.
+
+These chips (605, 608, 610, 612, 613, 702) hold 8 KB of colour while they draw straight to memory, an
+eighth of what the others do. Blending reads and writes nearly every sample through that, so the wrong
+way to draw a pass costs far more here. The driver guessed from the bytes alone, with two numbers it
+calls randomly chosen itself, and never looked at passes of fewer than five draws: a handful of
+blended full-screen effects always went the slow way.
+
+Now the guess is corrected by the clock of the chip. Each pass notes when it began and when its last
+pixel was done, and the time for a byte is kept for each pass and each way. The way that is not in use
+is tried twice in a row now and then, only for passes that matter, only while the chip has a lot to
+do, and ever more rarely as long as it loses.
+
+A depth buffer that was loaded into tile memory and that nothing wrote is not stored again: it would
+be copied onto itself in every tile. A few quads that cover everything are drawn in each tile without
+sorting them into tiles first, because every tile needs all of them.
+
+What is drawn stays the same. Other chips keep what they had.
+
+--- a/src/freedreno/vulkan/tu_autotune.cc
++++ b/src/freedreno/vulkan/tu_autotune.cc
+@@ -99,6 +99,7 @@ enum class tu_autotune::algorithm : uint8_t {
+    PROFILED_IMM = 2,  /* Same as PROFILED but immediately resolves the SYSMEM/GMEM probability. */
+    PREFER_SYSMEM = 3, /* Always use SYSMEM unless we have strong evidence that GMEM is better. */
+    PREFER_GMEM = 4,   /* Always use GMEM unless we have strong evidence that SYSMEM is better. */
++   MEASURED = 5,      /* Uses estimated BW, corrected by how long the RP really took. */
+ 
+    DEFAULT = BANDWIDTH, /* Default algorithm, used if no other is specified. */
+ };
+@@ -130,6 +131,8 @@ struct PACKED tu_autotune::config_t {
+          metric_flags |= static_cast<uint8_t>(metric_flag::SAMPLES);
+       } else if (algo == algorithm::PROFILED || algo == algorithm::PROFILED_IMM) {
+          metric_flags |= static_cast<uint8_t>(metric_flag::TS);
++      } else if (algo == algorithm::MEASURED) {
++         metric_flags |= static_cast<uint8_t>(metric_flag::SAMPLES) | static_cast<uint8_t>(metric_flag::TS);
+       }
+ 
+       if (mod_flags & static_cast<uint8_t>(mod_flag::PREEMPT_OPTIMIZE)) {
+@@ -211,6 +214,7 @@ struct PACKED tu_autotune::config_t {
+       ALGO_STR(PROFILED_IMM);
+       ALGO_STR(PREFER_SYSMEM);
+       ALGO_STR(PREFER_GMEM);
++      ALGO_STR(MEASURED);
+ 
+       str += ", Mod Flags: 0x" + std::to_string(mod_flags) + " (";
+       MODF_STR(BIG_GMEM);
+@@ -273,7 +277,10 @@ tu_autotune::get_env_config()
+    static std::once_flag once;
+    static config_t at_config;
+    std::call_once(once, [&] {
+-      algorithm algo = algorithm::DEFAULT;
++      /* With 8 KB of colour cache nearly every blended sample goes to memory and back, so on the smallest chips the
++       * wrong mode costs far more than elsewhere, and how much more depends on what is drawn: there it is measured.
++       */
++      algorithm algo = tu_has_small_ccu(device) ? algorithm::MEASURED : algorithm::DEFAULT;
+       const char *algo_str = os_get_option("TU_AUTOTUNE_ALGO");
+       std::string_view algo_strv;
+ 
+@@ -293,6 +300,8 @@ tu_autotune::get_env_config()
+             algo = algorithm::PREFER_SYSMEM;
+          } else if (algo_strv == "prefer_gmem") {
+             algo = algorithm::PREFER_GMEM;
++         } else if (algo_strv == "measured") {
++            algo = algorithm::MEASURED;
+          } else {
+             mesa_logw("Unknown TU_AUTOTUNE_ALGO '%s', using default", algo_strv.data());
+          }
+@@ -508,6 +517,19 @@ struct tu_autotune::rp_history_handle {
+    ~rp_history_handle();
+ };
+ 
++/* What a renderpass is expected to cost in one mode, in bytes of memory traffic: a part that is always there, and a part
++ * for every sample that is drawn.
++ */
++struct tu_autotune::pass_cost {
++   double fixed = 0.0;
++   double per_sample = 0.0;
++
++   double of(double samples) const
++   {
++      return MAX2(fixed + per_sample * samples, 1.0);
++   }
++};
++
+ /* An "entry" of renderpass autotune results, which is used to store the results of a renderpass autotune run for a
+  * given command buffer. */
+ struct tu_autotune::rp_entry {
+@@ -528,6 +550,7 @@ struct tu_autotune::rp_entry {
+    bool sysmem;
+    uint32_t tile_count;
+    uint32_t draw_count;
++   pass_cost cost; /* In the mode it was drawn in, for the MEASURED algorithm. */
+ 
+    rp_entry(struct tu_device *device, rp_history_handle &&history, config_t config, uint32_t draw_count)
+        : device(device), map(nullptr), history(std::move(history)), config(config), draw_count(draw_count)
+@@ -664,8 +687,34 @@ struct tu_autotune::rp_entry {
+       return max_duration;
+    }
+ 
++   /* When the RP began and ended for the MEASURED algorithm, false if that is not known. Everything before the RP has
++    * left the chip at its beginning, so this is the time that was spent on this RP alone.
++    */
++   bool get_rp_span(uint64_t *start, uint64_t *end)
++   {
++      if (!map)
++         return false;
++
++      rp_gpu_data &gpu = get_gpu_data();
++      *start = gpu.ts_binning_start ? gpu.ts_binning_start : gpu.ts_start;
++      *end = gpu.ts_end;
++      return *start && *end > *start;
++   }
++
+    void emit_metric_timestamp(struct tu_cs *cs, uint64_t timestamp_iova)
+    {
++      if (config.is_enabled(algorithm::MEASURED)) {
++         /* Reading the counter in the CP tells when the CP came by, long before what it queued is drawn, and waiting
++          * for idle would cost more than there is to win. This one is written when everything before it has left the RB.
++          */
++         assert(device->physical_device->info->chip == A6XX);
++         tu_cs_emit_pkt7(cs, CP_EVENT_WRITE, 4);
++         tu_cs_emit(cs, CP_EVENT_WRITE_0_EVENT(RB_DONE_TS) | CP_EVENT_WRITE_0_TIMESTAMP);
++         tu_cs_emit_qw(cs, timestamp_iova);
++         tu_cs_emit(cs, 0);
++         return;
++      }
++
+       tu_cs_emit_pkt7(cs, CP_REG_TO_MEM, 3);
+       tu_cs_emit(cs, CP_REG_TO_MEM_0_REG(TU_CALLX(device, __CP_ALWAYS_ON_COUNTER)({}).reg) | CP_REG_TO_MEM_0_CNT(2) |
+                         CP_REG_TO_MEM_0_IS_64B);
+@@ -1214,6 +1263,123 @@ struct tu_autotune::rp_history {
+       }
+    } profiled;
+ 
++   /** Measured Algorithm **/
++
++   /* The estimate says how much memory traffic a mode means, the timestamps say how long a byte of it really took for
++    * this RP in that mode. Their product predicts both modes even while what is drawn changes, and the mode that is not
++    * in use is tried again once in a long while to keep its half true.
++    */
++   struct measured_algo {
++    private:
++      /* The other mode has to be this much faster, so that two equal ones don't take turns. */
++      static constexpr double SWITCH_RATIO = 0.92;
++      /* Below this there is nothing to win by trying. */
++      static constexpr double MIN_TRIAL_TICKS = 100 * GPU_TICKS_PER_US;
++      static constexpr uint32_t MIN_TRIAL_LOAD = 60;
++      /* A trial that failed costs a little, so the next one waits twice as long. */
++      static constexpr uint64_t MIN_TRIAL_INTERVAL_NS = 10'000'000'000, MAX_TRIAL_INTERVAL_NS = 160'000'000'000;
++      static constexpr uint64_t TRIAL_SPACING_NS = 100'000'000;
++
++      exponential_average<double> mean_samples { 0.25 };
++      std::atomic<double> sysmem_rate = 0.0, gmem_rate = 0.0; /* 0 is not measured yet. */
++      std::atomic<bool> use_gmem = false;
++      std::atomic<uint64_t> next_trial_ts = 0;
++      std::atomic<uint64_t> trial_interval_ns = MIN_TRIAL_INTERVAL_NS;
++      std::atomic<bool> second_trial = false;
++
++      static void add(std::atomic<double> &rate, double value, double weight)
++      {
++         /* Only written at submit time, by one thread. */
++         double old = rate.load(std::memory_order_relaxed);
++         rate.store(old == 0.0 ? value : old + (value - old) * weight, std::memory_order_relaxed);
++      }
++
++    public:
++      bool has_samples() const
++      {
++         return !mean_samples.empty();
++      }
++
++      double get_samples(double unknown) const
++      {
++         return mean_samples.empty() ? unknown : mean_samples.get();
++      }
++
++      void update(rp_entry &entry, tu_autotune &at)
++      {
++         double samples = entry.get_samples_passed();
++         mean_samples.add(samples);
++
++         uint64_t start, end;
++         if (!entry.get_rp_span(&start, &end))
++            return;
++         at.load.add(start, end);
++
++         double ticks = end - start, cost = entry.cost.of(samples);
++         /* There are few results from trials, so each of them counts for more. */
++         bool trial = entry.sysmem == use_gmem.load(std::memory_order_relaxed);
++         add(entry.sysmem ? sysmem_rate : gmem_rate, ticks / cost, trial ? 0.5 : 0.2);
++         (entry.sysmem ? at.sysmem_rate : at.gmem_rate).add(ticks, cost);
++      }
++
++      render_mode get_optimal_mode(rp_history &history,
++                                   tu_autotune &at,
++                                   const pass_cost &sysmem_cost,
++                                   const pass_cost &gmem_cost,
++                                   double samples)
++      {
++         double all_sysmem = at.sysmem_rate.get(), all_gmem = at.gmem_rate.get();
++         if (all_sysmem == 0.0)
++            all_sysmem = all_gmem == 0.0 ? 1.0 : all_gmem;
++         if (all_gmem == 0.0)
++            all_gmem = all_sysmem;
++
++         double own_sysmem = sysmem_rate.load(std::memory_order_relaxed);
++         double own_gmem = gmem_rate.load(std::memory_order_relaxed);
++         bool known = own_sysmem != 0.0 && own_gmem != 0.0;
++         bool seen = own_sysmem != 0.0 || own_gmem != 0.0;
++         if (own_sysmem == 0.0)
++            own_sysmem = own_gmem == 0.0 ? all_sysmem : all_sysmem * (own_gmem / all_gmem);
++         if (own_gmem == 0.0)
++            own_gmem = all_gmem * (own_sysmem / all_sysmem);
++
++         double sysmem_ticks = own_sysmem * sysmem_cost.of(samples);
++         double gmem_ticks = own_gmem * gmem_cost.of(samples);
++
++         bool gmem = use_gmem.load(std::memory_order_relaxed);
++         double used = gmem ? gmem_ticks : sysmem_ticks;
++         double other = gmem ? sysmem_ticks : gmem_ticks;
++         if (other < used * SWITCH_RATIO) {
++            gmem = !gmem;
++            use_gmem.store(gmem, std::memory_order_relaxed);
++            trial_interval_ns.store(MIN_TRIAL_INTERVAL_NS, std::memory_order_relaxed);
++            std::swap(used, other);
++         }
++
++         /* One result can be off because the chip changed its clock in between, two in a row hardly are. */
++         bool trial = second_trial.exchange(false, std::memory_order_relaxed);
++         if (!trial && seen && used >= MIN_TRIAL_TICKS && other < used * (known ? 1.25 : 1.5) &&
++             at.load.get_percent() >= MIN_TRIAL_LOAD) {
++            uint64_t now = os_time_get_nano();
++            uint64_t next = at.next_trial_ts.load(std::memory_order_relaxed);
++            if (now >= next_trial_ts.load(std::memory_order_relaxed) && now >= next &&
++                at.next_trial_ts.compare_exchange_strong(next, now + TRIAL_SPACING_NS, std::memory_order_relaxed)) {
++               uint64_t interval = trial_interval_ns.load(std::memory_order_relaxed);
++               next_trial_ts.store(now + interval, std::memory_order_relaxed);
++               trial_interval_ns.store(MIN2(interval * 2, MAX_TRIAL_INTERVAL_NS), std::memory_order_relaxed);
++               second_trial.store(true, std::memory_order_relaxed);
++               trial = true;
++            }
++         }
++
++         render_mode mode = (gmem != trial) ? render_mode::GMEM : render_mode::SYSMEM;
++         at_log_base_h("selecting %s%s: samples=%.0f, sysmem=%.1f us, gmem=%.1f us, load=%" PRIu32 "%%", history.hash,
++                       render_mode_str(mode), trial ? " (trial)" : "", samples, sysmem_ticks / GPU_TICKS_PER_US,
++                       gmem_ticks / GPU_TICKS_PER_US, at.load.get_percent());
++         return mode;
++      }
++   } measured;
++
+    /** Preemption Latency Optimization Mode **/
+    struct preempt_optimize_mode {
+     private:
+@@ -1339,6 +1505,11 @@ struct tu_autotune::rp_history {
+       config_t entry_config = entry.config;
+       config_t at_config = at.active_config.load();
+ 
++      if (entry_config.is_enabled(algorithm::MEASURED)) {
++         measured.update(entry, at);
++         return;
++      }
++
+       if (entry_config.test(metric_flag::SAMPLES) && at_config.is_enabled(algorithm::BANDWIDTH))
+          bandwidth.update(entry.get_samples_passed());
+       if (entry_config.test(metric_flag::TS)) {
+@@ -1360,6 +1531,71 @@ struct tu_autotune::rp_history {
+    }
+ };
+ 
++void
++tu_autotune::chip_rate::add(double new_ticks, double new_cost)
++{
++   ticks = ticks * 0.99 + new_ticks;
++   cost = cost * 0.99 + new_cost;
++   rate.store(ticks / cost, std::memory_order_relaxed);
++}
++
++double
++tu_autotune::chip_rate::get() const
++{
++   return rate.load(std::memory_order_relaxed);
++}
++
++void
++tu_autotune::chip_load::add(uint64_t start, uint64_t end)
++{
++   /* Long enough to hold a few frames, short enough to notice a heavy scene at once. */
++   constexpr uint64_t WINDOW_TICKS = ALWAYS_ON_FREQUENCY_HZ / 20; /* 50ms */
++   constexpr uint32_t BEHIND_PERCENT = 90, EARLY_PERCENT = 70;
++   constexpr uint64_t MIN_HOLD_NS = 1'000'000'000, MAX_HOLD_NS = 8'000'000'000;
++
++   if (!window_start || start < window_start)
++      window_start = start;
++   uint64_t from = MAX2(start, last_end);
++   if (end > from)
++      busy += end - from;
++   last_end = MAX2(last_end, end);
++
++   uint64_t window = last_end - window_start;
++   if (window < WINDOW_TICKS)
++      return;
++
++   uint32_t now_percent = MIN2(busy * 100 / window, 100);
++   percent.store(now_percent, std::memory_order_relaxed);
++   window_start = last_end;
++   busy = 0;
++
++   uint64_t now = os_time_get_nano();
++   if (now_percent >= BEHIND_PERCENT) {
++      if (!behind.load(std::memory_order_relaxed)) {
++         /* If it was let go only to be needed again at once, it is held for longer this time. */
++         bool too_early = released_at && now - released_at < 2 * MIN_HOLD_NS;
++         hold_ns = too_early ? MIN2(hold_ns * 2, MAX_HOLD_NS) : MIN_HOLD_NS;
++         behind.store(true, std::memory_order_relaxed);
++      }
++      hold_until = now + hold_ns;
++   } else if (now_percent < EARLY_PERCENT && now >= hold_until && behind.load(std::memory_order_relaxed)) {
++      released_at = now;
++      behind.store(false, std::memory_order_relaxed);
++   }
++}
++
++uint32_t
++tu_autotune::chip_load::get_percent() const
++{
++   return percent.load(std::memory_order_relaxed);
++}
++
++bool
++tu_autotune::chip_load::is_behind() const
++{
++   return behind.load(std::memory_order_relaxed);
++}
++
+ tu_autotune::rp_history_handle::~rp_history_handle()
+ {
+    if (!history)
+@@ -1771,9 +2007,12 @@ tu_autotune::rp_key
+ tu_autotune::cmd_buf_ctx::generate_rp_key(const struct tu_render_pass *pass,
+                                           const struct tu_framebuffer *framebuffer,
+                                           const struct tu_cmd_buffer *cmd,
+-                                          bool record_instance)
++                                          bool record_instance,
++                                          uint32_t salt)
+ {
+    rp_key key(pass, framebuffer, cmd);
++   if (salt)
++      key = rp_key(key, salt);
+    /* When nearly identical renderpasses appear multiple times within the same command buffer, we need to generate a
+     * unique hash for each instance to distinguish them. While this approach doesn't address identical renderpasses
+     * across different command buffers, it is good enough in most cases.
+@@ -1859,7 +2098,9 @@ tu_autotune::get_optimal_mode(struct tu_cmd_buffer *cmd_buffer, rp_ctx_t *rp_ctx
+     *
+     * Note: If we detect a small RP to be latency sensitive, we enable the autotuner for it anyway.
+     */
+-   bool ignore_small_rp = !config.test(mod_flag::TUNE_SMALL) && rp_state->drawcall_count < 5 &&
++   bool small_rp = rp_state->drawcall_count < 5;
++   bool ignore_small_rp = !config.test(mod_flag::TUNE_SMALL) && small_rp &&
++                          !config.is_enabled(algorithm::MEASURED) &&
+                           (!latency_info || !latency_info->seen_latency_spike);
+ 
+    if (!enabled)
+@@ -1869,6 +2110,57 @@ tu_autotune::get_optimal_mode(struct tu_cmd_buffer *cmd_buffer, rp_ctx_t *rp_ctx
+    if (ignore_small_rp)
+       return forced("Too few draws to tune", default_mode);
+ 
++   pass_cost sysmem_cost, gmem_cost;
++   double pixels = 0.0, full_samples = 0.0;
++   uint32_t salt = 0;
++   if (config.is_enabled(algorithm::MEASURED)) {
++      /* Shading costs the same in both modes. It only keeps them from looking more different than they are. */
++      constexpr double SHADING_BYTES = 4.0;
++      /* Moving on to the next tile: its state, and waiting for the one before it. */
++      constexpr double TILE_BYTES = 16.0 * 1024.0;
++
++      if (cmd_state->per_layer_render_area) {
++         for (unsigned i = 0; i < pass->num_views; i++) {
++            const VkExtent2D &extent = cmd_state->render_areas[i].extent;
++            pixels += static_cast<double>(extent.width) * extent.height;
++         }
++      } else {
++         const VkExtent2D &extent = cmd_state->render_areas[0].extent;
++         pixels = static_cast<double>(extent.width) * extent.height * MAX2(pass->num_views, framebuffer->layers);
++      }
++
++      double gmem_per_pixel = pass->gmem_bandwidth_per_pixel;
++      for (uint32_t i = 0; i < pass->attachment_count; i++) {
++         if (pass->attachments[i].store && tu_attachment_is_unchanged(cmd_buffer, i))
++            gmem_per_pixel -= pass->attachments[i].cpp;
++      }
++
++      const struct tu_vsc_config &vsc = cmd_state->tiling->vsc;
++      uint32_t draws = MAX2(rp_state->drawcall_count, 1u);
++      double per_sample = static_cast<double>(rp_state->drawcall_bandwidth_per_sample_sum) / draws;
++
++      sysmem_cost.fixed = pass->sysmem_bandwidth_per_pixel * pixels;
++      sysmem_cost.per_sample = per_sample + SHADING_BYTES;
++      gmem_cost.fixed = gmem_per_pixel * pixels + TILE_BYTES * vsc.tile_count.width * vsc.tile_count.height;
++      gmem_cost.per_sample = per_sample / 10.0 + SHADING_BYTES;
++
++      if (small_rp) {
++         /* Mostly full-screen effects, copies and blurs: where drawing over everything with every draw is still clearly
++          * cheaper straight to memory, there is nothing to find out.
++          */
++         full_samples = pixels * draws;
++         constexpr double MIN_PIXELS = 256.0 * 256.0;
++         if (!rp_state->drawcall_count || pixels < MIN_PIXELS ||
++             sysmem_cost.of(full_samples) < gmem_cost.of(full_samples) * 0.75)
++            return forced("Few draws, cheap in sysmem", default_mode);
++
++         /* Without a name of their own they would take each other's place whenever one of them is left out. */
++         salt = (draws << 24) ^ rp_state->drawcall_bandwidth_per_sample_sum;
++      } else {
++         full_samples = pixels;
++      }
++   }
++
+    /* We can return early with the decision based on the draw call count, instead of needing to hash the renderpass
+     * instance and look up the history, which is far more expensive.
+     *
+@@ -1904,7 +2196,7 @@ tu_autotune::get_optimal_mode(struct tu_cmd_buffer *cmd_buffer, rp_ctx_t *rp_ctx
+    if (key_opt)
+       key = *key_opt;
+    else
+-      key = cb_ctx.generate_rp_key(pass, framebuffer, cmd_buffer);
++      key = cb_ctx.generate_rp_key(pass, framebuffer, cmd_buffer, true, salt);
+ 
+    rp_history_handle history_handle = find_or_create_rp_history(key);
+    rp_history &history = *history_handle;
+@@ -1946,6 +2238,19 @@ tu_autotune::get_optimal_mode(struct tu_cmd_buffer *cmd_buffer, rp_ctx_t *rp_ctx
+    if (config.is_enabled(algorithm::PROFILED) || config.is_enabled(algorithm::PROFILED_IMM))
+       return history.profiled.get_optimal_mode(history);
+ 
++   if (config.is_enabled(algorithm::MEASURED)) {
++      double samples = history.measured.get_samples(full_samples);
++      render_mode mode = history.measured.get_optimal_mode(history, *this, sysmem_cost, gmem_cost, samples);
++      (*rp_ctx)->cost = mode == render_mode::SYSMEM ? sysmem_cost : gmem_cost;
++
++      /* A few quads that cover everything are needed in every tile, so there is nothing to sort. */
++      if (mode == render_mode::GMEM && small_rp && history.measured.has_samples() &&
++          rp_state->small_drawcall_count == rp_state->drawcall_count &&
++          samples >= 0.9 * pixels * rp_state->drawcall_count)
++         cmd_buffer->state.rp.skip_binning = true;
++      return mode;
++   }
++
+    if (config.is_enabled(algorithm::BANDWIDTH))
+       return history.bandwidth.get_optimal_mode(history, cmd_state, pass, framebuffer, rp_state);
+ 
+--- a/src/freedreno/vulkan/tu_autotune.h
++++ b/src/freedreno/vulkan/tu_autotune.h
+@@ -105,6 +105,7 @@ struct tu_autotune {
+ 
+    struct rp_gpu_data;
+    struct tile_gpu_data;
++   struct pass_cost;
+    struct rp_batch_preempt_gpu_data;
+    struct rp_entry;
+ 
+@@ -252,6 +253,39 @@ struct tu_autotune {
+ 
+    struct tu_draw_state reset_rp_hash_draw_state;
+ 
++   /** What the whole chip is doing, for the MEASURED algorithm **/
++
++   /* How long one byte of estimated cost takes in each mode, over all renderpasses. The estimate for a mode that a
++    * renderpass was never drawn in starts from this. Written at submit time only.
++    */
++   struct chip_rate {
++    private:
++      double ticks = 0.0, cost = 0.0;
++      std::atomic<double> rate = 0.0;
++
++    public:
++      void add(double new_ticks, double new_cost);
++      double get() const;
++   };
++   chip_rate sysmem_rate, gmem_rate;
++
++   /* How much of the time the chip has been drawing, in percent, and whether that is so much that frames wait for it. */
++   struct chip_load {
++    private:
++      uint64_t window_start = 0, last_end = 0, busy = 0; /* in always-on timer ticks. */
++      uint64_t hold_ns = 0, hold_until = 0, released_at = 0; /* in monotonic nanoseconds. */
++      std::atomic<uint32_t> percent = 0;
++      std::atomic<bool> behind = false;
++
++    public:
++      void add(uint64_t start, uint64_t end);
++      uint32_t get_percent() const;
++      bool is_behind() const;
++   } load;
++
++   /* When the next renderpass may be tried in its other mode, in monotonic nanoseconds. */
++   std::atomic<uint64_t> next_trial_ts = 0;
++
+    bool supports_preempt_latency_tracking() const;
+    void cleanup_latency_tracking();
+    tu_autotune::rp_latency_info get_rp_latency_info(uint64_t rp_hash, bool unmark_sensitive);
+@@ -295,7 +329,8 @@ struct tu_autotune {
+       rp_key generate_rp_key(const struct tu_render_pass *pass,
+                              const struct tu_framebuffer *framebuffer,
+                              const struct tu_cmd_buffer *cmd,
+-                             bool record_instance = true);
++                             bool record_instance = true,
++                             uint32_t salt = 0);
+ 
+       void snapshot_preempt_data(struct tu_cs *cs);
+ 
+@@ -316,6 +351,12 @@ struct tu_autotune {
+    /* Note: For preemption latency tracking to work, key_opt from emit_preempt_latency_tracking_rp_hash() must be used. */
+    render_mode get_optimal_mode(struct tu_cmd_buffer *cmd_buffer, rp_ctx_t *rp_ctx, rp_key_opt key_opt);
+ 
++   /* Whether the chip has so much to draw that frames wait for it. Only ever true where the chip's work is measured. */
++   bool is_chip_behind() const
++   {
++      return load.is_behind();
++   }
++
+    /* Returns the optimal tile size divisor for the given CB state. */
+    uint32_t get_tile_size_divisor(struct tu_cmd_buffer *cmd_buffer);
+ 
+--- a/src/freedreno/vulkan/tu_clear_blit.cc
++++ b/src/freedreno/vulkan/tu_clear_blit.cc
+@@ -5265,9 +5265,14 @@ tu_CmdClearAttachments(VkCommandBuffer commandBuffer,
+    VK_FROM_HANDLE(tu_cmd_buffer, cmd, commandBuffer);
+ 
+    for (uint32_t j = 0; j < attachmentCount; j++) {
++      if (pAttachments[j].aspectMask & VK_IMAGE_ASPECT_STENCIL_BIT)
++         cmd->state.rp.stencil_written = true;
++
+       if ((pAttachments[j].aspectMask & VK_IMAGE_ASPECT_DEPTH_BIT) == 0)
+          continue;
+ 
++      cmd->state.rp.depth_written = true;
++
+       tu_lrz_disable_during_renderpass<CHIP>(cmd, "CmdClearAttachments");
+    }
+ 
+--- a/src/freedreno/vulkan/tu_cmd_buffer.cc
++++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
+@@ -1412,9 +1412,40 @@ use_hw_binning(struct tu_cmd_buffer *cmd)
+       return true;
+    }
+ 
++   if (cmd->state.rp.skip_binning)
++      return false;
++
+    return vsc->binning_possible && vsc->binning_useful;
+ }
+ 
++/* A depth or stencil buffer that was loaded into tile memory and that nothing
++ * wrote is the same in memory: storing it would copy it onto itself, tile by
++ * tile. Games keep the depth buffer bound for everything they draw after the
++ * solid things, with its writing turned off.
++ */
++bool
++tu_attachment_is_unchanged(const struct tu_cmd_buffer *cmd, uint32_t a)
++{
++   const struct tu_render_pass *pass = cmd->state.pass;
++   const struct tu_render_pass_attachment *att = &pass->attachments[a];
++   const struct tu_render_pass_state *rp = &cmd->state.rp;
++
++   if (!tu_has_small_ccu(cmd->device) ||
++       !vk_format_is_depth_or_stencil(att->format) ||
++       att->samples != VK_SAMPLE_COUNT_1_BIT)
++      return false;
++
++   if (pass->subpass_count != 1 || pass->has_fdm || pass->has_msrtss ||
++       rp->chained || att->resolve_views || att->clear_mask)
++      return false;
++
++   if (rp->depth_written || rp->stencil_written)
++      return false;
++
++   return (!att->store || att->load) &&
++          (!att->store_stencil || att->load_stencil);
++}
++
+ static bool
+ use_sysmem_rendering(struct tu_cmd_buffer *cmd,
+                      tu_autotune::rp_ctx_t *rp_ctx,
+@@ -2115,6 +2146,9 @@ tu6_emit_gmem_stores(struct tu_cmd_buffer *cmd,
+       const struct tu_render_pass_attachment *att = &pass->attachments[a];
+       /* Note: att->cond_store_allowed implies at least one of att->store_* set */
+       if (pass->attachments[a].gmem && att->last_subpass_idx == subpass_idx) {
++         if (tu_attachment_is_unchanged(cmd, a))
++            continue;
++
+          if (!scissor_emitted && !per_layer_render_area) {
+             tu6_emit_blit_scissor(cmd, cs, 0, true);
+             scissor_emitted = true;
+@@ -6341,6 +6375,11 @@ tu_render_pass_state_merge(struct tu_cmd_buffer *cmd, const struct tu_render_pas
+    dst->read_only_input_attachments |= src->read_only_input_attachments;
+    dst->input_attachment_read_barrier |= src->input_attachment_read_barrier;
+ 
++   dst->small_drawcall_count += src->small_drawcall_count;
++   dst->depth_written |= src->depth_written;
++   dst->stencil_written |= src->stencil_written;
++   dst->chained |= src->chained;
++
+    dst->drawcall_bandwidth_per_sample_sum +=
+       src->drawcall_bandwidth_per_sample_sum;
+    if (!dst->lrz_disable_reason && src->lrz_disable_reason) {
+@@ -7469,6 +7508,7 @@ tu_CmdBeginRendering(VkCommandBuffer commandBuffer,
+    bool suspending = pRenderingInfo->flags & VK_RENDERING_SUSPENDING_BIT;
+    cmd->state.suspending = suspending;
+    cmd->state.resuming = resuming;
++   cmd->state.rp.chained = suspending || resuming;
+ 
+    if (!resuming && cmd->device->dbg_renderpass_stomp_cs) {
+       tu_cs_emit_call(&cmd->cs, cmd->device->dbg_renderpass_stomp_cs);
+@@ -8685,6 +8725,9 @@ tu6_draw_common(struct tu_cmd_buffer *cmd,
+    if (cmd->vk.dynamic_graphics_state.ds.stencil.test_enable)
+       rp->drawcall_bandwidth_per_sample_sum += stencil_bandwidth * 2;
+ 
++   rp->depth_written |= cmd->vk.dynamic_graphics_state.ds.depth.write_enable;
++   rp->stencil_written |= cmd->vk.dynamic_graphics_state.ds.stencil.test_enable;
++
+    if (cmd->state.dirty & TU_CMD_DIRTY_FS)
+       tu_flush_dynamic_input_attachments<CHIP>(cmd);
+ 
+@@ -9142,6 +9185,14 @@ tu6_emit_empty_vs_params(struct tu_cmd_buffer *cmd)
+    cmd->state.last_vs_params.empty = true;
+ }
+ 
++/* The vertices of a draw that is not worth sorting into tiles. */
++static void
++tu_count_small_draw(struct tu_cmd_buffer *cmd, uint32_t vertices, uint32_t instances)
++{
++   if (static_cast<uint64_t>(vertices) * instances <= 64)
++      cmd->state.rp.small_drawcall_count++;
++}
++
+ template <chip CHIP>
+ VKAPI_ATTR void VKAPI_CALL
+ tu_CmdDraw(VkCommandBuffer commandBuffer,
+@@ -9156,6 +9207,7 @@ tu_CmdDraw(VkCommandBuffer commandBuffer,
+    tu6_emit_vs_params(cmd, 0, firstVertex, firstInstance);
+ 
+    tu6_draw_common<CHIP>(cmd, cs, false, vertexCount);
++   tu_count_small_draw(cmd, vertexCount, instanceCount);
+ 
+    tu_cs_emit_pkt7(cs, CP_DRAW_INDX_OFFSET, 3);
+    tu_cs_emit(cs, tu_draw_initiator(cmd, DI_SRC_SEL_AUTO_INDEX));
+@@ -9230,6 +9282,7 @@ tu_CmdDrawIndexed(VkCommandBuffer commandBuffer,
+    tu6_emit_vs_params(cmd, 0, vertexOffset, firstInstance);
+ 
+    tu6_draw_common<CHIP>(cmd, cs, true, indexCount);
++   tu_count_small_draw(cmd, indexCount, instanceCount);
+ 
+    tu_cs_emit_pkt7(cs, CP_DRAW_INDX_OFFSET, 7);
+    tu_cs_emit(cs, tu_draw_initiator(cmd, DI_SRC_SEL_DMA));
+--- a/src/freedreno/vulkan/tu_cmd_buffer.h
++++ b/src/freedreno/vulkan/tu_cmd_buffer.h
+@@ -360,6 +360,23 @@ struct tu_render_pass_state
+ 
+    uint32_t drawcall_count;
+ 
++   /* How many of them are not worth sorting into tiles: a quad or two. */
++   uint32_t small_drawcall_count;
++
++   /* Set when every tile would be found to need every draw anyway, so that the
++    * pass is drawn tile by tile without the binning pass before it.
++    */
++   bool skip_binning;
++
++   /* Whether anything wrote the depth or the stencil. What was only read is
++    * still in memory as it was, see tu_attachment_is_unchanged().
++    */
++   bool depth_written;
++   bool stencil_written;
++
++   /* Part of a pass that goes on in another command buffer. */
++   bool chained;
++
+    /* A calculated "draw cost" value for renderpass, which tries to
+     * estimate the bandwidth-per-sample of all the draws according
+     * to:
+@@ -843,6 +860,9 @@ tu_attachment_gmem_offset_stencil(struct tu_cmd_buffer *cmd,
+       att->samples;
+ }
+ 
++bool
++tu_attachment_is_unchanged(const struct tu_cmd_buffer *cmd, uint32_t a);
++
+ VkResult tu_cmd_buffer_begin(struct tu_cmd_buffer *cmd_buffer,
+                              const VkCommandBufferBeginInfo *pBeginInfo);
+ 
+--- a/src/freedreno/vulkan/tu_device.h
++++ b/src/freedreno/vulkan/tu_device.h
+@@ -735,6 +735,18 @@ tu_bo_init_new_cached(struct tu_device *dev, struct vk_object_base *base,
+       flags, NULL, name);
+ }
+ 
++/* The smallest chips (605, 608, 610, 612, 613, 702) have one colour cache unit,
++ * and it holds no more than 8 KB when drawing goes straight to memory, an
++ * eighth of what the others have.
++ */
++static inline bool
++tu_has_small_ccu(const struct tu_device *dev)
++{
++   const struct fd_dev_info *info = dev->physical_device->info;
++   return info->chip == A6XX && info->num_ccu == 1 &&
++          info->props.sysmem_per_ccu_color_cache_size <= 8 * 1024;
++}
++
+ /* Return BO flags necessary for IBs */
+ static inline enum tu_bo_alloc_flags
+ tu_bo_ib_flags(struct tu_device *dev)

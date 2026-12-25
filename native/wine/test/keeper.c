@@ -24,6 +24,7 @@ static pthread_mutex_t lock;
 static struct { char *start; size_t size; int prot; } known[8];
 static int known_count, failures;
 int gamedeck_rest_asked;  /* as native/rest has it */
+uint64_t keeper_test_boot = 7;
 static atomic_int stop;
 static atomic_ulong waited, wrong;
 
@@ -193,15 +194,53 @@ static void kept_code( const char *folder )
     check( "it takes a piece", kept_code_put( one, 5, data + 5 * PIECE, 8192 ) && kept_code_put( one, 1, data + PIECE, PIECE ));
     map = kept_code_map( two, 5, 8192 );
     check( "another one finds it", map && !memcmp( map, data + 5 * PIECE, 8192 ));
-    check( "but not its neighbour", !kept_code_map( two, 4, PIECE ));
+    check( "but not its neighbour", !kept_code_map( two, 4, PIECE ) && !kept_code_known( two, 4 ));
+    kept_code_relocated( two, 4 );
+    kept_code_relocated( two, 5 );
+    check( "it knows what was used", kept_code_known( one, 5 ) == KEPT_HERE && kept_code_known( one, 4 ) == KEPT_ELSEWHERE );
+    check( "it takes what follows", kept_code_put( one, 0, data, PIECE ) && kept_code_put( two, 4, data + 4 * PIECE, PIECE ));
+    map = kept_code_map( two, 0, 2 * PIECE );
+    check( "and gives several at once", map && !memcmp( map, data, 2 * PIECE ) && kept_code_map( one, 4, PIECE + 8192 ));
+    check( "but only if all are there", !kept_code_map( two, 0, 3 * PIECE ));
     kept_code_close( two );
     kept_code_close( one );
     /* as if the phone had gone off while writing */
     snprintf( name, sizeof(name), "find %s -name '*-*' -type f -size +300k -exec sh -c 'printf x | dd of=\"$1\" bs=1 seek=70000 conv=notrunc 2> /dev/null' _ {} \\;", folder );
     if (system( name )) return;
+    keeper_test_boot++;
     one = kept_code_open( fd, 512, size );
-    check( "what was not written whole is not taken", !kept_code_map( one, 1, PIECE ));
+    check( "what was not written whole is not taken", !kept_code_map( one, 1, PIECE ) && !kept_code_known( one, 1 ));
+    check( "it can be written anew", kept_code_put( one, 1, data + PIECE, PIECE ) &&
+           (map = kept_code_map( one, 1, PIECE )) && !memcmp( map, data + PIECE, PIECE ));
     check( "the rest is", (map = kept_code_map( one, 5, 8192 )) && !memcmp( map, data + 5 * PIECE, 8192 ));
+}
+
+/* Stands still for a while, as when the app stops a game that nobody sees. */
+static void stand_still( int seconds )
+{
+    const pid_t self = getpid(), helper = fork();
+
+    if (!helper)
+    {
+        kill( self, SIGSTOP );
+        sleep( seconds );
+        kill( self, SIGCONT );
+        _exit( 0 );
+    }
+    waitpid( helper, NULL, 0 );
+}
+
+/* How much of some memory is there, without looking at the memory itself. */
+static size_t there( const char *start, size_t size )
+{
+    uint64_t page;
+    size_t i, count = 0;
+    int fd = open( "/proc/self/pagemap", O_RDONLY );
+
+    for (i = 0; i < size / 4096; i++)
+        if (pread( fd, &page, 8, ((uintptr_t)start / 4096 + i) * 8 ) == 8) count += page >> 63;
+    close( fd );
+    return count * 4;
 }
 
 int main( int argc, char **argv )
@@ -311,6 +350,25 @@ int main( int argc, char **argv )
     after = taken( 0 );  /* what is in use may stay compressed */
     printf( "       %zu MB once all was put away\n", after >> 10 );
     check( "everything goes when asked for", field( "rests " ) == 1 && after < 40 * 1024 );
+
+    /* what a program that was stopped had in memory is there again before it asks */
+    often = take( OFTEN, PROT_READ | PROT_WRITE );
+    for (n = 0; n < OFTEN * MB / 8; n++) ((uint64_t *)often)[n] = value( n );
+    for (i = 0; i < 40; i++)
+    {
+        for (n = 0; n < OFTEN * MB / 8; n += 512) bad += ((volatile uint64_t *)often)[n] != value( n );
+        usleep( 25000 );
+    }
+    gamedeck_rest_asked++;
+    for (i = 0; i < 100 && field( "rests " ) < 2; i++) usleep( 100000 );
+    before = there( often, OFTEN * MB );
+    stand_still( 4 );
+    sleep( 1 );
+    after = there( often, OFTEN * MB );
+    printf( "       of %d MB in use %zu MB were there when it was stopped, %zu MB when it went on\n", OFTEN, before >> 10, after >> 10 );
+    check( "what it had is brought back", before < OFTEN * 1024 / 2 && after > OFTEN * 1024 * 3 / 4 );
+    for (n = 0; n < OFTEN * MB / 8; n++) bad += ((uint64_t *)often)[n] != value( n );
+    check( "and is what it was", !bad );
     printf( "%d failed\n", failures );
     return failures != 0;
 }

@@ -28,6 +28,9 @@ AlignedBytes alignedBytes(size_t size) {
 
 namespace {
 
+// Of vertices or indices up to this many bytes always go anew together.
+constexpr UINT WHOLE = 256 << 10;
+
 bool empty(const D3DBOX& b) { return b.Left >= b.Right || b.Top >= b.Bottom || b.Front >= b.Back; }
 bool covers(const D3DBOX& a, const D3DBOX& b) {
     return a.Left <= b.Left && a.Top <= b.Top && a.Front <= b.Front && a.Right >= b.Right && a.Bottom >= b.Bottom && a.Back >= b.Back;
@@ -137,8 +140,13 @@ void Storage9::add(UINT sub, const D3DBOX& box) {
     auto& c = subs_[sub].changed;
     if (empty(c)) c = b;
     else c = {std::min(c.Left, b.Left), std::min(c.Top, b.Top), std::max(c.Right, b.Right), std::max(c.Bottom, b.Bottom), std::min(c.Front, b.Front), std::max(c.Back, b.Back)};
-    dirty = true;
-    device.changes++;
+    if (std::exchange(dirty, true)) return;
+    device.changed(*this);
+}
+
+void Storage9::outgrow() {
+    if (!ownMips || std::exchange(staleMips, true)) return;
+    device.changed(*this);
 }
 
 void Storage9::addDirty(UINT layer, const D3DBOX* box) {
@@ -182,7 +190,7 @@ HRESULT Storage9::unlock(UINT sub) {
     s.locked = false;
     if (s.written) {
         add(sub, s.lockedBox);
-        if (ownMips) staleMips = true;
+        outgrow();
     }
     // The chip may draw into it again at any time, and then the memory would be out of date.
     if (!inMemory() && (desc.usage & (D3DUSAGE_RENDERTARGET | D3DUSAGE_DEPTHSTENCIL))) {
@@ -248,8 +256,7 @@ HRESULT Storage9::copyFrom(Storage9& from, UINT fromSub, const D3DBOX& b, UINT s
     } else {
         toChip(sub, to, data, from.pitch(fromSub), from.slice(fromSub));
     }
-    if (ownMips && sub % desc.levels == 0) staleMips = true;
-    device.changes++;
+    if (sub % desc.levels == 0) outgrow();
     return D3D_OK;
 }
 
@@ -292,10 +299,7 @@ void Storage9::drawnInto(UINT sub) {
         s.memory.reset();
         s.changed = {};
     }
-    if (ownMips && sub % desc.levels == 0) {
-        staleMips = true;
-        device.changes++;
-    }
+    if (sub % desc.levels == 0) outgrow();
 }
 
 // ---- Views ----
@@ -580,9 +584,20 @@ HRESULT Deep9::AddDirtyBox(const D3DBOX* box) {
 // ================ Vertices and indices ================
 
 HRESULT Bytes9::create() {
-    D3D11_BUFFER_DESC d = {size, D3D11_USAGE_DYNAMIC, bind_, D3D11_CPU_ACCESS_WRITE, 0, 0};
+    // What is not written anew all the time gets read as well, by the game or to begin a new place with, and
+    // past the cache that would take long.
+    const UINT access = D3D11_CPU_ACCESS_WRITE | (usage & D3DUSAGE_DYNAMIC ? 0 : D3D11_CPU_ACCESS_READ);
+    D3D11_BUFFER_DESC d = {size, D3D11_USAGE_DYNAMIC, bind_, access, 0, 0};
     buffer_ = new Buffer(&owner.engine(), owner.engine().gpu(), d);
     return buffer_->create(nullptr) ? D3D_OK : D3DERR_OUTOFVIDEOMEMORY;
+}
+
+void Bytes9::renew(const uint8_t* from) {
+    Slice s = buffer_->fresh();
+    memcpy(s.mapped, from, size);
+    buffer_->front = s;
+    buffer_->tell(0, size);
+    owner.context().emit([b = buffer_, s](Renderer& r) { r.rename(*b, s); });
 }
 
 HRESULT Bytes9::lock(UINT offset, UINT count, void** out, DWORD flags) {
@@ -591,42 +606,61 @@ HRESULT Bytes9::lock(UINT offset, UINT count, void** out, DWORD flags) {
     if (offset >= size && size) return D3DERR_INVALIDCALL;
     // No size means all that follows; some games name more than there is.
     if (!count || count > size - offset) count = size - offset;
-    bool dynamic = usage & D3DUSAGE_DYNAMIC, reads = flags & D3DLOCK_READONLY;
+    const bool dynamic = usage & D3DUSAGE_DYNAMIC, reads = flags & D3DLOCK_READONLY, apart = dynamic && (flags & D3DLOCK_NOOVERWRITE);
     if (dynamic && (flags & D3DLOCK_DISCARD) && !reads) {
-        memory_.reset();
+        if (!locks_) memory_.reset();
         first_ = last_ = 0;
-        if (used_) {
+        if (std::exchange(used_, false)) {
             D3D11_MAPPED_SUBRESOURCE m;
             HRESULT hr = owner.context().Map(buffer_.get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &m);
             if (FAILED(hr)) return D3DERR_INVALIDCALL;
+            owner.changed(*this);
         }
-        used_ = false;
-        owner.changes++;
-    } else if (!memory_ && (reads || (used_ && !(dynamic && (flags & D3DLOCK_NOOVERWRITE))))) {
+    } else if (memory_) {
+        // The chip has all of it, and nobody looks at the part that is written now.
+        if (apart && first_ >= last_ && !locks_) memory_.reset();
+    } else if (locks_) {
+        // Whatever the game holds already has to stay where it is.
+    } else if (dynamic ? reads || (used_ && !apart) : used_ && !reads && size > WHOLE && count <= size / 4) {
         memory_ = alignedBytes(size);
         if (!memory_) return E_OUTOFMEMORY;
         memcpy(memory_.get(), buffer_->front.mapped, size);
+    } else if (!dynamic && used_ && !reads) {
+        renew(buffer_->front.mapped);
+        used_ = false;
+        owner.changed(*this);
     }
-    if (memory_ && !reads) {
-        bool none = first_ >= last_;
+    if (!reads && (memory_ || !buffer_->coherent)) {
+        const bool none = first_ >= last_;
         first_ = none ? offset : std::min(first_, offset);
         last_ = none ? offset + count : std::max(last_, offset + count);
+        if (memory_) owner.changed(*this);
     }
+    locks_++;
     *out = (memory_ ? memory_.get() : buffer_->front.mapped) + offset;
     return D3D_OK;
 }
 
 HRESULT Bytes9::unlock() {
-    owner.changes++;
+    if (locks_) locks_--;
+    if (first_ >= last_) return D3D_OK;
+    if (memory_) owner.changed(*this);
+    else bring();
     return D3D_OK;
 }
 
-void Bytes9::upload() {
-    D3D11_BOX box = {first_, 0, 0, last_, 1, 1};
-    // Small ones go anew as a whole: a part would have to be copied by the chip between two passes.
-    bool all = size <= 256 << 10 || last_ - first_ > size / 4;
-    owner.context().UpdateSubresource(buffer_.get(), 0, all ? nullptr : &box, memory_.get() + (all ? 0 : first_), 0, 0);
-    first_ = last_ = 0;
+void Bytes9::bring() {
+    if (!memory_) {
+        buffer_->tell(first_, last_ - first_);
+    } else if (size <= WHOLE || last_ - first_ > size / 4 || (usage & D3DUSAGE_DYNAMIC)) {
+        // Small ones go anew as a whole: a part would have to be copied by the chip between two passes.
+        renew(memory_.get());
+    } else {
+        D3D11_BOX box = {first_, 0, 0, last_, 1, 1};
+        owner.context().UpdateSubresource(buffer_.get(), 0, &box, memory_.get() + first_, 0, 0);
+    }
+    // What is still being written has to be told of once more.
+    if (!locks_) first_ = last_ = 0;
 }
 
 HRESULT Vertices9::Lock(UINT offset, UINT count, void** out, DWORD flags) {

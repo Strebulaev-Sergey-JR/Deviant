@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # For a branch that is to be tried before its pull request.
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -33,6 +35,15 @@ jobs:
         env:
           D3D_WORK: ${{ github.workspace }}/work
           CPU_WORK: ${{ github.workspace }}/work
+      # build.yml, which looks at this on a pull request, would also publish what it has built.
+      - name: See that what Android is to translate ahead goes into the APK
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          ./gradlew --no-daemon assembleRelease
+          unzip -l app/build/outputs/apk/release/app-release.apk | grep assets/dexopt/baseline.prof
+        env:
+          D3D_WORK: ${{ github.workspace }}/work
+          CPU_WORK: ${{ github.workspace }}/work
       - name: Build the Windows test programs
         run: |
           tests/windows/build.sh "$RUNNER_TEMP/programs"
@@ -41,8 +52,10 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/programs"
           for target in x86_64:direct3d i686:direct3d32; do
-            "$GITHUB_WORKSPACE"/work/llvm-mingw-*/bin/${target%:*}-w64-mingw32-clang++ -std=c++20 -O1 -static -o "${target#*:}.exe" \
-              "$GITHUB_WORKSPACE"/native/d3d/test/*.cpp -luser32 -ld3d11 -ldxguid
+            "$GITHUB_WORKSPACE"/work/llvm-mingw-*/bin/${target%:*}-w64-mingw32-clang++ -std=c++20 -O1 -static -msse4.1 -mfpmath=sse \
+              -isystem "$GITHUB_WORKSPACE"/work/SPIRV-Headers/include -o "${target#*:}.exe" "$GITHUB_WORKSPACE"/native/d3d/test/*.cpp \
+              "$GITHUB_WORKSPACE"/native/d3d/src/{optimise,translate,dxbc,blocks}.cpp "$GITHUB_WORKSPACE"/native/d3d/src9/{shader9,fixed}.cpp \
+              -luser32 -ld3d11 -ldxguid
           done
           for target in x86_64:cpu64 i686:cpu32; do
             "$GITHUB_WORKSPACE"/work/llvm-mingw-*/bin/${target%:*}-w64-mingw32-clang++ -std=c++20 -O2 -static -o "${target#*:}.exe" \

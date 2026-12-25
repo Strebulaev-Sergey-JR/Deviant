@@ -1,0 +1,155 @@
+A pipeline that is bound is looked at, not copied.
+
+Each vkCmdBindPipeline copied what the driver knows about the pipeline's program into the command
+buffer: for every one of six stages the whole table of its constants, some 9 KB together, of which a
+draw reads a few words. A game binds hundreds of pipelines in each frame, and the copies also pushed
+everything else out of the first cache of the core. The pipeline outlives the recording, so a pointer
+to its own copy does.
+
+--- a/src/freedreno/vulkan/tu_cmd_buffer.cc
++++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
+@@ -4503,6 +4503,10 @@ tu_cmd_buffer_begin(struct tu_cmd_buffer *cmd_buffer,
+    cmd_buffer->state.index_size = 0xff; /* dirty restart index */
+    cmd_buffer->state.gmem_layout = TU_GMEM_LAYOUT_COUNT; /* dirty value */
+ 
++   /* What there is before the first pipeline is bound. */
++   static const struct tu_program_state no_program = {};
++   cmd_buffer->state.program = &no_program;
++
+    tu_cache_init(&cmd_buffer->state.cache);
+    tu_cache_init(&cmd_buffer->state.renderpass_cache);
+    cmd_buffer->usage_flags = pBeginInfo->flags;
+@@ -5657,7 +5661,7 @@ tu_CmdBindPipeline(VkCommandBuffer commandBuffer,
+ 
+    vk_cmd_set_dynamic_graphics_state(&cmd->vk,
+                                      &gfx_pipeline->dynamic_state);
+-   cmd->state.program = pipeline->program;
++   cmd->state.program = &pipeline->program;
+ 
+    cmd->state.load_state = pipeline->load_state;
+    cmd->state.prim_order_gmem = pipeline->prim_order.state_gmem;
+@@ -8068,7 +8072,7 @@ tu_emit_consts(struct tu_cmd_buffer *cmd, bool compute)
+    uint32_t dwords = 0;
+    const struct tu_push_constant_range *shared_consts =
+       compute ? &cmd->state.shaders[MESA_SHADER_COMPUTE]->const_state.push_consts :
+-      &cmd->state.program.shared_consts;
++      &cmd->state.program->shared_consts;
+ 
+    dwords = tu6_const_size(cmd, shared_consts, compute);
+ 
+@@ -8105,7 +8109,7 @@ tu_emit_consts(struct tu_cmd_buffer *cmd, bool compute)
+          tu_get_descriptors_state(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS);
+       for (uint32_t type = MESA_SHADER_VERTEX; type <= MESA_SHADER_FRAGMENT; type++) {
+          const struct tu_program_descriptor_linkage *link =
+-            &cmd->state.program.link[type];
++            &cmd->state.program->link[type];
+          tu6_emit_per_stage_push_consts(&cs, &link->tu_const_state,
+                                         &link->const_state,
+                                         static_cast<mesa_shader_stage>(type),
+@@ -8355,7 +8359,7 @@ static uint32_t
+ fs_params_offset(struct tu_cmd_buffer *cmd)
+ {
+    const struct tu_program_descriptor_linkage *link =
+-      &cmd->state.program.link[MESA_SHADER_FRAGMENT];
++      &cmd->state.program->link[MESA_SHADER_FRAGMENT];
+    const struct ir3_const_state *const_state = &link->const_state;
+ 
+    if (const_state->num_driver_params <= IR3_DP_FS_DYNAMIC)
+@@ -8374,7 +8378,7 @@ static uint32_t
+ fs_params_size(struct tu_cmd_buffer *cmd)
+ {
+    const struct tu_program_descriptor_linkage *link =
+-      &cmd->state.program.link[MESA_SHADER_FRAGMENT];
++      &cmd->state.program->link[MESA_SHADER_FRAGMENT];
+    const struct ir3_const_state *const_state = &link->const_state;
+ 
+    return DIV_ROUND_UP(const_state->num_driver_params - IR3_DP_FS_DYNAMIC, 4);
+@@ -8632,16 +8636,19 @@ tu6_draw_common(struct tu_cmd_buffer *cmd,
+                 /* note: draw_count is 0 for indirect */
+                 uint32_t draw_count)
+ {
+-   const struct tu_program_state *program = &cmd->state.program;
++   const struct tu_program_state *program = cmd->state.program;
+    struct tu_render_pass_state *rp = &cmd->state.rp;
+ 
++   /* The tracepoint only reads the names, but its type does not say so. */
++   char(*stage_blake3)[BLAKE3_HEX_LEN] =
++      const_cast<char(*)[BLAKE3_HEX_LEN]>(program->stage_blake3);
+    trace_start_draw(
+       &cmd->rp_trace, &cmd->draw_cs, cmd, draw_count,
+-      cmd->state.program.stage_blake3[MESA_SHADER_VERTEX],
+-      cmd->state.program.stage_blake3[MESA_SHADER_TESS_CTRL],
+-      cmd->state.program.stage_blake3[MESA_SHADER_TESS_EVAL],
+-      cmd->state.program.stage_blake3[MESA_SHADER_GEOMETRY],
+-      cmd->state.program.stage_blake3[MESA_SHADER_FRAGMENT]);
++      stage_blake3[MESA_SHADER_VERTEX],
++      stage_blake3[MESA_SHADER_TESS_CTRL],
++      stage_blake3[MESA_SHADER_TESS_EVAL],
++      stage_blake3[MESA_SHADER_GEOMETRY],
++      stage_blake3[MESA_SHADER_FRAGMENT]);
+ 
+    /* Emit state first, because it's needed for bandwidth calculations */
+    uint32_t dynamic_draw_state_dirty = 0;
+@@ -8714,7 +8721,7 @@ tu6_draw_common(struct tu_cmd_buffer *cmd,
+    }
+ 
+    if (cmd->device->physical_device->info->props.has_rt_workaround &&
+-       cmd->state.program.uses_ray_intersection) {
++       cmd->state.program->uses_ray_intersection) {
+       tu_set_render_mode<CHIP>(cs, { .shader_uses_rt = true });
+    }
+ 
+@@ -8972,7 +8979,7 @@ static uint32_t
+ vs_params_offset(struct tu_cmd_buffer *cmd)
+ {
+    const struct tu_program_descriptor_linkage *link =
+-      &cmd->state.program.link[MESA_SHADER_VERTEX];
++      &cmd->state.program->link[MESA_SHADER_VERTEX];
+    const struct ir3_const_state *const_state = &link->const_state;
+ 
+    uint32_t param_offset =
+--- a/src/freedreno/vulkan/tu_cmd_buffer.h
++++ b/src/freedreno/vulkan/tu_cmd_buffer.h
+@@ -495,7 +495,10 @@ struct tu_cmd_state
+ 
+    struct tu_shader *shaders[MESA_SHADER_STAGES];
+ 
+-   struct tu_program_state program;
++   /* The bound pipeline's own copy: it is thousands of bytes, far too much to
++    * copy for every pipeline that is bound.
++    */
++   const struct tu_program_state *program;
+ 
+    struct tu_render_pass_state rp;
+ 
+--- a/src/freedreno/vulkan/tu_pipeline.cc
++++ b/src/freedreno/vulkan/tu_pipeline.cc
+@@ -2852,7 +2852,7 @@ tu6_emit_viewport_fdm(struct tu_cs *cs, struct tu_cmd_buffer *cmd,
+    tu_create_fdm_bin_patchpoint(cmd, cs, size, TU_FDM_NONE,
+                                 fdm_apply_viewports, state);
+    cmd->state.rp.shared_viewport |= !cmd->state.per_view_viewport &&
+-      !cmd->state.program.per_layer_viewport;
++      !cmd->state.program->per_layer_viewport;
+ }
+ 
+ static const enum mesa_vk_dynamic_graphics_state tu_scissor_state[] = {
+@@ -4337,8 +4337,8 @@ tu_emit_draw_state(struct tu_cmd_buffer *cmd)
+                cmd->state.dirty & (TU_CMD_DIRTY_SUBPASS | TU_CMD_DIRTY_SHADING_RATE),
+                &cmd->vk.dynamic_graphics_state.fsr,
+                cmd->state.subpass->fsr_attachment != VK_ATTACHMENT_UNUSED,
+-               cmd->state.program.writes_shading_rate,
+-               cmd->state.program.reads_shading_rate);
++               cmd->state.program->writes_shading_rate,
++               cmd->state.program->reads_shading_rate);
+    }
+    /* For SW multiview (no HW multiview), don't enable HW multiview
+     * registers -- the driver handles multiview via draw duplication.
+@@ -4371,7 +4371,7 @@ tu_emit_draw_state(struct tu_cmd_buffer *cmd)
+                    cmd->state.shaders[MESA_SHADER_VERTEX],
+                    cmd->state.shaders[MESA_SHADER_TESS_CTRL],
+                    cmd->state.shaders[MESA_SHADER_TESS_EVAL],
+-                   &cmd->state.program,
++                   cmd->state.program,
+                    cmd->vk.dynamic_graphics_state.ts.patch_control_points);
+    if (!cmd->device->physical_device->info->props.has_coherent_ubwc_flag_caches) {
+       DRAW_STATE_COND(prim_mode_sysmem,

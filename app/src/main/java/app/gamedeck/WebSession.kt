@@ -1,6 +1,7 @@
 package app.gamedeck
 
-import android.webkit.CookieManager
+import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -10,42 +11,51 @@ import java.util.UUID
 
 /**
  * Turns the saved refresh token into the cookies Steam's websites expect, plus the access token
- * inside them, which the Web API accepts too. Everything here is a credential: never log it.
+ * inside them, which the Web API accepts too. They are good for a day and kept that long, so that the
+ * library needs neither a new sign-in round nor the phone's whole web engine to look for cookies in.
+ * Everything here is a credential: never log it.
  */
 class WebSession private constructor(
+    private val steamId: String,
     /** Pairs of site address and Set-Cookie value. */
     val cookies: List<Pair<String, String>>,
     val accessToken: String,
     private val expiresAt: Long,
 ) {
+    private fun toKeep() = JSONObject()
+        .put("steamid", steamId)
+        .put("token", accessToken)
+        .put("cookies", JSONArray(cookies.map { (site, cookie) -> JSONArray(listOf(site, cookie)) }))
+
     companion object {
-        private var cached: Pair<String, WebSession>? = null
+        private var cached: WebSession? = null
 
         @Synchronized
-        fun get(session: Session): WebSession {
+        fun get(context: Context, session: Session): WebSession {
             val now = System.currentTimeMillis() / 1000
-            cached?.let { (token, web) -> if (token == session.refreshToken && web.expiresAt > now + 300) return web }
-            val web = fromCookies(session)?.takeIf { it.expiresAt > now + 300 } ?: open(session)
-            cached = session.refreshToken to web
+            fun good(web: WebSession?) = web?.takeIf { it.steamId == session.steamId && it.expiresAt > now + 300 }
+            good(cached)?.let { return it }
+            val store = SessionStore(context)
+            val web = good(store.loadWeb()?.let(::kept)) ?: open(session).also { store.saveWeb(it.toKeep()) }
+            cached = web
             return web
         }
 
         @Synchronized
-        fun clear() {
+        fun clear(context: Context) {
             cached = null
+            SessionStore(context).clearWeb()
         }
 
-        /** The store and community cookies of an earlier launch, so pages open without a new sign-in round. */
-        private fun fromCookies(session: Session): WebSession? {
-            val manager = CookieManager.getInstance()
-            var accessToken = ""
-            for (site in listOf("https://steamcommunity.com", "https://store.steampowered.com")) {
-                val value = manager.getCookie(site)?.split("; ")
-                    ?.firstOrNull { it.startsWith("steamLoginSecure=${session.steamId}%7C%7C") }
-                    ?: return null
-                accessToken = value.substringAfter("%7C%7C")
-            }
-            return WebSession(emptyList(), accessToken, Session.claims(accessToken).optLong("exp"))
+        private fun kept(web: JSONObject): WebSession? {
+            val cookies = web.optJSONArray("cookies") ?: return null
+            val token = web.optString("token")
+            return WebSession(
+                web.optString("steamid"),
+                (0 until cookies.length()).map { cookies.getJSONArray(it).run { getString(0) to getString(1) } },
+                token,
+                Session.claims(token).optLong("exp"),
+            )
         }
 
         private fun open(session: Session): WebSession {
@@ -88,7 +98,7 @@ class WebSession private constructor(
                 cookies += site to "sessionid=$sessionId; Path=/; Secure; SameSite=None"
             }
             if (token.isEmpty()) throw IOException("Steam sent no web session")
-            return WebSession(cookies, token, Session.claims(token).optLong("exp"))
+            return WebSession(session.steamId, cookies, token, Session.claims(token).optLong("exp"))
         }
 
         private fun post(url: String, fields: Map<String, String>): Pair<String, List<String>> {

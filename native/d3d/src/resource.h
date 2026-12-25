@@ -71,6 +71,19 @@ public:
     uint64_t earlyUse = 0;
     bool clearWaits = false;
     uint32_t version = 0;  // goes up whenever it is written to
+    // Within the submission being put together: the pass and the step that had to do with it last, the
+    // pass a copy of it went ahead of, the last that drew into it if nobody has looked at that yet, and
+    // the one since which all that is in it was drawn, without being looked at on the way.
+    uint64_t usedInPass = 0, wentAhead = 0;
+    struct Place {
+        uint64_t tape = 0;
+        uint32_t step = 0;
+    } used, drawn, whole;
+    // For how many frames on end it began each of them empty, and whether that was relied upon.
+    uint64_t seenIn = 0;
+    int32_t anew = 0;
+    bool relied = false;
+    bool undefined = false;  // the game does not care what is in it
     // Of an image in the store: whether a part of it is gone, and whether it is anything but as the game made it.
     std::atomic<bool> absent = false, altered = false;
     // Kept by the thread that draws, for what the processor reads: the last command that names it.
@@ -83,16 +96,6 @@ public:
 
     virtual Buffer* buffer() { return nullptr; }
     virtual Image* image() { return nullptr; }
-};
-
-// Where the contents of a buffer are at present.
-struct Slice {
-    VkBuffer buffer = VK_NULL_HANDLE;
-    VkDeviceSize offset = 0;
-    uint8_t* mapped = nullptr;
-    VkDeviceMemory memory = VK_NULL_HANDLE;
-    VkDeviceSize memoryOffset = 0;
-    bool operator==(const Slice& o) const { return buffer == o.buffer && offset == o.offset; }
 };
 
 class Buffer final : public Child<ID3D11Buffer, Resource> {
@@ -112,8 +115,11 @@ public:
     // An unused place for new contents, so that nobody waits for the chip to be done with the old.
     // Any thread.
     Slice fresh();
-    // Makes [slice] what commands from now on see. The recording thread.
-    void rename(const Slice& slice);
+    // Makes [slice] what commands from now on see. The recording thread. One that comes [late], out of a
+    // list, is not where the thread that draws goes on writing.
+    void rename(const Slice& slice, bool late = false);
+    // Tells the chip of these bytes, which the processor has written where commands from now on read them.
+    void tell(uint32_t start, uint32_t size) const;
     // Whether new contents may simply go to a new place.
     bool renames() const {
         return desc.Usage != D3D11_USAGE_STAGING && !(desc.BindFlags & (D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_STREAM_OUTPUT | D3D11_BIND_RENDER_TARGET)) &&
@@ -123,27 +129,18 @@ public:
     D3D11_BUFFER_DESC desc;
     Slice slice;        // for the recording thread
     Slice front;        // for the thread that draws
-    uint32_t stages = 0;  // where it was ever bound: bits of what to bind again
+    uint32_t stages = 0;  // where it was ever bound: bits of what to bind again, for numbers from the first on, for views from the eighth
     Ref<Buffer> counter;  // how much stream output has written
     bool coherent = true;
 
 private:
-    struct Block {
-        VkBuffer buffer;
-        Memory memory;
-    };
-    struct Retired {
-        Slice slice;
-        uint64_t submission;
-    };
-    bool grow(uint32_t count);
+    // The recording thread is done with it.
+    void part(Slice& old);
 
-    VkDeviceSize stride_ = 0;
-    Mutex lock_;
-    std::vector<Block> blocks_;
-    std::vector<Slice> unused_;
-    std::deque<Retired> retired_;
-    uint32_t next_ = 1;
+    Use use_ = Use::Upload;
+    std::atomic<Shelf*> shelf_ = nullptr;
+    bool late_ = false;  // whether [slice] came out of a list
+    Slice aside_;        // where [front] may still be, while it did
 };
 
 struct ImageDesc {
@@ -153,6 +150,7 @@ struct ImageDesc {
     UINT samples;
     D3D11_USAGE usage;
     UINT bind, cpu, misc;
+    bool turned = false;  // to be kept in the order of bytes that the screen has
 };
 
 struct SubresourceLayout {
@@ -198,14 +196,22 @@ public:
         return {std::max(1u, desc.width >> mip), std::max(1u, desc.height >> mip), std::max(1u, desc.depth >> mip)};
     }
     uint32_t subresources() const { return desc.mips * desc.layers; }
+    // Whether the smaller kind of it has one mip more than the game knows of, for where many of its texels
+    // fall on one pixel. Without it the chip fetches them all, only to skip most.
+    bool halves() const { return desc.mips == 1 && desc.layers == 1 && desc.dimension == D3D11_RESOURCE_DIMENSION_TEXTURE2D && std::min(desc.width, desc.height) >= 512; }
     // How [mip] lies in plain memory, rows one after another.
     SubresourceLayout packed(uint32_t mip) const;
-    // An image like this one with nothing in it, but kept [as] another format, or without the first [less] mips.
-    HRESULT make(VkFormat as, uint32_t less, VkImage& image, Memory& memory) const;
+    // An image like this one with nothing in it, but kept [as] another format, or without the first [less]
+    // mips. Unless memory may [grow] it has to fit in where there is room already.
+    // [size]: of another size altogether, and to be made large again.
+    HRESULT make(VkFormat as, uint32_t less, VkImage& image, Memory& memory, bool grow = true, const VkExtent2D* size = nullptr) const;
+    bool viewable(VkFormat as) const;
     // Puts another image in the place of the present one, for all views of it. The recording thread.
-    void become(VkImage image, const Memory& memory, VkFormat instead, uint32_t gone);
+    void become(VkImage image, const Memory& memory, VkFormat instead, uint32_t gone, uint8_t ways = 0);
     // Makes those views that could not be had before. The recording thread.
     bool renew();
+    // Whether the image has to be made anew for a view that was asked for since.
+    bool narrow() const { return waysAsked & ~ways; }
     // Writes a part of an image from memory laid out as [rowPitch] says.
     static void fill(uint8_t* to, const SubresourceLayout& layout, const Format& format, VkExtent3D size, const void* from, uint32_t rowPitch, uint32_t slicePitch);
     // Where in plain memory texels may begin for the chip to copy them.
@@ -223,8 +229,38 @@ public:
     VkFormat instead = VK_FORMAT_UNDEFINED;
     std::unique_ptr<Keep> keep;
     std::vector<View*> views;  // behind the lock for views
+    // A chip keeps an image compressed only while it knows that nobody will look at it in certain ways.
+    // So these are left out until a view needs them, which few games ever do.
+    enum Way : uint8_t { AllFormats = 1, Stencil = 2 };
+    std::atomic<uint8_t> waysAsked = 0, ways = 0;  // the second of the present image
+    // What a swap chain shows may be kept in the order of bytes that the screen has, to be drawn straight
+    // into its pictures, until somebody copies it. Changed only behind the lock for views.
+    bool turned = false;
+    bool shownOnce = false;  // the game has said that it does not count on finding it as it was once it was shown
+    VkFormat keptAs() const { return turned ? otherOrder(format.vk) : format.vk; }
     VkImage handle = VK_NULL_HANDLE;
     Memory memory;
+
+    // Of what a scene is drawn into: a smaller one in its place for when the chip has too much to do, and
+    // which of the two has in it what the image should have. All of this is the recording thread's.
+    struct Little {
+        VkImage handle = VK_NULL_HANDLE;
+        Memory memory;
+        VkExtent2D size = {};
+        VkImageView seen = VK_NULL_HANDLE;    // as what the large one is made of again
+        uint64_t serial = 0;                  // of that view
+        VkImageView whole = VK_NULL_HANDLE;   // the large one, to be drawn into
+        VkImage wholeOf = VK_NULL_HANDLE;
+    } little;
+    bool inFull = true, inLittle = false;
+    // Whether it is no good to have it drawn smaller, and how often on end that has shown.
+    bool unfit = false;
+    uint32_t strange = 0;
+    uint64_t strangeIn = 0;
+    // Has a smaller one of this size, with nothing in it.
+    bool lessen(VkExtent2D size);
+    void forgetLittle();
+    VkImageView drawable();
 
     // A texture the processor reads or writes is not an image at all but plain memory.
     bool plain = false;
@@ -359,20 +395,32 @@ public:
 
     Ref<Resource> resource;
     Gpu& gpu;
-    // Of an image: which part.
-    VkImageView view = VK_NULL_HANDLE;
+    // Of an image: which part. [more] has the mip as well that the game does not know of, if there is one.
+    VkImageView view = VK_NULL_HANDLE, more = VK_NULL_HANDLE;
     // Makes [view] of what the rest says. False when it cannot be had.
     bool look(VkImageViewType type, VkImageAspectFlags aspects, VkImageUsageFlags usage, bool swizzle);
     // The same again, for what the image is now. The lock for views is held.
     bool lookAgain();
     uint32_t mip = 0, mips = 1, layer = 0, layers = 1;
     Format format;
+    VkFormat seenAs = VK_FORMAT_UNDEFINED;  // what the format is for the chip just now
     // Of a buffer: which bytes.
     VkDeviceSize start = 0, bytes = 0;
     bool raw = false;  // read by words, not by a format
 
-    // The view of a buffer with a format, for where its contents are now.
-    VkBufferView texels(const Slice& slice);
+    uint64_t serial = 0, moreSerial = 0;  // of [view] and [more]
+    // The same of the smaller image, if there is one. The recording thread.
+    VkImageView small();
+    VkImageView littleView = VK_NULL_HANDLE;
+    uint64_t littleSerial = 0;
+
+    // The view of a buffer with a format, for where its contents are now. Null when it cannot be had.
+    struct Texels {
+        Slice slice;
+        VkBufferView view;
+        uint64_t serial;
+    };
+    const Texels* texels(const Slice& slice);
 
     bool overlaps(const View& o) const {
         if (!(resource == o.resource.get())) return false;
@@ -383,10 +431,6 @@ public:
     }
 
 private:
-    struct Texels {
-        Slice slice;
-        VkBufferView view;
-    };
     std::vector<Texels> texels_;
     VkImageViewType type_ = VK_IMAGE_VIEW_TYPE_2D;
     VkImageAspectFlags aspects_ = 0;

@@ -1,0 +1,1 @@
+/* No status of Windows is used in what is tested. */

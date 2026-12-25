@@ -1,0 +1,200 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Turns BC1 blocks into ETC2 blocks with see-through texels (R8G8B8A1), which are as small.
+//
+// A BC1 block has four colours at most, however many texels it has, so all that is tried here is
+// tried with four. Three of the ways an ETC2 block can be made are used: halves with a colour each,
+// around which four paints lie lighter and darker (the second colour is close to the first); one
+// colour by itself and three around another; and two by two around two colours.
+
+#include "blocks.glsl"
+
+const vec2 steps[8] = vec2[](vec2(2, 8), vec2(5, 17), vec2(9, 29), vec2(13, 42), vec2(18, 60), vec2(24, 80),
+                             vec2(33, 106), vec2(47, 183));
+const float wide[8] = float[](3.0, 6.0, 11.0, 16.0, 23.0, 32.0, 41.0, 64.0);
+
+vec3 color[4];
+bool holes;  // the fourth colour is see-through, and so is the third paint
+
+// A part of the block, by how many texels of each colour it has, and what became of it.
+struct Part {
+    uvec3 base;
+    uint way;
+    uint paints;  // two bits for each colour
+    float error;
+};
+
+float gray(vec3 v) { return dot(v, vec3(1.0 / 3.0)); }
+
+float stepOf(uint paint, vec2 s) {
+    if (holes) return paint == 0u ? 0.0 : paint == 1u ? s.y : -s.y;
+    float size = (paint & 1u) != 0u ? s.y : s.x;
+    return (paint & 2u) != 0u ? -size : size;
+}
+
+// Where two would do as well the one is taken that cannot run past black or white.
+uint nearest(vec3 to, vec3 from, vec2 s) {
+    float off = gray(to - from) + (gray(from) - 127.5) * 1e-5;
+    if (holes) return abs(off) < 0.5 * s.y ? 0u : off > 0.0 ? 1u : 3u;
+    return (abs(off) > 0.5 * (s.x + s.y) ? 1u : 0u) + (off < 0.0 ? 2u : 0u);
+}
+
+vec3 middleOf(vec4 n, float all) {
+    return (n.x * color[0] + n.y * color[1] + n.z * color[2] + n.w * color[3]) / max(all, 1.0);
+}
+
+float squares(vec3 v) { return dot(v, v); }
+
+// A half: the best of the eight ways, with a base within what five bits and the other half allow.
+Part halfOf(vec4 n, ivec3 least, ivec3 most) {
+    Part best = Part(uvec3(least), 0u, 0xaau, 1e9);
+    float all = dot(n, vec4(1.0));
+    vec3 middle = middleOf(n, all);
+    for (uint way = 0u; way < 8u; way++) {
+        vec2 s = steps[way];
+        float moved = 0.0;
+        for (int k = 0; k < 4; k++) moved += n[k] * stepOf(nearest(color[k], middle, s), s);
+        ivec3 base = clamp(ivec3(round((middle - moved / max(all, 1.0)) * (31.0 / 255.0))), least, most);
+        vec3 full = vec3((base << 3) | (base >> 2));
+        float error = 0.0;
+        uint paints = 0u;
+        for (int k = 0; k < 4; k++) {
+            if (n[k] == 0.0) continue;
+            uint paint = nearest(color[k], full, s);
+            error += n[k] * squares(clamp(full + stepOf(paint, s), 0.0, 255.0) - color[k]);
+            paints |= paint << (2 * k);
+        }
+        if (error < best.error) best = Part(uvec3(base), way, paints, error);
+    }
+    if (holes) best.paints = (best.paints & 0x3fu) | 0x80u;
+    return best;
+}
+
+uvec3 four(vec3 v) { return uvec3(clamp(round(v * (15.0 / 255.0)), 0.0, 15.0)); }
+
+// Some colours around one base, [d] lighter and darker and, with [flat], as it is.
+Part around(vec4 n, float d, bool flat_, uvec3 paint) {
+    float all = dot(n, vec4(1.0));
+    vec3 middle = middleOf(n, all);
+    float moved = 0.0, edge = flat_ ? 0.5 * d : 0.0;
+    for (int k = 0; k < 4; k++) {
+        float off = gray(color[k] - middle);
+        if (abs(off) >= edge) moved += n[k] * (off < 0.0 ? -d : d);
+    }
+    Part made = Part(four(middle - moved / max(all, 1.0)), 0u, 0u, 0.0);
+    vec3 full = vec3(made.base * 17u);
+    for (int k = 0; k < 4; k++) {
+        if (n[k] == 0.0) continue;
+        float off = gray(color[k] - full);
+        bool plain = abs(off) < edge;
+        float to = plain ? 0.0 : off < 0.0 ? -d : d;
+        made.error += n[k] * squares(clamp(full + to, 0.0, 255.0) - color[k]);
+        made.paints |= (plain ? paint.y : off < 0.0 ? paint.z : paint.x) << (2 * k);
+    }
+    return made;
+}
+
+uint turned(uint v) { return (v >> 24) | ((v >> 8) & 0xff00u) | ((v << 8) & 0xff0000u) | (v << 24); }
+
+void main() {
+    if (!load()) return;
+    uvec3 a = rgb565(block.x & 0xffffu), b = rgb565(block.x >> 16);
+    bool three = (block.x & 0xffffu) <= (block.x >> 16);
+    color[0] = vec3(a);
+    color[1] = vec3(b);
+    color[2] = vec3(three ? (a + b) / 2u : (2u * a + b + 1u) / 3u);
+    color[3] = three ? vec3(0.0) : vec3((a + 2u * b + 1u) / 3u);
+
+    vec4 left = vec4(0.0), right = vec4(0.0), upper = vec4(0.0), lower = vec4(0.0);
+    for (uint i = 0u; i < 16u; i++) {
+        uint k = (block.y >> (2u * i)) & 3u;
+        if ((i & 2u) == 0u) left[k]++;
+        else right[k]++;
+        if (i < 8u) upper[k]++;
+        else lower[k]++;
+    }
+    vec4 n = left + right;
+    holes = three && FORMAT >= 2 && n.w > 0.0;
+    if (holes) left.w = right.w = upper.w = lower.w = n.w = 0.0;
+    uint whole = holes ? 0u : 2u;
+
+    // Halves side by side, and one on the other.
+    uint high = 0u, paints = 0u, other = 0u;
+    bool flipped = false;
+    float error = 1e9;
+    for (int way = 0; way < 2; way++) {
+        Part one = halfOf(way == 0 ? left : upper, ivec3(0), ivec3(31));
+        ivec3 near = ivec3(one.base);
+        Part two = halfOf(way == 0 ? right : lower, max(near - 4, ivec3(0)), min(near + 3, ivec3(31)));
+        if (one.error + two.error >= error) continue;
+        error = one.error + two.error;
+        flipped = way == 1;
+        paints = one.paints;
+        other = two.paints;
+        uvec3 far = uvec3(ivec3(two.base) - near) & 7u;
+        high = (one.base.r << 27) | (far.r << 24) | (one.base.g << 19) | (far.g << 16) | (one.base.b << 11) |
+               (far.b << 8) | (one.way << 5) | (two.way << 2) | whole | uint(way);
+    }
+
+    // One step of eight bits in every number of every texel is good enough.
+    if (error > 48.0) {
+        for (int k = 0; k < (holes ? 3 : 4); k++) {
+            uvec3 one = four(color[k]);
+            float alone = n[k] * squares(vec3(one * 17u) - color[k]);
+            vec4 rest = n;
+            rest[k] = 0.0;
+            for (uint way = 0u; way < 8u && alone < error; way++) {
+                Part two = around(rest, wide[way], !holes, uvec3(1u, 2u, 3u));
+                if (alone + two.error >= error) continue;
+                error = alone + two.error;
+                flipped = false;
+                paints = two.paints & ~(3u << (2 * k));
+                if (holes) paints = (paints & 0x3fu) | 0x80u;
+                other = paints;
+                // Red has to run over for a block to be read this way.
+                uint x = one.r >> 2, y = one.r & 3u;
+                high = (x + y < 4u ? 1u << 26 : 7u << 29) | (x << 27) | (y << 24) | (one.g << 20) | (one.b << 16) |
+                       (two.base.r << 12) | (two.base.g << 8) | (two.base.b << 4) | ((way >> 1) << 2) | whole |
+                       (way & 1u);
+            }
+        }
+        for (uint way = 0u; way < 8u && !holes; way++) {
+            Part one = around(vec4(n.x, 0.0, n.z, 0.0), wide[way], false, uvec3(0u, 0u, 1u));
+            Part two = around(vec4(0.0, n.y, 0.0, n.w), wide[way], false, uvec3(2u, 2u, 3u));
+            if (one.error + two.error >= error) continue;
+            uvec3 c = one.base, d = two.base;
+            uint mix_ = one.paints | two.paints;
+            // The last bit of the way is told by which colour is the larger number.
+            uint larger = (c.r << 8) | (c.g << 4) | c.b, than = (d.r << 8) | (d.g << 4) | d.b;
+            if (larger == than && (way & 1u) == 0u) continue;
+            if ((larger >= than) != ((way & 1u) != 0u)) {
+                uvec3 keep = c;
+                c = d;
+                d = keep;
+                mix_ ^= 0xaau;
+            }
+            error = one.error + two.error;
+            flipped = false;
+            paints = other = mix_;
+            // Green has to run over, and red must not.
+            uint x = ((c.g & 1u) << 1) | (c.b >> 3), y = (c.b & 7u) >> 1;
+            int down = int(c.g >> 1);
+            if (down >= 4) down -= 8;
+            high = (int(c.r) + down < 0 ? 1u << 31 : 0u) | (c.r << 27) | ((c.g >> 1) << 24) |
+                   (x + y < 4u ? 1u << 18 : 7u << 21) | ((c.g & 1u) << 20) | ((c.b >> 3) << 19) | ((c.b & 7u) << 15) |
+                   (d.r << 11) | (d.g << 7) | (d.b << 3) | ((way >> 2) << 2) | whole | ((way >> 1) & 1u);
+        }
+    }
+
+    uint low = 0u;
+    for (uint i = 0u; i < 16u; i++) {
+        uint x = i & 3u, y = i >> 2, k = (block.y >> (2u * i)) & 3u;
+        uint from = (flipped ? y : x) < 2u ? paints : other;
+        uint paint = (from >> (2u * k)) & 3u, at = x * 4u + y;
+        low |= ((paint >> 1) << (16u + at)) | ((paint & 1u) << at);
+    }
+    uvec3 id = gl_GlobalInvocationID;
+    uint to = 2u * ((id.z * blocksY + id.y) * blocksX + id.x);
+    dst[to] = turned(high);
+    dst[to + 1u] = turned(low);
+}

@@ -5,7 +5,6 @@
 #include "log.h"
 
 #include <algorithm>
-#include <bit>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -30,6 +29,7 @@ std::shared_ptr<Gpu> Gpu::create() {
     type.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
     VkSemaphoreCreateInfo semaphore = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, &type};
     if (gpu->vk.CreateSemaphore(gpu->device, &semaphore, nullptr, &gpu->timeline) != VK_SUCCESS) return nullptr;
+    gpu->measureWide();
     gpu->loadPipelines();
     return gpu;
 }
@@ -41,13 +41,10 @@ Gpu::Gpu(std::shared_ptr<Connection> connection)
 Gpu::~Gpu() {
     store.reset();
     finish();
-    savePipelines(true);
     for (auto& b : staging_) vk.DestroyBuffer(device, b->buffer, nullptr);
     for (auto& p : earlyPools_) vk.DestroyCommandPool(device, p.pool, nullptr);
-    for (auto& c : chunks_) {
-        taken -= c->size;
-        vk.FreeMemory(device, c->memory, nullptr);
-    }
+    closeMemory();
+    for (auto& [what, layout] : setLayouts_) vk.DestroyDescriptorSetLayout(device, layout, nullptr);
     if (pipelineCache) vk.DestroyPipelineCache(device, pipelineCache, nullptr);
     if (timeline) vk.DestroySemaphore(device, timeline, nullptr);
 }
@@ -138,6 +135,7 @@ bool Connection::createDevice() {
     VkPhysicalDeviceRobustness2FeaturesEXT robust = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT};
     VkPhysicalDeviceVertexAttributeDivisorFeaturesEXT divisor = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VERTEX_ATTRIBUTE_DIVISOR_FEATURES_EXT};
     VkPhysicalDeviceMaintenance5FeaturesKHR five = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_5_FEATURES_KHR};
+    VkPhysicalDeviceDynamicRenderingUnusedAttachmentsFeaturesEXT unused = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_UNUSED_ATTACHMENTS_FEATURES_EXT};
     if (has(VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME) && want(VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME)) {
         extensions.push_back(VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME);
         add(library);
@@ -148,12 +146,21 @@ bool Connection::createDevice() {
     if (want(VK_EXT_ROBUSTNESS_2_EXTENSION_NAME)) add(robust);
     if (want(VK_EXT_VERTEX_ATTRIBUTE_DIVISOR_EXTENSION_NAME)) add(divisor);
     if (want(VK_KHR_MAINTENANCE_5_EXTENSION_NAME)) add(five);
+    if (want(VK_EXT_DYNAMIC_RENDERING_UNUSED_ATTACHMENTS_EXTENSION_NAME)) add(unused);
     caps.stencilExport = want(VK_EXT_SHADER_STENCIL_EXPORT_EXTENSION_NAME);
     caps.conservative = want(VK_EXT_CONSERVATIVE_RASTERIZATION_EXTENSION_NAME);
     want(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
     if (!want(VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
         log("the driver cannot show pictures");
         return false;
+    }
+    caps.mutableScreen = want(VK_KHR_SWAPCHAIN_MUTABLE_FORMAT_EXTENSION_NAME);
+    VkPhysicalDevicePresentIdFeaturesKHR numbered = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR};
+    VkPhysicalDevicePresentWaitFeaturesKHR awaited = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR};
+    if (has(VK_KHR_PRESENT_ID_EXTENSION_NAME) && want(VK_KHR_PRESENT_WAIT_EXTENSION_NAME)) {
+        extensions.push_back(VK_KHR_PRESENT_ID_EXTENSION_NAME);
+        add(numbered);
+        add(awaited);
     }
 
     VkPhysicalDeviceProperties2 properties = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &caps.properties12};
@@ -181,6 +188,8 @@ bool Connection::createDevice() {
     caps.robustness2 = robust.robustBufferAccess2 && robust.robustImageAccess2;
     caps.attributeDivisor = divisor.vertexAttributeInstanceRateDivisor;
     caps.maintenance5 = five.maintenance5;
+    caps.unusedAttachments = unused.dynamicRenderingUnusedAttachments;
+    caps.tellsWhenSeen = numbered.presentId && awaited.presentWait;
     caps.drawParameters = f11.shaderDrawParameters;
     caps.layerFromVertex = f12.shaderOutputLayer;
     caps.samplerMinMax = f12.samplerFilterMinmax;
@@ -221,6 +230,7 @@ bool Connection::createDevice() {
         return false;
     }
     if (!vk.loadDevice(device)) return false;
+    caps.tellsWhenSeen &= vk.WaitForPresentKHR != nullptr;
     vk.GetDeviceQueue(device, 0, 0, &queue);
 
     VkPhysicalDeviceMemoryProperties2 memory = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2};
@@ -235,198 +245,9 @@ bool Connection::createDevice() {
     caps.readsBlocks = !(blocks.formatProperties.bufferFeatures & VK_FORMAT_FEATURE_DISJOINT_BIT);
     useDepth32ForDepth24(!(d24.formatProperties.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT));
 
-    log("Direct3D on %s, driver %s %s%s", caps.properties.deviceName, caps.properties12.driverName, caps.properties12.driverInfo,
-        caps.pipelineLibrary ? ", shaders ready ahead" : "");
+    log("Direct3D on %s, driver %s %s%s%s", caps.properties.deviceName, caps.properties12.driverName, caps.properties12.driverInfo,
+        caps.pipelineLibrary ? ", shaders ready ahead" : "", caps.tellsWhenSeen ? ", tells when pictures are seen" : "");
     return true;
-}
-
-// ================ Memory ================
-
-int Gpu::memoryType(uint32_t allowed, Use use) const {
-    constexpr VkMemoryPropertyFlags LOCAL = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, SEEN = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
-                                    COHERENT = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, CACHED = VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
-    static const VkMemoryPropertyFlags wishes[3][3] = {
-        {LOCAL, 0, 0},
-        {LOCAL | SEEN | COHERENT, SEEN | COHERENT, SEEN},
-        {SEEN | COHERENT | CACHED, SEEN | CACHED, SEEN | COHERENT},
-    };
-    for (auto wish : wishes[int(use)]) {
-        int best = -1;
-        for (uint32_t i = 0; i < caps.memory.memoryTypeCount; i++) {
-            auto flags = caps.memory.memoryTypes[i].propertyFlags;
-            if (!(allowed >> i & 1) || (flags & wish) != wish || (flags & VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT) ||
-                (flags & VK_MEMORY_PROPERTY_PROTECTED_BIT))
-                continue;
-            // Writing goes faster past the cache than through it.
-            if (best < 0 || (use == Use::Upload && (caps.memory.memoryTypes[best].propertyFlags & CACHED) && !(flags & CACHED))) best = int(i);
-        }
-        if (best >= 0) return best;
-    }
-    return -1;
-}
-
-// Taken in ever larger pieces, so that no more than about an eighth lies unused, in small games too.
-VkDeviceSize Gpu::pieceOf(uint32_t type, Use use) const {
-    VkDeviceSize have = 0;
-    for (auto& c : chunks_) if (c->type == type && c->use == use) have += c->size;
-    const VkDeviceSize least = 4 << 20, most = 16 << 20;
-    return std::clamp(std::bit_floor(have / 8), least, most);
-}
-
-bool Gpu::allocate(const VkMemoryRequirements& needs, Use use, bool alone, VkImage image, Memory& out) {
-    int type = memoryType(needs.memoryTypeBits, use);
-    if (type < 0) return false;
-    bool coherent = caps.memory.memoryTypes[type].propertyFlags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
-    // What is flushed or read back must not share its last bytes with a neighbour.
-    VkDeviceSize alignment = std::max<VkDeviceSize>(needs.alignment, coherent ? 16 : caps.properties.limits.nonCoherentAtomSize);
-    VkDeviceSize size = alignUp(needs.size, alignment);
-
-    Guard guard(memoryLock_);
-    const VkDeviceSize whole = pieceOf(uint32_t(type), use);
-    const bool asked = alone;
-    alone |= size > whole / 2;
-    auto take = [&](Chunk& c, std::map<VkDeviceSize, VkDeviceSize>::iterator at) {
-        VkDeviceSize start = alignUp(at->first, alignment), from = at->first, length = at->second;
-        c.free.erase(at);
-        if (start > from) c.free[from] = start - from;
-        if (from + length > start + size) c.free[start + size] = from + length - start - size;
-        c.used += size;
-        out = {c.memory, start, size, c.mapped ? c.mapped + start : nullptr, &c, coherent};
-    };
-    if (!asked) {
-        // The tightest place there is: large ones stay whole for what is large.
-        Chunk* tightest = nullptr;
-        std::map<VkDeviceSize, VkDeviceSize>::iterator place;
-        for (auto& c : chunks_) {
-            if (c->type != uint32_t(type) || c->use != use || c->alone || c->leaving) continue;
-            for (auto at = c->free.begin(); at != c->free.end(); ++at) {
-                if (alignUp(at->first, alignment) + size > at->first + at->second) continue;
-                if (tightest && at->second >= place->second) continue;
-                tightest = c.get();
-                place = at;
-            }
-        }
-        if (tightest) {
-            take(*tightest, place);
-            return true;
-        }
-    }
-    auto chunk = std::make_unique<Chunk>();
-    chunk->type = uint32_t(type);
-    chunk->use = use;
-    chunk->alone = alone;
-    VkMemoryAllocateInfo info = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-    VkMemoryDedicatedAllocateInfo dedicated = {VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO};
-    dedicated.image = image;
-    if (alone && image) info.pNext = &dedicated;
-    info.memoryTypeIndex = uint32_t(type);
-    VkResult result = VK_ERROR_OUT_OF_DEVICE_MEMORY;
-    // When memory runs short a smaller piece may still be had.
-    for (VkDeviceSize ask = alone ? size : whole; ask >= size && result != VK_SUCCESS; ask /= 2) {
-        info.allocationSize = chunk->size = ask;
-        result = vk.AllocateMemory(device, &info, nullptr, &chunk->memory);
-    }
-    if (result != VK_SUCCESS) {
-        GD_LOG_SOME("no memory for %llu bytes: %d", static_cast<unsigned long long>(size), result);
-        return false;
-    }
-    if (use != Use::Image) {
-        void* mapped = nullptr;
-        if (vk.MapMemory(device, chunk->memory, 0, VK_WHOLE_SIZE, 0, &mapped) != VK_SUCCESS) {
-            vk.FreeMemory(device, chunk->memory, nullptr);
-            return false;
-        }
-        chunk->mapped = static_cast<uint8_t*>(mapped);
-    }
-    chunk->free[0] = chunk->size;
-    taken += chunk->size;
-    chunks_.push_back(std::move(chunk));
-    take(*chunks_.back(), chunks_.back()->free.begin());
-    return true;
-}
-
-void Gpu::release(const Memory& memory) {
-    if (!memory.chunk) return;
-    if (memory.target) targets -= memory.size;
-    Guard guard(memoryLock_);
-    Chunk& c = *memory.chunk;
-    c.used -= memory.size;
-    auto [at, fresh] = c.free.emplace(memory.offset, memory.size);
-    auto next = std::next(at);
-    if (next != c.free.end() && at->first + at->second == next->first) {
-        at->second += next->second;
-        c.free.erase(next);
-    }
-    if (at != c.free.begin()) {
-        auto before = std::prev(at);
-        if (before->first + before->second == at->first) {
-            before->second += at->second;
-            c.free.erase(at);
-        }
-    }
-    if (c.used) return;
-    // One empty chunk of a kind is kept for a moment: a game that frees a level loads the next.
-    c.emptySince = GetTickCount64();
-    bool spare = false;
-    for (auto& other : chunks_) spare |= other.get() != &c && !other->used && other->type == c.type && other->use == c.use;
-    if (!spare && !c.alone) return;
-    taken -= c.size;
-    vk.FreeMemory(device, c.memory, nullptr);
-    std::erase_if(chunks_, [&](auto& other) { return other.get() == &c; });
-}
-
-Gpu::Account Gpu::account() {
-    Account a;
-    a.targets = targets;
-    {
-        Guard guard(stagingLock_);
-        for (auto& b : staging_) a.staging += b->memory.size;
-    }
-    Guard guard(memoryLock_);
-    for (auto& c : chunks_) {
-        (c->use == Use::Image ? a.images : a.buffers) += c->used;
-        a.loose += c->size - c->used;
-    }
-    a.images -= std::min(a.images, a.targets);
-    a.buffers -= std::min(a.buffers, a.staging);
-    return a;
-}
-
-Chunk* Gpu::sparsest(const std::map<Chunk*, VkDeviceSize>& ours) {
-    Guard guard(memoryLock_);
-    Chunk* found = nullptr;
-    for (auto& c : chunks_) {
-        c->leaving = false;
-        auto known = ours.find(c.get());
-        if (c->alone || !c->used || c->used * 5 > c->size * 2 || known == ours.end() || known->second != c->used) continue;
-        if (!found || c->used * found->size < found->used * c->size) found = c.get();
-    }
-    if (!found) return nullptr;
-    // Only if the others have room for it.
-    VkDeviceSize room = 0;
-    for (auto& c : chunks_)
-        if (c.get() != found && !c->alone && c->type == found->type && c->use == found->use) room += c->size - c->used;
-    if (room < found->used * 2) return nullptr;
-    found->leaving = true;
-    return found;
-}
-
-bool Gpu::createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, Use use, VkBuffer& buffer, Memory& memory) {
-    VkBufferCreateInfo info = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-    info.size = size;
-    info.usage = usage;
-    if (vk.CreateBuffer(device, &info, nullptr, &buffer) != VK_SUCCESS) return false;
-    VkBufferMemoryRequirementsInfo2 which = {VK_STRUCTURE_TYPE_BUFFER_MEMORY_REQUIREMENTS_INFO_2, nullptr, buffer};
-    VkMemoryRequirements2 needs = {VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2};
-    vk.GetBufferMemoryRequirements2(device, &which, &needs);
-    if (allocate(needs.memoryRequirements, use, false, VK_NULL_HANDLE, memory) &&
-        vk.BindBufferMemory(device, buffer, memory.memory, memory.offset) == VK_SUCCESS)
-        return true;
-    vk.DestroyBuffer(device, buffer, nullptr);
-    release(memory);
-    buffer = VK_NULL_HANDLE;
-    memory = {};
-    return false;
 }
 
 // ================ Progress ================
@@ -489,16 +310,7 @@ void Gpu::collect() {
     }
     for (auto& free : ready) free();
 
-    {
-        Guard guard(memoryLock_);
-        ULONGLONG now = GetTickCount64();
-        std::erase_if(chunks_, [&](auto& c) {
-            if (c->used || now - c->emptySince < 2000) return false;
-            taken -= c->size;
-            vk.FreeMemory(device, c->memory, nullptr);
-            return true;
-        });
-    }
+    giveBack();
 
     // Large pieces are not kept, nor are more than a few of the others.
     Guard guard(stagingLock_);
@@ -626,61 +438,83 @@ Staging Gpu::stage(VkDeviceSize size, VkDeviceSize alignment) {
     return {block, 0};
 }
 
+// ================ What shaders are given ================
+
+VkDescriptorSetLayout Gpu::setLayout(VkShaderStageFlags stages, const std::vector<VkDescriptorType>& types) {
+    Guard guard(setLayoutsLock_);
+    auto& known = setLayouts_[{stages, types}];
+    if (known) return known;
+    std::vector<VkDescriptorSetLayoutBinding> bindings;
+    for (auto type : types) bindings.push_back({uint32_t(bindings.size()), type, 1, stages, nullptr});
+    VkDescriptorSetLayoutCreateInfo info = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    info.bindingCount = uint32_t(bindings.size());
+    info.pBindings = bindings.data();
+    if (vk.CreateDescriptorSetLayout(device, &info, nullptr, &known) != VK_SUCCESS) known = VK_NULL_HANDLE;
+    return known;
+}
+
 // ================ Shaders kept from one run to the next ================
 
-namespace {
-
-std::string cachePath() {
+std::string keptPath(const char* ending) {
     char folder[MAX_PATH] = "";
     DWORD length = GetEnvironmentVariableA("GAMEDECK_SHADER_CACHE", folder, sizeof folder);
     if (!length || length >= sizeof folder) return {};
     char program[MAX_PATH] = "";
     GetModuleFileNameA(nullptr, program, sizeof program);
     const char* name = strrchr(program, '\\');
-    return std::string(folder) + "\\" + (name ? name + 1 : program) + ".gamedeck";
+    return std::string(folder) + "\\" + (name ? name + 1 : program) + ending;
 }
 
-}  // namespace
+std::vector<char> readWhole(const std::string& path) {
+    std::vector<char> data;
+    FILE* file = path.empty() ? nullptr : fopen(path.c_str(), "rb");
+    if (!file) return data;
+    fseek(file, 0, SEEK_END);
+    long size = ftell(file);
+    fseek(file, 0, SEEK_SET);
+    data.resize(size > 0 ? size_t(size) : 0);
+    if (fread(data.data(), 1, data.size(), file) != data.size()) data.clear();
+    fclose(file);
+    return data;
+}
+
+bool writeWhole(const std::string& path, const std::vector<char>& data) {
+    if (path.empty()) return false;
+    std::string aside = path + ".new";
+    FILE* file = fopen(aside.c_str(), "wb");
+    if (!file) return false;
+    bool whole = fwrite(data.data(), 1, data.size(), file) == data.size();
+    whole &= !fclose(file);
+    return whole && MoveFileExA(aside.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+}
 
 void Gpu::loadPipelines() {
-    std::vector<char> data;
-    if (auto path = cachePath(); !path.empty()) {
-        if (FILE* file = fopen(path.c_str(), "rb")) {
-            fseek(file, 0, SEEK_END);
-            long size = ftell(file);
-            fseek(file, 0, SEEK_SET);
-            data.resize(size > 0 ? size_t(size) : 0);
-            if (fread(data.data(), 1, data.size(), file) != data.size()) data.clear();
-            fclose(file);
-        }
-    }
+    auto data = readWhole(keptPath(".gamedeck"));
     // The driver itself looks whether the data is its own.
     VkPipelineCacheCreateInfo info = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
     info.initialDataSize = data.size();
     info.pInitialData = data.data();
-    if (vk.CreatePipelineCache(device, &info, nullptr, &pipelineCache) == VK_SUCCESS) return;
-    info.initialDataSize = 0;
-    vk.CreatePipelineCache(device, &info, nullptr, &pipelineCache);
+    if (vk.CreatePipelineCache(device, &info, nullptr, &pipelineCache) != VK_SUCCESS) {
+        info.initialDataSize = 0;
+        vk.CreatePipelineCache(device, &info, nullptr, &pipelineCache);
+    }
+    if (pipelineCache) vk.GetPipelineCacheData(device, pipelineCache, &savedSize_, nullptr);
 }
 
-void Gpu::savePipelines(bool force) {
-    ULONGLONG now = GetTickCount64();
-    if (!newPipelines || (!force && now - savedAt_ < 20'000)) return;
-    savedAt_ = now;
-    newPipelines = 0;
-    auto path = cachePath();
+void Gpu::savePipelines() {
+    if (!newPipelines.exchange(0) || !pipelineCache) return;
+    auto path = keptPath(".gamedeck");
     if (path.empty()) return;
     size_t size = 0;
     vk.GetPipelineCacheData(device, pipelineCache, &size, nullptr);
+    // All that was made was known already.
+    if (size <= savedSize_) return;
     std::vector<char> data(size);
-    if (!size || vk.GetPipelineCacheData(device, pipelineCache, &size, data.data()) != VK_SUCCESS) return;
-    // Written aside and then put in place: the game may be ended at any moment.
-    std::string aside = path + ".new";
-    FILE* file = fopen(aside.c_str(), "wb");
-    if (!file) return;
-    bool whole = fwrite(data.data(), 1, size, file) == size;
-    fclose(file);
-    if (whole) MoveFileExA(aside.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+    // Some more may have come in between; those are for the next time.
+    VkResult result = vk.GetPipelineCacheData(device, pipelineCache, &size, data.data());
+    if (result != VK_SUCCESS && result != VK_INCOMPLETE) return;
+    data.resize(size);
+    if (writeWhole(path, data)) savedSize_ = size;
 }
 
 }  // namespace gd

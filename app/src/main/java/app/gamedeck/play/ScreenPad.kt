@@ -2,277 +2,543 @@ package app.gamedeck.play
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
+import android.graphics.Rect
+import android.os.SystemClock
+import android.view.Choreographer
 import android.view.HapticFeedbackConstants
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
-import android.view.View
-import app.gamedeck.R
-import app.gamedeck.themed
 import kotlin.math.hypot
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
- * The controller drawn over the game. Every control is a view of its own, so Android shares the
- * fingers out between them and whatever a finger misses goes to the game underneath.
- *
- * It acts either as an Xbox pad or, for games that only know a keyboard, as keys.
+ * What the controls on the screen hold down, told to the game as a controller, keys and a mouse.
+ * Several controls may press the same thing; it is let go of with the last of them.
  */
-@SuppressLint("ViewConstructor")
-class ScreenPad(
-    context: Context,
-    private val asKeys: Boolean,
+class PadOutput(
     private val pad: (PadState) -> Unit,
     private val key: (action: Int, keyCode: Int) -> Unit,
-) : Board(context) {
+    private val mouse: Pointer,
+) {
     private val state = PadState()
-    private val heldKeys = HashSet<Int>()
-    private val unit = resources.displayMetrics.density
+    private val held = IntArray(Press.all.size)
+    private var changed = false
+    private var rightX = 0f
+    private var rightY = 0f
+    private var tiltX = 0f
+    private var tiltY = 0f
 
-    private class Spot(val view: View, val x: Float, val y: Float, val width: Float, val height: Float)
+    /** Whether the player holds what aims in most games. */
+    val aiming get() = held[AIM_TRIGGER] > 0 || held[AIM_BUTTON] > 0
 
-    private val spots = ArrayList<Spot>()
+    fun down(press: Press) {
+        if (held[press.index]++ == 0) set(press, true)
+    }
 
-    init {
-        // Positions are from the nearest corner, in dp; negative means from the right or bottom edge.
-        add(Stick(left = true), 30f, -168f, 132f, 132f)
-        add(Stick(left = false), -250f, -128f, 112f, 112f)
-        add(Cross(), 172f, -112f, 104f, 104f)
-        face(if (asKeys) "␣" else "A", PadState.A, -92f, -70f)
-        face(if (asKeys) "Esc" else "B", PadState.B, -54f, -116f)
-        face(if (asKeys) "E" else "X", PadState.X, -130f, -116f)
-        face(if (asKeys) "R" else "Y", PadState.Y, -92f, -162f)
-        add(Button(if (asKeys) "Shift" else "LB") { press(PadState.LB, it) }, 24f, 62f, 68f, 36f)
-        add(Button(if (asKeys) "Q" else "LT") { trigger(left = true, it) }, 24f, 18f, 68f, 36f)
-        add(Button(if (asKeys) "F" else "RB") { press(PadState.RB, it) }, -92f, 62f, 68f, 36f)
-        add(Button(if (asKeys) "Ctrl" else "RT") { trigger(left = false, it) }, -92f, 18f, 68f, 36f)
-        add(Button(if (asKeys) "Tab" else "⧉") { press(PadState.BACK, it) }, 108f, 18f, 46f, 30f)
-        add(Button(if (asKeys) "Enter" else "☰") { press(PadState.START, it) }, -154f, 18f, 46f, 30f)
-        if (!asKeys) {
-            add(Button("L3") { press(PadState.L3, it) }, 172f, -156f, 40f, 34f)
-            add(Button("R3") { press(PadState.R3, it) }, -296f, -52f, 40f, 34f)
+    fun up(press: Press) {
+        if (held[press.index] > 0 && --held[press.index] == 0) set(press, false)
+    }
+
+    private fun set(press: Press, down: Boolean) {
+        when (press.kind) {
+            Press.Kind.PAD -> {
+                state.buttons = if (down) state.buttons or press.code else state.buttons and press.code.inv()
+                changed = true
+            }
+            Press.Kind.LEFT_TRIGGER -> {
+                state.lt = if (down) PadState.FULL else 0
+                changed = true
+            }
+            Press.Kind.RIGHT_TRIGGER -> {
+                state.rt = if (down) PadState.FULL else 0
+                changed = true
+            }
+            Press.Kind.KEY -> key(if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, press.code)
+            Press.Kind.MOUSE -> mouse.hold(press.code, down)
+            Press.Kind.WHEEL -> if (down) mouse.wheel(press.code)
         }
     }
 
-    private fun add(view: View, x: Float, y: Float, width: Float, height: Float) {
-        spots += Spot(view, x, y, width, height)
+    /** Sticks from -1 to 1, with down positive as on the screen. */
+    fun left(x: Float, y: Float) {
+        state.lx = PadState.stick(x)
+        state.ly = PadState.stick(-y)
+        changed = true
     }
 
-    private fun face(label: String, bit: Int, x: Float, y: Float) =
-        add(Button(label) { press(bit, it) }, x, y, 46f, 46f)
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val width = MeasureSpec.getSize(widthMeasureSpec)
-        val height = MeasureSpec.getSize(heightMeasureSpec)
-        // Small screens get a smaller pad, so it never covers itself.
-        val scale = unit * minOf(1f, width / unit / 640f, height / unit / 340f)
-        for (spot in spots) {
-            val left = ((if (spot.x < 0) width / scale + spot.x else spot.x) * scale).roundToInt()
-            val top = ((if (spot.y < 0) height / scale + spot.y else spot.y) * scale).roundToInt()
-            val right = left + (spot.width * scale).roundToInt()
-            val bottom = top + (spot.height * scale).roundToInt()
-            place(spot.view, left, top, right, bottom)
-        }
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    fun right(x: Float, y: Float) {
+        rightX = x
+        rightY = y
+        right()
     }
 
-    /** Lets go of everything, for when the pad is taken off the screen. */
+    /** What turning the phone adds to the right stick. */
+    fun tilt(x: Float, y: Float) {
+        if (x == tiltX && y == tiltY) return
+        tiltX = x
+        tiltY = y
+        right()
+    }
+
+    private fun right() {
+        state.rx = PadState.stick(rightX + tiltX)
+        state.ry = PadState.stick(-(rightY + tiltY))
+        changed = true
+    }
+
+    /** Hands over what has changed since the last time, all at once. */
+    fun send() {
+        if (!changed) return
+        changed = false
+        pad(state)
+    }
+
     fun release() {
-        state.buttons = 0
-        state.lx = 0
-        state.ly = 0
-        state.rx = 0
-        state.ry = 0
-        state.lt = 0
-        state.rt = 0
-        changed()
-    }
-
-    private fun press(bit: Int, down: Boolean) {
-        state.buttons = if (down) state.buttons or bit else state.buttons and bit.inv()
-        changed()
-    }
-
-    private fun trigger(left: Boolean, down: Boolean) {
-        val value = if (down) PadState.FULL else 0
-        if (left) state.lt = value else state.rt = value
-        changed()
-    }
-
-    private fun changed() {
-        if (!asKeys) {
-            pad(state)
-            return
+        for (press in Press.all) {
+            if (held[press.index] == 0) continue
+            held[press.index] = 0
+            set(press, false)
         }
-        val wanted = HashSet<Int>()
-        for ((bit, code) in BUTTON_KEYS) if (state.buttons and bit != 0) wanted += code
-        if (state.lt > 0) wanted += KeyEvent.KEYCODE_Q
-        if (state.rt > 0) wanted += KeyEvent.KEYCODE_CTRL_LEFT
-        direction(state.lx, state.ly, wanted, KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_D)
-        direction(
-            state.rx, state.ry, wanted,
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT,
-        )
-        for (code in heldKeys - wanted) key(KeyEvent.ACTION_UP, code)
-        for (code in wanted - heldKeys) key(KeyEvent.ACTION_DOWN, code)
-        heldKeys.clear()
-        heldKeys += wanted
-    }
-
-    private fun direction(x: Int, y: Int, into: MutableSet<Int>, up: Int, left: Int, down: Int, right: Int) {
-        val edge = PadState.FULL * 2 / 5
-        if (y > edge) into += up
-        if (y < -edge) into += down
-        if (x < -edge) into += left
-        if (x > edge) into += right
-    }
-
-    private val lit = context.themed(R.attr.accent) and 0x00FFFFFF or (0x99 shl 24)
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-
-    private fun disc(canvas: Canvas, x: Float, y: Float, radius: Float, active: Boolean) {
-        paint.style = Paint.Style.FILL
-        paint.color = if (active) lit else 0x59101820
-        canvas.drawCircle(x, y, radius, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.5f * unit
-        paint.color = 0x80FFFFFF.toInt()
-        canvas.drawCircle(x, y, radius - unit, paint)
-    }
-
-    private fun label(canvas: Canvas, text: String, x: Float, y: Float, size: Float) {
-        paint.style = Paint.Style.FILL
-        paint.color = Color.WHITE
-        paint.alpha = 210
-        paint.textSize = size
-        canvas.drawText(text, x, y - (paint.ascent() + paint.descent()) / 2, paint)
-    }
-
-    @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
-    private inner class Button(private val text: String, private val act: (Boolean) -> Unit) : View(context) {
-        private var down = false
-
-        override fun onTouchEvent(event: MotionEvent): Boolean {
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> set(true)
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> set(false)
-            }
-            return true
-        }
-
-        private fun set(now: Boolean) {
-            down = now
-            // The game first: the way to the vibrator leads through another process.
-            act(now)
-            if (now) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            invalidate()
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            if (width > height) {
-                paint.style = Paint.Style.FILL
-                paint.color = if (down) lit else 0x59101820
-                canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), height / 2f, height / 2f, paint)
-            } else {
-                disc(canvas, width / 2f, height / 2f, width / 2f, down)
-            }
-            label(canvas, text, width / 2f, height / 2f, height * if (text.length > 2) 0.34f else 0.44f)
-        }
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    private inner class Stick(private val left: Boolean) : View(context) {
-        private var x = 0f
-        private var y = 0f
-        private var held = false
-
-        override fun onTouchEvent(event: MotionEvent): Boolean {
-            held = event.actionMasked != MotionEvent.ACTION_UP && event.actionMasked != MotionEvent.ACTION_CANCEL
-            val reach = width * 0.33f
-            x = if (held) (event.x - width / 2f) / reach else 0f
-            y = if (held) (event.y - height / 2f) / reach else 0f
-            val length = hypot(x, y)
-            if (length > 1f) {
-                x /= length
-                y /= length
-            }
-            if (left) {
-                state.lx = PadState.stick(x)
-                state.ly = PadState.stick(-y)
-            } else {
-                state.rx = PadState.stick(x)
-                state.ry = PadState.stick(-y)
-            }
-            changed()
-            invalidate()
-            return true
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            val middle = width / 2f
-            disc(canvas, middle, middle, middle, false)
-            disc(canvas, middle + x * width * 0.33f, middle + y * width * 0.33f, width * 0.2f, held)
-        }
-    }
-
-    /** The directional pad, with diagonals. */
-    @SuppressLint("ClickableViewAccessibility")
-    private inner class Cross : View(context) {
-        private var bits = 0
-
-        override fun onTouchEvent(event: MotionEvent): Boolean {
-            var now = 0
-            if (event.actionMasked != MotionEvent.ACTION_UP && event.actionMasked != MotionEvent.ACTION_CANCEL) {
-                val x = event.x / width - 0.5f
-                val y = event.y / height - 0.5f
-                if (x < -0.17f) now = now or PadState.LEFT
-                if (x > 0.17f) now = now or PadState.RIGHT
-                if (y < -0.17f) now = now or PadState.UP
-                if (y > 0.17f) now = now or PadState.DOWN
-            }
-            if (now != bits) {
-                bits = now
-                state.buttons = state.buttons and ALL.inv() or now
-                changed()
-                if (now != 0) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                invalidate()
-            }
-            return true
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            val third = width / 3f
-            disc(canvas, width / 2f, height / 2f, width / 2f, false)
-            val arrows = listOf(
-                Triple("▲", PadState.UP, 1.5f to 0.55f),
-                Triple("▼", PadState.DOWN, 1.5f to 2.45f),
-                Triple("◀", PadState.LEFT, 0.55f to 1.5f),
-                Triple("▶", PadState.RIGHT, 2.45f to 1.5f),
-            )
-            for ((text, bit, at) in arrows) {
-                if (bits and bit != 0) disc(canvas, at.first * third, at.second * third, third / 2, true)
-                label(canvas, text, at.first * third, at.second * third, third * 0.5f)
-            }
-        }
+        left(0f, 0f)
+        rightX = 0f
+        rightY = 0f
+        tiltX = 0f
+        tiltY = 0f
+        right()
+        send()
     }
 
     private companion object {
-        const val ALL = PadState.UP or PadState.DOWN or PadState.LEFT or PadState.RIGHT
-        val BUTTON_KEYS = listOf(
-            PadState.A to KeyEvent.KEYCODE_SPACE,
-            PadState.B to KeyEvent.KEYCODE_ESCAPE,
-            PadState.X to KeyEvent.KEYCODE_E,
-            PadState.Y to KeyEvent.KEYCODE_R,
-            PadState.LB to KeyEvent.KEYCODE_SHIFT_LEFT,
-            PadState.RB to KeyEvent.KEYCODE_F,
-            PadState.BACK to KeyEvent.KEYCODE_TAB,
-            PadState.START to KeyEvent.KEYCODE_ENTER,
-            PadState.UP to KeyEvent.KEYCODE_DPAD_UP,
-            PadState.DOWN to KeyEvent.KEYCODE_DPAD_DOWN,
-            PadState.LEFT to KeyEvent.KEYCODE_DPAD_LEFT,
-            PadState.RIGHT to KeyEvent.KEYCODE_DPAD_RIGHT,
-        )
+        val AIM_TRIGGER = Press.of("LT")!!.index
+        val AIM_BUTTON = Press.of("MOUSE_RIGHT")!!.index
+    }
+}
+
+/**
+ * The controller drawn over the game. It is one view for all the fingers, because only that way a
+ * finger can go from button to button, press two of them at once, or miss one by a little and still
+ * press it. A finger that lands on no control belongs to the game and is passed on to [game].
+ *
+ * Nothing is made anew while fingers move, and what the game is told never waits for the drawing.
+ */
+@SuppressLint("ViewConstructor", "ClickableViewAccessibility")
+class ScreenPad(
+    context: Context,
+    layout: PadLayout,
+    private val out: PadOutput,
+    private val game: Pointer,
+    private val cameraSpeed: Float,
+    private val presses: Presses,
+) : PadBoard(context, layout) {
+    /** What each finger is on, by its number: a button and maybe a second one, or a stick. */
+    private val first = arrayOfNulls<PadPart>(FINGERS)
+    private val second = arrayOfNulls<PadPart>(FINGERS)
+    private val onGame = BooleanArray(FINGERS)
+
+    /** When the touch that is being dealt with happened. */
+    private var happenedAt = 0L
+    private var tapped = false
+    private var shapedX = 0f
+    private var shapedY = 0f
+
+    init {
+        game.arrowWanted = parts.any { it.steer == Steer.MOUSE }
+    }
+
+    /** Android looks for its own swipes at the edges of the screen. From the controls none begin. */
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        systemGestureExclusionRects = parts.map { part ->
+            val reach = reach(part).roundToInt()
+            Rect(part.left - reach, part.top - reach, part.right + reach, part.bottom + reach)
+        }
+    }
+
+    /** Lets go of everything, for when the pad is covered or taken off the screen. */
+    fun release() {
+        for (id in 0 until FINGERS) {
+            first[id] = null
+            second[id] = null
+            onGame[id] = false
+        }
+        game.fingersCancelled()
+        for (part in parts) {
+            part.held = 0
+            part.directions = 0
+            leave(part)
+        }
+        out.release()
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        // A mouse works on the game, not on buttons made for fingers.
+        if (event.isFromSource(InputDevice.SOURCE_MOUSE)) return false
+        happenedAt = event.eventTime
+        val index = event.actionIndex
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN ->
+                down(event.getPointerId(index), event.getX(index), event.getY(index))
+            MotionEvent.ACTION_MOVE -> {
+                for (i in 0 until event.pointerCount) move(event.getPointerId(i), event.getX(i), event.getY(i))
+                game.fingersMoved()
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> up(event.getPointerId(index))
+            MotionEvent.ACTION_CANCEL -> {
+                presses.takenAway()
+                release()
+            }
+        }
+        out.send()
+        // The game first: the way to the vibrator leads through another process.
+        if (tapped) {
+            tapped = false
+            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        }
+        return true
+    }
+
+    private fun down(id: Int, x: Float, y: Float) {
+        if (id >= FINGERS) return
+        val part = nearest(x, y)
+        if (part == null) {
+            onGame[id] = true
+            game.fingerDown(id, x, y)
+            return
+        }
+        first[id] = part
+        if (part.control.kind == Control.Kind.BUTTON) {
+            press(part, x, y)
+            pair(id, x, y)
+            return
+        }
+        part.finger = id
+        if (part.control.kind == Control.Kind.STICK) {
+            // Its middle is where the finger is, so the thumb never has to look for it.
+            part.midX = x
+            part.midY = y
+            follow(part)
+        }
+        steer(part, x, y)
+    }
+
+    private fun move(id: Int, x: Float, y: Float) {
+        if (id >= FINGERS) return
+        if (onGame[id]) {
+            game.fingerMoved(id, x, y)
+            return
+        }
+        val part = first[id] ?: return
+        if (part.control.kind == Control.Kind.BUTTON) {
+            slide(id, part, x, y)
+            pair(id, x, y)
+        } else {
+            steer(part, x, y)
+        }
+    }
+
+    private fun up(id: Int) {
+        if (id >= FINGERS) return
+        if (onGame[id]) {
+            onGame[id] = false
+            game.fingerUp(id)
+            return
+        }
+        val part = first[id] ?: return
+        first[id] = null
+        if (part.control.kind == Control.Kind.BUTTON) {
+            unpress(part)
+            second[id]?.let(::unpress)
+            second[id] = null
+        } else {
+            leave(part)
+        }
+    }
+
+    private fun press(part: PadPart, x: Float, y: Float) {
+        part.press?.let(out::down)
+        if (part.held++ == 0) {
+            part.heldSince = happenedAt
+            part.fromEdge = minOf(minOf(x, width - x), minOf(y, height - y)) < ReadyPads.AWAY * look.unit
+            part.invalidate()
+        }
+        tapped = true
+    }
+
+    private fun unpress(part: PadPart) {
+        part.press?.let(out::up)
+        if (part.held > 0 && --part.held == 0) {
+            part.press?.let { presses.add(it.index, happenedAt - part.heldSince, part.fromEdge) }
+            part.invalidate()
+        }
+    }
+
+    /** How far next to a control a finger still takes it. */
+    private fun reach(part: PadPart) = if (part.control.kind == Control.Kind.STICK) part.width * STICK_MISS else MISS * scale
+
+    /** The control a finger meant: the one it is on, or one it missed by a little. */
+    private fun nearest(x: Float, y: Float): PadPart? {
+        var best: PadPart? = null
+        var least = Float.MAX_VALUE
+        for (i in parts.indices) {
+            val part = parts[i]
+            val button = part.control.kind == Control.Kind.BUTTON
+            if (!button && part.finger >= 0) continue
+            var away = part.distance(x, y)
+            if (away > reach(part)) continue
+            // A button right under the finger is what was meant, even next to a stick.
+            if (button && away <= 0) away -= part.width * 100f
+            if (away < least) {
+                least = away
+                best = part
+            }
+        }
+        return best
+    }
+
+    /** The button nearest to a point, other than [but]. */
+    private fun button(x: Float, y: Float, but: PadPart?): PadPart? {
+        var best: PadPart? = null
+        var least = Float.MAX_VALUE
+        for (i in parts.indices) {
+            val part = parts[i]
+            if (part === but || part.control.kind != Control.Kind.BUTTON) continue
+            val away = part.distance(x, y)
+            if (away < least) {
+                least = away
+                best = part
+            }
+        }
+        return best
+    }
+
+    /** A finger goes from one button to the next without being lifted. A button it only left stays held. */
+    private fun slide(id: Int, now: PadPart, x: Float, y: Float) {
+        val next = button(x, y, now) ?: return
+        val away = next.distance(x, y)
+        if (away > MISS * scale || away + STAY * scale > now.distance(x, y)) return
+        first[id] = next
+        if (second[id] === next) {
+            // It was held as the second one already.
+            second[id] = null
+        } else {
+            press(next, x, y)
+        }
+        unpress(now)
+    }
+
+    /** A thumb laid over the gap between two buttons holds both. */
+    private fun pair(id: Int, x: Float, y: Float) {
+        val one = first[id] ?: return
+        val now = second[id]
+        val other = button(x, y, one)
+        // Once held together they are not let go of at the first tremble.
+        val loose = if (now != null && now === other) LOOSE * scale else 0f
+        val near = one.distance(x, y)
+        val both = other != null && near > -INSIDE * scale - loose &&
+            other.distance(x, y).let { it <= GAP * scale + loose && it - near <= MIDDLE * scale + loose }
+        val next = if (both) other else null
+        if (next === now) return
+        second[id] = next
+        if (next != null) press(next, x, y)
+        now?.let(::unpress)
+    }
+
+    private fun steer(part: PadPart, x: Float, y: Float) {
+        val steer = part.steer ?: return
+        if (part.control.kind == Control.Kind.CROSS) {
+            val far = part.width / 2f
+            turn(part, steer, (x - (part.left + part.right) / 2f) / far, (y - (part.top + part.bottom) / 2f) / far)
+            return
+        }
+        val reach = part.width * PadPart.REACH
+        var dx = (x - part.midX) / reach
+        var dy = (y - part.midY) / reach
+        val far = hypot(dx, dy)
+        if (far > FOLLOW) {
+            // The stick comes along, so that turning back never needs the whole way back.
+            val pull = 1 - FOLLOW / far
+            part.midX += dx * pull * reach
+            part.midY += dy * pull * reach
+            dx -= dx * pull
+            dy -= dy * pull
+        }
+        when (steer) {
+            Steer.LEFT_STICK -> {
+                shape(dx, dy, LEFT_DEAD, 1f, 1f)
+                out.left(shapedX, shapedY)
+            }
+            Steer.RIGHT_STICK -> {
+                shape(dx, dy, RIGHT_DEAD, RIGHT_CURVE, cameraSpeed)
+                out.right(shapedX, shapedY)
+            }
+            Steer.MOUSE -> {
+                shape(dx, dy, RIGHT_DEAD, RIGHT_CURVE, 1f)
+                look(shapedX, shapedY)
+            }
+            else -> turn(part, steer, dx, dy)
+        }
+        val length = maxOf(1f, hypot(dx, dy))
+        part.pushX = dx / length
+        part.pushY = dy / length
+        drawSoon(part)
+    }
+
+    /** Holds down the keys of the direction a stick or a directional pad is pushed in. */
+    private fun turn(part: PadPart, steer: Steer, x: Float, y: Float) {
+        val far = hypot(x, y)
+        var now = 0
+        if (far > TURN) {
+            if (y < -far * SLANT) now = now or 1
+            if (x > far * SLANT) now = now or 2
+            if (y > far * SLANT) now = now or 4
+            if (x < -far * SLANT) now = now or 8
+        }
+        val before = part.directions
+        if (now == before) return
+        part.directions = now
+        for (direction in 0..3) {
+            val bit = 1 shl direction
+            if (now and bit != 0 && before and bit == 0) out.down(steer.presses[direction])
+            if (now and bit == 0 && before and bit != 0) out.up(steer.presses[direction])
+        }
+        if (part.control.kind == Control.Kind.CROSS) {
+            if (now != 0) tapped = true
+            part.invalidate()
+        }
+    }
+
+    /** Nothing in the middle, then smoothly from nothing to everything, the same in every direction. */
+    private fun shape(x: Float, y: Float, dead: Float, curve: Float, speed: Float) {
+        val far = hypot(x, y)
+        if (far <= dead) {
+            shapedX = 0f
+            shapedY = 0f
+            return
+        }
+        val part = minOf(1f, (far - dead) / (1 - dead))
+        val strength = minOf(1f, (if (curve == 1f) part else part.pow(curve)) * speed)
+        shapedX = x / far * strength
+        shapedY = y / far * strength
+    }
+
+    /** The finger has left a stick or a directional pad. */
+    private fun leave(part: PadPart) {
+        val steer = part.steer
+        if (steer == null) {
+            part.invalidate()
+            return
+        }
+        if (part.directions != 0) turn(part, steer, 0f, 0f)
+        when (steer) {
+            Steer.LEFT_STICK -> out.left(0f, 0f)
+            Steer.RIGHT_STICK -> out.right(0f, 0f)
+            Steer.MOUSE -> look(0f, 0f)
+            else -> Unit
+        }
+        part.finger = -1
+        part.pushX = 0f
+        part.pushY = 0f
+        part.translationX = 0f
+        part.translationY = 0f
+        part.invalidate()
+    }
+
+    // A stick is drawn thirty times a second at most: every drawing is one more picture for the
+    // graphics chip, which has the game's to draw.
+
+    private var drawnAt = 0L
+    private var drawing = false
+    private val draw = Runnable {
+        drawing = false
+        drawnAt = SystemClock.uptimeMillis()
+        for (i in parts.indices) {
+            val part = parts[i]
+            if (part.control.kind != Control.Kind.STICK || part.finger < 0) continue
+            follow(part)
+            part.invalidate()
+        }
+    }
+
+    private fun drawSoon(part: PadPart) {
+        if (drawing || part.finger < 0) return
+        drawing = true
+        postDelayed(draw, maxOf(0L, DRAW_EVERY - (SystemClock.uptimeMillis() - drawnAt)))
+    }
+
+    /** Moves a stick under its finger, never over the edge of the screen. */
+    private fun follow(part: PadPart) {
+        part.translationX = (part.midX - part.width / 2f).coerceIn(-part.left.toFloat(), (width - part.right).toFloat())
+        part.translationY = (part.midY - part.height / 2f).coerceIn(-part.top.toFloat(), (height - part.bottom).toFloat())
+    }
+
+    // A stick that moves the mouse does so with every picture of the screen, for as long as it is pushed.
+
+    private var lookX = 0f
+    private var lookY = 0f
+    private var lookedAt = 0L
+    private var looking = false
+
+    private val lookOn = Choreographer.FrameCallback(::moveMouse)
+
+    private fun look(x: Float, y: Float) {
+        lookX = x
+        lookY = y
+        if (looking || (x == 0f && y == 0f)) return
+        looking = true
+        lookedAt = 0
+        Choreographer.getInstance().postFrameCallback(lookOn)
+    }
+
+    private fun moveMouse(now: Long) {
+        if (lookX == 0f && lookY == 0f) {
+            looking = false
+            return
+        }
+        if (lookedAt != 0L) {
+            val seconds = minOf(0.05f, (now - lookedAt) / 1e9f)
+            game.push(lookX * MOUSE_SPEED * seconds, lookY * MOUSE_SPEED * seconds)
+        }
+        lookedAt = now
+        Choreographer.getInstance().postFrameCallback(lookOn)
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(draw)
+        drawing = false
+        lookX = 0f
+        lookY = 0f
+        super.onDetachedFromWindow()
+    }
+
+    private companion object {
+        /** Android numbers fingers from 0 and gives the lowest free number to a new one. */
+        const val FINGERS = 16
+
+        // In dp of the layout.
+        const val MISS = 14f
+        const val STAY = 4f
+        const val GAP = 12f
+        const val MIDDLE = 5f
+        const val INSIDE = 2f
+        const val LOOSE = 4f
+
+        /** How far next to a stick a finger still takes it, in widths of the stick. */
+        const val STICK_MISS = 0.18f
+        const val FOLLOW = 1.4f
+
+        const val LEFT_DEAD = 0.10f
+        const val RIGHT_DEAD = 0.06f
+        const val RIGHT_CURVE = 1.5f
+
+        /** From where a direction counts, and how far from an axis its neighbour joins in. */
+        const val TURN = 0.28f
+        const val SLANT = 0.38f
+
+        const val DRAW_EVERY = 33L
+
+        /** Points of the Windows desktop in a second, with the stick pushed all the way. */
+        const val MOUSE_SPEED = 900f
     }
 }

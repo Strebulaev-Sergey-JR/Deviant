@@ -5,7 +5,7 @@ handler of faults, and gives it the code that needs no change for the place it i
 
 --- a/dlls/ntdll/Makefile.in
 +++ b/dlls/ntdll/Makefile.in
-@@ -51,6 +51,7 @@
+@@ -51,6 +51,7 @@ SOURCES = \
  	unix/env.c \
  	unix/file.c \
  	unix/fsync.c \
@@ -23,7 +23,7 @@ handler of faults, and gives it the code that needs no change for the place it i
  #include "ddk/wdm.h"
  
  #include "fsync.h"
-@@ -1813,6 +1814,7 @@
+@@ -1866,6 +1867,7 @@ void server_init_process_done(void)
              wow64_params->Flags &= ~PROCESS_PARAMS_IMAGE_KEY_MISSING;
          }
      }
@@ -41,7 +41,7 @@ handler of faults, and gives it the code that needs no change for the place it i
  #include "wine/debug.h"
  
  WINE_DEFAULT_DEBUG_CHANNEL(virtual);
-@@ -1924,6 +1925,7 @@
+@@ -1924,6 +1925,7 @@ struct deferred_code
      int         fd;
      off_t       offset;    /* of base in the file */
      size_t      left;      /* chunks that were not read yet */
@@ -49,7 +49,7 @@ handler of faults, and gives it the code that needs no change for the place it i
      INT_PTR     delta;     /* how far it is from where it was linked to be */
      UINT        rva;       /* of base */
      off_t       relocs;    /* offset of the relocations in the file */
-@@ -1948,6 +1950,7 @@
+@@ -1948,6 +1950,7 @@ static void remove_deferred_code( char *base, size_t size )
      {
          if (code->base < base || code->base >= base + size) continue;
          list_remove( &code->entry );
@@ -57,7 +57,7 @@ handler of faults, and gives it the code that needs no change for the place it i
          close( code->fd );
          free( code->blocks );
          free( code );
-@@ -2233,6 +2236,7 @@
+@@ -2233,13 +2236,26 @@ static BOOL fill_deferred_chunk( struct deferred_code *code, size_t idx )
      char *data, *dest = code->base + pos;
  
      if (code->filled[idx]) return TRUE;
@@ -65,9 +65,10 @@ handler of faults, and gives it the code that needs no change for the place it i
      if ((data = anon_mmap_alloc( total, PROT_READ | PROT_WRITE )) == MAP_FAILED) return FALSE;
      if (!read_whole( code->fd, data, size, code->offset + pos )) goto failed;
      if (relocs_size)
-@@ -2240,6 +2244,17 @@
+     {
          if (!read_whole( code->fd, data + size, relocs_size, code->relocs + code->blocks[idx].from )) goto failed;
          if (!relocate_deferred_chunk( code, data, code->rva + pos, size, data + size, relocs_size )) goto failed;
++        if (code->kept) kept_code_relocated( code->kept, idx );
      }
 +    else if (code->kept && kept_code_put( code->kept, idx, data, size ))
 +    {
@@ -83,7 +84,55 @@ handler of faults, and gives it the code that needs no change for the place it i
      if (mremap( data, size, size, MREMAP_MAYMOVE | MREMAP_FIXED, dest ) == MAP_FAILED) goto failed;
      if (total > size) munmap( data + size, total - size );
      code->filled[idx] = 1;
-@@ -3760,6 +3775,7 @@
+@@ -2299,6 +2315,47 @@ static void fill_deferred_range( const char *start, size_t size )
+ }
+ 
+ 
++/***********************************************************************
++ *           fill_used_code
++ *
++ * What was needed of an image the last time will be needed again, and it is there already: better all
++ * of it now than piece by piece in the middle of a game. virtual_mutex must be held by caller.
++ */
++static void fill_used_code( const char *start, size_t size )
++{
++    struct deferred_code *code;
++
++    LIST_FOR_EACH_ENTRY( code, &deferred_codes, struct deferred_code, entry )
++    {
++        size_t idx, from, count = (code->size + DEFERRED_CHUNK - 1) / DEFERRED_CHUNK;
++
++        if (!code->kept || code->base < start || code->base >= start + size) continue;
++        for (idx = 0; idx < count; idx++)
++        {
++            char *dest = code->base + idx * DEFERRED_CHUNK, *data;
++            size_t length;
++
++            for (from = idx; idx < count; idx++)
++            {
++                if (code->filled[idx] || kept_code_known( code->kept, idx ) != KEPT_HERE) break;
++                if (code->blocks && code->blocks[idx].to != code->blocks[idx].from) break;
++            }
++            if (idx == from) continue;
++            length = min( (idx - from) * DEFERRED_CHUNK, code->size - from * DEFERRED_CHUNK );
++            if (!(data = kept_code_map( code->kept, from, length ))) continue;
++            if (mremap( data, length, length, MREMAP_MAYMOVE | MREMAP_FIXED, dest ) == MAP_FAILED)
++            {
++                munmap( data, length );
++                continue;
++            }
++            memset( code->filled + from, 1, idx - from );
++            code->left -= idx - from;
++            mprotect_range( dest, length, 0, 0 );
++        }
++    }
++}
++
++
+ /***********************************************************************
+  *           mprotect_exec
+  *
+@@ -3760,6 +3817,7 @@ static BOOL defer_section( struct file_view *view, int fd, size_t start, size_t
      if (tail && map_file_into_view( view, fd, start + size - tail, tail, offset + size - tail, vprot, TRUE ))
          goto failed;
      if (mprotect( base, code->size, PROT_NONE )) goto failed;
@@ -91,10 +140,20 @@ handler of faults, and gives it the code that needs no change for the place it i
  
      LIST_FOR_EACH_ENTRY( next, &deferred_codes, struct deferred_code, entry )
          if (next->base > base) break;
-@@ -5460,6 +5476,61 @@
+@@ -4065,6 +4123,8 @@ static NTSTATUS map_image_into_view( struct file_view *view, const UNICODE_STRIN
+                  sec[i].Characteristics, debugstr_us(nt_name), sec[i].Name );
+     }
+ 
++    if (deferred) fill_used_code( ptr, total_size );
++
+ #ifdef VALGRIND_LOAD_PDB_DEBUGINFO
+     VALGRIND_LOAD_PDB_DEBUGINFO(fd, ptr, total_size, ptr - (char *)wine_server_get_ptr( image_info->base ));
+ #endif
+@@ -5459,6 +5519,61 @@ static NTSTATUS grow_thread_stack( char *page, struct thread_stack_info *stack_i
+ }
  
  
- /***********************************************************************
++/***********************************************************************
 + *           keeper_hold
 + *
 + * Whether keeper.c may put something else with the same content in the place of these pages. Then it
@@ -149,11 +208,10 @@ handler of faults, and gives it the code that needs no change for the place it i
 +}
 +
 +
-+/***********************************************************************
+ /***********************************************************************
   *           virtual_handle_fault
   */
- NTSTATUS virtual_handle_fault( EXCEPTION_RECORD *rec, void *stack )
-@@ -5521,6 +5592,9 @@
+@@ -5521,6 +5636,9 @@ NTSTATUS virtual_handle_fault( EXCEPTION_RECORD *rec, void *stack )
          {
              if ((vprot & VPROT_WRITEWATCH) || is_write_watch_range( page, 1 ))
                  ret = STATUS_SUCCESS;

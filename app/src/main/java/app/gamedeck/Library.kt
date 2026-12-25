@@ -23,18 +23,40 @@ data class Game(
 
 /** The owned games, with a copy on disk so the library opens at once and works offline. */
 object Library {
+    private class Shown(val steamId: String, val games: List<Game>) {
+        val byNumber = games.associateBy { it.appId }
+    }
+
+    private var shown: Shown? = null
+
     private fun file(context: Context) = File(context.filesDir, "library.json")
 
-    fun cached(context: Context, steamId: String): List<Game> = try {
-        val saved = JSONObject(file(context).readText())
-        if (saved.getString("steamid") != steamId) emptyList()
-        else parse(saved.getJSONArray("games"), saved.optJSONObject("art") ?: JSONObject())
-    } catch (e: Exception) {
-        emptyList()
+    /** Read from the disk the first time, which is not for the main thread. */
+    fun cached(context: Context, steamId: String): List<Game> = shown(context, steamId).games
+
+    /** The game with this number, if the account has it. */
+    fun owned(context: Context, steamId: String, appId: Int): Game? = shown(context, steamId).byNumber[appId]
+
+    @Synchronized
+    private fun shown(context: Context, steamId: String): Shown {
+        shown?.takeIf { it.steamId == steamId }?.let { return it }
+        val games = try {
+            val saved = JSONObject(file(context).readText())
+            if (saved.getString("steamid") != steamId) emptyList()
+            else parse(saved.getJSONArray("games"), saved.optJSONObject("art") ?: JSONObject())
+        } catch (e: Exception) {
+            emptyList()
+        }
+        return Shown(steamId, games).also { shown = it }
+    }
+
+    @Synchronized
+    private fun show(steamId: String, games: List<Game>) {
+        shown = Shown(steamId, games)
     }
 
     fun fetch(context: Context, session: Session): List<Game> {
-        val token = URLEncoder.encode(WebSession.get(session).accessToken, "UTF-8")
+        val token = URLEncoder.encode(WebSession.get(context, session).accessToken, "UTF-8")
         val url = "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?access_token=$token" +
             "&steamid=${session.steamId}&include_appinfo=1&include_played_free_games=1"
         val connection = URL(url).openConnection() as HttpURLConnection
@@ -43,6 +65,8 @@ object Library {
             connection.connectTimeout = 15_000
             connection.readTimeout = 30_000
             connection.instanceFollowRedirects = false
+            // Steam may take a token back before its time. The next try gets a new one.
+            if (connection.responseCode == 401) WebSession.clear(context)
             // The address carries the token, so errors must not include it.
             if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
             val text = connection.inputStream.bufferedReader().use { it.readText() }
@@ -54,7 +78,7 @@ object Library {
         val art = saved(context)?.takeIf { it.optString("steamid") == session.steamId }?.optJSONObject("art") ?: JSONObject()
         addArt(games, art)
         write(context, session.steamId, games, art)
-        return parse(games, art)
+        return parse(games, art).also { show(session.steamId, it) }
     }
 
     /** Raised when more or better pictures are asked for, so that saved addresses are replaced. */
@@ -118,7 +142,9 @@ object Library {
         file(context).writeText(JSONObject().put("steamid", steamId).put("games", games).put("art", art).toString())
     }
 
+    @Synchronized
     fun clear(context: Context) {
+        shown = null
         file(context).delete()
     }
 

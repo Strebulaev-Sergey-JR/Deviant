@@ -47,7 +47,7 @@
     <string name="steam_client">Ouvrir Steam pour Windows</string>
     <string name="steam_client_note">Rarement utile : les jeux qui ont besoin de Steam le lancent eux-mêmes</string>
     <string name="windows_test">Vérifier que les jeux démarrent</string>
-    <string name="windows_test_note">Test rapide. Télécharge environ 90 Mo et occupe 500 Mo</string>
+    <string name="windows_test_note">Test rapide. Télécharge environ 80 Mo et occupe 500 Mo</string>
     <string name="copy_report">Copier le rapport</string>
     <string name="copied">Copié</string>
     <string name="screenshot">Capture d’écran</string>
@@ -144,7 +144,6 @@
     <string name="starting">Démarrage…</string>
     <string name="preparing_windows">Préparation de Windows. La première fois prend quelques minutes.</string>
     <string name="step_download">Téléchargement de la prise en charge de Windows : %1$d %%</string>
-    <string name="step_check">Vérification du téléchargement…</string>
     <string name="step_unpack">Décompression…</string>
     <string name="step_steam_download">Téléchargement de Steam…</string>
     <string name="step_steam_install">Installation de Steam…</string>
@@ -153,6 +152,8 @@
     <string name="step_steam_update">Mise à jour de Steam… %1$d%%</string>
     <string name="steam_asks">Steam n’a pas accepté la connexion, le jeu démarre sans lui. Si cela se répète, déconnectez-vous de l’appli puis reconnectez-vous.</string>
     <string name="steam_alone">Steam n’a pas répondu, le jeu démarre sans lui.</string>
+    <string name="not_owned">Steam indique que votre compte ne possède pas ce jeu.</string>
+    <string name="plays_elsewhere">Votre compte joue sur un autre appareil. Fermez d’abord le jeu là-bas.</string>
     <string name="closing">Fermeture du jeu…</string>
     <string name="no_program">Aucun programme Windows trouvé dans ce jeu. Choisis-en un dans les réglages de lancement.</string>
     <string name="ended_early">Windows s’est arrêté avant d’afficher quoi que ce soit (code %1$d).</string>
@@ -171,12 +172,14 @@
         <item>Bas</item>
     </string-array>
     <string-array name="direct3d">
+        <item>Automatique</item>
         <item>DXVK</item>
-        <item>Deviant (bêta)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="translators">
+        <item>Automatique</item>
         <item>FEX</item>
-        <item>Deviant (bêta)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>Automatique</item>
@@ -285,12 +288,14 @@
         <item>Flou, le moins de RAM</item>
     </string-array>
     <string-array name="direct3d_notes">
-        <item>Fonctionne avec la plupart des jeux</item>
-        <item>Le nôtre, encore en test</item>
+        <item>Selon le jeu et le téléphone</item>
+        <item>Standard, fonctionne sur Vulkan</item>
+        <item>Le nôtre, fait pour les téléphones</item>
     </string-array>
     <string-array name="translator_notes">
-        <item>Fonctionne avec la plupart des jeux</item>
-        <item>La nôtre, encore en test</item>
+        <item>Selon le jeu et le téléphone</item>
+        <item>Standard</item>
+        <item>Le nôtre, fait pour les téléphones</item>
     </string-array>
     <string-array name="control_notes">
         <item>Pour les jeux faits pour la manette</item>
@@ -371,4 +376,74 @@
     <string name="steam_family">Famille Steam</string>
     <string name="steam_support">Assistance Steam</string>
     <string name="steam_voice_title">Chat vocal</string>
+    <string name="done">Terminé</string>
+    <string name="edit_controls">Modifier les boutons</string>
+    <string name="edit_hint">Fais glisser les boutons</string>
+    <string name="pad_size">Taille</string>
+    <string name="pad_opacity">Opacité</string>
+    <string name="pad_button">Attribuer</string>
+    <string name="pad_add">Ajouter</string>
+    <string name="pad_layouts_title">Dispositions</string>
+    <string-array name="pad_layouts">
+        <item>Standard</item>
+        <item>Grands boutons</item>
+        <item>Jeu de tir</item>
+    </string-array>
+    <string-array name="key_layouts">
+        <item>Standard</item>
+        <item>Flèches, Z, X, C</item>
+        <item>WASD et souris</item>
+    </string-array>
+    <string-array name="control_kinds">
+        <item>Bouton</item>
+        <item>Stick</item>
+        <item>Croix directionnelle</item>
+    </string-array>
+    <string-array name="steers">
+        <item>Stick gauche</item>
+        <item>Stick droit</item>
+        <item>Croix directionnelle</item>
+        <item>WASD</item>
+        <item>Flèches</item>
+        <item>Souris</item>
+    </string-array>
+    <string-array name="mouse_buttons">
+        <item>Clic gauche</item>
+        <item>Clic droit</item>
+        <item>Clic molette</item>
+        <item>Molette vers le haut</item>
+        <item>Molette vers le bas</item>
+    </string-array>
+    <string-array name="mouse_labels">
+        <item>LMB</item>
+        <item>RMB</item>
+        <item>MMB</item>
+        <item>▲</item>
+        <item>▼</item>
+    </string-array>
+    <string name="key_space">Espace</string>
+    <string name="control_settings">Réglages des commandes</string>
+    <string name="camera_speed">Vitesse de la caméra</string>
+    <string name="camera_speed_note">Sensibilité du stick droit</string>
+    <string name="mouse_speed">Vitesse de la souris</string>
+    <string name="mouse_speed_note">Aussi pour le pavé tactile</string>
+    <string name="tilting">Visée gyroscopique</string>
+    <string name="tilting_note">Tourne le téléphone pour bouger la caméra</string>
+    <string-array name="tilt_modes">
+        <item>Désactivée</item>
+        <item>En visant</item>
+        <item>Toujours</item>
+    </string-array>
+    <string-array name="tilt_notes">
+        <item>Sticks uniquement</item>
+        <item>Tant que LT ou le clic droit est maintenu</item>
+        <item>En plus du stick droit</item>
+    </string-array>
+    <string name="vibration">Vibration</string>
+    <string name="vibration_note">De la manette ou, sans manette, du téléphone</string>
+    <string name="controller_buttons">Boutons de la manette</string>
+    <string name="controller_buttons_note">Échanger les boutons d’une manette connectée</string>
+    <string name="usual">Standard</string>
+    <string name="step_return">Retour au jeu…</string>
+    <string name="update_downloading">Téléchargement de la mise à jour…</string>
 </resources>
