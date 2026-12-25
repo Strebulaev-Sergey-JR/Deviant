@@ -77,94 +77,38 @@ claims='{"iss":"steam","sub":"76561197960287930","aud":["client","web","renew","
 fake_token="$(part '{"typ":"JWT","alg":"EdDSA"}').$(part "$claims").$(head -c 64 /dev/zero | base64 -w0 | tr '+/' '-_' | tr -d '=')"
 signin="--es signin gamedecktest:76561197960287930:$fake_token"
 here=$(cd "$(dirname "$0")" && pwd)
-# Which part of the whole test makes Steam's browser come up?
-part_of_test() { # first line, line after the last
-    eval "$(awk -v from="$1" -v to="$2" 'index($0, from) == 1 { on = 1 } index($0, to) == 1 { on = 0 } on' "$0")"
-}
-case $ORDER in
-input) part_of_test 'say "64-bit window, input' 'say "32-bit window"' ;;
-download) part_of_test 'say "a downloaded game' 'say "3D picture"' ;;
-legacy) part_of_test 'say "3D picture"' "say \"GameDeck's own Direct3D 11" ;;
-direct3d) part_of_test "say \"GameDeck's own Direct3D 11" "say \"GameDeck's own translator" ;;
-translator) part_of_test "say \"GameDeck's own translator" 'if grep -q gamedeckcpu' ;;
-esac
-on am force-stop $package
-sleep 3
-launch=$((launch + 1))
-say "first start of Steam, $ORDER"
-on "am start -n $package/.play.GameActivity --el launch $launch --ez steam true --es variables '' $signin"
-for i in $(seq 60); do [ "$(state steamui_login SetLoginState)" -ge 1 ] && break; sleep 3; done
-say "ready: $(state steamui_html CreateResponse) created, $(state steamui_html BrowserReady) ready, $(state steamui_login SetLoginState) signing in"
-collect first
-for log in steamui_html webhelper cef_log; do as_app "cat \"$logs/$log.txt\"" > "$results/first.$log.txt" 2>&1; done
-on am force-stop $package
-sleep 5
-for hive in system user; do as_app "cat files/wine/prefix/$hive.reg" > "$results/$hive.reg" 2>&1; done
-as_app "find files -type f -size -200000k ! -name \"*.log\" -exec md5sum {} +" > "$results/files.txt" 2>&1
-exit 0
-if [ "$(state steamui_html BrowserReady)" = 0 ]; then
-    # Steam was the first program ever here. Does it change anything if another one was there before?
-    start window.exe ""
-    wait_for '^window' 120
-    sleep 5
-    launch=50
-    on am force-stop $package
-    on "am start -n $package/.play.GameActivity --el launch 51 --ez steam true $signin"
-    for i in $(seq 20); do [ "$(state steamui_login SetLoginState)" -ge 1 ] && break; sleep 3; done
-    say "after another program: $(state steamui_html CreateResponse) created, $(state steamui_html BrowserReady) ready, $(state steamui_login SetLoginState) signing in"
-    collect second
-fi
-as_app "mkdir -p files/games/999/bin files/settings"
-as_app "cp files/test/window.exe files/games/999/bin/Game.exe"
-as_app "touch files/games/999/bin/steam_api64.dll"
-# Where each thread of the browser stands. The container's processes are the host's as well.
-stacks() { # name
-    for pid in $(pgrep -f 'cef.win64.steamwebhelper.exe'); do
-        sudo cat "/proc/$pid/maps" > "$results/$1.$pid.maps"
-        tr '\0' ' ' < "/proc/$pid/cmdline" | cut -c1-600 > "$results/$1.$pid.cmd"
-        for t in /proc/"$pid"/task/*; do echo "${t##*/} $(sudo cat "$t/stat" | cut -d' ' -f3,14,15) $(sudo cat "$t/syscall")"; done > "$results/$1.$pid.tasks" 2>&1
-        sudo STACKS="$results/$1.$pid.stacks" timeout 60 gdb -q -batch -nx -iex 'set auto-solib-add off' -iex 'set debuginfod enabled off' \
-            -p "$pid" -x "$here/stacks.py" > "$results/$1.$pid.gdb" 2>&1 &
+first_line() { # log, pattern, seconds: how long until the pattern is there once more than before
+    local before=$(eval "echo \$had_$1")
+    while [ $(($(date +%s) - began)) -lt "$3" ]; do
+        [ "$(state "$1" "$2")" -gt "$before" ] && { echo $(($(date +%s) - began)); return; }
+        sleep 1
     done
-    wait
-    sudo chmod a+r "$results"/*
+    echo never
 }
-# Which of the other tests makes Steam's browser come up? One after the other, with Steam after each.
-opens() { # name, variables
-    ready=$(state steamui_html BrowserReady)
-    launch=$((launch + 1))
+steam_start() { # name
     on am force-stop $package
-    sleep 2
-    on "am start -n $package/.play.GameActivity --el launch $launch --ez steam true $signin --es variables '$2'" >/dev/null
-    for i in $(seq 25); do [ "$(state steamui_html BrowserReady)" -gt "$ready" ] && break; sleep 1; done
-    say "Steam after $1: ready $(($(state steamui_html BrowserReady) - ready))"
-    collect "after-$1"
+    sleep 3
+    had_steamui_html=$(state steamui_html BrowserReady)
+    had_steamui_login=$(state steamui_login WaitingForCredentials)
+    launch=$((launch + 1))
+    began=$(date +%s)
+    on "am start -n $package/.play.GameActivity --el launch $launch --ez steam true --es variables '' $signin" >/dev/null
+    ready=$(first_line steamui_html BrowserReady "$2")
+    asks=$(first_line steamui_login WaitingForCredentials "$2")
+    say "$1: browser ready after $ready s, signing in after $asks s"
+    collect "$1"
 }
-opens nothing ''
-opens traced 'WINEDEBUG=err+all,+msg,+win,+pid,+timestamp'
-opens again ''
-start window.exe "WINEDEBUG=err+all,+loaddll"
-wait_for '^window' 60; sleep 3
-on input tap 750 300; sleep 1
-on input keyevent KEYCODE_A; sleep 1
-on input swipe 1142 626 1142 626 300; sleep 3
-opens touched ''
-start window32.exe "WINEDEBUG=err+all,+loaddll"
-wait_for '^window' 60; sleep 5
-opens window32 ''
-start vulkan.exe "WINEDEBUG=err+all"
-wait_for 'frames 200|failed|no device|cannot|missing' 60; sleep 3
-opens vulkan ''
-echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false,"translator":"OWN"}' > "$results/0.json"
-device push "$results/0.json" /data/local/tmp/0.json >/dev/null
-as_app "cp /data/local/tmp/0.json files/settings/0.json"
-for round in 1 2 3; do
-    start cpu64.exe 'GAMEDECK_TEST_FILE=C:\\gamedeck-test.log;WINEDEBUG=err+all'
-    wait_for '^[0-9]+ failed' 120
-    collect "looking$round"
-    grep -E 'FAILED|looking|alone|of 4000|not there|code number|ended with|failed$' "$results/looking$round.test.log"
+steam_start first 240
+as_app "mkdir -p files/settings"
+for n in 1 2 3 4 5 6; do
+    for translator in READY OWN; do
+        echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false,"translator":"'$translator'"}' > "$results/0.json"
+        device push "$results/0.json" /data/local/tmp/0.json >/dev/null
+        as_app "cp /data/local/tmp/0.json files/settings/0.json"
+        steam_start $translator$n 90
+        say "own translator loaded: $(grep -c gamedeckcpu "$results/$translator$n.wine.log"), stack overflows: $(grep -c 'stack overflow' "$results/$translator$n.wine.log")"
+    done
 done
-opens cpu64 ''
 exit 0
 fi
 
@@ -230,6 +174,10 @@ wait_for '^window' 180
 sleep 8
 collect window32
 check "a 32-bit window appeared" '^window 1280 720 bits 32' "$results/window32.test.log"
+
+as_app "cat files/wine/prefix/system.reg" > "$results/system.reg"
+# Windows forgets a font that was registered from another folder, and Steam's windows need this one.
+check "Windows knows its own fonts" '^"Tahoma .TrueType."="tahoma\.ttf"' "$results/system.reg"
 
 say "a downloaded game, found and started the way Play does it"
 as_app "mkdir -p files/games/999/bin && cp files/test/window.exe files/games/999/bin/Game.exe"

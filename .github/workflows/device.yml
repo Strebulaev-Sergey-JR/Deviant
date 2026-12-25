@@ -65,7 +65,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        order: [input, download, legacy, direct3d, translator]
+        order: [full, steam, steamtime]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -83,8 +83,7 @@ jobs:
       - run: timeout 50m tests/device/run.sh input/app-debug.apk input results
         env:
           STEAM_MINUTES: 5
-          ONLY: steamtime
-          ORDER: ${{ matrix.order }}
+          ONLY: ${{ matrix.order }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
