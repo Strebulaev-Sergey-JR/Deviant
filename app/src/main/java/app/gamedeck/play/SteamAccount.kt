@@ -65,8 +65,9 @@ class SteamAccount(private val context: Context, val user: Long, val appId: Int)
     fun cloud(facts: SteamFacts): SaveSync? {
         // A game without room there has no saves in Steam's cloud.
         if (facts.room <= 0) return null
+        val anew = !own.isDirectory
         val places = SavePlaces(File(prefix, "drive_c"), Games.folder(context, appId), saves(), facts.rules, user)
-        return SaveSync(places, facts.room, facts.mostSaves, File(place, "saves"), File(place, "kept"))
+        return SaveSync(places, facts.room, facts.mostSaves, File(place, "saves"), File(place, "kept")).apply { if (anew) begin() }
     }
 
     /** Takes what Steam knows of the stats. False when there are none in this game. */

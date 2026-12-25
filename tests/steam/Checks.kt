@@ -250,6 +250,18 @@ private fun sync(folder: File) {
     same("sent", there(cloud), mapOf("three.sav" to "c", "two.sav" to "b2"))
     same("only what was left", cloud.ended, "sent [two.sav], dropped [slot/one.sav]")
     same("nothing changed here", here(), mapOf("three.sav" to "c", "two.sav" to "b2"))
+    same("what the game deleted has a copy", "a" in keptNow(), true)
+
+    own.deleteRecursively()
+    own.mkdirs()
+    fresh().begin()
+    fresh().sync(cloud) { true }
+    same("lost with a folder, not deleted by the game", here(), mapOf("three.sav" to "c", "two.sav" to "b2"))
+    same("and still there", there(cloud), mapOf("three.sav" to "c", "two.sav" to "b2"))
+    play("two.sav", "b2 and more", 2500)
+    fresh().begin()
+    same("what was played before a start is still to be sent", fresh().unsent(), listOf("two.sav"))
+    play("two.sav", "b2", 2000)
 
     cloud.empty = true
     same("a cloud that seems empty", fails(cloud), "Steam's list of saves is not whole")

@@ -208,6 +208,7 @@ class LightSteam private constructor(
             if (!target.isFile || !target.readBytes().contentEquals(data)) target.writeBytes(data)
         }
         account.saves()
+        account.cloud(facts)?.begin()
         account.begin()
         SteamLater.plan(context)
         if (online()) {

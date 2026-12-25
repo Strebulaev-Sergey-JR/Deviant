@@ -52,6 +52,15 @@ class SaveSync(
 
     private fun near() = places.all().map { (name, file) -> places.key(name) to Near(name, file, sha(file.readBytes())) }.toMap()
 
+    /**
+     * A game is about to begin, or Windows was set up anew. What is missing here by now was not deleted
+     * by the game: it went with a folder of the game or of Windows, and has to come back from Steam
+     * instead of going there as well.
+     */
+    fun begin() {
+        if (before.keys.retainAll(near().keys)) remember()
+    }
+
     /** What the phone has and Steam has not, by the names the game knows. */
     fun unsent(): List<String> = near().filter { (key, one) -> before[key] != one.sha }.map { it.value.name }
 
@@ -116,8 +125,8 @@ class SaveSync(
         val left = far.keys - gone.map { it.name }.toSet()
         val after = near.mapValues { it.value.file.length() } + (left - near.keys).associateWith { far.getValue(it).size }
         if (after.values.sum() > room || most in 1 until after.size) throw IOException("The saves do not fit in Steam's cloud")
-        // What is about to be replaced there was made without this phone knowing of it.
-        for (step in up.filter { it.keep }) far.getValue(step.name).let { keep(it.name, read(cloud, it)) }
+        // What is about to be replaced there was made without this phone knowing of it, and what goes is nowhere else.
+        for (step in up.filter { it.keep } + gone) far.getValue(step.name).let { keep(it.name, read(cloud, it)) }
 
         fun named(step: Step) = far[step.name]?.name ?: near.getValue(step.name).name
         val now = cloud.change(up.map(::named), gone.map(::named)) {
