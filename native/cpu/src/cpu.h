@@ -49,10 +49,10 @@ struct alignas(16) State {
     uint32_t vectorControl = 0x1F80;  // MXCSR
     uint64_t rounding = 0;       // the same as the processor has it
     alignas(16) uint8_t operand[16] = {};  // for helpers
-    alignas(16) uint8_t spare[16] = {};
     alignas(16) uint8_t vector[16][16] = {};
     uint64_t media[8] = {};  // the numbers of the x87 unit as doubles, or those of MMX
     alignas(16) uint8_t upper[16][16] = {};  // the upper halves of the registers of AVX
+    alignas(16) uint8_t spare[16] = {};      // the upper half of what helpers get
     uint64_t written = 0;    // where code that has to look after itself wrote last
 
     uint32_t flags() const;  // as x86 keeps them

@@ -705,11 +705,26 @@ private:
 
     // ---- AVX ----
 
+    // Compilers choose for themselves in which order arguments are worked out, but not inside of
+    // braces, and the same cases have to come out everywhere.
+    struct Operands {
+        int reg, other;
+        bool memory;
+    };
+    struct Form {
+        int prefix, table, code;
+        bool twice, both;
+        int first;
+        bool memoryOnly = false;
+    };
+    void modrm(const Operands& o) { modrm(o.reg, o.other, o.memory); }
+
     // Puts the new prefix in the place of the old ones. What names the operands is there already.
-    void vex(int prefix, int table, int code, bool twice, bool both, int first, bool brief = true) {
+    void vex(const Form& f) {
+        const auto [prefix, table, code, twice, both, first, memoryOnly] = f;
         const int last = (~first & 15) << 3 | int(both) << 2 | prefix;
         std::vector<uint8_t> all;
-        if (brief && !table && !twice && !(rex & 3) && random.one(2)) {
+        if (!table && !twice && !(rex & 3) && random.one(2)) {
             all = {0xC5, uint8_t((rex & 4 ? 0 : 0x80) | last)};
         } else {
             const int which = table == 0x38 ? 2 : table == 0x3A ? 3 : 1;
@@ -723,9 +738,9 @@ private:
     int anyVector() { return int(random.below(wide ? 16 : 8)); }
     int anyOf(int registers) { return int(random.below(uint32_t(registers))); }
     // `reg`, `first` and `from` are vectors.
-    void three(int prefix, int table, int code, bool twice, bool both, int first, bool memoryOnly = false) {
-        modrm(anyVector(), anyVector(), memoryOnly || random.one(4));
-        vex(prefix, table, code, twice, both, first);
+    void three(const Form& f) {
+        modrm({anyVector(), anyVector(), f.memoryOnly || random.one(4)});
+        vex(f);
     }
     int general(bool changed) {
         hasRex = wide;
@@ -747,86 +762,86 @@ private:
         switch (random.below(24)) {
             case 0: case 1: case 2: case 3: {
                 const int code = pick(plain);
-                return three(code >= 0x60 || random.one(2), 0, code, false, both, anyVector());
+                return three({code >= 0x60 || random.one(2), 0, code, false, both, anyVector()});
             }
             case 4: case 5: case 6: {
                 const int code = pick(plain38);
-                return three(1, 0x38, code, (code == 0x45 || code == 0x47) && random.one(2), both, anyVector());
+                return three({1, 0x38, code, (code == 0x45 || code == 0x47) && random.one(2), both, anyVector()});
             }
-            case 7: case 8: return three(1, 0x38, pick(alone38), false, both, 0);
+            case 7: case 8: return three({1, 0x38, pick(alone38), false, both, 0});
             case 9: {
                 static const uint8_t halves[] = {0x16, 0x36, 0x19, 0x1A, 0x5A};
                 const int code = pick(halves);
                 const bool lone = code != 0x16 && code != 0x36;
-                return three(1, 0x38, code, false, true, lone ? 0 : anyVector(), code == 0x1A || code == 0x5A);
+                return three({1, 0x38, code, false, true, lone ? 0 : anyVector(), code == 0x1A || code == 0x5A});
             }
             case 10: case 11: {
                 static const uint8_t codes[] = {0x0F, 0x0E, 0x0C, 0x0D, 0x02, 0x42, 0x04, 0x05};
                 const int code = pick(codes);
-                three(1, 0x3A, code, false, both, code == 4 || code == 5 ? 0 : anyVector());
+                three({1, 0x3A, code, false, both, code == 4 || code == 5 ? 0 : anyVector()});
                 return code == 0x0F ? putNumber(random.below(40), 1) : constant();
             }
             case 12: case 13: {
                 static const uint8_t codes[] = {0x06, 0x46, 0x00, 0x01, 0x18, 0x38, 0x19, 0x39};
                 const int code = pick(codes);
                 const bool lone = code < 2 || (code & 15) == 9;
-                three(1, 0x3A, code, code < 2, true, lone ? 0 : anyVector());
+                three({1, 0x3A, code, code < 2, true, lone ? 0 : anyVector()});
                 return constant();
             }
             case 14:
-                three(1, 0x3A, 0x4A + anyOf(3), false, both, anyVector());
+                three({1, 0x3A, 0x4A + anyOf(3), false, both, anyVector()});
                 return putNumber(anyVector() << 4, 1);
             case 15: {
                 static const uint8_t kinds[] = {2, 4, 6}, wideKinds[] = {2, 6, 3, 7};
                 const int code = 0x71 + anyOf(3);
-                modrm(code < 0x73 ? pick(kinds) : pick(wideKinds), anyVector(), false);
-                vex(1, 0, code, false, both, anyVector());
+                modrm({code < 0x73 ? pick(kinds) : pick(wideKinds), anyVector(), false});
+                vex({1, 0, code, false, both, anyVector()});
                 return putNumber(random.below(random.one(3) ? 70 : 20), 1);
             }
             case 16: {
                 // Shuffles, with a prefix that tells of what.
-                if (random.one(2)) three(1 + anyOf(3), 0, 0x70, false, both, 0);
-                else three(anyOf(2), 0, 0xC6, false, both, anyVector());
+                if (random.one(2)) three({1 + anyOf(3), 0, 0x70, false, both, 0});
+                else three({anyOf(2), 0, 0xC6, false, both, anyVector()});
                 return constant();
             }
             case 17: case 18: {
                 static const uint16_t moves[] = {0x010, 0x110, 0x011, 0x111, 0x26F, 0x27F, 0x212, 0x312, 0x216, 0x3F0};
                 const int code = pick(moves);
-                return three(code >> 8, 0, code & 0xFF, false, both, 0, code == 0x3F0);
+                return three({code >> 8, 0, code & 0xFF, false, both, 0, code == 0x3F0});
             }
             case 19: {
                 static const uint16_t moves[] = {0x210, 0x310, 0x211, 0x311, 0x012, 0x112, 0x016, 0x116, 0x013, 0x113, 0x017, 0x117, 0x27E, 0x1D6};
                 const int code = pick(moves), low = code & 0xFF;
                 const bool scalar = low == 0x10 || low == 0x11, memory = low == 0x13 || low == 0x17 || code == 0x112 || code == 0x116 || random.one(2);
                 const bool lone = low == 0x13 || low == 0x17 || low == 0x7E || low == 0xD6 || (scalar && memory);
-                modrm(anyVector(), anyVector(), memory);
-                return vex(code >> 8, 0, low, false, false, lone ? 0 : anyVector());
+                modrm({anyVector(), anyVector(), memory});
+                return vex({code >> 8, 0, low, false, false, lone ? 0 : anyVector()});
             }
             case 20: {
                 // To general registers, and from there.
                 switch (random.below(5)) {
-                    case 0: modrm(general(true), anyVector(), false); return vex(1, 0, 0xD7, false, both, 0);
-                    case 1: modrm(general(true), anyVector(), false); return vex(anyOf(2), 0, 0x50, false, both, 0);
-                    case 2: modrm(anyVector(), general(false), random.one(3)); return vex(1, 0, 0x6E, wide && random.one(2), false, 0);
+                    case 0: modrm({general(true), anyVector(), false}); return vex({1, 0, 0xD7, false, both, 0});
+                    case 1: modrm({general(true), anyVector(), false}); return vex({anyOf(2), 0, 0x50, false, both, 0});
+                    case 2: modrm({anyVector(), general(false), random.one(3)}); return vex({1, 0, 0x6E, wide && random.one(2), false, 0});
                     case 3: {
                         static const uint8_t codes[] = {0x20, 0x22, 0x21};
                         const int code = pick(codes);
                         const bool memory = random.one(3);
-                        modrm(anyVector(), code == 0x21 ? anyVector() : general(false), memory);
-                        vex(1, 0x3A, code, code == 0x22 && wide && random.one(2), false, anyVector());
+                        modrm({anyVector(), code == 0x21 ? anyVector() : general(false), memory});
+                        vex({1, 0x3A, code, code == 0x22 && wide && random.one(2), false, anyVector()});
                         return constant();
                     }
                     default: {
                         const int code = 0x14 + anyOf(4);
-                        modrm(anyVector(), general(true), random.one(3));
-                        vex(1, 0x3A, code, code == 0x16 && wide && random.one(2), false, 0);
+                        modrm({anyVector(), general(true), random.one(3)});
+                        vex({1, 0x3A, code, code == 0x16 && wide && random.one(2), false, 0});
                         return constant();
                     }
                 }
             }
             case 21: {
                 const int code = random.one(4) ? 0x41 : 0x60 + anyOf(4);
-                three(1, code == 0x41 ? 0x38 : 0x3A, code, false, false, 0);
+                three({1, code == 0x41 ? 0x38 : 0x3A, code, false, false, 0});
                 return code == 0x41 ? void() : constant();
             }
             case 22:
@@ -837,7 +852,7 @@ private:
                 } else {
                     static const uint8_t codes[] = {0x2C, 0x2D, 0x2E, 0x2F, 0x8C, 0x8E};
                     const int code = pick(codes);
-                    return three(1, 0x38, code, code >= 0x8C && random.one(2), both, anyVector(), true);
+                    return three({1, 0x38, code, code >= 0x8C && random.one(2), both, anyVector(), true});
                 }
             default: return gather(c, both);
         }
@@ -849,15 +864,16 @@ private:
         int mask = anyVector();
         while (mask == to || mask == places) mask = anyVector();
         const bool far = random.one(2);
-        modrm(2, places, false);
-        vex(1, 0, far ? 0x73 : 0x72, false, true, places);
+        modrm({2, places, false});
+        vex({1, 0, far ? 0x73 : 0x72, false, true, places});
         putNumber(far ? 58 : 26, 1);
         const std::vector<uint8_t> before = body;
         body.clear();
         rex = (to & 8 ? 4 : 0) | (places & 8 ? 2 : 0);
-        put({0x44 | (to & 7) << 3, anyOf(4) << 6 | (places & 7) << 3 | (random.one(2) ? 6 : 7)});
+        const int scale = anyOf(4), base = random.one(2) ? 6 : 7;
+        put({0x44 | (to & 7) << 3, scale << 6 | (places & 7) << 3 | base});
         putNumber(anyOf(100), 1);
-        vex(1, 0x38, 0x90 | int(far) | anyOf(2) << 1, random.one(2), both, mask);
+        vex({1, 0x38, 0x90 | int(far) | anyOf(2) << 1, random.one(2), both, mask});
         body.insert(body.begin(), before.begin(), before.end());
         (void)c;
     }
@@ -868,27 +884,27 @@ private:
         static const uint8_t arithmetic[] = {0x58, 0x58, 0x59, 0x59, 0x5C, 0x5C, 0x5D, 0x5E, 0x5F};
         size = 4;
         switch (random.below(12)) {
-            case 0: case 1: return three(all, 0, pick(arithmetic), false, both, anyVector());
-            case 2: case 3: return three(one, 0, random.one(6) ? 0x51 : pick(arithmetic), false, false, anyVector());
+            case 0: case 1: return three({all, 0, pick(arithmetic), false, both, anyVector()});
+            case 2: case 3: return three({one, 0, random.one(6) ? 0x51 : pick(arithmetic), false, false, anyVector()});
             case 4: case 5: case 6: case 7: {
                 static const uint8_t rows[] = {0x90, 0xA0, 0xB0};
                 const int kind = 6 + anyOf(10);
-                return three(1, 0x38, pick(rows) | kind, twice, kind >= 8 && kind & 1 ? false : both, anyVector());
+                return three({1, 0x38, pick(rows) | kind, twice, kind >= 8 && kind & 1 ? false : both, anyVector()});
             }
             case 8: {
                 const bool scalar = random.one(3);
-                three(scalar ? one : all, 0, 0xC2, false, !scalar && both, anyVector());
+                three({scalar ? one : all, 0, 0xC2, false, !scalar && both, anyVector()});
                 return putNumber(random.below(32), 1);
             }
             case 9:
-                if (random.one(3)) return three(all, 0, 0x51, false, both, 0);
-                return three(twice ? 1 : 3, 0, random.one(3) ? 0xD0 : 0x7C + anyOf(2), false, both, anyVector());
+                if (random.one(3)) return three({all, 0, 0x51, false, both, 0});
+                return three({twice ? 1 : 3, 0, random.one(3) ? 0xD0 : 0x7C + anyOf(2), false, both, anyVector()});
             case 10: {
                 const int code = random.one(3) ? 0x40 | int(twice) : random.one(2) ? 8 | int(twice) : 0x0A | int(twice);
-                three(1, 0x3A, code, false, code != 0x41 && (code & 0x4A) != 0x0A && both, code == 8 || code == 9 ? 0 : anyVector());
+                three({1, 0x3A, code, false, code != 0x41 && (code & 0x4A) != 0x0A && both, code == 8 || code == 9 ? 0 : anyVector()});
                 return putNumber(random.below(code >= 0x40 ? 256 : 8), 1);
             }
-            default: return three(all, 0, 0x2E | anyOf(2), false, false, 0);
+            default: return three({all, 0, 0x2E | anyOf(2), false, false, 0});
         }
     }
 
@@ -898,15 +914,15 @@ private:
         const int code = twice ? pick(doubles) : pick(narrow), low = code & 0xFF;
         size = 4;
         if (low == 0x1D) {
-            three(1, 0x3A, 0x1D, false, random.one(2), 0);
+            three({1, 0x3A, 0x1D, false, random.one(2), 0});
             putNumber(random.below(8), 1);
             return 0;
         }
         const bool scalar = code == 0x25A || code == 0x35A || low == 0x2C || low == 0x2D || low == 0x2A;
         const int to = low == 0x2C || low == 0x2D ? general(true) : anyVector();
         const int from = low == 0x2A ? general(false) : anyVector();
-        modrm(to, from, random.one(4));
-        vex(code >> 8, 0, low, wide && (low & 0xF0) == 0x20 && random.one(2), !scalar && random.one(2), code == 0x25A || code == 0x35A || low == 0x2A ? anyVector() : 0);
+        modrm({to, from, random.one(4)});
+        vex({code >> 8, 0, low, wide && (low & 0xF0) == 0x20 && random.one(2), !scalar && random.one(2), code == 0x25A || code == 0x35A || low == 0x2A ? anyVector() : 0});
         return low == 0x5A ? twice ? 4 : 8 : 0;
     }
 
@@ -916,18 +932,18 @@ private:
         const int to = general(true), from = general(false);
         size = twice ? 8 : 4;
         switch (random.below(9)) {
-            case 0: modrm(to, from, memory); return vex(0, 0x38, 0xF2, twice, false, general(false));
+            case 0: modrm({to, from, memory}); return vex({0, 0x38, 0xF2, twice, false, general(false)});
             case 1: {
-                modrm(1 + anyOf(3), from, memory);
-                return vex(0, 0x38, 0xF3, twice, false, general(true));
+                modrm({1 + anyOf(3), from, memory});
+                return vex({0, 0x38, 0xF3, twice, false, general(true)});
             }
-            case 2: modrm(to, from, memory); return vex(0, 0x38, 0xF5, twice, false, general(false));
-            case 3: modrm(to, from, memory); return vex(2 + anyOf(2), 0x38, 0xF5, twice, false, general(false));
-            case 4: modrm(to, from, memory); return vex(3, 0x38, 0xF6, twice, false, general(true));
-            case 5: case 6: case 7: modrm(to, from, memory); return vex(anyOf(4), 0x38, 0xF7, twice, false, general(false));
+            case 2: modrm({to, from, memory}); return vex({0, 0x38, 0xF5, twice, false, general(false)});
+            case 3: modrm({to, from, memory}); return vex({2 + anyOf(2), 0x38, 0xF5, twice, false, general(false)});
+            case 4: modrm({to, from, memory}); return vex({3, 0x38, 0xF6, twice, false, general(true)});
+            case 5: case 6: case 7: modrm({to, from, memory}); return vex({anyOf(4), 0x38, 0xF7, twice, false, general(false)});
             default:
-                modrm(to, from, memory);
-                vex(3, 0x3A, 0xF0, twice, false, 0);
+                modrm({to, from, memory});
+                vex({3, 0x3A, 0xF0, twice, false, 0});
                 return putNumber(random.below(256), 1);
         }
     }
@@ -946,7 +962,7 @@ private:
         }
         if (!c.lane && random.one(30)) {
             c.resultLane = 4;
-            append(c, [&] { three(1, 0x38, 0x13, false, random.one(2), 0); });
+            append(c, [&] { three({1, 0x38, 0x13, false, random.one(2), 0}); });
             return;
         }
         const int count = 1 + int(random.below(c.lane ? 4 : 6));
