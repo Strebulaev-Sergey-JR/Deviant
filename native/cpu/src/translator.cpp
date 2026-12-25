@@ -204,6 +204,11 @@ void Translator::flagsOf(Reg result, int size, Reg carryBit, Reg overflowBit) {
     if (wants(PF)) mov(true, PARITY, result);
     if (!wants(CF | ZF | SF | OF)) return;
     const bool setCarry = wants(CF) && carryBit != ZR, setOverflow = wants(OF) && overflowBit != ZR;
+    if (size < 4 && !wants(CF | SF) && !setOverflow) {
+        logicImm(false, 3, ZR, result, size == 1 ? 0xFF : 0xFFFF);
+        carry = Carry::Added;
+        return;
+    }
     carry = Carry::Subtracted;
     if (setCarry && !setOverflow && !wants(ZF | SF)) {
         cmp(false, ZR, carryBit);
@@ -704,7 +709,8 @@ Reg Translator::inRegister(const Second& s, int size, Reg spare) {
 
 // Works out one of the eight basic operations with the flags that are wanted. Without `needed`
 // the result itself does not matter, and `result` is only a place to use.
-void Translator::compute(AluOp op, int size, Reg a, Second b, Reg result, bool needed) {
+void Translator::compute(AluOp op, int size, Reg a, Second b, Reg result, bool needed, bool isAlone) {
+    const uint32_t part = size == 1 ? 0xFF : 0xFFFF;
     const bool x = size == 8, flags = wants(CF | ZF | SF | OF);
     const bool sub = op == AluOp::Sub || op == AluOp::Cmp || op == AluOp::Sbb;
     const bool withCarry = op == AluOp::Adc || op == AluOp::Sbb;
@@ -723,12 +729,25 @@ void Translator::compute(AluOp op, int size, Reg a, Second b, Reg result, bool n
             const Reg other = inRegister(b, size, BRIEF);
             carryAsAfter(form);
             adcSbc(x, sub, flags, result, a, other);
+        } else if (size < 4 && flags && sub && result == ZR && !wants(SF | OF) && (isAlone || b.constant)) {
+            // Which one is larger shows in whole registers as well, once there is nothing else in them.
+            const uint32_t value = uint32_t(b.value) & part;
+            if (b.constant && !value && !isAlone && !wants(CF)) {
+                logicImm(false, 3, ZR, a, part);
+                carry = Carry::Added;
+            } else {
+                if (!isAlone) ubfx(false, BRIEF, a, 0, 8 * size);
+                const Reg first = isAlone ? a : BRIEF;
+                if (b.constant) constantAdd(false, true, true, ZR, first, value, FLAGS);
+                else cmpPart(first, b.reg, logOf(size));
+                carry = form;
+            }
         } else if (size < 4 && flags) {
             // At the top of a register the processor's flags are right for small numbers too.
             const int up = 32 - 8 * size;
             lsl(false, BRIEF, a, up);
-            if (b.constant) movImm(FLAGS, uint32_t(b.value) << up);
-            addSub(false, sub, true, BRIEF, BRIEF, b.constant ? FLAGS : b.reg, LSL, b.constant ? 0 : up);
+            if (b.constant) constantAdd(false, sub, true, BRIEF, BRIEF, int32_t(uint32_t(b.value) << up), FLAGS);
+            else addSub(false, sub, true, BRIEF, BRIEF, b.reg, LSL, up);
             if (result != ZR) lsr(false, result, BRIEF, up);
             carry = form;
         } else if (flags || result != ZR) {
@@ -747,6 +766,19 @@ void Translator::compute(AluOp op, int size, Reg a, Second b, Reg result, bool n
         if (needed && (result != same || (size == 4 && options.wide))) mov(size != 4, result, same);
         flagsOf(same, size);
         return;
+    }
+    const uint32_t bits = uint32_t(b.value) & part;
+    if (op == AluOp::And && size < 4 && b.constant && bits && flags && result == ZR && (bits <= part >> 1 || !wants(SF))) {
+        // What is left is never below zero, or nobody asks.
+        if (!wants(CF) && logicImm(false, 3, ZR, a, bits)) {
+            carry = Carry::Added;
+            return;
+        }
+        if (bits <= part >> 1 && logicImm(false, 0, BRIEF, a, bits)) {
+            cmp(false, BRIEF, ZR);
+            carry = Carry::Subtracted;
+            return;
+        }
     }
     const uint64_t value = x ? uint64_t(b.value) : uint32_t(b.value);
     const bool direct = op == AluOp::And && size >= 4 && flags && !wants(CF);
@@ -939,7 +971,7 @@ void Translator::alu(const Instruction& i, AluOp op, Second b, bool keepCarry) {
     const bool restore = keepCarry && wants(CF) && wants(ZF | SF | OF);
     if (restore) readFlags(T6);
     if (keepCarry) wanted &= ~CF;
-    compute(op, size, a, b, result, needed && !locked);
+    compute(op, size, a, b, result, needed && !locked, !locked && i.to.kind != Operand::Register);
     wanted = all;
     if (restore) {
         ubfx(false, T6, T6, 29, 1);

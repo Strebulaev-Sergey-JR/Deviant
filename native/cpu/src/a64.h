@@ -67,6 +67,8 @@ struct Assembler : Words {
     void cmpImm(bool x, Reg n, uint32_t imm12) { addSubImm(x, true, true, ZR, n, imm12); }
     // Compares with the sign-extended low part of a register: 0 byte, 1 half, 2 word.
     void cmpSigned(bool x, Reg n, Reg m, int part) { put(0x6B20801Fu | sf(x) | rm(m) | uint32_t(part) << 13 | rn(n)); }
+    // The same with nothing above that part: 0 byte, 1 half.
+    void cmpPart(Reg n, Reg m, int part) { put(0x6B20001Fu | rm(m) | uint32_t(part) << 13 | rn(n)); }
     void adcSbc(bool x, bool sbc, bool flags, Reg d, Reg n, Reg m) {
         put(0x1A000000u | sf(x) | uint32_t(sbc) << 30 | uint32_t(flags) << 29 | rm(m) | rn(n) | d);
     }

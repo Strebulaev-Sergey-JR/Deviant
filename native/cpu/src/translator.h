@@ -362,7 +362,7 @@ private:
     int waiting[32], waitingSize[32] = {}, nextWaiter = 0;
 
     // Instructions that need more than a few lines.
-    void compute(AluOp op, int size, Reg a, Second b, Reg result, bool needed);
+    void compute(AluOp op, int size, Reg a, Second b, Reg result, bool needed, bool isAlone = false);
     void withCarryNarrow(bool sub, int size, Reg a, Second b, Reg result);
     void alu(const Instruction& i, AluOp op, Second b, bool keepCarry);
     template <typename F> void evenOrNot(int size, Reg at, const F& write, bool atOnce = false);

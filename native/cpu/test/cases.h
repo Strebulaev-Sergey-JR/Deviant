@@ -134,6 +134,7 @@ public:
         const int count = 1 + int(random.below(6));
         for (int n = 0; n < count; n++) append(c, [this] { any(); });
         if (kind == 1) string(c);
+        if (kind == 2 || kind == 3) comparing(c);
         c.undefined = toHost(undefined);
         return c;
     }
@@ -465,6 +466,40 @@ private:
                 hasRex = false;
                 return modrm(1, 0, true);
             }
+        }
+    }
+
+    // Compares small numbers and asks for one thing about them. All flags are written anew then, so nobody
+    // wants the others, and they need not be right.
+    void comparing(Case& c) {
+        for (uint32_t times = 1 + random.below(3); times; times--) {
+            append(c, [this] {
+                size = 1 << random.below(2);
+                if (size == 2) prefixes.push_back(0x66);
+                const int large = size > 1;
+                const auto constant = [this] { putNumber(random.one(3) ? 0 : int64_t(random.value()), size); };
+                switch (random.below(6)) {
+                    case 0: toPlace({0x80 | large}, 7); return constant();
+                    case 1: toPlace({0xF6 | large}, 0); return constant();
+                    case 2: return toPlace({0x38 | large});
+                    case 3: return toRegister({0x3A | large});
+                    case 4: return toPlace({0x84 | large});
+                    default: {
+                        put({0x84 | large});
+                        const int reg = target(size);
+                        return modrm(reg, reg, false);
+                    }
+                }
+            });
+            append(c, [this] {
+                size = 1;
+                toPlace({0x0F, 0x90 | int(random.below(16))}, 0);
+            });
+            append(c, [this] {
+                hasRex = false;
+                put({0x81, 0xC0 | target(4)});
+                putNumber(int64_t(random.value()), 4);
+            });
         }
     }
 
