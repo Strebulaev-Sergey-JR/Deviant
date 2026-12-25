@@ -82,6 +82,7 @@ struct StorageDesc {
     bool texture = true;       // may be read by shaders
     bool volume = false;
     bool lockable = true;
+    bool discards = false;     // depth that nobody misses once the picture is shown or another takes its turn
 };
 
 // Memory that a game may write with the widest instructions.
@@ -140,6 +141,8 @@ public:
     Ref<Image> image;
     bool ownMips = false;       // made by Direct3D out of the first level,
     bool staleMips = false;     // and not of what is there now
+    // The smaller levels are to be made anew.
+    void outgrow();
     bool dirty = false;         // whether any part may wait to be brought to the chip
 
 private:
@@ -311,8 +314,9 @@ private:
     std::vector<Ref<Volume9>> volumes_;
 };
 
-// The bytes of vertices or indices. A game writes them where the chip reads them, as long as nothing
-// was drawn with them; from then on it gets a copy, except where it promises to stay out of the way.
+// The bytes of vertices or indices. A game writes them where the chip reads them. Once something was drawn
+// with them it goes on in a new place that begins as the old one was, unless it promises to stay out of the
+// way; only for a small part of many bytes there is a copy aside.
 class Bytes9 : public Counted {
 public:
     Bytes9(Device9& owner, UINT size, DWORD usage, D3DPOOL pool, UINT bind) : owner(owner), size(size), usage(usage), pool(pool), bind_(bind) {}
@@ -322,7 +326,7 @@ public:
     // What to draw with, brought up to date.
     Buffer* ready() {
         used_ = true;
-        if (first_ < last_) upload();
+        if (first_ < last_) bring();
         return buffer_.get();
     }
 
@@ -332,13 +336,16 @@ public:
     const D3DPOOL pool;
 
 private:
-    void upload();
+    void bring();
+    // A new place for all of the bytes, which are [from].
+    void renew(const uint8_t* from);
 
     const UINT bind_;
     Ref<Buffer> buffer_;
     AlignedBytes memory_;        // the copy, which then is what counts
-    UINT first_ = 0, last_ = 0;  // bytes of it the chip lacks
-    bool used_ = false;
+    UINT first_ = 0, last_ = 0;  // bytes the game has written or is writing, that the chip was not told of
+    UINT locks_ = 0;
+    bool used_ = false;          // whether the chip may be reading what is there now
 };
 
 class Vertices9 final : public Resource9<IDirect3DVertexBuffer9, Bytes9> {

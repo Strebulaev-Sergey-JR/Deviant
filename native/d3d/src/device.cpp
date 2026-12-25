@@ -86,6 +86,7 @@ HRESULT Device::CreateBuffer(const D3D11_BUFFER_DESC* desc, const D3D11_SUBRESOU
     if (out) *out = nullptr;
     if (!desc || !desc->ByteWidth) return E_INVALIDARG;
     if (desc->Usage == D3D11_USAGE_IMMUTABLE && !data) return E_INVALIDARG;
+    if (desc->Usage == D3D11_USAGE_DYNAMIC && (desc->CPUAccessFlags & D3D11_CPU_ACCESS_READ)) return E_INVALIDARG;
     if (desc->MiscFlags & (D3D11_RESOURCE_MISC_TILED | D3D11_RESOURCE_MISC_TILE_POOL)) return E_INVALIDARG;
     if (!out) return S_FALSE;
     D3D11_BUFFER_DESC d = *desc;

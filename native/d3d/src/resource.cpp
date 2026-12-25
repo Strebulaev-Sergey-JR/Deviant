@@ -16,20 +16,28 @@ Buffer::~Buffer() {
 }
 
 bool Buffer::create(const D3D11_SUBRESOURCE_DATA* data) {
-    const Use use = desc.Usage == D3D11_USAGE_STAGING && (desc.CPUAccessFlags & D3D11_CPU_ACCESS_READ) ? Use::Readback : Use::Upload;
+    use_ = desc.CPUAccessFlags & D3D11_CPU_ACCESS_READ ? Use::Readback : Use::Upload;
     const VkDeviceSize size = std::max(desc.ByteWidth, 16u);
-    if (!gpu.place(size, use, slice)) return false;
+    if (!gpu.place(size, use_, slice)) return false;
     front = slice;
     coherent = slice.slab->memory.coherent;
     if (data && data->pSysMem) memcpy(slice.mapped, data->pSysMem, desc.ByteWidth);
     // To the end of the place: a shader may read a whole register there.
     else memset(slice.mapped, 0, size_t(slice.slab->memory.size));
+    tell(0, uint32_t(size));
     return true;
+}
+
+void Buffer::tell(uint32_t start, uint32_t size) const {
+    if (coherent || !size) return;
+    const VkDeviceSize atom = gpu.caps.properties.limits.nonCoherentAtomSize, from = (front.offset + start) / atom * atom;
+    VkMappedMemoryRange range = {VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE, nullptr, front.memory, from, alignUp(front.offset + start + size - from, atom)};
+    gpu.vk.FlushMappedMemoryRanges(gpu.device, 1, &range);
 }
 
 Slice Buffer::fresh() {
     Shelf* shelf = shelf_;
-    if (!shelf) shelf_ = shelf = &gpu.shelf(std::max(desc.ByteWidth, 16u));
+    if (!shelf) shelf_ = shelf = &gpu.shelf(std::max(desc.ByteWidth, 16u), use_);
     Slice s;
     return gpu.fresh(*shelf, s) ? s : front;
 }

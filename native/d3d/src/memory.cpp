@@ -178,7 +178,7 @@ void Gpu::giveBack() {
         }
         if (now - shelvesAt_ >= IDLE_MS / 4) {
             shelvesAt_ = now;
-            for (auto& [stride, shelf] : shelves_) {
+            for (auto& [kind, shelf] : shelves_) {
                 Guard inner(shelf->lock);
                 takeBack(*shelf);
                 for (auto& s : shelf->slabs)
@@ -202,9 +202,9 @@ Gpu::Account Gpu::account() {
     VkDeviceSize unused = 0;
     {
         Guard guard(shelvesLock_);
-        for (auto& [stride, shelf] : shelves_) {
+        for (auto& [kind, shelf] : shelves_) {
             Guard inner(shelf->lock);
-            for (auto& s : shelf->slabs) unused += (s->count - s->out) * stride;
+            for (auto& s : shelf->slabs) unused += (s->count - s->out) * shelf->stride;
         }
     }
     Guard guard(memoryLock_);
@@ -324,12 +324,12 @@ bool Gpu::place(VkDeviceSize size, Use use, Slice& out) {
     return true;
 }
 
-Shelf& Gpu::shelf(VkDeviceSize size) {
+Shelf& Gpu::shelf(VkDeviceSize size, Use use) {
     // An eighth lies unused at the most, and there are not too many kinds.
     size = alignUp(size, std::max(GRAIN, std::bit_floor(size) / 8));
     Guard guard(shelvesLock_);
-    auto& known = shelves_[size];
-    if (!known) known = std::make_unique<Shelf>(size);
+    auto& known = shelves_[{use, size}];
+    if (!known) known = std::make_unique<Shelf>(size, use);
     return *known;
 }
 
@@ -363,7 +363,7 @@ bool Gpu::fresh(Shelf& shelf, Slice& out) {
         slab->count = uint32_t(std::max<VkDeviceSize>(1, bytes / shelf.stride));
         slab->shelf = &shelf;
         slab->index = shelf.slabs.size();
-        if (!wide(slab->count * shelf.stride, Use::Upload, slab->memory)) {
+        if (!wide(slab->count * shelf.stride, shelf.use, slab->memory)) {
             release(slab->memory);
             return false;
         }

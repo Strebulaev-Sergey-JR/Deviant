@@ -618,6 +618,34 @@ TEST(nine_depth_and_stencil) {
     SEE(s, 32, 36, 0xFF000000);
 }
 
+// Depth of which the game has said that nobody needs it for longer than one picture.
+TEST(nine_depth_for_one_picture) {
+    IDirect3DDevice9* d = nine();
+    if (!d) return;
+    P<IDirect3DSurface9> passing, other;
+    OK(d->CreateDepthStencilSurface(SIDE, SIDE, D3DFMT_D24S8, D3DMULTISAMPLE_NONE, 0, TRUE, &passing, nullptr));
+    OK(d->CreateDepthStencilSurface(SIDE, SIDE, D3DFMT_D24S8, D3DMULTISAMPLE_NONE, 0, FALSE, &other, nullptr));
+    OK(d->SetRenderState(D3DRS_ZENABLE, TRUE));
+    for (int i = 0; i < 3; i++) {
+        OK(d->SetDepthStencilSurface(passing));
+        OK(d->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xFF000000, 1, 0));
+        rectangle(d, 0, 0, 32, 32, 0xFFFF0000, 0.25f);
+        // Something else comes in between, and the depth is still there afterwards.
+        OK(d->SetDepthStencilSurface(other));
+        OK(d->Clear(0, nullptr, D3DCLEAR_ZBUFFER, 0, 1, 0));
+        rectangle(d, 32, 0, 64, 32, 0xFF00FF00, 0.75f);
+        OK(d->SetDepthStencilSurface(passing));
+        rectangle(d, 0, 0, 64, 64, 0xFF0000FF, 0.5f);
+        if (i == 2) break;
+        OK(d->Present(nullptr, nullptr, nullptr, nullptr));
+        window9();
+    }
+    Seen s = seen(d);
+    SEE(s, 16, 16, 0xFFFF0000);
+    SEE(s, 48, 16, 0xFF0000FF);
+    SEE(s, 16, 48, 0xFF0000FF);
+}
+
 // ================ Vertices ================
 
 TEST(nine_indices_and_fans) {
@@ -670,6 +698,84 @@ TEST(nine_indices_and_fans) {
             SEE(s, 48 + x, y, 0xFFFFFF00);
         }
     SEE(s, 8, 20, 0xFF000000);
+}
+
+// Buffers of every kind and size, written again and again between what is drawn with them, a part at a time,
+// without being given to the device anew.
+TEST(nine_vertices_change_in_between) {
+    IDirect3DDevice9* d = nine();
+    if (!d) return;
+    const struct {
+        DWORD usage;
+        D3DPOOL pool;
+        UINT size;
+    } kinds[] = {
+        {0, D3DPOOL_MANAGED, 1024},
+        {D3DUSAGE_WRITEONLY, D3DPOOL_DEFAULT, 1024},
+        {0, D3DPOOL_MANAGED, 2 << 20},
+        {D3DUSAGE_DYNAMIC, D3DPOOL_DEFAULT, 1024},
+        {D3DUSAGE_DYNAMIC, D3DPOOL_DEFAULT, 1 << 20},
+    };
+    constexpr UINT SHAPE = 4 * sizeof(Flat);
+    float top = 0;
+    auto shape = [&](void* to, float left, D3DCOLOR color) {
+        const Flat corners[] = {{left, top, 0.5f, 1, color, 0, 0}, {left + 8, top, 0.5f, 1, color, 0, 0}, {left, top + 8, 0.5f, 1, color, 0, 0}, {left + 8, top + 8, 0.5f, 1, color, 0, 0}};
+        memcpy(to, corners, sizeof corners);
+    };
+    OK(d->SetFVF(FLAT));
+    for (auto& k : kinds) {
+        P<IDirect3DVertexBuffer9> b;
+        OK(d->CreateVertexBuffer(k.size, k.usage, FLAT, k.pool, &b, nullptr));
+        uint8_t *to = nullptr, *more = nullptr;
+        // Behind the middle, so that large ones are not read from their beginning alone.
+        const UINT at = k.size / 2 / sizeof(Flat), bytes = at * sizeof(Flat);
+        OK(b->Lock(0, 0, reinterpret_cast<void**>(&to), 0));
+        shape(to + bytes, 0, 0xFFFF0000);
+        shape(to + bytes + SHAPE, 8, 0xFF00FF00);
+        OK(b->Unlock());
+        OK(d->SetStreamSource(0, b, 0, sizeof(Flat)));
+        OK(d->DrawPrimitive(D3DPT_TRIANGLESTRIP, at, 2));
+        // The first shape becomes another, while the second is still to be drawn as it was.
+        OK(b->Lock(bytes, SHAPE, reinterpret_cast<void**>(&to), 0));
+        shape(to, 16, 0xFF0000FF);
+        OK(b->Unlock());
+        OK(d->DrawPrimitive(D3DPT_TRIANGLESTRIP, at, 2));
+        OK(d->DrawPrimitive(D3DPT_TRIANGLESTRIP, at + 4, 2));
+        // Two parts at once.
+        OK(b->Lock(bytes, SHAPE, reinterpret_cast<void**>(&to), 0));
+        OK(b->Lock(bytes + SHAPE, SHAPE, reinterpret_cast<void**>(&more), 0));
+        shape(to, 24, 0xFFFFFF00);
+        OK(b->Unlock());
+        shape(more, 32, 0xFF00FFFF);
+        OK(b->Unlock());
+        OK(d->DrawPrimitive(D3DPT_TRIANGLESTRIP, at, 2));
+        OK(d->DrawPrimitive(D3DPT_TRIANGLESTRIP, at + 4, 2));
+        // What is there can be read, and reading changes nothing.
+        OK(b->Lock(bytes, 2 * SHAPE, reinterpret_cast<void**>(&to), D3DLOCK_READONLY));
+        CHECK(reinterpret_cast<const Flat*>(to)[1].x == 32 && reinterpret_cast<const Flat*>(to)[1].color == 0xFFFFFF00);
+        CHECK(reinterpret_cast<const Flat*>(to)[7].x == 40 && reinterpret_cast<const Flat*>(to)[7].color == 0xFF00FFFF);
+        OK(b->Unlock());
+        if (k.usage & D3DUSAGE_DYNAMIC) {
+            // Staying out of the way of what is drawn, and then all anew.
+            OK(b->Lock(0, SHAPE, reinterpret_cast<void**>(&to), D3DLOCK_NOOVERWRITE));
+            shape(to, 40, 0xFFFF00FF);
+            OK(b->Unlock());
+            OK(d->DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2));
+            OK(b->Lock(0, 0, reinterpret_cast<void**>(&to), D3DLOCK_DISCARD));
+            shape(to, 48, 0xFFFFFFFF);
+            OK(b->Unlock());
+            OK(d->DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2));
+            OK(b->Lock(SHAPE, SHAPE, reinterpret_cast<void**>(&to), D3DLOCK_NOOVERWRITE));
+            shape(to, 56, 0xFF808080);
+            OK(b->Unlock());
+            OK(d->DrawPrimitive(D3DPT_TRIANGLESTRIP, 4, 2));
+        }
+        top += 8;
+    }
+    Seen s = seen(d);
+    const D3DCOLOR want[] = {0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFF00, 0xFF00FFFF, 0xFFFF00FF, 0xFFFFFFFF, 0xFF808080};
+    for (UINT y = 0; y < std::size(kinds); y++)
+        for (UINT x = 0; x < 8; x++) SEE(s, x * 8 + 4, y * 8 + 4, x < 5 || (kinds[y].usage & D3DUSAGE_DYNAMIC) ? want[x] : 0xFF000000);
 }
 
 TEST(nine_instances) {
@@ -866,6 +972,51 @@ TEST(nine_levels_and_parts) {
     CHECK(static_cast<D3DCOLOR*>(locked.pBits)[0] == colors[0]);
     CHECK(reinterpret_cast<D3DCOLOR*>(static_cast<uint8_t*>(locked.pBits) + 12 * locked.Pitch)[12] == 0xFF808080);
     OK(t->UnlockRect(0));
+}
+
+// Textures that stay where they are while others are written into them.
+TEST(nine_textures_change_in_place) {
+    IDirect3DDevice9* d = nine();
+    if (!d) return;
+    auto fill = [](IDirect3DTexture9* t, D3DCOLOR color) {
+        D3DLOCKED_RECT locked;
+        OK(t->LockRect(0, &locked, nullptr, 0));
+        *static_cast<D3DCOLOR*>(locked.pBits) = color;
+        OK(t->UnlockRect(0));
+    };
+    P<IDirect3DTexture9> one, two, memory;
+    OK(d->CreateTexture(1, 1, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &one, nullptr));
+    OK(d->CreateTexture(1, 1, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &two, nullptr));
+    OK(d->CreateTexture(1, 1, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &memory, nullptr));
+    fill(one, 0xFF400000);
+    fill(memory, 0xFF004000);
+    OK(d->UpdateTexture(memory, two));
+    // One of them twice, and only the sum of all three is seen.
+    auto ps = pixel9(d, "sampler a : register(s0); sampler b : register(s3); sampler c : register(s5);\n"
+                        "float4 ps(float2 t : TEXCOORD0) : COLOR { return tex2D(a, t) + tex2D(b, t) + tex2D(c, t); }", "ps_2_0");
+    OK(d->SetPixelShader(ps));
+    OK(d->SetTexture(0, one));
+    OK(d->SetTexture(3, two));
+    OK(d->SetTexture(5, one));
+    rectangle(d, 0, 0, 16, 16, 0);
+    fill(one, 0xFF000020);
+    rectangle(d, 16, 0, 32, 16, 0);
+    fill(memory, 0xFF800000);
+    OK(d->UpdateTexture(memory, two));
+    rectangle(d, 32, 0, 48, 16, 0);
+    // Written while another shader looks at one place alone.
+    auto alone = pixel9(d, "sampler b : register(s3); float4 ps(float2 t : TEXCOORD0) : COLOR { return tex2D(b, t); }", "ps_2_0");
+    OK(d->SetPixelShader(alone));
+    fill(one, 0xFF000040);
+    rectangle(d, 48, 0, 64, 16, 0);
+    OK(d->SetPixelShader(ps));
+    rectangle(d, 0, 16, 16, 32, 0);
+    Seen s = seen(d);
+    SEE(s, 8, 8, 0xFF804000);
+    SEE(s, 24, 8, 0xFF004040);
+    SEE(s, 40, 8, 0xFF800040);
+    SEE(s, 56, 8, 0xFF800000);
+    SEE(s, 8, 24, 0xFF800080);
 }
 
 TEST(nine_cubes_and_volumes) {
@@ -1095,6 +1246,47 @@ TEST(nine_state_blocks) {
     SEE(s, 8, 8, 0xFFFF0000);
     SEE(s, 24, 8, 0xFF00FF00);
     SEE(s, 40, 8, 0xFFFF0000);
+}
+
+TEST(nine_state_blocks_keep_lights) {
+    IDirect3DDevice9* d = nine();
+    if (!d) return;
+    auto light = [](float red) {
+        D3DLIGHT9 l = {};
+        l.Type = D3DLIGHT_POINT;
+        l.Diffuse.r = red;
+        return l;
+    };
+    // In no order at all.
+    for (DWORD i : {7u, 2u, 1000u}) {
+        const D3DLIGHT9 l = light(float(i));
+        OK(d->SetLight(i, &l));
+    }
+    OK(d->LightEnable(1000, TRUE));
+    P<IDirect3DStateBlock9> all, some;
+    OK(d->CreateStateBlock(D3DSBT_ALL, &all));
+    const D3DLIGHT9 dark = light(0);
+    OK(d->BeginStateBlock());
+    OK(d->SetLight(2, &dark));
+    OK(d->LightEnable(5, TRUE));
+    OK(d->EndStateBlock(&some));
+    OK(some->Apply());
+    D3DLIGHT9 now;
+    BOOL on = FALSE;
+    OK(d->GetLight(2, &now));
+    CHECK(now.Diffuse.r == 0);
+    OK(d->GetLight(5, &now));
+    CHECK(now.Type == D3DLIGHT_DIRECTIONAL && now.Diffuse.r == 1);
+    OK(d->GetLightEnable(5, &on));
+    CHECK(on);
+    OK(d->LightEnable(1000, FALSE));
+    OK(all->Apply());
+    OK(d->GetLight(2, &now));
+    CHECK(now.Diffuse.r == 2);
+    OK(d->GetLight(7, &now));
+    CHECK(now.Diffuse.r == 7);
+    OK(d->GetLightEnable(1000, &on));
+    CHECK(on);
 }
 
 TEST(nine_counts) {

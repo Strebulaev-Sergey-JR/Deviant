@@ -595,6 +595,7 @@ void Context::replaceBuffer(Buffer& buffer, const void* data) {
     Slice s = buffer.fresh();
     memcpy(s.mapped, data, size);
     buffer.front = s;
+    buffer.tell(0, size);
     emit([b = Ref<Buffer>(&buffer), s](Renderer& r) { r.rename(*b, s); });
 }
 

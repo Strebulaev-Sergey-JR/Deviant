@@ -13,7 +13,7 @@ std::string Program9::entry(std::string_view variant) const {
     return out;
 }
 
-const Program9::Code& Program9::with(std::string_view variant) {
+const Program9::Code& Program9::seek(std::string_view variant) {
     ShaderKey key = hashBytes(variant.data(), variant.size());
     lock_.lock();
     auto& found = made_[key];
@@ -30,6 +30,8 @@ const Program9::Code& Program9::with(std::string_view variant) {
         made.progress = Progress::Done;
     }
     if (isNew) engine_.pipelines().diary->note(kind_, entry(variant));
+    last_ = &made;
+    lastFor_ = variant;
     return made.code;
 }
 

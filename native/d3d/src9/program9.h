@@ -43,7 +43,12 @@ private:
         bool asked = false;
         Code code;
     };
-    const Code& with(std::string_view variant);
+    const Code& with(std::string_view variant) {
+        // The same as the last time, most of the time.
+        if (last_ && last_->code.code && lastFor_ == variant) return last_->code;
+        return seek(variant);
+    }
+    const Code& seek(std::string_view variant);
     void expect(std::string variant);
     Code make(std::string_view variant) const;
     // How this is called in every run.
@@ -55,6 +60,9 @@ private:
     Mutex lock_;
     CONDITION_VARIABLE ready_ = CONDITION_VARIABLE_INIT;
     std::unordered_map<ShaderKey, std::unique_ptr<Made>, KeyHash9> made_;
+    // For the thread that draws.
+    const Made* last_ = nullptr;
+    std::string lastFor_;
 };
 
 }  // namespace gd

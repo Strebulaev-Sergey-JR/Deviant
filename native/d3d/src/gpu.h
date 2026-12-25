@@ -90,8 +90,9 @@ struct Slab {
 // All places of one size, for buffers that are written anew all the time. Every buffer of that size takes
 // from here and gives back to here: hardly ever are all of them written anew at once.
 struct Shelf {
-    explicit Shelf(VkDeviceSize stride) : stride(stride) {}
+    Shelf(VkDeviceSize stride, Use use) : stride(stride), use(use) {}
     const VkDeviceSize stride;
+    const Use use;
     Mutex lock;
     std::vector<std::unique_ptr<Slab>> slabs;
     size_t first = 0;   // all before this one are full, so that the last ones empty
@@ -214,7 +215,7 @@ public:
     // One that stays for as long as its buffer does.
     bool place(VkDeviceSize size, Use use, Slice& out);
     // One for contents that are written anew now and then. Any thread.
-    Shelf& shelf(VkDeviceSize size);
+    Shelf& shelf(VkDeviceSize size, Use use);
     bool fresh(Shelf& shelf, Slice& out);
     // Takes back either, for when the chip is done with [submission].
     void retire(const Slice& slice, uint64_t submission);
@@ -300,7 +301,7 @@ private:
     std::atomic<uint64_t> serials_ = 1;
 
     Mutex shelvesLock_;
-    std::map<VkDeviceSize, std::unique_ptr<Shelf>> shelves_;
+    std::map<std::pair<Use, VkDeviceSize>, std::unique_ptr<Shelf>> shelves_;
     ULONGLONG shelvesAt_ = 0;
     struct Parted {
         uint64_t submission;

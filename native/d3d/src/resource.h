@@ -118,6 +118,8 @@ public:
     // Makes [slice] what commands from now on see. The recording thread. One that comes [late], out of a
     // list, is not where the thread that draws goes on writing.
     void rename(const Slice& slice, bool late = false);
+    // Tells the chip of these bytes, which the processor has written where commands from now on read them.
+    void tell(uint32_t start, uint32_t size) const;
     // Whether new contents may simply go to a new place.
     bool renames() const {
         return desc.Usage != D3D11_USAGE_STAGING && !(desc.BindFlags & (D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_STREAM_OUTPUT | D3D11_BIND_RENDER_TARGET)) &&
@@ -135,6 +137,7 @@ private:
     // The recording thread is done with it.
     void part(Slice& old);
 
+    Use use_ = Use::Upload;
     std::atomic<Shelf*> shelf_ = nullptr;
     bool late_ = false;  // whether [slice] came out of a list
     Slice aside_;        // where [front] may still be, while it did
