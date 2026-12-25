@@ -78,23 +78,68 @@ void helpDivide(State* state, uint32_t isSigned) {
     state->fault = 0;
 }
 
+Facts facts;
+
 void helpCpuId(State* state, uint32_t wideAndAvx) {
     const bool wide = wideAndAvx & 1, avx = wideAndAvx & 2;
+    const uint32_t leaf = uint32_t(state->gpr[0]), part = uint32_t(state->gpr[1]);
+    const uint32_t cores = facts.processors < 1 ? 1 : facts.processors > 64 ? 64 : facts.processors;
+    uint32_t bits = 0;  // as many as it takes to number the cores
+    while (1u << bits < cores) bits++;
     uint32_t a = 0, b = 0, c = 0, d = 0;
     // Tells only of what is really here: SSE up to 4.2, MMX, the x87 unit, the time stamp, both
     // paired exchanges, conditional moves, counting of bits and swapping moves.
     // With AVX it is what came with it as well: AVX2, FMA, F16C, both sets for single bits.
-    switch (uint32_t(state->gpr[0])) {
-        case 0: a = avx ? 13 : 1; b = 0x756E6547; d = 0x49656E69; c = 0x6C65746E; break;
-        case 1: a = 0x000006F0; c = (wide ? 1u << 13 : 0) | 0x00D80201 | (avx ? 0x3C001000 : 0); d = 0x07808111; break;
-        case 7: if (avx && !uint32_t(state->gpr[1])) b = 1u << 3 | 1u << 5 | 1u << 8; break;
+    switch (leaf) {
+        case 0: a = avx ? 13 : 11; b = 0x756E6547; d = 0x49656E69; c = 0x6C65746E; break;
+        case 1:
+            a = 0x000006F0;
+            b = 8 << 8 | cores << 16;  // the size of a line of the cache, and the cores
+            c = (wide ? 1u << 13 : 0) | 0x00D80201 | (avx ? 0x3C001000 : 0);
+            d = 0x07888111 | (cores > 1 ? 1u << 28 : 0);
+            break;
+        case 2: a = 0x00FEFF01; break;  // the caches are described by the leaf 4
+        case 4: {
+            // Its level, kind, size and ways, and how many share it: those most phones have.
+            struct Cache { uint32_t level, kind, kilobytes, ways, shared; };
+            static const Cache CACHES[] = {{1, 1, 32, 8, 0}, {1, 2, 32, 8, 0}, {2, 3, 1024, 16, 1}};
+            if (part >= 3) break;
+            const Cache& cache = CACHES[part];
+            const uint32_t all = (1u << bits) - 1;
+            a = cache.kind | cache.level << 5 | 1u << 8 | (cache.shared ? all : 0) << 14 | (all < 63 ? all : 63) << 26;
+            b = 63 | (cache.ways - 1) << 22;
+            c = cache.kilobytes * 1024 / 64 / cache.ways - 1;
+            break;
+        }
+        // Copies in one instruction are fast here, and libraries of C then use them for all that is long.
+        case 7: if (!part) b = 1u << 9 | (avx ? 1u << 3 | 1u << 5 | 1u << 8 : 0); break;
+        case 11:
+            c = part & 0xFF;
+            if (part == 0) b = 1, c |= 1 << 8;
+            if (part == 1) a = bits, b = cores, c |= 2 << 8;
+            break;
         case 13:
             if (!avx) break;
-            if (uint32_t(state->gpr[1]) == 0) { a = 7; b = c = 832; }
-            if (uint32_t(state->gpr[1]) == 2) { a = 256; b = 576; }
+            if (part == 0) { a = 7; b = c = 832; }
+            if (part == 2) { a = 256; b = 576; }
             break;
-        case 0x80000000: a = 0x80000001; break;
-        case 0x80000001: c = 1u << 5; d = wide ? 1u << 29 : 0; break;
+        case 0x80000000: a = 0x80000008; break;
+        case 0x80000001: c = 1u << 5 | (wide ? 1 : 0) | 1u << 8; d = 1u << 27 | (wide ? 1u << 29 | 1u << 20 : 0); break;
+        case 0x80000002: case 0x80000003: case 0x80000004: {
+            static const char NAME[48] = "Deviant Processor @ 2.00GHz";
+            uint32_t words[4];
+            memcpy(words, NAME + 16 * (leaf - 0x80000002), sizeof(words));
+            a = words[0], b = words[1], c = words[2], d = words[3];
+            break;
+        }
+        case 0x80000006: c = 1024u << 16 | 8 << 12 | 64; break;
+        case 0x80000007: d = 1u << 8; break;  // the time stamp counts evenly
+        case 0x80000008: a = 48 << 8 | 36; break;
+        case 0x40000000: a = 0x40000001; b = 0x69766544; c = 0x20746E61; d = 0x20555043; break;  // "Deviant CPU "
+        case 0x40000001:
+            a = uint32_t(facts.strict) | uint32_t(facts.loads) << 4 | uint32_t(facts.stores) << 8;
+            b = __atomic_load_n(&facts.lists, __ATOMIC_RELAXED);
+            break;
     }
     state->gpr[0] = a;
     state->gpr[3] = b;

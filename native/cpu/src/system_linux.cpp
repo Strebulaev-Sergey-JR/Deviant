@@ -37,6 +37,10 @@ void waitWhile(const uint32_t* value, uint32_t is) { syscall(SYS_futex, value, F
 void wakeAll(const uint32_t* value) { syscall(SYS_futex, value, FUTEX_WAKE_PRIVATE, 1 << 30, nullptr, nullptr, 0); }
 void wake(const uint32_t* value) { syscall(SYS_futex, value, FUTEX_WAKE_PRIVATE, 1, nullptr, nullptr, 0); }
 
+// Here one core is like another.
+FastestCore::FastestCore() {}
+FastestCore::~FastestCore() {}
+
 uint32_t self() {
     static thread_local const uint32_t number = uint32_t(syscall(SYS_gettid)) << 1;
     return number;

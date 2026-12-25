@@ -418,7 +418,7 @@ Translator::Place Translator::place(const Instruction& i, int size) {
     }
     // A small distance is left to the load or store. It cannot turn around the end of memory in
     // a way that a working program would see: nothing is ever there.
-    if (offset && (ordered(i) || !offsetFits(offset, logOf(size)))) {
+    if (offset && (needsWhole(i) || !offsetFits(offset, logOf(size)))) {
         constantAdd(x, false, false, PLACE, at, offset, BRIEF);
         return {PLACE, 0};
     }
@@ -433,24 +433,31 @@ Reg Translator::wholePlace(const Place& at) {
     return PLACE;
 }
 
-// Other threads do not look at the stack, so its order does not matter.
-bool Translator::ordered(const Instruction& i) const { return options.strict && !i.onStack && i.op != Op::Vector && i.op != Op::Float && i.op != Op::Wide; }
+bool Translator::ordered(const Instruction& i) const { return options.strict && !i.free && i.op != Op::Vector && i.op != Op::Float && i.op != Op::Wide; }
 
 // The ordered kinds of load and store take no distance, and stop at some addresses that are not a
 // multiple of the size. Machine::unaligned then replaces the one that did.
 
-void Translator::load(int size, Reg to, Place from, bool ordered) {
-    if (ordered && options.fences) {
-        ldr(logOf(size), to, from.base, from.offset);
-        barrierAfterLoad();
-    } else if (ordered && options.newer) ldapr(logOf(size), to, wholePlace(from));
-    else if (ordered) ldar(logOf(size), to, wholePlace(from));
-    else ldr(logOf(size), to, from.base, from.offset);
+bool Translator::needsWhole(const Instruction& i) const {
+    return ordered(i) && (options.loads != Loads::Fenced || (i.to.kind == Operand::Memory && options.stores != Stores::Fenced));
 }
 
+void Translator::load(int size, Reg to, Place from, bool ordered) {
+    const int log = logOf(size);
+    if (ordered && options.loads == Loads::Acquire) return ldar(log, to, wholePlace(from));
+    if (ordered && options.loads == Loads::Newer) return ldapr(log, to, wholePlace(from));
+    ldr(log, to, from.base, from.offset);
+    if (ordered) barrierAfterLoad();
+}
+
+// A fence before a store has to hold back loads as well: some of those before it were not ordered.
 void Translator::store(int size, Reg from, Place to, bool ordered) {
-    if (ordered) stlr(logOf(size), from, wholePlace(to));
-    else str(logOf(size), from, to.base, to.offset);
+    if (ordered && options.stores == Stores::Release) {
+        stlr(logOf(size), from, wholePlace(to));
+    } else {
+        if (ordered) barrier();
+        str(logOf(size), from, to.base, to.offset);
+    }
     if (care != Care::Loose) return;
     str(3, wholePlace(to), STATE, FIELD(written));
     wrote = true;
@@ -1310,9 +1317,10 @@ void Translator::copyOrFill(const Instruction& i) {
     const int size = i.size, log = logOf(size);
     const bool x = options.wide, copies = i.op == Op::MoveString;
     const Reg value = copies ? T0 : HOST[0];
-    Label done, back, backwards, each, one, many, finish;
+    Label done, back, backwards, each, one, many, few, finish;
     cbz(x, COUNT, done);
-    if (options.strict) barrier();
+    // Loads before this are ordered themselves, and so are stores after it.
+    if (ordered(i)) barrierBeforeStore();
     ldr(2, T6, STATE, FIELD(direction));
     tbnz(T6, 31, back);
     if (copies) {
@@ -1321,9 +1329,9 @@ void Translator::copyOrFill(const Instruction& i) {
         lsr(true, T0, T0, 5);
         cbz(true, T0, each);
     }
-    lsr(true, T1, COUNT, 5 - log);
-    cbz(true, T1, each);
     if (!copies) fill(log, V0, HOST[0]);
+    lsr(true, T1, COUNT, 5 - log);
+    cbz(true, T1, few);
     bind(many);
     // The pointers move only after the memory was reached, in case that stops the program.
     if (copies) ldpQ(V0, V1, SOURCE, 0);
@@ -1333,6 +1341,25 @@ void Translator::copyOrFill(const Instruction& i) {
     addSubImm(x, true, false, COUNT, COUNT, uint32_t(32 >> log));
     addSubImm(true, true, false, T1, T1, 1);
     cbnz(true, T1, many);
+    // Less than 32 bytes are left, and are taken in ever smaller steps.
+    bind(few);
+    for (int part = 4; part >= log; part--) {
+        Label skip;
+        tbz(COUNT, part - log, skip);
+        if (part > 3) {
+            if (copies) ldrV(4, V0, SOURCE, 0);
+            strV(4, V0, DESTINATION, 0);
+        } else {
+            if (copies) ldr(part, T0, SOURCE);
+            else fromVector64(T0, V0);
+            str(part, T0, DESTINATION);
+        }
+        if (copies) addSubImm(true, false, false, SOURCE, SOURCE, 1u << part);
+        addSubImm(true, false, false, DESTINATION, DESTINATION, 1u << part);
+        addSubImm(x, true, false, COUNT, COUNT, 1u << (part - log));
+        bind(skip);
+    }
+    b(finish);
     bind(each);
     cbz(x, COUNT, finish);
     bind(one);
@@ -1350,7 +1377,7 @@ void Translator::copyOrFill(const Instruction& i) {
     addSubImm(x, true, false, COUNT, COUNT, 1);
     cbnz(x, COUNT, backwards);
     bind(finish);
-    if (options.strict) barrier();
+    if (ordered(i) && copies) barrierAfterLoad();
     bind(done);
 }
 
@@ -1370,10 +1397,10 @@ void Translator::string(const Instruction& i) {
     Reg a = HOST[0];
     if (i.op == Op::MoveString || i.op == Op::LoadString || i.op == Op::CompareString) {
         a = T0;
-        load(size, a, {SOURCE, 0}, options.strict);
+        load(size, a, {SOURCE, 0}, ordered(i));
     }
-    if (compares) load(size, T1, {DESTINATION, 0}, options.strict);
-    else if (i.op != Op::LoadString) store(size, a, {DESTINATION, 0}, options.strict);
+    if (compares) load(size, T1, {DESTINATION, 0}, ordered(i));
+    else if (i.op != Op::LoadString) store(size, a, {DESTINATION, 0}, ordered(i));
     if (a == T0) step(i, SOURCE);
     if (i.op != Op::LoadString) step(i, DESTINATION);
     if (repeats) {
@@ -1594,7 +1621,7 @@ void Translator::write(const Instruction& i) {
         case Op::Translate:
             ubfx(true, T0, HOST[0], 0, 8);
             add(options.wide, PLACE, HOST[3], T0);
-            load(1, T0, {PLACE, 0}, options.strict);
+            load(1, T0, {PLACE, 0}, ordered(i));
             return set(i, Operand::of(0), 1, T0, at);
         case Op::PushFlags: return help(helpFlagsToStack, uint32_t(size));
         case Op::PopFlags: return help(helpFlagsFromStack, uint32_t(size));
@@ -1614,7 +1641,8 @@ void Translator::write(const Instruction& i) {
             return str(2, T0, STATE, FIELD(direction));
         case Op::CpuId: return help(helpCpuId, uint32_t(options.wide) | uint32_t(options.avx) << 1);
         case Op::TimeStamp: return help(helpTimeStamp, uint32_t(i.kind));
-        case Op::Fence: return barrier();
+        // One is for loads alone and one for stores alone.
+        case Op::Fence: return i.kind == 5 ? barrierAfterLoad() : i.kind == 7 ? barrierBeforeStore() : barrier();
         case Op::Nop: return;
         case Op::Breakpoint: return leave(Stop::Breakpoint, i.next());
         case Op::Interrupt:
@@ -1666,22 +1694,55 @@ void Translator::mark(uint32_t pc) {
     marks.push_back(m);
 }
 
+// Whether the frame register points to the stack at `pc`, as it mostly does: it does if the code there
+// comes to put the stack back to where that register points, and does not change it before.
+bool Translator::hasFrame(uint64_t pc) {
+    for (const uint64_t place : framePlaces) if (place == pc) return framed;
+    framePlaces.clear();
+    framed = false;
+    constexpr int FAR = 160;
+    for (int step = 0; step < FAR; step++) {
+        framePlaces.push_back(pc);
+        size_t size;
+        const uint8_t* const bytes = read(pc, size);
+        const Instruction i = decode(bytes, size, pc, options.wide);
+        const bool fromFrame = (i.op == Op::Mov && i.from.kind == Operand::Register && i.from.reg == 5) ||
+            (i.op == Op::Lea && i.address.base == 5 && i.address.index < 0);
+        if (i.op == Op::Leave || (fromFrame && i.to.kind == Operand::Register && i.to.reg == 4)) {
+            framed = true;
+            break;
+        }
+        const bool changes = i.to.kind == Operand::Register && i.to.reg == 5 && i.op != Op::Test && i.op != Op::Push &&
+            !(i.op == Op::Alu && i.kind == uint8_t(AluOp::Cmp)) && !(i.op == Op::BitTest && !i.kind);
+        if (changes || i.op == Op::Unknown || i.op == Op::Return || i.op == Op::JumpTo || i.op == Op::PopAll || i.op == Op::Enter) break;
+        if ((i.op == Op::Exchange || i.op == Op::ExchangeAdd) && i.from.kind == Operand::Register && i.from.reg == 5) break;
+        // Functions leave this register as it was.
+        pc = i.op == Op::Jump ? i.target : i.next();
+    }
+    return framed;
+}
+
 // Other threads do not look at the stack, so what is known to lie there needs no order. This finds
-// the registers that point there, for as long as the stretch lasts.
-void Translator::findStack() {
+// the registers that point there, for as long as the stretch lasts. The rest is asked for.
+void Translator::findFree(uint64_t end) {
     uint32_t known = 1u << 4;
+    bool usesFrame = false;
+    for (const Instruction& i : code) usesFrame |= i.address.base == 5 && i.op != Op::Lea;
+    if (usesFrame && hasFrame(start)) known |= 1u << 5;
+    uint64_t told[(sizeof(source) + 63) / 64] = {};
+    if (options.free) options.free(options.context, start, end, told);
     const auto lose = [&](std::initializer_list<int> registers) {
         for (const int r : registers) known &= ~(1u << r);
     };
     for (Instruction& i : code) {
         // Loops that copy from the stack to elsewhere add the distance between the two to a pointer.
         const bool elsewhere = i.address.index >= 0 && i.address.base != 4;
-        i.onStack = i.address.base >= 0 && !elsewhere && !i.address.small && known >> i.address.base & 1;
+        const bool onStack = i.address.base >= 0 && !elsewhere && !i.address.small && known >> i.address.base & 1;
         const bool full = i.size == (options.wide ? 8 : 4);
         bool stays = false;
         switch (i.op) {
             case Op::Mov: stays = full && i.from.kind == Operand::Register && known >> i.from.reg & 1; break;
-            case Op::Lea: stays = full && i.onStack && i.address.wide == options.wide; break;
+            case Op::Lea: stays = full && onStack && i.address.wide == options.wide; break;
             case Op::Alu: stays = full && known >> i.to.reg & 1 && (i.from.kind == Operand::Immediate || i.kind == uint8_t(AluOp::Cmp)); break;
             case Op::Inc: case Op::Dec: case Op::Test: stays = full && known >> i.to.reg & 1; break;
             case Op::Mul: case Op::ImulWide: case Op::Div: case Op::Idiv: case Op::Widen: case Op::WidenPair: case Op::TimeStamp:
@@ -1700,6 +1761,18 @@ void Translator::findStack() {
         }
         if (i.to.kind == Operand::Register || i.to.kind == Operand::High) known = stays ? known | 1u << i.to.reg : known & ~(1u << i.to.reg);
         known |= 1u << 4;
+
+        const uint64_t at = i.pc - start;
+        i.free = onStack || told[at / 64] >> at % 64 & 1;
+        if (i.free) continue;
+        const Address& a = i.address;
+        const bool fixed = a.base < 0 && a.index < 0 && !a.small;
+        // What Windows knows of a thread lies there, and is the business of that thread alone.
+        if (fixed && a.segment >= 4) i.free = true;
+        else if (fixed && a.offset && a.segment < 0 && options.constant && i.to.kind != Operand::Memory) {
+            const uint64_t place = (a.relative ? i.next() : 0) + uint64_t(a.offset);
+            i.free = options.constant(options.context, i.pc, a.wide ? place : uint32_t(place));
+        }
     }
 }
 
@@ -1732,6 +1805,8 @@ const uint32_t* Translator::translate(uint64_t key, uint64_t& end, bool once) {
     full = false;
     pieceSize = pieceAsked = 0;
     sourceSize = 0;
+    // What looks after itself may have changed since.
+    if (care == Care::Loose) framePlaces.clear();
 
     uint64_t at = pc;
     while (code.size() < size_t(once ? 1 : LONGEST)) {
@@ -1800,7 +1875,7 @@ const uint32_t* Translator::translate(uint64_t key, uint64_t& end, bool once) {
     const auto keepFirst = [this] { if (care == Care::Watched && this->Assembler::code == startCode) nothing(); };
     ahead = uint32_t(startCode - firstWord);
     if (care == Care::Loose) lookAtItself();
-    findStack();
+    if (options.strict) findFree(end);
     for (size_t n = 0; n < code.size(); n++) {
         if (!lets(code[n].op)) settleAll();
         wanted = live[n];

@@ -4,38 +4,41 @@ namespace cpu::system {
 
 namespace {
 
-enum Way { Ordered, Newer, Fenced };
+template <Loads WAY> inline uint64_t load(const uint64_t* from) {
+    register uint64_t value asm("x9");
+    register const uint64_t* at asm("x10") = from;
+    if constexpr (WAY == Loads::Newer) asm volatile(".inst 0xF8BFC149" : "=r"(value) : "r"(at) : "memory");  // ldapr, spelled so that no compiler minds
+    else if constexpr (WAY == Loads::Acquire) asm volatile("ldar %0, [%1]" : "=r"(value) : "r"(at) : "memory");
+    else asm volatile("ldr %0, [%1]\n\tdmb ishld" : "=r"(value) : "r"(at) : "memory");
+    return value;
+}
 
-// About what programs do: three loads to a store, all at different places.
-template <Way WAY> uint64_t tryOut(uint64_t* memory) {
+template <Stores WAY> inline void store(uint64_t* to, uint64_t value) {
+    if constexpr (WAY == Stores::Release) asm volatile("stlr %1, [%0]" : : "r"(to), "r"(value) : "memory");
+    else asm volatile("dmb ish\n\tstr %1, [%0]" : : "r"(to), "r"(value) : "memory");
+}
+
+inline uint64_t plain(const uint64_t* from) {
+    uint64_t value;
+    asm volatile("ldr %0, [%1]" : "=r"(value) : "r"(from) : "memory");
+    return value;
+}
+
+// About what programs do: more loads than stores, one of them of what was only just stored, and some
+// of the stack in between, which need no order but have to wait for fences like all others.
+template <Loads LOADS, Stores STORES> uint64_t tryOut(uint64_t* memory) {
     uint64_t best = ~0ull;
-    for (int round = 0; round < 6; round++) {
+    for (int round = 0; round < 8; round++) {
         const uint64_t start = ticks();
         uint64_t* at = memory;
-        for (int n = 0; n < 1000; n++) {
-            uint64_t a, b, c;
-            uint64_t *const p = at + 8, *const q = at + 16, *const r = at + 24;
-            if constexpr (WAY == Fenced) {
-                asm volatile("stlr %3, [%4]\n\tldr %0, [%5]\n\tdmb ishld\n\tldr %1, [%6]\n\tdmb ishld\n\tldr %2, [%7]\n\tdmb ishld"
-                    : "=&r"(a), "=&r"(b), "=&r"(c) : "r"(uint64_t(n)), "r"(at), "r"(p), "r"(q), "r"(r) : "memory");
-            } else if constexpr (WAY == Newer) {
-                // ldapr, spelled so that no compiler minds.
-                register uint64_t x0 asm("x9");
-                register uint64_t* x1 asm("x10") = p;
-                asm volatile("stlr %1, [%2]\n\t.inst 0xF8BFC149" : "=&r"(x0) : "r"(uint64_t(n)), "r"(at), "r"(x1) : "memory");
-                a = x0;
-                x1 = q;
-                asm volatile(".inst 0xF8BFC149" : "=&r"(x0) : "r"(x1) : "memory");
-                b = x0;
-                x1 = r;
-                asm volatile(".inst 0xF8BFC149" : "=&r"(x0) : "r"(x1) : "memory");
-                c = x0;
-            } else {
-                asm volatile("stlr %3, [%4]\n\tldar %0, [%5]\n\tldar %1, [%6]\n\tldar %2, [%7]"
-                    : "=&r"(a), "=&r"(b), "=&r"(c) : "r"(uint64_t(n)), "r"(at), "r"(p), "r"(q), "r"(r) : "memory");
-            }
+        for (uint64_t n = 0; n < 500; n++) {
+            const uint64_t a = load<LOADS>(at + 8), b = plain(at + 32);
+            store<STORES>(at, n + (a & 1));
+            const uint64_t c = load<LOADS>(at + 16), d = load<LOADS>(at);
+            store<STORES>(at + 24, d);
+            const uint64_t e = plain(at + 40), f = load<LOADS>(at + 9);
             // Where the next ones go depends on these, as it often does.
-            at = memory + ((uint64_t(n) * 8 + ((a ^ b ^ c) & 8)) & 0x1F8);
+            at = memory + ((n * 8 + ((b ^ c ^ e ^ f) & 8)) & 0x1F8);
         }
         const uint64_t took = ticks() - start;
         if (took < best) best = took;
@@ -45,10 +48,24 @@ template <Way WAY> uint64_t tryOut(uint64_t* memory) {
 
 }  // namespace
 
-bool fencesAreFaster(bool newer) {
+void fastestOrder(Options& options, bool newer) {
     alignas(64) static uint64_t memory[1024];
-    // Fences hold up more than was tried here, so they have to be better by far.
-    return tryOut<Fenced>(memory) * 2 < (newer ? tryOut<Newer>(memory) : tryOut<Ordered>(memory));
+    const FastestCore there;
+    options.loads = newer ? Loads::Newer : Loads::Acquire;
+    options.stores = Stores::Release;
+    // The others are longer, so they have to be better by more than a little.
+    uint64_t least = newer ? tryOut<Loads::Newer, Stores::Release>(memory) : tryOut<Loads::Acquire, Stores::Release>(memory);
+    least -= least / 8;
+    const auto consider = [&](Loads loads, Stores stores, uint64_t took) {
+        if (took >= least) return;
+        least = took;
+        options.loads = loads;
+        options.stores = stores;
+    };
+    consider(Loads::Fenced, Stores::Release, tryOut<Loads::Fenced, Stores::Release>(memory));
+    consider(Loads::Fenced, Stores::Fenced, tryOut<Loads::Fenced, Stores::Fenced>(memory));
+    if (newer) consider(Loads::Newer, Stores::Fenced, tryOut<Loads::Newer, Stores::Fenced>(memory));
+    else consider(Loads::Acquire, Stores::Fenced, tryOut<Loads::Acquire, Stores::Fenced>(memory));
 }
 
 }  // namespace cpu::system

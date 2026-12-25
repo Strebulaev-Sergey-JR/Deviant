@@ -123,7 +123,8 @@ const char* const NAMES[16] = {"ax", "cx", "dx", "bx", "sp", "bp", "si", "di", "
 // Some threads fill one room for code after the other, while others only go in and out.
 bool changesRooms(cpu::Options options) {
     options.strict = true;
-    options.newer = options.fences = false;
+    options.loads = cpu::Loads::Acquire;
+    options.stores = cpu::Stores::Release;
     options.room = 1 << 20;
     cpu::Machine runner(options);
     if (!runner.ready()) return false;
@@ -168,7 +169,8 @@ cpu::Care loose(void*, uint64_t) { return cpu::Care::Loose; }
 // Code that is written while nothing in it changes, or only a little of it.
 bool looksAgain(cpu::Options options) {
     options.strict = true;
-    options.newer = options.fences = false;
+    options.loads = cpu::Loads::Acquire;
+    options.stores = cpu::Stores::Release;
     options.room = 128 << 20;
     options.care = watched;
     bool good = true;
@@ -285,8 +287,8 @@ int main(int count, char** arguments) {
         // Now and then a new start, also with the other way to treat memory.
         if (n % 2000 == 0) {
             options.strict = n / 2000 % 2 == 0;
-            options.newer = hasNewer && n / 2000 % 4 == 0;
-            options.fences = n / 2000 % 8 == 2;
+            options.loads = n / 2000 % 8 == 2 ? cpu::Loads::Fenced : hasNewer && n / 2000 % 4 == 0 ? cpu::Loads::Newer : cpu::Loads::Acquire;
+            options.stores = n / 2000 % 16 == 2 ? cpu::Stores::Fenced : cpu::Stores::Release;
             // Here code changes with every case, which may be told in different ways.
             options.care = n / 2000 % 3 == 1 ? watched : n / 2000 % 3 == 2 ? loose : nullptr;
             machine = std::make_unique<cpu::Machine>(options);
@@ -365,12 +367,18 @@ int main(int count, char** arguments) {
     if (!loadProgram(arguments[3])) return 2;
     uint32_t expected[PROGRAMS];
     if (fread(expected, sizeof(expected), 1, in) != 1) return 2;
-    printf("fences are %s than ordered loads, %s than newer ones\n", cpu::system::fencesAreFaster(false) ? "faster" : "no faster",
-        !hasNewer ? "unlike" : cpu::system::fencesAreFaster(true) ? "faster" : "no faster");
+    for (const bool newer : {false, true}) {
+        if (newer && !hasNewer) continue;
+        cpu::Options best;
+        cpu::system::fastestOrder(best, newer);
+        printf("the fastest order %s: %s loads, %s stores\n", newer ? "with all there is" : "of old processors",
+            best.loads == cpu::Loads::Fenced ? "fenced" : best.loads == cpu::Loads::Newer ? "newer" : "acquiring", best.stores == cpu::Stores::Fenced ? "fenced" : "releasing");
+    }
     // What became of one program, to be read.
     for (uint32_t which = 0; which < PROGRAMS; which++) {
         options.strict = true;
-        options.newer = false;
+        options.loads = cpu::Loads::Acquire;
+        options.stores = cpu::Stores::Release;
         options.care = nullptr;
         cpu::Machine runner(options);
         cpu::State state;
@@ -410,11 +418,15 @@ int main(int count, char** arguments) {
             fclose(out);
         }
     }
-    for (const std::string way : {"ordered", "newer", "fenced", "loose", "crowded", "suspicious"}) {
+    for (const std::string way : {"ordered", "newer", "fenced", "told", "loose", "crowded", "suspicious"}) {
         if (way == "newer" && !hasNewer) continue;
         options.strict = way != "loose";
-        options.newer = way == "newer";
-        options.fences = way == "fenced";
+        options.loads = way == "newer" ? cpu::Loads::Newer : way == "fenced" ? cpu::Loads::Fenced : cpu::Loads::Acquire;
+        options.stores = way == "fenced" ? cpu::Stores::Fenced : cpu::Stores::Release;
+        // The program says that order matters for one in eight of its instructions.
+        options.free = way != "told" ? nullptr : +[](void*, uint64_t from, uint64_t to, uint64_t* bits) {
+            for (uint64_t at = from; at < to; at++) if (at * 2654435761u >> 29 & 7) bits[(at - from) / 64] |= 1ull << (at - from) % 64;
+        };
         options.care = way == "suspicious" ? loose : nullptr;
         // Here the room for code is too small for even one program at once.
         options.room = way == "crowded" ? 8 << 10 : 128 << 20;

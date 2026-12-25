@@ -80,11 +80,19 @@ enum class Care : uint8_t {
     Loose,    // at any moment, so what was made of it has to look at it each time
 };
 
+// The ways to keep the order of memory that x86 promises. Which is the fastest differs between processors.
+enum class Loads : uint8_t {
+    Acquire,  // what ARM has for this, though it asks for more order than x86
+    Newer,    // the loads of ARMv8.3 that ask for just as much
+    Fenced,   // plain ones with a fence behind them
+};
+enum class Stores : uint8_t { Release, Fenced };
+
 struct Options {
     bool wide = false;    // 64-bit code
-    bool newer = false;   // the processor has the loads of ARMv8.3 that ask for no more order than x86
-    bool fences = false;  // plain loads with a fence behind them, which some processors do faster
     bool strict = true;   // other threads see memory change in the order x86 promises
+    Loads loads = Loads::Acquire;
+    Stores stores = Stores::Release;
     bool avx = false;     // tells the program that there is AVX; without that it works, but is not told of
     size_t room = 128u << 20;  // a direct jump reaches no further
     // Reads the program's code: how many bytes there were of those asked for.
@@ -92,12 +100,28 @@ struct Options {
     void* context = nullptr;
     // How code that was just read may change. Without this, `forget` always tells of it.
     Care (*care)(void* context, uint64_t pc) = nullptr;
+    // Tells where the order does not matter, as far as that is known: sets the bit of each byte after
+    // `from` where an instruction starts whose loads and stores may be seen in any order.
+    void (*free)(void* context, uint64_t from, uint64_t to, uint64_t* bits) = nullptr;
+    // Whether what the program's code at `pc` finds at that address never changes.
+    bool (*constant)(void* context, uint64_t pc, uint64_t address) = nullptr;
     // Whether code there is meant for the processor itself.
     bool (*foreign)(void* context, uint64_t pc) = nullptr;
     // Where translated code goes for that, straight, with everything still in the registers and the
     // address in x17. Without this, `run` comes back with Stop::Foreign.
     const void* leave = nullptr;
 };
+
+// What CPUID tells besides what is always there: of the system, and to programs that want to know how
+// well they run also of the translator.
+struct Facts {
+    uint32_t processors = 1;
+    bool strict = true;
+    Loads loads = Loads::Acquire;
+    Stores stores = Stores::Release;
+    uint32_t lists = 0;  // modules that came with a list of what needs order
+};
+extern Facts facts;
 
 // The processor's own registers at some moment.
 struct Registers {

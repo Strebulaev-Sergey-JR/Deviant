@@ -66,6 +66,8 @@ public:
     // Returns the start of the code, or nothing if there was no room. `end` is where reading ended.
     const uint32_t* translate(uint64_t key, uint64_t& end, bool once);
     uint64_t instructions = 0;
+    // Some of the program's code changed.
+    void forget() { framePlaces.clear(); }
     // Of the last stretch:
     std::vector<Mark> marks;
     std::vector<Site> sites;
@@ -118,6 +120,9 @@ private:
     uint32_t current = 0;  // the instruction being written, from the start of the stretch
     uint8_t wanted = 0;  // the entry of `live` for the instruction being written
     bool flagsLeave = true;  // whoever comes after the stretch may look at the flags
+    // Where hasFrame has been, and what it found there.
+    std::vector<uint64_t> framePlaces;
+    bool framed = false;
 
     // The program's code is asked for in larger pieces, since asking takes longer than reading.
     mutable uint8_t piece[512];
@@ -164,6 +169,7 @@ private:
     Reg wholePlace(const Instruction& i);
     Reg wholePlace(const Place& at);
     bool ordered(const Instruction& i) const;
+    bool needsWhole(const Instruction& i) const;
     void load(int size, Reg to, Place from, bool ordered);
     void store(int size, Reg from, Place to, bool ordered);
     Reg get(const Instruction& i, const Operand& o, int size, Reg spare, Place& at);
@@ -251,7 +257,8 @@ private:
     void compareExchange(const Instruction& i);
     void compareExchangePair(const Instruction& i);
     void exchangeAdd(const Instruction& i);
-    void findStack();
+    bool hasFrame(uint64_t pc);
+    void findFree(uint64_t end);
     void push(int size, Reg value);
     void pop(int size, Reg to);
     void string(const Instruction& i);

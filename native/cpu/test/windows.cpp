@@ -197,6 +197,105 @@ static void threads() {
     check("memory seen in order", good);
 }
 
+// Compilers may list the places where order matters. This program has such a list for the two functions
+// here: only what is done with the flag is on it.
+#ifdef _WIN64
+#define NAME(name) #name
+#define TO_LIST ".zero 252\n .quad told_list\n .zero 56\n"
+__asm__(R"(
+    .text
+told_start:
+    .globl toldGive, toldTake
+toldGive:
+    movl %r8d, (%rcx)
+    movl %r8d, 128(%rcx)
+told_give:
+    movl %r8d, (%rdx)
+    ret
+toldTake:
+told_take:
+    movl (%rdx), %eax
+    movl (%rcx), %r8d
+    movl 128(%rcx), %r9d
+    subl %eax, %r8d
+    subl %eax, %r9d
+    orl %r9d, %r8d
+    movl %r8d, 256(%rcx)
+    ret
+told_end:
+)");
+#else
+#define NAME(name) "_" #name
+#define TO_LIST ".zero 156\n .long told_list\n .zero 32\n"
+__asm__(R"(
+    .text
+told_start:
+    .globl _toldGive, _toldTake
+_toldGive:
+    movl 4(%esp), %ecx
+    movl 8(%esp), %edx
+    movl 12(%esp), %eax
+    movl %eax, (%ecx)
+    movl %eax, 128(%ecx)
+told_give:
+    movl %eax, (%edx)
+    ret
+_toldTake:
+    movl 4(%esp), %ecx
+    movl 8(%esp), %edx
+    pushl %esi
+told_take:
+    movl (%edx), %eax
+    movl (%ecx), %edx
+    movl 128(%ecx), %esi
+    subl %eax, %edx
+    subl %eax, %esi
+    orl %esi, %edx
+    movl %edx, 256(%ecx)
+    popl %esi
+    ret
+told_end:
+)");
+#endif
+__asm__(".section .rdata,\"dr\"\n .p2align 4\n .globl " NAME(_load_config_used) "\n" NAME(_load_config_used) ":\n .long 320\n" TO_LIST R"(
+    .p2align 2
+told_list:
+    .long 24, 0x10000
+    .rva told_places
+    .long 8
+    .rva told_range
+    .long 8
+told_places:
+    .rva told_give, told_take
+told_range:
+    .rva told_start
+    .long told_end - told_start
+    .text
+)");
+extern "C" void toldGive(uint32_t* data, uint32_t* flag, uint32_t number);
+extern "C" uint32_t toldTake(uint32_t* data, uint32_t* flag);  // the flag; data[64] is below zero if the data is older
+
+static void told() {
+    constexpr uint32_t COUNT = 2000000;
+    alignas(64) static uint32_t data[96];
+    alignas(64) static uint32_t flag;
+    std::thread giver([] { for (uint32_t n = 1; n <= COUNT; n++) toldGive(data, &flag, n); });
+    uint32_t stale = 0;
+    for (uint32_t seen = 0; seen < COUNT;) {
+        seen = toldTake(data, &flag);
+        stale += data[64] >> 31;
+    }
+    giver.join();
+    if (stale) printf("       %u times the data was older than the flag\n", stale);
+    check("order where the program asks for it", !stale);
+    int about[4];
+    __cpuid(about, 0x40000000);
+    if (about[1] != 0x69766544) return;
+    __cpuid(about, 0x40000001);
+    printf("       order of memory: way %x, %d modules tell where it matters\n", about[0], about[1]);
+    check("a program that tells where order matters", about[1] >= 1);
+}
+
 // How engines such as Unity hand their drawing over to a thread of its own: commands go into a ring,
 // and only how far it is filled tells the other thread that they are there. Without the order that
 // x86 promises, the end of a command is still what was there a round before.
@@ -456,6 +555,7 @@ int main() {
     codeBesideWrites();
     threads();
     ring();
+    told();
     unevenLocks();
     stopping();
     // Wine 11.16 itself crashes some of the 64-bit threads that are stopped. The one in the app does not.

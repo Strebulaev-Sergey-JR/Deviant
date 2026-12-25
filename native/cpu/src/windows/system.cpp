@@ -1,6 +1,7 @@
 // What the translator needs of the system, asked of the lowest library of Windows alone.
 #include "../system.h"
 
+#include <cstring>
 #include <new>
 
 #include "nt.h"
@@ -94,6 +95,41 @@ uint64_t ticks() {
     asm volatile("mrs %0, cntfrq_el0" : "=r"(rate));
     // As if the processor counted a thousand million times a second, whatever this one does.
     return now / rate * 1000000000 + now % rate * 1000000000 / rate;
+}
+
+constexpr auto WHAT_IT_IS = static_cast<THREADINFOCLASS>(0), WHERE_IT_MAY_RUN = static_cast<THREADINFOCLASS>(4);
+
+FastestCore::FastestCore() {
+    // What the system beneath Windows says of each core. Where it says nothing the thread stays where it is.
+    WCHAR name[] = L"\\??\\unix\\sys\\devices\\system\\cpu\\cpu00\\cpufreq\\cpuinfo_max_freq";
+    WCHAR* number = name;
+    while (*number != L'0') number++;
+    uint32_t most = 0;
+    uint64_t fastest = 0;
+    for (uint32_t core = 0; core < 64; core++) {
+        WCHAR now[sizeof(name) / 2];
+        memcpy(now, name, sizeof(name));
+        WCHAR* at = now + (number - name);
+        if (core >= 10) *at++ = WCHAR(L'0' + core / 10);
+        *at++ = WCHAR(L'0' + core % 10);
+        memcpy(at, number + 2, sizeof(name) - size_t(number + 2 - name) * 2);
+        char text[16];
+        const size_t size = nt::readFile(now, text, sizeof(text));
+        if (!size) break;
+        uint32_t speed = 0;
+        for (size_t n = 0; n < size && text[n] >= '0' && text[n] <= '9'; n++) speed = speed * 10 + uint32_t(text[n] - '0');
+        if (speed > most) fastest = 0;
+        if (speed >= most) fastest |= 1ull << core;
+        if (speed > most) most = speed;
+    }
+    struct { NTSTATUS exit; void* block; void* id[2]; uint64_t affinity; LONG priority[2]; } now = {};
+    if (!fastest || NtQueryInformationThread(nt::THREAD, WHAT_IT_IS, &now, sizeof(now), nullptr) || !(fastest & now.affinity)) return;
+    fastest &= now.affinity;
+    if (fastest != now.affinity && !NtSetInformationThread(nt::THREAD, WHERE_IT_MAY_RUN, &fastest, sizeof(fastest))) before = now.affinity;
+}
+
+FastestCore::~FastestCore() {
+    if (before) NtSetInformationThread(nt::THREAD, WHERE_IT_MAY_RUN, &before, sizeof(before));
 }
 
 void waitWhile(const uint32_t* value, uint32_t is) {
@@ -194,6 +230,23 @@ bool isSet(const WCHAR* name, bool otherwise) {
     RtlInitUnicodeString(&key, name);
     if (RtlQueryEnvironmentVariable_U(nullptr, &key, &value) || !value.Length) return otherwise;
     return text[0] != L'0';
+}
+
+size_t readFile(const WCHAR* name, void* to, size_t size) {
+    UNICODE_STRING text;
+    RtlInitUnicodeString(&text, name);
+    OBJECT_ATTRIBUTES what = {};
+    what.Length = sizeof(what);
+    what.ObjectName = &text;
+    HANDLE file = nullptr;
+    IO_STATUS_BLOCK status = {};
+    if (NtCreateFile(&file, FILE_GENERIC_READ, &what, &status, nullptr, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            FILE_OPEN, FILE_SYNCHRONOUS_IO_NONALERT | FILE_NON_DIRECTORY_FILE, nullptr, 0)) return 0;
+    LARGE_INTEGER from = {};
+    status = {};
+    const NTSTATUS failed = NtReadFile(file, nullptr, nullptr, nullptr, &status, to, ULONG(size), &from, nullptr);
+    NtClose(file);
+    return failed ? 0 : size_t(status.Information);
 }
 
 void say(const char* words, uint64_t number) {
