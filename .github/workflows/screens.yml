@@ -30,7 +30,6 @@ jobs:
             work/Vulkan-Headers
             work/SPIRV-Headers
           key: d3d-${{ hashFiles('tools/d3d.sh') }}
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-mingw-w64-x86-64
       - run: ./gradlew --no-daemon assembleDebug
         env:
           D3D_WORK: ${{ github.workspace }}/work

@@ -128,6 +128,7 @@ class GameActivity : Activity(), Desktop.Events {
             say(getString(R.string.preparing_windows))
             wine.prepare()
             writeNameServers()
+            if (appId > 0) Games.dropInstallers(this, appId)
             val command = command()
             runOnUiThread { if (!isDestroyed) start(command.first, command.second) }
         } catch (e: Exception) {
@@ -318,7 +319,7 @@ class GameActivity : Activity(), Desktop.Events {
 
     private var browser: SteamBrowser? = null
 
-    /** While Steam gets ready there is nothing to see but its script, so the start screen stays. */
+    /** While Steam gets ready there is nothing to see, so the start screen stays. */
     @Volatile private var steamStarts = false
 
     private fun steamState() = try {

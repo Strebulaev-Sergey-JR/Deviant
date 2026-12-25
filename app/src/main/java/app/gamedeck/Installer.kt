@@ -38,6 +38,12 @@ object Games {
 
     fun complete(context: Context, appId: Int) = marker(context, appId).writeText("")
 
+    /** Installers that came with a game from versions of the app that still downloaded them. */
+    fun dropInstallers(context: Context, appId: Int) {
+        folder(context, appId).listFiles().orEmpty()
+            .filter { "${it.name}/".equals(GameContent.INSTALLERS, ignoreCase = true) }.forEach { it.deleteRecursively() }
+    }
+
     /** Forgets that a game is complete, so the next download compares every file with Steam's current ones. */
     fun recheck(context: Context, appId: Int) {
         marker(context, appId).delete()

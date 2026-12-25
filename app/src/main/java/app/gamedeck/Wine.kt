@@ -49,6 +49,8 @@ class Wine(
         val version = "${runtime.name} $PREFIX_VERSION" + if (older) " older" else ""
         val made = File(prefix, "system.reg").isFile
         if (made && done.isFile && done.readText() == version) return
+        val libraries = WindowsLibraries(runtime, prefix)
+        libraries.link()
         // Before Windows looks for fonts. Those that move into its folder later are struck off its list
         // at the next start, and without Tahoma Steam's windows never open.
         addFonts()
@@ -56,6 +58,7 @@ class Wine(
         // The registry is on disk only once Wine's server has exited.
         server(120, "-w")
         if (!File(prefix, "system.reg").isFile) throw IOException("Windows did not finish setting itself up")
+        libraries.replaceCopies()
         addGraphics()
         chooseGraphics()
         dropServices()
@@ -92,10 +95,10 @@ class Wine(
                 val target = File(folder, name)
                 target.delete()
                 if (ownDirect3D) {
-                    if (ready.isFile) ready.copyTo(File(beside, name), overwrite = true)
+                    if (ready.isFile) link(ready, File(beside, name))
                     context.assets.open("d3d/$architecture/$name").use { from -> target.outputStream().use { from.copyTo(it) } }
                 } else if (ready.isFile) {
-                    ready.copyTo(target)
+                    link(ready, target)
                 }
             }
         }
@@ -158,9 +161,7 @@ class Wine(
                         if (from != folder) target.delete()
                         continue
                     }
-                    // The old file may be a link into an older runtime: never write through it.
-                    target.delete()
-                    source.copyTo(target)
+                    link(source, target)
                 }
             }
         }
@@ -208,20 +209,23 @@ class Wine(
         fonts.mkdirs()
         for (folder in listOf("share/wine/fonts", "share/fonts")) {
             val files = File(runtime, folder).walkTopDown().filter { it.extension.lowercase() in setOf("ttf", "ttc") }
-            for (source in files) {
-                val link = File(fonts, source.name).path
-                try {
-                    // One into an older runtime leads nowhere.
-                    if (Os.readlink(link) != source.path) Os.remove(link)
-                } catch (e: ErrnoException) {
-                    // Not there, or a font that a program brought along.
-                }
-                try {
-                    Os.symlink(source.path, link)
-                } catch (e: ErrnoException) {
-                    // Already there.
-                }
-            }
+            for (source in files) addFont(source, fonts)
+        }
+        WindowsRuntime.asianFont?.let { addFont(it, fonts) }
+    }
+
+    private fun addFont(source: File, fonts: File) {
+        val link = File(fonts, source.name).path
+        try {
+            // One into an older runtime leads nowhere.
+            if (Os.readlink(link) != source.path) Os.remove(link)
+        } catch (e: ErrnoException) {
+            // Not there, or a font that a program brought along.
+        }
+        try {
+            Os.symlink(source.path, link)
+        } catch (e: ErrnoException) {
+            // Already there.
         }
     }
 
@@ -234,8 +238,9 @@ class Wine(
 
     /** Starts a program in a desktop of its own, shown by this app's driver. */
     fun startDesktop(width: Int, height: Int, command: List<String>, folder: File): Process = start(
+        // By its whole path, or Wine would start it through one more program, which stays beside it.
         // A desktop not named "shell" has no taskbar.
-        listOf(loader, "explorer.exe", "/desktop=game,${width}x$height,android") + command,
+        listOf(loader, "C:\\windows\\system32\\explorer.exe", "/desktop=game,${width}x$height,android") + command,
         folder,
     )
 
@@ -341,13 +346,13 @@ class Wine(
 
     companion object {
         /** Raise when [prepare] starts doing something more, so existing installs do it too. */
-        private const val PREFIX_VERSION = 6
+        private const val PREFIX_VERSION = 7
 
         /** The on-screen keyboard of Windows, its event log and its printing. */
         private val UNUSED_SERVICES = listOf("TabletInputService", "eventlog", "Spooler")
 
         /** Where 64-bit and 32-bit programs find the libraries of Windows. */
-        private val SYSTEM_FOLDERS = listOf("aarch64-windows" to "system32", "i386-windows" to "syswow64")
+        val SYSTEM_FOLDERS = listOf("aarch64-windows" to "system32", "i386-windows" to "syswow64")
 
         /** Deviant's own translator for 32-bit and for 64-bit programs, and where Windows looks up its name. */
         private const val TRANSLATOR_32 = "gamedeckcpu32.dll"
@@ -361,6 +366,12 @@ class Wine(
             "vkd3d-proton" to listOf("d3d12", "d3d12core"),
             "mesa-wgl" to listOf("opengl32", "libgallium_wgl"),
         )
+
+        /** Puts a link to [source] at [target], in place of whatever is there. */
+        fun link(source: File, target: File) {
+            target.delete()
+            Os.symlink(source.path, target.path)
+        }
 
         /** [file] as Windows programs see it: every prefix has the whole file system as drive Z:. */
         fun windowsPath(file: File): String = "Z:" + file.absolutePath.replace('/', '\\')

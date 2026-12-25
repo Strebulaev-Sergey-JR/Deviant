@@ -130,7 +130,7 @@ object Report {
             }
         }
         // A run through Steam is about Steam: what it says must not be what the limit cuts off.
-        val throughSteam = "gamedeck-play.bat" in started || "steam.exe" in started
+        val throughSteam = "gamedeck-wait.exe" in started || "steam.exe" in started
         if (throughSteam) steamLogs()
         section("Android", android())
         section("Log", log?.let { tail(it, LOG_LINES, ::wanted) }.orEmpty())

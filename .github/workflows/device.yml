@@ -3,7 +3,7 @@ name: device
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, "feat/less-memory"]
 permissions:
   contents: read
 jobs:
@@ -29,14 +29,14 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 libvulkan-dev
-      - run: ./gradlew --no-daemon assembleDebug
+      - run: ./gradlew --no-daemon assembleTested
         env:
           D3D_WORK: ${{ github.workspace }}/work
           CPU_WORK: ${{ github.workspace }}/work
       - name: Build the Windows test programs
         run: |
           tests/windows/build.sh "$RUNNER_TEMP/programs"
-          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/programs/"
+          cp app/build/outputs/apk/tested/app-tested.apk "$RUNNER_TEMP/programs/"
       - name: Build the drawing tests, and get Microsoft's shader compiler for them
         run: |
           cd "$RUNNER_TEMP/programs"
@@ -81,7 +81,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq adb
       # Ends before the job does, so that the results are still uploaded.
-      - run: timeout 50m tests/device/run.sh input/app-debug.apk input results
+      - run: timeout 50m tests/device/run.sh input/app-tested.apk input results
         env:
           STEAM_MINUTES: 5
           ONLY: ${{ matrix.part }}

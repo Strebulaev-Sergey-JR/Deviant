@@ -1,5 +1,9 @@
-# JavaSteam, protobuf and the crypto provider are found by reflection.
--keep class in.dragonbra.** { *; }
+# JavaSteam, protobuf and the crypto provider are found by reflection. Of the thousands of messages
+# that Steam has, only those that the app can come to send or read stay, each of them whole.
+-keep class !in.dragonbra.javasteam.protobufs.**,!in.dragonbra.javasteam.rpc.**,in.dragonbra.** { *; }
+-keepclassmembers class in.dragonbra.javasteam.protobufs.** { *; }
+-keepclassmembers class in.dragonbra.javasteam.rpc.** { *; }
+-keepnames class in.dragonbra.** { *; }
 -keep class com.google.protobuf.** { *; }
 -keep class org.bouncycastle.jcajce.provider.** { *; }
 -keep class org.bouncycastle.jce.provider.** { *; }

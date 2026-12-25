@@ -2,6 +2,7 @@ package app.gamedeck
 
 import android.content.Context
 import android.os.StatFs
+import android.system.Os
 import org.tukaani.xz.XZInputStream
 import java.io.BufferedInputStream
 import java.io.File
@@ -20,7 +21,16 @@ object WindowsRuntime {
     private const val URL_ = "https://github.com/Strebulaev-Sergey-JR/Deviant/releases/download/$NAME/$NAME.tar.xz"
     private const val SHA256 = "da9c2655b4dd58352be449ee7230217762793f964f601d620762aacee978bd7e"
     private const val SIZE = 90_271_888L
-    private const val UNPACKED = 606_608_622L
+    /** With what [unneeded] leaves out and without what lies in it as zeros. */
+    private const val UNPACKED = 550_000_000L
+
+    /** Raise when [unneeded] names something more, so existing installs lose it too. */
+    private const val TRIMMED = "1"
+
+    private const val ASIAN_FONT = "NotoSansCJK-Regular.ttc"
+
+    /** The phone's own copy of the largest font in the runtime. */
+    val asianFont: File? by lazy { File("/system/fonts/$ASIAN_FONT").takeIf { it.canRead() } }
 
     fun folder(context: Context) = File(context.filesDir, "runtime/$NAME")
 
@@ -29,7 +39,7 @@ object WindowsRuntime {
     /** Downloads and unpacks unless that is already done. An interrupted download continues. */
     fun install(context: Context, step: (String) -> Unit) {
         val target = folder(context)
-        if (target.isDirectory) return
+        if (target.isDirectory) return trim(target)
         val archive = File(context.cacheDir, "$NAME.tar.xz")
         val free = StatFs(context.filesDir.path).availableBytes
         if (free < UNPACKED + SIZE - archive.length()) throw IOException(context.getString(R.string.error_space, context.size(UNPACKED + SIZE)))
@@ -48,10 +58,40 @@ object WindowsRuntime {
         val staging = File(parent, "staging")
         if (!staging.mkdirs()) throw IOException("Cannot create the runtime folder")
         XZInputStream(BufferedInputStream(archive.inputStream(), 1 shl 20)).use {
-            untar(it, staging, Phone.unusedTranslators)
+            untar(it, staging, unneeded())
         }
+        File(staging, ".trimmed").writeText(TRIMMED)
         if (!staging.renameTo(target)) throw IOException("Cannot move the runtime into place")
         archive.delete()
+    }
+
+    /** Files of the runtime, or the beginnings of their names, that this phone has no use for. */
+    private fun unneeded(): List<String> = Phone.unusedTranslators +
+        // The on-screen keyboard of Windows. Wine's desktop starts it if it is there, and it is a whole
+        // process beside the game; the phone has a keyboard of its own.
+        listOf("lib/wine/aarch64-windows/tabtip.exe", "lib/wine/i386-windows/tabtip.exe") +
+        (if (asianFont != null) listOf("share/fonts/$ASIAN_FONT") else emptyList())
+
+    /** Makes a runtime unpacked by an earlier version as small as one unpacked now. */
+    private fun trim(runtime: File) {
+        val done = File(runtime, ".trimmed")
+        if (done.isFile && done.readText() == TRIMMED) return
+        val without = unneeded()
+        val buffer = ByteArray(256 * 1024)
+        for (file in runtime.walkTopDown().filter { it.isFile }.toList()) {
+            val name = file.relativeTo(runtime).path
+            // A copy that was not finished goes as well.
+            if (without.any(name::startsWith) || name.endsWith(".part")) {
+                file.delete()
+                continue
+            }
+            if (!name.endsWith(".dll") && !name.endsWith(".exe") && !name.endsWith(".drv") && !name.endsWith(".sys")) continue
+            val copy = File(file.path + ".part")
+            file.inputStream().use { writeWithHoles(it, file.length(), copy, buffer) }
+            val gain = Os.stat(file.path).st_blocks - Os.stat(copy.path).st_blocks
+            if (gain <= 0 || !copy.renameTo(file)) copy.delete()
+        }
+        done.writeText(TRIMMED)
     }
 
     private fun download(archive: File, step: (percent: Int) -> Unit) {
