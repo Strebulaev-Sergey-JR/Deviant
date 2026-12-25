@@ -1,6 +1,6 @@
 # Tests what goes into the runtime without building all of it, which takes most of an hour: the parts
-# of Wine that put away the memory a program does not use, play its sound and tell what runs beside a
-# game, and the driver for the graphics chip.
+# of Wine that put away the memory a program does not use, play its sound and its videos and tell what
+# runs beside a game, and the driver for the graphics chip.
 name: keeper
 on:
   pull_request:
@@ -58,6 +58,12 @@ jobs:
           gcc -std=gnu17 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -D_GNU_SOURCE \
             -DBESIDE_TEST -o beside native/wine/server/beside.c native/wine/test/beside.c
           ./beside
+      - run: |
+          gcc -std=gnu17 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -DPICTURE_TEST \
+            -o picture native/wine/winegstreamer/picture.c native/wine/test/picture.c -lm
+          ./picture > /dev/null
+          gcc -std=gnu17 -O2 -Wall -Wextra -DPICTURE_TEST -o picture native/wine/winegstreamer/picture.c native/wine/test/picture.c -lm
+          ./picture
   # Wine's own changed files, compiled as in the runtime but alone.
   wine:
     runs-on: ubuntu-24.04
@@ -111,8 +117,8 @@ jobs:
               --disable-tests --disable-win16 --disable-amd_ags_x64 --enable-wineandroid_drv --with-aaudio --without-freetype \
               --without-gnutls --without-ffmpeg --without-x --without-wayland --without-udev --without-usb
           files="server/wineserver dlls/ntdll/ntdll.so dlls/wineaaudio.drv/wineaaudio.so dlls/wineaaudio.drv/aarch64-windows/wineaaudio.drv"
-          make -k -j"$(nproc)" $files 2>&1 | grep -v '^/\|clang -c\|widl' | tail -200
-          make -q $files
+          files="$files $(sed -n 's/^\t\(wg_[a-z_]*\|unixlib\|phone_[a-z]*\|picture\)\.c.*/dlls\/winegstreamer\/\1.o/p' ../dlls/winegstreamer/Makefile.in | tr '\n' ' ')"
+          make -s -k -j"$(nproc)" $files
   # The same source, patches and script as in the runtime, whose recipe is read here for all three.
   driver:
     runs-on: ubuntu-24.04
