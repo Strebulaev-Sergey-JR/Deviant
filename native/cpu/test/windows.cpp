@@ -229,7 +229,11 @@ static DWORD WINAPI writer(void* count) {
         const uint8_t bytes[] = {0xB8, uint8_t(n), uint8_t(n >> 8), uint8_t(n >> 16), 0, 0xC3};
         memcpy(at, bytes, sizeof(bytes));
         FlushInstructionCache(GetCurrentProcess(), at, sizeof(bytes));
-        if (reinterpret_cast<uint32_t (*)()>(at)() != (n & 0xFFFFFF)) return 1;
+        const uint32_t got = reinterpret_cast<uint32_t (*)()>(at)();
+        if (got != (n & 0xFFFFFF)) {
+            printf("       code number %u gave %u\n", n, got);
+            return 1;
+        }
         InterlockedIncrement(static_cast<volatile LONG*>(count));
     }
     return 0;
@@ -241,12 +245,18 @@ static void looking() {
     HANDLE all[4];
     static volatile LONG counts[4];
     for (int n = 0; n < 4; n++) all[n] = CreateThread(nullptr, 0, writer, const_cast<LONG*>(&counts[n]), 0, nullptr);
-    int lost = 0;
+    // At first nobody stops them.
+    Sleep(1000);
+    printf("       alone: %ld %ld %ld %ld\n", counts[0], counts[1], counts[2], counts[3]);
+    int lost = 0, gone = 0;
     for (int n = 0; n < 4000; n++) {
         const HANDLE one = all[n % 4];
         CONTEXT context;
         context.ContextFlags = CONTEXT_CONTROL;
-        SuspendThread(one);
+        if (SuspendThread(one) == DWORD(-1)) {
+            gone++;
+            continue;
+        }
         GetThreadContext(one, &context);
         // Nobody else may have let it go on in the meantime.
         lost += ResumeThread(one) == 0;
@@ -262,11 +272,13 @@ static void looking() {
     for (const HANDLE one : all) {
         DWORD result = 1;
         GetExitCodeThread(one, &result);
+        if (result) printf("       a thread ended with %lx\n", result);
         going &= result == 0;
         CloseHandle(one);
     }
     if (lost) printf("       %d of 4000 went on although they were stopped\n", lost);
-    check("looking at threads", going && !lost);
+    if (gone) printf("       %d times the thread was not there any more\n", gone);
+    check("looking at threads", going && !lost && !gone);
 }
 
 static LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM a, LPARAM b) {
