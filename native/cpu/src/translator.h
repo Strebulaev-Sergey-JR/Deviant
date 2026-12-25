@@ -62,7 +62,9 @@ public:
     std::vector<Mark> marks;
     std::vector<Site> sites;
 
-    static void writeShared(Assembler& a, Shared& shared);
+    // Gives back `enter`, which threads may use at any moment: it is for the caller to announce it,
+    // once all of this can be run.
+    static decltype(Shared::enter) writeShared(Assembler& a, Shared& shared);
 
 private:
     enum class Carry { Subtracted, Added };

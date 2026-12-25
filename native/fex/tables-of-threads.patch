@@ -1,0 +1,20 @@
+A thread that ends no longer forgets the table of the one that begins.
+
+Each thread has a table that gets its memory when it is first touched, and a list says where such
+tables are. A thread that ended gave its table back and only then took it off the list. In between a
+new thread could be given the same place, and that one was taken off instead: its first touch was a
+fault that nobody knew what to do with, and it looked for a handler for ever, with the loader's lock.
+
+--- a/FEXCore/Source/Interface/Core/LookupCache.cpp
++++ b/FEXCore/Source/Interface/Core/LookupCache.cpp
+@@ -71,8 +71,9 @@
+ }
+ 
+ LookupCache::~LookupCache() {
+-  FEXCore::Allocator::VirtualFree(reinterpret_cast<void*>(PagePointer), TotalCacheSize);
++  // Forgotten first: once it is free another thread may take the same place and mark it for itself.
+   ctx->SyscallHandler->UnmarkOvercommitRange(PagePointer, TotalCacheSize);
++  FEXCore::Allocator::VirtualFree(reinterpret_cast<void*>(PagePointer), TotalCacheSize);
+ 
+   // No need to free BlockLinks map.
+   // These will get freed when their memory allocators are deallocated.

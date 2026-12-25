@@ -6,6 +6,7 @@
 #include <ucontext.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <iterator>
 #include <cstdio>
@@ -13,6 +14,8 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <thread>
+#include <vector>
 
 #include <unistd.h>
 
@@ -113,6 +116,48 @@ void prepare(cpu::State& state, uint32_t which, bool wide) {
 }
 
 const char* const NAMES[16] = {"ax", "cx", "dx", "bx", "sp", "bp", "si", "di", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"};
+
+// Some threads fill one room for code after the other, while others only go in and out.
+bool changesRooms(cpu::Options options) {
+    options.strict = true;
+    options.newer = options.fences = false;
+    options.room = 1 << 20;
+    cpu::Machine runner(options);
+    if (!runner.ready()) return false;
+    current = &runner;
+    std::atomic<bool> finish = false;
+    std::atomic<uint32_t> wrong = 0, runs = 0;
+    const void* const first = runner.counts().code;
+    std::atomic<uint32_t> rooms = 0;
+    std::vector<std::thread> all;
+    for (uint32_t t = 0; t < 6; t++) all.emplace_back([&, t] {
+        const bool writes = t < 2;
+        const uint64_t at = CODE + 256 * t;
+        cpu::State state;
+        const void* last = first;
+        for (uint32_t n = 0; !finish; n++) {
+            if (writes || !n) {
+                if (n) runner.forget(at, 6);
+                uint8_t code[6] = {0xB8, 0, 0, 0, 0, 0xCC};  // mov eax, n; int3
+                memcpy(code + 1, &n, 4);
+                memcpy(reinterpret_cast<void*>(at), code, sizeof(code));
+            }
+            state.pc = at;
+            if (runner.run(state, FINISH) != cpu::Stop::Breakpoint || uint32_t(state.gpr[0]) != (writes ? n : 0)) wrong++;
+            runs++;
+            if (t || n % 64) continue;
+            const void* const now = runner.counts().code;
+            if (now != last) rooms++;
+            last = now;
+        }
+        runner.forgetThread(state);
+    });
+    std::this_thread::sleep_for(std::chrono::seconds(2));
+    finish = true;
+    for (std::thread& t : all) t.join();
+    printf("%s: %u rooms for code were filled in %u runs, %u went wrong\n", wrong || rooms < 4 ? "WRONG" : "right", rooms.load(), runs.load(), wrong.load());
+    return !wrong && rooms >= 4;
+}
 
 }  // namespace
 
@@ -314,5 +359,6 @@ int main(int count, char** arguments) {
         printf("%llu stretches, %llu instructions became %llu, which took %.2f ms\n", (unsigned long long)counts.blocks,
             (unsigned long long)counts.instructions, (unsigned long long)counts.words, learning);
     }
+    if (!changesRooms(options)) wrong++;
     return wrong ? 1 : 0;
 }

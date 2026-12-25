@@ -199,6 +199,9 @@ struct Machine::Parts {
     std::vector<Fixed<uint64_t>> oldLists, olderLists;
     size_t taken = 0;
     std::vector<std::unique_ptr<Room>> rooms;
+    // Where the last two rooms start, for those who ask without the lock.
+    const uint32_t* starts[2] = {};
+    uint32_t newest = 0;
     std::vector<TableEntry*> tables;  // of the threads
     Counts counts;
 
@@ -214,8 +217,11 @@ struct Machine::Parts {
         a.code = room->start;
         a.limit = room->start + options.room / 4;
         a.full = false;  // it was the old room that had no place left
-        Translator::writeShared(a, shared);
+        const auto enter = Translator::writeShared(a, shared);
         clean(room->start, a.code);
+        __atomic_store_n(&starts[newest ^= 1], room->start, __ATOMIC_RELEASE);
+        // Threads go in through this without the lock, so not a moment earlier.
+        __atomic_store_n(&shared.enter, enter, __ATOMIC_RELEASE);
         blocks.clear();
         pages.clear();
         freeBlock = 0;
@@ -449,6 +455,7 @@ Machine::~Machine() = default;
 bool Machine::ready() const { return !parts->rooms.empty(); }
 
 Counts Machine::counts() const {
+    const Holding holding(parts->lock);
     Counts result = parts->counts;
     result.instructions = parts->translator.instructions;
     if (ready()) result.code = parts->rooms.back()->start;
@@ -499,7 +506,7 @@ Stop Machine::run(State& state, uint64_t finish, bool stopped) {
         }
         if (!code) return Stop::Full;
         p.counts.entries++;
-        p.shared.enter(&state, code);
+        __atomic_load_n(&p.shared.enter, __ATOMIC_ACQUIRE)(&state, code);
         if (state.stop == Stop::Stale) {
             const Holding holding(p.lock);
             p.drop(state.pc, state.pc + 1);
@@ -510,7 +517,13 @@ Stop Machine::run(State& state, uint64_t finish, bool stopped) {
     }
 }
 
-bool Machine::holds(const void* at) const { return parts->roomOf(at); }
+bool Machine::holds(const void* at) const {
+    for (const auto& place : parts->starts) {
+        const uint32_t* const start = __atomic_load_n(&place, __ATOMIC_ACQUIRE);
+        if (start && at >= start && at < start + parts->options.room / 4) return true;
+    }
+    return false;
+}
 
 uint64_t Machine::instructionAt(const void* at) {
     const Holding holding(parts->lock);
