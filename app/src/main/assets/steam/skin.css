@@ -51,7 +51,6 @@ html.dv:not(.dv-careful) .menu_takeover_background,
 html.dv:not(.dv-careful) .static_takeover_ctn,
 html.dv:not(.dv-careful) .home_page_takeover_sizer,
 html.dv:not(.dv-careful) .home_page_takeover_sizer_mobile,
-html.dv:not(.dv-careful) .apphub_background,
 html.dv:not(.dv-careful) .apphub_HeaderBottomBG_ctn,
 html.dv:not(.dv-careful) .open_in_steam_container,
 html.dv:not(.dv-careful) .home_seasonal_banners,
@@ -286,5 +285,8 @@ html.dv-shell .responsive_header, html.dv-shell #global_header, html.dv-shell #s
 html.dv-shell #responsive_store_nav_ctn, html.dv-shell .responsive_local_menu_tab,
 html.dv-shell header:has(nav), html.dv-shell body > header { display: none !important; }
 html.dv-shell .responsive_page_content { padding-top: 0 !important; margin-top: 0 !important; }
-/* The store's own menu row (Browse, Recommendations) is part of that header. */
-html.dv-shell [data-featuretarget^="store-menu"] { display: none !important; }
+/* The store's own menu row (Browse, Recommendations) is part of that header, on old pages and new. */
+html.dv-shell [data-featuretarget^="store-menu"],
+html.dv-shell #StoreTemplate [role="navigation"].Panel { display: none !important; }
+/* The community's front page keeps all it shows inside its background, so only the picture goes. */
+html.dv:not(.dv-careful) .apphub_background { background-image: none !important; }

@@ -82,6 +82,12 @@ function wide() {
                 if (dressed) {
                     const sticking = await page.evaluate(wide);
                     console.log(name, JSON.stringify(sticking));
+                    // A rule that hides too much leaves a page with nothing to read.
+                    const read = await page.evaluate(() => document.body.innerText.trim().length);
+                    if (read < 80) {
+                        console.log(name, 'FAIL the dressed page is blank');
+                        failed = true;
+                    }
                     fs.writeFileSync(`${results}/${name}.html`, await page.content());
                 }
             } catch (error) {
