@@ -68,6 +68,7 @@ collect() { # name
     device logcat -d > "$results/$1.logcat.txt"
     on ps -A -o PID,RSS,NAME,ARGS > "$results/$1.ps.txt"
     held > "$results/$1.memory.txt"
+    on dumpsys meminfo $package:game > "$results/$1.app.txt"
 }
 
 # What each program of the app holds: what is shared counts by the part of it, in kilobytes.
