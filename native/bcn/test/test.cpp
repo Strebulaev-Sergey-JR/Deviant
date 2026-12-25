@@ -81,6 +81,7 @@ struct Gpu {
     PFN_vkCmdBindDescriptorSets2KHR bind2;  // null without VK_KHR_maintenance6
     PFN_vkCmdPushConstants2KHR constants2;
     bool etc2, astc;  // the driver has these
+    bool late;  // the driver unpacks blocks for drawing and for blits, but forgets to for shaders that only compute
 
     uint32_t memoryType(uint32_t bits, VkMemoryPropertyFlags wanted) {
         VkPhysicalDeviceMemoryProperties memory;
@@ -207,6 +208,12 @@ void createGpu(Gpu& g, bool layered) {
     uint32_t count = 1;
     VkResult res = vkEnumeratePhysicalDevices(g.instance, &count, &g.physical);
     if (res != VK_INCOMPLETE) CHECK(res);
+
+    VkPhysicalDeviceDriverProperties driver{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+    VkPhysicalDeviceProperties2 properties{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+    properties.pNext = &driver;
+    vkGetPhysicalDeviceProperties2(g.physical, &properties);
+    g.late = driver.driverID == VK_DRIVER_ID_GOOGLE_SWIFTSHADER;
 
     float priority = 1;
     VkDeviceQueueCreateInfo queue{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
@@ -607,7 +614,25 @@ std::vector<float> run(Gpu& g, const Format& f, const Shape& s, Path path, bool 
         vkCmdCopyImage(g.cmd, middle.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, texture.image,
                        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, static_cast<uint32_t>(copies.size()), copies.data());
     }
-    g.transition(texture.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    Texture blitted{};
+    VkImageLayout now = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    if (g.late) {
+        VkImageCreateInfo one = imageInfo(VK_FORMAT_R16G16B16A16_SFLOAT, {1, 1, 1, s.layers, 1});
+        blitted = g.texture(one);
+        g.transition(blitted.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        g.transition(texture.image, now, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        now = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        for (uint32_t m = 0; m < s.mips; m++) {
+            VkImageBlit blit{};
+            blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, m, 0, s.layers};
+            blit.srcOffsets[1] = {int32_t(level(s.width, m)), int32_t(level(s.height, m)), int32_t(level(s.depth, m))};
+            blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, s.layers};
+            blit.dstOffsets[1] = {1, 1, 1};
+            vkCmdBlitImage(g.cmd, texture.image, now, blitted.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST);
+            g.barrier();
+        }
+    }
+    g.transition(texture.image, now, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
     // the first dispatch uses the state bound above, untouched
     uint32_t start = 0;
@@ -636,6 +661,7 @@ std::vector<float> run(Gpu& g, const Format& f, const Shape& s, Path path, bool 
     vkDestroyImageView(g.device, view, nullptr);
     g.destroy(texture);
     if (path != Direct) g.destroy(middle);
+    if (g.late) g.destroy(blitted);
     g.destroy(source);
     g.destroy(result);
     return out_;

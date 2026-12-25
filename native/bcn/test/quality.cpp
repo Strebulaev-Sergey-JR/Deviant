@@ -386,15 +386,15 @@ int main(int argc, char** argv) {
     Gpu g;
 #define SHADER(code) code, sizeof(code)
     const Kind kinds[] = {
-        {VK_FORMAT_BC1_RGB_UNORM_BLOCK, "BC1", SHADER(kEtc2), 3, {34, 34, 34, 34}},
-        {VK_FORMAT_BC1_RGBA_UNORM_BLOCK, "BC1 with holes", SHADER(kEtc2), 4, {34, 34, 34, 34}},
-        {VK_FORMAT_BC2_UNORM_BLOCK, "BC2", SHADER(kAstc), 4, {40, 40, 36, 40}},
-        {VK_FORMAT_BC3_UNORM_BLOCK, "BC3", SHADER(kAstc), 4, {40, 40, 36, 40}},
-        {VK_FORMAT_BC4_UNORM_BLOCK, "BC4", SHADER(kEac), 1, {40, 38, 38, 44}},
-        {VK_FORMAT_BC4_SNORM_BLOCK, "BC4 with sign", SHADER(kEac), 1, {38, 36, 36, 42}},
-        {VK_FORMAT_BC5_UNORM_BLOCK, "BC5", SHADER(kEac), 2, {40, 38, 38, 44}},
-        {VK_FORMAT_BC5_SNORM_BLOCK, "BC5 with sign", SHADER(kEac), 2, {38, 36, 36, 42}},
-        {VK_FORMAT_BC7_UNORM_BLOCK, "BC7", SHADER(kAstc), 4, {40, 38, 38, 44}},
+        {VK_FORMAT_BC1_RGB_UNORM_BLOCK, "BC1", SHADER(kEtc2), 3, {39, 37, 41, 40}},
+        {VK_FORMAT_BC1_RGBA_UNORM_BLOCK, "BC1 with holes", SHADER(kEtc2), 4, {40, 38, 43, 41}},
+        {VK_FORMAT_BC2_UNORM_BLOCK, "BC2", SHADER(kAstc), 4, {53, 60, 41, 57}},
+        {VK_FORMAT_BC3_UNORM_BLOCK, "BC3", SHADER(kAstc), 4, {53, 60, 41, 57}},
+        {VK_FORMAT_BC4_UNORM_BLOCK, "BC4", SHADER(kEac), 1, {49, 47, 46, 50}},
+        {VK_FORMAT_BC4_SNORM_BLOCK, "BC4 with sign", SHADER(kEac), 1, {43, 40, 40, 44}},
+        {VK_FORMAT_BC5_UNORM_BLOCK, "BC5", SHADER(kEac), 2, {49, 46, 47, 51}},
+        {VK_FORMAT_BC5_SNORM_BLOCK, "BC5 with sign", SHADER(kEac), 2, {43, 39, 41, 45}},
+        {VK_FORMAT_BC7_UNORM_BLOCK, "BC7", SHADER(kAstc), 4, {49, 52, 42, 50}},
     };
     for (const Kind& k : kinds) {
         const size_t bytes = blockBytes(k.format);
@@ -410,8 +410,10 @@ int main(int argc, char** argv) {
             const bool good = look(g, argv[1], k, blocks, &before, &after);
             const double is = decibels(before, after, k.channels);
             const bool sign = k.format == VK_FORMAT_BC4_SNORM_BLOCK || k.format == VK_FORMAT_BC5_SNORM_BLOCK;
-            expect(good && is >= k.wanted[p], "%-14s %-9s %.1f dB from the blocks, which are %.1f from the picture", k.name, kPictures[p], is,
-                   sign ? 0 : decibels(before, picture, k.channels));
+            // The blocks with a sign hold other numbers than the picture.
+            char lost[48] = "";
+            if (!sign) std::snprintf(lost, sizeof lost, ", which are %.1f from the picture", decibels(before, picture, k.channels));
+            expect(good && is >= k.wanted[p], "%-14s %-9s %.1f dB from the blocks%s", k.name, kPictures[p], is, lost);
         }
 
         // One colour or number for a whole block, as far as the blocks can say it, comes out the same to
@@ -434,7 +436,7 @@ int main(int argc, char** argv) {
         for (uint8_t& byte : blocks) byte = uint8_t(random());
         good = look(g, argv[1], k, blocks, &before, &after);
         const double is = decibels(before, after, k.channels);
-        expect(good && is > 14, "%-14s noise     %.1f dB", k.name, is);
+        expect(good && is > 21, "%-14s noise     %.1f dB", k.name, is);
     }
     std::printf("%d failed\n", failed);
     return failed != 0;
