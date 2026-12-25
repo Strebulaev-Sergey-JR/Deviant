@@ -382,6 +382,7 @@ class GameActivity : Activity(), Desktop.Events {
             var seconds = 0L
             while (true) {
                 Report.sample(app, seconds)
+                Pace.sample(app, seconds)
                 // Android does not say so to a game that it keeps running in the background.
                 if (paused && !rested && Memory.runningOut(app)) runOnUiThread(::rest)
                 browser?.look(steamState() == "signed")

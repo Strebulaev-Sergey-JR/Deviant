@@ -1,6 +1,7 @@
 #include "context.h"
 
 #include "log.h"
+#include "meter.h"
 
 #include <algorithm>
 
@@ -86,6 +87,7 @@ bool Context::settle(Resource& r, bool wait) {
     if (r.lastCommand > queue.lastSent()) send();
     if (!queue.finished(r.lastCommand)) {
         if (!wait) return false;
+        const meter::Span span(meter::Asked);
         queue.wait(r.lastCommand);
     }
     if (r.lastUse <= gpu_.completed()) return true;
@@ -93,9 +95,12 @@ bool Context::settle(Resource& r, bool wait) {
         emit([](Renderer& to) { to.flush(); });
         uint64_t ticket = send();
         if (!wait) return false;
+        const meter::Span span(meter::Asked);
         queue.wait(ticket);
     }
-    return wait && gpu_.wait(r.lastUse);
+    if (!wait) return false;
+    const meter::Span span(meter::Asked);
+    return gpu_.wait(r.lastUse);
 }
 
 // ================ Shaders and what they read ================
