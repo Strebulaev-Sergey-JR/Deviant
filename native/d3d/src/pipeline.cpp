@@ -351,7 +351,7 @@ Pipelines::Pipelines(Gpu& gpu, Device& device) : gpu_(gpu), device_(device) {
         parts.asLibrary(VK_GRAPHICS_PIPELINE_LIBRARY_FRAGMENT_SHADER_BIT_EXT);
         parts.setDepth();
         ShaderCode* none[5] = {};
-        parts.info.layout = layout(none, true);
+        parts.info.layout = layout(none, true)->handle;
         noPixels_ = parts.create();
     }
 }
@@ -366,11 +366,11 @@ Pipelines::~Pipelines() {
     for (auto& [key, p] : inputs_) vk.DestroyPipeline(gpu_.device, p, nullptr);
     for (auto& [key, p] : outputs_) vk.DestroyPipeline(gpu_.device, p, nullptr);
     if (noPixels_) vk.DestroyPipeline(gpu_.device, noPixels_, nullptr);
-    for (auto& [key, l] : layouts_) vk.DestroyPipelineLayout(gpu_.device, l, nullptr);
+    for (auto& [key, l] : layouts_) vk.DestroyPipelineLayout(gpu_.device, l.handle, nullptr);
     vk.DestroyDescriptorSetLayout(gpu_.device, empty_, nullptr);
 }
 
-VkPipelineLayout Pipelines::layout(ShaderCode* const stages[5], bool independent) {
+const PipelineLayout* Pipelines::layout(ShaderCode* const stages[5], bool independent) {
     std::array<uint64_t, 6> key = {};
     VkDescriptorSetLayout sets[5] = {};
     uint32_t count = 0;
@@ -383,8 +383,10 @@ VkPipelineLayout Pipelines::layout(ShaderCode* const stages[5], bool independent
     }
     key[5] = independent;
     Guard guard(layoutLock_);
-    auto& known = layouts_[key];
-    if (known) return known;
+    PipelineLayout& known = layouts_[key];
+    if (known.handle) return &known;
+    known.independent = independent;
+    for (uint32_t i = 0; i < 5; i++) known.sets[i] = stages[i] ? sets[i] : VK_NULL_HANDLE;
     VkPipelineLayoutCreateInfo info = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     if (independent) info.flags = VK_PIPELINE_LAYOUT_CREATE_INDEPENDENT_SETS_BIT_EXT;
     info.setLayoutCount = count;
@@ -393,8 +395,8 @@ VkPipelineLayout Pipelines::layout(ShaderCode* const stages[5], bool independent
     VkPushConstantRange push = {VK_SHADER_STAGE_ALL_GRAPHICS, 0, 5 * PUSH_BYTES_PER_STAGE};
     info.pushConstantRangeCount = 1;
     info.pPushConstantRanges = &push;
-    gpu_.vk.CreatePipelineLayout(gpu_.device, &info, nullptr, &known);
-    return known;
+    gpu_.vk.CreatePipelineLayout(gpu_.device, &info, nullptr, &known.handle);
+    return &known;
 }
 
 bool Pipelines::linkable(const GraphicsKey& key) const {
@@ -427,7 +429,7 @@ Pipeline* Pipelines::hurry(const GraphicsKey& key, Pipeline& p) {
     bool quick = linkable(key);
     if (!p.layout) p.layout = layout(key.stages, quick);
     if (quick) {
-        if (VkPipeline linked = link(key, p.layout)) {
+        if (VkPipeline linked = link(key, p.layout->handle)) {
             VkPipeline none = VK_NULL_HANDLE;
             // The driver makes better code of both shaders together, and takes its time over it.
             if (p.handle.compare_exchange_strong(none, linked)) queueWhole(key, p, Haste::Soon);
@@ -466,7 +468,7 @@ void Pipelines::queueWhole(const GraphicsKey& key, Pipeline& p, Haste haste) {
 
 void Pipelines::makeWhole(const GraphicsKey& key, Pipeline& p, bool known) {
     bool fromCache = false;
-    VkPipeline better = whole(key, p.layout, fromCache);
+    VkPipeline better = whole(key, p.layout->handle, fromCache);
     if (known && !fromCache) forgotten();
     VkPipeline linked = better ? p.handle.exchange(better) : VK_NULL_HANDLE;
     if (linked) gpu_.later([gpu = &gpu_, linked] { gpu->vk.DestroyPipeline(gpu->device, linked, nullptr); });
@@ -665,7 +667,7 @@ void Pipelines::makeLibrary(ShaderCode& code, uint8_t raster) {
         parts.setDepth();
         parts.asLibrary(VK_GRAPHICS_PIPELINE_LIBRARY_FRAGMENT_SHADER_BIT_EXT);
     }
-    parts.info.layout = layout(stages, true);
+    parts.info.layout = layout(stages, true)->handle;
     VkPipeline made = parts.create();
     Guard guard(code.libraryLock);
     code.libraries[raster] = made;
@@ -693,7 +695,7 @@ VkPipeline Pipelines::beforePixels(const GraphicsKey& key) {
         if (ShaderCode* code = stages[int(s)]) parts.stage(s, code->words());
     parts.setRaster(key.raster, key.topology == 3 ? key.patchSize : 0, gpu_.caps);
     parts.asLibrary(VK_GRAPHICS_PIPELINE_LIBRARY_PRE_RASTERIZATION_SHADERS_BIT_EXT);
-    parts.info.layout = layout(stages, true);
+    parts.info.layout = layout(stages, true)->handle;
     p = parts.create();
     return p;
 }

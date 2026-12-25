@@ -53,6 +53,7 @@ public:
     Gpu& gpu;
     D3D11_SAMPLER_DESC desc;
     VkSampler handle = VK_NULL_HANDLE;
+    const uint64_t serial = gpu.serial();
 };
 
 struct VertexElement {
@@ -94,6 +95,9 @@ public:
     ShaderKey key;                 // the same in every run; nothing for those that cannot be told apart
     Translated info;               // but for the code, which is kept packed
     VkDescriptorSetLayout layout = VK_NULL_HANDLE;
+    std::vector<uint8_t> constants;  // which of what it looks at are its numbers
+    uint32_t moving = 0;             // the first so many of them are told where they are when they are bound
+    std::vector<VkDescriptorType> kinds;
     std::vector<uint8_t> bytes;    // the game's own, where a variant may be asked for
     Ref<ShaderCode> dualSource;    // writes both inputs of blending
     // Ready-made halves of pipelines: before the rasterizer one for each way it may be set.

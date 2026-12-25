@@ -8,6 +8,7 @@
 #pragma once
 #include "pipeline.h"
 #include "query.h"
+#include "sets.h"
 #include "store.h"
 #include "tape.h"
 
@@ -63,7 +64,7 @@ public:
     void dispatch(uint32_t x, uint32_t y, uint32_t z);
     void dispatchIndirect(Buffer& arguments, uint32_t offset);
 
-    void rename(Buffer& buffer, const Slice& slice);
+    void rename(Buffer& buffer, const Slice& slice, bool late = false);
     void updateBuffer(Buffer& buffer, uint32_t offset, uint32_t size, const Staging& from);
     void updateImage(Image& image, const ImageRegion& to, const Staging& from, uint32_t rowPitch, uint32_t slicePitch);
     void copyBuffer(Buffer& to, uint32_t toOffset, Buffer& from, uint32_t fromOffset, uint32_t size);
@@ -120,13 +121,29 @@ public:
 private:
     friend class Store;
     static constexpr uint32_t GRAPHICS = 5;
+    static constexpr size_t MOST_BINDINGS = 14 + 16 + 128 + 64 * 2, MOST_MOVING = 8;
 
     struct StageState {
         Ref<ShaderCode> code;
         Constants constants[14];
         Ref<Srv> views[128];
         Ref<SamplerState> samplers[16];
-        bool dirty = true;
+        bool dirty = true;    // it may look at something else now
+        bool moved = false;   // its numbers may lie elsewhere
+        // The set for all that, what is in it, where its numbers are, and where in their first words its
+        // raw buffers begin.
+        VkDescriptorSet set = VK_NULL_HANDLE;
+        uint64_t words[MOST_BINDINGS * 2];
+        uint32_t offsets[MOST_MOVING] = {}, starts[PUSH_BYTES_PER_STAGE / 4] = {};
+    };
+    // One place of a set, for the driver, and in words that tell it from any other there ever was.
+    struct Told {
+        union {
+            VkDescriptorBufferInfo buffer;
+            VkDescriptorImageInfo image;
+            VkBufferView texels;
+        };
+        uint64_t words[2];
     };
     struct PendingClear {
         Ref<View> view;
@@ -189,8 +206,12 @@ private:
     void clearAlone(const PendingClear& clear);
     bool attached(const View& view) const;
     Pipeline* choosePipeline();
-    void bindDescriptors(Stage stage, VkPipelineLayout layout, uint32_t set, VkPipelineBindPoint point, VkShaderStageFlags push);
-    VkDescriptorSet allocateSet(VkDescriptorSetLayout layout);
+    // Finds the set for what a stage looks at now. True when that is another one, or its numbers lie elsewhere.
+    bool chooseSet(Stage stage);
+    uint32_t numbers(const StageState& s, const Binding& b, bool moves, Told& told) const;
+    void tell(const StageState& s, Stage stage, const Binding& b, Told& told, uint32_t* starts);
+    void bindSets(uint32_t stages, VkPipelineLayout layout);
+    void pushStarts(Stage stage, VkPipelineLayout layout);
     void beginStreams();
     void endStreams();
     void startQueries();
@@ -290,8 +311,10 @@ private:
     uint32_t passSamples_ = 1;
     Pipeline* pipeline_ = nullptr;
     VkPipeline bound_ = VK_NULL_HANDLE;
-    VkPipelineLayout boundLayout_ = VK_NULL_HANDLE;
-    bool computeBound_ = false;
+    const PipelineLayout* boundLayout_ = nullptr;
+    VkDescriptorSetLayout boundCompute_ = VK_NULL_HANDLE;
+    bool computeBound_ = false, zerosBound_ = false;
+    bool push_ = false;   // whether where buffers start has to be told again
     std::array<uint32_t, STAGES * 4> pushed_ = {};
     std::vector<PendingClear> clears_;
 
@@ -306,12 +329,7 @@ private:
     bool startCounts_ = false;
 
     // ---- Descriptors ----
-    struct SetPool {
-        VkDescriptorPool pool;
-        uint64_t submission;
-    };
-    std::deque<SetPool> setPools_;
-    VkDescriptorPool setPool_ = VK_NULL_HANDLE;
+    Sets sets_;
 
     // ---- In place of what a game leaves unbound ----
     VkBuffer zeros_ = VK_NULL_HANDLE;

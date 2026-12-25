@@ -176,7 +176,6 @@ ShaderCode::~ShaderCode() {
     for (auto p : libraries)
         if (p) gpu.vk.DestroyPipeline(gpu.device, p, nullptr);
     if (computeLayout) gpu.vk.DestroyPipelineLayout(gpu.device, computeLayout, nullptr);
-    if (layout) gpu.vk.DestroyDescriptorSetLayout(gpu.device, layout, nullptr);
 }
 
 bool ShaderCode::create() {
@@ -189,14 +188,18 @@ bool ShaderCode::create() {
         VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
         VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
     };
-    std::vector<VkDescriptorSetLayoutBinding> bindings;
+    // A chip knows only so many places that move, for all shaders of a pipeline together. Those that draw
+    // most of what there is share them; the numbers a shader is given first are the ones that change.
+    const uint32_t most = std::min(gpu.caps.properties.limits.maxDescriptorSetUniformBuffersDynamic, 16u) / 2;
+    const bool moves = info.stage == Stage::Vertex || info.stage == Stage::Pixel || info.stage == Stage::Compute;
     for (auto& b : info.bindings) {
-        bindings.push_back({uint32_t(bindings.size()), types[int(b.kind)], 1, VkShaderStageFlags(stages[int(info.stage)]), nullptr});
+        kinds.push_back(types[int(b.kind)]);
+        if (b.kind != Binding::Kind::Constants) continue;
+        constants.push_back(uint8_t(kinds.size() - 1));
+        if (moves && moving < most) kinds.back() = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, moving++;
     }
-    VkDescriptorSetLayoutCreateInfo set = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-    set.bindingCount = uint32_t(bindings.size());
-    set.pBindings = bindings.data();
-    return gpu.vk.CreateDescriptorSetLayout(gpu.device, &set, nullptr, &layout) == VK_SUCCESS;
+    layout = gpu.setLayout(VkShaderStageFlags(stages[int(info.stage)]), kinds);
+    return layout;
 }
 
 bool ShaderCode::begin(uint8_t library) {

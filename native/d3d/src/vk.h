@@ -51,7 +51,7 @@ namespace gd {
 #define GD_OPTIONAL_FUNCTIONS(X)                                                                                          \
     X(CmdBindTransformFeedbackBuffersEXT) X(CmdBeginTransformFeedbackEXT) X(CmdEndTransformFeedbackEXT)                   \
     X(CmdBeginQueryIndexedEXT) X(CmdEndQueryIndexedEXT) X(CmdDrawIndirectByteCountEXT)                                    \
-    X(CmdBeginConditionalRenderingEXT) X(CmdEndConditionalRenderingEXT)
+    X(CmdBeginConditionalRenderingEXT) X(CmdEndConditionalRenderingEXT) X(CmdBindIndexBuffer2KHR)
 
 struct Vk {
     PFN_vkGetInstanceProcAddr GetInstanceProcAddr = nullptr;

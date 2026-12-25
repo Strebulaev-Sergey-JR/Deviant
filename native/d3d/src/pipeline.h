@@ -57,10 +57,18 @@ struct GraphicsKey {
 };
 static_assert(std::has_unique_object_representations_v<GraphicsKey>);
 
+// What a pipeline is given and in what order. Sets stay bound for the next pipeline as far as both
+// orders begin alike.
+struct PipelineLayout {
+    VkPipelineLayout handle = VK_NULL_HANDLE;
+    std::array<VkDescriptorSetLayout, 5> sets = {};
+    bool independent = false;  // it goes with halves of pipelines
+};
+
 struct Pipeline {
     // Put together in haste out of halves, until the one made as a whole is there.
     std::atomic<VkPipeline> handle = VK_NULL_HANDLE;
-    VkPipelineLayout layout = VK_NULL_HANDLE;
+    const PipelineLayout* layout = nullptr;
     Progress whole = Progress::None;
     // For the recording thread: whether the game wanted it today, and whether there is none to be had.
     bool asked = false, refused = false;
@@ -100,7 +108,7 @@ private:
         std::string entry;
         uint32_t missing;
     };
-    VkPipelineLayout layout(ShaderCode* const stages[5], bool independent);
+    const PipelineLayout* layout(ShaderCode* const stages[5], bool independent);
     VkPipeline whole(const GraphicsKey& key, VkPipelineLayout layout, bool& fromCache);
     VkPipeline link(const GraphicsKey& key, VkPipelineLayout layout);
     VkPipeline vertexInput(const GraphicsKey& key);
@@ -133,7 +141,7 @@ private:
     std::unordered_map<ShaderKey, ShaderCode*, KeyHash> met_;                   // of those that are in one
     bool cold_ = false;                  // the driver has forgotten what it made of them
     Mutex layoutLock_;
-    std::map<std::array<uint64_t, 6>, VkPipelineLayout> layouts_;
+    std::map<std::array<uint64_t, 6>, PipelineLayout> layouts_;
     VkDescriptorSetLayout empty_ = VK_NULL_HANDLE;
     std::map<std::vector<uint32_t>, VkPipeline> inputs_, outputs_;
     std::map<std::array<uint64_t, 5>, VkPipeline> before_;

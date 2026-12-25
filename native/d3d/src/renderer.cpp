@@ -58,7 +58,7 @@ constexpr int32_t USUAL = 120;
 
 }  // namespace
 
-Renderer::Renderer(Gpu& gpu, Pipelines& pipelines, QueryPools& queries) : gpu(gpu), pipelines_(pipelines), queryPools_(queries) {
+Renderer::Renderer(Gpu& gpu, Pipelines& pipelines, QueryPools& queries) : gpu(gpu), pipelines_(pipelines), queryPools_(queries), sets_(gpu) {
     if (gpu.createBuffer(ZEROS, ALL_BUFFER_USES, Use::Upload, zeros_, zerosMemory_)) memset(zerosMemory_.mapped, 0, ZEROS);
     VkSamplerCreateInfo sampler = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
     // What Direct3D uses where a game sets none.
@@ -84,8 +84,6 @@ Renderer::~Renderer() {
     auto& vk = gpu.vk;
     if (commands_) vk.EndCommandBuffer(commands_);
     for (auto& p : pools_) vk.DestroyCommandPool(gpu.device, p.pool, nullptr);
-    for (auto& p : setPools_) vk.DestroyDescriptorPool(gpu.device, p.pool, nullptr);
-    if (setPool_) vk.DestroyDescriptorPool(gpu.device, setPool_, nullptr);
     for (auto& [key, m] : missing_) {
         vk.DestroyImageView(gpu.device, m.view, nullptr);
         vk.DestroyImage(gpu.device, m.image, nullptr);
@@ -106,10 +104,12 @@ Reel& Renderer::here() {
         dirty_ = ALL;
         look_ = true;
         bound_ = VK_NULL_HANDLE;
-        boundLayout_ = VK_NULL_HANDLE;
-        computeBound_ = false;
+        boundLayout_ = nullptr;
+        boundCompute_ = VK_NULL_HANDLE;
+        computeBound_ = zerosBound_ = false;
         pushed_.fill(~0u);
-        for (auto& s : stages_) s.dirty = true;
+        push_ = true;
+        for (auto& s : stages_) s.dirty = true, s.set = VK_NULL_HANDLE;
     }
     if (inPass_) return steps_[open_].reel;
     if (steps_.empty() || steps_.back().pass) steps_.emplace_back();
@@ -172,8 +172,6 @@ void Renderer::submit(VkSemaphore wait, VkSemaphore signal) {
         result = vk.QueueSubmit2(gpu.queue, 1, &info, VK_NULL_HANDLE);
     }
     if (result != VK_SUCCESS && !gpu.lost.exchange(true)) log("the graphics chip took no more work: %d", result);
-    if (setPool_) setPools_.push_back({setPool_, number});
-    setPool_ = VK_NULL_HANDLE;
     commands_ = VK_NULL_HANDLE;
     started_ = towardsScreen_ = false;
     passes_ = 0;
@@ -778,13 +776,13 @@ void Renderer::setConstants(Stage stage, uint32_t slot, Constants c) {
     if (s.constants[slot] == c) return;
     if (c.buffer) c.buffer->stages |= 1u << int(stage);
     s.constants[slot] = std::move(c);
-    s.dirty = true;
+    s.moved = true;
     look_ = true;
 }
 void Renderer::setView(Stage stage, uint32_t slot, Srv* view) {
     auto& s = stages_[int(stage)];
     if (s.views[slot] == view) return;
-    if (view && view->View::resource->buffer()) view->View::resource->buffer()->stages |= 1u << int(stage);
+    if (view && view->View::resource->buffer()) view->View::resource->buffer()->stages |= 1u << (8 + int(stage));
     s.views[slot] = view;
     s.dirty = true;
     look_ = true;
@@ -883,10 +881,10 @@ void Renderer::setStreamTarget(uint32_t slot, Ref<Buffer> buffer, uint32_t offse
     look_ = true;
 }
 
-void Renderer::rename(Buffer& buffer, const Slice& slice) {
-    buffer.rename(slice);
+void Renderer::rename(Buffer& buffer, const Slice& slice, bool late) {
+    buffer.rename(slice, late);
     for (uint32_t i = 0; i < STAGES; i++)
-        if (buffer.stages >> i & 1) stages_[i].dirty = true;
+        stages_[i].moved |= buffer.stages >> i & 1, stages_[i].dirty |= buffer.stages >> (8 + i) & 1;
     if (buffer.stages >> 30 & 1) dirty_ |= VERTICES;
     if (buffer.stages >> 31 & 1) dirty_ |= INDICES;
 }
@@ -1342,16 +1340,27 @@ bool Renderer::prepareDraw(bool indexed) {
         bound_ = handle;
         computeBound_ = false;
     }
-    if (pipeline_->layout != boundLayout_) {
-        boundLayout_ = pipeline_->layout;
-        for (uint32_t i = 0; i < GRAPHICS; i++) stages_[i].dirty = true;
-    }
     setState();
-    for (uint32_t i = 0; i < GRAPHICS; i++) {
-        auto& s = stages_[i];
-        if (!s.dirty) continue;
-        s.dirty = false;
-        if (s.code) bindDescriptors(Stage(i), pipeline_->layout, i, VK_PIPELINE_BIND_POINT_GRAPHICS, VK_SHADER_STAGE_ALL_GRAPHICS);
+    uint32_t bind = 0;
+    for (uint32_t i = 0; i < GRAPHICS; i++)
+        if ((stages_[i].dirty || stages_[i].moved) && chooseSet(Stage(i))) bind |= 1u << i;
+    const PipelineLayout& layout = *pipeline_->layout;
+    if (&layout != boundLayout_) {
+        // Behind the first set that is another kind nothing stays bound.
+        bool same = boundLayout_ && boundLayout_->independent == layout.independent;
+        for (uint32_t i = 0; i < GRAPHICS; i++) {
+            same = same && boundLayout_->sets[i] == layout.sets[i];
+            if (!same) bind |= 1u << i;
+        }
+        boundLayout_ = &layout;
+    }
+    for (uint32_t i = 0; i < GRAPHICS; i++)
+        if (!layout.sets[i] || !stages_[i].set) bind &= ~(1u << i);
+    if (bind) bindSets(bind, layout.handle);
+    if (push_) {
+        push_ = false;
+        for (uint32_t i = 0; i < GRAPHICS; i++)
+            if (stages_[i].set) pushStarts(Stage(i), layout.handle);
     }
     if (dirty_ & (VERTICES | PIPELINE)) {
         VkBuffer buffers[32];
@@ -1371,16 +1380,22 @@ bool Renderer::prepareDraw(bool indexed) {
         put([n, b = arena_.keep(buffers, n), o = arena_.keep(offsets, n), l = arena_.keep(sizes, n), s = arena_.keep(strides, n)](const Vk& vk, VkCommandBuffer c) {
             vk.CmdBindVertexBuffers2(c, 0, n, b, o, l, s);
         });
-        if (count < 32)
+        if (count < 32 && !zerosBound_)
             put([zeros = zeros_](const Vk& vk, VkCommandBuffer c) {
                 VkDeviceSize none = 0, size = ZEROS;
                 vk.CmdBindVertexBuffers2(c, 31, 1, &zeros, &none, &size, &none);
             });
+        zerosBound_ = count < 32;
     }
-    if (indexed && (dirty_ & INDICES))
-        put([b = indexBuffer_->slice.buffer, at = indexBuffer_->slice.offset + indexOffset_, type = indexType_](const Vk& vk, VkCommandBuffer c) {
-            vk.CmdBindIndexBuffer(c, b, at, type);
+    if (indexed && (dirty_ & INDICES)) {
+        // Told how long it is, the chip reads nothing of what lies behind it.
+        const uint32_t start = std::min(indexOffset_, indexBuffer_->desc.ByteWidth), unit = indexType_ == VK_INDEX_TYPE_UINT32 ? 4 : 2;
+        const VkDeviceSize size = (indexBuffer_->desc.ByteWidth - start) / unit * unit;
+        put([b = indexBuffer_->slice.buffer, at = indexBuffer_->slice.offset + start, size, type = indexType_, sized = gpu.caps.maintenance5](const Vk& vk, VkCommandBuffer c) {
+            if (sized && vk.CmdBindIndexBuffer2KHR) vk.CmdBindIndexBuffer2KHR(c, b, at, size, type);
+            else vk.CmdBindIndexBuffer(c, b, at, type);
         });
+    }
     uint32_t keep = indexed ? 0 : dirty_ & INDICES;
     dirty_ = keep;
     if (!streaming_) beginStreams();
@@ -1436,10 +1451,15 @@ bool Renderer::prepareDispatch() {
         put([pipeline](const Vk& vk, VkCommandBuffer c) { vk.CmdBindPipeline(c, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline); });
         bound_ = pipeline;
         computeBound_ = true;
-        s.dirty = true;
     }
-    if (s.dirty) bindDescriptors(Stage::Compute, s.code->computeLayout, 0, VK_PIPELINE_BIND_POINT_COMPUTE, VK_SHADER_STAGE_COMPUTE_BIT);
-    s.dirty = false;
+    const bool another = (s.dirty || s.moved) && chooseSet(Stage::Compute);
+    if (s.set && (another || boundCompute_ != s.code->layout)) {
+        put([layout = s.code->computeLayout, set = s.set, n = s.code->moving, offsets = arena_.keep(s.offsets, s.code->moving)](const Vk& vk, VkCommandBuffer c) {
+            vk.CmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 1, &set, n, offsets);
+        });
+        boundCompute_ = s.code->layout;
+    }
+    if (s.set) pushStarts(Stage::Compute, s.code->computeLayout);
     doneStages_ |= COMPUTING;
     // Its push constants lie over those for drawing.
     look_ = true;
@@ -1457,152 +1477,186 @@ void Renderer::dispatchIndirect(Buffer& arguments, uint32_t offset) {
 
 // ================ Descriptors ================
 
-VkDescriptorSet Renderer::allocateSet(VkDescriptorSetLayout layout) {
-    for (int attempt = 0; attempt < 2; attempt++) {
-        if (!setPool_) {
-            if (!setPools_.empty() && setPools_.front().submission <= gpu.completed()) {
-                setPool_ = setPools_.front().pool;
-                setPools_.pop_front();
-                gpu.vk.ResetDescriptorPool(gpu.device, setPool_, 0);
-            } else {
-                VkDescriptorPoolSize sizes[] = {
-                    {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 4096}, {VK_DESCRIPTOR_TYPE_SAMPLER, 2048}, {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 4096},
-                    {VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER, 512}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1024},
-                    {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 512}, {VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER, 256},
-                };
-                VkDescriptorPoolCreateInfo info = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-                info.maxSets = 1024;
-                info.poolSizeCount = std::size(sizes);
-                info.pPoolSizes = sizes;
-                if (gpu.vk.CreateDescriptorPool(gpu.device, &info, nullptr, &setPool_) != VK_SUCCESS) return VK_NULL_HANDLE;
-            }
-        }
-        VkDescriptorSetAllocateInfo info = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, nullptr, setPool_, 1, &layout};
-        VkDescriptorSet set = VK_NULL_HANDLE;
-        if (gpu.vk.AllocateDescriptorSets(gpu.device, &info, &set) == VK_SUCCESS) return set;
-        setPools_.push_back({setPool_, gpu.recording});
-        setPool_ = VK_NULL_HANDLE;
+// Where numbers are. If the place [moves] it is no part of what is told, and returned.
+uint32_t Renderer::numbers(const StageState& s, const Binding& b, bool moves, Told& t) const {
+    auto& c = s.constants[b.slot];
+    const VkDeviceSize start = VkDeviceSize(c.first) * 16;
+    uint64_t serial = 0;
+    if (!c.buffer || start >= c.buffer->desc.ByteWidth) {
+        t.buffer = {zeros_, 0, std::min<VkDeviceSize>(b.size, ZEROS)};
+    } else {
+        const Slice& at = c.buffer->slice;
+        const VkDeviceSize size = std::min<VkDeviceSize>(alignUp<VkDeviceSize>(c.buffer->desc.ByteWidth, 16) - start, VkDeviceSize(c.count) * 16);
+        t.buffer = {at.buffer, at.offset + start, std::min<VkDeviceSize>({size, b.size, 65536})};
+        serial = at.serial;
     }
-    return VK_NULL_HANDLE;
+    const uint32_t offset = moves ? uint32_t(t.buffer.offset) : 0;
+    t.buffer.offset -= offset;
+    t.words[0] = serial << 32 | t.buffer.range;
+    t.words[1] = t.buffer.offset;
+    return offset;
 }
 
-void Renderer::bindDescriptors(Stage stage, VkPipelineLayout layout, uint32_t set, VkPipelineBindPoint point, VkShaderStageFlags push) {
-    auto& s = stages_[int(stage)];
-    ShaderCode& code = *s.code;
-    // A vertex shader in the place of a geometry shader has the set of a vertex shader.
-    if (stage != Stage::Compute && code.info.stage != stage) return;
-    auto& bindings = code.info.bindings;
-    if (bindings.empty()) return;
-    VkDescriptorSet target = allocateSet(code.layout);
-    if (!target) return;
-
-    union Info {
-        VkDescriptorBufferInfo buffer;
-        VkDescriptorImageInfo image;
-        VkBufferView texels;
+void Renderer::tell(const StageState& s, Stage stage, const Binding& b, Told& t, uint32_t* starts) {
+    auto buffer = [&](uint64_t serial) {
+        t.words[0] = serial << 32 | t.buffer.range;
+        t.words[1] = t.buffer.offset;
     };
-    constexpr size_t MOST = 14 + 16 + 128 + 64 * 2;
-    Info infos[MOST];
-    VkWriteDescriptorSet writes[MOST];
-    std::array<uint32_t, 4> starts = {};
-    size_t count = 0;
-    VkDeviceSize alignment = std::max<VkDeviceSize>(1, gpu.caps.properties.limits.minStorageBufferOffsetAlignment);
-    for (auto& b : bindings) {
-        if (count >= MOST) break;
-        Info& i = infos[count];
-        VkWriteDescriptorSet& w = writes[count];
-        w = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-        w.dstSet = target;
-        w.dstBinding = uint32_t(count++);
-        w.descriptorCount = 1;
-        w.pBufferInfo = &i.buffer;
-        w.pImageInfo = &i.image;
-        w.pTexelBufferView = &i.texels;
-        // Raw words of a buffer, from a border the chip accepts; the shader is told how far to go on.
-        auto words = [&](View* v, const Slice& slice) {
-            VkDeviceSize at = slice.offset + v->start, start = at / alignment * alignment;
-            i.buffer = {slice.buffer, start, std::min<VkDeviceSize>(at + v->bytes - start, gpu.caps.properties.limits.maxStorageBufferRange)};
-            if (b.offsetIndex != 255) starts[b.offsetIndex / 4] |= uint32_t((at - start) / 4) << (b.offsetIndex % 4 * 8);
-        };
-        switch (b.kind) {
-        case Binding::Kind::Constants: {
-            w.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-            auto& c = s.constants[b.slot];
-            VkDeviceSize start = VkDeviceSize(c.first) * 16;
-            if (!c.buffer || start >= c.buffer->desc.ByteWidth) {
-                i.buffer = {zeros_, 0, std::min<VkDeviceSize>(b.size, ZEROS)};
-                break;
-            }
-            VkDeviceSize size = std::min<VkDeviceSize>(alignUp<VkDeviceSize>(c.buffer->desc.ByteWidth, 16) - start, VkDeviceSize(c.count) * 16);
-            i.buffer = {c.buffer->slice.buffer, c.buffer->slice.offset + start, std::min<VkDeviceSize>({size, b.size, 65536})};
-            break;
-        }
-        case Binding::Kind::Sampler:
-            w.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
-            i.image = {s.samplers[b.slot] ? s.samplers[b.slot]->handle : plainSampler_, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED};
-            break;
-        case Binding::Kind::Texture: {
-            w.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-            Srv* v = s.views[b.slot].get();
-            i.image = {VK_NULL_HANDLE, v && v->view ? v->view : missingImage(b.dim, b.returnType), VK_IMAGE_LAYOUT_GENERAL};
-            break;
-        }
-        case Binding::Kind::TypedBuffer: {
-            w.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER;
-            Srv* v = s.views[b.slot].get();
-            i.texels = v && !v->raw && v->View::resource->buffer() ? v->texels(v->View::resource->buffer()->slice) : VK_NULL_HANDLE;
-            if (!i.texels) i.texels = missingTexels(b.returnType);
-            break;
-        }
-        case Binding::Kind::RawBuffer: {
-            w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-            Srv* v = s.views[b.slot].get();
-            if (v && v->View::resource->buffer()) words(v, v->View::resource->buffer()->slice);
-            else i.buffer = {zeros_, 0, 256};
-            break;
-        }
-        case Binding::Kind::RwTexture: {
-            w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
-            Uav* v = uavs_[stage == Stage::Compute][b.slot].get();
-            i.image = {VK_NULL_HANDLE, v && v->view ? v->view : missingImage(b.dim, b.returnType), VK_IMAGE_LAYOUT_GENERAL};
-            break;
-        }
-        case Binding::Kind::RwTypedBuffer: {
-            w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER;
-            Uav* v = uavs_[stage == Stage::Compute][b.slot].get();
-            i.texels = v && !v->raw && v->View::resource->buffer() ? v->texels(v->View::resource->buffer()->slice) : VK_NULL_HANDLE;
-            if (!i.texels) i.texels = missingTexels(b.returnType);
-            break;
-        }
-        case Binding::Kind::RwRawBuffer: case Binding::Kind::Counter: {
-            w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-            Uav* v = uavs_[stage == Stage::Compute][b.slot].get();
-            if (b.kind == Binding::Kind::Counter) {
-                if (v && v->counter) i.buffer = {v->counter->slice.buffer, v->counter->slice.offset, 16};
-                else i.buffer = {zeros_, ZEROS - 256, 16};
-            } else if (v && v->View::resource->buffer()) {
-                words(v, v->View::resource->buffer()->slice);
-            } else {
-                i.buffer = {zeros_, ZEROS - 256, 256};
-            }
-            break;
-        }
-        }
+    // Raw words of a buffer, from a border the chip accepts; the shader is told how far to go on.
+    auto words = [&](const View& v) {
+        const Slice& slice = v.resource->buffer()->slice;
+        const VkDeviceSize alignment = std::max<VkDeviceSize>(1, gpu.caps.properties.limits.minStorageBufferOffsetAlignment);
+        const VkDeviceSize at = slice.offset + v.start, start = at / alignment * alignment;
+        t.buffer = {slice.buffer, start, std::min<VkDeviceSize>(at + v.bytes - start, gpu.caps.properties.limits.maxStorageBufferRange)};
+        buffer(slice.serial);
+        if (b.offsetIndex != 255) starts[b.offsetIndex / 4] |= uint32_t((at - start) / 4) << (b.offsetIndex % 4 * 8);
+    };
+    auto image = [&](const View* v) {
+        const bool there = v && v->view;
+        t.image = {VK_NULL_HANDLE, there ? v->view : missingImage(b.dim, b.returnType), VK_IMAGE_LAYOUT_GENERAL};
+        t.words[0] = there ? v->serial : uint64_t(b.dim) << 8 | b.returnType;
+        t.words[1] = there;
+    };
+    auto texels = [&](View* v) {
+        const View::Texels* there = v && !v->raw && v->resource->buffer() ? v->texels(v->resource->buffer()->slice) : nullptr;
+        t.texels = there ? there->view : missingTexels(b.returnType);
+        t.words[0] = there ? there->serial : b.returnType;
+        t.words[1] = there != nullptr;
+    };
+    View* const seen = b.kind == Binding::Kind::Texture || b.kind == Binding::Kind::TypedBuffer || b.kind == Binding::Kind::RawBuffer ? s.views[b.slot].get() : nullptr;
+    Uav* const open = b.kind >= Binding::Kind::RwTexture ? uavs_[stage == Stage::Compute][b.slot].get() : nullptr;
+    switch (b.kind) {
+    case Binding::Kind::Constants: break;
+    case Binding::Kind::Sampler: {
+        const SamplerState* sampler = s.samplers[b.slot].get();
+        t.image = {sampler ? sampler->handle : plainSampler_, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED};
+        t.words[0] = sampler ? sampler->serial : 0;
+        t.words[1] = 0;
+        break;
     }
-    gpu.vk.UpdateDescriptorSets(gpu.device, uint32_t(count), writes, 0, nullptr);
-    put([=](const Vk& vk, VkCommandBuffer c) { vk.CmdBindDescriptorSets(c, point, layout, set, 1, &target, 0, nullptr); });
-    if (alignment > 4) {
-        uint32_t* known = &pushed_[size_t(stage) * 4];
-        if (memcmp(known, starts.data(), 16)) {
-            memcpy(known, starts.data(), 16);
-            put([=, at = stage == Stage::Compute ? 0 : uint32_t(stage) * PUSH_BYTES_PER_STAGE](const Vk& vk, VkCommandBuffer c) {
-                vk.CmdPushConstants(c, layout, push, at, 16, starts.data());
-            });
-            // The two kinds of work share these bytes.
-            if (stage == Stage::Compute) std::fill_n(pushed_.begin(), GRAPHICS * 4, ~0u);
-            else std::fill_n(pushed_.begin() + int(Stage::Compute) * 4, 4, ~0u);
+    case Binding::Kind::Texture: image(seen); break;
+    case Binding::Kind::TypedBuffer: texels(seen); break;
+    case Binding::Kind::RawBuffer:
+        if (seen && seen->resource->buffer()) return words(*seen);
+        t.buffer = {zeros_, 0, 256};
+        buffer(0);
+        break;
+    case Binding::Kind::RwTexture: image(open); break;
+    case Binding::Kind::RwTypedBuffer: texels(open); break;
+    case Binding::Kind::RwRawBuffer:
+        if (open && open->View::resource->buffer()) return words(*open);
+        t.buffer = {zeros_, ZEROS - 256, 256};
+        buffer(0);
+        break;
+    case Binding::Kind::Counter:
+        if (open && open->counter) {
+            const Slice& at = open->counter->slice;
+            t.buffer = {at.buffer, at.offset, 16};
+            buffer(at.serial);
+        } else {
+            t.buffer = {zeros_, ZEROS - 256, 16};
+            buffer(0);
         }
+        break;
     }
+}
+
+bool Renderer::chooseSet(Stage stage) {
+    auto& s = stages_[int(stage)];
+    const bool all = s.dirty || !s.set;
+    s.dirty = s.moved = false;
+    ShaderCode* code = s.code.get();
+    // A vertex shader in the place of a geometry shader has the set of a vertex shader.
+    if (!code || code->info.stage != stage || code->info.bindings.empty()) {
+        s.set = VK_NULL_HANDLE;
+        return false;
+    }
+    auto& bindings = code->info.bindings;
+    const size_t count = std::min(bindings.size(), MOST_BINDINGS);
+    bool moved = false;
+    if (!all) {
+        // By far the most common: the same textures and other numbers.
+        bool same = true;
+        for (uint32_t k = 0; k < code->constants.size() && same; k++) {
+            Told t;
+            const uint32_t at = code->constants[k], offset = numbers(s, bindings[at], k < code->moving, t);
+            same = !memcmp(t.words, &s.words[at * 2], sizeof t.words);
+            if (k >= code->moving || s.offsets[k] == offset) continue;
+            s.offsets[k] = offset;
+            moved = true;
+        }
+        if (same) return moved;
+    }
+    Told told[MOST_BINDINGS];
+    uint32_t starts[std::size(s.starts)] = {}, k = 0;
+    for (size_t i = 0; i < count; i++) {
+        if (bindings[i].kind == Binding::Kind::Constants) {
+            const bool moves = k < code->moving;
+            const uint32_t offset = numbers(s, bindings[i], moves, told[i]);
+            if (moves && std::exchange(s.offsets[k], offset) != offset) moved = true;
+            k++;
+        } else {
+            tell(s, stage, bindings[i], told[i], starts);
+        }
+        memcpy(&s.words[i * 2], told[i].words, sizeof told[i].words);
+    }
+    if (memcmp(s.starts, starts, sizeof starts)) {
+        memcpy(s.starts, starts, sizeof starts);
+        push_ = true;
+    }
+    bool fresh = false;
+    const VkDescriptorSet before = std::exchange(s.set, sets_.find(code->layout, s.words, count * 2, fresh));
+    if (!s.set) return false;
+    if (fresh) {
+        VkWriteDescriptorSet writes[MOST_BINDINGS];
+        for (size_t i = 0; i < count; i++) {
+            auto& w = writes[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            w.dstSet = s.set;
+            w.dstBinding = uint32_t(i);
+            w.descriptorCount = 1;
+            w.descriptorType = code->kinds[i];
+            w.pBufferInfo = &told[i].buffer;
+            w.pImageInfo = &told[i].image;
+            w.pTexelBufferView = &told[i].texels;
+        }
+        gpu.vk.UpdateDescriptorSets(gpu.device, uint32_t(count), writes, 0, nullptr);
+    }
+    return moved || s.set != before;
+}
+
+void Renderer::bindSets(uint32_t stages, VkPipelineLayout layout) {
+    // Those next to each other in one go: the driver has as much to do for one as for all of them.
+    for (uint32_t i = 0; i < GRAPHICS; i++) {
+        VkDescriptorSet sets[GRAPHICS];
+        uint32_t offsets[GRAPHICS * MOST_MOVING], n = 0, m = 0;
+        const uint32_t first = i;
+        for (; i < GRAPHICS && (stages >> i & 1); i++) {
+            auto& s = stages_[i];
+            sets[n++] = s.set;
+            for (uint32_t k = 0; k < s.code->moving; k++) offsets[m++] = s.offsets[k];
+        }
+        if (!n) continue;
+        put([layout, first, n, m, sets = arena_.keep(sets, n), offsets = arena_.keep(offsets, m)](const Vk& vk, VkCommandBuffer c) {
+            vk.CmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, first, n, sets, m, offsets);
+        });
+    }
+}
+
+void Renderer::pushStarts(Stage stage, VkPipelineLayout layout) {
+    const auto& s = stages_[int(stage)];
+    uint32_t* known = &pushed_[size_t(stage) * std::size(s.starts)];
+    if (gpu.caps.properties.limits.minStorageBufferOffsetAlignment <= 4 || !memcmp(known, s.starts, sizeof s.starts)) return;
+    memcpy(known, s.starts, sizeof s.starts);
+    const bool compute = stage == Stage::Compute;
+    std::array<uint32_t, std::size(s.starts)> starts;
+    memcpy(starts.data(), s.starts, sizeof s.starts);
+    put([layout, starts, push = VkShaderStageFlags(compute ? VK_SHADER_STAGE_COMPUTE_BIT : VK_SHADER_STAGE_ALL_GRAPHICS),
+         at = compute ? 0 : uint32_t(stage) * PUSH_BYTES_PER_STAGE](const Vk& vk, VkCommandBuffer c) {
+        vk.CmdPushConstants(c, layout, push, at, uint32_t(sizeof starts), starts.data());
+    });
+    // The two kinds of work share these bytes.
+    if (compute) std::fill_n(pushed_.begin(), GRAPHICS * starts.size(), ~0u), push_ = true;
+    else std::fill_n(pushed_.begin() + int(Stage::Compute) * starts.size(), starts.size(), ~0u);
 }
 
 VkImageView Renderer::missingImage(Dim dim, uint8_t returnType) {
