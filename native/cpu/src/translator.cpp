@@ -1711,15 +1711,31 @@ void Translator::writeShared(Assembler& a, Shared& shared) {
     a.ldr(3, T2, T0);
     a.shiftBy(true, LSR, T1, T1, T2);
     a.add(true, T0, T0, T1, LSL, 4);
-    for (int n = 1; n <= NEARBY; n++) {
-        Label next;
-        a.ldp(T1, T2, T0, 16 * n);
+    Label found, gone;
+    for (int n = 0; n < NEARBY; n++) {
+        a.addSubImm(true, false, false, T0, T0, 16);
+        a.ldp(T1, T2, T0, 0);
         a.sub(true, T1, T1, PLACE);
-        a.cbnz(true, T1, next);
-        a.cbz(true, T2, away);
-        a.br(T2);
-        a.bind(next);
+        a.cbz(true, T1, found);
     }
+    a.b(away);
+    a.bind(found);
+    a.cbz(true, T2, away);
+    // The next time this thread finds it at once. Who drops a stretch takes it from the list first
+    // and from the tables of the threads then, so once written down it has to be in the list still.
+    a.ldr(3, BRIEF, STATE, FIELD(table));
+    a.ubfx(true, T1, PLACE, 0, TABLE_BITS);
+    a.add(true, BRIEF, BRIEF, T1, LSL, 4);
+    a.str(3, T2, BRIEF, 8);
+    a.stlr(3, PLACE, BRIEF);
+    a.barrier();
+    a.ldr(3, T1, T0, 8);
+    a.sub(true, T1, T1, T2);
+    a.cbnz(true, T1, gone);
+    a.br(T2);
+    a.bind(gone);
+    a.movImm(T1, ~0ull);
+    a.str(3, T1, BRIEF);
     a.bind(away);
     a.movImm(BRIEF, uint32_t(Stop::Lookup));
     a.jump(shared.stop);

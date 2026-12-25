@@ -142,6 +142,7 @@ struct Machine::Parts {
         Assembler& a = translator;
         a.code = room->start;
         a.limit = room->start + options.room / 4;
+        a.full = false;  // it was the old room that had no place left
         Translator::writeShared(a, shared);
         clean(room->start, a.code);
         blocks.clear();
