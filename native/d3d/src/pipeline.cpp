@@ -375,7 +375,9 @@ VkPipelineLayout Pipelines::layout(ShaderCode* const stages[5], bool independent
     VkDescriptorSetLayout sets[5] = {};
     uint32_t count = 0;
     for (uint32_t i = 0; i < 5; i++) {
-        sets[i] = stages[i] ? stages[i]->layout : independent ? VK_NULL_HANDLE : empty_;
+        // Left open is only what the other half has. What neither has may not be open in both.
+        const bool others = independent && (stages[int(Stage::Pixel)] || i == uint32_t(Stage::Pixel));
+        sets[i] = stages[i] ? stages[i]->layout : others ? VK_NULL_HANDLE : empty_;
         if (stages[i]) count = i + 1;
         key[i] = uint64_t(stages[i] ? stages[i]->layout : VK_NULL_HANDLE);
     }

@@ -35,8 +35,9 @@ TEST(again_the_same) {
         uint32_t color;
     };
     auto v = buffer(std::vector<Corner>{{-1, 1, 0x80002080}, {3, 1, 0x80002080}, {-1, -3, 0x80002080}}, D3D11_BIND_VERTEX_BUFFER);
+    ID3D11Buffer* corners = v;
     UINT stride = sizeof(Corner), offset = 0;
-    context->IASetVertexBuffers(0, 1, &v, &stride, &offset);
+    context->IASetVertexBuffers(0, 1, &corners, &stride, &offset);
     context->IASetInputLayout(layout);
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     context->VSSetShader(vs, nullptr, 0);

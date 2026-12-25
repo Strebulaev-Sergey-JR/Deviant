@@ -44,7 +44,7 @@ struct Outcome {
     bool known = true;              // false when the machine does not know an instruction
     bool discarded = false;
     std::map<std::pair<uint32_t, uint32_t>, uint32_t> written;   // by place, or by buffer and word
-    size_t instructions = 0, halves = 0;
+    size_t instructions = 0, fractions = 0, halves = 0;   // worked out, of these with fractions, and of these with half the bits
 };
 
 class Machine {
@@ -121,7 +121,6 @@ public:
         memory_.clear();
         for (size_t at : globals_) begin(&code_[at + 1], (code_[at] >> 16) - 1);
         call(entry_);
-        for (uint32_t half : half_) out_.halves += half;
         return out_;
     }
 
@@ -276,6 +275,9 @@ private:
         const Type& t = types_[type];
         uint32_t size = t.size;
         bool half = half_[id];
+        bool fractional = kindOf(type) == O::OpTypeFloat;
+        out_.fractions += fractional && (op == O::OpExtInst || (op >= O::OpFNegate && op <= O::OpDot) || op == O::OpSelect);
+        out_.halves += half;
         auto word = [&](uint32_t k, uint32_t lane) {
             const Type& from = types_[typeOf_[a[k]]];
             return values_[a[k]].w[from.size == 1 ? 0 : lane];
@@ -297,7 +299,6 @@ private:
                 break;
             }
             if (size > 64) return false;
-            bool fractional = kindOf(type) == O::OpTypeFloat;
             for (uint32_t k = 0; k < size; k++) out.w[k] = loaded(variable, values_[a[0]].w[1] + k, fractional);
             break;
         }
@@ -510,7 +511,7 @@ private:
     Outcome out_;
 };
 
-size_t looked, unknown, before, after, halves;
+size_t looked, unknown, before, after, fractions, halves;
 
 float shown(float v, bool light) {
     v = !(v > 0) ? 0 : std::min(v, 1.f);
@@ -540,7 +541,7 @@ void compared(const char* name, const std::vector<uint32_t>& code, bool pixel, u
             if (!is.known || is.discarded != wanted.discarded) return FAIL("%s, way %d: %s", name, int(k), is.known ? "left out here and not there" : "it cannot be run");
             if (seed == 1) {
                 if (!k) before += wanted.instructions, after += is.instructions;
-                if (k == 3) halves += is.halves;
+                if (k == 3) fractions += is.fractions, halves += is.halves;
             }
             if (wanted.discarded) continue;
             for (auto& [where, bits] : wanted.written) {
@@ -644,8 +645,12 @@ float4 tone(In i) : SV_Target { float3 c = one.Sample(s, i.uv).rgb * tint.rgb * 
 
 TEST(shorter_shaders) {
     static const char* const names[] = {"sprite", "mixing", "blurred", "lit", "soft", "early", "left", "chosen", "kept", "back", "table", "tone"};
-    for (auto name : names) compile(COLOURS, name, "ps_5_0");
-    printf("    %zu shaders were run both ways, %zu were not known; %zu instructions became %zu, %zu of them of half the bits\n", looked, unknown, before, after, halves);
+    for (auto name : names) {
+        size_t old[] = {before, after, fractions, halves};
+        compile(COLOURS, name, "ps_5_0");
+        printf("    %s: %zu instructions became %zu, %zu of %zu with half the bits\n", name, before - old[0], after - old[1], halves - old[3], fractions - old[2]);
+    }
+    printf("    %zu shaders were run both ways, %zu were not known; %zu instructions became %zu, %zu of %zu with half the bits\n", looked, unknown, before, after, halves, fractions);
     CHECK(looked >= std::size(names));
     CHECK(after < before * 3 / 4);
 
