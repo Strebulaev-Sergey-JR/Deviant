@@ -38,18 +38,21 @@ size_t readCode(void*, uint64_t from, uint8_t* to, size_t count) {
 }
 
 cpu::Machine* current = nullptr;
-uint32_t replaced = 0;
+uint32_t replaced = 0, caseNumber = 0;
+cpu::State* running = nullptr;
 
-void stopped(int signal, siginfo_t*, void* context) {
+void stopped(int signal, siginfo_t* info, void* context) {
     auto& machine = static_cast<ucontext_t*>(context)->uc_mcontext;
     void* const at = reinterpret_cast<void*>(machine.pc);
     if (signal == SIGBUS && current && current->holds(at) && current->unaligned(at)) {
         replaced++;
         return;
     }
-    printf("signal %d at %llx, instruction %08x of %llx\n", signal, (unsigned long long)machine.pc, *static_cast<uint32_t*>(at),
-        current && current->holds(at) ? (unsigned long long)current->instructionAt(at) : 0ull);
-    fflush(stdout);
+    // The place itself may be what is wrong, so nothing is read from there before the rest is told.
+    printf("signal %d at %llx for %llx, case %u, x17 %llx, x30 %llx\n", signal, (unsigned long long)machine.pc, (unsigned long long)info->si_addr,
+        caseNumber, (unsigned long long)machine.regs[17], (unsigned long long)machine.regs[30]);
+    if (running) printf("    last stop %u at %llx, top %u\n", uint32_t(running->stop), (unsigned long long)running->pc, running->top);
+    if (current && current->holds(at)) printf("    instruction %08x of %llx\n", *static_cast<uint32_t*>(at), (unsigned long long)current->instructionAt(at));
     _exit(3);
 }
 
@@ -285,7 +288,10 @@ int main(int count, char** arguments) {
         state.control = 0x27F;
         state.pc = CODE;
         state.table = table;
+        running = &state;
+        caseNumber = n;
         const cpu::Stop stop = machine->run(state, 0);
+        running = nullptr;
         table = state.table;
         machine->forget(CODE, c.code.size() + 1);
 
