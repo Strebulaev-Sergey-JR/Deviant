@@ -29,6 +29,8 @@ STUBS = {
         int sprintf(char*, const char*, ...); int printf(const char*, ...); }''',
     'assert.h': '#pragma once\n#define assert(x) ((void)0)',
 }
+# The same call under the name it had in one release.
+RENAMED = {'SetGameType': 'SetGameTags'}
 ALSO = ('isteam', 'steam_gameserver')
 
 
@@ -42,7 +44,7 @@ def compile(clang, folder, stubs, bits, source, *more):
 def main(headers, clang):
     known = {name: calls for _, name, calls in make.read(os.path.join(make.HERE, 'layouts.txt'))}
     wrong, compared, seen = [], 0, set()
-    sizes = {}
+    sizes, included = {}, {}
     with tempfile.TemporaryDirectory() as stubs:
         for name, text in STUBS.items():
             with open(os.path.join(stubs, name), 'w') as out:
@@ -51,8 +53,9 @@ def main(headers, clang):
             folder = os.path.join(headers, sdk)
             if not sdk.startswith('steamworks_sdk_'):
                 continue
-            files = [f for f in sorted(os.listdir(folder)) if f.endswith('.h')]
+            files = [f for f in sorted(os.listdir(folder)) if f.endswith('.h') and 'ps3' not in f]
             texts = {f: open(os.path.join(folder, f), encoding='latin-1').read() for f in files}
+            texts = {f: text for f, text in texts.items() if not text.lstrip().startswith('#error')}
             # Each part's class and the version its header says it is.
             parts = {}
             versions = {}
@@ -60,9 +63,10 @@ def main(headers, clang):
                 for version in re.findall(r'#define\s+\w*INTERFACE_VERSION\w*\s+"(\w+)"', text):
                     versions.setdefault(file, []).append(version)
                 for found in re.finditer(r'^class (ISteam\w+)\s*(?:\n\s*)?\{', text, re.M):
-                    parts[found.group(1)] = file
-            includes = '#include "steam_api.h"\n' + ''.join(
-                f'#include "{f}"\n' for f in files if f.startswith(ALSO) and 'ps3' not in f and 'dualsense' not in f)
+                    # What a game implements itself, and what only a console has.
+                    if not found.group(1).endswith('Response'):
+                        parts[found.group(1)] = file
+            includes = included[sdk] = '#include "steam_api.h"\n' + ''.join(f'#include "{f}"\n' for f in texts if f.startswith(ALSO))
             for part, file in parts.items():
                 body = texts[file][texts[file].index('class ' + part):]
                 first = re.search(r'virtual [^;(]*?(\w+)\s*\(', body)
@@ -74,7 +78,7 @@ def main(headers, clang):
                     source = f'{includes}\nauto used = &{part}::{single};\n'
                     made = compile(clang, folder, stubs, bits, source, '-S', '-emit-llvm', '-o', os.devnull, '-Xclang', '-fdump-vtable-layouts')
                     if made.returncode:
-                        wrong.append(f'{sdk}: {part} does not compile: ' + made.stderr[:600])
+                        wrong.append(f'{sdk}: {part} does not compile: ' + error(made))
                         break
                     block = re.search(rf"VFTable indices for '{part}' \((\d+) entr.*?\n(.*?)\n\n", made.stdout + '\n\n', re.S)
                     if not block:
@@ -98,8 +102,7 @@ def main(headers, clang):
                             sizes.setdefault((sdk, bits), {})[kind] = code
         for (sdk, bits), kinds in sizes.items():
             folder = os.path.join(headers, sdk)
-            source = '#include "steam_api.h"\n' + ''.join(
-                f'#include "{f}"\n' for f in sorted(os.listdir(folder)) if f.startswith(ALSO) and f.endswith('.h') and 'ps3' not in f and 'dualsense' not in f)
+            source = included[sdk]
             for kind, code in kinds.items():
                 if '*' in kind or '&' in kind or '(' in kind:
                     if code != 'p':
@@ -110,7 +113,7 @@ def main(headers, clang):
                 source += f'static_assert(__is_floating_point({kind}) == {"true" if code in "fd" else "false"}, "{code}");\n'
             made = compile(clang, folder, stubs, bits, source, '-fsyntax-only')
             if made.returncode:
-                wrong.append(f'{sdk}, {bits} bits: ' + made.stderr[:1500])
+                wrong.append(f'{sdk}, {bits} bits: ' + error(made))
     for line in wrong:
         print(line)
     missing = sorted(set(known) - seen)
@@ -118,6 +121,10 @@ def main(headers, clang):
     if missing:
         print('Not seen in any header:', ' '.join(missing))
     return 1 if wrong or missing else 0
+
+
+def error(made):
+    return '; '.join(line for line in made.stderr.split('\n') if ' error: ' in line)[:600]
 
 
 def split(arguments):
@@ -140,7 +147,7 @@ def shape(calls):
 def similar(calls, real):
     mine = shape(calls)
     # A later release may have the same version with more at its end; layouts.txt has the longest.
-    theirs = [('Destroy', 1) if name.startswith('~') else (name, len(types)) for name, types, _ in real]
+    theirs = [('Destroy', 1) if name.startswith('~') else (RENAMED.get(name, name), len(types)) for name, types, _ in real]
     return theirs == mine[:len(theirs)]
 
 
