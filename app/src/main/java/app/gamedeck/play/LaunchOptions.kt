@@ -7,7 +7,6 @@ import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import app.gamedeck.Games
 import app.gamedeck.Phone
 import app.gamedeck.R
 import app.gamedeck.Rows
@@ -15,10 +14,12 @@ import app.gamedeck.ask
 import app.gamedeck.choose
 import app.gamedeck.px
 import app.gamedeck.showFullscreen
+import kotlin.concurrent.thread
 
 /** How one game is started. Every change is kept at once. */
 class LaunchOptions(private val activity: Activity, column: LinearLayout, private val appId: Int) {
     private var settings = GameSettings.load(activity, appId)
+    private var facts: Facts? = null
     private val rows: Rows
 
     init {
@@ -91,10 +92,9 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         switch(R.drawable.ic_chip, R.string.option_fast_cores, R.string.option_fast_cores_note, { it.fastCores }) {
             settings.copy(fastCores = it)
         }
-        val needsOrder = Programs.needsOrder(Games.folder(activity, appId))
         switch(
             R.drawable.ic_bolt, R.string.option_fast_translation, R.string.option_fast_translation_note, { it.fastTranslation },
-            shown = { !needsOrder },
+            shown = { facts?.order == false },
         ) { settings.copy(fastTranslation = it) }
         switch(R.drawable.ic_chip, R.string.option_avx, R.string.option_avx_note, { it.avx }, shown = { parts().translator }) {
             settings.copy(avx = it)
@@ -115,6 +115,15 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         rows.group()
         rows.action(R.drawable.ic_refresh, R.string.option_reset, opens = false) {
             activity.ask(activity.getString(R.string.option_reset_question), R.string.reset) { save(GameSettings()) }
+        }
+
+        // Known at once for most games, but one may have to be looked through first.
+        thread(name = "facts") {
+            val found = Facts.of(activity, appId)
+            activity.runOnUiThread {
+                facts = found
+                rows.refresh()
+            }
         }
     }
 
@@ -161,8 +170,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
     }
 
     private fun chooseProgram() {
-        val root = Games.folder(activity, appId)
-        val programs = Programs.all(root).map { it.relativeTo(root).path }
+        val programs = facts?.programs.orEmpty()
         activity.choose(
             activity.getString(R.string.option_program),
             listOf(activity.getString(R.string.automatic)) + programs,

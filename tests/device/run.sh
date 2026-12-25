@@ -203,16 +203,42 @@ check "a waiting game gives its memory up when Android runs short" 'put to rest 
 check "it is stopped again after that" '^ *[0-9]+ T.*window\.exe' "$results/rested.ps.txt"
 
 say "a download from Steam, by nobody in particular"
-on "am start -n $package/.FetchActivity --ei app 1007"
-for _ in $(seq 60); do
-    device logcat -d > "$results/fetch.logcat.txt"
-    grep -qE 'Deviant *: (not )?fetched' "$results/fetch.logcat.txt" && break
-    sleep 3
-done
-grep -A12 -E 'Deviant *: (not )?fetched' "$results/fetch.logcat.txt" | head -20
+fetch() { # name, more for the start
+    launch=$((launch + 1))
+    device logcat -c
+    on "am start -n $package/.FetchActivity --el launch $launch --ei app 1007 $2"
+    for _ in $(seq 60); do
+        sleep 3
+        device logcat -d > "$results/$1.logcat.txt"
+        grep -qE 'Deviant *: (not )?fetched' "$results/$1.logcat.txt" && break
+        [ -n "$2" ] && ! on pidof $package >/dev/null && break
+    done
+    grep -A12 -E 'Deviant *: (not )?fetched' "$results/$1.logcat.txt" | head -20
+}
+over_net() { sed -n 's/.*Deviant *: fetched .* bytes, \([0-9]*\) over the net.*/\1/p' "$results/$1.logcat.txt"; }
+sums() { as_app "cd files/games/1007 && find . -type f -exec md5sum {} +" 2>/dev/null | tr -d '\r' | sort -k2 > "$results/$1.sums.txt"; }
+fetch fetch ""
 check "files arrive whole" 'Deviant *: fetched [1-9]' "$results/fetch.logcat.txt"
 as_app "ls -lR files/games/1007" | head -20
-as_app "rm -r files/games/1007"
+sums fetch
+whole=$(over_net fetch)
+fetch nothing ""
+check "a download that is there already takes nothing from the net" 'bytes, 0 over the net' "$results/nothing.logcat.txt"
+# A file that is broken and one that is gone.
+damaged=$(as_app "cd files/games/1007 && find . -type f -size +16 | sort" | tr -d '\r' | head -2)
+as_app "cd files/games/1007 && printf broken >> \"$(echo "$damaged" | sed -n 1p)\" && rm \"$(echo "$damaged" | sed -n 2p)\""
+fetch repair ""
+sums repair
+if [ -s "$results/fetch.sums.txt" ] && cmp -s "$results/fetch.sums.txt" "$results/repair.sums.txt"; then say "PASS what is damaged is made whole"; else say "FAIL what is damaged is made whole"; failed=1; fi
+below "that takes only what is missing from the net" "$(over_net repair)" "${whole:-0}"
+# Cut off in the middle, as Android may do at any time.
+as_app "rm -r files/games"
+fetch cut "--ei stop 60"
+fetch resumed ""
+sums resumed
+if [ -s "$results/fetch.sums.txt" ] && cmp -s "$results/fetch.sums.txt" "$results/resumed.sums.txt"; then say "PASS a download that was cut off is finished"; else say "FAIL a download that was cut off is finished"; failed=1; fi
+below "it goes on from where it was" "$(over_net resumed)" $((${whole:-0} * 3 / 4))
+as_app "rm -r files/games"
 
 say "32-bit window"
 start window32.exe ""

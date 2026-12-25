@@ -3,49 +3,46 @@ package app.gamedeck
 import app.gamedeck.play.LaunchOption
 import `in`.dragonbra.javasteam.enums.EResult
 import `in`.dragonbra.javasteam.steam.cdn.Client
-import `in`.dragonbra.javasteam.steam.cdn.DepotChunk
 import `in`.dragonbra.javasteam.steam.cdn.Server
 import `in`.dragonbra.javasteam.steam.handlers.steamapps.PICSProductInfo
 import `in`.dragonbra.javasteam.steam.handlers.steamapps.PICSRequest
-import `in`.dragonbra.javasteam.types.ChunkData
-import `in`.dragonbra.javasteam.types.FileData
 import `in`.dragonbra.javasteam.types.KeyValue
 import `in`.dragonbra.javasteam.util.SteamKitWebRequestException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.Closeable
 import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 
-/** One file of a game and the depot it comes from. [path] uses forward slashes. */
-class ContentFile(val path: String, val data: FileData, val depot: Depot) {
-    val size: Long get() = data.totalSize
-}
+/** One file of a game, what it is cut into and the depot it comes from. [path] uses forward slashes. */
+class ContentFile(val path: String, val size: Long, val pieces: List<Piece>, val depot: Depot)
 
 class Depot(val id: Int, val appId: Int, val key: ByteArray)
 
 /** The account has nothing to download for this game. */
 class NotAvailableException : IOException("No downloadable content")
 
-/** The files of the Windows version of a game, and their pieces from Steam's content servers. */
+/** What Steam knows of the Windows version of a game: its files, and where their pieces are. */
 class GameContent(private val link: SteamLink, private val scope: CoroutineScope) : Closeable {
     private val cdn = Client(link.steam)
-    private var servers = emptyList<Server>()
-    private val next = AtomicInteger()
-    private val tokens = ConcurrentHashMap<String, String>()
+
+    /** The servers to fetch from, the least busy first. Known once [files] are. */
+    var sources = emptyList<Source>()
+        private set
 
     suspend fun files(appId: Int): List<ContentFile> {
         val depots = section(appId, "depots") ?: throw NotAvailableException()
         val windows = depots.children.filter { it.name?.toIntOrNull() != null && forWindows(it) }
         val arch = if (windows.any { setting(it, "osarch") == "64" }) "64" else "32"
 
-        servers = link.content.getServersForSteamPipe(link.cellId, 20, scope).await()
-            .filter { (it.type == "CDN" || it.type == "SteamCache") && (it.allowedAppIds.isEmpty() || appId in it.allowedAppIds) }
+        sources = link.content.getServersForSteamPipe(link.cellId, 20, scope).await()
+            .filter { (it.type == "CDN" || it.type == "SteamCache") && !it.useAsProxy && (it.allowedAppIds.isEmpty() || appId in it.allowedAppIds) }
             .sortedBy { it.weightedLoad }
-        if (servers.isEmpty()) throw IOException("No content servers")
+            .mapNotNull { server -> (server.vHost ?: server.host)?.let { Source(it, server.host ?: it) } }
+            .distinctBy { it.host }
+        if (sources.isEmpty()) throw IOException("No content servers")
 
         // A later depot wins a file of the same name, and Windows ignores case.
         val files = LinkedHashMap<String, ContentFile>()
@@ -59,13 +56,21 @@ class GameContent(private val link: SteamLink, private val scope: CoroutineScope
             if (reply.result != EResult.OK) continue
             val depot = Depot(id, owner, reply.depotKey)
             val code = link.content.getManifestRequestCode(id, owner, manifestId, "public", null, scope).await()
-            val manifest = retry { server ->
-                cdn.downloadManifest(id, manifestId, code.toULong(), server, depot.key, cdnAuthToken = tokens[server.host])
+            val manifest = retry { source ->
+                try {
+                    // Android lets an app talk to nobody without encryption, and all of them can do with it.
+                    val server = Server.fromHostAndPort(source.host, 443)
+                    cdn.downloadManifest(id, manifestId, code.toULong(), server, depot.key, cdnAuthToken = source.passes[id])
+                } catch (e: SteamKitWebRequestException) {
+                    if (e.statusCode == 403) askPass(source, depot)?.let { source.passes[id] = it }
+                    throw e
+                }
             }
             for (data in manifest.files) {
                 if (data.flags.any { it.name == "Directory" } || !data.linkTarget.isNullOrEmpty()) continue
                 val path = safePath(data.fileName, folders)
-                files[path.lowercase()] = ContentFile(path, data, depot)
+                val pieces = data.chunks.map { Piece(it.chunkID!!, it.offset, it.compressedLength, it.uncompressedLength, it.checksum) }
+                files[path.lowercase()] = ContentFile(path, data.totalSize, pieces, depot)
             }
         }
         files.keys.removeAll { it.startsWith(INSTALLERS) }
@@ -94,36 +99,24 @@ class GameContent(private val link: SteamLink, private val scope: CoroutineScope
             )
         }
 
-    /** Downloads, decrypts and unpacks [chunk]; the result matches the checksum in the manifest. */
-    suspend fun chunk(depot: Depot, chunk: ChunkData): ByteArray = retry { server ->
-        val packed = ByteArray(chunk.compressedLength)
-        try {
-            cdn.downloadDepotChunk(depot.id, chunk, server, packed, depot.key, cdnAuthToken = tokens[server.host])
-        } catch (e: SteamKitWebRequestException) {
-            if (e.statusCode == 403) authorise(depot, server)
-            throw e
-        }
-        val data = ByteArray(chunk.uncompressedLength)
-        DepotChunk.process(chunk, packed, data, depot.key)
-        data
-    }
+    /** What [source] wants to see before it hands out [depot], or null if Steam gives none. */
+    fun pass(source: Source, depot: Depot): String? = runBlocking { askPass(source, depot) }
 
-    private suspend fun authorise(depot: Depot, server: Server) {
-        val host = server.host ?: return
-        val reply = scope.async { link.content.getCDNAuthToken(depot.appId, depot.id, host, this).await() }.await()
-        if (reply.result == EResult.OK) tokens[host] = reply.token
+    private suspend fun askPass(source: Source, depot: Depot): String? = withTimeoutOrNull(PASS_TIMEOUT) {
+        val reply = link.content.getCDNAuthToken(depot.appId, depot.id, source.name, scope).await()
+        reply.token.takeIf { reply.result == EResult.OK }
     }
 
     /** Tries one server after another, so one bad server does not fail the download. */
-    private suspend fun <T> retry(block: suspend (Server) -> T): T {
+    private suspend fun <T> retry(block: suspend (Source) -> T): T {
         var attempt = 0
         while (true) {
-            val server = servers[Math.floorMod(next.get(), servers.size)]
+            val source = sources.minByOrNull { it.failures.get() }!!
             try {
-                return block(server)
+                return block(source)
             } catch (e: IOException) {
+                source.failures.incrementAndGet()
                 if (++attempt >= ATTEMPTS) throw e
-                next.incrementAndGet()
                 delay(attempt * 500L)
             }
         }
@@ -177,6 +170,7 @@ class GameContent(private val link: SteamLink, private val scope: CoroutineScope
 
     companion object {
         private const val ATTEMPTS = 6
+        private const val PASS_TIMEOUT = 20_000L
 
         /**
          * The app whose depots are Microsoft's installers, the same few for all games. Steam runs them

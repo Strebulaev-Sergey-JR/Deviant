@@ -6,6 +6,7 @@ import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.net.ConnectivityManager
 import android.os.Looper
 import android.os.Handler
 import android.os.Build
@@ -87,6 +88,17 @@ class ShellActivity : Activity() {
         select(savedInstanceState?.getInt(TAB)?.takeIf { it in tabs } ?: R.id.tab_library)
         refresh()
         SignIn.renewIfDue(this)
+        getReady()
+    }
+
+    /** An update of the app may bring another runtime. It is fetched now and not when a game is to start. */
+    private fun getReady() {
+        val app = applicationContext
+        worker.execute {
+            if (Games.installed(app).isEmpty() || Ready.done(app)) return@execute
+            if (getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered) return@execute
+            runOnUiThread { if (started) DownloadService.getReady(this) }
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -109,8 +121,12 @@ class ShellActivity : Activity() {
         steam.arrange()
     }
 
+    /** Android lets an app begin such work only while it is looked at. */
+    private var started = false
+
     override fun onStart() {
         super.onStart()
+        started = true
         if (!::session.isInitialized) return
         steam.resume()
         Updater.bind(this, view(R.id.update))
@@ -164,6 +180,7 @@ class ShellActivity : Activity() {
     }
 
     override fun onStop() {
+        started = false
         Updater.unbind(view(R.id.update))
         Downloads.listener = null
         WindowsTest.listener = null

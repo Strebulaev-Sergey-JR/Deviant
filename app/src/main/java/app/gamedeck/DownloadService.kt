@@ -13,7 +13,9 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.util.Log
 import app.gamedeck.play.AntiCheat
+import app.gamedeck.play.Facts
 import app.gamedeck.play.Programs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -55,7 +57,11 @@ object Downloads {
 /** Keeps a download going while the app is in the background or the screen is off. */
 class DownloadService : Service() {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val main = Handler(Looper.getMainLooper())
     private var job: Job? = null
+
+    /** Gets the phone ready for its first game meanwhile, and is not held up by a pause. */
+    private var ready: Job? = null
     private lateinit var wake: PowerManager.WakeLock
     private lateinit var wifi: WifiManager.WifiLock
 
@@ -76,25 +82,58 @@ class DownloadService : Service() {
         val appId = intent?.getIntExtra(EXTRA_APP, 0) ?: 0
         val name = intent?.getStringExtra(EXTRA_NAME).orEmpty()
         val session = SignIn.session ?: SessionStore(this).load()
-        if (intent?.action == ACTION_PAUSE || appId == 0 || session == null) {
+        if (intent?.action == ACTION_PAUSE) {
             job?.cancel()
-            if (job == null) stopSelf()
+            stopIfDone()
             return START_NOT_STICKY
         }
-        startForeground(ID, notification(name, 0), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        if (job?.isActive == true) return START_NOT_STICKY
+        val fetches = intent?.action != ACTION_READY && appId != 0 && session != null
+        // One that is still ending after a pause has the same files in its hands.
+        val before = job
+        startForeground(ID, notification(if (fetches) name else getString(R.string.preparing_windows), 0), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         if (!wake.isHeld) wake.acquire(MAX_HOLD)
         if (!wifi.isHeld) wifi.acquire()
-        Downloads.publish(Download(appId, name))
-        job = scope.launch { download(session, appId, name) }.also { started ->
-            started.invokeOnCompletion {
-                job = null
-                release()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-            }
+        if (ready?.isActive != true && Phone.canPlay) {
+            ready = scope.launch { getReady() }.also { started -> started.invokeOnCompletion { main.post { ended(started) } } }
         }
+        if (fetches && session != null && before?.isActive != true) {
+            Downloads.publish(Download(appId, name))
+            job = scope.launch {
+                before?.join()
+                download(session, appId, name)
+            }.also { started -> started.invokeOnCompletion { main.post { ended(started) } } }
+        }
+        stopIfDone()
         return START_NOT_STICKY
+    }
+
+    private fun ended(which: Job) {
+        if (job === which) job = null
+        if (ready === which) ready = null
+        stopIfDone()
+    }
+
+    private fun stopIfDone() {
+        if (job != null) return
+        if (ready != null) {
+            // The download is over or paused, and what it said would be wrong now.
+            getSystemService(NotificationManager::class.java).notify(ID, notification(getString(R.string.preparing_windows), 0))
+            return
+        }
+        release()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private suspend fun getReady() {
+        try {
+            runInterruptible { Ready.make(this) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The next start of a game tries again, and tells the player what is wrong.
+            Log.w("Deviant", "not ready", e)
+        }
     }
 
     private suspend fun download(session: Session, appId: Int, name: String) {
@@ -107,7 +146,7 @@ class DownloadService : Service() {
                         val files = content.files(appId)
                         Programs.save(this@DownloadService, appId, content.launchOptions(appId))
                         AntiCheat.save(this@DownloadService, appId, content.valveAntiCheat(appId))
-                        Installer(content, Games.folder(this@DownloadService, appId)) { done, total ->
+                        val installer = Installer(this@DownloadService, content, appId) { done, total ->
                             synchronized(this@DownloadService) {
                                 state = state.copy(done = done, total = total)
                                 val now = System.currentTimeMillis()
@@ -118,11 +157,14 @@ class DownloadService : Service() {
                                     getSystemService(NotificationManager::class.java).notify(ID, notification(name, percent))
                                 }
                             }
-                        }.install(files)
+                        }
+                        runInterruptible { installer.install(files) }
                     }
                 }
             }
             Games.complete(this, appId)
+            // Looked up now, so that no start of the game has to.
+            Facts.of(this, appId)
             Downloads.publish(null)
         } catch (e: CancellationException) {
             Downloads.publish(state.copy(running = false))
@@ -143,6 +185,7 @@ class DownloadService : Service() {
     /** Android limits how long a background download may run each day. */
     override fun onTimeout(startId: Int, fgsType: Int) {
         job?.cancel()
+        ready?.cancel()
         stopSelf()
     }
 
@@ -172,6 +215,7 @@ class DownloadService : Service() {
         private const val CHANNEL = "downloads"
         private const val ID = 1
         private const val ACTION_PAUSE = "pause"
+        private const val ACTION_READY = "ready"
         private const val EXTRA_APP = "app"
         private const val EXTRA_NAME = "name"
         private const val MAX_HOLD = 6L * 3600 * 1000
@@ -180,6 +224,11 @@ class DownloadService : Service() {
             context.startForegroundService(
                 Intent(context, DownloadService::class.java).putExtra(EXTRA_APP, appId).putExtra(EXTRA_NAME, name),
             )
+        }
+
+        /** Only gets ready what any game needs, such as after an update of the app that brings another runtime. */
+        fun getReady(context: Context) {
+            context.startForegroundService(Intent(context, DownloadService::class.java).setAction(ACTION_READY))
         }
 
         fun pause(context: Context) {

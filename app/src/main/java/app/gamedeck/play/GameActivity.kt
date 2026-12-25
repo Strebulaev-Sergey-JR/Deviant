@@ -42,6 +42,7 @@ import app.gamedeck.Language
 import app.gamedeck.Memory
 import app.gamedeck.Phone
 import app.gamedeck.R
+import app.gamedeck.Ready
 import app.gamedeck.Savings
 import app.gamedeck.Session
 import app.gamedeck.WindowsRuntime
@@ -140,22 +141,25 @@ class GameActivity : Activity(), Desktop.Events {
             say(getString(R.string.starting))
             Parts.judge(this, File(filesDir, "wine/wine.log"))
             parts = Parts.choose(this, appId, settings)
-            WindowsRuntime.install(this, ::say)
-            wine = Wine(
-                this,
-                variables(),
-                ownDirect3D = parts.direct3d,
-                ownTranslator = parts.translator,
-                store = if (besideSteam || intent.getBooleanExtra(EXTRA_STEAM, false)) Wine.STEAM else appId.toString(),
-                saving = settings.saveMemory,
-            )
-            // Whatever an earlier game left running would hold on to the old desktop.
-            wine.stop()
-            Savings.tidy(this)
-            if (!settings.saveMemory) Savings.textures(this, appId).deleteRecursively()
-            SteamClient.tidy(wine)
-            say(getString(R.string.preparing_windows))
-            wine.prepare()
+            // Perhaps this is all being made ready already, while the game downloads.
+            Ready.alone(this, ::say) {
+                WindowsRuntime.install(this, ::say)
+                wine = Wine(
+                    this,
+                    variables(),
+                    ownDirect3D = parts.direct3d,
+                    ownTranslator = parts.translator,
+                    store = if (besideSteam || intent.getBooleanExtra(EXTRA_STEAM, false)) Wine.STEAM else appId.toString(),
+                    saving = settings.saveMemory,
+                )
+                // Whatever an earlier game left running would hold on to the old desktop.
+                wine.stop()
+                Savings.tidy(this)
+                if (!settings.saveMemory) Savings.textures(this, appId).deleteRecursively()
+                SteamClient.tidy(wine)
+                say(getString(R.string.preparing_windows))
+                wine.prepare()
+            }
             writeNameServers()
             if (appId > 0) Games.dropInstallers(this, appId)
             val command = command()
@@ -204,10 +208,10 @@ class GameActivity : Activity(), Desktop.Events {
         return variables
     }
 
-    private val outOfOrder by lazy { settings.fastTranslation && !Programs.needsOrder(Games.folder(this, appId)) }
+    private val outOfOrder by lazy { settings.fastTranslation && !Facts.of(this, appId).order }
 
     /** Whether Steam's client runs beside the game. */
-    private val besideSteam by lazy { settings.steam && SteamClient.wanted(Games.folder(this, appId)) }
+    private val besideSteam by lazy { settings.steam && Facts.of(this, appId).steam }
 
     /** What to run, and the folder to run it in. */
     private fun command(): Pair<List<String>, File> {
