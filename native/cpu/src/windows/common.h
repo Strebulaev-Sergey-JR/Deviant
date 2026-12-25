@@ -8,7 +8,7 @@ namespace cpu {
 
 Machine& machine();
 Pages& pages();
-bool begin(bool wide, bool (*foreign)(void*, uint64_t));
+bool begin(bool wide, bool (*foreign)(void*, uint64_t) = nullptr, const void* leave = nullptr);
 
 // What programs are told about the processor.
 bool hasFeature(uint32_t feature);

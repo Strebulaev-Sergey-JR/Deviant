@@ -123,13 +123,14 @@ void stopped(State& state, Stop stop) {
 
 }  // namespace
 
-// Runs x86 code until it comes to code for ARM. Gives back where to go in that code.
-extern "C" __attribute__((used)) uint64_t runUntilForeign(State* state) {
+// Runs x86 code until it comes to code for ARM. Gives back where to go in that code. `stopped` tells
+// that the program ran already and something came up that needs more than translated code can do.
+extern "C" __attribute__((used)) uint64_t runUntilForeign(State* state, uint32_t stopped) {
     Area& own = area();
     // Memory that we ask for ourselves must not come back here as news.
     own.inCallback = 1;
     own.simulating = 1;
-    const Stop stop = machine().run(*state, ~0ull);
+    const Stop stop = stopped ? machine().goOn(*state) : machine().run(*state, ~0ull);
     if (stop != Stop::Foreign) stopped(*state, stop);
     own.inCallback = 0;
     own.simulating = 0;
@@ -152,7 +153,8 @@ extern "C" __attribute__((naked)) void resumeProgram(State*) {
 }
 
 static_assert(offsetof(State, gpr) == 0 && offsetof(State, pc) == 0x80 && offsetof(State, address) == 0x88);
-static_assert(offsetof(State, vector) == 0x130);
+static_assert(offsetof(State, vector) == 0x130 && offsetof(State, table) == 0xC0 && offsetof(State, frame) == 0xC8);
+static_assert(offsetof(State, rounding) == 0x118 && offsetof(State, top) == 0x108);
 
 asm(R"(
     .text
@@ -164,15 +166,77 @@ DispatchJump:
     .globl ExitToX64
 ExitToX64:
     str x30, [sp, #-8]!
-    b 1f
+    b 4f
 
     // The end of a call that x86 code made.
     .globl RetToEntryThunk
 RetToEntryThunk:
     mov x9, x30
 
-1:  ldr x16, [x18, #0x1788]
+    // Mostly the code was translated before, and nothing but the stack has to change places.
+4:  ldr x16, [x18, #0x1788]
     ldr x17, [x16, #0x30]
+    ldr x10, [x17, #0xC0]
+    ldr w11, [x17, #0x108]
+    cbz x10, 1f
+    cbnz w11, 1f
+    and x11, x9, #0x1FFF
+    add x10, x10, x11, lsl #4
+    ldp x11, x12, [x10]
+    cmp x11, x9
+    b.ne 1f
+    mov x23, sp
+    ldr x10, [x16, #8]
+    and x10, x10, #~15
+    sub sp, x10, #176
+    adr x11, 5f
+    str x11, [sp, #88]
+    mov x10, sp
+    str x10, [x17, #0xC8]
+    mov w10, #0x0101
+    strh w10, [x16]
+    ldr x10, [x17, #0x118]
+    cbz x10, 6f
+    msr fpcr, x10
+6:  mov x28, x17
+    mov x24, #1
+    mov x14, xzr
+    mov x10, #0x20000000
+    msr nzcv, x10
+    br x12
+
+    // The translated code came back from there, with the reason in the state.
+5:  ldr x16, [x18, #0x1788]
+    ldr x17, [x16, #0x30]
+    mov w1, #1
+    b 7f
+
+    // Straight from translated code to code for ARM at x17. All registers but the stack's are in
+    // their places. The numbers of the x87 unit do not outlive a call.
+    .globl leaveProgram
+leaveProgram:
+    ldr x16, [x18, #0x1788]
+    strh wzr, [x16]
+    ldr x10, [x28, #0x118]
+    cbz x10, 8f
+    msr fpcr, xzr
+8:  ldur w16, [x17, #-4]
+    mov w10, #0x0200
+    movk w10, #0xD63F, lsl #16
+    cmp w16, w10
+    b.ne 9f
+    mov sp, x23
+    br x17
+9:  mov x9, x17
+    and w16, w16, #~3
+    add x16, x17, w16, sxtw
+    ldr x30, [x23], #8
+    mov x4, x23
+    and x10, x23, #~15
+    mov sp, x10
+    br x16
+
+1:
     stp x8, x0, [x17]
     stp x1, x27, [x17, #0x10]
     mov x10, sp
@@ -194,7 +258,8 @@ RetToEntryThunk:
     stp q14, q15, [x10, #0xE0]
     .globl enterProgram
 enterProgram:
-    ldr x10, [x16, #8]
+    mov w1, wzr
+7:  ldr x10, [x16, #8]
     and x10, x10, #~15
     mov sp, x10
     stp x17, xzr, [sp, #-16]!
@@ -237,7 +302,9 @@ using namespace cpu;
 
 #define EXPORT extern "C"
 
-EXPORT NTSTATUS WINAPI ProcessInit() { return begin(true, isForeign) ? STATUS_SUCCESS : STATUS_NO_MEMORY; }
+extern "C" char leaveProgram[];
+
+EXPORT NTSTATUS WINAPI ProcessInit() { return begin(true, isForeign, leaveProgram) ? STATUS_SUCCESS : STATUS_NO_MEMORY; }
 EXPORT void WINAPI ProcessTerm(HANDLE, BOOL, NTSTATUS) {}
 
 EXPORT NTSTATUS WINAPI ThreadInit() {

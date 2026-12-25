@@ -74,6 +74,9 @@ struct Options {
     bool (*loose)(void* context, uint64_t pc) = nullptr;
     // Whether code there is meant for the processor itself.
     bool (*foreign)(void* context, uint64_t pc) = nullptr;
+    // Where translated code goes for that, straight, with everything still in the registers and the
+    // address in x17. Without this, `run` comes back with Stop::Foreign.
+    const void* leave = nullptr;
 };
 
 // The processor's own registers at some moment.
@@ -85,6 +88,7 @@ struct Registers {
 
 struct Counts {
     uint64_t blocks = 0, instructions = 0, words = 0;
+    uint64_t entries = 0;        // how often translated code was started from outside
     const void* code = nullptr;  // where the latest of it starts
 };
 
@@ -96,7 +100,9 @@ public:
 
     // Runs until something happens that the translated code cannot deal with by itself. `state.pc`
     // is then the instruction it happened at, or the next one for Breakpoint, Interrupt and Syscall.
-    Stop run(State& state, uint64_t finish);
+    Stop run(State& state, uint64_t finish) { return run(state, finish, false); }
+    // The same for a thread that found its own way into translated code and out of it again.
+    Stop goOn(State& state) { return run(state, ~0ull, true); }
 
     // For when the processor stops inside translated code. `at` is where it stopped.
     bool holds(const void* at) const;
@@ -121,6 +127,7 @@ public:
     Counts counts() const;
 
 private:
+    Stop run(State& state, uint64_t finish, bool stopped);
     struct Parts;
     std::unique_ptr<Parts> parts;
 };

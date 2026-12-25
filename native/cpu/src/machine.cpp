@@ -157,10 +157,32 @@ struct Machine::Parts {
         }
     }
 
+    // Stands in the place of a stretch where the program goes on in code that is not x86.
+    const uint32_t* wayOut(uint64_t pc) {
+        for (;;) {
+            Assembler& a = translator;
+            uint32_t* const first = a.code;
+            a.full = false;
+            a.movImm(PLACE, pc);
+            a.movImm(BRIEF, uint64_t(options.leave));
+            a.br(BRIEF);
+            if (!a.full) {
+                clean(first, a.code);
+                return first;
+            }
+            a.code = first;
+            if (!newRoom()) return nullptr;
+        }
+    }
+
     Block* find(uint64_t key) {
         const auto found = blocks.find(key);
         if (found != blocks.end()) return &found->second;
         uint64_t end = 0;
+        if (options.leave && options.foreign(options.context, key & ((1ull << Translator::TOP_AT) - 1))) {
+            const uint32_t* way = wayOut(key);
+            return way ? &blocks.emplace(key, Block{way, key + 1, {}}).first->second : nullptr;
+        }
         const uint32_t* code = translate(key, end, false);
         return code ? &blocks.emplace(key, Block{code, end, {}}).first->second : nullptr;
     }
@@ -194,7 +216,7 @@ Counts Machine::counts() const {
     return result;
 }
 
-Stop Machine::run(State& state, uint64_t finish) {
+Stop Machine::run(State& state, uint64_t finish, bool stopped) {
     Parts& p = *parts;
     if (!state.table) {
         const Holding holding(p.lock);
@@ -203,7 +225,11 @@ Stop Machine::run(State& state, uint64_t finish) {
         Parts::clear(p.tables.back().get());
     }
     bool link = false;
-    for (;;) {
+    for (;; stopped = false) {
+        if (stopped) {
+            if (state.stop != Stop::Link && state.stop != Stop::Lookup && state.stop != Stop::Stale) return state.stop;
+            link = state.stop == Stop::Link;
+        }
         if (state.pc == finish) return Stop::Finished;
         const uint64_t key = Translator::keyOf(state.pc, state.top);
         const void* code = nullptr;
@@ -215,7 +241,7 @@ Stop Machine::run(State& state, uint64_t finish) {
             state.once = 0;
         } else if (!link && known.pc == key) {
             code = known.code;
-        } else if (p.options.foreign && p.options.foreign(p.options.context, state.pc)) {
+        } else if (p.options.foreign && (state.top || !p.options.leave) && p.options.foreign(p.options.context, state.pc)) {
             return state.stop = Stop::Foreign;
         } else {
             const Holding holding(p.lock);
@@ -238,6 +264,7 @@ Stop Machine::run(State& state, uint64_t finish) {
             }
         }
         if (!code) return Stop::Full;
+        p.counts.entries++;
         p.shared.enter(&state, code);
         if (state.stop == Stop::Stale) {
             const Holding holding(p.lock);

@@ -14,7 +14,7 @@ alignas(Pages) uint8_t pagesRoom[sizeof(Pages)];
 Machine& machine() { return *std::launder(reinterpret_cast<Machine*>(machineRoom)); }
 Pages& pages() { return *std::launder(reinterpret_cast<Pages*>(pagesRoom)); }
 
-bool begin(bool wide, bool (*foreign)(void*, uint64_t)) {
+bool begin(bool wide, bool (*foreign)(void*, uint64_t), const void* leave) {
     new (pagesRoom) Pages;
     Options options;
     options.wide = wide;
@@ -24,6 +24,7 @@ bool begin(bool wide, bool (*foreign)(void*, uint64_t)) {
     options.read = [](void*, uint64_t from, uint8_t* to, size_t count) { return pages().read(from, to, count); };
     options.loose = [](void*, uint64_t pc) { return pages().isLoose(pc); };
     options.foreign = foreign;
+    options.leave = leave;
     new (machineRoom) Machine(options);
     return machine().ready();
 }

@@ -240,15 +240,18 @@ int main(int count, char** arguments) {
             prepare(second, which, wide);
             second.table = state.table;
             const double startAgain = now();
+            const uint64_t entries = runner.counts().entries;
             runner.run(second, FINISH);
             const double translated = now() - startAgain;
+            const uint64_t left = runner.counts().entries - entries;
             learning += first - translated;
             const double startNative = now();
             const uint32_t own = run(which);
             const double native = now() - startNative;
-            const bool good = stop == cpu::Stop::Finished && uint32_t(state.gpr[0]) == expected[which] && (which >= WHOLE_PROGRAMS || own == expected[which]);
-            printf("%s program %u, %s memory: %.2f ms, compiled for this processor %.2f ms\n", good ? "right" : "WRONG",
-                which, way.c_str(), translated, native);
+            const bool good = stop == cpu::Stop::Finished && uint32_t(state.gpr[0]) == expected[which] && (which >= WHOLE_PROGRAMS || own == expected[which]) &&
+                uint32_t(second.gpr[0]) == expected[which];
+            printf("%s program %u, %s memory: %.2f ms, compiled for this processor %.2f ms, started %llu times\n", good ? "right" : "WRONG",
+                which, way.c_str(), translated, native, (unsigned long long)left);
             if (good) continue;
             wrong++;
             printf("    stopped with %u at %llx, gave %08x, should be %08x\n", uint32_t(stop), (unsigned long long)state.pc,

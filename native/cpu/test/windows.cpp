@@ -123,25 +123,30 @@ static void threads() {
 }
 
 // What programs do that clean up memory by themselves.
+static volatile bool finish;
+static volatile uintptr_t low, high, rounds;
+
+static DWORD WINAPI busy(void*) {
+    char room[4096];
+    low = uintptr_t(room);
+    high = uintptr_t(room) + 65536;
+    std::vector<int> some;
+    while (!finish) {
+        for (int n = 0; n < 100; n++) some.push_back(n);
+        some.clear();
+        rounds = rounds + 1;
+    }
+    return 0;
+}
+
 static void stopping() {
-    static volatile bool finish;
-    static volatile uintptr_t low, high, rounds;
-    finish = false;
     std::vector<HANDLE> all;
-    const auto busy = [](void*) -> DWORD {
-        char room[4096];
-        low = uintptr_t(room);
-        high = uintptr_t(room) + 65536;
-        std::vector<int> some;
-        while (!finish) {
-            for (int n = 0; n < 100; n++) some.push_back(n);
-            some.clear();
-            rounds = rounds + 1;
-        }
-        return 0;
-    };
-    for (int n = 0; n < 3; n++) all.push_back(CreateThread(nullptr, 0, busy, nullptr, 0, nullptr));
-    while (!rounds) Sleep(1);
+    for (int n = 0; n < 3; n++) {
+        rounds = 0;
+        all.push_back(CreateThread(nullptr, 0, busy, nullptr, 0, nullptr));
+        while (!rounds) Sleep(1);
+    }
+    Sleep(5);
     bool good = true;
     int close = 0;
     for (int n = 0; n < 200; n++) {

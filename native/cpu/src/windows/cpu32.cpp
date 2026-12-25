@@ -131,7 +131,7 @@ using namespace cpu;
 #define EXPORT extern "C"
 
 EXPORT NTSTATUS WINAPI BTCpuProcessInit() {
-    if (!begin(false, nullptr)) return STATUS_NO_MEMORY;
+    if (!begin(false)) return STATUS_NO_MEMORY;
 
     // The program finds these by address, so they have to lie where it can reach them.
     void* at = nullptr;
