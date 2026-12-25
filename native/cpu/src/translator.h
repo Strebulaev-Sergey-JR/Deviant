@@ -219,12 +219,15 @@ private:
     bool framed = false;
 
     // The program's code is asked for in larger pieces, since asking takes longer than reading.
-    mutable uint8_t piece[512];
-    mutable uint64_t pieceFrom = 0;
-    mutable size_t pieceSize = 0, pieceAsked = 0;
+    struct Piece {
+        uint8_t bytes[512];
+        uint64_t from = 0;
+        size_t size = 0, asked = 0;
+    };
+    mutable Piece piece, guessed;
 
     // Up to 15 bytes, as many as an instruction can have.
-    const uint8_t* read(uint64_t pc, size_t& size) const;
+    const uint8_t* read(uint64_t pc, size_t& size, bool guess = false) const;
     Care careOf(uint64_t pc, size_t length) const;
     static uint64_t sumOf(const uint8_t* bytes, size_t size);
     bool isLoose() const { return runs.front().care == Care::Loose; }

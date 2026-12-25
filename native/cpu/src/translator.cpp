@@ -9,18 +9,19 @@ namespace cpu {
 
 // ---- The program's code ----
 
-const uint8_t* Translator::read(uint64_t pc, size_t& size) const {
-    const bool complete = pieceSize == pieceAsked;
-    if (pc < pieceFrom || pc - pieceFrom >= pieceSize || (complete && pc - pieceFrom + 15 > pieceSize)) {
+const uint8_t* Translator::read(uint64_t pc, size_t& size, bool guess) const {
+    Piece& p = guess ? guessed : piece;
+    const bool complete = p.size == p.asked;
+    if (pc < p.from || pc - p.from >= p.size || (complete && pc - p.from + 15 > p.size)) {
         // The next page is touched only where an instruction may reach into it.
         const size_t rest = 0x1000 - (pc & 0xFFF);
-        pieceFrom = pc;
-        pieceAsked = rest < 15 ? 15 : rest < sizeof(piece) ? rest : sizeof(piece);
-        pieceSize = options.read(options.context, pc, piece, pieceAsked);
+        p.from = pc;
+        p.asked = rest < 15 ? 15 : rest < sizeof(p.bytes) ? rest : sizeof(p.bytes);
+        p.size = options.read(options.context, pc, p.bytes, p.asked, guess);
     }
-    const size_t at = size_t(pc - pieceFrom);
-    size = pieceSize - at < 15 ? pieceSize - at : 15;
-    return piece + at;
+    const size_t at = size_t(pc - p.from);
+    size = p.size - at < 15 ? p.size - at : 15;
+    return p.bytes + at;
 }
 
 Care Translator::careOf(uint64_t pc, size_t length) const {
@@ -1993,7 +1994,7 @@ bool Translator::hasFrame(uint64_t pc) {
     for (int step = 0; step < FAR; step++) {
         framePlaces.push_back(pc);
         size_t size;
-        const uint8_t* const bytes = read(pc, size);
+        const uint8_t* const bytes = read(pc, size, true);
         const Instruction i = decode(bytes, size, pc, options.wide);
         const bool fromFrame = (i.op == Op::Mov && i.from.kind == Operand::Register && i.from.reg == 5) ||
             (i.op == Op::Lea && i.address.base == 5 && i.address.index < 0);
@@ -2392,7 +2393,7 @@ bool Translator::translate(uint64_t asked, Kind as) {
     kind = as;
     start = current = key & ((1ull << TOP_AT) - 1);
     startTop = int(key >> TOP_AT);
-    pieceSize = pieceAsked = 0;
+    piece.size = piece.asked = guessed.size = guessed.asked = 0;
     first = aside = nullptr;
     counted = full = false;
     gather();

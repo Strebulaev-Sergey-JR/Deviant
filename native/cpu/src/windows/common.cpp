@@ -22,7 +22,7 @@ Places& places() { return *std::launder(reinterpret_cast<Places*>(placesRoom)); 
 Watch& watch() { return *std::launder(reinterpret_cast<Watch*>(watchRoom)); }
 
 bool begin(bool wide, bool (*foreign)(void*, uint64_t), const void* leave) {
-    new (pagesRoom) Pages;
+    new (pagesRoom) Pages(foreign);
     new (modulesRoom) Modules;
     new (placesRoom) Places;
     new (watchRoom) Watch;
@@ -36,7 +36,7 @@ bool begin(bool wide, bool (*foreign)(void*, uint64_t), const void* leave) {
     facts.loads = options.loads;
     facts.stores = options.stores;
     facts.processors = nt::processors();
-    options.read = [](void*, uint64_t from, uint8_t* to, size_t count) { return pages().read(from, to, count); };
+    options.read = [](void*, uint64_t from, uint8_t* to, size_t count, bool guess) { return pages().read(from, to, count, guess); };
     options.care = [](void*, uint64_t pc) { return pages().care(pc); };
     // Only a page that still is as it was in the file has the code that the list was made for.
     options.free = [](void*, uint64_t from, uint64_t to, uint64_t* bits) {

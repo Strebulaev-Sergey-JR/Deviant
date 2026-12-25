@@ -29,7 +29,7 @@ using namespace test;
 
 namespace {
 
-size_t readCode(void*, uint64_t from, uint8_t* to, size_t count) {
+size_t readCode(void*, uint64_t from, uint8_t* to, size_t count, bool) {
     if (from < CODE || from >= CODE + CODE_SIZE) return 0;
     if (count > CODE + CODE_SIZE - from) count = size_t(CODE + CODE_SIZE - from);
     memcpy(to, reinterpret_cast<const void*>(from), count);

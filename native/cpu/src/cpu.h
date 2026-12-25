@@ -122,8 +122,9 @@ struct Options {
     // it, on a thread of its own or by whoever comes there. Below zero this never happens.
     int often = 10;
     bool apart = true;
-    // Reads the program's code: how many bytes there were of those asked for.
-    size_t (*read)(void* context, uint64_t from, uint8_t* to, size_t count) = nullptr;
+    // Reads the program's code: how many bytes there were of those asked for. Where the program never
+    // came to is only a `guess`: there may be anything, and looking at it must not change a thing.
+    size_t (*read)(void* context, uint64_t from, uint8_t* to, size_t count, bool guess) = nullptr;
     void* context = nullptr;
     // How code that was just read may change. Without this, `forget` always tells of it.
     Care (*care)(void* context, uint64_t pc) = nullptr;
