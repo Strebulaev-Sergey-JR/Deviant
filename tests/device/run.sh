@@ -187,7 +187,7 @@ done
 as_app "rm files/settings/0.json"
 
 say "GameDeck's own translator of instructions"
-echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false,"translator":"OWN"}' > "$results/0.json"
+echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false,"translator":"OWN","avx":true}' > "$results/0.json"
 device push "$results/0.json" /data/local/tmp/0.json >/dev/null
 as_app "cp /data/local/tmp/0.json files/settings/0.json"
 for bits in 64 32; do
@@ -196,14 +196,16 @@ for bits in 64 32; do
     collect "cpu$bits"
     check "$bits bits: it is the one that is asked" "gamedeckcpu$bits" "$results/cpu$bits.wine.log"
     check "$bits bits: programs run right" '^0 failed' "$results/cpu$bits.test.log"
+    check "$bits bits: they are told about AVX" '^ok +AVX' "$results/cpu$bits.test.log"
 done
 for program in window window32; do
-    start "$program.exe" ""
+    start "$program.exe" "WINEDEBUG=err+all,+loaddll"
     wait_for '^window' 180
     sleep 8
     on input tap 750 300
     sleep 4
     collect "own-$program"
+    if grep -qi fex "$results/own-$program.wine.log"; then say "FAIL $program: FEX is not there"; failed=1; else say "PASS $program: FEX is not there"; fi
     check "$program: it appears" '^window 1280 720' "$results/own-$program.test.log"
     check "$program: a tap reaches it" '^left ' "$results/own-$program.test.log"
     check "$program: sound plays" '^sound write 0 played [1-9]' "$results/own-$program.test.log"

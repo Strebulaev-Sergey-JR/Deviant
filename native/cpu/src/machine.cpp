@@ -62,7 +62,6 @@ bool aimBranch(uint32_t* branch, const uint32_t* to) {
 }
 
 constexpr uint64_t NOWHERE = ~0ull;
-constexpr size_t MOST_ROOMS = 8;
 
 }  // namespace
 
@@ -78,7 +77,8 @@ struct Machine::Parts {
         uint64_t pc;
     };
     // Memory for code, as large as a direct jump reaches. When it is full, everything starts anew
-    // in another one, since threads may still be on their way through the old.
+    // in another one, since threads may still be on their way through the old. They leave it at the
+    // end of a stretch, so it is given back when the one after it is full as well.
     struct Room {
         uint32_t* start = nullptr;
         size_t size = 0;
@@ -116,7 +116,6 @@ struct Machine::Parts {
     explicit Parts(const Options& given) : options(given), translator(options, shared) { newRoom(); }
 
     bool newRoom() {
-        if (rooms.size() == MOST_ROOMS) return false;
         auto room = std::make_unique<Room>();
         room->size = options.room;
         room->start = system::takeCodeRoom(options.room);
@@ -127,6 +126,8 @@ struct Machine::Parts {
         Translator::writeShared(a, shared);
         clean(room->start, a.code);
         blocks.clear();
+        if (rooms.size() > 1) rooms.erase(rooms.begin());
+        if (!rooms.empty()) for (const Site& site : rooms.back()->sites) part(site);
         for (const auto& table : tables) clear(table.get());
         rooms.push_back(std::move(room));
         return true;
@@ -138,7 +139,7 @@ struct Machine::Parts {
     }
 
     const uint32_t* translate(uint64_t key, uint64_t& end, bool once) {
-        for (;;) {
+        for (int tries = 0; tries < 2; tries++) {
             Room& room = *rooms.back();
             Assembler& a = translator;
             uint32_t* const first = a.code;
@@ -155,6 +156,7 @@ struct Machine::Parts {
             room.sites.resize(known);
             if (!newRoom()) return nullptr;
         }
+        return nullptr;
     }
 
     // Stands in the place of a stretch where the program goes on in code that is not x86.
@@ -192,11 +194,14 @@ struct Machine::Parts {
         for (size_t n = 0; n < size_t(1) << TABLE_BITS; n++) __atomic_store_n(&table[n].pc, NOWHERE, __ATOMIC_RELAXED);
     }
 
+    // Has a jump that went straight to another stretch ask for the way again.
+    static void part(const Site& site) {
+        aim(site.at, site.at + 1);
+        if (site.branch) aimBranch(site.branch, site.at);
+    }
+
     std::map<uint64_t, Block>::iterator drop(std::map<uint64_t, Block>::iterator at) {
-        for (const Site& site : at->second.from) {
-            aim(site.at, site.at + 1);
-            if (site.branch) aimBranch(site.branch, site.at);
-        }
+        for (const Site& site : at->second.from) part(site);
         for (const auto& table : tables) {
             TableEntry& e = entry(table.get(), at->first);
             if (e.pc == at->first) __atomic_store_n(&e.pc, NOWHERE, __ATOMIC_RELAXED);
@@ -336,10 +341,16 @@ bool Machine::unaligned(void* at) {
     const bool isLoad = kind == Assembler::LDAR || kind == Assembler::LDAPR, isStore = kind == Assembler::STLR;
     uint64_t pc = 0;
     const Mark* mark = room->markOf(word, pc);
-    if ((!isLoad && !isStore) || !mark || room != p.rooms.back().get()) return false;
+    if ((!isLoad && !isStore) || !mark) return false;
     Assembler& a = p.translator;
     uint32_t* const aside = a.code;
     const Reg value = found & 31, base = found >> 5 & 31;
+    if (room != p.rooms.back().get()) {
+        // Nothing can be added to an old room, and soon nobody is there. The plain kind will do.
+        __atomic_store_n(word, (isLoad ? 0x39400000u : 0x39000000u) | (found & 0xC0000000) | uint32_t(base) << 5 | value, __ATOMIC_RELEASE);
+        clean(word, word + 1);
+        return true;
+    }
     a.full = false;
     if (isStore) a.barrier();
     if (isLoad) a.ldr(int(found >> 30), value, base);

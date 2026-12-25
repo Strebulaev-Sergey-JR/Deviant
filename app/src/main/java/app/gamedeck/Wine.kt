@@ -88,8 +88,8 @@ class Wine(
     }
 
     /**
-     * What runs x86 instructions. For 32-bit programs a variable names it, but for 64-bit ones the
-     * registry does, for all of them alike.
+     * What runs x86 instructions. The registry names it, once for 32-bit programs and once for
+     * 64-bit ones, and for all of them alike.
      */
     private fun chooseTranslator() {
         val app = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
@@ -106,18 +106,24 @@ class Wine(
                 context.assets.open("cpu/$name").use { from -> target.outputStream().use { from.copyTo(it) } }
             }
         }
-        if (!now.startsWith("own") || !ownTranslator) {
+        val registry = File(prefix, "system.reg").readText()
+        for ((machine, own, kept) in listOf(
+            Triple("amd64", TRANSLATOR_64, ".translator-ready"),
+            Triple("x86", TRANSLATOR_32, ".translator-ready-32"),
+        )) {
             // What was there before is kept, to be put back.
-            val ready = File(prefix, ".translator-ready")
-            val named = File(prefix, "system.reg").readText().substringAfter(TRANSLATOR_SECTION, "")
+            val ready = File(prefix, kept)
+            val named = registry.substringAfter("[Software\\\\Microsoft\\\\Wow64\\\\$machine]", "")
                 .lineSequence().drop(1).takeWhile { !it.startsWith("[") }.firstOrNull { it.startsWith("@=") }
                 ?.substringAfter('"')?.substringBefore('"')
-            if (named != null && named != TRANSLATOR_64) ready.writeText(named)
-            val next = if (ownTranslator) TRANSLATOR_64 else if (ready.isFile) ready.readText() else null
-            if (next != null) run(60, "reg.exe", "add", TRANSLATOR_KEY, "/ve", "/d", next, "/f")
-            else if (named == TRANSLATOR_64) run(60, "reg.exe", "delete", TRANSLATOR_KEY, "/ve", "/f")
-            server(60, "-w")
+            if (named != null && named != own) ready.writeText(named)
+            val next = if (ownTranslator) own else if (ready.isFile) ready.readText() else null
+            val key = "HKLM\\Software\\Microsoft\\Wow64\\$machine"
+            if (next == named) continue
+            if (next != null) run(60, "reg.exe", "add", key, "/ve", "/d", next, "/f")
+            else run(60, "reg.exe", "delete", key, "/ve", "/f")
         }
+        server(60, "-w")
         done.writeText(choice)
     }
 
@@ -285,7 +291,7 @@ class Wine(
             "WINEFSYNC" to "1",
             // Lets each program move its memory out of the way when the player looks elsewhere.
             "LD_PRELOAD" to File(context.applicationInfo.nativeLibraryDir, "libgamedeck_rest.so").path,
-        ) + graphics(context) + textures() + (if (ownTranslator) mapOf("HODLL" to TRANSLATOR_32) else emptyMap()) + extra
+        ) + graphics(context) + textures() + extra
     }
 
     /**
@@ -324,8 +330,6 @@ class Wine(
         /** GameDeck's own translator for 32-bit and for 64-bit programs, and where Windows looks up its name. */
         private const val TRANSLATOR_32 = "gamedeckcpu32.dll"
         private const val TRANSLATOR_64 = "gamedeckcpu64.dll"
-        private const val TRANSLATOR_KEY = "HKLM\\Software\\Microsoft\\Wow64\\amd64"
-        private const val TRANSLATOR_SECTION = "[Software\\\\Microsoft\\\\Wow64\\\\amd64]"
 
         /** What GameDeck has of its own of Direct3D. */
         private val OWN_LIBRARIES = listOf("d3d8.dll", "d3d9.dll", "d3d10core.dll", "d3d11.dll", "dxgi.dll")
