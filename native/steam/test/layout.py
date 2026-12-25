@@ -105,7 +105,9 @@ def main(headers, clang):
                     compared += 1
                     for (_, arguments, _), (_, types, _) in zip(make.placed(known[match[0]]), real):
                         for code, kind in zip(re.findall(r'\(s\d+\)|[a-z]', arguments), types):
-                            sizes.setdefault((sdk, bits), {})[kind] = code
+                            # Some kinds are declared inside the part itself.
+                            inside = re.search(rf'enum {re.escape(kind)}\b', body)
+                            sizes.setdefault((sdk, bits), {})[f'{part}::{kind}' if inside else kind] = code
         for (sdk, bits), kinds in sizes.items():
             folder = os.path.join(headers, sdk)
             source = included[sdk]
