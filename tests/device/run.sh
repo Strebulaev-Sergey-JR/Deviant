@@ -41,6 +41,14 @@ for file in "$programs"/*.exe "$programs"/*.dll; do
 done
 as_app "ls -l files/test"
 
+# The launch settings that differ from the usual ones, for a program of the tests.
+settings() { # JSON
+    echo "$1" > "$results/0.json"
+    device push "$results/0.json" /data/local/tmp/0.json >/dev/null
+    as_app "mkdir -p files/settings && cp /data/local/tmp/0.json files/settings/0.json"
+}
+READY='{"renderer":"READY","x86":"READY"}'
+
 test_log() { as_app "cat files/wine/prefix/drive_c/gamedeck-test.log" 2>/dev/null | tr -d '\r'; }
 
 start() { # program, extra variables
@@ -120,9 +128,13 @@ sleep 1
 on input keyevent KEYCODE_A
 sleep 1
 # The controller drawn on the screen: its A button.
-on input swipe 1142 626 1142 626 300
+on input swipe 1062 578 1062 578 300
+sleep 1
+# And from there to X beside it, without lifting the finger.
+on input swipe 1062 578 986 486 900
 sleep 4
 collect window
+as_app "cat files/presses" > "$results/presses.txt"; cat "$results/presses.txt"
 on cmd locale set-app-locales $package --locales ru
 on wm density 320
 sleep 5
@@ -144,7 +156,11 @@ check "a tap reached it" '^left ' "$results/window.test.log"
 check "a key reached it" '^key 65' "$results/window.test.log"
 check "a controller is seen" '^controller connected' "$results/window.test.log"
 check "a screen button is pressed" '^buttons 1000' "$results/window.test.log"
+check "a finger slides from one button to the next" '^buttons 4000' "$results/window.test.log"
+check "the report tells how the buttons were pressed" '^  A 2 times, middle hold [0-9]+ ms, shortest [0-9]+, 0 from near an edge' "$results/presses.txt"
 check "sound plays" '^sound write 0 played [1-9]' "$results/window.test.log"
+check "left to itself the app takes its own translator" 'gamedeckcpu64' "$results/window.wine.log"
+check "a crash helper is not started" '^crash helper refused 2$' "$results/window.test.log"
 as_app "cat files/wine/prefix/user.reg" > "$results/user.reg"
 check "no window of tray icons over the game" '"ShowSystray"=dword:00000000' "$results/user.reg"
 room window
@@ -188,18 +204,51 @@ as_app "cat files/wine/wine.log" | grep 'gamedeck: put to rest' > "$results/rest
 head -5 "$results/rest.log"
 check "a waiting game gives its memory up when Android runs short" 'put to rest [1-9]' "$results/rest.log"
 check "it is stopped again after that" '^ *[0-9]+ T.*window\.exe' "$results/rested.ps.txt"
+on "am start -n $package/.play.GameActivity"
+sleep 6
+on input tap 700 300
+sleep 3
+collect returned
+check "its memory is brought back when the player returns" 'Deviant *: [1-9][0-9]* MB came back' "$results/returned.logcat.txt"
+check "and it goes on" '^left 7[0-9][0-9] ' "$results/returned.test.log"
 
 say "a download from Steam, by nobody in particular"
-on "am start -n $package/.FetchActivity --ei app 1007"
-for _ in $(seq 60); do
-    device logcat -d > "$results/fetch.logcat.txt"
-    grep -qE 'Deviant *: (not )?fetched' "$results/fetch.logcat.txt" && break
-    sleep 3
-done
-grep -A12 -E 'Deviant *: (not )?fetched' "$results/fetch.logcat.txt" | head -20
+fetch() { # name, more for the start
+    launch=$((launch + 1))
+    device logcat -c
+    on "am start -n $package/.FetchActivity --el launch $launch --ei app 1007 $2"
+    for _ in $(seq 60); do
+        sleep 3
+        device logcat -d > "$results/$1.logcat.txt"
+        grep -qE 'Deviant *: (not )?fetched' "$results/$1.logcat.txt" && break
+        [ -n "$2" ] && ! on pidof $package >/dev/null && break
+    done
+    grep -A12 -E 'Deviant *: (not )?fetched' "$results/$1.logcat.txt" | head -20
+}
+over_net() { sed -n 's/.*Deviant *: fetched .* bytes, \([0-9]*\) over the net.*/\1/p' "$results/$1.logcat.txt"; }
+sums() { as_app "cd files/games/1007 && find . -type f -exec md5sum {} +" 2>/dev/null | tr -d '\r' | sort -k2 > "$results/$1.sums.txt"; }
+fetch fetch ""
 check "files arrive whole" 'Deviant *: fetched [1-9]' "$results/fetch.logcat.txt"
 as_app "ls -lR files/games/1007" | head -20
-as_app "rm -r files/games/1007"
+sums fetch
+whole=$(over_net fetch)
+fetch nothing ""
+check "a download that is there already takes nothing from the net" 'bytes, 0 over the net' "$results/nothing.logcat.txt"
+# A file that is broken and one that is gone.
+damaged=$(as_app "cd files/games/1007 && find . -type f -size +16 | sort" | tr -d '\r' | head -2)
+as_app "cd files/games/1007 && printf broken >> \"$(echo "$damaged" | sed -n 1p)\" && rm \"$(echo "$damaged" | sed -n 2p)\""
+fetch repair ""
+sums repair
+if [ -s "$results/fetch.sums.txt" ] && cmp -s "$results/fetch.sums.txt" "$results/repair.sums.txt"; then say "PASS what is damaged is made whole"; else say "FAIL what is damaged is made whole"; failed=1; fi
+below "that takes only what is missing from the net" "$(over_net repair)" "${whole:-0}"
+# Cut off in the middle, as Android may do at any time.
+as_app "rm -r files/games"
+fetch cut "--ei stop 60"
+fetch resumed ""
+sums resumed
+if [ -s "$results/fetch.sums.txt" ] && cmp -s "$results/fetch.sums.txt" "$results/resumed.sums.txt"; then say "PASS a download that was cut off is finished"; else say "FAIL a download that was cut off is finished"; failed=1; fi
+below "it goes on from where it was" "$(over_net resumed)" $((${whole:-0} * 3 / 4))
+as_app "rm -r files/games"
 
 say "32-bit window"
 start window32.exe ""
@@ -236,6 +285,11 @@ below "what it uses stays at hand, in milliseconds" "$(sed -n 's/.*longest look 
 below "it takes less than half of what it took" "$(together memory-true)" $(($(together memory-false) / 2))
 as_app "rm files/settings/0.json"
 
+say "what times the drivers of a graphics chip"
+place=$(on pm path $package | tr -d '\r' | sed -n 's/^package:\(.*\)\/base.apk$/\1/p')
+as_app "/system/bin/linker64 $place/lib/arm64/libgamedeck_passes.so 256 144" > "$results/passes.txt" 2>&1
+check "it is in the app, and tells the times or why there are none" '^frame [0-9.]+ ms|^failed: ' "$results/passes.txt"
+
 say "a downloaded game, found and started the way Play does it"
 as_app "mkdir -p files/games/999/bin && cp files/test/window.exe files/games/999/bin/Game.exe"
 # Without Steam here; going through it is tried further on, once it is installed.
@@ -254,6 +308,7 @@ check "Play finds and starts the program" '^window 1280 720' "$results/game.test
 check "Windows programs wait for one another the fast way" 'fsync: up and running' "$results/game.wine.log"
 
 say "3D picture"
+settings "$READY"
 start vulkan.exe "WINEDEBUG=err+all,warn+vulkan,+vulkan"
 wait_for 'frames 200|failed|no device|cannot|missing' 300
 sleep 3
@@ -272,7 +327,7 @@ collect vulkan-legacy
 # 0x807001 is 2.7.1 the way Vulkan writes a version.
 check "the older translator loads" 'Engine name "DXVK", engine version 0x807001' "$results/vulkan-legacy.wine.log"
 check "a 3D game reaches the graphics driver through it" '^vulkan device ' "$results/vulkan-legacy.test.log"
-as_app "rm files/dxvk-legacy"
+as_app "rm files/dxvk-legacy files/settings/0.json"
 
 say "Deviant's own Direct3D 11"
 echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false,"direct3d":"OWN"}' > "$results/0.json"
@@ -295,12 +350,14 @@ echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","
 device push "$results/0.json" /data/local/tmp/0.json >/dev/null
 as_app "cp /data/local/tmp/0.json files/settings/0.json"
 for bits in 64 32; do
-    start "cpu$bits.exe" 'GAMEDECK_TEST_FILE=C:\\gamedeck-test.log;WINEDEBUG=err+all,+loaddll'
+    # It also looks where the time goes, at once instead of after a minute.
+    start "cpu$bits.exe" 'GAMEDECK_TEST_FILE=C:\\gamedeck-test.log;GAMEDECK_TEST_WATCH=1;WINEDEBUG=err+all,+loaddll'
     wait_for '^[0-9]+ failed' 180
     collect "cpu$bits"
     check "$bits bits: it is the one that is asked" "gamedeckcpu$bits" "$results/cpu$bits.wine.log"
     check "$bits bits: programs run right" '^0 failed' "$results/cpu$bits.test.log"
     check "$bits bits: they are told about AVX" '^ok +AVX' "$results/cpu$bits.test.log"
+    check "$bits bits: the report is told where the time goes" 'gamedeck: it was mostly at .*%' "$results/cpu$bits.wine.log"
 done
 for program in window window32; do
     start "$program.exe" "WINEDEBUG=err+all,+loaddll"
@@ -316,15 +373,60 @@ for program in window window32; do
 done
 as_app "rm files/settings/0.json"
 # And back to the ready-made one, as somebody would who is not content with ours.
+settings "$READY"
 start window.exe "WINEDEBUG=err+all,+loaddll"
 wait_for '^window' 180
 collect back
 check "the ready-made one comes back" '^window 1280 720' "$results/back.test.log"
 if grep -q gamedeckcpu "$results/back.wine.log"; then say "FAIL ours is out of the way then"; failed=1; else say "PASS ours is out of the way then"; fi
+as_app "rm files/settings/0.json"
 
-say "a Windows folder and a runtime as earlier versions of the app left them"
+say "a game that ends at once with our own parts"
+play_game() {
+    launch=$((launch + 1))
+    on am force-stop $package
+    device logcat -c
+    on "am start -n $package/.play.GameActivity --el launch $launch --ei app 999 --es variables 'WINEDEBUG=err+all,+loaddll'"
+}
+# It only computes, writes down what came out, and is gone before it has shown anything.
+as_app "cp files/test/cpu64.exe files/games/999/bin/Game.exe"
+# One of our parts is left out at a time. The translator is the first or the second, by whether this
+# phone can draw with our Direct3D.
+: > "$results/gave-up.said.txt"
+# It also looks like one made with Unity.
+as_app "mkdir -p files/games/999/bin/Game_Data && echo 2021.3.5f1 > files/games/999/bin/Game_Data/globalgamemanagers"
+for turn in 1 2 3; do
+    play_game
+    # The game takes the whole process of the app with it as it ends.
+    for _ in $(seq 40); do
+        sleep 3
+        on pidof $package:game >/dev/null || break
+        device logcat -d | grep -q 'the desktop ended with' && sleep 3 && break
+    done
+    collect gives-up-$turn
+    as_app "cat files/last-command" > "$results/gives-up-$turn.command.txt"
+    cat "$results/gives-up-$turn.logcat.txt" >> "$results/gave-up.said.txt"
+    # What came of the last start may be judged only at this one.
+    grep -q 'own parts with 999: without TRANSLATOR' "$results/gave-up.said.txt" && break
+done
+check "ours were tried first" 'gamedeckcpu64' "$results/gives-up-1.wine.log"
+as_app "cp files/test/window.exe files/games/999/bin/Game.exe && rm -f files/wine/prefix/drive_c/gamedeck-test.log"
+play_game
+wait_for '^window' 180
+sleep 3
+collect gave-up
+cat "$results/gave-up.logcat.txt" >> "$results/gave-up.said.txt"
+as_app "cat files/last-command" > "$results/gave-up.command.txt"
+check "a game made with Unity is told how to do well on a phone" 'Game.exe -nolog -job-worker-count [234]$' "$results/gives-up-1.command.txt"
+check "it keeps its own log after a start that came to nothing" 'Game.exe -job-worker-count [234]$' "$results/gave-up.command.txt"
+check "the app sees that it came to nothing, and leaves out the translator alone" 'own parts with 999: without TRANSLATOR' "$results/gave-up.said.txt"
+check "its next start works" '^window 1280 720' "$results/gave-up.test.log"
+if grep -q gamedeckcpu "$results/gave-up.wine.log"; then say "FAIL with the ready-made ones"; failed=1; else say "PASS with the ready-made ones"; fi
+as_app "rm -rf files/parts files/games/999/bin/Game_Data"
+
+say "a Windows folder as earlier versions of the app left it"
 on am force-stop $package
-as_app "cd files/wine/prefix && echo older > .gamedeck && rm ../../runtime/*/.trimmed &&
+as_app "cd files/wine/prefix && echo older > .gamedeck &&
     cp drive_c/windows/system32/shell32.dll shell32 && rm drive_c/windows/system32/shell32.dll && mv shell32 drive_c/windows/system32/shell32.dll &&
     cp drive_c/windows/system32/notepad.exe drive_c/windows/system32/tabtip.exe"
 as_app "cd files/wine/prefix/drive_c/windows && cat system32/ntdll.dll syswow64/user32.dll system32/c_1252.nls | md5sum" > "$results/before.txt"
@@ -341,6 +443,17 @@ as_app "cd files/wine/prefix/drive_c/windows && cat system32/ntdll.dll syswow64/
 if cmp -s "$results/before.txt" "$results/after.txt"; then say "PASS the runtime itself is untouched"; else say "FAIL the runtime itself is untouched"; failed=1; fi
 below "Windows' libraries are still there once" "$(taken files/wine)" 60000
 room older
+
+say "a Windows folder whose setup was cut off"
+on am force-stop $package
+# What is left then: a registry that has only begun, and the note that it is up to date.
+as_app "cd files/wine/prefix && rm .gamedeck && head -5 system.reg > cut && mv cut system.reg"
+start window.exe "WINEDEBUG=err+all,+loaddll"
+sleep 20
+wait_for '^window' 300
+sleep 5
+collect cut-off
+check "it is set up anew" '^window 1280 720' "$results/cut-off.test.log"
 
 fi
 
@@ -380,6 +493,7 @@ watch_steam() { # name, extra variables
     on ps -A -o PID,RSS,ARGS | grep -i 'steam' | cut -c1-300 > "$results/$1.ps.txt"
     as_app "cat \"$steam_logs/steamui_html.txt\"" > "$results/$1.html.txt" 2>&1
 }
+settings "$READY"
 watch_steam steam "${STEAM_VARIABLES:-}"
 held > "$results/steam.memory.txt"
 room steam
@@ -409,7 +523,9 @@ check "Steam's browser comes up through it" 'BrowserReady' "$results/own-steam.h
 below "it needs less memory than FEX" "$(together own-steam)" 1750000
 say "Steam without the archives it has unpacked"
 as_app "rm -f \"$steam_logs/bootstrap_log.txt\""
-watch_steam again ""
+# Where most of the memory is free, as on this machine, programs keep theirs. Told how fast to go they do
+# not ask how much is free: this is the pace on a phone that is running short.
+watch_steam again "GAMEDECK_KEEP_PACE=5000"
 as_app "cat \"$steam_logs/bootstrap_log.txt\"" > "$results/again.bootstrap_log.txt" 2>&1
 check "it starts without them" 'BrowserReady' "$results/again.html.txt"
 if grep -q 'Add pending download' "$results/again.bootstrap_log.txt"; then say "FAIL it does not download them again"; failed=1; else say "PASS it does not download them again"; fi

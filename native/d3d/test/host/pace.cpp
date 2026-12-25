@@ -24,8 +24,9 @@ struct Run {
 };
 
 // The game works, a thread of ours records, the chip draws, and the screen shows three pictures one after
-// the other. The figures are those of the second half. [held]: whether the game is ever kept from beginning.
-static Run play(const char* name, int64_t period, uint32_t interval, const Time& game, const Time& record, const Time& chip, bool held = true) {
+// the other. The figures are those of the second half. [held]: whether the game is ever kept from beginning, [start]: when it begins with the first frame, on
+// a screen that shows a new picture at each whole [period]. Without a [name] nothing is said.
+static Run play(const char* name, int64_t period, uint32_t interval, const Time& game, const Time& record, const Time& chip, bool held = true, int64_t start = 1000) {
     constexpr uint32_t FRAMES = 4000;
     gd::Pace pace;
     uint32_t noise = 1;
@@ -33,7 +34,7 @@ static Run play(const char* name, int64_t period, uint32_t interval, const Time&
         noise = noise * 1103515245 + 12345;
         return t * 94 / 100 + t * 12 / 100 * (noise >> 16 & 255) / 255;
     };
-    int64_t begin = 1000, free = 0, drawn = 0, taken[2] = {}, seen[2] = {};
+    int64_t begin = start, free = 0, drawn = 0, taken[2] = {}, seen[2] = {};
     std::vector<int64_t> shown, answers;
     std::vector<gd::Pace::Frame> onTheWay;
     for (uint32_t i = 0; i < FRAMES; i++) {
@@ -72,7 +73,7 @@ static Run play(const char* name, int64_t period, uint32_t interval, const Time&
     for (const int64_t a : answers) run.answers.push_back(double(a) / 1000);
     run.even = double(*std::max_element(times, times + 9)) / (FRAMES / 2);
     run.rate = FRAMES / 2 * 1e6 / double(shown.back() - shown[FRAMES / 2 - 1]);
-    printf("%-28s %5.1f a second, %5.1f%% alike, seen after %4.1f ms, at most %4.1f\n", name, run.rate, run.even * 100, run.answer, run.longest);
+    if (name) printf("%-28s %5.1f a second, %5.1f%% alike, seen after %4.1f ms, at most %4.1f\n", name, run.rate, run.even * 100, run.answer, run.longest);
     return run;
 }
 
@@ -82,6 +83,16 @@ struct Both {
 };
 static Both both(const char* name, int64_t period, const Time& game, const Time& record, const Time& chip) {
     return {play(name, period, 1, game, record, chip), play("  if never held back", period, 1, game, record, chip, false)};
+}
+
+// With how many of sixteen beginnings nearly all frames are shown for equally long. It cannot be all: frames
+// that are ready just as the screen takes a new picture are in time for it or not, and nobody tells when
+// that is.
+static uint32_t evenStarts(const char* name, int64_t period, const Time& game, const Time& record, const Time& chip) {
+    uint32_t even = 0;
+    for (int64_t i = 0; i < 16; i++) even += play(nullptr, period, 1, game, record, chip, true, 1000 + period * i / 16).even > 0.98;
+    printf("%-28s is even with %u of 16 beginnings\n", name, even);
+    return even;
 }
 
 // Any time between two, and with [spikes] every sixth is one of 50 to 70 ms and one in 120 is far longer.
@@ -126,6 +137,8 @@ int main() {
         // A game that is always about as quick needs nothing to lie there.
         const Both even = both("chip of 42 ms, even game", 11111, between(28000, 32000), between(4000, 7000), between(40000, 44000));
         CHECK(even.held.rate > even.never.rate * 0.99 && even.held.answer < even.never.answer - 4);
+        // Frames as unlike as these are not made fewer for the sake of being even.
+        CHECK(even.held.rate > 23.2);
     }
     {
         // Another scene, and the chip needs three times as long or a third of it.
@@ -141,11 +154,12 @@ int main() {
     {
         // Slower than the screen, but not by much: then every frame is shown for as long.
         const Run a = play("47 a second at 90", 11111, 1, always(21300), always(2000), always(12000));
-        CHECK(a.rate > 44.9 && a.even > 0.97);
         const Run b = play("65 a second at 120", 8333, 1, always(15400), always(2000), always(9000));
-        CHECK(b.rate > 59.9 && b.even > 0.98);
         const Run c = play("31 a second at 60", 16667, 1, always(32000), always(2000), always(15000));
-        CHECK(c.rate > 29.9 && c.even > 0.98);
+        CHECK(a.rate > 44.9 && b.rate > 59.9 && c.rate > 29.9);
+        CHECK(evenStarts("47 a second at 90", 11111, always(21300), always(2000), always(12000)) >= 12);
+        CHECK(evenStarts("65 a second at 120", 8333, always(15400), always(2000), always(9000)) >= 12);
+        CHECK(evenStarts("31 a second at 60", 16667, always(32000), always(2000), always(15000)) >= 12);
     }
     {
         // Where it would take many frames away, or could not be kept, all of them are shown.

@@ -75,17 +75,22 @@ public:
     // needs for a frame.
     int64_t show(int64_t now, uint32_t period, uint32_t interval, uint32_t busy) {
         const int64_t took = now - shown_;
-        if (shown_ && took < PAUSE) {
+        const bool follows = shown_ && took < PAUSE;
+        if (follows) {
             // While frames are kept there is time over, and what is really needed decides.
-            need_ += ((times_ > 1 ? std::max(float(took - rested_), float(busy)) : float(took)) - need_) / float(seen_ = std::min(seen_ + 1, 16u));
+            const float needed = times_ > 1 ? std::max(float(took - rested_), float(busy)) : float(took);
+            need_ += (needed - need_) / float(seen_ = std::min(seen_ + 1, 16u));
+            apart_ += (std::fabs(needed - need_) - apart_) / 16;
             choose(float(period));
         }
         const uint32_t times = interval > 1 ? interval : times_;
         every_ = times > 1 ? int64_t(times) * period : 0;
         due_ += int64_t(times) * period;
+        const int64_t late = now - due_;
+        if (every_ && follows && late > 0) margin_ = std::min(margin_ + float(std::min(late, rested_)), float(every_));
         // Behind a frame that came a little late the next one still comes in time. After one that came
         // much later nothing has to be caught up with.
-        if (times < 2 || !shown_ || now - due_ > period / 2) due_ = now;
+        if (times < 2 || !shown_ || late > period / 2) due_ = now;
         shown_ = std::max(now, due_);
         if (begun_) game_.add(float(now - begun_));
         return shown_ - now;
@@ -105,8 +110,9 @@ public:
                 each_.add(float(gap));
                 owed_ = std::min(owed_, std::max(0.f, each_.value() - float(waited)));
             } else {
-                // They had to wait for it, as far as the game was held back that is why.
-                if (each > 0 && float(gap) > each) {
+                // They had to wait for it, as far as the game was held back that is why. But when frames
+                // are given away at moments of their own, show() sees which come late.
+                if (!every_ && each > 0 && float(gap) > each) {
                     margin_ = std::min(margin_ + std::min(float(gap) - each, owed_), each);
                     owed_ = 0;
                 }
@@ -115,7 +121,7 @@ public:
             }
             // In the long run as much is taken from the margin as late frames add to it: a hundredth of
             // the time is what holding back may cost.
-            margin_ = std::max(LEAST, margin_ - each_.value() * 0.01f);
+            margin_ = std::max(LEAST, margin_ - std::max(each_.value(), float(every_)) * 0.01f);
         }
         recording_.add(float(frame.ready - frame.given));
         last_ = frame;
@@ -149,10 +155,12 @@ public:
 
 private:
     // Shown now for two pictures of the screen and now for three, frames stutter however many there are.
-    // Where it takes only a little off their number, each is shown for as long as the others.
+    // Where it takes only a little off their number, each is shown for as long as the others. But frames
+    // that themselves take now longer and now shorter do not become even by that, only fewer.
     void choose(float period) {
         const uint32_t fits = uint32_t(std::max(1.f, std::ceil(need_ / period - 0.02f)));
-        const uint32_t wanted = fits >= 2 && fits <= 4 && need_ * (fits == times_ ? 1.16f : 1.1f) >= float(fits) * period ? fits : 1;
+        const bool same = fits == times_, few = need_ * (same ? 1.16f : 1.1f) < float(fits) * period, steady = apart_ < period * (same ? 0.35f : 0.25f);
+        const uint32_t wanted = fits >= 2 && fits <= 4 && !few && steady ? fits : 1;
         differs_ = wanted == times_ ? 0 : differs_ + 1;
         if (differs_ < (times_ > 1 ? 30u : 90u)) return;
         times_ = wanted;
@@ -162,7 +170,7 @@ private:
     static constexpr int64_t PAUSE = 200'000;  // a frame that takes longer says nothing about the next
     static constexpr float LEAST = 1500;
     int64_t shown_ = 0, due_ = 0, begun_ = 0, rested_ = 0, every_ = 0;
-    float need_ = 0;
+    float need_ = 0, apart_ = 0;  // how long a frame takes, and how far most are from that
     // How long the game takes for a frame, a thread of ours to record it, and the chip or the screen until
     // there is room for the next one.
     Usual game_, recording_, each_;

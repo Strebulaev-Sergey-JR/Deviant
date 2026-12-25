@@ -41,10 +41,16 @@ class Wine(
     fun prepare() {
         setUp()
         dropKeyboard()
-        hideTray()
         chooseDirect3D()
-        chooseTranslator()
+        addTranslator()
+        writeRegistry()
     }
+
+    private val version get() = "${runtime.name} $PREFIX_VERSION" + if (older) " older" else ""
+
+    /** Whether the folder is there and made with this runtime. */
+    val made: Boolean
+        get() = File(prefix, ".gamedeck").let { it.isFile && it.readText() == version } && File(prefix, "system.reg").isFile
 
     private fun setUp() {
         // Of versions before this one, where all programs shared what they kept, up to a gigabyte.
@@ -53,24 +59,25 @@ class Wine(
         log.delete()
         translatorLogs.deleteRecursively()
         translatorLogs.mkdirs()
-        val done = File(prefix, ".gamedeck")
-        val version = "${runtime.name} $PREFIX_VERSION" + if (older) " older" else ""
-        val made = File(prefix, "system.reg").isFile
-        if (made && done.isFile && done.readText() == version) return
+        if (made) return
+        // An earlier try that was cut off may still be running, and would write its registry over the new one.
+        stop()
         val libraries = WindowsLibraries(runtime, prefix)
         libraries.link()
         // Before Windows looks for fonts. Those that move into its folder later are struck off its list
         // at the next start, and without Tahoma Steam's windows never open.
         addFonts()
-        run(600, "wineboot.exe", if (made) "--update" else "--init")
+        // A first setup that was cut off leaves a registry with next to nothing in it, by which Windows
+        // finds none of its programs, and a note that all is up to date. It begins anew then.
+        val before = File(prefix, ".gamedeck").isFile && File(prefix, "system.reg").isFile
+        if (!before) for (name in listOf("system.reg", ".update-timestamp")) File(prefix, name).delete()
+        run(600, "C:\\windows\\system32\\wineboot.exe", if (before) "--update" else "--init")
         // The registry is on disk only once Wine's server has exited.
         server(120, "-w")
         if (!File(prefix, "system.reg").isFile) throw IOException("Windows did not finish setting itself up")
         libraries.replaceCopies()
         addGraphics()
-        chooseGraphics()
-        dropServices()
-        done.writeText(version)
+        File(prefix, ".gamedeck").writeText(version)
     }
 
     /**
@@ -79,18 +86,6 @@ class Wine(
      */
     private fun dropKeyboard() {
         for ((_, system) in SYSTEM_FOLDERS) File(prefix, "drive_c/windows/$system/tabtip.exe").delete()
-    }
-
-    /**
-     * Without a taskbar Windows puts the icons of programs in the tray, such as Steam's, into a
-     * small window of their own, which lies over the game.
-     */
-    private fun hideTray() {
-        val done = File(prefix, ".no-tray")
-        if (done.isFile) return
-        run(60, "reg.exe", "add", "HKCU\\Software\\Wine\\Explorer", "/v", "ShowSystray", "/t", "REG_DWORD", "/d", "0", "/f")
-        server(60, "-w")
-        done.createNewFile()
     }
 
     /**
@@ -121,51 +116,68 @@ class Wine(
         done.writeText(choice)
     }
 
+    /** Deviant's own translator lies beside the ready-made one; the registry says which of them is used. */
+    private fun addTranslator() {
+        if (!ownTranslator) return
+        val app = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
+        val done = File(prefix, ".translator")
+        if (done.isFile && done.readText() == app) return
+        for (name in listOf(TRANSLATOR_32, TRANSLATOR_64)) {
+            val target = File(prefix, "drive_c/windows/system32/$name")
+            target.delete()
+            context.assets.open("cpu/$name").use { from -> target.outputStream().use { from.copyTo(it) } }
+        }
+        done.writeText(app)
+    }
+
+    /** All that Windows is to know from its registry, in one go. */
+    private fun writeRegistry() {
+        val done = File(prefix, ".registry")
+        val choice = "$REGISTRY_VERSION $version " + if (ownTranslator) "own" else "ready"
+        if (done.isFile && done.readText() == choice) return
+        done.delete()
+        stop()
+        Registry(File(prefix, "user.reg")).apply {
+            chooseGraphics()
+            // Without a taskbar Windows puts the icons of programs in the tray, such as Steam's, into a
+            // small window of their own, which lies over the game.
+            set("Software\\Wine\\Explorer", "ShowSystray", 0)
+            save()
+        }
+        Registry(File(prefix, "system.reg")).apply {
+            // Number 4 is for those that are not started at all.
+            for (service in UNUSED_SERVICES) set("System\\ControlSet001\\Services\\$service", "Start", 4)
+            chooseTranslator()
+            save()
+        }
+        done.writeText(choice)
+    }
+
     /**
      * What runs x86 instructions. The registry names it, once for 32-bit programs and once for
      * 64-bit ones, and for all of them alike.
      */
-    private fun chooseTranslator() {
-        val app = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
-        val choice = if (ownTranslator) "own $app" else "ready"
-        val done = File(prefix, ".translator")
-        val now = if (done.isFile) done.readText() else "ready"
-        if (now == choice) return
-        done.writeText("unfinished")
-        val system = File(prefix, "drive_c/windows/system32")
-        if (ownTranslator) {
-            for (name in listOf(TRANSLATOR_32, TRANSLATOR_64)) {
-                val target = File(system, name)
-                target.delete()
-                context.assets.open("cpu/$name").use { from -> target.outputStream().use { from.copyTo(it) } }
-            }
-        }
-        val registry = File(prefix, "system.reg").readText()
+    private fun Registry.chooseTranslator() {
         for ((machine, own, kept) in listOf(
             Triple("amd64", TRANSLATOR_64, ".translator-ready"),
             Triple("x86", TRANSLATOR_32, ".translator-ready-32"),
         )) {
+            val key = "Software\\Microsoft\\Wow64\\$machine"
             // What was there before is kept, to be put back.
             val ready = File(prefix, kept)
-            val named = registry.substringAfter("[Software\\\\Microsoft\\\\Wow64\\\\$machine]", "")
-                .lineSequence().drop(1).takeWhile { !it.startsWith("[") }.firstOrNull { it.startsWith("@=") }
-                ?.substringAfter('"')?.substringBefore('"')
+            val named = text(key, null)
             if (named != null && named != own) ready.writeText(named)
-            val next = if (ownTranslator) own else if (ready.isFile) ready.readText() else null
-            val key = "HKLM\\Software\\Microsoft\\Wow64\\$machine"
-            if (next == named) continue
-            if (next != null) run(60, "reg.exe", "add", key, "/ve", "/d", next, "/f")
-            else run(60, "reg.exe", "delete", key, "/ve", "/f")
+            if (ownTranslator) set(key, null, own)
+            else if (ready.isFile) set(key, null, ready.readText())
+            else clear(key, null)
         }
-        server(60, "-w")
-        done.writeText(choice)
     }
 
     /** Puts the translators from DirectX and OpenGL to Vulkan where Windows programs look for them. */
     private fun addGraphics() {
         File(prefix, ".direct3d").delete()
         // Setting Windows up anew also names the ready-made translator again.
-        File(prefix, ".translator").delete()
+        File(prefix, ".registry").delete()
         for ((folder, names) in TRANSLATORS) {
             for ((architecture, system) in SYSTEM_FOLDERS) {
                 val from = if (older && folder == "dxvk") "dxvk-legacy" else folder
@@ -189,35 +201,12 @@ class Wine(
      * wanting, so there Steam gets Wine's own Direct3D. This is in the registry, not in the
      * environment, because Steam starts the games and they must not inherit its choice.
      */
-    private fun chooseGraphics() {
-        val overrides = File(temp, "graphics.reg")
-        fun section(key: String, names: List<String>, order: String) =
-            "[HKEY_CURRENT_USER\\Software\\Wine\\$key]\r\n" + names.joinToString("") { "\"$it\"=\"$order\"\r\n" } + "\r\n"
-        overrides.writeText(
-            "REGEDIT4\r\n\r\n" + section("DllOverrides", TRANSLATORS.values.flatten(), "native,builtin") +
-                listOf("steam.exe", "steamwebhelper.exe").joinToString("") {
-                    val key = "AppDefaults\\$it\\DllOverrides"
-                    // A minus before the key takes away what an earlier setup wrote there.
-                    if (older) "[-HKEY_CURRENT_USER\\Software\\Wine\\$key]\r\n\r\n"
-                    else section(key, TRANSLATORS.getValue("dxvk"), "builtin")
-                },
-        )
-        run(120, "regedit.exe", "/S", windowsPath(overrides))
-        server(120, "-w")
-        overrides.delete()
-    }
-
-    /** Services of Windows that no game needs, each a process holding memory beside it. */
-    private fun dropServices() {
-        val file = File(temp, "services.reg")
-        file.writeText(
-            "REGEDIT4\r\n\r\n" + UNUSED_SERVICES.joinToString("") {
-                "[HKEY_LOCAL_MACHINE\\System\\CurrentControlSet\\Services\\$it]\r\n\"Start\"=dword:00000004\r\n\r\n"
-            },
-        )
-        run(120, "regedit.exe", "/S", windowsPath(file))
-        server(120, "-w")
-        file.delete()
+    private fun Registry.chooseGraphics() {
+        for (name in TRANSLATORS.values.flatten()) set("Software\\Wine\\DllOverrides", name, "native,builtin")
+        for (program in listOf("steam.exe", "steamwebhelper.exe")) {
+            val key = "Software\\Wine\\AppDefaults\\$program\\DllOverrides"
+            if (older) clear(key) else for (name in TRANSLATORS.getValue("dxvk")) set(key, name, "builtin")
+        }
     }
 
     private fun addFonts() {
@@ -245,11 +234,11 @@ class Wine(
         }
     }
 
-    /** Starts one program, waits for it and returns what it printed. */
+    /** Starts one program, waits for it and returns what it printed, without what Wine says of itself. */
     fun run(seconds: Long, vararg command: String): String {
         val before = log.length()
         wait(seconds, start(listOf(loader) + command, prefix))
-        return log.readText().drop(before.toInt()).trim()
+        return log.readText().drop(before.toInt()).lines().filterNot(OF_WINE::containsMatchIn).joinToString("\n").trim()
     }
 
     /** Starts a program in a desktop of its own, shown by this app's driver. */
@@ -282,7 +271,13 @@ class Wine(
         .start()
 
     private fun wait(seconds: Long, process: Process) {
-        if (!process.waitFor(seconds, TimeUnit.SECONDS)) {
+        val ended = try {
+            process.waitFor(seconds, TimeUnit.SECONDS)
+        } catch (e: InterruptedException) {
+            process.destroyForcibly()
+            throw e
+        }
+        if (!ended) {
             process.destroyForcibly()
             throw IOException("No answer after $seconds seconds")
         }
@@ -379,6 +374,9 @@ class Wine(
     }
 
     companion object {
+        /** A thread's number stands before each of its messages. */
+        private val OF_WINE = Regex("^([0-9a-f]{4}:|fsync: )")
+
         /** The [store] of Steam's client, whose programs all games share. */
         const val STEAM = "steam"
 
@@ -390,7 +388,13 @@ class Wine(
         /** Raise when [prepare] starts doing something more, so existing installs do it too. */
         private const val PREFIX_VERSION = 7
 
-        /** The on-screen keyboard of Windows, its event log and its printing. */
+        /** The same for what [writeRegistry] writes. */
+        private const val REGISTRY_VERSION = 1
+
+        /**
+         * Services of Windows that no game needs, each a process holding memory beside it: the
+         * on-screen keyboard, the log of events and printing.
+         */
         private val UNUSED_SERVICES = listOf("TabletInputService", "eventlog", "Spooler")
 
         /** Where 64-bit and 32-bit programs find the libraries of Windows. */

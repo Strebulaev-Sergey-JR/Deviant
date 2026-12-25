@@ -42,6 +42,8 @@ public:
     uint32_t stream() const;
     // The answer, S_FALSE when the chip has not got there.
     HRESULT read(void* data, UINT size);
+    // It was ended, and what was asked before is of no interest any more.
+    void ask() { asked++, patience = 0; }
 
     Gpu& gpu;
     QueryPools& pools;

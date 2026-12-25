@@ -22,13 +22,14 @@ class SignInActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Look.apply(this)
-        val saved = SessionStore(this).load()
-        if (saved != null && saved.expiresAt !in 1..System.currentTimeMillis() / 1000) {
-            SignIn.adopt(saved)
-            startActivity(Intent(this, ShellActivity::class.java))
-            finish()
-            return
-        }
+        // It was here before, and what was typed into it is about to be put back.
+        if (savedInstanceState != null) build()
+    }
+
+    /** Built only once it is known that nobody is signed in: until then the screen is as empty as the one it makes way for. */
+    private val built get() = findViewById<View>(R.id.sign_in_root) != null
+
+    private fun build() {
         setContentView(R.layout.activity_sign_in)
         arrange(resources.configuration)
         view<Button>(R.id.use_password).setOnClickListener { SignIn.showPassword() }
@@ -45,11 +46,12 @@ class SignInActivity : Activity() {
         view<EditText>(R.id.password).typeface = view<EditText>(R.id.account_name).typeface
         onDone(R.id.password) { submitPassword() }
         onDone(R.id.code) { submitCode() }
+        Updater.bind(this, view(R.id.update))
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        arrange(newConfig)
+        if (built) arrange(newConfig)
     }
 
     private fun arrange(config: Configuration) = arrangeSignIn(
@@ -59,11 +61,11 @@ class SignInActivity : Activity() {
     override fun onStart() {
         super.onStart()
         SignIn.attach(this, ::render)
-        Updater.bind(this, view(R.id.update))
+        if (built) Updater.bind(this, view(R.id.update))
     }
 
     override fun onStop() {
-        Updater.unbind(view(R.id.update))
+        if (built) Updater.unbind(view(R.id.update))
         SignIn.detach()
         super.onStop()
     }
@@ -74,6 +76,13 @@ class SignInActivity : Activity() {
     }
 
     private fun render(state: SignInState) {
+        if (state is SignInState.SignedIn) {
+            SignIn.detach()
+            startActivity(Intent(this, ShellActivity::class.java))
+            finish()
+            return
+        }
+        if (!built) build()
         show(R.id.qr_card, state is SignInState.Qr || state is SignInState.Loading)
         show(R.id.intro, state is SignInState.Qr || state is SignInState.Loading)
         show(R.id.password_panel, state is SignInState.Password)
@@ -112,11 +121,7 @@ class SignInActivity : Activity() {
                 view<Button>(R.id.code_submit).busy(state.busy)
                 message(R.id.guard_message, if (state.busy) R.string.status_connecting else state.message)
             }
-            is SignInState.SignedIn -> {
-                SignIn.detach()
-                startActivity(Intent(this, ShellActivity::class.java))
-                finish()
-            }
+            is SignInState.SignedIn -> Unit
         }
     }
 

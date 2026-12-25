@@ -11,34 +11,27 @@ import android.graphics.drawable.Drawable
 import kotlin.math.max
 import kotlin.math.min
 
-/** A picture and its blurred copy, both made off the main thread. */
-class Art(val picture: Bitmap) {
-    val blurred: Bitmap = blur(picture)
+/** A picture, and a blurred copy of it made from a [small] one where it does not fill its frame. For any thread but the main one. */
+class Art(val picture: Bitmap, small: Bitmap?) {
+    val blurred: Bitmap? = small?.let(::blur)
 
     init {
         // Sends the pixels to the GPU ahead of the first frame that needs them.
         picture.prepareToDraw()
     }
 
-    val bytes get() = picture.byteCount + blurred.byteCount
+    val bytes get() = picture.byteCount + (blurred?.byteCount ?: 0)
 
     /**
      * A true blur of a copy small enough to make quickly. A blur has no detail to lose, so stretched
      * over a screen it stays smooth, where a picture merely shrunk to a few pixels shows blocks.
      */
-    private fun blur(source: Bitmap): Bitmap {
-        var small = source
-        // By halves, each of which averages all the pixels it takes in.
-        while (small.width >= BLUR_WIDTH * 2) {
-            val next = Bitmap.createScaledBitmap(small, small.width / 2, max(1, small.height / 2), true)
-            if (small !== source) small.recycle()
-            small = next
-        }
+    private fun blur(small: Bitmap): Bitmap {
         val width = small.width
         val height = small.height
         var from = IntArray(width * height)
         small.getPixels(from, 0, width, 0, 0, width, height)
-        if (small !== source) small.recycle()
+        small.recycle()
         var to = IntArray(from.size)
         val radius = max(1, width / 24)
         // Three passes of plain averaging come out as good as a Gaussian blur. Each pass goes along
@@ -72,7 +65,8 @@ class Art(val picture: Bitmap) {
         }
     }
 
-    private companion object {
+    companion object {
+        /** How wide the copy to be blurred is to be. */
         const val BLUR_WIDTH = 240
     }
 }
@@ -98,15 +92,17 @@ class ArtDrawable(private val art: Art) : Drawable() {
         centre(shown, whole.width() * fit, whole.height() * fit)
         // Under a picture that fills the frame the background would never be seen.
         framed = shown.width() < width - 1 || shown.height() < height - 1
-        val fill = max(width / art.blurred.width, height / art.blurred.height)
-        centre(behind, art.blurred.width * fill, art.blurred.height * fill)
+        val blurred = art.blurred ?: return
+        val fill = max(width / blurred.width, height / blurred.height)
+        centre(behind, blurred.width * fill, blurred.height * fill)
     }
 
     override fun draw(canvas: Canvas) {
-        if (framed) {
+        val blurred = art.blurred
+        if (framed && blurred != null) {
             canvas.save()
             canvas.clipRect(bounds)
-            canvas.drawBitmap(art.blurred, null, behind, paint)
+            canvas.drawBitmap(blurred, null, behind, paint)
             canvas.drawColor(0x40000000)
             canvas.restore()
         }

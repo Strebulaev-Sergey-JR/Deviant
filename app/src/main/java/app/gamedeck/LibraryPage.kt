@@ -47,11 +47,10 @@ class LibraryPage(
 
     private var games = emptyList<Game>()
     private var shown = emptyList<Game>()
-    private var installed = Games.installed(activity)
+    private var onPhone = Games.onPhone(activity)
     private var sort = Sort.RECENT
     private var showing = Show.ALL
     private var favorites = Favorites.all(activity)
-    private var unfinished = emptySet<Int>()
     private var columns = LEAST_COLUMNS
     private var loading = false
     private var problem: Int? = null
@@ -122,8 +121,8 @@ class LibraryPage(
 
     private fun matches(game: Game, show: Show) = when (show) {
         Show.ALL -> true
-        Show.DOWNLOADED -> game.appId in installed
-        Show.UNFINISHED -> game.appId in unfinished
+        Show.DOWNLOADED -> game.appId in onPhone.complete
+        Show.UNFINISHED -> game.appId in onPhone.partial
         Show.FAVORITE -> game.appId in favorites
         Show.PLAYED -> game.minutes > 0
         Show.NEW -> game.minutes == 0
@@ -164,13 +163,12 @@ class LibraryPage(
     /** Looks again at what the player may have changed on another page. */
     fun reread() {
         favorites = Favorites.all(activity)
-        installed = Games.installed(activity)
+        onPhone = Games.onPhone(activity)
         filter()
     }
 
     private fun filter() {
         val query = search.text.toString().trim()
-        unfinished = games.map { it.appId }.filter { Games.partial(activity, it) }.toSet()
         val matching = games.filter { matches(it, showing) && it.name.contains(query, ignoreCase = true) }
         val byName = compareBy(String.CASE_INSENSITIVE_ORDER, Game::name)
         shown = when (sort) {
@@ -200,7 +198,7 @@ class LibraryPage(
             inTop<TextView>(R.id.resume_name).text = last.name
             inTop<TextView>(R.id.resume_info).text = activity.playedAndWhen(last)
             inTop<View>(R.id.resume).contentDescription = "${activity.getString(R.string.jump_back_in)}: ${last.name}"
-            inTop<View>(R.id.resume_play).visibility = if (last.appId in installed) View.VISIBLE else View.GONE
+            inTop<View>(R.id.resume_play).visibility = if (last.appId in onPhone.complete) View.VISIBLE else View.GONE
             images.header(inTop(R.id.resume_art), last)
         }
         showDownload()
@@ -217,9 +215,9 @@ class LibraryPage(
 
     /** Follows what has been downloaded or deleted, without disturbing the list. */
     fun downloadsChanged() {
-        val now = Games.installed(activity)
-        if (now != installed) {
-            installed = now
+        val now = Games.onPhone(activity)
+        if (now != onPhone) {
+            onPhone = now
             filter()
             return
         }
@@ -239,7 +237,7 @@ class LibraryPage(
         val icon = when {
             download?.running == true -> R.drawable.ic_download
             download != null -> R.drawable.ic_pause
-            game.appId in installed -> R.drawable.ic_check
+            game.appId in onPhone.complete -> R.drawable.ic_check
             else -> 0
         }
         badge.visibility = if (icon == 0) View.GONE else View.VISIBLE
@@ -251,7 +249,7 @@ class LibraryPage(
         tile.stateDescription = when {
             download?.running == true -> activity.getString(R.string.downloads)
             download != null -> activity.getString(R.string.download_paused)
-            game.appId in installed -> activity.getString(R.string.download_done)
+            game.appId in onPhone.complete -> activity.getString(R.string.download_done)
             else -> null
         }
     }
@@ -308,7 +306,7 @@ class LibraryPage(
                 waiting -> R.string.library_loading
                 failed -> problem!!
                 games.isEmpty() -> R.string.library_empty
-                showing == Show.DOWNLOADED && installed.isEmpty() -> R.string.none_on_phone
+                showing == Show.DOWNLOADED && onPhone.complete.isEmpty() -> R.string.none_on_phone
                 else -> R.string.nothing_found
             },
         )

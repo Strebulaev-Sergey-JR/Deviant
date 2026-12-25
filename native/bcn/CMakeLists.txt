@@ -51,6 +51,9 @@ if(ANDROID)
     add_library(gamedeck_rest SHARED ../rest/rest.cpp)
     target_compile_options(gamedeck_rest PRIVATE -Wall -Wextra)
     target_link_options(gamedeck_rest PRIVATE -Wl,--no-undefined)
+
+    # So does this one: a program of its own that compares the graphics drivers of a phone.
+    add_subdirectory(../passes passes)
 endif()
 
 if(NOT ANDROID)

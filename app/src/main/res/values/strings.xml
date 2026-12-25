@@ -49,7 +49,7 @@
     <string name="steam_client">Open Steam for Windows</string>
     <string name="steam_client_note">You rarely need this: games that require Steam start it themselves</string>
     <string name="windows_test">Game launch test</string>
-    <string name="windows_test_note">Runs a short test. Downloads about 90 MB, takes 500 MB of storage</string>
+    <string name="windows_test_note">Runs a short test. Downloads about 80 MB, takes 500 MB of storage</string>
     <string name="copy_report">Copy report</string>
     <string name="copied">Copied</string>
     <string name="screenshot">Screenshot</string>
@@ -146,7 +146,6 @@
     <string name="starting">Starting…</string>
     <string name="preparing_windows">Setting up Windows. The first time takes a few minutes.</string>
     <string name="step_download">Downloading Windows support: %1$d%%</string>
-    <string name="step_check">Checking the download…</string>
     <string name="step_unpack">Unpacking…</string>
     <string name="step_steam_download">Downloading Steam…</string>
     <string name="step_steam_install">Installing Steam…</string>
@@ -155,6 +154,8 @@
     <string name="step_steam_update">Updating Steam… %1$d%%</string>
     <string name="steam_asks">Steam did not take the sign-in, so the game starts without it. If this happens again, sign out of the app and in again.</string>
     <string name="steam_alone">Steam did not answer, so the game starts without it.</string>
+    <string name="not_owned">Steam says that your account does not own this game.</string>
+    <string name="plays_elsewhere">Your account is playing on another device. Close the game there first.</string>
     <string name="closing">Closing the game…</string>
     <string name="no_program">No Windows program was found in this game. Choose one in Launch settings.</string>
     <string name="ended_early">Windows stopped before showing anything (code %1$d).</string>
@@ -173,12 +174,14 @@
         <item>Low</item>
     </string-array>
     <string-array name="direct3d">
+        <item>Automatic</item>
         <item>DXVK</item>
-        <item>Deviant (beta)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="translators">
+        <item>Automatic</item>
         <item>FEX</item>
-        <item>Deviant (beta)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>Automatic</item>
@@ -287,12 +290,14 @@
         <item>Quarter resolution, the least RAM</item>
     </string-array>
     <string-array name="direct3d_notes">
+        <item>Chosen for this game and phone</item>
         <item>Standard, runs on Vulkan</item>
-        <item>Our own, in development</item>
+        <item>Our own, made for phones</item>
     </string-array>
     <string-array name="translator_notes">
+        <item>Chosen for this game and phone</item>
         <item>Standard</item>
-        <item>Our own, in development</item>
+        <item>Our own, made for phones</item>
     </string-array>
     <string-array name="control_notes">
         <item>For games with controller support</item>
@@ -373,4 +378,74 @@
     <string name="steam_family">Steam Family</string>
     <string name="steam_support">Steam Support</string>
     <string name="steam_voice_title">Voice chat</string>
+    <string name="done">Done</string>
+    <string name="edit_controls">Edit buttons</string>
+    <string name="edit_hint">Drag the buttons where you want them</string>
+    <string name="pad_size">Size</string>
+    <string name="pad_opacity">Opacity</string>
+    <string name="pad_button">Assign</string>
+    <string name="pad_add">Add</string>
+    <string name="pad_layouts_title">Layouts</string>
+    <string-array name="pad_layouts">
+        <item>Standard</item>
+        <item>Large buttons</item>
+        <item>Shooter</item>
+    </string-array>
+    <string-array name="key_layouts">
+        <item>Standard</item>
+        <item>Arrow keys, Z, X, C</item>
+        <item>WASD and mouse</item>
+    </string-array>
+    <string-array name="control_kinds">
+        <item>Button</item>
+        <item>Stick</item>
+        <item>D-pad</item>
+    </string-array>
+    <string-array name="steers">
+        <item>Left stick</item>
+        <item>Right stick</item>
+        <item>D-pad</item>
+        <item>WASD</item>
+        <item>Arrow keys</item>
+        <item>Mouse</item>
+    </string-array>
+    <string-array name="mouse_buttons">
+        <item>Left mouse button</item>
+        <item>Right mouse button</item>
+        <item>Middle mouse button</item>
+        <item>Wheel up</item>
+        <item>Wheel down</item>
+    </string-array>
+    <string-array name="mouse_labels">
+        <item>LMB</item>
+        <item>RMB</item>
+        <item>MMB</item>
+        <item>▲</item>
+        <item>▼</item>
+    </string-array>
+    <string name="key_space">Space</string>
+    <string name="control_settings">Control settings</string>
+    <string name="camera_speed">Camera speed</string>
+    <string name="camera_speed_note">Sensitivity of the right stick</string>
+    <string name="mouse_speed">Mouse speed</string>
+    <string name="mouse_speed_note">Also for the touchpad</string>
+    <string name="tilting">Gyro aiming</string>
+    <string name="tilting_note">Turn the phone to move the camera</string>
+    <string-array name="tilt_modes">
+        <item>Off</item>
+        <item>While aiming</item>
+        <item>Always</item>
+    </string-array>
+    <string-array name="tilt_notes">
+        <item>Sticks only</item>
+        <item>While LT or the right mouse button is held</item>
+        <item>Together with the right stick</item>
+    </string-array>
+    <string name="vibration">Vibration</string>
+    <string name="vibration_note">Of the controller, or of the phone without one</string>
+    <string name="controller_buttons">Controller buttons</string>
+    <string name="controller_buttons_note">Swap buttons of a connected controller</string>
+    <string name="usual">Standard</string>
+    <string name="step_return">Returning to the game…</string>
+    <string name="update_downloading">Downloading the update…</string>
 </resources>

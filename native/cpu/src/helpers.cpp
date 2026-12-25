@@ -78,23 +78,70 @@ void helpDivide(State* state, uint32_t isSigned) {
     state->fault = 0;
 }
 
+Facts facts;
+
 void helpCpuId(State* state, uint32_t wideAndAvx) {
     const bool wide = wideAndAvx & 1, avx = wideAndAvx & 2;
+    const uint32_t leaf = uint32_t(state->gpr[0]), part = uint32_t(state->gpr[1]);
+    const uint32_t cores = facts.processors < 1 ? 1 : facts.processors > 64 ? 64 : facts.processors;
+    uint32_t bits = 0;  // as many as it takes to number the cores
+    while (1u << bits < cores) bits++;
     uint32_t a = 0, b = 0, c = 0, d = 0;
     // Tells only of what is really here: SSE up to 4.2, MMX, the x87 unit, the time stamp, both
     // paired exchanges, conditional moves, counting of bits and swapping moves.
     // With AVX it is what came with it as well: AVX2, FMA, F16C, both sets for single bits.
-    switch (uint32_t(state->gpr[0])) {
-        case 0: a = avx ? 13 : 1; b = 0x756E6547; d = 0x49656E69; c = 0x6C65746E; break;
-        case 1: a = 0x000006F0; c = (wide ? 1u << 13 : 0) | 0x00D80201 | (avx ? 0x3C001000 : 0); d = 0x07808111; break;
-        case 7: if (avx && !uint32_t(state->gpr[1])) b = 1u << 3 | 1u << 5 | 1u << 8; break;
+    switch (leaf) {
+        case 0: a = avx ? 13 : 11; b = 0x756E6547; d = 0x49656E69; c = 0x6C65746E; break;
+        case 1:
+            a = 0x000006F0;
+            b = 8 << 8 | cores << 16;  // the size of a line of the cache, and the cores
+            c = (wide ? 1u << 13 : 0) | 0x00D80201 | (avx ? 0x3C001000 : 0) | (facts.extras.aes ? 1u << 25 : 0) | (facts.extras.multiply ? 1u << 1 : 0);
+            d = 0x07888111 | (cores > 1 ? 1u << 28 : 0);
+            break;
+        case 2: a = 0x00FEFF01; break;  // the caches are described by the leaf 4
+        case 4: {
+            // Its level, kind, size and ways, and how many share it: those most phones have.
+            struct Cache { uint32_t level, kind, kilobytes, ways, shared; };
+            static const Cache CACHES[] = {{1, 1, 32, 8, 0}, {1, 2, 32, 8, 0}, {2, 3, 1024, 16, 1}};
+            if (part >= 3) break;
+            const Cache& cache = CACHES[part];
+            const uint32_t all = (1u << bits) - 1;
+            a = cache.kind | cache.level << 5 | 1u << 8 | (cache.shared ? all : 0) << 14 | (all < 63 ? all : 63) << 26;
+            b = 63 | (cache.ways - 1) << 22;
+            c = cache.kilobytes * 1024 / 64 / cache.ways - 1;
+            break;
+        }
+        // Copies in one instruction are fast here, and libraries of C then use them for all that is long.
+        case 7: if (!part) b = 1u << 9 | (avx ? 1u << 3 | 1u << 5 | 1u << 8 : 0); break;
+        case 11:
+            c = part & 0xFF;
+            if (part == 0) b = 1, c |= 1 << 8;
+            if (part == 1) a = bits, b = cores, c |= 2 << 8;
+            break;
         case 13:
             if (!avx) break;
-            if (uint32_t(state->gpr[1]) == 0) { a = 7; b = c = 832; }
-            if (uint32_t(state->gpr[1]) == 2) { a = 256; b = 576; }
+            if (part == 0) { a = 7; b = c = 832; }
+            if (part == 2) { a = 256; b = 576; }
             break;
-        case 0x80000000: a = 0x80000001; break;
-        case 0x80000001: c = 1u << 5; d = wide ? 1u << 29 : 0; break;
+        case 0x80000000: a = 0x80000008; break;
+        case 0x80000001: c = 1u << 5 | (wide ? 1 : 0) | 1u << 8; d = 1u << 27 | (wide ? 1u << 29 | 1u << 20 : 0); break;
+        case 0x80000002: case 0x80000003: case 0x80000004: {
+            static const char NAME[48] = "Deviant Processor @ 2.00GHz";
+            uint32_t words[4];
+            memcpy(words, NAME + 16 * (leaf - 0x80000002), sizeof(words));
+            a = words[0], b = words[1], c = words[2], d = words[3];
+            break;
+        }
+        case 0x80000006: c = 1024u << 16 | 8 << 12 | 64; break;
+        case 0x80000007: d = 1u << 8; break;  // the time stamp counts evenly
+        case 0x80000008: a = 48 << 8 | 36; break;
+        case 0x40000000: a = 0x40000001; b = 0x69766544; c = 0x20746E61; d = 0x20555043; break;  // "Deviant CPU "
+        case 0x40000001:
+            a = uint32_t(facts.strict) | uint32_t(facts.loads) << 4 | uint32_t(facts.stores) << 8;
+            b = __atomic_load_n(&facts.lists, __ATOMIC_RELAXED);
+            c = __atomic_load_n(&facts.wholes, __ATOMIC_RELAXED);
+            d = __atomic_load_n(&facts.ahead, __ATOMIC_RELAXED);
+            break;
     }
     state->gpr[0] = a;
     state->gpr[3] = b;
@@ -176,52 +223,79 @@ void helpCheckSum(State* state, uint32_t size) {
 
 namespace {
 
-struct Text {
-    int32_t at[16];
-    int length;
-};
+typedef uint8_t Bytes __attribute__((vector_size(16)));
+typedef int8_t SignedBytes __attribute__((vector_size(16)));
+typedef uint16_t Halves __attribute__((vector_size(16)));
+typedef int16_t SignedHalves __attribute__((vector_size(16)));
+
+// A bit for each of the numbers, which are all ones or all zeros.
+uint32_t bitsOf(const void* numbers, bool halves) {
+    uint64_t parts[2];
+    memcpy(parts, numbers, 16);
+    if (halves) {
+        const auto four = [](uint64_t part) { return uint32_t((part & 0x0001000100010001) * 0x0001000200040008 >> 48 & 15); };
+        return four(parts[0]) | four(parts[1]) << 4;
+    }
+    const auto eight = [](uint64_t part) { return uint32_t((part & 0x0101010101010101) * 0x0102040810204080 >> 56); };
+    return eight(parts[0]) | eight(parts[1]) << 8;
+}
+
+// Every character of one text compared with every one of the other, or as `kind` asks for. Where the
+// texts end tells `lengthOf`, which is given the ones that are zero.
+template <typename V, typename F> uint32_t compareAll(int kind, const uint8_t* first, const uint8_t* second, const F& lengthOf, int& firstLength, int& secondLength) {
+    constexpr int COUNT = 16 / int(sizeof(V{}[0]));
+    const auto bits = [](const auto& numbers) { return bitsOf(&numbers, COUNT == 8); };
+    const auto everywhere = [](auto number) {
+        V all;
+        for (int n = 0; n < COUNT; n++) all[n] = number;
+        return all;
+    };
+    V a, b;
+    memcpy(&a, first, 16);
+    memcpy(&b, second, 16);
+    const V nothing{};
+    firstLength = lengthOf(0, bits(a == nothing));
+    secondLength = lengthOf(2, bits(b == nothing));
+    const uint32_t valid = (1u << secondLength) - 1, whole = (1u << COUNT) - 1;
+    uint32_t found = 0;
+    switch (kind) {
+        case 0:
+            for (int k = 0; k < firstLength; k++) found |= bits(b == everywhere(a[k]));
+            return found & valid;
+        case 1:
+            for (int k = 0; k + 1 < firstLength; k += 2) found |= bits(b >= everywhere(a[k])) & bits(b <= everywhere(a[k + 1]));
+            return found & valid;
+        case 2: {
+            const int less = firstLength < secondLength ? firstLength : secondLength, more = firstLength + secondLength - less;
+            return (bits(a == b) & ((1u << less) - 1)) | (whole & ~((1u << more) - 1));
+        }
+        default:
+            found = whole;
+            for (int k = 0; k < firstLength; k++) found &= (bits(b == everywhere(a[k])) & valid) >> k | (whole & ~(whole >> k));
+            return found;
+    }
+}
 
 // The text instructions compare every character of one operand with every one of the other.
 void compareText(State* state, uint32_t code, uint32_t how, const uint8_t* first, const uint8_t* second, bool wide) {
-    const int count = how & 1 ? 8 : 16;
-    const bool isSigned = how & 2, given = !(code & 2), index = code & 1;
-    const auto read = [&](const uint8_t* from, uint64_t length) {
-        Text t{};
-        for (int n = 0; n < count; n++) {
-            if (count == 16) t.at[n] = isSigned ? int8_t(from[n]) : from[n];
-            else t.at[n] = isSigned ? int16_t(from[2 * n] | from[2 * n + 1] << 8) : from[2 * n] | from[2 * n + 1] << 8;
-        }
-        if (given) {
-            int64_t signedLength = wide ? int64_t(length) : int32_t(length);
-            if (signedLength < 0) signedLength = signedLength < -count ? count : -signedLength;
-            t.length = int(signedLength > count ? count : signedLength);
-        } else {
-            for (t.length = 0; t.length < count && t.at[t.length]; t.length++) {}
-        }
-        return t;
+    const int count = how & 1 ? 8 : 16, kind = how >> 2 & 3;
+    const bool given = !(code & 2), index = code & 1;
+    const auto lengthOf = [&](int reg, uint32_t zeros) {
+        if (!given) return zeros ? __builtin_ctz(zeros) : count;
+        int64_t length = wide ? int64_t(state->gpr[reg]) : int32_t(state->gpr[reg]);
+        if (length < 0) length = length < -count ? count : -length;
+        return int(length > count ? count : length);
     };
-    const Text a = read(first, state->gpr[0]), b = read(second, state->gpr[2]);
+    int a = 0, b = 0;
     uint32_t found = 0;
-    for (int n = 0; n < count; n++) {
-        bool match = false;
-        switch (how >> 2 & 3) {
-            case 0:
-                for (int k = 0; k < a.length; k++) match |= n < b.length && a.at[k] == b.at[n];
-                break;
-            case 1:
-                for (int k = 0; k + 1 < a.length; k += 2) match |= n < b.length && b.at[n] >= a.at[k] && b.at[n] <= a.at[k + 1];
-                break;
-            case 2:
-                match = n < a.length && n < b.length ? a.at[n] == b.at[n] : n >= a.length && n >= b.length;
-                break;
-            default:
-                match = true;
-                for (int k = 0; k + n < count && k < a.length; k++) match &= n + k < b.length && a.at[k] == b.at[n + k];
-        }
-        found |= uint32_t(match) << n;
+    switch (how & 3) {
+        case 0: found = compareAll<Bytes>(kind, first, second, lengthOf, a, b); break;
+        case 1: found = compareAll<Halves>(kind, first, second, lengthOf, a, b); break;
+        case 2: found = compareAll<SignedBytes>(kind, first, second, lengthOf, a, b); break;
+        case 3: found = compareAll<SignedHalves>(kind, first, second, lengthOf, a, b); break;
     }
     const uint32_t all = (1u << count) - 1;
-    if (how >> 4 & 1) found ^= how >> 5 & 1 ? (1u << b.length) - 1 : all;
+    if (how >> 4 & 1) found ^= how >> 5 & 1 ? (1u << b) - 1 : all;
     if (index) {
         state->gpr[1] = uint64_t(!found ? count : how >> 6 & 1 ? 31 - __builtin_clz(found) : __builtin_ctz(found));
     } else {
@@ -233,8 +307,8 @@ void compareText(State* state, uint32_t code, uint32_t how, const uint8_t* first
             memcpy(to, &found, 4);
         }
     }
-    state->setFlags((state->flags() & 0x400) | uint32_t(found != 0) | uint32_t(b.length < count) << 6 |
-        uint32_t(a.length < count) << 7 | (found & 1) << 11);
+    state->setFlags((state->flags() & 0x400) | uint32_t(found != 0) | uint32_t(b < count) << 6 |
+        uint32_t(a < count) << 7 | (found & 1) << 11);
 }
 
 int distance(int a, int b) { return a > b ? a - b : b - a; }

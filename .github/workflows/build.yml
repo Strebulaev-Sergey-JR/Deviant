@@ -40,6 +40,8 @@ jobs:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
           D3D_WORK: ${{ github.workspace }}/work
           CPU_WORK: ${{ github.workspace }}/work
+      - name: See that what Android is to translate ahead went into the APK
+        run: unzip -l app/build/outputs/apk/release/app-release.apk | grep assets/dexopt/baseline.prof
       - uses: actions/upload-artifact@v7
         with:
           name: Deviant-apk
@@ -66,6 +68,10 @@ jobs:
           mv app-release.apk Deviant.apk
           # Builds from before the rename look for the old file name.
           cp Deviant.apk GameDeck.apk
+          # What the app itself downloads. Its memory for unpacking is as large as the dictionary.
+          xz -k --lzma2=preset=9e,dict=16MiB Deviant.apk
           echo $((100 + GITHUB_RUN_NUMBER)) > version.txt
           gh release view dev >/dev/null 2>&1 || gh release create dev --prerelease --title "Latest test build" --notes "Latest test build. Third-party components: https://github.com/$GH_REPO/blob/main/NOTICES"
-          gh release upload dev Deviant.apk GameDeck.apk version.txt --clobber
+          gh release upload dev Deviant.apk Deviant.apk.xz GameDeck.apk --clobber
+          # Last, for it is what tells the app that the others are there.
+          gh release upload dev version.txt --clobber

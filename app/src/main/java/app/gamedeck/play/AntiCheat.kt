@@ -1,7 +1,6 @@
 package app.gamedeck.play
 
 import android.content.Context
-import app.gamedeck.Games
 import java.io.File
 
 /**
@@ -16,22 +15,16 @@ object AntiCheat {
         if (valve) listed(context, appId).writeText("") else listed(context, appId).delete()
     }
 
-    fun forget(context: Context, appId: Int) {
-        listed(context, appId).delete()
-    }
-
-    /** Its name, or null for a game without one. Reads the game's folders: not for the main thread. */
+    /** Its name, or null for a game without one. Not for the main thread. */
     fun found(context: Context, appId: Int): String? {
         if (listed(context, appId).isFile) return "Valve Anti-Cheat"
-        return Games.folder(context, appId).walkTopDown().maxDepth(DEPTH).firstNotNullOfOrNull { named(it.name) }
+        return Facts.of(context, appId).guard
     }
 
     fun named(file: String): String? {
         val name = file.lowercase()
         return KNOWN.firstOrNull { (start, _) -> name.startsWith(start) }?.second
     }
-
-    private const val DEPTH = 6
 
     /** How the names of their files and folders begin. */
     private val KNOWN = listOf(

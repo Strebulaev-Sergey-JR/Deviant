@@ -843,7 +843,7 @@ void Context::End(ID3D11Asynchronous* given) {
     auto entered = enter();
     Query* query = own(given);
     if (deferred_) queries_.push_back(query);
-    else query->asked++;
+    else query->ask();
     emit([query = Ref<Query>(query)](Renderer& r) { r.endQuery(*query); });
 }
 
@@ -855,10 +855,8 @@ HRESULT Context::GetData(ID3D11Asynchronous* given, void* data, UINT size, UINT 
     if (hr != S_FALSE) return hr;
     auto entered = enter();
     // Who does not want the frame cut in two for it comes back later, but a few wait for the answer all the same.
-    const bool look = flags & D3D11_ASYNC_GETDATA_DONOTFLUSH && ++query.patience < 100;
-    if (query.flushed != query.asked && !look) {
+    if (query.flushed != query.asked && (!(flags & D3D11_ASYNC_GETDATA_DONOTFLUSH) || ++query.patience >= 100)) {
         query.flushed = query.asked;
-        query.patience = 0;
         // What went to the chip with an earlier frame comes no sooner for this one being cut in two. Only
         // the recording thread knows.
         emit([query = Ref<Query>(&query)](Renderer& r) {
@@ -949,7 +947,7 @@ void Context::ExecuteCommandList(ID3D11CommandList* given, WINBOOL restore) {
     for (auto& r : list->read) touch(*r);
     for (auto& q : list->queries) {
         if (deferred_) queries_.push_back(q);
-        else q->asked++;
+        else q->ask();
     }
     if (restore) emitAll();
     else now_ = {};

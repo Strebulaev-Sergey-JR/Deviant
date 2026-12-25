@@ -3,6 +3,7 @@ package app.gamedeck
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -14,12 +15,13 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import org.tukaani.xz.XZInputStream
 
 /**
- * Offers the newest CI build. The APK is downloaded as soon as it appears, and the button opens it in
- * Android's own installer: some phones refuse an install started by the app itself. Android accepts
- * it only when it is signed with the same key. This channel follows unreviewed builds and must change
- * before a public release.
+ * Offers the newest CI build. Where data costs nothing the APK is downloaded as soon as it appears,
+ * and otherwise when the player asks for it; the button opens it in Android's own installer: some
+ * phones refuse an install started by the app itself. Android accepts it only when it is signed with
+ * the same key. This channel follows unreviewed builds and must change before a public release.
  */
 object Updater {
     private const val BASE = "https://github.com/Strebulaev-Sergey-JR/Deviant/releases/download/dev/"
@@ -29,23 +31,26 @@ object Updater {
 
     // Main thread only.
     private var button: Button? = null
-    private var ready: File? = null
+    private var newer: Update? = null
+    private var fetching = false
 
-    /** Shows [view] once a newer build is downloaded, until [unbind]. */
+    /** A build newer than this one; [apk] is null until it has been downloaded. */
+    private class Update(val apk: File?)
+
+    /** Shows [view] once there is a newer build, until [unbind]. */
     fun bind(activity: Activity, view: Button) {
         button = view
         view.setOnClickListener { install(activity) }
         show()
         val app = activity.applicationContext
         worker.execute {
-            val apk = try {
-                fetchNewer(app)
-            } catch (e: Exception) {
-                null
-            }
+            val metered = app.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
+            val found = runCatching { look(app, bring = !metered) }
             main.post {
-                ready = apk
-                show()
+                found.onSuccess {
+                    newer = it
+                    show()
+                }
             }
         }
     }
@@ -54,10 +59,10 @@ object Updater {
     fun check(activity: Activity) {
         val app = activity.applicationContext
         worker.execute {
-            val found = runCatching { fetchNewer(app) }
+            val found = runCatching { look(app, bring = true) }
             main.post {
                 found.onSuccess {
-                    ready = it
+                    newer = it
                     show()
                 }
                 if (!activity.isDestroyed) {
@@ -78,10 +83,10 @@ object Updater {
     }
 
     private fun show() {
-        button?.visibility = if (ready == null) View.GONE else View.VISIBLE
+        button?.visibility = if (newer == null) View.GONE else View.VISIBLE
     }
 
-    private fun fetchNewer(app: Context): File? {
+    private fun look(app: Context, bring: Boolean): Update? {
         val installed = app.packageManager.getPackageInfo(app.packageName, 0).longVersionCode
         val latest = download("version.txt") { it.bufferedReader().readText().trim().toLong() }
         val apk = File(app.cacheDir, "update-$latest.apk")
@@ -91,15 +96,38 @@ object Updater {
             return null
         }
         if (!apk.exists()) {
+            if (!bring) return Update(null)
             val part = File(app.cacheDir, "update-$latest.part")
-            download("Deviant.apk") { input -> part.outputStream().use { input.copyTo(it) } }
-            if (!part.renameTo(apk)) return null
+            // Packed it is half as large. It carries a sum of its own, so one that was cut short is noticed.
+            download("Deviant.apk.xz") { input -> part.outputStream().use { XZInputStream(input.buffered(1 shl 16)).copyTo(it, 1 shl 16) } }
+            if (!part.renameTo(apk)) throw IOException("No room for the update")
         }
-        return apk
+        return Update(apk)
+    }
+
+    /** Downloads what the player asked for, and goes on to install it. */
+    private fun fetch(activity: Activity) {
+        if (fetching) return
+        fetching = true
+        activity.toast(R.string.update_downloading)
+        val app = activity.applicationContext
+        worker.execute {
+            val found = runCatching { look(app, bring = true) }
+            main.post {
+                fetching = false
+                found.onSuccess {
+                    newer = it
+                    show()
+                }
+                if (activity.isDestroyed) return@post
+                if (found.isFailure) activity.toast(R.string.error_network) else install(activity)
+            }
+        }
     }
 
     private fun install(activity: Activity) {
-        val apk = ready ?: return
+        val update = newer ?: return
+        val apk = update.apk ?: return fetch(activity)
         if (!activity.packageManager.canRequestPackageInstalls()) {
             val own = Uri.parse("package:${activity.packageName}")
             activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, own))

@@ -27,10 +27,15 @@ NTSYSAPI NTSTATUS NTAPI RtlWow64SetThreadContext(HANDLE, const WOW64_CONTEXT*);
 NTSYSAPI NTSTATUS NTAPI LdrGetDllHandle(const WCHAR*, ULONG*, const UNICODE_STRING*, HMODULE*);
 NTSYSAPI NTSTATUS NTAPI LdrGetProcedureAddress(HMODULE, const ANSI_STRING*, ULONG, void**);
 NTSYSAPI NTSTATUS NTAPI NtOpenThread(HANDLE*, ACCESS_MASK, const OBJECT_ATTRIBUTES*, const void*);
+NTSYSAPI NTSTATUS NTAPI NtGetNextThread(HANDLE, HANDLE, ACCESS_MASK, ULONG, ULONG, HANDLE*);
 NTSYSAPI NTSTATUS NTAPI NtYieldExecution();
+NTSYSAPI NTSTATUS NTAPI NtCreateThreadEx(HANDLE*, ACCESS_MASK, const OBJECT_ATTRIBUTES*, HANDLE, ULONG (WINAPI*)(void*), void*, ULONG, ULONG_PTR, SIZE_T, SIZE_T, void*);
+NTSYSAPI NTSTATUS NTAPI NtTerminateThread(HANDLE, NTSTATUS);
 NTSYSAPI NTSTATUS NTAPI NtSuspendThread(HANDLE, ULONG*);
 NTSYSAPI NTSTATUS NTAPI NtResumeThread(HANDLE, ULONG*);
 NTSYSAPI NTSTATUS NTAPI NtGetContextThread(HANDLE, CONTEXT*);
+NTSYSAPI NTSTATUS NTAPI NtReadFile(HANDLE, HANDLE, void*, void*, IO_STATUS_BLOCK*, void*, ULONG, LARGE_INTEGER*, ULONG*);
+NTSYSAPI NTSTATUS NTAPI NtWriteFile(HANDLE, HANDLE, void*, void*, IO_STATUS_BLOCK*, const void*, ULONG, LARGE_INTEGER*, ULONG*);
 NTSYSAPI int __cdecl __wine_dbg_output(const char*);
 }
 
@@ -43,10 +48,16 @@ constexpr int SLOT_CPU = 1, SLOT_INFO = 10, SLOT_OWN = 19;
 inline uint8_t* thread() { return reinterpret_cast<uint8_t*>(NtCurrentTeb()); }
 inline void*& slot(int number) { return reinterpret_cast<void**>(thread() + 0x1480)[number]; }
 
+inline uint32_t processors() { return *reinterpret_cast<uint32_t*>(*reinterpret_cast<uint8_t**>(thread() + 0x60) + 0xB8); }
+
+// The start of a file, by its full name for Windows' own functions: how many bytes there were.
+size_t readFile(const WCHAR* name, void* to, size_t size);
+// Adds something at the end of a file. A new one starts with that number.
+void addToFile(const WCHAR* name, uint32_t kind, const void* what, size_t size);
+// Makes a folder where there is none yet.
+void makeFolder(const WCHAR* name);
 // Whether a variable of the environment is set to something else than 0.
 bool isSet(const WCHAR* name, bool otherwise);
 void say(const char* words, uint64_t number);
-// Whether the processor has the loads of ARMv8.3.
-bool hasNewerLoads();
 
 }  // namespace cpu::nt

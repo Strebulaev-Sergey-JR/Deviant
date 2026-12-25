@@ -1,6 +1,7 @@
 package app.gamedeck
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.GLES20
@@ -68,17 +69,19 @@ object Phone {
     fun olderTranslator(context: Context): Boolean =
         File(context.filesDir, "dxvk-legacy").exists() || (adreno && (adrenoModel ?: 700) < 700)
 
-    /** Folders of the runtime that hold translators this graphics chip cannot run or has no need of. */
-    val unusedTranslators: List<String>
-        get() = when {
-            // Any other chip may turn out to need either.
-            !adreno -> emptyList()
-            else -> when (val model = adrenoModel) {
-                null -> emptyList()
-                in 0 until 700 -> listOf("lib/wine/dxvk/", "lib/wine/vkd3d-proton/")
-                else -> listOf("lib/wine/dxvk-legacy/")
-            }
-        }
+    /**
+     * Whether Deviant's own Direct3D has what it draws with: Vulkan 1.3. The runtime's driver has that
+     * on every Adreno from the 600 series on; other phones say themselves what theirs has.
+     */
+    fun drawsOwn(context: Context): Boolean =
+        if (adreno) (adrenoModel ?: 0) >= 600
+        else context.packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, VULKAN_1_3)
+
+    private const val VULKAN_1_3 = 0x403000
+
+    /** Whether games here may get the older DXVK, or the newer one. A chip that cannot be told may turn out to need either. */
+    val mayNeedOlder get() = !adreno || (adrenoModel ?: 0) < 700
+    val mayNeedNewer get() = !adreno || (adrenoModel ?: 700) >= 700
 
     val verdict: Int
         get() = when {

@@ -47,7 +47,7 @@
     <string name="steam_client">Открыть Steam для Windows</string>
     <string name="steam_client_note">Обычно не требуется: игры запускают его сами</string>
     <string name="windows_test">Тест запуска игр</string>
-    <string name="windows_test_note">Проверяет среду Windows. Загрузка 90 МБ, на диске 500 МБ</string>
+    <string name="windows_test_note">Проверяет среду Windows. Загрузка 80 МБ, на диске 500 МБ</string>
     <string name="copy_report">Скопировать отчёт</string>
     <string name="copied">Скопировано</string>
     <string name="screenshot">Снимок экрана</string>
@@ -144,7 +144,6 @@
     <string name="starting">Запускаем…</string>
     <string name="preparing_windows">Готовим Windows. В первый раз это займёт несколько минут.</string>
     <string name="step_download">Скачиваем поддержку Windows: %1$d %%</string>
-    <string name="step_check">Проверяем скачанное…</string>
     <string name="step_unpack">Распаковываем…</string>
     <string name="step_steam_download">Скачиваем Steam…</string>
     <string name="step_steam_install">Устанавливаем Steam…</string>
@@ -153,6 +152,8 @@
     <string name="step_steam_update">Обновляем Steam… %1$d%%</string>
     <string name="steam_asks">Steam не принял вход, игра запускается без него. Если это повторится, выйдите из аккаунта в приложении и войдите снова.</string>
     <string name="steam_alone">Steam не ответил, игра запускается без него.</string>
+    <string name="not_owned">Steam сообщает, что этой игры нет на вашем аккаунте.</string>
+    <string name="plays_elsewhere">С вашего аккаунта сейчас играют на другом устройстве. Сначала закройте игру там.</string>
     <string name="closing">Закрываем игру…</string>
     <string name="no_program">Не найден исполняемый файл Windows. Выберите его в настройках запуска.</string>
     <string name="ended_early">Windows завершила работу до запуска игры (код %1$d).</string>
@@ -171,12 +172,14 @@
         <item>Низкая</item>
     </string-array>
     <string-array name="direct3d">
+        <item>Автоматически</item>
         <item>DXVK</item>
-        <item>Deviant (бета)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="translators">
+        <item>Автоматически</item>
         <item>FEX</item>
-        <item>Deviant (бета)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>Автоматически</item>
@@ -285,12 +288,14 @@
         <item>Четверть разрешения, минимум ОЗУ</item>
     </string-array>
     <string-array name="direct3d_notes">
+        <item>Подбирается под игру и телефон</item>
         <item>Стандартный, работает поверх Vulkan</item>
-        <item>Собственный, в разработке</item>
+        <item>Собственный, сделан для телефонов</item>
     </string-array>
     <string-array name="translator_notes">
+        <item>Подбирается под игру и телефон</item>
         <item>Стандартный</item>
-        <item>Собственный, в разработке</item>
+        <item>Собственный, сделан для телефонов</item>
     </string-array>
     <string-array name="control_notes">
         <item>Для игр с поддержкой контроллера</item>
@@ -371,4 +376,74 @@
     <string name="steam_family">Семья Steam</string>
     <string name="steam_support">Поддержка Steam</string>
     <string name="steam_voice_title">Голосовой чат</string>
+    <string name="done">Готово</string>
+    <string name="edit_controls">Изменить кнопки</string>
+    <string name="edit_hint">Перетащите кнопки куда удобно</string>
+    <string name="pad_size">Размер</string>
+    <string name="pad_opacity">Видимость</string>
+    <string name="pad_button">Назначить</string>
+    <string name="pad_add">Добавить</string>
+    <string name="pad_layouts_title">Раскладки</string>
+    <string-array name="pad_layouts">
+        <item>Стандартная</item>
+        <item>Крупные кнопки</item>
+        <item>Для шутеров</item>
+    </string-array>
+    <string-array name="key_layouts">
+        <item>Стандартная</item>
+        <item>Стрелки, Z, X, C</item>
+        <item>WASD и мышь</item>
+    </string-array>
+    <string-array name="control_kinds">
+        <item>Кнопка</item>
+        <item>Стик</item>
+        <item>Крестовина</item>
+    </string-array>
+    <string-array name="steers">
+        <item>Левый стик</item>
+        <item>Правый стик</item>
+        <item>Крестовина</item>
+        <item>WASD</item>
+        <item>Стрелки</item>
+        <item>Мышь</item>
+    </string-array>
+    <string-array name="mouse_buttons">
+        <item>Левая кнопка мыши</item>
+        <item>Правая кнопка мыши</item>
+        <item>Средняя кнопка мыши</item>
+        <item>Колесо вверх</item>
+        <item>Колесо вниз</item>
+    </string-array>
+    <string-array name="mouse_labels">
+        <item>ЛКМ</item>
+        <item>ПКМ</item>
+        <item>СКМ</item>
+        <item>▲</item>
+        <item>▼</item>
+    </string-array>
+    <string name="key_space">Пробел</string>
+    <string name="control_settings">Настройки управления</string>
+    <string name="camera_speed">Скорость камеры</string>
+    <string name="camera_speed_note">Чувствительность правого стика</string>
+    <string name="mouse_speed">Скорость мыши</string>
+    <string name="mouse_speed_note">Действует и на тачпад</string>
+    <string name="tilting">Гироскоп</string>
+    <string name="tilting_note">Камера поворачивается вместе с телефоном</string>
+    <string-array name="tilt_modes">
+        <item>Выключен</item>
+        <item>При прицеливании</item>
+        <item>Всегда</item>
+    </string-array>
+    <string-array name="tilt_notes">
+        <item>Только стики</item>
+        <item>Пока зажата LT или правая кнопка мыши</item>
+        <item>Вместе с правым стиком</item>
+    </string-array>
+    <string name="vibration">Вибрация</string>
+    <string name="vibration_note">Геймпада, а без него — телефона</string>
+    <string name="controller_buttons">Кнопки геймпада</string>
+    <string name="controller_buttons_note">Переназначение кнопок подключённого геймпада</string>
+    <string name="usual">Стандартные</string>
+    <string name="step_return">Возвращаемся в игру…</string>
+    <string name="update_downloading">Скачиваем обновление…</string>
 </resources>

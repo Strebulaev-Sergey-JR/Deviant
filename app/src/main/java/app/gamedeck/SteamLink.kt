@@ -23,8 +23,11 @@ import java.util.concurrent.TimeoutException
 import kotlin.concurrent.thread
 import kotlin.random.Random
 
-/** A signed-on connection to Steam's servers, for what the web API cannot do. */
-class SteamLink(session: Session, loginId: Int) : Closeable {
+/**
+ * A signed-on connection to Steam's servers, for what the web API cannot do. Steam says some things
+ * once and at the very start: [before] is there to get ready for them.
+ */
+class SteamLink(session: Session, loginId: Int, before: SteamLink.() -> Unit = {}) : Closeable {
     private val client: SteamClient
     private val callbacks: CallbackManager
 
@@ -66,6 +69,7 @@ class SteamLink(session: Session, loginId: Int) : Closeable {
             signedOn.completeExceptionally(IOException("Steam closed the connection"))
         }
 
+        before()
         thread(name = "steam-callbacks", isDaemon = true) {
             while (open) callbacks.runWaitCallbacks(500L)
         }
