@@ -1588,7 +1588,7 @@ bool Renderer::chooseSet(Stage stage) {
         if (same) return moved;
     }
     Told told[MOST_BINDINGS];
-    uint32_t starts[std::size(s.starts)] = {}, k = 0;
+    uint32_t starts[STARTS] = {}, k = 0;
     for (size_t i = 0; i < count; i++) {
         if (bindings[i].kind == Binding::Kind::Constants) {
             const bool moves = k < code->moving;
@@ -1644,11 +1644,11 @@ void Renderer::bindSets(uint32_t stages, VkPipelineLayout layout) {
 
 void Renderer::pushStarts(Stage stage, VkPipelineLayout layout) {
     const auto& s = stages_[int(stage)];
-    uint32_t* known = &pushed_[size_t(stage) * std::size(s.starts)];
+    uint32_t* known = &pushed_[size_t(stage) * STARTS];
     if (gpu.caps.properties.limits.minStorageBufferOffsetAlignment <= 4 || !memcmp(known, s.starts, sizeof s.starts)) return;
     memcpy(known, s.starts, sizeof s.starts);
     const bool compute = stage == Stage::Compute;
-    std::array<uint32_t, std::size(s.starts)> starts;
+    std::array<uint32_t, STARTS> starts;
     memcpy(starts.data(), s.starts, sizeof s.starts);
     put([layout, starts, push = VkShaderStageFlags(compute ? VK_SHADER_STAGE_COMPUTE_BIT : VK_SHADER_STAGE_ALL_GRAPHICS),
          at = compute ? 0 : uint32_t(stage) * PUSH_BYTES_PER_STAGE](const Vk& vk, VkCommandBuffer c) {

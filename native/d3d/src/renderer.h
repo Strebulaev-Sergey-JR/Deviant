@@ -121,7 +121,7 @@ public:
 private:
     friend class Store;
     static constexpr uint32_t GRAPHICS = 5;
-    static constexpr size_t MOST_BINDINGS = 14 + 16 + 128 + 64 * 2, MOST_MOVING = 8;
+    static constexpr size_t MOST_BINDINGS = 14 + 16 + 128 + 64 * 2, MOST_MOVING = 8, STARTS = PUSH_BYTES_PER_STAGE / 4;
 
     struct StageState {
         Ref<ShaderCode> code;
@@ -134,7 +134,7 @@ private:
         // raw buffers begin.
         VkDescriptorSet set = VK_NULL_HANDLE;
         uint64_t words[MOST_BINDINGS * 2];
-        uint32_t offsets[MOST_MOVING] = {}, starts[PUSH_BYTES_PER_STAGE / 4] = {};
+        uint32_t offsets[MOST_MOVING] = {}, starts[STARTS] = {};
     };
     // One place of a set, for the driver, and in words that tell it from any other there ever was.
     struct Told {
