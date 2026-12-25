@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <iterator>
 
 #include "../rows.h"
 #include "common.h"
@@ -16,13 +17,17 @@ constexpr uint32_t COUNTED = 1u << 31, DISTANCE = (1u << 28) - 1;
 constexpr uint32_t KIND = 0x31444D47;  // what each file starts with: it is of this form
 constexpr size_t MOST = 1 << 17;       // places of one module
 
+// There is no library to sort plain numbers, only what is written out for an order of our own.
+constexpr auto ASCENDING = [](uint32_t a, uint32_t b) { return a < b; };
+
 // The name of a file for that module, or without one of the folder.
+constexpr WCHAR FOLDER[] = L"\\??\\C:\\windows\\gamedeck";
 struct Name {
-    WCHAR text[64] = L"\\??\\C:\\windows\\gamedeck";
+    WCHAR text[64] = {};
     explicit Name(uint64_t identity = 0) {
+        std::copy(std::begin(FOLDER), std::end(FOLDER), text);
         if (!identity) return;
-        size_t at = 0;
-        while (text[at]) at++;
+        size_t at = std::size(FOLDER) - 1;
         text[at++] = L'\\';
         for (int shift = 60; shift >= 0; shift -= 4) text[at++] = WCHAR("0123456789abcdef"[identity >> shift & 15]);
         text[at] = 0;
@@ -39,7 +44,7 @@ Places::Known& Places::of(uint64_t identity) {
     const size_t bytes = nt::readFile(Name(identity).text, file.get(), (MOST + 1) * 4);
     if (bytes < 4 || file[0] != KIND) return one;
     one.sorted.assign(file.get() + 1, file.get() + bytes / 4);
-    std::sort(one.sorted.begin(), one.sorted.end());
+    std::sort(one.sorted.begin(), one.sorted.end(), ASCENDING);
     one.sorted.erase(std::unique(one.sorted.begin(), one.sorted.end()), one.sorted.end());
     for (size_t n = 1; n < bytes / 4; n++) {
         // Some were found to be of the other kind only later.
@@ -92,7 +97,7 @@ void Places::ran(const Ran* places, size_t count) {
         if (kept.added.empty()) continue;
         nt::addToFile(Name(identity).text, KIND, kept.added.data(), kept.added.size() * 4);
         kept.sorted.insert(kept.sorted.end(), kept.added.begin(), kept.added.end());
-        std::sort(kept.sorted.begin(), kept.sorted.end());
+        std::sort(kept.sorted.begin(), kept.sorted.end(), ASCENDING);
         kept.added = {};
     }
 }
