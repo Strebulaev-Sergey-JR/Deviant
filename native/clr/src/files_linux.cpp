@@ -246,7 +246,7 @@ bool variable(const char* name, std::string& value) { const char* const got = ge
 void setVariable(const char* name, const char* value) { if (value) setenv(name, value, 1); else unsetenv(name); }
 std::vector<std::string> variables() {
     std::vector<std::string> all;
-    for (char** at = environ; *at; at++) if (const char* const end = strchr(*at, '=')) all.emplace_back(*at, end);
+    for (char** at = environ; *at; at++) if (const char* const end = strchr(*at, '=')) all.push_back(std::string(static_cast<const char*>(*at), end));
     return all;
 }
 bool isTerminal(intptr_t file) { return isatty(int(file)); }
