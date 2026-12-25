@@ -24,6 +24,9 @@ uint64_t ticks() { return uint64_t(std::chrono::steady_clock::now().time_since_e
 void waitWhile(const uint32_t* value, uint32_t is) { syscall(SYS_futex, value, FUTEX_WAIT_PRIVATE, is, nullptr, nullptr, 0); }
 void wake(const uint32_t* value) { syscall(SYS_futex, value, FUTEX_WAKE_PRIVATE, 1, nullptr, nullptr, 0); }
 
+uint32_t self() { return 0; }
+bool rescue(Lock&) { return false; }
+
 double sine(double x) { return std::sin(x); }
 double cosine(double x) { return std::cos(x); }
 double tangent(double x) { return std::tan(x); }

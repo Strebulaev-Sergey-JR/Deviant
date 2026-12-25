@@ -122,6 +122,53 @@ static void threads() {
     check("memory seen in order", good);
 }
 
+// What programs do that clean up memory by themselves.
+static void stopping() {
+    static volatile bool finish;
+    static volatile uintptr_t low, high, rounds;
+    finish = false;
+    std::vector<HANDLE> all;
+    const auto busy = [](void*) -> DWORD {
+        char room[4096];
+        low = uintptr_t(room);
+        high = uintptr_t(room) + 65536;
+        std::vector<int> some;
+        while (!finish) {
+            for (int n = 0; n < 100; n++) some.push_back(n);
+            some.clear();
+            rounds = rounds + 1;
+        }
+        return 0;
+    };
+    for (int n = 0; n < 3; n++) all.push_back(CreateThread(nullptr, 0, busy, nullptr, 0, nullptr));
+    while (!rounds) Sleep(1);
+    bool good = true;
+    int close = 0;
+    for (int n = 0; n < 200; n++) {
+        for (HANDLE t : all) good &= SuspendThread(t) != DWORD(-1);
+        CONTEXT context = {};
+        context.ContextFlags = CONTEXT_FULL;
+        good &= GetThreadContext(all[2], &context) != 0;
+#ifndef _WIN64
+        close += context.Esp > low - 65536 && context.Esp < high && context.Eip > 0x10000;
+#endif
+        // Something that was never run before, while everybody else stands still.
+        auto* const code = static_cast<uint8_t*>(VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+        const uint8_t bytes[] = {0xB8, uint8_t(n), 0, 0, 0, 0xC3};
+        memcpy(code, bytes, sizeof(bytes));
+        good &= Function(code)() == n;
+        VirtualFree(code, 0, MEM_RELEASE);
+        for (HANDLE t : all) ResumeThread(t);
+    }
+    finish = true;
+    WaitForMultipleObjects(DWORD(all.size()), all.data(), TRUE, INFINITE);
+    for (HANDLE t : all) CloseHandle(t);
+    check("stopping threads", good);
+#ifndef _WIN64
+    check("registers of a stopped thread", close == 200);
+#endif
+}
+
 static LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM a, LPARAM b) {
     if (message == WM_APP) return LRESULT(a * 2 + b);
     return DefWindowProcW(window, message, a, b);
@@ -147,6 +194,7 @@ int main() {
     faults();
     changingCode();
     threads();
+    stopping();
 
     WNDCLASSW kind = {};
     kind.lpfnWndProc = procedure;

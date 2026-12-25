@@ -2,13 +2,21 @@ LIBRARY ntdll.dll
 EXPORTS
     NtAllocateVirtualMemory
     NtAllocateVirtualMemoryEx
+    NtClose
     NtContinue
     NtFreeVirtualMemory
+    NtGetContextThread
+    NtOpenThread
     NtProtectVirtualMemory
     NtRaiseException
+    NtQueryInformationThread
     NtQueryVirtualMemory
+    NtResumeThread
+    NtSuspendThread
     NtTerminateProcess
+    NtYieldExecution
     RtlAllocateHeap
+    RtlCreateHeap
     RtlFreeHeap
     RtlQueryEnvironmentVariable_U
     RtlInitUnicodeString

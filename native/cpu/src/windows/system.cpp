@@ -59,8 +59,45 @@ uint64_t ticks() {
     return now / rate * 1000000000 + now % rate * 1000000000 / rate;
 }
 
-void waitWhile(const uint32_t* value, uint32_t is) { RtlWaitOnAddress(value, &is, 4, nullptr); }
+void waitWhile(const uint32_t* value, uint32_t is) {
+    LARGE_INTEGER time;
+    time.QuadPart = -100000;  // a hundredth of a second from now
+    RtlWaitOnAddress(value, &is, 4, &time);
+}
 void wake(const uint32_t* value) { RtlWakeAddressSingle(value); }
+
+uint32_t self() { return *reinterpret_cast<uint32_t*>(nt::thread() + 0x48); }
+
+bool rescue(Lock& lock) {
+    const uint32_t owner = __atomic_load_n(&lock.owner, __ATOMIC_RELAXED);
+    uint32_t nobody = 0;
+    if (!owner || !__atomic_compare_exchange_n(&lock.held, &nobody, owner, false, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return false;
+    bool ours = false;
+    HANDLE thread = nullptr;
+    OBJECT_ATTRIBUTES none = {};
+    none.Length = sizeof(none);
+    struct { HANDLE process, thread; } id = {nullptr, reinterpret_cast<HANDLE>(uint64_t(owner))};
+    if (!NtOpenThread(&thread, THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, &none, &id)) {
+        ULONG times = 0, before = 0;
+        while (!NtResumeThread(thread, &before) && before) {
+            times++;
+            if (before == 1) break;
+        }
+        if (times) {
+            while (__atomic_exchange_n(&lock.value, 2, __ATOMIC_ACQUIRE)) waitWhile(&lock.value, 2);
+            ours = true;
+            while (times--) NtSuspendThread(thread, nullptr);
+            // This waits until the thread really stands still.
+            alignas(16) CONTEXT context;
+            context.ContextFlags = CONTEXT_CONTROL;
+            NtGetContextThread(thread, &context);
+        }
+        NtClose(thread);
+    }
+    __atomic_store_n(&lock.held, 0, __ATOMIC_RELEASE);
+    wake(&lock.held);
+    return ours;
+}
 
 double sine(double x) { return ::sin(x); }
 double cosine(double x) { return ::cos(x); }
@@ -108,9 +145,11 @@ bool hasNewerLoads() {
 
 namespace {
 
+// One of our own: a thread that the program stopped may hold on to the one everybody uses.
 void* heap() {
-    // The place of the heap in the process block, behind the thread block's pointer to it.
-    return *reinterpret_cast<void**>(*reinterpret_cast<uint8_t**>(cpu::nt::thread() + 0x60) + 0x30);
+    static void* own = nullptr;
+    if (!own) own = RtlCreateHeap(2, nullptr, 0, 0, nullptr, nullptr);
+    return own;
 }
 
 [[noreturn]] void stop() {

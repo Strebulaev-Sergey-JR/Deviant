@@ -468,6 +468,10 @@ void Translator::vector(const Instruction& i) {
             return size == 8 ? fromVector64(HOST[i.to.reg], s) : fromVector(HOST[i.to.reg], s);
         }
         case 0x7E | PF3: case 0xD6 | PF3: case 0xD6 | PF2: {
+            if (i.from.kind == Operand::Memory) {
+                at = place(i, 8);
+                return ldrV(3, fresh(), at.base, at.offset);
+            }
             const int s = from(i, 8, V0), d = fresh();
             return v2(alone(true, 0), d, s);
         }

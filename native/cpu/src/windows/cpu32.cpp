@@ -27,6 +27,7 @@ constexpr uint16_t WAS_SET = 1;
 
 struct Own : State {
     uint32_t runs = 0;  // how often the program was entered
+    uint32_t inside = 0;  // the state is here and not where Windows keeps it
 };
 Reserved& reserved() { return *static_cast<Reserved*>(nt::slot(nt::SLOT_CPU)); }
 Own& current() { return *static_cast<Own*>(nt::slot(nt::SLOT_OWN)); }
@@ -85,6 +86,7 @@ void callOut(State& state, bool system) {
     state.pc = stack[0];
     state.gpr[4] += system ? 4 : 20;
     store(state, r.context);
+    current().inside = 0;
     NTSTATUS status;
     if (system) {
         status = Wow64SystemServiceEx(UINT(state.gpr[0]), reinterpret_cast<UINT*>(const_cast<uint32_t*>(stack + 2)));
@@ -185,12 +187,14 @@ EXPORT void WINAPI BTCpuSimulate() {
     uint32_t runs = ++state.runs;
     load(state, r.context);
     for (;;) {
+        state.inside = 1;
         const Stop stop = machine().run(state, ~0ull);
         const uint64_t number = state.argument[0], from = state.pc - 2 - uint64_t(gates);
         if (stop == Stop::Interrupt && (from == 0 || from == 16)) {
             callOut(state, number == TO_SYSTEM);
         } else {
             store(state, r.context);
+            state.inside = 0;
             switch (stop) {
                 case Stop::Breakpoint: raise(3); break;
                 case Stop::DivideError: raise(0); break;
@@ -216,7 +220,57 @@ EXPORT void WINAPI BTCpuSimulate() {
     }
 }
 
-EXPORT NTSTATUS WINAPI BTCpuGetContext(HANDLE thread, HANDLE, void*, WOW64_CONTEXT* context) { return RtlWow64GetThreadContext(thread, context); }
+// The registers of another thread, which the program has stopped. If that was in the middle of its
+// code, they are in the processor's registers and not where Windows keeps them.
+static bool contextOf(HANDLE thread, WOW64_CONTEXT& to) {
+    struct { NTSTATUS exit; uint8_t* block; void* id[2]; uint64_t affinity; LONG priority[2]; } basic;
+    if (NtQueryInformationThread(thread, THREADINFOCLASS(0), &basic, sizeof(basic), nullptr) || !basic.block || basic.block == nt::thread()) return false;
+    for (int tries = 0; tries < 50; tries++) {
+        const Own* const own = *reinterpret_cast<Own**>(basic.block + 0x1480 + 8 * nt::SLOT_OWN);
+        if (!own || !own->inside) return false;
+        alignas(16) CONTEXT context;
+        context.ContextFlags = CONTEXT_FULL;
+        if (NtGetContextThread(thread, &context)) return false;
+        Registers registers;
+        readContext(registers, context);
+        const bool inCode = own->helping || machine().holds(reinterpret_cast<void*>(context.Pc));
+        State copy = *own;
+        if (!inCode || machine().capture(copy, registers)) {
+            store(copy, to);
+            return true;
+        }
+        // Between both worlds there is a moment where the state is neither here nor there.
+        ULONG before;
+        NtResumeThread(thread, &before);
+        NtYieldExecution();
+        NtSuspendThread(thread, nullptr);
+    }
+    return false;
+}
+
+EXPORT NTSTATUS WINAPI BTCpuGetContext(HANDLE thread, HANDLE process, void*, WOW64_CONTEXT* context) {
+    const NTSTATUS status = RtlWow64GetThreadContext(thread, context);
+    WOW64_CONTEXT real;
+    if (status || thread == nt::THREAD || process != nt::PROCESS || !contextOf(thread, real)) return status;
+    const DWORD flags = context->ContextFlags;
+    if (flags & 1) {  // where it is
+        context->Ebp = real.Ebp;
+        context->Eip = real.Eip;
+        context->EFlags = real.EFlags;
+        context->Esp = real.Esp;
+    }
+    if (flags & 2) {
+        context->Edi = real.Edi;
+        context->Esi = real.Esi;
+        context->Ebx = real.Ebx;
+        context->Edx = real.Edx;
+        context->Ecx = real.Ecx;
+        context->Eax = real.Eax;
+    }
+    if (flags & 8) context->FloatSave = real.FloatSave;
+    if (flags & 0x20) memcpy(context->ExtendedRegisters, real.ExtendedRegisters, sizeof(real.ExtendedRegisters));
+    return status;
+}
 EXPORT NTSTATUS WINAPI BTCpuSetContext(HANDLE thread, HANDLE, void*, WOW64_CONTEXT* context) { return RtlWow64SetThreadContext(thread, context); }
 
 // Something stopped the thread. If that was inside the program, its state is written down, and the

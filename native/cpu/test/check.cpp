@@ -142,6 +142,7 @@ int main(int count, char** arguments) {
         if (n % 2000 == 0) {
             options.strict = n / 2000 % 2 == 0;
             options.newer = hasNewer && n / 2000 % 4 == 0;
+            options.fences = n / 2000 % 8 == 2;
             machine = std::make_unique<cpu::Machine>(options);
             if (!machine->ready()) return 2;
             table = nullptr;
@@ -217,9 +218,11 @@ int main(int count, char** arguments) {
             fclose(out);
         }
     }
-    for (const bool strict : {true, false}) {
-        options.strict = strict;
-        options.newer = false;
+    for (const std::string way : {"ordered", "newer", "fenced", "loose"}) {
+        if (way == "newer" && !hasNewer) continue;
+        options.strict = way != "loose";
+        options.newer = way == "newer";
+        options.fences = way == "fenced";
         cpu::Machine runner(options);
         if (!runner.ready()) return 2;
         current = &runner;
@@ -242,7 +245,7 @@ int main(int count, char** arguments) {
             const double native = now() - startNative;
             const bool good = stop == cpu::Stop::Finished && uint32_t(state.gpr[0]) == expected[which] && (which >= WHOLE_PROGRAMS || own == expected[which]);
             printf("%s program %u, %s memory: %.2f ms, compiled for this processor %.2f ms\n", good ? "right" : "WRONG",
-                which, strict ? "strict" : "loose", translated, native);
+                which, way.c_str(), translated, native);
             if (good) continue;
             wrong++;
             printf("    stopped with %u at %llx, gave %08x, should be %08x\n", uint32_t(stop), (unsigned long long)state.pc,

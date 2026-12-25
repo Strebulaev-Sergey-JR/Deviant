@@ -295,6 +295,7 @@ private:
         else if (label.count < Label::MAX) label.uses[label.count++] = here;
         else full = true;
     }
+protected:
     static void aim(uint32_t* from, const uint32_t* to) {
         const uint32_t distance = uint32_t(to - from);
         if ((*from & 0x7C000000u) == 0x14000000u) *from |= distance & 0x03FFFFFF;

@@ -255,7 +255,10 @@ bool Translator::ordered(const Instruction& i) const { return options.strict && 
 // multiple of the size. Machine::unaligned then replaces the one that did.
 
 void Translator::load(int size, Reg to, Place from, bool ordered) {
-    if (ordered && options.newer) ldapr(logOf(size), to, wholePlace(from));
+    if (ordered && options.fences) {
+        ldr(logOf(size), to, from.base, from.offset);
+        barrierAfterLoad();
+    } else if (ordered && options.newer) ldapr(logOf(size), to, wholePlace(from));
     else if (ordered) ldar(logOf(size), to, wholePlace(from));
     else ldr(logOf(size), to, from.base, from.offset);
 }
@@ -1554,6 +1557,7 @@ const uint32_t* Translator::translate(uint64_t key, std::vector<Site>& where, ui
             where[known].branch = branch;
         } else if (this->Assembler::code == first + 1 && (*first & 0xFC000000) == 0x14000000) {
             // Nothing but a jump back to the start.
+            *branch &= ~(0x7FFFFu << 5);
             aim(branch, first + (int32_t(*first << 6) >> 6));
             this->Assembler::code = first;
         }

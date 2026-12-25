@@ -12,7 +12,7 @@ void giveCodeRoom(uint32_t* room, size_t size);
 void clean(uint32_t* from, uint32_t* to);
 // Counts up all the time.
 uint64_t ticks();
-// Sleeps for as long as the value is the one given, or a little shorter.
+// Sleeps for as long as the value is the one given, or shorter.
 void waitWhile(const uint32_t* value, uint32_t is);
 void wake(const uint32_t* value);
 
@@ -23,19 +23,37 @@ double angle(double y, double x);
 double logarithm(double);       // natural
 double twoToThe(double);
 
+class Lock;
+// Tells threads apart, or is always 0 where that is not needed.
+uint32_t self();
+// For when a lock is not given back in time. Programs stop each other's threads, to look for memory
+// nobody uses for example, and may stop one that holds a lock of ours. Then nobody could translate
+// any more, so that thread has to go on until it gives the lock back. True if the lock is ours now.
+bool rescue(Lock& lock);
+
 class Lock {
 public:
     void lock() {
         uint32_t free = 0;
-        if (__atomic_compare_exchange_n(&value, &free, 1, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return;
-        while (__atomic_exchange_n(&value, 2, __ATOMIC_ACQUIRE)) waitWhile(&value, 2);
+        if (!__atomic_compare_exchange_n(&value, &free, 1, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
+            while (__atomic_exchange_n(&value, 2, __ATOMIC_ACQUIRE)) {
+                waitWhile(&value, 2);
+                if (__atomic_load_n(&value, __ATOMIC_RELAXED) && rescue(*this)) break;
+            }
+        }
+        __atomic_store_n(&owner, self(), __ATOMIC_RELAXED);
     }
     void unlock() {
+        __atomic_store_n(&owner, 0, __ATOMIC_RELAXED);
         if (__atomic_exchange_n(&value, 0, __ATOMIC_RELEASE) == 2) wake(&value);
+        // Whoever let this thread go on wants it to go no further.
+        const uint32_t me = self();
+        while (me && __atomic_load_n(&held, __ATOMIC_ACQUIRE) == me) waitWhile(&held, me);
     }
 
 private:
-    uint32_t value = 0;
+    friend bool rescue(Lock&);
+    uint32_t value = 0, owner = 0, held = 0;
 };
 
 class Holding {

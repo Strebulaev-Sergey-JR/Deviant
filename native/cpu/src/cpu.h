@@ -64,6 +64,7 @@ struct alignas(16) State {
 struct Options {
     bool wide = false;    // 64-bit code
     bool newer = false;   // the processor has the loads of ARMv8.3 that ask for no more order than x86
+    bool fences = false;  // plain loads with a fence behind them, which some processors do faster
     bool strict = true;   // other threads see memory change in the order x86 promises
     size_t room = 128u << 20;  // a direct jump reaches no further
     // Reads the program's code: how many bytes there were of those asked for.
