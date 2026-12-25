@@ -82,6 +82,8 @@ public:
     void submit(VkSemaphore wait = VK_NULL_HANDLE, VkSemaphore signal = VK_NULL_HANDLE);
     // The same, unless there is nothing to send.
     void flush();
+    // All of the game's frame has been sent off.
+    void frameEnds();
     // For a swap chain: the commands, outside of any pass and after everything that writes [image].
     VkCommandBuffer forPresent(Image& image) { return prepareTransfer({&image}, {}); }
 
@@ -154,6 +156,21 @@ private:
     QueryPools::Shared workFrom_;
     uint64_t workEnd_ = 0;
     void measureWork();
+    bool timeOf(const QueryPools::Shared& slot, uint64_t& ticks) const;
+    // Every so often a frame is measured pass by pass. The chip empties itself before and after each
+    // pass of such a frame, so this one frame takes a little longer.
+    struct PassTime {
+        std::string what;
+        uint32_t draws = 0;
+        bool depthUsed = false;
+        QueryPools::Shared from, to;
+    };
+    std::vector<PassTime> timed_;
+    uint64_t timedIn_ = 0;
+    uint32_t timedPeriod_ = 0;
+    bool timing_ = false;
+    QueryPools::Shared stamp();
+    void tellPasses();
 
     // ---- Recording ----
     std::deque<Gpu::CommandPool> pools_;
@@ -197,6 +214,7 @@ private:
     uint32_t dirty_ = ALL;
     bool look_ = true;             // whether resources have to be looked at again for conflicts
     bool inPass_ = false, streaming_ = false;
+    bool depthActs_ = false;       // whether depth or stencil has a part in what is drawn
     // What the pass draws into, which outlasts a game's setting other targets and these again.
     std::array<Ref<Rtv>, 8> passColors_;
     Ref<Dsv> passDepth_;

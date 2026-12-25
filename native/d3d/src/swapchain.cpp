@@ -167,6 +167,7 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait,
     }
     if (!shown) {
         // Nobody sees it, but the work has to be done and the game kept from running ahead.
+        meter::unseen = true;
         r.flush();
         if (acquire.semaphore) acquires_.push_front({acquire.semaphore, 0});
     } else {
@@ -224,6 +225,7 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait,
                 stale_ = caps.currentExtent.width != size_.width || caps.currentExtent.height != size_.height;
         }
     }
+    r.frameEnds();
     // Never more than two frames on the chip: what is drawn further ahead only comes later to the eye.
     const LONGLONG from = meter::now();
     {

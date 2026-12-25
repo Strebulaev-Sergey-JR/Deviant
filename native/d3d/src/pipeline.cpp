@@ -305,6 +305,7 @@ bool Pipelines::linkable(const GraphicsKey& key) const {
 Pipeline* Pipelines::graphics(const GraphicsKey& key) {
     auto& p = graphics_[key];
     if (p) return p->layout ? p.get() : nullptr;
+    const meter::Span span(meter::Made);
     p = std::make_unique<Pipeline>();
     bool quick = linkable(key);
     VkPipelineLayout l = layout(key.stages, quick);

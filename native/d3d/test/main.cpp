@@ -140,7 +140,22 @@ void expect(const char* file, int line, const Picture& p, UINT x, UINT y, int r,
         }
 }
 
+// Holds up another program for a moment, for a test of what is made of that.
+static int stopFor(DWORD program) {
+    const HANDLE it = OpenProcess(PROCESS_SUSPEND_RESUME, FALSE, program);
+    const HMODULE system = GetModuleHandleA("ntdll.dll");
+    const auto stop = reinterpret_cast<LONG(WINAPI*)(HANDLE)>(reinterpret_cast<void*>(GetProcAddress(system, "NtSuspendProcess")));
+    const auto go = reinterpret_cast<LONG(WINAPI*)(HANDLE)>(reinterpret_cast<void*>(GetProcAddress(system, "NtResumeProcess")));
+    if (!it || !stop || !go) return 1;
+    Sleep(300);
+    stop(it);
+    Sleep(1500);
+    go(it);
+    return 0;
+}
+
 int main(int count, char** names) {
+    if (getenv("GAMEDECK_TEST_STOP")) return stopFor(DWORD(atoi(getenv("GAMEDECK_TEST_STOP"))));
     // On a phone nobody sees what is printed: the device test reads this file.
     if (getenv("GAMEDECK_TEST_FILE")) freopen(getenv("GAMEDECK_TEST_FILE"), "w", stdout);
     setvbuf(stdout, nullptr, _IONBF, 0);

@@ -72,6 +72,7 @@ Renderer::~Renderer() {
     active_.clear();
     work_.clear();
     workFrom_.reset();
+    timed_.clear();
     passColors_ = {};
     passDepth_ = nullptr;
     auto& vk = gpu.vk;
@@ -175,24 +176,62 @@ void Renderer::submit(VkSemaphore wait, VkSemaphore signal) {
     submitting_ = false;
 }
 
+bool Renderer::timeOf(const QueryPools::Shared& slot, uint64_t& ticks) const {
+    return slot && !gpu.lost &&
+           gpu.vk.GetQueryPoolResults(gpu.device, slot->pool, slot->index, 1, sizeof ticks, &ticks, sizeof ticks, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS;
+}
+
 void Renderer::measureWork() {
     const uint64_t completed = gpu.completed();
     while (!work_.empty() && work_.front().submission <= completed) {
-        uint64_t times[2] = {};
-        const QueryPools::Shared* const slots[] = {&work_.front().from, &work_.front().to};
-        bool known = !gpu.lost;
-        for (int n = 0; n < 2 && known; n++) {
-            known = gpu.vk.GetQueryPoolResults(gpu.device, (*slots[n])->pool, (*slots[n])->index, 1, sizeof(uint64_t), &times[n], sizeof(uint64_t),
-                                               VK_QUERY_RESULT_64_BIT) == VK_SUCCESS;
-        }
-        // One may begin before the chip is through with the last.
-        times[0] = std::max(times[0], workEnd_);
-        if (known && times[1] > times[0]) {
-            workEnd_ = times[1];
-            meter::parts[meter::Drawn] += uint64_t(double(times[1] - times[0]) * double(gpu.caps.properties.limits.timestampPeriod));
+        uint64_t from = 0, to = 0;
+        if (timeOf(work_.front().from, from) && timeOf(work_.front().to, to)) {
+            // An older Adreno begins to count anew whenever it was switched off for want of work, so an
+            // end before the last one is no mistake but another count.
+            if (to < workEnd_) workEnd_ = 0;
+            // One may begin before the chip is through with the last. What began in the count before
+            // this one cannot be told.
+            if (from <= to) meter::parts[meter::Drawn] += uint64_t(double(to - std::max(from, workEnd_)) * double(gpu.caps.properties.limits.timestampPeriod));
+            workEnd_ = to;
         }
         work_.pop_front();
     }
+    if (!timing_ && !timed_.empty() && timedIn_ <= completed) tellPasses();
+}
+
+QueryPools::Shared Renderer::stamp() {
+    auto slot = queryPools_.take(QueryPools::Timestamp);
+    if (slot) gpu.vk.CmdWriteTimestamp2(commands(), VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, slot->pool, slot->index);
+    return slot;
+}
+
+void Renderer::frameEnds() {
+    if (timing_) {
+        timing_ = false;
+        timedIn_ = gpu.recording - 1;
+    } else if (meter::wanted() && timedPeriod_ != meter::period && timed_.empty()) {
+        timedPeriod_ = meter::period;
+        timing_ = true;
+    }
+}
+
+// As "outside:time,size:colours:depth:draws:time,...", times in microseconds.
+void Renderer::tellPasses() {
+    const double scale = double(gpu.caps.properties.limits.timestampPeriod) / 1000;
+    std::string text;
+    uint64_t first = 0, last = 0, inside = 0;
+    bool known = true;
+    for (auto& p : timed_) {
+        uint64_t from = 0, to = 0;
+        known &= timeOf(p.from, from) && timeOf(p.to, to) && last <= from && from <= to;
+        if (!known) break;
+        if (!first) first = from;
+        last = to;
+        inside += to - from;
+        text += "," + p.what + (p.depthUsed ? "!" : "") + ":" + std::to_string(p.draws) + ":" + std::to_string(uint64_t(double(to - from) * scale));
+    }
+    if (known) meter::sampled("outside:" + std::to_string(uint64_t(double(last - first - inside) * scale)) + text);
+    timed_.clear();
 }
 
 void Renderer::use(Resource& r, bool write) {
@@ -520,6 +559,16 @@ void Renderer::beginPass() {
     info.layerCount = layers;
     info.colorAttachmentCount = count;
     info.pColorAttachments = colors;
+    if (timing_) {
+        PassTime t;
+        t.what = std::to_string(size.width) + "x" + std::to_string(size.height) + (passSamples_ > 1 ? "x" + std::to_string(passSamples_) : "") + ":";
+        const auto how = [](const VkRenderingAttachmentInfo& a) { return a.loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR ? "-cleared" : "-loaded"; };
+        for (uint32_t i = 0; i < count; i++)
+            if (colors_[i]) t.what += (t.what.back() == ':' ? "" : "+") + nameOf(colors_[i]->View::format.vk) + how(colors[i]);
+        t.what += ":" + (depth_ ? nameOf(depth_->View::format.vk) + how(depth) : std::string("none"));
+        t.from = stamp();
+        timed_.push_back(std::move(t));
+    }
     gpu.vk.CmdBeginRendering(commands(), &info);
     inPass_ = true;
     passColors_ = colors_;
@@ -534,6 +583,7 @@ void Renderer::endPass() {
     endStreams();
     stopQueries();
     gpu.vk.CmdEndRendering(commands_);
+    if (timing_ && !timed_.empty()) timed_.back().to = stamp();
     inPass_ = false;
     look_ = true;
     meter::count(meter::Passes);
@@ -810,6 +860,7 @@ void Renderer::setState() {
         vk.CmdSetDepthWriteEnable(c, test && !(depth_ && depth_->readOnly) && (d ? d->desc.DepthWriteMask == D3D11_DEPTH_WRITE_MASK_ALL : true));
         vk.CmdSetDepthCompareOp(c, d ? d->compare : VK_COMPARE_OP_LESS);
         bool stencil = d && d->desc.StencilEnable;
+        depthActs_ = depth_ && (test || stencil);
         vk.CmdSetStencilTestEnable(c, stencil);
         VkStencilOpState keep = {VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP, VK_COMPARE_OP_ALWAYS, 0xFF, 0xFF, 0};
         for (int i = 0; i < 2; i++) {
@@ -916,6 +967,10 @@ bool Renderer::prepareDraw(bool indexed) {
     uint32_t keep = indexed ? 0 : dirty_ & INDICES;
     dirty_ = keep;
     if (!streaming_) beginStreams();
+    if (timing_ && !timed_.empty()) {
+        timed_.back().draws++;
+        timed_.back().depthUsed |= depthActs_;
+    }
     return true;
 }
 

@@ -3,6 +3,7 @@
 #include "vk.h"
 
 #include <dxgiformat.h>
+#include <string>
 
 namespace gd {
 
@@ -35,6 +36,8 @@ DXGI_FORMAT coloursOf(DXGI_FORMAT format);
 int smallerKind(VkFormat format);
 // Whether its numbers count light the way eyes do.
 bool isLight(VkFormat format);
+// A short name for the app's report.
+std::string nameOf(VkFormat format);
 // Changes the depth format where the driver lacks 24-bit depth.
 void useDepth32ForDepth24(bool use);
 
