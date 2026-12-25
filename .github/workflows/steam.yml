@@ -47,6 +47,7 @@ jobs:
             work/llvm-mingw-*/bin/${kind%:*}-w64-mingw32-clang++ -std=c++20 -O2 -static -Wall -Wextra -o out/test/game${kind#*:}.exe native/steam/test/game.cpp
           done
           CPU_WORK=$PWD/work tools/steam.sh out/test
+          work/llvm-mingw-*/bin/aarch64-w64-mingw32-clang -Os -static -s -Wall -Wextra -o out/test/unseal.exe native/steam-signin/test/unseal.c -lcrypt32
           kotlinc -version
           kotlinc app/src/main/java/app/gamedeck/light/*.kt tests/steam/*.kt -include-runtime -d out/test/stand.jar
       - name: Check the app's side
@@ -146,3 +147,26 @@ jobs:
             done
           done
           exit $result
+      - name: Hand a sign-in over to Valve's client
+        env:
+          DISPLAY: ":9"
+          HODLL: libwow64fex.dll
+          WINEDEBUG: "-all,err+all"
+          WINEDLLOVERRIDES: mscoree,mshtml=
+        run: |
+          drive=~/.wine/drive_c
+          token=a.sign-in_that.nobody.has
+          python3 -I -c '
+          import secrets, sys
+          token = sys.argv[1].encode()
+          pad = secrets.token_bytes(2048)
+          open(sys.argv[2], "w").write(bytes(a ^ b for a, b in zip(token, pad)).hex())
+          open("pad", "w").write(pad.hex())' $token $drive/gamedeck-signin.txt
+          printf '"MachineUserLocalStore"\n{\n\t"1a2b1"\t\t"GAMEDECK-SEALED"\n}\n' > $drive/local.vdf
+          printf '%s\n' account=player 'local=C:\local.vdf' 'folder=C:\game' \
+            'program="C:\game\unseal.exe" C:\local.vdf player C:\unsealed.txt' > $drive/gamedeck-play.txt
+          GAMEDECK_PAD=$(cat pad) timeout 100 wine 'C:\game\gamedeck-wait.exe'
+          diff $drive/unsealed.txt <(printf '%s\nthe pad is gone\n' $token)
+          grep -c '"1a2b1"' $drive/local.vdf
+          ! test -e $drive/gamedeck-signin.txt
+          wine reg query 'HKCU\Software\Valve\Steam' /v AutoLoginUser | grep player

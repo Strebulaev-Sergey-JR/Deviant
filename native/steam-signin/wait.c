@@ -5,11 +5,14 @@
  *
  * For a game that needs no client it only says where our own libraries are, starts the game and ends.
  *
+ * Where the player has signed in to the app anew, it first hands that over to the client.
+ *
  * What to do is in PLAN, a line for each: "steam=", "close=" and "program=" are command lines,
  * "folder=" is where the game runs, "logs=" where the client keeps its logs, "state=" the file that
  * tells the app how far this is, "seconds=" how long to wait for a client that says nothing,
- * "own=" and "user=" are the folder of our own libraries and who plays, and every "set NAME=VALUE" is
- * a variable for the game alone.
+ * "own=" and "user=" are the folder of our own libraries and who plays, "account=" and "local=" are
+ * whom to sign in and the client's file for that, and every "set NAME=VALUE" is a variable for the
+ * game alone. Without "steam=" only the program is run.
  *
  * A client that is bringing itself up to date gets as long as that takes: closed in the middle, it
  * would only have to begin again.
@@ -31,6 +34,9 @@
 #define LOOKS_A_SECOND 5
 
 static const char PLAN[] = "C:\\gamedeck-play.txt";
+static const char SECRET[] = "C:\\gamedeck-signin.txt";
+static const char SEALED[] = "GAMEDECK-SEALED";
+static const char STEAM[] = "Software\\Valve\\Steam";
 static const char ACTIVE[] = "Software\\Valve\\Steam\\ActiveProcess";
 
 struct log {
@@ -141,20 +147,32 @@ static int signed_in(void)
     return !RegGetValueA(HKEY_CURRENT_USER, ACTIVE, "ActiveUser", RRF_RT_REG_DWORD, NULL, &user, &size) && user;
 }
 
+/* The whole of a file with a zero behind it, or NULL. */
+static char *read_file(const char *path, DWORD *size)
+{
+    DWORD count = 0;
+    HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (file == INVALID_HANDLE_VALUE) return NULL;
+    *size = GetFileSize(file, NULL);
+    char *text = malloc(*size + 1);
+    const int whole = text && ReadFile(file, text, *size, &count, NULL) && count == *size;
+    CloseHandle(file);
+    if (!whole) {
+        free(text);
+        return NULL;
+    }
+    text[*size] = 0;
+    return text;
+}
+
 /* The plan as it was read, cut into lines that end in a zero each. */
 static WCHAR *plan;
 
 static int read_plan(void)
 {
-    DWORD count = 0;
-    HANDLE file = CreateFileA(PLAN, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-    if (file == INVALID_HANDLE_VALUE) return 0;
-    const DWORD size = GetFileSize(file, NULL);
-    char *text = malloc(size + 1);
-    const int whole = text && ReadFile(file, text, size, &count, NULL) && count == size;
-    CloseHandle(file);
-    if (!whole) return 0;
-    text[size] = 0;
+    DWORD size;
+    char *text = read_file(PLAN, &size);
+    if (!text) return 0;
     /* No text is longer in wide characters than in bytes. One more zero ends the last line's list. */
     plan = calloc(size + 2, sizeof(WCHAR));
     if (!plan) return 0;
@@ -302,6 +320,83 @@ static void narrow(const WCHAR *name, char *into, int size)
     WideCharToMultiByte(CP_ACP, 0, planned(name), -1, into, size, NULL, NULL);
 }
 
+static int byte_at(const char *hex)
+{
+    int value = 0;
+    for (int n = 0; n < 2; n++) value = value * 16 + (hex[n] <= '9' ? hex[n] - '0' : hex[n] - 'a' + 10);
+    return value & 0xff;
+}
+
+/* Puts the sealed sign-in into the client's file, where the app has left room for it. */
+static int put_sealed(const DATA_BLOB *sealed)
+{
+    char path[MAX_PATH];
+    DWORD size, count;
+    int done = 0;
+    narrow(L"local=", path, sizeof(path));
+    char *text = read_file(path, &size);
+    char *place = text ? strstr(text, SEALED) : NULL;
+    char *hex = malloc(sealed->cbData * 2 + 1);
+    if (place && hex) {
+        for (DWORD i = 0; i < sealed->cbData; i++) sprintf(hex + i * 2, "%02x", sealed->pbData[i]);
+        const char *rest = place + strlen(SEALED);
+        HANDLE file = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+        if (file != INVALID_HANDLE_VALUE) {
+            done = WriteFile(file, text, (DWORD)(place - text), &count, NULL) &&
+                   WriteFile(file, hex, sealed->cbData * 2, &count, NULL) &&
+                   WriteFile(file, rest, (DWORD)strlen(rest), &count, NULL);
+            CloseHandle(file);
+        }
+    }
+    free(hex);
+    free(text);
+    return done;
+}
+
+/* Encrypts the sign-in the way the client keeps it, which only a program inside Windows can do. */
+static int seal(char *token, DWORD length, char *account)
+{
+    BOOL (WINAPI *protect)(DATA_BLOB *, LPCWSTR, DATA_BLOB *, PVOID, CRYPTPROTECT_PROMPTSTRUCT *, DWORD, DATA_BLOB *);
+    /* Only for this moment: it would take memory for as long as the game runs. */
+    HMODULE crypt = LoadLibraryW(L"crypt32.dll");
+    if (!crypt) return 0;
+    protect = (void *)GetProcAddress(crypt, "CryptProtectData");
+    DATA_BLOB plain = {length, (BYTE *)token}, entropy = {(DWORD)strlen(account), (BYTE *)account}, sealed;
+    int done = 0;
+    if (protect && protect(&plain, L"BObfuscateBuffer", &entropy, NULL, NULL, CRYPTPROTECT_UI_FORBIDDEN, &sealed)) {
+        done = put_sealed(&sealed);
+        LocalFree(sealed.pbData);
+    }
+    FreeLibrary(crypt);
+    return done;
+}
+
+/*
+ * The sign-in lies in a file only for a moment, and nobody can read it there: what opens it is in a
+ * variable that the app has made up for this one start. Neither is left to the programs started here.
+ */
+static void sign_in(void)
+{
+    char account[256];
+    const DWORD remember = 1;
+    DWORD size = 0;
+    char *secret = read_file(SECRET, &size);
+    const char *pad = getenv("GAMEDECK_PAD");
+    DeleteFileA(SECRET);
+    narrow(L"account=", account, sizeof(account));
+    if (secret && pad && *account && strlen(pad) >= size) {
+        for (DWORD i = 0; i < size / 2; i++) secret[i] = (char)(byte_at(secret + i * 2) ^ byte_at(pad + i * 2));
+        if (seal(secret, size / 2, account)) {
+            /* The client then signs this one in without asking. */
+            RegSetKeyValueA(HKEY_CURRENT_USER, STEAM, "AutoLoginUser", REG_SZ, account, (DWORD)strlen(account) + 1);
+            RegSetKeyValueA(HKEY_CURRENT_USER, STEAM, "RememberPassword", REG_DWORD, &remember, sizeof(remember));
+        }
+        SecureZeroMemory(secret, size);
+    }
+    free(secret);
+    SetEnvironmentVariableA("GAMEDECK_PAD", NULL);
+}
+
 /* "signed", "asks" for a client that has nobody to sign in, "alone" for one that says nothing. */
 static const char *wait_for_steam(const char *state)
 {
@@ -340,6 +435,11 @@ int main(void)
     if (!read_plan()) return 1;
     const WCHAR *own = planned(L"own=");
     if (*own) return play_with_own(own);
+    sign_in();
+    if (!*planned(L"steam=")) {
+        play();
+        return 0;
+    }
     narrow(L"state=", state, sizeof(state));
     const char *found = wait_for_steam(state);
     const int signed_in_now = !strcmp(found, "signed");

@@ -183,6 +183,7 @@ class GameActivity : Activity(), Desktop.Events {
             variables["SteamGameId"] = appId.toString()
         }
         light?.let { variables += it.variables }
+        if (besideSteam || intent.getBooleanExtra(EXTRA_STEAM, false)) variables["GAMEDECK_PAD"] = SteamSignIn.hex(SteamSignIn.pad)
         // Test builds can be told more from outside, such as which graphics driver to use.
         if (debuggable) {
             intent.getStringExtra(EXTRA_VARIABLES)?.split(';')?.filter { '=' in it }?.forEach {
@@ -209,31 +210,31 @@ class GameActivity : Activity(), Desktop.Events {
         }
         if (intent.getBooleanExtra(EXTRA_STEAM, false)) {
             SteamClient.install(this, wine, ::say)
-            signIn()
-            return SteamClient.open() to wine.prefix
+            return SteamClient.open(this, wine, signIn()) to wine.prefix
         }
         val start = Programs.choose(this, appId, settings) ?: throw IOException(getString(R.string.no_program))
         light?.let { return it.start(wine, start.program, start.arguments, start.folder) to start.folder }
         if (besideSteam) {
             SteamClient.install(this, wine, ::say)
-            signIn()
+            val signIn = signIn()
             steamStarts = true
             browser = SteamBrowser(applicationContext, start.program.name, appId) { Memory.little(this) || Memory.runningOut(this) }
-            return SteamClient.play(this, wine, start.program, gameVariables(), start.arguments, start.folder) to start.folder
+            return SteamClient.play(this, wine, start.program, gameVariables(), start.arguments, start.folder, signIn) to start.folder
         }
         return listOf(Wine.windowsPath(start.program)) + split(start.arguments) to start.folder
     }
 
     /** Gives the client the sign-in made in the app. Without that it still asks for one itself. */
-    private fun signIn() {
+    private fun signIn(): List<String> {
         say(getString(R.string.signing_in_steam))
         // Test builds can be told whom to sign in, having nobody signed in to the app.
         val given = if (!debuggable) null else intent.getStringExtra(EXTRA_SIGN_IN)?.split(':')
             ?.let { (account, steamId, token) -> Session(account, steamId, token) }
-        try {
+        return try {
             SteamSignIn.hand(this, wine, given)
         } catch (e: Exception) {
             Log.e(TAG, "could not sign Steam in", e)
+            emptyList()
         }
     }
 
