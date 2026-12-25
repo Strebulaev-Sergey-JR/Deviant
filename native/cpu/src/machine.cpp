@@ -60,10 +60,13 @@ uint32_t branchFrom(const uint32_t* branch, const uint32_t* to) {
     if (distance < -(1 << 18) || distance >= 1 << 18) return *branch;
     return (*branch & ~(0x7FFFFu << 5)) | (uint32_t(distance) & 0x7FFFF) << 5;
 }
-void aimBranch(uint32_t* branch, const uint32_t* to) { replace(branch, branchFrom(branch, to)); }
 
 constexpr uint64_t NOWHERE = ~0ull, PAGE = 0x1000;
 constexpr size_t TABLE_SIZE = sizeof(TableEntry) << TABLE_BITS;
+// Behind the table of a thread lies its ring of calls. What comes after that is never written to, and
+// no return address looks like that.
+constexpr size_t THREAD_SIZE = TABLE_SIZE + 5 * RING;
+uint64_t endOfRing(const void* table) { return ((uint64_t(table) + TABLE_SIZE + 2 * RING - 1) & ~(2ull * RING - 1)) + 2 * RING; }
 
 }  // namespace
 
@@ -85,10 +88,10 @@ struct Machine::Parts {
     };
     // A jump of a room. Places are words from its start, where no jump is.
     struct Jump {
-        uint32_t at, branch;
+        uint32_t at, branch;  // CALLS in place of a branch if it is a call
         uint32_t next;  // the next that leads to the same stretch, LAST, or 0 if it leads nowhere yet
     };
-    static constexpr uint32_t LAST = ~0u;
+    static constexpr uint32_t LAST = ~0u, CALLS = ~0u;
     struct Made {
         uint32_t from;  // words from the start of the room
         uint32_t firstMark;
@@ -154,7 +157,7 @@ struct Machine::Parts {
     // in another one, since threads may still be on their way through the old. They leave it at the
     // end of a stretch, so it is given back when the one after it is full as well.
     struct Room {
-        const uint32_t* link = nullptr;  // Shared::link of this room
+        const uint32_t *link = nullptr, *linkCall = nullptr;  // as in Shared
         uint32_t* start = nullptr;
         size_t size = 0;
         uint32_t* used = nullptr;
@@ -182,11 +185,24 @@ struct Machine::Parts {
             return true;
         }
 
-        // Has a jump that went straight to another stretch ask for the way again.
+        // Has a jump go straight to where it leads. Some code `runs` already, and some was only just written.
+        void join(const Jump& jump, const uint32_t* to, bool runs) const {
+            uint32_t *const at = start + jump.at, *const branch = start + jump.branch;
+            const uint32_t word = jump.branch == CALLS ? Assembler::callFrom(at, to) : Assembler::jumpFrom(at, to);
+            const bool branches = jump.branch && jump.branch != CALLS;
+            if (runs) {
+                replace(at, word);
+                if (branches) replace(branch, branchFrom(branch, to));
+            } else {
+                *at = word;
+                if (branches) *branch = branchFrom(branch, to);
+            }
+        }
+        // Has it ask for the way again.
         void part(const Jump& jump) const {
-            uint32_t* const at = start + jump.at;
-            replace(at, Assembler::callFrom(at, link));
-            if (jump.branch) aimBranch(start + jump.branch, at);
+            uint32_t *const at = start + jump.at, *const branch = start + jump.branch;
+            replace(at, Assembler::callFrom(at, jump.branch == CALLS ? linkCall : link));
+            if (jump.branch && jump.branch != CALLS) replace(branch, branchFrom(branch, at));
         }
         // The number of the jump at a place, where there is one. They lie there in order.
         size_t jumpAt(const uint32_t* at) const {
@@ -221,13 +237,13 @@ struct Machine::Parts {
     std::vector<std::unique_ptr<Room>> rooms;
     // Where the last two rooms start, for those who ask without the lock.
     const uint32_t* starts[2] = {};
-    uint32_t newest = 0;
+    uint32_t newest = 0, number = ~0u;  // of the latest room, for its tag
     std::vector<TableEntry*> tables;  // of the threads
     std::vector<uint32_t*> resting;   // what `drop` has just changed
     Counts counts;
 
     explicit Parts(const Options& given) : options(given), translator(options, shared) { newRoom(); }
-    ~Parts() { for (TableEntry* table : tables) system::giveRoom(table, TABLE_SIZE); }
+    ~Parts() { for (TableEntry* table : tables) system::giveRoom(table, THREAD_SIZE); }
 
     bool newRoom() {
         auto room = std::make_unique<Room>();
@@ -238,8 +254,12 @@ struct Machine::Parts {
         a.code = room->start;
         a.limit = room->start + options.room / 4;
         a.full = false;  // it was the old room that had no place left
-        const auto enter = Translator::writeShared(a, shared);
+        // One to twelve bits next to each other above all addresses, so that one instruction can change them.
+        do number++; while (number % 16 + number / 16 % 16 >= 12);
+        shared.tag = ((2ull << number / 16 % 16) - 1) << (48 + number % 16);
+        const auto enter = Translator::writeShared(a, shared, options.wide);
         room->link = shared.link;
+        room->linkCall = shared.linkCall;
         clean(room->start, a.code);
         __atomic_store_n(&starts[newest ^= 1], room->start, __ATOMIC_RELEASE);
         // Threads go in through this without the lock, so not a moment earlier.
@@ -272,10 +292,10 @@ struct Machine::Parts {
                 room.made.add({uint32_t(first - room.start), room.marks.end(), addressOf(key)});
                 room.marks.add(translator.marks);
                 for (const Site& site : translator.sites) {
-                    room.jumps.add({uint32_t(site.at - room.start), site.branch ? uint32_t(site.branch - room.start) : 0, 0});
+                    room.jumps.add({uint32_t(site.at - room.start), site.calls ? CALLS : site.branch ? uint32_t(site.branch - room.start) : 0, 0});
                     // Where that goes may be there already.
                     uint64_t to;
-                    memcpy(&to, site.at + 1, 8);
+                    memcpy(&to, site.at + (site.calls ? Translator::callKey(options.wide) : 1), 8);
                     const size_t at = placeOf(to);
                     if (entries(list.get())[at].code) lead(uint32_t(room.jumps.size() - 1), numbers[at], false);
                 }
@@ -425,8 +445,7 @@ struct Machine::Parts {
         const Room& room = *rooms.back();
         for (uint32_t which = block.from; which;) {
             const Jump& jump = room.jumps[which - 1];
-            aim(room.start + jump.at, code);
-            if (jump.branch) aimBranch(room.start + jump.branch, code);
+            room.join(jump, code, true);
             which = jump.next == LAST ? 0 : jump.next;
         }
         return number;
@@ -457,20 +476,11 @@ struct Machine::Parts {
         block.worn = 1;
     }
 
-    // Has a jump of the present room, by its number there, go straight to a stretch. Some code `runs`
-    // already, and some was only just written.
+    // Has a jump of the present room, by its number there, go straight to a stretch.
     void lead(uint32_t which, uint32_t number, bool runs) {
         Room& room = *rooms.back();
         Jump& jump = room.jumps[which];
-        const uint32_t* const to = codeOf(number);
-        uint32_t *const site = room.start + jump.at, *const branch = room.start + jump.branch;
-        if (runs) {
-            aim(site, to);
-            if (jump.branch) aimBranch(branch, to);
-        } else {
-            *site = Assembler::jumpFrom(site, to);
-            if (jump.branch) *branch = branchFrom(branch, to);
-        }
+        room.join(jump, codeOf(number), runs);
         // Another thread may have come from the same jump just before.
         if (jump.next) return;
         uint32_t& from = blocks[number - 1].from;
@@ -482,7 +492,7 @@ struct Machine::Parts {
     // Zeros are nobody's key anywhere but in the first place, where a key of 0 belongs. So a new table
     // is as good as empty, and a thread that runs little code has only a little of it in memory.
     static TableEntry* newTable() {
-        auto* const table = static_cast<TableEntry*>(system::takeRoom(TABLE_SIZE));
+        auto* const table = static_cast<TableEntry*>(system::takeRoom(THREAD_SIZE));
         table[0].pc = NOWHERE;
         return table;
     }
@@ -572,7 +582,9 @@ Stop Machine::run(State& state, uint64_t finish, bool stopped) {
         const Holding holding(p.lock);
         p.tables.push_back(Parts::newTable());
         state.table = p.tables.back();
+        state.returns = 0;
     }
+    if (!state.returns) state.returns = endOfRing(state.table);
     // How the thread came here: by a jump that can go straight from now on, or by code that may not be
     // what it was, and then what is noted down for this thread leads nowhere else.
     bool link = false, again = false;
@@ -654,6 +666,7 @@ bool Machine::capture(State& state, const Registers& from) {
     state.nzcv = mark.added ? from.nzcv ^ 1u << 29 : from.nzcv;
     state.parity = from.x[PARITY];
     state.adjust = from.x[ADJUST];
+    state.returns = from.x[RETURNS];
     memcpy(state.vector, from.v, sizeof(state.vector));
     for (int n = 0; n < 8; n++) memcpy(&state.media[n], from.v[MEDIA + n], 8);
     for (int n = 0; n < WAITERS; n++) {
@@ -716,11 +729,12 @@ void Machine::forgetThread(State& state) {
     auto& tables = parts->tables;
     for (size_t n = 0; n < tables.size(); n++) {
         if (tables[n] != state.table) continue;
-        system::giveRoom(tables[n], TABLE_SIZE);
+        system::giveRoom(tables[n], THREAD_SIZE);
         tables.erase(tables.begin() + ptrdiff_t(n));
         break;
     }
     state.table = nullptr;
+    state.returns = 0;
 }
 
 void Machine::forget(uint64_t from, uint64_t size) {

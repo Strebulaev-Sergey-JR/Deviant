@@ -164,6 +164,8 @@ struct Assembler : Words {
     void strPre(int log, Reg t, Reg n, int step) { put(0x38000C00u | uint32_t(log) << 30 | (uint32_t(step) & 0x1FF) << 12 | rn(n) | t); }
     void ldp(Reg a, Reg b, Reg n, int offset) { put(0xA9400000u | (uint32_t(offset / 8) & 0x7F) << 15 | uint32_t(b) << 10 | rn(n) | a); }
     void stp(Reg a, Reg b, Reg n, int offset) { put(0xA9000000u | (uint32_t(offset / 8) & 0x7F) << 15 | uint32_t(b) << 10 | rn(n) | a); }
+    void ldpPost(Reg a, Reg b, Reg n, int step) { put(0xA8C00000u | (uint32_t(step / 8) & 0x7F) << 15 | uint32_t(b) << 10 | rn(n) | a); }
+    void stpPre(Reg a, Reg b, Reg n, int step) { put(0xA9800000u | (uint32_t(step / 8) & 0x7F) << 15 | uint32_t(b) << 10 | rn(n) | a); }
     void ldpQ(Reg a, Reg b, Reg n, int offset) { put(0xAD400000u | (uint32_t(offset / 16) & 0x7F) << 15 | uint32_t(b) << 10 | rn(n) | a); }
     void stpQ(Reg a, Reg b, Reg n, int offset) { put(0xAD000000u | (uint32_t(offset / 16) & 0x7F) << 15 | uint32_t(b) << 10 | rn(n) | a); }
     void ldpD(Reg a, Reg b, Reg n, int offset) { put(0x6D400000u | (uint32_t(offset / 8) & 0x7F) << 15 | uint32_t(b) << 10 | rn(n) | a); }
@@ -177,6 +179,7 @@ struct Assembler : Words {
     static constexpr uint32_t LDAR = 0x08DFFC00, STLR = 0x089FFC00;
     void ldaxp(Reg a, Reg b, Reg n) { put(0xC87F8000u | uint32_t(b) << 10 | rn(n) | a); }
     void stlxp(Reg failed, Reg a, Reg b, Reg n) { put(0xC8208000u | rm(failed) | uint32_t(b) << 10 | rn(n) | a); }
+    void nothing() { put(0xD503201Fu); }
     void barrier() { put(0xD5033BBFu); }
     void barrierAfterLoad() { put(0xD50339BFu); }
     void barrierBeforeStore() { put(0xD5033ABFu); }

@@ -59,6 +59,11 @@ struct alignas(16) State {
     // What ARM code last loaded from an odd address, to store there next.
     uint64_t exclusive = 0, exclusiveValue = 0;
     uint32_t exclusiveSize = 0;
+    // Where the calls that have not come back yet are noted down: for each the program's address it
+    // returns to, and the translated code for that. The processor foresees where its own returns go,
+    // so the program's returns are made to be some as well, if they find there what they expect.
+    // Whatever is in the list may be used at any time, so nobody has to keep it in order.
+    uint64_t returns = 0;
 
     uint32_t flags() const;  // as x86 keeps them
     void setFlags(uint32_t flags);

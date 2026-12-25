@@ -13,10 +13,15 @@ namespace cpu {
 // Code that every stretch shares.
 struct Shared {
     const uint32_t* link = nullptr;    // leaves to connect a jump with where it goes: the key of that lies behind the call
+    const uint32_t* linkCall = nullptr;  // the same for a call, where the key lies CALL_KEY words further
     const uint32_t* again = nullptr;   // leaves for another look at the program's code
     const uint32_t* lookup = nullptr;  // leaves to find where register TARGET points
     const uint32_t* stop = nullptr;    // leaves with a reason
     const uint32_t* help = nullptr;    // calls a function and comes back
+    const uint32_t* missed = nullptr;  // returns to PLACE, which is not the return address noted down last
+    // Changes some of the highest bits of the return addresses that are noted down, in each room for
+    // code others. So nobody goes from one room back to another, which may be gone by then.
+    uint64_t tag = 0;
     void (*enter)(State*, const void*) = nullptr;
     // The list of all stretches, for `lookup` to look into before it leaves.
     const uint64_t* list = nullptr;
@@ -38,6 +43,7 @@ constexpr int NEARBY = 4;  // so many `lookup` tries
 struct Site {
     uint32_t* at;
     uint32_t* branch = nullptr;  // the one on a condition that leads only here, if it can go straight too
+    bool calls = false;          // it is a call, and its key lies behind the way on from there
 };
 
 // From this word of a stretch on, the code belongs to the instruction at `pc`.
@@ -74,7 +80,9 @@ public:
 
     // Gives back `enter`, which threads may use at any moment: it is for the caller to announce it,
     // once all of this can be run.
-    static decltype(Shared::enter) writeShared(Assembler& a, Shared& shared);
+    static decltype(Shared::enter) writeShared(Assembler& a, Shared& shared, bool wide);
+    // How many words behind a call the key of where it goes lies.
+    static int callKey(bool wide) { return wide ? 4 : 6; }
 
 private:
     enum class Carry { Subtracted, Added };
@@ -109,6 +117,7 @@ private:
     size_t sourceSize = 0;
     uint32_t current = 0;  // the instruction being written, from the start of the stretch
     uint8_t wanted = 0;  // the entry of `live` for the instruction being written
+    bool flagsLeave = true;  // whoever comes after the stretch may look at the flags
 
     // The program's code is asked for in larger pieces, since asking takes longer than reading.
     mutable uint8_t piece[512];
@@ -129,7 +138,12 @@ private:
 
     // Where execution goes on.
     void go(uint64_t target);
-    void goTo(Reg target);
+    void goTo(Reg target, bool calls = false);
+    void noteCall(uint64_t next, Label& back);
+    void comeBack(uint64_t next);
+    void callTo(uint64_t target, uint64_t next);
+    void goBack();
+    void addTop();
     void leave(Stop reason, uint64_t pc);
     // A place for what is written at the end to come back to.
     Label* wayBack() { return ways.emplace_back(std::make_unique<Label>()).get(); }

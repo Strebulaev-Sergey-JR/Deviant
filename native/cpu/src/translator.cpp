@@ -243,10 +243,84 @@ void Translator::go(uint64_t target) {
     put(uint32_t(key >> 32));
 }
 
-void Translator::goTo(Reg target) {
-    carryAsAfter(Carry::Subtracted);
+// Makes a key of the address in PLACE.
+void Translator::addTop() {
+    if (!top || logicImm(true, 1, PLACE, PLACE, uint64_t(top) << TOP_AT)) return;
+    // 5 is the only one with a gap.
+    for (const int bit : {0, 2}) logicImm(true, 1, PLACE, PLACE, 1ull << (TOP_AT + bit));
+}
+
+// The return address of a call is in T0.
+void Translator::noteCall(uint64_t next, Label& back) {
+    const uint64_t tag = shared.tag ^ (options.wide ? uint64_t(top) << TOP_AT : 0);
+    if (!logicImm(true, 2, T1, T0, tag)) movImm(T1, next ^ tag);
+    adr(T2, back);
+    stpPre(T1, T2, RETURNS, -16);
+    // One before the start of the ring is its end.
+    logicImm(true, 1, RETURNS, RETURNS, RING);
+}
+
+// Comes right after a call, where the return of what was called leads. It takes the same room for all.
+void Translator::comeBack(uint64_t next) {
+    carry = Carry::Subtracted;
+    mark(uint32_t(next - start));
+    const auto onwards = [this, next] {
+        uint32_t* const end = this->Assembler::code + 3;
+        go(next);
+        while (!full && this->Assembler::code < end) put(0);
+    };
+    if (options.wide) return onwards();
+    // T3 tells the top of the x87 stack. Functions leave there what they give back, if it is a fraction.
+    addSubImm(false, true, false, T0, T3, uint32_t(top));
+    cbnz(false, T0, atEnd([this, next] {
+        Label other;
+        top = (top - 1) & 7;
+        addSubImm(false, true, false, T0, T3, uint32_t(top));
+        cbnz(false, T0, other);
+        go(next);
+        bind(other);
+        str(2, T3, STATE, FIELD(top));
+        movImm(PLACE, next);
+        jump(shared.lookup);
+    }));
+    onwards();
+}
+
+void Translator::callTo(uint64_t target, uint64_t next) {
+    // This is how old code finds out where it is. It never comes back.
+    if (target == next) return go(target);
+    if (wantedAt(target) & CF) carryAsAfter(Carry::Subtracted);
+    Label back;
+    noteCall(next, back);
+    const uint64_t key = keyOf(target, uint32_t(top));
+    if (target == start && top == startTop) {
+        call(startCode);
+    } else {
+        sites.push_back({this->Assembler::code, nullptr, true});
+        call(shared.linkCall);
+    }
+    bind(back);
+    comeBack(next);
+    put(uint32_t(key));
+    put(uint32_t(key >> 32));
+}
+
+// Returns to PLACE.
+void Translator::goBack() {
+    if (flagsLeave) carryAsAfter(Carry::Subtracted);
+    if (options.wide) addTop();
+    else movImm(T3, uint64_t(top));
+    ldpPost(T0, LINK, RETURNS, 16);
+    eor(true, T0, T0, PLACE);
+    logicImm(true, 2, T0, T0, shared.tag);
+    cbnz(true, T0, atEnd([this] { jump(shared.missed); }));
+    ret();
+}
+
+void Translator::goTo(Reg target, bool calls) {
+    if (flagsLeave) carryAsAfter(Carry::Subtracted);
     if (target != PLACE) mov(true, PLACE, target);
-    if (top) logicImm(true, 1, PLACE, PLACE, uint64_t(top) << TOP_AT);
+    addTop();
     Label& miss = atEnd([this] {
         if (top) ubfx(true, PLACE, PLACE, 0, TOP_AT);
         storeTop();
@@ -258,7 +332,8 @@ void Translator::goTo(Reg target) {
     ldp(T0, T1, BRIEF, 0);
     sub(true, T0, T0, PLACE);
     cbnz(true, T0, miss);
-    br(T1);
+    if (calls) blr(T1);
+    else br(T1);
 }
 
 void Translator::leave(Stop reason, uint64_t pc) {
@@ -491,14 +566,14 @@ void Translator::withCarryNarrow(bool sub, int size, Reg a, Second b, Reg result
     const int bits = 8 * size;
     cset(T4, carry == Carry::Subtracted ? LO : HS);
     ubfx(false, T6, a, 0, bits);
-    if (b.constant) movImm(T7, uint32_t(b.value) & ((1u << bits) - 1));
-    else ubfx(false, T7, b.reg, 0, bits);
-    addSub(false, sub, false, T3, T6, T7);
+    if (b.constant) movImm(FLAGS, uint32_t(b.value) & ((1u << bits) - 1));
+    else ubfx(false, FLAGS, b.reg, 0, bits);
+    addSub(false, sub, false, T3, T6, FLAGS);
     addSub(false, sub, false, T3, T3, T4);
     if (wants(CF | ZF | SF | OF)) {
         ubfx(false, T5, T3, bits, 1);
         eor(false, T4, T6, T3);
-        eor(false, T6, sub ? T6 : T3, T7);
+        eor(false, T6, sub ? T6 : T3, FLAGS);
         and_(false, T6, T6, T4);
         ubfx(false, T6, T6, bits - 1, 1);
         flagsOf(T3, size, T5, T6);
@@ -544,7 +619,7 @@ void Translator::swapUneven(int size, Reg value, Reg at) {
     const int log = logOf(size);
     Reg free[6];
     int count = 0;
-    for (const Reg r : {T1, T2, T4, T5, T6, T7, BRIEF, PLACE}) if (count < 6 && r != value && r != at) free[count++] = r;
+    for (const Reg r : {T1, T2, T4, T5, T6, BRIEF, FLAGS, PLACE}) if (count < 6 && r != value && r != at) free[count++] = r;
     const Reg start = free[0], offset = free[1], low = free[2], high = free[3], a = free[4], b2 = free[5];
     Label across, end, spin, release;
     addSubImm(true, true, false, SP, SP, ROOM);
@@ -802,10 +877,10 @@ void Translator::shiftDouble(const Instruction& i) {
         // What comes in moves by one first, so that the rest is never a whole register.
         if (i.right) lsl(x, T6, other, 1);
         else lsr(x, T6, other, 1);
-        mvn(false, T7, T4);
-        shiftBy(x, i.right ? LSL : LSR, T6, T6, T7);
-        shiftBy(x, i.right ? LSR : LSL, T7, a, T4);
-        orr(x, result, T7, T6);
+        mvn(false, BRIEF, T4);
+        shiftBy(x, i.right ? LSL : LSR, T6, T6, BRIEF);
+        shiftBy(x, i.right ? LSR : LSL, BRIEF, a, T4);
+        orr(x, result, BRIEF, T6);
     }
     if (wants(OF)) {
         ubfx(x, T1, result, bits - 1, 1);
@@ -1498,16 +1573,22 @@ void Translator::write(const Instruction& i) {
         case Op::Call:
             movImm(T0, i.next());
             push(stack, T0);
-            return go(i.target);
-        case Op::CallTo:
-            mov(true, T1, get(i, i.from, size, T1, at));
+            return callTo(i.target, i.next());
+        case Op::CallTo: {
+            const Reg to = get(i, i.from, size, T4, at);
+            if (to != T4) mov(true, T4, to);
             movImm(T0, i.next());
             push(stack, T0);
-            return goTo(T1);
+            Label back;
+            noteCall(i.next(), back);
+            goTo(T4, true);
+            bind(back);
+            return comeBack(i.next());
+        }
         case Op::Return:
             pop(stack, PLACE);
             if (i.immediate) constantAdd(options.wide, false, false, STACK, STACK, i.immediate, BRIEF);
-            return goTo(PLACE);
+            return goBack();
         case Op::MoveString: case Op::StoreString: case Op::LoadString: case Op::ScanString: case Op::CompareString:
             return string(i);
         case Op::Translate:
@@ -1673,13 +1754,38 @@ const uint32_t* Translator::translate(uint64_t key, uint64_t& end, bool once) {
     uint8_t after = ALL_FLAGS;
     if (last.op == Op::Jump || last.op == Op::Call) after = wantedAt(last.target);
     else if (!last.endsBlock()) after = wantedAt(at);
+    // Across a call or a return nobody asks for these two after work on whole numbers. Comparisons of
+    // fractions are another matter: they tell more in them, and helpers of compilers pass that on.
+    const bool leaves = last.op == Op::Call || last.op == Op::CallTo || last.op == Op::JumpTo || last.op == Op::Return;
+    uint8_t beyond = leaves ? PF | AF : 0;
+    // And what moving the stack leaves in the flags means nothing at all.
+    bool untouched = leaves;
+    flagsLeave = true;
     live.resize(code.size());
     for (size_t n = code.size(); n-- > 0;) {
         const Instruction& i = code[n];
-        if (i.op == Op::JumpIf || i.op == Op::Loop || i.op == Op::JumpIfZeroCount) after |= wantedAt(i.target);
-        live[n] = after;
-        if (!i.maybe) after &= uint8_t(~(i.writes | i.vague));
+        if (i.op == Op::JumpIf || i.op == Op::Loop || i.op == Op::JumpIfZeroCount) {
+            const uint8_t there = wantedAt(i.target);
+            after |= there;
+            beyond &= uint8_t(~there);
+            untouched = false;
+        }
+        const bool fractions = i.op == Op::Vector || i.op == Op::Wide || i.op == Op::Float || i.op == Op::StoreAh || i.op == Op::PopFlags;
+        live[n] = fractions ? after : after & uint8_t(~beyond);
+        if (untouched && i.writes) {
+            const bool moves = i.op == Op::Alu && i.from.kind == Operand::Immediate && i.to.kind == Operand::Register && i.to.reg == 4;
+            if (moves && i.kind != uint8_t(AluOp::Cmp)) {
+                live[n] = 0;
+                flagsLeave = false;
+            }
+        }
+        if (i.writes | i.vague | i.reads) untouched = false;
+        if (!i.maybe) {
+            after &= uint8_t(~(i.writes | i.vague));
+            beyond &= uint8_t(~(i.writes | i.vague));
+        }
         after |= i.reads;
+        beyond &= uint8_t(~i.reads);
     }
 
     // What is done only once is not kept, and what cannot be read leaves nothing to look at.
@@ -1688,6 +1794,10 @@ const uint32_t* Translator::translate(uint64_t key, uint64_t& end, bool once) {
         mark(0);
         wayAgain();
         startCode = this->Assembler::code;
+        // Jumps are changed when it is known where they go. The first word must stay as it is, for it
+        // makes way for one that leads to another look.
+        const Op op = code.front().op;
+        if (care == Care::Watched && (op == Op::Jump || op == Op::JumpIf || op == Op::JumpIfZeroCount)) nothing();
     }
     ahead = uint32_t(startCode - firstWord);
     if (care == Care::Loose) lookAtItself();
@@ -1731,9 +1841,11 @@ const uint32_t* Translator::translate(uint64_t key, uint64_t& end, bool once) {
         if (sites.size() > known && sites[known].at == first) {
             sites[known].branch = branch;
         } else if (this->Assembler::code == first + 1 && (*first & 0xFC000000) == 0x14000000) {
-            // Nothing but a jump back to the start.
+            // Nothing but a jump, mostly back to the start. The branch can go there by itself.
+            const uint32_t* const to = first + (int32_t(*first << 6) >> 6);
+            if (branch - to >= 1 << 18) continue;
             *branch &= ~(0x7FFFFu << 5);
-            aim(branch, first + (int32_t(*first << 6) >> 6));
+            aim(branch, to);
             this->Assembler::code = first;
         }
     }
@@ -1743,10 +1855,11 @@ const uint32_t* Translator::translate(uint64_t key, uint64_t& end, bool once) {
 
 // ---- What every stretch shares ----
 
-decltype(Shared::enter) Translator::writeShared(Assembler& a, Shared& shared) {
+decltype(Shared::enter) Translator::writeShared(Assembler& a, Shared& shared, bool wide) {
     const auto save = [&] {
         for (int r = 0; r < 16; r += 2) a.stp(HOST[r], HOST[r + 1], STATE, FIELD(gpr) + 8 * r);
         a.stp(PARITY, ADJUST, STATE, FIELD(parity));
+        a.str(3, RETURNS, STATE, FIELD(returns));
         a.readFlags(T0);
         a.str(2, T0, STATE, FIELD(nzcv));
         for (int v = 0; v < 16; v += 2) a.stpQ(v, v + 1, STATE, FIELD(vector) + 16 * v);
@@ -1760,6 +1873,7 @@ decltype(Shared::enter) Translator::writeShared(Assembler& a, Shared& shared) {
         a.ldr(2, T0, STATE, FIELD(nzcv));
         a.writeFlags(T0);
         a.ldp(PARITY, ADJUST, STATE, FIELD(parity));
+        a.ldr(3, RETURNS, STATE, FIELD(returns));
         for (int r = 0; r < 16; r += 2) a.ldp(HOST[r], HOST[r + 1], STATE, FIELD(gpr) + 8 * r);
     };
     constexpr int FRAME_SIZE = ENTRY_FRAME;
@@ -1785,9 +1899,14 @@ decltype(Shared::enter) Translator::writeShared(Assembler& a, Shared& shared) {
     a.writeRounding(ZR);
     a.ret();
 
+    Label join;
+    shared.linkCall = a.code;
+    a.ldr(3, PLACE, LINK, 4 * (callKey(wide) - 1));
+    a.b(join);
     shared.link = a.code;
-    a.str(3, 30, STATE, FIELD(link));
-    a.ldr(3, PLACE, 30);
+    a.ldr(3, PLACE, LINK);
+    a.bind(join);
+    a.str(3, LINK, STATE, FIELD(link));
     a.ubfx(true, BRIEF, PLACE, TOP_AT, 3);
     a.str(2, BRIEF, STATE, FIELD(top));
     a.ubfx(true, PLACE, PLACE, 0, TOP_AT);
@@ -1838,6 +1957,43 @@ decltype(Shared::enter) Translator::writeShared(Assembler& a, Shared& shared) {
     a.bind(away);
     a.movImm(BRIEF, uint32_t(Stop::Lookup));
     a.jump(shared.stop);
+
+    // The call may be noted down a little further up, if others in between never came back, or it was
+    // from code that leaves the top of the x87 stack elsewhere. Otherwise this is no return, or it is one
+    // to code that is not x86, and what is noted down stays as it was.
+    shared.missed = a.code;
+    Label next, noted, search;
+    a.addSubImm(true, true, false, T2, RETURNS, 16);
+    a.movImm(T4, 5);
+    a.bind(next);
+    a.ldpPost(T0, LINK, T2, 16);
+    a.eor(true, T0, T0, PLACE);
+    a.logicImm(true, 2, T0, T0, shared.tag);
+    a.lsl(true, T1, T0, 64 - TOP_AT);
+    a.cbz(true, T1, noted);
+    a.addSubImm(false, true, false, T4, T4, 1);
+    a.cbnz(false, T4, next);
+    a.addSubImm(true, true, false, RETURNS, RETURNS, 16);
+    a.b(search);
+    a.bind(noted);
+    a.mov(true, RETURNS, T2);
+    a.cbnz(true, T0, search);
+    a.ret();
+    a.bind(search);
+    if (!wide) a.orr(true, PLACE, PLACE, T3, LSL, TOP_AT);
+    Label strange;
+    a.ldr(3, BRIEF, STATE, FIELD(table));
+    a.ubfx(true, T0, PLACE, 0, TABLE_BITS);
+    a.add(true, BRIEF, BRIEF, T0, LSL, 4);
+    a.ldp(T0, T1, BRIEF, 0);
+    a.sub(true, T0, T0, PLACE);
+    a.cbnz(true, T0, strange);
+    a.br(T1);
+    a.bind(strange);
+    a.ubfx(true, T0, PLACE, TOP_AT, 3);
+    a.str(2, T0, STATE, FIELD(top));
+    a.ubfx(true, PLACE, PLACE, 0, TOP_AT);
+    a.jump(shared.lookup);
 
     shared.help = a.code;
     a.str(3, 30, STATE, FIELD(link));
