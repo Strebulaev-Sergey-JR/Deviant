@@ -67,18 +67,16 @@ object Report {
      * Notes what memory is free and what the Windows programs hold. When Android ends a game for
      * want of memory, nothing else says so, and it can only be seen beforehand.
      */
-    fun sample(context: Context, seconds: Long) {
+    fun sample(context: Context, seconds: Long, running: List<WineProgram>) {
         val memory = ActivityManager.MemoryInfo()
         context.getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
         var compressed = 0L
         var disk = 0L
-        val programs = File("/proc").listFiles().orEmpty().mapNotNull { process ->
-            val name = read(File(process, "cmdline")).split('\u0000').firstOrNull { it.endsWith(".exe", ignoreCase = true) }
-                ?: return@mapNotNull null
-            val status = read(File(process, "status"))
+        val programs = running.map { program ->
+            val status = read(File("/proc/${program.pid}/status"))
             compressed += count(status, "VmSwap")
-            disk += Savings.of(context, process.name.toInt())["disk"] ?: 0L
-            name.substringAfterLast('\\').substringAfterLast('/') to count(status, "VmRSS")
+            disk += Savings.of(context, program.pid)["disk"] ?: 0L
+            program.name to count(status, "VmRSS")
         }
         val held = programs.sumOf { it.second }
         val largest = programs.sortedByDescending { it.second }.take(4)

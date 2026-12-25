@@ -38,6 +38,9 @@ object WineDriver {
     }
 
     private external fun wine_init()
+
+    /** When the latest frames were shown, oldest first in nanoseconds, since the last time this was asked. */
+    external fun wine_drain_presents(times: LongArray): Int
     external fun wine_desktop_changed(width: Int, height: Int)
     external fun wine_config_changed(dpi: Int)
     external fun wine_surface_changed(window: Int, surface: Surface?, draws3d: Boolean)

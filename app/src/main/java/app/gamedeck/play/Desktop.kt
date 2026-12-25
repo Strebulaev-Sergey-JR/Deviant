@@ -54,7 +54,7 @@ class Desktop(
     private val context: Context,
     width: Int,
     height: Int,
-    private val frameRate: Float,
+    frameRate: Float,
     private val events: Events,
 ) : WineDriver.Listener {
     interface Events {
@@ -115,6 +115,18 @@ class Desktop(
     }
 
     private val windows = HashMap<Int, Window>()
+
+    /** How many pictures a second the screen is asked for, see [Rate]. */
+    var frameRate = frameRate
+        set(value) {
+            field = value
+            for (win in windows.values) win.surface?.holder?.surface?.let(::vote)
+        }
+
+    /** Without a vote some screens guess a low refresh rate from the first frames and stay there. */
+    private fun vote(surface: Surface) {
+        if (surface.isValid) surface.setFrameRate(frameRate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+    }
 
     /** What the game draws its picture into: the largest there is, if any. */
     fun surface(): SurfaceView? = windows.values.filter { it.visible }.mapNotNull { it.surface }
@@ -239,8 +251,7 @@ class Desktop(
             override fun surfaceCreated(holder: SurfaceHolder) = Unit
 
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                // Without a vote some screens guess a low refresh rate from the first frames and stay there.
-                holder.surface.setFrameRate(frameRate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+                vote(holder.surface)
                 WineDriver.wine_surface_changed(win.handle, holder.surface, true)
             }
 

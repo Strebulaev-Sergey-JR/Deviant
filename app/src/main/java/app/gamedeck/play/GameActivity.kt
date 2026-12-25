@@ -21,6 +21,7 @@ import android.system.OsConstants
 import android.util.Log
 import android.view.Display
 import android.view.Gravity
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -47,6 +48,7 @@ import app.gamedeck.WindowsRuntime
 import app.gamedeck.Wine
 import app.gamedeck.goFullscreen
 import app.gamedeck.px
+import app.gamedeck.steam.Voice
 import app.gamedeck.toast
 import java.io.File
 import java.io.IOException
@@ -81,6 +83,8 @@ class GameActivity : Activity(), Desktop.Events {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Touches and controllers come in on this thread, and wait for nothing the game computes.
+        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
         Look.apply(this)
         // Android brings this screen back when the game's process ends. That must not start it again.
         val launch = intent.getLongExtra(EXTRA_LAUNCH, 0)
@@ -177,6 +181,7 @@ class GameActivity : Activity(), Desktop.Events {
         if (settings.smallTextures) variables["GAMEDECK_TEXTURE_SMALL"] = "1"
         settings.textures.skipped?.let { variables["GAMEDECK_TEXTURE_SKIP"] = it }
         settings.frameLimit.value?.let { variables["WINE_ANDROID_FRAME_RATE"] = it }
+        variables["WINE_ANDROID_SCREEN_RATE"] = rate.forWindows.toString()
         if (settings.showFps) {
             variables["DXVK_HUD"] = "fps,memory"
             variables["GAMEDECK_SHOW_RATE"] = "1"
@@ -215,7 +220,7 @@ class GameActivity : Activity(), Desktop.Events {
             SteamClient.install(this, wine, ::say)
             signIn()
             steamStarts = true
-            browser = SteamBrowser(applicationContext, start.program.name, appId) { Memory.little(this) || Memory.runningOut(this) }
+            browser = SteamBrowser(applicationContext, start.program.name, appId)
             return SteamClient.play(this, wine, start.program, gameVariables(), start.arguments, start.folder) to start.folder
         }
         return listOf(Wine.windowsPath(start.program)) + split(start.arguments) to start.folder
@@ -282,18 +287,17 @@ class GameActivity : Activity(), Desktop.Events {
         return (lines.toFloat() * width / height / 8).roundToInt() * 8 to lines
     }
 
-    private fun refreshRate(): Float {
-        settings.frameLimit.value?.toFloatOrNull()?.let { return it }
-        val display = getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
-        val fastest = display.supportedModes.maxOf { it.refreshRate }
-        // A screen asked for more than the game draws only spends power and heat.
-        return if (settings.frameLimit == FrameLimit.GAME) minOf(60f, fastest) else fastest
+    private val rate by lazy { Rate(this, settings.frameLimit) }
+
+    private fun askForRate() {
+        desktop?.frameRate = rate.now
+        window.attributes = window.attributes.also { it.preferredDisplayModeId = rate.mode }
     }
 
     /** The game's desktop on the screen, and what the player controls it with. */
     private fun showDesktop(): Desktop {
         val (width, height) = desktopSize()
-        val desktop = Desktop(applicationContext, width, height, refreshRate(), this)
+        val desktop = Desktop(applicationContext, width, height, rate.now, this)
         this.desktop = desktop
         val pointer = Pointer(this, desktop)
         this.pointer = pointer
@@ -301,6 +305,7 @@ class GameActivity : Activity(), Desktop.Events {
         root.addView(pointer, FrameLayout.LayoutParams(-1, -1))
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> root.post(::fit) }
         root.post(::fit)
+        askForRate()
         showControls()
         addMenuButton()
         return desktop
@@ -324,33 +329,46 @@ class GameActivity : Activity(), Desktop.Events {
         showControls()
         askForSound()
 
-        // The library's process holds its screens and pictures; Android starts it again, as it was,
-        // when the game is over. Not while a download runs in it.
-        root.postDelayed(::closeLibrary, CLOSE_LIBRARY_AFTER)
+        root.postDelayed(closeLibrary, CLOSE_LIBRARY_AFTER)
 
         // The player may have left while everything was getting ready.
         if (!visible) pause()
 
         Report.started(this, appId, command, settings)
-        val process = wine.startDesktop(desktop.width, desktop.height, command, folder)
         Thread({
-            val code = process.waitFor()
+            // Its programs take over how urgent the thread that starts them is, and this screen's own is more so.
+            Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT)
+            val code = try {
+                wine.startDesktop(desktop.width, desktop.height, command, folder).waitFor()
+            } catch (e: IOException) {
+                fail(e.message ?: e.toString())
+                return@Thread
+            }
             Log.i(TAG, "the desktop ended with $code")
             // The driver normally ends this process by itself. If it is still here, finish the job.
             Thread.sleep(EXIT_GRACE)
             if (shown) leave() else fail(getString(R.string.ended_early, code))
         }, "wine").start()
         if (steamStarts) Thread(::watchSteam, "steam-start").apply { isDaemon = true }.start()
-        watchMemory()
+        Thread(::watch, "watch").apply { isDaemon = true }.start()
     }
 
-    private fun closeLibrary() {
-        val manager = getSystemService(ActivityManager::class.java)
-        @Suppress("DEPRECATION")
-        val downloading = manager.getRunningServices(Int.MAX_VALUE)
-            .any { it.service.className == DownloadService::class.java.name }
-        if (downloading) return
-        manager.runningAppProcesses.orEmpty().filter { it.processName == packageName }.forEach { Process.killProcess(it.pid) }
+    /**
+     * The library's process holds its screens and pictures, which the game has better use for. Android
+     * starts it again, as it was, when the game is over. A download or a voice call lives in it as
+     * well, and while one goes on, or the player looks at the library, it stays until later.
+     */
+    private val closeLibrary = object : Runnable {
+        override fun run() {
+            val manager = getSystemService(ActivityManager::class.java)
+            @Suppress("DEPRECATION")
+            val busy = manager.getRunningServices(Int.MAX_VALUE).any { it.service.className in LIBRARY_SERVICES }
+            if (busy || !visible) {
+                root.postDelayed(this, CLOSE_LIBRARY_AGAIN)
+                return
+            }
+            manager.runningAppProcesses.orEmpty().filter { it.processName == packageName }.forEach { Process.killProcess(it.pid) }
+        }
     }
 
     private var browser: SteamBrowser? = null
@@ -393,22 +411,28 @@ class GameActivity : Activity(), Desktop.Events {
         }
     }
 
-    private fun watchMemory() {
-        val app = applicationContext
-        val game = appId
-        Thread({ if (game > 0) SteamCalls.collect(app, game) }, "steam-calls").apply { isDaemon = true }.start()
-        Thread({
-            var seconds = 0L
-            while (true) {
-                Report.sample(app, seconds)
-                Pace.sample(app, seconds)
+    /**
+     * Everything that looks at the running game from time to time does so here: one after another, on
+     * the slow cores, and seldom once the game has settled. A game that is put away is left alone.
+     */
+    private fun watch() {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+        val began = SystemClock.elapsedRealtime()
+        while (true) {
+            val seconds = (SystemClock.elapsedRealtime() - began) / 1000
+            if (paused) {
                 // Android does not say so to a game that it keeps running in the background.
-                if (paused && !rested && Memory.runningOut(app)) runOnUiThread(::rest)
-                browser?.look(steamState() == "signed")
-                Thread.sleep(SAMPLE_EVERY * 1000)
-                seconds += SAMPLE_EVERY
+                if (!rested && Memory.runningOut(this)) runOnUiThread(::rest)
+            } else {
+                val programs = WinePrograms.alive()
+                Report.sample(this, seconds, programs)
+                Pace.sample(this, seconds)
+                if (rate.look()) runOnUiThread(::askForRate)
+                browser?.look(programs, steamState() == "signed")
             }
-        }, "memory").apply { isDaemon = true }.start()
+            val settled = seconds > SETTLED_AFTER && browser?.settled != false
+            Thread.sleep(if (settled) SELDOM else OFTEN)
+        }
     }
 
     /** Scales the desktop into the screen and tells the input layer where it went. */
@@ -512,6 +536,7 @@ class GameActivity : Activity(), Desktop.Events {
             it.visibility = if (covered) View.INVISIBLE else View.VISIBLE
         }
         if (visible && !covered) tilt?.start() else tilt?.stop()
+        if (!covered) takeMovesAtOnce()
     }
 
     private fun addMenuButton() {
@@ -672,8 +697,19 @@ class GameActivity : Activity(), Desktop.Events {
         if (hasFocus) {
             goFullscreen(underCamera = true)
             if (pointer?.captured == true) pointer?.requestPointerCapture()
+            takeMovesAtOnce()
         }
     }
+
+    /**
+     * Android keeps moves back until the next picture of the screen, up to 16 ms, to hand them over
+     * together. The game draws by a clock of its own and is to have each at once. This is asked for
+     * again whenever something else had the focus, which ends it.
+     */
+    private fun takeMovesAtOnce() = window.decorView.requestUnbufferedDispatch(
+        InputDevice.SOURCE_CLASS_POINTER or InputDevice.SOURCE_CLASS_JOYSTICK or
+            InputDevice.SOURCE_CLASS_TRACKBALL or InputDevice.SOURCE_CLASS_POSITION,
+    )
 
     override fun onStart() {
         super.onStart()
@@ -772,8 +808,12 @@ class GameActivity : Activity(), Desktop.Events {
         private val FAST_TRANSLATION = mapOf("FEX_TSOENABLED" to "0", "GAMEDECK_CPU_STRICT" to "0")
 
         private const val DPI = 96
-        private const val SAMPLE_EVERY = 3L
+        private const val OFTEN = 3_000L
+        private const val SELDOM = 10_000L
+        private const val SETTLED_AFTER = 30L
         private const val CLOSE_LIBRARY_AFTER = 10_000L
+        private const val CLOSE_LIBRARY_AGAIN = 60_000L
+        private val LIBRARY_SERVICES = setOf(DownloadService::class.java.name, Voice::class.java.name)
         private const val REST_TIME = 2_000L
         private const val LONGEST_REST = 20_000L
         private const val REVEAL_AFTER = 20_000L
