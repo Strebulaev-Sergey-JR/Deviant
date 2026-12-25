@@ -1,5 +1,14 @@
 package app.gamedeck.steam
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.method.LinkMovementMethod
+import android.text.style.ClickableSpan
+import android.text.style.URLSpan
+import android.text.util.Linkify
 import android.text.format.DateUtils
 import android.view.Gravity
 import android.view.View
@@ -11,6 +20,7 @@ import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import app.gamedeck.R
+import app.gamedeck.SteamWeb
 import app.gamedeck.px
 import app.gamedeck.themed
 import app.gamedeck.toast
@@ -26,8 +36,23 @@ class Friends(page: SteamPage) : Screen(page) {
     private val later = Runnable { load() }
 
     init {
+        list.addHeaderView(header(), null, false)
         list.adapter = rows
-        list.setOnItemClickListener { _, _, position, _ -> page.talk(rows.items[position]) }
+        list.setOnItemClickListener { _, _, position, _ -> rows.items.getOrNull(position - list.headerViewsCount)?.let(page::talk) }
+    }
+
+    /** What Steam's chat does and the list of friends does not. */
+    private fun header() = LinearLayout(page.activity).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(px(12), px(8), px(12), 0)
+        fun row(words: Int, open: () -> Unit) {
+            val row = page.activity.layoutInflater.inflate(R.layout.item_menu, this, false) as TextView
+            row.setText(words)
+            row.setOnClickListener { open() }
+            addView(row)
+        }
+        row(R.string.steam_voice) { page.chatPage() }
+        row(R.string.steam_add_friend) { page.site("${SteamPage.COMMUNITY}/my/friends/add", page.activity.getString(R.string.steam_add_friend)) }
     }
 
     override fun shown() = load()
@@ -86,7 +111,7 @@ class Friends(page: SteamPage) : Screen(page) {
 }
 
 /** The conversation with one friend. */
-class Talk(page: SteamPage, private val friend: Friend) : Screen(page) {
+class Talk(page: SteamPage, val friend: Friend) : Screen(page) {
     private val content = page.activity.layoutInflater.inflate(R.layout.page_talk, null)
     private val list: ListView = content.findViewById(R.id.talk_messages)
     private val line: EditText = content.findViewById(R.id.talk_line)
@@ -98,6 +123,7 @@ class Talk(page: SteamPage, private val friend: Friend) : Screen(page) {
 
     init {
         list.adapter = rows
+        content.findViewById<View>(R.id.talk_attach).setOnClickListener { page.chatPage(friend.id) }
         send.setOnClickListener { write() }
         line.setOnEditorActionListener { _, action, _ -> (action == EditorInfo.IME_ACTION_SEND).also { if (it) write() } }
     }
@@ -143,12 +169,44 @@ class Talk(page: SteamPage, private val friend: Friend) : Screen(page) {
         }
     }
 
+    /** The words with their addresses made pressable: Steam's open here, the rest in the browser. */
+    private fun linked(words: String) = SpannableString(words).also { text ->
+        Linkify.addLinks(text, Linkify.WEB_URLS)
+        for (link in text.getSpans(0, text.length, URLSpan::class.java)) {
+            val address = Uri.parse(link.url.replaceFirst("http://", "https://"))
+            val open = object : ClickableSpan() {
+                override fun onClick(widget: View) {
+                    if (SteamWeb.isSteam(address)) return page.site(address.toString())
+                    try {
+                        page.activity.startActivity(Intent(Intent.ACTION_VIEW, address))
+                    } catch (e: ActivityNotFoundException) {
+                        page.activity.toast(R.string.error_steam)
+                    }
+                }
+            }
+            text.setSpan(open, text.getSpanStart(link), text.getSpanEnd(link), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text.removeSpan(link)
+        }
+    }
+
     private fun row(view: View, message: Message) {
         val bubble: LinearLayout = view.findViewById(R.id.bubble)
         (bubble.layoutParams as LinearLayout.LayoutParams).gravity = if (message.mine) Gravity.END else Gravity.START
         bubble.setBackgroundResource(if (message.mine) R.drawable.bg_bubble_mine else R.drawable.bg_bubble)
         bubble.requestLayout()
-        view.findViewById<TextView>(R.id.message_text).text = message.text
+        val shown = Rich.of(message.text)
+        view.findViewById<ImageView>(R.id.message_picture).apply {
+            visibility = if (shown.picture == null) View.GONE else View.VISIBLE
+            contentDescription = shown.name
+            val side = px(if (shown.small) 48 else 160)
+            layoutParams = layoutParams.also { it.width = side; it.height = side }
+            if (shown.picture == null) setImageDrawable(null) else page.images.plain(this, shown.picture, side)
+        }
+        view.findViewById<TextView>(R.id.message_text).apply {
+            visibility = if (shown.text.isEmpty()) View.GONE else View.VISIBLE
+            text = linked(shown.text)
+            movementMethod = LinkMovementMethod.getInstance()
+        }
         view.findViewById<TextView>(R.id.message_time).text = DateUtils.formatDateTime(
             view.context, message.time * 1000,
             if (DateUtils.isToday(message.time * 1000)) DateUtils.FORMAT_SHOW_TIME

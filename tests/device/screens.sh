@@ -90,12 +90,16 @@ steam() {
     tap steam_cart && sleep 30 && shot f-cart
     tap steam_back && sleep 2
     tap steam_more && shot f-more
+    expect 'id/steam_back' "everything else of Steam has its screen"
+    on input swipe 500 1800 500 300 300; sleep 2; shot f-more-scrolled
     on input keyevent KEYCODE_BACK; sleep 1
     tap steam_tab_chat && sleep 2 && shot f-chat
     tap Alex && sleep 2 && shot f-talk
     tap talk_line && sleep 2 && on input text hello && sleep 1 && shot f-typing
     tap talk_send && sleep 2 && shot f-sent
     expect 'text="hello"' "what was typed is in the conversation"
+    expect 'id/steam_call' "a conversation can be called from"
+    tap steam_call && sleep 30 && shot f-call
 }
 
 language() {

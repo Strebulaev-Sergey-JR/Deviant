@@ -163,6 +163,8 @@ class Chat(private val context: Context, private val session: Session) : Talks {
                 .setSteamid1(session.steamId.toLong())
                 .setSteamid2(friend)
                 .setCount(60)
+                // Stickers and pictures marked as what they are.
+                .setBbcodeFormat(true)
                 .build()
             val reply = unified.createService(FriendMessages::class.java).getRecentMessages(request)
                 .toFuture().get(20, TimeUnit.SECONDS)

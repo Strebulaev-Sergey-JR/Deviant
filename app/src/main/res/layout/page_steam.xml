@@ -52,6 +52,14 @@
             android:visibility="gone" />
 
         <ImageButton
+            android:id="@+id/steam_call"
+            style="@style/Round"
+            android:layout_marginStart="8dp"
+            android:contentDescription="@string/steam_call"
+            android:src="@drawable/ic_call"
+            android:visibility="gone" />
+
+        <ImageButton
             android:id="@+id/steam_search"
             style="@style/Round"
             android:layout_marginStart="8dp"

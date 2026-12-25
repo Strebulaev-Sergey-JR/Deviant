@@ -34,6 +34,16 @@
         android:orientation="horizontal"
         android:padding="8dp">
 
+        <ImageButton
+            android:id="@+id/talk_attach"
+            style="@style/Round"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="8dp"
+            android:contentDescription="@string/steam_pictures"
+            android:padding="12dp"
+            android:src="@drawable/ic_picture" />
+
         <EditText
             android:id="@+id/talk_line"
             android:layout_width="0dp"
