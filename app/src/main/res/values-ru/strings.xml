@@ -50,6 +50,9 @@
     <string name="windows_test_note">Проверяет среду Windows. Загрузка 90 МБ, на диске 500 МБ</string>
     <string name="copy_report">Скопировать отчёт</string>
     <string name="copied">Скопировано</string>
+    <string name="screenshot">Снимок экрана</string>
+    <string name="screenshot_saved">Сохранено в галерее, папка Deviant</string>
+    <string name="screenshot_failed">Не удалось сделать снимок</string>
     <string name="search">Поиск по играм</string>
     <string name="refresh">Обновить</string>
     <string name="sort_recent">Недавние</string>

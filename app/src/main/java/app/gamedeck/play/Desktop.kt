@@ -116,6 +116,10 @@ class Desktop(
 
     private val windows = HashMap<Int, Window>()
 
+    /** What the game draws its picture into: the largest there is, if any. */
+    fun surface(): SurfaceView? = windows.values.filter { it.visible }.mapNotNull { it.surface }
+        .filter { it.isAttachedToWindow }.maxByOrNull { it.width * it.height }
+
     // Wine waits for this answer before it makes the desktop's window.
     override fun desktopCreated() = events.desktopReady()
 

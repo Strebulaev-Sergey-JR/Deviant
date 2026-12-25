@@ -40,6 +40,7 @@ struct Memory {
     uint8_t* mapped = nullptr;
     Chunk* chunk = nullptr;
     bool coherent = true;
+    bool target = false;  // of an image that is drawn into
 };
 
 enum class Use : uint8_t { Image, Upload, Readback };
@@ -193,6 +194,13 @@ public:
     // The early commands so far, finished, or null; called when submitting.
     VkCommandBuffer takeEarly();
     Staging stage(VkDeviceSize size, VkDeviceSize alignment);
+
+    // What the memory is taken for, for the app's report.
+    struct Account {
+        VkDeviceSize images = 0, targets = 0, buffers = 0, staging = 0, loose = 0;
+    };
+    Account account();
+    std::atomic<uint64_t> targets = 0;
 
     struct CommandPool {
         VkCommandPool pool = VK_NULL_HANDLE;

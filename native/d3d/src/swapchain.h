@@ -12,9 +12,13 @@ public:
     bool ready() const { return surface_; }
 
     // [resolved] is where a picture with several samples goes on its way, else null.
-    void present(Renderer& r, Image& picture, Image* resolved, bool wait);
+    // [begun]: when the game began the frame.
+    void present(Renderer& r, Image& picture, Image* resolved, bool wait, LONGLONG begun);
     void destroy();
 
+    // For how long the last frames lay finished before the chip or the screen took them, in
+    // microseconds: the least of them, and the last. Any thread.
+    std::atomic<uint32_t> spare = 0, latest = 0;
     HANDLE frameDone = nullptr;  // a semaphore the game waits on before it begins a frame
 
 private:
@@ -37,6 +41,8 @@ private:
     };
     std::deque<Acquire> acquires_;
     uint64_t previous_ = 0;
+    LONGLONG previousBegun_ = 0;
+    uint32_t waits_[8] = {}, waited_ = 0;
 
     bool showRate_ = false;
     uint32_t frames_ = 0, rate_ = 0;
@@ -137,6 +143,7 @@ public:
 private:
     HRESULT createPicture();
     void pace(UINT interval);
+    void hold();
     void fillScreen(bool fill);
 
     std::atomic<ULONG> refs_ = 0;
@@ -151,7 +158,7 @@ private:
     Ref<Image> picture_, resolved_;
     UINT count_ = 0, latency_ = 0;
     std::deque<uint64_t> tickets_;
-    LONGLONG shownAt_ = 0;
+    LONGLONG shownAt_ = 0, begunAt_ = 0, frameTime_ = 0, held_ = 0;  // the last two in microseconds
     bool filling_ = false;
     LONG style_ = 0, exStyle_ = 0;
     RECT place_ = {};

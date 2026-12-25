@@ -50,6 +50,9 @@
     <string name="windows_test_note">Test rapide. Télécharge environ 90 Mo et occupe 500 Mo</string>
     <string name="copy_report">Copier le rapport</string>
     <string name="copied">Copié</string>
+    <string name="screenshot">Capture d’écran</string>
+    <string name="screenshot_saved">Enregistrée dans Images/Deviant</string>
+    <string name="screenshot_failed">La capture a échoué</string>
     <string name="search">Rechercher dans tes jeux</string>
     <string name="refresh">Actualiser</string>
     <string name="sort_recent">Joués récemment</string>
