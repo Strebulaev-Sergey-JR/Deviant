@@ -1,13 +1,13 @@
 # Tests what goes into the runtime without building all of it, which takes most of an hour: the parts
 # of Wine that put away the memory a program does not use, play its sound and its videos and tell what
-# runs beside a game, and the driver for the graphics chip.
+# runs beside a game, the driver for the graphics chip, and the shaders that OpenGL keeps.
 name: keeper
 on:
   pull_request:
-    paths: [native/wine/**, native/turnip/**, .github/workflows/keeper.yml]
+    paths: [native/wine/**, native/turnip/**, native/opengl/**, .github/workflows/keeper.yml]
   push:
     branches: [main]
-    paths: [native/wine/**, native/turnip/**, .github/workflows/keeper.yml]
+    paths: [native/wine/**, native/turnip/**, native/opengl/**, .github/workflows/keeper.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -148,3 +148,46 @@ jobs:
           ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME TARGET_TRIPLE=aarch64-linux-android30 \
             TURNIP_PREFIX=/opt/turnip MESA_VERSION=$version bash ../engine/scripts/turnip.sh build
           ls -l _amphora/build/src/freedreno/vulkan/libvulkan_freedreno.so
+  # OpenGL for Windows' programs, one of its two kinds, and its cache on the disk of this machine.
+  opengl:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y ninja-build glslang-tools bison flex python3-mako python3-yaml python3-packaging
+          sudo python3 -m pip install -q --break-system-packages meson==1.9.1
+          curl -fsSLo toolchain.tar.xz --retry 5 https://github.com/mstorsjo/llvm-mingw/releases/download/20260721/llvm-mingw-20260721-ucrt-ubuntu-22.04-x86_64.tar.xz
+          mkdir llvm-mingw && tar -xJf toolchain.tar.xz -C llvm-mingw --strip-components=1
+          commit=$(sed -n 's/^  ENGINE_COMMIT: //p' .github/workflows/runtime.yml)
+          git init -q engine
+          git -C engine fetch -q --depth 1 https://github.com/amphora-dev/amphora-engine "$commit"
+          git -C engine checkout -q FETCH_HEAD
+          recipe=engine/elements/mesa/wgl.bst
+          version=$(sed -n 's/^  MESA_VERSION: //p' "$recipe")
+          curl -sSfLo mesa.tar.xz "https://archive.mesa3d.org/mesa-$version.tar.xz"
+          echo "$(sed -n 's/^  ref: //p' "$recipe")  mesa.tar.xz" | sha256sum -c
+          mkdir mesa && tar -xJf mesa.tar.xz -C mesa --strip-components=1
+          cp native/opengl/*.c mesa/src/util/
+          for patch in engine/elements/mesa/patches-wgl/*.patch native/opengl/*.patch; do
+            echo "$patch"
+            patch -d mesa -p1 --fuzz=0 < "$patch"
+          done
+      - run: |
+          for checks in address,undefined thread; do
+            gcc -std=gnu17 -g -O1 -Wall -fsanitize=$checks -D_GNU_SOURCE -DHAVE_PTHREAD -DHAVE_DLADDR -DENABLE_SHADER_CACHE -DDISK_CACHE_TEST \
+              -DBLAKE3_NO_SSE2 -DBLAKE3_NO_SSE41 -DBLAKE3_NO_AVX2 -DBLAKE3_NO_AVX512 -Imesa/include -Imesa/src -Imesa/src/util -o cache \
+              native/opengl/test/cache.c native/opengl/disk_cache_file.c mesa/src/util/mesa-blake3.c mesa/src/util/simple_mtx.c \
+              mesa/src/util/u_call_once.c mesa/src/util/blake3/blake3.c mesa/src/util/blake3/blake3_dispatch.c \
+              mesa/src/util/blake3/blake3_portable.c mesa/src/c11/impl/threads_posix.c mesa/src/c11/impl/time.c
+            setarch -R ./cache
+          done
+      - run: |
+          cd mesa
+          sed -i 's/-Dshader-cache=disabled/-Dshader-cache=enabled/; s/-march=armv8.2-a -mtune=cortex-x3/-march=armv8-a/' ../engine/scripts/mesa-wgl.sh
+          LLVM_MINGW_ROOT=$GITHUB_WORKSPACE/llvm-mingw WGL_PREFIX=/opt/mesa-wgl WGL_ARCHS=arm64ec \
+            MESA_VERSION=$(cat VERSION) bash ../engine/scripts/mesa-wgl.sh build
+          grep -aq MESA_SHADER_CACHE_DIR _amphora/arm64ec/src/gallium/targets/wgl/libgallium_wgl.dll

@@ -1,0 +1,62 @@
+Shaders are kept on the disk for Windows too.
+
+Mesa turns its cache off there, since none of what it is made of exists on Windows. Ours is in
+disk_cache_file.c beside this patch; it packs nothing, so it does without a library for that.
+
+--- a/meson.build
++++ b/meson.build
+@@ -1229,9 +1229,7 @@
+   add_project_link_arguments('-Wl,--gdb-index', language : ['c', 'cpp'])
+ endif
+ 
+-with_shader_cache = get_option('shader-cache') \
+-  .require(host_machine.system() != 'windows', error_message : 'Shader Cache does not currently work on Windows') \
+-  .allowed()
++with_shader_cache = get_option('shader-cache').allowed()
+ 
+ if with_shader_cache
+   pre_args += '-DENABLE_SHADER_CACHE'
+@@ -1882,7 +1880,7 @@
+ with_compression = dep_zlib.found() or dep_zstd.found()
+ if with_compression
+   pre_args += '-DHAVE_COMPRESSION'
+-elif with_shader_cache
++elif with_shader_cache and host_machine.system() != 'windows'
+   error('Shader Cache requires compression')
+ endif
+ 
+--- a/src/util/disk_cache.c
++++ b/src/util/disk_cache.c
+@@ -21,7 +21,10 @@
+  * IN THE SOFTWARE.
+  */
+ 
+-#ifdef ENABLE_SHADER_CACHE
++#include "util/detect_os.h"
++
++/* For Windows it is in disk_cache_file.c. */
++#if defined(ENABLE_SHADER_CACHE) && !DETECT_OS_WINDOWS
+ 
+ #include <ctype.h>
+ #include <ftw.h>
+--- a/src/util/disk_cache_os.c
++++ b/src/util/disk_cache_os.c
+@@ -82,7 +82,7 @@
+ #ifdef ENABLE_SHADER_CACHE
+ 
+ #if DETECT_OS_WINDOWS
+-/* TODO: implement disk cache support on windows */
++/* All of it is in disk_cache_file.c. */
+ 
+ #else
+ 
+--- a/src/util/meson.build
++++ b/src/util/meson.build
+@@ -37,6 +37,7 @@
+   'crc32.h',
+   'dag.c',
+   'disk_cache.c',
++  'disk_cache_file.c',
+   'disk_cache.h',
+   'disk_cache_os.c',
+   'disk_cache_os.h',

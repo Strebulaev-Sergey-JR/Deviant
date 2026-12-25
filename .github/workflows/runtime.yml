@@ -4,10 +4,10 @@
 name: runtime
 on:
   pull_request:
-    paths: [.github/workflows/runtime.yml, tools/dxvk-legacy.sh, native/wine/**, native/fex/**, native/turnip/**]
+    paths: [.github/workflows/runtime.yml, tools/dxvk-legacy.sh, native/wine/**, native/fex/**, native/turnip/**, native/opengl/**]
   push:
     branches: [main]
-    paths: [.github/workflows/runtime.yml, tools/dxvk-legacy.sh, native/wine/**, native/fex/**, native/turnip/**]
+    paths: [.github/workflows/runtime.yml, tools/dxvk-legacy.sh, native/wine/**, native/fex/**, native/turnip/**, native/opengl/**]
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     outputs:
-      name: ${{ steps.legacy.outputs.name }}
+      name: ${{ steps.pack.outputs.name }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -95,7 +95,11 @@ jobs:
           PY
           rm small.sh
           bash -n scripts/wine.sh
-      # What Deviant changes in Wine, in FEX and in the driver for the graphics chip themselves.
+      # OpenGL keeps its shaders on the disk: Mesa has nothing for that on Windows, native/opengl has.
+      - run: |
+          sed -i 's/-Dshader-cache=disabled/-Dshader-cache=enabled/' scripts/mesa-wgl.sh
+          grep -q -- '-Dshader-cache=enabled' scripts/mesa-wgl.sh
+      # What Deviant changes in Wine, in FEX, in OpenGL and in the driver for the graphics chip themselves.
       - run: |
           python3 - <<'PY'
           import glob, os, shutil
@@ -103,15 +107,17 @@ jobs:
           for part, recipe, after in (
                   ("wine", "wine/wine", "  checkout-submodules: false\n"),
                   ("fex", "fex/fex", "  path: elements/fex/patches/suspend-all-threads-unlock.patch\n"),
+                  ("opengl", "mesa/wgl", "  path: elements/mesa/patches-wgl/wgl-prefer-rgba8-for-android-swapchain.patch\n"),
                   ("turnip", "mesa/turnip", "  path: elements/mesa/patches/turnip-kgsl-preserve-tp-ubwc-flag-hint.patch\n")):
               sources = ""
-              # Files of our own that become a part of it: of ntdll, or of what their folder is called.
+              # Files of our own that become a part of it: in Wine of ntdll, or of what their folder is called.
               for source in sorted(glob.glob(f"gamedeck/native/{part}/**/*.[ch]", recursive=True)):
                   folder = os.path.relpath(os.path.dirname(source), f"gamedeck/native/{part}")
                   if folder.startswith("test"):
                       continue
                   lines = open(source).read().splitlines(keepends=True)
-                  folder = {".": "dlls/ntdll/unix", "server": "server"}.get(folder, f"dlls/{folder}")
+                  folder = "src/util" if part == "opengl" else \
+                      {".": "dlls/ntdll/unix", "server": "server"}.get(folder, f"dlls/{folder}")
                   target = f"{folder}/{os.path.basename(source)}"
                   with open(f"gamedeck/native/{part}/{target.replace('/', '-')}.patch", "w") as patch:
                       patch.write(f"--- /dev/null\n+++ b/{target}\n@@ -0,0 +1,{len(lines)} @@\n")
@@ -180,33 +186,19 @@ jobs:
       - name: Add DXVK for older graphics chips
         run: |
           sudo apt-get update -qq && sudo apt-get install -qq -y meson ninja-build glslang-tools
-          cd out/artifacts
-          old=${{ steps.build.outputs.name }}
-          # A published runtime is never replaced, so a change to the script makes a new name.
-          # So does a change to what is left out, which is written down here, or to Wine, FEX and Turnip.
-          new=$old-legacy-$(cd ../../gamedeck && git ls-files tools/dxvk-legacy.sh .github/workflows/runtime.yml native/{wine,fex,turnip} | grep -v /test/ | xargs cat | sha256sum | cut -c1-8)
-          mkdir ../../stage && tar -xJf "$old.tar.xz" -C ../../stage
-          ../../gamedeck/tools/dxvk-legacy.sh ../../stage
-          # What neither a game nor Steam uses: a debugger, a recorder of shaders, a theme for windows
-          # and programs for a desktop that nobody sees.
-          for name in lib/wine/{aarch64,i386}-windows/{winedbg,wordpad,winhlp32,winefile,taskmgr,oleview,winemine,notepad,dxdiag}.exe \
-            lib/wine/{aarch64,i386}-windows/light.msstyles lib/libVkLayer_fossilize.so bin/fossilize-replay; do
-            rm -f "../../stage/$name"
+          mkdir stage && tar -xJf out/artifacts/${{ steps.build.outputs.name }}.tar.xz -C stage
+          gamedeck/tools/dxvk-legacy.sh stage
+          # What neither a game nor Steam uses: a debugger, a recorder of shaders, a theme for windows,
+          # programs for a desktop that nobody sees, a keyboard on the screen and printing.
+          for name in lib/wine/{aarch64,i386}-windows/{winedbg,wordpad,winhlp32,winefile,taskmgr,oleview,winemine,notepad,dxdiag,tabtip}.exe \
+            lib/wine/{aarch64,i386}-windows/{light.msstyles,wineps.drv} lib/wine/aarch64-unix/wineps.so \
+            lib/libVkLayer_fossilize.so bin/fossilize-replay; do
+            rm -f "stage/$name"
           done
-          rm "$old.tar.xz" "$old.tar.xz.sha256"
-          tar --format=ustar --sort=name --numeric-owner --owner=0 --group=0 --mode='u+rwX,go+rX,go-w' \
-            -C ../../stage $(ls -A ../../stage) -cf - | xz -6 --threads=4 --block-size=24MiB > "$new.tar.xz"
-          sha256sum "$new.tar.xz" > "$new.tar.xz.sha256"
-          sed -i -e "s/$old/$new/g" -e "s/^RUNTIME_SHA256=.*/RUNTIME_SHA256=$(cut -d' ' -f1 "$new.tar.xz.sha256")/" \
-            -e "s/^RUNTIME_SIZE=.*/RUNTIME_SIZE=$(stat -c%s "$new.tar.xz")/" \
-            -e "s/^RUNTIME_FILES=.*/RUNTIME_FILES=$(find ../../stage -type f | wc -l)/" \
-            -e "s/^RUNTIME_BYTES=.*/RUNTIME_BYTES=$(find ../../stage -type f -printf '%s\n' | awk '{s+=$1} END {print s}')/" runtime.env
-          echo "name=$new" >> "$GITHUB_OUTPUT"
-        id: legacy
+          find stage -type d -empty -delete
       - name: Check that the translators run on any 64-bit ARM processor
         run: |
-          mkdir check && tar -xJf out/artifacts/*.tar.xz -C check
-          python3 - check/lib/wine/{dxvk,dxvk-legacy,vkd3d-proton,mesa-wgl}/aarch64-windows/*.dll <<'PY'
+          python3 - stage/lib/wine/{dxvk,dxvk-legacy,vkd3d-proton,mesa-wgl}/aarch64-windows/*.dll <<'PY'
           import struct, sys
           failed = False
           for path in sys.argv[1:]:
@@ -229,6 +221,59 @@ jobs:
               failed |= found > 20
           sys.exit(failed)
           PY
+      # The runtime is one plain ustar archive or several, all unpacked into one folder, in any order
+      # or at once: each holds only files, whose folders the app makes. A phone takes the first and
+      # those of the others that it needs, by the name after the runtime's own:
+      #   NAME.tar.zst          what every phone needs
+      #   NAME-adreno.tar.zst   the driver for Adreno graphics chips
+      #   NAME-older.tar.zst    the Direct3D for Adreno chips before the 700 series
+      #   NAME-newer.tar.zst    the Direct3D for all others; who does not know the chip takes both
+      #   NAME-asian.tar.zst    the font for Chinese, Japanese and Korean, which most phones have
+      # Zstandard unpacks several times faster than the xz that this was before. What repeats is found
+      # up to 128 MB back (a window of 2^27, the most that is taken without asking for it), so files of
+      # one name for both kinds of programs, and Direct3D's twenty of one kind, lie side by side.
+      - name: Pack
+        id: pack
+        run: |
+          # A published runtime is never replaced, so a change to a script makes a new name. So does a
+          # change to what is left out, which is written down here, or to any part of ours.
+          new=${{ steps.build.outputs.name }}-legacy-$(cd gamedeck && git ls-files tools/dxvk-legacy.sh .github/workflows/runtime.yml native/{wine,fex,turnip,opengl} | grep -v /test/ | xargs cat | sha256sum | cut -c1-8)
+          rm out/artifacts/*.tar.xz out/artifacts/*.sha256
+          cd stage
+          find . -type f -printf '%f\t%P\n' | LC_ALL=C sort | cut -f2 > ../files
+          pack() {
+            tar --format=ustar --numeric-owner --owner=0 --group=0 --mtime=@0 --mode='u+rwX,go+rX,go-w' -T "../files$1" -cf "../$new$1.tar"
+            zstd -q --ultra -22 --long=27 --rm "../$new$1.tar" -o "../out/artifacts/$new$1.tar.zst"
+          }
+          part() {
+            grep "$2" ../files > "../files$1"
+            grep -v "$2" ../files > ../rest && mv ../rest ../files
+          }
+          part -adreno '^lib/libvulkan_freedreno\.so$'
+          part -older '^lib/wine/dxvk-legacy/'
+          part -newer '^lib/wine/\(dxvk\|vkd3d-proton\)/'
+          part -asian '^share/fonts/NotoSansCJK'
+          for name in '' -adreno -older -newer -asian; do pack "$name" & done
+          wait
+          cd ../out/artifacts
+          [ "$(ls "$new"*.tar.zst | wc -l)" = 5 ]
+          sha256sum "$new"*.tar.zst > "$new.sha256"
+          sed -i -e "s/^RUNTIME_NAME=.*/RUNTIME_NAME=$new/" -e '/^RUNTIME_\(SHA256\|SIZE\|ARCHIVE\)=/d' \
+            -e "s/^RUNTIME_FILES=.*/RUNTIME_FILES=$(find ../../stage -type f | wc -l)/" \
+            -e "s/^RUNTIME_BYTES=.*/RUNTIME_BYTES=$(find ../../stage -type f -printf '%s\n' | awk '{s+=$1} END {print s}')/" runtime.env
+          echo "name=$new" >> "$GITHUB_OUTPUT"
+          # As the app wants it, in WindowsRuntime.kt.
+          {
+            echo '```'
+            cat runtime.env
+            while read -r sum file; do echo "\"${file/$new/\$NAME}\", \"$sum\", $(stat -c%s "$file")L"; done < "$new.sha256"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Unpack it as the app does
+        run: |
+          mkdir check
+          for file in out/artifacts/*.tar.zst; do zstd -dcq "$file" | tar -xf - -C check; done
+          diff -r stage check
       - name: Keep what was built
         id: export
         if: always() && steps.build.outcome != 'skipped'
