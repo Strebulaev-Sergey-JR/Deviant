@@ -6,8 +6,37 @@ import android.util.Log
 import java.io.File
 import java.io.IOException
 
+/** A running Windows program, by the path Windows knows it under. */
+class WineProgram(val pid: Int, val path: String) {
+    val name = path.substringAfterLast('\\').substringAfterLast('/')
+}
+
 /** The Windows programs alive now: they are the processes started with a Windows folder. */
 object WinePrograms {
+    private var known = emptyMap<Int, WineProgram>()
+
+    /**
+     * Those that run a program of their own by now. Whoever looks at them every few seconds shares
+     * one look: a program keeps its name, so only new ones are asked for it.
+     */
+    @Synchronized
+    fun alive(): List<WineProgram> {
+        val now = HashMap<Int, WineProgram>()
+        for (entry in File("/proc").list().orEmpty()) {
+            val pid = entry.toIntOrNull() ?: continue
+            now[pid] = known[pid] ?: named(pid) ?: continue
+        }
+        known = now
+        return now.values.toList()
+    }
+
+    private fun named(pid: Int): WineProgram? = try {
+        File("/proc/$pid/cmdline").readText().split('\u0000').firstOrNull { it.endsWith(".exe", ignoreCase = true) }
+            ?.let { WineProgram(pid, it) }
+    } catch (e: IOException) {
+        null
+    }
+
     /** What native/rest listens for. */
     private const val SIGNAL_REST = 55
 

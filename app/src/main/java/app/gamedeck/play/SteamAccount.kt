@@ -31,23 +31,11 @@ class SteamAccount(private val context: Context, val user: Long, val appId: Int)
     /** There from the start of a game until Steam has everything of it. */
     private val open = File(place, "open")
 
-    /** How many times in a row the game has ended soon after it had found Steam. */
-    private val short = File(place, "short")
-
     /** The game is about to change something. */
     fun begin() {
         place.mkdirs()
         open.writeText("")
     }
-
-    /** Counts a start until [lasted] says that it was a good one. */
-    fun started() = short.writeText("${endedSoon() + 1}")
-
-    fun lasted() {
-        short.delete()
-    }
-
-    fun endedSoon() = if (short.isFile) short.readText().toIntOrNull() ?: 0 else 0
 
     fun done() {
         open.delete()

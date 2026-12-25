@@ -34,31 +34,45 @@ data class Session(val account: String, val steamId: String, val refreshToken: S
 class SessionStore(context: Context) {
     private val prefs = context.getSharedPreferences("session", Context.MODE_PRIVATE)
 
-    fun load(): Session? {
-        val blob = prefs.getString(ENTRY, null) ?: return null
+    fun load(): Session? = read(ENTRY) { Session(it.getString("account"), it.getString("steamid"), it.getString("refresh_token")) }
+
+    fun save(session: Session): Boolean = write(
+        ENTRY,
+        JSONObject()
+            .put("account", session.account)
+            .put("steamid", session.steamId)
+            .put("refresh_token", session.refreshToken),
+    )
+
+    /** What Steam's websites were last opened with, for [WebSession]. */
+    fun loadWeb(): JSONObject? = read(WEB) { it }
+
+    fun saveWeb(web: JSONObject): Boolean = write(WEB, web)
+
+    fun clearWeb() {
+        prefs.edit().remove(WEB).commit()
+    }
+
+    private fun <T> read(entry: String, found: (JSONObject) -> T): T? {
+        val blob = prefs.getString(entry, null) ?: return null
         // A failed read keeps the data: Keystore errors can be temporary.
         return try {
             val bytes = Base64.decode(blob, Base64.NO_WRAP)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, IV_BYTES))
-            val json = JSONObject(String(cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES)))
-            Session(json.getString("account"), json.getString("steamid"), json.getString("refresh_token"))
+            found(JSONObject(String(cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES))))
         } catch (e: Exception) {
             null
         }
     }
 
-    fun save(session: Session): Boolean = try {
-        val json = JSONObject()
-            .put("account", session.account)
-            .put("steamid", session.steamId)
-            .put("refresh_token", session.refreshToken)
+    private fun write(entry: String, json: JSONObject): Boolean = try {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val bytes = cipher.iv + cipher.doFinal(json.toString().toByteArray())
         prefs.edit()
             .putInt("format", FORMAT)
-            .putString(ENTRY, Base64.encodeToString(bytes, Base64.NO_WRAP))
+            .putString(entry, Base64.encodeToString(bytes, Base64.NO_WRAP))
             .commit()
     } catch (e: Exception) {
         false
@@ -85,6 +99,7 @@ class SessionStore(context: Context) {
     private companion object {
         const val FORMAT = 1
         const val ENTRY = "session"
+        const val WEB = "web"
         const val ALIAS = "gamedeck.session"
         const val PROVIDER = "AndroidKeyStore"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

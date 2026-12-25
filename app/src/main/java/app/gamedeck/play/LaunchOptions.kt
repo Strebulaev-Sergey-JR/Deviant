@@ -7,7 +7,6 @@ import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import app.gamedeck.Games
 import app.gamedeck.Phone
 import app.gamedeck.R
 import app.gamedeck.Rows
@@ -15,10 +14,12 @@ import app.gamedeck.ask
 import app.gamedeck.choose
 import app.gamedeck.px
 import app.gamedeck.showFullscreen
+import kotlin.concurrent.thread
 
 /** How one game is started. Every change is kept at once. */
 class LaunchOptions(private val activity: Activity, column: LinearLayout, private val appId: Int) {
     private var settings = GameSettings.load(activity, appId)
+    private var facts: Facts? = null
     private val rows: Rows
 
     init {
@@ -48,7 +49,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         pick(
             R.drawable.ic_layers, R.string.option_textures, R.string.option_textures_note, R.array.texture_sizes,
             { it.textures.ordinal },
-            shown = { Phone.olderTranslator(activity) || settings.direct3d == Direct3D.OWN },
+            shown = { Phone.olderTranslator(activity) || parts().direct3d },
         ) { settings.copy(textures = Textures.entries[it]) }
         pick(R.drawable.ic_cube, R.string.option_direct3d, R.string.option_direct3d_note, R.array.direct3d, { it.direct3d.ordinal }) {
             settings.copy(direct3d = Direct3D.entries[it])
@@ -58,7 +59,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         }
         switch(
             R.drawable.ic_layers, R.string.option_small_textures, R.string.option_small_textures_note, { it.smallTextures },
-            shown = { settings.direct3d == Direct3D.OWN && settings.saveMemory },
+            shown = { parts().direct3d && settings.saveMemory },
         ) { settings.copy(smallTextures = it) }
         switch(R.drawable.ic_ratio, R.string.picture_stretched, R.string.picture_stretched_note, { it.stretch }) { settings.copy(stretch = it) }
         switch(R.drawable.ic_bars, R.string.option_fps, R.string.option_fps_note, { it.showFps }) { settings.copy(showFps = it) }
@@ -69,6 +70,16 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         }
         pick(R.drawable.ic_touch, R.string.touch, R.string.touch_note, R.array.touch_modes, { it.touch.ordinal }) {
             settings.copy(touch = Touch.entries[it])
+        }
+        speed(R.drawable.ic_camera, R.string.camera_speed, R.string.camera_speed_note, { it.cameraSpeed }) { settings.copy(cameraSpeed = it) }
+        speed(R.drawable.ic_speed, R.string.mouse_speed, R.string.mouse_speed_note, { it.mouseSpeed }) { settings.copy(mouseSpeed = it) }
+        val turns = Tilt.possible(activity)
+        pick(R.drawable.ic_phone, R.string.tilting, R.string.tilting_note, R.array.tilt_modes, { it.tilting.ordinal }, shown = { turns }) {
+            settings.copy(tilting = Tilting.entries[it])
+        }
+        switch(R.drawable.ic_bolt, R.string.vibration, R.string.vibration_note, { it.vibration }) { settings.copy(vibration = it) }
+        rows.action(R.drawable.ic_gamepad, R.string.controller_buttons, R.string.controller_buttons_note, value = { padButtonWords(activity, settings) }) {
+            choosePadButtons(activity, { settings }, ::save)
         }
 
         rows.group(R.string.group_speed)
@@ -81,12 +92,11 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         switch(R.drawable.ic_chip, R.string.option_fast_cores, R.string.option_fast_cores_note, { it.fastCores }) {
             settings.copy(fastCores = it)
         }
-        val needsOrder = Programs.needsOrder(Games.folder(activity, appId))
         switch(
             R.drawable.ic_bolt, R.string.option_fast_translation, R.string.option_fast_translation_note, { it.fastTranslation },
-            shown = { !needsOrder },
+            shown = { facts?.order == false },
         ) { settings.copy(fastTranslation = it) }
-        switch(R.drawable.ic_chip, R.string.option_avx, R.string.option_avx_note, { it.avx }, shown = { settings.translator == Translator.OWN }) {
+        switch(R.drawable.ic_chip, R.string.option_avx, R.string.option_avx_note, { it.avx }, shown = { parts().translator }) {
             settings.copy(avx = it)
         }
         switch(R.drawable.ic_sync, R.string.option_fast_sync, R.string.option_fast_sync_note, { it.fastSync }) {
@@ -106,7 +116,18 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         rows.action(R.drawable.ic_refresh, R.string.option_reset, opens = false) {
             activity.ask(activity.getString(R.string.option_reset_question), R.string.reset) { save(GameSettings()) }
         }
+
+        // Known at once for most games, but one may have to be looked through first.
+        thread(name = "facts") {
+            val found = Facts.of(activity, appId)
+            activity.runOnUiThread {
+                facts = found
+                rows.refresh()
+            }
+        }
     }
+
+    private fun parts() = Parts.choose(activity, appId, settings)
 
     private fun save(next: GameSettings) {
         settings = next
@@ -130,6 +151,13 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         }
     }
 
+    private fun speed(icon: Int, name: Int, note: Int, now: (GameSettings) -> Int, changed: (Int) -> GameSettings) {
+        val words = SPEEDS.map { activity.getString(R.string.percent, it) }
+        rows.action(icon, name, note, value = { activity.getString(R.string.percent, now(settings)) }) {
+            activity.choose(activity.getString(name), words, SPEEDS.indexOf(now(settings))) { save(changed(SPEEDS[it])) }
+        }
+    }
+
     private fun switch(
         icon: Int,
         name: Int,
@@ -142,8 +170,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
     }
 
     private fun chooseProgram() {
-        val root = Games.folder(activity, appId)
-        val programs = Programs.all(root).map { it.relativeTo(root).path }
+        val programs = facts?.programs.orEmpty()
         activity.choose(
             activity.getString(R.string.option_program),
             listOf(activity.getString(R.string.automatic)) + programs,
@@ -180,6 +207,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
             R.array.translators to R.array.translator_notes,
             R.array.controls to R.array.control_notes,
             R.array.touch_modes to R.array.touch_notes,
+            R.array.tilt_modes to R.array.tilt_notes,
         )
     }
 }

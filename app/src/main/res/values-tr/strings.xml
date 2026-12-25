@@ -47,7 +47,7 @@
     <string name="steam_client">Windows için Steam’i aç</string>
     <string name="steam_client_note">Nadiren gerekir: Steam isteyen oyunlar onu kendisi açar</string>
     <string name="windows_test">Oyunlar açılıyor mu, denetle</string>
-    <string name="windows_test_note">Kısa bir test. Yaklaşık 90 MB indirir, 500 MB yer kaplar</string>
+    <string name="windows_test_note">Kısa bir test. Yaklaşık 80 MB indirir, 500 MB yer kaplar</string>
     <string name="copy_report">Raporu kopyala</string>
     <string name="copied">Kopyalandı</string>
     <string name="screenshot">Ekran görüntüsü</string>
@@ -144,7 +144,6 @@
     <string name="starting">Başlatılıyor…</string>
     <string name="preparing_windows">Windows hazırlanıyor. İlk seferde birkaç dakika sürer.</string>
     <string name="step_download">Windows desteği indiriliyor: %%%1$d</string>
-    <string name="step_check">İndirilen dosya denetleniyor…</string>
     <string name="step_unpack">Açılıyor…</string>
     <string name="step_steam_download">Steam indiriliyor…</string>
     <string name="step_steam_install">Steam kuruluyor…</string>
@@ -173,12 +172,14 @@
         <item>Düşük</item>
     </string-array>
     <string-array name="direct3d">
+        <item>Otomatik</item>
         <item>DXVK</item>
-        <item>Deviant (beta)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="translators">
+        <item>Otomatik</item>
         <item>FEX</item>
-        <item>Deviant (beta)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>Otomatik</item>
@@ -287,12 +288,14 @@
         <item>Bulanık, en az RAM</item>
     </string-array>
     <string-array name="direct3d_notes">
-        <item>Çoğu oyunla çalışır</item>
-        <item>Bizimki, hâlâ deneniyor</item>
+        <item>Oyuna ve telefona göre seçilir</item>
+        <item>Standart, Vulkan üzerinde çalışır</item>
+        <item>Bizimki, telefonlar için yapıldı</item>
     </string-array>
     <string-array name="translator_notes">
-        <item>Çoğu oyunla çalışır</item>
-        <item>Bizimki, hâlâ deneniyor</item>
+        <item>Oyuna ve telefona göre seçilir</item>
+        <item>Standart</item>
+        <item>Bizimki, telefonlar için yapıldı</item>
     </string-array>
     <string-array name="control_notes">
         <item>Kol için yapılmış oyunlar</item>
@@ -373,4 +376,74 @@
     <string name="steam_family">Steam Ailesi</string>
     <string name="steam_support">Steam Destek</string>
     <string name="steam_voice_title">Sesli sohbet</string>
+    <string name="done">Bitti</string>
+    <string name="edit_controls">Tuşları düzenle</string>
+    <string name="edit_hint">Tuşları istediğiniz yere sürükleyin</string>
+    <string name="pad_size">Boyut</string>
+    <string name="pad_opacity">Opaklık</string>
+    <string name="pad_button">Ata</string>
+    <string name="pad_add">Ekle</string>
+    <string name="pad_layouts_title">Düzenler</string>
+    <string-array name="pad_layouts">
+        <item>Standart</item>
+        <item>Büyük tuşlar</item>
+        <item>Nişancı</item>
+    </string-array>
+    <string-array name="key_layouts">
+        <item>Standart</item>
+        <item>Ok tuşları, Z, X, C</item>
+        <item>WASD ve fare</item>
+    </string-array>
+    <string-array name="control_kinds">
+        <item>Tuş</item>
+        <item>Çubuk</item>
+        <item>Yön tuşları</item>
+    </string-array>
+    <string-array name="steers">
+        <item>Sol çubuk</item>
+        <item>Sağ çubuk</item>
+        <item>Yön tuşları</item>
+        <item>WASD</item>
+        <item>Ok tuşları</item>
+        <item>Fare</item>
+    </string-array>
+    <string-array name="mouse_buttons">
+        <item>Sol fare tuşu</item>
+        <item>Sağ fare tuşu</item>
+        <item>Orta fare tuşu</item>
+        <item>Tekerlek yukarı</item>
+        <item>Tekerlek aşağı</item>
+    </string-array>
+    <string-array name="mouse_labels">
+        <item>LMB</item>
+        <item>RMB</item>
+        <item>MMB</item>
+        <item>▲</item>
+        <item>▼</item>
+    </string-array>
+    <string name="key_space">Boşluk</string>
+    <string name="control_settings">Kontrol ayarları</string>
+    <string name="camera_speed">Kamera hızı</string>
+    <string name="camera_speed_note">Sağ çubuğun hassasiyeti</string>
+    <string name="mouse_speed">Fare hızı</string>
+    <string name="mouse_speed_note">Dokunmatik yüzey için de geçerli</string>
+    <string name="tilting">Jiroskopla nişan</string>
+    <string name="tilting_note">Kamerayı oynatmak için telefonu çevirin</string>
+    <string-array name="tilt_modes">
+        <item>Kapalı</item>
+        <item>Nişan alırken</item>
+        <item>Her zaman</item>
+    </string-array>
+    <string-array name="tilt_notes">
+        <item>Yalnızca çubuklar</item>
+        <item>LT veya sağ fare tuşu basılıyken</item>
+        <item>Sağ çubukla birlikte</item>
+    </string-array>
+    <string name="vibration">Titreşim</string>
+    <string name="vibration_note">Oyun kolunun, yoksa telefonun</string>
+    <string name="controller_buttons">Oyun kolu tuşları</string>
+    <string name="controller_buttons_note">Bağlı oyun kolunun tuşlarını değiştirin</string>
+    <string name="usual">Standart</string>
+    <string name="step_return">Oyuna dönülüyor…</string>
+    <string name="update_downloading">Güncelleme indiriliyor…</string>
 </resources>

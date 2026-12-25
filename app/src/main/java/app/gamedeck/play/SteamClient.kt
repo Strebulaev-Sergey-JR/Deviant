@@ -70,12 +70,12 @@ object SteamClient {
     }
 
     /**
-     * Whether a game has anything to say to Steam: it carries Valve's library for that, or its
-     * program is wrapped in Valve's lock, which only a running Steam opens. Others start at once.
+     * Whether a [file] says that its game has anything to say to Steam: it is Valve's library for
+     * that, or a program wrapped in Valve's lock, which only a running Steam opens. Others start at once.
      */
-    fun wanted(game: File): Boolean = game.walkTopDown().filter { it.isFile }.any { file ->
+    fun wants(file: File): Boolean {
         val name = file.name.lowercase()
-        name in LIBRARIES || (name.endsWith(".exe") && locked(file))
+        return name in LIBRARIES || (name.endsWith(".exe") && locked(file))
     }
 
     /** Whether the game brings what only Valve's client goes with: its lock, or a client of its own. */

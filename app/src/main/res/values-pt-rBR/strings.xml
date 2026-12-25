@@ -47,7 +47,7 @@
     <string name="steam_client">Abrir o Steam para Windows</string>
     <string name="steam_client_note">Raramente necessário: jogos que precisam do Steam o abrem sozinhos</string>
     <string name="windows_test">Testar se os jogos iniciam</string>
-    <string name="windows_test_note">Teste rápido. Baixa cerca de 90 MB e ocupa 500 MB</string>
+    <string name="windows_test_note">Teste rápido. Baixa cerca de 80 MB e ocupa 500 MB</string>
     <string name="copy_report">Copiar relatório</string>
     <string name="copied">Copiado</string>
     <string name="screenshot">Captura de tela</string>
@@ -144,7 +144,6 @@
     <string name="starting">Iniciando…</string>
     <string name="preparing_windows">Preparando o Windows. Na primeira vez leva alguns minutos.</string>
     <string name="step_download">Baixando o suporte ao Windows: %1$d%%</string>
-    <string name="step_check">Verificando o download…</string>
     <string name="step_unpack">Descompactando…</string>
     <string name="step_steam_download">Baixando o Steam…</string>
     <string name="step_steam_install">Instalando o Steam…</string>
@@ -173,12 +172,14 @@
         <item>Baixo</item>
     </string-array>
     <string-array name="direct3d">
+        <item>Automático</item>
         <item>DXVK</item>
-        <item>Deviant (beta)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="translators">
+        <item>Automático</item>
         <item>FEX</item>
-        <item>Deviant (beta)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>Automática</item>
@@ -287,12 +288,14 @@
         <item>Borrado, o mínimo de RAM</item>
     </string-array>
     <string-array name="direct3d_notes">
-        <item>Funciona com a maioria dos jogos</item>
-        <item>O nosso, ainda em testes</item>
+        <item>Conforme o jogo e o celular</item>
+        <item>Padrão, funciona sobre Vulkan</item>
+        <item>O nosso, feito para celulares</item>
     </string-array>
     <string-array name="translator_notes">
-        <item>Funciona com a maioria dos jogos</item>
-        <item>A nossa, ainda em testes</item>
+        <item>Conforme o jogo e o celular</item>
+        <item>Padrão</item>
+        <item>O nosso, feito para celulares</item>
     </string-array>
     <string-array name="control_notes">
         <item>Para jogos feitos para controle</item>
@@ -373,4 +376,74 @@
     <string name="steam_family">Família Steam</string>
     <string name="steam_support">Suporte Steam</string>
     <string name="steam_voice_title">Chat de voz</string>
+    <string name="done">Concluir</string>
+    <string name="edit_controls">Editar botões</string>
+    <string name="edit_hint">Arraste os botões para onde quiser</string>
+    <string name="pad_size">Tamanho</string>
+    <string name="pad_opacity">Opacidade</string>
+    <string name="pad_button">Atribuir</string>
+    <string name="pad_add">Adicionar</string>
+    <string name="pad_layouts_title">Layouts</string>
+    <string-array name="pad_layouts">
+        <item>Padrão</item>
+        <item>Botões grandes</item>
+        <item>Jogo de tiro</item>
+    </string-array>
+    <string-array name="key_layouts">
+        <item>Padrão</item>
+        <item>Setas, Z, X, C</item>
+        <item>WASD e mouse</item>
+    </string-array>
+    <string-array name="control_kinds">
+        <item>Botão</item>
+        <item>Analógico</item>
+        <item>Direcional</item>
+    </string-array>
+    <string-array name="steers">
+        <item>Analógico esquerdo</item>
+        <item>Analógico direito</item>
+        <item>Direcional</item>
+        <item>WASD</item>
+        <item>Setas</item>
+        <item>Mouse</item>
+    </string-array>
+    <string-array name="mouse_buttons">
+        <item>Botão esquerdo do mouse</item>
+        <item>Botão direito do mouse</item>
+        <item>Botão do meio do mouse</item>
+        <item>Roda para cima</item>
+        <item>Roda para baixo</item>
+    </string-array>
+    <string-array name="mouse_labels">
+        <item>LMB</item>
+        <item>RMB</item>
+        <item>MMB</item>
+        <item>▲</item>
+        <item>▼</item>
+    </string-array>
+    <string name="key_space">Espaço</string>
+    <string name="control_settings">Ajustes de controle</string>
+    <string name="camera_speed">Velocidade da câmera</string>
+    <string name="camera_speed_note">Sensibilidade do analógico direito</string>
+    <string name="mouse_speed">Velocidade do mouse</string>
+    <string name="mouse_speed_note">Também no touchpad</string>
+    <string name="tilting">Mira por giroscópio</string>
+    <string name="tilting_note">Gire o celular para mover a câmera</string>
+    <string-array name="tilt_modes">
+        <item>Desligada</item>
+        <item>Ao mirar</item>
+        <item>Sempre</item>
+    </string-array>
+    <string-array name="tilt_notes">
+        <item>Só analógicos</item>
+        <item>Enquanto LT ou o botão direito do mouse está pressionado</item>
+        <item>Junto com o analógico direito</item>
+    </string-array>
+    <string name="vibration">Vibração</string>
+    <string name="vibration_note">Do controle ou, sem ele, do celular</string>
+    <string name="controller_buttons">Botões do controle</string>
+    <string name="controller_buttons_note">Troque os botões de um controle conectado</string>
+    <string name="usual">Padrão</string>
+    <string name="step_return">Voltando ao jogo…</string>
+    <string name="update_downloading">Baixando a atualização…</string>
 </resources>

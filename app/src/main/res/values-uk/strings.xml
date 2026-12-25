@@ -47,7 +47,7 @@
     <string name="steam_client">Відкрити Steam для Windows</string>
     <string name="steam_client_note">Потрібно рідко: ігри, яким потрібен Steam, запускають його самі</string>
     <string name="windows_test">Перевірити, чи запустяться ігри</string>
-    <string name="windows_test_note">Коротка перевірка. Завантажить близько 90 МБ і займе 500 МБ пам’яті</string>
+    <string name="windows_test_note">Коротка перевірка. Завантажить близько 80 МБ і займе 500 МБ пам’яті</string>
     <string name="copy_report">Скопіювати звіт</string>
     <string name="copied">Скопійовано</string>
     <string name="screenshot">Знімок екрана</string>
@@ -144,7 +144,6 @@
     <string name="starting">Запускаємо…</string>
     <string name="preparing_windows">Готуємо Windows. Першого разу це займе кілька хвилин.</string>
     <string name="step_download">Завантажуємо підтримку Windows: %1$d %%</string>
-    <string name="step_check">Перевіряємо завантажене…</string>
     <string name="step_unpack">Розпаковуємо…</string>
     <string name="step_steam_download">Завантажуємо Steam…</string>
     <string name="step_steam_install">Встановлюємо Steam…</string>
@@ -173,12 +172,14 @@
         <item>Низька</item>
     </string-array>
     <string-array name="direct3d">
+        <item>Автоматично</item>
         <item>DXVK</item>
-        <item>Deviant (бета)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="translators">
+        <item>Автоматично</item>
         <item>FEX</item>
-        <item>Deviant (бета)</item>
+        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>Автоматично</item>
@@ -287,12 +288,14 @@
         <item>Розмито, пам’яті найменше</item>
     </string-array>
     <string-array name="direct3d_notes">
-        <item>Підходить більшості ігор</item>
-        <item>Наш власний, ще перевіряється</item>
+        <item>Добирається під гру й телефон</item>
+        <item>Стандартний, працює поверх Vulkan</item>
+        <item>Наш власний, зроблений для телефонів</item>
     </string-array>
     <string-array name="translator_notes">
-        <item>Підходить більшості ігор</item>
-        <item>Наша власна, ще перевіряється</item>
+        <item>Добирається під гру й телефон</item>
+        <item>Стандартний</item>
+        <item>Наш власний, зроблений для телефонів</item>
     </string-array>
     <string-array name="control_notes">
         <item>Для ігор під контролер</item>
@@ -373,4 +376,74 @@
     <string name="steam_family">Родина Steam</string>
     <string name="steam_support">Підтримка Steam</string>
     <string name="steam_voice_title">Голосовий чат</string>
+    <string name="done">Готово</string>
+    <string name="edit_controls">Змінити кнопки</string>
+    <string name="edit_hint">Перетягніть кнопки куди зручно</string>
+    <string name="pad_size">Розмір</string>
+    <string name="pad_opacity">Видимість</string>
+    <string name="pad_button">Призначити</string>
+    <string name="pad_add">Додати</string>
+    <string name="pad_layouts_title">Розкладки</string>
+    <string-array name="pad_layouts">
+        <item>Стандартна</item>
+        <item>Великі кнопки</item>
+        <item>Для шутерів</item>
+    </string-array>
+    <string-array name="key_layouts">
+        <item>Стандартна</item>
+        <item>Стрілки, Z, X, C</item>
+        <item>WASD і миша</item>
+    </string-array>
+    <string-array name="control_kinds">
+        <item>Кнопка</item>
+        <item>Стік</item>
+        <item>Хрестовина</item>
+    </string-array>
+    <string-array name="steers">
+        <item>Лівий стік</item>
+        <item>Правий стік</item>
+        <item>Хрестовина</item>
+        <item>WASD</item>
+        <item>Стрілки</item>
+        <item>Миша</item>
+    </string-array>
+    <string-array name="mouse_buttons">
+        <item>Ліва кнопка миші</item>
+        <item>Права кнопка миші</item>
+        <item>Середня кнопка миші</item>
+        <item>Колесо вгору</item>
+        <item>Колесо вниз</item>
+    </string-array>
+    <string-array name="mouse_labels">
+        <item>ЛКМ</item>
+        <item>ПКМ</item>
+        <item>СКМ</item>
+        <item>▲</item>
+        <item>▼</item>
+    </string-array>
+    <string name="key_space">Пробіл</string>
+    <string name="control_settings">Налаштування керування</string>
+    <string name="camera_speed">Швидкість камери</string>
+    <string name="camera_speed_note">Чутливість правого стіка</string>
+    <string name="mouse_speed">Швидкість миші</string>
+    <string name="mouse_speed_note">Діє і на тачпад</string>
+    <string name="tilting">Гіроскоп</string>
+    <string name="tilting_note">Камера повертається разом із телефоном</string>
+    <string-array name="tilt_modes">
+        <item>Вимкнено</item>
+        <item>Під час прицілювання</item>
+        <item>Завжди</item>
+    </string-array>
+    <string-array name="tilt_notes">
+        <item>Лише стіки</item>
+        <item>Поки затиснуто LT або праву кнопку миші</item>
+        <item>Разом із правим стіком</item>
+    </string-array>
+    <string name="vibration">Вібрація</string>
+    <string name="vibration_note">Геймпада, а без нього — телефона</string>
+    <string name="controller_buttons">Кнопки геймпада</string>
+    <string name="controller_buttons_note">Перепризначення кнопок під’єднаного геймпада</string>
+    <string name="usual">Стандартні</string>
+    <string name="step_return">Повертаємося до гри…</string>
+    <string name="update_downloading">Завантажуємо оновлення…</string>
 </resources>
