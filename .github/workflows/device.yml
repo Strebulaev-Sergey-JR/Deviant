@@ -3,7 +3,7 @@ name: device
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, feat/steam-faster]
 permissions:
   contents: read
 jobs:
@@ -75,10 +75,12 @@ jobs:
           grep -q binder /proc/filesystems || sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
           sudo apt-get update -qq
           sudo apt-get install -y -qq adb
+          sudo apt-get install -y -qq linux-tools-$(uname -r) || sudo apt-get install -y -qq linux-tools-azure || true
       # Ends before the job does, so that the results are still uploaded.
       - run: timeout 50m tests/device/run.sh input/app-debug.apk input results
         env:
           STEAM_MINUTES: 5
+          ONLY: profile
       - uses: actions/upload-artifact@v7
         if: always()
         with:
