@@ -43,7 +43,8 @@ private:
 // What this processor has.
 Extras extras();
 // Finds out how it keeps the order of memory at the least cost. No way is the best one on all of them,
-// so each is tried for a moment. `newer` tells whether it has the loads of ARMv8.3.
+// so each is tried for a moment. `newer` tells whether it may use the loads of ARMv8.3, and
+// `extras.offsets` is taken back where those are slower with a distance.
 void fastestOrder(Options& options, bool newer);
 
 double sine(double);
