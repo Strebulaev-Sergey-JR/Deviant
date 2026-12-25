@@ -201,7 +201,7 @@ static void threads() {
 // here: only what is done with the flag is on it.
 #ifdef _WIN64
 #define NAME(name) #name
-#define TO_LIST ".zero 252\n .quad told_list\n .zero 56\n"
+#define LIST ".long 320\n .zero 252\n .quad told_list\n .zero 56\n"
 __asm__(R"(
     .text
 told_start:
@@ -226,7 +226,7 @@ told_end:
 )");
 #else
 #define NAME(name) "_" #name
-#define TO_LIST ".zero 156\n .long told_list\n .zero 32\n"
+#define LIST ".long 192\n .zero 156\n .long told_list\n .zero 28\n"
 __asm__(R"(
     .text
 told_start:
@@ -257,7 +257,7 @@ told_take:
 told_end:
 )");
 #endif
-__asm__(".section .rdata,\"dr\"\n .p2align 4\n .globl " NAME(_load_config_used) "\n" NAME(_load_config_used) ":\n .long 320\n" TO_LIST R"(
+__asm__(".section .rdata,\"dr\"\n .p2align 4\n .globl " NAME(_load_config_used) "\n" NAME(_load_config_used) ":\n" LIST R"(
     .p2align 2
 told_list:
     .long 24, 0x10000
