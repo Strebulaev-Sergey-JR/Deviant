@@ -75,7 +75,8 @@ collect() { # name
 held() {
     as_app 'for p in /proc/[0-9]*; do
         [ -r $p/smaps_rollup ] || continue
-        echo "$(grep -E "^(Pss|Pss_Anon|Pss_File|Rss|SwapPss):" $p/smaps_rollup | tr -s " " | cut -d" " -f1,2 | tr "\n" " ") $(tr "\0" " " < $p/cmdline | cut -c1-150)"
+        # Not with echo, which would take the "\t" in a Windows path for a tab.
+        printf "%s\n" "$(grep -E "^(Pss|Pss_Anon|Pss_File|Rss|SwapPss):" $p/smaps_rollup | tr -s " " | cut -d" " -f1,2 | tr "\n" " ") $(tr "\0" " " < $p/cmdline | cut -c1-150)"
     done' 2>/dev/null | sort -t' ' -k4 -rn
 }
 
@@ -131,7 +132,7 @@ room window
 below "Windows' libraries are on the disk once" "$(taken files/wine)" 60000
 below "the runtime has no pages of zeros on the disk" "$(taken files/runtime)" 560000
 for name in tabtip start cmd conhost; do
-    if grep -q "$name\.exe" "$results/window.memory.txt"; then say "FAIL no $name beside the game"; failed=1; else say "PASS no $name beside the game"; fi
+    if grep -q "$name\.exe" "$results/window.ps.txt"; then say "FAIL no $name beside the game"; failed=1; else say "PASS no $name beside the game"; fi
 done
 
 say "menu and switching away"
@@ -377,7 +378,7 @@ sleep 5
 collect game-steam
 check "the game starts although Steam never signed in" '^window 1280 720' "$results/game-steam.test.log"
 for name in tabtip start cmd conhost steamwebhelper; do
-    if grep -q "$name\.exe" "$results/game-steam.memory.txt"; then say "FAIL no $name beside the game"; failed=1; else say "PASS no $name beside the game"; fi
+    if grep -q "$name\.exe" "$results/game-steam.ps.txt"; then say "FAIL no $name beside the game"; failed=1; else say "PASS no $name beside the game"; fi
 done
 
 head -50 "$results"/*.test.log
