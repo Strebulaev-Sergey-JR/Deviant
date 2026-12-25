@@ -25,6 +25,7 @@ object Report {
     private const val STEAM_LINES = 20
     private const val FILES = 40
     private const val ENGINE_LINES = 30
+    private const val DRIVER_LINES = 6
     private const val TRANSLATOR_LINES = 8
     private const val LIMIT = 12_000
     private const val SAMPLES = 12
@@ -34,6 +35,7 @@ object Report {
     private val SIZES = setOf("taken", "saved", "disk", "textures", "targets", "buffers", "staging", "loose")
     private val SIGN_INS = Regex("eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_.-]+")
     private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck|Deviant")
+    private val DRIVERS = Regex("TU_AUTOTUNE: Algorithm|^gamedeck: video/.* is decoded by ")
     private val ERRORS = Regex(":err:|^err: |^wine: |Unhandled|Assertion")
 
     /** Lines that every start has by the hundred. */
@@ -133,10 +135,10 @@ object Report {
         section("Running", running())
         section("Steam for this game", steamState(context, appId))
         section("Ended", exits(context))
-        // Unity games keep their own account of how far they got, and why they stopped.
-        val engine = File(context.filesDir, "wine/prefix/drive_c/users/steamuser/AppData/LocalLow")
-            .walkTopDown().maxDepth(3).filter { it.name == "Player.log" }.maxByOrNull { it.lastModified() }
-        section("Game's own log", engine?.let { file -> tail(file, ENGINE_LINES) { it.isNotBlank() } }.orEmpty())
+        val system = android()
+        val drivers = log?.let { file -> tail(file, DRIVER_LINES, DRIVERS::containsMatchIn) }.orEmpty() + system.filter(DRIVERS::containsMatchIn)
+        section("Drivers", drivers.distinct().takeLast(DRIVER_LINES))
+        section("Game's own log", engineLog(context)?.let { file -> tail(file, ENGINE_LINES) { it.isNotBlank() } }.orEmpty())
         val translator = File(context.cacheDir, "wine/dxvk").listFiles().orEmpty().filter { it.extension == "log" }
         section(
             "Translator's logs",
@@ -154,7 +156,7 @@ object Report {
         // A run through Steam is about Steam: what it says must not be what the limit cuts off.
         val throughSteam = "gamedeck-wait.exe" in started || "steam.exe" in started
         if (throughSteam) steamLogs()
-        section("Android", android())
+        section("Android", system.filter(TELLING::containsMatchIn).takeLast(LOGCAT_LINES))
         section("Log", log?.let { tail(it, LOG_LINES, ::wanted) }.orEmpty())
         if (appId > 0) {
             // The names tell what a game is built with.
@@ -163,6 +165,16 @@ object Report {
         }
     // A report is sent to others: no sign-in may be in it, whatever printed one.
     }.replace(SIGN_INS, "<sign-in>").take(LIMIT)
+
+    /**
+     * Unity games keep their own account of how far they got, and why they stopped. After a start that
+     * went well they are told not to, see [Unity], and an account from before that would only mislead.
+     */
+    private fun engineLog(context: Context): File? {
+        val started = file(context).lastModified()
+        return File(context.filesDir, "wine/prefix/drive_c/users/steamuser/AppData/LocalLow").walkTopDown().maxDepth(3)
+            .filter { it.name == "Player.log" && it.lastModified() >= started }.maxByOrNull { it.lastModified() }
+    }
 
     /** Whether the game ran with a signed-in client, and what both sides said of each other. */
     private fun steamState(context: Context, appId: Int): List<String> {
@@ -174,8 +186,7 @@ object Report {
         } else {
             tail(connection, 8) { "Log" in it || "U:1:" in it }.map { it.take(160) }
         }
-        val game = File(prefix, "users/steamuser/AppData/LocalLow").walkTopDown().maxDepth(3)
-            .filter { it.name == "Player.log" && appId > 0 }.maxByOrNull { it.lastModified() }
+        val game = if (appId > 0) engineLog(context) else null
         val said = game?.let { log -> tail(log, 10) { "steam" in it.lowercase() && ":" in it && "(" !in it } }.orEmpty()
         val why = SteamChoice.why(context, appId)
         return listOf("  script: ${state.ifEmpty { "nothing yet" }}${if (why.isEmpty()) "" else ", Valve's client for: $why"}") + logon + said.map { "  game: ${it.trim().take(200)}" }
@@ -231,7 +242,8 @@ object Report {
     private fun android(): List<String> = try {
         val logcat = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "brief", "-t", "3000"))
         logcat.inputStream.bufferedReader().useLines { all ->
-            all.filter { line -> !line.startsWith("V/") && "avc:" !in line && TELLING.containsMatchIn(line) }.toList().takeLast(LOGCAT_LINES).map { it.take(250) }
+            all.filter { line -> !line.startsWith("V/") && "avc:" !in line && (TELLING.containsMatchIn(line) || DRIVERS.containsMatchIn(line)) }
+                .map { it.take(250) }.toList()
         }
     } catch (e: IOException) {
         listOf(e.toString())

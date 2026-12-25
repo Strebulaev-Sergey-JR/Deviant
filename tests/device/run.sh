@@ -283,6 +283,11 @@ below "what it uses stays at hand, in milliseconds" "$(sed -n 's/.*longest look 
 below "it takes less than half of what it took" "$(together memory-true)" $(($(together memory-false) / 2))
 as_app "rm files/settings/0.json"
 
+say "what times the drivers of a graphics chip"
+place=$(on pm path $package | tr -d '\r' | sed -n 's/^package:\(.*\)\/base.apk$/\1/p')
+as_app "/system/bin/linker64 $place/lib/arm64/libgamedeck_passes.so 256 144" > "$results/passes.txt" 2>&1
+check "it is in the app, and tells the times or why there are none" '^frame [0-9.]+ ms|^failed: ' "$results/passes.txt"
+
 say "a downloaded game, found and started the way Play does it"
 as_app "mkdir -p files/games/999/bin && cp files/test/window.exe files/games/999/bin/Game.exe"
 # Without Steam here; going through it is tried further on, once it is installed.
@@ -384,6 +389,8 @@ as_app "cp files/test/cpu64.exe files/games/999/bin/Game.exe"
 # One of our parts is left out at a time. The translator is the first or the second, by whether this
 # phone can draw with our Direct3D.
 : > "$results/gave-up.said.txt"
+# It also looks like one made with Unity.
+as_app "mkdir -p files/games/999/bin/Game_Data && echo 2021.3.5f1 > files/games/999/bin/Game_Data/globalgamemanagers"
 for turn in 1 2 3; do
     play_game
     # The game takes the whole process of the app with it as it ends.
@@ -393,6 +400,7 @@ for turn in 1 2 3; do
         device logcat -d | grep -q 'the desktop ended with' && sleep 3 && break
     done
     collect gives-up-$turn
+    as_app "cat files/last-command" > "$results/gives-up-$turn.command.txt"
     cat "$results/gives-up-$turn.logcat.txt" >> "$results/gave-up.said.txt"
     # What came of the last start may be judged only at this one.
     grep -q 'own parts with 999: without TRANSLATOR' "$results/gave-up.said.txt" && break
@@ -404,10 +412,13 @@ wait_for '^window' 180
 sleep 3
 collect gave-up
 cat "$results/gave-up.logcat.txt" >> "$results/gave-up.said.txt"
+as_app "cat files/last-command" > "$results/gave-up.command.txt"
+check "a game made with Unity is told how to do well on a phone" 'Game.exe -nolog -job-worker-count [234]$' "$results/gives-up-1.command.txt"
+check "it keeps its own log after a start that came to nothing" 'Game.exe -job-worker-count [234]$' "$results/gave-up.command.txt"
 check "the app sees that it came to nothing, and leaves out the translator alone" 'own parts with 999: without TRANSLATOR' "$results/gave-up.said.txt"
 check "its next start works" '^window 1280 720' "$results/gave-up.test.log"
 if grep -q gamedeckcpu "$results/gave-up.wine.log"; then say "FAIL with the ready-made ones"; failed=1; else say "PASS with the ready-made ones"; fi
-as_app "rm -rf files/parts"
+as_app "rm -rf files/parts files/games/999/bin/Game_Data"
 
 say "a Windows folder and a runtime as earlier versions of the app left them"
 on am force-stop $package
