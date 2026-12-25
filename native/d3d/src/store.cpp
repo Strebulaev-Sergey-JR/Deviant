@@ -17,6 +17,7 @@ constexpr VkDeviceSize AT_ONCE = 2 << 20;     // loaded in one submission while 
 constexpr float BAD_BLOCK = 400;              // mean squared error of one block, among those tried
 constexpr float WORST_BLOCK = 900;            // and among all of them
 constexpr uint32_t BLOCKS = 60;               // rows that are whole blocks of 4, 5 and 6
+constexpr VkDeviceSize MOVED_AT_ONCE = 1 << 20;
 
 uint64_t setting(const char* name, uint64_t otherwise) {
     char value[24] = {};
@@ -699,31 +700,43 @@ bool Store::advance(Renderer& r, Job& job) {
     return end();
 }
 
-// Moves what is left in nearly empty pieces of memory together, so that the pieces can be given back.
+// Moves what is left in partly empty pieces of memory together, so that the pieces can be given back.
+// A little at a time: the chip copies it within the frame.
 void Store::tidy(Renderer& r) {
-    ULONGLONG now = GetTickCount64();
-    if (now - tidiedAt_ < 2000 || !jobs_.empty()) return;
-    tidiedAt_ = now;
+    if (!jobs_.empty()) return;
+    const ULONGLONG now = GetTickCount64();
+    Chunk* from = gpu_.leaving();
+    if (!from && now < tidyAt_) return;
     std::vector<Ref<Image>> moved;
     {
         Guard guard(lock_);
-        std::map<Chunk*, VkDeviceSize> ours;
+        if (!from) {
+            tidyAt_ = now + 1000;
+            std::map<Chunk*, VkDeviceSize> ours;
+            for (Image* i : images_)
+                if (i->handle) ours[i->memory.chunk] += i->memory.size;
+            from = gpu_.clearOut(ours);
+            if (!from) return;
+        }
+        VkDeviceSize bytes = 0;
         for (Image* i : images_)
-            if (i->handle && !i->keep->job) ours[i->memory.chunk] += i->memory.size;
-        Chunk* worst = gpu_.sparsest(ours);
-        if (!worst) return;
-        for (Image* i : images_)
-            if (i->handle && !i->keep->job && i->memory.chunk == worst && i->tryHold()) {
+            if (i->handle && !i->keep->job && i->memory.chunk == from && bytes < MOVED_AT_ONCE && i->tryHold()) {
+                bytes += i->memory.size;
                 moved.push_back(Ref<Image>(i));
                 i->drop();
             }
     }
+    bool stuck = moved.empty();
     for (auto& held : moved) {
         Image& i = *held;
         VkImage handle = VK_NULL_HANDLE;
         Memory memory;
         VkFormat now = i.instead ? smallFormat(i.keep->block, isLight(i.format.vk)) : i.format.vk;
-        if (FAILED(i.make(now, i.gone, handle, memory))) break;
+        // Into a new piece it would only change places.
+        if (FAILED(i.make(now, i.gone, handle, memory, false))) {
+            stuck = true;
+            break;
+        }
         VkCommandBuffer c = r.prepare({&i}, {});
         VkImageMemoryBarrier2 b = fresh(handle);
         wait(gpu_, c, &b, nullptr);
@@ -739,7 +752,10 @@ void Store::tidy(Renderer& r) {
         i.become(handle, memory, i.instead, i.gone);
         i.keep->seenUse = i.lastUse;
     }
-    gpu_.sparsest({});
+    if (!stuck) return;
+    // What has moved has filled gaps elsewhere, and there will be others.
+    gpu_.stay();
+    tidyAt_ = now + 10000;
 }
 
 void Store::readBack(Renderer& r, Job& job) {

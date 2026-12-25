@@ -36,7 +36,7 @@ void hand(Resource& r, bool toProcessor, uint32_t subresource) {
         if (b->coherent) return;
         Memory m;
         m.memory = b->front.memory;
-        hand(r.gpu, toProcessor, m, b->front.memoryOffset, b->desc.ByteWidth);
+        hand(r.gpu, toProcessor, m, b->front.offset, b->desc.ByteWidth);
     } else if (Image* i = r.image(); !i->memory.coherent) {
         hand(r.gpu, toProcessor, i->memory, i->memory.offset + i->layouts[subresource].offset, i->layouts[subresource].size);
     }
@@ -510,7 +510,7 @@ HRESULT Context::Map(ID3D11Resource* resource, UINT subresource, D3D11_MAP type,
                 emit([b = Ref<Buffer>(b), bytes](Renderer& to) {
                     Slice s = b->fresh();
                     memcpy(s.mapped, bytes->data(), bytes->size());
-                    to.rename(*b, s);
+                    to.rename(*b, s, true);
                 });
             } else if (known == mappings_.end()) {
                 return D3D11_ERROR_DEFERRED_CONTEXT_MAP_WITHOUT_INITIAL_DISCARD;
@@ -588,7 +588,7 @@ void Context::replaceBuffer(Buffer& buffer, const void* data) {
         emit([b = Ref<Buffer>(&buffer), bytes](Renderer& r) {
             Slice s = b->fresh();
             memcpy(s.mapped, bytes->data(), bytes->size());
-            r.rename(*b, s);
+            r.rename(*b, s, true);
         });
         return;
     }

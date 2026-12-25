@@ -98,16 +98,6 @@ public:
     virtual Image* image() { return nullptr; }
 };
 
-// Where the contents of a buffer are at present.
-struct Slice {
-    VkBuffer buffer = VK_NULL_HANDLE;
-    VkDeviceSize offset = 0;
-    uint8_t* mapped = nullptr;
-    VkDeviceMemory memory = VK_NULL_HANDLE;
-    VkDeviceSize memoryOffset = 0;
-    bool operator==(const Slice& o) const { return buffer == o.buffer && offset == o.offset; }
-};
-
 class Buffer final : public Child<ID3D11Buffer, Resource> {
 public:
     Buffer(Device* device, Gpu& gpu, const D3D11_BUFFER_DESC& desc) : Child(device, gpu), desc(desc) { bind = desc.BindFlags; }
@@ -125,8 +115,9 @@ public:
     // An unused place for new contents, so that nobody waits for the chip to be done with the old.
     // Any thread.
     Slice fresh();
-    // Makes [slice] what commands from now on see. The recording thread.
-    void rename(const Slice& slice);
+    // Makes [slice] what commands from now on see. The recording thread. One that comes [late], out of a
+    // list, is not where the thread that draws goes on writing.
+    void rename(const Slice& slice, bool late = false);
     // Whether new contents may simply go to a new place.
     bool renames() const {
         return desc.Usage != D3D11_USAGE_STAGING && !(desc.BindFlags & (D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_STREAM_OUTPUT | D3D11_BIND_RENDER_TARGET)) &&
@@ -136,27 +127,17 @@ public:
     D3D11_BUFFER_DESC desc;
     Slice slice;        // for the recording thread
     Slice front;        // for the thread that draws
-    uint32_t stages = 0;  // where it was ever bound: bits of what to bind again
+    uint32_t stages = 0;  // where it was ever bound: bits of what to bind again, for numbers from the first on, for views from the eighth
     Ref<Buffer> counter;  // how much stream output has written
     bool coherent = true;
 
 private:
-    struct Block {
-        VkBuffer buffer;
-        Memory memory;
-    };
-    struct Retired {
-        Slice slice;
-        uint64_t submission;
-    };
-    bool grow(uint32_t count);
+    // The recording thread is done with it.
+    void part(Slice& old);
 
-    VkDeviceSize stride_ = 0;
-    Mutex lock_;
-    std::vector<Block> blocks_;
-    std::vector<Slice> unused_;
-    std::deque<Retired> retired_;
-    uint32_t next_ = 1;
+    std::atomic<Shelf*> shelf_ = nullptr;
+    bool late_ = false;  // whether [slice] came out of a list
+    Slice aside_;        // where [front] may still be, while it did
 };
 
 struct ImageDesc {
@@ -214,8 +195,9 @@ public:
     uint32_t subresources() const { return desc.mips * desc.layers; }
     // How [mip] lies in plain memory, rows one after another.
     SubresourceLayout packed(uint32_t mip) const;
-    // An image like this one with nothing in it, but kept [as] another format, or without the first [less] mips.
-    HRESULT make(VkFormat as, uint32_t less, VkImage& image, Memory& memory) const;
+    // An image like this one with nothing in it, but kept [as] another format, or without the first [less]
+    // mips. Unless memory may [grow] it has to fit in where there is room already.
+    HRESULT make(VkFormat as, uint32_t less, VkImage& image, Memory& memory, bool grow = true) const;
     bool viewable(VkFormat as) const;
     // Puts another image in the place of the present one, for all views of it. The recording thread.
     void become(VkImage image, const Memory& memory, VkFormat instead, uint32_t gone, uint8_t ways = 0);
@@ -398,8 +380,15 @@ public:
     VkDeviceSize start = 0, bytes = 0;
     bool raw = false;  // read by words, not by a format
 
-    // The view of a buffer with a format, for where its contents are now.
-    VkBufferView texels(const Slice& slice);
+    uint64_t serial = 0;  // of [view]
+
+    // The view of a buffer with a format, for where its contents are now. Null when it cannot be had.
+    struct Texels {
+        Slice slice;
+        VkBufferView view;
+        uint64_t serial;
+    };
+    const Texels* texels(const Slice& slice);
 
     bool overlaps(const View& o) const {
         if (!(resource == o.resource.get())) return false;
@@ -410,10 +399,6 @@ public:
     }
 
 private:
-    struct Texels {
-        Slice slice;
-        VkBufferView view;
-    };
     std::vector<Texels> texels_;
     VkImageViewType type_ = VK_IMAGE_VIEW_TYPE_2D;
     VkImageAspectFlags aspects_ = 0;

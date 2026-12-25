@@ -11,65 +11,42 @@ namespace gd {
 // ================ Buffers ================
 
 Buffer::~Buffer() {
-    if (blocks_.empty()) return;
-    gpu.later([gpu = &gpu, blocks = std::move(blocks_)] {
-        for (auto& b : blocks) {
-            gpu->vk.DestroyBuffer(gpu->device, b.buffer, nullptr);
-            gpu->release(b.memory);
-        }
-    });
-}
-
-bool Buffer::grow(uint32_t count) {
-    Block block;
-    Use use = desc.Usage == D3D11_USAGE_STAGING && (desc.CPUAccessFlags & D3D11_CPU_ACCESS_READ) ? Use::Readback : Use::Upload;
-    VkBufferUsageFlags usage = ALL_BUFFER_USES;
-    if (gpu.caps.transformFeedback)
-        usage |= VK_BUFFER_USAGE_TRANSFORM_FEEDBACK_BUFFER_BIT_EXT | VK_BUFFER_USAGE_TRANSFORM_FEEDBACK_COUNTER_BUFFER_BIT_EXT;
-    if (!gpu.createBuffer(stride_ * count, usage, use, block.buffer, block.memory)) return false;
-    coherent = block.memory.coherent;
-    blocks_.push_back(block);
-    for (uint32_t i = count; i--;)
-        unused_.push_back({block.buffer, i * stride_, block.memory.mapped + i * stride_, block.memory.memory, block.memory.offset + i * stride_});
-    return true;
+    gpu.retire(slice, gpu.recording);
+    gpu.retire(aside_, gpu.recording);
 }
 
 bool Buffer::create(const D3D11_SUBRESOURCE_DATA* data) {
-    // Rounded up, so that a shader that reads a whole register at the end stays inside.
-    stride_ = alignUp<VkDeviceSize>(std::max(desc.ByteWidth, 16u), 256);
-    if (!grow(1)) return false;
-    slice = front = unused_.back();
-    unused_.pop_back();
+    const Use use = desc.Usage == D3D11_USAGE_STAGING && (desc.CPUAccessFlags & D3D11_CPU_ACCESS_READ) ? Use::Readback : Use::Upload;
+    const VkDeviceSize size = std::max(desc.ByteWidth, 16u);
+    if (!gpu.place(size, use, slice)) return false;
+    front = slice;
+    coherent = slice.slab->memory.coherent;
     if (data && data->pSysMem) memcpy(slice.mapped, data->pSysMem, desc.ByteWidth);
-    else memset(slice.mapped, 0, stride_);
+    // To the end of the place: a shader may read a whole register there.
+    else memset(slice.mapped, 0, size_t(slice.slab->memory.size));
     return true;
 }
 
 Slice Buffer::fresh() {
-    Guard guard(lock_);
-    if (unused_.empty() && !retired_.empty()) {
-        uint64_t done = gpu.completed();
-        while (!retired_.empty() && retired_.front().submission <= done) {
-            unused_.push_back(retired_.front().slice);
-            retired_.pop_front();
-        }
-    }
-    if (unused_.empty()) {
-        // Twice as many each time, up to a megabyte at once.
-        next_ = std::min<uint32_t>(next_ * 2, uint32_t(std::max<VkDeviceSize>(1, (1 << 20) / stride_)));
-        if (!grow(next_)) return front;
-    }
-    Slice s = unused_.back();
-    unused_.pop_back();
-    return s;
+    Shelf* shelf = shelf_;
+    if (!shelf) shelf_ = shelf = &gpu.shelf(std::max(desc.ByteWidth, 16u));
+    Slice s;
+    return gpu.fresh(*shelf, s) ? s : front;
 }
 
-void Buffer::rename(const Slice& to) {
+void Buffer::part(Slice& old) {
+    gpu.retire(old, lastUse || earlyUse ? gpu.recording.load() : 0);
+    old = {};
+}
+
+void Buffer::rename(const Slice& to, bool late) {
     if (to == slice) return;
     Slice old = std::exchange(slice, to);
+    if (late && !late_) aside_ = old;
+    else part(old);
+    if (!late) part(aside_);
+    late_ = late;
     writtenIn = readIn = 0;
-    Guard guard(lock_);
-    retired_.push_back({old, lastUse || earlyUse ? gpu.recording.load() : 0});
 }
 
 HRESULT Buffer::QueryInterface(REFIID iid, void** out) { return answer<ID3D11Buffer, ID3D11Resource, ID3D11DeviceChild>(this, iid, out); }
@@ -228,7 +205,7 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
     return failed ? E_OUTOFMEMORY : S_OK;
 }
 
-HRESULT Image::make(VkFormat as, uint32_t less, VkImage& image, Memory& into) const {
+HRESULT Image::make(VkFormat as, uint32_t less, VkImage& image, Memory& into, bool grow) const {
     const uint32_t skipped = dropped + less;
     VkImageCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
     info.imageType = desc.dimension == D3D11_RESOURCE_DIMENSION_TEXTURE1D ? VK_IMAGE_TYPE_1D
@@ -302,7 +279,7 @@ HRESULT Image::make(VkFormat as, uint32_t less, VkImage& image, Memory& into) co
     VkMemoryDedicatedRequirements alone = {VK_STRUCTURE_TYPE_MEMORY_DEDICATED_REQUIREMENTS};
     VkMemoryRequirements2 needs = {VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2, &alone};
     gpu.vk.GetImageMemoryRequirements2(gpu.device, &which, &needs);
-    if (!gpu.allocate(needs.memoryRequirements, Use::Image, alone.prefersDedicatedAllocation, image, into) ||
+    if (!gpu.allocate(needs.memoryRequirements, Use::Image, alone.prefersDedicatedAllocation, image, into, grow) ||
         gpu.vk.BindImageMemory(gpu.device, image, into.memory, into.offset) != VK_SUCCESS) {
         gpu.vk.DestroyImage(gpu.device, image, nullptr);
         gpu.release(into);
@@ -656,6 +633,7 @@ bool View::lookAgain() {
     }
     info.subresourceRange = {aspects_, from, count, layer, layers};
     if (gpu.vk.CreateImageView(gpu.device, &info, nullptr, &view) != VK_SUCCESS) view = VK_NULL_HANDLE;
+    serial = gpu.serial();
     return view;
 }
 
@@ -671,9 +649,9 @@ View::~View() {
     });
 }
 
-VkBufferView View::texels(const Slice& slice) {
+const View::Texels* View::texels(const Slice& slice) {
     for (auto& t : texels_)
-        if (t.slice == slice) return t.view;
+        if (t.slice == slice) return &t;
     // Contents that keep moving would leave a view behind for each place.
     if (texels_.size() >= 32) {
         gpu.later([gpu = &gpu, old = std::move(texels_)] {
@@ -688,9 +666,9 @@ VkBufferView View::texels(const Slice& slice) {
     // One view can only cover so many texels.
     info.range = std::min<VkDeviceSize>(bytes / format.bytes, gpu.caps.properties.limits.maxTexelBufferElements) * format.bytes;
     VkBufferView made = VK_NULL_HANDLE;
-    if (gpu.vk.CreateBufferView(gpu.device, &info, nullptr, &made) != VK_SUCCESS) return VK_NULL_HANDLE;
-    texels_.push_back({slice, made});
-    return made;
+    if (gpu.vk.CreateBufferView(gpu.device, &info, nullptr, &made) != VK_SUCCESS) return nullptr;
+    texels_.push_back({slice, made, gpu.serial()});
+    return &texels_.back();
 }
 
 namespace {

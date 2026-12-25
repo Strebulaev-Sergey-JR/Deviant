@@ -129,7 +129,7 @@ private:
     uint64_t onDisk_ = 0;
 
     std::vector<std::unique_ptr<Job>> jobs_;
-    ULONGLONG lookedAt_ = 0, reportedAt_ = 0, tidiedAt_ = 0;
+    ULONGLONG lookedAt_ = 0, reportedAt_ = 0, tidyAt_ = 0;
     uint32_t hurried_ = 0, patience_ = 1;
     VkDeviceSize loaded_ = 0;  // in this submission
     VkDeviceSize saved_ = 0;   // what the images would take beyond what they do
