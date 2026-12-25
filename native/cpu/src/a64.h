@@ -89,6 +89,14 @@ struct Assembler : Words {
         return true;
     }
 
+    // The page of an address, if it is within 4 GB of this place in the code. Code runs where it is written.
+    bool adrp(Reg d, uint64_t address) {
+        const int64_t pages = int64_t(address >> 12) - int64_t(uint64_t(code) >> 12);
+        if (pages < -(1 << 20) || pages >= 1 << 20) return false;
+        put(0x90000000u | (uint32_t(pages) & 3) << 29 | (uint32_t(pages) >> 2 & 0x7FFFF) << 5 | uint32_t(d));
+        return true;
+    }
+
     void movImm(Reg d, uint64_t value) {
         const bool x = value >> 32;
         const int parts = x ? 4 : 2;
@@ -105,6 +113,12 @@ struct Assembler : Words {
         }
         const bool inverted = ones > zeros;
         const uint16_t common = inverted ? 0xFFFF : 0;
+        // Addresses in libraries mostly have three parts, and lie near the translated code.
+        const uint32_t rest = uint32_t(value & 0xFFF);
+        if (x && parts - (inverted ? ones : zeros) > 1 + (rest != 0) && adrp(d, value)) {
+            if (rest) addSubImm(true, false, false, d, d, rest);
+            return;
+        }
         bool first = true;
         for (int i = 0; i < parts; i++) {
             const uint16_t part = uint16_t(value >> 16 * i);

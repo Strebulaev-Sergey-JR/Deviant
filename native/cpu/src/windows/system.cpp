@@ -27,8 +27,18 @@ uint32_t* takeCodeRoom(size_t size) {
     // As high as possible: the lower part belongs to the program.
 #ifdef __arm64ec__
     // Marked as code for the processor itself, or it would be taken for x86 code.
-    struct { uint64_t kind, value; } parameter = {5, 0x40};
-    const NTSTATUS status = NtAllocateVirtualMemoryEx(nt::PROCESS, &at, &whole, MEM_RESERVE | MEM_COMMIT | MEM_TOP_DOWN, PAGE_EXECUTE_READWRITE, &parameter, 1);
+    struct { uint64_t kind, value; } parameters[2] = {{5, 0x40}, {}};
+    // Libraries lie in 4 GB of their own. Code right behind these finds what is in there from where it is itself.
+    constexpr uint64_t RANGE = 1ull << 32;
+    struct { uint64_t lowest, highest, multipleOf; } where = {(uint64_t(&NtClose) | (RANGE - 1)) + 1, 0, 0};
+    where.highest = where.lowest + RANGE / 4 - 1;
+    parameters[1] = {1, uint64_t(&where)};
+    NTSTATUS status = NtAllocateVirtualMemoryEx(nt::PROCESS, &at, &whole, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE, parameters, 2);
+    if (status) {
+        at = nullptr;
+        whole = size;
+        status = NtAllocateVirtualMemoryEx(nt::PROCESS, &at, &whole, MEM_RESERVE | MEM_COMMIT | MEM_TOP_DOWN, PAGE_EXECUTE_READWRITE, parameters, 1);
+    }
 #else
     const NTSTATUS status = NtAllocateVirtualMemory(nt::PROCESS, &at, 0, &whole, MEM_RESERVE | MEM_COMMIT | MEM_TOP_DOWN, PAGE_EXECUTE_READWRITE);
 #endif

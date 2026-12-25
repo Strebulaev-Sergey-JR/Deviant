@@ -517,7 +517,10 @@ Translator::Place Translator::place(const Instruction& i, int size) {
     const Address& a = i.address;
     const bool x = a.wide;
     if (a.relative) {
-        movImm(PLACE, x ? i.next() + a.offset : uint32_t(i.next() + a.offset));
+        const uint64_t to = x ? i.next() + a.offset : uint32_t(i.next() + a.offset);
+        const int32_t rest = to & 0xFFF;
+        if (rest && !needsWhole(i) && offsetFits(rest, logOf(size)) && adrp(PLACE, to)) return {PLACE, rest};
+        movImm(PLACE, to);
         return {PLACE, 0};
     }
     if (a.small) {
