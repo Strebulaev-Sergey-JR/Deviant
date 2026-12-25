@@ -1,6 +1,8 @@
 package app.gamedeck.play
 
 import android.content.Context
+import android.os.Process
+import app.gamedeck.Games
 import app.gamedeck.R
 import app.gamedeck.Wine
 import java.io.File
@@ -11,6 +13,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
+import kotlin.concurrent.thread
 
 /**
  * Valve's own Steam client for Windows, installed from Valve's servers into the same Windows folder
@@ -68,6 +71,36 @@ object SteamClient {
         packages.filter { ".zip." in it.name }.forEach { it.delete() }
         File(folder, "steam.exe.old").delete()
     }
+
+    /**
+     * Gives back the room of a client that no game on the phone needs any more, all but what it keeps
+     * for the player. It has a week for that: a game may show only while it is played that the light
+     * Steam does not do for it. To be called while the client does not run.
+     */
+    fun leave(context: Context, wine: Wine) {
+        val folder = File(wine.prefix, FOLDER)
+        val gone = File(wine.prefix, "drive_c/gamedeck-gone")
+        val parts = folder.listFiles().orEmpty().filter { it.name.lowercase() !in PLAYERS }
+        if (parts.isNotEmpty() && System.currentTimeMillis() - lastRun(folder) > WEEK && !SteamChoice.needsClient(context)) {
+            val to = File(gone, System.nanoTime().toString()).apply { mkdirs() }
+            // Its program goes first, as the client counts as installed for as long as that is there.
+            for (part in parts.sortedBy { !it.name.equals("steam.exe", ignoreCase = true) }) if (!part.renameTo(File(to, part.name))) break
+            // A client that comes back later knows nothing of the player.
+            SteamSignIn.handAgain(wine)
+        }
+        if (gone.exists()) thread(name = "leave", isDaemon = true) {
+            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+            gone.deleteRecursively()
+        }
+    }
+
+    /** When the client in [folder] last wrote into its logs, or came here. */
+    private fun lastRun(folder: File) =
+        (File(folder, "logs").listFiles().orEmpty().asList() + File(folder, "steam.exe")).maxOf { it.lastModified() }
+
+    /** Saves that may not be in the cloud yet, and what the player has got from the Workshop. */
+    private val PLAYERS = setOf("userdata", "steamapps")
+    private const val WEEK = 7 * 24 * 3_600_000L
 
     /**
      * Whether a [file] says that its game has anything to say to Steam: it is Valve's library for
