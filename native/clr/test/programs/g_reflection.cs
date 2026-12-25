@@ -37,7 +37,7 @@ static class Reflection {
         Console.WriteLine(t.GetCustomAttributesData()[0]);
         Type list = typeof(List<>).MakeGenericType(typeof(DateTime)); var made = (System.Collections.IList)Activator.CreateInstance(list); made.Add(new DateTime(2000, 1, 1)); Console.WriteLine(made.Count + " " + list + " " + list.GetGenericTypeDefinition() + " " + list.GetGenericArguments()[0]);
         Console.WriteLine(Type.GetType("System.Int32") + " " + (Type.GetType("Nothing") == null) + " " + Type.GetType("System.Collections.Generic.Dictionary`2[System.String,System.Int32]") + " " + typeof(List<int>).FullName.Substring(0, 50) + " " + Type.GetType(typeof(Target.Nested).AssemblyQualifiedName).Name);
-        Console.WriteLine(typeof(IComparable).IsAssignableFrom(typeof(int)) + " " + typeof(IEnumerable<object>).IsAssignableFrom(typeof(List<string>)) + " " + typeof(Target).IsSubclassOf(typeof(object)) + " " + string.Join(" ", typeof(Some).GetInterfaces().Select(i => i.ToString())));
+        Console.WriteLine(typeof(IComparable).IsAssignableFrom(typeof(int)) + " " + typeof(IEnumerable<object>).IsAssignableFrom(typeof(List<string>)) + " " + typeof(Target).IsSubclassOf(typeof(object)) + " " + string.Join(" ", typeof(Some).GetInterfaces().Select(i => i.ToString()).OrderBy(n => n)));
         ISome<string> some = new Some(); some.Do("s"); ((ISome<int>)some).Do(4);
         var add = (Func<int, int, int>)Delegate.CreateDelegate(typeof(Func<int, int, int>), o, "Add"); Console.WriteLine(add(1, 1) + " " + add.Method.Name + " " + add.DynamicInvoke(2, 2));
         var open = (Func<Target, int, int, int>)Delegate.CreateDelegate(typeof(Func<Target, int, int, int>), t.GetMethod("Add")); Console.WriteLine(open((Target)o, 5, 5));

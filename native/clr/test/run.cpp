@@ -34,8 +34,13 @@ static void print(const clr::Compiler& compiler, const clr::Code& code) {
     }
 }
 
-// That helper library tells the engine around it of functions of its own, which nobody needs here.
-extern "C" __attribute__((visibility("default"))) void mono_add_internal_call_with_flags(const char*, const void*, int) {}
+// What that helper library expects of the engine around it. Nothing of it is needed here: calls out
+// of our compiled code are safe for the collector as they are, and keep the last error themselves.
+#define EXPECTED extern "C" __attribute__((visibility("default")))
+EXPECTED void mono_add_internal_call_with_flags(const char*, const void*, int) {}
+EXPECTED void mono_marshal_set_last_error() {}
+EXPECTED void* mono_threads_enter_gc_safe_region_internal(void*) { return nullptr; }
+EXPECTED void mono_threads_exit_gc_safe_region_internal(void*, void*) {}
 
 int main(int count, char** all) {
     if (count < 3) {
