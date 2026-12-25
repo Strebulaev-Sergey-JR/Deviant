@@ -1,4 +1,4 @@
-# <img src="screenshots/icon.png" width="40" alt=""> Deviant
+# <img src="screenshots/title.png" height="56" alt="Deviant">
 
 **Your Steam games, on your Android phone. No PC, no streaming.**
 
