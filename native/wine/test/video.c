@@ -104,7 +104,6 @@ static struct
 {
     unsigned int count, of_phone;
     GstClockTime last;
-    double difference;
 } seen;
 
 static void on_picture(GstElement *sink, GstBuffer *buffer, GstPad *pad, gpointer user)
@@ -174,7 +173,8 @@ static void decode(const char *format, bool none, int breaks)
     gst_object_unref(theirs);
 }
 
-static uint8_t *converted[2];
+/* What went into the converters, and what ours and GStreamer's made of it. */
+static uint8_t *converted[3];
 
 static void on_converted(GstElement *sink, GstBuffer *buffer, GstPad *pad, gpointer user)
 {
@@ -184,17 +184,36 @@ static void on_converted(GstElement *sink, GstBuffer *buffer, GstPad *pad, gpoin
     gst_buffer_extract(buffer, 0, *to, gst_buffer_get_size(buffer));
 }
 
-/* How far our colours are from GStreamer's, on average. */
-static double convert(const char *from, const char *to)
-{
-    double sum = 0;
-    int i, k;
+static uint8_t clamped(double value) { return value < 0 ? 0 : value > 255 ? 255 : value + 0.5; }
 
-    for (i = 0; i < 2; i++)
+/* The colour that a place of the picture has by the book, as red, green and blue. */
+static void by_the_book(const char *from, const uint8_t *data, int x, int y, uint8_t *colour)
+{
+    const uint8_t *chroma = data + 640 * 360 + y / 2 * (*from == 'N' ? 640 : 320);
+    const uint8_t *other = data + 640 * 360 * 5 / 4 + y / 2 * 320;
+    const double light = (data[y * 640 + x] - 16) * 255.0 / 219;
+    double u, v;
+
+    if (*from == 'N') u = chroma[x / 2 * 2], v = chroma[x / 2 * 2 + 1];
+    else if (*from == 'I') u = chroma[x / 2], v = other[x / 2];
+    else v = chroma[x / 2], u = other[x / 2];
+    u = (u - 128) * 255 / 224;
+    v = (v - 128) * 255 / 224;
+    colour[0] = clamped(light + 1.5748 * v);
+    colour[1] = clamped(light - 0.1873 * u - 0.4681 * v);
+    colour[2] = clamped(light + 1.8556 * u);
+}
+
+static void convert(const char *from, const char *to)
+{
+    int i;
+
+    for (i = 0; i < 3; i++)
     {
         GstElement *pipeline = gst_pipeline_new(NULL), *source = gst_element_factory_make("videotestsrc", NULL);
         GstElement *first = gst_element_factory_make("capsfilter", NULL), *second = gst_element_factory_make("capsfilter", NULL);
-        GstElement *element = i ? create_element("videoconvert", "base") : create_video_converter();
+        GstElement *element = i == 0 ? gst_element_factory_make("identity", NULL) :
+                              i == 1 ? create_video_converter() : create_element("videoconvert", "base");
         GstElement *sink = gst_element_factory_make("fakesink", NULL);
         char text[256];
         GstCaps *caps;
@@ -203,13 +222,14 @@ static double convert(const char *from, const char *to)
         snprintf(text, sizeof(text), "video/x-raw,format=%s,width=640,height=360,framerate=30/1,colorimetry=bt709", from);
         g_object_set(first, "caps", caps = gst_caps_from_string(text), NULL);
         gst_caps_unref(caps);
-        snprintf(text, sizeof(text), "video/x-raw,format=%s", to);
+        snprintf(text, sizeof(text), "video/x-raw,format=%s", i ? to : from);
         g_object_set(second, "caps", caps = gst_caps_from_string(text), NULL);
         gst_caps_unref(caps);
         /* bars of all colours, without the snow of the usual picture, which is never the same twice */
         gst_util_set_object_arg(G_OBJECT(source), "pattern", "smpte75");
         g_object_set(source, "num-buffers", 1, NULL);
         g_object_set(sink, "signal-handoffs", TRUE, NULL);
+        free(converted[i]);
         converted[i] = NULL;
         g_signal_connect(sink, "handoff", G_CALLBACK(on_converted), &converted[i]);
         gst_bin_add_many(GST_BIN(pipeline), source, first, element, second, sink, NULL);
@@ -221,15 +241,28 @@ static double convert(const char *from, const char *to)
         gst_element_set_state(pipeline, GST_STATE_NULL);
         gst_object_unref(pipeline);
     }
-    /* the fourth byte of BGRx is nobody's */
-    for (k = 0; k < 640 * 360 * 4; k++) if (k % 4 != 3) sum += abs(converted[0][k] - converted[1][k]);
-    for (k = 40; k < 640; k += 80)
-        printf("%s%d %d %d, theirs %d %d %d", k > 40 ? "; " : "  ", converted[0][k * 4], converted[0][k * 4 + 1], converted[0][k * 4 + 2],
-               converted[1][k * 4], converted[1][k * 4 + 1], converted[1][k * 4 + 2]);
-    printf("\n");
-    free(converted[0]);
-    free(converted[1]);
-    return sum / (640 * 360 * 3);
+}
+
+/* How far our colours and GStreamer's are from what they should be, on average. GStreamer's own quick way
+ * is three off in a light grey, so it is no measure. */
+static void compare(const char *from, const char *to, double *ours, double *theirs)
+{
+    const bool blue_first = *to == 'B';
+    uint8_t colour[3];
+    int k, c;
+
+    convert(from, to);
+    *ours = *theirs = 0;
+    for (k = 0; k < 640 * 360; k++)
+    {
+        by_the_book(from, converted[0], k % 640, k / 640, colour);
+        for (c = 0; c < 3; c++)
+        {
+            *ours += abs(converted[1][k * 4 + (blue_first ? 2 - c : c)] - colour[c]) / (640 * 360 * 3.0);
+            *theirs += abs(converted[2][k * 4 + (blue_first ? 2 - c : c)] - colour[c]) / (640 * 360 * 3.0);
+        }
+    }
+    printf("%s to %s is %.2f off, GStreamer's own %.2f\n", from, to, *ours, *theirs);
 }
 
 int main(int argc, char **argv)
@@ -237,11 +270,11 @@ int main(int argc, char **argv)
     static const char *const formats[] = { "NV12", "I420", "YV12" };
     char folder[] = "/tmp/video-XXXXXX", name[64];
     unsigned int i;
-    double off;
+    double ours, theirs;
 
     gst_init(&argc, &argv);
     check(mkdtemp(folder));
-    setenv("WINE_GST_REGISTRY_DIR", folder, 1);
+    setenv("MESA_SHADER_CACHE_DIR", folder, 1);
     snprintf(name, sizeof(name), "%s/no-phone_avdec_h264", folder);
 
     decode("avc", false, -1);
@@ -268,15 +301,14 @@ int main(int argc, char **argv)
     unlink(name);
     rmdir(folder);
 
-    for (i = 0; i < ARRAY_SIZE(formats); i++)
+    for (i = 0; i < 2 * ARRAY_SIZE(formats); i++)
     {
-        off = convert(formats[i], "BGRx");
-        printf("%s to BGRx is %.2f off what GStreamer makes of it\n", formats[i], off);
-        check(off < 1.5);
-        check(convert(formats[i], "RGBA") < 1.5);
+        compare(formats[i / 2], i % 2 ? "RGBA" : "BGRx", &ours, &theirs);
+        check(ours < 1 && ours <= theirs);
     }
     /* a way that is not ours */
-    check(convert("AYUV", "BGRx") == 0);
+    convert("AYUV", "BGRx");
+    check(!memcmp(converted[1], converted[2], 640 * 360 * 4));
     printf("all as it should be\n");
     return 0;
 }

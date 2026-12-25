@@ -76,10 +76,11 @@ static struct phone_side *side_of( GstVideoDecoder *decoder )
     return (struct phone_side *)((char *)decoder + kind_of( decoder )->offset);
 }
 
-/* A kind of video of which the phone never showed anything is not tried with this game again. */
+/* A kind of video of which the phone never showed anything is not tried with this game again. The app gives
+ * every game a folder of its own, for Mesa. */
 static bool refusal_name( const struct kind *kind, char *name, size_t size )
 {
-    const char *folder = getenv( "WINE_GST_REGISTRY_DIR" );
+    const char *folder = getenv( "MESA_SHADER_CACHE_DIR" );
     return folder && snprintf( name, size, "%s/no-%s", folder, kind->ours ) < (int)size;
 }
 
