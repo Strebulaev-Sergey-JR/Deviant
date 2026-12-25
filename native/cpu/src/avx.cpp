@@ -57,7 +57,7 @@ void Translator::become(int reg, int from) {
 void Translator::lanes(const Instruction& i) {
     const int low = i.code & 0xFF, table = i.code & (M38 | M3A), prefix = i.code & 0x300, d = i.to.reg;
     const bool shifts = !table && ((low >= 0xD1 && low <= 0xD3) || low == 0xE1 || low == 0xE2 || (low >= 0xF1 && low <= 0xF3));
-    const bool compares = (!table && (low == 0x2E || low == 0x2F)) || (table == M3A && low >= 0x60);
+    const bool compares = (!table && (low == 0x2E || low == 0x2F)) || (table == M3A && low >= 0x60 && low <= 0x63);
     const bool changes = i.to.kind == Operand::Vector && !compares;
     Instruction part = i;
     part.op = Op::Vector;
