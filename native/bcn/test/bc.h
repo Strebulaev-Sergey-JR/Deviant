@@ -159,6 +159,7 @@ inline void encodeColors(const Tile& t, bool holes, uint8_t* out) {
         }
         indices |= best << 2 * i;
     }
+    std::memset(out, 0, 8);
     Bits to(out);
     to.put(first, 16);
     to.put(last, 16);
@@ -169,7 +170,7 @@ inline void encodeColors(const Tile& t, bool holes, uint8_t* out) {
 inline void encodeNumbers(const std::array<float, 16>& v, bool sign, uint8_t* out) {
     const float floor = sign ? -127 : 0, ceiling = sign ? 127 : 255;
     float best = 1e30f;
-    uint8_t made[8];
+    uint8_t made[8] = {};
     for (int way = 0; way < 2; way++) {
         // Eight even steps, or six beside the ends of the whole range.
         float low = ceiling, high = floor;

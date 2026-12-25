@@ -32,7 +32,9 @@ float stepOf(uint paint, vec2 s) {
     return (paint & 2u) != 0u ? -size : size;
 }
 
-uint nearest(float off, vec2 s) {
+// Where two would do as well the one is taken that cannot run past black or white.
+uint nearest(vec3 to, vec3 from, vec2 s) {
+    float off = gray(to - from) + (gray(from) - 127.5) * 1e-5;
     if (holes) return abs(off) < 0.5 * s.y ? 0u : off > 0.0 ? 1u : 3u;
     return (abs(off) > 0.5 * (s.x + s.y) ? 1u : 0u) + (off < 0.0 ? 2u : 0u);
 }
@@ -51,14 +53,14 @@ Part halfOf(vec4 n, ivec3 least, ivec3 most) {
     for (uint way = 0u; way < 8u; way++) {
         vec2 s = steps[way];
         float moved = 0.0;
-        for (int k = 0; k < 4; k++) moved += n[k] * stepOf(nearest(gray(color[k] - middle), s), s);
+        for (int k = 0; k < 4; k++) moved += n[k] * stepOf(nearest(color[k], middle, s), s);
         ivec3 base = clamp(ivec3(round((middle - moved / max(all, 1.0)) * (31.0 / 255.0))), least, most);
         vec3 full = vec3((base << 3) | (base >> 2));
         float error = 0.0;
         uint paints = 0u;
         for (int k = 0; k < 4; k++) {
             if (n[k] == 0.0) continue;
-            uint paint = nearest(gray(color[k] - full), s);
+            uint paint = nearest(color[k], full, s);
             error += n[k] * squares(clamp(full + stepOf(paint, s), 0.0, 255.0) - color[k]);
             paints |= paint << (2 * k);
         }
