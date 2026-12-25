@@ -33,6 +33,6 @@ jobs:
         run: |
           cd native/clr/test/look; export LC_ALL=C.UTF-8
           look() { mcs -nologo -optimize -out:/tmp/$1.exe $1.cs; echo "#### $1"; CLR_PRINT=$2 timeout 60 $GITHUB_WORKSPACE/out/clr /usr/lib/mono/4.5 /tmp/$1.exe 2>&1 | head -${3:-600}; echo "#### ended ${PIPESTATUS[0]}"; }
-          look a CustomAttributeTypedArgument:ToString
+          look a InternalArray__get_Item,InternalArray__ICollection_get_Count
           look b Nothing
           look c Nothing

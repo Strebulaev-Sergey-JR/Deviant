@@ -34,6 +34,9 @@ static void print(const clr::Compiler& compiler, const clr::Code& code) {
     }
 }
 
+// That helper library tells the engine around it of functions of its own, which nobody needs here.
+extern "C" __attribute__((visibility("default"))) void mono_add_internal_call_with_flags(const char*, const void*, int) {}
+
 int main(int count, char** all) {
     if (count < 3) {
         fprintf(stderr, "clr LIBRARY_FOLDER PROGRAM.exe [arguments]\n");
