@@ -35,7 +35,7 @@ jobs:
           mkdir kept code
           gcc -std=gnu17 -O2 -Wall -Wextra -DKEEPER_TEST -D_GNU_SOURCE -rdynamic -o keeper \
             native/wine/keeper.c native/wine/test/keeper.c -pthread -ldl
-          GAMEDECK_KEEP=$PWD/kept GAMEDECK_KEEP_CODE=$PWD/code GAMEDECK_KEEP_PACE=50 ./keeper 40
+          GAMEDECK_KEEP=$PWD/kept GAMEDECK_KEEP_CODE=$PWD/code GAMEDECK_KEEP_PACE=50 timeout 300 ./keeper 40
   pieces:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
@@ -44,11 +44,12 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          # The checker of races does not get along with addresses that are as random as they are here.
+          # The checker of races does not get along with addresses that are as random as they are here,
+          # and the C library's own checks would call the real poll() in place of the test's.
           sudo sysctl -q vm.mmap_rnd_bits=28
           for checker in address,undefined thread; do
             gcc -std=gnu17 -O2 -g -Wall -Wextra -fsanitize=$checker -fno-sanitize-recover=all -Inative/wine/test \
-              -DSOUND_TEST -Dclock_gettime=test_clock_gettime -Dpoll=test_poll -c -o output.o native/wine/wineaaudio.drv/sound.c
+              -U_FORTIFY_SOURCE -DSOUND_TEST -Dclock_gettime=test_clock_gettime -Dpoll=test_poll -c -o output.o native/wine/wineaaudio.drv/sound.c
             gcc -std=gnu17 -O2 -g -Wall -Wextra -fsanitize=$checker -fno-sanitize-recover=all -Inative/wine/test \
               -o sound native/wine/test/sound.c output.o -pthread -lm
             timeout 200 ./sound
@@ -57,6 +58,61 @@ jobs:
           gcc -std=gnu17 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -D_GNU_SOURCE \
             -DBESIDE_TEST -o beside native/wine/server/beside.c native/wine/test/beside.c
           ./beside
+  # Wine's own changed files, compiled as in the runtime but alone.
+  wine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y autoconf bison flex gettext libfreetype-dev libgstreamer1.0-dev \
+            libgstreamer-plugins-base1.0-dev libgnutls28-dev
+          curl -fsSLo toolchain.tar.xz --retry 5 https://github.com/mstorsjo/llvm-mingw/releases/download/20260721/llvm-mingw-20260721-ucrt-ubuntu-22.04-x86_64.tar.xz
+          mkdir llvm-mingw && tar -xJf toolchain.tar.xz -C llvm-mingw --strip-components=1
+          commit=$(sed -n 's/^  ENGINE_COMMIT: //p' .github/workflows/runtime.yml)
+          source=$(curl -fsSL --retry 5 "https://raw.githubusercontent.com/amphora-dev/amphora-engine/$commit/elements/wine/wine.bst" | sed -n 's/^  ref: //p')
+          git init -q wine
+          git -C wine fetch -q --depth 1 https://github.com/amphora-dev/proton-wine "$source"
+          git -C wine checkout -q FETCH_HEAD
+      - run: |
+          cd wine
+          cp ../native/wine/*.[ch] dlls/ntdll/unix/
+          cp ../native/wine/server/*.[ch] server/
+          for folder in ../native/wine/*/; do
+            name=$(basename "$folder")
+            case $name in test|server) ;; *) cp "$folder"*.[ch] "dlls/$name/" ;; esac
+          done
+          for patch in ../native/wine/*.patch; do
+            echo "$patch"
+            patch -p1 --fuzz=0 < "$patch"
+          done
+          tools/make_requests
+          tools/make_specfiles
+          dlls/winevulkan/make_vulkan -x vk.xml -X video.xml
+          autoreconf -fi
+          mkdir tools-build target-build
+          cd tools-build
+          ../configure -q --enable-win64 --without-x --without-gstreamer --without-vulkan --without-wayland --disable-tests
+          make -s -j"$(nproc)" __tooldeps__ nls/all
+          cd ../target-build
+          ndk=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin
+          # Only the headers of the libraries: nothing here is linked with them.
+          mkdir headers
+          cp -r /usr/include/gstreamer-1.0 /usr/include/glib-2.0 /usr/include/freetype2 /usr/include/gnutls headers/
+          cp /usr/lib/x86_64-linux-gnu/glib-2.0/include/glibconfig.h headers/glib-2.0/
+          export PATH=$GITHUB_WORKSPACE/llvm-mingw/bin:$PATH
+          CC="$ndk/aarch64-linux-android30-clang" CXX="$ndk/aarch64-linux-android30-clang++" AR="$ndk/llvm-ar" \
+            RANLIB="$ndk/llvm-ranlib" STRIP="$ndk/llvm-strip" PKG_CONFIG=false CFLAGS="-O2 -Wall -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES" \
+            GSTREAMER_CFLAGS="-I$PWD/headers/gstreamer-1.0 -I$PWD/headers/glib-2.0" GSTREAMER_LIBS="-llog" \
+            ../configure -q --host=aarch64-linux-android30 --enable-archs=aarch64 --with-mingw=clang --with-wine-tools=../tools-build \
+              --disable-tests --disable-win16 --disable-amd_ags_x64 --enable-wineandroid_drv --with-aaudio --without-freetype \
+              --without-gnutls --without-ffmpeg --without-x --without-wayland --without-udev --without-usb
+          files="server/wineserver dlls/ntdll/ntdll.so dlls/wineaaudio.drv/wineaaudio.so dlls/wineaaudio.drv/aarch64-windows/wineaaudio.drv"
+          make -k -j"$(nproc)" $files 2>&1 | grep -v '^/\|clang -c\|widl' | tail -200
+          make -q $files
   # The same source, patches and script as in the runtime, whose recipe is read here for all three.
   driver:
     runs-on: ubuntu-24.04

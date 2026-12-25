@@ -440,6 +440,7 @@ static void races(void)
 
 int main(void)
 {
+    setvbuf(stdout, NULL, _IOLBF, 0);
     check(sound_rate() == RATE);
     quiet_phone();
     busy_phone();

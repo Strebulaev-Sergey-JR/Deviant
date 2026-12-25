@@ -9,6 +9,11 @@
  * memory at all. The kernel reads it again by itself when it is touched, so the
  * program notices nothing but the moment that takes.
  *
+ * Those moments must not come many at once, or a picture is late. So how fast pages come back is
+ * watched all the time, and when it is too fast only what the program never wanted back is tried.
+ * How hurried all this is depends on how much memory the phone has left. And when the program goes
+ * on after it was stopped, what it had in memory is brought back before it asks.
+ *
  * This is compiled into Wine's ntdll.so, which knows what each page is and has the lock for it. The
  * test beside it stands in for Wine.
  */
@@ -22,6 +27,7 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdint.h>
@@ -74,6 +80,14 @@ enum { FRESH, USED, TRIED, PROBED };     /* what is known of a piece */
 #define EVER   0x10                      /* it was moved, or is just being moved */
 #define STAYS  0x20                      /* it is not for the disk, as long as nobody touches it */
 #define LOST   0x40                      /* it was not there when last looked for */
+#define HERE   0x80                      /* in memory while the program ran, whatever became of it */
+
+/* What may come back between two looks at the clock, of which there are twenty in a round: three
+ * hundred pages in a second. At a fortieth of a millisecond each, no picture is late for that. */
+#define SLICES    20
+#define MOST_BACK 75u
+#define LEAST     256u                   /* pages tried in a round, however much comes back */
+#define STOPPED   2000                   /* milliseconds late: this thread was not only busy */
 
 struct piece
 {
@@ -115,6 +129,10 @@ static unsigned int now;                 /* the round */
 static unsigned int rests;               /* how often all was put away at once */
 static volatile int *asked_to_rest;      /* counted up by native/rest, on a signal from the app */
 static int rest_seen;
+static int hurried;                      /* a test, which has no time for the pace of a phone */
+static int calm;                         /* rounds in which nothing is tried that came back before */
+static int away;                         /* rounds in which HERE stays, since all was put away */
+static unsigned int strain;              /* the most that came back in a slice of the last round */
 static unsigned int most_level = 6;      /* how rarely a piece in use is tried again */
 static char state_name[512];
 
@@ -136,16 +154,43 @@ static void rest( unsigned int ms )
     while (nanosleep( &time, &time ) && errno == EINTR) {}
 }
 
-/* Waits, but not when the app asks for all of the memory. */
-static int rest_unless_asked( unsigned int ms )
+static int64_t milliseconds(void)
 {
-    for (; ms >= 250; ms -= 250)
+    struct timespec time;
+
+    clock_gettime( CLOCK_MONOTONIC, &time );
+    return (int64_t)time.tv_sec * 1000 + time.tv_nsec / 1000000;
+}
+
+/* How often a page was not in memory and had to be brought back. */
+static uint64_t come_back(void)
+{
+    struct rusage usage;
+
+    return getrusage( RUSAGE_SELF, &usage ) ? 0 : usage.ru_majflt;
+}
+
+enum { WAITED, ASKED, STARTED_AGAIN };
+
+/* Waits for some rounds, unless the app asks for all of the memory or the program was stopped and
+ * goes on now. Meanwhile it is seen how much comes back at once. */
+static int wait_for( unsigned int rounds )
+{
+    const unsigned int slice = pace > SLICES ? pace / SLICES : 1;
+    unsigned int left = rounds * SLICES;
+    uint64_t before = come_back(), after;
+    int64_t began;
+
+    for (strain = 0; left; left--, before = after)
     {
-        if (asked_to_rest && *asked_to_rest != rest_seen) return 1;
-        rest( 250 );
+        if (asked_to_rest && *asked_to_rest != rest_seen) return ASKED;
+        began = milliseconds();
+        rest( slice );
+        if (milliseconds() - began > slice + STOPPED) return STARTED_AGAIN;
+        after = come_back();
+        if (after - before > strain) strain = after - before;
     }
-    rest( ms );
-    return asked_to_rest && *asked_to_rest != rest_seen;
+    return asked_to_rest && *asked_to_rest != rest_seen ? ASKED : WAITED;
 }
 
 static void *room( size_t size )
@@ -287,24 +332,10 @@ static size_t read_areas(void)
     return lines;
 }
 
-/* How often a page was not in memory and had to be brought back. */
-static uint64_t come_back(void)
-{
-    char *at;
-    uintptr_t value = 0;
-    int i, fd = open( "/proc/self/stat", O_RDONLY | O_CLOEXEC );
-    ssize_t count = fd == -1 ? 0 : read( fd, text, 1023 );
+/* How much memory the phone has left, for whatever reason. */
+enum { SHORT, ENOUGH, PLENTY };
 
-    if (fd != -1) close( fd );
-    text[count > 0 ? count : 0] = 0;
-    if (!(at = strrchr( text, ')' ))) return 0;
-    for (i = 0; i < 10 && at; i++) at = strchr( at + 1, ' ' );
-    if (at) number( at + 1, &value, 10 );
-    return value;
-}
-
-/* Whether the phone is short of memory, for whatever reason. */
-static int is_short(void)
+static int left_of_memory(void)
 {
     uintptr_t total = 0, available = 0;
     int fd = open( "/proc/meminfo", O_RDONLY | O_CLOEXEC );
@@ -315,7 +346,9 @@ static int is_short(void)
     text[count > 0 ? count : 0] = 0;
     if ((at = strstr( text, "MemTotal:" ))) number( at + strspn( at, "MemTotal: " ), &total, 10 );
     if ((at = strstr( text, "MemAvailable:" ))) number( at + strspn( at, "MemAvailable: " ), &available, 10 );
-    return available && available < total / 6;
+    if (available && available < total / 6) return SHORT;
+    /* nothing is won there by having less in it */
+    return !hurried && available > total / 2 && available > 3u << 20 ? PLENTY : ENOUGH;
 }
 
 static int write_whole( const char *data, size_t size, off_t place )
@@ -535,6 +568,7 @@ static void look( const struct area *area, struct round_counts *counts, size_t *
             counts->held += present;
             counts->compressed += swapped;
             if (!(piece = find_piece( addr, 1 ))) continue;
+            if (wait && !away) piece->state = present ? piece->state | HERE : piece->state & ~HERE;
             if (!present)
             {
                 if ((piece->state & KIND) != TRIED)
@@ -564,7 +598,7 @@ static void look( const struct area *area, struct round_counts *counts, size_t *
             {
                 /* One page tells nearly as much as all of them, and costs next to nothing if the
                  * program wants it back: a game may be using this in every picture. */
-                if (!is_due( piece->round ) || !*budget) continue;
+                if (!is_due( piece->round ) || !*budget || (calm && piece->level)) continue;
                 k = (addr / PIECE * 7 + now) % PAGES;
                 while (!(pagemap[i + k] & PRESENT)) k = (k + 1) % PAGES;
                 if (!put_out( addr + k * PAGE, PAGE )) continue;
@@ -611,7 +645,7 @@ static void put_all_away(void)
 {
     struct round_counts counts = { 0, 0, 0, 0 };
     size_t i, budget;
-    int step, all = is_short();  /* and a small one is back soon */
+    int step, all = left_of_memory() == SHORT;  /* and a small one is back soon */
 
     /* what is asked for in the first step is gone in the second */
     for (step = 0; step < 2; step++)
@@ -637,6 +671,66 @@ static void put_all_away(void)
     }
 }
 
+/* Of each page, one byte. That brings it back, and here a page that is gone is only an error. */
+static void look_at( struct iovec *pages, unsigned int count )
+{
+    static char bytes[IOV_MAX];
+    unsigned int done = 0;
+
+    while (done < count)
+    {
+        struct iovec to = { bytes, count - done };
+        const ssize_t seen = process_vm_readv( getpid(), &to, 1, pages + done, count - done, 0 );
+
+        if (seen == -1 && errno != EFAULT) return;
+        done += seen > 0 ? seen : 1;
+    }
+}
+
+/* The program goes on after it was stopped, and what it had in memory may be compressed or on the
+ * disk by now. By itself it would come back page after page, and the program would wait for each.
+ * First what it is known to use, then the rest if there is room for it. */
+static void bring_back(void)
+{
+    static struct iovec pages[IOV_MAX];
+    static const uint8_t levels[] = { 15, 3, 1, 0 };
+    unsigned int count = 0, step, page;
+    int i, k;
+
+    setpriority( PRIO_PROCESS, 0, 0 );
+    for (step = 1; step < sizeof(levels) && (levels[step] || left_of_memory() != SHORT); step++)
+    {
+        for (i = 0; i < region_count; i++)
+        {
+            for (k = 0; k < (int)IN_REGION; k++)
+            {
+                struct piece *piece = &regions[i].pieces[k];
+                const uintptr_t addr = regions[i].start + (uintptr_t)k * PIECE;
+
+                if (!(piece->state & HERE) || piece->level < levels[step]) continue;
+                if (piece->level >= levels[step - 1] && step > 1) continue;
+                if (piece->state & MOVED) posix_fadvise( file, place_of( addr ), PIECE, POSIX_FADV_WILLNEED );
+                for (page = 0; page < PAGES; page++)
+                {
+                    pages[count].iov_base = (void *)(addr + page * PAGE);
+                    pages[count++].iov_len = 1;
+                }
+                piece->state = (piece->state & ~(KIND | STAYS)) | USED;
+                piece->round = now + 6;
+                if (count < IOV_MAX) continue;
+                look_at( pages, count );
+                count = 0;
+                /* the player has changed his mind */
+                if (asked_to_rest && *asked_to_rest != rest_seen) goto done;
+            }
+        }
+        look_at( pages, count );
+        count = 0;
+    }
+done:
+    setpriority( PRIO_PROCESS, 0, 15 );
+}
+
 /* What the app shows of each program. */
 static void tell( const struct round_counts *counts, size_t kept )
 {
@@ -652,40 +746,52 @@ static void *keep( void *arg )
 {
     size_t budget = 4096, most = 0, held = 0, i;
     unsigned int times = 1;
-    uint64_t faults;
-    int idle = 0, asked;
+    int idle = 0, why;
     static const struct round_counts nothing;
 
     setpriority( PRIO_PROCESS, 0, 15 );
     /* the app sees from now on that there is somebody to ask */
     tell( &nothing, 0 );
-    asked = rest_unless_asked( pace * 3 );
-    for (faults = come_back();; asked = rest_unless_asked( pace * times ))
+    why = wait_for( 3 );
+    for (;; why = wait_for( times ))
     {
         struct round_counts counts = { 0, 0, 0, 0 };
         size_t lines, left, all, kept, given;
-        uint64_t before = faults;
         unsigned int wait;
+        int memory;
 
         now++;
-        if (asked)
+        if (calm) calm--;
+        if (away) away--;
+        if (why == STARTED_AGAIN)
+        {
+            bring_back();
+            away = 0;
+            /* what it does now says little of what it will do */
+            calm = 3;
+        }
+        else if (why == ASKED)
         {
             rest_seen = *asked_to_rest;
             put_all_away();
             rests++;
-            asked = 0;
+            away = 3;
         }
         lines = read_areas();
-        faults = come_back();
         /* the program is busy bringing things back: that is what stutters */
-        if (faults - before > (uint64_t)pace * 3) budget = budget / 4;
-        if (budget < 1024) budget = 1024;
+        if (strain > MOST_BACK)
+        {
+            budget = budget / 4;
+            calm = 2;
+        }
+        if (budget < LEAST) budget = LEAST;
+        memory = left_of_memory();
         /* how many rounds a piece must not be missed before it goes to the disk */
-        wait = is_short() ? 3 : 6;
+        wait = memory == SHORT ? 3 : 6;
         if (may_write < FIRST_WRITE) may_write += HOUR_WRITE / 3600000 * pace * times;
         /* the aim is a quarter of what it once took: above that it is tried harder */
         most_level = held * 4 > most ? 4 : 6;
-        left = given = budget;
+        left = given = memory == PLENTY ? 0 : budget;
         cold_count = 0;
         for (i = 0; i < area_count; i++) look( &areas[i], &counts, &left, wait );
         kept = give_back();
@@ -693,7 +799,7 @@ static void *keep( void *arg )
         if (all > most) most = all;
         held = counts.held;
 
-        if (lines < MOST_AREAS && has_room( cold_count * PIECE ))
+        if (memory != PLENTY && lines < MOST_AREAS && has_room( cold_count * PIECE ))
         {
             /* not all at once: the disk is the game's too */
             for (i = 0; i < cold_count && i < 1024 && may_write > BATCH * PIECE; i += BATCH)
@@ -704,11 +810,13 @@ static void *keep( void *arg )
         }
         tell( &counts, kept );
         /* a small one is looked after less often, and so is one that has long settled */
-        times = all < 4096 ? 4 : counts.tried || cold_count || counts.held * 4 > most ? 1 : 2;
+        times = all < 4096 || memory == PLENTY ? 4 : counts.tried || cold_count || counts.held * 4 > most ? 1 : 2;
+        /* looking costs as well, so there is a hurry only while memory is short */
+        if (memory != SHORT && !hurried) times *= 2;
 
         /* tried in vain: the program is using most of it, so there is no hurry */
-        if (counts.back * 2 > given && budget > 2048) budget /= 2;
-        else if (counts.back * 8 < given && budget < 65536) budget *= 2;
+        if (counts.back * 2 > given) budget /= 2;
+        else if (!calm && counts.back * 8 < given && budget < 65536) budget *= 2;
         /* no way to have memory compressed on this phone */
         if (now > 8 && counts.held > 4096 && !counts.compressed && !kept && ++idle > 40)
         {
@@ -730,7 +838,11 @@ void keeper_start(void)
     struct stat st;
 
     if (!folder || !*folder || file != -1 || sysconf( _SC_PAGESIZE ) != PAGE) return;
-    if ((value = getenv( "GAMEDECK_KEEP_PACE" )) && atoi( value ) > 0) pace = atoi( value );
+    if ((value = getenv( "GAMEDECK_KEEP_PACE" )) && atoi( value ) > 0)
+    {
+        pace = atoi( value );
+        hurried = 1;
+    }
     may_write = FIRST_WRITE;
     if ((value = getenv( "GAMEDECK_KEEP_MOST" )) && atoll( value ) > 0) may_write = atoll( value ) << 20;
 
@@ -771,28 +883,71 @@ void keeper_start(void)
  * The files of programs are not, so each process would read its own copy into memory that only it
  * has. Kept once more in a file of the app, page by page, all processes share it, and the kernel
  * drops what nobody runs and reads it again without asking. Only what is looked at gets into the
- * file, and each piece has a sum: one that the phone did not finish writing is not taken.
+ * file, so the next time it also tells what will be wanted, and all of that is read ahead. Each piece
+ * has a sum: one that the phone did not finish writing is not taken. That can only be found out once
+ * for each time that the phone was switched on.
  */
-#define HEADER_ROOM( count ) (((count) * sizeof(uint64_t) + PAGE - 1) & ~(size_t)(PAGE - 1))
+#define HEADER_ROOM( count ) (((count) * sizeof(struct kept_piece) + PAGE - 1) & ~(size_t)(PAGE - 1))
+#define RELOCATED 1                      /* in place of a boot */
+
+struct kept_piece
+{
+    uint64_t sum;                        /* 0: it is not here */
+    uint64_t boot;                       /* that it was last looked at in */
+};
 
 struct kept_code
 {
-    int       fd;
-    size_t    count;
-    uint64_t *sums;
+    int    fd;
+    size_t count;
+    struct kept_piece *pieces;
 };
+
+/* Another number each time the phone is switched on, 0 if it does not tell. */
+#ifdef KEEPER_TEST
+extern uint64_t keeper_test_boot;
+static uint64_t this_boot(void) { return keeper_test_boot; }
+#else
+static uint64_t this_boot(void)
+{
+    static uint64_t boot;
+    static int known;
+
+    if (!__atomic_load_n( &known, __ATOMIC_ACQUIRE ))
+    {
+        char name[37] = "";
+        uintptr_t first = 0, second = 0;
+        int fd = open( "/proc/sys/kernel/random/boot_id", O_RDONLY | O_CLOEXEC );
+
+        /* 8-4-4-4-12 digits: the first group and the last */
+        if (fd != -1)
+        {
+            if (read( fd, name, 36 ) == 36)
+            {
+                number( name, &first, 16 );
+                number( name + 24, &second, 16 );
+            }
+            close( fd );
+        }
+        boot = first ^ second;
+        if (boot == RELOCATED) boot = 0;
+        __atomic_store_n( &known, 1, __ATOMIC_RELEASE );
+    }
+    return boot;
+}
+#endif
 
 struct kept_code *kept_code_open( int source, int64_t offset, size_t size )
 {
     const char *folder = getenv( "GAMEDECK_KEEP_CODE" );
-    size_t count = (size + PIECE - 1) / PIECE, all = HEADER_ROOM( count ) + ((size + PAGE - 1) & ~(size_t)(PAGE - 1));
+    size_t count = (size + PIECE - 1) / PIECE, all = HEADER_ROOM( count ) + ((size + PAGE - 1) & ~(size_t)(PAGE - 1)), i;
     struct kept_code *code;
     struct stat st, there;
     char name[512];
 
     if (!folder || !*folder || fstat( source, &st ) || sysconf( _SC_PAGESIZE ) != PAGE) return NULL;
     if (!(code = malloc( sizeof(*code) ))) return NULL;
-    snprintf( name, sizeof(name), "%s/%llx-%llx-%llx.%lx-%llx-%zx", folder, (unsigned long long)st.st_dev,
+    snprintf( name, sizeof(name), "%s/%llx-%llx-%llx.%lx-%llx-%zx.2", folder, (unsigned long long)st.st_dev,
               (unsigned long long)st.st_ino, (unsigned long long)st.st_ctim.tv_sec, (long)st.st_ctim.tv_nsec,
               (unsigned long long)offset, size );
     code->count = count;
@@ -802,8 +957,19 @@ struct kept_code *kept_code_open( int source, int64_t offset, size_t size )
         futimens( code->fd, NULL );
         if (!fstat( code->fd, &there ) && (there.st_size == (off_t)all || !ftruncate( code->fd, all )))
         {
-            code->sums = mmap( NULL, HEADER_ROOM( count ), PROT_READ | PROT_WRITE, MAP_SHARED, code->fd, 0 );
-            if (code->sums != MAP_FAILED) return code;
+            code->pieces = mmap( NULL, HEADER_ROOM( count ), PROT_READ | PROT_WRITE, MAP_SHARED, code->fd, 0 );
+            if (code->pieces != MAP_FAILED)
+            {
+                /* Piece by piece: of a long stretch the kernel only reads the beginning. */
+                for (i = 0; i < count; i++)
+                {
+                    const int known = kept_code_known( code, i );
+
+                    if (known == KEPT_HERE) posix_fadvise( code->fd, HEADER_ROOM( count ) + i * PIECE, PIECE, POSIX_FADV_WILLNEED );
+                    if (known == KEPT_ELSEWHERE) posix_fadvise( source, offset + i * PIECE, PIECE, POSIX_FADV_WILLNEED );
+                }
+                return code;
+            }
         }
         close( code->fd );
     }
@@ -814,22 +980,48 @@ struct kept_code *kept_code_open( int source, int64_t offset, size_t size )
 void kept_code_close( struct kept_code *code )
 {
     if (!code) return;
-    munmap( code->sums, HEADER_ROOM( code->count ));
+    munmap( code->pieces, HEADER_ROOM( code->count ));
     close( code->fd );
     free( code );
 }
 
+int kept_code_known( struct kept_code *code, size_t index )
+{
+    if (__atomic_load_n( &code->pieces[index].sum, __ATOMIC_ACQUIRE )) return KEPT_HERE;
+    return __atomic_load_n( &code->pieces[index].boot, __ATOMIC_RELAXED ) == RELOCATED ? KEPT_ELSEWHERE : 0;
+}
+
+void kept_code_relocated( struct kept_code *code, size_t index )
+{
+    if (!kept_code_known( code, index )) __atomic_store_n( &code->pieces[index].boot, RELOCATED, __ATOMIC_RELAXED );
+}
+
 void *kept_code_map( struct kept_code *code, size_t index, size_t size )
 {
-    uint64_t sum = __atomic_load_n( &code->sums[index], __ATOMIC_ACQUIRE );
-    void *data;
+    const uint64_t boot = this_boot();
+    size_t done;
+    char *data;
 
-    if (!sum) return NULL;
+    for (done = 0; done < size; done += PIECE)
+        if (kept_code_known( code, index + done / PIECE ) != KEPT_HERE) return NULL;
     data = mmap( NULL, size, PROT_READ, MAP_PRIVATE, code->fd, HEADER_ROOM( code->count ) + index * PIECE );
     if (data == MAP_FAILED) return NULL;
-    if (sum_of( data, size ) == sum) return data;
-    munmap( data, size );
-    return NULL;
+    for (done = 0; done < size; done += PIECE)
+    {
+        struct kept_piece *piece = &code->pieces[index + done / PIECE];
+
+        if (boot && __atomic_load_n( &piece->boot, __ATOMIC_ACQUIRE ) == boot) continue;
+        if (sum_of( data + done, size - done < PIECE ? size - done : PIECE ) == piece->sum)
+        {
+            __atomic_store_n( &piece->boot, boot, __ATOMIC_RELEASE );
+            continue;
+        }
+        /* whoever needs it writes it anew */
+        __atomic_store_n( &piece->sum, 0, __ATOMIC_RELEASE );
+        munmap( data, size );
+        return NULL;
+    }
+    return data;
 }
 
 int kept_code_put( struct kept_code *code, size_t index, const void *data, size_t size )
@@ -846,6 +1038,7 @@ int kept_code_put( struct kept_code *code, size_t index, const void *data, size_
         if (count <= 0) return 0;
         done += count;
     }
-    __atomic_store_n( &code->sums[index], sum_of( data, size ), __ATOMIC_RELEASE );
+    __atomic_store_n( &code->pieces[index].boot, this_boot(), __ATOMIC_RELEASE );
+    __atomic_store_n( &code->pieces[index].sum, sum_of( data, size ), __ATOMIC_RELEASE );
     return 1;
 }
