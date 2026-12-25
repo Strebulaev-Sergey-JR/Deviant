@@ -102,7 +102,7 @@ jobs:
             tail -c 44 right/right$bits.bin > end.bin
             for turn in 1 2 3 4 5; do
               for side in . old; do
-                setarch -R $side/check $bits 0 right/program$bits.bin end.bin | sed "s/^/$side /" >> times$bits.txt || true
+                GAMEDECK_TEST_TURN=$turn setarch -R $side/check $bits 0 right/program$bits.bin end.bin | sed "s/^/$side /" >> times$bits.txt || true
               done
             done
             echo "== $bits bits: the best of five in ms, before and now, and compiled for this processor"
@@ -110,7 +110,7 @@ jobs:
                 time = $7 + 0; own = $13 + 0
                 if (!(($1, key) in best) || time < best[$1, key]) best[$1, key] = time
                 if (!(key in native) || own < native[key]) native[key] = own }
-              END { for (n = 1; n <= count; n++) printf "%-12s %8.2f %8.2f %8.2f\n", order[n], best["old", order[n]], best[".", order[n]], native[order[n]] }' times$bits.txt
+              END { for (n = 1; n <= count; n++) printf "%-12s %8.4f %8.4f %8.4f\n", order[n], best["old", order[n]], best[".", order[n]], native[order[n]] }' times$bits.txt
           done
 
   build:
@@ -182,15 +182,21 @@ jobs:
           }
           result=0
           HODLL=libwow64fex.dll run test32.exe FEX || true
-          HODLL=gamedeckcpu32.dll run test32.exe own || result=1
+          GAMEDECK_TEST_WATCH=1 HODLL=gamedeckcpu32.dll run test32.exe own || result=1
+          # What the translator tells the report of the app.
+          for words in 'translator: [1-9][0-9]* pieces' 'the busiest thread took .* of [1-9]' 'it was mostly at .*%'; do
+            grep -q "^gamedeck: $words" wine.log || result=1
+          done
           run test64.exe FEX || true
           # Its Wine loses threads of 64-bit programs that are stopped in a bad moment: it takes any
           # address for one of the program's. The device workflow looks at them with the app's Wine.
           export GAMEDECK_TEST_NO_LOOKING=1
           HODLL64=gamedeckcpu64.dll run test64.exe own || result=1
           for bits in 32 64; do
-            GAMEDECK_TEST_WHOLE=1 GAMEDECK_CPU_AVX=1 HODLL=gamedeckcpu32.dll HODLL64=gamedeckcpu64.dll run test$bits.exe "own with AVX" || result=1
+            GAMEDECK_CPU_AVX=1 HODLL=gamedeckcpu32.dll HODLL64=gamedeckcpu64.dll run test$bits.exe "own with AVX" || result=1
             grep -q '^ok.*AVX' out.log || result=1
+            # Each of them ran before, which is remembered.
+            grep -q ' [1-9][0-9]* stretches were translated ahead' out.log || result=1
           done
           HODLL=gamedeckcpu32.dll HODLL64=gamedeckcpu64.dll timeout 200 wine bench64.exe || result=1
           for kind in x64 x86 arm; do grep -q "^core .* $kind:.*first runs" bench.txt || result=1; done

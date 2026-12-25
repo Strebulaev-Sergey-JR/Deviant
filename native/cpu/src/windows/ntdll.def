@@ -8,6 +8,7 @@ EXPORTS
     NtCreateThreadEx
     NtFreeVirtualMemory
     NtGetContextThread
+    NtGetNextThread
     NtOpenThread
     NtProtectVirtualMemory
     NtRaiseException
@@ -19,6 +20,7 @@ EXPORTS
     NtSuspendThread
     NtTerminateProcess
     NtTerminateThread
+    NtWriteFile
     NtYieldExecution
     RtlAllocateHeap
     RtlCreateHeap

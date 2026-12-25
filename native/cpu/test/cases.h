@@ -134,6 +134,7 @@ public:
         const int count = 1 + int(random.below(6));
         for (int n = 0; n < count; n++) append(c, [this] { any(); });
         if (kind == 1) string(c);
+        if (kind == 2 || kind == 3) comparing(c);
         c.undefined = toHost(undefined);
         return c;
     }
@@ -468,6 +469,40 @@ private:
         }
     }
 
+    // Compares small numbers and asks for one thing about them. All flags are written anew then, so nobody
+    // wants the others, and they need not be right.
+    void comparing(Case& c) {
+        for (uint32_t times = 1 + random.below(3); times; times--) {
+            append(c, [this] {
+                size = 1 << random.below(2);
+                if (size == 2) prefixes.push_back(0x66);
+                const int large = size > 1;
+                const auto constant = [this] { putNumber(random.one(3) ? 0 : int64_t(random.value()), size); };
+                switch (random.below(6)) {
+                    case 0: toPlace({0x80 | large}, 7); return constant();
+                    case 1: toPlace({0xF6 | large}, 0); return constant();
+                    case 2: return toPlace({0x38 | large});
+                    case 3: return toRegister({0x3A | large});
+                    case 4: return toPlace({0x84 | large});
+                    default: {
+                        put({0x84 | large});
+                        const int reg = target(size);
+                        return modrm(reg, reg, false);
+                    }
+                }
+            });
+            append(c, [this] {
+                size = 1;
+                toPlace({0x0F, 0x90 | int(random.below(16))}, 0);
+            });
+            append(c, [this] {
+                hasRex = false;
+                put({0x81, 0xC0 | target(4)});
+                putNumber(int64_t(random.value()), 4);
+            });
+        }
+    }
+
     // The quotient has to fit, so what is divided is set up first.
     void division(Case& c) {
         append(c, [&] {
@@ -699,14 +734,37 @@ private:
                 if (random.one(3)) {
                     put({0xD9, 0xFC});
                 } else {
+                    // To where no fractions are read from. A few bits written into a zero make a number so
+                    // small that what is divided by it fits into 80 bits, but not into a double.
                     static const uint8_t codes[] = {0xDB, 0xDF, 0xDF};
                     const uint32_t which = random.below(3);
-                    memory87(codes[which], which == 2 ? 7 : 3);
+                    put({codes[which], 0x86 | (which == 2 ? 7 : 3) << 3});
+                    putNumber(0x710 + 8 * int(random.below(16)), 4);
                     depth--;
                 }
                 return control(0x27F);
             }
             case 12: put({0xD9, 0xE4}); return status();
+            case 13:
+                if (random.one(2)) {
+                    // Rounds the number by storing it and loading it again, and leaves a whole one there.
+                    const int code = random.one(2) ? 0xD9 : 0xDD, base = random.one(2) ? 6 : 7;
+                    const int distance = int(random.below(32)) * 8 - 128;
+                    const auto at = [&](int first, int digit) {
+                        put({first, 0x80 | digit << 3 | base});
+                        putNumber(distance, 4);
+                    };
+                    at(code, random.one(2) ? 3 : 2);
+                    if (body[1] >> 3 & 1) {
+                        at(code, 0);
+                    } else {
+                        // It is there twice then.
+                        at(code, 0);
+                        put({0xDE, 0xC1});
+                    }
+                    return at(0xDD, 2);
+                }
+                [[fallthrough]];
             default: depth--; return memory87(0xDD, 3);
         }
     }
