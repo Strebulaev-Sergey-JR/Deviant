@@ -10,7 +10,7 @@ for library in mscorlib System System.Core System.Xml System.Numerics System.Run
   file=$library
   [ -e "$folder/$file" ] || file=$library.dll
   [ -e "$folder/$file" ] || { echo "there is no $file"; failed=1; continue; }
-  timeout 300 "$engine" --all "$folder" "$file" > "$log" 2>&1
+  timeout 200 "$engine" --all "$folder" "$file" > "$log" 2>&1
   code=$?
   grep -a "methods compiled" "$log" || echo "$file: ended with $code"
   [ $code = 0 ] && continue
@@ -18,5 +18,6 @@ for library in mscorlib System System.Core System.Xml System.Numerics System.Run
   grep -a "not compiled" "$log" | sed 's/.*: \([^:]*\)$/\1/' | sort | uniq -c | sort -rn | head -12
   grep -a "not compiled" "$log" | head -${MOST:-12}
   grep -av "not compiled\|absent" "$log" | tail -12
+  [ $code = 134 ] && gdb -q -batch -ex run -ex "bt 25" --args "$engine" --all "$folder" "$file" 2>&1 | grep -a "^#" | cut -c1-200
 done
 exit $failed

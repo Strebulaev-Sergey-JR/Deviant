@@ -31,6 +31,7 @@ void compileAll(Assembly* assembly, Report& report) {
             }
             if (method->isAbstract() || (!method->rva && !method->isPInvoke())) continue;
             if (method->arguments) method = instantiate(method, anything(method->arguments));
+            report.now = method;
             std::string why;
             if (method && compile(method, &why)) report.compiled++;
             else report.failed.push_back(why.empty() ? std::string("a method: ") + missing() : why);

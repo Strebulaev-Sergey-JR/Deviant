@@ -500,24 +500,41 @@ void* delegateEntry(const Shape& shape, bool shifts) {
     return known = place(a);
 }
 
-void* callbackPiece(const void* about, void* handler) {
+void* callbackPiece(const void* about, void* handler, void* foreign) {
     Asm a;
-    a.stp(FP, LR, SP, -176, Asm::BEFORE);
-    a.movSp(FP, SP);
-    for (u8 n = 0; n < 8; n += 2) a.stp(n, u8(n + 1), SP, 16 + n * 8);
-    a.str(8, SP, 80);
-    for (u8 n = 0; n < 8; n += 2) a.pair(false, n, u8(n + 1), SP, 96 + n * 8, Asm::OFFSET, true);
-    a.mov(true, 0, u64(uintptr_t(about)));
-    a.addImm(true, 1, SP, 16);
-    a.addImm(true, 2, SP, 96);
-    a.addImm(true, 3, SP, 176);
-    callOut(a, handler);
-    a.ldr(1, SP, 24);
-    for (u8 n = 0; n < 4; n += 2) a.pair(true, n, u8(n + 1), SP, 96 + n * 8, Asm::OFFSET, true);
-    a.ldp(FP, LR, SP, 176, Asm::AFTER);
+    const auto body = [&](void* to, bool x64) {
+        a.stp(FP, LR, SP, -176, Asm::BEFORE);
+        a.movSp(FP, SP);
+        for (u8 n = 0; n < 8; n += 2) a.stp(n, u8(n + 1), SP, 16 + n * 8);
+        a.str(8, SP, 80);
+        for (u8 n = 0; n < 8; n += 2) a.pair(false, n, u8(n + 1), SP, 96 + n * 8, Asm::OFFSET, true);
+        a.mov(true, 0, u64(uintptr_t(about)));
+        a.addImm(true, 1, SP, 16);
+        a.addImm(true, 2, SP, 96);
+        if (x64) a.movReg(true, 3, 4); else a.addImm(true, 3, SP, 176);
+        callOut(a, to);
+        a.ldr(1, SP, 24);
+        for (u8 n = 0; n < 4; n += 2) a.pair(true, n, u8(n + 1), SP, 96 + n * 8, Asm::OFFSET, true);
+        a.ldp(FP, LR, SP, 176, Asm::AFTER);
+    };
+    // The emulator looks right in front of a function for the way from it to the one for x64 code.
+    for (int n = 0; n < 4; n++) a.put(0);
+    body(handler, false);
     a.ret();
+    if (sys::WINDOWS) {
+        a.words[3] = (a.here() - 16) | 1;
+        // x64 code expects to find all of ten vector registers again.
+        a.addImm(true, SP, SP, -160);
+        for (u32 n = 0; n < 5; n++) a.put(0xAD0003E0 | n << 16 | (6 + n * 2 + 1) << 10 | (6 + n * 2));   // stp q, q, [sp, #n * 32]
+        body(foreign, true);
+        a.movReg(true, 8, 0);
+        for (u32 n = 0; n < 5; n++) a.put(0xAD4003E0 | n << 16 | (6 + n * 2 + 1) << 10 | (6 + n * 2));   // ldp q, q, [sp, #n * 32]
+        a.addImm(true, SP, SP, 160);
+        a.mov(true, X16, u64(uintptr_t(sys::foreignReturn())));
+        a.br(X16);
+    }
     const Guard guard(codeLock);
-    return place(a);
+    return static_cast<u8*>(place(a)) + 16;
 }
 
 } // namespace clr

@@ -13,6 +13,23 @@ concurrency:
   group: clr-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  library:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          path: work
+          key: clr-toolchain-20260721
+      - name: Build the library for games
+        run: CLR_WORK=$PWD/work tools/clr.sh windows out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: clr-windows
+          path: out
   programs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25

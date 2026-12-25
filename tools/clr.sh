@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
-# Builds Deviant's own engine for C# programs. Usage: clr.sh linux OUTPUT_FOLDER, on an ARM machine
+# Builds Deviant's own engine for C# programs. Usage: clr.sh linux OUTPUT_FOLDER, on an ARM machine,
+# or clr.sh windows OUTPUT_FOLDER for the library that games load
 set -euo pipefail
+
+TOOLCHAIN=llvm-mingw-20260721-ucrt-ubuntu-22.04-x86_64
+TOOLCHAIN_SHA256=4a9fd7ac5bda8a0a514f33c4ad7864a76e58c56ed958be18221c5ca0ac0a2b10
 
 target=$1
 out=$(realpath -m "$2")
@@ -30,6 +34,22 @@ case $target in
   linux)
     build clang++ "$here"/src/*.cpp "$here"/test/run.cpp
     clang++ -rdynamic -pthread -o "$out/clr" "$objects"/*.o -ldl
+    ;;
+  windows)
+    work=${CLR_WORK:-$(mktemp -d)}
+    mkdir -p "$work"
+    if [ ! -d "$work/$TOOLCHAIN" ]; then
+      curl -fsSL --retry 5 --retry-all-errors -o "$work/toolchain.tar.xz" "https://github.com/mstorsjo/llvm-mingw/releases/download/20260721/$TOOLCHAIN.tar.xz"
+      echo "$TOOLCHAIN_SHA256  $work/toolchain.tar.xz" | sha256sum -c -
+      tar -xJf "$work/toolchain.tar.xz" -C "$work"
+      rm "$work/toolchain.tar.xz"
+    fi
+    export PATH="$work/$TOOLCHAIN/bin:$PATH"
+    flags+=(-DUNICODE -D_WIN32_WINNT=0x0A00)
+    build arm64ec-w64-mingw32-clang++ "$here"/src/*.cpp
+    arm64ec-w64-mingw32-clang++ -shared -static -s -Wl,-u,_load_config_used -o "$out/mono-2.0-bdwgc.dll" "$here/src/embed.def" "$objects"/*.o -lmingwex -lole32 -ladvapi32
+    # Wine takes a library for one of its own by this mark behind the header.
+    printf 'Wine builtin DLL\0' | dd of="$out/mono-2.0-bdwgc.dll" bs=1 seek=64 conv=notrunc status=none
     ;;
   *) echo "what for?" >&2; exit 1 ;;
 esac

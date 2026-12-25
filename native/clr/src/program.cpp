@@ -2,10 +2,6 @@
 
 #include <cstdio>
 #include <cstdlib>
-#ifndef _WIN32
-#include <unistd.h>
-#endif
-
 #include "icalls.h"
 #include "threads.h"
 
@@ -51,7 +47,7 @@ void endProgram() {
     shuttingDown = true;
     fflush(stdout);
     fflush(stderr);
-    _exit(exitCode);
+    sys::endProcess(exitCode);
 }
 
 int runProgram(const char* library, const char* path, int count, char** arguments) {

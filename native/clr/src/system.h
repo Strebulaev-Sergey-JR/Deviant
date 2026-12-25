@@ -65,6 +65,7 @@ std::string osVersion();
 std::string userName();
 std::string machineName();
 i32 processId();
+[[noreturn]] void endProcess(int code);     // at once, whatever still runs
 bool variable(const char* name, std::string& value);
 void setVariable(const char* name, const char* value);  // null takes it away
 std::vector<std::string> variables();

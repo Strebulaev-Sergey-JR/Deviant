@@ -124,7 +124,8 @@ using Resume = void (*)(const void* handler, u64 frame, u64 stack, Object* excep
 void* specialCode(Method* method);       // of methods that are only a few instructions
 void* delegateEntry(const Shape& shape, bool shifts);
 void* veneer(void* function);            // a place within reach that goes on to a function of ours
-void* callbackPiece(const void* about, void* handler);  // what code outside may call; the handler gets all registers
+// What code outside may call; the handlers get all registers. The second one is for x64 code.
+void* callbackPiece(const void* about, void* handler, void* foreign);
 u64 addressOf(SymKind kind, void* of, i64 plus);
 
 } // namespace clr

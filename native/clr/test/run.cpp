@@ -44,7 +44,13 @@ EXPECTED void* mono_threads_enter_gc_safe_region_internal(void*) { return nullpt
 EXPECTED void mono_threads_exit_gc_safe_region_internal(void*, void*) {}
 
 // Compiles all there is in some assemblies: clr --all LIBRARY_FOLDER NAME.dll...
+static clr::Report* reported;
 static int compileThem(int count, char** all) {
+    // A method the compiler does not come back from has to be told by its name.
+    signal(SIGALRM, [](int) {
+        if (reported && reported->now) fprintf(stderr, "still at %s after %u methods\n", clr::nameOf(reported->now, true).c_str(), reported->compiled);
+        abort();
+    });
     clr::addAllInternals();
     clr::start(all[0]);
     size_t failed = 0;
@@ -53,8 +59,12 @@ static int compileThem(int count, char** all) {
         clr::Assembly* const assembly = clr::loadAssembly((std::string(strchr(all[n], '/') ? "" : all[0]) + (strchr(all[n], '/') ? "" : "/") + all[n]).c_str(), &why);
         if (!assembly) { printf("%s cannot be loaded: %s\n", all[n], why.c_str()); return 1; }
         clr::Report report;
+        reported = &report;
+        alarm(150);
+        const clr::u64 begun = clr::sys::ticks();
         clr::compileAll(assembly, report);
-        printf("%s: %u methods compiled, %zu not, %zu functions absent\n", all[n], report.compiled, report.failed.size(), report.absent.size());
+        alarm(0);
+        printf("%s: %u methods compiled in %.1f s, %zu not, %zu functions absent\n", all[n], report.compiled, double(clr::sys::ticks() - begun) / 1e7, report.failed.size(), report.absent.size());
         for (const std::string& one : report.failed) printf("  not compiled: %s\n", one.c_str());
         for (const std::string& one : report.absent) printf("  absent: %s\n", one.c_str());
         failed += report.failed.size();

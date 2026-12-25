@@ -295,6 +295,7 @@ std::string osVersion() { return "5.0.0.0"; }
 std::string userName() { const char* const name = getenv("USER"); return name ? name : "user"; }
 std::string machineName() { char name[256] = {}; gethostname(name, sizeof(name) - 1); return name; }
 i32 processId() { return getpid(); }
+void endProcess(int code) { _exit(code); }
 bool variable(const char* name, std::string& value) { const char* const got = getenv(name); if (!got) return false; value = got; return true; }
 void setVariable(const char* name, const char* value) { if (value) setenv(name, value, 1); else unsetenv(name); }
 std::vector<std::string> variables() {

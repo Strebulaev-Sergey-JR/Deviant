@@ -444,7 +444,11 @@ struct Emitter {
                 a.ldr(TARGET, TARGET, (i64(interfaceSlot(info.method)) - INTERFACE_SLOTS) * 8);
                 a.blr(TARGET);
                 break;
-            case CallInfo::Foreign: callTo(SymKind::Raw, veneer(sys::foreignCall())); break;
+            case CallInfo::Foreign:
+                // The emulator knows a return from x64 code by the instruction in front of it.
+                a.ldr(X16, THREAD_REGISTER, offsetof(Thread, foreignCall));
+                a.blr(X16);
+                break;
             default: a.blr(TARGET); break;
         }
         std::vector<Move> back;

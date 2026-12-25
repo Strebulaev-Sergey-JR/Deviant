@@ -891,10 +891,10 @@ Object* delegateFor(void* function, Class* cls) {
 
 namespace {
 
-struct Callback { Object* delegate; Method* invoke; const Outside* outside; Shape shape; };
+struct Callback { Object* delegate; Method* invoke; const Outside* outside; Shape shape, foreign; };
 
 // The registers as they came in, and what is to be given back.
-u64 onCallback(const Callback* callback, u64* whole, double* real, const u8* stack) {
+u64 enterCallback(const Callback* callback, const Shape& shape, u64* whole, double* real, const u8* stack) {
     Thread* const thread = self() ? self() : attach();
     Sig* const sig = callback->invoke->signature();
     const size_t count = sig->params.count;
@@ -906,7 +906,7 @@ u64 onCallback(const Callback* callback, u64* whole, double* real, const u8* sta
     void** const arguments = room->items<void*>() + size / 8;
     for (size_t n = 0; n < count; n++) {
         const Passing& passing = callback->outside->arguments[n];
-        const Passed& passed = callback->shape.arguments[n];
+        const Passed& passed = shape.arguments[n];
         u64 raw[4] = {};
         const void* from = raw;
         for (int k = 0; k < passed.count; k++) {
@@ -936,7 +936,7 @@ u64 onCallback(const Callback* callback, u64* whole, double* real, const u8* sta
     for (size_t n = 0; n < count; n++) {
         const Passing& passing = callback->outside->arguments[n];
         if (!passing.byref || !passing.out || passing.type.way == Way::Same) continue;
-        const Passed& passed = callback->shape.arguments[n];
+        const Passed& passed = shape.arguments[n];
         const Place& part = passed.parts[0];
         void* const address = part.where == Place::Integer ? read<void*>(&whole[part.number]) : read<void*>(stack + part.offset);
         if (address) toNative(passing.type, address, arguments[n]);
@@ -960,10 +960,16 @@ u64 onCallback(const Callback* callback, u64* whole, double* real, const u8* sta
     whole[1] = value[1];
     memcpy(&real[0], &value[0], 8);
     // Several real numbers have a register each.
-    if (callback->shape.result.how == Passed::Parts && callback->shape.result.parts[0].where == Place::Floating) {
-        for (int n = 0; n < callback->shape.result.count; n++) memcpy(&real[n], reinterpret_cast<const u8*>(value) + callback->shape.result.parts[n].from, memorySize(callback->shape.result.parts[n].mem));
+    if (shape.result.how == Passed::Parts && shape.result.parts[0].where == Place::Floating) {
+        for (int n = 0; n < shape.result.count; n++) memcpy(&real[n], reinterpret_cast<const u8*>(value) + shape.result.parts[n].from, memorySize(shape.result.parts[n].mem));
     }
     return value[0];
+}
+u64 onCallback(const Callback* callback, u64* whole, double* real, const u8* stack) { return enterCallback(callback, callback->shape, whole, real, stack); }
+// x64 code brings the place for a large result as its first argument, and wants that back.
+u64 onForeignCallback(const Callback* callback, u64* whole, double* real, const u8* stack) {
+    whole[8] = whole[0];
+    return enterCallback(callback, callback->foreign, whole, real, stack);
 }
 
 } // namespace
@@ -992,9 +998,9 @@ void* functionFor(Object* delegate) {
     };
     for (u32 n = 0; n < sig->params.count; n++) types.push_back(outer(outside->arguments[n], sig->params[n]));
     Sig* const other = newSig(sig->ret->el == El::Void && !sig->ret->byref ? sig->ret : outer(outside->result, sig->ret), types);
-    auto* const callback = new Callback{permanent(delegate), invoke, outside, sys::foreignCall() ? foreignShape(other) : shapeOf(other, nullptr)};
+    auto* const callback = new Callback{permanent(delegate), invoke, outside, shapeOf(other, nullptr), foreignShape(other)};
     // Whoever has the address may call it at any time from now on.
-    void* const function = callbackPiece(callback, reinterpret_cast<void*>(&onCallback));
+    void* const function = callbackPiece(callback, reinterpret_cast<void*>(&onCallback), reinterpret_cast<void*>(&onForeignCallback));
     functions[delegate] = function;
     return function;
 }

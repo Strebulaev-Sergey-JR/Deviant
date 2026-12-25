@@ -72,6 +72,7 @@ struct Thread {
     u8* statics = nullptr;
     Crossing* out = nullptr; // the latest call out of compiled code
     Handling* handling = nullptr;
+    void* foreignCall = sys::foreignCall();
     // From here on nothing is read by compiled code.
     sys::Native* native = nullptr;
     u8* begun[2][SIZE_CLASSES] = {};  // from here on the objects of a cache are not in the books yet

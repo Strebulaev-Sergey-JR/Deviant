@@ -1,7 +1,5 @@
 #include "threads.h"
 
-#include <unistd.h>
-
 #include <chrono>
 #include <condition_variable>
 
@@ -98,7 +96,7 @@ void runThread(void* argument) {
     invoke(run, start, arguments, &thrown);
     if (thrown && !isInstance(thrown, known.threadAbort)) {
         unhandled(thrown);
-        _exit(1);
+        sys::endProcess(1);
     }
     detach(thread);
 }
