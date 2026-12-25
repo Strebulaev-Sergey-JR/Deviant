@@ -359,8 +359,7 @@ EXPORT void WINAPI ResetToConsistentState(EXCEPTION_RECORD* record, CONTEXT* con
     const bool simulating = area().inCallback;
     area().inCallback = 1;
     const bool mended = record->ExceptionCode == DWORD(STATUS_DATATYPE_MISALIGNMENT) && machine().unaligned(reinterpret_cast<void*>(native->Pc));
-    const bool changesCode = failed && record->ExceptionInformation[0] == 1 && pages().release(address);
-    if (changesCode) machine().forget(address & ~(Pages::SIZE - 1), Pages::SIZE);
+    const bool changesCode = failed && record->ExceptionInformation[0] == 1 && release(address);
 
     Registers registers;
     memcpy(registers.x, native->X, sizeof(registers.x));
@@ -407,5 +406,5 @@ EXPORT void WINAPI NotifyMemoryFree(void* at, SIZE_T size, ULONG, BOOL after, NT
     if (size) changed(at, size);
     else allChanged(at);
 }
-EXPORT void WINAPI NotifyMemoryProtect(void* at, SIZE_T size, ULONG, BOOL, NTSTATUS) { changed(at, size); }
+EXPORT void WINAPI NotifyMemoryProtect(void* at, SIZE_T size, ULONG, BOOL after, NTSTATUS) { protecting(at, size, after); }
 EXPORT void WINAPI BTCpu64NotifyReadFile(HANDLE, void* at, SIZE_T size, BOOL after, NTSTATUS) { if (!after) changed(at, size); }

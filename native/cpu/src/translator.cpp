@@ -1580,7 +1580,8 @@ const uint32_t* Translator::translate(uint64_t key, uint32_t firstOfSites, uint6
         after |= i.reads;
     }
 
-    looksAfterItself = options.loose && options.loose(options.context, pc);
+    const uint64_t lastByte = last.next() - 1;
+    looksAfterItself = options.loose && (options.loose(options.context, pc) || options.loose(options.context, lastByte));
     if (looksAfterItself) {
         Label& stale = atEnd([this, pc] { leave(Stop::Stale, pc); });
         uint8_t bytes[LONGEST * 15];
