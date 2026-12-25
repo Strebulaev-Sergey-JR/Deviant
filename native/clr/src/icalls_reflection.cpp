@@ -559,7 +559,7 @@ u8* placeOf(Field* field, Object* self) {
     if (!needLayout(field->parent)) raiseMissing();
     if (field->isStatic()) {
         runStaticInit(field->parent);
-        if (field->perThread) return self()->statics + field->offset;
+        if (field->perThread) return clr::self()->statics + field->offset;
         return staticsOf(field->parent) + field->offset;
     }
     if (!self) raise(makeException("System.Reflection", "TargetException", "Non-static field requires a target"));

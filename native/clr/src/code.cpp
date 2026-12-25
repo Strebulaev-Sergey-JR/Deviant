@@ -17,7 +17,7 @@ constexpr size_t PIECES = 24 << 20;
 constexpr u32 MOST_CODES = 1 << 20;
 
 std::recursive_mutex codeLock;
-u8 *pieceAt, *pieceEnd, *pieceReady, *methodAt, *methodReady;
+u8 *pieceAt, *pieceEnd, *pieceReady, *codeAt, *methodReady;
 const Code** codes;                      // in the order of their addresses, only ever added to
 std::atomic<u32> codeCount;
 std::unordered_map<void*, void*> veneers;
@@ -130,7 +130,7 @@ static void publish(Code* code, std::vector<u32>& words, const std::vector<Fix>&
     // Finding the addresses takes other locks, so it comes first.
     const std::vector<u64> addresses = addressesOf(fixes);
     const Guard guard(codeLock);
-    code->start = take(methodAt, methodReady, sys::codeEnd(), code->size);
+    code->start = take(codeAt, methodReady, sys::codeEnd(), code->size);
     settle(words.data(), code->start, fixes, addresses);
     memcpy(code->start, words.data(), code->size);
     sys::flushCode(code->start, code->size);
@@ -346,7 +346,7 @@ Object* allocateFor(u64, VTable* table) { return help::make(table); }
 
 void makeStubs() {
     pieceAt = pieceReady = sys::codeStart();
-    pieceEnd = methodAt = methodReady = pieceAt + PIECES;
+    pieceEnd = codeAt = methodReady = pieceAt + PIECES;
     codes = reinterpret_cast<const Code**>(sys::nearEnd() - size_t(MOST_CODES) * 8);
     {
         Asm a;  // the method in x16

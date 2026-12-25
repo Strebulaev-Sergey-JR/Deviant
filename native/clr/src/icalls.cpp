@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <map>
 
 #include "code.h"
 #include "helpers.h"
@@ -364,7 +365,10 @@ i32 hashValues(Object* object, Array** rest) {
     return i32(hash);
 }
 
-template <class T, T (*F)(T)> T one(T value) { return F(value); }
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wformat-nonliteral"
+i32 writeDouble(double value, const char* pattern, char* out, i32 room) { return snprintf(out, size_t(room), pattern, value); }
+#pragma clang diagnostic pop
 
 const Internal values[] = {
     INTERNAL("System.Object::GetType", (Object* object) -> Object* { return help::typeOf(object); }),
@@ -389,12 +393,7 @@ const Internal values[] = {
     INTERNAL("System.Enum::get_value", (Object* object) -> Object* { return object ? box(enumBase(object->cls()), object->value()) : nullptr; }),
     INTERNAL("System.Enum::InternalHasFlag", (Object* object, Object* flags) -> bool { const i64 want = enumValue(flags); return (enumValue(object) & want) == want; }),
     INTERNAL("System.Enum::get_hashcode", (Object* object) -> i32 { const i64 value = enumValue(object); return i32(value) ^ (object->cls()->valueSize() == 8 ? i32(value >> 32) : 0); }),
-    INTERNAL("Interop/Sys::DoubleToString", (double value, const char* pattern, char* out, i32 room) -> i32 {
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wformat-nonliteral"
-        return snprintf(out, size_t(room), pattern, value);
-#pragma clang diagnostic pop
-    }),
+    INTERNAL("Interop/Sys::DoubleToString", (double value, const char* pattern, char* out, i32 room) -> i32 { return writeDouble(value, pattern, out, room); }),
 #define MATH(name, function) \
     INTERNAL("System.Math::" name, (double a) -> double { return std::function(a); }), INTERNAL("System.MathF::" name, (float a) -> float { return std::function(a); })
     MATH("Acos", acos), MATH("Acosh", acosh), MATH("Asin", asin), MATH("Asinh", asinh), MATH("Atan", atan), MATH("Atanh", atanh), MATH("Cbrt", cbrt), MATH("Ceiling", ceil),
