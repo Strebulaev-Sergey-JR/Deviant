@@ -126,17 +126,18 @@ static void threads() {
 
 // What programs do that clean up memory by themselves.
 static volatile bool finish;
-static volatile uintptr_t low, high, rounds;
+static volatile uintptr_t low, high;
+static volatile int started;
 
 static DWORD WINAPI busy(void*) {
     char room[4096];
     low = uintptr_t(room);
     high = uintptr_t(room) + 65536;
     std::vector<int> some;
+    started = started + 1;
     while (!finish) {
         for (int n = 0; n < 100; n++) some.push_back(n);
         some.clear();
-        rounds = rounds + 1;
     }
     return 0;
 }
@@ -144,9 +145,9 @@ static DWORD WINAPI busy(void*) {
 static void stopping() {
     std::vector<HANDLE> all;
     for (int n = 0; n < 3; n++) {
-        rounds = 0;
         all.push_back(CreateThread(nullptr, 0, busy, nullptr, 0, nullptr));
-        while (!rounds) Sleep(1);
+        // Its own stack is the one that is remembered only once it says so itself.
+        while (started <= n) Sleep(1);
     }
     Sleep(5);
     bool good = true;
