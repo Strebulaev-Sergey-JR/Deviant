@@ -1,13 +1,14 @@
 # Tests what goes into the runtime without building all of it, which takes most of an hour: the parts
 # of Wine that put away the memory a program does not use, play its sound and its videos and tell what
-# runs beside a game, the driver for the graphics chip, and the shaders that OpenGL keeps.
+# runs beside a game, the driver for the graphics chip, and the shaders that OpenGL keeps, and the program
+# that compares graphics drivers on a phone.
 name: keeper
 on:
   pull_request:
-    paths: [native/wine/**, native/turnip/**, native/opengl/**, .github/workflows/keeper.yml]
+    paths: [native/wine/**, native/turnip/**, native/opengl/**, native/passes/**, .github/workflows/keeper.yml]
   push:
     branches: [main]
-    paths: [native/wine/**, native/turnip/**, native/opengl/**, .github/workflows/keeper.yml]
+    paths: [native/wine/**, native/turnip/**, native/opengl/**, native/passes/**, .github/workflows/keeper.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -109,6 +110,8 @@ jobs:
           mkdir headers
           cp -r /usr/include/gstreamer-1.0 /usr/include/glib-2.0 /usr/include/freetype2 /usr/include/gnutls headers/
           cp /usr/lib/x86_64-linux-gnu/glib-2.0/include/glibconfig.h headers/glib-2.0/
+          cp -r /usr/lib/x86_64-linux-gnu/gstreamer-1.0/include/. headers/gstreamer-1.0/
+          export ac_cv_lib_gstreamer_1_0_gst_pad_new=yes
           export PATH=$GITHUB_WORKSPACE/llvm-mingw/bin:$PATH
           CC="$ndk/aarch64-linux-android30-clang" CXX="$ndk/aarch64-linux-android30-clang++" AR="$ndk/llvm-ar" \
             RANLIB="$ndk/llvm-ranlib" STRIP="$ndk/llvm-strip" PKG_CONFIG=false CFLAGS="-O2 -Wall -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES" \
@@ -178,7 +181,8 @@ jobs:
           done
       - run: |
           for checks in address,undefined thread; do
-            gcc -std=gnu17 -g -O1 -Wall -fsanitize=$checks -D_GNU_SOURCE -DHAVE_PTHREAD -DHAVE_DLADDR -DENABLE_SHADER_CACHE -DDISK_CACHE_TEST \
+            gcc -std=gnu17 -g -O1 -Wall -fsanitize=$checks -D_GNU_SOURCE -DHAVE_PTHREAD -DHAVE_DLFCN_H -DHAVE_DLADDR -DHAVE_STRUCT_TIMESPEC \
+              -DENABLE_SHADER_CACHE -DDISK_CACHE_TEST \
               -DBLAKE3_NO_SSE2 -DBLAKE3_NO_SSE41 -DBLAKE3_NO_AVX2 -DBLAKE3_NO_AVX512 -Imesa/include -Imesa/src -Imesa/src/util -o cache \
               native/opengl/test/cache.c native/opengl/disk_cache_file.c mesa/src/util/mesa-blake3.c mesa/src/util/simple_mtx.c \
               mesa/src/util/u_call_once.c mesa/src/util/blake3/blake3.c mesa/src/util/blake3/blake3_dispatch.c \
@@ -191,3 +195,29 @@ jobs:
           LLVM_MINGW_ROOT=$GITHUB_WORKSPACE/llvm-mingw WGL_PREFIX=/opt/mesa-wgl WGL_ARCHS=arm64ec \
             MESA_VERSION=$(cat VERSION) bash ../engine/scripts/mesa-wgl.sh build
           grep -aq MESA_SHADER_CACHE_DIR _amphora/arm64ec/src/gallium/targets/wgl/libgallium_wgl.dll
+  # On a driver that draws with the processor, so only for whether it is right, not for its times.
+  passes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y glslc libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers
+          cmake -S native/passes -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+      - env:
+          VK_INSTANCE_LAYERS: VK_LAYER_KHRONOS_validation
+          VK_LAYER_ENABLES: VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT
+        run: |
+          build/gamedeck_passes 256 144 | tee said
+          ! grep -i 'validation\|failed' said
+          [ "$(wc -l < said)" = 8 ]
+      - run: |
+          cmake -S native/bcn -B android -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-30 -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$PWD/libraries"
+          cmake --build android
+          file libraries/libgamedeck_passes.so
