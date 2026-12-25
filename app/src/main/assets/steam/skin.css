@@ -1,0 +1,200 @@
+/* Deviant's look for Steam's pages. Colours come from the app's theme as --dv-* variables. */
+
+html.dv { color-scheme: dark; -webkit-tap-highlight-color: transparent; }
+html.dv, html.dv body { background: var(--dv-bg) !important; }
+html.dv body, html.dv button, html.dv input, html.dv select, html.dv textarea,
+html.dv h1, html.dv h2, html.dv h3, html.dv h4, html.dv div, html.dv a, html.dv span, html.dv td {
+    font-family: Roboto, "Noto Sans", sans-serif !important;
+    letter-spacing: normal !important;
+}
+html.dv a { -webkit-tap-highlight-color: transparent; }
+
+/* The newer pages take every colour from these. */
+html.dv, html.dv * {
+    --color-dull-1: var(--dv-bg); --color-dull-2: var(--dv-bg); --color-dull-3: var(--dv-card);
+    --color-dull-4: var(--dv-card); --color-dull-5: var(--dv-high); --color-dull-6: var(--dv-high);
+    --color-dull-7: var(--dv-edge); --color-dull-8: var(--dv-edge); --color-dull-9: var(--dv-muted);
+    --color-dull-10: var(--dv-muted); --color-dull-11: var(--dv-muted); --color-dull-12: var(--dv-text);
+    --color-accent-1: var(--dv-bg); --color-accent-2: var(--dv-card); --color-accent-3: var(--dv-soft);
+    --color-accent-4: var(--dv-soft); --color-accent-5: var(--dv-soft); --color-accent-6: var(--dv-edge);
+    --color-accent-7: var(--dv-edge); --color-accent-8: var(--dv-accent); --color-accent-9: var(--dv-accent);
+    --color-accent-10: var(--dv-accent); --color-accent-11: var(--dv-accent); --color-accent-12: var(--dv-text);
+    --color-accent-contrast: var(--dv-on-accent);
+    --color-text-body-title: var(--dv-text); --color-text-body-subtitle: var(--dv-text);
+    --color-text-body-body: var(--dv-text); --color-text-body-description: var(--dv-muted);
+    --color-text-body-note: var(--dv-muted);
+}
+
+/* ---------------------------------------------------------------- nothing that is of no use */
+html.dv:not(.dv-careful) #footer,
+html.dv:not(.dv-careful) #footer_spacer,
+html.dv:not(.dv-careful) .footer_spacer,
+html.dv:not(.dv-careful) .footer_responsive_optin_spacer,
+html.dv:not(.dv-careful) footer,
+html.dv:not(.dv-careful) .responsive_optin_link,
+html.dv:not(.dv-careful) .mainmenu_footer,
+html.dv:not(.dv-careful) .mainmenu_footer_spacer,
+html.dv:not(.dv-careful) .header_installsteam_btn,
+html.dv:not(.dv-careful) .banner_open_in_steam,
+html.dv:not(.dv-careful) .responsive_banner_link,
+html.dv:not(.dv-careful) .smartbanner,
+html.dv:not(.dv-careful) .gift_card_banner_mobile,
+html.dv:not(.dv-careful) #gift_card_banner_mobile,
+html.dv:not(.dv-careful) .seasonal_banner_ctn { display: none !important; }
+
+/* Holiday pictures and pictures behind whole pages. */
+html.dv:not(.dv-careful) .page_background_holder,
+html.dv:not(.dv-careful) .page_background_overlay,
+html.dv:not(.dv-careful) .fullscreen-bg,
+html.dv:not(.dv-careful) .menu_takeover_background,
+html.dv:not(.dv-careful) .static_takeover_ctn,
+html.dv:not(.dv-careful) .home_page_takeover_sizer,
+html.dv:not(.dv-careful) .home_page_takeover_sizer_mobile,
+html.dv:not(.dv-careful) .apphub_background,
+html.dv:not(.dv-careful) .profile_header_bg_texture { display: none !important; }
+html.dv .responsive_page_frame, html.dv .responsive_page_content, html.dv .responsive_page_template_content,
+html.dv .game_page_background, html.dv .page_content_ctn, html.dv .home_page_body_ctn, html.dv .home_ctn,
+html.dv .pagecontent, html.dv .apphub_Content, html.dv .profile_page, html.dv .profile_content,
+html.dv .no_header, html.dv .page_content, html.dv .home_page_content, html.dv .game_background_glow {
+    background: transparent !important;
+}
+
+/* ---------------------------------------------------------------- the bar on top */
+html.dv .responsive_header, html.dv .responsive_header_content {
+    background: var(--dv-bg) !important;
+    box-shadow: none !important;
+}
+html.dv .responsive_header { border-bottom: 1px solid var(--dv-edge) !important; }
+html.dv .responsive_page_menu, html.dv .responsive_page_menu_ctn .mainmenu_contents,
+html.dv .localmenu_content { background: var(--dv-card) !important; }
+html.dv .responsive_page_menu .menuitem, html.dv .responsive_page_menu .submenuitem {
+    color: var(--dv-text) !important;
+    border-color: var(--dv-edge) !important;
+    background: transparent !important;
+    text-shadow: none !important;
+}
+html.dv .menuitem.supernav_active, html.dv .submenuitem.active { color: var(--dv-accent) !important; }
+
+/* ---------------------------------------------------------------- what is pressed */
+html.dv [class*="btn_green"], html.dv [class*="btnv6_green"], html.dv .btn_addtocart > a,
+html.dv [class*="btn_blue_steamui"], html.dv .btnv6_blue_blue_innerfade {
+    background: var(--dv-accent) !important;
+    border: 0 !important;
+    border-radius: 12px !important;
+    color: var(--dv-on-accent) !important;
+    text-shadow: none !important;
+}
+html.dv [class*="btn_green"] *, html.dv [class*="btnv6_green"] *, html.dv .btn_addtocart > a *,
+html.dv [class*="btn_blue_steamui"] *, html.dv .btnv6_blue_blue_innerfade * {
+    background: transparent !important;
+    color: var(--dv-on-accent) !important;
+    text-shadow: none !important;
+}
+html.dv .btnv6_blue_hoverfade, html.dv .btn_darkblue_white_innerfade, html.dv .btnv6_lightblue_blue,
+html.dv .btn_grey_white_innerfade, html.dv .btn_grey_black, html.dv .btn_profile_action, html.dv .pagebtn,
+html.dv .btn_small_thin:not([class*="btn_green"]), html.dv .btn_medium:not([class*="btn_green"]):not([class*="blue_steamui"]) {
+    background: var(--dv-high) !important;
+    border: 0 !important;
+    border-radius: 12px !important;
+    color: var(--dv-text) !important;
+    text-shadow: none !important;
+}
+html.dv .btnv6_blue_hoverfade *, html.dv .btn_darkblue_white_innerfade *, html.dv .btn_profile_action * {
+    background: transparent !important;
+    color: var(--dv-text) !important;
+}
+html.dv input[type="text"], html.dv input[type="search"], html.dv input[type="password"],
+html.dv input[type="email"], html.dv input[type="number"], html.dv textarea, html.dv select,
+html.dv .gray_bevel, html.dv .dynamiclink_box, html.dv .dselect_container .trigger {
+    background: var(--dv-card) !important;
+    border: 1px solid var(--dv-edge) !important;
+    border-radius: 12px !important;
+    box-shadow: none !important;
+    color: var(--dv-text) !important;
+}
+html.dv .dropcontainer, html.dv .popup_menu, html.dv .popup_body, html.dv .search_suggest, html.dv .match {
+    background: var(--dv-high) !important;
+    border-color: var(--dv-edge) !important;
+    border-radius: 12px !important;
+}
+
+/* ---------------------------------------------------------------- words */
+html.dv body, html.dv .game_area_description, html.dv .game_description_snippet,
+html.dv .forum_topic_name, html.dv .title, html.dv .tab_item_name, html.dv .apphub_AppName,
+html.dv h1, html.dv h2, html.dv h3 { color: var(--dv-text) !important; }
+html.dv .subtitle, html.dv .details_block, html.dv .search_released, html.dv .tab_item_top_tags,
+html.dv .forum_topic_lastpost, html.dv .forum_topic_op, html.dv .forum_topic_reply_count { color: var(--dv-muted) !important; }
+html.dv:not(.dv-careful) h2, html.dv:not(.dv-careful) .home_page_content h2 {
+    font-size: 15px !important;
+    line-height: 20px !important;
+    font-weight: 500 !important;
+    text-transform: none !important;
+}
+
+/* ---------------------------------------------------------------- blocks and cards */
+html.dv .game_area_purchase_game, html.dv .block_content_inner, html.dv .apphub_Card, html.dv .forum_topic,
+html.dv .commentthread_area, html.dv .profile_customization_block, html.dv .profile_in_game_header,
+html.dv .user_reviews_summary_bar, html.dv .review_box, html.dv .forum_op, html.dv .leftcol .forum_area {
+    background: var(--dv-card) !important;
+    border-color: var(--dv-edge) !important;
+    border-radius: 14px !important;
+    box-shadow: none !important;
+}
+html.dv .search_result_row, html.dv .tab_item, html.dv .wishlist_row {
+    background: var(--dv-card) !important;
+    border: 1px solid var(--dv-edge) !important;
+    border-radius: 14px !important;
+    margin-bottom: 8px !important;
+    overflow: hidden;
+}
+html.dv .search_capsule img, html.dv .tab_item_cap img, html.dv .capsule img, html.dv .store_capsule img,
+html.dv .game_header_image_full, html.dv .highlight_screenshot img { border-radius: 10px !important; }
+html.dv .discount_block, html.dv .discount_pct { border-radius: 8px !important; }
+
+/* ---------------------------------------------------------------- the chat */
+html.dv.dv-chat .friendsui-container, html.dv.dv-chat .chat_main, html.dv.dv-chat .friendsListContainer,
+html.dv.dv-chat .friendlist, html.dv.dv-chat .friendlistListContainer, html.dv.dv-chat .chatDialogs,
+html.dv.dv-chat .multiChatDialog, html.dv.dv-chat .chatWindow, html.dv.dv-chat .friendListHeaderContainer,
+html.dv.dv-chat .chatTitleBar, html.dv.dv-chat .chatBody, html.dv.dv-chat .chatEntry {
+    background: var(--dv-bg) !important;
+}
+html.dv.dv-chat .chatEntry textarea, html.dv.dv-chat .chatEntry form {
+    background: var(--dv-card) !important;
+    border-radius: 20px !important;
+}
+html.dv.dv-chat .friend { border-radius: 12px !important; min-height: 44px; }
+html.dv.dv-chat .ActiveTab { color: var(--dv-accent) !important; }
+html.dv.dv-chat .title-bar-actions, html.dv.dv-chat .singleWindowDivider { display: none !important; }
+
+/* One thing at a time: the friends, or the conversation. */
+#dv-back { display: none; }
+html.dv-chat:not(.dv-talking) .chat_main.singlewindow .chat_main_flex > :not(.friendsListContainer) { display: none !important; }
+html.dv-chat .chat_main.singlewindow .friendsListContainer {
+    width: 100% !important;
+    max-width: none !important;
+    flex: 1 1 100% !important;
+}
+html.dv-chat.dv-talking .chat_main.singlewindow .friendsListContainer { display: none !important; }
+html.dv-chat.dv-talking .chat_main.singlewindow .chat_main_flex > :not(.friendsListContainer) {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    min-width: 0 !important;
+}
+html.dv-chat.dv-talking #dv-back {
+    display: block;
+    position: fixed;
+    z-index: 1000;
+    top: 6px;
+    left: 6px;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--dv-edge);
+    border-radius: 20px;
+    background: var(--dv-high);
+    color: var(--dv-text);
+    font-size: 26px;
+    line-height: 34px;
+}
+html.dv-chat.dv-talking .chat_main.singlewindow .chatTabs, html.dv-chat.dv-talking .chat_main.singlewindow .ChatTabs {
+    padding-left: 52px !important;
+}
