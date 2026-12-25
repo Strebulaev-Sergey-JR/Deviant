@@ -25,6 +25,7 @@ void addMarshalInternals();
 void addReflectionInternals();
 void addCultureInternals();
 void addUnicodeInternals();
+void addNetInternals();
 void addFileInternals();
 void addSystemInternals();
 extern const void* unityTls;                                    // what the player lends to those who speak to servers

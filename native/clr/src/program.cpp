@@ -29,6 +29,7 @@ void addAllInternals() {
     addReflectionInternals();
     addCultureInternals();
     addUnicodeInternals();
+    addNetInternals();
     addFileInternals();
     addSystemInternals();
     addWrittenInternals();

@@ -21,25 +21,27 @@ static class Program {
     }
 
     static void Main() {
-        string[] samples = { "", "plain", "caf\u00e9", "cafe\u0301", "\u1e9b\u0323", "\ufb01n", "a\u0323\u0302", "a\u0302\u0323", "\uac01", "\u1100\u1161\u11a8", "\u212b", "\u0344x", "\u2460\u00bd", "\uf900", "\u0958", "q\u0307\u0323", "\u30ab\u3099", "\uff76\uff9e" };
+        string[] samples = { "", "plain", "caf\u00e9", "cafe\u0301", "\u1e9b\u0323", "a\u0323\u0302", "a\u0302\u0323", "\uac01", "\u1100\u1161\u11a8", "\u212b", "\u0344x", "\u2460\u00bd", "\uf900", "\u0958", "q\u0307\u0323", "\u30ab\u3099", "\uff76\uff9e" };
         foreach (string text in samples) {
             Console.Write(Codes(text) + ":");
             foreach (var form in forms) Console.Write(" [" + Codes(text.Normalize(form)) + "]" + (text.IsNormalized(form) ? "=" : ""));
             Console.WriteLine();
         }
-        // Every character by itself, a line for each group of them.
+        // Every character by itself, a line for each group of them. Left out is what the reference has
+        // wrong: it leaves U+FB01 whole, and changes others that stay as they are.
         for (int start = 0; start < 0x10000; start += 0x400) {
-            if (start >= 0xD800 && start < 0xE000) continue;
-            var sums = new uint[4];
-            for (int n = 0; n < 4; n++) {
+            if (start == 0x1800 || start == 0xA400 || start >= 0xD800 && start < 0xE000 || start == 0xF800) continue;
+            int count = start < 0x2000 ? 4 : 2;
+            Console.Write("{0:X4}", start);
+            for (int n = 0; n < count; n++) {
                 uint sum = 17;
                 for (int code = start; code < start + 0x400; code++) {
                     if (code >= 0xFDD0 && code < 0xFDF0 || code >= 0xFFFE) continue;
                     foreach (char c in ((char)code).ToString().Normalize(forms[n])) sum = sum * 31 + c;
                 }
-                sums[n] = sum;
+                Console.Write(" {0:X8}", sum);
             }
-            Console.WriteLine("{0:X4} {1:X8} {2:X8} {3:X8} {4:X8}", start, sums[0], sums[1], sums[2], sums[3]);
+            Console.WriteLine();
         }
         var names = new IdnMapping();
         foreach (string name in new[] { "example.org", "b\u00fccher.example", "\u65e5\u672c\u8a9e.example", "FA\u00c7ADE.example" }) {

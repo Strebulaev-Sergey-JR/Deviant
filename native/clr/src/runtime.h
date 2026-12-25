@@ -90,6 +90,7 @@ struct Thread {
     enum : int { ASKED = 1, ON_ITS_WAY };
     std::atomic<int> ending{0};      // another thread wants this one to end (Thread.Abort)
     Object* endReason = nullptr;
+    std::atomic<bool> socketClosed{false};  // what it waits for on the net is taken away
     u32 initializing = 0;            // static constructors it runs; those are not broken off
     bool ownStart = false, leaving = false;
     sys::Registers stopped = {};
