@@ -99,6 +99,9 @@ object Parts {
 
     internal fun good(context: Context, appId: Int, took: Set<Own>) = learned(context, appId, known(context, appId).good(took))
 
+    /** The last run says nothing for or against them. */
+    internal fun unclear(context: Context, appId: Int) = learned(context, appId, known(context, appId).calm())
+
     internal fun failed(context: Context, appId: Int, took: Set<Own>) {
         val known = known(context, appId)
         // Where the light Steam has found out itself what it lacks, the next start has Valve's client.
@@ -138,11 +141,11 @@ object Parts {
         val black = if (left) run.optBoolean("black") else since > 0 && end.timestamp - since > PATIENCE
         when {
             !run.optBoolean("picture") -> if (black || !left && !outside) failed(context, appId, took)
-            left -> learned(context, appId, known(context, appId).calm())
+            left -> unclear(context, appId)
             outside -> return
             broke(log) -> failed(context, appId, took)
             began > 0 && end.timestamp - began < SHORT -> learned(context, appId, known(context, appId).short(took))
-            else -> learned(context, appId, known(context, appId).calm())
+            else -> unclear(context, appId)
         }
     }
 
@@ -165,6 +168,7 @@ class Trial(private val context: Context, private val appId: Int, private val to
     private var picture = false
     private var lookedAt = 0L
     private var played = 0L
+    private var watched = 0L
     private var over = false
 
     init {
@@ -198,11 +202,20 @@ class Trial(private val context: Context, private val appId: Int, private val to
         write()
     }
 
-    /** To be called every few seconds while the game is on the screen. A few minutes with a picture are enough. */
+    /**
+     * To be called every few seconds while the game is on the screen. A few minutes with a picture are
+     * enough. Nobody looks at nothing for longer, though: a game still there without one draws only
+     * windows of the plain kind, which does not show whether all is well.
+     */
     fun look(now: Long) {
-        if (picture) played += minOf(now - lookedAt, LONGEST_STEP)
+        val step = minOf(now - lookedAt, LONGEST_STEP)
         lookedAt = now
+        // Valve's client is still getting ready.
+        if (since == 0L) return
+        watched += step
+        if (picture) played += step
         if (played > ENOUGH) finish(Parts::good)
+        else if (!picture && watched > NOBODY_WAITS) finish { context, appId, _ -> Parts.unclear(context, appId) }
     }
 
     val wantsPicture get() = !picture && !over
@@ -258,6 +271,7 @@ class Trial(private val context: Context, private val appId: Int, private val to
 
     private companion object {
         const val ENOUGH = 180_000L
+        const val NOBODY_WAITS = 300_000L
         const val LONGEST_STEP = 15_000L
         const val SEEN = 24
     }
