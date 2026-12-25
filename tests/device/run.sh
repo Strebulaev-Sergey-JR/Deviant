@@ -71,17 +71,28 @@ collect() { # name
 
 if [ "${ONLY:-}" = steamtime ]; then
 logs="files/wine/prefix/drive_c/Program Files (x86)/Steam/logs"
-state() { as_app "cat \"$logs/steamui_login.txt\"" 2>/dev/null | grep -c SetLoginState; }
+state() { as_app "cat \"$logs/steamui_html.txt\"" 2>/dev/null | grep -c CreateResponse; }
 say "first start of Steam"
 on "am start -n $package/.play.GameActivity --el launch 1 --ez steam true"
-for i in $(seq 200); do [ "$(state)" -ge 1 ] && break; sleep 3; done
+for i in $(seq 100); do [ "$(state)" -ge 1 ] && break; sleep 3; done
 say "ready"
-sleep 20
+sleep 15
 as_app "mkdir -p files/games/999/bin files/settings"
 as_app "cp files/test/window.exe files/games/999/bin/Game.exe"
 as_app "touch files/games/999/bin/steam_api64.dll"
+# Where each thread of a process stands. The container's processes are the host's as well.
+stacks() { # name
+    for pid in $(pgrep -f 'cef.win64.steamwebhelper.exe'); do
+        sudo cat "/proc/$pid/maps" > "$results/$1.$pid.maps"
+        tr '\0' ' ' < "/proc/$pid/cmdline" | cut -c1-600 > "$results/$1.$pid.cmd"
+        for t in /proc/"$pid"/task/*; do echo "${t##*/} $(sudo cat "$t/stat" | cut -d' ' -f3,14,15) $(sudo cat "$t/syscall")"; done > "$results/$1.$pid.tasks" 2>&1
+        sudo timeout 40 gdb -q -batch -nx -iex 'set auto-solib-add off' -iex 'set debuginfod enabled off' -p "$pid" \
+            -ex 'set pagination off' -ex 'thread apply all -q info registers' -ex 'thread apply all -q x/160gx $sp' > "$results/$1.$pid.gdb" 2>&1 &
+    done
+    wait
+}
 n=1
-for kind in READY READY READY OWN OWN; do
+for kind in OWN OWN OWN READY; do
     n=$((n + 1))
     on am force-stop $package
     sleep 3
@@ -91,11 +102,19 @@ for kind in READY READY READY OWN OWN; do
     before=$(state)
     device logcat -c
     say "$n $kind: start"
-    on "am start -n $package/.play.GameActivity --el launch $n --ei app 999 --es variables 'WINEDEBUG=err+all,+timestamp,+pid,+loaddll,+process'" >/dev/null
+    channels=err+all,+timestamp,+pid
+    [ $n = 4 ] && channels=$channels,+seh,+loaddll,+process
+    on "am start -n $package/.play.GameActivity --el launch $n --ei app 999 --es variables 'WINEDEBUG=$channels'" >/dev/null
     began=$SECONDS
-    while [ $((SECONDS - began)) -lt 110 ]; do [ "$(state)" -gt "$before" ] && break; sleep 1; done
-    say "$n $kind: sign-in reached after $((SECONDS - began)) s"
-    [ "$(state)" -gt "$before" ] || sleep 60
+    while [ $((SECONDS - began)) -lt 60 ]; do pgrep -f 'cef.win64.steamwebhelper.exe' >/dev/null && break; sleep 0.5; done
+    say "$n $kind: browser started after $((SECONDS - began)) s"
+    if [ $n -lt 4 ]; then
+        sleep 7
+        say "$n $kind: browser ready: $(($(state) - before))"
+        stacks "stand-$n"
+    fi
+    while [ $((SECONDS - began)) -lt 70 ]; do [ "$(state)" -gt "$before" ] && break; sleep 1; done
+    say "$n $kind: ready $(($(state) - before)) after $((SECONDS - began)) s"
     collect "time-$n"
     for log in console_log bootstrap_log steamui_html steamui_login connection_log webhelper cef_log; do
         as_app "cat \"$logs/$log.txt\"" > "$results/time-$n.$log.txt" 2>&1

@@ -74,7 +74,7 @@ jobs:
         run: |
           grep -q binder /proc/filesystems || sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
           sudo apt-get update -qq
-          sudo apt-get install -y -qq adb
+          sudo apt-get install -y -qq adb gdb
       # Ends before the job does, so that the results are still uploaded.
       - run: timeout 50m tests/device/run.sh input/app-debug.apk input results
         env:
