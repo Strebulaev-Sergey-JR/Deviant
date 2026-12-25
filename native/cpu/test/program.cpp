@@ -196,6 +196,17 @@ uint32_t spread() {
     return bitsOf(sum);
 }
 
+double root(double x) {
+#if defined(__x86_64__)
+    asm("sqrtsd %0, %0" : "+x"(x));
+#elif defined(__i386__)
+    asm("fsqrt" : "+t"(x));
+#else
+    asm("fsqrt %d0, %d0" : "+w"(x));
+#endif
+    return x;
+}
+
 struct Point { double x, y, z, dx, dy, dz, weight; };
 
 uint32_t planets() {
@@ -211,7 +222,7 @@ uint32_t planets() {
         for (int a = 0; a < 6; a++) {
             for (int b = a + 1; b < 6; b++) {
                 const double x = points[a].x - points[b].x, y = points[a].y - points[b].y, z = points[a].z - points[b].z;
-                const double square = x * x + y * y + z * z + 0.01, force = 0.001 / (square * __builtin_sqrt(square));
+                const double square = x * x + y * y + z * z + 0.01, force = 0.001 / (square * root(square));
                 points[a].dx -= x * points[b].weight * force;
                 points[a].dy -= y * points[b].weight * force;
                 points[a].dz -= z * points[b].weight * force;
