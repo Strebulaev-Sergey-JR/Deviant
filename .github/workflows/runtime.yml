@@ -4,10 +4,10 @@
 name: runtime
 on:
   pull_request:
-    paths: [.github/workflows/runtime.yml, tools/dxvk-legacy.sh]
+    paths: [.github/workflows/runtime.yml, tools/dxvk-legacy.sh, native/wine/**]
   push:
     branches: [main]
-    paths: [.github/workflows/runtime.yml, tools/dxvk-legacy.sh]
+    paths: [.github/workflows/runtime.yml, tools/dxvk-legacy.sh, native/wine/**]
   workflow_dispatch:
 permissions:
   contents: read
@@ -95,6 +95,20 @@ jobs:
           PY
           rm small.sh
           bash -n scripts/wine.sh
+      # What Deviant changes in Wine itself.
+      - run: |
+          mkdir elements/wine/patches
+          cp gamedeck/native/wine/*.patch elements/wine/patches/
+          python3 - <<'PY'
+          import glob
+          path = "elements/wine/wine.bst"
+          text = open(path).read()
+          last = "  checkout-submodules: false\n"
+          assert text.count(last) == 1
+          patches = "".join(f"- kind: patch\n  path: {name}\n" for name in sorted(glob.glob("elements/wine/patches/*.patch")))
+          assert patches
+          open(path, "w").write(text.replace(last, last + patches))
+          PY
       # Newer releases than the recipes name. Neither changes what it asks of Wine.
       - run: |
           python3 - <<'PY'
@@ -151,8 +165,8 @@ jobs:
           cd out/artifacts
           old=${{ steps.build.outputs.name }}
           # A published runtime is never replaced, so a change to the script makes a new name.
-          # So does a change to what is left out, which is written down here.
-          new=$old-legacy-$(cat ../../gamedeck/tools/dxvk-legacy.sh ../../gamedeck/.github/workflows/runtime.yml | sha256sum | cut -c1-8)
+          # So does a change to what is left out, which is written down here, or to Wine.
+          new=$old-legacy-$(cat ../../gamedeck/tools/dxvk-legacy.sh ../../gamedeck/.github/workflows/runtime.yml ../../gamedeck/native/wine/*.patch | sha256sum | cut -c1-8)
           mkdir ../../stage && tar -xJf "$old.tar.xz" -C ../../stage
           ../../gamedeck/tools/dxvk-legacy.sh ../../stage
           # What neither a game nor Steam uses: a debugger, a recorder of shaders, a theme for windows
