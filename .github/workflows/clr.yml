@@ -22,3 +22,9 @@ jobs:
           persist-credentials: false
       - name: Build
         run: tools/clr.sh linux out
+      - name: Install the reference
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends mono-mcs mono-runtime libmono-system-core4.0-cil libmono-system4.0-cil gdb > install.log 2>&1 || { tail -30 install.log; exit 1; }
+      - name: Compare programs
+        run: native/clr/test/programs.sh out/clr
