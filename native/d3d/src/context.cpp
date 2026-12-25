@@ -659,7 +659,11 @@ void Context::updateRegion(Image& i, uint32_t subresource, const ImageRegion& re
     Staging s = gpu_.stage(l.size, Image::alignment(f));
     if (!s.buffer) return;
     Image::fill(s.mapped, l, f, region.extent, data, rowPitch, slicePitch);
-    emit([image = Ref<Image>(&i), region, s = std::move(s), l](Renderer& to) { to.updateImage(*image, region, s, l.rowPitch, l.slicePitch); });
+    // All of a mip: with that its store need not have the chip write down what it is made of.
+    const VkExtent3D whole = i.extent(region.mip);
+    std::shared_ptr<const Handed> all;
+    if (gpu_.store && !deferred_ && region.extent.width == whole.width && region.extent.height == whole.height) all = gpu_.store->take(i, region.mip, region.layer, data, rowPitch);
+    emit([image = Ref<Image>(&i), region, s = std::move(s), l, all = std::move(all)](Renderer& to) { to.updateImage(*image, region, s, l.rowPitch, l.slicePitch, all); });
 }
 
 void Context::copyRegion(Resource& to, UINT toSubresource, UINT x, UINT y, UINT z, Resource& from, UINT fromSubresource, const D3D11_BOX* box) {

@@ -66,7 +66,7 @@ public:
 
     void rename(Buffer& buffer, const Slice& slice, bool late = false);
     void updateBuffer(Buffer& buffer, uint32_t offset, uint32_t size, const Staging& from);
-    void updateImage(Image& image, const ImageRegion& to, const Staging& from, uint32_t rowPitch, uint32_t slicePitch);
+    void updateImage(Image& image, const ImageRegion& to, const Staging& from, uint32_t rowPitch, uint32_t slicePitch, std::shared_ptr<const Handed> all = nullptr);
     void copyBuffer(Buffer& to, uint32_t toOffset, Buffer& from, uint32_t fromOffset, uint32_t size);
     void copyImage(Image& to, uint32_t toMip, uint32_t toLayer, VkOffset3D at, Image& from, uint32_t fromMip, uint32_t fromLayer, VkOffset3D start, VkExtent3D size);
     void copyCount(Buffer& to, uint32_t offset, Uav& from);
@@ -210,7 +210,8 @@ private:
     // Finds the set for what a stage looks at now. True when that is another one, or its numbers lie elsewhere.
     bool chooseSet(Stage stage);
     uint32_t numbers(const StageState& s, const Binding& b, bool moves, Told& told) const;
-    void tell(const StageState& s, Stage stage, const Binding& b, Told& told, uint32_t* starts);
+    uint32_t halving(const StageState& s, const std::vector<Binding>& bindings) const;
+    void tell(const StageState& s, Stage stage, const Binding& b, Told& told, uint32_t* starts, uint32_t halving);
     void bindSets(uint32_t stages, VkPipelineLayout layout);
     void pushStarts(Stage stage, VkPipelineLayout layout);
     void beginStreams();

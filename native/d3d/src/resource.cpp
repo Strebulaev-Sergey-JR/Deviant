@@ -212,7 +212,7 @@ HRESULT Image::make(VkFormat as, uint32_t less, VkImage& image, Memory& into, bo
                      : desc.dimension == D3D11_RESOURCE_DIMENSION_TEXTURE3D ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D;
     info.format = as;
     info.extent = extent(skipped);
-    info.mipLevels = desc.mips - skipped;
+    info.mipLevels = desc.mips - skipped + (as != keptAs() && halves());
     info.arrayLayers = desc.layers;
     info.samples = VkSampleCountFlagBits(desc.samples);
     info.tiling = VK_IMAGE_TILING_OPTIMAL;
@@ -310,7 +310,8 @@ void Image::become(VkImage image, const Memory& now, VkFormat as, uint32_t less,
     ways |= more;
     std::vector<VkImageView> old;
     for (View* v : views)
-        if (v->view) old.push_back(std::exchange(v->view, VK_NULL_HANDLE));
+        for (VkImageView* had : {&v->view, &v->more})
+            if (*had) old.push_back(std::exchange(*had, VK_NULL_HANDLE));
     gpu.later([gpu = &gpu, old = std::move(old), handle = handle, memory = memory] {
         for (auto v : old) gpu->vk.DestroyImageView(gpu->device, v, nullptr);
         if (handle) gpu->vk.DestroyImage(gpu->device, handle, nullptr);
@@ -634,6 +635,11 @@ bool View::lookAgain() {
     info.subresourceRange = {aspects_, from, count, layer, layers};
     if (gpu.vk.CreateImageView(gpu.device, &info, nullptr, &view) != VK_SUCCESS) view = VK_NULL_HANDLE;
     serial = gpu.serial();
+    if (i.instead && i.halves()) {
+        info.subresourceRange.levelCount = 2;
+        if (gpu.vk.CreateImageView(gpu.device, &info, nullptr, &more) != VK_SUCCESS) more = VK_NULL_HANDLE;
+        moreSerial = gpu.serial();
+    }
     return view;
 }
 
@@ -643,8 +649,9 @@ View::~View() {
         std::erase(resource->image()->views, this);
     }
     if (!view && texels_.empty()) return;
-    gpu.later([gpu = &gpu, view = view, texels = std::move(texels_)] {
+    gpu.later([gpu = &gpu, view = view, more = more, texels = std::move(texels_)] {
         if (view) gpu->vk.DestroyImageView(gpu->device, view, nullptr);
+        if (more) gpu->vk.DestroyImageView(gpu->device, more, nullptr);
         for (auto& t : texels) gpu->vk.DestroyBufferView(gpu->device, t.view, nullptr);
     });
 }

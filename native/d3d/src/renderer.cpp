@@ -1497,7 +1497,27 @@ uint32_t Renderer::numbers(const StageState& s, const Binding& b, bool moves, To
     return offset;
 }
 
-void Renderer::tell(const StageState& s, Stage stage, const Binding& b, Told& t, uint32_t* starts) {
+static bool mayHalve(const Binding& b) { return b.kind == Binding::Kind::Texture && b.samplers && !b.exact && !b.measured && !b.leveled; }
+
+// With which samplers textures are looked at that have a mip the game knows nothing of, where nothing else
+// that is looked at with them would change.
+uint32_t Renderer::halving(const StageState& s, const std::vector<Binding>& bindings) const {
+    uint32_t unfit = 0, with = 0;
+    bool any = false;
+    for (auto& b : bindings) {
+        if (b.kind != Binding::Kind::Texture || !s.views[b.slot]) continue;
+        any |= s.views[b.slot]->more && mayHalve(b);
+        if (s.views[b.slot]->mips > 1) unfit |= b.samplers;
+    }
+    if (!any) return 0;
+    for (uint32_t k = 0; k < 16; k++)
+        if (!s.samplers[k] || !s.samplers[k]->halving) unfit |= 1u << k;
+    for (auto& b : bindings)
+        if (mayHalve(b) && s.views[b.slot] && s.views[b.slot]->more && !(b.samplers & unfit)) with |= b.samplers;
+    return with;
+}
+
+void Renderer::tell(const StageState& s, Stage stage, const Binding& b, Told& t, uint32_t* starts, uint32_t halving) {
     auto buffer = [&](uint64_t serial) {
         t.words[0] = serial << 32 | t.buffer.range;
         t.words[1] = t.buffer.offset;
@@ -1512,9 +1532,9 @@ void Renderer::tell(const StageState& s, Stage stage, const Binding& b, Told& t,
         if (b.offsetIndex != 255) starts[b.offsetIndex / 4] |= uint32_t((at - start) / 4) << (b.offsetIndex % 4 * 8);
     };
     auto image = [&](const View* v) {
-        const bool there = v && v->view;
-        t.image = {VK_NULL_HANDLE, there ? v->view : missingImage(b.dim, b.returnType), VK_IMAGE_LAYOUT_GENERAL};
-        t.words[0] = there ? v->serial : uint64_t(b.dim) << 8 | b.returnType;
+        const bool there = v && v->view, more = there && v->more && mayHalve(b) && !(b.samplers & ~halving);
+        t.image = {VK_NULL_HANDLE, more ? v->more : there ? v->view : missingImage(b.dim, b.returnType), VK_IMAGE_LAYOUT_GENERAL};
+        t.words[0] = more ? v->moreSerial : there ? v->serial : uint64_t(b.dim) << 8 | b.returnType;
         t.words[1] = there;
     };
     auto texels = [&](View* v) {
@@ -1529,8 +1549,9 @@ void Renderer::tell(const StageState& s, Stage stage, const Binding& b, Told& t,
     case Binding::Kind::Constants: break;
     case Binding::Kind::Sampler: {
         const SamplerState* sampler = s.samplers[b.slot].get();
-        t.image = {sampler ? sampler->handle : plainSampler_, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED};
-        t.words[0] = sampler ? sampler->serial : 0;
+        const bool half = halving >> b.slot & 1;
+        t.image = {!sampler ? plainSampler_ : half ? sampler->halving : sampler->handle, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED};
+        t.words[0] = !sampler ? 0 : half ? sampler->halvingSerial : sampler->serial;
         t.words[1] = 0;
         break;
     }
@@ -1589,6 +1610,7 @@ bool Renderer::chooseSet(Stage stage) {
     }
     Told told[MOST_BINDINGS];
     uint32_t starts[STARTS] = {}, k = 0;
+    const uint32_t halved = stage == Stage::Pixel ? halving(s, bindings) : 0;
     for (size_t i = 0; i < count; i++) {
         if (bindings[i].kind == Binding::Kind::Constants) {
             const bool moves = k < code->moving;
@@ -1596,7 +1618,7 @@ bool Renderer::chooseSet(Stage stage) {
             if (moves && std::exchange(s.offsets[k], offset) != offset) moved = true;
             k++;
         } else {
-            tell(s, stage, bindings[i], told[i], starts);
+            tell(s, stage, bindings[i], told[i], starts, halved);
         }
         memcpy(&s.words[i * 2], told[i].words, sizeof told[i].words);
     }
@@ -1881,9 +1903,13 @@ void Renderer::updateBuffer(Buffer& buffer, uint32_t offset, uint32_t size, cons
         put(*to, [a = from.buffer, b = buffer.slice.buffer, region](const Vk& vk, VkCommandBuffer c) { vk.CmdCopyBuffer(c, a, b, 1, &region); });
 }
 
-void Renderer::updateImage(Image& image, const ImageRegion& to, const Staging& from, uint32_t rowPitch, uint32_t slicePitch) {
+void Renderer::updateImage(Image& image, const ImageRegion& to, const Staging& from, uint32_t rowPitch, uint32_t slicePitch, std::shared_ptr<const Handed> all) {
     need(image, Want::Exact);
     if (image.altered) return;
+    const uint32_t before = image.version;
+    auto told = [&] {
+        if (all) gpu.store->handed(image, to.mip, to.layer, std::move(all), before);
+    };
     VkBufferImageCopy copy = {};
     copy.bufferOffset = from.offset;
     copy.bufferRowLength = rowPitch / image.format.bytes * image.format.block;
@@ -1899,10 +1925,12 @@ void Renderer::updateImage(Image& image, const ImageRegion& to, const Staging& f
         });
         image.earlyUse = gpu.recording;
         image.version++;
-        return;
+        return told();
     }
-    if (Reel* reel = prepareTransfer({}, {&image}))
-        put(*reel, [a = from.buffer, b = image.handle, copy](const Vk& vk, VkCommandBuffer c) { vk.CmdCopyBufferToImage(c, a, b, VK_IMAGE_LAYOUT_GENERAL, 1, &copy); });
+    Reel* reel = prepareTransfer({}, {&image});
+    if (!reel) return;
+    put(*reel, [a = from.buffer, b = image.handle, copy](const Vk& vk, VkCommandBuffer c) { vk.CmdCopyBufferToImage(c, a, b, VK_IMAGE_LAYOUT_GENERAL, 1, &copy); });
+    told();
 }
 
 void Renderer::copyBuffer(Buffer& to, uint32_t toOffset, Buffer& from, uint32_t fromOffset, uint32_t size) {

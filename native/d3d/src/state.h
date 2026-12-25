@@ -53,7 +53,10 @@ public:
     Gpu& gpu;
     D3D11_SAMPLER_DESC desc;
     VkSampler handle = VK_NULL_HANDLE;
-    const uint64_t serial = gpu.serial();
+    // For textures that have a mip more than the game knows of: it is taken where at least two texels fall on a
+    // pixel each way, and all others look the same as with the first. Null where it would not do.
+    VkSampler halving = VK_NULL_HANDLE;
+    const uint64_t serial = gpu.serial(), halvingSerial = gpu.serial();
 };
 
 struct VertexElement {

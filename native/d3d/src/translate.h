@@ -18,6 +18,7 @@ struct Binding {
     uint32_t size = 0;            // of constants, in bytes
     bool exact = false;           // of a texture: single texels of it are read,
     bool measured = false;        // or its size,
+    bool leveled = false;         // or a mip of the shader's choosing,
     uint16_t samplers = 0;        // and with which samplers it is looked at
 };
 

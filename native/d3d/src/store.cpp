@@ -1,23 +1,29 @@
 #include "store.h"
 
 #include "astc.h"
+#include "blocks.h"
 #include "log.h"
 #include "renderer.h"
+#include "squeeze.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 namespace gd {
 namespace {
 
-constexpr char MARK[8] = {'g', 'd', 't', 'e', 'x', '0', '0', '1'};
-constexpr uint32_t TAIL = 64;                 // texels along a side of what stays of one that is away
-constexpr uint32_t STEP_TEXELS = 1 << 20;     // decoded at once
-constexpr VkDeviceSize AT_ONCE = 2 << 20;     // loaded in one submission while the game waits
-constexpr float BAD_BLOCK = 400;              // mean squared error of one block, among those tried
-constexpr float WORST_BLOCK = 900;            // and among all of them
-constexpr uint32_t BLOCKS = 60;               // rows that are whole blocks of 4, 5 and 6
+constexpr char MARK[8] = {'g', 'd', 't', 'e', 'x', '0', '0', '2'};
+constexpr uint32_t TAIL = 64;                    // texels along a side of what stays of one that is away
+constexpr VkDeviceSize AT_ONCE = 2 << 20;        // loaded in one submission while the game waits
+constexpr VkDeviceSize READ_AT_ONCE = 1 << 20;   // written down by the chip in one submission
+constexpr float BAD_BLOCK = 400;                 // mean squared error of one block, among those tried
+constexpr float WORST_BLOCK = 900;               // and among all of them
+constexpr uint32_t ROWS = 60;                    // rows that are whole blocks of 4, 5 and 6
 constexpr VkDeviceSize MOVED_AT_ONCE = 1 << 20;
+constexpr int64_t MOST_ASIDE = 48 << 20;         // of what the game has handed over, until it is on the disk
+constexpr size_t SUMMED = 1 << 20;
+constexpr ULONGLONG SURE_AFTER = 60000;          // by then the system has written a file down by itself
 
 uint64_t setting(const char* name, uint64_t otherwise) {
     char value[24] = {};
@@ -53,18 +59,29 @@ VkDeviceSize lay(const Image& i, uint32_t block, uint32_t bytes, std::vector<Pla
 }
 VkDeviceSize layWhole(const Image& i, std::vector<Place>& out) { return lay(i, i.format.block, i.format.bytes, out); }
 
+// The smaller kind, with the one of half the size behind it.
+VkDeviceSize laySmall(const Image& i, uint32_t block, std::vector<Place>& out) {
+    VkDeviceSize total = lay(i, block, 16, out);
+    if (!i.halves()) return total;
+    const VkExtent3D e = i.extent(1);
+    out.push_back({total, (e.width + block - 1) / block * 16, (e.height + block - 1) / block});
+    return total + VkDeviceSize(out.back().row) * out.back().rows;
+}
+
 std::vector<VkBufferImageCopy> copiesOf(const Image& i, const std::vector<Place>& places, VkDeviceSize start) {
     std::vector<VkBufferImageCopy> copies;
-    uint32_t mips = i.desc.mips - i.dropped;
+    const uint32_t mips = i.desc.mips - i.dropped;
     for (uint32_t k = 0; k < places.size(); k++) {
+        const bool half = k == mips * i.desc.layers;
         VkBufferImageCopy c = {};
         c.bufferOffset = start + places[k].offset;
-        c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, k % mips, k / mips, 1};
-        c.imageExtent = i.extent(i.dropped + k % mips);
+        c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, half ? 1 : k % mips, half ? 0 : k / mips, 1};
+        c.imageExtent = i.extent(i.dropped + c.imageSubresource.mipLevel);
         copies.push_back(c);
     }
     return copies;
 }
+
 
 VkImageMemoryBarrier2 fresh(VkImage image) {
     VkImageMemoryBarrier2 b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
@@ -145,45 +162,79 @@ void Digest::add(const void* data, size_t size) {
     b = y ^ (y >> 29) ^ (x << 17 | x >> 47);
 }
 
-// In front of the contents, which begin at DATA; the smaller ones follow.
+namespace {
+
+Digest sumOf(const void* data, size_t size) {
+    Digest sum;
+    for (size_t at = 0; at < size; at += SUMMED) sum.add(static_cast<const uint8_t*>(data) + at, std::min(SUMMED, size - at));
+    return sum;
+}
+
+// The name begins with what is known as soon as the game has handed over the first of it.
+Digest nameOf(const Image& i, const Digest& first, const std::vector<Digest>& all) {
+    Digest a, b;
+    const uint32_t what[] = {uint32_t(i.format.vk), i.extent(i.dropped).width, i.extent(i.dropped).height, i.desc.mips - i.dropped, i.desc.layers};
+    a.add(what, sizeof what);
+    a.add(&first, sizeof first);
+    for (auto& d : all) b.add(&d, sizeof d);
+    return {a.a ^ a.b, b.a ^ a.a};
+}
+
+struct Payload {
+    uint64_t length;  // in the file: as many as they are, or fewer when they were made shorter
+    Digest sum;
+};
+
+}  // namespace
+
+// In front of the contents. The smaller ones follow behind them.
 struct Store::Head {
     char mark[8];
     uint32_t format, width, height, mips, layers;
     uint32_t block;  // of the smaller kind: 0 when it was not made yet, 255 when it is not worth it
     uint64_t whole, shrunk;
+    Payload is[2];
+    uint64_t sum;
+
+    uint64_t summed() const { return sumOf(this, offsetof(Head, sum)).a; }
+    bool good() const { return !memcmp(mark, MARK, sizeof MARK) && sum == summed(); }
 };
-constexpr uint64_t DATA = 4096;
 
 struct Store::Job {
-    enum Phase { Read, Examined, Decoded, Ready, Done } phase = Read;
+    enum Phase { Read, Ready, Done } phase = Read;
     std::atomic<bool> working = false;
     Ref<Image> image;
     uint32_t version = 0;
     uint64_t submission = 0;
     uint32_t id = 0;
-    bool loads = false, target = false, whole = false, plainOnly = false;
+    bool loads = false, target = false, plainOnly = false;
+    bool later = false;  // the rest of it is for another time
 
-    // Contents, as the chip wrote them down.
+    // Contents: as the chip writes them down, a piece at a time,
     VkBuffer buffer = VK_NULL_HANDLE;
     Memory memory;
+    std::vector<VkBufferImageCopy> pieces;
+    size_t next = 0;
+    // or as the game has handed them over.
+    std::vector<std::shared_ptr<const Handed>> parts;
+    std::vector<uint8_t> all;
+    const uint8_t* data = nullptr;
     std::vector<Place> places;
     VkDeviceSize size = 0;
 
     Digest digest;
-    bool onDisk = false;
-    uint32_t block = 0;
-    float worst = 0;
+    bool named = false, onDisk = false, busy = false;
 
-    // The smaller kind, a few rows at a time.
-    VkImage picture = VK_NULL_HANDLE;
-    Memory pictureMemory;
-    uint32_t pictureWidth = 0, pictureRows = 0;
-    std::vector<std::vector<Part>> steps;
-    size_t next = 0;
+    // The smaller kind, made by several threads.
+    uint32_t block = 0;
     std::vector<Place> smallPlaces;
     std::vector<uint8_t> shrunk;
+    std::atomic<uint32_t> left = 0;
+    Mutex worstLock;
+    float worst = 0;
 
     std::shared_ptr<std::vector<uint8_t>> bytes;
+    bool squeezed = false;
     Fresh fresh;
 };
 
@@ -203,7 +254,10 @@ Store::Store(Gpu& gpu, std::string folder) : gpu_(gpu), folder_(std::move(folder
     settle_ = setting("GAMEDECK_TEXTURE_SETTLE", 3000);
     idle_ = setting("GAMEDECK_TEXTURE_IDLE", 45000);
     encodes_ = setting("GAMEDECK_TEXTURE_SMALL", 0) == 1 && gpu.caps.features.textureCompressionASTC_LDR;
-    for (int i = 0; i < 2; i++) {
+    SYSTEM_INFO system;
+    GetSystemInfo(&system);
+    const int makers = int(std::clamp<DWORD>(system.dwNumberOfProcessors / 2, 1, 3));
+    for (int i = 0; i <= makers; i++) {
         HANDLE thread = CreateThread(nullptr, 0, i ? worker : loader, this, 0, nullptr);
         if (!thread) continue;
         if (i) SetThreadPriority(thread, THREAD_PRIORITY_LOWEST);
@@ -225,9 +279,7 @@ Store::~Store() {
     }
     for (auto& job : jobs_) {
         discard(job->fresh);
-        if (job->picture) gpu_.vk.DestroyImage(gpu_.device, job->picture, nullptr);
         if (job->buffer) gpu_.vk.DestroyBuffer(gpu_.device, job->buffer, nullptr);
-        gpu_.release(job->pictureMemory);
         gpu_.release(job->memory);
     }
     jobs_.clear();
@@ -245,10 +297,11 @@ DWORD WINAPI Store::loader(void* store) {
     return 0;
 }
 
-void Store::run(bool urgent, std::function<void()> work) {
+void Store::run(bool urgent, std::function<void()> work, bool first) {
     {
         Guard guard(workLock_);
-        work_[urgent].push_back(std::move(work));
+        if (first) work_[urgent].push_front(std::move(work));
+        else work_[urgent].push_back(std::move(work));
     }
     WakeAllConditionVariable(&more_);
 }
@@ -267,48 +320,124 @@ void Store::work(bool urgent) {
     }
 }
 
-std::string Store::pathOf(const Digest& d) const {
+// Only one that is [sure] to be on the disk in full, whatever happens to the phone, has the name for good.
+std::string Store::pathOf(const Digest& d, bool sure) const {
     char name[48];
-    snprintf(name, sizeof name, "\\%016llx%016llx.tex", static_cast<unsigned long long>(d.a), static_cast<unsigned long long>(d.b));
+    snprintf(name, sizeof name, "\\%016llx%016llx.%s", static_cast<unsigned long long>(d.a), static_cast<unsigned long long>(d.b), sure ? "gdt" : "new");
     return folder_ + name;
 }
 
-// Finds out what there is, and makes room by what was not used for longest.
+bool Store::knows(const Digest& d) {
+    Guard guard(lock_);
+    auto [from, to] = known_.equal_range(d.a);
+    return std::any_of(from, to, [&](auto& k) { return k.second == d.b; });
+}
+
+// Finds out what there is.
 void Store::clean() {
-    struct Found {
-        std::string name;
-        uint64_t size, used;
-    };
     std::vector<Found> all;
+    std::vector<Digest> unsure;
     WIN32_FIND_DATAA found;
     HANDLE search = FindFirstFileA((folder_ + "\\*").c_str(), &found);
     if (search == INVALID_HANDLE_VALUE) return;
     uint64_t total = 0;
     do {
         std::string name = found.cFileName;
-        if (name.size() > 4 && name.ends_with(".new")) DeleteFileA((folder_ + "\\" + name).c_str());
-        if (name.size() != 36 || !name.ends_with(".tex")) continue;
-        uint64_t size = uint64_t(found.nFileSizeHigh) << 32 | found.nFileSizeLow;
-        all.push_back({name, size, uint64_t(found.ftLastWriteTime.dwHighDateTime) << 32 | found.ftLastWriteTime.dwLowDateTime});
+        if (name.size() < 5 || name == "state") continue;
+        const std::string kind = name.substr(name.size() - 4);
+        if (kind != ".gdt" && kind != ".new" && kind != ".tex") continue;
+        // Of an earlier version, or cut short.
+        if (name.size() != 36 || kind == ".tex") {
+            DeleteFileA((folder_ + "\\" + name).c_str());
+            continue;
+        }
+        const Digest is = {strtoull(name.substr(0, 16).c_str(), nullptr, 16), strtoull(name.substr(16, 16).c_str(), nullptr, 16)};
+        if (kind == ".new") {
+            unsure.push_back(is);
+            continue;
+        }
+        const uint64_t size = uint64_t(found.nFileSizeHigh) << 32 | found.nFileSizeLow;
+        all.push_back({is, size, uint64_t(found.ftLastWriteTime.dwHighDateTime) << 32 | found.ftLastWriteTime.dwLowDateTime});
         total += size;
     } while (FindNextFileA(search, &found));
     FindClose(search);
-    if (total > most_) {
-        std::sort(all.begin(), all.end(), [](auto& a, auto& b) { return a.used < b.used; });
-        for (auto& f : all) {
-            if (total <= most_ / 5 * 4) break;
-            if (DeleteFileA((folder_ + "\\" + f.name).c_str())) total -= f.size, f.size = 0;
-        }
+    std::sort(all.begin(), all.end(), [](auto& a, auto& b) { return a.used < b.used; });
+    {
+        Guard guard(lock_);
+        onDisk_ += total;
+        for (auto& f : all) known_.emplace(f.name.a, f.name.b);
+        old_.assign(all.begin(), all.end());
     }
+    makeRoom(0);
+    for (auto& d : unsure) run(false, [this, d] { confirm(d, true); });
+}
+
+// Gives a file its name for good. One from a run that ended early is [look]ed through first.
+void Store::confirm(const Digest& d, bool look) {
+    const std::string path = pathOf(d, false);
+    uint64_t size = 0;
+    bool good;
+    if (look) {
+        // The game may have loaded the same by now, and it is written anew.
+        Guard guard(lock_);
+        if (!used_.insert(~d.b).second) return;
+    }
+    {
+        File file(path, true, OPEN_EXISTING);
+        good = bool(file);
+        if (good && look) {
+            Head head;
+            good = file.read(0, &head, sizeof head) && head.good();
+            uint64_t at = sizeof head;
+            for (int k = 0; k < (good && head.block >= 4 && head.block <= 6 ? 2 : 1) && good; k++) {
+                std::vector<uint8_t> bytes(head.is[k].length);
+                good = file.read(at, bytes.data(), bytes.size()) && sumOf(bytes.data(), bytes.size()) == head.is[k].sum;
+                at += bytes.size();
+            }
+            size = at;
+        }
+        // By now there is hardly anything left to be written.
+        good = good && FlushFileBuffers(file.handle);
+    }
+    good = good && MoveFileExA(path.c_str(), pathOf(d).c_str(), MOVEFILE_REPLACE_EXISTING);
+    if (!look) return;
+    if (!good) DeleteFileA(path.c_str());
+    const bool there = knows(d);
     Guard guard(lock_);
-    onDisk_ += total;
-    for (auto& f : all)
-        if (f.size) known_[strtoull(f.name.substr(0, 16).c_str(), nullptr, 16)] = strtoull(f.name.substr(16, 16).c_str(), nullptr, 16);
+    used_.erase(~d.b);
+    if (!good || there) return;
+    onDisk_ += size;
+    known_.emplace(d.a, d.b);
+    old_.push_back({d, size, 0});
+}
+
+// A file that is not what it was.
+void Store::forget(const Digest& d) {
+    for (bool sure : {true, false}) DeleteFileA(pathOf(d, sure).c_str());
+    Guard guard(lock_);
+    auto [from, to] = known_.equal_range(d.a);
+    from = std::find_if(from, to, [&](auto& k) { return k.second == d.b; });
+    if (from != to) known_.erase(from);
+}
+
+// Lets go of what was not used for longest, but of nothing that this run may still want.
+bool Store::makeRoom(uint64_t bytes) {
+    Guard guard(lock_);
+    while (onDisk_ + bytes > most_ && !old_.empty()) {
+        const Found f = old_.front();
+        old_.pop_front();
+        if (used_.contains(f.name.b) || !DeleteFileA(pathOf(f.name).c_str())) continue;
+        onDisk_ -= std::min(onDisk_, f.size);
+        auto [from, to] = known_.equal_range(f.name.a);
+        from = std::find_if(from, to, [&](auto& k) { return k.second == f.name.b; });
+        if (from != to) known_.erase(from);
+    }
+    return onDisk_ + bytes <= most_;
 }
 
 // ================ Images ================
 
-bool Store::shrinks(const Image& i) const { return encodes_ && smallerKind(i.format.vk) && !i.keep->plainOnly && i.desc.width >= 16 && i.desc.height >= 16 && i.desc.width <= 4096; }
+bool Store::shrinks(const Image& i) const { return encodes_ && smallerKind(i.format.vk) && !i.keep->plainOnly && i.desc.width >= 16 && i.desc.height >= 16; }
 
 static bool suits(const Image& i) {
     auto& d = i.desc;
@@ -329,7 +458,7 @@ void Store::add(Image& i) {
         i.keep->target = i.desc.bind & D3D11_BIND_RENDER_TARGET;
         i.keep->size = i.memory.size;
     }
-    i.keep->version = i.version;
+    i.keep->version = i.keep->partsOf = i.version;
     i.keep->changedAt = i.keep->usedAt = GetTickCount64();
     Guard guard(lock_);
     images_.push_back(&i);
@@ -343,77 +472,151 @@ void Store::remove(Image& i) {
     images_.pop_back();
 }
 
+std::shared_ptr<const Handed> Store::take(Image& i, uint32_t mip, uint32_t layer, const void* data, uint32_t rowPitch) {
+    if (!i.keep || i.keep->target || mip < i.dropped) return nullptr;
+    auto& keep = *i.keep;
+    // What is written again and again is no longer the same when the disk has it.
+    if (keep.times.fetch_add(1) >= i.subresources() * 2) return nullptr;
+    const VkExtent3D e = i.extent(mip);
+    const uint32_t row = (e.width + i.format.block - 1) / i.format.block * i.format.bytes, rows = (e.height + i.format.block - 1) / i.format.block;
+    auto part = std::make_shared<Handed>();
+    auto from = static_cast<const uint8_t*>(data);
+    for (uint32_t y = 0; y < rows; y++) part->digest.add(from + size_t(y) * rowPitch, row);
+    if (mip == i.dropped && !layer) {
+        const Digest name = nameOf(i, part->digest, {});
+        Guard guard(lock_);
+        keep.known = known_.contains(name.a);
+    }
+    const size_t size = size_t(row) * rows;
+    if (keep.known || *aside_ + int64_t(size) > MOST_ASIDE) return part;
+    auto aside = std::make_shared<Aside>(size, aside_);
+    for (uint32_t y = 0; y < rows; y++) memcpy(aside->bytes.data() + size_t(y) * row, from + size_t(y) * rowPitch, row);
+    part->aside = std::move(aside);
+    return part;
+}
+
+void Store::handed(Image& i, uint32_t mip, uint32_t layer, std::shared_ptr<const Handed> part, uint32_t before) {
+    auto& keep = *i.keep;
+    const uint32_t mips = i.desc.mips - i.dropped;
+    if (keep.partsOf != before) keep.parts.clear();
+    keep.parts.resize(size_t(mips) * i.desc.layers);
+    keep.parts[layer * mips + mip - i.dropped] = std::move(part);
+    keep.partsOf = i.version;
+}
+
+namespace {
+
+// The name of what the game has handed over, if that is all of it.
+bool named(const Image& i, const std::vector<std::shared_ptr<const Handed>>& parts, Digest& out) {
+    if (parts.empty()) return false;
+    std::vector<Digest> all;
+    for (auto& p : parts) {
+        if (!p) return false;
+        all.push_back(p->digest);
+    }
+    out = nameOf(i, all[0], all);
+    return true;
+}
+
+}  // namespace
+
 bool Store::recognize(Image& i, const D3D11_SUBRESOURCE_DATA* data) {
     if (!suits(i) || (i.desc.bind & D3D11_BIND_RENDER_TARGET) || sizeOf(i) < least_) return false;
-    {
-        Guard guard(lock_);
-        if (known_.empty()) return false;
-    }
-    std::vector<Place> places;
-    layWhole(i, places);
-    Digest digest;
-    uint32_t mips = i.desc.mips - i.dropped;
-    const uint32_t what[] = {uint32_t(i.format.vk), i.extent(i.dropped).width, i.extent(i.dropped).height, mips, i.desc.layers};
-    digest.add(what, sizeof what);
-    for (uint32_t k = 0; k < places.size(); k++) {
-        auto& from = data[k / mips * i.desc.mips + i.dropped + k % mips];
-        if (!from.pSysMem) return false;
-        for (uint32_t y = 0; y < places[k].rows; y++) digest.add(static_cast<const uint8_t*>(from.pSysMem) + size_t(y) * from.SysMemPitch, places[k].row);
-    }
-    {
-        Guard guard(lock_);
-        auto known = known_.find(digest.a);
-        if (known == known_.end() || known->second != digest.b) return false;
-    }
     i.keep = std::make_unique<Keep>();
-    Fresh made;
-    if (load(i, digest, false, made) != Outcome::Good) {
-        discard(made);
-        i.keep = nullptr;
-        return false;
-    }
     auto& keep = *i.keep;
     keep.size = sizeOf(i);
-    keep.digest = digest;
+    for (uint32_t layer = 0; layer < i.desc.layers; layer++)
+        for (uint32_t mip = i.dropped; mip < i.desc.mips; mip++) {
+            auto& from = data[layer * i.desc.mips + mip];
+            if (!from.pSysMem) {
+                keep.parts.clear();
+                return false;
+            }
+            keep.parts.push_back(take(i, mip, layer, from.pSysMem, from.SysMemPitch));
+        }
+    if (!named(i, keep.parts, keep.digest) || !knows(keep.digest)) return false;
+    Fresh made;
+    if (Outcome how = load(i, keep.digest, false, made); how != Outcome::Good) {
+        discard(made);
+        if (how == Outcome::Gone) forget(keep.digest);
+        return false;
+    }
     keep.onDisk = true;
+    keep.parts.clear();
     put(i, made, made.block ? Keep::Small : Keep::Whole);
     return true;
 }
 
-// Reads an image from the disk into one that nothing refers to yet. Any thread.
-Store::Outcome Store::load(const Image& i, const Digest& digest, bool whole, Fresh& out) {
-    File file(pathOf(digest), false, OPEN_EXISTING);
-    Head head;
-    if (!file || !file.read(0, &head, sizeof head) || memcmp(head.mark, MARK, sizeof MARK)) return Outcome::Gone;
+// An image and what is to be copied into it, with nothing written there yet.
+bool Store::ready(const Image& i, VkDeviceSize size, uint32_t block, Fresh& out) {
     std::vector<Place> places;
-    VkDeviceSize size = layWhole(i, places);
-    if (head.whole != size || head.format != uint32_t(i.format.vk) || head.width != i.extent(i.dropped).width) return Outcome::Gone;
-    uint64_t at = DATA;
-    if (!whole && head.block >= 4 && head.block <= 6 && shrinks(i)) {
-        out.block = head.block;
-        at += alignUp<uint64_t>(size, 4096);
-        size = lay(i, head.block, 16, places);
-        if (head.shrunk != size) return Outcome::Gone;
-    }
+    if (block) laySmall(i, block, places);
+    else layWhole(i, places);
+    out.block = block;
     out.staging = gpu_.stage(size, 16);
-    if (!out.staging.buffer) return Outcome::NoRoom;
-    if (!file.read(at, out.staging.mapped, size)) return Outcome::Gone;
-    if (FAILED(i.make(out.block ? smallFormat(out.block, isLight(i.format.vk)) : i.format.vk, 0, out.handle, out.memory))) return Outcome::NoRoom;
+    if (!out.staging.buffer || FAILED(i.make(block ? smallFormat(block, isLight(i.format.vk)) : i.format.vk, 0, out.handle, out.memory))) return false;
     out.copies = copiesOf(i, places, out.staging.offset);
-    FILETIME now;
-    GetSystemTimeAsFileTime(&now);
-    File touched(pathOf(digest), true, OPEN_EXISTING);
-    if (touched) SetFileTime(touched.handle, nullptr, nullptr, &now);
-    return Outcome::Good;
+    return true;
 }
 
-Store::Outcome Store::fill(const Image& i, const std::vector<uint8_t>& bytes, Fresh& out) {
+namespace {
+
+// Contents of a file, written in order into memory that may be slow to read.
+bool fetch(File& file, uint64_t at, const Payload& is, uint8_t* to, uint64_t size) {
+    if (is.length > size) return false;
+    std::vector<uint8_t> bytes(is.length < size ? size_t(is.length) : std::min<size_t>(SUMMED, size_t(size)));
+    if (is.length < size) return file.read(at, bytes.data(), is.length) && sumOf(bytes.data(), bytes.size()) == is.sum && spread(bytes.data(), bytes.size(), 0, to, size_t(size));
+    Digest sum;
+    for (uint64_t done = 0; done < size; done += bytes.size()) {
+        const size_t part = size_t(std::min<uint64_t>(bytes.size(), size - done));
+        if (!file.read(at + done, bytes.data(), part)) return false;
+        sum.add(bytes.data(), part);
+        memcpy(to + done, bytes.data(), part);
+    }
+    return sum == is.sum;
+}
+
+}  // namespace
+
+// Reads an image from the disk into one that nothing refers to yet. Any thread.
+Store::Outcome Store::load(const Image& i, const Digest& digest, bool whole, Fresh& out) {
+    Head head;
     std::vector<Place> places;
-    layWhole(i, places);
-    out.staging = gpu_.stage(bytes.size(), 16);
-    if (!out.staging.buffer || FAILED(i.make(i.format.vk, 0, out.handle, out.memory))) return Outcome::NoRoom;
-    memcpy(out.staging.mapped, bytes.data(), bytes.size());
-    out.copies = copiesOf(i, places, out.staging.offset);
+    const VkDeviceSize size = layWhole(i, places);
+    // It may be given its name for good just now.
+    for (int turn = 0; turn < 4; turn++) {
+        File file(pathOf(digest, turn % 2 == 0), false, OPEN_EXISTING);
+        if (!file) continue;
+        if (!file.read(0, &head, sizeof head) || !head.good() || head.whole != size || head.format != uint32_t(i.format.vk)) return Outcome::Gone;
+        bool first;
+        {
+            Guard guard(lock_);
+            first = used_.insert(digest.b).second;
+        }
+        if (first) {
+            FILETIME now;
+            GetSystemTimeAsFileTime(&now);
+            File touched(pathOf(digest), true, OPEN_EXISTING);
+            if (touched) SetFileTime(touched.handle, nullptr, nullptr, &now);
+        }
+        if (!whole && head.block >= 4 && head.block <= 6 && shrinks(i) && head.shrunk == laySmall(i, head.block, places)) {
+            if (!ready(i, head.shrunk, head.block, out)) return Outcome::NoRoom;
+            if (fetch(file, sizeof head + head.is[0].length, head.is[1], out.staging.mapped, head.shrunk)) return Outcome::Good;
+            discard(out);
+        }
+        if (!ready(i, size, 0, out)) return Outcome::NoRoom;
+        return fetch(file, sizeof head, head.is[0], out.staging.mapped, size) ? Outcome::Good : Outcome::Gone;
+    }
+    return Outcome::Gone;
+}
+
+// Without [bytes] it is black.
+Store::Outcome Store::fill(const Image& i, const std::vector<uint8_t>* bytes, bool squeezed, Fresh& out) {
+    const VkDeviceSize size = sizeOf(i);
+    if (!ready(i, size, 0, out)) return Outcome::NoRoom;
+    if (!bytes) memset(out.staging.mapped, 0, size_t(size));
+    else if (squeezed) spread(bytes->data(), bytes->size(), 0, out.staging.mapped, size_t(size));
+    else memcpy(out.staging.mapped, bytes->data(), bytes->size());
     return Outcome::Good;
 }
 
@@ -435,6 +638,7 @@ void Store::put(Image& i, Fresh& f, Keep::State state) {
     if (keep.state == Keep::Away) back_++;
     keep.state = state;
     keep.bytes = nullptr;
+    keep.parts.clear();
     if (f.block) keep.block = uint8_t(f.block);
     f = {};
 }
@@ -488,12 +692,13 @@ bool Store::bring(Image& i, Want want) {
 
     Fresh made;
     auto attempt = [&] {
-        Outcome how = !keep.target ? load(i, keep.digest, whole, made) : keep.bytes ? fill(i, *keep.bytes, made) : Outcome::Gone;
+        Outcome how = !keep.target ? load(i, keep.digest, whole, made) : keep.bytes ? fill(i, keep.bytes.get(), keep.squeezed, made) : Outcome::Gone;
         if (how == Outcome::Gone) {
             discard(made);
             GD_LOG_SOME("a texture of %ux%u could not be brought back", i.desc.width, i.desc.height);
+            if (!keep.target) forget(keep.digest);
             // It is black rather than nothing at all.
-            how = fill(i, std::vector<uint8_t>(size_t(sizeOf(i))), made);
+            how = fill(i, nullptr, false, made);
             if (how == Outcome::Good) keep.onDisk = false;
         }
         if (how != Outcome::Good) discard(made);
@@ -528,7 +733,13 @@ void Store::step(Renderer& r) {
     if (gpu_.lost) return;
     std::erase_if(jobs_, [&](auto& job) { return !job->working.load(std::memory_order_acquire) && advance(r, *job); });
     ULONGLONG now = GetTickCount64();
-    if (now - lookedAt_ < std::min<ULONGLONG>(250, settle_ / 4 + 1)) return;
+    {
+        Guard guard(unsureLock_);
+        for (; !unsure_.empty() && now - unsure_.front().first >= SURE_AFTER; unsure_.pop_front())
+            run(false, [this, d = unsure_.front().second] { confirm(d, false); });
+    }
+    // The sooner what was handed over is on the disk, the sooner there is room for more.
+    if (now - lookedAt_ < std::min<ULONGLONG>(*aside_ > MOST_ASIDE / 4 ? 50 : 250, settle_ / 4 + 1)) return;
     lookedAt_ = now;
     look(r, now);
     tidy(r);
@@ -538,13 +749,13 @@ void Store::step(Renderer& r) {
 void Store::look(Renderer& r, ULONGLONG now) {
     // Coming back too often means that too much is sent away.
     if (hurried_ > 4) patience_ = std::min(8u, patience_ * 2);
-    else if (!hurried_ && patience_ > 1 && ++calm_ >= 120) patience_ /= 2, calm_ = 0;
-    if (hurried_) calm_ = 0;
+    else if (!hurried_ && patience_ > 1 && now - hurriedAt_ >= 30000) patience_ /= 2, hurriedAt_ = now;
+    if (hurried_) hurriedAt_ = now;
     hurried_ = 0;
 
     std::vector<Ref<Image>> save, leave;
     VkDeviceSize whole = 0, have = 0;
-    uint32_t counts[3] = {}, room = jobs_.size() < 6 ? uint32_t(6 - jobs_.size()) : 0;
+    uint32_t counts[3] = {}, room = jobs_.size() < 16 ? uint32_t(16 - jobs_.size()) : 0;
     {
         Guard guard(lock_);
         // The aim is a quarter of what all would take.
@@ -578,7 +789,10 @@ void Store::look(Renderer& r, ULONGLONG now) {
             if (k.target) {
                 if (now - k.usedAt >= idle_ * patience_ && quiet && k.size >= 4 * least_) take(save);
             } else if (!k.onDisk || (!k.block && shrinks(*i))) {
-                if (quiet) take(save);
+                // Nothing speaks against beginning at once with what is at hand. What has to be read back is
+                // a burden for the chip, and done a little at a time.
+                const bool given = k.partsOf == i->version && std::all_of(k.parts.begin(), k.parts.end(), [&](auto& p) { return p && (p->aside || k.known); }) && !k.parts.empty();
+                if (given || (quiet && jobs_.size() + save.size() < 6)) take(save);
             } else if (now - k.usedAt >= idle) {
                 take(leave);
             }
@@ -591,15 +805,43 @@ void Store::look(Renderer& r, ULONGLONG now) {
 }
 
 void Store::start(Renderer& r, Image& i, ULONGLONG) {
+    auto& keep = *i.keep;
     auto job = std::make_unique<Job>();
     job->image = &i;
     job->version = i.version;
-    job->target = i.keep->target;
+    job->target = keep.target;
     job->plainOnly = !shrinks(i);
-    readBack(r, *job);
-    if (!job->buffer) return;
-    i.keep->job = job->id = ++jobsBegun_;
+    job->size = layWhole(i, job->places);
+    if (keep.onDisk) {
+        job->digest = keep.digest;
+        job->named = true;
+    } else if (keep.partsOf == i.version && named(i, keep.parts, job->digest)) {
+        job->named = true;
+        job->parts = std::move(keep.parts);
+        // Known by its beginning, and yet another: the rest of it was not kept.
+        if (!knows(job->digest) && !std::all_of(job->parts.begin(), job->parts.end(), [](auto& p) { return p->aside; })) job->parts.clear(), job->named = false;
+    }
+    keep.parts.clear();
+    if (!job->named) {
+        if (!gpu_.createBuffer(job->size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, Use::Readback, job->buffer, job->memory)) return;
+        for (auto& c : copiesOf(i, job->places, 0)) {
+            const Place& p = job->places[c.imageSubresource.baseArrayLayer * (i.desc.mips - i.dropped) + c.imageSubresource.mipLevel];
+            const uint32_t block = i.format.block, step = uint32_t(std::max<VkDeviceSize>(1, READ_AT_ONCE / p.row));
+            for (uint32_t y = 0; y < p.rows; y += step) {
+                VkBufferImageCopy part = c;
+                part.bufferOffset += VkDeviceSize(y) * p.row;
+                part.imageOffset.y = int32_t(y * block);
+                part.imageExtent.height = std::min(step * block, c.imageExtent.height - y * block);
+                job->pieces.push_back(part);
+            }
+        }
+    }
+    keep.job = job->id = ++jobsBegun_;
+    Job* it = job.get();
     jobs_.push_back(std::move(job));
+    if (!it->named) return readBack(r, *it);
+    it->working = true;
+    run(false, [this, it] { examine(*it); });
 }
 
 void Store::startLoad(Image& i) {
@@ -626,77 +868,51 @@ void Store::startLoad(Image& i) {
 bool Store::advance(Renderer& r, Job& job) {
     Image& i = *job.image;
     auto& keep = *i.keep;
-    bool stale = i.version != job.version || keep.job != job.id;
-    auto after = [&](auto work) {
-        job.working = true;
-        run(false, [this, &job, work] {
-            (this->*work)(job);
-            job.working.store(false, std::memory_order_release);
-        });
-    };
     auto end = [&] {
-        if (job.buffer || job.picture)
-            gpu_.later([gpu = &gpu_, buffer = job.buffer, picture = job.picture, a = job.memory, b = job.pictureMemory] {
-                if (buffer) gpu->vk.DestroyBuffer(gpu->device, buffer, nullptr);
-                if (picture) gpu->vk.DestroyImage(gpu->device, picture, nullptr);
-                gpu->release(a);
-                gpu->release(b);
+        if (job.buffer)
+            gpu_.later([gpu = &gpu_, buffer = job.buffer, memory = job.memory] {
+                gpu->vk.DestroyBuffer(gpu->device, buffer, nullptr);
+                gpu->release(memory);
             });
         discard(job.fresh);
         if (keep.job == job.id) keep.job = 0;
         return true;
     };
-    if (stale) return end();
-    switch (job.phase) {
-    case Job::Read:
+    if (i.version != job.version || keep.job != job.id) return end();
+    if (job.phase == Job::Read) {
+        if (job.next < job.pieces.size()) return readBack(r, job), false;
         if (gpu_.completed() < job.submission) return false;
         readable(gpu_, job.memory);
-        after(&Store::examine);
+        job.data = job.memory.mapped;
+        job.working = true;
+        run(false, [this, &job] { examine(job); });
         return false;
-    case Job::Examined:
-        // It has a name now, and may leave whenever nobody looks.
-        if (job.target) {
-            if (i.lastUse == keep.seenUse && job.bytes) {
-                keep.bytes = job.bytes;
-                leave(r, i);
-            }
-            return end();
-        }
-        keep.onDisk = job.onDisk;
-        keep.digest = job.digest;
-        keep.block = uint8_t(job.block);
-        if (!job.onDisk || job.steps.empty() || job.plainOnly) return end();
-        decode(r, job);
-        if (job.picture) return false;
-        keep.block = 255;
-        return end();
-    case Job::Decoded:
-        if (gpu_.completed() < job.submission) return false;
-        readable(gpu_, job.memory);
-        after(&Store::encode);
-        return false;
-    case Job::Ready:
-        if (loaded_ >= AT_ONCE * 4) return false;
-        loaded_ += keep.size;
-        if (job.fresh.handle && !keep.plainOnly) {
-            if (!job.loads) keep.onDisk = job.onDisk, keep.digest = job.digest;
-            // An image that is away stays so, only its smaller kind is on the disk now.
-            if (job.loads || keep.state != Keep::Away) put(i, job.fresh, job.fresh.block ? Keep::Small : Keep::Whole);
-        }
-        return end();
-    case Job::Done:
-        if (!job.loads) {
-            keep.onDisk = job.onDisk;
-            keep.digest = job.digest;
-            keep.block = uint8_t(job.block);
-            if (!job.onDisk || (!job.block && shrinks(i))) {
-                // No room for it: asked again later, and ever less often.
-                keep.changedAt = GetTickCount64();
-                keep.changes = std::min(keep.changes + 2, 6u);
-            }
+    }
+    if (job.target) {
+        if (i.lastUse == keep.seenUse && job.bytes) {
+            keep.bytes = job.bytes;
+            keep.squeezed = job.squeezed;
+            leave(r, i);
         }
         return end();
     }
+    if (job.phase == Job::Ready) {
+        if (loaded_ >= AT_ONCE * 4) return false;
+        loaded_ += keep.size;
+    }
+    if (!job.loads) {
+        keep.onDisk = job.onDisk;
+        keep.digest = job.digest;
+        keep.block = uint8_t(job.block);
+        if (job.later && !job.onDisk) keep.parts = std::move(job.parts);
+        if (!job.later && (!job.onDisk || (!job.block && shrinks(i)))) {
+            // No room for it: asked again later, and ever less often.
+            keep.changedAt = GetTickCount64();
+            keep.changes = std::min(keep.changes + 2, 6u);
+        }
+    }
+    // An image that is away stays so, only its smaller kind is on the disk now.
+    if (job.fresh.handle && !keep.plainOnly && (job.loads || keep.state != Keep::Away)) put(i, job.fresh, job.fresh.block ? Keep::Small : Keep::Whole);
     return end();
 }
 
@@ -747,6 +963,11 @@ void Store::tidy(Renderer& r) {
             copy.extent = i.extent(m);
             copies.push_back(copy);
         }
+        if (i.instead && i.halves()) {
+            copies.push_back(copies.back());
+            copies.back().srcSubresource.mipLevel = copies.back().dstSubresource.mipLevel = 1;
+            copies.back().extent = i.extent(1);
+        }
         gpu_.vk.CmdCopyImage(c, i.handle, VK_IMAGE_LAYOUT_GENERAL, handle, VK_IMAGE_LAYOUT_GENERAL, uint32_t(copies.size()), copies.data());
         i.writtenIn = r.stretch_;
         i.become(handle, memory, i.instead, i.gone);
@@ -758,204 +979,234 @@ void Store::tidy(Renderer& r) {
     tidyAt_ = now + 10000;
 }
 
+// Has the chip write down the next of it.
 void Store::readBack(Renderer& r, Job& job) {
     Image& i = *job.image;
-    job.size = layWhole(i, job.places);
-    if (!gpu_.createBuffer(job.size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, Use::Readback, job.buffer, job.memory)) return;
-    uint64_t used = i.lastUse;
+    const uint64_t used = i.lastUse;
+    std::vector<VkBufferImageCopy> now;
+    for (VkDeviceSize bytes = 0; job.next < job.pieces.size() && bytes < READ_AT_ONCE; job.next++) {
+        auto& p = job.pieces[job.next];
+        const uint32_t block = i.format.block;
+        bytes += VkDeviceSize((p.imageExtent.width + block - 1) / block) * ((p.imageExtent.height + block - 1) / block) * i.format.bytes;
+        now.push_back(p);
+    }
     VkCommandBuffer c = r.prepare({&i}, {});
-    auto copies = copiesOf(i, job.places, 0);
-    gpu_.vk.CmdCopyImageToBuffer(c, i.handle, VK_IMAGE_LAYOUT_GENERAL, job.buffer, uint32_t(copies.size()), copies.data());
+    gpu_.vk.CmdCopyImageToBuffer(c, i.handle, VK_IMAGE_LAYOUT_GENERAL, job.buffer, uint32_t(now.size()), now.data());
     job.submission = gpu_.recording;
     // Nobody has looked at it but us.
     if (i.keep->seenUse == used) i.keep->seenUse = i.lastUse;
 }
 
-// Has the chip write down the next rows as plain numbers.
-void Store::decode(Renderer& r, Job& job) {
-    Image& i = *job.image;
-    if (!job.picture) {
-        VkImageCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
-        info.imageType = VK_IMAGE_TYPE_2D;
-        info.format = isLight(i.format.vk) ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM;
-        info.extent = {job.pictureWidth, job.pictureRows, 1};
-        info.mipLevels = info.arrayLayers = 1;
-        info.samples = VK_SAMPLE_COUNT_1_BIT;
-        info.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-        if (gpu_.vk.CreateImage(gpu_.device, &info, nullptr, &job.picture) != VK_SUCCESS) return void(job.picture = VK_NULL_HANDLE);
-        VkImageMemoryRequirementsInfo2 which = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_REQUIREMENTS_INFO_2, nullptr, job.picture};
-        VkMemoryRequirements2 needs = {VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2};
-        gpu_.vk.GetImageMemoryRequirements2(gpu_.device, &which, &needs);
-        // The contents themselves are on the disk by now: their place is for the numbers.
-        VkBuffer old = job.buffer;
-        Memory oldMemory = job.memory;
-        gpu_.later([gpu = &gpu_, old, oldMemory] {
-            gpu->vk.DestroyBuffer(gpu->device, old, nullptr);
-            gpu->release(oldMemory);
-        });
-        job.buffer = VK_NULL_HANDLE;
-        job.memory = {};
-        if (!gpu_.allocate(needs.memoryRequirements, Use::Image, false, VK_NULL_HANDLE, job.pictureMemory) ||
-            gpu_.vk.BindImageMemory(gpu_.device, job.picture, job.pictureMemory.memory, job.pictureMemory.offset) != VK_SUCCESS ||
-            !gpu_.createBuffer(VkDeviceSize(job.pictureWidth) * job.pictureRows * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, Use::Readback, job.buffer, job.memory)) {
-            gpu_.vk.DestroyImage(gpu_.device, job.picture, nullptr);
-            job.picture = VK_NULL_HANDLE;
-            return;
-        }
-    }
-    uint64_t used = i.lastUse;
-    VkCommandBuffer c = r.prepare({&i}, {});
-    VkImageMemoryBarrier2 b = fresh(job.picture);
-    b.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-    wait(gpu_, c, &b, nullptr);
-    for (auto& p : job.steps[job.next]) {
-        VkExtent3D e = i.extent(i.dropped + p.mip);
-        VkImageBlit blit = {};
-        blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, p.mip, p.layer, 1};
-        blit.srcOffsets[0] = {0, int32_t(p.y), 0};
-        blit.srcOffsets[1] = {int32_t(e.width), int32_t(p.y + p.rows), 1};
-        blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        blit.dstOffsets[0] = {0, int32_t(p.at), 0};
-        blit.dstOffsets[1] = {int32_t(e.width), int32_t(p.at + p.rows), 1};
-        gpu_.vk.CmdBlitImage(c, i.handle, VK_IMAGE_LAYOUT_GENERAL, job.picture, VK_IMAGE_LAYOUT_GENERAL, 1, &blit, VK_FILTER_NEAREST);
-    }
-    VkMemoryBarrier2 between = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
-    between.srcStageMask = between.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
-    between.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-    between.dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
-    wait(gpu_, c, nullptr, &between);
-    VkBufferImageCopy copy = {};
-    copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-    copy.imageExtent = {job.pictureWidth, job.pictureRows, 1};
-    gpu_.vk.CmdCopyImageToBuffer(c, job.picture, VK_IMAGE_LAYOUT_GENERAL, job.buffer, 1, &copy);
-    if (i.keep->seenUse == used) i.keep->seenUse = i.lastUse;
-    job.submission = gpu_.recording;
-    job.phase = Job::Decoded;
-}
-
-// ================ On a thread that nobody waits for ================
+// ================ On threads that nobody waits for ================
 
 void Store::examine(Job& job) {
     const Image& i = *job.image;
-    const uint8_t* data = job.memory.mapped;
-    job.phase = Job::Examined;
+    auto end = [&](Job::Phase phase) {
+        if (job.busy) {
+            Guard guard(lock_);
+            used_.erase(~job.digest.b);
+        }
+        job.phase = phase;
+        if (job.busy) job.parts.clear();
+        job.all = {};
+        job.working.store(false, std::memory_order_release);
+    };
     if (job.target) {
-        job.bytes = std::make_shared<std::vector<uint8_t>>(data, data + job.size);
-        return;
+        // It has to be back within a frame, so only what is short enough to be spread that fast is made shorter.
+        auto less = squeeze(job.data, size_t(job.size), i.format.bytes);
+        job.squeezed = less.size() < job.size / 4;
+        job.bytes = std::make_shared<std::vector<uint8_t>>(job.squeezed ? std::move(less) : std::vector<uint8_t>(job.data, job.data + job.size));
+        return end(Job::Done);
     }
-    uint32_t mips = i.desc.mips - i.dropped;
-    const uint32_t what[] = {uint32_t(i.format.vk), i.extent(i.dropped).width, i.extent(i.dropped).height, mips, i.desc.layers};
-    job.digest.add(what, sizeof what);
-    for (auto& p : job.places)
-        for (uint32_t y = 0; y < p.rows; y++) job.digest.add(data + p.offset + size_t(y) * p.row, p.row);
-
+    if (!job.named) {
+        std::vector<Digest> all;
+        for (auto& p : job.places) {
+            Digest d;
+            for (uint32_t y = 0; y < p.rows; y++) d.add(job.data + p.offset + size_t(y) * p.row, p.row);
+            all.push_back(d);
+        }
+        job.digest = nameOf(i, all[0], all);
+    }
+    {
+        // Another image like it may be on its way.
+        Guard guard(lock_);
+        job.busy = used_.insert(~job.digest.b).second;
+    }
+    if (!job.busy) {
+        job.later = true;
+        return end(Job::Done);
+    }
+    // What the game has handed over, in one piece. Read from the disk if that is where it is.
+    auto gather = [&] {
+        if (job.data) return true;
+        if (job.parts.size() == 1 && job.parts[0]->aside) {
+            job.data = job.parts[0]->aside->bytes.data();
+            return true;
+        }
+        job.all.resize(size_t(job.size));
+        job.data = job.all.data();
+        if (!job.parts.empty() && std::all_of(job.parts.begin(), job.parts.end(), [](auto& p) { return p->aside; })) {
+            for (size_t k = 0; k < job.parts.size(); k++) memcpy(job.all.data() + job.places[k].offset, job.parts[k]->aside->bytes.data(), job.parts[k]->aside->bytes.size());
+            return true;
+        }
+        for (bool sure : {true, false, true}) {
+            File file(pathOf(job.digest, sure), false, OPEN_EXISTING);
+            Head head;
+            if (file) return file.read(0, &head, sizeof head) && head.good() && head.whole == job.size && fetch(file, sizeof head, head.is[0], job.all.data(), job.size);
+        }
+        return false;
+    };
     Head head = {};
     bool there = false;
-    {
-        File file(pathOf(job.digest), false, OPEN_EXISTING);
-        there = file && file.read(0, &head, sizeof head) && !memcmp(head.mark, MARK, sizeof MARK) && head.whole == job.size;
+    for (bool sure : {true, false, true}) {
+        if (!knows(job.digest)) break;
+        File file(pathOf(job.digest, sure), false, OPEN_EXISTING);
+        if (!file) continue;
+        there = file.read(0, &head, sizeof head) && head.good() && head.whole == job.size;
+        break;
     }
     if (there) {
         job.onDisk = true;
         job.block = head.block;
-    } else if (!write(job)) {
-        job.phase = Job::Done;
-        return;
+        Guard guard(lock_);
+        used_.insert(job.digest.b);
+    } else if (!gather() || !write(job)) {
+        return end(Job::Done);
     }
-    if (job.plainOnly || job.block == 255) return;
+    if (job.plainOnly || job.block == 255) return end(Job::Done);
     if (job.block) {
         // Somebody has made the smaller one before, most likely we in an earlier run.
-        job.phase = load(i, job.digest, false, job.fresh) == Outcome::Good ? Job::Ready : Job::Done;
-        if (job.phase == Job::Done) discard(job.fresh);
-        return;
+        const bool good = load(i, job.digest, false, job.fresh) == Outcome::Good && job.fresh.block;
+        if (!good) discard(job.fresh);
+        return end(good ? Job::Ready : Job::Done);
     }
-    // In what steps the chip decodes it, the first being some rows from the middle to judge by.
-    VkExtent3D top = i.extent(i.dropped);
-    job.pictureWidth = top.width;
-    job.pictureRows = std::max(BLOCKS, std::min(alignUp(top.height, BLOCKS), STEP_TEXELS / top.width / BLOCKS * BLOCKS));
-    uint32_t middle = top.height > job.pictureRows ? (top.height - job.pictureRows) / 2 / BLOCKS * BLOCKS : 0;
-    job.steps.emplace_back().push_back(Part{0, 0, middle, std::min(job.pictureRows, top.height - middle), 0});
-    uint32_t at = job.pictureRows;
-    for (uint32_t layer = 0; layer < i.desc.layers; layer++)
-        for (uint32_t mip = 0; mip < mips; mip++) {
-            uint32_t height = i.extent(i.dropped + mip).height;
-            for (uint32_t y = 0; y < height;) {
-                if (at + std::min(BLOCKS, height - y) > job.pictureRows) {
-                    job.steps.emplace_back();
-                    at = 0;
-                }
-                uint32_t rows = std::min(height - y, (job.pictureRows - at) / BLOCKS * BLOCKS);
-                if (!rows) rows = std::min(height - y, job.pictureRows - at);
-                job.steps.back().push_back({mip, layer, y, rows, at});
-                y += rows;
-                at += rows;
-            }
-        }
-    int kind = smallerKind(i.format.vk);
-    if (kind == 3) return;
-
-    // Numbers as they are: no need for the chip.
-    auto turned = [&](const Place& p, uint32_t y, uint32_t rows, std::vector<uint8_t>& out) {
-        out.assign(data + p.offset + size_t(y) * p.row, data + p.offset + size_t(y + rows) * p.row);
-        if (kind == 2)
-            for (size_t k = 0; k + 3 < out.size(); k += 4) std::swap(out[k], out[k + 2]);
-    };
-    std::vector<uint8_t> texels;
-    const Part& judged = job.steps[0][0];
-    turned(job.places[0], judged.y, judged.rows, texels);
-    choose(job, texels.data(), job.places[0].row, top.width, judged.rows);
-    if (job.block != 255)
-        for (size_t s = 1; s < job.steps.size() && !ending_; s++)
-            for (auto& p : job.steps[s]) {
-                size_t k = p.layer * mips + p.mip;
-                turned(job.places[k], p.y, p.rows, texels);
-                encodeAstc(texels.data(), job.places[k].row, i.extent(i.dropped + p.mip).width, p.rows, job.block,
-                           job.shrunk.data() + job.smallPlaces[k].offset + size_t(p.y / job.block) * job.smallPlaces[k].row, &job.worst);
-            }
-    finishSmall(job);
+    // First all that is coming in is brought to the disk.
+    if (!job.parts.empty() && *aside_ > MOST_ASIDE / 2) {
+        job.later = true;
+        return end(Job::Done);
+    }
+    if (!gather()) {
+        forget(job.digest);
+        job.onDisk = false;
+        return end(Job::Done);
+    }
+    choose(job);
+    if (job.block == 255) return finishSmall(job);
+    std::vector<std::function<void()>> strips;
+    for (uint32_t k = 0; k < job.smallPlaces.size(); k++) {
+        const uint32_t height = i.extent(i.dropped + (k < job.places.size() ? k % (i.desc.mips - i.dropped) : 1)).height;
+        for (uint32_t y = 0; y < height; y += ROWS)
+            strips.push_back([this, &job, k, y, rows = std::min(ROWS, height - y)] {
+                if (!ending_) encode(job, k, y, rows);
+                if (job.left.fetch_sub(1) == 1) finishSmall(job);
+            });
+    }
+    job.left = uint32_t(strips.size());
+    for (auto& s : strips) run(false, std::move(s), true);
 }
 
-// Finds the largest blocks that still look like it.
-void Store::choose(Job& job, const uint8_t* texels, uint32_t rowPitch, uint32_t width, uint32_t rows) {
-    bool large = job.image->format.block == 1;
-    uint32_t step = std::max(1u, width * rows / 36 / 700);
+namespace {
+
+// Rows of contents as 8 bits each of red, green, blue and opacity. [y] begins a row of blocks.
+void plainRows(const Image& i, const Place& place, const uint8_t* data, uint32_t width, uint32_t y, uint32_t rows, uint8_t* out) {
+    const int kind = smallerKind(i.format.vk);
+    const uint8_t* from = data + place.offset + size_t(y / i.format.block) * place.row;
+    const VkFormat f = i.format.vk;
+    const Blocks blocks = f == VK_FORMAT_BC7_UNORM_BLOCK || f == VK_FORMAT_BC7_SRGB_BLOCK ? Blocks::Bc7 : f == VK_FORMAT_BC3_UNORM_BLOCK || f == VK_FORMAT_BC3_SRGB_BLOCK ? Blocks::Bc3 : Blocks::Bc2;
+    if (kind == 3) {
+        for (uint32_t k = 0; k < rows; k += 4, from += place.row) plainOf(blocks, from, width, std::min(4u, rows - k), out + size_t(k) * width * 4, width * 4);
+        return;
+    }
+    memcpy(out, from, size_t(width) * rows * 4);
+    if (kind == 2)
+        for (size_t k = 0; k < size_t(width) * rows * 4; k += 4) std::swap(out[k], out[k + 2]);
+}
+
+// The mean of four texels each, by light where the format says that numbers are not in proportion to it.
+void halve(const uint8_t* from, uint32_t width, bool light, uint8_t* out) {
+    static const struct Curve {
+        uint16_t light[256];
+        uint8_t back[4097];
+        Curve() {
+            for (int v = 0; v < 256; v++) {
+                const float c = float(v) / 255;
+                light[v] = uint16_t((c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f)) * 65535 / 4 + 0.5f);
+            }
+            for (int v = 0; v <= 4096; v++) {
+                const float c = float(v) / 4096;
+                back[v] = uint8_t((c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1 / 2.4f) - 0.055f) * 255 + 0.5f);
+            }
+        }
+    } curve;
+    const uint8_t* below = from + size_t(width) * 4;
+    for (uint32_t x = 0; x < width / 2; x++, from += 8, below += 8, out += 4)
+        for (int c = 0; c < 4; c++) {
+            if (light && c < 3) out[c] = curve.back[(curve.light[from[c]] + curve.light[from[c + 4]] + curve.light[below[c]] + curve.light[below[c + 4]] + 8) >> 4];
+            else out[c] = uint8_t((from[c] + from[c + 4] + below[c] + below[c + 4] + 2) >> 2);
+        }
+}
+
+}  // namespace
+
+// Finds the largest blocks that still look like it, by some rows from all over it.
+void Store::choose(Job& job) {
+    const Image& i = *job.image;
+    const VkExtent3D top = i.extent(i.dropped);
+    const uint32_t bands = std::min(8u, (top.height + ROWS - 1) / ROWS), apart = std::max(1u, top.height / ROWS / bands) * ROWS;
+    std::vector<uint8_t> texels(size_t(top.width) * 4 * ROWS * bands);
+    std::vector<uint32_t> rows;
+    uint32_t all = 0;
+    for (uint32_t b = 0; b < bands; b++) {
+        rows.push_back(std::min(ROWS, top.height - b * apart));
+        all += rows.back();
+        plainRows(i, job.places[0], job.data, top.width, b * apart, rows.back(), texels.data() + size_t(b) * ROWS * top.width * 4);
+    }
+    const bool large = i.format.block == 1;
     job.block = 255;
     for (uint32_t block : {6u, 5u, 4u}) {
         // Blocks of 4 are no smaller than what games have already, but for plain numbers.
         if (block == 4 && !large) break;
+        const uint32_t step = std::max(1u, top.width * all / 36 / 700);
         float worst = 0;
-        if (tryAstc(texels, rowPitch, width, rows, block, step, &worst) > (block == 4 ? 40 : 14) || worst > BAD_BLOCK) continue;
+        double error = 0;
+        for (uint32_t b = 0; b < bands && worst <= BAD_BLOCK; b++)
+            error += tryAstc(texels.data() + size_t(b) * ROWS * top.width * 4, top.width * 4, top.width, rows[b], block, step, &worst) * rows[b];
+        if (worst > BAD_BLOCK || error / all > (block == 4 ? 40 : 14)) continue;
         job.block = block;
         break;
     }
-    if (job.block != 255) job.shrunk.resize(size_t(lay(*job.image, job.block, 16, job.smallPlaces)));
+    if (job.block != 255) job.shrunk.resize(size_t(laySmall(i, job.block, job.smallPlaces)));
 }
 
-void Store::encode(Job& job) {
+// Some rows of one of its places in the smaller kind.
+void Store::encode(Job& job, uint32_t place, uint32_t y, uint32_t rows) {
     const Image& i = *job.image;
-    const uint8_t* data = job.memory.mapped;
-    const uint32_t row = job.pictureWidth * 4, mips = i.desc.mips - i.dropped;
-    if (!job.next) {
-        choose(job, data, row, job.pictureWidth, job.steps[0][0].rows);
-    } else {
-        for (auto& p : job.steps[job.next]) {
-            size_t k = p.layer * mips + p.mip;
-            encodeAstc(data + size_t(p.at) * row, row, i.extent(i.dropped + p.mip).width, p.rows, job.block,
-                       job.shrunk.data() + job.smallPlaces[k].offset + size_t(p.y / job.block) * job.smallPlaces[k].row, &job.worst);
+    const bool half = place == job.places.size();
+    const uint32_t width = i.extent(i.dropped + (half ? 1 : place % (i.desc.mips - i.dropped))).width;
+    std::vector<uint8_t> texels(size_t(width) * rows * 4);
+    if (half) {
+        const uint32_t full = i.desc.width;
+        std::vector<uint8_t> four(size_t(full) * 4 * 4);
+        for (uint32_t k = 0; k < rows; k += 2) {
+            const uint32_t from = (y + k) * 2, there = std::min(4u, i.desc.height - from);
+            plainRows(i, job.places[0], job.data, full, from, there, four.data());
+            for (uint32_t n = 0; n < 2 && k + n < rows; n++) halve(four.data() + size_t(n) * 2 * full * 4, full, isLight(i.format.vk), texels.data() + size_t(k + n) * width * 4);
         }
+    } else {
+        plainRows(i, job.places[place], job.data, width, y, rows, texels.data());
     }
-    job.phase = Job::Examined;
-    if (job.block == 255 || ++job.next == job.steps.size()) finishSmall(job);
+    float worst = 0;
+    const Place& to = job.smallPlaces[place];
+    encodeAstc(texels.data(), width * 4, width, rows, job.block, job.shrunk.data() + to.offset + size_t(y / job.block) * to.row, &worst);
+    Guard guard(job.worstLock);
+    job.worst = std::max(job.worst, worst);
 }
 
 bool Store::write(Job& job) {
     const Image& i = *job.image;
-    {
-        Guard guard(lock_);
-        if (onDisk_ + DATA + job.size * 2 > most_) return false;
-    }
-    ULARGE_INTEGER free;
-    if (!GetDiskFreeSpaceExA(folder_.c_str(), &free, nullptr, nullptr) || free.QuadPart < job.size * 2 + (2ull << 30)) return false;
+    std::vector<uint8_t> less = squeeze(job.data, size_t(job.size), i.format.bytes);
+    const bool shorter = less.size() < job.size;
+    const uint8_t* from = shorter ? less.data() : job.data;
     Head head = {};
     memcpy(head.mark, MARK, sizeof MARK);
     head.format = uint32_t(i.format.vk);
@@ -964,44 +1215,72 @@ bool Store::write(Job& job) {
     head.mips = i.desc.mips - i.dropped;
     head.layers = i.desc.layers;
     head.whole = job.size;
-    std::string path = pathOf(job.digest), aside = path + ".new";
+    head.is[0] = {shorter ? less.size() : job.size, sumOf(from, shorter ? less.size() : size_t(job.size))};
+    head.sum = head.summed();
+    const uint64_t length = sizeof head + head.is[0].length;
+    ULARGE_INTEGER free;
+    if (!makeRoom(length + job.size / 2) || !GetDiskFreeSpaceExA(folder_.c_str(), &free, nullptr, nullptr) || free.QuadPart < length * 2 + (2ull << 30)) return false;
     {
-        File file(aside, true, CREATE_ALWAYS);
-        // All of it is there before it gets its name: the phone may go off at any moment.
-        if (!file || !file.write(0, &head, sizeof head) || !file.write(DATA, job.memory.mapped, job.size) || !FlushFileBuffers(file.handle)) return false;
+        File file(pathOf(job.digest, false), true, CREATE_ALWAYS);
+        if (!file || !file.write(0, &head, sizeof head) || !file.write(sizeof head, from, head.is[0].length)) return false;
     }
-    if (!MoveFileExA(aside.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) return false;
     job.onDisk = true;
+    {
+        Guard guard(unsureLock_);
+        unsure_.emplace_back(GetTickCount64(), job.digest);
+    }
     Guard guard(lock_);
-    onDisk_ += DATA + job.size;
-    known_[job.digest.a] = job.digest.b;
+    onDisk_ += length;
+    known_.emplace(job.digest.a, job.digest.b);
+    used_.insert(job.digest.b);
     return true;
 }
 
 // The smaller one goes behind the other, and the new image is made of it.
 void Store::finishSmall(Job& job) {
-    job.phase = Job::Done;
-    if (ending_) return;
     // Good on the whole, but somewhere in it something is lost, like writing on a wall.
     if (job.worst > WORST_BLOCK) job.block = 255;
-    {
-        File file(pathOf(job.digest), true, OPEN_EXISTING);
+    bool told = false;
+    for (bool sure : {true, false, true}) {
+        if (ending_ || told) break;
+        File file(pathOf(job.digest, sure), true, OPEN_EXISTING);
         Head head;
-        if (!file || !file.read(0, &head, sizeof head)) return;
+        if (!file) continue;
+        if (!file.read(0, &head, sizeof head) || !head.good()) break;
         if (job.block != 255) {
+            // It is wanted within a frame, and only what is much shorter is worth that time.
+            auto less = squeeze(job.shrunk.data(), job.shrunk.size(), 16);
+            const auto& out = less.size() < job.shrunk.size() / 5 * 3 ? less : job.shrunk;
             head.shrunk = job.shrunk.size();
-            if (!file.write(DATA + alignUp<uint64_t>(head.whole, 4096), job.shrunk.data(), job.shrunk.size()) || !FlushFileBuffers(file.handle)) return;
+            head.is[1] = {out.size(), sumOf(out.data(), out.size())};
+            if (!file.write(sizeof head + head.is[0].length, out.data(), out.size())) break;
             Guard guard(lock_);
-            onDisk_ += job.shrunk.size();
+            onDisk_ += out.size();
         }
         head.block = job.block;
-        if (!file.write(0, &head, sizeof head)) return;
+        head.sum = head.summed();
+        told = file.write(0, &head, sizeof head);
+    }
+    job.phase = Job::Done;
+    if (!told) {
+        job.block = 0;
+    } else if (job.block != 255) {
+        shrunk_++;
+        if (ready(*job.image, job.shrunk.size(), job.block, job.fresh)) {
+            memcpy(job.fresh.staging.mapped, job.shrunk.data(), job.shrunk.size());
+            job.phase = Job::Ready;
+        } else {
+            discard(job.fresh);
+        }
+    }
+    {
+        Guard guard(lock_);
+        used_.erase(~job.digest.b);
     }
     job.shrunk = {};
-    if (job.block == 255) return;
-    shrunk_++;
-    if (load(*job.image, job.digest, false, job.fresh) == Outcome::Good) job.phase = Job::Ready;
-    else discard(job.fresh);
+    job.parts.clear();
+    job.all = {};
+    job.working.store(false, std::memory_order_release);
 }
 
 std::string Store::state() {

@@ -38,7 +38,7 @@ jobs:
           target=${{ matrix.architecture == 'i386' && 'i686' || 'x86_64' }}
           # What makes shaders shorter is tried out by itself too.
           work/llvm-mingw-*/bin/$target-w64-mingw32-clang++ -std=c++20 -O1 -static -Wall -msse4.1 -mfpmath=sse -isystem work/SPIRV-Headers/include -o out/test.exe \
-            native/d3d/test/*.cpp native/d3d/src/{optimise,translate,dxbc}.cpp native/d3d/src9/{shader9,fixed}.cpp -luser32 -ld3d11 -ldxguid
+            native/d3d/test/*.cpp native/d3d/src/{optimise,translate,dxbc,blocks}.cpp native/d3d/src9/{shader9,fixed}.cpp -luser32 -ld3d11 -ldxguid
       - name: Make a short video
         if: matrix.architecture != 'arm64ec'
         run: |
@@ -51,7 +51,7 @@ jobs:
           name: d3d-${{ matrix.architecture }}
           path: out
 
-  # The encoder for textures, against ARM's own decoder.
+  # The encoder for textures, against ARM's own decoder, and what makes them shorter on the disk.
   textures:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
@@ -64,6 +64,12 @@ jobs:
           clang++ -std=c++20 -O2 -fno-exceptions -fno-rtti -fno-math-errno -march=armv8-a -Wall -Wextra -o astc \
             native/d3d/test/host/astc.cpp native/d3d/src/astc.cpp
           ./astc "$(ls /usr/bin/astcenc* | head -n 1)"
+          clang++ -std=c++20 -O2 -fno-exceptions -fno-rtti -fno-math-errno -march=armv8-a -Wall -Wextra -o squeeze \
+            native/d3d/test/host/squeeze.cpp native/d3d/src/squeeze.cpp
+          ./squeeze
+          clang++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -o squeeze \
+            native/d3d/test/host/squeeze.cpp native/d3d/src/squeeze.cpp
+          ./squeeze > /dev/null
 
   draw:
     needs: build
@@ -213,7 +219,7 @@ jobs:
           export VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation
           # The second time all of it is known from the first.
           for turn in 1 2; do
-            timeout 150 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe kept_whole kept_mips kept_drawn kept_exact kept_copied kept_views kept_blocks kept_targets kept_many kept_end > out.log 2> wine.log || true
+            timeout 150 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe kept_whole kept_mips kept_drawn kept_exact kept_copied kept_views kept_blocks kept_taken_apart kept_halved kept_targets kept_many kept_end > out.log 2> wine.log || true
             grep -v '^info\|^    Objects\|^        \[' out.log | cut -c 1-1000 | head -n 200
             cat store/state
             grep -qE '^[1-9][0-9]* tests, 0 failed' out.log

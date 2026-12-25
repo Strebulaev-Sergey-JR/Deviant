@@ -90,7 +90,11 @@ DepthState::DepthState(Device* device, const D3D11_DEPTH_STENCIL_DESC& d) : Chil
 }
 
 SamplerState::~SamplerState() {
-    if (handle) gpu.later([gpu = &gpu, handle = handle] { gpu->vk.DestroySampler(gpu->device, handle, nullptr); });
+    if (handle)
+        gpu.later([gpu = &gpu, handle = handle, halving = halving] {
+            gpu->vk.DestroySampler(gpu->device, handle, nullptr);
+            if (halving) gpu->vk.DestroySampler(gpu->device, halving, nullptr);
+        });
 }
 
 bool SamplerState::create() {
@@ -146,7 +150,15 @@ bool SamplerState::create() {
                                : c[3] < 0.5f ? VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK : VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK;
         }
     }
-    return gpu.vk.CreateSampler(gpu.device, &info, nullptr, &handle) == VK_SUCCESS;
+    if (gpu.vk.CreateSampler(gpu.device, &info, nullptr, &handle) != VK_SUCCESS) return false;
+    if (info.minFilter == VK_FILTER_LINEAR && info.magFilter == VK_FILTER_LINEAR && !reduction && info.minLod <= 0) {
+        info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+        info.mipLodBias = -std::min(0.5f, bias);
+        info.minLod = 0;
+        info.maxLod = 1;
+        if (gpu.vk.CreateSampler(gpu.device, &info, nullptr, &halving) != VK_SUCCESS) halving = VK_NULL_HANDLE;
+    }
+    return true;
 }
 
 // ================ Shaders ================

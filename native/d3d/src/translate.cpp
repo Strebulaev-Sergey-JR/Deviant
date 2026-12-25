@@ -111,7 +111,7 @@ private:
     std::vector<uint32_t> immediate_;
     uint8_t usedInputs_[64] = {};
     uint64_t usedRegisters_ = 0; // the same for every kind
-    bool comparedTexture_[128] = {}, plainTexture_[128] = {}, exactTexture_[128] = {}, measuredTexture_[128] = {}, atomicUav_[64] = {}, loadedUav_[64] = {}, writtenUav_[64] = {}, countedUav_[64] = {};
+    bool comparedTexture_[128] = {}, plainTexture_[128] = {}, exactTexture_[128] = {}, measuredTexture_[128] = {}, leveledTexture_[128] = {}, atomicUav_[64] = {}, loadedUav_[64] = {}, writtenUav_[64] = {}, countedUav_[64] = {};
     uint16_t lookedAt_[128] = {};
     uint32_t inputPoints_ = 0, outputPoints_ = 0, geometryVertices_ = 0, geometryInstances_ = 1;
     float maxTess_ = 64;
@@ -252,6 +252,7 @@ private:
                 break;
             case OP_SAMPLE: case OP_SAMPLE_L: case OP_SAMPLE_D: case OP_SAMPLE_B: case OP_GATHER4:
                 plainTexture_[slotOf(2)] = true;
+                leveledTexture_[slotOf(2)] |= i.op == OP_SAMPLE_L || i.op == OP_SAMPLE_B;
                 lookedAt_[slotOf(2)] |= 1u << (slotOf(3) & 15);
                 break;
             case OP_LD: case OP_LD_MS:
@@ -396,7 +397,7 @@ private:
                 textures_[slot] = t;
                 list.push_back({.kind = t.dim == DIM_BUFFER ? Binding::Kind::TypedBuffer : Binding::Kind::Texture, .slot = uint8_t(slot),
                                 .dim = t.dim, .returnType = uint8_t(i.extra & 15), .exact = exactTexture_[slot], .measured = measuredTexture_[slot],
-                                .samplers = lookedAt_[slot]});
+                                .leveled = leveledTexture_[slot], .samplers = lookedAt_[slot]});
                 break;
             }
             case OP_DCL_RESOURCE_RAW: case OP_DCL_RESOURCE_STRUCTURED: {

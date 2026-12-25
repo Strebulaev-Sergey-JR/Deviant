@@ -193,6 +193,9 @@ public:
         return {std::max(1u, desc.width >> mip), std::max(1u, desc.height >> mip), std::max(1u, desc.depth >> mip)};
     }
     uint32_t subresources() const { return desc.mips * desc.layers; }
+    // Whether the smaller kind of it has one mip more than the game knows of, for where many of its texels
+    // fall on one pixel. Without it the chip fetches them all, only to skip most.
+    bool halves() const { return desc.mips == 1 && desc.layers == 1 && desc.dimension == D3D11_RESOURCE_DIMENSION_TEXTURE2D && std::min(desc.width, desc.height) >= 512; }
     // How [mip] lies in plain memory, rows one after another.
     SubresourceLayout packed(uint32_t mip) const;
     // An image like this one with nothing in it, but kept [as] another format, or without the first [less]
@@ -367,8 +370,8 @@ public:
 
     Ref<Resource> resource;
     Gpu& gpu;
-    // Of an image: which part.
-    VkImageView view = VK_NULL_HANDLE;
+    // Of an image: which part. [more] has the mip as well that the game does not know of, if there is one.
+    VkImageView view = VK_NULL_HANDLE, more = VK_NULL_HANDLE;
     // Makes [view] of what the rest says. False when it cannot be had.
     bool look(VkImageViewType type, VkImageAspectFlags aspects, VkImageUsageFlags usage, bool swizzle);
     // The same again, for what the image is now. The lock for views is held.
@@ -380,7 +383,7 @@ public:
     VkDeviceSize start = 0, bytes = 0;
     bool raw = false;  // read by words, not by a format
 
-    uint64_t serial = 0;  // of [view]
+    uint64_t serial = 0, moreSerial = 0;  // of [view] and [more]
 
     // The view of a buffer with a format, for where its contents are now. Null when it cannot be had.
     struct Texels {
