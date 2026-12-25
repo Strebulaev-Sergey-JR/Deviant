@@ -217,6 +217,15 @@ int main(int count, char** all) {
 #endif
         : ""));
 
+    if (count > 5 && !strcmp(all[5], "fail")) {
+        // Nobody takes this one. The program has to end, and soon: a game that hangs looks as if it ran.
+        int how = 1;
+        printf("it fails now\n"); fflush(stdout);
+        invoke(tests, "Fail", nullptr, {&how});
+        printf("it goes on\n");
+        end(0);
+    }
+
     // Garbage, while everything runs.
     for (const uint8_t incremental : {0, 1}) {
         mono_gc_set_incremental(incremental);

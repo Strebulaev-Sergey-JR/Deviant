@@ -105,6 +105,10 @@ void wake(Native* native);                 // ends a wait of that thread with WA
 enum class Fault { Memory, Other };
 // The registers may be changed, and the program goes on with them when true is given.
 void onFault(bool (*handler)(Registers& registers, Fault kind, u64 address));
+// Lets the system find its way over compiled code when it looks for who takes an exception of code
+// outside. A frame is this large, from where register 29 points to its caller.
+struct FramedCode { u64 start; u32 size, frame; };
+void describeCode(bool (*find)(u64 pc, FramedCode* out));
 
 // ---- Libraries and calls into them
 

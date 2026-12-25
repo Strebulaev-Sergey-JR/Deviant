@@ -166,7 +166,8 @@ void Importer::emitCall(CallInfo* info, const Shape& shape, Type* ret, std::vect
     const bool gives = ret->el != El::Void || ret->byref;
     Slot* slot = nullptr;
     if (gives && result.how != Passed::Plain) slot = temporary(ret);
-    if (gives && result.how == Passed::Address) give(slotAddress(slot), {Place::Integer, 8, M::I64, 0, 0});
+    // For x64 code the place of a large result is its first argument.
+    if (gives && result.how == Passed::Address) give(slotAddress(slot), {Place::Integer, u8(info->how == CallInfo::Foreign ? 0 : 8), M::I64, 0, 0});
     if (gives && result.how == Passed::Plain) {
         ins->kind = kindOf(result.parts[0].mem);
         info->results.push_back(ins);

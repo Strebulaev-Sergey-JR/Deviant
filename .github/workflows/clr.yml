@@ -111,6 +111,11 @@ jobs:
           # A game that is not to have our engine gets its own: here that is one without any function.
           (unset WINEDLLPATH; WINEDLLOVERRIDES='mscoree,mshtml=' game lib Guest.dll 2> /dev/null) | tee plain.log
           grep -q '^FAILED there is no mono_set_dirs' plain.log
+          # A failure in x64 code below the game's C# code ends the game, instead of going round for ever.
+          (timeout 60 wine host.exe ./mono-2.0-bdwgc.dll lib Guest.dll native.dll fail; echo "ended with $?") > fail.log 2>&1 || true
+          sed -n '/it fails now/,$p' fail.log | head -12
+          grep -q 'it fails now' fail.log
+          ! grep -q 'it goes on\|ended with \(0\|124\)$' fail.log
           # The check before the first start, and then the game with what that has compiled.
           mkdir managed store
           cp lib/*.dll Guest.dll managed/

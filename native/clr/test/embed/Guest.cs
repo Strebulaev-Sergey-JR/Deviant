@@ -83,6 +83,8 @@ namespace Guest {
         public static string OursGivenOut() { Counter twice = n => n * 2; IntPtr pointer = Marshal.GetFunctionPointerForDelegate(twice); int sum = Host.Use(pointer, 5); GC.KeepAlive(twice); return sum.ToString(); }
         public static string TheirsAsDelegate() { return ((Binary)Marshal.GetDelegateForFunctionPointer(Host.Function(0), typeof(Binary)))(3, 4).ToString(); }
         public static string TheirsWithStructs() { return ((Bigger)Marshal.GetDelegateForFunctionPointer(Host.Function(1), typeof(Bigger)))(new Large { a = 1, b = 2, c = 3, d = 4 }, 2).d.ToString(); }
+        [DllImport("native")] static extern int plugin_fails(int how);
+        public static int Fail(int how) { return plugin_fails(how); }
         public static object Nested(object target, int depth) { if (depth == 0) throw new NativeError("deep"); try { return Host.Again(target, depth - 1); } catch (NativeError e) { return e.Message + depth; } }
         public static string Faults() {
             var told = new StringBuilder(); var player = new Player();

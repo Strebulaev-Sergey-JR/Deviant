@@ -410,6 +410,7 @@ static void onSignal(int signal, siginfo_t* about, void* context) {
     }
     sigaction(signal, &older[signal == SIGBUS], nullptr);
 }
+void describeCode(bool (*)(u64, FramedCode*)) {}   // nobody walks over it here
 void onFault(bool (*handler)(Registers&, Fault, u64)) {
     faultHandler = handler;
     struct sigaction action = {};

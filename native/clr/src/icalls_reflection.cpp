@@ -567,16 +567,12 @@ u8* placeOf(Field* field, Object* self) {
     if (!isInstance(self, field->parent)) raise("ArgumentException", kept("Field '" + std::string(field->name) + "' defined on type '" + nameOf(field->parent) + "' is not a field on the target object which is of type '" + nameOf(self->cls()) + "'."));
     return reinterpret_cast<u8*>(self) + field->offset;
 }
+Object* valueAt(const u8* at, Class* cls) { return box(cls->type.el == El::Ptr || cls->type.el == El::FnPtr ? known.i : cls, at); }
 Object* fieldValue(Field* field, Object* self) {
     if (field->isLiteral()) return constantOf(field->parent->image, field->token, field->type);
-    u8* const at = placeOf(field, self);
-    if (field->type->cls->type.el == El::Ptr || field->type->cls->type.el == El::FnPtr) return box(known.i, at);
-    return box(field->type->cls, at);
+    return valueAt(placeOf(field, self), field->type->cls);
 }
-void setFieldValue(Field* field, Object* self, Object* value) {
-    if (field->isLiteral()) raise("FieldAccessException", "Cannot set a constant field");
-    u8* const at = placeOf(field, self);
-    Class* const cls = field->type->cls;
+void setValueAt(u8* at, Class* cls, Object* value) {
     if (cls->nullable) return help::unboxNullable(at, value, cls);
     if (!cls->valueType) {
         if (cls->type.el == El::Ptr) { *reinterpret_cast<void**>(at) = value ? *static_cast<void**>(value->value()) : nullptr; return; }
@@ -584,6 +580,21 @@ void setFieldValue(Field* field, Object* self, Object* value) {
     }
     if (value) copyValue(at, value->value(), cls);
     else memset(at, 0, cls->valueSize());
+}
+void setFieldValue(Field* field, Object* self, Object* value) {
+    if (field->isLiteral()) raise("FieldAccessException", "Cannot set a constant field");
+    setValueAt(placeOf(field, self), field->type->cls, value);
+}
+
+// A place together with its type, as C# code can hold it (TypedReference). Fields of structs are
+// counted from the start of a boxed one, which has a header the place itself does not have.
+struct Typed { Type* type; u8* at; Class* cls; };
+u8* placeIn(const Typed* typed, Field* field) {
+    needLayout(field->parent);
+    if (typed->cls->valueType) return typed->at + field->offset - 16;
+    Object* const object = *reinterpret_cast<Object**>(typed->at);
+    if (!object) raiseNull();
+    return reinterpret_cast<u8*>(object) + field->offset;
 }
 
 const Internal fields[] = {
@@ -596,6 +607,20 @@ const Internal fields[] = {
     INTERNAL("System.Reflection.RuntimeFieldInfo::GetValueInternal", (Object* info, Object* self) -> Object* { return fieldValue(fieldFrom(info), self); }),
     INTERNAL("System.Reflection.RuntimeFieldInfo::SetValueInternal", (Object* info, Object* self, Object* value) -> void { setFieldValue(fieldFrom(info), self, value); }),
     INTERNAL("System.RuntimeFieldHandle::SetValueInternal", (Object* info, Object* self, Object* value) -> void { setFieldValue(fieldFrom(info), self, value); }),
+    INTERNAL("System.RuntimeFieldHandle::GetValueDirect", (Object* info, Object*, const Typed* typed, Object*) -> Object* { Field* const field = fieldFrom(info); return valueAt(placeIn(typed, field), field->type->cls); }),
+    INTERNAL("System.RuntimeFieldHandle::SetValueDirect", (Object* info, Object*, const Typed* typed, Object* value, Object*) -> void { Field* const field = fieldFrom(info); setValueAt(placeIn(typed, field), field->type->cls, value); }),
+    INTERNAL("System.TypedReference::InternalToObject", (const Typed* typed) -> Object* { return typed->cls->valueType ? valueAt(typed->at, typed->cls) : *reinterpret_cast<Object**>(typed->at); }),
+    INTERNAL("System.TypedReference::InternalMakeTypedReference", (Typed* out, Object* target, Array* path, Object* last) -> void {
+        // Each field but the first lies inside of the struct the one before it holds.
+        u8* at = reinterpret_cast<u8*>(target);
+        for (u64 n = 0; n < path->length; n++) {
+            Field* const field = path->items<Field*>()[n];
+            needLayout(field->parent);
+            at += field->offset - (n ? 16 : 0);
+        }
+        Type* const type = typeFrom(last);
+        *out = {type, at, type->cls};
+    }),
     INTERNAL("System.Reflection.RuntimeFieldInfo::ResolveType", (Object* info) -> Object* { const Field* const field = fieldFrom(info); if (!field->type) raiseMissing(); return typeObject(field->type); }),
     INTERNAL("System.Reflection.RuntimeFieldInfo::GetParentType", (Object* info, bool declaring) -> Object* { return typeObject(&(declaring ? fieldFrom(info)->parent : get<Class*>(info, fieldOf(info->cls(), "klass")))->type); }),
     INTERNAL("System.Reflection.RuntimeFieldInfo::GetFieldOffset", (Object* info) -> i32 { Field* const field = fieldFrom(info); needLayout(field->parent); return i32(field->offset) - 16; }),

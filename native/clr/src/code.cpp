@@ -23,6 +23,7 @@ u8 *pieceAt, *pieceEnd, *pieceReady, *codeAt, *methodReady;
 const Code** codes;                      // in the order of their addresses, only ever added to
 std::atomic<u32> codeCount;
 std::unordered_map<void*, void*> veneers;
+std::vector<sys::FramedCode> framedPieces;
 std::unordered_map<void*, Method*> owners;  // of the places methods can be called at before they are compiled
 
 u8* take(u8*& at, u8*& ready, const u8* end, size_t size) {
@@ -44,11 +45,23 @@ u8* takeCode(size_t size) {
     return take(pieceAt, pieceReady, pieceEnd, size);
 }
 
-static void* place(const Asm& a) {
+static void* place(const Asm& a, u32 frame = 0) {
+    const Guard guard(codeLock);
     u8* const at = takeCode(a.words.size() * 4);
     memcpy(at, a.words.data(), a.words.size() * 4);
     sys::flushCode(at, a.words.size() * 4);
+    if (frame) framedPieces.push_back({u64(uintptr_t(at)), u32(a.words.size() * 4), frame});
     return at;
+}
+
+static bool frameAt(u64 pc, sys::FramedCode* out) {
+    if (const Code* const code = findCode(pc)) {
+        *out = {u64(uintptr_t(code->start)), code->size, code->frame};
+        return code->frame;
+    }
+    const Guard guard(codeLock);
+    for (const sys::FramedCode& one : framedPieces) if (pc >= one.start && pc < one.start + one.size) { *out = one; return true; }
+    return false;
 }
 
 static i32 distance(const void* to, const void* from) { return i32(static_cast<const u8*>(to) - static_cast<const u8*>(from)); }
@@ -352,7 +365,7 @@ void* quiet(void* function, bool gives) {
     for (u8 n = 0; n < 8; n += 2) a.pair(true, n, u8(n + 1), SP, 128 + n * 8, Asm::OFFSET, true);
     a.ldp(FP, LR, SP, QUIET, Asm::AFTER);
     a.ret();
-    return place(a);
+    return place(a, QUIET);
 }
 
 // What C++ wants to find unchanged when it is called, or calls.
@@ -397,6 +410,7 @@ void makeStubs() {
     pieceAt = pieceReady = sys::codeStart();
     pieceEnd = codeAt = methodReady = pieceAt + PIECES;
     codes = reinterpret_cast<const Code**>(sys::nearEnd() - size_t(MOST_CODES) * 8);
+    sys::describeCode(frameAt);
     {
         Asm a;  // the method in x16
         saveArguments(a);
@@ -405,7 +419,7 @@ void makeStubs() {
         a.movReg(true, X16, 0);
         restoreArguments(a);
         a.br(X16);
-        stubs.compile = place(a);
+        stubs.compile = place(a, ALL);
     }
     {
         Asm a;  // the object in x0, the method in x17
@@ -415,7 +429,7 @@ void makeStubs() {
         a.movReg(true, X16, 0);
         restoreArguments(a);
         a.br(X16);
-        stubs.resolveInterface = place(a);
+        stubs.resolveInterface = place(a, ALL);
     }
     {
         Asm a;
@@ -449,7 +463,7 @@ void makeStubs() {
         a.movz(false, 0, 1);
         restoreKept(a);
         a.ret();
-        u8* const at = static_cast<u8*>(place(a));
+        u8* const at = static_cast<u8*>(place(a, KEPT));
         stubs.invoke = at;
         stubs.invokeReturn = at + back;
         stubs.invokeThrown = at + thrown;
@@ -491,7 +505,7 @@ void makeStubs() {
         end(false);
         const u32 thrown = a.here();
         end(true);
-        u8* const at = static_cast<u8*>(place(a));
+        u8* const at = static_cast<u8*>(place(a, KEPT));
         stubs.callHandler = at;
         stubs.handlerThrown = at + thrown;
     }
@@ -571,7 +585,12 @@ void* callbackPiece(const void* about, void* handler, void* foreign) {
         a.br(X16);
     }
     const Guard guard(codeLock);
-    return static_cast<u8*>(place(a)) + 16;
+    u8* const at = static_cast<u8*>(place(a));
+    // The way in from x64 code has kept the vector registers above its frame.
+    const u32 split = sys::WINDOWS ? ((a.words[3] & ~3u) + 16) : u32(a.words.size() * 4);
+    framedPieces.push_back({u64(uintptr_t(at)), split, 176});
+    if (sys::WINDOWS) framedPieces.push_back({u64(uintptr_t(at)) + split, u32(a.words.size() * 4) - split, 176 + 160});
+    return at + 16;
 }
 
 } // namespace clr

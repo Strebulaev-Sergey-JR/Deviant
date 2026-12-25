@@ -1,5 +1,6 @@
 // A library a game brings along: x64 code in a game, called by its C# code directly.
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
 
 #ifdef _WIN32
@@ -28,4 +29,6 @@ EXPORT int plugin_calls(Callback function, int times) {
     for (int n = 1; n <= times; n++) sum += function(n, 0.5f, "abc", &place);
     return place.x == 6 ? sum : -1;
 }
+// Something that goes wrong for good, in a library the C# code of a game has called.
+EXPORT int plugin_fails(int how) { return *reinterpret_cast<volatile int*>(uintptr_t(how) * 16); }
 EXPORT int plugin_sort(int* numbers, int count) { std::sort(numbers, numbers + count); return count; }

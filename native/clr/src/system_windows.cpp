@@ -1,5 +1,6 @@
 #ifdef _WIN32
 #include "system.h"
+#include "types.h"
 
 #include <windows.h>
 #include <winternl.h>
@@ -273,6 +274,30 @@ static LONG CALLBACK onException(EXCEPTION_POINTERS* about) {
     context.Sp = registers.sp;
     context.Pc = registers.pc;
     return EXCEPTION_CONTINUE_EXECUTION;
+}
+void describeCode(bool (*find)(u64, FramedCode*)) {
+    static bool (*asked)(u64, FramedCode*);
+    asked = find;
+    const auto describe = [](DWORD64 pc, PVOID) -> PRUNTIME_FUNCTION {
+        // The way back out of a frame, as Windows writes it: the stack to register 29, that and the
+        // return address from there, and then over the rest.
+        struct Told { u32 start, about; u32 header; u8 back[8]; };
+        static std::recursive_mutex lock;
+        static std::unordered_map<u64, Told*> all;
+        FramedCode code;
+        if (!asked(pc, &code)) return nullptr;
+        const Guard guard(lock);
+        Told*& told = all[code.start];
+        if (!told) {
+            told = static_cast<Told*>(takeNear(sizeof(Told), 8));
+            const u32 steps = code.frame / 16;
+            *told = {u32(code.start - u64(uintptr_t(codeStart()))), u32(reinterpret_cast<u8*>(&told->header) - codeStart()), code.size / 4 | 2u << 27,
+                {0xE1, 0x40, 0xE0, u8(steps >> 16), u8(steps >> 8), u8(steps), 0xE4, 0xE4}};
+        }
+        return reinterpret_cast<PRUNTIME_FUNCTION>(told);
+    };
+    const u64 from = u64(uintptr_t(codeStart()));
+    RtlInstallFunctionTableCallback(from | 3, from, DWORD(codeEnd() - codeStart()), describe, nullptr, nullptr);
 }
 void onFault(bool (*handler)(Registers&, Fault, u64)) {
     faultHandler = handler;
