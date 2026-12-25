@@ -110,7 +110,7 @@ TEST(shown_brighter) { present(DXGI_SWAP_EFFECT_DISCARD, 1, DXGI_FORMAT_R8G8B8A8
 TEST(shown_from_samples) { present(DXGI_SWAP_EFFECT_DISCARD, 1, DXGI_FORMAT_R8G8B8A8_UNORM, 4); }
 
 // A game that is quicker than the chip: it is held back, but the chip never waits for it.
-TEST(shown_in_time) {
+static void inTime(bool shown) {
     HWND window = makeWindow(320, 200);
     P<IDXGIDevice> dxgi;
     P<IDXGIAdapter> adapter;
@@ -119,6 +119,8 @@ TEST(shown_in_time) {
     OK(dxgi->GetAdapter(&adapter));
     OK(adapter->GetParent(__uuidof(IDXGIFactory), reinterpret_cast<void**>(&factory)));
     DXGI_SWAP_CHAIN_DESC d = {};
+    d.BufferDesc.Width = 320;
+    d.BufferDesc.Height = 200;
     d.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     d.SampleDesc.Count = 1;
     d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
@@ -127,11 +129,12 @@ TEST(shown_in_time) {
     d.Windowed = TRUE;
     P<IDXGISwapChain> chain;
     OK(factory->CreateSwapChain(device, &d, &chain));
+    if (!shown) DestroyWindow(window);
     auto work = computeShader(R"(
         RWStructuredBuffer<uint> o : register(u0);
         [numthreads(64, 1, 1)] void cs(uint3 id : SV_DispatchThreadID) {
             uint x = id.x + 1;
-            for (uint i = 0; i < 4000; i++) x = x * 1664525 + (x >> 7) + i;
+            for (uint i = 0; i < 700; i++) x = x * 1664525 + (x >> 7) + i;
             o[id.x] = x;
         })");
     std::vector<uint32_t> zeros(65536);
@@ -141,6 +144,9 @@ TEST(shown_in_time) {
     ID3D11UnorderedAccessView* views[] = {view};
     LARGE_INTEGER second, from, to;
     QueryPerformanceFrequency(&second);
+    D3D11_QUERY_DESC q = {D3D11_QUERY_EVENT, 0};
+    P<ID3D11Query> drawn[2];
+    for (auto& query : drawn) OK(device->CreateQuery(&q, &query));
     double times[4] = {};
     for (double& time : times) {
         QueryPerformanceCounter(&from);
@@ -148,14 +154,26 @@ TEST(shown_in_time) {
             context->CSSetShader(work, nullptr, 0);
             context->CSSetUnorderedAccessViews(0, 1, views, nullptr);
             context->Dispatch(1024, 1, 1);
+            context->End(drawn[i % 2]);
             OK(chain->Present(0, 0));
         }
         QueryPerformanceCounter(&to);
         time = double(to.QuadPart - from.QuadPart) * 1000 / double(second.QuadPart) / 40;
     }
-    printf("info: a frame took %.1f %.1f %.1f %.1f ms\n", times[0], times[1], times[2], times[3]);
+    // The game would now begin the next frame: the one before the last should be all but drawn.
+    while (context->GetData(drawn[0], nullptr, 0, 0) == S_FALSE) Sleep(0);
+    QueryPerformanceCounter(&from);
+    const double behind = double(from.QuadPart - to.QuadPart) * 1000 / double(second.QuadPart);
+    printf("info: a frame took %.1f %.1f %.1f %.1f ms, the next began %.1f ms early\n", times[0], times[1], times[2], times[3], behind);
     CHECK(times[3] < times[0] * 1.4 + 3);
+    if (!shown) CHECK(behind < times[3] * 0.7);
     context->ClearState();
     chain = {};
-    DestroyWindow(window);
+    if (shown) DestroyWindow(window);
+}
+
+TEST(shown_in_time) {
+    inTime(true);
+    // With its window gone nothing is shown, and only the chip is waited for.
+    inTime(false);
 }

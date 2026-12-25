@@ -211,6 +211,8 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait,
         info.pImageIndices = &index;
         VkResult result;
         {
+            // Some drivers wait here for the chip or for the screen.
+            const meter::Span span(meter::Screen);
             Guard guard(gpu_.queueLock);
             result = vk.QueuePresentKHR(gpu_.queue, &info);
         }
