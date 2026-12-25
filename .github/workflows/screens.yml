@@ -26,7 +26,7 @@ jobs:
           java-version: 21
       - name: Check what needs no phone
         run: |
-          kotlinc app/src/main/java/app/gamedeck/play/Suspects.kt tests/app/*.kt -include-runtime -d checks.jar
+          kotlinc app/src/main/java/app/gamedeck/play/{Suspects,Unity}.kt tests/app/*.kt -include-runtime -d checks.jar
           java -jar checks.jar
       - uses: gradle/actions/setup-gradle@v6
       - uses: actions/cache@v6

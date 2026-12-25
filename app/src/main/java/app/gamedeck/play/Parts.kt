@@ -24,8 +24,8 @@ import kotlin.math.abs
  * until the app is updated: an update may be just what that game was waiting for.
  */
 object Parts {
-    /** Which of them are to run a game, and which it does not get on with. */
-    class Choice(val direct3d: Boolean, val translator: Boolean, val steam: Boolean, val without: Set<Own>)
+    /** Which of them are to run a game, which it does not get on with, and whether its last start came to nothing. */
+    class Choice(val direct3d: Boolean, val translator: Boolean, val steam: Boolean, val without: Set<Own>, val cameToNothing: Boolean)
 
     /** No game takes longer than this to show anything at all. */
     internal const val PATIENCE = 90_000L
@@ -50,7 +50,7 @@ object Parts {
     private fun known(context: Context, appId: Int): Suspects = try {
         val all = JSONObject(file(context, appId).readText())
         if (all.getLong("version") != version(context)) Suspects()
-        else Suspects(all.parts("guilty"), all.parts("out"), all.parts("tried"), all.parts("cleared"), all.getBoolean("doubtful"))
+        else Suspects(all.parts("guilty"), all.parts("out"), all.parts("tried"), all.parts("cleared"), all.getBoolean("doubtful"), all.getBoolean("nothing"))
     } catch (e: Exception) {
         Suspects()
     }
@@ -61,12 +61,14 @@ object Parts {
         folder(context).mkdirs()
         file(context, appId).writeText(
             JSONObject().put("version", version(context)).put("guilty", names(now.guilty)).put("out", names(now.out))
-                .put("tried", names(now.tried)).put("cleared", names(now.cleared)).put("doubtful", now.doubtful).toString(),
+                .put("tried", names(now.tried)).put("cleared", names(now.cleared)).put("doubtful", now.doubtful)
+                .put("nothing", now.cameToNothing).toString(),
         )
     }
 
     fun choose(context: Context, appId: Int, settings: GameSettings): Choice {
-        val without = known(context, appId).without
+        val known = known(context, appId)
+        val without = known.without
         return Choice(
             when (settings.direct3d) {
                 Direct3D.AUTO -> Own.DIRECT3D !in without && Phone.drawsOwn(context)
@@ -78,20 +80,21 @@ object Parts {
             },
             Own.STEAM !in without,
             without,
+            known.cameToNothing,
         )
     }
 
     /**
-     * Watches a run with parts that the app has chosen, unless it is known already that they go
-     * together. [light] is whether the light Steam runs it, [waits] whether Valve's client starts first.
+     * Watches a run of a game. [light] is whether the light Steam is in it, [waits] whether Valve's
+     * client starts first. Only the parts that the app has chosen can turn out to be at fault.
      */
-    fun begin(context: Context, appId: Int, settings: GameSettings, choice: Choice, light: Boolean, waits: Boolean): Trial? {
+    fun begin(context: Context, appId: Int, settings: GameSettings, choice: Choice, light: Boolean, waits: Boolean): Trial {
         val took = buildSet {
             if (settings.direct3d == Direct3D.AUTO && choice.direct3d) add(Own.DIRECT3D)
             if (settings.translator == Translator.AUTO && choice.translator) add(Own.TRANSLATOR)
             if (light) add(Own.STEAM)
         }
-        return if (known(context, appId).suspected(took).isEmpty()) null else Trial(context, appId, took, waits)
+        return Trial(context, appId, took, waits)
     }
 
     internal fun good(context: Context, appId: Int, took: Set<Own>) = learned(context, appId, known(context, appId).good(took))
@@ -101,7 +104,7 @@ object Parts {
         // Where the light Steam has found out itself what it lacks, the next start has Valve's client.
         // That is one part less already.
         val gone = Own.STEAM in took && !SteamChoice.light(context, appId)
-        learned(context, appId, if (gone) known.calm() else known.failed(took))
+        learned(context, appId, known.failed(if (gone) emptySet() else took))
     }
 
     fun forget(context: Context, appId: Int) {
@@ -150,7 +153,7 @@ object Parts {
     }
 }
 
-/** One run with the parts it [took] of Deviant's own, until it is clear whether the game gets on with them. */
+/** One run of a game with the parts it [took] of Deviant's own, until it is clear whether it goes well. */
 class Trial(private val context: Context, private val appId: Int, private val took: Set<Own>, waits: Boolean) {
     private val written = System.currentTimeMillis()
 

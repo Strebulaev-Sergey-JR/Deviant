@@ -20,6 +20,8 @@ data class Suspects(
     val cleared: Set<Own> = emptySet(),
     /** The last run ended so soon that one more like it means something. */
     val doubtful: Boolean = false,
+    /** The last run did not get the player anywhere, whoever is at fault. */
+    val cameToNothing: Boolean = false,
 ) {
     val without get() = guilty + out
 
@@ -29,16 +31,18 @@ data class Suspects(
     fun good(took: Set<Own>) = Suspects(guilty = without, cleared = cleared + took)
 
     /** The run says nothing against them. */
-    fun calm() = copy(doubtful = false)
+    fun calm() = copy(doubtful = false, cameToNothing = false)
 
     fun failed(took: Set<Own>): Suspects {
         val open = suspected(took)
-        if (open.isEmpty()) return calm()
+        if (open.isEmpty()) return copy(doubtful = false, cameToNothing = true)
         val tried = tried + out
         val next = Own.entries.firstOrNull { it in open && it !in tried }
-        return copy(out = if (next == null || out.size > 1) open + tried else setOf(next), tried = tried, doubtful = false)
+        return copy(
+            out = if (next == null || out.size > 1) open + tried else setOf(next), tried = tried, doubtful = false, cameToNothing = true,
+        )
     }
 
     /** Perhaps the player only looked in and left by the game's own menu. Not twice in a row, though. */
-    fun short(took: Set<Own>) = if (doubtful) failed(took) else copy(doubtful = true)
+    fun short(took: Set<Own>) = if (doubtful) failed(took) else copy(doubtful = true, cameToNothing = true)
 }

@@ -235,7 +235,10 @@ class GameActivity : Activity(), Desktop.Events {
             SteamClient.install(this, wine, ::say)
             return SteamClient.open(this, wine, signIn()) to wine.prefix
         }
-        val start = Programs.choose(this, appId, settings) ?: throw IOException(getString(R.string.no_program))
+        val start = Programs.choose(this, appId, settings)?.let {
+            val fast = fastest()?.size ?: Runtime.getRuntime().availableProcessors()
+            Programs.Start(it.program, Unity.arguments(it.program, it.arguments, fast, quiet = !parts.cameToNothing), it.folder)
+        } ?: throw IOException(getString(R.string.no_program))
         light?.let { return it.start(wine, start.program, start.arguments, start.folder) to start.folder }
         if (besideSteam) {
             SteamClient.install(this, wine, ::say)
@@ -266,7 +269,9 @@ class GameActivity : Activity(), Desktop.Events {
         wine.caches(appId.toString()) + if (outOfOrder) FAST_TRANSLATION else emptyMap()
 
     /** The fastest cores, as Wine wants them listed, or null where all are alike. */
-    private fun fastCores(): String? {
+    private fun fastCores(): String? = fastest()?.let { "${it.size}:${it.joinToString(",")}" }
+
+    private fun fastest(): List<Int>? {
         val speeds = (0 until Runtime.getRuntime().availableProcessors()).map { core ->
             try {
                 File("/sys/devices/system/cpu/cpu$core/cpufreq/cpuinfo_max_freq").readText().trim().toLong()
@@ -275,8 +280,7 @@ class GameActivity : Activity(), Desktop.Events {
             }
         }
         val slowest = speeds.minOrNull() ?: return null
-        val fast = speeds.indices.filter { speeds[it] > slowest }
-        return if (fast.size < 2) null else "${fast.size}:${fast.joinToString(",")}"
+        return speeds.indices.filter { speeds[it] > slowest }.takeIf { it.size >= 2 }
     }
 
     /** Windows programs look up addresses themselves and need to know whom to ask. */

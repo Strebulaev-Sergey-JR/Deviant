@@ -3,6 +3,9 @@ import app.gamedeck.play.Own.DIRECT3D
 import app.gamedeck.play.Own.STEAM
 import app.gamedeck.play.Own.TRANSLATOR
 import app.gamedeck.play.Suspects
+import app.gamedeck.play.Unity
+import java.io.File
+import java.nio.file.Files
 import kotlin.system.exitProcess
 
 private var failed = 0
@@ -42,7 +45,7 @@ private fun suspects() {
     same("two that only fail together", starts(setOf(DIRECT3D, STEAM), together = true).first.last(), setOf(DIRECT3D))
     // What the player has chosen or the phone does not have is not in the run, and not doubted.
     same("without the first", starts(setOf(STEAM), setOf(TRANSLATOR, STEAM)).first.take(3), listOf(none, setOf(TRANSLATOR), setOf(STEAM)))
-    same("nothing of ours", Suspects().failed(none), Suspects())
+    same("nothing of ours", Suspects().failed(none), Suspects(cameToNothing = true))
 
     // The light Steam takes part only later: what is known of the others stays.
     val before = Suspects().failed(setOf(DIRECT3D, TRANSLATOR)).good(setOf(TRANSLATOR))
@@ -51,15 +54,44 @@ private fun suspects() {
 
     val all = Own.entries.toSet()
     same("one short run", Suspects().short(all).without, none)
-    same("two of them", Suspects().short(all).short(all), Suspects(out = setOf(DIRECT3D)))
+    same("two of them", Suspects().short(all).short(all), Suspects(out = setOf(DIRECT3D), cameToNothing = true))
     same("a longer one between them", Suspects().short(all).calm().short(all).without, none)
+    same("the last run", listOf(Suspects().short(all), Suspects().short(all).calm(), Suspects().failed(all).good(none)).map { it.cameToNothing }, listOf(true, false, false))
     // One start that came to nothing never takes two parts away.
     same("one after a short one", Suspects().short(all).failed(all).without, setOf(DIRECT3D))
+}
+
+/** A game as the engine lays it out: [files] beside its program, by their names, and what is in them. */
+private fun unity(vararg files: Pair<String, String>, given: String = "", fast: Int = 4, quiet: Boolean = true): String {
+    val folder = Files.createTempDirectory("unity").toFile()
+    for ((name, text) in files) File(folder, name).apply { parentFile.mkdirs() }.writeText(text)
+    return Unity.arguments(File(folder, "My Game.exe"), given, fast, quiet).also { folder.deleteRecursively() }
+}
+
+private fun arguments() {
+    // As the engine writes it: some numbers, then the version and the system it is for.
+    fun made(version: String) = "my game_data/globalgamemanagers" to "\u0000\u0000\u0000\u0016\u0000\u0000$version\u0000\u0013"
+    val mono = "MonoBleedingEdge/x" to ""
+    same("a game of another engine", unity("Data/globalgamemanagers" to "2021.3.5f1", given = "-x"), "-x")
+    same("one that does not tell its version", unity(made("?"), mono), "")
+    same("an old one", unity(made("5.6.7f1"), mono), "-nolog")
+    same("before 2019.1", unity(made("2018.4.36f1"), mono), "-nolog")
+    same("2019.2", unity(made("2019.2.1f1"), mono), "-nolog -gc-max-time-slice 3")
+    same("2019.3", unity(made("2019.3.0f6"), mono), "-nolog -job-worker-count 3 -gc-max-time-slice 3")
+    same("Unity 6", unity(made("6000.0.23f1"), mono), "-nolog -job-worker-count 3 -gc-max-time-slice 3")
+    same("packed into one file", unity("My Game_Data/data.unity3d" to "UnityFS\u0000\u0000\u0000\u0000\u00085.x.x\u00002022.3.10f1\u0000", mono), "-nolog -job-worker-count 3 -gc-max-time-slice 3")
+    same("made into the processor's language", unity(made("2021.3.5f1"), "GameAssembly.dll" to ""), "-nolog -job-worker-count 3")
+    same("few fast cores", unity(made("2021.3.5f1"), fast = 2), "-nolog -job-worker-count 2")
+    same("many of them", unity(made("2021.3.5f1"), fast = 8), "-nolog -job-worker-count 4")
+    same("after a start that came to nothing", unity(made("2021.3.5f1"), quiet = false), "-job-worker-count 3")
+    same("what the makers have settled", unity(made("2021.3.5f1"), mono, "my game_data/boot.config" to "wait-for-native-debugger=0\ngc-max-time-slice=5\n"), "-nolog -job-worker-count 3")
+    same("what the player has written", unity(made("2021.3.5f1"), mono, given = "-screen-width 800 -Job-Worker-Count 1 -logFile x"), "-screen-width 800 -Job-Worker-Count 1 -logFile x -gc-max-time-slice 3")
 }
 
 /** What the app decides by itself and needs no phone for. */
 fun main() {
     suspects()
+    arguments()
     println(if (failed == 0) "all right" else "$failed wrong")
     exitProcess(if (failed == 0) 0 else 1)
 }
