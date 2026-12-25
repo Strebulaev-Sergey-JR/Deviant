@@ -164,8 +164,9 @@ class ScreenPad(
 
         private fun set(now: Boolean) {
             down = now
-            if (now) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            // The game first: the way to the vibrator leads through another process.
             act(now)
+            if (now) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             invalidate()
         }
 
@@ -232,10 +233,10 @@ class ScreenPad(
                 if (y > 0.17f) now = now or PadState.DOWN
             }
             if (now != bits) {
-                if (now != 0) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                 bits = now
                 state.buttons = state.buttons and ALL.inv() or now
                 changed()
+                if (now != 0) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                 invalidate()
             }
             return true

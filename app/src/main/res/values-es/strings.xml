@@ -50,6 +50,9 @@
     <string name="windows_test_note">Prueba corta. Descarga unos 90 MB y ocupa 500 MB</string>
     <string name="copy_report">Copiar informe</string>
     <string name="copied">Copiado</string>
+    <string name="screenshot">Captura de pantalla</string>
+    <string name="screenshot_saved">Guardada en Imágenes/Deviant</string>
+    <string name="screenshot_failed">No se pudo hacer la captura</string>
     <string name="search">Buscar en tus juegos</string>
     <string name="refresh">Actualizar</string>
     <string name="sort_recent">Jugados hace poco</string>

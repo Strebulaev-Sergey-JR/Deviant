@@ -50,6 +50,9 @@
     <string name="windows_test_note">Teste rápido. Baixa cerca de 90 MB e ocupa 500 MB</string>
     <string name="copy_report">Copiar relatório</string>
     <string name="copied">Copiado</string>
+    <string name="screenshot">Captura de tela</string>
+    <string name="screenshot_saved">Salva em Imagens/Deviant</string>
+    <string name="screenshot_failed">Não foi possível capturar a tela</string>
     <string name="search">Buscar nos seus jogos</string>
     <string name="refresh">Atualizar</string>
     <string name="sort_recent">Jogados recentemente</string>

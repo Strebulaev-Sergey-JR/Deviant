@@ -1,0 +1,138 @@
+package app.gamedeck.play
+
+import android.content.Context
+import android.os.PowerManager
+import android.os.SystemClock
+import android.view.MotionEvent
+import app.gamedeck.Wine
+import java.io.File
+import java.io.IOException
+
+/**
+ * What a game's frames are waiting for. Deviant's own Direct3D writes down every few seconds where
+ * the time went, see native/d3d/src/meter.h, and the kernel tells how busy each thread was. Together
+ * they say whether the processor or the graphics chip is too slow for the game, or something of ours.
+ */
+object Pace {
+    private const val LINES = 48
+    private const val WITHOUT_FRAMES = 15L
+    private const val THREADS = 5
+    /** The kernel counts the time of threads in hundredths of a second. */
+    private const val TICKS = 100
+    private val STEAM = setOf("steam.exe", "steamwebhelper.exe", "explorer.exe", "services.exe")
+
+    private class Thread(val name: String, val ticks: Long, val core: String)
+
+    private var seen = 0L
+    private var lookedAt = 0L
+    private var before = emptyMap<String, Long>()
+
+    private fun folder(context: Context) = File(context.filesDir, "pace")
+    private fun lines(context: Context) = File(folder(context), "lines")
+
+    fun variables(context: Context): Map<String, String> =
+        mapOf("GAMEDECK_PACE" to Wine.windowsPath(folder(context).apply { mkdirs() }))
+
+    fun started(context: Context) = folder(context).listFiles().orEmpty().forEach { it.delete() }
+
+    private var touches = 0
+    private var touchDelay = 0L
+    private var longestTouch = 0L
+
+    /** How long Android took to hand over a touch. */
+    @Synchronized
+    fun touched(event: MotionEvent) {
+        val delay = SystemClock.uptimeMillis() - event.eventTime
+        touches++
+        touchDelay += delay
+        longestTouch = maxOf(longestTouch, delay)
+    }
+
+    @Synchronized
+    private fun touches(): String {
+        if (touches == 0) return ""
+        val said = ", touches came after ${touchDelay / touches} ms, at most $longestTouch"
+        touches = 0
+        touchDelay = 0
+        longestTouch = 0
+        return said
+    }
+
+    fun told(context: Context, count: Int): List<String> = read(lines(context)).lines().filter { it.isNotBlank() }.takeLast(count)
+
+    /** Called every few seconds while a game runs. */
+    fun sample(context: Context, seconds: Long) {
+        val state = folder(context).listFiles().orEmpty().filter { it.name.toIntOrNull() != null && it.lastModified() > seen }
+            .map { it to read(it).trim().split(' ').chunked(2).filter { pair -> pair.size == 2 }.associate { (name, value) -> name to value } }
+            .filter { (_, values) -> values["program"] !in STEAM }
+            .maxByOrNull { (_, values) -> values["frames"]?.toLongOrNull() ?: 0L }
+        // Another translator of graphics says nothing, and the threads are worth knowing all the same.
+        val now = System.nanoTime() / 1_000_000
+        if (state == null && now - lookedAt < WITHOUT_FRAMES * 1000) return
+        val threads = threads(state?.second?.get("program"))
+        val passed = now - lookedAt
+        val busy = threads.mapNotNull { (id, thread) -> before[id]?.let { thread to (thread.ticks - it) * 1000 * 100 / TICKS / passed } }
+            .filter { it.second > 0 }.sortedByDescending { it.second }.take(THREADS)
+            .joinToString { (thread, share) -> "${thread.name} $share% on ${thread.core}" }
+        before = threads.mapValues { it.value.ticks }
+        lookedAt = now
+        val frames = state?.let { (file, values) ->
+            seen = file.lastModified()
+            frames(values)
+        }
+        if (frames == null && busy.isEmpty()) return
+        val line = "  ${seconds}s: ${frames ?: "no word of frames"}\n    busy: $busy; ${speed()}${heat(context)}${touches()}"
+        val file = lines(context)
+        file.writeText((read(file).lines().filter { it.isNotBlank() } + line.lines()).takeLast(LINES).joinToString("\n"))
+    }
+
+    private fun frames(values: Map<String, String>): String? {
+        fun number(name: String) = values[name]?.toLongOrNull() ?: 0L
+        val count = number("frames").takeIf { it > 0 } ?: return null
+        val time = number("time")
+        fun each(micros: Long) = "%.1f".format(java.util.Locale.US, maxOf(micros, 0L) / 1000.0 / count)
+        val game = time - number("behind") - number("held") - number("asked") - number("paced")
+        val ours = time - number("idle") - number("screen") - number("chip")
+        return "${count * 1_000_000 / maxOf(time, 1)} frames a second, longest ${number("longest") / 1000} ms, ${number("slow")} of $count over 50. " +
+            "Each: game ${each(game)} ms (waits ${each(number("behind"))}, held back ${each(number("held"))}, for data ${each(number("asked"))}, by its wish ${each(number("paced"))}), " +
+            "our thread ${each(ours)} (waits for the screen ${each(number("screen"))}, for the chip ${each(number("chip"))}), chip ${each(number("drawn"))}. Seen after ${each(number("answer"))}. " +
+            "${values["width"]}x${values["height"]}, ${number("draws") / count} draws, ${number("passes") / count} passes, " +
+            "${number("dispatches") / count} computations, ${number("submissions") / count} submissions, ${number("pipelines")} new pipelines"
+    }
+
+    /** The threads of the game: of [program], or else of the program that holds most memory. */
+    private fun threads(program: String?): Map<String, Thread> {
+        val process = File("/proc").listFiles().orEmpty().filter { it.name.toIntOrNull() != null }.mapNotNull { process ->
+            val name = read(File(process, "cmdline")).split('\u0000').firstOrNull { it.endsWith(".exe", ignoreCase = true) }
+                ?.substringAfterLast('\\')?.substringAfterLast('/')?.replace(' ', '_') ?: return@mapNotNull null
+            if (program?.equals(name, ignoreCase = true) == false || name.lowercase() in STEAM) return@mapNotNull null
+            process to (read(File(process, "statm")).split(' ').getOrNull(1)?.toLongOrNull() ?: 0L)
+        }.maxByOrNull { it.second }?.first ?: return emptyMap()
+        return File(process, "task").listFiles().orEmpty().mapNotNull { task ->
+            val stat = read(File(task, "stat"))
+            // The name is in brackets and may hold anything; what follows is counted from its end.
+            val rest = stat.substringAfterLast(") ").split(' ')
+            if (rest.size < 37) return@mapNotNull null
+            val name = stat.substringAfter('(').substringBeforeLast(')')
+            "${process.name}/${task.name}" to Thread(name, (rest[11].toLongOrNull() ?: 0L) + (rest[12].toLongOrNull() ?: 0L), rest[36])
+        }.toMap()
+    }
+
+    /** Whether the fast cores are allowed to run as fast as they can. */
+    private fun speed(): String {
+        val cores = File("/sys/devices/system/cpu").listFiles().orEmpty().filter { it.name.matches(Regex("cpu\\d+")) }
+        val fastest = cores.mapNotNull { core ->
+            fun of(name: String) = read(File(core, "cpufreq/$name")).trim().toLongOrNull()
+            of("scaling_cur_freq")?.let { now -> of("cpuinfo_max_freq")?.let { most -> now to most } }
+        }.groupBy { it.second }.maxByOrNull { it.key }?.value?.maxByOrNull { it.first } ?: return "speed unknown"
+        return "${fastest.first / 1000} of ${fastest.second / 1000} MHz"
+    }
+
+    private fun heat(context: Context) = ", heat ${context.getSystemService(PowerManager::class.java).currentThermalStatus}"
+
+    private fun read(file: File) = try {
+        file.readText()
+    } catch (e: IOException) {
+        ""
+    }
+}

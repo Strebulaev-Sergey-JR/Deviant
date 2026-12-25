@@ -382,6 +382,7 @@ class GameActivity : Activity(), Desktop.Events {
             var seconds = 0L
             while (true) {
                 Report.sample(app, seconds)
+                Pace.sample(app, seconds)
                 // Android does not say so to a game that it keeps running in the background.
                 if (paused && !rested && Memory.runningOut(app)) runOnUiThread(::rest)
                 browser?.look(steamState() == "signed")
@@ -511,6 +512,10 @@ class GameActivity : Activity(), Desktop.Events {
             toggleMenu()
             showKeyboard()
         }
+        rows.action(R.drawable.ic_camera, R.string.screenshot, opens = false) {
+            toggleMenu()
+            Screenshot.take(this, title(), desktop?.surface())
+        }
         rows.group()
         pick(R.drawable.ic_gamepad, R.string.controls, R.array.controls, R.array.control_notes, { settings.controls.ordinal }) {
             change(settings.copy(controls = Controls.entries[it]))
@@ -603,6 +608,11 @@ class GameActivity : Activity(), Desktop.Events {
         }
         root.addView(view)
         view.findViewById<View>(R.id.failed_close).requestFocus()
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        Pace.touched(event)
+        return super.dispatchTouchEvent(event)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

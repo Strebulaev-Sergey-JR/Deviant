@@ -50,6 +50,9 @@
     <string name="windows_test_note">Krótki test. Pobiera około 90 MB i zajmuje 500 MB</string>
     <string name="copy_report">Kopiuj raport</string>
     <string name="copied">Skopiowano</string>
+    <string name="screenshot">Zrzut ekranu</string>
+    <string name="screenshot_saved">Zapisano w Obrazy/Deviant</string>
+    <string name="screenshot_failed">Nie udało się zrobić zrzutu</string>
     <string name="search">Szukaj w grach</string>
     <string name="refresh">Odśwież</string>
     <string name="sort_recent">Ostatnio grane</string>

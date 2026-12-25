@@ -53,8 +53,21 @@ void describe(void* information, uint16_t architecture) {
 
 void changed(const void* at, uint64_t size) {
     if (!size) size = Pages::SIZE;
-    pages().drop(uint64_t(at), size);
-    machine().forget(uint64_t(at) & ~(Pages::SIZE - 1), size + Pages::SIZE);
+    machine().forget(uint64_t(at) & ~(Pages::SIZE - 1), size + Pages::SIZE, [&] { pages().drop(uint64_t(at), size); });
+}
+
+void protecting(const void* at, uint64_t size, bool after) {
+    if (!size) size = Pages::SIZE;
+    machine().forget(uint64_t(at) & ~(Pages::SIZE - 1), size + Pages::SIZE, [&] {
+        pages().drop(uint64_t(at), size);
+        pages().change(uint64_t(at), size, after);
+    });
+}
+
+bool release(uint64_t address) {
+    bool released = false;
+    machine().forget(address & ~(Pages::SIZE - 1), Pages::SIZE, [&] { released = pages().release(address); });
+    return released;
 }
 
 // Of the memory around an address that was mapped or taken at once.
