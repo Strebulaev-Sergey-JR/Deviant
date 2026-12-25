@@ -275,8 +275,16 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait,
             if (picture.shownOnce) r.discard(picture, nullptr);
         }
         // Only the way light is counted is in the way of drawing straight into it: from the next one on it is not.
-        if (otherFormat && gpu_.caps.mutableScreen && !bothLights_) bothLights_ = stale_ = true;
+        const bool order = picture.desc.turned && !picture.turned;
+        if (otherFormat && !order && gpu_.caps.mutableScreen && !bothLights_) bothLights_ = stale_ = true;
         r.submit(acquire.semaphore, drawn_[index]);
+        // It was copied, perhaps only for a picture to keep. If that is so it can lie as the screen has it again.
+        copied_ = order ? copied_ + 1 : 0;
+        if (copied_ >= turnAfter_) {
+            turnAfter_ = std::min(turnAfter_ * 2, 100'000u);
+            copied_ = 0;
+            r.remake(picture, true);
+        }
         acquires_.push_back({acquire.semaphore, gpu_.recording - 1});
         VkPresentInfoKHR info = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
         info.waitSemaphoreCount = 1;

@@ -112,6 +112,8 @@ public:
         endPass(false);
         put(f);
     }
+    // Makes an image anew for all that was asked of it, in the order of bytes the game knows or [turned].
+    void remake(Image& image, bool turned = false);
     // How long the chip is busy with a frame, in microseconds.
     uint32_t chipTime() const { return chipTime_; }
 
@@ -158,7 +160,6 @@ private:
     Step& nextPass();
     // Has the store bring back what is about to be used, and an image made anew for its latest views.
     void need(Resource& r, Want want);
-    void remake(Image& image);
     void needTargets();
     // The same for a texture that a shader looks at.
     void needSampled(Resource& r, const StageState& s, const Binding& b, Stage stage);

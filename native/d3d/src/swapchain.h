@@ -38,6 +38,7 @@ private:
     VkExtent2D size_ = {};
     bool wait_ = true, stale_ = false, brighter_ = false;
     bool bothLights_ = false;  // whether the pictures must be drawn into with light counted either way
+    uint32_t copied_ = 0, turnAfter_ = 300;  // frames since the game last copied the picture, and after how many it is taken to be over
     std::vector<Renderer::Shown> images_;
     std::vector<VkSemaphore> drawn_;
     struct Acquire {
