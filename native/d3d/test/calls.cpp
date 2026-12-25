@@ -57,11 +57,17 @@ static bool measure(const char* what, Draw draw, Wait wait) {
 }
 
 // Each object is a pixel. These are its place, its size and its colour, which half of the textures halve.
-static void numbersOf(UINT object, bool nine, float (&out)[8]) {
-    const UINT x = object % SIDE, y = object / SIDE;
+struct Numbers {
+    float all[8];
+};
+static std::vector<Numbers> numbersOf(bool nine) {
+    std::vector<Numbers> all;
     const float step = 2.f / SIDE, middle = nine ? step / 2 : 0;
-    const float all[] = {-1 + float(x) * step - middle, 1 - float(y) * step + middle, step, -step, float(x) * 2 / 255, float(y) * 2 / 255, 0, 1};
-    memcpy(out, all, sizeof all);
+    for (UINT i = 0; i < OBJECTS; i++) {
+        const UINT x = i % SIDE, y = i / SIDE;
+        all.push_back({{-1 + float(x) * step - middle, 1 - float(y) * step + middle, step, -step, float(x) * 2 / 255, float(y) * 2 / 255, 0, 1}});
+    }
+    return all;
 }
 constexpr uint32_t WHITE = 0xFFFFFFFF, GREY = 0xFF808080;
 
@@ -89,15 +95,15 @@ TEST(many_objects) {
     context->VSSetShader(vs, nullptr, 0);
     context->PSSetShader(ps, nullptr, 0);
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+    // All there before, so that only the calls are measured.
+    const std::vector<Numbers> objects = numbersOf(false);
     const bool done = measure(
         "Direct3D 11",
         [&] {
             for (UINT i = 0; i < OBJECTS; i++) {
                 D3D11_MAPPED_SUBRESOURCE m;
                 if (FAILED(context->Map(numbers, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return false;
-                float all[8];
-                numbersOf(i, false, all);
-                memcpy(m.pData, all, sizeof all);
+                memcpy(m.pData, objects[i].all, sizeof objects[i].all);
                 context->Unmap(numbers, 0);
                 ID3D11Buffer* b = numbers;
                 context->VSSetConstantBuffers(0, 1, &b);
@@ -144,13 +150,12 @@ TEST(nine_many_objects) {
     OK(d->SetStreamSource(0, vertices, 0, 8));
     OK(d->SetVertexShader(vs));
     OK(d->SetPixelShader(ps));
+    const std::vector<Numbers> objects = numbersOf(true);
     const bool done = measure(
         "Direct3D 9",
         [&] {
             for (UINT i = 0; i < OBJECTS; i++) {
-                float all[8];
-                numbersOf(i, true, all);
-                if (FAILED(d->SetVertexShaderConstantF(0, all, 2)) || FAILED(d->SetTexture(0, pictures[i % 2])) ||
+                if (FAILED(d->SetVertexShaderConstantF(0, objects[i].all, 2)) || FAILED(d->SetTexture(0, pictures[i % 2])) ||
                     FAILED(d->DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2)))
                     return false;
             }
