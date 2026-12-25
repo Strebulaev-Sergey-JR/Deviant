@@ -105,6 +105,9 @@ below() { # description, kilobytes, limit
     if [ "${2:-0}" -gt 0 ] && [ "$2" -lt "$3" ]; then say "PASS $1: $2 KB"; else say "FAIL $1: $2 KB"; failed=1; fi
 }
 
+# What all programs of a run held together, where memory that several share counts once.
+together() { sed -n 's/^.* Pss: \([0-9]*\) .*linker64 .*/\1/p' "$results/$1.memory.txt" | awk '{ all += $1 } END { print all + 0 }'; }
+
 if [ "${ONLY:-}" != steam ]; then
 say "64-bit window, input, sound"
 start window.exe "WINEDEBUG=err+all,warn+explorer,+explorer,+process,+android,+loaddll"
@@ -347,6 +350,7 @@ held > "$results/steam.memory.txt"
 room steam
 check "Steam opens its window" 'CreateResponse' "$results/steam.html.txt"
 check "Steam's browser comes up in it" 'BrowserReady' "$results/steam.html.txt"
+below "its programs are not in memory whole" "$(together steam)" 2300000
 as_app "cat \"files/wine/prefix/drive_c/users/steamuser/AppData/Local/Steam/local.vdf\"" > "$results/steam.local.txt" 2>&1
 check "the app's sign-in is handed to Steam" 'ConnectCache' "$results/steam.local.txt"
 as_app "ls -la \"$steam_logs\"" > "$results/steam.logs.txt" 2>&1
@@ -367,6 +371,7 @@ as_app "mkdir -p files/settings && cp /data/local/tmp/0.json files/settings/0.js
 watch_steam own-steam ""
 check "it is the one that is asked" 'gamedeckcpu64' "$results/own-steam.wine.log"
 check "Steam's browser comes up through it" 'BrowserReady' "$results/own-steam.html.txt"
+below "it needs less memory than FEX" "$(together own-steam)" 1750000
 say "Steam without the archives it has unpacked"
 as_app "rm -f \"$steam_logs/bootstrap_log.txt\""
 watch_steam again ""

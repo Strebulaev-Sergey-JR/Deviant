@@ -3,7 +3,7 @@ name: device
 on:
   pull_request:
   push:
-    branches: [main, "feat/less-memory"]
+    branches: [main]
 permissions:
   contents: read
 jobs:
