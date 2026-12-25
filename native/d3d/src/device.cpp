@@ -2,7 +2,6 @@
 
 #include "context.h"
 #include "log.h"
-#include "ready.h"
 #include "store.h"
 
 #include <algorithm>
@@ -822,6 +821,19 @@ HRESULT Device::EnqueueSetEvent(HANDLE event) {
 
 // ================ Making one ================
 
+Com<IDXGIAdapter> firstAdapter() {
+    // By name at run time: a game may bring d3d11.dll in without the other.
+    HMODULE dxgi = LoadLibraryA("dxgi.dll");
+    auto make = dxgi ? reinterpret_cast<HRESULT(WINAPI*)(REFIID, void**)>(reinterpret_cast<void*>(GetProcAddress(dxgi, "CreateDXGIFactory1"))) : nullptr;
+    Com<IDXGIFactory1> factory;
+    Com<IDXGIAdapter> adapter;
+    if (!make || FAILED(make(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(factory.put()))) || FAILED(factory->EnumAdapters(0, adapter.put()))) {
+        log("no adapter from dxgi.dll");
+        return {};
+    }
+    return adapter;
+}
+
 HRESULT createDevice(IDXGIAdapter* adapter, UINT flags, const D3D_FEATURE_LEVEL* levels, UINT count, Device** out) {
     static const D3D_FEATURE_LEVEL usual[] = {D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0,
                                               D3D_FEATURE_LEVEL_9_3, D3D_FEATURE_LEVEL_9_2, D3D_FEATURE_LEVEL_9_1};
@@ -835,16 +847,11 @@ HRESULT createDevice(IDXGIAdapter* adapter, UINT flags, const D3D_FEATURE_LEVEL*
     if (!level) return E_INVALIDARG;
 
     Com<IDXGIAdapter> chosen = adapter;
-    if (!chosen) {
-        // By name at run time: a game may bring d3d11.dll in without the other.
-        HMODULE dxgi = LoadLibraryA("dxgi.dll");
-        auto make = dxgi ? reinterpret_cast<HRESULT(WINAPI*)(REFIID, void**)>(reinterpret_cast<void*>(GetProcAddress(dxgi, "CreateDXGIFactory1"))) : nullptr;
-        Com<IDXGIFactory1> factory;
-        if (!make || FAILED(make(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(factory.put()))) || FAILED(factory->EnumAdapters(0, chosen.put()))) {
-            log("no adapter from dxgi.dll");
-            return DXGI_ERROR_UNSUPPORTED;
-        }
-    }
+    // Outside of the game there is no DXGI: what it wants to know of the adapter is answered in the game.
+#ifndef GD_APART
+    if (!chosen) chosen = firstAdapter();
+    if (!chosen) return DXGI_ERROR_UNSUPPORTED;
+#endif
     if (!out) return S_FALSE;
     auto gpu = Gpu::create();
     if (!gpu) return DXGI_ERROR_UNSUPPORTED;
@@ -855,54 +862,3 @@ HRESULT createDevice(IDXGIAdapter* adapter, UINT flags, const D3D_FEATURE_LEVEL*
 }
 
 }  // namespace gd
-
-// ================ What d3d11.dll exports ================
-
-using namespace gd;
-
-extern "C" HRESULT WINAPI D3D11CreateDeviceAndSwapChain(IDXGIAdapter* adapter, D3D_DRIVER_TYPE type, HMODULE software, UINT flags, const D3D_FEATURE_LEVEL* levels,
-                                                         UINT count, UINT sdk, const DXGI_SWAP_CHAIN_DESC* desc, IDXGISwapChain** swapChain, ID3D11Device** out,
-                                                         D3D_FEATURE_LEVEL* level, ID3D11DeviceContext** context) {
-    if (out) *out = nullptr;
-    if (context) *context = nullptr;
-    if (swapChain) *swapChain = nullptr;
-    if (adapter && type != D3D_DRIVER_TYPE_UNKNOWN) return E_INVALIDARG;
-    if (forSteam())
-        if (auto make = reinterpret_cast<PFN_D3D11_CREATE_DEVICE_AND_SWAP_CHAIN>(ready("d3d11.dll", "D3D11CreateDeviceAndSwapChain")))
-            return make(adapter, type, software, flags, levels, count, sdk, desc, swapChain, out, level, context);
-    Device* made = nullptr;
-    bool wanted = out || context || swapChain;
-    HRESULT hr = createDevice(adapter, flags, levels, count, wanted ? &made : nullptr);
-    if (FAILED(hr)) return hr;
-    if (!wanted) {
-        if (level) *level = levels && count ? std::min(levels[0], D3D_FEATURE_LEVEL_11_1) : D3D_FEATURE_LEVEL_11_0;
-        return hr;
-    }
-    Com<ID3D11Device> device = made;
-    made->Release();
-    if (swapChain && desc) {
-        Com<IDXGIAdapter> from;
-        Com<IDXGIFactory> factory;
-        made->GetAdapter(from.put());
-        hr = from->GetParent(__uuidof(IDXGIFactory), reinterpret_cast<void**>(factory.put()));
-        DXGI_SWAP_CHAIN_DESC d = *desc;
-        if (SUCCEEDED(hr)) hr = factory->CreateSwapChain(device.get(), &d, swapChain);
-        if (FAILED(hr)) return hr;
-    }
-    if (level) *level = made->GetFeatureLevel();
-    if (context) made->GetImmediateContext(context);
-    if (out) *out = device.take();
-    return S_OK;
-}
-
-extern "C" HRESULT WINAPI D3D11CreateDevice(IDXGIAdapter* adapter, D3D_DRIVER_TYPE type, HMODULE software, UINT flags, const D3D_FEATURE_LEVEL* levels,
-                                             UINT count, UINT sdk, ID3D11Device** out, D3D_FEATURE_LEVEL* level, ID3D11DeviceContext** context) {
-    return D3D11CreateDeviceAndSwapChain(adapter, type, software, flags, levels, count, sdk, nullptr, nullptr, out, level, context);
-}
-
-extern "C" HRESULT WINAPI D3D11CoreCreateDevice(IDXGIFactory*, IDXGIAdapter* adapter, UINT flags, const D3D_FEATURE_LEVEL* levels, UINT count, ID3D11Device** out) {
-    return D3D11CreateDeviceAndSwapChain(adapter, D3D_DRIVER_TYPE_UNKNOWN, nullptr, flags, levels, count, D3D11_SDK_VERSION, nullptr, nullptr, out, nullptr, nullptr);
-}
-
-// For dxgi.dll, which tells games how much of the memory for pictures is in use.
-extern "C" UINT64 WINAPI GameDeckVideoMemory() { return Gpu::taken; }

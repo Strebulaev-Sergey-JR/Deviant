@@ -263,7 +263,7 @@ private:
         Resource* resource;
         uint32_t subresource;
         Staging staging;
-        std::shared_ptr<std::vector<uint8_t>> bytes;  // of a buffer, in a deferred context
+        std::shared_ptr<std::vector<uint8_t, GameMemory<uint8_t>>> bytes;  // of a buffer, in a deferred context
     };
     std::vector<Mapping> mappings_;
 };

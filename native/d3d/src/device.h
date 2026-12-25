@@ -224,6 +224,8 @@ void Child<Interface, Base>::deviceRelease(Device* device) {
     device->Release();
 }
 
+// What dxgi.dll names first.
+Com<IDXGIAdapter> firstAdapter();
 // Makes a device; the adapter may be null.
 HRESULT createDevice(IDXGIAdapter* adapter, UINT flags, const D3D_FEATURE_LEVEL* levels, UINT count, Device** out);
 

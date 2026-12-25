@@ -55,7 +55,7 @@ const Chip& chip() {
 // A phone has one memory for everything; half of it for pictures leaves room for the game itself.
 uint64_t videoMemory() {
     uint64_t half = chip().memory / 2;
-    return sizeof(void*) == 4 ? std::min<uint64_t>(half, 2ull << 30) : half;
+    return FOR_32_BITS ? std::min<uint64_t>(half, 2ull << 30) : half;
 }
 
 }  // namespace gd

@@ -3,19 +3,32 @@
 
 #include "../src/ready.h"
 
+#ifdef __i386__
+#include "../split/game/front.h"
+#endif
+
 using namespace gd;
+
+static IDirect3D9Ex* make(bool extended) {
+#ifdef __i386__
+    // The engine may be there as the phone's own code.
+    if (split::connected())
+        if (IDirect3D9Ex* made = split::create9(extended)) return made;
+#endif
+    return referenced<IDirect3D9Ex>(new Direct3D9(extended));
+}
 
 extern "C" HRESULT WINAPI Direct3DCreate9Ex(UINT version, IDirect3D9Ex** out) {
     if (!out) return D3DERR_INVALIDCALL;
     if (forSteam())
         if (auto make = reinterpret_cast<HRESULT(WINAPI*)(UINT, IDirect3D9Ex**)>(ready("d3d9.dll", "Direct3DCreate9Ex"))) return make(version, out);
-    *out = referenced<IDirect3D9Ex>(new Direct3D9(true));
+    *out = make(true);
     return D3D_OK;
 }
 extern "C" IDirect3D9* WINAPI Direct3DCreate9(UINT version) {
     if (forSteam())
         if (auto make = reinterpret_cast<IDirect3D9*(WINAPI*)(UINT)>(ready("d3d9.dll", "Direct3DCreate9"))) return make(version);
-    return referenced<IDirect3D9>(new Direct3D9(false));
+    return make(false);
 }
 
 // Names for stretches of commands, which nobody reads here.

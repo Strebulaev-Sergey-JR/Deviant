@@ -55,7 +55,7 @@ bool startBeats() {
     HMODULE self;
     if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<const char*>(&beats), &self)) return false;
     beat();
-    const HANDLE thread = CreateThread(nullptr, 64 << 10, beats, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
+    const HANDLE thread = startThread(beats, nullptr, 64 << 10);
     if (thread) CloseHandle(thread);
     return thread;
 }

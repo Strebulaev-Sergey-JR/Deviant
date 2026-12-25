@@ -323,7 +323,7 @@ const Scene::Growing* Scene::growing(const Image& i) {
         m->samples = VkSampleCountFlagBits(i.desc.samples);
         m->depth = i.depth;
         if (!prepare() || (i.desc.samples > 1 && !gpu_.caps.features.sampleRateShading)) m->done = true;
-        else if (m->thread = CreateThread(nullptr, 0, make, m.get(), 0, nullptr); !m->thread) make(m.get());
+        else if (m->thread = startThread(make, m.get(), 0); !m->thread) make(m.get());
     }
     return m->done && m->made.pipeline ? &m->made : nullptr;
 }

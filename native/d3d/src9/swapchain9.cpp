@@ -103,7 +103,8 @@ HRESULT SwapChain9::reset(const D3DPRESENT_PARAMETERS& given) {
         Com<IDXGIAdapter> adapter;
         Com<IDXGIFactory> factory;
         hr = engine.GetAdapter(adapter.put());
-        if (SUCCEEDED(hr)) hr = adapter->GetParent(__uuidof(IDXGIFactory), reinterpret_cast<void**>(factory.put()));
+        // There is none for an engine outside of the game.
+        if (adapter) hr = adapter->GetParent(__uuidof(IDXGIFactory), reinterpret_cast<void**>(factory.put()));
         if (SUCCEEDED(hr)) hr = engine.MakeSwapChain(factory.get(), window_, &d, nullptr, nullptr, chain_.put());
     }
     if (FAILED(hr)) {

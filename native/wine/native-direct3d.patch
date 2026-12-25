@@ -1,0 +1,47 @@
+A 32-bit game is translated, and so was the whole of the app's Direct3D with it. Now only a thin part of
+that is, and the engine behind it is code of the phone's own processor, d3dnative.dll. Calls get to it as
+system calls do: of the four tables Windows has for these, the third belongs to nobody.
+
+--- a/dlls/wow64/syscall.c
++++ b/dlls/wow64/syscall.c
+@@ -1044,6 +1044,27 @@
+ 
+ 
+ /**********************************************************************
++ *           load_d3d_table
++ *
++ * The third table is of the engine that draws for the app's own Direct3D. It may well not be there.
++ */
++static DWORD WINAPI load_d3d_table( RTL_RUN_ONCE *once, void *param, void **context )
++{
++    const WCHAR *dir = get_machine_wow64_dir( IMAGE_FILE_MACHINE_TARGET_HOST );
++    const SYSTEM_SERVICE_TABLE *table;
++    UNICODE_STRING str;
++    WCHAR path[MAX_PATH];
++    HMODULE module;
++
++    swprintf( path, MAX_PATH, L"%s\\d3dnative.dll", dir );
++    RtlInitUnicodeString( &str, path );
++    if (!LdrLoadDll( dir, 0, &str, &module ) && (table = RtlFindExportedRoutineByName( module, "sdwhd3dnative" )))
++        syscall_tables[2] = *table;
++    return TRUE;
++}
++
++
++/**********************************************************************
+  *           Wow64SystemServiceEx  (wow64.@)
+  */
+ NTSTATUS WINAPI Wow64SystemServiceEx( UINT num, UINT *args )
+@@ -1052,6 +1073,12 @@
+     UINT id = num & 0xfff;
+     const SYSTEM_SERVICE_TABLE *table = &syscall_tables[(num >> 12) & 3];
+ 
++    if (table == &syscall_tables[2])
++    {
++        static RTL_RUN_ONCE once = RTL_RUN_ONCE_INIT;
++
++        RtlRunOnceExecuteOnce( &once, load_d3d_table, NULL, NULL );
++    }
+     if (id >= table->ServiceLimit)
+     {
+         ERR( "unsupported syscall %04x\n", num );

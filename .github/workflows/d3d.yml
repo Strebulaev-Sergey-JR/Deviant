@@ -2,9 +2,9 @@
 name: d3d
 on:
   pull_request:
-    paths: [native/d3d/**, tools/d3d.sh, .github/workflows/d3d.yml]
+    paths: [native/d3d/**, native/wine/native-direct3d.patch, tools/d3d.sh, .github/workflows/d3d.yml]
   push:
-    paths: [native/d3d/**, tools/d3d.sh, .github/workflows/d3d.yml]
+    paths: [native/d3d/**, native/wine/native-direct3d.patch, tools/d3d.sh, .github/workflows/d3d.yml]
 permissions:
   contents: read
 concurrency:
@@ -232,9 +232,43 @@ jobs:
             [ $turn = 2 ] || grep -qE 'shrunk [1-9]' store/state
           done
 
+  # The part of Wine that finds the engine of 32-bit games, which no released Wine looks for.
+  wow64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      WINE: hangover-11.16
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: built
+        uses: actions/cache@v6
+        with:
+          path: wow64.dll
+          key: wow64-${{ env.WINE }}-${{ hashFiles('native/wine/native-direct3d.patch') }}
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          eval "$(grep -E '^TOOLCHAIN(_SHA256)?=' tools/d3d.sh)"
+          curl -fsSL --retry 5 --retry-all-errors -o toolchain.tar.xz "https://github.com/mstorsjo/llvm-mingw/releases/download/20260721/$TOOLCHAIN.tar.xz"
+          echo "$TOOLCHAIN_SHA256  toolchain.tar.xz" | sha256sum -c -
+          tar -xJf toolchain.tar.xz
+          export PATH="$PWD/$TOOLCHAIN/bin:$PATH"
+          sudo apt-get update -qq && sudo apt-get install -qq -y flex bison
+          git init -q wine && cd wine
+          git fetch -q --depth 1 https://github.com/AndreRH/wine "refs/tags/$WINE" && git checkout -q FETCH_HEAD
+          patch -p1 < ../native/wine/native-direct3d.patch
+          ./configure -q --enable-win64 --enable-archs=x86_64,aarch64 --without-x --without-freetype --disable-tests || { tail -n 40 config.log; exit 1; }
+          make -j"$(nproc)" dlls/wow64/aarch64-windows/wow64.dll > build.log 2>&1 || { tail -n 60 build.log; exit 1; }
+          cp dlls/wow64/aarch64-windows/wow64.dll ..
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wow64
+          path: wow64.dll
+
   # As on a phone: an ARM processor, the libraries built for it, and the program translated by FEX.
   draw-on-arm:
-    needs: build
+    needs: [build, wow64]
     if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
@@ -253,6 +287,16 @@ jobs:
         with:
           name: d3d-${{ matrix.libraries }}
           path: libraries
+      - if: matrix.program == 'i386'
+        uses: actions/download-artifact@v8
+        with:
+          name: d3d-arm64ec
+          path: engine
+      - if: matrix.program == 'i386'
+        uses: actions/download-artifact@v8
+        with:
+          name: wow64
+          path: engine
       - name: Install Wine with FEX and the software driver
         run: |
           curl -fsSL --retry 5 --retry-all-errors -o wine.tar \
@@ -263,6 +307,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends ./hangover-*.deb mesa-vulkan-drivers xvfb \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
           wine --version
+          echo WOW64="$(dpkg -L $(dpkg-query -W -f '${Package}\n' 'hangover*') | grep aarch64-windows/wow64.dll)" >> "$GITHUB_ENV"
       - name: Draw
         env:
           WINEDEBUG: -all
@@ -282,14 +327,26 @@ jobs:
           export GAMEDECK_TEST_VIDEO="$(winepath -w video.mp4 2> /dev/null)"
           # Several times, since what goes wrong between threads does not do so each time.
           for turn in 1 2 3 4; do
+            engine=
+            if [ ${{ matrix.program }} = i386 ]; then
+              # At first as with a Wine that knows nothing of the engine, which then is in the game.
+              engine='drawn within the game'
+              if [ $turn != 1 ]; then
+                engine="drawn by code of the phone's own processor"
+                wineserver -k || true
+                sudo cp ../engine/wow64.dll "$WOW64"
+                cp ../engine/wow64.dll ../engine/aarch64-windows/d3dnative.dll "$HOME/.wine/drive_c/windows/system32/"
+              fi
+            fi
             WINEDEBUG=-all,+loaddll timeout 180 wine test.exe > out.log 2> wine.log || true
-            if ! grep -qE '^[1-9][0-9]* tests, 0 failed' out.log; then
+            if ! grep -qE '^[1-9][0-9]* tests, 0 failed' out.log || ! grep -q "$engine" wine.log; then
               echo "turn $turn"
               cut -c 1-1000 out.log | head -n 400
               tail -n 60 wine.log
               exit 1
             fi
             grep -A 3 '^played_video' out.log
+            grep '^info: a frame took' out.log || true
             tail -n 1 out.log
           done
           grep -v '^$\|loaddll' wine.log | sort | uniq -c | sort -rn | head -n 40

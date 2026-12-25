@@ -4,7 +4,6 @@
 #include "../src/device.h"
 #include "format9.h"
 
-#include <malloc.h>
 #include <memory>
 
 namespace gd {
@@ -87,7 +86,7 @@ struct StorageDesc {
 
 // Memory that a game may write with the widest instructions.
 struct FreeAligned {
-    void operator()(uint8_t* p) const { _aligned_free(p); }
+    void operator()(uint8_t* p) const { freeShared(p); }
 };
 using AlignedBytes = std::unique_ptr<uint8_t[], FreeAligned>;
 AlignedBytes alignedBytes(size_t size);

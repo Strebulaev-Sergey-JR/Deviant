@@ -504,7 +504,7 @@ HRESULT Context::Map(ID3D11Resource* resource, UINT subresource, D3D11_MAP type,
             auto known = std::find_if(mappings_.begin(), mappings_.end(), [&](auto& m) { return m.resource == r; });
             if (type == D3D11_MAP_WRITE_DISCARD) {
                 // The list may be carried out more than once, each time with the same contents.
-                auto bytes = std::make_shared<std::vector<uint8_t>>(b->desc.ByteWidth);
+                auto bytes = std::make_shared<std::vector<uint8_t, GameMemory<uint8_t>>>(b->desc.ByteWidth);
                 if (known == mappings_.end()) known = mappings_.insert(mappings_.end(), Mapping{r, 0, {}, {}});
                 known->bytes = bytes;
                 emit([b = Ref<Buffer>(b), bytes](Renderer& to) {

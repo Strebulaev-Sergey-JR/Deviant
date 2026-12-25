@@ -347,7 +347,7 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, UINT inter
             info.pNext = &id;
             // The first ones come while the game begins.
             if (number_ % WATCH_EVERY == 100) {
-                if (!watcher_ && (watchNow_ || (watchNow_ = CreateEventA(nullptr, FALSE, FALSE, nullptr)))) watcher_ = CreateThread(nullptr, 0, watch, this, 0, nullptr);
+                if (!watcher_ && (watchNow_ || (watchNow_ = CreateEventA(nullptr, FALSE, FALSE, nullptr)))) watcher_ = startThread(watch, this, 0);
                 watchFrom_ = number_;
                 if (watcher_) SetEvent(watchNow_);
             }

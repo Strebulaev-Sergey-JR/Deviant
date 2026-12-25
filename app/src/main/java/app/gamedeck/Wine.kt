@@ -106,7 +106,7 @@ class Wine(
         for ((architecture, system) in SYSTEM_FOLDERS) {
             val folder = File(prefix, "drive_c/windows/$system")
             val beside = File(folder, "ready").apply { mkdirs() }
-            for (name in OWN_LIBRARIES) {
+            for (name in if (system == "system32") OWN_LIBRARIES + OWN_ENGINE else OWN_LIBRARIES) {
                 val ready = File(runtime, "lib/wine/${if (older) "dxvk-legacy" else "dxvk"}/$architecture/$name")
                 val target = File(folder, name)
                 target.delete()
@@ -402,6 +402,9 @@ class Wine(
 
         /** What Deviant has of its own of Direct3D. */
         private val OWN_LIBRARIES = listOf("d3d8.dll", "d3d9.dll", "d3d10core.dll", "d3d11.dll", "dxgi.dll")
+
+        /** What draws for 32-bit games without being translated itself. */
+        private const val OWN_ENGINE = "d3dnative.dll"
 
         private val TRANSLATORS = mapOf(
             "dxvk" to listOf("d3d8", "d3d9", "d3d10core", "d3d11", "dxgi"),

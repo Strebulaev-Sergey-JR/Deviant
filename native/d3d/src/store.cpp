@@ -258,7 +258,7 @@ Store::Store(Gpu& gpu, std::string folder) : gpu_(gpu), folder_(std::move(folder
     GetSystemInfo(&system);
     const int makers = int(std::clamp<DWORD>(system.dwNumberOfProcessors / 2, 1, 3));
     for (int i = 0; i <= makers; i++) {
-        HANDLE thread = CreateThread(nullptr, 0, i ? worker : loader, this, 0, nullptr);
+        HANDLE thread = startThread(i ? worker : loader, this, 0);
         if (!thread) continue;
         if (i) SetThreadPriority(thread, THREAD_PRIORITY_LOWEST);
         threads_.push_back(thread);

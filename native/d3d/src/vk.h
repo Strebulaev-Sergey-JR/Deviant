@@ -12,6 +12,8 @@
 #define VK_USE_PLATFORM_WIN32_KHR
 #include <vulkan/vulkan.h>
 
+#include "apart.h"
+
 namespace gd {
 
 #define GD_GLOBAL_FUNCTIONS(X) X(CreateInstance) X(EnumerateInstanceVersion)
