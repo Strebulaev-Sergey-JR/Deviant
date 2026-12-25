@@ -62,6 +62,10 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        order: [steam, quiet, window, programs]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -80,8 +84,9 @@ jobs:
         env:
           STEAM_MINUTES: 5
           ONLY: steamtime
+          ORDER: ${{ matrix.order }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: device-results
+          name: device-results-${{ matrix.order }}
           path: results

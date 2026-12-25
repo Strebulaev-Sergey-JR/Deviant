@@ -77,12 +77,40 @@ claims='{"iss":"steam","sub":"76561197960287930","aud":["client","web","renew","
 fake_token="$(part '{"typ":"JWT","alg":"EdDSA"}').$(part "$claims").$(head -c 64 /dev/zero | base64 -w0 | tr '+/' '-_' | tr -d '=')"
 signin="--es signin gamedecktest:76561197960287930:$fake_token"
 here=$(cd "$(dirname "$0")" && pwd)
-say "first start of Steam"
-on "am start -n $package/.play.GameActivity --el launch 1 --ez steam true $signin"
+# Does it matter what ran in a new Windows before Steam did?
+registry() { # name
+    for hive in system user userdef; do as_app "cat files/wine/prefix/$hive.reg" > "$results/$1.$hive.reg" 2>&1; done
+}
+case ${ORDER:-} in
+window|programs)
+    start window.exe "WINEDEBUG=err+all,+loaddll"
+    wait_for '^window' 600
+    sleep 10
+    collect window
+    ;;
+esac
+if [ "$ORDER" = programs ]; then
+    start window32.exe ""
+    wait_for '^window' 60; sleep 5
+    start vulkan.exe "WINEDEBUG=err+all"
+    wait_for 'frames 200|failed|no device|cannot|missing' 60; sleep 3
+fi
+on am force-stop $package
+sleep 3
+registry before
+launch=$((launch + 1))
+say "first start of Steam, $ORDER"
+variables="--es variables ''"
+[ "$ORDER" = quiet ] && variables="--es variables 'WINEDEBUG=err+all'"
+on "am start -n $package/.play.GameActivity --el launch $launch --ez steam true $variables $signin"
 for i in $(seq 60); do [ "$(state steamui_login SetLoginState)" -ge 1 ] && break; sleep 3; done
 say "ready: $(state steamui_html CreateResponse) created, $(state steamui_html BrowserReady) ready, $(state steamui_login SetLoginState) signing in"
 collect first
 for log in steamui_html webhelper cef_log; do as_app "cat \"$logs/$log.txt\"" > "$results/first.$log.txt" 2>&1; done
+on am force-stop $package
+sleep 5
+registry after
+exit 0
 if [ "$(state steamui_html BrowserReady)" = 0 ]; then
     # Steam was the first program ever here. Does it change anything if another one was there before?
     start window.exe ""
