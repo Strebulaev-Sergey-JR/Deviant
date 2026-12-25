@@ -15,7 +15,7 @@ enum class Op : uint8_t {
     Widen, WidenPair, PushFlags, PopFlags, LoadAh, StoreAh, ClearCarry, SetCarry, FlipCarry,
     ClearDirection, SetDirection, Leave, PushAll, PopAll, MoveString, StoreString, LoadString,
     ScanString, CompareString, Nop, Fence, Breakpoint, Interrupt, Syscall, CpuId, TimeStamp, Trap, Translate,
-    Vector, Float, RestoreFloat, CheckSum, SwapMove, CopySegment,
+    Vector, Float, RestoreFloat, CheckSum, SwapMove, Enter, Decimal,
 };
 
 enum class AluOp : uint8_t { Add, Or, Adc, Sbb, And, Sub, Xor, Cmp };

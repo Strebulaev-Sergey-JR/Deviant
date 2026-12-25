@@ -107,6 +107,9 @@ public:
     // with whatever the state says.
     void leave(State& state, Registers& registers);
 
+    // The thread will not run any more.
+    void forgetThread(State& state);
+
     // The program's code there has changed.
     void forget(uint64_t from, uint64_t size);
     Counts counts() const;

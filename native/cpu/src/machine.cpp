@@ -312,6 +312,17 @@ bool Machine::unaligned(void* at) {
     return true;
 }
 
+void Machine::forgetThread(State& state) {
+    const Holding holding(parts->lock);
+    auto& tables = parts->tables;
+    for (size_t n = 0; n < tables.size(); n++) {
+        if (tables[n].get() != state.table) continue;
+        tables.erase(tables.begin() + ptrdiff_t(n));
+        break;
+    }
+    state.table = nullptr;
+}
+
 void Machine::forget(uint64_t from, uint64_t size) {
     Parts& p = *parts;
     const Holding holding(p.lock);

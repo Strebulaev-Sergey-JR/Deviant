@@ -1052,11 +1052,10 @@ void Translator::copyOrFill(const Instruction& i) {
     cbz(true, T1, each);
     if (!copies) fill(log, V0, HOST[0]);
     bind(many);
-    if (copies) {
-        ldpQ(V0, V1, SOURCE, 0);
-        addSubImm(true, false, false, SOURCE, SOURCE, 32);
-    }
+    // The pointers move only after the memory was reached, in case that stops the program.
+    if (copies) ldpQ(V0, V1, SOURCE, 0);
     stpQ(V0, copies ? V1 : V0, DESTINATION, 0);
+    if (copies) addSubImm(true, false, false, SOURCE, SOURCE, 32);
     addSubImm(true, false, false, DESTINATION, DESTINATION, 32);
     addSubImm(x, true, false, COUNT, COUNT, uint32_t(32 >> log));
     addSubImm(true, true, false, T1, T1, 1);
@@ -1064,15 +1063,17 @@ void Translator::copyOrFill(const Instruction& i) {
     bind(each);
     cbz(x, COUNT, finish);
     bind(one);
-    if (copies) ldrPost(log, T0, SOURCE, size);
+    if (copies) ldr(log, T0, SOURCE);
     strPost(log, value, DESTINATION, size);
+    if (copies) addSubImm(true, false, false, SOURCE, SOURCE, uint32_t(size));
     addSubImm(x, true, false, COUNT, COUNT, 1);
     cbnz(x, COUNT, one);
     b(finish);
     bind(back);
     bind(backwards);
-    if (copies) ldrPost(log, T0, SOURCE, -size);
+    if (copies) ldr(log, T0, SOURCE);
     strPost(log, value, DESTINATION, -size);
+    if (copies) addSubImm(true, true, false, SOURCE, SOURCE, uint32_t(size));
     addSubImm(x, true, false, COUNT, COUNT, 1);
     cbnz(x, COUNT, backwards);
     bind(finish);
@@ -1097,10 +1098,10 @@ void Translator::string(const Instruction& i) {
     if (i.op == Op::MoveString || i.op == Op::LoadString || i.op == Op::CompareString) {
         a = T0;
         load(size, a, {SOURCE, 0}, options.strict);
-        step(i, SOURCE);
     }
     if (compares) load(size, T1, {DESTINATION, 0}, options.strict);
     else if (i.op != Op::LoadString) store(size, a, {DESTINATION, 0}, options.strict);
+    if (a == T0) step(i, SOURCE);
     if (i.op != Op::LoadString) step(i, DESTINATION);
     if (repeats) {
         addSubImm(x, true, false, COUNT, COUNT, 1);
@@ -1333,7 +1334,7 @@ void Translator::write(const Instruction& i) {
             movImm(T0, i.op == Op::SetDirection ? 0xFFFFFFFF : 1);
             return str(2, T0, STATE, FIELD(direction));
         case Op::CpuId: return help(helpCpuId, options.wide);
-        case Op::TimeStamp: return help(helpTimeStamp, 0);
+        case Op::TimeStamp: return help(helpTimeStamp, uint32_t(i.kind));
         case Op::Fence: return barrier();
         case Op::Nop: return;
         case Op::Breakpoint: return leave(Stop::Breakpoint, i.next());
@@ -1362,7 +1363,11 @@ void Translator::write(const Instruction& i) {
             help(helpCheckSum, uint32_t(size));
             return ldr(3, HOST[i.to.reg], STATE, FIELD(result));
         }
-        case Op::CopySegment: return leave(Stop::Unknown, i.pc);
+        case Op::Enter:
+            push(stack, FRAME);
+            mov(true, FRAME, STACK);
+            return constantAdd(options.wide, true, false, STACK, STACK, i.immediate, BRIEF);
+        case Op::Decimal: return help(helpDecimal, uint32_t(i.code) << 8 | uint32_t(i.immediate & 0xFF));
     }
 }
 

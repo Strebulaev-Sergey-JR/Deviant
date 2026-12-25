@@ -549,7 +549,7 @@ private:
                 return constant();
             case 14: {
                 const int code = pick(only);
-                opcode(random.one(2), 0, code);
+                opcode(code >= 0x60 || random.one(2), 0, code);
                 return place(to, from, memory);
             }
             case 15: case 16: opcode(1, 0x38, pick(only38)); return place(to, from, memory);
@@ -631,12 +631,12 @@ private:
         };
         if (depth < 3 || (depth < 7 && random.one(5))) {
             depth++;
-            switch (random.below(8)) {
+            switch (depth == 1 ? 7 : random.below(8)) {
                 case 0: return put({0xD9, 0xE8});
                 case 1: return put({0xD9, 0xEE});
                 case 2: return memory87(0xDB, 0);
                 case 3: return memory87(0xDF, 0);
-                case 4: return put({0xD9, 0xC0 | (depth > 1 ? int(random.below(uint32_t(depth - 1))) : 0)});
+                case 4: return put({0xD9, 0xC0 | int(random.below(uint32_t(depth - 1)))});
                 default: return memory87(0xDD, 0);
             }
         }

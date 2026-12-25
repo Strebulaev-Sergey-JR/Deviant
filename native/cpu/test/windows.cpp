@@ -1,0 +1,183 @@
+// A program for Windows that does what programs do and translators stumble over.
+#include <windows.h>
+
+#include <atomic>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <vector>
+
+static int failures = 0;
+static void check(const char* name, bool good) {
+    printf("%s %s\n", good ? "ok    " : "FAILED", name);
+    fflush(stdout);
+    failures += !good;
+}
+
+static LONG WINAPI skip(EXCEPTION_POINTERS* p);
+static DWORD caughtCode;
+static ULONG_PTR caughtAddress;
+static void* resume;
+
+static LONG WINAPI skip(EXCEPTION_POINTERS* p) {
+    if (!resume) return EXCEPTION_CONTINUE_SEARCH;
+    caughtCode = p->ExceptionRecord->ExceptionCode;
+    caughtAddress = p->ExceptionRecord->NumberParameters > 1 ? p->ExceptionRecord->ExceptionInformation[1] : 0;
+#ifdef _WIN64
+    p->ContextRecord->Rip = DWORD64(resume);
+#else
+    p->ContextRecord->Eip = DWORD(resume);
+#endif
+    resume = nullptr;
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+
+using Function = int (*)();
+
+static void faults() {
+    void* const handler = AddVectoredExceptionHandler(1, skip);
+    int before = 41;
+    auto* const nowhere = reinterpret_cast<volatile int*>(0x1234);
+    __asm__ volatile("movl $1f, %0\n\tmovl (%1), %%eax\n1:" : "=m"(resume) : "r"(nowhere) : "eax", "memory");
+    check("a read from nowhere", caughtCode == EXCEPTION_ACCESS_VIOLATION && caughtAddress == 0x1234 && ++before == 42);
+    __asm__ volatile("movl $1f, %0\n\txorl %%edx, %%edx\n\tmovl $5, %%eax\n\txorl %%ecx, %%ecx\n\tdivl %%ecx\n1:" : "=m"(resume) : : "eax", "ecx", "edx", "memory");
+    check("a division by zero", caughtCode == EXCEPTION_INT_DIVIDE_BY_ZERO);
+    __asm__ volatile("movl $1f, %0\n\tud2\n1:" : "=m"(resume) : : "memory");
+    check("an instruction that is none", caughtCode == EXCEPTION_ILLEGAL_INSTRUCTION);
+    __asm__ volatile("movl $1f, %0\n\tint3\n1:" : "=m"(resume) : : "memory");
+    check("a breakpoint", caughtCode == EXCEPTION_BREAKPOINT);
+    RemoveVectoredExceptionHandler(handler);
+}
+
+static void changingCode() {
+    auto* const code = static_cast<uint8_t*>(VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    const uint8_t start[] = {0xB8, 1, 0, 0, 0, 0xC3};
+    memcpy(code, start, sizeof(start));
+    bool good = true;
+    for (int n = 0; n < 200; n++) {
+        code[1] = uint8_t(n);
+        good &= Function(code)() == n;
+    }
+    check("code that changes", good);
+    // Writes over the instruction that comes right after.
+    const uint8_t itself[] = {0xC6, 0x05, 0, 0, 0, 0, 7, 0xB8, 1, 0, 0, 0, 0xC3};
+    memcpy(code + 64, itself, sizeof(itself));
+    const uint32_t place = uint32_t(uintptr_t(code + 64 + 8));
+    memcpy(code + 66, &place, 4);
+    check("code that changes itself", Function(code + 64)() == 7);
+    auto* const other = static_cast<uint8_t*>(VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    memcpy(other, start, sizeof(start));
+    DWORD old = 0;
+    VirtualProtect(other, 4096, PAGE_EXECUTE_READ, &old);
+    good = Function(other)() == 1 && old == PAGE_READWRITE;
+    VirtualProtect(other, 4096, PAGE_READWRITE, &old);
+    other[1] = 9;
+    VirtualProtect(other, 4096, PAGE_EXECUTE_READ, &old);
+    check("code whose protection changes", good && Function(other)() == 9);
+    VirtualFree(other, 0, MEM_RELEASE);
+    VirtualFree(code, 0, MEM_RELEASE);
+}
+
+static void threads() {
+    std::atomic<int> sum = 0;
+    long plain = 0;
+    CRITICAL_SECTION section;
+    InitializeCriticalSection(&section);
+    std::vector<std::thread> all;
+    for (int t = 0; t < 6; t++) all.emplace_back([&] {
+        for (int n = 0; n < 20000; n++) {
+            sum++;
+            EnterCriticalSection(&section);
+            plain++;
+            LeaveCriticalSection(&section);
+        }
+    });
+    for (auto& t : all) t.join();
+    check("threads", sum == 120000 && plain == 120000);
+
+    // One thread hands numbers to another without any lock, as x86 allows.
+    static volatile int data, ready;
+    bool good = true;
+    std::thread giver([&] {
+        for (int n = 1; n < 200000; n++) {
+            data = n;
+            __asm__ volatile("" : : : "memory");
+            ready = n;
+        }
+    });
+    for (int seen = 0; seen < 199999;) {
+        seen = ready;
+        __asm__ volatile("" : : : "memory");
+        good &= data >= seen;
+    }
+    giver.join();
+    check("memory seen in order", good);
+}
+
+static LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM a, LPARAM b) {
+    if (message == WM_APP) return LRESULT(a * 2 + b);
+    return DefWindowProcW(window, message, a, b);
+}
+
+static int compareNumbers(const void* a, const void* b) { return *static_cast<const int*>(a) - *static_cast<const int*>(b); }
+
+int main() {
+    char text[64];
+    snprintf(text, sizeof(text), "%.6f %g %lld %s", 3.14159265358979, 1e100, 1234567890123456789ll, "words");
+    check("printing numbers", !strcmp(text, "3.141593 1e+100 1234567890123456789 words"));
+    volatile double x = 0.5;
+    check("mathematics", std::fabs(std::sin(x) - 0.479425538604203) < 1e-14 && std::fabs(std::exp(x) - 1.6487212707001282) < 1e-14 &&
+        std::fabs(std::atan2(x, 2) - 0.24497866312686414) < 1e-14 && std::fabs(std::pow(x, 3.5) - 0.08838834764831845) < 1e-14);
+    bool good = false;
+    try {
+        std::vector<int> v(3);
+        v.at(size_t(x * 20)) = 1;
+    } catch (const std::out_of_range&) {
+        good = true;
+    }
+    check("exceptions of C++", good);
+    faults();
+    changingCode();
+    threads();
+
+    WNDCLASSW kind = {};
+    kind.lpfnWndProc = procedure;
+    kind.lpszClassName = L"test";
+    kind.hInstance = GetModuleHandleW(nullptr);
+    RegisterClassW(&kind);
+    const HWND window = CreateWindowW(L"test", L"", 0, 0, 0, 10, 10, HWND_MESSAGE, nullptr, kind.hInstance, nullptr);
+    good = window != nullptr;
+    for (int n = 0; n < 1000; n++) good &= SendMessageW(window, WM_APP, WPARAM(n), 5) == n * 2 + 5;
+    check("calls back from Windows", good);
+
+    std::vector<int> numbers(20000);
+    uint32_t seed = 1;
+    for (int& n : numbers) n = int((seed = seed * 1664525 + 1013904223) >> 8);
+    qsort(numbers.data(), numbers.size(), sizeof(int), compareNumbers);
+    good = true;
+    for (size_t n = 1; n < numbers.size(); n++) good &= numbers[n - 1] <= numbers[n];
+    check("sorting", good);
+
+    char folder[MAX_PATH], file[MAX_PATH];
+    GetTempPathA(sizeof(folder), folder);
+    snprintf(file, sizeof(file), "%s\\cpu-test.txt", folder);
+    FILE* f = fopen(file, "wb");
+    if (f) {
+        fwrite(numbers.data(), 4, numbers.size(), f);
+        fclose(f);
+    }
+    std::vector<int> again(numbers.size());
+    f = fopen(file, "rb");
+    good = f && fread(again.data(), 4, again.size(), f) == again.size() && again == numbers;
+    if (f) fclose(f);
+    DeleteFileA(file);
+    check("files", good);
+
+    HMODULE const library = LoadLibraryA("winmm.dll");
+    check("a library", library && GetProcAddress(library, "timeGetTime"));
+    printf("%d failed\n", failures);
+    return failures != 0;
+}

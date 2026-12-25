@@ -97,6 +97,25 @@ struct Reader {
         }
     }
 
+    // Taken from the stack, a selector is only thrown away: there is no other to choose.
+    void segmentOnStack(bool take, int selector) {
+        i.size = uint8_t(stackSize());
+        if (take) {
+            i.op = Op::Lea;
+            i.size = wide ? 8 : 4;
+            i.to = Operand::of(4);
+            i.from = {Operand::Memory, 0};
+            i.address = {};
+            i.address.base = 4;
+            i.address.wide = wide;
+            i.address.offset = stackSize();
+        } else {
+            i.op = Op::Push;
+            i.from = {Operand::Immediate, 0};
+            i.immediate = selector;
+        }
+    }
+
     void constant(int size) {
         i.from = {Operand::Immediate, 0};
         i.immediate = immediate(size);
@@ -209,6 +228,35 @@ void Reader::one(uint8_t code) {
         return alu(op);
     }
     switch (code) {
+        case 0x06: case 0x0E: case 0x16: case 0x1E: case 0x07: case 0x17: case 0x1F: {
+            if (wide) return;
+            static const int selectors[4] = {0x2B, 0x23, 0x2B, 0x2B};
+            return segmentOnStack(code & 1, selectors[code >> 3]);
+        }
+        case 0x27: case 0x2F: case 0x37: case 0x3F: case 0xD4: case 0xD5:
+            if (wide) return;
+            i.op = Op::Decimal;
+            i.code = code;
+            if (code >= 0xD4) i.immediate = take<uint8_t>();
+            return flags(CF | AF, ALL_FLAGS);
+        case 0x6C: case 0x6D: case 0x6E: case 0x6F: case 0xEC: case 0xED: case 0xEE: case 0xEF: case 0xFA: case 0xFB: case 0xF1:
+            i.op = Op::Trap;
+            return;
+        case 0xE4: case 0xE5: case 0xE6: case 0xE7: take<uint8_t>(); i.op = Op::Trap; return;
+        case 0x8C:
+            // Windows gives the same selectors to every program.
+            i.size = 2;
+            i.to = place(2);
+            if (i.to.kind == Operand::Register) i.size = uint8_t(wordSize());
+            i.from = {Operand::Immediate, 0};
+            i.immediate = (modrmReg & 7) == 1 ? (wide ? 0x33 : 0x23) : (modrmReg & 7) == 4 ? 0x53 : 0x2B;
+            i.op = Op::Mov;
+            return;
+        case 0x8E: place(2); i.op = Op::Nop; i.to = {}; return;
+        case 0xC8:
+            i.immediate = take<uint16_t>();
+            if (take<uint8_t>() == 0 && !narrow) i.op = Op::Enter;
+            return;
         case 0x40: case 0x41: case 0x42: case 0x43: case 0x44: case 0x45: case 0x46: case 0x47:
         case 0x48: case 0x49: case 0x4A: case 0x4B: case 0x4C: case 0x4D: case 0x4E: case 0x4F:
             i.op = code & 8 ? Op::Dec : Op::Inc;
@@ -630,6 +678,12 @@ void Reader::two(uint8_t code) {
             return;
         case 0x31: i.op = Op::TimeStamp; return;
         case 0xA2: i.op = Op::CpuId; return;
+        case 0x01:
+            if (take<uint8_t>() != 0xF9) return;
+            i.op = Op::TimeStamp;
+            i.kind = 1;
+            return;
+        case 0xA0: case 0xA1: case 0xA8: case 0xA9: return segmentOnStack(code & 1, code < 0xA8 ? 0x53 : 0x2B);
         case 0xA3: case 0xAB: case 0xB3: case 0xBB:
             registerAndPlace(wordSize(), false);
             return bit(BitOp(code >> 3 & 3));

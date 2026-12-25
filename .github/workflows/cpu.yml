@@ -3,10 +3,10 @@
 name: cpu
 on:
   pull_request:
-    paths: [native/cpu/**, .github/workflows/cpu.yml]
+    paths: [native/cpu/**, tools/cpu.sh, .github/workflows/cpu.yml]
   push:
     branches: [main]
-    paths: [native/cpu/**, .github/workflows/cpu.yml]
+    paths: [native/cpu/**, tools/cpu.sh, .github/workflows/cpu.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -62,3 +62,65 @@ jobs:
           g++ -std=c++20 -O2 -Wall -Wextra -march=armv8-a -fwrapv -static -o check native/cpu/src/*.cpp \
             native/cpu/test/check.cpp native/cpu/test/program.cpp
           setarch -R ./check ${{ matrix.bits }} "$CASES" right/program${{ matrix.bits }}.bin right/right${{ matrix.bits }}.bin
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CPU_WORK: ${{ github.workspace }}/work
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          path: work/llvm-mingw-*
+          key: cpu-${{ hashFiles('tools/cpu.sh') }}
+      - run: tools/cpu.sh out
+      - name: Build a program for Windows
+        run: |
+          work/llvm-mingw-*/bin/i686-w64-mingw32-clang++ -std=c++20 -O2 -static -Wall -o out/test32.exe \
+            native/cpu/test/windows.cpp -luser32
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: out
+
+  # The whole of Windows on an ARM processor, with the translator in the place of another.
+  windows:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows
+          path: tests
+      - name: Install Wine for ARM
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o wine.tar \
+            https://github.com/AndreRH/hangover/releases/download/hangover-11.16/hangover_11.16_ubuntu2404_noble_arm64.tar
+          echo "94611dad2b23978d35825a018c81b3947caaec174aa04c052849d37bc6a39e72  wine.tar" | sha256sum -c -
+          tar -xf wine.tar
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends ./hangover-*.deb xvfb > install.log 2>&1 || { tail -50 install.log; exit 1; }
+          Xvfb :9 -screen 0 1280x720x24 &
+          sleep 1
+          DISPLAY=:9 HODLL=libwow64fex.dll WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml=' timeout 200 wineboot -i
+          timeout 60 wineserver -w || true
+      - name: Run the program
+        env:
+          DISPLAY: ":9"
+          WINEDEBUG: "-all,err+all"
+          WINEDLLOVERRIDES: mscoree,mshtml=
+        run: |
+          Xvfb :9 -screen 0 1280x720x24 2> /dev/null &
+          cp tests/gamedeckcpu32.dll ~/.wine/drive_c/windows/system32/
+          cd tests
+          for translator in libwow64fex.dll gamedeckcpu32.dll; do
+            echo "== $translator"
+            HODLL=$translator timeout 120 wine test32.exe > out.log 2> wine.log || echo "ended with $?"
+            head -c 20000 out.log
+            head -c 12000 wine.log
+          done
+          grep -q '^0 failed' out.log

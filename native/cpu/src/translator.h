@@ -200,6 +200,7 @@ void helpTimeStamp(State*, uint32_t);
 void helpVector(State*, uint32_t codeAndRegisters);
 void helpFloat(State*, uint32_t whatAndRegisters);
 void helpCheckSum(State*, uint32_t size);
+void helpDecimal(State*, uint32_t codeAndBase);
 
 // What helpFloat is asked for besides the instructions named by their second byte after D9.
 enum : uint32_t { SAVE_ENVIRONMENT = 0x100, LOAD_ENVIRONMENT, SAVE_FLOAT, LOAD_FLOAT, SAVE_EXTENDED, LOAD_EXTENDED, SAVE_ALL, LOAD_ALL, SAVE_DECIMAL, LOAD_DECIMAL };

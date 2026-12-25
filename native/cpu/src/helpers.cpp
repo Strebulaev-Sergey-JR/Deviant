@@ -94,7 +94,62 @@ void helpCpuId(State* state, uint32_t wide) {
     state->gpr[2] = d;
 }
 
-void helpTimeStamp(State* state, uint32_t) {
+// Arithmetic on decimal digits, which only 32-bit programs can ask for.
+void helpDecimal(State* state, uint32_t codeAndBase) {
+    const uint32_t code = codeAndBase >> 8, base = codeAndBase & 0xFF;
+    uint32_t flags = state->flags();
+    uint8_t low = uint8_t(state->gpr[0]), high = uint8_t(state->gpr[0] >> 8);
+    const bool half = flags & 16, carry = flags & 1;
+    switch (code) {
+        case 0x27: case 0x2F: {
+            const uint8_t old = low;
+            bool nowHalf = false, nowCarry = false;
+            const int by = code == 0x27 ? 1 : -1;
+            if ((old & 15) > 9 || half) {
+                nowCarry = carry || (by > 0 ? old > 0xF9 : old < 6);
+                low = uint8_t(low + 6 * by);
+                nowHalf = true;
+            }
+            if (old > 0x99 || carry) {
+                low = uint8_t(low + 0x60 * by);
+                nowCarry = true;
+            } else if (by > 0) {
+                nowCarry = false;
+            }
+            flags = (flags & ~0x11u) | uint32_t(nowHalf) << 4 | uint32_t(nowCarry);
+            break;
+        }
+        case 0x37: case 0x3F: {
+            const bool adjusts = (low & 15) > 9 || half;
+            if (adjusts) {
+                const uint16_t both = uint16_t((high << 8 | low) + (code == 0x37 ? 0x106 : -0x106));
+                low = uint8_t(both);
+                high = uint8_t(both >> 8);
+            }
+            low &= 15;
+            flags = (flags & ~0x11u) | (adjusts ? 0x11 : 0);
+            state->gpr[0] = (state->gpr[0] & ~0xFFFFull) | uint64_t(high) << 8 | low;
+            state->setFlags(flags);
+            return;
+        }
+        case 0xD4:
+            state->fault = !base;
+            if (!base) return;
+            high = uint8_t(low / base);
+            low = uint8_t(low % base);
+            break;
+        default:
+            low = uint8_t(low + high * base);
+            high = 0;
+            break;
+    }
+    state->gpr[0] = (state->gpr[0] & ~0xFFFFull) | uint64_t(high) << 8 | low;
+    flags = (flags & ~0xC4u) | (low ? 0 : 64) | (low & 0x80) | (__builtin_parity(low) ? 0 : 4);
+    state->setFlags(flags);
+}
+
+void helpTimeStamp(State* state, uint32_t withProcessor) {
+    if (withProcessor) state->gpr[1] = 0;
     const uint64_t now = system::ticks();
     state->gpr[0] = uint32_t(now);
     state->gpr[2] = now >> 32;
