@@ -110,7 +110,8 @@ TEST(shown_brighter) { present(DXGI_SWAP_EFFECT_DISCARD, 1, DXGI_FORMAT_R8G8B8A8
 TEST(shown_from_samples) { present(DXGI_SWAP_EFFECT_DISCARD, 1, DXGI_FORMAT_R8G8B8A8_UNORM, 4); }
 
 // A game that is quicker than the chip: it is held back, but the chip never waits for it.
-static void inTime(HWND window) {
+static void inTime(bool shown) {
+    HWND window = makeWindow(320, 200);
     P<IDXGIDevice> dxgi;
     P<IDXGIAdapter> adapter;
     P<IDXGIFactory> factory;
@@ -128,6 +129,7 @@ static void inTime(HWND window) {
     d.Windowed = TRUE;
     P<IDXGISwapChain> chain;
     OK(factory->CreateSwapChain(device, &d, &chain));
+    if (!shown) DestroyWindow(window);
     auto work = computeShader(R"(
         RWStructuredBuffer<uint> o : register(u0);
         [numthreads(64, 1, 1)] void cs(uint3 id : SV_DispatchThreadID) {
@@ -158,17 +160,14 @@ static void inTime(HWND window) {
     CHECK(times[3] < times[0] * 1.4 + 3);
     context->ClearState();
     chain = {};
+    if (shown) DestroyWindow(window);
 }
 
 TEST(shown_in_time) {
-    HWND window = makeWindow(320, 200);
-    inTime(window);
-    DestroyWindow(window);
-    // The software driver waits for each picture as it shows it, so that nothing can lie finished. In
-    // a window of no size nothing is shown.
-    window = CreateWindowA("test", "test", WS_POPUP | WS_VISIBLE, 0, 0, 0, 0, nullptr, nullptr, GetModuleHandleA(nullptr), nullptr);
-    inTime(window);
-    DestroyWindow(window);
+    inTime(true);
+    // The software driver waits for each picture as it shows it, so that nothing can lie finished. With
+    // its window gone nothing is shown.
+    inTime(false);
     char folder[MAX_PATH], said[1024] = {};
     if (!GetEnvironmentVariableA("GAMEDECK_PACE", folder, sizeof folder)) return;
     FILE* file = fopen((std::string(folder) + "\\" + std::to_string(GetCurrentProcessId())).c_str(), "rb");

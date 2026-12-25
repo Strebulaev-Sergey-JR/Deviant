@@ -132,12 +132,12 @@ jobs:
           fi
           timeout 150 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe $TESTS > out.log 2> wine.log || true
           grep -v '^info\|^    Objects\|^        \[' out.log | cut -c 1-1000 | head -n 400 || true
+          grep '^info: a frame took\|^info: program' out.log || true
           grep -qE '^[1-9][0-9]* tests, 0 failed' out.log
           if grep -E 'VUID|SYNC-HAZARD|Validation Error' out.log; then exit 1; fi
           if [ ${{ matrix.direct3d }} != dxvk ]; then
             cat pace/*
             grep -qE 'frames [1-9].* drawn [1-9]' pace/*
-            grep '^info: a frame took\|^info: program' out.log
           fi
           if [ ${{ matrix.direct3d }} = kept ]; then
             cat store/state
