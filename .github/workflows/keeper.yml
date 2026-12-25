@@ -65,6 +65,15 @@ jobs:
           ./picture > /dev/null
           gcc -std=gnu17 -O2 -Wall -Wextra -DPICTURE_TEST -o picture native/wine/winegstreamer/picture.c native/wine/test/picture.c -lm
           ./picture
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base \
+            gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav
+          gcc -std=gnu17 -O1 -g -Wall -fsanitize=address,undefined -fno-sanitize-recover=undefined \
+            -Inative/wine/test/winegstreamer -Inative/wine/winegstreamer -o video native/wine/test/video.c \
+            native/wine/winegstreamer/phone_elements.c native/wine/winegstreamer/picture.c \
+            $(pkg-config --cflags --libs gstreamer-1.0 gstreamer-video-1.0)
+          ASAN_OPTIONS=detect_leaks=0 ./video
   # Wine's own changed files, compiled as in the runtime but alone.
   wine:
     runs-on: ubuntu-24.04

@@ -1,0 +1,1 @@
+/* Nothing of Wine is configured for the tests. */
