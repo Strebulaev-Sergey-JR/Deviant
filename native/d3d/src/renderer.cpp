@@ -96,7 +96,7 @@ VkCommandBuffer Renderer::commands() {
     if (commands_) return commands_;
     commands_ = gpu.begin(pools_);
     // The chip may be so far behind that its answers would pile up.
-    if (work_.size() < 32) workFrom_ = queryPools_.take(QueryPools::Timestamp);
+    if (meter::wanted() && work_.size() < 32) workFrom_ = queryPools_.take(QueryPools::Timestamp);
     if (workFrom_) gpu.vk.CmdWriteTimestamp2(commands_, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, workFrom_->pool, workFrom_->index);
     // Nothing set in another command buffer counts in this one.
     dirty_ = ALL;

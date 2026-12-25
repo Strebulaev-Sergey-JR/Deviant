@@ -50,6 +50,8 @@ private:
     LONGLONG start_;
 };
 
+// Whether anybody reads the figures.
+bool wanted();
 // Called by the game's thread for each frame. Every so often it writes down how the time went.
 void frame(uint32_t width, uint32_t height);
 

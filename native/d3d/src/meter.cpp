@@ -25,8 +25,10 @@ uint32_t frames = 0, slow = 0;
 
 }  // namespace
 
+bool wanted() { return !place().empty(); }
+
 void frame(uint32_t width, uint32_t height) {
-    if (place().empty()) return;
+    if (!wanted()) return;
     static const LONGLONG second = [] {
         LARGE_INTEGER t;
         QueryPerformanceFrequency(&t);

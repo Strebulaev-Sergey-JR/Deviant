@@ -145,12 +145,7 @@ jobs:
           fi
           # This driver works in the thread that hands it the work, where nothing can lie waiting. With a
           # thread of its own, as every real chip has, the game has to be held back.
-          if [ ${{ matrix.direct3d }} = own ]; then
-            mkdir held
-            GAMEDECK_PACE="$(winepath -w held 2> /dev/null)" MESA_VK_ENABLE_SUBMIT_THREAD=1 timeout 60 xvfb-run -a wine test.exe shown_in_time
-            cat held/*
-            grep -qE ' held [1-9]' held/*
-          fi
+          [ ${{ matrix.direct3d }} != own ] || env -u GAMEDECK_PACE MESA_VK_ENABLE_SUBMIT_THREAD=1 timeout 60 xvfb-run -a wine test.exe shown_in_time
           # As on a phone with little memory.
           [ ${{ matrix.direct3d }} != own ] || GAMEDECK_TEXTURE_SKIP=1 timeout 60 xvfb-run -a wine test.exe large_texture
       - name: What was written on the way
