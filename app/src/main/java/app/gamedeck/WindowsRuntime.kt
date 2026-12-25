@@ -17,10 +17,10 @@ import java.security.MessageDigest
  * named here and accepts it only with this checksum.
  */
 object WindowsRuntime {
-    private const val NAME = "amphora-wine-11.0-ef4ea8d32f17-fex-89de358-gfx-cd3206e7-armv8-opt-legacy-1e2889cf"
+    private const val NAME = "amphora-wine-11.0-ef4ea8d32f17-fex-89de358-gfx-cd3206e7-armv8-opt-legacy-426c684e"
     private const val URL_ = "https://github.com/Strebulaev-Sergey-JR/Deviant/releases/download/$NAME/$NAME.tar.xz"
-    private const val SHA256 = "c5cf7e5f4a823acc72dd6ef35fa3cc0e3f24e39618e0fa0d6475b2c014ede5d3"
-    private const val SIZE = 87_353_268L
+    private const val SHA256 = "f4a760d9f80839a0d0133433c973f5dcb46eaa945a486e7f2dc4bdf6b22a2bb1"
+    private const val SIZE = 87_350_304L
     /** With what [unneeded] leaves out and without what lies in it as zeros. */
     private const val UNPACKED = 540_000_000L
 
