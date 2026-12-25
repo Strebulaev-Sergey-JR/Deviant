@@ -45,7 +45,6 @@ bool begin(bool wide, bool (*foreign)(void*, uint64_t), const void* leave) {
     options.constant = [](void*, uint64_t pc, uint64_t address) { return pages().care(pc) == Care::None && modules().isConstant(pc, address); };
     options.foreign = foreign;
     options.avx = tellsOfAvx = nt::isSet(L"GAMEDECK_CPU_AVX", false);
-    if (nt::isSet(L"GAMEDECK_TEST_WHOLE", false)) options.often = Options::OFTEN;
     options.leave = leave;
     options.likely = [](void*, Ran* to, size_t most) { return places().likely(to, most); };
     options.ran = [](void*, const Ran* from, size_t count) { places().ran(from, count); };

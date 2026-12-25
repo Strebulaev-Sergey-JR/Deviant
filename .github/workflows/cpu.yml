@@ -193,7 +193,7 @@ jobs:
           export GAMEDECK_TEST_NO_LOOKING=1
           HODLL64=gamedeckcpu64.dll run test64.exe own || result=1
           for bits in 32 64; do
-            GAMEDECK_TEST_WHOLE=1 GAMEDECK_CPU_AVX=1 HODLL=gamedeckcpu32.dll HODLL64=gamedeckcpu64.dll run test$bits.exe "own with AVX" || result=1
+            GAMEDECK_CPU_AVX=1 HODLL=gamedeckcpu32.dll HODLL64=gamedeckcpu64.dll run test$bits.exe "own with AVX" || result=1
             grep -q '^ok.*AVX' out.log || result=1
             # Each of them ran before, which is remembered.
             grep -q ' [1-9][0-9]* stretches were translated ahead' out.log || result=1

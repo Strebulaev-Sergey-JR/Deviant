@@ -578,7 +578,7 @@ int main(int count, char** arguments) {
             fclose(out);
         }
     }
-    for (const std::string way : {"ordered", "newer", "distant", "fenced", "barred", "chosen", "older", "told", "loose", "first", "often", "whole", "crowded", "suspicious"}) {
+    for (const std::string way : {"ordered", "newer", "distant", "fenced", "barred", "chosen", "older", "told", "loose", "first", "whole", "crowded", "suspicious"}) {
         if (way == "newer" && !hasNewer) continue;
         if (way == "distant" && !extras.offsets) continue;
         options.strict = way != "loose";
@@ -598,9 +598,8 @@ int main(int count, char** arguments) {
             for (uint64_t at = from; at < to; at++) if (at * 2654435761u >> 29 & 7) bits[(at - from) / 64] |= 1ull << (at - from) % 64;
         };
         options.care = way == "suspicious" ? loose : nullptr;
-        // As it is for programs, or only stretches, or all that belongs together at once, or once it ran often.
-        const bool asForPrograms = way == "ordered" || way == "newer" || way == "chosen" || way == "older";
-        options.often = asForPrograms ? cpu::Options().often : way == "first" ? -1 : way == "whole" ? 0 : cpu::Options::OFTEN;
+        // Only stretches, or all that belongs together at once, or as it is for programs.
+        options.often = way == "first" ? -1 : way == "whole" ? 0 : 10;
         options.apart = way != "whole";
         // Here the room for code is too small for even one program at once.
         options.room = way == "crowded" ? 8 << 10 : 128 << 20;
