@@ -29,10 +29,8 @@ STUBS = {
         int sprintf(char*, const char*, ...); int printf(const char*, ...); }''',
     'assert.h': '#pragma once\n#define assert(x) ((void)0)',
 }
-# The same call under the name it had in some releases.
-RENAMED = {'SetGameType': 'SetGameTags', 'GetISteamUnifiedMessages': 'DEPRECATED_GetISteamUnifiedMessages',
-           'Set_SteamAPI_CPostAPIResultInProcess': 'DEPRECATED_Set_SteamAPI_CPostAPIResultInProcess',
-           'InitiateGameConnection': 'InitiateGameConnection_DEPRECATED'}
+# The same call under the name it had in one release.
+RENAMED = {'SetGameType': 'SetGameTags'}
 ALSO = ('isteam', 'steam_gameserver', 'steamnetworkingfakeip')
 NEWEST = 'steamworks_sdk_165'
 # It was gone before Steam opened to games of others.
@@ -178,7 +176,10 @@ def named(real):
 
 
 def same(mine, theirs):
-    return mine[1] == theirs[1] and mine[0] in (theirs[0], RENAMED.get(theirs[0]))
+    # Calls that nobody is to use any more were given longer names in the middle of a version.
+    def plain(name):
+        return RENAMED.get(name, name).replace('DEPRECATED_', '').replace('_DEPRECATED', '')
+    return mine[1] == theirs[1] and plain(mine[0]) == plain(theirs[0])
 
 
 def differs(known, versions, real):
