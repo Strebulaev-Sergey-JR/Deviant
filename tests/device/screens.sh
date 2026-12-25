@@ -86,6 +86,9 @@ steam() {
     tap steam_back && sleep 2 && shot f-back
     tap steam_tab_wishlist && sleep 10 && shot f-wishlist
     tap steam_tab_community && sleep 30 && shot f-community
+    on input swipe 500 1800 500 500 300; sleep 5; shot f-community-scrolled
+    tap steam_cart && sleep 30 && shot f-cart
+    tap steam_back && sleep 2
     tap steam_more && shot f-more
     on input keyevent KEYCODE_BACK; sleep 1
     tap steam_tab_chat && sleep 2 && shot f-chat

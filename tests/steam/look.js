@@ -19,6 +19,8 @@ const STORE = 'https://store.steampowered.com';
 const COMMUNITY = 'https://steamcommunity.com';
 const PAGES = {
     store: `${STORE}/`,
+    home: `${COMMUNITY}/`,
+    cart: `${STORE}/cart/`,
     app: `${STORE}/app/620/`,
     search: `${STORE}/search/?term=portal`,
     wishlist: `${STORE}/wishlist/profiles/76561197960287930/`,

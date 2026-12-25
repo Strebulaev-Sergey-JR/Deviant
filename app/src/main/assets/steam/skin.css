@@ -286,3 +286,5 @@ html.dv-shell .responsive_header, html.dv-shell #global_header, html.dv-shell #s
 html.dv-shell #responsive_store_nav_ctn, html.dv-shell .responsive_local_menu_tab,
 html.dv-shell header:has(nav), html.dv-shell body > header { display: none !important; }
 html.dv-shell .responsive_page_content { padding-top: 0 !important; margin-top: 0 !important; }
+/* The store's own menu row (Browse, Recommendations) is part of that header. */
+html.dv-shell [data-featuretarget^="store-menu"] { display: none !important; }
