@@ -1,0 +1,46 @@
+# Tests Deviant's own light Steam: that its tables are laid out as Valve's headers say, and that a
+# game with Valve's own untouched library works with it under Wine.
+name: steam
+on:
+  pull_request:
+    paths: [native/steam/**, tools/steamclient.sh, app/src/main/java/app/gamedeck/light/**, tests/steam/**, .github/workflows/steam.yml]
+  push:
+    branches: [main, work/steam]
+    paths: [native/steam/**, tools/steamclient.sh, app/src/main/java/app/gamedeck/light/**, tests/steam/**, .github/workflows/steam.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: steam-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      D3D_WORK: ${{ github.workspace }}/work
+      # Where Valve's headers of every release lie in public.
+      HEADERS: e78e12322b45bb31e95420a98d41e9aa13c2c07f
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          path: work/llvm-mingw-*
+          key: cpu-${{ hashFiles('tools/cpu.sh') }}
+      - run: tools/steamclient.sh out/phone arm64ec i386
+      - run: tools/steamclient.sh out/pc x86_64
+      - name: Compare the tables with the headers
+        run: |
+          git init -q headers && cd headers
+          git remote add origin https://github.com/ValveSoftware/Proton
+          git config core.sparseCheckout true
+          echo '/lsteamclient/steamworks_sdk_*/*.h' > .git/info/sparse-checkout
+          git fetch -q --depth 1 --filter=blob:none origin "$HEADERS"
+          git checkout -q FETCH_HEAD
+          python3 -I ../native/steam/test/layout.py lsteamclient ../work/llvm-mingw-*/bin/clang
+      - uses: actions/upload-artifact@v7
+        with:
+          name: libraries
+          path: out

@@ -3,10 +3,13 @@
  * client after it. One small program made for the phone's own processor does all of it: a script
  * would hold a command line and a console in memory for as long as the game runs.
  *
+ * For a game that needs no client it only says where our own libraries are, starts the game and ends.
+ *
  * What to do is in PLAN, a line for each: "steam=", "close=" and "program=" are command lines,
  * "folder=" is where the game runs, "logs=" where the client keeps its logs, "state=" the file that
- * tells the app how far this is, "seconds=" how long to wait for a client that says nothing, and
- * every "set NAME=VALUE" is a variable for the game alone.
+ * tells the app how far this is, "seconds=" how long to wait for a client that says nothing,
+ * "own=" and "user=" are the folder of our own libraries and who plays, and every "set NAME=VALUE" is
+ * a variable for the game alone.
  *
  * A client that is bringing itself up to date gets as long as that takes: closed in the middle, it
  * would only have to begin again.
@@ -187,14 +190,19 @@ static HANDLE run(WCHAR *command, const WCHAR *folder)
     return process.hProcess;
 }
 
+static void active(const char *name, DWORD value)
+{
+    RegSetKeyValueA(HKEY_CURRENT_USER, ACTIVE, name, REG_DWORD, &value, sizeof(value));
+}
+
 static int start_steam(void)
 {
-    const DWORD nobody = 0;
     /*
      * A client that was closed from outside leaves its last user written down, which would pass for
-     * being signed in before the new one has so much as started.
+     * being signed in before the new one has so much as started. So would what is said for our own.
      */
-    RegSetKeyValueA(HKEY_CURRENT_USER, ACTIVE, "ActiveUser", REG_DWORD, &nobody, sizeof(nobody));
+    active("ActiveUser", 0);
+    active("pid", 0);
     HANDLE steam = run(planned(L"steam="), NULL);
     if (steam) CloseHandle(steam);
     return steam != NULL;
@@ -235,7 +243,7 @@ static HANDLE open_file(const WCHAR *command, const WCHAR *folder)
     return execute && execute(&info) ? info.hProcess : NULL;
 }
 
-static void play(void)
+static HANDLE start_game(void)
 {
     for (WCHAR *line = plan; *line; line += wcslen(line) + 1) {
         WCHAR *name = after(line, L"set "), *value = name ? wcschr(name, '=') : NULL;
@@ -248,10 +256,45 @@ static void play(void)
     /* Some games look for their files where they are run, whatever they were told. */
     SetCurrentDirectoryW(folder);
     HANDLE game = run(command, folder);
-    if (!game) game = open_file(command, folder);
+    return game ? game : open_file(command, folder);
+}
+
+static void play(void)
+{
+    HANDLE game = start_game();
     if (!game) return;
     WaitForSingleObject(game, INFINITE);
     CloseHandle(game);
+}
+
+static void library(const char *name, const WCHAR *folder, const WCHAR *file)
+{
+    WCHAR path[MAX_PATH];
+    const int length = snwprintf(path, MAX_PATH, L"%ls\\%ls", folder, file);
+    WCHAR wide[32];
+    MultiByteToWideChar(CP_ACP, 0, name, -1, wide, 32);
+    RegSetKeyValueW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam\\ActiveProcess", wide, REG_SZ, path, (DWORD)(length + 1) * sizeof(WCHAR));
+}
+
+/*
+ * A game looks up which client runs, whether that program is still there and where its libraries
+ * are. The one that holds the desktop is there for as long as any game is.
+ */
+static int play_with_own(const WCHAR *folder)
+{
+    DWORD desktop = 0;
+    GetWindowThreadProcessId(GetDesktopWindow(), &desktop);
+    library("SteamClientDll", folder, L"steamclient.dll");
+    library("SteamClientDll64", folder, L"steamclient64.dll");
+    active("pid", desktop ? desktop : GetCurrentProcessId());
+    active("ActiveUser", (DWORD)wcstoul(planned(L"user="), NULL, 10));
+    if (!desktop) {
+        play();
+        return 0;
+    }
+    HANDLE game = start_game();
+    if (game) CloseHandle(game);
+    return game ? 0 : 1;
 }
 
 static void narrow(const WCHAR *name, char *into, int size)
@@ -295,6 +338,8 @@ int main(void)
 {
     static char state[MAX_PATH];
     if (!read_plan()) return 1;
+    const WCHAR *own = planned(L"own=");
+    if (*own) return play_with_own(own);
     narrow(L"state=", state, sizeof(state));
     const char *found = wait_for_steam(state);
     const int signed_in_now = !strcmp(found, "signed");
