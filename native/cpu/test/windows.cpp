@@ -89,6 +89,42 @@ static void changingCode() {
     VirtualFree(code, 0, MEM_RELEASE);
 }
 
+// Runtimes such as Mono write code for several threads side by side, while others run what is there.
+static void codeForThreads() {
+    constexpr int THREADS = 6, PAGES = 60, TURNS = 40;
+    auto* const code = static_cast<uint8_t*>(VirtualAlloc(nullptr, PAGES * 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    std::atomic<int> wrong = 0, arrived = 0, going = THREADS;
+    std::vector<std::thread> all;
+    for (int t = 0; t < THREADS; t++) all.emplace_back([&, t] {
+        for (int page = 0; page < PAGES; page++) {
+            // All of them at the same page.
+            for (arrived++; arrived < (page + 1) * THREADS;) SwitchToThread();
+            uint8_t* const own = code + page * 4096 + t * 64;
+            const uint8_t start[] = {0xB8, 1, 0, 0, 0, 0xC3};
+            memcpy(own, start, sizeof(start));
+            for (int n = 0; n < TURNS; n++) {
+                const int number = page << 16 | t << 8 | n;
+                memcpy(own + 1, &number, 4);
+                FlushInstructionCache(GetCurrentProcess(), own, sizeof(start));
+                wrong += Function(own)() != number;
+            }
+        }
+        going--;
+    });
+    // And one that says again what holds already.
+    all.emplace_back([&] {
+        while (going) {
+            DWORD old;
+            const int page = arrived / THREADS;
+            VirtualProtect(code + (page < PAGES ? page : PAGES - 1) * 4096, 4096, PAGE_EXECUTE_READWRITE, &old);
+            Sleep(0);
+        }
+    });
+    for (auto& t : all) t.join();
+    check("code written for several threads", !wrong);
+    VirtualFree(code, 0, MEM_RELEASE);
+}
+
 static void threads() {
     std::atomic<int> sum = 0;
     long plain = 0;
@@ -380,6 +416,7 @@ int main() {
     check("exceptions of C++", good);
     faults();
     changingCode();
+    codeForThreads();
     threads();
     ring();
     unevenLocks();
