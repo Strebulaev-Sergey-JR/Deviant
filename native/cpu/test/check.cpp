@@ -278,7 +278,7 @@ int main(int count, char** arguments) {
         options.newer = way == "newer";
         options.fences = way == "fenced";
         // Here the room for code is too small for even one program at once.
-        options.room = way == "crowded" ? 16 << 10 : 128 << 20;
+        options.room = way == "crowded" ? 8 << 10 : 128 << 20;
         cpu::Machine runner(options);
         if (!runner.ready()) return 2;
         current = &runner;
