@@ -182,7 +182,11 @@ jobs:
           }
           result=0
           HODLL=libwow64fex.dll run test32.exe FEX || true
-          HODLL=gamedeckcpu32.dll run test32.exe own || result=1
+          GAMEDECK_TEST_WATCH=1 HODLL=gamedeckcpu32.dll run test32.exe own || result=1
+          # What the translator tells the report of the app.
+          for words in 'translator: [1-9][0-9]* pieces' 'the busiest thread took .* of [1-9]' 'it was mostly at .*%'; do
+            grep -q "^gamedeck: $words" wine.log || result=1
+          done
           run test64.exe FEX || true
           # Its Wine loses threads of 64-bit programs that are stopped in a bad moment: it takes any
           # address for one of the program's. The device workflow looks at them with the app's Wine.
@@ -191,6 +195,8 @@ jobs:
           for bits in 32 64; do
             GAMEDECK_CPU_AVX=1 HODLL=gamedeckcpu32.dll HODLL64=gamedeckcpu64.dll run test$bits.exe "own with AVX" || result=1
             grep -q '^ok.*AVX' out.log || result=1
+            # Each of them ran before, which is remembered.
+            grep -q ' [1-9][0-9]* stretches were translated ahead' out.log || result=1
           done
           HODLL=gamedeckcpu32.dll HODLL64=gamedeckcpu64.dll timeout 200 wine bench64.exe || result=1
           for kind in x64 x86 arm; do grep -q "^core .* $kind:.*first runs" bench.txt || result=1; done

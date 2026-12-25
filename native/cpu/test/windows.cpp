@@ -602,6 +602,14 @@ int main() {
 
     HMODULE const library = LoadLibraryA("winmm.dll");
     check("a library", library && GetProcAddress(library, "timeGetTime"));
+    // What ran is kept for the next time once the program is quiet for a moment.
+    Sleep(2500);
+    int about[4];
+    __cpuid(about, 0x40000000);
+    if (about[1] == 0x69766544) {
+        __cpuid(about, 0x40000001);
+        printf("       %d stretches were translated ahead\n", about[3]);
+    }
     printf("%d failed\n", failures);
     return failures != 0;
 }

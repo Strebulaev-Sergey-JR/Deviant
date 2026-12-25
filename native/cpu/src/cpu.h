@@ -103,6 +103,13 @@ struct Extras {
     bool multiply = false;  // without carries
 };
 
+// Where the program came to a stretch of its code.
+struct Ran {
+    uint64_t pc;
+    uint8_t top;   // of the x87 stack
+    bool counted;  // it may come there again and again
+};
+
 struct Options {
     bool wide = false;    // 64-bit code
     bool strict = true;   // other threads see memory change in the order x86 promises
@@ -130,6 +137,16 @@ struct Options {
     // Where translated code goes for that, straight, with everything still in the registers and the
     // address in x17. Without this, `run` comes back with Stop::Foreign.
     const void* leave = nullptr;
+    // What ran in an earlier run of the program is translated ahead, by the thread for work that can wait.
+    // `likely` fills in some of it, at most so many, and tells how many, or 0 if it knows no more for now.
+    // It is asked again once the number at `news` is another one. `ran` is told now and then where the
+    // program came to code that nobody had translated for it, of the kind that Care::None is for.
+    size_t (*likely)(void* context, Ran* places, size_t most) = nullptr;
+    void (*ran)(void* context, const Ran* places, size_t count) = nullptr;
+    const uint32_t* news = nullptr;
+    // Asked by the same thread every tenth of a second. While this says yes the thread stays, though it
+    // has nothing else to do.
+    bool (*look)(void* context) = nullptr;
 };
 
 // What CPUID tells besides what is always there: of the system, and to programs that want to know how
@@ -142,6 +159,7 @@ struct Facts {
     Stores stores = Stores::Release;
     uint32_t lists = 0;  // modules that came with a list of what needs order
     uint32_t wholes = 0;  // how often code that runs often was translated together with all that belongs to it
+    uint32_t ahead = 0;   // stretches that were translated before the program came there
 };
 extern Facts facts;
 
@@ -159,6 +177,8 @@ struct Counts {
     uint64_t closed = 0;         // how often that was over because the program's code changed
     uint64_t entries = 0;        // how often translated code was started from outside
     uint64_t kept = 0;           // how often code was looked at again and had stayed the same
+    uint64_t ahead = 0;          // stretches among them that were translated before the program came there
+    uint64_t loose = 0;          // and those that compare the program's code with what it was each time they run
     const void* code = nullptr;  // where the latest of it starts
 };
 
@@ -178,6 +198,14 @@ public:
     bool holds(const void* at) const;
     // Which instruction of the program that was. Its registers are in their places as always.
     uint64_t instructionAt(const void* at);
+    // The same, with what kind of code it stopped in. False if it was somewhere else.
+    struct Sight {
+        uint64_t pc;
+        bool whole;   // translated together with all that belongs to it
+        bool loose;   // it compares itself with the program's code
+        bool orders;  // the next instruction keeps the order of memory
+    };
+    bool look(const void* at, Sight& sight);
     // Replaces an ordered load or store that cannot work at the address it was given. If this
     // gives back true, the thread can go on from the same place.
     bool unaligned(void* at);
