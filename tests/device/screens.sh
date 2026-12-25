@@ -402,6 +402,14 @@ sideways() {
     done
     if grep -q failed_why "$results/ui.xml"; then say "PASS it says why"; else say "FAIL it says why"; failed=1; fi
     shot x-failed
+    say "a game that ends before it shows anything"
+    # By now Windows has said something about it, so there are details to be read. This program has
+    # nothing to do and leaves at once.
+    on "am force-stop $package; am start -n $package/.play.GameActivity --el launch 2 --es title Half-Life --es program 'C:\\windows\\system32\\rundll32.exe'" >/dev/null
+    for _ in $(seq 60); do
+        look; grep -q failed_why "$results/ui.xml" && break
+        sleep 2
+    done
     tap failed_details && shot x-failed-log
 }
 
