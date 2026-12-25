@@ -54,6 +54,47 @@ jobs:
           [ "$(grep -c 'CFLAGS="-O3 ' scripts/wine.sh)" = 2 ]
           grep -q 'cflags="-O3 ' scripts/d3d.sh
           ! grep -q 'mtune=cortex-x3' scripts/d3d.sh scripts/mesa-wgl.sh
+      # Most of Windows' libraries are of no account for how fast a game runs, and of much for the room
+      # they take: those are built to be small. What a game calls in every frame, or draws, sounds,
+      # reads and waits with, stays fast.
+      - run: |
+          cat > small.sh <<'SH'
+          # Runs before the compiler of Windows' libraries.
+          case " $* " in
+            *" -c "*)
+              # Exceptions of 32-bit Windows need no tables.
+              case "$*" in *i386-windows*|*i686*) set -- "$@" -fno-asynchronous-unwind-tables ;; esac
+              case "$*" in
+                */dlls/ntdll/*|*/dlls/win32u/*|*/dlls/kernel*|*/dlls/user32/*|*/dlls/gdi32/*|*/dlls/wow64*) ;;
+                */dlls/ucrtbase/*|*/dlls/msvcr*|*/dlls/vcruntime*|*/dlls/concrt*|*/dlls/vcomp*|*/dlls/sechost/*) ;;
+                */dlls/winevulkan/*|*/dlls/vulkan-1/*|*/dlls/opengl32/*|*/dlls/dxgi/*|*/dlls/wined3d/*) ;;
+                */dlls/ddraw/*|*/dlls/d3d8/*|*/dlls/d3d9/*|*/dlls/d3d1[0-2]*|*/dlls/dcomp/*) ;;
+                */dlls/d3dx9_36/math.c*|*/dlls/d3dx9_36/effect.c*|*/dlls/d3dx9_36/preshader.c*) ;;
+                */dlls/xaudio*|*/dlls/xactengine*|*/dlls/x3daudio*|*/dlls/xapofx*|*/libs/faudio/*) ;;
+                */dlls/dsound/*|*/dlls/mmdevapi/*|*/dlls/wineaaudio*|*/dlls/winmm/*|*/dlls/msacm*) ;;
+                */dlls/winegstreamer/*|*/dlls/winedmo/*|*/dlls/mf*|*/dlls/quartz/*|*/dlls/colorcnv/*|*/libs/mpg123/*) ;;
+                */dlls/xinput*|*/dlls/dinput*|*/dlls/hid/*|*/dlls/winebus*|*/dlls/winehid*|*/dlls/wineandroid*) ;;
+                */dlls/ws2_32/*|*/dlls/bcrypt*|*/dlls/gdiplus/*|*/dlls/dwrite/*|*/dlls/d2d1/*) ;;
+                */dlls/windowscodecs/*|*/libs/zlib/*|*/libs/png/*|*/libs/jpeg/*|*/libs/musl/*) ;;
+                */dlls/msvcp*|*/dlls/combase/*|*/dlls/ole32/*|*/dlls/oleaut32/*|*/dlls/rpcrt4/*) set -- "$@" -O2 ;;
+                *) set -- "$@" -Os ;;
+              esac ;;
+          esac
+          SH
+          python3 - <<'PY'
+          path = "scripts/wine.sh"
+          text = open(path).read()
+          small = open("small.sh").read()
+          # A recipe that has changed must not quietly stay as it was.
+          wrap = '  ccache_wrap clang "$LLVM_MINGW_ROOT/bin/clang" "${cfg[@]}"\n'
+          assert text.count(wrap) == 1
+          put = "  { head -n1 \"$CCACHE_WRAP/clang\"; cat <<'SMALL'\n" + small + "SMALL\n" + \
+              "  tail -n +2 \"$CCACHE_WRAP/clang\"; } > \"$CCACHE_WRAP/clang.new\"\n" + \
+              "  chmod +x \"$CCACHE_WRAP/clang.new\" && mv \"$CCACHE_WRAP/clang.new\" \"$CCACHE_WRAP/clang\"\n"
+          open(path, "w").write(text.replace(wrap, wrap + put))
+          PY
+          rm small.sh
+          bash -n scripts/wine.sh
       # Newer releases than the recipes name. Neither changes what it asks of Wine.
       - run: |
           python3 - <<'PY'
