@@ -22,7 +22,9 @@ std::shared_ptr<Diary> Diary::open() {
     return diary;
 }
 
-Diary::Diary(std::string path) : path_(std::move(path)) {
+Diary::Diary(std::string path) : path_(std::move(path)) { read(); }
+
+void Diary::read() {
     auto data = readWhole(path_);
     if (data.size() < FRONT || memcmp(data.data(), MARK, 8)) return;
     uint64_t sum = hashBytes(data.data() + FRONT, data.size() - FRONT).lo;
@@ -31,7 +33,7 @@ Diary::Diary(std::string path) : path_(std::move(path)) {
         uint16_t size;
         memcpy(&size, &data[at + 1], 2);
         if (at + 3 + size > data.size()) break;
-        entries_[std::string(&data[at + 3], size)].runs = uint8_t(data[at]);
+        entries_.try_emplace(std::string(&data[at + 3], size), Entry{uint8_t(data[at])});
         at += 3 + size;
     }
 }
@@ -64,6 +66,8 @@ void Diary::save() {
         Guard guard(lock_);
         if (!fresh_) return;
         fresh_ = false;
+        // The libraries for 9 and for 11 each have one of these, and some programs use both.
+        read();
         size_t count = 0;
         for (auto& [what, entry] : entries_) {
             uint8_t runs = entry.today ? 0 : uint8_t(entry.runs + 1);

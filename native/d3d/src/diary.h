@@ -25,6 +25,8 @@ public:
     void save();
 
 private:
+    // Adds what the file has that is not known here.
+    void read();
     struct Entry {
         uint8_t runs = 0;      // since it was last asked for
         bool today = false;
