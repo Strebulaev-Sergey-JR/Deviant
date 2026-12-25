@@ -138,6 +138,15 @@ for kind in OWN OWN OWN OWN OWN OWN OWN OWN READY READY READY; do
         as_app "cat \"$logs/$log.txt\"" > "$results/time-$n.$log.txt" 2>&1
     done
 done
+echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false,"translator":"OWN"}' > "$results/0.json"
+device push "$results/0.json" /data/local/tmp/0.json >/dev/null
+as_app "cp /data/local/tmp/0.json files/settings/0.json"
+for round in 1 2 3; do
+    start cpu64.exe 'GAMEDECK_TEST_FILE=C:\\gamedeck-test.log;WINEDEBUG=err+all'
+    wait_for '^[0-9]+ failed' 120
+    collect "looking$round"
+    grep -E 'FAILED|looking|alone|of 4000|not there|code number|ended with|failed$' "$results/looking$round.test.log"
+done
 exit 0
 fi
 

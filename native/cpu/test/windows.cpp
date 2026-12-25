@@ -331,7 +331,9 @@ int main() {
     threads();
     unevenLocks();
     stopping();
-    looking();
+    // Wine 11.16 itself crashes some of the 64-bit threads that are stopped. The one in the app does not.
+    if (getenv("GAMEDECK_TEST_NO_LOOKING")) printf("       threads are not looked at here\n");
+    else looking();
 
     WNDCLASSW kind = {};
     kind.lpfnWndProc = procedure;
