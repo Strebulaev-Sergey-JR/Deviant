@@ -100,6 +100,10 @@
     <string name="option_screen">Разрешение</string>
     <string name="option_screen_note">Ниже разрешение — выше FPS</string>
     <string name="option_frame_limit">Лимит FPS</string>
+    <string name="option_save_memory">Экономия ОЗУ</string>
+    <string name="option_save_memory_note">Неиспользуемое переносится в хранилище</string>
+    <string name="option_small_textures">Сжатие текстур</string>
+    <string name="option_small_textures_note">Намного меньше ОЗУ, картинка почти та же</string>
     <string name="option_textures">Качество текстур</string>
     <string name="option_textures_note">Ниже качество — меньше расход ОЗУ, реже вылеты</string>
     <string name="option_direct3d">Рендер Direct3D</string>

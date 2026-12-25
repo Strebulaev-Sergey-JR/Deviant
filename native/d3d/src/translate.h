@@ -16,6 +16,9 @@ struct Binding {
     uint8_t offsetIndex = 255;    // among the buffers whose start may lie between two aligned addresses
     uint8_t reads = 0, writes = 0;
     uint32_t size = 0;            // of constants, in bytes
+    bool exact = false;           // of a texture: single texels of it are read,
+    bool measured = false;        // or its size,
+    uint16_t samplers = 0;        // and with which samplers it is looked at
 };
 
 struct TranslateOptions {

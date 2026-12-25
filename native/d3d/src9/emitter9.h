@@ -101,7 +101,8 @@ protected:
         auto shape = dim == 3 ? spv::Dim::Cube : dim == 4 ? spv::Dim::Dim3D : spv::Dim::Dim2D;
         t.imageType = s.type(O::OpTypeImage, {tF(), uint32_t(shape), t.compared ? 1u : 0u, 0, 0, 1, uint32_t(spv::ImageFormat::Unknown)});
         t.texture = s.variable(t.imageType, StorageClass::UniformConstant);
-        place(t.texture, {.kind = Binding::Kind::Texture, .slot = uint8_t(slot), .dim = dim == 3 ? DIM_CUBE : dim == 4 ? DIM_3D : DIM_2D});
+        place(t.texture, {.kind = Binding::Kind::Texture, .slot = uint8_t(slot), .dim = dim == 3 ? DIM_CUBE : dim == 4 ? DIM_3D : DIM_2D,
+                          .samplers = uint16_t(slot < 16 ? 1u << slot : 0)});
         t.sampler = s.variable(s.type(O::OpTypeSampler), StorageClass::UniformConstant);
         place(t.sampler, {.kind = Binding::Kind::Sampler, .slot = uint8_t(slot)});
         return t;

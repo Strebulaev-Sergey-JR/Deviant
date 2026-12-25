@@ -56,6 +56,8 @@ private:
 
 class Buffer;
 class Image;
+class View;
+struct Keep;
 
 class Resource : public Counted {
 public:
@@ -68,8 +70,13 @@ public:
     // The submission ahead of which it was written, apart from the order of all else.
     uint64_t earlyUse = 0;
     bool clearWaits = false;
+    uint32_t version = 0;  // goes up whenever it is written to
+    // Of an image in the store: whether a part of it is gone, and whether it is anything but as the game made it.
+    std::atomic<bool> absent = false, altered = false;
     // Kept by the thread that draws, for what the processor reads: the last command that names it.
     uint64_t lastCommand = 0;
+    // Since when it is drawn into time and again, and when it last was.
+    ULONGLONG drawnSince = 0, drawnAt = 0;
     uint32_t bind = 0;       // D3D11_BIND flags
     bool dxgiOwner = false;  // whether it is what a swap chain shows
     bool shares = false;     // whether other devices see it as well
@@ -193,8 +200,12 @@ public:
     uint32_t subresources() const { return desc.mips * desc.layers; }
     // How [mip] lies in plain memory, rows one after another.
     SubresourceLayout packed(uint32_t mip) const;
-    VkImageView view(VkImageViewType type, const Format& format, VkImageAspectFlags aspects, VkImageUsageFlags usage, uint32_t mip, uint32_t mips,
-                     uint32_t layer, uint32_t layers, bool swizzle);
+    // An image like this one with nothing in it, but kept [as] another format, or without the first [less] mips.
+    HRESULT make(VkFormat as, uint32_t less, VkImage& image, Memory& memory) const;
+    // Puts another image in the place of the present one, for all views of it. The recording thread.
+    void become(VkImage image, const Memory& memory, VkFormat instead, uint32_t gone);
+    // Makes those views that could not be had before. The recording thread.
+    bool renew();
     // Writes a part of an image from memory laid out as [rowPitch] says.
     static void fill(uint8_t* to, const SubresourceLayout& layout, const Format& format, VkExtent3D size, const void* from, uint32_t rowPitch, uint32_t slicePitch);
     // Where in plain memory texels may begin for the chip to copy them.
@@ -207,6 +218,11 @@ public:
     // On a phone with little memory: how many of the largest mips are not kept. The game is not
     // told, and all numbers but those given to Vulkan are the game's.
     uint32_t dropped = 0;
+    // The store's: how many more are gone just now, and the format it is kept in, if not its own.
+    uint32_t gone = 0;
+    VkFormat instead = VK_FORMAT_UNDEFINED;
+    std::unique_ptr<Keep> keep;
+    std::vector<View*> views;  // behind the lock for views
     VkImage handle = VK_NULL_HANDLE;
     Memory memory;
 
@@ -345,6 +361,10 @@ public:
     Gpu& gpu;
     // Of an image: which part.
     VkImageView view = VK_NULL_HANDLE;
+    // Makes [view] of what the rest says. False when it cannot be had.
+    bool look(VkImageViewType type, VkImageAspectFlags aspects, VkImageUsageFlags usage, bool swizzle);
+    // The same again, for what the image is now. The lock for views is held.
+    bool lookAgain();
     uint32_t mip = 0, mips = 1, layer = 0, layers = 1;
     Format format;
     // Of a buffer: which bytes.
@@ -368,6 +388,10 @@ private:
         VkBufferView view;
     };
     std::vector<Texels> texels_;
+    VkImageViewType type_ = VK_IMAGE_VIEW_TYPE_2D;
+    VkImageAspectFlags aspects_ = 0;
+    VkImageUsageFlags usage_ = 0;
+    bool swizzle_ = false, listed_ = false;
 };
 
 template <class Interface>

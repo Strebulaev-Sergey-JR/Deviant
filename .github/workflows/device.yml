@@ -78,6 +78,10 @@ jobs:
       - name: Prepare the kernel and tools
         run: |
           grep -q binder /proc/filesystems || sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
+          # Phones have memory that is compressed, runners may have none to swap to.
+          if [ -z "$(swapon --show)" ]; then
+            sudo fallocate -l 3G /swap && sudo chmod 600 /swap && sudo mkswap /swap > /dev/null && sudo swapon /swap
+          fi
           sudo apt-get update -qq
           sudo apt-get install -y -qq adb
       # Ends before the job does, so that the results are still uploaded.

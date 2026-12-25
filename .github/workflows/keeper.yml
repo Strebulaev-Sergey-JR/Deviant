@@ -1,0 +1,36 @@
+# Tests the part of Wine that puts away the memory a program does not use, without Wine.
+name: keeper
+on:
+  pull_request:
+    paths: [native/wine/**, .github/workflows/keeper.yml]
+  push:
+    branches: [main]
+    paths: [native/wine/**, .github/workflows/keeper.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: keeper-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  keeper:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Phones have memory that is compressed, runners may have none to swap to.
+      - run: |
+          sudo fallocate -l 3G /swap && sudo chmod 600 /swap && sudo mkswap /swap > /dev/null && sudo swapon /swap
+          swapon --show
+          uname -r
+      - run: |
+          mkdir kept code
+          gcc -std=gnu17 -O2 -Wall -Wextra -DKEEPER_TEST -D_GNU_SOURCE -rdynamic -o keeper \
+            native/wine/keeper.c native/wine/test/keeper.c -pthread -ldl
+          GAMEDECK_KEEP=$PWD/kept GAMEDECK_KEEP_CODE=$PWD/code GAMEDECK_KEEP_PACE=50 ./keeper 40

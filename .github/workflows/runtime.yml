@@ -103,6 +103,13 @@ jobs:
           for part, after in (("wine", "  checkout-submodules: false\n"),
                               ("fex", "  path: elements/fex/patches/suspend-all-threads-unlock.patch\n")):
               sources = ""
+              # Files of our own that become a part of it.
+              for source in sorted(glob.glob(f"gamedeck/native/{part}/*.[ch]")):
+                  lines = open(source).read().splitlines(keepends=True)
+                  target = f"dlls/ntdll/unix/{os.path.basename(source)}"
+                  with open(f"{source}.patch", "w") as patch:
+                      patch.write(f"--- /dev/null\n+++ b/{target}\n@@ -0,0 +1,{len(lines)} @@\n")
+                      patch.writelines("+" + line for line in lines)
               for patch in sorted(glob.glob(f"gamedeck/native/{part}/*.patch")):
                   name = f"elements/{part}/patches/deviant-{os.path.basename(patch)}"
                   os.makedirs(os.path.dirname(name), exist_ok=True)
@@ -171,7 +178,7 @@ jobs:
           old=${{ steps.build.outputs.name }}
           # A published runtime is never replaced, so a change to the script makes a new name.
           # So does a change to what is left out, which is written down here, or to Wine and FEX.
-          new=$old-legacy-$(cat ../../gamedeck/tools/dxvk-legacy.sh ../../gamedeck/.github/workflows/runtime.yml ../../gamedeck/native/{wine,fex}/*.patch | sha256sum | cut -c1-8)
+          new=$old-legacy-$(cat ../../gamedeck/tools/dxvk-legacy.sh ../../gamedeck/.github/workflows/runtime.yml ../../gamedeck/native/{wine,fex}/*.patch ../../gamedeck/native/wine/*.[ch] | sha256sum | cut -c1-8)
           mkdir ../../stage && tar -xJf "$old.tar.xz" -C ../../stage
           ../../gamedeck/tools/dxvk-legacy.sh ../../stage
           # What neither a game nor Steam uses: a debugger, a recorder of shaders, a theme for windows

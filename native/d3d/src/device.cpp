@@ -3,6 +3,7 @@
 #include "context.h"
 #include "log.h"
 #include "ready.h"
+#include "store.h"
 
 #include <algorithm>
 #include <type_traits>
@@ -42,6 +43,7 @@ Device::Device(std::shared_ptr<Gpu> gpu, IDXGIAdapter* adapter, D3D_FEATURE_LEVE
     queries_ = std::make_unique<QueryPools>(*gpu_);
     pipelines_ = std::make_unique<Pipelines>(*gpu_);
     renderer_ = std::make_unique<Renderer>(*gpu_, *pipelines_, *queries_);
+    gpu_->store = Store::open(*gpu_);
     queue_ = std::make_unique<CommandQueue>(*renderer_);
     immediate_ = new Context(this, false, 0);
 }
@@ -53,6 +55,7 @@ Device::~Device() {
         Guard guard(gpu_->queueLock);
         gpu_->vk.DeviceWaitIdle(gpu_->device);
     }
+    gpu_->store.reset();
     renderer_.reset();
     pipelines_.reset();
     gpu_->finish();

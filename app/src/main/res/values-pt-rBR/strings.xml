@@ -100,6 +100,10 @@
     <string name="option_screen">Resolução</string>
     <string name="option_screen_note">Menos nitidez roda mais rápido</string>
     <string name="option_frame_limit">Limite de FPS</string>
+    <string name="option_save_memory">Economizar RAM</string>
+    <string name="option_save_memory_note">O que não é usado vai para o armazenamento</string>
+    <string name="option_small_textures">Comprimir texturas</string>
+    <string name="option_small_textures_note">Bem menos RAM, imagem quase igual</string>
     <string name="option_textures">Qualidade das texturas</string>
     <string name="option_textures_note">Menos detalhe usa menos RAM e fecha menos</string>
     <string name="option_direct3d">Renderizador Direct3D</string>

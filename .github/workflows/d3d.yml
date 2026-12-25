@@ -50,6 +50,20 @@ jobs:
           name: d3d-${{ matrix.architecture }}
           path: out
 
+  # The encoder for textures, against ARM's own decoder.
+  textures:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -qq -y clang astcenc
+          clang++ -std=c++20 -O2 -fno-exceptions -fno-rtti -fno-math-errno -march=armv8-a -Wall -Wextra -o astc \
+            native/d3d/test/host/astc.cpp native/d3d/src/astc.cpp
+          ./astc "$(ls /usr/bin/astcenc* | head -n 1)"
+
   draw:
     needs: build
     if: ${{ !cancelled() }}
@@ -57,7 +71,8 @@ jobs:
       fail-fast: false
       matrix:
         # DXVK runs the same tests to show that they ask for the right thing.
-        direct3d: [own, dxvk]
+        # The third keeps every texture on the disk that is not looked at for a moment.
+        direct3d: [own, kept, dxvk]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -79,7 +94,7 @@ jobs:
             https://raw.githubusercontent.com/mozilla/fxc2/807d26f4e4e9e9d0d0d6c1e05493b28eafb20e91/dll/d3dcompiler_47.dll
           [ "$(git hash-object tests/d3dcompiler_47.dll)" = b1202611d2b455389e785d9a187db0538627113a ]
       - name: Take Deviant's own
-        if: matrix.direct3d == 'own'
+        if: matrix.direct3d != 'dxvk'
         run: |
           cp out/x86_64-windows/*.dll tests/
           {
@@ -109,15 +124,82 @@ jobs:
           timeout 120 xvfb-run -a wineboot -i
           cd tests
           export GAMEDECK_TEST_VIDEO="$(winepath -w video.mp4 2> /dev/null)"
-          timeout 90 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe $TESTS > out.log 2> wine.log || true
+          if [ ${{ matrix.direct3d }} = kept ]; then
+            mkdir store
+            export GAMEDECK_TEXTURE_STORE="$(winepath -w store 2> /dev/null)" GAMEDECK_TEXTURE_SETTLE=60 GAMEDECK_TEXTURE_IDLE=250 GAMEDECK_TEXTURE_LEAST=1
+          fi
+          timeout 150 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe $TESTS > out.log 2> wine.log || true
           grep -v '^info\|^    Objects\|^        \[' out.log | cut -c 1-1000 | head -n 400 || true
           grep -qE '^[1-9][0-9]* tests, 0 failed' out.log
-          ! grep -E 'VUID|SYNC-HAZARD|Validation Error' out.log
+          if grep -E 'VUID|SYNC-HAZARD|Validation Error' out.log; then exit 1; fi
+          if [ ${{ matrix.direct3d }} = kept ]; then
+            cat store/state
+            grep -qE 'left [1-9][0-9]* back [1-9]' store/state
+          fi
           # As on a phone with little memory.
-          [ ${{ matrix.direct3d }} = dxvk ] || GAMEDECK_TEXTURE_SKIP=1 timeout 60 xvfb-run -a wine test.exe large_texture
+          [ ${{ matrix.direct3d }} != own ] || GAMEDECK_TEXTURE_SKIP=1 timeout 60 xvfb-run -a wine test.exe large_texture
       - name: What was written on the way
         if: always()
         run: "[ ! -e tests/wine.log ] || grep -v '^$' tests/wine.log | sort | uniq -c | sort -rn | head -n 60"
+
+  # The formats of phones: no released software driver has them yet, so it is built here.
+  draw-small:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    timeout-minutes: 25
+    env:
+      HOME: /root
+      MESA: 80b500ce96678ba025c26a8e80e5eef0956897f2
+      WINEDEBUG: -all
+      WINEDLLOVERRIDES: d3d11,dxgi,d3dcompiler_47=n;mscoree,mshtml=
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: d3d-x86_64
+          path: out
+      - name: Install Wine and what builds the driver
+        run: |
+          pacman -Syu --noconfirm --needed wine vulkan-tools vulkan-validation-layers xorg-server-xvfb git base-devel meson ninja cmake \
+            python-mako python-yaml python-packaging python-pycparser glslang spirv-tools spirv-llvm-translator libclc clang llvm wayland-protocols libdrm libxshmfence libxrandr \
+            libxext libxfixes libxcb xcb-util-keysyms libx11
+          echo "LLVM=$(llvm-config --version)" >> "$GITHUB_ENV"
+      - id: driver
+        uses: actions/cache@v6
+        with:
+          path: /opt/driver
+          key: lavapipe-${{ env.MESA }}-${{ env.LLVM }}
+      - name: Build the driver
+        if: steps.driver.outputs.cache-hit != 'true'
+        run: |
+          git init -q mesa && cd mesa
+          git fetch -q --depth 1 https://gitlab.freedesktop.org/mesa/mesa.git "$MESA" && git checkout -q FETCH_HEAD
+          meson setup build --prefix /opt/driver --libdir lib -Dbuildtype=release -Dgallium-drivers=llvmpipe -Dvulkan-drivers=swrast -Dllvm=enabled \
+            -Dplatforms=x11 -Dglx=disabled -Degl=disabled -Dgbm=disabled -Dopengl=false -Dgles1=disabled -Dgles2=disabled -Dvideo-codecs= > setup.log || { tail -n 40 setup.log; exit 1; }
+          ninja -C build install > build.log || { grep -A 20 FAILED build.log | head -n 60; exit 1; }
+      - run: |
+          mkdir -p tests/store
+          cp out/test.exe out/x86_64-windows/*.dll tests/
+          cd tests
+          curl -fsSL --retry 5 --retry-all-errors -O \
+            https://raw.githubusercontent.com/mozilla/fxc2/807d26f4e4e9e9d0d0d6c1e05493b28eafb20e91/dll/d3dcompiler_47.dll
+          [ "$(git hash-object d3dcompiler_47.dll)" = b1202611d2b455389e785d9a187db0538627113a ]
+          export VK_DRIVER_FILES="$(ls /opt/driver/share/vulkan/icd.d/*.json)"
+          vulkaninfo 2> /dev/null | grep -E 'driverInfo|ASTC_LDR'
+          timeout 120 xvfb-run -a wineboot -i
+          export GAMEDECK_TEXTURE_STORE="$(winepath -w store 2> /dev/null)" GAMEDECK_TEXTURE_SETTLE=60 GAMEDECK_TEXTURE_IDLE=250 GAMEDECK_TEXTURE_SMALL=1
+          export VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation
+          # The second time all of it is known from the first.
+          for turn in 1 2; do
+            timeout 150 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe kept_whole kept_mips kept_drawn kept_exact kept_copied kept_views kept_blocks kept_targets kept_many kept_end > out.log 2> wine.log || true
+            grep -v '^info\|^    Objects\|^        \[' out.log | cut -c 1-1000 | head -n 200
+            cat store/state
+            grep -qE '^[1-9][0-9]* tests, 0 failed' out.log
+            # Wine asks for an extension without one that it needs; that is not ours.
+            if grep -E 'VUID|Validation Error' out.log | grep -v VUID-vkCreateDevice-ppEnabledExtensionNames-01387; then exit 1; fi
+            [ $turn = 2 ] || grep -qE 'shrunk [1-9]' store/state
+          done
 
   # As on a phone: an ARM processor, the libraries built for it, and the program translated by FEX.
   draw-on-arm:
@@ -169,7 +251,7 @@ jobs:
           export GAMEDECK_TEST_VIDEO="$(winepath -w video.mp4 2> /dev/null)"
           # Several times, since what goes wrong between threads does not do so each time.
           for turn in 1 2 3 4; do
-            WINEDEBUG=-all,+loaddll timeout 120 wine test.exe > out.log 2> wine.log || true
+            WINEDEBUG=-all,+loaddll timeout 180 wine test.exe > out.log 2> wine.log || true
             if ! grep -qE '^[1-9][0-9]* tests, 0 failed' out.log; then
               echo "turn $turn"
               cut -c 1-1000 out.log | head -n 400

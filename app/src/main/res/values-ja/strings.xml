@@ -100,6 +100,10 @@
     <string name="option_screen">解像度</string>
     <string name="option_screen_note">低いほど速く動きます</string>
     <string name="option_frame_limit">FPS上限</string>
+    <string name="option_save_memory">メモリを節約</string>
+    <string name="option_save_memory_note">使わないデータをストレージへ移します</string>
+    <string name="option_small_textures">テクスチャを圧縮</string>
+    <string name="option_small_textures_note">メモリを大幅に減らし、画質はほぼ同じ</string>
     <string name="option_textures">テクスチャ品質</string>
     <string name="option_textures_note">下げるとメモリが減り、落ちにくくなります</string>
     <string name="option_direct3d">Direct3Dレンダラー</string>

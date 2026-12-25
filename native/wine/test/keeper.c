@@ -1,0 +1,300 @@
+/* Tries native/wine/keeper.c without Wine: threads read, write, take and free memory while it moves
+ * that away, and all of it has to stay right. */
+#include <fcntl.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "../keeper.h"
+
+#define PIECE 65536u
+#define MB    ((size_t)1 << 20)
+
+enum { NEVER = 256, SOMETIMES = 64, OFTEN = 24, EMPTY = 64, CODE = 16 };
+
+static pthread_mutex_t lock;
+static struct { char *start; size_t size; int prot; } known[8];
+static int known_count, failures;
+int gamedeck_rest_asked;  /* as native/rest has it */
+static atomic_int stop;
+static atomic_ulong waited, wrong;
+
+static void check( const char *name, int good )
+{
+    printf( "%s %s\n", good ? "ok    " : "FAILED", name );
+    failures += !good;
+}
+
+/* The part of Wine. */
+int keeper_hold( void *addr, size_t size, int *prot )
+{
+    int i;
+
+    pthread_mutex_lock( &lock );
+    for (i = 0; i < known_count; i++)
+    {
+        if ((char *)addr < known[i].start || (char *)addr + size > known[i].start + known[i].size) continue;
+        *prot = known[i].prot;
+        return 1;
+    }
+    pthread_mutex_unlock( &lock );
+    return 0;
+}
+
+void keeper_let_go(void) { pthread_mutex_unlock( &lock ); }
+
+static int prot_of( const char *addr )
+{
+    int i;
+
+    for (i = 0; i < known_count; i++)
+        if (addr >= known[i].start && addr < known[i].start + known[i].size) return known[i].prot;
+    return 0;
+}
+
+static void fault( int number, siginfo_t *info, void *context )
+{
+    char *page = (char *)((uintptr_t)info->si_addr & ~(uintptr_t)4095);
+
+    (void)context;
+    pthread_mutex_lock( &lock );
+    if (!keeper_moves( page ) || !(prot_of( page ) & PROT_WRITE)) { signal( number, SIG_DFL ); }
+    else mprotect( page, 4096, prot_of( page ));
+    pthread_mutex_unlock( &lock );
+    atomic_fetch_add( &waited, 1 );
+}
+
+static char *take( size_t megabytes, int prot )
+{
+    /* 64 KB and more, as Windows gives it out */
+    char *ptr = mmap( NULL, megabytes * MB + PIECE, prot, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0 );
+
+    ptr = (char *)(((uintptr_t)ptr + PIECE - 1) & ~(uintptr_t)(PIECE - 1));
+    pthread_mutex_lock( &lock );
+    known[known_count].start = ptr;
+    known[known_count].size = megabytes * MB;
+    known[known_count++].prot = prot;
+    pthread_mutex_unlock( &lock );
+    return ptr;
+}
+
+/* What does not become small by being compressed, as in a game. */
+static uint64_t value( size_t n ) { n = (n + 1) * 0x9E3779B97F4A7C15ull; return (n ^ n >> 29) * 0xBF58476D1CE4E5B9ull; }
+
+static uint64_t next( uint64_t *seed )
+{
+    *seed ^= *seed << 13;
+    *seed ^= *seed >> 7;
+    return *seed ^= *seed << 17;
+}
+
+/* Every page of this has a counter that has to go up by one each time, and a copy of it. */
+struct toucher { char *start; size_t pages; unsigned int part, parts, pause; uint32_t *counts; };
+
+static void *touch( void *arg )
+{
+    struct toucher *t = arg;
+    uint64_t seed = 88172645463325252ull + t->part;
+
+    while (!stop)
+    {
+        int i;
+        for (i = 0; i < 256; i++)
+        {
+            size_t page = next( &seed ) % (t->pages / t->parts) * t->parts + t->part;
+            volatile uint64_t *at = (volatile uint64_t *)(t->start + page * 4096);
+            uint32_t count = t->counts[page];
+
+            if (at[0] != count || at[511] != value( count ) || at[256] != page) atomic_fetch_add( &wrong, 1 );
+            t->counts[page] = ++count;
+            at[0] = count;
+            at[511] = value( count );
+        }
+        if (t->pause) usleep( t->pause );
+    }
+    return NULL;
+}
+
+static void *churn( void *arg )
+{
+    uint64_t seed = 1234567;
+
+    (void)arg;
+    while (!stop)
+    {
+        size_t size = (next( &seed ) % 64 + 1) * PIECE, i;
+        char *ptr;
+
+        pthread_mutex_lock( &lock );
+        ptr = mmap( NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0 );
+        pthread_mutex_unlock( &lock );
+        for (i = 0; i < size; i += 4096) *(size_t *)(ptr + i) = i ^ size;
+        usleep( 20000 );
+        for (i = 0; i < size; i += 4096) if (*(size_t *)(ptr + i) != (i ^ size)) atomic_fetch_add( &wrong, 1 );
+        pthread_mutex_lock( &lock );
+        munmap( ptr, size );
+        pthread_mutex_unlock( &lock );
+    }
+    return NULL;
+}
+
+static size_t field( const char *name )
+{
+    static char text[512];
+    char path[512], *at;
+    int count;
+    FILE *f;
+
+    snprintf( path, sizeof(path), "%s/state-%u", getenv( "GAMEDECK_KEEP" ), (unsigned int)getpid() );
+    if (!(f = fopen( path, "r" ))) return 0;
+    count = fread( text, 1, sizeof(text) - 1, f );
+    fclose( f );
+    text[count] = 0;
+    return (at = strstr( text, name )) ? strtoull( at + strlen( name ), NULL, 10 ) : 0;
+}
+
+static size_t taken( int compressed )
+{
+    size_t all = 0, value;
+    char line[256];
+    FILE *f = fopen( "/proc/self/smaps_rollup", "r" );
+
+    while (fgets( line, sizeof(line), f ))
+        if (sscanf( line, "Private_Dirty: %zu", &value ) == 1 || (compressed && sscanf( line, "SwapPss: %zu", &value ) == 1)) all += value;
+    fclose( f );
+    return all;
+}
+
+static void kept_code( const char *folder )
+{
+    char name[256];
+    size_t size = 5 * PIECE + 8192, i;
+    unsigned char *data = malloc( size ), *map;
+    struct kept_code *one, *two;
+    int fd;
+
+    for (i = 0; i < size / 8; i++) ((uint64_t *)data)[i] = value( i );
+    snprintf( name, sizeof(name), "%s/program", folder );
+    fd = open( name, O_RDWR | O_CREAT | O_TRUNC, 0600 );
+    if (write( fd, data, size ) != (ssize_t)size) return;
+    one = kept_code_open( fd, 512, size );
+    two = kept_code_open( fd, 512, size );
+    check( "code to share has a place", one && two );
+    if (!one || !two) return;
+    check( "nothing is there at first", !kept_code_map( one, 0, PIECE ));
+    check( "it takes a piece", kept_code_put( one, 5, data + 5 * PIECE, 8192 ) && kept_code_put( one, 1, data + PIECE, PIECE ));
+    map = kept_code_map( two, 5, 8192 );
+    check( "another one finds it", map && !memcmp( map, data + 5 * PIECE, 8192 ));
+    check( "but not its neighbour", !kept_code_map( two, 4, PIECE ));
+    kept_code_close( two );
+    kept_code_close( one );
+    /* as if the phone had gone off while writing */
+    snprintf( name, sizeof(name), "find %s -name '*-*' -type f -size +300k -exec sh -c 'printf x | dd of=\"$1\" bs=1 seek=70000 conv=notrunc 2> /dev/null' _ {} \\;", folder );
+    if (system( name )) return;
+    one = kept_code_open( fd, 512, size );
+    check( "what was not written whole is not taken", !kept_code_map( one, 1, PIECE ));
+    check( "the rest is", (map = kept_code_map( one, 5, 8192 )) && !memcmp( map, data + 5 * PIECE, 8192 ));
+}
+
+int main( int argc, char **argv )
+{
+    struct sigaction action = { .sa_sigaction = fault, .sa_flags = SA_SIGINFO };
+    pthread_mutexattr_t attr;
+    pthread_t threads[8];
+    struct toucher some[2], many[2];
+    int seconds = argc > 1 ? atoi( argv[1] ) : 40, count = 0, i;
+    char *never, *sometimes, *often, *empty, *code;
+    size_t before, after, n, bad = 0;
+
+    kept_code( getenv( "GAMEDECK_KEEP_CODE" ));
+    pthread_mutexattr_init( &attr );
+    pthread_mutexattr_settype( &attr, PTHREAD_MUTEX_RECURSIVE );
+    pthread_mutex_init( &lock, &attr );
+    sigaction( SIGSEGV, &action, NULL );
+
+    never = take( NEVER, PROT_READ | PROT_WRITE );
+    for (n = 0; n < NEVER * MB / 8; n++) ((uint64_t *)never)[n] = value( n );
+    empty = take( EMPTY, PROT_READ | PROT_WRITE );
+    memset( empty, 0, EMPTY * MB );
+    code = take( CODE, PROT_READ | PROT_WRITE | PROT_EXEC );
+    for (n = 0; n < CODE * MB / 8; n++) ((uint64_t *)code)[n] = value( n + 7 );
+#ifdef __aarch64__
+    ((uint32_t *)code)[0] = 0x52800540;  /* mov w0, #42 */
+    ((uint32_t *)code)[1] = 0xD65F03C0;  /* ret */
+#else
+    memcpy( code, "\xB8\x2A\x00\x00\x00\xC3", 6 );
+#endif
+    __builtin___clear_cache( code, code + 8 );
+    sometimes = take( SOMETIMES, PROT_READ | PROT_WRITE );
+    often = take( OFTEN, PROT_READ | PROT_WRITE );
+    for (i = 0; i < 2; i++)
+    {
+        some[i] = (struct toucher){ sometimes, SOMETIMES * MB / 4096, i, 2, 60000, NULL };
+        many[i] = (struct toucher){ often, OFTEN * MB / 4096, i, 2, 500, NULL };
+    }
+    some[0].counts = some[1].counts = calloc( some[0].pages, 4 );
+    many[0].counts = many[1].counts = calloc( many[0].pages, 4 );
+    for (n = 0; n < some[0].pages; n++) { ((uint64_t *)(sometimes + n * 4096))[511] = value( 0 ); ((uint64_t *)(sometimes + n * 4096))[256] = n; }
+    for (n = 0; n < many[0].pages; n++) { ((uint64_t *)(often + n * 4096))[511] = value( 0 ); ((uint64_t *)(often + n * 4096))[256] = n; }
+
+    before = taken( 1 );
+    keeper_start();
+    for (i = 0; i < 2; i++)
+    {
+        pthread_create( &threads[count++], NULL, touch, &some[i] );
+        pthread_create( &threads[count++], NULL, touch, &many[i] );
+    }
+    pthread_create( &threads[count++], NULL, churn, NULL );
+    for (i = 0; i < seconds; i++)
+    {
+        sleep( 1 );
+        /* closed for a while and opened again, it is what it was */
+        if (i == 15 || i == 25)
+        {
+            pthread_mutex_lock( &lock );
+            mprotect( never + 8 * MB, 8 * MB, i == 15 ? PROT_NONE : PROT_READ | PROT_WRITE );
+            pthread_mutex_unlock( &lock );
+        }
+        if (i % 5 == 4)
+            printf( "       %2d s: %zu MB, on the disk %zu MB, may write %zu MB, %lu faults waited\n", i + 1, taken( 1 ) >> 10,
+                    field( "disk " ) >> 10, field( "left " ) >> 10, (unsigned long)waited );
+    }
+    after = taken( 1 );
+    printf( "       %zu MB before, %zu MB after, %zu MB on the disk\n", before >> 10, after >> 10, field( "disk " ) >> 10 );
+    check( "less than half of the memory is left", after * 2 < before );
+    check( "what nobody looks at is on the disk", field( "disk " ) > (NEVER - 16) * 1024 );
+    /* more than once would wear the disk out */
+    check( "it is not written over and over", field( "left " ) > (1024 - 2 * (NEVER + SOMETIMES + CODE)) * 1024 );
+    check( "moved code runs", ((int (*)(void))code)() == 42 );
+    stop = 1;
+    for (i = 0; i < count; i++) pthread_join( threads[i], NULL );
+    for (n = 0; n < NEVER * MB / 8; n++) bad += ((uint64_t *)never)[n] != value( n );
+    for (n = 1; n < CODE * MB / 8; n++) bad += ((uint64_t *)code)[n] != value( n + 7 );
+    for (n = 0; n < EMPTY * MB / 8; n++) bad += ((uint64_t *)empty)[n] != 0;
+    printf( "       %zu words changed, %lu pages were wrong\n", bad, (unsigned long)wrong );
+    check( "nothing was lost", !bad && !wrong );
+
+    /* freed memory frees its place */
+    pthread_mutex_lock( &lock );
+    munmap( never, NEVER * MB );
+    known[0].size = 0;
+    pthread_mutex_unlock( &lock );
+    sleep( 5 );
+    check( "freed memory leaves the disk", field( "disk " ) < (SOMETIMES + CODE + OFTEN + EMPTY) * 1024 );
+
+    gamedeck_rest_asked++;
+    for (i = 0; i < 100 && !field( "rests " ); i++) usleep( 100000 );
+    after = taken( 0 );  /* what is in use may stay compressed */
+    printf( "       %zu MB once all was put away\n", after >> 10 );
+    check( "everything goes when asked for", field( "rests " ) == 1 && after < 40 * 1024 );
+    printf( "%d failed\n", failures );
+    return failures != 0;
+}

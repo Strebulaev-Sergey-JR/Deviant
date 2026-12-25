@@ -2,6 +2,7 @@
 
 #include "device.h"
 #include "log.h"
+#include "store.h"
 
 #include <algorithm>
 
@@ -95,6 +96,7 @@ Image::Image(Gpu& gpu, const ImageDesc& d) : Resource(gpu), desc(d) {
 }
 
 Image::~Image() {
+    if (keep && gpu.store) gpu.store->remove(*this);
     if (borrowed || (!handle && !plainBuffer)) return;
     if (shared) {
         {
@@ -157,66 +159,12 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
         return S_OK;
     }
 
-    VkImageCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
-    info.imageType = desc.dimension == D3D11_RESOURCE_DIMENSION_TEXTURE1D ? VK_IMAGE_TYPE_1D
-                     : desc.dimension == D3D11_RESOURCE_DIMENSION_TEXTURE3D ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D;
-    info.format = format.vk;
-    info.extent = extent(dropped);
-    info.mipLevels = desc.mips - dropped;
-    info.arrayLayers = desc.layers;
-    info.samples = VkSampleCountFlagBits(desc.samples);
-    info.tiling = VK_IMAGE_TILING_OPTIMAL;
-    info.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    if (desc.bind & D3D11_BIND_SHADER_RESOURCE) info.usage |= VK_IMAGE_USAGE_SAMPLED_BIT;
-    if (desc.bind & D3D11_BIND_RENDER_TARGET) info.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-    if (desc.bind & D3D11_BIND_DEPTH_STENCIL) info.usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
-    if (desc.bind & D3D11_BIND_UNORDERED_ACCESS) info.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
-    if (desc.misc & D3D11_RESOURCE_MISC_TEXTURECUBE) info.flags |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
-    // Some games look at any six layers as a cube without having said so.
-    else if (info.imageType == VK_IMAGE_TYPE_2D && desc.layers >= 6 && desc.width == desc.height && desc.samples == 1)
-        info.flags |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
-    if (info.imageType == VK_IMAGE_TYPE_3D && (desc.bind & D3D11_BIND_RENDER_TARGET)) info.flags |= VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT;
-
-    VkFormat family[8];
-    VkImageFormatListCreateInfo list = {VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO};
-    // Views with another format are allowed of an image without one, and of what a swap chain shows.
-    if (!depth && (format.typeless || dxgiOwner)) {
-        list.viewFormatCount = formatFamily(desc.format, family);
-        if (format.bytes == 4 && format.block == 1 && (desc.bind & D3D11_BIND_UNORDERED_ACCESS)) {
-            for (VkFormat f : {VK_FORMAT_R32_UINT, VK_FORMAT_R32_SINT, VK_FORMAT_R32_SFLOAT})
-                if (list.viewFormatCount < 8 && std::find(family, family + list.viewFormatCount, f) == family + list.viewFormatCount)
-                    family[list.viewFormatCount++] = f;
-        }
-        list.pViewFormats = family;
-        if (list.viewFormatCount > 1) {
-            info.flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_EXTENDED_USAGE_BIT;
-            info.pNext = &list;
-        }
+    // Known from an earlier run, or from another image: then it need not be made as it is given.
+    if (data && gpu.store && gpu.store->recognize(*this, data)) {
+        gpu.store->add(*this);
+        return S_OK;
     }
-
-    VkPhysicalDeviceImageFormatInfo2 ask = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2, info.pNext};
-    ask.format = info.format;
-    ask.type = info.imageType;
-    ask.tiling = info.tiling;
-    ask.usage = info.usage;
-    ask.flags = info.flags;
-    VkImageFormatProperties2 can = {VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
-    if (gpu.vk.GetPhysicalDeviceImageFormatProperties2(gpu.physical, &ask, &can) != VK_SUCCESS || !(can.imageFormatProperties.sampleCounts & info.samples) ||
-        info.extent.width > can.imageFormatProperties.maxExtent.width || info.extent.height > can.imageFormatProperties.maxExtent.height ||
-        info.arrayLayers > can.imageFormatProperties.maxArrayLayers) {
-        GD_LOG_SOME("the chip has no texture of format %d, %ux%ux%u, %u samples, bound as %#x", desc.format, desc.width, desc.height, desc.layers,
-                    desc.samples, desc.bind);
-        return E_INVALIDARG;
-    }
-
-    if (gpu.vk.CreateImage(gpu.device, &info, nullptr, &handle) != VK_SUCCESS) return E_OUTOFMEMORY;
-    VkImageMemoryRequirementsInfo2 which = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_REQUIREMENTS_INFO_2, nullptr, handle};
-    VkMemoryDedicatedRequirements alone = {VK_STRUCTURE_TYPE_MEMORY_DEDICATED_REQUIREMENTS};
-    VkMemoryRequirements2 needs = {VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2, &alone};
-    gpu.vk.GetImageMemoryRequirements2(gpu.device, &which, &needs);
-    if (!gpu.allocate(needs.memoryRequirements, Use::Image, alone.prefersDedicatedAllocation, handle, memory) ||
-        gpu.vk.BindImageMemory(gpu.device, handle, memory.memory, memory.offset) != VK_SUCCESS)
-        return E_OUTOFMEMORY;
+    if (HRESULT hr = make(format.vk, 0, handle, memory); FAILED(hr)) return hr;
 
     // What other devices see must be there before they do anything with it.
     if (desc.misc & (D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX)) {
@@ -270,7 +218,115 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
     };
     if (shared) failed |= !gpu.now(begin);
     else gpu.early(begin);
+    if (gpu.store && !failed) gpu.store->add(*this);
     return failed ? E_OUTOFMEMORY : S_OK;
+}
+
+HRESULT Image::make(VkFormat as, uint32_t less, VkImage& image, Memory& into) const {
+    const uint32_t skipped = dropped + less;
+    VkImageCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    info.imageType = desc.dimension == D3D11_RESOURCE_DIMENSION_TEXTURE1D ? VK_IMAGE_TYPE_1D
+                     : desc.dimension == D3D11_RESOURCE_DIMENSION_TEXTURE3D ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D;
+    info.format = as;
+    info.extent = extent(skipped);
+    info.mipLevels = desc.mips - skipped;
+    info.arrayLayers = desc.layers;
+    info.samples = VkSampleCountFlagBits(desc.samples);
+    info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    info.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    if (desc.bind & D3D11_BIND_SHADER_RESOURCE) info.usage |= VK_IMAGE_USAGE_SAMPLED_BIT;
+    if (desc.bind & D3D11_BIND_RENDER_TARGET) info.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    if (desc.bind & D3D11_BIND_DEPTH_STENCIL) info.usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+    if (desc.bind & D3D11_BIND_UNORDERED_ACCESS) info.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
+    if (desc.misc & D3D11_RESOURCE_MISC_TEXTURECUBE) info.flags |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
+    // Some games look at any six layers as a cube without having said so.
+    else if (info.imageType == VK_IMAGE_TYPE_2D && desc.layers >= 6 && desc.width == desc.height && desc.samples == 1)
+        info.flags |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
+    if (info.imageType == VK_IMAGE_TYPE_3D && (desc.bind & D3D11_BIND_RENDER_TARGET)) info.flags |= VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT;
+
+    VkFormat family[8];
+    VkImageFormatListCreateInfo list = {VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO};
+    // Views with another format are allowed of an image without one, and of what a swap chain shows.
+    if (as != format.vk) {
+        // Of the smaller formats there are two: as it is, and with light the way eyes see it.
+        list.viewFormatCount = format.typeless ? 2 : 1;
+        family[0] = as;
+        family[1] = isLight(format.vk) ? VkFormat(as - 1) : VkFormat(as + 1);
+        list.pViewFormats = family;
+        if (format.typeless) {
+            info.flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;
+            info.pNext = &list;
+        }
+    } else if (!depth && (format.typeless || dxgiOwner)) {
+        list.viewFormatCount = formatFamily(desc.format, family);
+        if (format.bytes == 4 && format.block == 1 && (desc.bind & D3D11_BIND_UNORDERED_ACCESS)) {
+            for (VkFormat f : {VK_FORMAT_R32_UINT, VK_FORMAT_R32_SINT, VK_FORMAT_R32_SFLOAT})
+                if (list.viewFormatCount < 8 && std::find(family, family + list.viewFormatCount, f) == family + list.viewFormatCount)
+                    family[list.viewFormatCount++] = f;
+        }
+        list.pViewFormats = family;
+        if (list.viewFormatCount > 1) {
+            info.flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_EXTENDED_USAGE_BIT;
+            info.pNext = &list;
+        }
+    }
+
+    VkPhysicalDeviceImageFormatInfo2 ask = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2, info.pNext};
+    ask.format = info.format;
+    ask.type = info.imageType;
+    ask.tiling = info.tiling;
+    ask.usage = info.usage;
+    ask.flags = info.flags;
+    VkImageFormatProperties2 can = {VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
+    if (gpu.vk.GetPhysicalDeviceImageFormatProperties2(gpu.physical, &ask, &can) != VK_SUCCESS || !(can.imageFormatProperties.sampleCounts & info.samples) ||
+        info.extent.width > can.imageFormatProperties.maxExtent.width || info.extent.height > can.imageFormatProperties.maxExtent.height ||
+        info.arrayLayers > can.imageFormatProperties.maxArrayLayers) {
+        GD_LOG_SOME("the chip has no texture of format %d, %ux%ux%u, %u samples, bound as %#x", desc.format, desc.width, desc.height, desc.layers,
+                    desc.samples, desc.bind);
+        return E_INVALIDARG;
+    }
+
+    if (gpu.vk.CreateImage(gpu.device, &info, nullptr, &image) != VK_SUCCESS) return E_OUTOFMEMORY;
+    VkImageMemoryRequirementsInfo2 which = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_REQUIREMENTS_INFO_2, nullptr, image};
+    VkMemoryDedicatedRequirements alone = {VK_STRUCTURE_TYPE_MEMORY_DEDICATED_REQUIREMENTS};
+    VkMemoryRequirements2 needs = {VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2, &alone};
+    gpu.vk.GetImageMemoryRequirements2(gpu.device, &which, &needs);
+    if (!gpu.allocate(needs.memoryRequirements, Use::Image, alone.prefersDedicatedAllocation, image, into) ||
+        gpu.vk.BindImageMemory(gpu.device, image, into.memory, into.offset) != VK_SUCCESS) {
+        gpu.vk.DestroyImage(gpu.device, image, nullptr);
+        gpu.release(into);
+        image = VK_NULL_HANDLE;
+        into = {};
+        return E_OUTOFMEMORY;
+    }
+    return S_OK;
+}
+
+void Image::become(VkImage image, const Memory& now, VkFormat as, uint32_t less) {
+    Guard guard(gpu.viewsLock);
+    std::vector<VkImageView> old;
+    for (View* v : views)
+        if (v->view) old.push_back(std::exchange(v->view, VK_NULL_HANDLE));
+    gpu.later([gpu = &gpu, old = std::move(old), handle = handle, memory = memory] {
+        for (auto v : old) gpu->vk.DestroyImageView(gpu->device, v, nullptr);
+        if (handle) gpu->vk.DestroyImage(gpu->device, handle, nullptr);
+        gpu->release(memory);
+    });
+    handle = image;
+    memory = now;
+    instead = as;
+    gone = less;
+    absent = gone || !handle;
+    altered = absent || instead;
+    for (View* v : views) v->lookAgain();
+}
+
+bool Image::renew() {
+    Guard guard(gpu.viewsLock);
+    bool any = false;
+    for (View* v : views)
+        if (!v->view) any |= v->lookAgain();
+    return any;
 }
 
 void Image::adopt(std::shared_ptr<SharedImage> of) {
@@ -429,26 +485,6 @@ HRESULT KeyedMutex::ReleaseSync(UINT64 key) {
     return S_OK;
 }
 
-VkImageView Image::view(VkImageViewType type, const Format& f, VkImageAspectFlags aspects, VkImageUsageFlags usage, uint32_t mip, uint32_t mips,
-                        uint32_t layer, uint32_t layers, bool swizzle) {
-    if (dropped) {
-        uint32_t end = std::max(mip + mips, dropped + 1);
-        mip = std::max(mip, dropped);
-        mips = end - mip;
-        mip -= dropped;
-    }
-    VkImageViewUsageCreateInfo use = {VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO, nullptr, usage};
-    VkImageViewCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, &use};
-    info.image = handle;
-    info.viewType = type;
-    info.format = f.vk;
-    if (swizzle) info.components = f.swizzle;
-    info.subresourceRange = {aspects, mip, mips, layer, layers};
-    VkImageView view = VK_NULL_HANDLE;
-    if (gpu.vk.CreateImageView(gpu.device, &info, nullptr, &view) != VK_SUCCESS) return VK_NULL_HANDLE;
-    return view;
-}
-
 HRESULT DxgiSurface::GetDevice(REFIID iid, void** out) {
     Com<ID3D11Device> device;
     owner_->GetDevice(device.put());
@@ -545,7 +581,56 @@ ID3D11Resource* interfaceOf(Resource* resource) {
 
 // ================ Views ================
 
+bool View::look(VkImageViewType type, VkImageAspectFlags aspects, VkImageUsageFlags usage, bool swizzle) {
+    type_ = type;
+    aspects_ = aspects;
+    usage_ = usage;
+    swizzle_ = swizzle;
+    Image& i = *resource->image();
+    Guard guard(gpu.viewsLock);
+    // The store may put another image in its place, as long as it has not been found unfit for that.
+    if (gpu.store && !i.shared) {
+        i.views.push_back(this);
+        listed_ = true;
+    }
+    return lookAgain();
+}
+
+bool View::lookAgain() {
+    Image& i = *resource->image();
+    if (!i.handle) return i.absent;
+    VkImageViewUsageCreateInfo use = {VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO, nullptr, usage_};
+    VkImageViewCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, &use};
+    info.image = i.handle;
+    info.viewType = type_;
+    info.format = format.vk;
+    if (i.instead) {
+        if (!smallerKind(format.vk)) {
+            // The smaller format has no such numbers: it has to become what it was, before it is used.
+            i.keep->plainOnly = true;
+            i.absent = i.altered = true;
+            return true;
+        }
+        info.format = isLight(format.vk) ? VkFormat(i.instead + 1) : i.instead;
+    }
+    if (swizzle_) info.components = format.swizzle;
+    uint32_t from = mip, count = mips, skipped = i.dropped + i.gone;
+    if (skipped) {
+        uint32_t end = std::max(from + count, skipped + 1);
+        from = std::max(from, skipped);
+        count = end - from;
+        from -= skipped;
+    }
+    info.subresourceRange = {aspects_, from, count, layer, layers};
+    if (gpu.vk.CreateImageView(gpu.device, &info, nullptr, &view) != VK_SUCCESS) view = VK_NULL_HANDLE;
+    return view;
+}
+
 View::~View() {
+    if (listed_) {
+        Guard guard(gpu.viewsLock);
+        std::erase(resource->image()->views, this);
+    }
     if (!view && texels_.empty()) return;
     gpu.later([gpu = &gpu, view = view, texels = std::move(texels_)] {
         if (view) gpu->vk.DestroyImageView(gpu->device, view, nullptr);
@@ -691,8 +776,7 @@ HRESULT Srv::create(const D3D11_SHADER_RESOURCE_VIEW_DESC1* given, const VkCompo
     View::format = formatOf(d.Format, i.depth);
     if (!mips || !layers || !View::format) return E_INVALIDARG;
     if (order) View::format.swizzle = *order;
-    view = i.view(type, View::format, sampledAspect(View::format), VK_IMAGE_USAGE_SAMPLED_BIT, mip, mips, layer, layers, true);
-    return view ? S_OK : E_INVALIDARG;
+    return look(type, sampledAspect(View::format), VK_IMAGE_USAGE_SAMPLED_BIT, true) ? S_OK : E_INVALIDARG;
 }
 HRESULT Srv::QueryInterface(REFIID iid, void** out) {
     return answer<ID3D11ShaderResourceView1, ID3D11ShaderResourceView, ID3D11View, ID3D11DeviceChild>(this, iid, out);
@@ -758,8 +842,7 @@ HRESULT Uav::create(const D3D11_UNORDERED_ACCESS_VIEW_DESC1* given) {
     layers = countFrom(askedLayers, layer, i.desc.layers);
     View::format = formatOf(d.Format, false);
     if (mip >= i.desc.mips || !layers || !View::format) return E_INVALIDARG;
-    view = i.view(type, View::format, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_USAGE_STORAGE_BIT, mip, 1, layer, layers, false);
-    return view ? S_OK : E_INVALIDARG;
+    return look(type, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_USAGE_STORAGE_BIT, false) ? S_OK : E_INVALIDARG;
 }
 HRESULT Uav::QueryInterface(REFIID iid, void** out) {
     return answer<ID3D11UnorderedAccessView1, ID3D11UnorderedAccessView, ID3D11View, ID3D11DeviceChild>(this, iid, out);
@@ -816,8 +899,7 @@ HRESULT Rtv::create(const D3D11_RENDER_TARGET_VIEW_DESC1* given) {
     View::format = formatOf(d.Format, false);
     if (mip >= i.desc.mips || !layers || !View::format) return E_INVALIDARG;
     size = {i.extent(mip).width, i.extent(mip).height};
-    view = i.view(type, View::format, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, mip, 1, layer, layers, false);
-    return view ? S_OK : E_INVALIDARG;
+    return look(type, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, false) ? S_OK : E_INVALIDARG;
 }
 HRESULT Rtv::QueryInterface(REFIID iid, void** out) {
     return answer<ID3D11RenderTargetView1, ID3D11RenderTargetView, ID3D11View, ID3D11DeviceChild>(this, iid, out);
@@ -854,8 +936,7 @@ HRESULT Dsv::create(const D3D11_DEPTH_STENCIL_VIEW_DESC* given) {
     if (mip >= i.desc.mips || !layers) return E_INVALIDARG;
     size = {i.extent(mip).width, i.extent(mip).height};
     readOnly = (d.Flags & D3D11_DSV_READ_ONLY_DEPTH) && (!(i.format.aspects & VK_IMAGE_ASPECT_STENCIL_BIT) || (d.Flags & D3D11_DSV_READ_ONLY_STENCIL));
-    view = i.view(type, i.format, i.format.aspects, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, mip, 1, layer, layers, false);
-    return view ? S_OK : E_INVALIDARG;
+    return look(type, i.format.aspects, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, false) ? S_OK : E_INVALIDARG;
 }
 HRESULT Dsv::QueryInterface(REFIID iid, void** out) { return answer<ID3D11DepthStencilView, ID3D11View, ID3D11DeviceChild>(this, iid, out); }
 

@@ -1,4 +1,5 @@
 #include "gpu.h"
+#include "store.h"
 
 #include "format.h"
 #include "log.h"
@@ -38,6 +39,7 @@ Gpu::Gpu(std::shared_ptr<Connection> connection)
       device(connection_->device), queue(connection_->queue), queueLock(connection_->queueLock) {}
 
 Gpu::~Gpu() {
+    store.reset();
     finish();
     savePipelines(true);
     for (auto& b : staging_) vk.DestroyBuffer(device, b->buffer, nullptr);
@@ -227,6 +229,10 @@ bool Connection::createDevice() {
 
     VkFormatProperties2 d24 = {VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_2};
     vk.GetPhysicalDeviceFormatProperties2(physical, VK_FORMAT_D24_UNORM_S8_UINT, &d24);
+    // Where blocks are made up by the app's own layer they cannot be copied out again.
+    VkFormatProperties2 blocks = {VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_2};
+    vk.GetPhysicalDeviceFormatProperties2(physical, VK_FORMAT_BC3_UNORM_BLOCK, &blocks);
+    caps.readsBlocks = !(blocks.formatProperties.bufferFeatures & VK_FORMAT_FEATURE_DISJOINT_BIT);
     useDepth32ForDepth24(!(d24.formatProperties.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT));
 
     log("Direct3D on %s, driver %s %s%s", caps.properties.deviceName, caps.properties12.driverName, caps.properties12.driverInfo,
@@ -259,12 +265,12 @@ int Gpu::memoryType(uint32_t allowed, Use use) const {
     return -1;
 }
 
-// Taken in ever larger pieces, so that no more than about a quarter lies unused, in small games too.
+// Taken in ever larger pieces, so that no more than about an eighth lies unused, in small games too.
 VkDeviceSize Gpu::pieceOf(uint32_t type, Use use) const {
     VkDeviceSize have = 0;
     for (auto& c : chunks_) if (c->type == type && c->use == use) have += c->size;
-    const VkDeviceSize least = 4 << 20, most = use == Use::Image ? 32 << 20 : 16 << 20;
-    return std::clamp(std::bit_floor(have / 4), least, most);
+    const VkDeviceSize least = 4 << 20, most = 16 << 20;
+    return std::clamp(std::bit_floor(have / 8), least, most);
 }
 
 bool Gpu::allocate(const VkMemoryRequirements& needs, Use use, bool alone, VkImage image, Memory& out) {
@@ -292,7 +298,7 @@ bool Gpu::allocate(const VkMemoryRequirements& needs, Use use, bool alone, VkIma
         Chunk* tightest = nullptr;
         std::map<VkDeviceSize, VkDeviceSize>::iterator place;
         for (auto& c : chunks_) {
-            if (c->type != uint32_t(type) || c->use != use || c->alone) continue;
+            if (c->type != uint32_t(type) || c->use != use || c->alone || c->leaving) continue;
             for (auto at = c->free.begin(); at != c->free.end(); ++at) {
                 if (alignUp(at->first, alignment) + size > at->first + at->second) continue;
                 if (tightest && at->second >= place->second) continue;
@@ -358,13 +364,33 @@ void Gpu::release(const Memory& memory) {
         }
     }
     if (c.used) return;
-    // One empty chunk of a kind is kept: a game that frees a level loads the next.
+    // One empty chunk of a kind is kept for a moment: a game that frees a level loads the next.
+    c.emptySince = GetTickCount64();
     bool spare = false;
     for (auto& other : chunks_) spare |= other.get() != &c && !other->used && other->type == c.type && other->use == c.use;
     if (!spare && !c.alone) return;
     taken -= c.size;
     vk.FreeMemory(device, c.memory, nullptr);
     std::erase_if(chunks_, [&](auto& other) { return other.get() == &c; });
+}
+
+Chunk* Gpu::sparsest(const std::map<Chunk*, VkDeviceSize>& ours) {
+    Guard guard(memoryLock_);
+    Chunk* found = nullptr;
+    for (auto& c : chunks_) {
+        c->leaving = false;
+        auto known = ours.find(c.get());
+        if (c->alone || !c->used || c->used * 5 > c->size * 2 || known == ours.end() || known->second != c->used) continue;
+        if (!found || c->used * found->size < found->used * c->size) found = c.get();
+    }
+    if (!found) return nullptr;
+    // Only if the others have room for it.
+    VkDeviceSize room = 0;
+    for (auto& c : chunks_)
+        if (c.get() != found && !c->alone && c->type == found->type && c->use == found->use) room += c->size - c->used;
+    if (room < found->used * 2) return nullptr;
+    found->leaving = true;
+    return found;
 }
 
 bool Gpu::createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, Use use, VkBuffer& buffer, Memory& memory) {
@@ -444,6 +470,17 @@ void Gpu::collect() {
         }
     }
     for (auto& free : ready) free();
+
+    {
+        Guard guard(memoryLock_);
+        ULONGLONG now = GetTickCount64();
+        std::erase_if(chunks_, [&](auto& c) {
+            if (c->used || now - c->emptySince < 2000) return false;
+            taken -= c->size;
+            vk.FreeMemory(device, c->memory, nullptr);
+            return true;
+        });
+    }
 
     // Large pieces are not kept, nor are more than a few of the others.
     Guard guard(stagingLock_);

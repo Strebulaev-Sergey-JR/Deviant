@@ -124,7 +124,8 @@ Picture look(ID3D11Texture2D* texture, UINT subresource) {
     p.width = d.Width;
     p.height = d.Height;
     p.pitch = m.RowPitch;
-    p.bytes.assign(static_cast<uint8_t*>(m.pData), static_cast<uint8_t*>(m.pData) + size_t(m.RowPitch) * d.Height);
+    bool blocks = (d.Format >= DXGI_FORMAT_BC1_TYPELESS && d.Format <= DXGI_FORMAT_BC5_SNORM) || (d.Format >= DXGI_FORMAT_BC6H_TYPELESS && d.Format <= DXGI_FORMAT_BC7_UNORM_SRGB);
+    p.bytes.assign(static_cast<uint8_t*>(m.pData), static_cast<uint8_t*>(m.pData) + size_t(m.RowPitch) * (blocks ? (d.Height + 3) / 4 : d.Height));
     context->Unmap(staging, 0);
     return p;
 }

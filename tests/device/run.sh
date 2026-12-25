@@ -102,7 +102,7 @@ room() { # name
 
 taken() { as_app "du -sk $1" 2>/dev/null | cut -f1; }
 below() { # description, kilobytes, limit
-    if [ "${2:-0}" -gt 0 ] && [ "$2" -lt "$3" ]; then say "PASS $1: $2 KB"; else say "FAIL $1: $2 KB"; failed=1; fi
+    if [ "${2:-0}" -gt 0 ] && [ "$2" -lt "$3" ]; then say "PASS $1: $2"; else say "FAIL $1: $2"; failed=1; fi
 }
 
 # What all programs of a run held together, where memory that several share counts once.
@@ -175,7 +175,7 @@ if [ -s "$results/rest-early.log" ]; then say "FAIL a waiting game keeps its mem
 on input keyevent KEYCODE_HOME
 sleep 3
 on am send-trim-memory $package:game RUNNING_CRITICAL
-sleep 5
+sleep 25
 on ps -A -o PID,STAT,NAME,ARGS > "$results/rested.ps.txt"
 as_app "cat files/wine/wine.log" | grep 'gamedeck: put to rest' > "$results/rest.log"
 head -5 "$results/rest.log"
@@ -204,6 +204,30 @@ check "a 32-bit window appeared" '^window 1280 720 bits 32' "$results/window32.t
 as_app "cat files/wine/prefix/system.reg" > "$results/system.reg"
 # Windows forgets a font that was registered from another folder, and Steam's windows need this one.
 check "Windows knows its own fonts" '^"Tahoma .TrueType."="tahoma\.ttf"' "$results/system.reg"
+
+say "a game that holds more than it uses"
+for saving in false true; do
+    echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false,"saveMemory":'$saving'}' > "$results/0.json"
+    device push "$results/0.json" /data/local/tmp/0.json >/dev/null
+    as_app "mkdir -p files/settings && cp /data/local/tmp/0.json files/settings/0.json && rm -f files/wine/prefix/drive_c/gamedeck-go.txt"
+    # Ten times as fast as for a player.
+    start memory.exe "GAMEDECK_KEEP_PACE=500"
+    wait_for '^filled' 180
+    sleep 45
+    collect memory-$saving
+    as_app 'for f in files/keep/state-*; do echo "$f $(cat $f)"; done' > "$results/memory-$saving.states.txt" 2>&1
+    as_app "ls -la files/code" > "$results/memory-$saving.code.txt" 2>&1
+    as_app "touch files/wine/prefix/drive_c/gamedeck-go.txt"
+    wait_for '^wrong' 90
+    test_log > "$results/memory-$saving.test.log"
+    check "saving $saving: nothing of its memory is lost" '^wrong 0,' "$results/memory-$saving.test.log"
+    say "saving $saving: $(together memory-$saving) KB, $(tail -1 "$results/memory-$saving.test.log")"
+done
+cat "$results/memory-true.states.txt"
+# A piece at a time, or every look at all that a game uses would take a while now and then.
+below "what it uses stays at hand, in milliseconds" "$(sed -n 's/.*longest look \([0-9]*\) ms.*/\1/p' "$results/memory-true.test.log")" 120
+below "it takes less than half of what it took" "$(together memory-true)" $(($(together memory-false) / 2))
+as_app "rm files/settings/0.json"
 
 say "a downloaded game, found and started the way Play does it"
 as_app "mkdir -p files/games/999/bin && cp files/test/window.exe files/games/999/bin/Game.exe"
@@ -382,6 +406,12 @@ watch_steam again ""
 as_app "cat \"$steam_logs/bootstrap_log.txt\"" > "$results/again.bootstrap_log.txt" 2>&1
 check "it starts without them" 'BrowserReady' "$results/again.html.txt"
 if grep -q 'Add pending download' "$results/again.bootstrap_log.txt"; then say "FAIL it does not download them again"; failed=1; else say "PASS it does not download them again"; fi
+# What it does not use has to go by itself, at the pace of a player's phone.
+sleep 150
+held > "$results/later.memory.txt"
+as_app 'for f in files/keep/state-*; do echo "$f $(cat $f)"; done' > "$results/later.states.txt" 2>&1
+say "Steam holds $(together again) KB as it opens, $(together later) KB when left alone"
+below "it takes less when it is left alone" "$(together later)" $(($(together again) * 3 / 4))
 below "the code translated for it stays small" "$(taken files/shaders)" 320000
 below "they are gone" "$(taken "\"files/wine/prefix/drive_c/Program Files (x86)/Steam/package\"")" 20000
 room again

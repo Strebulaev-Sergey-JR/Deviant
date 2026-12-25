@@ -16,12 +16,13 @@ enum class Preset {
         val base = to.copy(
             screen = d.screen, frameLimit = d.frameLimit, textures = d.textures, direct3d = d.direct3d,
             translator = d.translator, avx = d.avx, fastSync = d.fastSync, fastCores = d.fastCores,
-            fastTranslation = d.fastTranslation, shortQueue = d.shortQueue,
+            fastTranslation = d.fastTranslation, shortQueue = d.shortQueue, saveMemory = d.saveMemory,
+            smallTextures = d.smallTextures,
         )
         return when (this) {
             RECOMMENDED -> base
             FASTER -> base.copy(screen = Screen.LOW, textures = Textures.HALF)
-            PICTURE -> base.copy(screen = Screen.NATIVE, textures = Textures.FULL)
+            PICTURE -> base.copy(screen = Screen.NATIVE, textures = Textures.FULL, smallTextures = false)
             BATTERY -> base.copy(screen = Screen.LOW, frameLimit = FrameLimit.THIRTY)
             COMPATIBLE -> base.copy(fastSync = false)
         }
@@ -77,6 +78,10 @@ data class GameSettings(
      */
     val fastTranslation: Boolean = false,
     val shortQueue: Boolean = false,
+    /** What the game holds and does not use goes to the disk, see [app.gamedeck.Savings]. */
+    val saveMemory: Boolean = true,
+    /** Deviant's own Direct3D makes textures anew in a smaller format of phones, once per game. */
+    val smallTextures: Boolean = true,
     /** Start the Steam client first, for a game that asks for it. */
     val steam: Boolean = true,
 ) {
@@ -99,6 +104,8 @@ data class GameSettings(
             .put("fastCores", fastCores)
             .put(OUT_OF_ORDER, fastTranslation)
             .put("shortQueue", shortQueue)
+            .put("saveMemory", saveMemory)
+            .put("smallTextures", smallTextures)
         val file = file(context, appId)
         file.parentFile?.mkdirs()
         val next = File(file.path + ".new")
@@ -132,6 +139,8 @@ data class GameSettings(
                 fastCores = json.optBoolean("fastCores"),
                 fastTranslation = json.optBoolean(OUT_OF_ORDER),
                 shortQueue = json.optBoolean("shortQueue"),
+                saveMemory = json.optBoolean("saveMemory", true),
+                smallTextures = json.optBoolean("smallTextures", true),
             )
         } catch (e: Exception) {
             GameSettings()

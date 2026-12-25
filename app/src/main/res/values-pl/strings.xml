@@ -100,6 +100,10 @@
     <string name="option_screen">Rozdzielczość</string>
     <string name="option_screen_note">Mniejsza ostrość działa szybciej</string>
     <string name="option_frame_limit">Limit FPS</string>
+    <string name="option_save_memory">Oszczędzaj RAM</string>
+    <string name="option_save_memory_note">Nieużywane dane trafiają do pamięci telefonu</string>
+    <string name="option_small_textures">Kompresuj tekstury</string>
+    <string name="option_small_textures_note">Dużo mniej RAM, obraz prawie ten sam</string>
     <string name="option_textures">Jakość tekstur</string>
     <string name="option_textures_note">Mniej szczegółów to mniej RAM i rzadsze wyłączenia</string>
     <string name="option_direct3d">Renderer Direct3D</string>

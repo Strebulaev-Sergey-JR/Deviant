@@ -100,6 +100,10 @@
     <string name="option_screen">分辨率</string>
     <string name="option_screen_note">越不清晰运行越快</string>
     <string name="option_frame_limit">帧率上限</string>
+    <string name="option_save_memory">节省运行内存</string>
+    <string name="option_save_memory_note">将不用的数据移到存储空间</string>
+    <string name="option_small_textures">压缩纹理</string>
+    <string name="option_small_textures_note">内存占用大减，画面几乎不变</string>
     <string name="option_textures">纹理质量</string>
     <string name="option_textures_note">细节越低占用运行内存越少，更少闪退</string>
     <string name="option_direct3d">Direct3D 渲染器</string>

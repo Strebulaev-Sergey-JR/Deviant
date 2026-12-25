@@ -100,6 +100,10 @@
     <string name="option_screen">해상도</string>
     <string name="option_screen_note">덜 선명할수록 빠릅니다</string>
     <string name="option_frame_limit">FPS 제한</string>
+    <string name="option_save_memory">램 절약</string>
+    <string name="option_save_memory_note">쓰지 않는 데이터를 저장공간으로 옮깁니다</string>
+    <string name="option_small_textures">텍스처 압축</string>
+    <string name="option_small_textures_note">램을 훨씬 적게 쓰고 화질은 거의 같습니다</string>
     <string name="option_textures">텍스처 품질</string>
     <string name="option_textures_note">낮추면 램을 덜 쓰고 덜 튕깁니다</string>
     <string name="option_direct3d">Direct3D 렌더러</string>

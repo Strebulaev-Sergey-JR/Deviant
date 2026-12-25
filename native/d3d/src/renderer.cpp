@@ -2,6 +2,7 @@
 
 #include "device.h"
 #include "log.h"
+#include "store.h"
 
 #include <algorithm>
 #include <cmath>
@@ -43,6 +44,9 @@ bool strip(VkPrimitiveTopology t) {
     return t == VK_PRIMITIVE_TOPOLOGY_LINE_STRIP || t == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP ||
            t == VK_PRIMITIVE_TOPOLOGY_LINE_STRIP_WITH_ADJACENCY || t == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP_WITH_ADJACENCY;
 }
+
+// Milliseconds: drawn again within the one, for as long as the other.
+constexpr ULONGLONG STEADY_GAP = 250, STEADY = 500;
 
 constexpr VkPipelineStageFlags2 DRAWING = VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, COMPUTING = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                                 COPYING = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
@@ -107,6 +111,7 @@ void Renderer::submit(VkSemaphore wait, VkSemaphore signal) {
     submitting_ = true;
     endPass();
     flushClears();
+    if (gpu.store) gpu.store->step(*this);
     auto& vk = gpu.vk;
     VkCommandBuffer early = gpu.takeEarly();
     if (commands_) {
@@ -159,8 +164,47 @@ void Renderer::submit(VkSemaphore wait, VkSemaphore signal) {
 
 void Renderer::use(Resource& r, bool write) {
     r.lastUse = gpu.recording;
-    if (write) r.writtenIn = stretch_;
+    if (write) r.writtenIn = stretch_, r.version++;
     else r.readIn = stretch_;
+}
+
+void Renderer::need(Resource& r, Want want) {
+    Image* i = r.image();
+    if (!i || !i->keep || !gpu.store) return;
+    i->keep->wanted = true;
+    if (!(want == Want::Exact ? r.altered : r.absent) || !gpu.store->bring(*i, want)) return;
+    // Its views are others now.
+    for (auto& s : stages_) s.dirty = true;
+    look_ = true;
+}
+
+void Renderer::needSampled(Resource& r, const StageState& s, const Binding& b, Stage stage) {
+    Image* i = r.image();
+    if (!i || !i->keep) return;
+    // Single texels are read of what is numbers rather than a picture.
+    bool exact = b.exact;
+    for (uint32_t k = 0; k < 16; k++)
+        exact |= b.samplers >> k & 1 && s.samplers[k] && !(s.samplers[k]->desc.Filter & 0x14);  // nearest, however far
+    if (exact && i->format.block == 1) {
+        i->keep->plainOnly = true;
+        return need(r, Want::Exact);
+    }
+    need(r, r.absent && !exact && !b.measured && stage != Stage::Compute && fleeting() ? Want::Something : Want::All);
+}
+
+bool Renderer::fleeting() const {
+    ULONGLONG now = GetTickCount64();
+    bool any = false, all = true;
+    auto look = [&](const Resource& r) {
+        any = true;
+        all &= now - r.drawnAt <= STEADY_GAP && now - r.drawnSince >= STEADY;
+    };
+    for (auto& c : colors_)
+        if (c) look(*c->View::resource);
+    if (depth_ && !depth_->readOnly) look(*depth_->View::resource);
+    for (auto& u : uavs_[0])
+        if (u) all = false;
+    return any && all;
 }
 
 bool Renderer::conflicts(const Resource& r, bool write) const {
@@ -186,6 +230,15 @@ void Renderer::barrier() {
 }
 
 VkCommandBuffer Renderer::prepareTransfer(std::initializer_list<Resource*> reads, std::initializer_list<Resource*> writes) {
+    // This may send what there is so far, upon which the store looks around.
+    endPass();
+    bool there = true;
+    for (auto r : reads) need(*r, Want::Exact), there &= !r->altered;
+    for (auto r : writes) need(*r, Want::Exact), there &= !r->altered;
+    return there ? prepare(reads, writes) : VK_NULL_HANDLE;
+}
+
+VkCommandBuffer Renderer::prepare(std::initializer_list<Resource*> reads, std::initializer_list<Resource*> writes) {
     endPass();
     bool wait = false;
     for (auto r : reads) {
@@ -246,18 +299,25 @@ void Renderer::setShader(Stage stage, ShaderCode* code) {
 }
 void Renderer::setConstants(Stage stage, uint32_t slot, Constants c) {
     auto& s = stages_[int(stage)];
+    if (s.constants[slot] == c) return;
     if (c.buffer) c.buffer->stages |= 1u << int(stage);
     s.constants[slot] = std::move(c);
     s.dirty = true;
+    look_ = true;
 }
 void Renderer::setView(Stage stage, uint32_t slot, Srv* view) {
     auto& s = stages_[int(stage)];
+    if (s.views[slot] == view) return;
     if (view && view->View::resource->buffer()) view->View::resource->buffer()->stages |= 1u << int(stage);
     s.views[slot] = view;
     s.dirty = true;
+    look_ = true;
 }
 void Renderer::setSampler(Stage stage, uint32_t slot, SamplerState* sampler) {
-    stages_[int(stage)].samplers[slot] = sampler;
+    auto& known = stages_[int(stage)].samplers[slot];
+    if (known == sampler) return;
+    known = sampler;
+    look_ |= sampler && !(sampler->desc.Filter & 0x14);
     stages_[int(stage)].dirty = true;
 }
 void Renderer::setUav(bool compute, uint32_t slot, Uav* view, uint32_t count) {
@@ -312,14 +372,18 @@ void Renderer::setScissors(uint32_t count, const std::array<D3D11_RECT, 16>& rec
 void Renderer::setLayout(InputLayout* layout) {
     layout_ = layout;
     dirty_ |= PIPELINE;
+    look_ = true;
 }
 void Renderer::setVertexBuffer(uint32_t slot, VertexBuffer buffer) {
+    if (vertexBuffers_[slot] == buffer) return;
     if (buffer.buffer) buffer.buffer->stages |= 1u << 30;
     vertexBuffers_[slot] = std::move(buffer);
     dirty_ |= VERTICES;
+    look_ = true;
 }
 void Renderer::setIndexBuffer(Ref<Buffer> buffer, VkIndexType type, uint32_t offset) {
     if (buffer) buffer->stages |= 1u << 31;
+    look_ |= !(indexBuffer_ == buffer.get());
     indexBuffer_ = std::move(buffer);
     indexType_ = type;
     indexOffset_ = offset;
@@ -362,6 +426,9 @@ bool Renderer::attached(const View& view) const {
 }
 
 void Renderer::beginPass() {
+    for (auto& c : colors_)
+        if (c) need(*c->View::resource, Want::Exact);
+    ULONGLONG now = GetTickCount64();
     VkRenderingAttachmentInfo colors[8], depth, stencil;
     VkRenderingInfo info = {VK_STRUCTURE_TYPE_RENDERING_INFO};
     VkExtent2D size = {~0u, ~0u};
@@ -384,6 +451,8 @@ void Renderer::beginPass() {
             c.aspects &= ~aspect;
         }
         view->resource->passOf = pass_;
+        if (now - view->resource->drawnAt > STEADY_GAP) view->resource->drawnSince = now;
+        view->resource->drawnAt = now;
     };
     uint32_t count = 0;
     for (uint32_t i = 0; i < 8; i++) {
@@ -452,6 +521,8 @@ VkClearColorValue Renderer::clearValue(const Format& format, const std::array<fl
 
 void Renderer::clearAlone(const PendingClear& c) {
     View& view = *c.view;
+    need(*view.resource, Want::Exact);
+    if (!view.view) return;
     if (conflicts(*view.resource, true)) barrier();
     VkRenderingAttachmentInfo a = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO}, b;
     a.imageView = view.view;
@@ -593,6 +664,7 @@ bool Renderer::stageConflicts(Stage stage, bool mark) {
             break;
         case Binding::Kind::Texture: case Binding::Kind::TypedBuffer: case Binding::Kind::RawBuffer:
             if (auto view = s.views[b.slot].get()) {
+                if (!mark && b.kind == Binding::Kind::Texture) needSampled(*view->View::resource, s, b, stage);
                 if (!mark && view->View::resource->clearWaits) flushClears(view->View::resource.get());
                 look(*view->View::resource, false);
             }
@@ -1231,10 +1303,13 @@ void Renderer::updateBuffer(Buffer& buffer, uint32_t offset, uint32_t size, cons
         return;
     }
     VkCommandBuffer c = prepareTransfer({}, {&buffer});
+    if (!c) return;
     gpu.vk.CmdCopyBuffer(c, from.buffer, buffer.slice.buffer, 1, &region);
 }
 
 void Renderer::updateImage(Image& image, const ImageRegion& to, const Staging& from, uint32_t rowPitch, uint32_t slicePitch) {
+    need(image, Want::Exact);
+    if (image.altered) return;
     VkBufferImageCopy copy = {};
     copy.bufferOffset = from.offset;
     copy.bufferRowLength = rowPitch / image.format.bytes * image.format.block;
@@ -1249,15 +1324,18 @@ void Renderer::updateImage(Image& image, const ImageRegion& to, const Staging& f
             gpu.vk.CmdCopyBufferToImage(c, from.buffer, image.handle, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
         });
         image.earlyUse = gpu.recording;
+        image.version++;
         return;
     }
     VkCommandBuffer c = prepareTransfer({}, {&image});
+    if (!c) return;
     gpu.vk.CmdCopyBufferToImage(c, from.buffer, image.handle, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
 }
 
 void Renderer::copyBuffer(Buffer& to, uint32_t toOffset, Buffer& from, uint32_t fromOffset, uint32_t size) {
     if (!size) return;
     VkCommandBuffer c = prepareTransfer({&from}, {&to});
+    if (!c) return;
     VkBufferCopy region = {from.slice.offset + fromOffset, to.slice.offset + toOffset, size};
     gpu.vk.CmdCopyBuffer(c, from.slice.buffer, to.slice.buffer, 1, &region);
 }
@@ -1268,6 +1346,7 @@ void Renderer::copyImage(Image& to, uint32_t toMip, uint32_t toLayer, VkOffset3D
     toMip -= to.dropped;
     fromMip -= from.dropped;
     VkCommandBuffer c = prepareTransfer({&from}, {&to});
+    if (!c) return;
     auto& vk = gpu.vk;
     // A place in plain memory, as copies between it and images want it.
     auto plain = [](Image& i, uint32_t mip, uint32_t layer, VkOffset3D o) {
@@ -1340,6 +1419,7 @@ void Renderer::copyCount(Buffer& to, uint32_t offset, Uav& from) {
 
 void Renderer::resolve(Image& to, uint32_t toMip, uint32_t toLayer, Image& from, uint32_t fromMip, uint32_t fromLayer, VkFormat) {
     VkCommandBuffer c = prepareTransfer({&from}, {&to});
+    if (!c) return;
     VkImageResolve r = {};
     r.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, fromMip, fromLayer, 1};
     r.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, toMip, toLayer, 1};
@@ -1350,6 +1430,7 @@ void Renderer::resolve(Image& to, uint32_t toMip, uint32_t toLayer, Image& from,
 void Renderer::clearUav(Uav& view, const std::array<uint32_t, 4>& bits, bool fraction) {
     Resource& r = *view.View::resource;
     VkCommandBuffer c = prepareTransfer({}, {&r});
+    if (!c) return;
     auto& f = view.View::format;
     if (Buffer* b = r.buffer()) {
         // One texel, as the format packs it.
@@ -1421,6 +1502,7 @@ void Renderer::blit(Image& to, uint32_t toMip, uint32_t toLayer, const VkOffset3
                     bool smooth) {
     if (toMip < to.dropped || fromMip < from.dropped) return;
     VkCommandBuffer c = prepareTransfer({&from}, {&to});
+    if (!c) return;
     VkImageBlit r = {};
     r.srcSubresource = {from.format.aspects, fromMip - from.dropped, fromLayer, 1};
     r.dstSubresource = {to.format.aspects, toMip - to.dropped, toLayer, 1};
@@ -1437,6 +1519,7 @@ void Renderer::generateMips(Srv& view) {
     if (image.format.block != 1 || image.depth) return;
     for (uint32_t i = 1; i < view.mips; i++) {
         VkCommandBuffer c = prepareTransfer({}, {&image});
+        if (!c) return;
         auto from = image.extent(view.mip + i - 1), to = image.extent(view.mip + i);
         VkImageBlit r = {};
         r.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, view.mip + i - 1, view.layer, view.layers};

@@ -1,0 +1,165 @@
+Memory that a program does not use goes to the disk, and its code is there once for all processes.
+
+keeper.c, beside this, does both. What is here tells it which pages it may move, waits for it in the
+handler of faults, and gives it the code that needs no change for the place it is loaded at.
+
+--- a/dlls/ntdll/Makefile.in
++++ b/dlls/ntdll/Makefile.in
+@@ -51,6 +51,7 @@
+ 	unix/env.c \
+ 	unix/file.c \
+ 	unix/fsync.c \
++	unix/keeper.c \
+ 	unix/loader.c \
+ 	unix/loadorder.c \
+ 	unix/process.c \
+--- a/dlls/ntdll/unix/server.c
++++ b/dlls/ntdll/unix/server.c
+@@ -79,6 +79,7 @@
+ #include "wine/server.h"
+ #include "wine/debug.h"
+ #include "unix_private.h"
++#include "keeper.h"
+ #include "ddk/wdm.h"
+ 
+ #include "fsync.h"
+@@ -1813,6 +1814,7 @@
+             wow64_params->Flags &= ~PROCESS_PARAMS_IMAGE_KEY_MISSING;
+         }
+     }
++    keeper_start();
+     signal_start_thread( main_image_info.TransferAddress, peb, suspend, NtCurrentTeb() );
+ }
+ 
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -102,6 +102,7 @@
+ #include "wine/list.h"
+ #include "wine/rbtree.h"
+ #include "unix_private.h"
++#include "keeper.h"
+ #include "wine/debug.h"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(virtual);
+@@ -1924,6 +1925,7 @@
+     int         fd;
+     off_t       offset;    /* of base in the file */
+     size_t      left;      /* chunks that were not read yet */
++    struct kept_code *kept; /* those without relocations, for all processes, NULL if there is no place */
+     INT_PTR     delta;     /* how far it is from where it was linked to be */
+     UINT        rva;       /* of base */
+     off_t       relocs;    /* offset of the relocations in the file */
+@@ -1948,6 +1950,7 @@
+     {
+         if (code->base < base || code->base >= base + size) continue;
+         list_remove( &code->entry );
++        kept_code_close( code->kept );
+         close( code->fd );
+         free( code->blocks );
+         free( code );
+@@ -2233,6 +2236,7 @@
+     char *data, *dest = code->base + pos;
+ 
+     if (code->filled[idx]) return TRUE;
++    if (!relocs_size && code->kept && (data = kept_code_map( code->kept, idx, size ))) goto found;
+     if ((data = anon_mmap_alloc( total, PROT_READ | PROT_WRITE )) == MAP_FAILED) return FALSE;
+     if (!read_whole( code->fd, data, size, code->offset + pos )) goto failed;
+     if (relocs_size)
+@@ -2240,6 +2244,17 @@
+         if (!read_whole( code->fd, data + size, relocs_size, code->relocs + code->blocks[idx].from )) goto failed;
+         if (!relocate_deferred_chunk( code, data, code->rva + pos, size, data + size, relocs_size )) goto failed;
+     }
++    else if (code->kept && kept_code_put( code->kept, idx, data, size ))
++    {
++        /* from now on it is shared, by this process as well */
++        char *shared = kept_code_map( code->kept, idx, size );
++        if (shared)
++        {
++            munmap( data, total );
++            data = shared;
++        }
++    }
++found:
+     if (mremap( data, size, size, MREMAP_MAYMOVE | MREMAP_FIXED, dest ) == MAP_FAILED) goto failed;
+     if (total > size) munmap( data + size, total - size );
+     code->filled[idx] = 1;
+@@ -3760,6 +3775,7 @@
+     if (tail && map_file_into_view( view, fd, start + size - tail, tail, offset + size - tail, vprot, TRUE ))
+         goto failed;
+     if (mprotect( base, code->size, PROT_NONE )) goto failed;
++    code->kept = kept_code_open( fd, code->offset, code->size );
+ 
+     LIST_FOR_EACH_ENTRY( next, &deferred_codes, struct deferred_code, entry )
+         if (next->base > base) break;
+@@ -5460,6 +5476,61 @@
+ 
+ 
+ /***********************************************************************
++ *           keeper_hold
++ *
++ * Whether keeper.c may put something else with the same content in the place of these pages. Then it
++ * has the lock until keeper_let_go. This is called on a thread that Windows does not know of.
++ */
++int keeper_hold( void *addr, size_t size, int *prot )
++{
++    struct ntdll_thread_data *thread_data;
++    struct file_view *view;
++    char *start, *end;
++    size_t i;
++    BYTE vprot;
++
++    if (process_exiting) return 0;
++    mutex_lock( &virtual_mutex );
++    if (force_exec_prot || !(view = find_view( addr, size ))) goto no;
++    if (view->protect & (VPROT_SYSTEM | VPROT_PLACEHOLDER | VPROT_FREE_PLACEHOLDER | VPROT_NATIVE | VPROT_WRITEWATCH)) goto no;
++    if (!is_view_valloc( view ) && !(view->protect & SEC_IMAGE)) goto no;
++
++    vprot = get_page_vprot( addr );
++    if (!(vprot & VPROT_COMMITTED) || (vprot & (VPROT_GUARD | VPROT_WRITEWATCH))) goto no;
++    for (i = page_size; i < size; i += page_size) if (get_page_vprot( (char *)addr + i ) != vprot) goto no;
++    *prot = get_unix_prot( vprot );
++    if (!(*prot & PROT_READ)) goto no;
++
++    /* what the kernel writes to on behalf of a thread cannot be made read-only, not even for a moment */
++    start = view->base;
++    end = start + view->size;
++#define IN_VIEW(ptr) ((char *)(ptr) >= start && (char *)(ptr) < end)
++    LIST_FOR_EACH_ENTRY( thread_data, &teb_list, struct ntdll_thread_data, entry )
++    {
++        TEB *teb = CONTAINING_RECORD( (GDI_TEB_BATCH *)thread_data, TEB, GdiTebBatch );
++        WOW_TEB *wow_teb = get_wow_teb( teb );
++
++        if (IN_VIEW( teb ) || IN_VIEW( thread_data->kernel_stack ) || IN_VIEW( teb->DeallocationStack )) goto no;
++        if (wow_teb && IN_VIEW( ULongToPtr( wow_teb->DeallocationStack ))) goto no;
++#ifdef __aarch64__
++        if (IN_VIEW( teb->ChpeV2CpuAreaInfo )) goto no;
++#endif
++    }
++#undef IN_VIEW
++    return 1;
++
++no:
++    mutex_unlock( &virtual_mutex );
++    return 0;
++}
++
++void keeper_let_go(void)
++{
++    mutex_unlock( &virtual_mutex );
++}
++
++
++/***********************************************************************
+  *           virtual_handle_fault
+  */
+ NTSTATUS virtual_handle_fault( EXCEPTION_RECORD *rec, void *stack )
+@@ -5521,6 +5592,9 @@
+         {
+             if ((vprot & VPROT_WRITEWATCH) || is_write_watch_range( page, 1 ))
+                 ret = STATUS_SUCCESS;
++            /* the keeper was just at it, and is done now that we have the lock */
++            else if (keeper_moves( page ) && !mprotect_range( page, host_page_size, 0, 0 ))
++                ret = STATUS_SUCCESS;
+         }
+     }
+     mutex_unlock( &virtual_mutex );

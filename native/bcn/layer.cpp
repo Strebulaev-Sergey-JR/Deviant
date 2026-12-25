@@ -166,6 +166,10 @@ constexpr VkFormatFeatureFlags kFeatures =
     VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_MINMAX_BIT | VK_FORMAT_FEATURE_BLIT_SRC_BIT |
     VK_FORMAT_FEATURE_TRANSFER_SRC_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
 
+// Says nothing of a buffer, so nobody else takes note of it. The app's own Direct3D knows by it that
+// the blocks were decoded and cannot be copied out again.
+constexpr VkFormatFeatureFlags kDecoded = VK_FORMAT_FEATURE_DISJOINT_BIT;
+
 VKAPI_ATTR void VKAPI_CALL GetPhysicalDeviceFormatProperties(VkPhysicalDevice gpu, VkFormat format,
                                                              VkFormatProperties* properties) {
     Instance* i = findInstance(gpu);
@@ -173,7 +177,7 @@ VKAPI_ATTR void VKAPI_CALL GetPhysicalDeviceFormatProperties(VkPhysicalDevice gp
     i->GetPhysicalDeviceFormatProperties(gpu, storageFormat(format), properties);
     properties->linearTilingFeatures = 0;
     properties->optimalTilingFeatures &= kFeatures;
-    properties->bufferFeatures = 0;
+    properties->bufferFeatures = kDecoded;
 }
 
 VKAPI_ATTR void VKAPI_CALL GetPhysicalDeviceFormatProperties2(VkPhysicalDevice gpu, VkFormat format,
@@ -184,7 +188,7 @@ VKAPI_ATTR void VKAPI_CALL GetPhysicalDeviceFormatProperties2(VkPhysicalDevice g
     VkFormatProperties& p = properties->formatProperties;
     p.linearTilingFeatures = 0;
     p.optimalTilingFeatures &= kFeatures;
-    p.bufferFeatures = 0;
+    p.bufferFeatures = kDecoded;
     for (auto* s = static_cast<VkBaseOutStructure*>(properties->pNext); s; s = s->pNext) {
         if (s->sType == VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_3) {
             auto* p3 = reinterpret_cast<VkFormatProperties3*>(s);

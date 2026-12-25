@@ -1,6 +1,9 @@
 package app.gamedeck.play
 
+import android.content.Context
 import android.os.Process
+import android.os.SystemClock
+import app.gamedeck.Savings
 import java.io.File
 import java.io.IOException
 
@@ -9,10 +12,10 @@ import java.io.IOException
  * needs. Where memory is [needed], it is stopped while a game runs: closed once, and each one Steam
  * starts in its place is paused before it has grown. A paused one looks alive to Steam, so no
  * further one follows. No file of Steam's is touched, and the rest of the client, which the game
- * talks to, runs as ever. What either holds and does not use goes to compressed memory right away,
- * not only once the game is short of it.
+ * talks to, runs as ever. What either holds and does not use goes to the disk right away, not only
+ * once the game is short of memory.
  */
-class SteamBrowser(private val game: String, appId: Int, private val needed: () -> Boolean) {
+class SteamBrowser(private val context: Context, private val game: String, appId: Int, private val needed: () -> Boolean) {
     /** The ones stopped, which must stay so when the game's programs go on. */
     var paused: Set<Int> = emptySet()
         private set
@@ -59,8 +62,10 @@ class SteamBrowser(private val game: String, appId: Int, private val needed: () 
             // A stopped one could not answer. What it still does in this moment it would do anyway.
             val fresh = browsers.toSet() - paused
             if (fresh.isNotEmpty()) {
+                val before = Savings.rests(context).filterKeys { it in fresh }
                 WinePrograms.rest(fresh)
-                Thread.sleep(REST_TIME)
+                val latest = SystemClock.elapsedRealtime() + LONGEST_REST
+                do Thread.sleep(REST_TIME) while (!Savings.rested(context, before) && SystemClock.elapsedRealtime() < latest)
             }
         }
         // Stopped again every time: something may have let one go on.
@@ -75,6 +80,7 @@ class SteamBrowser(private val game: String, appId: Int, private val needed: () 
 
         /** Enough to put away what a browser that has just started has. */
         const val REST_TIME = 1_000L
+        const val LONGEST_REST = 10_000L
 
         /** The service that installs things, and the sender of crash reports: no game talks to them. */
         val HELPERS = listOf("steamservice.exe", "crashpad_handler.exe")
