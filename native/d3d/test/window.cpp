@@ -272,6 +272,72 @@ TEST(shown_and_measured) {
     DestroyWindow(window);
 }
 
+// A game that asks in each frame about something it ended in the one before: that is on its way, so the
+// frame stays in one piece. Only what was ended just now has to be sent off for an answer to come.
+TEST(shown_while_asking) {
+    HWND window = makeWindow(320, 200);
+    DXGI_SWAP_CHAIN_DESC d = plainChain(window, 320, 200);
+    P<IDXGISwapChain> chain;
+    OK(makeChain(d, &chain));
+    P<ID3D11Texture2D> back;
+    P<ID3D11RenderTargetView> view;
+    OK(chain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&back)));
+    OK(device->CreateRenderTargetView(back, nullptr, &view));
+    D3D11_QUERY_DESC q = {D3D11_QUERY_EVENT, 0};
+    P<ID3D11Query> ended[4], now;
+    for (auto& query : ended) OK(device->CreateQuery(&q, &query));
+    OK(device->CreateQuery(&q, &now));
+    auto vs = vertexShader("float4 vs(uint i : SV_VertexID) : SV_Position { return float4(i == 1 ? 3 : -1, i == 2 ? -3 : 1, 0.5, 1); }");
+    auto ps = pixelShader("float4 ps() : SV_Target { return float4(0, 1, 0, 1); }");
+    auto draw = [&] {
+        ID3D11RenderTargetView* views[] = {view};
+        D3D11_VIEWPORT all = {0, 0, 320, 200, 0, 1};
+        context->OMSetRenderTargets(1, views, nullptr);
+        context->RSSetViewports(1, &all);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context->VSSetShader(vs, nullptr, 0);
+        context->PSSetShader(ps, nullptr, 0);
+        context->Draw(3, 0);
+    };
+    uint32_t frames = 0, answers = 0;
+    auto frame = [&] {
+        draw();
+        if (frames) CHECK(context->GetData(ended[(frames - 1) % 4], nullptr, 0, 0) != DXGI_ERROR_INVALID_CALL);
+        // Ended in this very frame: whoever only looks has nothing cut in two either.
+        context->End(now);
+        context->GetData(now, nullptr, 0, D3D11_ASYNC_GETDATA_DONOTFLUSH);
+        draw();
+        context->End(ended[frames % 4]);
+        CHECK(SUCCEEDED(chain->Present(0, 0)));
+        frames++;
+        answers += frames >= 4 && context->GetData(ended[frames % 4], nullptr, 0, 0) == S_OK;
+    };
+    if (getenv("GAMEDECK_PACE")) {
+        std::string text = figures();
+        // The first figures may be of what was drawn before.
+        for (int part = 0; part < 2; part++) {
+            const std::string before = text;
+            for (ULONGLONG until = GetTickCount64() + 10000; GetTickCount64() < until && (text = figures()) == before;) frame();
+        }
+        printf("info: %s\n", text.c_str());
+        CHECK(figure(text, "frames") > 0 && figure(text, "questions") == 0 && figure(text, "wished") == 0);
+    } else {
+        for (int i = 0; i < 40; i++) frame();
+    }
+    CHECK(answers > 0);
+    // And without another frame both ways of asking come to an end.
+    for (UINT flags : {0u, UINT(D3D11_ASYNC_GETDATA_DONOTFLUSH)}) {
+        draw();
+        context->End(now);
+        HRESULT hr = S_FALSE;
+        for (ULONGLONG until = GetTickCount64() + 10000; GetTickCount64() < until && (hr = context->GetData(now, nullptr, 0, flags)) == S_FALSE;) Sleep(0);
+        CHECK(hr == S_OK);
+    }
+    context->ClearState();
+    chain = {};
+    DestroyWindow(window);
+}
+
 // A frame as games make them: samples whose mean is all that is looked at, depth beside it, constants
 // that change in the middle of a pass, and depth on the screen that has no part in anything.
 TEST(shown_in_few_passes) {

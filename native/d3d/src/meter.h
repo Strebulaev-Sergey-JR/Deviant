@@ -21,7 +21,20 @@ enum Part : uint32_t {
     Drawn,   // the chip is at work
     PARTS
 };
-enum Number : uint32_t { Submissions, Passes, Draws, Dispatches, Pipelines, Answer /* from the game's beginning of a frame to its end on the chip */, NUMBERS };
+enum Number : uint32_t {
+    Submissions,
+    Passes,
+    Draws,
+    Dispatches,
+    Pipelines,
+    Answer,     // from the game's beginning of a frame to its end on the chip
+    // Why a frame went to the chip in more than one piece: the game wished it, or asked for something that
+    // was only just drawn, or the screen had no picture free. Else it was that the chip had nothing to do.
+    Wished,
+    Questions,
+    Roomless,
+    NUMBERS
+};
 
 inline std::atomic<uint64_t> parts[PARTS];  // in ticks of the clock, Drawn in nanoseconds; they only grow
 inline std::atomic<uint32_t> numbers[NUMBERS];

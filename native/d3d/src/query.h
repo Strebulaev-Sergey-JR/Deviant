@@ -57,7 +57,8 @@ public:
     uint64_t submission = 0;
     // By the thread that draws:
     std::atomic<uint64_t> asked = 0;   // how often it was ended,
-    uint64_t flushed = 0;              // for how many of these work was sent off, and
+    uint64_t flushed = 0;              // for how many of these it was seen to that the chip gets to them,
+    uint32_t patience = 0;             // how often it was only looked whether the answer is there, and
     std::atomic<uint64_t> done = 0;   // how many of these the recording thread has seen
 };
 

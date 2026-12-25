@@ -2,7 +2,6 @@
 
 #include "device.h"
 #include "log.h"
-#include "meter.h"
 #include "store.h"
 
 #include <algorithm>
@@ -121,8 +120,10 @@ void Renderer::nothingSet() {
     for (auto& s : stages_) s.dirty = true, s.set = VK_NULL_HANDLE;
 }
 
-void Renderer::flush() {
-    if (started_ || !clears_.empty() || gpu.hasEarly()) submit();
+void Renderer::flush(meter::Number why) {
+    if (!started_ && clears_.empty() && !gpu.hasEarly()) return;
+    if (why != meter::Submissions) meter::count(why);
+    submit();
 }
 
 void Renderer::submit(VkSemaphore wait, VkSemaphore signal) {

@@ -242,12 +242,21 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, UINT inter
             }
         }
         VkResult result = vk.AcquireNextImageKHR(gpu_.device, chain_, 0, acquire.semaphore, VK_NULL_HANDLE, &index);
-        if (result == VK_NOT_READY || result == VK_TIMEOUT) {
+        const auto none = [&] { return result == VK_NOT_READY || result == VK_TIMEOUT; };
+        if (none()) {
+            // A chip that is still at the last frame begins no sooner with this one for getting half of it now.
+            const LONGLONG from = meter::now();
+            const meter::Span span(meter::Screen);
+            while (none() && gpu_.completed() + 1 < gpu_.recording && meter::now() - from < meter::second())
+                result = vk.AcquireNextImageKHR(gpu_.device, chain_, 1'000'000, acquire.semaphore, VK_NULL_HANDLE, &index);
+            waiting += meter::now() - from;
+        }
+        if (none()) {
             // The chip may begin with the frame while the screen is waited for. But a frame that is drawn
             // straight to the screen has to know where to, and a quick chip has the time.
             bool other = false;
             const Image& last = resolved && picture.desc.samples > 1 ? *resolved : picture;
-            if (!(r.chipTime() < period * 3 / 5 && last.desc.width == size_.width && last.desc.height == size_.height && r.straight(last, images_[0], other))) r.flush();
+            if (!(r.chipTime() < period * 3 / 5 && last.desc.width == size_.width && last.desc.height == size_.height && r.straight(last, images_[0], other))) r.flush(meter::Roomless);
             const LONGLONG from = meter::now();
             {
                 const meter::Span span(meter::Screen);
