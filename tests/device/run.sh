@@ -71,50 +71,55 @@ collect() { # name
 
 if [ "${ONLY:-}" = steamtime ]; then
 logs="files/wine/prefix/drive_c/Program Files (x86)/Steam/logs"
-state() { as_app "cat \"$logs/steamui_html.txt\"" 2>/dev/null | grep -c CreateResponse; }
+state() { as_app "cat \"$logs/$1.txt\"" 2>/dev/null | grep -c "$2"; }
+part() { printf '%s' "$1" | base64 -w0 | tr '+/' '-_' | tr -d '='; }
+claims='{"iss":"steam","sub":"76561197960287930","aud":["client","web","renew","derive"],"exp":2000000000,"nbf":1700000000,"iat":1700000000,"jti":"0001_00000001_00001","oat":1700000000,"rt_exp":2000000000,"per":1,"ip_subject":"1.1.1.1","ip_confirmer":"1.1.1.1"}'
+fake_token="$(part '{"typ":"JWT","alg":"EdDSA"}').$(part "$claims").$(head -c 64 /dev/zero | base64 -w0 | tr '+/' '-_' | tr -d '=')"
+signin="--es signin gamedecktest:76561197960287930:$fake_token"
+here=$(cd "$(dirname "$0")" && pwd)
 say "first start of Steam"
-on "am start -n $package/.play.GameActivity --el launch 1 --ez steam true"
-for i in $(seq 100); do [ "$(state)" -ge 1 ] && break; sleep 3; done
-say "ready"
-sleep 15
+on "am start -n $package/.play.GameActivity --el launch 1 --ez steam true $signin"
+for i in $(seq 60); do [ "$(state steamui_login SetLoginState)" -ge 1 ] && break; sleep 3; done
+say "ready: $(state steamui_html CreateResponse) created, $(state steamui_html BrowserReady) ready, $(state steamui_login SetLoginState) signing in"
+collect first
 as_app "mkdir -p files/games/999/bin files/settings"
 as_app "cp files/test/window.exe files/games/999/bin/Game.exe"
 as_app "touch files/games/999/bin/steam_api64.dll"
-# Where each thread of a process stands. The container's processes are the host's as well.
+# Where each thread of the browser stands. The container's processes are the host's as well.
 stacks() { # name
     for pid in $(pgrep -f 'cef.win64.steamwebhelper.exe'); do
         sudo cat "/proc/$pid/maps" > "$results/$1.$pid.maps"
         tr '\0' ' ' < "/proc/$pid/cmdline" | cut -c1-600 > "$results/$1.$pid.cmd"
         for t in /proc/"$pid"/task/*; do echo "${t##*/} $(sudo cat "$t/stat" | cut -d' ' -f3,14,15) $(sudo cat "$t/syscall")"; done > "$results/$1.$pid.tasks" 2>&1
-        sudo timeout 40 gdb -q -batch -nx -iex 'set auto-solib-add off' -iex 'set debuginfod enabled off' -p "$pid" \
-            -ex 'set pagination off' -ex 'thread apply all -q info registers' -ex 'thread apply all -q x/160gx $sp' > "$results/$1.$pid.gdb" 2>&1 &
+        sudo STACKS="$results/$1.$pid.stacks" timeout 60 gdb -q -batch -nx -iex 'set auto-solib-add off' -iex 'set debuginfod enabled off' \
+            -p "$pid" -x "$here/stacks.py" > "$results/$1.$pid.gdb" 2>&1 &
     done
     wait
+    sudo chmod a+r "$results"/*
 }
-n=1
-for kind in OWN OWN OWN READY; do
+n=1 kept=0
+for kind in OWN OWN OWN OWN OWN OWN OWN OWN READY READY READY; do
     n=$((n + 1))
     on am force-stop $package
     sleep 3
     echo "{\"program\":null,\"screen\":\"AUTO\",\"frameLimit\":\"GAME\",\"controls\":\"GAMEPAD\",\"touch\":\"DIRECT\",\"startSteam\":true,\"translator\":\"$kind\"}" > "$results/999.json"
     device push "$results/999.json" /data/local/tmp/999.json >/dev/null
     as_app "cp /data/local/tmp/999.json files/settings/999.json"
-    before=$(state)
+    created=$(state steamui_html CreateResponse) ready=$(state steamui_html BrowserReady) signing=$(state steamui_login SetLoginState)
     device logcat -c
-    say "$n $kind: start"
-    channels=err+all,+timestamp,+pid
-    [ $n = 4 ] && channels=$channels,+seh,+loaddll,+process
-    on "am start -n $package/.play.GameActivity --el launch $n --ei app 999 --es variables 'WINEDEBUG=$channels'" >/dev/null
+    on "am start -n $package/.play.GameActivity --el launch $n --ei app 999 $signin --es variables 'WINEDEBUG=err+all,+timestamp,+pid'" >/dev/null
     began=$SECONDS
     while [ $((SECONDS - began)) -lt 60 ]; do pgrep -f 'cef.win64.steamwebhelper.exe' >/dev/null && break; sleep 0.5; done
-    say "$n $kind: browser started after $((SECONDS - began)) s"
-    if [ $n -lt 4 ]; then
-        sleep 7
-        say "$n $kind: browser ready: $(($(state) - before))"
+    browser=$((SECONDS - began))
+    while [ $((SECONDS - began - browser)) -lt 9 ]; do [ "$(state steamui_html BrowserReady)" -gt "$ready" ] && break; sleep 0.5; done
+    if [ "$(state steamui_html BrowserReady)" -le "$ready" ] && [ $kept -lt 3 ]; then
+        kept=$((kept + 1))
         stacks "stand-$n"
+    elif [ $n = 9 ] && [ $kept -gt 0 ]; then
+        stacks "good-$n"
     fi
-    while [ $((SECONDS - began)) -lt 70 ]; do [ "$(state)" -gt "$before" ] && break; sleep 1; done
-    say "$n $kind: ready $(($(state) - before)) after $((SECONDS - began)) s"
+    while [ $((SECONDS - began)) -lt 45 ]; do [ "$(state steamui_login SetLoginState)" -gt "$signing" ] && break; sleep 1; done
+    say "$n $kind: browser started after $browser s; created $(($(state steamui_html CreateResponse) - created)), ready $(($(state steamui_html BrowserReady) - ready)), signing in $(($(state steamui_login SetLoginState) - signing)) after $((SECONDS - began)) s"
     collect "time-$n"
     for log in console_log bootstrap_log steamui_html steamui_login connection_log webhelper cef_log; do
         as_app "cat \"$logs/$log.txt\"" > "$results/time-$n.$log.txt" 2>&1
