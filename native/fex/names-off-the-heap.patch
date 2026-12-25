@@ -1,0 +1,52 @@
+The name of an image is made on the stack, not in the program's heap.
+
+Loading a library, FEX asked for its name under a lock of its own and took the program's heap for it.
+Another thread, inside that heap, asked the system for memory and so waited for FEX's lock: neither
+went on again. Steam's browser hung this way in one start of a hundred.
+
+--- a/Source/Windows/Common/Module.h
++++ b/Source/Windows/Common/Module.h
+@@ -6,6 +6,15 @@
+ #include <winternl.h>
+ 
+ namespace FEX::Windows {
++// The name goes to the stack and not to the program's heap: images are named under FEX's own lock, and
++// a thread that holds the heap may be waiting for that lock to hear about the memory it asks for.
++inline fextl::string ToAnsi(const UNICODE_STRING& Wide) {
++  std::array<CHAR, PATH_MAX * 3 + 1> Buf;
++  STRING Narrow {.Length = 0, .MaximumLength = Buf.size(), .Buffer = Buf.data()};
++  RtlUnicodeStringToAnsiString(&Narrow, &Wide, FALSE);
++  return fextl::string(Narrow.Buffer, Narrow.Length);
++}
++
+ inline fextl::string GetExecutableFilePath() {
+   std::array<WCHAR, PATH_MAX> Buf;
+   UNICODE_STRING PathW {.Length = 0, .MaximumLength = Buf.size() * sizeof(WCHAR), .Buffer = Buf.data()};
+@@ -14,12 +23,7 @@
+     return {};
+   }
+ 
+-  STRING PathA;
+-  RtlUnicodeStringToAnsiString(&PathA, &PathW, TRUE);
+-  fextl::string Path(PathA.Buffer);
+-  RtlFreeAnsiString(&PathA);
+-
+-  return Path;
++  return ToAnsi(PathW);
+ }
+ 
+ inline fextl::string GetSectionFilePath(uint64_t Address) {
+@@ -32,12 +36,7 @@
+     return {};
+   }
+ 
+-  STRING PathA;
+-  RtlUnicodeStringToAnsiString(&PathA, &Buffer.Info.SectionFileName, TRUE);
+-  fextl::string Path(PathA.Buffer);
+-  RtlFreeAnsiString(&PathA);
+-
+-  return Path;
++  return ToAnsi(Buffer.Info.SectionFileName);
+ }
+ 
+ inline std::string_view BaseName(std::string_view Path) {
