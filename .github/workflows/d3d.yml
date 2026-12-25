@@ -100,8 +100,9 @@ jobs:
           WINEDEBUG: -all
           # DXVK divides by the rate of a screen that has none, keeps shaders at a reset, and does not
           # follow the documentation for planes without shaders, for fog of vertices that are where they
-          # belong on the screen, and for copies of several parts. To share it needs a Wine of its own.
-          TESTS: ${{ matrix.direct3d == 'dxvk' && '-adapters -shown -nine_forgets -nine_planes -nine_table -eight_copies -shared -played' || '' }}
+          # belong on the screen, and for copies of several parts. To share it needs a Wine of its own, and
+          # for ten bits a driver that knows of videos.
+          TESTS: ${{ matrix.direct3d == 'dxvk' && '-adapters -shown -nine_forgets -nine_planes -nine_table -eight_copies -shared -played -video_ten' || '' }}
           GAMEDECK_TEST_ANEW: ${{ matrix.direct3d == 'dxvk' && '1' || '' }}
           WINEDLLOVERRIDES: d3d8,d3d9,d3d10core,d3d11,dxgi,d3dcompiler_47=n;mscoree,mshtml=
         run: |

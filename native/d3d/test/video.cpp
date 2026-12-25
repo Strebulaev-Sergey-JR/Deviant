@@ -151,26 +151,6 @@ TEST(video_pictures_change) {
         right(p, 0, 0);
         right(p, 31, 15);
     }
-    // Ten bits, which the newer videos have.
-    auto ten = picture(W, H, D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_DEFAULT, 0, DXGI_FORMAT_P010);
-    std::vector<uint16_t> values(W * H * 3 / 2, 0x8000);
-    std::fill(values.begin() + W * H, values.end(), uint16_t(0x4000));
-    D3D11_SUBRESOURCE_DATA first = {values.data(), W * 2, 0};
-    P<ID3D11Texture2D> deep;
-    OK(device->CreateTexture2D(&ten, &first, &deep));
-    auto luma = planeOf(deep, DXGI_FORMAT_R16_UNORM), chroma = planeOf(deep, DXGI_FORMAT_R16G16_UNORM);
-    auto to = target(W, H);
-    drawInto(to);
-    auto vs = vertexShader(SHADERS);
-    auto ps = pixelShader(SHADERS);
-    context->VSSetShader(vs, nullptr, 0);
-    context->PSSetShader(ps, nullptr, 0);
-    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    ID3D11ShaderResourceView* views[] = {luma, chroma};
-    context->PSSetShaderResources(0, 2, views);
-    context->Draw(3, 0);
-    PIXEL(look(to.texture), 9, 9, 128, 64, 64, 255);
-
     // Drawn into, plane by plane.
     auto r = picture(W, H, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET);
     P<ID3D11Texture2D> drawn;
@@ -191,6 +171,29 @@ TEST(video_pictures_change) {
         context->Draw(3, 0);
     }
     PIXEL(seen(drawn, W, H), 17, 5, 128, 64, 191, 255);
+}
+
+// Ten bits, which the newer videos have.
+TEST(video_ten_bits) {
+    const UINT W = 32, H = 16;
+    auto ten = picture(W, H, D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_DEFAULT, 0, DXGI_FORMAT_P010);
+    std::vector<uint16_t> values(W * H * 3 / 2, 0x8000);
+    std::fill(values.begin() + W * H, values.end(), uint16_t(0x4000));
+    D3D11_SUBRESOURCE_DATA first = {values.data(), W * 2, 0};
+    P<ID3D11Texture2D> deep;
+    OK(device->CreateTexture2D(&ten, &first, &deep));
+    auto luma = planeOf(deep, DXGI_FORMAT_R16_UNORM), chroma = planeOf(deep, DXGI_FORMAT_R16G16_UNORM);
+    auto to = target(W, H);
+    drawInto(to);
+    auto vs = vertexShader(SHADERS);
+    auto ps = pixelShader(SHADERS);
+    context->VSSetShader(vs, nullptr, 0);
+    context->PSSetShader(ps, nullptr, 0);
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    ID3D11ShaderResourceView* views[] = {luma, chroma};
+    context->PSSetShaderResources(0, 2, views);
+    context->Draw(3, 0);
+    PIXEL(look(to.texture), 9, 9, 128, 64, 64, 255);
 }
 
 // A second device, as games keep one for their videos.
