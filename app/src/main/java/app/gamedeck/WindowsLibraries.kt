@@ -13,7 +13,7 @@ import java.io.RandomAccessFile
 class WindowsLibraries(private val runtime: File, private val prefix: File) {
     /** Before Windows is set up or brought up to date. */
     fun link() {
-        dropLinks()
+        renewLinks()
         val special = placedByName()
         for ((architecture, system) in Wine.SYSTEM_FOLDERS) {
             val folder = File(prefix, "drive_c/windows/$system").apply { mkdirs() }
@@ -41,12 +41,21 @@ class WindowsLibraries(private val runtime: File, private val prefix: File) {
     }
 
     /**
-     * Links of an earlier setup lead into a runtime that may be gone, and what Wine writes to a file
-     * must never go through one into the runtime.
+     * Links of an earlier setup may lead into a runtime that is gone. Windows cannot even begin to
+     * bring itself up to date without some of these files, so each stays, but leads into the present
+     * one. What is not a library, or lies there by another name, Wine may write anew instead of
+     * taking it as it is. That must never go through a link into the runtime, so it becomes a copy.
      */
-    private fun dropLinks() {
+    private fun renewLinks() {
         val runtimes = runtime.parentFile!!.path + "/"
-        visit { file -> if (link(file)?.startsWith(runtimes) == true) file.delete() }
+        visit { file ->
+            val old = link(file)?.takeIf { it.startsWith(runtimes) } ?: return@visit
+            val inside = old.removePrefix(runtimes).substringAfter('/')
+            val source = File(runtime, inside)
+            if (source.isFile && inside.startsWith("lib/") && source.name == file.name) return@visit Wine.link(source, file)
+            file.delete()
+            if (source.isFile) source.copyTo(file)
+        }
     }
 
     /** Every file of Windows itself. Links to folders are not followed: one leads to the whole phone. */
