@@ -9,11 +9,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: clr-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   library:
+    concurrency:
+      group: clr-library-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -31,6 +31,9 @@ jobs:
           name: clr-windows
           path: out
   programs:
+    concurrency:
+      group: clr-programs-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     steps:
@@ -61,6 +64,9 @@ jobs:
         if: '!cancelled()'
         run: native/clr/test/compiler.sh out/clr
   windows:
+    concurrency:
+      group: clr-windows-${{ github.ref }}
+      cancel-in-progress: true
     needs: library
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
@@ -126,3 +132,52 @@ jobs:
           grep -q '^yes' store/verdict
           CLR_STORE=store game managed managed/Guest.dll > again.log 2>&1 || echo "ended with $?"
           grep '^all is well' again.log || { head -c 12000 again.log; exit 1; }
+  # What games bring along, from Unity's open source. Each takes long, so it is built once and kept.
+  unity-library:
+    concurrency:
+      group: clr-unity-library-${{ github.ref }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        id: kept
+        with:
+          path: unity-library
+          key: clr-unity-library-${{ hashFiles('native/clr/test/unity.sh') }}
+      - name: Build Unity's class library
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends mono-devel mono-mcs autoconf automake libtool libtool-bin gettext cmake build-essential python3 bc > install.log 2>&1 || { tail -30 install.log; exit 1; }
+          native/clr/test/unity.sh library unity-library
+      - uses: actions/upload-artifact@v7
+        with:
+          name: clr-unity-library
+          path: unity-library
+  unity-engine:
+    concurrency:
+      group: clr-unity-engine-${{ github.ref }}
+      cancel-in-progress: false
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        id: kept
+        with:
+          path: unity-engine
+          key: clr-unity-engine-${{ hashFiles('native/clr/test/unity.sh') }}
+      - name: Build Unity's engine as code for a PC
+        if: steps.kept.outputs.cache-hit != 'true'
+        shell: bash
+        run: native/clr/test/unity.sh engine unity-engine
+      - uses: actions/upload-artifact@v7
+        with:
+          name: clr-unity-engine
+          path: unity-engine
