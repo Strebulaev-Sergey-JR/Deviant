@@ -5,16 +5,20 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.Process
 import android.system.OsConstants
+import app.gamedeck.Language
 import app.gamedeck.R
 
 /** Tells Android a game is running, so it is not frozen or closed when the player looks elsewhere. */
 class GameService : Service() {
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(Language.wrap(base))
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     /** The app was swiped away: nothing of the game may stay behind holding memory. */
@@ -33,7 +37,7 @@ class GameService : Service() {
             PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setSmallIcon(R.drawable.ic_play)
             .setContentTitle(intent?.getStringExtra(EXTRA_TITLE))
             .setOngoing(true)
             .setContentIntent(back)

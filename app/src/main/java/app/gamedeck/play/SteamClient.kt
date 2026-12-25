@@ -1,6 +1,7 @@
 package app.gamedeck.play
 
 import android.content.Context
+import app.gamedeck.R
 import app.gamedeck.Wine
 import java.io.File
 import java.io.FileOutputStream
@@ -37,18 +38,18 @@ object SteamClient {
      * Valve's installer would give the 32-bit one here, because Wine on a phone reports an ARM
      * processor, and Valve no longer updates that one.
      */
-    fun install(wine: Wine, cache: File, step: (String) -> Unit) {
+    fun install(context: Context, wine: Wine, step: (String) -> Unit) {
         if (installed(wine)) return
-        step("Downloading Steam from Valve")
+        step(context.getString(R.string.step_steam_download))
         val manifest = read("$SERVER/steam_client_win64")
         // The package's own name and checksum are the last ones in its block, after those of its variants.
         val block = manifest.substringAfter("\"steam_win64\"", "")
         fun last(key: String) = Regex("\"$key\"\\s+\"([^\"]+)\"").findAll(block).lastOrNull()?.groupValues?.get(1)
             ?: throw IOException("Valve's list of Steam files has changed")
-        val archive = File(cache, "steam.zip")
+        val archive = File(context.cacheDir, "steam.zip")
         download("$SERVER/${last("file")}", archive)
         if (sha256(archive) != last("sha2")) throw IOException("The Steam download is damaged")
-        step("Installing Steam")
+        step(context.getString(R.string.step_steam_install))
         unpack(archive, File(wine.prefix, FOLDER))
         archive.delete()
         if (!installed(wine)) throw IOException("Steam did not install")

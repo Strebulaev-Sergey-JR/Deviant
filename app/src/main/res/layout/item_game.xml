@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <app.gamedeck.PosterLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
+    android:layout_width="0dp"
     android:layout_height="wrap_content"
+    android:layout_weight="1"
     android:background="@drawable/bg_tile"
+    android:clickable="true"
+    android:focusable="true"
     android:foreground="@drawable/fg_tile">
 
     <TextView
@@ -10,15 +13,35 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:ellipsize="end"
-        android:gravity="bottom|center_horizontal"
-        android:maxLines="3"
-        android:padding="8dp"
+        android:gravity="center"
+        android:maxLines="4"
+        android:padding="10dp"
         android:textColor="@color/text"
-        android:textSize="12sp" />
+        android:textSize="13sp" />
 
     <ImageView
         android:id="@+id/art"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:importantForAccessibility="no" />
+
+    <ImageView
+        android:id="@+id/badge"
+        android:layout_width="26dp"
+        android:layout_height="26dp"
+        android:layout_gravity="top|end"
+        android:layout_margin="6dp"
+        android:background="@drawable/bg_badge"
+        android:importantForAccessibility="no"
+        android:padding="6dp"
+        android:tint="@color/on_accent"
+        android:visibility="gone" />
+
+    <ProgressBar
+        android:id="@+id/tile_bar"
+        style="@style/Bar"
+        android:layout_gravity="bottom"
+        android:layout_margin="8dp"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
 </app.gamedeck.PosterLayout>

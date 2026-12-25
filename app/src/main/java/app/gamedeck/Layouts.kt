@@ -17,18 +17,25 @@ class HeroLayout(context: Context, attrs: AttributeSet?) : FrameLayout(context, 
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val available = MeasureSpec.getSize(widthMeasureSpec)
-        // The library banner leaves more room below it than the one on a game's own page.
+        // The library's banner leaves room for the games below it.
         val percent = if (id == R.id.resume) 36 else 50
         val height = min(available * 215 / 460, resources.displayMetrics.heightPixels * percent / 100)
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
     }
 }
 
-/** A page column that stays readable on a wide screen. */
-class ColumnLayout(context: Context, attrs: AttributeSet?) : LinearLayout(context, attrs) {
+/** A column that never grows wider than [limit] dp, so that it stays readable on a wide screen. */
+open class ColumnLayout(context: Context, attrs: AttributeSet?, private val limit: Int) : LinearLayout(context, attrs) {
+    constructor(context: Context, attrs: AttributeSet?) : this(context, attrs, 600)
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val limit = (560 * resources.displayMetrics.density).toInt()
-        val width = min(MeasureSpec.getSize(widthMeasureSpec), limit)
+        val width = min(MeasureSpec.getSize(widthMeasureSpec), (limit * resources.displayMetrics.density).toInt())
         super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec)
     }
 }
+
+/** Fields to type into. */
+class FormLayout(context: Context, attrs: AttributeSet?) : ColumnLayout(context, attrs, 400)
+
+/** Two columns side by side. */
+class WideLayout(context: Context, attrs: AttributeSet?) : ColumnLayout(context, attrs, 1000)

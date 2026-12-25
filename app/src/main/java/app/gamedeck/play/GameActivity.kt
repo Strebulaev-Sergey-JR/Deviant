@@ -1,9 +1,11 @@
 package app.gamedeck.play
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -12,7 +14,6 @@ import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
-import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import android.util.Log
@@ -23,23 +24,27 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
-import android.widget.Button
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.ScrollView
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.TextView
 import android.window.OnBackInvokedDispatcher
 import app.amphora.sdk.internal.driver.WineDriver
+import app.gamedeck.DownloadService
+import app.gamedeck.Game
 import app.gamedeck.Games
+import app.gamedeck.Images
+import app.gamedeck.Language
 import app.gamedeck.Memory
 import app.gamedeck.Phone
 import app.gamedeck.R
-import app.gamedeck.DownloadService
-import android.app.ActivityManager
+import app.gamedeck.Rows
 import app.gamedeck.Session
 import app.gamedeck.WindowsRuntime
 import app.gamedeck.Wine
 import app.gamedeck.goFullscreen
+import app.gamedeck.px
+import app.gamedeck.toast
 import java.io.File
 import java.io.IOException
 import kotlin.math.roundToInt
@@ -50,7 +55,8 @@ import kotlin.math.roundToInt
  */
 class GameActivity : Activity(), Desktop.Events {
     private lateinit var root: FrameLayout
-    private lateinit var status: TextView
+    private lateinit var status: View
+    private var images: Images? = null
     private lateinit var wine: Wine
     private lateinit var settings: GameSettings
     private var appId = 0
@@ -64,6 +70,8 @@ class GameActivity : Activity(), Desktop.Events {
     @Volatile private var rested = false
     private var visible = false
     private var audio: AudioFocusRequest? = null
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(Language.wrap(base))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,13 +91,12 @@ class GameActivity : Activity(), Desktop.Events {
         settings = GameSettings.load(this, appId)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        status = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            textSize = 16f
-            gravity = Gravity.CENTER
-            setPadding(48, 48, 48, 48)
+        status = layoutInflater.inflate(R.layout.game_status, root, false)
+        status.findViewById<TextView>(R.id.start_name).text = title()
+        intent.getStringExtra(EXTRA_ART)?.let { art ->
+            images = Images(File(cacheDir, "art")).also { it.header(status.findViewById(R.id.start_art), appId, art) }
         }
-        root.addView(status, FrameLayout.LayoutParams(-1, -1))
+        root.addView(status)
         setContentView(root)
         goFullscreen(underCamera = true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -102,14 +109,14 @@ class GameActivity : Activity(), Desktop.Events {
     private fun title() = intent.getStringExtra(EXTRA_TITLE) ?: getString(R.string.app_name)
 
     private fun say(text: String) = runOnUiThread {
-        status.text = text
+        status.findViewById<TextView>(R.id.start_step).text = text
         Log.i(TAG, text)
     }
 
     /** Everything slow that has to be there before the game's desktop can start. */
     private fun prepare() {
         try {
-            say(getString(R.string.starting, title()))
+            say(getString(R.string.starting))
             WindowsRuntime.install(this, ::say)
             wine = Wine(this, variables(), ownDirect3D = settings.direct3d == Direct3D.OWN)
             // Whatever an earlier game left running would hold on to the old desktop.
@@ -166,14 +173,14 @@ class GameActivity : Activity(), Desktop.Events {
             intent.getStringExtra(EXTRA_PROGRAM)?.let { return it.split('|') to wine.prefix }
         }
         if (intent.getBooleanExtra(EXTRA_STEAM, false)) {
-            SteamClient.install(wine, cacheDir, ::say)
+            SteamClient.install(this, wine, ::say)
             signIn()
             return SteamClient.open() to wine.prefix
         }
         val start = Programs.choose(this, appId, settings) ?: throw IOException(getString(R.string.no_program))
         val useSteam = settings.steam && SteamClient.wanted(Games.folder(this, appId))
         if (useSteam) {
-            SteamClient.install(wine, cacheDir, ::say)
+            SteamClient.install(this, wine, ::say)
             signIn()
             browser = SteamBrowser(start.program.name, appId) { Memory.little(this) || Memory.runningOut(this) }
             return SteamClient.play(this, wine, start.program, gameVariables(), start.arguments, start.folder) to start.folder
@@ -362,6 +369,10 @@ class GameActivity : Activity(), Desktop.Events {
         if (shown) return
         shown = true
         status.visibility = View.GONE
+        // The game gets the memory of the picture shown while it was starting.
+        status.findViewById<ImageView>(R.id.start_art).setImageDrawable(null)
+        images?.close()
+        images = null
     }
 
     override fun cursorChanged(id: Int, width: Int, height: Int, hotspotX: Int, hotspotY: Int, pixels: IntArray?) {
@@ -395,17 +406,18 @@ class GameActivity : Activity(), Desktop.Events {
     }
 
     private fun addMenuButton() {
-        val button = TextView(this).apply {
-            text = "≡"
-            textSize = 22f
-            gravity = Gravity.CENTER
-            setTextColor(0xB0FFFFFF.toInt())
-            setBackgroundColor(0x30000000)
+        val button = ImageButton(this).apply {
+            setImageResource(R.drawable.ic_menu)
+            imageTintList = ColorStateList.valueOf(0xCCFFFFFF.toInt())
+            setBackgroundResource(R.drawable.bg_menu_button)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(px(4), px(4), px(4), px(4))
+            // A gamepad's presses belong to the game.
+            isFocusable = false
             contentDescription = getString(R.string.game_menu)
             setOnClickListener { toggleMenu() }
         }
-        val size = (40 * resources.displayMetrics.density).toInt()
-        root.addView(button, FrameLayout.LayoutParams(size, size * 3 / 4, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        root.addView(button, FrameLayout.LayoutParams(root.px(52), root.px(30), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
     }
 
     private fun toggleMenu() {
@@ -415,47 +427,51 @@ class GameActivity : Activity(), Desktop.Events {
             return
         }
         if (desktop == null) return
-        val list = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+        val view = layoutInflater.inflate(R.layout.game_menu, root, false)
+        view.setOnClickListener { toggleMenu() }
+        view.findViewById<TextView>(R.id.menu_name).text = title()
+        val rows = Rows(view.findViewById(R.id.menu_rows))
+        fun words(array: Int, index: Int) = resources.getStringArray(array)[index]
+
+        rows.group()
+        val first = rows.action(R.drawable.ic_play, R.string.resume_game, opens = false) { toggleMenu() }
+        rows.action(R.drawable.ic_keyboard, R.string.keyboard, opens = false) {
+            toggleMenu()
+            showKeyboard()
         }
-        fun add(text: String, action: () -> Unit) {
-            val button = Button(this).apply {
-                this.text = text
-                isAllCaps = false
-                setOnClickListener {
-                    toggleMenu()
-                    action()
-                }
-            }
-            list.addView(button, LinearLayout.LayoutParams((300 * resources.displayMetrics.density).toInt(), -2))
-        }
-        add(getString(R.string.resume_game)) {}
-        add(getString(R.string.keyboard)) { showKeyboard() }
-        val controls = resources.getStringArray(R.array.controls)
-        add(getString(R.string.controls_value, controls[settings.controls.ordinal])) {
+        rows.group()
+        rows.action(R.drawable.ic_gamepad, R.string.controls, opens = false, value = { words(R.array.controls, settings.controls.ordinal) }) {
             change(settings.copy(controls = Controls.entries[(settings.controls.ordinal + 1) % Controls.entries.size]))
             addScreenPad()
+            rows.refresh()
         }
-        val touch = resources.getStringArray(R.array.touch_modes)
-        add(getString(R.string.touch_value, touch[settings.touch.ordinal])) {
+        rows.action(R.drawable.ic_touch, R.string.touch, opens = false, value = { words(R.array.touch_modes, settings.touch.ordinal) }) {
             change(settings.copy(touch = Touch.entries[(settings.touch.ordinal + 1) % Touch.entries.size]))
             pointer?.trackpad = settings.touch == Touch.TRACKPAD
+            rows.refresh()
         }
-        add(getString(if (settings.stretch) R.string.picture_stretched else R.string.picture_fitted)) {
-            change(settings.copy(stretch = !settings.stretch))
+        rows.toggle(R.drawable.ic_ratio, R.string.picture_stretched, on = { settings.stretch }) {
+            change(settings.copy(stretch = it))
             fit()
         }
-        add(getString(R.string.copy_report)) { Report.copy(this, title()) }
-        add(getString(R.string.quit_game)) { quit() }
-        val scroll = ScrollView(this).apply {
-            setBackgroundColor(0xD0000000.toInt())
-            isFillViewport = true
-            addView(list)
+        rows.group()
+        rows.action(R.drawable.ic_copy, R.string.copy_report, opens = false) {
+            toggleMenu()
+            copyReport()
         }
-        menu = scroll
-        root.addView(scroll, FrameLayout.LayoutParams(-1, -1))
-        list.getChildAt(0).requestFocus()
+        rows.action(R.drawable.ic_exit, R.string.quit_game, danger = true) {
+            toggleMenu()
+            quit()
+        }
+        menu = view
+        root.addView(view)
+        first.requestFocus()
+    }
+
+    private fun copyReport(note: String = "") {
+        Report.copy(this, title(), note)
+        // Newer Android shows by itself what was copied.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) toast(R.string.copied)
     }
 
     private fun change(next: GameSettings) {
@@ -499,28 +515,22 @@ class GameActivity : Activity(), Desktop.Events {
         // This screen says what happened, so the library does not have to.
         lastRun(this).delete()
         root.removeAllViews()
-        val text = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            setTextIsSelectable(true)
-            setPadding(48, 48, 48, 48)
-            this.text = "${getString(R.string.game_failed)}\n$message\n\n$log"
+        menu = null
+        val view = layoutInflater.inflate(R.layout.game_failed, root, false)
+        view.findViewById<TextView>(R.id.failed_why).text = message
+        view.findViewById<View>(R.id.failed_copy).setOnClickListener { copyReport(message) }
+        view.findViewById<View>(R.id.failed_close).setOnClickListener { leave() }
+        view.findViewById<View>(R.id.failed_details).apply {
+            visibility = if (log.isEmpty()) View.GONE else View.VISIBLE
+            setOnClickListener {
+                visibility = View.GONE
+                val details = view.findViewById<TextView>(R.id.failed_log)
+                details.text = log
+                details.visibility = View.VISIBLE
+            }
         }
-        val copy = Button(this).apply {
-            setText(R.string.copy_report)
-            setOnClickListener { Report.copy(this@GameActivity, title(), message) }
-        }
-        val close = Button(this).apply {
-            setText(R.string.close)
-            setOnClickListener { leave() }
-        }
-        val column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(close)
-            addView(copy)
-            addView(text)
-        }
-        root.addView(ScrollView(this).apply { addView(column) })
-        close.requestFocus()
+        root.addView(view)
+        view.findViewById<View>(R.id.failed_close).requestFocus()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -622,6 +632,7 @@ class GameActivity : Activity(), Desktop.Events {
         private const val TAG = "GameDeck"
         private const val EXTRA_APP = "app"
         private const val EXTRA_TITLE = "title"
+        private const val EXTRA_ART = "art"
         private const val EXTRA_STEAM = "steam"
         private const val EXTRA_SIGN_IN = "signin"
         private const val EXTRA_LAUNCH = "launch"
@@ -648,8 +659,9 @@ class GameActivity : Activity(), Desktop.Events {
         fun running(context: Context) = context.getSystemService(android.app.ActivityManager::class.java)
             .runningAppProcesses.orEmpty().any { it.processName.endsWith(":game") }
 
-        fun play(context: Context, appId: Int, title: String) =
-            context.startActivity(intent(context, title).putExtra(EXTRA_APP, appId))
+        fun play(context: Context, game: Game) = context.startActivity(
+            intent(context, game.name).putExtra(EXTRA_APP, game.appId).putExtra(EXTRA_ART, Images.headerAddress(game)),
+        )
 
         fun openSteam(context: Context) =
             context.startActivity(intent(context, "Steam").putExtra(EXTRA_STEAM, true))

@@ -31,7 +31,8 @@ jobs:
             [ "$(git log -1 --format=%ae "$c")" = "$me" ] || bad "R1 author"
             case $(git log -1 --format=%ce "$c") in "$me"|noreply@github.com) ;; *) bad "R1 committer" ;; esac
             git log -1 --format=%B "$c" | grep -qiE 'co-authored-by|generated with' && bad "R2 message"
-            { git log -1 --format=%B "$c"; git -c core.quotepath=false diff-tree -p -r --root --no-commit-id -m --first-parent "$c" | grep '^+'; } |
+            # The app's translations are the only place for other languages.
+            { git log -1 --format=%B "$c"; git -c core.quotepath=false diff-tree -p -r --root --no-commit-id -m --first-parent "$c" -- . ':(exclude,glob)app/src/main/res/values-*/strings.xml' | grep '^+'; } |
               LC_ALL=C.UTF-8 grep -qP '[\x{0370}-\x{06FF}\x{3040}-\x{30FF}\x{4E00}-\x{9FFF}\x{AC00}-\x{D7AF}]' && bad "R6 not English"
             files=$(git -c core.quotepath=false diff-tree -r --root --no-commit-id --name-only --diff-filter=d -m --first-parent "$c")
             hit=$(printf '%s\n' "$files" | grep -iE '(^|/)(claude|agents|gemini)(\.local)?\.md$|(^|/)\.(claude|codex|cursor|agents|aider)[^/]*(/|$)|(^|/)\.github/copilot')

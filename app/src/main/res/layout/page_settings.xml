@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/settings_page"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:visibility="gone">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <app.gamedeck.ColumnLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView style="@style/PageTitle" android:text="@string/tab_settings" />
+
+            <Button
+                android:id="@+id/update"
+                style="@style/Primary"
+                android:layout_marginTop="14dp"
+                android:text="@string/update"
+                android:visibility="gone" />
+
+            <LinearLayout style="@style/Group" android:layout_marginTop="16dp">
+
+                <LinearLayout style="@style/Row" android:paddingTop="14dp" android:paddingBottom="14dp">
+
+                    <TextView
+                        android:id="@+id/avatar"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:background="@drawable/bg_step"
+                        android:fontFamily="sans-serif-medium"
+                        android:gravity="center"
+                        android:importantForAccessibility="no"
+                        android:textColor="@color/accent"
+                        android:textSize="19sp" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="14dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/account_name_label"
+                            style="@style/Body"
+                            android:ellipsize="end"
+                            android:fontFamily="sans-serif-medium"
+                            android:maxLines="1"
+                            android:textSize="17sp" />
+
+                        <TextView style="@style/Note" android:text="@string/signed_in" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/settings_rows"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <TextView
+                android:id="@+id/windows_report"
+                style="@style/Note"
+                android:layout_width="match_parent"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_group"
+                android:padding="14dp"
+                android:textIsSelectable="true"
+                android:typeface="monospace"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/windows_copy"
+                style="@style/Secondary"
+                android:layout_marginTop="10dp"
+                android:text="@string/copy_report"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/settings_account"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:orientation="vertical" />
+
+            <TextView
+                style="@style/Note"
+                android:layout_marginStart="4dp"
+                android:layout_marginTop="16dp"
+                android:text="@string/not_affiliated" />
+        </app.gamedeck.ColumnLayout>
+    </FrameLayout>
+</ScrollView>

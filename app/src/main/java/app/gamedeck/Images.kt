@@ -34,10 +34,9 @@ class Images(private val folder: File) {
         load(view, game.appId, url, if (url == game.header) 1 else 2)
     }
 
-    fun header(view: ImageView, game: Game) =
-        load(view, game.appId, game.header ?: classic(game.appId, "header.jpg"), 1)
+    fun header(view: ImageView, game: Game) = header(view, game.appId, headerAddress(game))
 
-    private fun classic(appId: Int, name: String) = "https://cdn.cloudflare.steamstatic.com/steam/apps/$appId/$name"
+    fun header(view: ImageView, appId: Int, address: String) = load(view, appId, address, 1)
 
     fun trim() = memory.evictAll()
 
@@ -102,5 +101,11 @@ class Images(private val folder: File) {
         } finally {
             if (!done) connection.disconnect()
         }
+    }
+
+    companion object {
+        private fun classic(appId: Int, name: String) = "https://cdn.cloudflare.steamstatic.com/steam/apps/$appId/$name"
+
+        fun headerAddress(game: Game) = game.header ?: classic(game.appId, "header.jpg")
     }
 }

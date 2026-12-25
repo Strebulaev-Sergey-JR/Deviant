@@ -1,6 +1,7 @@
 package app.gamedeck
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.drawable.BitmapDrawable
@@ -15,6 +16,8 @@ import android.widget.TextView
 
 class SignInActivity : Activity() {
     private var shownUrl: String? = null
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(Language.wrap(base))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,6 +35,13 @@ class SignInActivity : Activity() {
         view<Button>(R.id.guard_back).setOnClickListener { SignIn.showQr() }
         view<Button>(R.id.password_submit).setOnClickListener { submitPassword() }
         view<Button>(R.id.code_submit).setOnClickListener { submitCode() }
+        view<TextView>(R.id.language).apply {
+            text = Language.spoken(context)
+            contentDescription = "${getString(R.string.language)}: $text"
+            setOnClickListener { Language.choose(this@SignInActivity) }
+        }
+        // Android gives password fields a typewriter font, which looks foreign next to the other fields.
+        view<EditText>(R.id.password).typeface = view<EditText>(R.id.account_name).typeface
         onDone(R.id.password) { submitPassword() }
         onDone(R.id.code) { submitCode() }
     }
@@ -84,7 +94,7 @@ class SignInActivity : Activity() {
                 )
             }
             is SignInState.Password -> {
-                view<Button>(R.id.password_submit).isEnabled = !state.busy
+                view<Button>(R.id.password_submit).busy(state.busy)
                 message(R.id.password_message, if (state.busy) R.string.status_connecting else state.message)
             }
             is SignInState.Guard -> {
@@ -98,7 +108,7 @@ class SignInActivity : Activity() {
                 )
                 show(R.id.code, state.codeType != null)
                 show(R.id.code_submit, state.codeType != null)
-                view<Button>(R.id.code_submit).isEnabled = !state.busy
+                view<Button>(R.id.code_submit).busy(state.busy)
                 message(R.id.guard_message, if (state.busy) R.string.status_connecting else state.message)
             }
             is SignInState.SignedIn -> {
@@ -107,6 +117,11 @@ class SignInActivity : Activity() {
                 finish()
             }
         }
+    }
+
+    private fun Button.busy(on: Boolean) {
+        isEnabled = !on
+        alpha = if (on) 0.45f else 1f
     }
 
     private fun showQr(url: String?) {

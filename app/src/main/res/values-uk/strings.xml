@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="language_tag">uk</string>
+    <string name="sign_in_title">Вхід у Steam</string>
+    <string name="sign_in_subtitle">Твої ігри просто на цьому телефоні. Без ПК.</string>
+    <string name="step_open">Відкрий застосунок Steam на іншому пристрої</string>
+    <string name="step_scan">Торкнися щита Steam Guard і відскануй цей код</string>
+    <string name="step_approve">Підтвердь вхід</string>
+    <string name="use_password">Увійти з паролем</string>
+    <string name="status_connecting">З’єднуємося зі Steam…</string>
+    <string name="status_scan">Відскануй у застосунку Steam</string>
+    <string name="status_approve">Тепер підтвердь вхід у застосунку Steam</string>
+    <string name="account_name">Назва акаунта Steam</string>
+    <string name="password">Пароль</string>
+    <string name="sign_in">Увійти</string>
+    <string name="back_to_qr">Назад до QR-коду</string>
+    <string name="guard_approve">Підтвердь вхід у застосунку Steam і повернися сюди.</string>
+    <string name="guard_approve_or_code">Підтвердь у застосунку Steam або введи код Steam Guard.</string>
+    <string name="guard_code">Введи код Steam Guard із застосунку або листа.</string>
+    <string name="guard_code_hint">Код Steam Guard</string>
+    <string name="confirm">Підтвердити</string>
+    <string name="sign_out">Вийти</string>
+    <string name="sign_out_question">Вийти зі Steam на цьому телефоні?</string>
+    <string name="error_password">Неправильна назва акаунта або пароль.</string>
+    <string name="error_code">Код не підійшов. Спробуй поточний.</string>
+    <string name="error_rate_limit">Забагато спроб. Зачекай трохи та спробуй знову.</string>
+    <string name="error_network">Немає з’єднання. Перевір інтернет.</string>
+    <string name="error_steam">Steam не прийняв запит. Спробуй ще раз.</string>
+    <string name="error_session_expired">Термін входу минув. Увійди знову.</string>
+    <string name="error_attempt_expired">Час на вхід вийшов. Спробуй ще раз.</string>
+    <string name="qr_placeholder">QR-код</string>
+    <string name="qr_interval">Код змінюється приблизно кожні 20 секунд.</string>
+    <string name="one_phone">Маєш лише цей телефон?</string>
+    <string name="not_affiliated">Не пов’язано з Valve. Steam є товарним знаком Valve Corporation.</string>
+    <string name="update">Оновити застосунок</string>
+    <string name="tab_library">Бібліотека</string>
+    <string name="tab_settings">Налаштування</string>
+    <string name="settings_app">Застосунок</string>
+    <string name="settings_phone">Цей телефон</string>
+    <string name="settings_games">Ігри</string>
+    <string name="signed_in">Вхід у Steam виконано</string>
+    <string name="language">Мова</string>
+    <string name="language_phone">Як на телефоні</string>
+    <string name="version_label">Версія</string>
+    <string name="free_space">Вільне місце</string>
+    <string name="phone_ready">Є все, що потрібно для ігор</string>
+    <string name="phone_needs_arm64">Для ігор потрібен 64-бітний телефон на ARM</string>
+    <string name="phone_other_graphics">Експериментально: ігри працюють на графічному драйвері самого чипа, його перевірено менше, ніж Snapdragon</string>
+    <string name="steam_client">Steam для Windows</string>
+    <string name="steam_client_note">Справжній клієнт Valve. Ігри, яким потрібен Steam, запускають його самі.</string>
+    <string name="windows_test">Перевірити Windows</string>
+    <string name="windows_test_note">Завантажить близько 90 МБ (600 МБ на телефоні) і запустить дві маленькі програми Windows</string>
+    <string name="copy_report">Скопіювати звіт</string>
+    <string name="copied">Скопійовано</string>
+    <string name="search">Пошук серед ігор</string>
+    <string name="refresh">Оновити</string>
+    <string name="sort_by">Сортування</string>
+    <string name="sort_recent">Нещодавні</string>
+    <string name="sort_name">За назвою</string>
+    <string name="sort_time">За часом у грі</string>
+    <string name="filter_all">Усі</string>
+    <string name="filter_phone">На телефоні</string>
+    <string name="jump_back_in">Продовжити гру</string>
+    <string name="library_loading">Завантажуємо бібліотеку…</string>
+    <string name="library_empty">На цьому акаунті немає ігор.</string>
+    <string name="none_on_phone">На телефоні ще немає ігор. Відкрий гру й натисни «Завантажити».</string>
+    <string name="nothing_found">Нічого не знайдено.</string>
+    <string name="try_again">Повторити</string>
+    <string name="back">Назад</string>
+    <string name="store_page">Сторінка в магазині</string>
+    <string name="community_hub">Центр спільноти</string>
+    <string name="stat_play_time">Час у грі</string>
+    <string name="stat_last_played">Останній запуск</string>
+    <string name="never">Ніколи</string>
+    <string name="hours_short">%1$d год</string>
+    <string name="minutes_short">%1$d хв</string>
+    <string name="play">Грати</string>
+    <string name="download">Завантажити</string>
+    <string name="resume">Продовжити завантаження</string>
+    <string name="pause">Пауза</string>
+    <string name="delete">Видалити</string>
+    <string name="delete_game">Видалити з телефону</string>
+    <string name="delete_game_question">Видалити завантажені файли гри %1$s?</string>
+    <string name="metered_question">Це платне або обмежене з’єднання. Ігри часто займають багато гігабайтів. Усе одно завантажити?</string>
+    <string name="downloads">Завантаження</string>
+    <string name="download_preparing">Запитуємо в Steam список файлів…</string>
+    <string name="download_progress">%1$s з %2$s</string>
+    <string name="percent">%1$d %%</string>
+    <string name="download_paused">На паузі</string>
+    <string name="download_done">Завантажено</string>
+    <string name="download_busy">Завантажується %1$s. Постав її на паузу, щоб почати іншу.</string>
+    <string name="error_space">Бракує місця. Звільни %1$s і спробуй знову.</string>
+    <string name="error_not_available">Steam не дає цьому акаунту версію гри для Windows.</string>
+    <string name="error_download">Не вдалося завантажити. Спробуй ще раз.</string>
+    <string name="error_web_session">Steam більше не приймає збережений вхід. Вийди в налаштуваннях і увійди знову.</string>
+    <string name="anti_cheat_warning">Гру %1$s захищає %2$s. Він шукає все, що не схоже на звичайний ПК, а телефон саме такий. Гра може не запуститися, а за гру в мережі акаунт Steam можуть у ній заблокувати.</string>
+    <string name="play_anyway">Усе одно грати</string>
+    <string name="launch_settings">Налаштування запуску</string>
+    <string name="group_picture">Зображення</string>
+    <string name="group_controls">Керування</string>
+    <string name="group_speed">Швидкість</string>
+    <string name="group_start">Запуск</string>
+    <string name="option_screen">Роздільність</string>
+    <string name="option_screen_note">Що менша, то швидше</string>
+    <string name="option_frame_limit">Частота кадрів</string>
+    <string name="option_textures">Текстури</string>
+    <string name="option_textures_note">Менші займають менше пам’яті</string>
+    <string name="option_direct3d">Direct3D 8–11</string>
+    <string name="option_direct3d_note">Чим малюється зображення</string>
+    <string name="picture_stretched">На весь екран</string>
+    <string name="picture_stretched_note">Зображення може трохи розтягнутися</string>
+    <string name="option_fps">Лічильник кадрів</string>
+    <string name="controls">Кнопки на екрані</string>
+    <string name="touch">Дотики</string>
+    <string name="option_short_queue">Менша затримка керування</string>
+    <string name="option_short_queue_note">Кадрів може стати менше</string>
+    <string name="option_fast_cores">Лише швидкі ядра</string>
+    <string name="option_fast_cores_note">Допомагає, якщо кадри йдуть ривками</string>
+    <string name="option_fast_translation">Швидкий переклад команд</string>
+    <string name="option_fast_translation_note">Деякі ігри з ним вилітають</string>
+    <string name="option_fast_sync">Швидка синхронізація потоків</string>
+    <string name="option_fast_sync_note">Вимкни, якщо гра зависає</string>
+    <string name="option_program">Програма</string>
+    <string name="option_arguments">Додаткові параметри</string>
+    <string name="option_steam">Запускати Steam</string>
+    <string name="option_steam_note">Лише якщо гра його вимагає</string>
+    <string name="option_reset">Скинути налаштування</string>
+    <string name="option_reset_question">Скинути всі налаштування запуску цієї гри?</string>
+    <string name="option_update">Перевірити нову версію</string>
+    <string name="automatic">Автоматично</string>
+    <string name="none">Немає</string>
+    <string name="on">Увімкнено</string>
+    <string name="off">Вимкнено</string>
+    <string name="games">Ігри</string>
+    <string name="starting">Запускаємо…</string>
+    <string name="preparing_windows">Готуємо Windows. Першого разу це займе кілька хвилин.</string>
+    <string name="step_download">Завантажуємо підтримку Windows: %1$d %%</string>
+    <string name="step_check">Перевіряємо завантажене…</string>
+    <string name="step_unpack">Розпаковуємо…</string>
+    <string name="step_steam_download">Завантажуємо Steam із серверів Valve…</string>
+    <string name="step_steam_install">Встановлюємо Steam…</string>
+    <string name="signing_in_steam">Входимо в Steam…</string>
+    <string name="closing">Закриваємо гру…</string>
+    <string name="no_program">У цій грі не знайдено програми для Windows. Вибери її в налаштуваннях запуску.</string>
+    <string name="ended_early">Windows зупинилася, нічого не показавши (код %1$d).</string>
+    <string name="game_failed">Гра не запустилася</string>
+    <string name="details">Подробиці</string>
+    <string name="close">Закрити</string>
+    <string name="closed_early">Гра %1$s закрилася. Якщо вона закрилася сама, скопіюй звіт, щоб дізнатися чому.</string>
+    <string name="game_menu">Меню гри</string>
+    <string name="resume_game">Повернутися до гри</string>
+    <string name="keyboard">Клавіатура</string>
+    <string name="quit_game">Вийти з гри</string>
+    <string-array name="texture_sizes">
+        <item>Автоматично</item>
+        <item>Повний розмір</item>
+        <item>Половина, менше пам’яті</item>
+        <item>Чверть, найменше пам’яті</item>
+    </string-array>
+    <string-array name="direct3d">
+        <item>DXVK</item>
+        <item>Власний GameDeck (експериментальний)</item>
+    </string-array>
+    <string-array name="screens">
+        <item>Автоматично</item>
+        <item>Швидше (540p)</item>
+        <item>Чіткіше (1080p)</item>
+        <item>Роздільність екрана</item>
+        <item>800×600</item>
+    </string-array>
+    <string-array name="frame_limits">
+        <item>Вирішує гра</item>
+        <item>Кожне оновлення екрана</item>
+        <item>60</item>
+        <item>30</item>
+    </string-array>
+    <string-array name="controls">
+        <item>Геймпад</item>
+        <item>Клавіші клавіатури</item>
+        <item>Приховано</item>
+    </string-array>
+    <string-array name="touch_modes">
+        <item>Прямі</item>
+        <item>Як тачпад</item>
+    </string-array>
+</resources>

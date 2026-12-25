@@ -32,16 +32,16 @@ object WindowsRuntime {
         if (target.isDirectory) return
         val archive = File(context.cacheDir, "$NAME.tar.xz")
         val free = StatFs(context.filesDir.path).availableBytes
-        if (free < UNPACKED + SIZE - archive.length()) throw IOException("Not enough free space: about 1 GB is needed")
+        if (free < UNPACKED + SIZE - archive.length()) throw IOException(context.getString(R.string.error_space, context.size(UNPACKED + SIZE)))
 
-        download(archive, step)
-        step("Checking the download")
+        download(archive) { step(context.getString(R.string.step_download, it)) }
+        step(context.getString(R.string.step_check))
         if (sha256(archive) != SHA256) {
             archive.delete()
-            throw IOException("The download is damaged. Try again.")
+            throw IOException(context.getString(R.string.error_download))
         }
 
-        step("Unpacking")
+        step(context.getString(R.string.step_unpack))
         // Older versions and half-unpacked folders go first.
         val parent = target.parentFile!!
         parent.deleteRecursively()
@@ -54,7 +54,7 @@ object WindowsRuntime {
         archive.delete()
     }
 
-    private fun download(archive: File, step: (String) -> Unit) {
+    private fun download(archive: File, step: (percent: Int) -> Unit) {
         val have = archive.length()
         if (have == SIZE) return
         val connection = URL(URL_).openConnection() as HttpURLConnection
@@ -77,7 +77,7 @@ object WindowsRuntime {
                         val percent = done * 100 / SIZE
                         if (percent != shown) {
                             shown = percent
-                            step("Downloading Windows support: $percent%")
+                            step(percent.toInt())
                         }
                     }
                 }
