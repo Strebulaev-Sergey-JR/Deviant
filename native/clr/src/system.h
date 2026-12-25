@@ -81,6 +81,7 @@ Thread* current();
 void setCurrent(Thread* thread);
 
 u64 mostMemory();                          // the most this program has had at a time, in bytes
+u64 freeMemory();                          // what is left for all programs
 u64 ticks();                               // 100 ns steps that never go back
 u64 clock();                               // 100 ns since 1601
 i64 zoneOffset(u64 at);

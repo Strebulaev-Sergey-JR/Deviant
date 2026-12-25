@@ -25,7 +25,7 @@ sha256sum -c --quiet sums
 # Libraries that only say where something is come first, so that none of them replaces a real one.
 pointers=$(find /usr/lib/mono -path '*/Facades/netstandard.dll' | head -1)
 [ -n "$pointers" ] || { echo "there is no netstandard.dll"; exit 1; }
-cp -n "$(dirname "$pointers")"/*.dll managed/
+cp --update=none "$(dirname "$pointers")"/*.dll managed/
 for library in mscorlib System System.Core System.Xml System.Xml.Linq System.Numerics System.Configuration System.Security Mono.Security System.Runtime.Serialization; do
   cp "$(find /usr/lib/mono/4.5 /usr/lib/mono/gac -name $library.dll | head -1)" managed/
 done
@@ -34,8 +34,7 @@ printf 'x\0mono_jit_init_version\0mono_runtime_invoke\0' > player.dll
 code=0
 timeout 600 "$@" managed player.dll store > log 2>&1 || code=$?
 echo "ended with $code: $(tail -1 store/verdict)"
-grep -c '^not needed' store/verdict || true
-grep -v '^not needed' store/verdict | cut -c1-300 | head -40
+grep -v '^not needed' store/verdict | cut -c1-300 | sed -n 1,60p
 [ $code -le 1 ] && tail -1 store/verdict | grep -q 'MB at most$' || { tail -40 log; exit 1; }
 [ "$(head -1 store/verdict)" = "$([ $code = 0 ] && echo yes || echo no)" ]
 

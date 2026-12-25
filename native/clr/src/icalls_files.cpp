@@ -12,6 +12,7 @@ Object* made(const std::u16string& text) { return newString(text.data(), text.si
 bool within(const Array* array, i32 at, i32 count) { return array && at >= 0 && count >= 0 && u64(at) + u64(count) <= array->length; }
 
 const Internal all[] = {
+    INTERNAL("System.IO.MonoIO::RemapPath", (String*, Object** to) -> bool { *to = nullptr; return false; }),
     INTERNAL("System.IO.MonoIO::CreateDirectory", (const char16* path, i32* error) -> bool { return files::makeFolder(path, error); }),
     INTERNAL("System.IO.MonoIO::RemoveDirectory", (const char16* path, i32* error) -> bool { return files::removeFolder(path, error); }),
     INTERNAL("System.IO.MonoIO::GetCurrentDirectory", (i32* error) -> Object* { return made(files::currentFolder(error)); }),

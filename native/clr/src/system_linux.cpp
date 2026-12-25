@@ -227,6 +227,15 @@ u64 mostMemory() {
     getrusage(RUSAGE_SELF, &used);
     return u64(used.ru_maxrss) << 10;
 }
+u64 freeMemory() {
+    u64 free = 0;
+    if (FILE* const file = fopen("/proc/meminfo", "r")) {
+        char line[128];
+        while (fgets(line, sizeof(line), file)) if (sscanf(line, "MemAvailable: %lu", &free) == 1) break;
+        fclose(file);
+    }
+    return free << 10;
+}
 u64 ticks() {
     timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);

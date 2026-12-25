@@ -222,6 +222,18 @@ u32 bytesOf(const Array* array) {
     return u32(array->length * array->cls()->elementSize);
 }
 
+void readItem(Array* array, i32 at, void* to) {
+    if (u32(at) >= array->length) raise("IndexOutOfRangeException");
+    Class* const element = array->cls()->element;
+    if (!element->valueType) return store(static_cast<Object**>(to), array->items<Object*>()[at]);
+    copyValue(to, array->data + size_t(at) * array->cls()->elementSize, element);
+}
+void writeItem(Array* array, i32 at, const void* from) {
+    if (u32(at) >= array->length) raise("IndexOutOfRangeException");
+    if (!array->cls()->element->valueType) return setItem(array, *static_cast<Object* const*>(from), u32(at));
+    copyValue(array->data + size_t(at) * array->cls()->elementSize, from, array->cls()->element);
+}
+
 const Internal arrays[] = {
     INTERNAL("System.Array::GetRank", (Array* array) -> i32 { return i32(rankOf(array)); }),
     INTERNAL("System.Array::GetLength", (Array* array, i32 n) -> i32 {
@@ -236,17 +248,10 @@ const Internal arrays[] = {
     INTERNAL("System.Array::SetValue", (Array* array, Object* value, Array* indexes) -> void { setItem(array, value, placeOf(array, indexes)); }),
     INTERNAL("System.Array::GetValueImpl", (Array* array, i32 at) -> Object* { return getItem(array, u32(at)); }),
     INTERNAL("System.Array::SetValueImpl", (Array* array, Object* value, i32 at) -> void { setItem(array, value, u32(at)); }),
-    INTERNAL("System.Array::GetGenericValueImpl", (Array* array, i32 at, void* to) -> void {
-        if (u32(at) >= array->length) raise("IndexOutOfRangeException");
-        Class* const element = array->cls()->element;
-        if (!element->valueType) return store(static_cast<Object**>(to), array->items<Object*>()[at]);
-        copyValue(to, array->data + size_t(at) * array->cls()->elementSize, element);
-    }),
-    INTERNAL("System.Array::SetGenericValueImpl", (Array* array, i32 at, void* from) -> void {
-        if (u32(at) >= array->length) raise("IndexOutOfRangeException");
-        if (!array->cls()->element->valueType) return setItem(array, *static_cast<Object**>(from), u32(at));
-        copyValue(array->data + size_t(at) * array->cls()->elementSize, from, array->cls()->element);
-    }),
+    INTERNAL("System.Array::GetGenericValueImpl", (Array* array, i32 at, void* to) -> void { readItem(array, at, to); }),
+    INTERNAL("System.Array::GetGenericValue_icall", (Array** array, i32 at, void* to) -> void { readItem(*array, at, to); }),
+    INTERNAL("System.Array::SetGenericValueImpl", (Array* array, i32 at, void* from) -> void { writeItem(array, at, from); }),
+    INTERNAL("System.Array::SetGenericValue_icall", (Array** array, i32 at, void* from) -> void { writeItem(*array, at, from); }),
     INTERNAL("System.Array::FastCopy", (Array* from, i32 start, Array* to, i32 at, i32 count) -> bool { return fastCopy(from, start, to, at, count); }),
     INTERNAL("System.Array::CreateInstanceImpl", (Object* type, Array* lengths, Array* bounds) -> Object* {
         Class* const element = typeFrom(type)->cls;
@@ -557,6 +562,7 @@ const Internal system_[] = {
     INTERNAL("System.Diagnostics.Debugger::IsAttached_internal", () -> bool { return false; }),
     INTERNAL("System.Diagnostics.Debugger::IsLogging", () -> bool { return false; }),
     INTERNAL("System.Diagnostics.Debugger::Log", (i32, String*, String*) -> void {}),
+    INTERNAL("System.Diagnostics.Debugger::Log_icall", (i32, String**, String**) -> void {}),
     INTERNAL("Mono.Runtime::mono_runtime_install_handlers", () -> void {}),
     INTERNAL("Mono.Runtime::GetDisplayName", () -> Object* { return newString("6.13.0 (Deviant)"); }),
     INTERNAL("Mono.Runtime::GetNativeStackTrace", (Object*) -> Object* { return newString(""); }),

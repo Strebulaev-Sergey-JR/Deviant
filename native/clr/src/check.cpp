@@ -61,6 +61,9 @@ public:
     explicit Preparation(const char* path) : store(path) {}
     std::vector<std::string> failed, absent, spared;
     u32 methods = 0;
+    // Whatever else is on the phone must not have to go for this.
+    const u64 room = sys::freeMemory() / 2;
+    bool tooLarge = false;
 
     void add(Method* method, Method* cause) {
         if (!method || method->special == Special::Synthetic || !causes_.emplace(method, cause).second) return;
@@ -75,7 +78,8 @@ public:
         waiting_.push_back(method);
     }
     void run() {
-        while (!waiting_.empty()) {
+        while (!waiting_.empty() && !tooLarge) {
+            if (methods % 256 == 0) tooLarge = room && sys::mostMemory() > room;
             Method* const method = waiting_.front();
             waiting_.pop_front();
             std::vector<Fix> needs;
@@ -117,6 +121,8 @@ public:
                 spared.push_back(name + ": all objects live in the game itself, as nothing outside of mscorlib asks for anything else");
             } else if (same(space, "System.Reflection.Emit") && endsWith(method->cls->name, "Builder") && !made(KNOWN("System.Reflection.Emit", "AssemblyBuilder"))) {
                 spared.push_back(name + ": types are put together in an assembly of their own, and nothing makes one");
+            } else if (startsWith(method->cls->space, "System.Net.NetworkInformation") && (startsWith(method->cls->name, "MacOs") || startsWith(method->cls->name, "Aix"))) {
+                spared.push_back(name + ": is for another system, and the library asks on which it is before it gets there");
             } else {
                 absent.push_back(name + chain(causes_[method]));
             }
@@ -247,6 +253,12 @@ bool prepareGame(const char* managed, const char* player, const char* folder) {
             course->tell();
             eachMethod(assembly, work.failed, [&](Method* method) { work.look(method->cls); work.add(method, nullptr); });
             work.run();
+            if (work.tooLarge) {
+                course->now = name + ", as it took more than half of the free memory";
+                course->tell();
+                noteSink = nullptr;
+                return false;
+            }
         }
         work.judge();
         const u64 bytes = work.store.bytes();

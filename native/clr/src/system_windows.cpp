@@ -193,6 +193,11 @@ u64 mostMemory() {
     PROCESS_MEMORY_COUNTERS used{};
     return K32GetProcessMemoryInfo(GetCurrentProcess(), &used, sizeof(used)) ? used.PeakWorkingSetSize : 0;
 }
+u64 freeMemory() {
+    MEMORYSTATUSEX about{};
+    about.dwLength = sizeof(about);
+    return GlobalMemoryStatusEx(&about) ? about.ullAvailPhys : 0;
+}
 u64 ticks() {
     static const u64 each = [] { LARGE_INTEGER one; QueryPerformanceFrequency(&one); return u64(one.QuadPart); }();
     LARGE_INTEGER now;
