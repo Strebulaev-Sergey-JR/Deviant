@@ -110,8 +110,7 @@ TEST(shown_brighter) { present(DXGI_SWAP_EFFECT_DISCARD, 1, DXGI_FORMAT_R8G8B8A8
 TEST(shown_from_samples) { present(DXGI_SWAP_EFFECT_DISCARD, 1, DXGI_FORMAT_R8G8B8A8_UNORM, 4); }
 
 // A game that is quicker than the chip: it is held back, but the chip never waits for it.
-TEST(shown_in_time) {
-    HWND window = makeWindow(320, 200);
+static void inTime(HWND window) {
     P<IDXGIDevice> dxgi;
     P<IDXGIAdapter> adapter;
     P<IDXGIFactory> factory;
@@ -119,6 +118,8 @@ TEST(shown_in_time) {
     OK(dxgi->GetAdapter(&adapter));
     OK(adapter->GetParent(__uuidof(IDXGIFactory), reinterpret_cast<void**>(&factory)));
     DXGI_SWAP_CHAIN_DESC d = {};
+    d.BufferDesc.Width = 320;
+    d.BufferDesc.Height = 200;
     d.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     d.SampleDesc.Count = 1;
     d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
@@ -131,7 +132,7 @@ TEST(shown_in_time) {
         RWStructuredBuffer<uint> o : register(u0);
         [numthreads(64, 1, 1)] void cs(uint3 id : SV_DispatchThreadID) {
             uint x = id.x + 1;
-            for (uint i = 0; i < 4000; i++) x = x * 1664525 + (x >> 7) + i;
+            for (uint i = 0; i < 700; i++) x = x * 1664525 + (x >> 7) + i;
             o[id.x] = x;
         })");
     std::vector<uint32_t> zeros(65536);
@@ -157,5 +158,23 @@ TEST(shown_in_time) {
     CHECK(times[3] < times[0] * 1.4 + 3);
     context->ClearState();
     chain = {};
+}
+
+TEST(shown_in_time) {
+    HWND window = makeWindow(320, 200);
+    inTime(window);
     DestroyWindow(window);
+    // The software driver waits for each picture as it shows it, so that nothing can lie finished. In
+    // a window of no size nothing is shown.
+    window = CreateWindowA("test", "test", WS_POPUP | WS_VISIBLE, 0, 0, 0, 0, nullptr, nullptr, GetModuleHandleA(nullptr), nullptr);
+    inTime(window);
+    DestroyWindow(window);
+    char folder[MAX_PATH], said[1024] = {};
+    if (!GetEnvironmentVariableA("GAMEDECK_PACE", folder, sizeof folder)) return;
+    FILE* file = fopen((std::string(folder) + "\\" + std::to_string(GetCurrentProcessId())).c_str(), "rb");
+    if (!file) return;
+    size_t length = fread(said, 1, sizeof said - 1, file);
+    fclose(file);
+    printf("info: %.*s\n", int(length), said);
+    CHECK(strstr(said, " held ") && !strstr(said, " held 0 "));
 }
