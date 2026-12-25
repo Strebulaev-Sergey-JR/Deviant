@@ -30,7 +30,9 @@ STUBS = {
     'assert.h': '#pragma once\n#define assert(x) ((void)0)',
 }
 # The same call under the name it had in some releases.
-RENAMED = {'SetGameType': 'SetGameTags', 'GetISteamUnifiedMessages': 'DEPRECATED_GetISteamUnifiedMessages'}
+RENAMED = {'SetGameType': 'SetGameTags', 'GetISteamUnifiedMessages': 'DEPRECATED_GetISteamUnifiedMessages',
+           'Set_SteamAPI_CPostAPIResultInProcess': 'DEPRECATED_Set_SteamAPI_CPostAPIResultInProcess',
+           'InitiateGameConnection': 'InitiateGameConnection_DEPRECATED'}
 ALSO = ('isteam', 'steam_gameserver', 'steamnetworkingfakeip')
 NEWEST = 'steamworks_sdk_165'
 # It was gone before Steam opened to games of others.
@@ -67,12 +69,12 @@ def main(headers, clang):
                 for version in re.findall(r'#define\s+\w*INTERFACE_VERSION\w*\s+"(\w+)"', text):
                     versions.setdefault(file, []).append(version)
                 for found in re.finditer(r'^class (ISteam\w+)\s*(?:\n\s*)?\{', text, re.M):
-                    # What a game implements itself, and what only a console has.
-                    if not found.group(1).endswith('Response') and found.group(1) not in GONE:
+                    # Not what a game makes itself, nor what it cannot ask for by a name.
+                    if not found.group(1).endswith(('Response', 'Signaling', 'RecvContext')) and found.group(1) not in GONE and versions.get(file):
                         parts[found.group(1)] = file
             includes = included[sdk] = '#include "steam_api.h"\n' + ''.join(f'#include "{f}"\n' for f in texts if f.startswith(ALSO))
             for part, file in parts.items():
-                body = texts[file][texts[file].index('class ' + part):]
+                body = re.sub(r'//[^\n]*|/\*.*?\*/', '', texts[file][texts[file].index('class ' + part):], flags=re.S)
                 first = re.search(r'virtual [^;(]*?(\w+)\s*\(', body)
                 names = [n for n in re.findall(r'virtual [^;(]*?(\w+)\s*\(', body[:body.index('\n}')])]
                 single = next((n for n in names if names.count(n) == 1 and n != part), None)

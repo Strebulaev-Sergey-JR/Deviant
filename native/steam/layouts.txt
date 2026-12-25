@@ -343,10 +343,7 @@ STEAMREMOTESTORAGE_INTERFACE_VERSION013 from STEAMREMOTESTORAGE_INTERFACE_VERSIO
 STEAMREMOTESTORAGE_INTERFACE_VERSION014 from STEAMREMOTESTORAGE_INTERFACE_VERSION013
   - GetQuota
   + after GetFileNameAndSize: GetQuota/Int64(pp)b
-  + after GetCachedUGCHandle: GetFileListFromServer()v FileFetch(p)b FilePersist(p)b SynchronizeToClient()b SynchronizeToServer()b
-    ResetFileRequestState()b
 STEAMREMOTESTORAGE_INTERFACE_VERSION016 from STEAMREMOTESTORAGE_INTERFACE_VERSION014
-  - GetFileListFromServer FileFetch FilePersist SynchronizeToClient SynchronizeToServer ResetFileRequestState
   + after UGCDownloadToLocation: GetLocalFileChangeCount()i GetLocalFileChange(ipp)p BeginFileWriteBatch()b EndFileWriteBatch()b
 
 [UGC]
@@ -578,7 +575,7 @@ STEAMHTTP_INTERFACE_VERSION003 from STEAMHTTP_INTERFACE_VERSION002
 
 [HTMLSurface]
 STEAMHTMLSURFACE_INTERFACE_VERSION_001
-  Destroy(i)p Shutdown()b CreateBrowser(pp)l RemoveBrowser(i)v LoadURL(ipp)v SetSize(iii)v StopLoad(i)v Reload(i)v GoBack(i)v GoForward(i)v AddHeader(ipp)v
+  Destroy(i)p Init()b Shutdown()b CreateBrowser(pp)l RemoveBrowser(i)v LoadURL(ipp)v SetSize(iii)v StopLoad(i)v Reload(i)v GoBack(i)v GoForward(i)v AddHeader(ipp)v
     ExecuteJavascript(ip)v MouseUp(ii)v MouseDown(ii)v MouseDoubleClick(ii)v MouseMove(iii)v MouseWheel(ii)v KeyDown(iii)v KeyUp(iii)v KeyChar(iii)v
     SetHorizontalScroll(ii)v SetVerticalScroll(ii)v SetKeyFocus(ib)v ViewSource(i)v CopyToClipboard(i)v PasteFromClipboard(i)v Find(ipbb)v
     StopFind(i)v GetLinkAtPosition(iii)v AllowStartRequest(ib)v JSDialogResponse(ib)v FileLoadDialogResponse(ip)v
@@ -643,7 +640,7 @@ SteamNetworkingSockets002
     RunCallbacks(p)v
 SteamNetworkingSockets004 from SteamNetworkingSockets002
   - GetHostedDedicatedServerAddress
-  + after GetIdentity: InitAuthentication()i GetAuthenticationStatus(p)i GetCertificateRequest(ppp)b SetCertificate(pip)b
+  + after GetIdentity: InitAuthentication()i GetAuthenticationStatus(p)i
   + after GetHostedDedicatedServerPOPID: GetHostedDedicatedServerAddress(p)i
   + after CreateHostedDedicatedServerListenSocket: GetGameCoordinatorServerLogin(ppp)i
 SteamNetworkingSockets006
