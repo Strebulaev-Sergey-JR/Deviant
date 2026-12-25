@@ -10,7 +10,6 @@ import android.util.Log
 import app.gamedeck.SessionStore
 import app.gamedeck.SteamException
 import app.gamedeck.SteamLink
-import java.io.IOException
 import kotlin.concurrent.thread
 
 /**
@@ -28,7 +27,7 @@ class SteamLater : JobService() {
                 Log.w(TAG, "Steam refused", e)
                 // Asking again does not help where Steam means it. The next game does so.
                 !SteamLine.passes(e.result)
-            } catch (e: IOException) {
+            } catch (e: Exception) {
                 Log.w(TAG, "could not reach Steam", e)
                 false
             }

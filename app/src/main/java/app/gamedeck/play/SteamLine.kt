@@ -1,6 +1,7 @@
 package app.gamedeck.play
 
 import android.content.Context
+import android.util.Log
 import app.gamedeck.Session
 import app.gamedeck.SteamException
 import app.gamedeck.SteamLink
@@ -8,7 +9,6 @@ import `in`.dragonbra.javasteam.enums.EResult
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.callback.LoggedOffCallback
 import `in`.dragonbra.javasteam.steam.steamclient.callbacks.DisconnectedCallback
 import java.io.Closeable
-import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -87,8 +87,11 @@ class SteamLine(
             }
         } catch (e: SteamException) {
             refused = !passes(e.result)
-        } catch (e: IOException) {
-            // No network, or none that leads to Steam.
+        } catch (e: InterruptedException) {
+            throw e
+        } catch (e: Exception) {
+            // Mostly there is no network, or none that leads to Steam.
+            Log.i(TAG, "no connection", e)
         } finally {
             if (now != null) {
                 now = null
@@ -104,6 +107,8 @@ class SteamLine(
     }
 
     companion object {
+        private const val TAG = "SteamLine"
+
         /** Apart from the app's other connections of the same account, or Steam would end one of them. */
         private const val PLAY = 0x5a5a5a5a
 

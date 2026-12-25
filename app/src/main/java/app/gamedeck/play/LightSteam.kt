@@ -66,8 +66,9 @@ import java.net.URL
 import java.nio.channels.FileLock
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
-import java.util.concurrent.Executors
-import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -93,6 +94,12 @@ class LightSteam private constructor(
 
     @Volatile private lateinit var facts: SteamFacts
     @Volatile private lateinit var licence: Licence
+
+    /** Whether the two above are there. */
+    @Volatile private var known = false
+
+    /** The connection over which Steam has been told of the game. */
+    private var greeted: SteamLine.Joined? = null
 
     /** Its name and country as Steam gave them last. */
     private val remembered = File(SteamAccount.root(context), "$me/player.json")
@@ -123,11 +130,14 @@ class LightSteam private constructor(
     private val counted = AtomicBoolean()
     private val finished = AtomicBoolean()
 
-    /** For what has its time and order. */
-    private val clock = Executors.newSingleThreadScheduledExecutor { thread(start = false, isDaemon = true, name = "steam-clock", block = it::run) }
+    /** For what has its time and order. Like the next one it takes nothing more once the game is over. */
+    private val clock = ScheduledThreadPoolExecutor(1, { thread(start = false, isDaemon = true, name = "steam-clock", block = it::run) }, ThreadPoolExecutor.DiscardPolicy())
 
     /** For what waits for Steam's servers. */
-    private val askers = Executors.newFixedThreadPool(ASKERS) { thread(start = false, isDaemon = true, name = "steam-ask", block = it::run) }
+    private val askers = ThreadPoolExecutor(
+        ASKERS, ASKERS, 0, TimeUnit.SECONDS, LinkedBlockingQueue(),
+        { thread(start = false, isDaemon = true, name = "steam-ask", block = it::run) }, ThreadPoolExecutor.DiscardPolicy(),
+    )
     private val pictures = SteamPictures(File(context.cacheDir, "steam"))
     private val line = SteamLine(context, session, { listen() }, ::joined, ::lost)
     private val desk: Desk = Desk(this) { soon(LEFT) { if (!desk.busy) ask { bring() } } }
@@ -165,6 +175,7 @@ class LightSteam private constructor(
         var facts = SteamFacts.load(context, appId)
         var licence = SteamFacts.licence(context, appId, me)
         if (facts?.withOthers == true) return false
+        if (facts != null && licence != null) begin(facts, licence)
         line.start()
         if (facts == null || licence == null || name.isEmpty()) {
             val link = (if (online()) line.wait(FIRST) else null)?.link ?: return false
@@ -172,9 +183,15 @@ class LightSteam private constructor(
             if (facts.withOthers) return false
             licence = licence ?: SteamFacts.askLicence(context, link, appId, me) ?: throw NotAllowedException(Language.wrap(context).getString(R.string.not_owned))
         }
+        if (!known) begin(facts, licence)
+        greet()
+        return true
+    }
+
+    private fun begin(facts: SteamFacts, licence: Licence) {
         this.facts = facts
         this.licence = licence
-        return true
+        known = true
     }
 
     private fun online() = context.getSystemService(ConnectivityManager::class.java).activeNetwork != null
@@ -204,7 +221,8 @@ class LightSteam private constructor(
             }
         }
         plays = true
-        // Steam lets an account play on one device at a time.
+        // Steam lets an account play on one device at a time. What was played here before may still count for a moment.
+        for (n in 1..ELSEWHERE) if (elsewhere) Thread.sleep(500)
         if (elsewhere) throw NotAllowedException(Language.wrap(context).getString(R.string.plays_elsewhere))
         // While this goes on, what is left is not to be sent by anybody else.
         clock.scheduleWithFixedDelay({ if (SteamAccount.open(context, me).isNotEmpty()) SteamLater.plan(context) }, LATER, LATER, TimeUnit.SECONDS)
@@ -260,18 +278,27 @@ class LightSteam private constructor(
 
     private fun joined() {
         handler()?.setPersonaState(EPersonaState.Online)
-        announce()
         desk.playerChanged()
         desk.tell(Records.connected())
+        greet()
+    }
+
+    /** Once for each connection, as soon as it is there and the game is known. */
+    @Synchronized
+    private fun greet() {
+        val joined = line.now ?: return
+        if (!known || greeted === joined) return
+        greeted = joined
+        announce()
         if (shown.isNotEmpty()) presence(shown)
         ask {
             try {
-                if (::facts.isInitialized && facts.workshop) fetchItems()
-                if (::licence.isInitialized) freeWeekend = onlyForWeekend()
+                if (facts.workshop) fetchItems()
                 if (fetchStats()) {
                     desk.statsChanged()
                     clock.execute(post::flush)
                 }
+                freeWeekend = onlyForWeekend()
             } finally {
                 fresh.countDown()
             }
@@ -287,9 +314,8 @@ class LightSteam private constructor(
     /** Friends see what is being played, and Steam counts the time. Not while another device plays. */
     private fun announce() {
         val link = line.now?.link ?: return
-        if (elsewhere || finished.get()) return
-        val build = if (::facts.isInitialized) facts.build else 0
-        val one = GamePlayedInfo(gameId = appId.toLong(), processId = Process.myPid(), ownerId = owner().toInt(), gameBuildId = build)
+        if (!known || elsewhere || finished.get()) return
+        val one = GamePlayedInfo(gameId = appId.toLong(), processId = Process.myPid(), ownerId = owner().toInt(), gameBuildId = facts.build)
         link.apps.notifyGamesPlayed(listOf(one), Utils.getOSType())
     }
 
@@ -301,7 +327,7 @@ class LightSteam private constructor(
 
     /** The paper lasts for weeks, but the account may lose the game or buy something for it. */
     private fun renewLicence() {
-        if (!::licence.isInitialized || System.currentTimeMillis() / 1000 - licence.made < DAY) return
+        if (System.currentTimeMillis() / 1000 - licence.made < DAY) return
         try {
             SteamFacts.askLicence(context, line.now?.link ?: return, appId, me)?.let { licence = it }
         } catch (e: IOException) {
@@ -364,7 +390,7 @@ class LightSteam private constructor(
     private fun bought() = licences.filter { it.packageID in licence.packages }.minByOrNull { it.timeCreated }
 
     /** Somebody in the family may have bought it. */
-    private fun owner(): Long = (if (::licence.isInitialized) bought() else null)?.let { (me ushr 32 shl 32) or (it.ownerAccountID.toLong() and 0xffffffffL) } ?: me
+    private fun owner(): Long = bought()?.let { (me ushr 32 shl 32) or (it.ownerAccountID.toLong() and 0xffffffffL) } ?: me
 
     override fun game() = PlayedGame(
         id = appId, build = facts.build, language = LANGUAGE, languages = facts.languages, shown = LANGUAGE,
@@ -516,24 +542,24 @@ class LightSteam private constructor(
         done(
             try {
                 what()
-            } catch (e: IOException) {
+            } catch (e: Exception) {
+                Log.i(TAG, "no answer", e)
                 null
             },
         )
     }
 
-    private fun ask(what: () -> Unit) = try {
-        askers.execute(what)
-    } catch (e: RejectedExecutionException) {
-        // The game is over.
+    private fun ask(what: () -> Unit) = askers.execute {
+        try {
+            what()
+        } catch (e: Exception) {
+            // Whatever goes wrong here must not end the game, which runs in the same process.
+            Log.w(TAG, "could not ask Steam", e)
+        }
     }
 
     private fun soon(wait: Long, what: () -> Unit) {
-        try {
-            clock.schedule(what, wait, TimeUnit.MILLISECONDS)
-        } catch (e: RejectedExecutionException) {
-            // The game is over.
-        }
+        clock.schedule(what, wait, TimeUnit.MILLISECONDS)
     }
 
     // --- The end
@@ -598,6 +624,9 @@ class LightSteam private constructor(
         private const val UNKNOWN = 20L
         private const val FINISH = 8L
 
+        /** Half seconds. */
+        private const val ELSEWHERE = 10
+
         /** Seconds between two promises to send later what is left. */
         private const val LATER = 60L
 
@@ -639,7 +668,7 @@ class LightSteam private constructor(
                 return light.takeIf { good }
             } catch (e: NotAllowedException) {
                 throw e
-            } catch (e: IOException) {
+            } catch (e: Exception) {
                 Log.w(TAG, "Steam did not say enough", e)
                 return null
             } finally {

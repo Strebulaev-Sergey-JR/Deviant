@@ -11,6 +11,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeoutException
 
 /**
  * Which Steam a game gets: Deviant's own light one where that can say everything the game asks, and
@@ -48,6 +50,10 @@ object SteamChoice {
         SteamFacts.askLicence(context, link, appId, session.steamId.toLong())
     } catch (e: IOException) {
         // It is asked again at the first start.
+        null
+    } catch (e: TimeoutException) {
+        null
+    } catch (e: ExecutionException) {
         null
     }
 
