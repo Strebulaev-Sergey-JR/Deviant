@@ -145,7 +145,7 @@ uint16_t Translator::wantedAt(uint64_t pc) const {
                 break;
             }
             size_t size;
-            const uint8_t* const bytes = read(at, size);
+            const uint8_t* const bytes = read(at, size, true);
             const Instruction i = decode(bytes, size, at, options.wide);
             const uint8_t open = ALL_FLAGS & ~settled;
             // Where the program stops, whoever looks at it sees all of them.

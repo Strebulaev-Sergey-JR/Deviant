@@ -41,7 +41,8 @@ const Pages::Page* Pages::find(uint64_t page, bool guess) {
     MEMORY_BASIC_INFORMATION info;
     if (NtQueryVirtualMemory(nt::PROCESS, reinterpret_cast<void*>(page), 0, &info, sizeof(info), nullptr)) return nullptr;
     if (info.State != MEM_COMMIT || info.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return nullptr;
-    if (guess && isWritable(info.Protect)) return nullptr;
+    // What a runtime may still be writing can be looked at, but is not watched before it runs. Numbers are no code.
+    if (guess && isWritable(info.Protect)) return info.Protect & (PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY) ? &changing : nullptr;
     for (const Change& c : changes) if (page >= c.from && page < c.to) return &changing;
     Page next = {Fixed, info.Type == MEM_IMAGE, WRITES, 0, info.Protect, now()};
     if (known != pages.end()) {
