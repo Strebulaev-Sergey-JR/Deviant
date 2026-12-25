@@ -85,8 +85,7 @@ public:
 
     // Sends off what was recorded. [wait] and [signal] are for the picture on the screen.
     void submit(VkSemaphore wait = VK_NULL_HANDLE, VkSemaphore signal = VK_NULL_HANDLE);
-    // The same, unless there is nothing to send.
-    // Sends off what is recorded, if anything is. [why] is counted then.
+    // The same, unless there is nothing to send. [why] is counted then.
     void flush(meter::Number why = meter::Submissions);
     // All of the game's frame has been sent off.
     void frameEnds();

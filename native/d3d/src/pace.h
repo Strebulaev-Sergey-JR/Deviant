@@ -43,20 +43,21 @@ private:
 // lasting change is believed after three.
 class Usual {
 public:
-    void add(float value) { last_[count_++ % std::size(last_)] = value; }
+    void add(float value) { last_[count_++ % MANY] = value; }
     void shrink(float part) {
         for (float& v : last_) v -= v * part;
     }
     float value() const {
-        float sorted[std::size(last_)] = {};
-        const uint32_t count = std::min<uint32_t>(count_, std::size(last_));
+        float sorted[MANY] = {};
+        const uint32_t count = std::min(count_, MANY);
         std::copy_n(last_, count, sorted);
         std::sort(sorted, sorted + count);
         return count ? sorted[count / 2] : 0;
     }
 
 private:
-    float last_[5] = {};
+    static constexpr uint32_t MANY = 5;
+    float last_[MANY] = {};
     uint32_t count_ = 0;
 };
 
