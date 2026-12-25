@@ -35,6 +35,7 @@ class Wine(
     /** Makes the folder that Windows programs see as their computer. Slow the first time only. */
     fun prepare() {
         setUp()
+        hideTray()
         chooseDirect3D()
         chooseTranslator()
     }
@@ -59,6 +60,18 @@ class Wine(
         chooseGraphics()
         dropServices()
         done.writeText(version)
+    }
+
+    /**
+     * Without a taskbar Windows puts the icons of programs in the tray, such as Steam's, into a
+     * small window of their own, which lies over the game.
+     */
+    private fun hideTray() {
+        val done = File(prefix, ".no-tray")
+        if (done.isFile) return
+        run(60, "reg.exe", "add", "HKCU\\Software\\Wine\\Explorer", "/v", "ShowSystray", "/t", "REG_DWORD", "/d", "0", "/f")
+        server(60, "-w")
+        done.createNewFile()
     }
 
     /**
