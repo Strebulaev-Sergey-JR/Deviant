@@ -26,6 +26,7 @@ enum
     SEMI_PLANAR = 21,
     PACKED_SEMI_PLANAR = 39,
     QUALCOMM_SEMI_PLANAR = 0x7fa30c00,
+    QUALCOMM_SEMI_PLANAR_32 = 0x7fa30c04,  /* the same with wider lines */
 };
 
 #define FUNCTIONS( DO ) \
@@ -153,7 +154,8 @@ static int take_format( struct phone_codec *codec )
     }
     media.AMediaFormat_delete( format );
 
-    codec->format = kind == SEMI_PLANAR || kind == PACKED_SEMI_PLANAR || kind == QUALCOMM_SEMI_PLANAR ? PICTURE_NV12
+    codec->format = kind == SEMI_PLANAR || kind == PACKED_SEMI_PLANAR || kind == QUALCOMM_SEMI_PLANAR ||
+                    kind == QUALCOMM_SEMI_PLANAR_32 ? PICTURE_NV12
                   : kind == PLANAR || kind == PACKED_PLANAR ? PICTURE_I420 : PICTURE_NONE;
     codec->width = right - left + 1;
     codec->height = bottom - top + 1;

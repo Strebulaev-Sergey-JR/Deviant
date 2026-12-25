@@ -28,7 +28,8 @@
 #include "phone_codec.h"
 #include "picture.h"
 
-/* The phone sees the number of a picture as its time, as if there were sixty in a second. */
+/* The phone sees the number of a picture as its time, as if there were sixty in a second. Some count in
+ * other units and give it back a little less than it was. */
 #define PICTURE_TIME  16667
 /* Microseconds between two looks at it, and how many come to nothing before it counts as broken. Not
  * a time on the clock: that goes on while the app is stopped. */
@@ -295,7 +296,7 @@ static bool announce( GstVideoDecoder *decoder, struct phone_side *side, const s
 
 static GstFlowReturn show( GstVideoDecoder *decoder, struct phone_side *side, const struct picture *picture, gint64 time )
 {
-    GstVideoCodecFrame *frame = gst_video_decoder_get_frame( decoder, time / PICTURE_TIME );
+    GstVideoCodecFrame *frame = gst_video_decoder_get_frame( decoder, (time + PICTURE_TIME / 2) / PICTURE_TIME );
     GstVideoCodecState *state;
     GstFlowReturn flow;
     GstVideoFrame to;
