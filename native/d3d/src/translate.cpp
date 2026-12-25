@@ -800,8 +800,23 @@ private:
                     out.perSample = true;
                 }
             }
-            putInput(e.reg, e.mask, {load(tVec4(), variable), F, 4});
+            Id value = load(tVec4(), variable);
+            if (isColour(e.reg)) s.colour(value);
+            putInput(e.reg, e.mask, {value, F, 4});
         }
+    }
+    // Whether the game itself calls all that comes in this register a colour.
+    bool isColour(uint32_t reg) const {
+        bool any = false;
+        for (auto& e : in_.inputs) {
+            if (e.reg != reg) continue;
+            static constexpr std::string_view name = "color";
+            if (e.componentType != 3 || e.name.size() != name.size()) return false;
+            for (size_t i = 0; i < name.size(); i++)
+                if ((e.name[i] | 32) != name[i]) return false;
+            any = true;
+        }
+        return any;
     }
 
     const SystemInput* systemOutput(uint32_t reg, uint32_t value) const {

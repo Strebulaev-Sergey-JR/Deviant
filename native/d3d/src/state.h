@@ -1,5 +1,6 @@
 // Blending, depth, rasterizer, sampler and vertex layout, and shaders.
 #pragma once
+#include "optimise.h"
 #include "resource.h"
 #include "translate.h"
 
@@ -76,10 +77,12 @@ public:
     ShaderCode(Gpu& gpu, Translated translated);
     ~ShaderCode() override;
     bool create();
+    // What the driver is given, and which places a pixel shader still reads. Made short the first time it
+    // is asked for, which is work for a thread that has the time.
+    std::vector<uint32_t> words(uint32_t* reads = nullptr);
 
     Gpu& gpu;
-    Translated info;
-    VkShaderModule module = VK_NULL_HANDLE;
+    Translated info;               // but for the code, which is kept packed
     VkDescriptorSetLayout layout = VK_NULL_HANDLE;
     std::vector<uint8_t> bytes;    // the game's own, where a variant may be asked for
     Ref<ShaderCode> dualSource;    // writes both inputs of blending
@@ -90,6 +93,11 @@ public:
     enum : uint8_t { None, Queued, Done } libraryState[4] = {};
     // Of a compute shader: the whole pipeline.
     VkPipelineLayout computeLayout = VK_NULL_HANDLE;
+
+private:
+    Mutex wordsLock_;
+    std::vector<uint8_t> packed_;
+    uint32_t reads_ = ~0u;
 };
 
 template <class Interface>

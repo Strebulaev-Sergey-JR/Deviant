@@ -157,15 +157,10 @@ ShaderCode::~ShaderCode() {
     for (auto p : libraries)
         if (p) gpu.vk.DestroyPipeline(gpu.device, p, nullptr);
     if (computeLayout) gpu.vk.DestroyPipelineLayout(gpu.device, computeLayout, nullptr);
-    if (module) gpu.vk.DestroyShaderModule(gpu.device, module, nullptr);
     if (layout) gpu.vk.DestroyDescriptorSetLayout(gpu.device, layout, nullptr);
 }
 
 bool ShaderCode::create() {
-    VkShaderModuleCreateInfo code = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
-    code.codeSize = info.code.size() * 4;
-    code.pCode = info.code.data();
-    if (gpu.vk.CreateShaderModule(gpu.device, &code, nullptr, &module) != VK_SUCCESS) return false;
     static const VkShaderStageFlagBits stages[] = {
         VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_GEOMETRY_BIT,
         VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT, VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT, VK_SHADER_STAGE_COMPUTE_BIT,
@@ -183,6 +178,16 @@ bool ShaderCode::create() {
     set.bindingCount = uint32_t(bindings.size());
     set.pBindings = bindings.data();
     return gpu.vk.CreateDescriptorSetLayout(gpu.device, &set, nullptr, &layout) == VK_SUCCESS;
+}
+
+std::vector<uint32_t> ShaderCode::words(uint32_t* reads) {
+    Guard guard(wordsLock_);
+    if (!info.code.empty()) {
+        packed_ = packed(optimise(info.code, reads_));
+        info.code = {};
+    }
+    if (reads) *reads = reads_;
+    return unpacked(packed_);
 }
 
 }  // namespace gd

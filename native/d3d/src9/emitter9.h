@@ -87,6 +87,12 @@ protected:
         return load(s.tU32(4), chain(StorageClass::Uniform, s.tU32(4), extra_, {s.u32(0), s.u32(uint32_t(offset / 16))}));
     }
     Id extra(size_t offset) { return s.op(O::OpBitcast, v4(), {extraRow(offset)}); }
+    // The same for a colour: Direct3D keeps those in four bytes, so there is nothing below none or above one.
+    Id extraColour(size_t offset) {
+        Id v = extra(offset);
+        s.colour(v);
+        return v;
+    }
 
     struct Sampler {
         Id texture = 0, sampler = 0, imageType = 0;
@@ -135,6 +141,11 @@ protected:
         s.decorate(v, Decoration::Location, {location});
         if (flat) s.decorate(v, Decoration::Flat);
         if (stage_ == Stage::Vertex) signature_.push_back({.componentType = 3, .reg = location, .mask = 15, .used = 15});
+        return v;
+    }
+    Id colourInput(uint32_t place, bool flat) {
+        Id v = load(v4(), input(place, flat));
+        s.colour(v);
         return v;
     }
     Id builtin(BuiltIn which, Id type, StorageClass where) {
@@ -212,7 +223,7 @@ protected:
             Id depth = pixel_.fogByW ? div(f(1), part(at, 3), 1) : part(at, 2);
             amount = fogAmount(pixel_.fog, depth, part(numbers, 0), part(numbers, 1), part(numbers, 2));
         }
-        Id fogColor = first3(extra(offsetof(PixelExtra, fogColor)));
+        Id fogColor = first3(extraColour(offsetof(PixelExtra, fogColor)));
         return join(mix(fogColor, first3(color), splat(clamp01(amount, 1), 3), 3), part(color, 3));
     }
     Id fogAmount(uint32_t kind, Id depth, Id scaleBy, Id offset, Id density) {

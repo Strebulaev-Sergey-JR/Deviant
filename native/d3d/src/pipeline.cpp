@@ -83,6 +83,22 @@ constexpr VkDynamicState DYNAMIC[] = {
     VK_DYNAMIC_STATE_STENCIL_REFERENCE, VK_DYNAMIC_STATE_BLEND_CONSTANTS,
 };
 
+// What can be told apart in a target of this format.
+Colours coloursOf(VkFormat format) {
+    switch (format) {
+    case VK_FORMAT_UNDEFINED:
+    case VK_FORMAT_R8_UNORM: case VK_FORMAT_R8_SNORM: case VK_FORMAT_R8G8_UNORM: case VK_FORMAT_R8G8_SNORM:
+    case VK_FORMAT_R8G8B8A8_UNORM: case VK_FORMAT_R8G8B8A8_SNORM: case VK_FORMAT_B8G8R8A8_UNORM:
+    case VK_FORMAT_A2B10G10R10_UNORM_PACK32: case VK_FORMAT_A2R10G10B10_UNORM_PACK32:
+    case VK_FORMAT_R5G6B5_UNORM_PACK16: case VK_FORMAT_B5G6R5_UNORM_PACK16: case VK_FORMAT_A1R5G5B5_UNORM_PACK16:
+    case VK_FORMAT_B5G5R5A1_UNORM_PACK16: case VK_FORMAT_R5G5B5A1_UNORM_PACK16: case VK_FORMAT_B4G4R4A4_UNORM_PACK16:
+    case VK_FORMAT_R4G4B4A4_UNORM_PACK16: case VK_FORMAT_A4R4G4B4_UNORM_PACK16: return Colours::Picture;
+    case VK_FORMAT_R8G8B8A8_SRGB: case VK_FORMAT_B8G8R8A8_SRGB: case VK_FORMAT_B10G11R11_UFLOAT_PACK32:
+    case VK_FORMAT_R16_SFLOAT: case VK_FORMAT_R16G16_SFLOAT: case VK_FORMAT_R16G16B16A16_SFLOAT: return Colours::Light;
+    default: return Colours::Exact;
+    }
+}
+
 }  // namespace
 
 // The structures of a pipeline, filled in from a key. They point at one another and stay where they are.
@@ -107,24 +123,56 @@ struct Pipelines::Parts {
     VkPipelineRenderingCreateInfo rendering = {VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
     VkGraphicsPipelineLibraryCreateInfoEXT library = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_LIBRARY_CREATE_INFO_EXT};
     VkGraphicsPipelineCreateInfo info = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+    Gpu& gpu;
+    bool failed = false;
 
-    explicit Parts() {
+    explicit Parts(Gpu& gpu) : gpu(gpu) {
         dynamic.dynamicStateCount = std::size(DYNAMIC);
         dynamic.pDynamicStates = DYNAMIC;
         info.pDynamicState = &dynamic;
         info.pNext = &rendering;
     }
     Parts(const Parts&) = delete;
+    // The driver has read them by the time the pipeline is made.
+    ~Parts() {
+        for (auto& s : stages) gpu.vk.DestroyShaderModule(gpu.device, s.module, nullptr);
+    }
 
-    void stage(ShaderCode* code) {
-        if (!code) return;
+    void stage(Stage which, const std::vector<uint32_t>& words) {
+        VkShaderModuleCreateInfo code = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+        code.codeSize = words.size() * 4;
+        code.pCode = words.data();
         VkPipelineShaderStageCreateInfo s = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
-        s.stage = STAGE_BITS[int(code->info.stage)];
-        s.module = code->module;
+        s.stage = STAGE_BITS[int(which)];
         s.pName = "main";
+        failed |= gpu.vk.CreateShaderModule(gpu.device, &code, nullptr, &s.module) != VK_SUCCESS;
         stages.push_back(s);
         info.stageCount = uint32_t(stages.size());
         info.pStages = stages.data();
+    }
+
+    // Every shader of a pipeline, cut down to what the others and the targets can use.
+    void setStages(const GraphicsKey& key) {
+        ShaderCode* pixel = key.stages[int(Stage::Pixel)];
+        Wanted wanted;
+        for (int i = 0; i < 8; i++) {
+            bool written = !key.blend || key.blend->targets[i].colorWriteMask;
+            wanted.colours[i] = written ? coloursOf(key.colors[i]) : Colours::Picture;
+        }
+        uint32_t reads = 0;
+        std::vector<uint32_t> last;
+        if (pixel) last = fitted(pixel->words(&reads), wanted);
+        // The one before it is the last of these.
+        ShaderCode* before = nullptr;
+        for (Stage s : {Stage::Vertex, Stage::Domain, Stage::Geometry})
+            if (ShaderCode* code = key.stages[int(s)]) before = code;
+        for (Stage s : {Stage::Vertex, Stage::Hull, Stage::Domain, Stage::Geometry}) {
+            ShaderCode* code = key.stages[int(s)];
+            if (!code) continue;
+            wanted.outputs = code == before ? reads : ~0u;
+            stage(s, fitted(code->words(), wanted));
+        }
+        if (pixel) stage(Stage::Pixel, last);
     }
 
     void setVertices(const GraphicsKey& key, bool divisorSupported) {
@@ -226,8 +274,9 @@ struct Pipelines::Parts {
         info.flags = VK_PIPELINE_CREATE_LIBRARY_BIT_KHR | VK_PIPELINE_CREATE_RETAIN_LINK_TIME_OPTIMIZATION_INFO_BIT_EXT;
     }
 
-    VkPipeline create(Gpu& gpu) {
+    VkPipeline create() {
         VkPipeline out = VK_NULL_HANDLE;
+        if (failed) return out;
         VkResult result = gpu.vk.CreateGraphicsPipelines(gpu.device, gpu.pipelineCache, 1, &info, nullptr, &out);
         if (result != VK_SUCCESS) {
             GD_LOG_SOME("the driver refused a pipeline: %d", result);
@@ -245,12 +294,12 @@ Pipelines::Pipelines(Gpu& gpu) : gpu_(gpu) {
     VkDescriptorSetLayoutCreateInfo set = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     gpu_.vk.CreateDescriptorSetLayout(gpu_.device, &set, nullptr, &empty_);
     if (gpu_.caps.pipelineLibrary) {
-        Parts parts;
+        Parts parts(gpu_);
         parts.asLibrary(VK_GRAPHICS_PIPELINE_LIBRARY_FRAGMENT_SHADER_BIT_EXT);
         parts.setDepth();
         ShaderCode* none[5] = {};
         parts.info.layout = layout(none, true);
-        noPixels_ = parts.create(gpu_);
+        noPixels_ = parts.create();
     }
 }
 
@@ -326,14 +375,14 @@ Pipeline* Pipelines::graphics(const GraphicsKey& key) {
 }
 
 VkPipeline Pipelines::whole(const GraphicsKey& key, VkPipelineLayout l) {
-    Parts parts;
-    for (Stage s : {Stage::Vertex, Stage::Hull, Stage::Domain, Stage::Geometry, Stage::Pixel}) parts.stage(key.stages[int(s)]);
+    Parts parts(gpu_);
+    parts.setStages(key);
     parts.setVertices(key, gpu_.caps.attributeDivisor);
     parts.setRaster(key.raster, key.topology == 3 ? key.patchSize : 0, gpu_.caps);
     parts.setDepth();
     parts.setOutput(key);
     parts.info.layout = l;
-    return parts.create(gpu_);
+    return parts.create();
 }
 
 VkPipeline Pipelines::link(const GraphicsKey& key, VkPipelineLayout l) {
@@ -355,7 +404,7 @@ VkPipeline Pipelines::link(const GraphicsKey& key, VkPipelineLayout l) {
 }
 
 VkPipeline Pipelines::vertexInput(const GraphicsKey& key) {
-    Parts parts;
+    Parts parts(gpu_);
     parts.setVertices(key, gpu_.caps.attributeDivisor);
     std::vector<uint32_t> known = {key.topology};
     for (auto& a : parts.attributes) known.insert(known.end(), {a.location, a.binding, uint32_t(a.format), a.offset});
@@ -364,13 +413,13 @@ VkPipeline Pipelines::vertexInput(const GraphicsKey& key) {
     auto& p = inputs_[known];
     if (!p) {
         parts.asLibrary(VK_GRAPHICS_PIPELINE_LIBRARY_VERTEX_INPUT_INTERFACE_BIT_EXT);
-        p = parts.create(gpu_);
+        p = parts.create();
     }
     return p;
 }
 
 VkPipeline Pipelines::output(const GraphicsKey& key) {
-    Parts parts;
+    Parts parts(gpu_);
     parts.setOutput(key);
     std::vector<uint32_t> known = {key.sampleMask, key.samples, parts.samples.alphaToCoverageEnable, uint32_t(key.depth), parts.blend.attachmentCount};
     for (uint32_t i = 0; i < parts.blend.attachmentCount; i++) {
@@ -381,16 +430,16 @@ VkPipeline Pipelines::output(const GraphicsKey& key) {
     auto& p = outputs_[known];
     if (!p) {
         parts.asLibrary(VK_GRAPHICS_PIPELINE_LIBRARY_FRAGMENT_OUTPUT_INTERFACE_BIT_EXT);
-        p = parts.create(gpu_);
+        p = parts.create();
     }
     return p;
 }
 
 void Pipelines::makeLibrary(ShaderCode& code, uint8_t raster) {
-    Parts parts;
+    Parts parts(gpu_);
     ShaderCode* stages[5] = {};
     stages[int(code.info.stage)] = &code;
-    parts.stage(&code);
+    parts.stage(code.info.stage, code.words());
     if (code.info.stage == Stage::Vertex) {
         parts.setRaster(raster, 0, gpu_.caps);
         parts.asLibrary(VK_GRAPHICS_PIPELINE_LIBRARY_PRE_RASTERIZATION_SHADERS_BIT_EXT);
@@ -399,7 +448,7 @@ void Pipelines::makeLibrary(ShaderCode& code, uint8_t raster) {
         parts.asLibrary(VK_GRAPHICS_PIPELINE_LIBRARY_FRAGMENT_SHADER_BIT_EXT);
     }
     parts.info.layout = layout(stages, true);
-    VkPipeline made = parts.create(gpu_);
+    VkPipeline made = parts.create();
     Guard guard(code.libraryLock);
     code.libraries[raster] = made;
     code.libraryState[raster] = ShaderCode::Done;
@@ -430,13 +479,12 @@ VkPipeline Pipelines::makeCompute(ShaderCode& code) {
     VkPipelineLayout l = VK_NULL_HANDLE;
     gpu_.vk.CreatePipelineLayout(gpu_.device, &set, nullptr, &l);
     VkComputePipelineCreateInfo info = {VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
-    info.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
-    info.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
-    info.stage.module = code.module;
-    info.stage.pName = "main";
+    Parts parts(gpu_);
+    parts.stage(Stage::Compute, code.words());
+    info.stage = parts.stages[0];
     info.layout = l;
     VkPipeline out = VK_NULL_HANDLE;
-    VkResult result = gpu_.vk.CreateComputePipelines(gpu_.device, gpu_.pipelineCache, 1, &info, nullptr, &out);
+    VkResult result = parts.failed ? VK_ERROR_OUT_OF_HOST_MEMORY : gpu_.vk.CreateComputePipelines(gpu_.device, gpu_.pipelineCache, 1, &info, nullptr, &out);
     if (result != VK_SUCCESS) GD_LOG_SOME("the driver refused a compute pipeline: %d", result);
     gpu_.newPipelines++;
     meter::count(meter::Pipelines);

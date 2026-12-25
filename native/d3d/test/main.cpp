@@ -1,4 +1,4 @@
-#include "check.h"
+#include "shorter.h"
 
 #include <cstdarg>
 
@@ -39,6 +39,7 @@ P<ID3DBlob> compile(const char* source, const char* entry, const char* target) {
     }
     if (FAILED(run(source, strlen(source), nullptr, nullptr, nullptr, entry, target, D3DCOMPILE_OPTIMIZATION_LEVEL1, 0, &code, &errors)))
         FAIL("%s %s: %s", target, entry, errors ? static_cast<const char*>(errors->GetBufferPointer()) : "?");
+    if (code) lookShorter(entry, target, code->GetBufferPointer(), code->GetBufferSize());
     return code;
 }
 
