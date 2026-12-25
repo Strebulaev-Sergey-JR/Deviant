@@ -1,6 +1,8 @@
 // How long the calls take that a game makes for each object it draws: a texture, a few numbers, a draw.
 #include "nine.h"
 
+#include <tlhelp32.h>
+
 constexpr UINT OBJECTS = SIDE * 32;
 
 static double now() {
@@ -10,11 +12,34 @@ static double now() {
     return double(time.QuadPart) * 1e6 / double(second.QuadPart);
 }
 
+// What the threads have worked until now that tell the driver of all this, in us; the system counts in
+// steps of 10 ms. None with a Direct3D that names them otherwise.
+static double recorded() {
+    double all = 0;
+    const HANDLE threads = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    THREADENTRY32 t = {};
+    t.dwSize = sizeof t;
+    for (BOOL more = Thread32First(threads, &t); more; more = Thread32Next(threads, &t)) {
+        if (t.th32OwnerProcessID != GetCurrentProcessId()) continue;
+        const HANDLE thread = OpenThread(THREAD_QUERY_INFORMATION, FALSE, t.th32ThreadID);
+        wchar_t* name = nullptr;
+        FILETIME began, ended, inside, own;
+        if (thread && SUCCEEDED(GetThreadDescription(thread, &name)) && !wcscmp(name, L"gd-record") && GetThreadTimes(thread, &began, &ended, &inside, &own))
+            all += (double(inside.dwLowDateTime) + double(own.dwLowDateTime)) / 10 + (double(inside.dwHighDateTime) + double(own.dwHighDateTime)) * 4294967296.0 / 10;
+        LocalFree(name);
+        if (thread) CloseHandle(thread);
+    }
+    CloseHandle(threads);
+    return all;
+}
+
 // [draw] makes the calls for all objects, and [wait] is back once they are drawn. False when either fails.
 template <class Draw, class Wait>
 static bool measure(const char* what, Draw draw, Wait wait) {
+    constexpr int ROUNDS = 101;
     std::vector<double> calls, all;
-    for (int i = 0; i < 41; i++) {
+    const double before = recorded();
+    for (int i = 0; i < ROUNDS; i++) {
         const double from = now();
         if (!draw()) return false;
         calls.push_back(now() - from);
@@ -26,7 +51,8 @@ static bool measure(const char* what, Draw draw, Wait wait) {
         std::nth_element(v.begin(), v.begin() + ptrdiff_t(v.size() / 2), v.end());
         return v[v.size() / 2] / OBJECTS;
     };
-    printf("info: an object of %s: %.3f us in the game, %.3f until it is drawn\n", what, middle(calls), middle(all));
+    printf("info: an object of %s: %.3f us in the game, %.3f for the driver, %.3f until it is drawn\n", what, middle(calls),
+           (recorded() - before) / ROUNDS / OBJECTS, middle(all));
     return true;
 }
 
