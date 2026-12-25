@@ -70,26 +70,37 @@ namespace {
 
 DWORD own = TlsAlloc();
 
-struct About {
-    NTSTATUS result;
-    void* block;
-    void* ids[2];
-    ULONG_PTR processors;
-    LONG priority, base;
-};
-
 struct Beginning {
     DWORD(WINAPI* run)(void*);
     void* with;
+    uint8_t *stack, *top;
 };
 
-void WINAPI begin(Beginning* given) {
+[[noreturn]] void work(Beginning* given) {
     const Beginning b = *given;
     delete given;
     split::becomeOwn();
     const DWORD result = b.run(b.with);
     // Its end is no business of the libraries of the program either.
     TerminateThread(GetCurrentThread(), result);
+    __builtin_unreachable();
+}
+
+// Leaves the stack that the system has given it, which is small, and never comes back.
+void WINAPI begin(Beginning* given) {
+    auto block = reinterpret_cast<NT_TIB*>(NtCurrentTeb());
+    block->StackBase = given->top;
+    block->StackLimit = given->stack;
+    register Beginning* with asm("x0") = given;
+    register uint8_t* top asm("x1") = given->top;
+    register void (*next)(Beginning*) asm("x2") = work;
+    asm volatile(
+        "mov sp, x1\n\t"
+        "mov x29, xzr\n\t"
+        "mov x30, xzr\n\t"
+        "br x2"
+        :: "r"(with), "r"(top), "r"(next));
+    __builtin_unreachable();
 }
 
 struct Stack {
@@ -114,35 +125,18 @@ HANDLE startThread(DWORD(WINAPI* run)(void*), void* with, size_t size) {
     });
     void* memory = VirtualAlloc(nullptr, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
     if (!memory) return nullptr;
-    constexpr ULONG SUSPENDED = 1, TELL_NO_LIBRARY = 2, NOT_BY_THE_LOADER = 0x20;
+    constexpr ULONG TELL_NO_LIBRARY = 2, NOT_BY_THE_LOADER = 0x20;
     HANDLE thread = nullptr, kept = nullptr;
-    auto beginning = new Beginning{run, with};
-    About about = {};
-    CONTEXT context = {};
-    context.ContextFlags = CONTEXT_FULL;
-    if (NtCreateThreadEx(&thread, THREAD_ALL_ACCESS, nullptr, GetCurrentProcess(), reinterpret_cast<void*>(&begin), beginning,
-                         SUSPENDED | TELL_NO_LIBRARY | NOT_BY_THE_LOADER, 0, 0, 0, nullptr) ||
-        NtQueryInformationThread(thread, ThreadBasicInformation, &about, sizeof about, nullptr) || !GetThreadContext(thread, &context) ||
-        !DuplicateHandle(GetCurrentProcess(), thread, GetCurrentProcess(), &kept, 0, FALSE, DUPLICATE_SAME_ACCESS)) {
-        if (thread) {
-            TerminateThread(thread, 0);
-            CloseHandle(thread);
-        }
+    auto stack = static_cast<uint8_t*>(memory);
+    auto beginning = new Beginning{run, with, stack, stack + size};
+    if (NtCreateThreadEx(&thread, THREAD_ALL_ACCESS, nullptr, GetCurrentProcess(), reinterpret_cast<void*>(&begin), beginning, TELL_NO_LIBRARY | NOT_BY_THE_LOADER,
+                         0, 0, 0, nullptr)) {
         VirtualFree(memory, 0, MEM_RELEASE);
         delete beginning;
         return nullptr;
     }
-    auto top = static_cast<uint8_t*>(memory) + size;
-    auto block = static_cast<NT_TIB*>(about.block);
-    block->StackBase = top;
-    block->StackLimit = memory;
-    context.Pc = reinterpret_cast<DWORD64>(&begin);
-    context.X0 = reinterpret_cast<DWORD64>(beginning);
-    context.Sp = reinterpret_cast<DWORD64>(top) - 64;
-    context.Fp = context.Lr = 0;
-    SetThreadContext(thread, &context);
-    ResumeThread(thread);
-    stacks.push_back({kept, memory});
+    // Without this its stack is never given back, but it is there.
+    if (DuplicateHandle(GetCurrentProcess(), thread, GetCurrentProcess(), &kept, 0, FALSE, DUPLICATE_SAME_ACCESS)) stacks.push_back({kept, memory});
     return thread;
 }
 
