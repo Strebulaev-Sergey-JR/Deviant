@@ -244,6 +244,7 @@ private:
     void replay(CommandList& list);
     void copyRegion(Resource& to, UINT toSubresource, UINT x, UINT y, UINT z, Resource& from, UINT fromSubresource, const D3D11_BOX* box);
     void replaceBuffer(Buffer& buffer, const void* data);
+    void updateRegion(Image& image, uint32_t subresource, const ImageRegion& region, const void* data, UINT rowPitch, UINT slicePitch);
 
     Device& device_;
     Gpu& gpu_;

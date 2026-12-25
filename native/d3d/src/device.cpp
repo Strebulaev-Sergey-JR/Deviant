@@ -49,7 +49,10 @@ Device::Device(std::shared_ptr<Gpu> gpu, IDXGIAdapter* adapter, D3D_FEATURE_LEVE
 Device::~Device() {
     immediate_ = nullptr;
     queue_.reset();
-    gpu_->vk.DeviceWaitIdle(gpu_->device);
+    {
+        Guard guard(gpu_->queueLock);
+        gpu_->vk.DeviceWaitIdle(gpu_->device);
+    }
     renderer_.reset();
     pipelines_.reset();
     gpu_->finish();
@@ -91,12 +94,18 @@ HRESULT Device::createImage(const ImageDesc& given, const D3D11_SUBRESOURCE_DATA
     ImageDesc d = given;
     uint32_t chain = fullChain(d.width, d.height, d.depth);
     if (!d.width || !d.height || !d.depth || !d.layers || !d.samples) return E_INVALIDARG;
-    if (!d.mips) d.mips = d.samples > 1 ? 1 : chain;
+    if (!d.mips) d.mips = d.samples > 1 || formatOf(d.format, false).planar ? 1 : chain;
     if (d.mips > chain || (d.samples > 1 && d.mips > 1)) return E_INVALIDARG;
     if (d.usage == D3D11_USAGE_IMMUTABLE && !data) return E_INVALIDARG;
     if (d.misc & D3D11_RESOURCE_MISC_TILED) return E_INVALIDARG;
     if ((d.misc & D3D11_RESOURCE_MISC_TEXTURECUBE) && d.layers % 6) return E_INVALIDARG;
-    if (!formatOf(d.format, false) && !formatOf(d.format, true)) return E_INVALIDARG;
+    if (!formatOf(d.format, false) && !formatOf(d.format, true)) {
+        GD_LOG_SOME("a texture of format %d", d.format);
+        return E_INVALIDARG;
+    }
+    if (formatOf(d.format, false).planar) return createPicture(d, data, out);
+    // Only of these can another device be told.
+    if (d.dimension != D3D11_RESOURCE_DIMENSION_TEXTURE2D) d.misc &= ~UINT(D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX);
     Ref<Image> image;
     switch (d.dimension) {
     case D3D11_RESOURCE_DIMENSION_TEXTURE1D: image = new Texture1D(this, *gpu_, d); break;
@@ -106,6 +115,64 @@ HRESULT Device::createImage(const ImageDesc& given, const D3D11_SUBRESOURCE_DATA
     image->dxgiOwner = shown;
     HRESULT hr = image->create(data);
     if (SUCCEEDED(hr)) out = image;
+    return hr;
+}
+
+// The picture of a video as decoders give it: how bright each texel is, and for every four of them a colour.
+HRESULT Device::createPicture(const ImageDesc& d, const D3D11_SUBRESOURCE_DATA* data, Ref<Image>& out) {
+    if (d.dimension != D3D11_RESOURCE_DIMENSION_TEXTURE2D || d.width % 2 || d.height % 2 || d.samples > 1 || d.mips > 1 ||
+        (d.bind & D3D11_BIND_DEPTH_STENCIL))
+        return E_INVALIDARG;
+    ImageDesc half = d;
+    half.width /= 2;
+    half.height /= 2;
+    half.format = coloursOf(d.format);
+    Ref<Image> whole = new Texture2D(this, *gpu_, d), colours = new Texture2D(this, *gpu_, half);
+    HRESULT hr = whole->create(data);
+    if (FAILED(hr)) return hr;
+    std::vector<D3D11_SUBRESOURCE_DATA> behind;
+    if (data) {
+        behind.assign(data, data + d.layers);
+        for (auto& b : behind)
+            if (b.pSysMem) b.pSysMem = static_cast<const uint8_t*>(b.pSysMem) + size_t(b.SysMemPitch) * d.height;
+    }
+    if (whole->plain) {
+        colours->adoptColours(*whole);
+        for (size_t i = 0; i < behind.size(); i++)
+            Image::fill(colours->memory.mapped + colours->layouts[i].offset, colours->layouts[i], colours->format, colours->extent(0), behind[i].pSysMem,
+                        behind[i].SysMemPitch, 0);
+    } else if (FAILED(hr = colours->create(data ? behind.data() : nullptr))) {
+        return hr;
+    }
+    if (whole->shared) whole->shared->chroma = colours->shared;
+    whole->chroma = colours;
+    out = whole;
+    return S_OK;
+}
+
+HRESULT Device::openShared(uint32_t number, REFIID iid, void** out) {
+    if (!out) return S_FALSE;
+    *out = nullptr;
+    auto shared = number ? SharedImage::find(number) : nullptr;
+    if (!shared) {
+        GD_LOG_SOME("a texture shared by another program");
+        return E_INVALIDARG;
+    }
+    Ref<Image> image = new Texture2D(this, *gpu_, shared->desc);
+    if (shared->chroma) {
+        image->chroma = new Texture2D(this, *gpu_, shared->chroma->desc);
+        image->chroma->adopt(shared->chroma);
+    }
+    image->adopt(std::move(shared));
+    return static_cast<Texture2D*>(image.get())->QueryInterface(iid, out);
+}
+HRESULT Device::OpenSharedResource(HANDLE handle, REFIID iid, void** out) { return openShared(uint32_t(reinterpret_cast<uintptr_t>(handle)), iid, out); }
+HRESULT Device::OpenSharedResource1(HANDLE handle, REFIID iid, void** out) { return openShared(sharedNumber(handle), iid, out); }
+HRESULT Device::OpenSharedResourceByName(LPCWSTR name, DWORD, REFIID iid, void** out) {
+    HANDLE handle = name ? OpenFileMappingW(FILE_MAP_READ, FALSE, name) : nullptr;
+    if (!handle) return E_INVALIDARG;
+    HRESULT hr = openShared(sharedNumber(handle), iid, out);
+    CloseHandle(handle);
     return hr;
 }
 
@@ -164,7 +231,7 @@ HRESULT Device::CreateTexture3D1(const D3D11_TEXTURE3D_DESC1* desc, const D3D11_
 
 namespace {
 
-// The newer descriptions only have a plane at the end, of video formats nobody has here.
+// The newer descriptions only have a plane at the end, which the format of a view tells as well.
 template <class Newer, class Older>
 Newer widened(const Older* desc) {
     static_assert(sizeof(Newer) >= sizeof(Older));
@@ -545,6 +612,13 @@ HRESULT Device::CheckFormatSupport(DXGI_FORMAT format, UINT* out) {
     auto image = p.formatProperties.optimalTilingFeatures, buffer = p.formatProperties.bufferFeatures;
     if (!image && !buffer) return E_FAIL;
     UINT s = 0;
+    if (f.planar) {
+        // By its planes, each with the format of its own.
+        if (!(image & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT)) return E_FAIL;
+        *out = D3D11_FORMAT_SUPPORT_TEXTURE2D | D3D11_FORMAT_SUPPORT_CPU_LOCKABLE | D3D11_FORMAT_SUPPORT_SHADER_LOAD | D3D11_FORMAT_SUPPORT_SHADER_SAMPLE |
+               D3D11_FORMAT_SUPPORT_SHADER_GATHER | (image & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT ? UINT(D3D11_FORMAT_SUPPORT_RENDER_TARGET) : 0);
+        return S_OK;
+    }
     if (!deep && f.block == 1 && !f.typeless) {
         if (buffer & VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT) s |= D3D11_FORMAT_SUPPORT_IA_VERTEX_BUFFER;
         if (buffer & VK_FORMAT_FEATURE_UNIFORM_TEXEL_BUFFER_BIT) s |= D3D11_FORMAT_SUPPORT_BUFFER | D3D11_FORMAT_SUPPORT_SHADER_LOAD;
@@ -679,7 +753,7 @@ HRESULT Device::CheckFeatureSupport(D3D11_FEATURE feature, void* data, UINT size
     }
     case D3D11_FEATURE_D3D11_OPTIONS3: return answer(D3D11_FEATURE_DATA_D3D11_OPTIONS3{caps.layerFromVertex});
     case D3D11_FEATURE_GPU_VIRTUAL_ADDRESS_SUPPORT: return answer(D3D11_FEATURE_DATA_GPU_VIRTUAL_ADDRESS_SUPPORT{32, 40});
-    case D3D11_FEATURE_D3D11_OPTIONS4: return answer(D3D11_FEATURE_DATA_D3D11_OPTIONS4{});
+    case D3D11_FEATURE_D3D11_OPTIONS4: return answer(D3D11_FEATURE_DATA_D3D11_OPTIONS4{TRUE});
     case D3D11_FEATURE_SHADER_CACHE: return answer(D3D11_FEATURE_DATA_SHADER_CACHE{D3D11_SHADER_CACHE_SUPPORT_AUTOMATIC_INPROC_CACHE | D3D11_SHADER_CACHE_SUPPORT_AUTOMATIC_DISK_CACHE});
     case D3D11_FEATURE_D3D11_OPTIONS5: return answer(D3D11_FEATURE_DATA_D3D11_OPTIONS5{D3D11_SHARED_RESOURCE_TIER_0});
     default: return E_INVALIDARG;

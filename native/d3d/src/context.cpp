@@ -536,7 +536,7 @@ HRESULT Context::Map(ID3D11Resource* resource, UINT subresource, D3D11_MAP type,
         if (type != D3D11_MAP_WRITE_NO_OVERWRITE && !settle(*r, wait)) return gpu_.lost ? DXGI_ERROR_DEVICE_REMOVED : DXGI_ERROR_WAS_STILL_DRAWING;
         hand(*r, true, subresource);
         auto& l = i.layouts[subresource];
-        if (out) *out = {i.memory.mapped + l.offset, l.rowPitch, l.slicePitch};
+        if (out) *out = {i.memory.mapped + l.offset, l.rowPitch, i.chroma ? UINT(l.size) : l.slicePitch};
         return S_OK;
     }
     if (i.desc.usage != D3D11_USAGE_DYNAMIC || (type != D3D11_MAP_WRITE_DISCARD && type != D3D11_MAP_WRITE_NO_OVERWRITE)) return E_INVALIDARG;
@@ -547,7 +547,7 @@ HRESULT Context::Map(ID3D11Resource* resource, UINT subresource, D3D11_MAP type,
         if (!staging.buffer) return E_OUTOFMEMORY;
         known = mappings_.insert(mappings_.end(), Mapping{r, subresource, std::move(staging), {}});
     }
-    if (out) *out = {known->staging.mapped, l.rowPitch, l.slicePitch};
+    if (out) *out = {known->staging.mapped, l.rowPitch, i.chroma ? UINT(l.size) : l.slicePitch};
     return S_OK;
 }
 
@@ -565,6 +565,13 @@ void Context::Unmap(ID3D11Resource* resource, UINT subresource) {
     uint32_t mip = subresource % i.desc.mips;
     SubresourceLayout l = i.packed(mip);
     ImageRegion region = {mip, subresource / i.desc.mips, 1, {}, i.extent(mip)};
+    if (i.chroma) {
+        Staging behind = known->staging;
+        behind.offset += l.slicePitch;
+        ImageRegion half = region;
+        half.extent = i.chroma->extent(mip);
+        emit([image = i.chroma, half, behind, l](Renderer& to) { to.updateImage(*image, half, behind, l.rowPitch, l.rowPitch * half.extent.height); });
+    }
     emit([image = Ref<Image>(&i), region, staging = std::move(known->staging), l](Renderer& to) { to.updateImage(*image, region, staging, l.rowPitch, l.slicePitch); });
     mappings_.erase(known);
 }
@@ -614,19 +621,32 @@ void Context::UpdateSubresource1(ID3D11Resource* resource, UINT subresource, con
         region.offset = {int32_t(box->left), int32_t(box->top), int32_t(box->front)};
         region.extent = {std::min(box->right, whole.width) - box->left, std::min(box->bottom, whole.height) - box->top, std::min(box->back, whole.depth) - box->front};
     }
-    auto& f = i.format;
-    uint32_t columns = (region.extent.width + f.block - 1) / f.block, rows = (region.extent.height + f.block - 1) / f.block;
     if (i.plain) {
         if (deferred_) {
             GD_LOG_SOME("an update of a staging texture in a deferred context");
             return;
         }
         settle(*r, true);
+    }
+    updateRegion(i, subresource, region, data, rowPitch, slicePitch);
+    if (i.chroma) {
+        ImageRegion half = region;
+        half.offset = {region.offset.x / 2, region.offset.y / 2, 0};
+        half.extent = {region.extent.width / 2, region.extent.height / 2, 1};
+        auto behind = static_cast<const uint8_t*>(data) + size_t(rowPitch) * region.extent.height;
+        if (half.extent.width && half.extent.height) updateRegion(*i.chroma, subresource, half, behind, rowPitch, 0);
+    }
+    if (i.plain) hand(*r, false, subresource);
+}
+
+void Context::updateRegion(Image& i, uint32_t subresource, const ImageRegion& region, const void* data, UINT rowPitch, UINT slicePitch) {
+    auto& f = i.format;
+    uint32_t columns = (region.extent.width + f.block - 1) / f.block, rows = (region.extent.height + f.block - 1) / f.block;
+    if (i.plain) {
         SubresourceLayout l = i.layouts[subresource];
         uint8_t* at = i.memory.mapped + l.offset + size_t(region.offset.z) * l.slicePitch + size_t(region.offset.y / f.block) * l.rowPitch +
                       size_t(region.offset.x / f.block) * f.bytes;
         Image::fill(at, l, f, region.extent, data, rowPitch, slicePitch);
-        hand(*r, false, subresource);
         return;
     }
     uint32_t row = alignUp(columns, f.bytes % 3 ? std::max(1u, 16u / f.bytes) : 4u) * f.bytes;
@@ -670,6 +690,10 @@ void Context::copyRegion(Resource& to, UINT toSubresource, UINT x, UINT y, UINT 
         uint32_t toLayer = toSubresource / a.desc.mips, fromLayer = fromSubresource / b.desc.mips;
         VkOffset3D at = {int32_t(x), int32_t(y), int32_t(z)};
         emit([target = Ref<Image>(&a), source = Ref<Image>(&b), toMip, toLayer, at, fromMip, fromLayer, start, size](Renderer& r) {
+            // The brightness goes last: by it one can tell when both are done.
+            if (target->chroma && source->chroma)
+                r.copyImage(*target->chroma, toMip, toLayer, {at.x / 2, at.y / 2, 0}, *source->chroma, fromMip, fromLayer, {start.x / 2, start.y / 2, 0},
+                            {std::max(1u, size.width / 2), std::max(1u, size.height / 2), 1});
             r.copyImage(*target, toMip, toLayer, at, *source, fromMip, fromLayer, start, size);
         });
     }
@@ -915,7 +939,9 @@ void Context::Flush() {
     if (deferred_) return;
     auto entered = enter();
     emit([](Renderer& r) { r.flush(); });
-    send();
+    uint64_t ticket = send();
+    // Other devices may look at once at what was drawn for them.
+    if (gpu_.shares) device_.queue().wait(ticket);
 }
 
 void Context::Flush1(D3D11_CONTEXT_TYPE, HANDLE event) {

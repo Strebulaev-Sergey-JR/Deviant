@@ -17,6 +17,7 @@ import java.util.Locale
 object Report {
     // Short enough to be pasted whole into a chat, with what tells most first.
     private const val ERROR_LINES = 15
+    private const val OWN_LINES = 12
     private const val LOG_LINES = 50
     private const val LOGCAT_LINES = 20
     private const val STEAM_LINES = 20
@@ -37,8 +38,10 @@ object Report {
     )
 
     /** Noted when the game's desktop starts, for a report made later or from the library. */
-    fun started(context: Context, appId: Int, command: List<String>) {
-        file(context).writeText("$appId\n${command.joinToString(" ")}")
+    fun started(context: Context, appId: Int, command: List<String>, settings: GameSettings) {
+        val direct3d = if (settings.direct3d == Direct3D.OWN) "Deviant's own Direct3D" else "DXVK"
+        val translator = if (settings.translator == Translator.OWN) "Deviant's own translator" else "FEX"
+        file(context).writeText("$appId\n${command.joinToString(" ")}\nWith: $direct3d, $translator")
         samples(context).delete()
     }
 
@@ -101,6 +104,8 @@ object Report {
             lines.forEach(::appendLine)
         }
         section("Errors", log?.let { file -> tail(file, ERROR_LINES) { ERRORS.containsMatchIn(it) && wanted(it) } }.orEmpty())
+        // What Deviant's own parts have to say, first of all what they cannot do.
+        section("Own parts", log?.let { file -> tail(file, OWN_LINES) { it.startsWith("gamedeck: ") && "put to rest" !in it } }.orEmpty())
         val appId = started.substringBefore('\n').toIntOrNull() ?: 0
         section("Memory", samples(context).takeIf { it.isFile }?.readLines().orEmpty().takeLast(8))
         section("Running", running())
