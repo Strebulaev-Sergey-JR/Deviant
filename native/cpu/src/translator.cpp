@@ -7,15 +7,8 @@
 
 namespace cpu {
 
-namespace {
+// ---- The program's code ----
 
-constexpr int LONGEST = 64;  // instructions in one stretch
-
-}  // namespace
-
-// ---- Flags ----
-
-// What the code at `pc` still wants to know of the flags. It is only looked at, never run.
 const uint8_t* Translator::read(uint64_t pc, size_t& size) const {
     const bool complete = pieceSize == pieceAsked;
     if (pc < pieceFrom || pc - pieceFrom >= pieceSize || (complete && pc - pieceFrom + 15 > pieceSize)) {
@@ -30,6 +23,113 @@ const uint8_t* Translator::read(uint64_t pc, size_t& size) const {
     return piece + at;
 }
 
+Care Translator::careOf(uint64_t pc, size_t length) const {
+    if (!options.care) return Care::None;
+    const Care first = options.care(options.context, pc), last = options.care(options.context, pc + length - 1);
+    return first > last ? first : last;
+}
+
+// Each step can be undone, so code that differs in one place only always has another sum.
+uint64_t Translator::sumOf(const uint8_t* bytes, size_t size) {
+    uint64_t sum = size;
+    for (size_t n = 0; n < size; n += 8) {
+        uint64_t part = 0;
+        memcpy(&part, bytes + n, size - n < 8 ? size - n : 8);
+        sum = (sum ^ part) * HASH;
+        sum ^= sum >> 32;
+    }
+    return sum;
+}
+
+bool Translator::isSame(uint64_t pc, size_t length, const uint32_t* sum, Care kind) const {
+    uint8_t now[sizeof(source)];
+    if (options.read(options.context, pc, now, length) != length) return false;
+    // Only what was read is watched from then on.
+    if (careOf(pc, length) != kind) return false;
+    const uint64_t is = sumOf(now, length);
+    return memcmp(&is, sum, 8) == 0;
+}
+
+// Goes before the code. Nobody comes this way until the first word of the code leads here.
+void Translator::wayAgain() {
+    const uint64_t sum = sumOf(source, sourceSize);
+    put(0);
+    put(uint32_t(sum));
+    put(uint32_t(sum >> 32));
+    movImm(PLACE, start);
+    storeTop();
+    jump(shared.again);
+}
+
+// Compares the program's code with a copy that lies behind the translated one, and leaves if it is not
+// the same any more. The same now and then without that, for by now the program may be done with it.
+void Translator::lookAtItself() {
+    constexpr uint32_t TIMES = 4096;
+    constexpr int DIFFERENCE = WAITING, COPY = 16;
+    Label& stale = atEnd([this] { leave(Stop::Stale, start); });
+    Label* const copy = wayBack();
+    adr(BRIEF, *copy);
+    ldr(2, T0, BRIEF);
+    addSubImm(false, true, false, T0, T0, 1);
+    str(2, T0, BRIEF);
+    cbz(false, T0, stale);
+    movImm(PLACE, start);
+    bool first = true;
+    const auto differ = [&](int a, int b) {
+        v3(EOR, first ? DIFFERENCE : a, a, b);
+        if (!first) v3(ORR, DIFFERENCE, DIFFERENCE, a);
+        first = false;
+    };
+    const auto compare = [&](int log, int at) {
+        ldrV(log, V0, PLACE, at);
+        ldrV(log, V1, BRIEF, COPY + at);
+        differ(V0, V1);
+    };
+    const int size = int(sourceSize);
+    if (size >= 16) {
+        int n = 0;
+        for (; size - n >= 32; n += 32) {
+            ldpQ(V0, V1, PLACE, n);
+            ldpQ(V2, V3, BRIEF, COPY + n);
+            differ(V0, V2);
+            differ(V1, V3);
+        }
+        if (size - n >= 16) {
+            compare(4, n);
+            n += 16;
+        }
+        if (n < size) {
+            // The last 16 bytes, some of them for the second time.
+            addSubImm(true, false, false, PLACE, PLACE, uint32_t(size - 16));
+            addSubImm(true, false, false, BRIEF, BRIEF, uint32_t(size - 16));
+            compare(4, 0);
+        }
+        largestOfPairs(DIFFERENCE, DIFFERENCE);
+    } else if (size >= 4) {
+        const int log = size >= 8 ? 3 : 2;
+        compare(log, 0);
+        if (size > 1 << log) compare(log, size - (1 << log));
+    } else {
+        for (int n = 0; n < size; n++) compare(0, n);
+    }
+    fromVector64(T0, DIFFERENCE);
+    cbnz(true, T0, stale);
+    // Behind the code, for it is none itself.
+    atEnd([this, copy] {
+        bind(*copy);
+        put(TIMES);
+        for (int n = 0; n < 3; n++) put(0);
+        for (size_t n = 0; n < sourceSize; n += 4) {
+            uint32_t word = 0;
+            memcpy(&word, source + n, sourceSize - n < 4 ? sourceSize - n : 4);
+            put(word);
+        }
+    });
+}
+
+// ---- Flags ----
+
+// What the code at `pc` still wants to know of the flags. It is only looked at, never run.
 uint8_t Translator::wantedAt(uint64_t pc) const {
     uint8_t wanted = 0, settled = 0;
     for (int step = 0; step < 8; step++) {
@@ -136,13 +236,11 @@ void Translator::go(uint64_t target) {
         jump(startCode);
         return;
     }
-    // Goes on to the next instruction until the place is known, and then straight there.
+    const uint64_t key = keyOf(target, uint32_t(top));
     sites.push_back({this->Assembler::code});
-    jump(this->Assembler::code + 1);
-    storeTop();
-    movImm(PLACE, target);
     call(shared.link);
-    put(firstSite + uint32_t(sites.size() - 1));
+    put(uint32_t(key));
+    put(uint32_t(key >> 32));
 }
 
 void Translator::goTo(Reg target) {
@@ -278,7 +376,7 @@ void Translator::load(int size, Reg to, Place from, bool ordered) {
 void Translator::store(int size, Reg from, Place to, bool ordered) {
     if (ordered) stlr(logOf(size), from, wholePlace(to));
     else str(logOf(size), from, to.base, to.offset);
-    if (!looksAfterItself) return;
+    if (care != Care::Loose) return;
     str(3, wholePlace(to), STATE, FIELD(written));
     wrote = true;
 }
@@ -1477,7 +1575,7 @@ void Translator::write(const Instruction& i) {
 void Translator::mark(uint32_t pc) {
     current = pc;
     Mark m{};
-    m.word = uint32_t(this->Assembler::code - startCode) & 0xFFFF;
+    m.word = uint32_t(this->Assembler::code - firstWord) & 0xFFFF;
     m.pc = pc & 0x3FF;
     m.top = uint32_t(top) & 7;
     m.added = carry == Carry::Added;
@@ -1536,7 +1634,7 @@ static bool lets(Op op) {
     }
 }
 
-const uint32_t* Translator::translate(uint64_t key, uint32_t firstOfSites, uint64_t& end, bool once) {
+const uint32_t* Translator::translate(uint64_t key, uint64_t& end, bool once) {
     const uint64_t pc = key & ((1ull << TOP_AT) - 1);
     top = startTop = int(key >> TOP_AT);
     wholes = 0;
@@ -1547,25 +1645,29 @@ const uint32_t* Translator::translate(uint64_t key, uint32_t firstOfSites, uint6
     ways.clear();
     marks.clear();
     sites.clear();
-    firstSite = firstOfSites;
     start = pc;
-    startCode = this->Assembler::code;
+    firstWord = startCode = this->Assembler::code;
     carry = Carry::Subtracted;
     full = false;
     pieceSize = pieceAsked = 0;
+    sourceSize = 0;
 
     uint64_t at = pc;
-    while (code.size() < (once ? 1 : LONGEST)) {
+    while (code.size() < size_t(once ? 1 : LONGEST)) {
         size_t size;
         const uint8_t* const bytes = read(at, size);
         const Instruction i = decode(bytes, size, at, options.wide);
         // What cannot be read stops the program only once it really gets there.
         if (i.op == Op::Unknown && !code.empty()) break;
         code.push_back(i);
+        // If it is not known, a change to any of what is there may make it so.
+        const size_t used = i.op == Op::Unknown ? size : i.length;
+        memcpy(source + sourceSize, bytes, used);
+        sourceSize += used;
         at = i.next();
         if (i.endsBlock()) break;
     }
-    end = at > pc ? at : pc + 1;
+    end = pc + (sourceSize ? sourceSize : 1);
 
     const Instruction& last = code.back();
     uint8_t after = ALL_FLAGS;
@@ -1580,30 +1682,15 @@ const uint32_t* Translator::translate(uint64_t key, uint32_t firstOfSites, uint6
         after |= i.reads;
     }
 
-    const uint64_t lastByte = last.next() - 1;
-    looksAfterItself = options.loose && (options.loose(options.context, pc) || options.loose(options.context, lastByte));
-    if (looksAfterItself) {
-        Label& stale = atEnd([this, pc] { leave(Stop::Stale, pc); });
-        uint8_t bytes[LONGEST * 15];
-        size_t size = 0;
-        for (const Instruction& i : code) {
-            size_t there;
-            const uint8_t* const part = read(i.pc, there);
-            if (there >= i.length) memcpy(bytes + size, part, i.length);
-            size += i.length;
-        }
-        for (size_t n = 0; n < size;) {
-            const int step = size - n >= 8 ? 8 : size - n >= 4 ? 4 : 1;
-            uint64_t value = 0;
-            memcpy(&value, bytes + n, size_t(step));
-            if (n % 248 == 0) movImm(PLACE, pc + n);
-            ldr(logOf(step), T0, PLACE, int64_t(n % 248));
-            movImm(T1, value);
-            eor(true, T0, T0, T1);
-            cbnz(true, T0, stale);
-            n += size_t(step);
-        }
+    // What is done only once is not kept, and what cannot be read leaves nothing to look at.
+    care = once || !sourceSize ? Care::None : careOf(pc, sourceSize);
+    if (care != Care::None) {
+        mark(0);
+        wayAgain();
+        startCode = this->Assembler::code;
     }
+    ahead = uint32_t(startCode - firstWord);
+    if (care == Care::Loose) lookAtItself();
     findStack();
     for (size_t n = 0; n < code.size(); n++) {
         if (!lets(code[n].op)) settleAll();
@@ -1700,7 +1787,15 @@ decltype(Shared::enter) Translator::writeShared(Assembler& a, Shared& shared) {
 
     shared.link = a.code;
     a.str(3, 30, STATE, FIELD(link));
+    a.ldr(3, PLACE, 30);
+    a.ubfx(true, BRIEF, PLACE, TOP_AT, 3);
+    a.str(2, BRIEF, STATE, FIELD(top));
+    a.ubfx(true, PLACE, PLACE, 0, TOP_AT);
     a.movImm(BRIEF, uint32_t(Stop::Link));
+    a.jump(shared.stop);
+
+    shared.again = a.code;
+    a.movImm(BRIEF, uint32_t(Stop::Again));
     a.jump(shared.stop);
 
     // Each thread remembers only some places. Mostly the list of all has the others.

@@ -22,6 +22,7 @@ enum class Stop : uint32_t {
     Unknown,             // an instruction that is not known, or code that cannot be read
     Full,                // no room for more translated code
     Stale,               // seen only by the runner: the code is not what it was
+    Again,               // seen only by the runner: the code may not be what it was
     Foreign,             // came to code that is not x86
 };
 
@@ -67,6 +68,13 @@ struct alignas(16) State {
     void loadFloat(const uint8_t* from);
 };
 
+// How the program's code at some place may change once it was read.
+enum class Care : uint8_t {
+    None,     // only together with all that was mapped there
+    Watched,  // word of it comes before, but mostly little really changes
+    Loose,    // at any moment, so what was made of it has to look at it each time
+};
+
 struct Options {
     bool wide = false;    // 64-bit code
     bool newer = false;   // the processor has the loads of ARMv8.3 that ask for no more order than x86
@@ -77,8 +85,8 @@ struct Options {
     // Reads the program's code: how many bytes there were of those asked for.
     size_t (*read)(void* context, uint64_t from, uint8_t* to, size_t count) = nullptr;
     void* context = nullptr;
-    // Whether code there changes so often that it has to look at itself each time it runs.
-    bool (*loose)(void* context, uint64_t pc) = nullptr;
+    // How code that was just read may change. Without this, `forget` always tells of it.
+    Care (*care)(void* context, uint64_t pc) = nullptr;
     // Whether code there is meant for the processor itself.
     bool (*foreign)(void* context, uint64_t pc) = nullptr;
     // Where translated code goes for that, straight, with everything still in the registers and the
@@ -96,6 +104,7 @@ struct Registers {
 struct Counts {
     uint64_t blocks = 0, instructions = 0, words = 0;
     uint64_t entries = 0;        // how often translated code was started from outside
+    uint64_t kept = 0;           // how often code was looked at again and had stayed the same
     const void* code = nullptr;  // where the latest of it starts
 };
 
@@ -131,8 +140,8 @@ public:
 
     // The program's code there has changed.
     void forget(uint64_t from, uint64_t size);
-    // It may change from now on. `then` lets that happen, once nothing is left of what was translated
-    // and before anything can be translated anew.
+    // It may change from now on. `then` lets that happen, once nobody gets into what was translated
+    // without another look at the program's code, and before anybody can take that look.
     void forget(uint64_t from, uint64_t size, const std::function<void()>& then);
     Counts counts() const;
 

@@ -8,7 +8,13 @@ namespace cpu {
 
 namespace {
 
-constexpr uint8_t OFTEN = 24;
+// Each write that comes here takes about as long as twenty thousand instructions. So many may come at
+// once, and one more in every so many thousandths of a second.
+constexpr uint32_t WRITES = 64, EACH = 4;
+// For how long a page is loose at first. It is twice as long each time it happens again.
+constexpr uint32_t LOOSE = 125, MOST_TRIES = 6;
+
+uint32_t now() { return uint32_t(system::ticks() / 1000000); }
 
 bool isWritable(uint32_t protection) {
     return protection & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY);
@@ -25,17 +31,24 @@ bool protect(uint64_t page, uint32_t protection) {
 
 const Pages::Page* Pages::find(uint64_t page) {
     const auto known = pages.find(page);
-    if (known != pages.end() && known->second.kind != Fixed && known->second.protection) return &known->second;
-    if (known != pages.end() && known->second.kind == Fixed) return &known->second;
+    if (known != pages.end()) {
+        const Page& p = known->second;
+        if (p.kind == Fixed || p.kind == Watched) return &p;
+        if (p.kind == Loose && now() - p.since < LOOSE << p.tries) return &p;
+    }
     MEMORY_BASIC_INFORMATION info;
     if (NtQueryVirtualMemory(nt::PROCESS, reinterpret_cast<void*>(page), 0, &info, sizeof(info), nullptr)) return nullptr;
     if (info.State != MEM_COMMIT || info.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return nullptr;
     for (const Change& c : changes) if (page >= c.from && page < c.to) return &changing;
-    Page next = {Fixed, known != pages.end() ? known->second.times : uint8_t(0), info.Protect};
-    if (isWritable(info.Protect)) {
-        if (next.times >= OFTEN) next.kind = Loose;
-        else next.kind = protect(page, PAGE_EXECUTE_READ) ? Watched : Loose;
+    Page next = {Fixed, info.Type == MEM_IMAGE, WRITES, 0, info.Protect, now()};
+    if (known != pages.end()) {
+        const Page& p = known->second;
+        next.tries = p.tries;
+        // One that was loose has to show that this is over.
+        next.left = p.kind == Loose ? WRITES / 4 : p.left;
+        if (p.kind == Open) next.since = p.since;
     }
+    if (isWritable(info.Protect)) next.kind = protect(page, PAGE_EXECUTE_READ) ? Watched : Loose;
     return &pages.insert_or_assign(page, next).first->second;
 }
 
@@ -57,11 +70,27 @@ bool Pages::release(uint64_t address) {
     const uint64_t at = address & ~(SIZE - 1);
     const system::Holding holding(lock);
     const auto known = pages.find(at);
-    if (known != pages.end() && known->second.kind == Watched && known->second.protection) {
+    if (known != pages.end() && known->second.kind == Watched) {
         Page& page = known->second;
         if (!protect(at, page.protection)) return false;
-        page.protection = 0;
-        if (page.times < OFTEN) page.times++;
+        const uint32_t time = now(), more = (time - page.since) / EACH;
+        if (more) {
+            page.since = time;
+            if (page.left + more < WRITES) {
+                page.left = uint8_t(page.left + more);
+            } else {
+                page.left = WRITES;
+                page.tries = 0;
+            }
+        }
+        if (page.left) {
+            page.left--;
+            page.kind = Open;
+        } else {
+            page.kind = Loose;
+            page.since = time;
+            if (page.tries < MOST_TRIES) page.tries++;
+        }
         return true;
     }
     // Another thread may have been here since the write failed, and by now the page may be one that is
@@ -75,7 +104,7 @@ void Pages::drop(uint64_t from, uint64_t size) {
     const system::Holding holding(lock);
     auto at = pages.lower_bound(from & ~(SIZE - 1));
     while (at != pages.end() && at->first < from + size) {
-        if (at->second.kind == Watched && at->second.protection) protect(at->first, at->second.protection);
+        if (at->second.kind == Watched) protect(at->first, at->second.protection);
         at = pages.erase(at);
     }
 }
@@ -91,10 +120,12 @@ void Pages::change(uint64_t from, uint64_t size, bool done) {
     }
 }
 
-bool Pages::isLoose(uint64_t address) {
+Care Pages::care(uint64_t address) {
     const system::Holding holding(lock);
-    const Page* page = find(address & ~(SIZE - 1));
-    return page && page->kind == Loose;
+    const Page* const page = find(address & ~(SIZE - 1));
+    if (!page || (page->kind == Fixed && page->file)) return Care::None;
+    // What a program wrote itself it may write anew, even if it has to say so first.
+    return page->kind == Loose ? Care::Loose : Care::Watched;
 }
 
 }  // namespace cpu

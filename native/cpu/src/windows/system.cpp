@@ -57,7 +57,8 @@ void emptyRoom(void* from, size_t size) {
     NtAllocateVirtualMemory(nt::PROCESS, &from, 0, &whole, MEM_RESET, PAGE_READWRITE);
 }
 
-void clean(uint32_t* from, uint32_t* to) {
+// What the processor says about its caches.
+static uint64_t caches() {
     // On some systems every look at this register is a call of the kernel.
     static uint64_t known = 0;
     uint64_t kinds = __atomic_load_n(&known, __ATOMIC_RELAXED);
@@ -65,11 +66,25 @@ void clean(uint32_t* from, uint32_t* to) {
         asm volatile("mrs %0, ctr_el0" : "=r"(kinds));
         __atomic_store_n(&known, kinds, __ATOMIC_RELAXED);
     }
+    return kinds;
+}
+
+void clean(uint32_t* from, uint32_t* to) {
+    const uint64_t kinds = caches();
     const uint64_t data = 4ull << (kinds >> 16 & 15), code = 4ull << (kinds & 15), end = uint64_t(to);
     // Some processors keep both caches alike by themselves, and say so.
     if (!(kinds >> 28 & 1)) for (uint64_t at = uint64_t(from) & ~(data - 1); at < end; at += data) asm volatile("dc cvau, %0" : : "r"(at) : "memory");
     asm volatile("dsb ish" : : : "memory");
     if (!(kinds >> 29 & 1)) for (uint64_t at = uint64_t(from) & ~(code - 1); at < end; at += code) asm volatile("ic ivau, %0" : : "r"(at) : "memory");
+    asm volatile("dsb ish; isb" : : : "memory");
+}
+
+void cleanWords(uint32_t* const* words, size_t count) {
+    if (!count) return;
+    const uint64_t kinds = caches();
+    if (!(kinds >> 28 & 1)) for (size_t n = 0; n < count; n++) asm volatile("dc cvau, %0" : : "r"(words[n]) : "memory");
+    asm volatile("dsb ish" : : : "memory");
+    if (!(kinds >> 29 & 1)) for (size_t n = 0; n < count; n++) asm volatile("ic ivau, %0" : : "r"(words[n]) : "memory");
     asm volatile("dsb ish; isb" : : : "memory");
 }
 

@@ -242,6 +242,8 @@ struct Assembler : Words {
     void toVector(Reg v, Reg n) { put(0x9E670000u | rn(n) | v); }
     void fromVector(Reg d, Reg v) { put(0x1E260000u | rn(v) | d); }
     void countBits(Reg v, Reg n) { put(0x0E205800u | rn(n) | v); }
+    // The larger of each two of the four numbers, both in the lower half.
+    void largestOfPairs(int d, int n) { v3(same(1, 2, 0x14), d, n, n); }
     void addAcross(Reg v, Reg n) { put(0x0E31B800u | rn(n) | v); }
     void fill(int log, Reg v, Reg n) { put(0x4E000C00u | 1u << (16 + log) | rn(n) | v); }
 
@@ -249,9 +251,12 @@ struct Assembler : Words {
     void br(Reg n) { put(0xD61F0000u | rn(n)); }
     void blr(Reg n) { put(0xD63F0000u | rn(n)); }
     void ret() { put(0xD65F03C0u); }
-    void jump(const uint32_t* to) { put(0x14000000u | (uint32_t(to - code) & 0x03FFFFFF)); }
-    void call(const uint32_t* to) { put(0x94000000u | (uint32_t(to - code) & 0x03FFFFFF)); }
+    static uint32_t jumpFrom(const uint32_t* at, const uint32_t* to) { return 0x14000000u | (uint32_t(to - at) & 0x03FFFFFF); }
+    static uint32_t callFrom(const uint32_t* at, const uint32_t* to) { return 0x94000000u | (uint32_t(to - at) & 0x03FFFFFF); }
+    void jump(const uint32_t* to) { put(jumpFrom(code, to)); }
+    void call(const uint32_t* to) { put(callFrom(code, to)); }
 
+    void adr(Reg d, Label& to) { use(to, 0x10000000u | uint32_t(d)); }
     void b(Label& to) { use(to, 0x14000000u); }
     void b(Cond c, Label& to) { use(to, 0x54000000u | c); }
     void cbz(bool x, Reg t, Label& to) { use(to, 0x34000000u | sf(x) | t); }

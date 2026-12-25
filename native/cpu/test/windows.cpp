@@ -127,6 +127,40 @@ static void codeForThreads() {
     VirtualFree(code, 0, MEM_RELEASE);
 }
 
+// A function that runs a lot, in a page where others are still being written. Once that is over it has
+// to be as fast as before.
+static void codeBesideWrites() {
+    auto* const code = static_cast<uint8_t*>(VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    // mov ecx, 100000; xor eax, eax; again: add eax, ecx; dec ecx; jnz again; ret
+    const uint8_t adds[] = {0xB9, 0xA0, 0x86, 1, 0, 0x31, 0xC0, 0x01, 0xC8, 0xFF, 0xC9, 0x75, 0xFA, 0xC3};
+    memcpy(code, adds, sizeof(adds));
+    LARGE_INTEGER rate;
+    QueryPerformanceFrequency(&rate);
+    bool good = true;
+    const auto time = [&](int times) {
+        LARGE_INTEGER from, to;
+        QueryPerformanceCounter(&from);
+        for (int n = 0; n < times; n++) good &= Function(code)() == 705082704;
+        QueryPerformanceCounter(&to);
+        return double(to.QuadPart - from.QuadPart) * 1e6 / double(rate.QuadPart) / times;
+    };
+    const double alone = time(100);
+    double beside = 0;
+    for (int n = 0; n < 1000; n++) {
+        uint8_t* const at = code + 1024 + n % 64 * 16;
+        const uint8_t gives[] = {0xB8, uint8_t(n), uint8_t(n >> 8), 0, 0, 0xC3};
+        memcpy(at, gives, sizeof(gives));
+        good &= Function(at)() == n;
+        if (n % 100 == 99) beside += time(1) / 10;
+    }
+    Sleep(400);
+    time(10);
+    const double after = time(100);
+    printf("       a function took %.0f us alone, %.0f beside others being written, %.0f after that\n", alone, beside, after);
+    check("code beside code that is written", good);
+    VirtualFree(code, 0, MEM_RELEASE);
+}
+
 static void threads() {
     std::atomic<int> sum = 0;
     long plain = 0;
@@ -419,6 +453,7 @@ int main() {
     faults();
     changingCode();
     codeForThreads();
+    codeBesideWrites();
     threads();
     ring();
     unevenLocks();

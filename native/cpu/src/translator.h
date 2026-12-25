@@ -12,7 +12,8 @@ namespace cpu {
 
 // Code that every stretch shares.
 struct Shared {
-    const uint32_t* link = nullptr;    // leaves to connect a jump with where it goes
+    const uint32_t* link = nullptr;    // leaves to connect a jump with where it goes: the key of that lies behind the call
+    const uint32_t* again = nullptr;   // leaves for another look at the program's code
     const uint32_t* lookup = nullptr;  // leaves to find where register TARGET points
     const uint32_t* stop = nullptr;    // leaves with a reason
     const uint32_t* help = nullptr;    // calls a function and comes back
@@ -32,7 +33,8 @@ constexpr int TABLE_BITS = 13;
 constexpr uint64_t HASH = 0x9E3779B97F4A7C15;
 constexpr int NEARBY = 4;  // so many `lookup` tries
 
-// A jump whose place in memory is known when the stretch it goes to is.
+// A jump whose place in memory is known when the stretch it goes to is. Until then it is a call of
+// `link`, and either way the key of that stretch lies behind it.
 struct Site {
     uint32_t* at;
     uint32_t* branch = nullptr;  // the one on a condition that leads only here, if it can go straight too
@@ -40,7 +42,7 @@ struct Site {
 
 // From this word of a stretch on, the code belongs to the instruction at `pc`.
 struct Mark {
-    uint64_t word : 16, pc : 10;  // both from the start of the stretch
+    uint64_t word : 16, pc : 10;  // from the first word that was written, and from the start of the program's code
     uint64_t top : 3;             // of the x87 stack
     uint64_t added : 1;           // the carry is not the other way round
     uint64_t waiting : 24;        // of each waiting place, whose it is, whether it is double, and whether it is used
@@ -49,18 +51,26 @@ struct Mark {
 class Translator : public Assembler {
 public:
     Translator(const Options& options, const Shared& shared) : options(options), shared(shared) {}
+    static constexpr int LONGEST = 64;  // instructions in one stretch
 
     // What is translated is named by its address together with the top of the x87 stack.
     static constexpr int TOP_AT = 60;
     static uint64_t keyOf(uint64_t pc, uint32_t top) { return pc | uint64_t(top) << TOP_AT; }
 
     // Returns the start of the code, or nothing if there was no room. `end` is where reading ended.
-    // The code names its jumps by numbers from `firstSite` on.
-    const uint32_t* translate(uint64_t key, uint32_t firstSite, uint64_t& end, bool once);
+    const uint32_t* translate(uint64_t key, uint64_t& end, bool once);
     uint64_t instructions = 0;
     // Of the last stretch:
     std::vector<Mark> marks;
     std::vector<Site> sites;
+    Care care = Care::None;
+    // So many words lie before the start of code that needs care: a place for its first word, a sum
+    // of the program's code, and from the fourth on a way to leave for another look at that.
+    uint32_t ahead = 0;
+    static constexpr uint32_t WAY_AGAIN = 3;
+
+    // Whether the program's code is still what gave that sum, and needs the same care.
+    bool isSame(uint64_t pc, size_t length, const uint32_t* sum, Care care) const;
 
     // Gives back `enter`, which threads may use at any moment: it is for the caller to announce it,
     // once all of this can be run.
@@ -91,11 +101,12 @@ private:
     std::vector<uint8_t> live;  // flags that somebody looks at after each instruction
     std::vector<std::unique_ptr<Late>> late;
     std::vector<std::unique_ptr<Label>> ways;
-    uint32_t firstSite = 0;
     uint64_t start = 0;
-    const uint32_t* startCode = nullptr;
+    const uint32_t *firstWord = nullptr, *startCode = nullptr;
     Carry carry = Carry::Subtracted;
-    bool looksAfterItself = false, wrote = false;
+    bool wrote = false;
+    uint8_t source[LONGEST * 15];  // the program's code as it was read
+    size_t sourceSize = 0;
     uint32_t current = 0;  // the instruction being written, from the start of the stretch
     uint8_t wanted = 0;  // the entry of `live` for the instruction being written
 
@@ -106,6 +117,10 @@ private:
 
     // Up to 15 bytes, as many as an instruction can have.
     const uint8_t* read(uint64_t pc, size_t& size) const;
+    Care careOf(uint64_t pc, size_t length) const;
+    static uint64_t sumOf(const uint8_t* bytes, size_t size);
+    void wayAgain();
+    void lookAtItself();
     uint8_t wantedAt(uint64_t pc) const;
     bool wants(uint8_t flags) const { return wanted & flags; }
 

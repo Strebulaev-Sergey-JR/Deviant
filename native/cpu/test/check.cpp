@@ -159,6 +159,71 @@ bool changesRooms(cpu::Options options) {
     return !wrong && rooms >= 4;
 }
 
+cpu::Care watched(void*, uint64_t) { return cpu::Care::Watched; }
+cpu::Care loose(void*, uint64_t) { return cpu::Care::Loose; }
+
+// Code that is written while nothing in it changes, or only a little of it.
+bool looksAgain(cpu::Options options) {
+    options.strict = true;
+    options.newer = options.fences = false;
+    options.room = 128 << 20;
+    options.care = watched;
+    bool good = true;
+    const auto expect = [&](const char* what, bool right) {
+        if (!right) printf("WRONG: %s\n", what);
+        good &= right;
+    };
+    // mov eax, 1; jmp over; then at 32: add eax, 2; int3
+    uint8_t code[64] = {0xB8, 1, 0, 0, 0, 0xEB, 32 - 7};
+    const uint8_t second[] = {0x83, 0xC0, 2, 0xCC};
+    memcpy(code + 32, second, sizeof(second));
+    auto* const at = reinterpret_cast<uint8_t*>(CODE);
+    memcpy(at, code, sizeof(code));
+    {
+        cpu::Machine runner(options);
+        if (!runner.ready()) return false;
+        current = &runner;
+        cpu::State state;
+        const auto gives = [&](uint32_t number) {
+            state.pc = CODE;
+            return runner.run(state, FINISH) == cpu::Stop::Breakpoint && uint32_t(state.gpr[0]) == number;
+        };
+        expect("code before any change", gives(3) && gives(3));
+        const uint64_t blocks = runner.counts().blocks;
+        runner.forget(CODE, 64);
+        expect("code that stayed the same", gives(3) && gives(3));
+        expect("nothing translated for that", runner.counts().blocks == blocks && runner.counts().kept == 2);
+        at[34] = 5;
+        runner.forget(CODE, 64);
+        expect("code of which a part changed", gives(6) && gives(6));
+        expect("only that part translated", runner.counts().blocks == blocks + 1 && runner.counts().kept == 3);
+        at[34] = 7;
+        runner.forget(CODE + 34, 1);
+        const uint64_t entries = runner.counts().entries;
+        expect("code that is jumped to straight", gives(8) && runner.counts().kept == 3);
+        expect("the jump still joined", gives(8) && gives(8) && runner.counts().entries <= entries + 4);
+        runner.forgetThread(state);
+    }
+    options.care = loose;
+    cpu::Machine runner(options);
+    if (!runner.ready()) return false;
+    current = &runner;
+    cpu::State state;
+    bool right = true;
+    for (uint32_t n = 0; n < 20000; n++) {
+        // Nobody says that anything changed.
+        if (n % 5000 < 100) at[34] = uint8_t(n % 100);
+        state.pc = CODE;
+        right &= runner.run(state, FINISH) == cpu::Stop::Breakpoint && uint32_t(state.gpr[0]) == at[34] + 1u;
+    }
+    expect("code that looks after itself", right);
+    // The first part never changes, but wants to know now and then whether it still has to look.
+    expect("another look after a while", runner.counts().blocks >= 400 + 4 && runner.counts().blocks < 400 + 40);
+    runner.forgetThread(state);
+    printf("%s: code is looked at again\n", good ? "right" : "WRONG");
+    return good;
+}
+
 }  // namespace
 
 int main(int count, char** arguments) {
@@ -200,6 +265,8 @@ int main(int count, char** arguments) {
             options.strict = n / 2000 % 2 == 0;
             options.newer = hasNewer && n / 2000 % 4 == 0;
             options.fences = n / 2000 % 8 == 2;
+            // Here code changes with every case, which may be told in different ways.
+            options.care = n / 2000 % 3 == 1 ? watched : n / 2000 % 3 == 2 ? loose : nullptr;
             machine = std::make_unique<cpu::Machine>(options);
             if (!machine->ready()) return 2;
             table = nullptr;
@@ -279,6 +346,7 @@ int main(int count, char** arguments) {
     for (uint32_t which = 0; which < PROGRAMS; which++) {
         options.strict = true;
         options.newer = false;
+        options.care = nullptr;
         cpu::Machine runner(options);
         cpu::State state;
         prepare(state, which, wide);
@@ -317,11 +385,12 @@ int main(int count, char** arguments) {
             fclose(out);
         }
     }
-    for (const std::string way : {"ordered", "newer", "fenced", "loose", "crowded"}) {
+    for (const std::string way : {"ordered", "newer", "fenced", "loose", "crowded", "suspicious"}) {
         if (way == "newer" && !hasNewer) continue;
         options.strict = way != "loose";
         options.newer = way == "newer";
         options.fences = way == "fenced";
+        options.care = way == "suspicious" ? loose : nullptr;
         // Here the room for code is too small for even one program at once.
         options.room = way == "crowded" ? 8 << 10 : 128 << 20;
         cpu::Machine runner(options);
@@ -359,6 +428,10 @@ int main(int count, char** arguments) {
         printf("%llu stretches, %llu instructions became %llu, which took %.2f ms\n", (unsigned long long)counts.blocks,
             (unsigned long long)counts.instructions, (unsigned long long)counts.words, learning);
     }
+    options.care = nullptr;
     if (!changesRooms(options)) wrong++;
+    options.care = watched;
+    if (!changesRooms(options)) wrong++;
+    if (!looksAgain(options)) wrong++;
     return wrong ? 1 : 0;
 }

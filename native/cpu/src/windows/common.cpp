@@ -23,7 +23,7 @@ bool begin(bool wide, bool (*foreign)(void*, uint64_t), const void* leave) {
     options.newer = nt::hasNewerLoads();
     options.fences = options.strict && system::fencesAreFaster(options.newer);
     options.read = [](void*, uint64_t from, uint8_t* to, size_t count) { return pages().read(from, to, count); };
-    options.loose = [](void*, uint64_t pc) { return pages().isLoose(pc); };
+    options.care = [](void*, uint64_t pc) { return pages().care(pc); };
     options.foreign = foreign;
     options.avx = tellsOfAvx = nt::isSet(L"GAMEDECK_CPU_AVX", false);
     options.leave = leave;
