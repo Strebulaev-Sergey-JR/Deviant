@@ -17,6 +17,8 @@ data class Game(
     val lastPlayed: Long,
     val poster: String? = null,
     val header: String? = null,
+    /** A larger picture with the game's name on it, for the screen shown while it starts. */
+    val splash: String? = null,
 )
 
 /** The owned games, with a copy on disk so the library opens at once and works offline. */
@@ -55,10 +57,13 @@ object Library {
         return parse(games, art)
     }
 
+    /** Raised when more or better pictures are asked for, so that saved addresses are replaced. */
+    private const val ART_VERSION = 2
+
     /** Asks the store where the art of [games] is, for those not known yet. */
     private fun addArt(games: JSONArray, art: JSONObject) {
         val missing = (0 until games.length()).map { games.getJSONObject(it).getInt("appid") }
-            .filter { !art.has(it.toString()) }
+            .filter { (art.optJSONObject(it.toString())?.optInt("v") ?: 0) < ART_VERSION }
         for (batch in missing.chunked(50)) {
             try {
                 readArt(batch, art)
@@ -88,15 +93,16 @@ object Library {
             if (!done) connection.disconnect()
         }
         // Delisted games get an empty entry, so they are not asked for again.
-        for (id in appIds) art.put(id.toString(), JSONObject())
+        for (id in appIds) art.put(id.toString(), JSONObject().put("v", ART_VERSION))
         for (i in 0 until items.length()) {
             val item = items.getJSONObject(i)
             val assets = item.optJSONObject("assets") ?: continue
             val format = assets.optString("asset_url_format")
             if (format.isEmpty()) continue
             val entry = art.optJSONObject(item.optInt("appid").toString()) ?: continue
-            for ((key, name) in listOf("p" to "library_capsule", "h" to "header")) {
-                val file = assets.optString(name)
+            // The largest of each that Steam has.
+            for ((key, name) in listOf("p" to "library_capsule", "h" to "header", "s" to "main_capsule")) {
+                val file = assets.optString("${name}_2x").ifEmpty { assets.optString(name) }
                 if (file.isNotEmpty()) entry.put(key, ART_BASE + format.replace("\${FILENAME}", file))
             }
         }
@@ -127,6 +133,7 @@ object Library {
             game.optLong("rtime_last_played"),
             entry?.optString("p")?.ifEmpty { null },
             entry?.optString("h")?.ifEmpty { null },
+            entry?.optString("s")?.ifEmpty { null },
         )
     }
 

@@ -1,3 +1,5 @@
+#include <cstring>
+#include <cstdio>
 #include "swapchain.h"
 
 #include "log.h"
@@ -228,20 +230,26 @@ void Presenter::drawRate(VkCommandBuffer commands, VkImage image) {
         frames_ = 0;
         since_ = now;
     }
-    static const uint8_t digits[10][5] = {{7, 5, 5, 5, 7}, {2, 6, 2, 2, 7}, {7, 1, 7, 4, 7}, {7, 1, 7, 1, 7}, {5, 5, 7, 1, 1},
-                                          {7, 4, 7, 1, 7}, {7, 4, 7, 5, 7}, {7, 1, 1, 2, 2}, {7, 5, 7, 5, 7}, {7, 5, 7, 1, 7}};
-    uint32_t dot = std::max(2u, size_.height / 240), width = 13 * dot, height = 7 * dot;
-    if (width > size_.width || height > size_.height) return;
+    // Three by five dots each: the digits, then F and P; S looks like 5.
+    static const uint8_t glyphs[12][5] = {{7, 5, 5, 5, 7}, {2, 6, 2, 2, 7}, {7, 1, 7, 4, 7}, {7, 1, 7, 1, 7}, {5, 5, 7, 1, 1},
+                                          {7, 4, 7, 1, 7}, {7, 4, 7, 5, 7}, {7, 1, 1, 2, 2}, {7, 5, 7, 5, 7}, {7, 5, 7, 1, 7},
+                                          {7, 4, 7, 4, 4}, {7, 5, 7, 4, 4}};
+    char text[8] = {};
+    std::snprintf(text, sizeof text, "FPS %u", rate_);
+    uint32_t dot = std::max(2u, size_.height / 200), width = (4 * uint32_t(std::strlen(text)) + 1) * dot, height = 7 * dot;
+    // In from the corner, which phones round off, and above the buttons drawn over the game.
+    uint32_t left = size_.height / 7, top = size_.height / 90;
+    if (left + width > size_.width || top + height > size_.height) return;
     Staging s = gpu_.stage(VkDeviceSize(width) * height * 4, 16);
     if (!s.buffer) return;
     auto pixels = reinterpret_cast<uint32_t*>(s.mapped);
     std::fill_n(pixels, width * height, 0xFF000000u);
-    uint32_t shown[3] = {rate_ / 100, rate_ / 10 % 10, rate_ % 10};
-    for (uint32_t i = 0; i < 3; i++) {
-        if ((i == 0 && rate_ < 100) || (i == 1 && rate_ < 10)) continue;
+    for (uint32_t i = 0; text[i]; i++) {
+        if (text[i] == ' ') continue;
+        const uint8_t* glyph = glyphs[text[i] == 'F' ? 10 : text[i] == 'P' ? 11 : text[i] == 'S' ? 5 : text[i] - '0'];
         for (uint32_t y = 0; y < 5 * dot; y++)
             for (uint32_t x = 0; x < 3 * dot; x++)
-                if (digits[shown[i]][y / dot] >> (2 - x / dot) & 1) pixels[(y + dot) * width + dot + i * 4 * dot + x] = ~0u;
+                if (glyph[y / dot] >> (2 - x / dot) & 1) pixels[(y + dot) * width + dot + i * 4 * dot + x] = ~0u;
     }
     VkMemoryBarrier2 b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
     b.srcStageMask = b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
@@ -253,6 +261,7 @@ void Presenter::drawRate(VkCommandBuffer commands, VkImage image) {
     VkBufferImageCopy copy = {};
     copy.bufferOffset = s.offset;
     copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    copy.imageOffset = {int32_t(left), int32_t(top), 0};
     copy.imageExtent = {width, height, 1};
     gpu_.vk.CmdCopyBufferToImage(commands, s.buffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
 }

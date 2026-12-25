@@ -22,7 +22,7 @@ class Images(private val folder: File) {
     }
     private val workers = ThreadPoolExecutor(6, 6, 0, TimeUnit.SECONDS, queue)
     private val main = Handler(Looper.getMainLooper())
-    private val memory = object : LruCache<String, Art>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
+    private val memory = object : LruCache<String, Art>((Runtime.getRuntime().maxMemory() / 5).toInt()) {
         override fun sizeOf(key: String, value: Art) = value.bytes
     }
 
@@ -30,15 +30,16 @@ class Images(private val folder: File) {
         // For games without library art Steam makes "portrait.png": the header near the top of a
         // blurred page. The header itself, centred, looks better.
         val poster = game.poster?.takeUnless { it.substringBefore('?').endsWith("/portrait.png") }
-        val url = poster ?: game.header ?: game.poster ?: classic(game.appId, "library_600x900.jpg")
-        load(view, game.appId, url, if (url == game.header) 1 else 2)
+        val url = poster ?: game.header ?: game.poster ?: classic(game.appId, "library_600x900_2x.jpg")
+        // Three covers share a phone's width, and more of them a wider screen's.
+        load(view, game.appId, url, view.resources.displayMetrics.run { minOf(widthPixels, heightPixels) / 3 })
     }
 
     fun header(view: ImageView, game: Game) = header(view, game.appId, headerAddress(game))
 
-    fun header(view: ImageView, appId: Int, address: String) = load(view, appId, address, 1)
+    fun header(view: ImageView, appId: Int, address: String) = load(view, appId, address, Int.MAX_VALUE)
 
-    fun picture(view: ImageView, address: String) = load(view, 0, address, 1)
+    fun picture(view: ImageView, address: String) = load(view, 0, address, Int.MAX_VALUE)
 
     fun trim() = memory.evictAll()
 
@@ -47,7 +48,8 @@ class Images(private val folder: File) {
         memory.evictAll()
     }
 
-    private fun load(view: ImageView, appId: Int, url: String, sample: Int) {
+    /** [width] is how many pixels the picture is shown across: it is never made smaller than that. */
+    private fun load(view: ImageView, appId: Int, url: String, width: Int) {
         val key = "${appId}_${url.hashCode()}"
         if (view.tag == key && view.drawable != null) return
         view.tag = key
@@ -57,7 +59,7 @@ class Images(private val folder: File) {
         workers.execute {
             // The view may show another game by the time this runs.
             if (view.tag != key) return@execute
-            val art = read(key, url, sample)?.let(::Art) ?: return@execute
+            val art = read(key, url, width)?.let(::Art) ?: return@execute
             memory.put(key, art)
             main.post { if (view.tag == key) put(view, art) }
         }
@@ -70,19 +72,18 @@ class Images(private val folder: File) {
             if (art == null) View.VISIBLE else View.INVISIBLE
     }
 
-    private fun read(key: String, url: String, sample: Int): Bitmap? = try {
+    private fun read(key: String, url: String, width: Int): Bitmap? = try {
         val file = File(folder, key)
         if (!file.exists()) {
             folder.mkdirs()
             download(url, key, file)
         }
-        BitmapFactory.decodeFile(
-            file.path,
-            BitmapFactory.Options().apply {
-                inSampleSize = sample
-                inPreferredConfig = Bitmap.Config.RGB_565
-            },
-        ).also { if (it == null) file.delete() }
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, size)
+        var sample = 1
+        while (size.outWidth / (sample * 2) >= width) sample *= 2
+        // All the colours the file has: with fewer, skies and shadows show bands.
+        BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }).also { if (it == null) file.delete() }
     } catch (e: Exception) {
         null
     }
@@ -109,5 +110,7 @@ class Images(private val folder: File) {
         private fun classic(appId: Int, name: String) = "https://cdn.cloudflare.steamstatic.com/steam/apps/$appId/$name"
 
         fun headerAddress(game: Game) = game.header ?: classic(game.appId, "header.jpg")
+
+        fun splashAddress(game: Game) = game.splash ?: headerAddress(game)
     }
 }
