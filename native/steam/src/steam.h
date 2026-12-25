@@ -224,8 +224,6 @@ struct AccountInfo {
     std::string country;
     i64 clock = 0;  // Steam's time less ours, in seconds
     bool behindNat = false;
-    bool phone = false;
-    bool twoFactor = false;
     int state = 0;
     bool cloud = false;
 };

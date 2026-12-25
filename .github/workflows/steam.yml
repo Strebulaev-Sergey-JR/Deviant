@@ -113,7 +113,8 @@ jobs:
           for bits in 64 32; do
             for release in 138 151 165; do
               echo "== $release, $bits bits"
-              file=steam_api$( [ $bits = 64 ] && echo 64 ).dll
+              file=steam_api.dll
+              if [ $bits = 64 ]; then file=steam_api64.dll; fi
               cp api/$release-$bits.dll $drive/game/$file
               rm -rf $drive/saves stand $drive/result.txt
               mkdir -p $drive/saves stand

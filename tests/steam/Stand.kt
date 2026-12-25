@@ -51,7 +51,7 @@ class Stand(folder: File) : Source {
     private fun later(what: () -> Unit) = clock.schedule(what, 50, java.util.concurrent.TimeUnit.MILLISECONDS)
 
     override fun ready() = Thread.sleep(200)
-    override fun player() = Player(ME, true, "Pl\u00e4yer One", "DE", System.currentTimeMillis() / 1000, 1, true, true, false, true)
+    override fun player() = Player(ME, true, "Pl\u00e4yer One", "DE", System.currentTimeMillis() / 1000, 1, false, true)
     override fun game() = PlayedGame(
         GAME, 777, "english", listOf("english", "german"), "english", "C:\\game", "C:\\saves", "C:\\data", 1_000_000, emptyList(), ME, 1_400_000_000,
         true, false, listOf(Addition(12341, "First", true, true), Addition(12342, "Second", false, false)), listOf(12345), listOf(400),

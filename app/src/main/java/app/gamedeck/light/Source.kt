@@ -9,8 +9,6 @@ class Player(
     /** Steam's clock, in Unix seconds. */
     val time: Long,
     val state: Int,
-    val phone: Boolean,
-    val twoFactor: Boolean,
     val behindNat: Boolean,
     val cloud: Boolean,
 )
@@ -57,7 +55,7 @@ class Share(val name: String, val percent: Float)
 /** Something chosen in Steam's workshop; [state] is a sum of Steam's bits: 1 chosen, 4 installed, 8 out of date. */
 class WorkshopItem(val id: Long, val state: Int, val size: Long, val folder: String, val time: Int)
 
-/** Somebody's stats, for looking at only. */
+/** Somebody's stats, for looking at only: every number, and the achievements that are reached with when. */
 class Glance(val numbers: List<Triple<String, Boolean, Int>>, val achievements: List<Pair<String, Int>>)
 
 /**

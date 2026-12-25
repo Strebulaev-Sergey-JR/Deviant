@@ -73,6 +73,9 @@ private fun stats(file: File) {
     book.stored(all, 10, mapOf(1 to 8))
     same("a number that Steam refused", book.wins(), 8)
     same("whether anything is left", book.unsent, false)
+    val other = book.glance(mapOf(1 to 4, 3 to 2), mapOf(3 to listOf(0, 60)))
+    same("somebody else's numbers", other.numbers, listOf(Triple("wins", false, 4), Triple("distance", true, 0.5f.toRawBits())))
+    same("somebody else's achievements", other.achievements, listOf("SECOND" to 60))
     book.reset(achievementsToo = true)
     same("wins after a reset", book.wins(), 0)
     same("achievements after a reset", book.achievements.any(book::got), false)
@@ -141,6 +144,7 @@ private fun licence() {
     same("the game", licence?.app, GAME)
     same("until when", licence?.expires, 2000L)
     same("the additions", licence?.additions, setOf(12341, 12342))
+    same("what it was bought in", licence?.packages, listOf(77))
     same("a true one", licence?.genuine(keys.public), true)
     val changed = signed.copyOf().also { it[16]++ }
     same("a forged one", Licence.read(changed + signature)?.genuine(keys.public), false)

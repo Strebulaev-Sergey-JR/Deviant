@@ -60,8 +60,6 @@ void takeAccount(Reader& in) {
     account.country = in.text();
     account.clock = in.take<i64>() - i64(time(nullptr));
     account.state = in.take<i32>();
-    account.phone = in.take<u8>();
-    account.twoFactor = in.take<u8>();
     account.behindNat = in.take<u8>();
     account.cloud = in.take<u8>();
 }
@@ -188,13 +186,19 @@ bool User::GetEncryptedAppTicket(void* into, int size, u32* written) {
     return true;
 }
 
+// Steam does not tell the app, and a game may give something for it.
+static bool untold(std::atomic<bool>& said, const char* what) {
+    if (!said.exchange(true)) missed(what);
+    return false;
+}
+
 bool User::BIsPhoneVerified() {
-    Locked lock;
-    return account.phone;
+    static std::atomic<bool> said;
+    return untold(said, "User::BIsPhoneVerified");
 }
 bool User::BIsTwoFactorEnabled() {
-    Locked lock;
-    return account.twoFactor;
+    static std::atomic<bool> said;
+    return untold(said, "User::BIsTwoFactorEnabled");
 }
 
 // --- Utils

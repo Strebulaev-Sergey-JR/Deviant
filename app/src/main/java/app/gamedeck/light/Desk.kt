@@ -16,9 +16,10 @@ import kotlin.concurrent.thread
 
 /**
  * Where the libraries a game loads as Steam's come to with their questions. Only this phone reaches
- * it, and only who knows the secret that the game is started with is answered.
+ * it, and only who knows the secret that the game is started with is answered. [left] hears that the
+ * last program of the game has gone.
  */
-class Desk(private val source: Source) : Closeable {
+class Desk(private val source: Source, private val left: () -> Unit = {}) : Closeable {
     private val server = ServerSocket(0, 8, InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)))
     private val secret = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
     private val lines = CopyOnWriteArrayList<Line>()
@@ -65,6 +66,7 @@ class Desk(private val source: Source) : Closeable {
                 } finally {
                     lines -= line
                     line.over()
+                    if (!busy) left()
                 }
             } catch (e: EOFException) {
                 // The game has ended.
@@ -149,7 +151,7 @@ class Desk(private val source: Source) : Closeable {
         fun player() = source.player().let {
             learn(PLAYER) {
                 long(it.id).flag(it.online).text(it.name).text(it.country).long(it.time).int(it.state)
-                flag(it.phone).flag(it.twoFactor).flag(it.behindNat).flag(it.cloud)
+                flag(it.behindNat).flag(it.cloud)
             }
         }
 
@@ -310,7 +312,7 @@ class Desk(private val source: Source) : Closeable {
             long(user).flag(true)
             list(found.numbers) { (name, real, bits) -> text(name).flag(real).int(bits) }
             list(found.achievements) { (name, time) ->
-                text(name).flag(time != 0).int(time).text("").text("").flag(false).flag(false).flag(false).int(0).int(0)
+                text(name).flag(true).int(time).text("").text("").flag(false).flag(false).flag(false).int(0).int(0)
             }
         }
     }

@@ -93,6 +93,13 @@ class StatsBook(private val file: File, val app: Int) {
         save()
     }
 
+    /** The same for somebody else, whose stats a game may look at but not change. */
+    @Synchronized
+    fun glance(stats: Map<Int, Int>, unlocked: Map<Int, List<Int>>) = Glance(
+        numbers.map { Triple(it.name, it.real, stats[it.id] ?: it.start) },
+        achievements.filter { (stats[it.id] ?: 0) ushr it.bit and 1 != 0 }.map { it.name to (unlocked[it.id]?.getOrNull(it.bit) ?: 0) },
+    )
+
     private fun larger(one: Int, other: Int, real: Boolean) =
         if (real) Float.fromBits(one) > Float.fromBits(other) else one > other
 

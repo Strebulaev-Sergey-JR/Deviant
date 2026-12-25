@@ -14,6 +14,8 @@ class Licence private constructor(
     /** In Unix seconds. */
     val made: Long,
     val expires: Long,
+    /** What it was bought in, by Steam's numbers for that. */
+    val packages: List<Int>,
     val additions: Set<Int>,
     private val signed: ByteArray,
     private val signature: ByteArray,
@@ -42,9 +44,9 @@ class Licence private constructor(
             repeat(3) { from.int() }
             val made = from.int().toLong() and 0xffffffffL
             val expires = from.int().toLong() and 0xffffffffL
-            repeat(from.short()) { from.int() }
+            val packages = List(from.short()) { from.int() }
             val additions = List(from.short()) { from.int().also { repeat(from.short()) { from.int() } } }
-            return Licence(user, app, made, expires, additions.toSet(), paper.copyOf(length), paper.copyOfRange(length, length + SIGNATURE))
+            return Licence(user, app, made, expires, packages, additions.toSet(), paper.copyOf(length), paper.copyOfRange(length, length + SIGNATURE))
         }
     }
 }
