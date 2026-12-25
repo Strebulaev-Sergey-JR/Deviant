@@ -284,7 +284,7 @@ const Tables& tables() {
 
 struct Way {
     uint8_t width, height, quant;  // of the weights; quant is a place in WEIGHTS
-    bool two;                      // opacity has weights of its own
+    bool two;                      // one of the numbers of a colour has weights of its own
 };
 
 struct Layout {
@@ -384,15 +384,15 @@ struct Plans {
                 if (l.mode >= 0 && l.color != NONE) p.layouts[p.count++] = l;
             }
         };
-        put(6, false, 1, {{6, 6, 2, false}, {5, 5, 5, false}, {4, 4, 8, false}});
+        put(6, false, 1, {{6, 6, 2, false}, {5, 5, 5, false}, {4, 4, 8, false}, {4, 4, 2, true}});
         put(6, true, 1, {{6, 6, 1, false}, {5, 5, 3, false}, {4, 4, 7, false}, {4, 4, 2, true}});
         put(6, false, 2, {{6, 6, 0, false}, {5, 5, 1, false}, {4, 4, 4, false}});
         put(6, true, 2, {{6, 6, 0, false}, {4, 4, 1, false}});
-        put(5, false, 1, {{5, 5, 5, false}, {4, 4, 8, false}});
+        put(5, false, 1, {{5, 5, 5, false}, {4, 4, 8, false}, {4, 4, 2, true}});
         put(5, true, 1, {{5, 5, 2, false}, {5, 5, 4, false}, {4, 4, 2, true}});
         put(5, false, 2, {{5, 5, 2, false}, {5, 5, 1, false}});
         put(5, true, 2, {{5, 5, 0, false}, {4, 4, 1, false}});
-        put(4, false, 1, {{4, 4, 8, false}, {4, 4, 11, false}});
+        put(4, false, 1, {{4, 4, 8, false}, {4, 4, 11, false}, {4, 4, 2, true}});
         put(4, true, 1, {{4, 4, 5, false}, {4, 4, 7, false}, {4, 4, 2, true}});
         put(4, false, 2, {{4, 4, 5, false}, {4, 4, 3, false}});
         put(4, true, 2, {{4, 4, 2, false}, {4, 4, 1, false}});
@@ -426,10 +426,12 @@ struct Sides {
 
 struct Line {
     float from[4], to[4];
+    float left[4];  // of each number, squared, what lies beside the line
 };
 
-// The line through colours that lies closest to them, with its ends at the outermost.
-Line fit(const Texels& x, const float* in, uint32_t numbers) {
+// The line through colours that lies closest to them, with its ends at the outermost. Only the numbers of
+// a colour whose bits are in [which] are looked at.
+Line fit(const Texels& x, const float* in, uint32_t which) {
     F4 many = {}, sums[4] = {}, off[4][ROOM / 4];
     for (uint32_t l = 0; l < x.lanes; l++) {
         const F4 on = at(in + l * 4);
@@ -442,19 +444,21 @@ Line fit(const Texels& x, const float* in, uint32_t numbers) {
     for (uint32_t k = 0; k < 4; k++)
         for (uint32_t l = 0; l < x.lanes; l++) off[k][l] = (at(x.c[k] + l * 4) - mean[k]) * at(in + l * 4);
     F4 spread[4] = {};
-    for (uint32_t a = 0; a < numbers; a++)
-        for (uint32_t b = a; b < numbers; b++) {
+    for (uint32_t a = 0; a < 4; a++)
+        for (uint32_t b = a; b < 4; b++) {
+            if (!(which >> a & which >> b & 1)) continue;
             F4 sum = {};
             for (uint32_t l = 0; l < x.lanes; l++) sum += off[a][l] * off[b][l];
             spread[a][b] = spread[b][a] = total(sum);
         }
     // Its direction is the one the spread turns every other into.
     uint32_t widest = 0;
-    for (uint32_t a = 1; a < numbers; a++)
+    for (uint32_t a = 1; a < 4; a++)
         if (spread[a][a] > spread[widest][widest]) widest = a;
     F4 way = spread[widest];
+    auto turned = [&] { return spread[0] * way[0] + spread[1] * way[1] + spread[2] * way[2] + spread[3] * way[3]; };
     for (int turn = 0; turn < 6; turn++) {
-        const F4 next = spread[0] * way[0] + spread[1] * way[1] + spread[2] * way[2] + spread[3] * way[3];
+        const F4 next = turned();
         const F4 positive = most(next, -next);
         const float size = std::max(std::max(positive[0], positive[1]), std::max(positive[2], positive[3]));
         if (size < 1e-6f) break;
@@ -463,9 +467,12 @@ Line fit(const Texels& x, const float* in, uint32_t numbers) {
     const float length = total(way * way);
     Line l;
     if (length < 1e-9f) {
-        for (int k = 0; k < 4; k++) l.from[k] = l.to[k] = mean[k];
+        for (int k = 0; k < 4; k++) l.from[k] = l.to[k] = mean[k], l.left[k] = 0;
         return l;
     }
+    const F4 next = turned();
+    const float along = total(next * way) / length;
+    for (uint32_t k = 0; k < 4; k++) l.left[k] = spread[k][k] + way[k] * (way[k] * along - 2 * next[k]) / length;
     constexpr F4 far = {1e9f, 1e9f, 1e9f, 1e9f};
     F4 low = far, high = -far;
     for (uint32_t i = 0; i < x.lanes; i++) {
@@ -488,6 +495,7 @@ struct Tried {
     const Layout* layout = nullptr;
     uint32_t lines = 1, seed = 0;
     bool opacity = false;
+    uint32_t alone = 4;        // the number with weights of its own, if there is one
     uint8_t weights[2][MOST];  // by size
     uint8_t colors[16];        // codes
 };
@@ -551,37 +559,40 @@ void settle(const Tables& t, const Layout& l, const Texels& x, const float* wish
     for (uint32_t i = x.count; i < x.lanes * 4; i++) got[i] = 0;
 }
 
-void attempt(const Tables& t, const Texels& x, const Layout& l, const Line* lines, uint32_t count, const Sides& sides, uint32_t seed, Tried& best) {
-    const uint32_t numbers = x.opacity ? 4 : 3, together = l.way.two ? 3 : numbers, planes = l.way.two ? 2 : 1;
+// [alone] is the number that gets weights of its own, and is not on the line; 4 for none.
+void attempt(const Tables& t, const Texels& x, const Layout& l, const Line* lines, uint32_t count, uint32_t alone, const Sides& sides, uint32_t seed, Tried& best) {
+    const uint32_t numbers = x.opacity ? 4 : 3, planes = l.way.two ? 2 : 1;
     Tried now;
     now.layout = &l;
     now.lines = count;
     now.seed = seed;
     now.opacity = x.opacity;
+    now.alone = alone;
 
     alignas(16) float wish[ROOM], got[2][ROOM];
     F4 along[ROOM / 4] = {};
     for (uint32_t n = 0; n < count; n++) {
         float way[4], length = 0;
-        for (uint32_t k = 0; k < together; k++) {
-            way[k] = lines[n].to[k] - lines[n].from[k];
+        for (uint32_t k = 0; k < numbers; k++) {
+            way[k] = k == alone ? 0 : lines[n].to[k] - lines[n].from[k];
             length += way[k] * way[k];
         }
         const float scale = length > 1e-6f ? 1 / length : 0;
         for (uint32_t i = 0; i < x.lanes; i++) {
             F4 v = {};
-            for (uint32_t k = 0; k < together; k++) v += (at(x.c[k] + i * 4) - lines[n].from[k]) * way[k];
+            for (uint32_t k = 0; k < numbers; k++) v += (at(x.c[k] + i * 4) - lines[n].from[k]) * way[k];
             along[i] += fraction(v * scale) * at(sides.in[n] + i * 4);
         }
     }
     for (uint32_t i = 0; i < x.lanes; i++) put(wish + i * 4, along[i]);
     settle(t, l, x, wish, now.weights[0], got[0]);
     if (l.way.two) {
-        F4 low = at(x.c[3]), high = low;
-        for (uint32_t i = 1; i < x.lanes; i++) low = least(low, at(x.c[3] + i * 4)), high = most(high, at(x.c[3] + i * 4));
+        const float* c = x.c[alone];
+        F4 low = at(c), high = low;
+        for (uint32_t i = 1; i < x.lanes; i++) low = least(low, at(c + i * 4)), high = most(high, at(c + i * 4));
         const float first = std::min(std::min(low[0], low[1]), std::min(low[2], low[3])), last = std::max(std::max(high[0], high[1]), std::max(high[2], high[3]));
         const float scale = last > first ? 1 / (last - first) : 0;
-        for (uint32_t i = 0; i < x.lanes; i++) put(wish + i * 4, (at(x.c[3] + i * 4) - first) * scale);
+        for (uint32_t i = 0; i < x.lanes; i++) put(wish + i * 4, (at(c + i * 4) - first) * scale);
         settle(t, l, x, wish, now.weights[1], got[1]);
     }
 
@@ -601,14 +612,14 @@ void attempt(const Tables& t, const Texels& x, const Layout& l, const Line* line
                 bb[p] += b[p] * b[p];
             }
             for (uint32_t k = 0; k < numbers; k++) {
-                const uint32_t p = k >= together;
+                const uint32_t p = k == alone;
                 ax[k] += a[p] * at(x.c[k] + i * 4);
                 bx[k] += b[p] * at(x.c[k] + i * 4);
             }
         }
         int ends[2][4];
         for (uint32_t k = 0; k < numbers; k++) {
-            const uint32_t p = k >= together;
+            const uint32_t p = k == alone;
             const float a = total(aa[p]), m = total(ab[p]), b = total(bb[p]), u = total(ax[k]), v = total(bx[k]), whole = a * b - m * m;
             float from, to;
             if (whole > 1e-3f) {
@@ -631,7 +642,7 @@ void attempt(const Tables& t, const Texels& x, const Layout& l, const Line* line
             codes[k * 2] = t.colorCode[l.color][ends[0][k]];
             codes[k * 2 + 1] = t.colorCode[l.color][ends[1][k]];
             const float a = value[ends[0][k]], b = float(value[ends[1][k]]) - a;
-            const float* w = got[k >= together];
+            const float* w = got[k == alone];
             for (uint32_t i = 0; i < x.lanes; i++) {
                 const F4 off = (at(w + i * 4) * b + a - at(x.c[k] + i * 4)) * at(sides.in[n] + i * 4);
                 error += off * off;
@@ -720,7 +731,7 @@ void store(const Tried& b, uint8_t* out) {
     for (uint32_t p = 0; p < l.points; p++)
         for (uint32_t k = 0; k < planes; k++) codes[p * planes + k] = t.weightCode[l.way.quant][b.weights[k][p]];
     write(bits, 0, WEIGHTS[l.way.quant], codes, l.points * planes, true);
-    if (l.way.two) bits.put(128 - weightBits(l.way) - 2, 3, 2);
+    if (l.way.two) bits.put(128 - weightBits(l.way) - 2, b.alone, 2);
     memcpy(out, bits.word, 16);
 }
 
@@ -829,17 +840,24 @@ float encodeBlock(const uint8_t (&texels)[MOST][4], uint32_t block, uint8_t* out
         for (int k = 0; k < 4; k++) x.c[k][i] = texels[std::min(i, x.count - 1)][k];
     const Tables& t = tables();
     auto& all = plans().plans[block - 4][x.opacity];
-    const uint32_t numbers = x.opacity ? 4 : 3;
+    const uint32_t which = x.opacity ? 15 : 7;
     // Below this nobody sees what another way would better.
     const float enough = float(x.count) * 2;
     Tried best;
     Sides sides(x.count);
-    Line lines[2] = {fit(x, sides.in[0], numbers)};
-    // With weights of its own opacity must not bend the line of the colours.
-    const Line colors = x.opacity ? fit(x, sides.in[0], 3) : lines[0];
+    Line lines[2] = {fit(x, sides.in[0], which)};
     for (uint32_t i = 0; i < all[0].count && best.error > enough; i++) {
         auto& l = all[0].layouts[i];
-        attempt(t, x, l, l.way.two ? &colors : lines, 1, sides, 0, best);
+        if (!l.way.two) {
+            attempt(t, x, l, lines, 1, 4, sides, 0, best);
+            continue;
+        }
+        // The number that is off the line the most goes its own way, and must not bend that of the others.
+        const float* left = lines[0].left;
+        const uint32_t alone = uint32_t(std::max_element(left, left + 4) - left);
+        if (left[alone] < enough / 2) continue;
+        const Line others = fit(x, sides.in[0], which & ~(1u << alone));
+        attempt(t, x, l, &others, 1, alone, sides, 0, best);
     }
     // Two lines only where one is seen to fail, for it takes as long again.
     if (best.error > float(x.count) * 12) {
@@ -847,8 +865,8 @@ float encodeBlock(const uint8_t (&texels)[MOST][4], uint32_t block, uint8_t* out
         split(t, x, sides, block, parts);
         for (uint32_t part : parts) {
             sides.split(t.parts[block - 4].mask[part], x.count);
-            for (uint32_t n = 0; n < 2; n++) lines[n] = fit(x, sides.in[n], numbers);
-            for (uint32_t i = 0; i < all[1].count; i++) attempt(t, x, all[1].layouts[i], lines, 2, sides, t.parts[block - 4].seed[part], best);
+            for (uint32_t n = 0; n < 2; n++) lines[n] = fit(x, sides.in[n], which);
+            for (uint32_t i = 0; i < all[1].count; i++) attempt(t, x, all[1].layouts[i], lines, 2, 4, sides, t.parts[block - 4].seed[part], best);
         }
     }
     if (out) store(best, out);

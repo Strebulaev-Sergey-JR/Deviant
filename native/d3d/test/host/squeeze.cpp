@@ -59,14 +59,15 @@ int main() {
 
     int failed = 0;
     for (auto& c : all) {
+        const uint8_t none = 0, *bytes = c.bytes.empty() ? &none : c.bytes.data();
         auto start = std::chrono::steady_clock::now();
-        const auto less = squeeze(c.bytes.data(), c.bytes.size(), c.stride);
+        const auto less = squeeze(bytes, c.bytes.size(), c.stride);
         const double there = seconds(start);
         std::vector<uint8_t> back(c.bytes.size() + 1, 0xA5);
         start = std::chrono::steady_clock::now();
         const bool can = spread(less.data(), less.size(), 0, back.data(), c.bytes.size());
         const double again = seconds(start);
-        bool good = can && !memcmp(back.data(), c.bytes.data(), c.bytes.size()) && back.back() == 0xA5;
+        bool good = can && !memcmp(back.data(), bytes, c.bytes.size()) && back.back() == 0xA5;
         if (c.bytes.size() > 262145) good &= double(less.size()) <= double(c.bytes.size()) * c.most;
         // From somewhere in the middle.
         for (int turn = 0; turn < 20 && c.bytes.size() && good; turn++) {
