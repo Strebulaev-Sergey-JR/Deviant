@@ -49,18 +49,6 @@ void Modules::read(uint64_t base, Module& module) const {
     const uint64_t sections = at + offsetof(IMAGE_NT_HEADERS32, OptionalHeader) + nt32.FileHeader.SizeOfOptionalHeader;
     const uint32_t count = nt32.FileHeader.NumberOfSections;
     if (!isReadable(base, sections, count * sizeof(IMAGE_SECTION_HEADER))) return;
-    // When it was made and how it is laid out. The rest of the start depends on where it lies in memory.
-    const auto add = [&](uint64_t number) { module.identity = (module.identity ^ number) * 0x9E3779B97F4A7C15 ^ module.identity >> 29; };
-    add(nt32.FileHeader.TimeDateStamp);
-    add(nt32.FileHeader.Machine | uint64_t(count) << 16);
-    // These have the same place in both kinds.
-    add(nt32.OptionalHeader.SizeOfCode | uint64_t(nt32.OptionalHeader.AddressOfEntryPoint) << 32);
-    add(nt32.OptionalHeader.SizeOfImage | uint64_t(nt32.OptionalHeader.CheckSum) << 32);
-    for (uint32_t n = 0; n < count; n++) {
-        const auto& section = reinterpret_cast<const IMAGE_SECTION_HEADER*>(sections)[n];
-        add(section.VirtualAddress | uint64_t(section.Misc.VirtualSize) << 32);
-        add(section.PointerToRawData | uint64_t(section.SizeOfRawData) << 32);
-    }
     for (uint32_t n = 0; n < count; n++) {
         const auto& section = reinterpret_cast<const IMAGE_SECTION_HEADER*>(sections)[n];
         if (section.Characteristics & IMAGE_SCN_MEM_WRITE || section.VirtualAddress >= size) continue;
@@ -112,28 +100,7 @@ const Modules::Module* Modules::find(uint64_t address, uint64_t& base) {
     // One that says nothing about itself is not asked about again for these pages.
     if (module.size <= address - base) module.size = address - base + 0x1000;
     if (!module.covered.empty()) __atomic_fetch_add(&facts.lists, 1, __ATOMIC_RELAXED);
-    if (module.identity) {
-        found.push_back({base, module.size, module.identity});
-        __atomic_fetch_add(&count, 1, __ATOMIC_RELEASE);
-    }
     return &module;
-}
-
-bool Modules::next(Found& one) {
-    const system::Holding holding(lock);
-    if (found.empty()) return false;
-    one = found.front();
-    found.erase(found.begin());
-    return true;
-}
-
-bool Modules::at(uint64_t address, Found& one) {
-    const system::Holding holding(lock);
-    uint64_t base;
-    const Module* const module = find(address, base);
-    if (!module || !module->identity) return false;
-    one = {base, module->size, module->identity};
-    return true;
 }
 
 void Modules::free(uint64_t from, uint64_t to, uint64_t* bits) {

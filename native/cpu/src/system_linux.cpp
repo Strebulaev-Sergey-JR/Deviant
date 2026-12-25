@@ -16,10 +16,7 @@
 namespace cpu::system {
 
 uint32_t* takeCodeRoom(size_t size) {
-    // Every other one lies near the program of the tests, as it does in Windows, and the rest far away.
-    static uint32_t rooms = 0;
-    void* const wish = __atomic_fetch_add(&rooms, 1, __ATOMIC_RELAXED) % 2 ? nullptr : reinterpret_cast<void*>(0x90000000);
-    void* const at = mmap(wish, size, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    void* const at = mmap(nullptr, size, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     return at == MAP_FAILED ? nullptr : static_cast<uint32_t*>(at);
 }
 

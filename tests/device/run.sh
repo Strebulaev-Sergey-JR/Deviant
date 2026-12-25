@@ -350,14 +350,12 @@ echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","
 device push "$results/0.json" /data/local/tmp/0.json >/dev/null
 as_app "cp /data/local/tmp/0.json files/settings/0.json"
 for bits in 64 32; do
-    # It also looks where the time goes, at once instead of after a minute.
-    start "cpu$bits.exe" 'GAMEDECK_TEST_FILE=C:\\gamedeck-test.log;GAMEDECK_TEST_WATCH=1;WINEDEBUG=err+all,+loaddll'
+    start "cpu$bits.exe" 'GAMEDECK_TEST_FILE=C:\\gamedeck-test.log;WINEDEBUG=err+all,+loaddll'
     wait_for '^[0-9]+ failed' 180
     collect "cpu$bits"
     check "$bits bits: it is the one that is asked" "gamedeckcpu$bits" "$results/cpu$bits.wine.log"
     check "$bits bits: programs run right" '^0 failed' "$results/cpu$bits.test.log"
     check "$bits bits: they are told about AVX" '^ok +AVX' "$results/cpu$bits.test.log"
-    check "$bits bits: the report is told where the time goes" 'gamedeck: it was mostly at .*%' "$results/cpu$bits.wine.log"
 done
 for program in window window32; do
     start "$program.exe" "WINEDEBUG=err+all,+loaddll"
@@ -556,6 +554,26 @@ check "the game starts although Steam never signed in" '^window 1280 720' "$resu
 for name in tabtip start cmd conhost steamwebhelper; do
     if grep -q "$name\.exe" "$results/game-steam.ps.txt"; then say "FAIL no $name beside the game"; failed=1; else say "PASS no $name beside the game"; fi
 done
+
+say "Valve's client goes once no game has needed it for a week"
+on am force-stop $package
+as_app "mkdir -p \"$steam/userdata/1\" && touch \"$steam/userdata/1/save\""
+start window.exe ""
+wait_for '^window' 180
+as_app "ls \"$steam\"" > "$results/steam-lately.txt"
+check "it stays while a game may still need it" '^steam\.exe' "$results/steam-lately.txt"
+on am force-stop $package
+as_app "rm -rf files/games/999 && touch -t 202001010000 \"$steam/steam.exe\" && find \"$steam/logs\" -type f -exec touch -t 202001010000 {} +"
+start window.exe ""
+wait_for '^window' 180
+for _ in $(seq 20); do
+    as_app "ls files/wine/prefix/drive_c" | grep -q gamedeck-gone || break
+    sleep 3
+done
+as_app "ls files/wine/prefix/drive_c \"$steam\"" | tr -d '\r' > "$results/steam-gone.txt"
+if grep -qiE '^(steam\.exe|package|logs|gamedeck-gone)$' "$results/steam-gone.txt"; then say "FAIL its files are gone"; failed=1; else say "PASS its files are gone"; fi
+as_app "ls \"$steam/userdata/1\"" > "$results/steam-kept.txt"
+check "what it keeps for the player stays" '^save' "$results/steam-kept.txt"
 
 head -50 "$results"/*.test.log
 exit $failed

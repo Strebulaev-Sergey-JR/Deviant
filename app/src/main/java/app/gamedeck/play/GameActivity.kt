@@ -164,6 +164,7 @@ class GameActivity : Activity(), Desktop.Events {
                 Savings.tidy(this)
                 if (!settings.saveMemory) Savings.textures(this, appId).deleteRecursively()
                 SteamClient.tidy(wine)
+                if (!besideSteam && !intent.getBooleanExtra(EXTRA_STEAM, false)) SteamClient.leave(this, wine)
                 say(getString(R.string.preparing_windows))
                 wine.prepare()
             }
