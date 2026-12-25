@@ -43,8 +43,9 @@ namespace cpu::nt {
 
 const HANDLE PROCESS = reinterpret_cast<HANDLE>(-1), THREAD = reinterpret_cast<HANDLE>(-2);
 
-// Slots of the thread that belong to the layer for 32-bit programs, and one it leaves to us.
-constexpr int SLOT_CPU = 1, SLOT_INFO = 10, SLOT_OWN = 19;
+// Slots of the thread that belong to the layer for 32-bit programs, and the last of them, which it
+// leaves to us. The one behind it is given to the first 64-bit library that asks for a slot.
+constexpr int SLOT_CPU = 1, SLOT_INFO = 10, SLOT_OWN = 18;
 inline uint8_t* thread() { return reinterpret_cast<uint8_t*>(NtCurrentTeb()); }
 inline void*& slot(int number) { return reinterpret_cast<void**>(thread() + 0x1480)[number]; }
 
