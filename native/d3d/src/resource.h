@@ -202,10 +202,13 @@ public:
     SubresourceLayout packed(uint32_t mip) const;
     // An image like this one with nothing in it, but kept [as] another format, or without the first [less] mips.
     HRESULT make(VkFormat as, uint32_t less, VkImage& image, Memory& memory) const;
+    bool viewable(VkFormat as) const;
     // Puts another image in the place of the present one, for all views of it. The recording thread.
-    void become(VkImage image, const Memory& memory, VkFormat instead, uint32_t gone);
+    void become(VkImage image, const Memory& memory, VkFormat instead, uint32_t gone, uint8_t ways = 0);
     // Makes those views that could not be had before. The recording thread.
     bool renew();
+    // Whether the image has to be made anew for a view that was asked for since.
+    bool narrow() const { return waysAsked & ~ways; }
     // Writes a part of an image from memory laid out as [rowPitch] says.
     static void fill(uint8_t* to, const SubresourceLayout& layout, const Format& format, VkExtent3D size, const void* from, uint32_t rowPitch, uint32_t slicePitch);
     // Where in plain memory texels may begin for the chip to copy them.
@@ -223,6 +226,10 @@ public:
     VkFormat instead = VK_FORMAT_UNDEFINED;
     std::unique_ptr<Keep> keep;
     std::vector<View*> views;  // behind the lock for views
+    // A chip keeps an image compressed only while it knows that nobody will look at it in certain ways.
+    // So these are left out until a view needs them, which few games ever do.
+    enum Way : uint8_t { AllFormats = 1, Stencil = 2 };
+    std::atomic<uint8_t> waysAsked = 0, ways = 0;  // the second of the present image
     VkImage handle = VK_NULL_HANDLE;
     Memory memory;
 

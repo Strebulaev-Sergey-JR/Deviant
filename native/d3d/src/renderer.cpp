@@ -242,17 +242,57 @@ void Renderer::use(Resource& r, bool write) {
 
 void Renderer::need(Resource& r, Want want) {
     Image* i = r.image();
-    if (!i || !i->keep || !gpu.store) return;
-    i->keep->wanted = true;
-    if (!(want == Want::Exact ? r.altered : r.absent) || !gpu.store->bring(*i, want)) return;
+    if (!i) return;
+    bool other = false;
+    if (i->keep && gpu.store) {
+        i->keep->wanted = true;
+        other = (want == Want::Exact ? r.altered : r.absent) && gpu.store->bring(*i, want);
+    }
+    if (i->narrow() && i->handle && !i->instead) {
+        remake(*i);
+        other = true;
+    }
+    if (!other) return;
     // Its views are others now.
     for (auto& s : stages_) s.dirty = true;
     look_ = true;
 }
 
+void Renderer::remake(Image& i) {
+    const uint8_t ways = i.waysAsked;
+    VkImage handle = VK_NULL_HANDLE;
+    Memory memory;
+    if (FAILED(i.make(i.format.vk, i.gone, handle, memory))) return;
+    VkCommandBuffer c = prepare({&i}, {});
+    VkImageMemoryBarrier2 b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+    b.srcStageMask = b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+    b.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    b.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+    b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    b.image = handle;
+    b.subresourceRange = {i.format.aspects, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS};
+    VkDependencyInfo d = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+    d.imageMemoryBarrierCount = 1;
+    d.pImageMemoryBarriers = &b;
+    gpu.vk.CmdPipelineBarrier2(c, &d);
+    std::vector<VkImageCopy> copies;
+    for (uint32_t m = i.dropped + i.gone; m < i.desc.mips; m++) {
+        VkImageCopy copy = {};
+        copy.srcSubresource = copy.dstSubresource = {i.format.aspects, m - i.dropped - i.gone, 0, i.desc.layers};
+        copy.extent = i.extent(m);
+        copies.push_back(copy);
+    }
+    gpu.vk.CmdCopyImage(c, i.handle, VK_IMAGE_LAYOUT_GENERAL, handle, VK_IMAGE_LAYOUT_GENERAL, uint32_t(copies.size()), copies.data());
+    // Whoever uses it next waits for this, and what the store has begun to do with the old one is void.
+    i.writtenIn = stretch_;
+    i.version++;
+    i.become(handle, memory, VK_FORMAT_UNDEFINED, i.gone, ways);
+}
+
 void Renderer::needSampled(Resource& r, const StageState& s, const Binding& b, Stage stage) {
     Image* i = r.image();
-    if (!i || !i->keep) return;
+    if (!i) return;
+    if (!i->keep) return need(r, Want::All);
     // Single texels are read of what is numbers rather than a picture.
     bool exact = b.exact;
     for (uint32_t k = 0; k < 16; k++)
@@ -497,9 +537,13 @@ bool Renderer::attached(const View& view) const {
     return false;
 }
 
-void Renderer::beginPass() {
+void Renderer::needTargets() {
     for (auto& c : colors_)
         if (c) need(*c->View::resource, Want::Exact);
+    if (depth_) need(*depth_->View::resource, Want::Exact);
+}
+
+void Renderer::beginPass() {
     ULONGLONG now = GetTickCount64();
     VkRenderingAttachmentInfo colors[8], depth, stencil;
     VkRenderingInfo info = {VK_STRUCTURE_TYPE_RENDERING_INFO};
@@ -660,6 +704,7 @@ void Renderer::clearColor(Rtv& view, const std::array<float, 4>& color, const st
             auto colors = colors_;
             auto depth = depth_;
             setTargets({Ref<Rtv>(&view)}, nullptr);
+            needTargets();
             if (conflicts(*view.View::resource, true)) barrier();
             beginPass();
             clearColor(view, color, rects);
@@ -694,6 +739,7 @@ void Renderer::clearDepth(Dsv& view, VkImageAspectFlags aspects, float depth, ui
             auto colors = colors_;
             auto old = depth_;
             setTargets({}, &view);
+            needTargets();
             if (conflicts(*view.View::resource, true)) barrier();
             beginPass();
             clearDepth(view, aspects, depth, stencil, rects);
@@ -755,6 +801,7 @@ bool Renderer::stageConflicts(Stage stage, bool mark) {
             break;
         case Binding::Kind::RwTexture: case Binding::Kind::RwTypedBuffer: case Binding::Kind::RwRawBuffer: case Binding::Kind::Counter:
             if (auto view = uavs_[stage == Stage::Compute][b.slot].get()) {
+                if (!mark) need(*view->View::resource, Want::Exact);
                 if (!mark && view->View::resource->clearWaits) flushClears(view->View::resource.get());
                 Resource* r = b.kind == Binding::Kind::Counter ? view->counter.get() : view->View::resource.get();
                 if (r) look(*r, b.writes);
@@ -908,6 +955,7 @@ bool Renderer::prepareDraw(bool indexed) {
             }
             for (auto r : others) flushClears(r);
         }
+        if (!inPass_) needTargets();
         if (drawConflicts(false)) barrier();
     }
     if (!inPass_) {

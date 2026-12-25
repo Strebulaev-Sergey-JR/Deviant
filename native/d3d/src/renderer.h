@@ -108,8 +108,10 @@ private:
 
     VkCommandBuffer commands();
     void use(Resource& r, bool write);
-    // Has the store bring back what is about to be used.
+    // Has the store bring back what is about to be used, and an image made anew for its latest views.
     void need(Resource& r, Want want);
+    void remake(Image& image);
+    void needTargets();
     // The same for a texture that a shader looks at.
     void needSampled(Resource& r, const StageState& s, const Binding& b, Stage stage);
     // Whether what is drawn now is drawn anew many times a second, so that nothing of it lasts.

@@ -27,8 +27,12 @@ constexpr DXGI_FORMAT DXGI_FORMAT_A2R10G10B10 = DXGI_FORMAT(0x7FFF0001);
 Format formatOf(DXGI_FORMAT format, bool depth);
 // Whether an image of this format can only be one with depth.
 bool depthOnly(DXGI_FORMAT format);
-// The formats views of an image may take, itself included. Drivers keep an image compressed only when told.
-uint32_t formatFamily(DXGI_FORMAT format, VkFormat out[8]);
+// The formats views of an image may take, itself included. Drivers keep an image compressed only when
+// told, and only when all of them are packed alike: older Adreno chips can do no more than count light
+// in another way. So unless [all] are asked for there is but the format itself and that one.
+uint32_t formatFamily(DXGI_FORMAT format, bool all, VkFormat out[8]);
+// The same numbers with light counted the other way, or the format itself when there is no such thing.
+VkFormat otherLight(VkFormat format);
 // What the colours of a [planar] picture are kept as, two numbers for every four texels.
 DXGI_FORMAT coloursOf(DXGI_FORMAT format);
 // What an image of this format could be made smaller from: 0 when it cannot, 1 when it is four
