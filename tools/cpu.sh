@@ -22,8 +22,10 @@ export PATH="$work/$TOOLCHAIN/bin:$PATH"
 # Loaded before any other library but these two, it may ask nothing of the rest.
 build() {
   local bits=$1 machine=$2 triple=$3 failed=0 source object
-  local folder="$work/objects$bits" libraries=()
+  local folder="$work/objects$bits" libraries=() glue
   shift 3
+  # What the compiler's calls between both kinds of code need, and the table that tells Windows of it.
+  [ "$bits" = 64 ] && glue="-Wl,-u,_load_config_used -lmingwex" || glue=""
   rm -rf "$folder"
   mkdir -p "$folder"
   for source in "$@"; do
@@ -39,7 +41,7 @@ build() {
   done
   [ $failed = 0 ] || return 1
   "$triple-clang++" -shared -nostdlib -s -Wl,--gc-sections,-e,DllMainCRTStartup -o "$out/gamedeckcpu$bits.dll" \
-    "$here/windows/cpu$bits.def" "$folder"/*.o "${libraries[@]}" "$("$triple-clang++" -print-libgcc-file-name)" || return 1
+    "$here/windows/cpu$bits.def" "$folder"/*.o "${libraries[@]}" $glue "$("$triple-clang++" -print-libgcc-file-name)" || return 1
   llvm-readobj --coff-imports "$out/gamedeckcpu$bits.dll" | grep 'Name:' | sort | uniq -c
 }
 

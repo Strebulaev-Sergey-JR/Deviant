@@ -146,7 +146,10 @@ extern "C" __attribute__((used)) uint64_t runUntilForeign(State* state) {
     return to + uint64_t(int64_t(reinterpret_cast<const int32_t*>(to)[-1] & ~3));
 }
 
-extern "C" [[noreturn]] void resumeProgram(State* state);
+// Goes on with the program from what the state says. Never comes back.
+extern "C" __attribute__((naked)) void resumeProgram(State*) {
+    asm("mov x17, x0\n\tldr x16, [x18, #0x1788]\n\tb enterProgram");
+}
 
 static_assert(offsetof(State, gpr) == 0 && offsetof(State, pc) == 0x80 && offsetof(State, address) == 0x88);
 static_assert(offsetof(State, vector) == 0x130);
@@ -154,12 +157,6 @@ static_assert(offsetof(State, vector) == 0x130);
 asm(R"(
     .text
     .balign 16
-    .globl "#resumeProgram"
-"#resumeProgram":
-    mov x17, x0
-    ldr x16, [x18, #0x1788]
-    b 2f
-
     // A jump by way of a pointer. The program's return address goes where x86 code looks for it.
     .globl DispatchJump
 DispatchJump:
@@ -195,7 +192,9 @@ RetToEntryThunk:
     stp q10, q11, [x10, #0xA0]
     stp q12, q13, [x10, #0xC0]
     stp q14, q15, [x10, #0xE0]
-2:  ldr x10, [x16, #8]
+    .globl enterProgram
+enterProgram:
+    ldr x10, [x16, #8]
     and x10, x10, #~15
     mov sp, x10
     stp x17, xzr, [sp, #-16]!
