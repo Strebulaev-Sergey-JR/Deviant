@@ -169,7 +169,10 @@ struct Argument {
     explicit Argument(Reading& r) {
         const uint32_t word = r.next();
         if constexpr (std::is_integral_v<T> && sizeof(T) == 8)
-            if (r.wide) return void(value = word | static_cast<T>(r.next()) << 32);
+            if (r.wide) {
+                value = word | static_cast<T>(r.next()) << 32;
+                return;
+            }
         if constexpr (Handle<T>) value = handleOf<T>(word);
         else if constexpr (std::is_same_v<T, float>) value = std::bit_cast<float>(word);
         else if constexpr (std::is_pointer_v<T>) value = at<std::remove_pointer_t<T>>(word);
