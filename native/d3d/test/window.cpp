@@ -147,7 +147,7 @@ static void inTime(bool shown) {
     D3D11_QUERY_DESC q = {D3D11_QUERY_EVENT, 0};
     P<ID3D11Query> drawn[2];
     for (auto& query : drawn) OK(device->CreateQuery(&q, &query));
-    double times[4] = {};
+    double times[4] = {}, behind = 0;
     for (double& time : times) {
         QueryPerformanceCounter(&from);
         for (int i = 0; i < 40; i++) {
@@ -159,11 +159,12 @@ static void inTime(bool shown) {
         }
         QueryPerformanceCounter(&to);
         time = double(to.QuadPart - from.QuadPart) * 1000 / double(second.QuadPart) / 40;
+        // The game would now begin the next frame: the one before the last should be all but drawn.
+        while (context->GetData(drawn[0], nullptr, 0, 0) == S_FALSE) Sleep(0);
+        QueryPerformanceCounter(&from);
+        // How far to hold back is found out only in the first round.
+        if (&time != times) behind += double(from.QuadPart - to.QuadPart) * 1000 / double(second.QuadPart) / 3;
     }
-    // The game would now begin the next frame: the one before the last should be all but drawn.
-    while (context->GetData(drawn[0], nullptr, 0, 0) == S_FALSE) Sleep(0);
-    QueryPerformanceCounter(&from);
-    const double behind = double(from.QuadPart - to.QuadPart) * 1000 / double(second.QuadPart);
     printf("info: a frame took %.1f %.1f %.1f %.1f ms, the next began %.1f ms early\n", times[0], times[1], times[2], times[3], behind);
     CHECK(times[3] < times[0] * 1.4 + 3);
     if (!shown) CHECK(behind < times[3] * 0.7);

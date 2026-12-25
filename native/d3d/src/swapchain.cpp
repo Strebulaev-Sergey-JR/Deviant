@@ -232,7 +232,7 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait,
     }
     const LONGLONG done = meter::now();
     waited += done - from;
-    waits_[waited_++ % std::size(waits_)] = uint32_t(std::min<LONGLONG>(meter::micros(waited), 1'000'000));
+    latest = waits_[waited_++ % std::size(waits_)] = uint32_t(std::min<LONGLONG>(meter::micros(waited), 1'000'000));
     spare = *std::min_element(std::begin(waits_), std::end(waits_));
     if (previousBegun_) meter::count(meter::Answer, uint32_t(std::min<LONGLONG>(meter::micros(done - previousBegun_), 1'000'000)));
     previousBegun_ = begun;
@@ -376,9 +376,10 @@ void SwapChain::hold() {
         frameTime_ += (time - frameTime_) / 8;
     }
     // This much stays in the queue, for frames that take longer than the one before.
-    const LONGLONG margin = std::max<LONGLONG>(3000, frameTime_ / 6), spare = presenter_->spare;
-    // The effect is seen only some frames later, so it is gone about slowly, and back faster.
-    held_ += spare > margin ? (spare - margin) / 16 : (spare - margin) / 4;
+    const LONGLONG margin = std::max<LONGLONG>(3000, frameTime_ / 6), spare = presenter_->spare, latest = presenter_->latest;
+    // The effect is seen only some frames later, so it is gone about slowly, and back at once, but only
+    // once for each frame that came late.
+    held_ += spare > margin ? (spare - margin) / 16 : std::min<LONGLONG>(latest - margin, 0);
     held_ = std::clamp<LONGLONG>(held_, 0, std::min<LONGLONG>(frameTime_, 100'000));
     if (held_ >= 1000) {
         const meter::Span span(meter::Held);
