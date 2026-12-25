@@ -74,9 +74,11 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         switch(R.drawable.ic_chip, R.string.option_fast_cores, R.string.option_fast_cores_note, { it.fastCores }) {
             settings.copy(fastCores = it)
         }
-        switch(R.drawable.ic_bolt, R.string.option_fast_translation, R.string.option_fast_translation_note, { it.fastTranslation }) {
-            settings.copy(fastTranslation = it)
-        }
+        val needsOrder = Programs.needsOrder(Games.folder(activity, appId))
+        switch(
+            R.drawable.ic_bolt, R.string.option_fast_translation, R.string.option_fast_translation_note, { it.fastTranslation },
+            shown = { !needsOrder },
+        ) { settings.copy(fastTranslation = it) }
         switch(R.drawable.ic_chip, R.string.option_avx, R.string.option_avx_note, { it.avx }, shown = { settings.translator == Translator.OWN }) {
             settings.copy(avx = it)
         }

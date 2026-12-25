@@ -37,6 +37,7 @@ class Wine(
     /** Makes the folder that Windows programs see as their computer. Slow the first time only. */
     fun prepare() {
         setUp()
+        dropKeyboard()
         hideTray()
         chooseDirect3D()
         chooseTranslator()
@@ -67,6 +68,14 @@ class Wine(
         chooseGraphics()
         dropServices()
         done.writeText(version)
+    }
+
+    /**
+     * The runtime comes without the on-screen keyboard of Windows, but earlier versions left a copy
+     * in the folder of Windows, and Wine's desktop starts whatever lies there.
+     */
+    private fun dropKeyboard() {
+        for ((_, system) in SYSTEM_FOLDERS) File(prefix, "drive_c/windows/$system/tabtip.exe").delete()
     }
 
     /**

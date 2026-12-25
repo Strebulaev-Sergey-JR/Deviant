@@ -95,6 +95,17 @@ object Programs {
         .sortedByDescending { it.length() }
         .toList()
 
+    /**
+     * Whether the game is made with an engine that is known to crash when its threads see memory
+     * change out of order. Unity hands every command of its drawing to another thread that way.
+     */
+    fun needsOrder(root: File): Boolean = root.walkTopDown().maxDepth(3).any { file ->
+        file.name.equals("UnityPlayer.dll", ignoreCase = true) ||
+            // Older ones have it all in the program itself, but always this folder beside it.
+            file.name.endsWith("_Data") && UNITY_FILES.any { File(file, it).exists() }
+    }
+
+    private val UNITY_FILES = listOf("globalgamemanagers", "data.unity3d", "mainData")
     private val ORDINARY = setOf("", "default", "none")
     private val HELPERS = listOf(
         "redist", "unins", "setup", "install", "crashhandler", "crashreport", "vcredist", "dxsetup", "dotnet",

@@ -17,6 +17,7 @@ import java.util.Locale
 object Report {
     // Short enough to be pasted whole into a chat, with what tells most first.
     private const val ERROR_LINES = 15
+    private const val CRASH_LINES = 32
     private const val OWN_LINES = 12
     private const val LOG_LINES = 50
     private const val LOGCAT_LINES = 20
@@ -41,7 +42,9 @@ object Report {
     fun started(context: Context, appId: Int, command: List<String>, settings: GameSettings) {
         val direct3d = if (settings.direct3d == Direct3D.OWN) "Deviant's own Direct3D" else "DXVK"
         val translator = if (settings.translator == Translator.OWN) "Deviant's own translator" else "FEX"
-        file(context).writeText("$appId\n${command.joinToString(" ")}\nWith: $direct3d, $translator")
+        // What the player typed stays with the player.
+        val chosen = settings.copy(program = null, arguments = "").toString()
+        file(context).writeText("$appId\n${command.joinToString(" ")}\nWith: $direct3d, $translator\n$chosen")
         samples(context).delete()
     }
 
@@ -93,7 +96,8 @@ object Report {
 
     private fun text(context: Context, title: String, note: String) = buildString {
         appendLine(title)
-        appendLine("${Phone.chip}, Android API ${Build.VERSION.SDK_INT}")
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        appendLine("Deviant $version, ${Phone.chip}, Android API ${Build.VERSION.SDK_INT}")
         if (note.isNotEmpty()) appendLine(note)
         val started = file(context).takeIf { it.isFile }?.readText().orEmpty()
         appendLine("Started: ${started.substringAfter('\n')}")
@@ -104,6 +108,7 @@ object Report {
             lines.forEach(::appendLine)
         }
         section("Errors", log?.let { file -> tail(file, ERROR_LINES) { ERRORS.containsMatchIn(it) && wanted(it) } }.orEmpty())
+        section("Crash", log?.let(::crash).orEmpty())
         // What Deviant's own parts have to say, first of all what they cannot do.
         section("Own parts", log?.let { file -> tail(file, OWN_LINES) { it.startsWith("gamedeck: ") && "put to rest" !in it } }.orEmpty())
         val appId = started.substringBefore('\n').toIntOrNull() ?: 0
@@ -184,6 +189,13 @@ object Report {
         }
     } catch (e: IOException) {
         listOf(e.toString())
+    }
+
+    /** Where the first crash happened: the registers and the calls that led there, as Wine's debugger tells them. */
+    private fun crash(log: File): List<String> = log.useLines { all ->
+        all.dropWhile { !it.startsWith("Unhandled exception:") }.drop(1)
+            .takeWhile { !it.startsWith("Modules:") && !it.startsWith("Threads:") }
+            .filter { it.isNotBlank() && !ERRORS.containsMatchIn(it) }.take(CRASH_LINES).map { it.take(160) }.toList()
     }
 
     private fun read(file: File) = try {

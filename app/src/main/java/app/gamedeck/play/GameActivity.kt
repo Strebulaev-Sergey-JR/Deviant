@@ -153,7 +153,7 @@ class GameActivity : Activity(), Desktop.Events {
         if (!settings.fastSync) variables["WINEFSYNC"] = "0"
         if (settings.fastCores) fastCores()?.let { variables["WINE_CPU_TOPOLOGY"] = it }
         if (settings.avx) variables["GAMEDECK_CPU_AVX"] = "1"
-        if (settings.fastTranslation && !besideSteam) variables += FAST_TRANSLATION
+        if (outOfOrder && !besideSteam) variables += FAST_TRANSLATION
         if (settings.shortQueue) {
             val file = File(filesDir, "dxvk.conf")
             file.writeText("dxgi.maxFrameLatency = 1\nd3d9.maxFrameLatency = 1\n")
@@ -179,6 +179,8 @@ class GameActivity : Activity(), Desktop.Events {
         }
         return variables
     }
+
+    private val outOfOrder by lazy { settings.fastTranslation && !Programs.needsOrder(Games.folder(this, appId)) }
 
     /** Whether Steam's client runs beside the game. */
     private val besideSteam by lazy { settings.steam && SteamClient.wanted(Games.folder(this, appId)) }
@@ -219,7 +221,7 @@ class GameActivity : Activity(), Desktop.Events {
 
     /** Settings for the game's own process only: Steam beside it keeps the careful ones. */
     private fun gameVariables(): Map<String, String> =
-        wine.caches(appId.toString()) + if (settings.fastTranslation) FAST_TRANSLATION else emptyMap()
+        wine.caches(appId.toString()) + if (outOfOrder) FAST_TRANSLATION else emptyMap()
 
     /** The fastest cores, as Wine wants them listed, or null where all are alike. */
     private fun fastCores(): String? {
