@@ -152,6 +152,8 @@
     <string name="step_steam_update">Aktualizowanie Steam… %1$d%%</string>
     <string name="steam_asks">Steam nie przyjął logowania, gra startuje bez niego. Jeśli to się powtórzy, wyloguj się z aplikacji i zaloguj ponownie.</string>
     <string name="steam_alone">Steam nie odpowiedział, gra startuje bez niego.</string>
+    <string name="not_owned">Steam podaje, że Twoje konto nie ma tej gry.</string>
+    <string name="plays_elsewhere">Na Twoim koncie trwa gra na innym urządzeniu. Najpierw zamknij ją tam.</string>
     <string name="closing">Zamykanie gry…</string>
     <string name="no_program">W tej grze nie znaleziono programu Windows. Wybierz go w ustawieniach uruchamiania.</string>
     <string name="ended_early">Windows zatrzymał się, zanim cokolwiek pokazał (kod %1$d).</string>

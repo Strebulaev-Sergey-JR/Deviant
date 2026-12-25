@@ -176,7 +176,8 @@ object Report {
         val game = File(prefix, "users/steamuser/AppData/LocalLow").walkTopDown().maxDepth(3)
             .filter { it.name == "Player.log" && appId > 0 }.maxByOrNull { it.lastModified() }
         val said = game?.let { log -> tail(log, 10) { "steam" in it.lowercase() && ":" in it && "(" !in it } }.orEmpty()
-        return listOf("  script: ${state.ifEmpty { "nothing yet" }}") + logon + said.map { "  game: ${it.trim().take(200)}" }
+        val why = SteamChoice.why(context, appId)
+        return listOf("  script: ${state.ifEmpty { "nothing yet" }}${if (why.isEmpty()) "" else ", Valve's client for: $why"}") + logon + said.map { "  game: ${it.trim().take(200)}" }
     }
 
     /**

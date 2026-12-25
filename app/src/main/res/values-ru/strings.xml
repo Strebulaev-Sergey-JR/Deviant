@@ -152,6 +152,8 @@
     <string name="step_steam_update">Обновляем Steam… %1$d%%</string>
     <string name="steam_asks">Steam не принял вход, игра запускается без него. Если это повторится, выйдите из аккаунта в приложении и войдите снова.</string>
     <string name="steam_alone">Steam не ответил, игра запускается без него.</string>
+    <string name="not_owned">Steam сообщает, что этой игры нет на вашем аккаунте.</string>
+    <string name="plays_elsewhere">С вашего аккаунта сейчас играют на другом устройстве. Сначала закройте игру там.</string>
     <string name="closing">Закрываем игру…</string>
     <string name="no_program">Не найден исполняемый файл Windows. Выберите его в настройках запуска.</string>
     <string name="ended_early">Windows завершила работу до запуска игры (код %1$d).</string>

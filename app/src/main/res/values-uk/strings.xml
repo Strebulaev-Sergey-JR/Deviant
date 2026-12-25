@@ -152,6 +152,8 @@
     <string name="step_steam_update">Оновлюємо Steam… %1$d%%</string>
     <string name="steam_asks">Steam не прийняв вхід, гра запускається без нього. Якщо це повториться, вийдіть з акаунта в застосунку й увійдіть знову.</string>
     <string name="steam_alone">Steam не відповів, гра запускається без нього.</string>
+    <string name="not_owned">Steam повідомляє, що цієї гри немає у вашому обліковому записі.</string>
+    <string name="plays_elsewhere">З вашого облікового запису зараз грають на іншому пристрої. Спершу закрийте гру там.</string>
     <string name="closing">Закриваємо гру…</string>
     <string name="no_program">У цій грі не знайдено програми для Windows. Вибери її в налаштуваннях запуску.</string>
     <string name="ended_early">Windows зупинилася, нічого не показавши (код %1$d).</string>

@@ -7,6 +7,7 @@ import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import app.gamedeck.play.Parts
+import app.gamedeck.play.SteamChoice
 import java.io.File
 import java.io.FileDescriptor
 import java.io.IOException
@@ -64,6 +65,7 @@ object Games {
         // The list of its files, what is known of them, and how they are started.
         File(context.filesDir, "games").listFiles().orEmpty().filter { it.isFile && it.name.startsWith("$appId.") }.forEach { it.delete() }
         Parts.forget(context, appId)
+        SteamChoice.forget(context, appId)
         Wine.forget(context, appId)
         folder(context, appId).deleteRecursively()
     }

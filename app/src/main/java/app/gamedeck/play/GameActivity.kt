@@ -143,6 +143,10 @@ class GameActivity : Activity(), Desktop.Events {
             say(getString(R.string.starting))
             Parts.judge(this, File(filesDir, "wine/wine.log"))
             parts = Parts.choose(this, appId, settings)
+            if (wantsSteam()) {
+                say(getString(R.string.signing_in_steam))
+                light = LightSteam.begin(applicationContext, appId)
+            }
             // Perhaps this is all being made ready already, while the game downloads.
             Ready.alone(this, ::say) {
                 WindowsRuntime.install(this, ::say)
@@ -201,6 +205,8 @@ class GameActivity : Activity(), Desktop.Events {
             variables["SteamAppId"] = appId.toString()
             variables["SteamGameId"] = appId.toString()
         }
+        light?.let { variables += it.variables }
+        if (besideSteam || intent.getBooleanExtra(EXTRA_STEAM, false)) variables["GAMEDECK_PAD"] = SteamSignIn.hex(SteamSignIn.pad)
         // Test builds can be told more from outside, such as which graphics driver to use.
         if (debuggable) {
             intent.getStringExtra(EXTRA_VARIABLES)?.split(';')?.filter { '=' in it }?.forEach {
@@ -212,8 +218,13 @@ class GameActivity : Activity(), Desktop.Events {
 
     private val outOfOrder by lazy { settings.fastTranslation && !Facts.of(this, appId).order }
 
-    /** Whether Steam's client runs beside the game. */
-    private val besideSteam by lazy { settings.steam && Facts.of(this, appId).steam }
+    /** Deviant's own light Steam, for a game that it can answer. */
+    private var light: LightSteam? = null
+
+    private fun wantsSteam() = appId > 0 && settings.steam && Facts.of(this, appId).steam
+
+    /** Whether Valve's client runs beside the game. */
+    private val besideSteam by lazy { light == null && wantsSteam() }
 
     /** What to run, and the folder to run it in. */
     private fun command(): Pair<List<String>, File> {
@@ -222,30 +233,31 @@ class GameActivity : Activity(), Desktop.Events {
         }
         if (intent.getBooleanExtra(EXTRA_STEAM, false)) {
             SteamClient.install(this, wine, ::say)
-            signIn()
-            return SteamClient.open() to wine.prefix
+            return SteamClient.open(this, wine, signIn()) to wine.prefix
         }
         val start = Programs.choose(this, appId, settings) ?: throw IOException(getString(R.string.no_program))
+        light?.let { return it.start(wine, start.program, start.arguments, start.folder) to start.folder }
         if (besideSteam) {
             SteamClient.install(this, wine, ::say)
-            signIn()
+            val signIn = signIn()
             steamStarts = true
             browser = SteamBrowser(applicationContext, start.program.name, appId)
-            return SteamClient.play(this, wine, start.program, gameVariables(), start.arguments, start.folder) to start.folder
+            return SteamClient.play(this, wine, start.program, gameVariables(), start.arguments, start.folder, signIn) to start.folder
         }
         return listOf(Wine.windowsPath(start.program)) + split(start.arguments) to start.folder
     }
 
     /** Gives the client the sign-in made in the app. Without that it still asks for one itself. */
-    private fun signIn() {
+    private fun signIn(): List<String> {
         say(getString(R.string.signing_in_steam))
         // Test builds can be told whom to sign in, having nobody signed in to the app.
         val given = if (!debuggable) null else intent.getStringExtra(EXTRA_SIGN_IN)?.split(':')
             ?.let { (account, steamId, token) -> Session(account, steamId, token) }
-        try {
+        return try {
             SteamSignIn.hand(this, wine, given)
         } catch (e: Exception) {
             Log.e(TAG, "could not sign Steam in", e)
+            emptyList()
         }
     }
 
@@ -358,6 +370,7 @@ class GameActivity : Activity(), Desktop.Events {
             }
             Log.i(TAG, "the desktop ended with $code")
             trial?.ended()
+            light?.finish()
             // The driver normally ends this process by itself. If it is still here, finish the job.
             Thread.sleep(EXIT_GRACE)
             if (shown) leave() else fail(getString(R.string.ended_early, code))
@@ -642,6 +655,7 @@ class GameActivity : Activity(), Desktop.Events {
         Thread {
             resumeGame()
             wine.stop()
+            light?.finish()
             Thread.sleep(EXIT_GRACE)
             leave()
         }.start()
