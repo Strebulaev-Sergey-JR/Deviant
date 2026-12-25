@@ -158,7 +158,14 @@ say "menu and switching away"
 on input tap 640 15
 sleep 2
 on screencap -p /sdcard/shot.png && device pull /sdcard/shot.png "$results/menu.png" >/dev/null
-on input keyevent KEYCODE_BACK
+on uiautomator dump /sdcard/menu.xml > /dev/null
+on cat /sdcard/menu.xml > "$results/menu.xml"
+place=$(tr '>' '\n' < "$results/menu.xml" | sed -n 's/.*text="Screenshot".*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' | head -1 | awk '{ print int(($1 + $3) / 2), int(($2 + $4) / 2) }')
+on input tap ${place:-640 15}
+sleep 4
+device logcat -d > "$results/screenshot.logcat.txt"
+check "the menu saves the game's picture" 'Deviant *: screenshot saved' "$results/screenshot.logcat.txt"
+on ls -l /sdcard/Pictures/Deviant
 on input keyevent KEYCODE_HOME
 sleep 4
 on ps -A -o PID,STAT,NAME,ARGS > "$results/background.ps.txt"

@@ -50,6 +50,9 @@
     <string name="windows_test_note">短いテストです。約90MBをダウンロードし500MBを使います</string>
     <string name="copy_report">レポートをコピー</string>
     <string name="copied">コピーしました</string>
+    <string name="screenshot">スクリーンショット</string>
+    <string name="screenshot_saved">画像の Deviant フォルダーに保存しました</string>
+    <string name="screenshot_failed">スクリーンショットを保存できませんでした</string>
     <string name="search">ゲームを検索</string>
     <string name="refresh">更新</string>
     <string name="sort_recent">最近プレイした順</string>

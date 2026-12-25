@@ -113,6 +113,7 @@ object Report {
         appendLine(title)
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
         appendLine("Deviant $version, ${Phone.chip}, Android API ${Build.VERSION.SDK_INT}")
+        appendLine("Storage: ${context.filesDir.usableSpace shr 20} MB free")
         if (note.isNotEmpty()) appendLine(note)
         val started = file(context).takeIf { it.isFile }?.readText().orEmpty()
         appendLine("Started: ${started.substringAfter('\n')}")

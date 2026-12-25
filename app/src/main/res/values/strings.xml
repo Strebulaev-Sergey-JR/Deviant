@@ -52,6 +52,9 @@
     <string name="windows_test_note">Runs a short test. Downloads about 90 MB, takes 500 MB of storage</string>
     <string name="copy_report">Copy report</string>
     <string name="copied">Copied</string>
+    <string name="screenshot">Screenshot</string>
+    <string name="screenshot_saved">Saved to Pictures/Deviant</string>
+    <string name="screenshot_failed">The screenshot did not work</string>
     <string name="search">Search your games</string>
     <string name="refresh">Refresh</string>
     <string name="sort_recent">Recently played</string>

@@ -2,6 +2,8 @@ package app.gamedeck.play
 
 import android.content.Context
 import android.os.PowerManager
+import android.os.SystemClock
+import android.view.MotionEvent
 import app.gamedeck.Wine
 import java.io.File
 import java.io.IOException
@@ -33,6 +35,29 @@ object Pace {
 
     fun started(context: Context) = folder(context).listFiles().orEmpty().forEach { it.delete() }
 
+    private var touches = 0
+    private var touchDelay = 0L
+    private var longestTouch = 0L
+
+    /** How long Android took to hand over a touch. */
+    @Synchronized
+    fun touched(event: MotionEvent) {
+        val delay = SystemClock.uptimeMillis() - event.eventTime
+        touches++
+        touchDelay += delay
+        longestTouch = maxOf(longestTouch, delay)
+    }
+
+    @Synchronized
+    private fun touches(): String {
+        if (touches == 0) return ""
+        val said = ", touches came after ${touchDelay / touches} ms, at most $longestTouch"
+        touches = 0
+        touchDelay = 0
+        longestTouch = 0
+        return said
+    }
+
     fun told(context: Context, count: Int): List<String> = read(lines(context)).lines().filter { it.isNotBlank() }.takeLast(count)
 
     /** Called every few seconds while a game runs. */
@@ -56,7 +81,7 @@ object Pace {
             frames(values)
         }
         if (frames == null && busy.isEmpty()) return
-        val line = "  ${seconds}s: ${frames ?: "no word of frames"}\n    busy: $busy; ${speed()}${heat(context)}"
+        val line = "  ${seconds}s: ${frames ?: "no word of frames"}\n    busy: $busy; ${speed()}${heat(context)}${touches()}"
         val file = lines(context)
         file.writeText((read(file).lines().filter { it.isNotBlank() } + line.lines()).takeLast(LINES).joinToString("\n"))
     }
@@ -66,11 +91,11 @@ object Pace {
         val count = number("frames").takeIf { it > 0 } ?: return null
         val time = number("time")
         fun each(micros: Long) = "%.1f".format(java.util.Locale.US, maxOf(micros, 0L) / 1000.0 / count)
-        val game = time - number("behind") - number("asked") - number("paced")
+        val game = time - number("behind") - number("held") - number("asked") - number("paced")
         val ours = time - number("idle") - number("screen") - number("chip")
         return "${count * 1_000_000 / maxOf(time, 1)} frames a second, longest ${number("longest") / 1000} ms, ${number("slow")} of $count over 50. " +
-            "Each: game ${each(game)} ms (waits ${each(number("behind"))}, for data ${each(number("asked"))}, by its wish ${each(number("paced"))}), " +
-            "our thread ${each(ours)} (waits for the screen ${each(number("screen"))}, for the chip ${each(number("chip"))}), chip ${each(number("drawn"))}. " +
+            "Each: game ${each(game)} ms (waits ${each(number("behind"))}, held back ${each(number("held"))}, for data ${each(number("asked"))}, by its wish ${each(number("paced"))}), " +
+            "our thread ${each(ours)} (waits for the screen ${each(number("screen"))}, for the chip ${each(number("chip"))}), chip ${each(number("drawn"))}. Seen after ${each(number("answer"))}. " +
             "${values["width"]}x${values["height"]}, ${number("draws") / count} draws, ${number("passes") / count} passes, " +
             "${number("dispatches") / count} computations, ${number("submissions") / count} submissions, ${number("pipelines")} new pipelines"
     }

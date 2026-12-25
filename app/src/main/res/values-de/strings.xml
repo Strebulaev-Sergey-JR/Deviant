@@ -50,6 +50,9 @@
     <string name="windows_test_note">Kurzer Test. Lädt etwa 90 MB und belegt 500 MB Speicher</string>
     <string name="copy_report">Bericht kopieren</string>
     <string name="copied">Kopiert</string>
+    <string name="screenshot">Screenshot</string>
+    <string name="screenshot_saved">In Bilder/Deviant gespeichert</string>
+    <string name="screenshot_failed">Screenshot fehlgeschlagen</string>
     <string name="search">Spiele suchen</string>
     <string name="refresh">Aktualisieren</string>
     <string name="sort_recent">Zuletzt gespielt</string>

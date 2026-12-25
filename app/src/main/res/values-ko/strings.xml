@@ -50,6 +50,9 @@
     <string name="windows_test_note">짧은 테스트. 약 90MB를 받고 500MB를 사용합니다</string>
     <string name="copy_report">보고서 복사</string>
     <string name="copied">복사됨</string>
+    <string name="screenshot">스크린샷</string>
+    <string name="screenshot_saved">사진의 Deviant 폴더에 저장됨</string>
+    <string name="screenshot_failed">스크린샷을 저장하지 못했습니다</string>
     <string name="search">게임 검색</string>
     <string name="refresh">새로 고침</string>
     <string name="sort_recent">최근 플레이</string>

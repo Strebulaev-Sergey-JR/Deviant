@@ -50,6 +50,9 @@
     <string name="windows_test_note">Kısa bir test. Yaklaşık 90 MB indirir, 500 MB yer kaplar</string>
     <string name="copy_report">Raporu kopyala</string>
     <string name="copied">Kopyalandı</string>
+    <string name="screenshot">Ekran görüntüsü</string>
+    <string name="screenshot_saved">Resimler/Deviant klasörüne kaydedildi</string>
+    <string name="screenshot_failed">Ekran görüntüsü alınamadı</string>
     <string name="search">Oyunlarında ara</string>
     <string name="refresh">Yenile</string>
     <string name="sort_recent">Son oynananlar</string>

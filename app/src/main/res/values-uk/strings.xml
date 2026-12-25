@@ -50,6 +50,9 @@
     <string name="windows_test_note">Коротка перевірка. Завантажить близько 90 МБ і займе 500 МБ пам’яті</string>
     <string name="copy_report">Скопіювати звіт</string>
     <string name="copied">Скопійовано</string>
+    <string name="screenshot">Знімок екрана</string>
+    <string name="screenshot_saved">Збережено в галереї, папка Deviant</string>
+    <string name="screenshot_failed">Не вдалося зробити знімок</string>
     <string name="search">Пошук серед ігор</string>
     <string name="refresh">Оновити</string>
     <string name="sort_recent">Нещодавні</string>
