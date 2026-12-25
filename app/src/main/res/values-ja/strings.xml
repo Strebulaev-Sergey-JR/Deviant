@@ -132,6 +132,7 @@
     <string name="option_arguments">起動オプション</string>
     <string name="option_steam">ゲームと一緒にSteamを起動</string>
     <string name="option_steam_note">Steam未起動と表示される場合にオン</string>
+    <string name="reset">リセット</string>
     <string name="option_reset">初期設定に戻す</string>
     <string name="option_reset_question">このゲームの起動設定をすべて初期設定に戻しますか？</string>
     <string name="option_update">新しいバージョンを確認</string>

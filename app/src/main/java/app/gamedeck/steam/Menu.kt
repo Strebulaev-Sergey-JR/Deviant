@@ -1,5 +1,6 @@
 package app.gamedeck.steam
 
+import android.view.LayoutInflater
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -10,12 +11,14 @@ import app.gamedeck.px
 
 /** Everything of Steam that no tab leads to: what the website's header and menus offered. */
 class Menu(page: SteamPage) : Screen(page) {
+    private var group: LinearLayout? = null
     private val rows = LinearLayout(page.activity).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(px(12), 0, px(12), px(16))
     }
     override val view = ScrollView(page.activity).apply { addView(rows) }
     override val title: String = page.activity.getString(R.string.steam_more)
+    override val apart get() = true
 
     init {
         val store = SteamPage.STORE
@@ -60,6 +63,7 @@ class Menu(page: SteamPage) : Screen(page) {
     }
 
     private fun section(words: Int) {
+        group = null
         rows.addView(
             TextView(page.activity, null, 0, R.style.Note).apply {
                 setText(words)
@@ -71,9 +75,22 @@ class Menu(page: SteamPage) : Screen(page) {
     private fun web(words: Int, address: String) = row(words) { page.site(address, page.activity.getString(words)) }
 
     private fun row(words: Int, open: () -> Unit) {
-        val row = page.activity.layoutInflater.inflate(R.layout.item_menu, rows, false) as TextView
-        row.setText(words)
-        row.setOnClickListener { open() }
-        rows.addView(row)
+        val into = group ?: menuGroup(rows).also { group = it }
+        menuRow(into, words, open)
     }
+}
+
+/** A card of rows that lead somewhere, like those of the settings. */
+internal fun menuGroup(into: LinearLayout): LinearLayout {
+    val group = LayoutInflater.from(into.context).inflate(R.layout.row_group, into, false) as LinearLayout
+    group.clipToOutline = true
+    into.addView(group)
+    return group
+}
+
+internal fun menuRow(group: LinearLayout, words: Int, open: () -> Unit) {
+    val row = LayoutInflater.from(group.context).inflate(R.layout.item_menu, group, false) as TextView
+    row.setText(words)
+    row.setOnClickListener { open() }
+    group.addView(row)
 }

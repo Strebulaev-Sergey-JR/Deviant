@@ -132,6 +132,7 @@
     <string name="option_arguments">启动参数</string>
     <string name="option_steam">随游戏启动 Steam</string>
     <string name="option_steam_note">游戏提示 Steam 未运行时开启</string>
+    <string name="reset">Reset</string>
     <string name="option_reset">恢复默认</string>
     <string name="option_reset_question">要恢复此游戏的所有启动设置吗？</string>
     <string name="option_update">检查新版本</string>

@@ -132,6 +132,7 @@
     <string name="option_arguments">Аргументи запуску</string>
     <string name="option_steam">Запускати Steam разом із грою</string>
     <string name="option_steam_note">Увімкни, якщо гра пише, що Steam не запущено</string>
+    <string name="reset">Скинути</string>
     <string name="option_reset">Скинути налаштування</string>
     <string name="option_reset_question">Скинути всі налаштування запуску цієї гри?</string>
     <string name="option_update">Перевірити нову версію</string>

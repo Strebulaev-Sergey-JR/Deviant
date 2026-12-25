@@ -132,6 +132,7 @@
     <string name="option_arguments">Аргументы запуска</string>
     <string name="option_steam">Запускать клиент Steam</string>
     <string name="option_steam_note">Для игр, которым нужен запущенный Steam</string>
+    <string name="reset">Сбросить</string>
     <string name="option_reset">Сбросить настройки запуска</string>
     <string name="option_reset_question">Сбросить все настройки запуска этой игры?</string>
     <string name="option_update">Проверить обновление игры</string>

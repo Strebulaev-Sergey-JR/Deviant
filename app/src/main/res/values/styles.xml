@@ -11,7 +11,7 @@
         <item name="accent">@color/accent</item>
         <item name="accentSoft">@color/accent_soft</item>
         <item name="onAccent">@color/on_accent</item>
-        <item name="menuBg">#F2111826</item>
+        <item name="menuBg">#FF111826</item>
         <item name="android:windowBackground">@drawable/bg_screen</item>
         <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/bg_top</item>
         <item name="android:colorAccent">?attr/accent</item>
@@ -129,14 +129,34 @@
         <item name="android:textSize">14sp</item>
     </style>
 
-    <!-- A chip that opens a list, sharing its line evenly with its neighbours. -->
-    <style name="Dropdown" parent="Chip">
+    <!-- A chip that opens a list, sharing its line evenly with its neighbours. Its picture, words and
+         arrow are one thing inside it, centred together. -->
+    <style name="Dropdown">
         <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
         <item name="android:layout_weight">1</item>
+        <item name="android:background">@drawable/bg_chip</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:minHeight">40dp</item>
+        <item name="android:paddingStart">10dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:paddingBottom">4dp</item>
+    </style>
+
+    <style name="DropdownWords">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_gravity">center</item>
         <item name="android:drawableEnd">@drawable/ic_expand</item>
-        <item name="android:ellipsize">end</item>
-        <item name="android:paddingStart">12dp</item>
-        <item name="android:paddingEnd">10dp</item>
+        <item name="android:drawablePadding">6dp</item>
+        <item name="android:drawableTint">@color/chip_text</item>
+        <item name="android:duplicateParentState">true</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:textColor">@color/chip_text</item>
+        <item name="android:textSize">14sp</item>
     </style>
 
     <style name="Tab">
@@ -160,13 +180,10 @@
 
     <!-- The tabs inside Steam. -->
     <style name="Segment">
-        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">match_parent</item>
         <item name="android:layout_weight">1</item>
-        <item name="android:autoSizeTextType">uniform</item>
-        <item name="android:autoSizeMinTextSize">9sp</item>
-        <item name="android:autoSizeMaxTextSize">14sp</item>
-        <item name="android:autoSizeStepGranularity">1sp</item>
+        <item name="android:ellipsize">end</item>
         <item name="android:background">@drawable/bg_segment</item>
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
@@ -175,6 +192,7 @@
         <item name="android:maxLines">1</item>
         <item name="android:paddingStart">4dp</item>
         <item name="android:paddingEnd">4dp</item>
+        <item name="android:textSize">14sp</item>
         <item name="android:textColor">@color/segment_text</item>
     </style>
 
@@ -222,21 +240,19 @@
     </style>
 
     <style name="Stat">
-        <item name="android:layout_width">0dp</item>
-        <item name="android:layout_height">match_parent</item>
-        <item name="android:layout_weight">1</item>
-        <item name="android:orientation">vertical</item>
-        <item name="android:paddingStart">4dp</item>
-        <item name="android:paddingEnd">4dp</item>
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
     </style>
 
     <style name="StatValue">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginTop">2dp</item>
+        <item name="android:layout_marginStart">12dp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textColor">?attr/text</item>
-        <item name="android:textSize">17sp</item>
+        <item name="android:textSize">15sp</item>
     </style>
 
     <style name="Bar" parent="android:Widget.Material.ProgressBar.Horizontal">

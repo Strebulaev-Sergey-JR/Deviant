@@ -7,7 +7,7 @@
         <item name="card">#182030</item>
         <item name="cardHigh">#253046</item>
         <item name="cardEdge">#2C384E</item>
-        <item name="menuBg">#F2182030</item>
+        <item name="menuBg">#FF182030</item>
     </style>
     <style name="Back.Black" parent="">
         <item name="bgTop">#000000</item>
@@ -15,7 +15,7 @@
         <item name="card">#101012</item>
         <item name="cardHigh">#1D1D21</item>
         <item name="cardEdge">#2A2A30</item>
-        <item name="menuBg">#F2101012</item>
+        <item name="menuBg">#FF101012</item>
     </style>
     <style name="Back.Graphite" parent="">
         <item name="bgTop">#222326</item>
@@ -23,7 +23,7 @@
         <item name="card">#2A2C30</item>
         <item name="cardHigh">#383B41</item>
         <item name="cardEdge">#474B52</item>
-        <item name="menuBg">#F22A2C30</item>
+        <item name="menuBg">#FF2A2C30</item>
     </style>
     <style name="Back.Ocean" parent="">
         <item name="bgTop">#0C2533</item>
@@ -31,7 +31,7 @@
         <item name="card">#10303F</item>
         <item name="cardHigh">#194356</item>
         <item name="cardEdge">#235267</item>
-        <item name="menuBg">#F210303F</item>
+        <item name="menuBg">#FF10303F</item>
     </style>
     <style name="Back.Plum" parent="">
         <item name="bgTop">#24162F</item>
@@ -39,7 +39,7 @@
         <item name="card">#2D1C3A</item>
         <item name="cardHigh">#3F2951</item>
         <item name="cardEdge">#503566</item>
-        <item name="menuBg">#F22D1C3A</item>
+        <item name="menuBg">#FF2D1C3A</item>
     </style>
     <style name="Back.Forest" parent="">
         <item name="bgTop">#14261C</item>
@@ -47,7 +47,7 @@
         <item name="card">#1A3024</item>
         <item name="cardHigh">#264433</item>
         <item name="cardEdge">#31553F</item>
-        <item name="menuBg">#F21A3024</item>
+        <item name="menuBg">#FF1A3024</item>
     </style>
     <style name="Back.Wine" parent="">
         <item name="bgTop">#2B1218</item>
@@ -55,7 +55,7 @@
         <item name="card">#361820</item>
         <item name="cardHigh">#4A232D</item>
         <item name="cardEdge">#5E2F3A</item>
-        <item name="menuBg">#F2361820</item>
+        <item name="menuBg">#FF361820</item>
     </style>
     <style name="Accent.Green" parent="">
         <item name="accent">#3DDC84</item>

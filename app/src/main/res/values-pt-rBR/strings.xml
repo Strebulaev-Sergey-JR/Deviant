@@ -132,6 +132,7 @@
     <string name="option_arguments">Opções de inicialização</string>
     <string name="option_steam">Abrir o Steam com o jogo</string>
     <string name="option_steam_note">Ligue se o jogo disser que o Steam não está aberto</string>
+    <string name="reset">Reset</string>
     <string name="option_reset">Restaurar ajustes</string>
     <string name="option_reset_question">Restaurar todos os ajustes de início deste jogo?</string>
     <string name="option_update">Procurar nova versão</string>

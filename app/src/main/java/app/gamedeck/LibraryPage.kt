@@ -139,7 +139,7 @@ class LibraryPage(
     private fun dropDown(anchor: View, words: List<String>, now: Int, chosen: (Int) -> Unit) {
         val popup = ListPopupWindow(activity)
         popup.anchorView = anchor
-        popup.width = anchor.width
+        popup.width = maxOf(anchor.width, anchor.px(220))
         popup.verticalOffset = anchor.px(4)
         popup.isModal = true
         popup.setBackgroundDrawable(activity.getDrawable(R.drawable.bg_dropdown))
@@ -191,8 +191,8 @@ class LibraryPage(
             problem?.let(::setText)
         }
         inTop<View>(R.id.filters).visibility = if (games.isEmpty()) View.GONE else View.VISIBLE
-        inTop<TextView>(R.id.filter).text = counted(showing)
-        inTop<TextView>(R.id.sort).setText(sort.label)
+        inTop<TextView>(R.id.filter_words).text = counted(showing)
+        inTop<TextView>(R.id.sort_words).setText(sort.label)
 
         val last = last()?.takeIf { !searching && showing == Show.ALL }
         inTop<View>(R.id.resume).visibility = if (last != null) View.VISIBLE else View.GONE

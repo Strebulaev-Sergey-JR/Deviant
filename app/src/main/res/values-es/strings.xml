@@ -132,6 +132,7 @@
     <string name="option_arguments">Parámetros de lanzamiento</string>
     <string name="option_steam">Abrir Steam con el juego</string>
     <string name="option_steam_note">Actívalo si el juego dice que Steam no está abierto</string>
+    <string name="reset">Restablecer</string>
     <string name="option_reset">Restablecer ajustes</string>
     <string name="option_reset_question">¿Restablecer todos los ajustes de inicio de este juego?</string>
     <string name="option_update">Buscar una versión nueva</string>

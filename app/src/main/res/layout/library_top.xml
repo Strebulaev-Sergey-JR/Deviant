@@ -121,17 +121,28 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginBottom="10dp"
+        android:baselineAligned="false"
         android:orientation="horizontal">
 
-        <TextView
+        <FrameLayout
             android:id="@+id/filter"
-            style="@style/Dropdown"
-            android:drawableStart="@drawable/ic_filter" />
+            style="@style/Dropdown">
 
-        <TextView
+            <TextView
+                android:id="@+id/filter_words"
+                style="@style/DropdownWords"
+                android:drawableStart="@drawable/ic_filter" />
+        </FrameLayout>
+
+        <FrameLayout
             android:id="@+id/sort"
             style="@style/Dropdown"
-            android:layout_marginStart="8dp"
-            android:drawableStart="@drawable/ic_sort" />
+            android:layout_marginStart="8dp">
+
+            <TextView
+                android:id="@+id/sort_words"
+                style="@style/DropdownWords"
+                android:drawableStart="@drawable/ic_sort" />
+        </FrameLayout>
     </LinearLayout>
 </LinearLayout>

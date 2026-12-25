@@ -132,6 +132,7 @@
     <string name="option_arguments">Startparameter</string>
     <string name="option_steam">Steam mit dem Spiel starten</string>
     <string name="option_steam_note">Einschalten, wenn das Spiel Steam vermisst</string>
+    <string name="reset">Zurücksetzen</string>
     <string name="option_reset">Zurücksetzen</string>
     <string name="option_reset_question">Alle Starteinstellungen dieses Spiels zurücksetzen?</string>
     <string name="option_update">Nach neuer Version suchen</string>

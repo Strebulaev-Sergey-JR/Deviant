@@ -62,7 +62,19 @@ class Images(private val folder: File) {
         workers.execute {
             // The view may show another game by the time this runs.
             if (view.tag != key) return@execute
-            val art = read(key, url, width)?.let(::Art) ?: return@execute
+            val picture = read(key, url, width) ?: return@execute
+            // A sticker is many frames, the first of which shows next to nothing.
+            val moving = if (plain) Apng.read(File(folder, key), view.resources) else null
+            if (moving != null) {
+                main.post {
+                    if (view.tag == key) {
+                        view.setImageDrawable(moving)
+                        moving.start()
+                    }
+                }
+                return@execute
+            }
+            val art = Art(picture)
             memory.put(key, art)
             main.post { if (view.tag == key) put(view, art, plain) }
         }

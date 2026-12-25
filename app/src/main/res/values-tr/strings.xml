@@ -132,6 +132,7 @@
     <string name="option_arguments">Başlatma seçenekleri</string>
     <string name="option_steam">Oyunla birlikte Steam’i aç</string>
     <string name="option_steam_note">Oyun Steam açık değil diyorsa aç</string>
+    <string name="reset">Sıfırla</string>
     <string name="option_reset">Varsayılana dön</string>
     <string name="option_reset_question">Bu oyunun tüm başlatma ayarları sıfırlansın mı?</string>
     <string name="option_update">Yeni sürümü denetle</string>

@@ -80,6 +80,7 @@ fun arrangeGame(columns: LinearLayout, about: View, actions: View, portrait: Boo
     actions.layoutParams = if (portrait) {
         LinearLayout.LayoutParams(-1, -2).apply { topMargin = columns.px(16) }
     } else {
-        LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = columns.px(20) }
+        // The rows need the room more than the picture does.
+        LinearLayout.LayoutParams(0, -2, 1.4f).apply { marginStart = columns.px(20) }
     }
 }

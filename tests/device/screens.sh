@@ -106,14 +106,17 @@ checked() { # words of a row: what its switch shows
     look
     python3 - "$1" "$results/ui.xml" <<'P'
 import re, sys, xml.etree.ElementTree as tree
-nodes = list(tree.parse(sys.argv[2]).iter("node"))
-def box(n): return list(map(int, re.findall(r"-?\d+", n.get("bounds"))))
-for n in nodes:
-    if n.get("text") != sys.argv[1]: continue
-    top, bottom = box(n)[1], box(n)[3]
-    for s in nodes:
-        if s.get("resource-id", "").endswith("/row_switch") and box(s)[1] < bottom + 60 and box(s)[3] > top - 60:
-            print(s.get("checked")); sys.exit()
+root = tree.parse(sys.argv[2]).getroot()
+parents = {child: parent for parent in root.iter() for child in parent}
+for node in root.iter("node"):
+    if node.get("text") != sys.argv[1]: continue
+    # Up from the words to the first block that has a switch: their own row.
+    while node in parents:
+        node = parents[node]
+        switches = [s for s in node.iter("node") if s.get("resource-id", "").endswith("/row_switch")]
+        if switches:
+            if len(switches) == 1: print(switches[0].get("checked"))
+            sys.exit()
 P
 }
 flip() { # words of a row, picture name: the switch must show each change, and keep showing it
@@ -264,6 +267,7 @@ steam() {
     tap steam_tab_community && sleep 30 && shot f-community
     drag up; sleep 5; shot f-community-scrolled
     tap steam_cart && sleep 30 && shot f-cart
+    expect 'id/steam_tab_store' "the tabs are within reach in the cart"
     tap steam_back && sleep 2
     tap steam_more && shot f-more
     expect 'id/steam_back' "everything else of Steam has its screen"

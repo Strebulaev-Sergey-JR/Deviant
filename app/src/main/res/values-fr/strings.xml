@@ -132,6 +132,7 @@
     <string name="option_arguments">Options de lancement</string>
     <string name="option_steam">Lancer Steam avec le jeu</string>
     <string name="option_steam_note">À activer si le jeu dit que Steam n’est pas lancé</string>
+    <string name="reset">Réinitialiser</string>
     <string name="option_reset">Rétablir les réglages</string>
     <string name="option_reset_question">Rétablir tous les réglages de lancement de ce jeu ?</string>
     <string name="option_update">Chercher une nouvelle version</string>

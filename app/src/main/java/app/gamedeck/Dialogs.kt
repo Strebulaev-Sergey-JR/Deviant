@@ -2,7 +2,7 @@ package app.gamedeck
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -46,7 +46,12 @@ fun Activity.choose(
                 findViewById<View>(R.id.choice_swatch).run {
                     val colour = swatches?.getOrNull(position)
                     visibility = if (colour == null) View.GONE else View.VISIBLE
-                    if (colour != null) backgroundTintList = ColorStateList.valueOf(colour)
+                    // Ringed, or a dark colour is lost in the dark window.
+                    if (colour != null) background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(colour)
+                        setStroke(px(2), themed(R.attr.textMuted))
+                    }
                 }
             }
     }
@@ -55,6 +60,13 @@ fun Activity.choose(
         .setAdapter(items) { _, which -> if (which != now) done(which) }
         .setNegativeButton(android.R.string.cancel, null)
         .showFullscreen()
+        .listView.run {
+            // A list longer than the window shows that it is.
+            isScrollbarFadingEnabled = false
+            isVerticalFadingEdgeEnabled = true
+            setFadingEdgeLength(px(32))
+            setSelection(now.coerceAtLeast(0))
+        }
 }
 
 /** Asks before doing what cannot be taken back, or costs something. */

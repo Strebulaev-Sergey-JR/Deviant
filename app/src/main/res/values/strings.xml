@@ -134,6 +134,7 @@
     <string name="option_arguments">Launch arguments</string>
     <string name="option_steam">Start the Steam client</string>
     <string name="option_steam_note">For games that need Steam running</string>
+    <string name="reset">Reset</string>
     <string name="option_reset">Reset launch settings</string>
     <string name="option_reset_question">Reset all launch settings of this game?</string>
     <string name="option_update">Check for a game update</string>

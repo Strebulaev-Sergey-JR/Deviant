@@ -132,6 +132,7 @@
     <string name="option_arguments">Parametry uruchamiania</string>
     <string name="option_steam">Uruchamiaj Steam z grą</string>
     <string name="option_steam_note">Włącz, gdy gra pisze, że Steam nie działa</string>
+    <string name="reset">Resetuj</string>
     <string name="option_reset">Przywróć domyślne</string>
     <string name="option_reset_question">Przywrócić domyślne ustawienia uruchamiania tej gry?</string>
     <string name="option_update">Sprawdź nową wersję</string>

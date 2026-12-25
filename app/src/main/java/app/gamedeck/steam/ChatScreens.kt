@@ -44,15 +44,10 @@ class Friends(page: SteamPage) : Screen(page) {
     /** What Steam's chat does and the list of friends does not. */
     private fun header() = LinearLayout(page.activity).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(px(12), px(8), px(12), 0)
-        fun row(words: Int, open: () -> Unit) {
-            val row = page.activity.layoutInflater.inflate(R.layout.item_menu, this, false) as TextView
-            row.setText(words)
-            row.setOnClickListener { open() }
-            addView(row)
-        }
-        row(R.string.steam_voice) { page.chatPage() }
-        row(R.string.steam_add_friend) { page.site("${SteamPage.COMMUNITY}/my/friends/add", page.activity.getString(R.string.steam_add_friend)) }
+        setPadding(px(12), px(8), px(12), px(4))
+        val group = menuGroup(this)
+        menuRow(group, R.string.steam_voice) { page.chatPage() }
+        menuRow(group, R.string.steam_add_friend) { page.site("${SteamPage.COMMUNITY}/my/friends/add", page.activity.getString(R.string.steam_add_friend)) }
     }
 
     override fun shown() = load()

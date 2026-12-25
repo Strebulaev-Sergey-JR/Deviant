@@ -104,7 +104,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
 
         rows.group()
         rows.action(R.drawable.ic_refresh, R.string.option_reset, opens = false) {
-            activity.ask(activity.getString(R.string.option_reset_question), R.string.option_reset) { save(GameSettings()) }
+            activity.ask(activity.getString(R.string.option_reset_question), R.string.reset) { save(GameSettings()) }
         }
     }
 
