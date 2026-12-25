@@ -698,7 +698,7 @@ void Translator::vector(const Instruction& i) {
             return store(log, V1);
         }
         case 0xC4: case 0xC4 | P66: case M3A | P66 | 0x20: case M3A | P66 | 0x22: {
-            const int log = logOf(size), n = places & ((media ? 8 : 16) >> log) - 1, d = keep();
+            const int log = logOf(size), n = places & (((media ? 8 : 16) >> log) - 1), d = keep();
             if (i.from.kind != Operand::Memory) return laneFrom(log, d, n, HOST[i.from.reg]);
             at = place(i, size);
             ldrV(log, V0, at.base, at.offset);

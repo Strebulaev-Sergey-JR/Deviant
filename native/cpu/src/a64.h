@@ -21,7 +21,22 @@ struct Label {
     int count = 0;
 };
 
-struct Assembler {
+struct Families {
+    // Vectors. The words of whole families of instructions are put together here; `log` is the size
+    // of the numbers in them, and for fractions `wide` chooses between 64 and 32 bits.
+    static constexpr uint32_t FULL = 1u << 30;
+    static constexpr uint32_t same(int u, int log, uint32_t op) { return 0x4E200400u | uint32_t(u) << 29 | uint32_t(log) << 22 | op << 11; }
+    static constexpr uint32_t misc(int u, int log, uint32_t op) { return 0x4E200800u | uint32_t(u) << 29 | uint32_t(log) << 22 | op << 12; }
+    static constexpr uint32_t mix(int log, uint32_t op) { return 0x4E000800u | uint32_t(log) << 22 | op << 12; }
+    static constexpr uint32_t longer(int u, int log, uint32_t op) { return 0x0E200000u | uint32_t(u) << 29 | uint32_t(log) << 22 | op << 12; }
+    enum : uint32_t { ZIP1 = 3, ZIP2 = 7, UZP1 = 1, UZP2 = 5, TRN1 = 2, TRN2 = 6 };
+};
+struct Words : Families {
+    static constexpr uint32_t AND = same(0, 0, 3), BIC = same(0, 1, 3), ORR = same(0, 2, 3), ORN = same(0, 3, 3);
+    static constexpr uint32_t EOR = same(1, 0, 3), BSL = same(1, 1, 3), BIT = same(1, 2, 3), BIF = same(1, 3, 3);
+};
+
+struct Assembler : Words {
     uint32_t* code = nullptr;  // where the next instruction goes
     uint32_t* limit = nullptr;
     bool full = false;
@@ -165,17 +180,7 @@ struct Assembler {
     void barrierAfterLoad() { put(0xD50339BFu); }
     void barrierBeforeStore() { put(0xD5033ABFu); }
 
-    // Vectors. The words of whole families of instructions are put together here; `log` is the size
-    // of the numbers in them, and for fractions `wide` chooses between 64 and 32 bits.
-    static constexpr uint32_t FULL = 1u << 30;
-    static constexpr uint32_t same(int u, int log, uint32_t op) { return 0x4E200400u | uint32_t(u) << 29 | uint32_t(log) << 22 | op << 11; }
-    static constexpr uint32_t misc(int u, int log, uint32_t op) { return 0x4E200800u | uint32_t(u) << 29 | uint32_t(log) << 22 | op << 12; }
-    static constexpr uint32_t mix(int log, uint32_t op) { return 0x4E000800u | uint32_t(log) << 22 | op << 12; }
-    static constexpr uint32_t longer(int u, int log, uint32_t op) { return 0x0E200000u | uint32_t(u) << 29 | uint32_t(log) << 22 | op << 12; }
-    enum : uint32_t { ZIP1 = 3, ZIP2 = 7, UZP1 = 1, UZP2 = 5, TRN1 = 2, TRN2 = 6 };
-    static constexpr uint32_t AND = same(0, 0, 3), BIC = same(0, 1, 3), ORR = same(0, 2, 3), ORN = same(0, 3, 3);
-    static constexpr uint32_t EOR = same(1, 0, 3), BSL = same(1, 1, 3), BIT = same(1, 2, 3), BIF = same(1, 3, 3);
-
+    // Vectors.
     void v3(uint32_t word, int d, int n, int m) { put(word | rm(m) | rn(n) | uint32_t(d)); }
     void v2(uint32_t word, int d, int n) { put(word | rn(n) | uint32_t(d)); }
     void vmov(int d, int n) { v3(ORR, d, n, n); }
