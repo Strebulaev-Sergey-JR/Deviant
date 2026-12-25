@@ -202,9 +202,20 @@ void wall(const Vk& vk, VkCommandBuffer c, VkPipelineStageFlags2 stage, VkAccess
     vk.CmdPipelineBarrier2(c, &d);
 }
 
+// In microseconds, from when it was first asked.
+int64_t sinceStart() {
+    static const LONGLONG start = meter::now();
+    return meter::micros(meter::now() - start) + 1;
+}
+
 }  // namespace
 
-void Presenter::present(Renderer& r, Image& picture, Image* resolved, UINT interval, LONGLONG begun) {
+std::vector<Pace::Frame> Presenter::taken() {
+    const Guard guard(takenLock_);
+    return std::exchange(taken_, {});
+}
+
+void Presenter::present(Renderer& r, Image& picture, Image* resolved, UINT interval, Pace::Frame frame) {
     auto& vk = gpu_.vk;
     LONGLONG waiting = 0;
     uint32_t index = 0;
@@ -231,12 +242,21 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, UINT inter
             }
         }
         VkResult result = vk.AcquireNextImageKHR(gpu_.device, chain_, 0, acquire.semaphore, VK_NULL_HANDLE, &index);
-        if (result == VK_NOT_READY || result == VK_TIMEOUT) {
+        const auto none = [&] { return result == VK_NOT_READY || result == VK_TIMEOUT; };
+        if (none()) {
+            // A chip that is still at the last frame begins no sooner with this one for getting half of it now.
+            const LONGLONG from = meter::now();
+            const meter::Span span(meter::Screen);
+            while (none() && gpu_.completed() + 1 < gpu_.recording && meter::now() - from < meter::second())
+                result = vk.AcquireNextImageKHR(gpu_.device, chain_, 1'000'000, acquire.semaphore, VK_NULL_HANDLE, &index);
+            waiting += meter::now() - from;
+        }
+        if (none()) {
             // The chip may begin with the frame while the screen is waited for. But a frame that is drawn
             // straight to the screen has to know where to, and a quick chip has the time.
             bool other = false;
             const Image& last = resolved && picture.desc.samples > 1 ? *resolved : picture;
-            if (!(r.chipTime() < period * 3 / 5 && last.desc.width == size_.width && last.desc.height == size_.height && r.straight(last, images_[0], other))) r.flush();
+            if (!(r.chipTime() < period * 3 / 5 && last.desc.width == size_.width && last.desc.height == size_.height && r.straight(last, images_[0], other))) r.flush(meter::Roomless);
             const LONGLONG from = meter::now();
             {
                 const meter::Span span(meter::Screen);
@@ -354,11 +374,15 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, UINT inter
         const meter::Span span(meter::Chip);
         gpu_.wait(previous_);
     }
-    const LONGLONG done = meter::now();
-    waited = uint32_t(std::min<LONGLONG>(meter::micros(waiting + done - from), 1'000'000));
     busy = r.chipTime();
-    if (previousBegun_) meter::count(meter::Answer, uint32_t(std::min<LONGLONG>(meter::micros(done - previousBegun_), 1'000'000)));
-    previousBegun_ = begun;
+    frame.taken = sinceStart();
+    frame.ready = frame.taken - meter::micros(waiting + meter::now() - from);
+    if (previousBegun_) meter::count(meter::Answer, uint32_t(std::min<int64_t>(frame.taken - previousBegun_, 1'000'000)));
+    previousBegun_ = frame.begun;
+    {
+        const Guard guard(takenLock_);
+        taken_.push_back(frame);
+    }
     previous_ = gpu_.recording - 1;
     if (frameDone) ReleaseSemaphore(frameDone, 1, nullptr);
 }
@@ -480,12 +504,6 @@ HRESULT SwapChain::createPicture() {
     return hr;
 }
 
-// In microseconds, from when it was first asked.
-static int64_t sinceStart() {
-    static const LONGLONG start = meter::now();
-    return meter::micros(meter::now() - start) + 1;
-}
-
 // To the microsecond, which Sleep() is not made for.
 static void rest(int64_t micros) {
     using Delay = LONG(NTAPI*)(BOOLEAN, const LARGE_INTEGER*);
@@ -510,8 +528,8 @@ HRESULT SwapChain::Present(UINT interval, UINT flags) {
     uint64_t ticket;
     {
         auto entered = context.enter();
-        context.emit([presenter = presenter_, picture = picture_, resolved = resolved_, interval, begun = begunAt_](Renderer& r) {
-            presenter->present(r, *picture, resolved.get(), interval, begun);
+        context.emit([presenter = presenter_, picture = picture_, resolved = resolved_, interval, frame = pace_.frame()](Renderer& r) {
+            presenter->present(r, *picture, resolved.get(), interval, frame);
         });
         ticket = context.send();
     }
@@ -533,12 +551,12 @@ HRESULT SwapChain::Present(UINT interval, UINT flags) {
             tickets_.pop_front();
         }
     }
-    if (const int64_t held = pace_.hold(sinceStart(), presenter_->waited)) {
+    for (const Pace::Frame& frame : presenter_->taken()) pace_.taken(frame);
+    if (const int64_t held = pace_.hold(sinceStart())) {
         const meter::Span span(meter::Held);
         rest(held);
     }
     presenter_->slack = pace_.slack();
-    begunAt_ = meter::now();
     return S_OK;
 }
 

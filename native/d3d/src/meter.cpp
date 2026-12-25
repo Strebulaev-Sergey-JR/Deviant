@@ -21,7 +21,7 @@ const std::string& place() {
 }
 
 const char* const names[PARTS] = {"behind", "held", "asked", "paced", "idle", "screen", "chip", "made", "drawn"};
-const char* const counted[NUMBERS] = {"submissions", "passes", "draws", "dispatches", "pipelines", "answer"};
+const char* const counted[NUMBERS] = {"submissions", "passes", "draws", "dispatches", "pipelines", "answer", "wished", "questions", "roomless"};
 
 uint64_t microsOf(uint32_t part, uint64_t value) { return part == Drawn ? value / 1000 : value * 1000000 / uint64_t(second()); }
 

@@ -92,7 +92,7 @@ bool Context::settle(Resource& r, bool wait) {
     }
     if (r.lastUse <= gpu_.completed()) return true;
     if (r.lastUse >= gpu_.recording) {
-        emit([](Renderer& to) { to.flush(); });
+        emit([](Renderer& to) { to.flush(meter::Questions); });
         uint64_t ticket = send();
         if (!wait) return false;
         const meter::Span span(meter::Asked);
@@ -843,20 +843,26 @@ void Context::End(ID3D11Asynchronous* given) {
     auto entered = enter();
     Query* query = own(given);
     if (deferred_) queries_.push_back(query);
-    else query->asked++;
+    else query->ask();
     emit([query = Ref<Query>(query)](Renderer& r) { r.endQuery(*query); });
 }
 
-HRESULT Context::GetData(ID3D11Asynchronous* given, void* data, UINT size, UINT) {
+HRESULT Context::GetData(ID3D11Asynchronous* given, void* data, UINT size, UINT flags) {
     if (!given || deferred_) return DXGI_ERROR_INVALID_CALL;
     Query& query = *own(given);
     if (!query.asked || (data && !size)) return DXGI_ERROR_INVALID_CALL;
     HRESULT hr = query.read(size ? data : nullptr, size);
     if (hr != S_FALSE) return hr;
     auto entered = enter();
-    if (query.flushed != query.asked) {
+    // Who does not want the frame cut in two for it comes back later, but a few wait for the answer all the same.
+    if (query.flushed != query.asked && (!(flags & D3D11_ASYNC_GETDATA_DONOTFLUSH) || ++query.patience >= 100)) {
         query.flushed = query.asked;
-        Flush();
+        // What went to the chip with an earlier frame comes no sooner for this one being cut in two. Only
+        // the recording thread knows.
+        emit([query = Ref<Query>(&query)](Renderer& r) {
+            if (query->submission >= r.gpu.recording) r.flush(meter::Questions);
+        });
+        send();
     } else {
         // Games ask over and over; what they wait for needs this core as well.
         SwitchToThread();
@@ -941,7 +947,7 @@ void Context::ExecuteCommandList(ID3D11CommandList* given, WINBOOL restore) {
     for (auto& r : list->read) touch(*r);
     for (auto& q : list->queries) {
         if (deferred_) queries_.push_back(q);
-        else q->asked++;
+        else q->ask();
     }
     if (restore) emitAll();
     else now_ = {};
@@ -969,7 +975,7 @@ HRESULT Context::FinishCommandList(WINBOOL restore, ID3D11CommandList** out) {
 void Context::Flush() {
     if (deferred_) return;
     auto entered = enter();
-    emit([](Renderer& r) { r.flush(); });
+    emit([](Renderer& r) { r.flush(meter::Wished); });
     uint64_t ticket = send();
     // Other devices may look at once at what was drawn for them.
     if (gpu_.shares) device_.queue().wait(ticket);

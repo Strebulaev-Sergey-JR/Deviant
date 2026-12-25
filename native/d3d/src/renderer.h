@@ -6,6 +6,7 @@
 // belong to, and copies that have nothing to do with the pass go ahead of it. What a pass must fetch
 // from memory and leave there is settled when the submission is put together from the tape.
 #pragma once
+#include "meter.h"
 #include "pipeline.h"
 #include "query.h"
 #include "scene.h"
@@ -84,8 +85,8 @@ public:
 
     // Sends off what was recorded. [wait] and [signal] are for the picture on the screen.
     void submit(VkSemaphore wait = VK_NULL_HANDLE, VkSemaphore signal = VK_NULL_HANDLE);
-    // The same, unless there is nothing to send.
-    void flush();
+    // The same, unless there is nothing to send. [why] is counted then.
+    void flush(meter::Number why = meter::Submissions);
     // All of the game's frame has been sent off.
     void frameEnds();
     // What is in it is of no use any more. [view]: only this part of it.
