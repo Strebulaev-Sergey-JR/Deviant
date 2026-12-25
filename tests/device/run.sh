@@ -69,6 +69,41 @@ collect() { # name
     on ps -A -o PID,RSS,NAME,ARGS > "$results/$1.ps.txt"
 }
 
+if [ "${ONLY:-}" = steamtime ]; then
+logs="files/wine/prefix/drive_c/Program Files (x86)/Steam/logs"
+state() { as_app "cat \"$logs/steamui_login.txt\"" 2>/dev/null | grep -c SetLoginState; }
+say "first start of Steam"
+on "am start -n $package/.play.GameActivity --el launch 1 --ez steam true"
+for i in $(seq 200); do [ "$(state)" -ge 1 ] && break; sleep 3; done
+say "ready"
+sleep 20
+as_app "mkdir -p files/games/999/bin files/settings"
+as_app "cp files/test/window.exe files/games/999/bin/Game.exe"
+as_app "touch files/games/999/bin/steam_api64.dll"
+n=1
+for kind in READY READY READY OWN OWN; do
+    n=$((n + 1))
+    on am force-stop $package
+    sleep 3
+    echo "{\"program\":null,\"screen\":\"AUTO\",\"frameLimit\":\"GAME\",\"controls\":\"GAMEPAD\",\"touch\":\"DIRECT\",\"startSteam\":true,\"translator\":\"$kind\"}" > "$results/999.json"
+    device push "$results/999.json" /data/local/tmp/999.json >/dev/null
+    as_app "cp /data/local/tmp/999.json files/settings/999.json"
+    before=$(state)
+    device logcat -c
+    say "$n $kind: start"
+    on "am start -n $package/.play.GameActivity --el launch $n --ei app 999 --es variables 'WINEDEBUG=err+all,+timestamp,+pid,+loaddll,+process'" >/dev/null
+    began=$SECONDS
+    while [ $((SECONDS - began)) -lt 110 ]; do [ "$(state)" -gt "$before" ] && break; sleep 1; done
+    say "$n $kind: sign-in reached after $((SECONDS - began)) s"
+    [ "$(state)" -gt "$before" ] || sleep 60
+    collect "time-$n"
+    for log in console_log bootstrap_log steamui_html steamui_login connection_log webhelper cef_log; do
+        as_app "cat \"$logs/$log.txt\"" > "$results/time-$n.$log.txt" 2>&1
+    done
+done
+exit 0
+fi
+
 if [ "${ONLY:-}" != steam ]; then
 say "64-bit window, input, sound"
 start window.exe "WINEDEBUG=err+all,warn+explorer,+explorer,+process,+android,+loaddll"
