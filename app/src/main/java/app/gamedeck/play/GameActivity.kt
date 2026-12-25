@@ -443,20 +443,13 @@ class GameActivity : Activity(), Desktop.Events {
                 if (rate.look()) runOnUiThread(::askForRate)
                 browser?.look(programs, steamState() == "signed")
                 trial?.look(SystemClock.elapsedRealtime())
-                if (trial?.wantsPicture == true) runOnUiThread(::lookForPicture)
+                // What a game draws, and not just any window: that may be one that says why it does not start.
+                if (trial?.wantsPicture == true) runOnUiThread { desktop?.surface()?.let { trial?.lookAt(it) } }
             }
             val settled = seconds > SETTLED_AFTER && browser?.settled != false
             Thread.sleep(if (settled) SELDOM else OFTEN)
         }
     }
-
-    /** A game that draws with windows alone has shown a picture with the first of them. */
-    private fun lookForPicture() {
-        val surface = desktop?.surface()
-        if (surface != null) trial?.lookAt(surface) else if (shown && !steamStarts && windowShown) trial?.shown()
-    }
-
-    private var windowShown = false
 
     /** Scales the desktop into the screen and tells the input layer where it went. */
     fun fit() {
@@ -493,10 +486,7 @@ class GameActivity : Activity(), Desktop.Events {
 
     override fun desktopResized(width: Int, height: Int) = fit()
 
-    override fun programWindowShown() {
-        windowShown = true
-        reveal()
-    }
+    override fun programWindowShown() = reveal()
 
     private fun reveal() {
         if (shown || steamStarts) return
@@ -819,15 +809,16 @@ class GameActivity : Activity(), Desktop.Events {
             val bytes = memory.bringBack(LONGEST_RETURN)
             Log.i(TAG, "${bytes shr 20} MB came back in ${SystemClock.elapsedRealtime() - began} ms")
             runOnUiThread {
-                if (paused) return@runOnUiThread
-                goOn()
-                if (shown) status.visibility = View.GONE
+                if (!paused) goOn()
             }
         }
     }
 
-    /** Steam's browser stays stopped, or it would grow again. */
-    private fun goOn() = WinePrograms.signal(OsConstants.SIGCONT, browser?.paused.orEmpty())
+    private fun goOn() {
+        // Steam's browser stays stopped, or it would grow again.
+        WinePrograms.signal(OsConstants.SIGCONT, browser?.paused.orEmpty())
+        if (shown) status.visibility = View.GONE
+    }
 
     private fun askForSound() {
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)

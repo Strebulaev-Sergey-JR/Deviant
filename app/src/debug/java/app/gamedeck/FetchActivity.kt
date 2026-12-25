@@ -32,6 +32,8 @@ class FetchActivity : Activity() {
                                 }
                                 runInterruptible { installer.install(files) }
                                 Log.i("Deviant", "fetched ${files.size} files, ${files.sumOf { it.size }} bytes, ${installer.fetched} over the net")
+                                // One left behind would be started again by Android when the next is cut off.
+                                runOnUiThread(::finish)
                             }
                         }
                     }

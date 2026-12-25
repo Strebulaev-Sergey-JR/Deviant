@@ -181,8 +181,7 @@ class Trial(private val context: Context, private val appId: Int) {
         return true
     }
 
-    /** The game shows something. */
-    fun shown() {
+    private fun shown() {
         if (picture) return
         picture = true
         write()
