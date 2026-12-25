@@ -1,6 +1,7 @@
 // What the translator needs of the system, asked of the lowest library of Windows alone.
 #include "../system.h"
 
+#include <cstring>
 #include <new>
 
 #include "nt.h"
@@ -57,7 +58,8 @@ void emptyRoom(void* from, size_t size) {
     NtAllocateVirtualMemory(nt::PROCESS, &from, 0, &whole, MEM_RESET, PAGE_READWRITE);
 }
 
-void clean(uint32_t* from, uint32_t* to) {
+// What the processor says about its caches.
+static uint64_t caches() {
     // On some systems every look at this register is a call of the kernel.
     static uint64_t known = 0;
     uint64_t kinds = __atomic_load_n(&known, __ATOMIC_RELAXED);
@@ -65,11 +67,25 @@ void clean(uint32_t* from, uint32_t* to) {
         asm volatile("mrs %0, ctr_el0" : "=r"(kinds));
         __atomic_store_n(&known, kinds, __ATOMIC_RELAXED);
     }
+    return kinds;
+}
+
+void clean(uint32_t* from, uint32_t* to) {
+    const uint64_t kinds = caches();
     const uint64_t data = 4ull << (kinds >> 16 & 15), code = 4ull << (kinds & 15), end = uint64_t(to);
     // Some processors keep both caches alike by themselves, and say so.
     if (!(kinds >> 28 & 1)) for (uint64_t at = uint64_t(from) & ~(data - 1); at < end; at += data) asm volatile("dc cvau, %0" : : "r"(at) : "memory");
     asm volatile("dsb ish" : : : "memory");
     if (!(kinds >> 29 & 1)) for (uint64_t at = uint64_t(from) & ~(code - 1); at < end; at += code) asm volatile("ic ivau, %0" : : "r"(at) : "memory");
+    asm volatile("dsb ish; isb" : : : "memory");
+}
+
+void cleanWords(uint32_t* const* words, size_t count) {
+    if (!count) return;
+    const uint64_t kinds = caches();
+    if (!(kinds >> 28 & 1)) for (size_t n = 0; n < count; n++) asm volatile("dc cvau, %0" : : "r"(words[n]) : "memory");
+    asm volatile("dsb ish" : : : "memory");
+    if (!(kinds >> 29 & 1)) for (size_t n = 0; n < count; n++) asm volatile("ic ivau, %0" : : "r"(words[n]) : "memory");
     asm volatile("dsb ish; isb" : : : "memory");
 }
 
@@ -81,13 +97,95 @@ uint64_t ticks() {
     return now / rate * 1000000000 + now % rate * 1000000000 / rate;
 }
 
-void waitWhile(const uint32_t* value, uint32_t is) {
+constexpr auto WHAT_IT_IS = static_cast<THREADINFOCLASS>(0), HOW_URGENT_IT_IS = static_cast<THREADINFOCLASS>(3), WHERE_IT_MAY_RUN = static_cast<THREADINFOCLASS>(4);
+struct Thread { NTSTATUS exit; void* block; void* id[2]; uint64_t affinity; LONG priority[2]; };
+
+// The fastest cores, as the system beneath Windows says. Nothing where it does not say anything.
+static uint64_t fastestCores() {
+    WCHAR name[] = L"\\??\\unix\\sys\\devices\\system\\cpu\\cpu00\\cpufreq\\cpuinfo_max_freq";
+    WCHAR* number = name;
+    while (*number != L'0') number++;
+    uint32_t most = 0;
+    uint64_t fastest = 0;
+    for (uint32_t core = 0; core < 64; core++) {
+        WCHAR now[sizeof(name) / 2];
+        memcpy(now, name, sizeof(name));
+        WCHAR* at = now + (number - name);
+        if (core >= 10) *at++ = WCHAR(L'0' + core / 10);
+        *at++ = WCHAR(L'0' + core % 10);
+        memcpy(at, number + 2, sizeof(name) - size_t(number + 2 - name) * 2);
+        char text[16];
+        const size_t size = nt::readFile(now, text, sizeof(text));
+        if (!size) break;
+        uint32_t speed = 0;
+        for (size_t n = 0; n < size && text[n] >= '0' && text[n] <= '9'; n++) speed = speed * 10 + uint32_t(text[n] - '0');
+        if (speed > most) fastest = 0;
+        if (speed >= most) fastest |= 1ull << core;
+        if (speed > most) most = speed;
+    }
+    return fastest;
+}
+
+FastestCore::FastestCore() {
+    uint64_t fastest = fastestCores();
+    Thread now = {};
+    if (!fastest || NtQueryInformationThread(nt::THREAD, WHAT_IT_IS, &now, sizeof(now), nullptr) || !(fastest & now.affinity)) return;
+    fastest &= now.affinity;
+    if (fastest != now.affinity && !NtSetInformationThread(nt::THREAD, WHERE_IT_MAY_RUN, &fastest, sizeof(fastest))) before = now.affinity;
+}
+
+FastestCore::~FastestCore() {
+    if (before) NtSetInformationThread(nt::THREAD, WHERE_IT_MAY_RUN, &before, sizeof(before));
+}
+
+void waitWhile(const uint32_t* value, uint32_t is, uint32_t longest) {
     LARGE_INTEGER time;
-    time.QuadPart = -100000;  // a hundredth of a second from now
+    time.QuadPart = -10000 * int64_t(longest);  // so long from now
     RtlWaitOnAddress(value, &is, 4, &time);
 }
 void wake(const uint32_t* value) { RtlWakeAddressSingle(value); }
 void wakeAll(const uint32_t* value) { RtlWakeAddressAll(value); }
+
+namespace {
+
+struct Work {
+    void (*what)(void*);
+    void* with;
+};
+
+ULONG WINAPI workAside(void* given) {
+#ifdef __arm64ec__
+    // Memory that we ask for ourselves is no news for us.
+    (*reinterpret_cast<uint8_t**>(nt::thread() + 0x1788))[1] = 1;
+#endif
+    const Work work = *static_cast<Work*>(given);
+    delete static_cast<Work*>(given);
+    Thread now = {};
+    if (!NtQueryInformationThread(nt::THREAD, WHAT_IT_IS, &now, sizeof(now), nullptr)) {
+        uint64_t others = now.affinity & ~fastestCores();
+        if (others && others != now.affinity) NtSetInformationThread(nt::THREAD, WHERE_IT_MAY_RUN, &others, sizeof(others));
+    }
+    LONG less = -2;
+    NtSetInformationThread(nt::THREAD, HOW_URGENT_IT_IS, &less, sizeof(less));
+    work.what(work.with);
+    // No library was told of this thread, so none is told that it is over.
+    NtTerminateThread(nt::THREAD, 0);
+    return 0;
+}
+
+}  // namespace
+
+bool startThread(void (*what)(void*), void* with) {
+    constexpr ULONG NO_LIBRARIES = 0x2 | 0x20;
+    auto* const work = new Work{what, with};
+    HANDLE thread = nullptr;
+    if (NtCreateThreadEx(&thread, THREAD_ALL_ACCESS, nullptr, nt::PROCESS, workAside, work, NO_LIBRARIES, 0, 0x10000, 0x40000, nullptr)) {
+        delete work;
+        return false;
+    }
+    NtClose(thread);
+    return true;
+}
 
 uint32_t self() { return *reinterpret_cast<uint32_t*>(nt::thread() + 0x48); }
 
@@ -116,7 +214,15 @@ bool rescue(Lock& lock, Seen& seen) {
     OBJECT_ATTRIBUTES none = {};
     none.Length = sizeof(none);
     struct { HANDLE process, thread; } id = {nullptr, reinterpret_cast<HANDLE>(uint64_t(owner))};
-    if (NtOpenThread(&thread, THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, &none, &id)) return false;
+    const NTSTATUS failed = NtOpenThread(&thread, THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, &none, &id);
+    // At the end of a program all threads but one are over at once, whatever they had.
+    Thread state = {};
+    const bool isOver = failed ? failed == STATUS_INVALID_CID :
+        !NtQueryInformationThread(thread, WHAT_IT_IS, &state, sizeof(state), nullptr) && state.exit != STATUS_PENDING;
+    if (failed || isOver) {
+        if (!failed) NtClose(thread);
+        return isOver && (uint32_t(now) & ~1u) == owner && lock.change(now, me | 1);
+    }
     // Whether it has stood still for so long, and with the lock all the time.
     const auto stands = [&] {
         const uint32_t turn = __atomic_load_n(&lock.turn, __ATOMIC_RELAXED);
@@ -181,6 +287,23 @@ bool isSet(const WCHAR* name, bool otherwise) {
     return text[0] != L'0';
 }
 
+size_t readFile(const WCHAR* name, void* to, size_t size) {
+    UNICODE_STRING text;
+    RtlInitUnicodeString(&text, name);
+    OBJECT_ATTRIBUTES what = {};
+    what.Length = sizeof(what);
+    what.ObjectName = &text;
+    HANDLE file = nullptr;
+    IO_STATUS_BLOCK status = {};
+    if (NtCreateFile(&file, FILE_GENERIC_READ, &what, &status, nullptr, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            FILE_OPEN, FILE_SYNCHRONOUS_IO_NONALERT | FILE_NON_DIRECTORY_FILE, nullptr, 0)) return 0;
+    LARGE_INTEGER from = {};
+    status = {};
+    const NTSTATUS failed = NtReadFile(file, nullptr, nullptr, nullptr, &status, to, ULONG(size), &from, nullptr);
+    NtClose(file);
+    return failed ? 0 : size_t(status.Information);
+}
+
 void say(const char* words, uint64_t number) {
     char line[160];
     size_t length = 0;
@@ -193,13 +316,6 @@ void say(const char* words, uint64_t number) {
     line[length++] = '\n';
     line[length] = 0;
     __wine_dbg_output(line);
-}
-
-bool hasNewerLoads() {
-    // The system answers this in place of the processor.
-    uint64_t features;
-    asm volatile("mrs %0, S3_0_C0_C6_1" : "=r"(features));
-    return features >> 20 & 15;
 }
 
 }  // namespace nt

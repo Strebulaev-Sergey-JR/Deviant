@@ -159,7 +159,7 @@ void Translator::floating(const Instruction& i) {
                 constantAdd(false, true, false, T2, T2, 16383 - 512, BRIEF);
                 lsr(false, T3, T2, 10);
                 cbnz(false, T3, odd);
-                tbz(T0, 63, odd);
+                ifBit(false, T0, 63, odd);
                 push87();
                 wholeToFloatUnsigned(V0, T0);
                 constantAdd(false, false, false, T2, T2, 1023 - 512 - 63, BRIEF);

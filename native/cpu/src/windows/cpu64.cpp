@@ -155,7 +155,7 @@ extern "C" __attribute__((naked)) void resumeProgram(State*) {
 
 static_assert(offsetof(State, gpr) == 0 && offsetof(State, pc) == 0x80 && offsetof(State, address) == 0x88);
 static_assert(offsetof(State, vector) == 0x130 && offsetof(State, table) == 0xC0 && offsetof(State, frame) == 0xC8);
-static_assert(offsetof(State, rounding) == 0x118 && offsetof(State, top) == 0x108);
+static_assert(offsetof(State, rounding) == 0x118 && offsetof(State, top) == 0x108 && offsetof(State, returns) == 0x3A0);
 
 asm(R"(
     .text
@@ -186,6 +186,14 @@ RetToEntryThunk:
     ldp x11, x12, [x10]
     cmp x11, x9
     b.ne 1f
+    // If this comes back from a call that x86 code noted down, that is over now.
+    ldr x7, [x17, #0x3A0]
+    ldr x11, [x7]
+    eor x11, x11, x9
+    lsl x11, x11, #16
+    add x10, x7, #16
+    cmp x11, #0
+    csel x7, x10, x7, eq
     mov x23, sp
     ldr x10, [x16, #8]
     and x10, x10, #~15
@@ -216,6 +224,7 @@ RetToEntryThunk:
     // their places. The numbers of the x87 unit do not outlive a call.
     .globl leaveProgram
 leaveProgram:
+    str x7, [x28, #0x3A0]
     ldr x16, [x18, #0x1788]
     strh wzr, [x16]
     ldr x10, [x28, #0x118]

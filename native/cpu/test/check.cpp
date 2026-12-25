@@ -2,7 +2,6 @@
 // Usage: check 32|64 CASES PROGRAM RESULTS
 #include <signal.h>
 #include <sys/time.h>
-#include <sys/auxv.h>
 #include <ucontext.h>
 
 #include <algorithm>
@@ -38,18 +37,22 @@ size_t readCode(void*, uint64_t from, uint8_t* to, size_t count) {
 }
 
 cpu::Machine* current = nullptr;
-uint32_t replaced = 0;
+uint32_t replaced = 0, caseNumber = 0;
+cpu::State* running = nullptr;
 
-void stopped(int signal, siginfo_t*, void* context) {
+void stopped(int signal, siginfo_t* info, void* context) {
     auto& machine = static_cast<ucontext_t*>(context)->uc_mcontext;
     void* const at = reinterpret_cast<void*>(machine.pc);
     if (signal == SIGBUS && current && current->holds(at) && current->unaligned(at)) {
         replaced++;
         return;
     }
-    printf("signal %d at %llx, instruction %08x of %llx\n", signal, (unsigned long long)machine.pc, *static_cast<uint32_t*>(at),
-        current && current->holds(at) ? (unsigned long long)current->instructionAt(at) : 0ull);
-    fflush(stdout);
+    if (signal == SIGALRM) printf("this does not come to an end\n");
+    // The place itself may be what is wrong, so nothing is read from there before the rest is told.
+    printf("signal %d at %llx for %llx, case %u, x17 %llx, x30 %llx\n", signal, (unsigned long long)machine.pc, (unsigned long long)info->si_addr,
+        caseNumber, (unsigned long long)machine.regs[17], (unsigned long long)machine.regs[30]);
+    if (running) printf("    last stop %u at %llx, top %u\n", uint32_t(running->stop), (unsigned long long)running->pc, running->top);
+    if (signal != SIGALRM && current && current->holds(at)) printf("    instruction %08x of %llx\n", *static_cast<uint32_t*>(at), (unsigned long long)current->instructionAt(at));
     _exit(3);
 }
 
@@ -120,8 +123,11 @@ const char* const NAMES[16] = {"ax", "cx", "dx", "bx", "sp", "bp", "si", "di", "
 // Some threads fill one room for code after the other, while others only go in and out.
 bool changesRooms(cpu::Options options) {
     options.strict = true;
-    options.newer = options.fences = false;
-    options.room = 1 << 20;
+    options.loads = cpu::Loads::Acquire;
+    options.stores = cpu::Stores::Release;
+    options.room = 4 << 20;
+    options.often = 10;
+    options.apart = true;
     cpu::Machine runner(options);
     if (!runner.ready()) return false;
     current = &runner;
@@ -159,6 +165,147 @@ bool changesRooms(cpu::Options options) {
     return !wrong && rooms >= 4;
 }
 
+cpu::Care watched(void*, uint64_t) { return cpu::Care::Watched; }
+cpu::Care loose(void*, uint64_t) { return cpu::Care::Loose; }
+
+// Loops that are translated once more as a whole by another thread, while the program goes on running
+// them and now and then changes them.
+bool changesLoops(cpu::Options options) {
+    options.strict = true;
+    options.loads = cpu::Loads::Acquire;
+    options.stores = cpu::Stores::Release;
+    options.room = 128 << 20;
+    options.care = watched;
+    options.often = 4;
+    options.apart = true;
+    constexpr uint32_t LOOPS = 8, TIMES = 2000;
+    // mov ecx, 2000; xor eax, eax; again: add eax, NUMBER; test cl, 1; jz over; nop; over: dec ecx; jnz again; int3
+    const uint8_t code[] = {0xB9, 0xD0, 0x07, 0, 0, 0x31, 0xC0, 0x83, 0xC0, 1, 0xF6, 0xC1, 1, 0x74, 1, 0x90, 0xFF, 0xC9, 0x75, 0xF3, 0xCC};
+    constexpr size_t NUMBER = 9;
+    uint64_t wholes = 0, closed = 0, kept = 0;
+    std::atomic<uint32_t> wrong = 0;
+    for (int round = 0; round < 20; round++) {
+        cpu::Machine runner(options);
+        if (!runner.ready()) return false;
+        current = &runner;
+        for (uint32_t n = 0; n < LOOPS; n++) memcpy(reinterpret_cast<void*>(CODE + 64 * n), code, sizeof(code));
+        std::atomic<bool> finish = false;
+        const auto runs = [&](cpu::State& state, uint32_t loop) {
+            state.pc = CODE + 64 * loop;
+            return runner.run(state, FINISH) == cpu::Stop::Breakpoint ? uint32_t(state.gpr[0]) : 0;
+        };
+        std::vector<std::thread> all;
+        for (int t = 0; t < 2; t++) all.emplace_back([&] {
+            cpu::State state;
+            for (uint32_t n = 0; !finish; n++) {
+                const uint32_t sum = runs(state, n / 64 % LOOPS);
+                if (sum < TIMES || sum > TIMES * 100) wrong++;
+            }
+            runner.forgetThread(state);
+        });
+        cpu::State state;
+        for (uint32_t n = 0; n < 4000; n++) {
+            const uint32_t loop = n / 32 % LOOPS;
+            auto* const number = reinterpret_cast<uint8_t*>(CODE + 64 * loop + NUMBER);
+            if (n % 8 == 0) runner.forget(CODE + 64 * loop, 64, [&] { if (n % 256 == 0) *number = uint8_t(1 + n / 256 % 100); });
+            if (runs(state, loop) != TIMES * *number) wrong++;
+        }
+        finish = true;
+        for (std::thread& t : all) t.join();
+        runner.forgetThread(state);
+        const cpu::Counts counts = runner.counts();
+        wholes += counts.wholes;
+        closed += counts.closed;
+        kept += counts.kept;
+    }
+    const bool good = !wrong && wholes >= 20 && closed && kept;
+    printf("%s: loops were translated as a whole %llu times, which was over %llu times, and code was kept %llu times, %u runs went wrong\n",
+        good ? "right" : "WRONG", (unsigned long long)wholes, (unsigned long long)closed, (unsigned long long)kept, wrong.load());
+    return good;
+}
+
+// Code that is written while nothing in it changes, or only a little of it.
+bool looksAgain(cpu::Options options) {
+    options.strict = true;
+    options.loads = cpu::Loads::Acquire;
+    options.stores = cpu::Stores::Release;
+    options.room = 128 << 20;
+    options.care = watched;
+    bool good = true;
+    const auto expect = [&](const char* what, bool right) {
+        if (!right) printf("WRONG: %s\n", what);
+        good &= right;
+    };
+    // mov eax, 1; jmp over; then at 32: add eax, 2; int3
+    uint8_t code[64] = {0xB8, 1, 0, 0, 0, 0xEB, 32 - 7};
+    const uint8_t second[] = {0x83, 0xC0, 2, 0xCC};
+    memcpy(code + 32, second, sizeof(second));
+    auto* const at = reinterpret_cast<uint8_t*>(CODE);
+    memcpy(at, code, sizeof(code));
+    {
+        cpu::Machine runner(options);
+        if (!runner.ready()) return false;
+        current = &runner;
+        cpu::State state;
+        const auto gives = [&](uint32_t number) {
+            state.pc = CODE;
+            return runner.run(state, FINISH) == cpu::Stop::Breakpoint && uint32_t(state.gpr[0]) == number;
+        };
+        expect("code before any change", gives(3) && gives(3));
+        const uint64_t blocks = runner.counts().blocks;
+        runner.forget(CODE, 64);
+        expect("code that stayed the same", gives(3) && gives(3));
+        expect("nothing translated for that", runner.counts().blocks == blocks && runner.counts().kept == 2);
+        at[34] = 5;
+        runner.forget(CODE, 64);
+        expect("code of which a part changed", gives(6) && gives(6));
+        expect("only that part translated", runner.counts().blocks == blocks + 1 && runner.counts().kept == 3);
+        at[34] = 7;
+        runner.forget(CODE + 34, 1);
+        const uint64_t entries = runner.counts().entries;
+        expect("code that is jumped to straight", gives(8) && runner.counts().kept == 3);
+        expect("the jump still joined", gives(8) && gives(8) && runner.counts().entries <= entries + 4);
+        // A stretch that starts with a jump, and rests while the place it goes to is made anew.
+        // At 64: nop; jmp to 96; at 96: mov eax, 1; int3
+        const uint8_t jump[] = {0x90, 0xEB, 29}, last[] = {0xB8, 1, 0, 0, 0, 0xCC};
+        memcpy(at + 64, jump, sizeof(jump));
+        memcpy(at + 96, last, sizeof(last));
+        const auto from = [&](uint32_t place, uint32_t number) {
+            state.pc = CODE + place;
+            return runner.run(state, FINISH) == cpu::Stop::Breakpoint && uint32_t(state.gpr[0]) == number;
+        };
+        expect("a jump alone", from(64, 1) && from(64, 1));
+        for (uint8_t n = 2; n < 6; n++) {
+            at[97] = n;
+            runner.forget(CODE + 64, 64);
+            expect("where a jump leads", from(96, n));
+            at[66] = n % 2 ? 29 : 61;
+            memcpy(at + 128, last, sizeof(last));
+            at[129] = 77;
+            expect("a jump that changed", from(64, n % 2 ? n : 77) && from(64, n % 2 ? n : 77));
+        }
+        runner.forgetThread(state);
+    }
+    options.care = loose;
+    cpu::Machine runner(options);
+    if (!runner.ready()) return false;
+    current = &runner;
+    cpu::State state;
+    bool right = true;
+    for (uint32_t n = 0; n < 20000; n++) {
+        // Nobody says that anything changed.
+        if (n % 5000 < 100) at[34] = uint8_t(n % 100);
+        state.pc = CODE;
+        right &= runner.run(state, FINISH) == cpu::Stop::Breakpoint && uint32_t(state.gpr[0]) == at[34] + 1u;
+    }
+    expect("code that looks after itself", right);
+    // The first part never changes, but wants to know now and then whether it still has to look.
+    expect("another look after a while", runner.counts().blocks >= 400 + 4 && runner.counts().blocks < 400 + 40);
+    runner.forgetThread(state);
+    printf("%s: code is looked at again\n", good ? "right" : "WRONG");
+    return good;
+}
+
 }  // namespace
 
 int main(int count, char** arguments) {
@@ -167,7 +314,7 @@ int main(int count, char** arguments) {
     struct sigaction action = {};
     action.sa_sigaction = stopped;
     action.sa_flags = SA_SIGINFO;
-    for (const int signal : {SIGBUS, SIGSEGV, SIGILL}) sigaction(signal, &action, nullptr);
+    for (const int signal : {SIGBUS, SIGSEGV, SIGILL, SIGALRM}) sigaction(signal, &action, nullptr);
     const bool wide = atoi(arguments[1]) == 64;
     const uint32_t cases = uint32_t(atoi(arguments[2]));
     FILE* in = fopen(arguments[4], "rb");
@@ -177,7 +324,11 @@ int main(int count, char** arguments) {
     options.wide = wide;
     options.read = readCode;
     std::unique_ptr<cpu::Machine> machine;
-    const bool hasNewer = getauxval(AT_HWCAP) >> 15 & 1;  // the loads of ARMv8.3
+    const cpu::Extras extras = cpu::system::extras();
+    const bool hasNewer = extras.newer;
+    options.extras = extras;
+    printf("this processor has newer loads %d, also with a distance %d, changes at once %d, check sums %d, AES %d, multiplies bits %d\n",
+        extras.newer, extras.offsets, extras.atomics, extras.checkSum, extras.aes, extras.multiply);
     void* table = nullptr;
     uint32_t wrong = 0;
 
@@ -198,8 +349,19 @@ int main(int count, char** arguments) {
         // Now and then a new start, also with the other way to treat memory.
         if (n % 2000 == 0) {
             options.strict = n / 2000 % 2 == 0;
-            options.newer = hasNewer && n / 2000 % 4 == 0;
-            options.fences = n / 2000 % 8 == 2;
+            options.loads = n / 2000 % 8 == 2 ? cpu::Loads::Fenced : hasNewer && n / 2000 % 4 == 0 ? cpu::Loads::Newer : cpu::Loads::Acquire;
+            options.stores = n / 2000 % 16 == 2 ? cpu::Stores::Fenced : n / 2000 % 16 == 4 ? cpu::Stores::Barred : cpu::Stores::Release;
+            // The older instructions have to do as well.
+            const bool all = n / 4000 % 2 == 0;
+            options.extras.offsets = extras.offsets && all;
+            options.extras.atomics = extras.atomics && all;
+            options.extras.checkSum = extras.checkSum && all;
+            // Here code changes with every case, which may be told in different ways.
+            options.care = n / 2000 % 3 == 1 ? watched : n / 2000 % 3 == 2 ? loose : nullptr;
+            // Mostly each piece is translated as a whole as soon as it comes.
+            options.often = n / 2000 % 5 < 3 ? 0 : -1;
+            options.apart = false;
+            alarm(60);
             machine = std::make_unique<cpu::Machine>(options);
             if (!machine->ready()) return 2;
             table = nullptr;
@@ -218,7 +380,10 @@ int main(int count, char** arguments) {
         state.control = 0x27F;
         state.pc = CODE;
         state.table = table;
+        running = &state;
+        caseNumber = n;
         const cpu::Stop stop = machine->run(state, 0);
+        running = nullptr;
         table = state.table;
         machine->forget(CODE, c.code.size() + 1);
 
@@ -270,15 +435,26 @@ int main(int count, char** arguments) {
     }
     printf("%u of %u cases are wrong, %u loads and stores were replaced\n", wrong, cases, replaced);
 
+    alarm(120);
+    options.extras = extras;
     if (!loadProgram(arguments[3])) return 2;
     uint32_t expected[PROGRAMS];
     if (fread(expected, sizeof(expected), 1, in) != 1) return 2;
-    printf("fences are %s than ordered loads, %s than newer ones\n", cpu::system::fencesAreFaster(false) ? "faster" : "no faster",
-        !hasNewer ? "unlike" : cpu::system::fencesAreFaster(true) ? "faster" : "no faster");
+    for (const bool newer : {false, true}) {
+        if (newer && !hasNewer) continue;
+        cpu::Options best;
+        cpu::system::fastestOrder(best, newer);
+        printf("the fastest order %s: %s loads, %s stores\n", newer ? "with all there is" : "of old processors",
+            best.loads == cpu::Loads::Fenced ? "fenced" : best.loads == cpu::Loads::Newer ? "newer" : "acquiring", best.stores == cpu::Stores::Fenced ? "fenced" : best.stores == cpu::Stores::Barred ? "barred" : "releasing");
+    }
     // What became of one program, to be read.
     for (uint32_t which = 0; which < PROGRAMS; which++) {
         options.strict = true;
-        options.newer = false;
+        options.loads = cpu::Loads::Acquire;
+        options.stores = cpu::Stores::Release;
+        options.care = nullptr;
+        options.often = 0;
+        options.apart = false;
         cpu::Machine runner(options);
         cpu::State state;
         prepare(state, which, wide);
@@ -316,12 +492,26 @@ int main(int count, char** arguments) {
             fwrite(runner.counts().code, 4, runner.counts().words + 400, out);
             fclose(out);
         }
+        // What was translated as a whole lies in the second part of the room.
+        const std::string whole = "whole" + std::to_string(which) + ".bin";
+        if (FILE* out = fopen(whole.c_str(), "wb")) {
+            fwrite(static_cast<const uint8_t*>(runner.counts().code) + (1 << 20), 4, runner.counts().words, out);
+            fclose(out);
+        }
     }
-    for (const std::string way : {"ordered", "newer", "fenced", "loose", "crowded"}) {
+    for (const std::string way : {"ordered", "newer", "fenced", "barred", "told", "loose", "first", "whole", "crowded", "suspicious"}) {
         if (way == "newer" && !hasNewer) continue;
         options.strict = way != "loose";
-        options.newer = way == "newer";
-        options.fences = way == "fenced";
+        options.loads = way == "newer" ? cpu::Loads::Newer : way == "fenced" || way == "barred" ? cpu::Loads::Fenced : cpu::Loads::Acquire;
+        options.stores = way == "fenced" ? cpu::Stores::Fenced : way == "barred" ? cpu::Stores::Barred : cpu::Stores::Release;
+        // The program says that order matters for one in eight of its instructions.
+        options.free = way != "told" ? nullptr : +[](void*, uint64_t from, uint64_t to, uint64_t* bits) {
+            for (uint64_t at = from; at < to; at++) if (at * 2654435761u >> 29 & 7) bits[(at - from) / 64] |= 1ull << (at - from) % 64;
+        };
+        options.care = way == "suspicious" ? loose : nullptr;
+        // Only stretches, or all that belongs together at once, or as it is for programs.
+        options.often = way == "first" ? -1 : way == "whole" ? 0 : 10;
+        options.apart = way != "whole";
         // Here the room for code is too small for even one program at once.
         options.room = way == "crowded" ? 8 << 10 : 128 << 20;
         cpu::Machine runner(options);
@@ -331,6 +521,7 @@ int main(int count, char** arguments) {
         for (uint32_t which = 0; which < PROGRAMS; which++) {
             cpu::State state;
             prepare(state, which, wide);
+            alarm(60);
             const double start = now();
             const cpu::Stop stop = runner.run(state, FINISH);
             const double first = now() - start;
@@ -356,9 +547,16 @@ int main(int count, char** arguments) {
                 uint32_t(state.gpr[0]), expected[which]);
         }
         const cpu::Counts counts = runner.counts();
-        printf("%llu stretches, %llu instructions became %llu, which took %.2f ms\n", (unsigned long long)counts.blocks,
-            (unsigned long long)counts.instructions, (unsigned long long)counts.words, learning);
+        printf("%llu stretches, %llu instructions became %llu and %llu that are seldom needed, %llu times whole parts, which took %.2f ms\n",
+            (unsigned long long)counts.blocks, (unsigned long long)counts.instructions, (unsigned long long)counts.words,
+            (unsigned long long)counts.coldWords, (unsigned long long)counts.wholes, learning);
     }
+    alarm(120);
+    options.care = nullptr;
     if (!changesRooms(options)) wrong++;
+    options.care = watched;
+    if (!changesRooms(options)) wrong++;
+    if (!looksAgain(options)) wrong++;
+    if (!changesLoops(options)) wrong++;
     return wrong ? 1 : 0;
 }

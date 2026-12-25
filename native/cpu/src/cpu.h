@@ -22,6 +22,8 @@ enum class Stop : uint32_t {
     Unknown,             // an instruction that is not known, or code that cannot be read
     Full,                // no room for more translated code
     Stale,               // seen only by the runner: the code is not what it was
+    Again,               // seen only by the runner: the code may not be what it was
+    Often,               // seen only by the runner: this stretch ran often enough to be worth more work
     Foreign,             // came to code that is not x86
 };
 
@@ -58,6 +60,11 @@ struct alignas(16) State {
     // What ARM code last loaded from an odd address, to store there next.
     uint64_t exclusive = 0, exclusiveValue = 0;
     uint32_t exclusiveSize = 0;
+    // Where the calls that have not come back yet are noted down: for each the program's address it
+    // returns to, and the translated code for that. The processor foresees where its own returns go,
+    // so the program's returns are made to be some as well, if they find there what they expect.
+    // Whatever is in the list may be used at any time, so nobody has to keep it in order.
+    uint64_t returns = 0;
 
     uint32_t flags() const;  // as x86 keeps them
     void setFlags(uint32_t flags);
@@ -67,24 +74,76 @@ struct alignas(16) State {
     void loadFloat(const uint8_t* from);
 };
 
+// How the program's code at some place may change once it was read.
+enum class Care : uint8_t {
+    None,     // only together with all that was mapped there
+    Watched,  // word of it comes before, but mostly little really changes
+    Loose,    // at any moment, so what was made of it has to look at it each time
+};
+
+// The ways to keep the order of memory that x86 promises. Which is the fastest differs between processors.
+enum class Loads : uint8_t {
+    Acquire,  // what ARM has for this, though it asks for more order than x86
+    Newer,    // the loads of ARMv8.3 that ask for just as much
+    Fenced,   // plain ones with a fence behind them
+};
+enum class Stores : uint8_t {
+    Release,
+    Fenced,  // plain ones with a fence for stores before them
+    Barred,  // the same with a fence for everything, which some do faster
+};
+
+// What a processor may have beyond the first ones of 64 bits. Nothing of it is needed.
+struct Extras {
+    bool newer = false;     // Loads::Newer
+    bool offsets = false;   // those and the stores that keep the order, with a distance
+    bool atomics = false;   // memory is read and changed by one instruction
+    bool checkSum = false;  // CRC32
+    bool aes = false;
+    bool multiply = false;  // without carries
+};
+
 struct Options {
     bool wide = false;    // 64-bit code
-    bool newer = false;   // the processor has the loads of ARMv8.3 that ask for no more order than x86
-    bool fences = false;  // plain loads with a fence behind them, which some processors do faster
     bool strict = true;   // other threads see memory change in the order x86 promises
+    Loads loads = Loads::Acquire;
+    Stores stores = Stores::Release;
+    Extras extras;
     bool avx = false;     // tells the program that there is AVX; without that it works, but is not told of
     size_t room = 128u << 20;  // a direct jump reaches no further
+    // Code that ran so often, as a power of two, is translated again together with all that belongs to
+    // it, on a thread of its own or by whoever comes there. Below zero this never happens.
+    int often = 10;
+    bool apart = true;
     // Reads the program's code: how many bytes there were of those asked for.
     size_t (*read)(void* context, uint64_t from, uint8_t* to, size_t count) = nullptr;
     void* context = nullptr;
-    // Whether code there changes so often that it has to look at itself each time it runs.
-    bool (*loose)(void* context, uint64_t pc) = nullptr;
+    // How code that was just read may change. Without this, `forget` always tells of it.
+    Care (*care)(void* context, uint64_t pc) = nullptr;
+    // Tells where the order does not matter, as far as that is known: sets the bit of each byte after
+    // `from` where an instruction starts whose loads and stores may be seen in any order.
+    void (*free)(void* context, uint64_t from, uint64_t to, uint64_t* bits) = nullptr;
+    // Whether what the program's code at `pc` finds at that address never changes.
+    bool (*constant)(void* context, uint64_t pc, uint64_t address) = nullptr;
     // Whether code there is meant for the processor itself.
     bool (*foreign)(void* context, uint64_t pc) = nullptr;
     // Where translated code goes for that, straight, with everything still in the registers and the
     // address in x17. Without this, `run` comes back with Stop::Foreign.
     const void* leave = nullptr;
 };
+
+// What CPUID tells besides what is always there: of the system, and to programs that want to know how
+// well they run also of the translator.
+struct Facts {
+    uint32_t processors = 1;
+    Extras extras;
+    bool strict = true;
+    Loads loads = Loads::Acquire;
+    Stores stores = Stores::Release;
+    uint32_t lists = 0;  // modules that came with a list of what needs order
+    uint32_t wholes = 0;  // how often code that runs often was translated together with all that belongs to it
+};
+extern Facts facts;
 
 // The processor's own registers at some moment.
 struct Registers {
@@ -95,7 +154,11 @@ struct Registers {
 
 struct Counts {
     uint64_t blocks = 0, instructions = 0, words = 0;
+    uint64_t coldWords = 0;      // more of them, which are seldom needed
+    uint64_t wholes = 0;         // how often code was translated once more, with all that belongs to it
+    uint64_t closed = 0;         // how often that was over because the program's code changed
     uint64_t entries = 0;        // how often translated code was started from outside
+    uint64_t kept = 0;           // how often code was looked at again and had stayed the same
     const void* code = nullptr;  // where the latest of it starts
 };
 
@@ -131,8 +194,8 @@ public:
 
     // The program's code there has changed.
     void forget(uint64_t from, uint64_t size);
-    // It may change from now on. `then` lets that happen, once nothing is left of what was translated
-    // and before anything can be translated anew.
+    // It may change from now on. `then` lets that happen, once nobody gets into what was translated
+    // without another look at the program's code, and before anybody can take that look.
     void forget(uint64_t from, uint64_t size, const std::function<void()>& then);
     Counts counts() const;
 

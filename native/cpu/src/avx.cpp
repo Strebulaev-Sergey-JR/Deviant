@@ -48,6 +48,7 @@ void Translator::clearUppers() {
 // Makes a register the same as another, which may not be asked for as a whole any more after this.
 void Translator::become(int reg, int from) {
     forgetLow(reg);
+    used[reg] = used[from];
     if (reg != from) vmov(reg, from);
 }
 
@@ -56,7 +57,7 @@ void Translator::become(int reg, int from) {
 void Translator::lanes(const Instruction& i) {
     const int low = i.code & 0xFF, table = i.code & (M38 | M3A), prefix = i.code & 0x300, d = i.to.reg;
     const bool shifts = !table && ((low >= 0xD1 && low <= 0xD3) || low == 0xE1 || low == 0xE2 || (low >= 0xF1 && low <= 0xF3));
-    const bool compares = (!table && (low == 0x2E || low == 0x2F)) || (table == M3A && low >= 0x60);
+    const bool compares = (!table && (low == 0x2E || low == 0x2F)) || (table == M3A && low >= 0x60 && low <= 0x63);
     const bool changes = i.to.kind == Operand::Vector && !compares;
     Instruction part = i;
     part.op = Op::Vector;
@@ -67,6 +68,7 @@ void Translator::lanes(const Instruction& i) {
     const uint32_t word = i.first >= 0 && changes && i.size == 16 ? oneForOne(fractions ? i.code : table | low) : 0;
     if (word) {
         if (word == EOR && i.from.kind == Operand::Vector && i.from.reg == i.first) {
+            left = 4;
             forgetLow(d);
             vzero(d);
             return clearUpper(d);
@@ -268,7 +270,7 @@ void Translator::wideVector(const Instruction& i) {
             const int b = from(i, i.size, V0), x = lowOf(a, i.size);
             compareAs(V1, x, b, prefix == PF2, imm);
             become(d, whole(a));
-            vmov(newLow(d, i.size), V1);
+            lowTo(newLow(d, i.size), V1, i.size);
             return clearUpper(d);
         }
 
