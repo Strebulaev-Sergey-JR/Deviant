@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit
  * [ownDirect3D] has games draw through Deviant's own Direct3D instead of the ready-made one.
  * [ownTranslator] has Deviant's own translator run their instructions instead of FEX.
  * [store] names what is kept for the next run, see [caches].
+ * [saving] moves what the programs do not use out of memory, see [Savings].
  */
 class Wine(
     private val context: Context,
@@ -22,6 +23,7 @@ class Wine(
     private val ownDirect3D: Boolean = false,
     private val ownTranslator: Boolean = false,
     private val store: String = "windows",
+    private val saving: Boolean = true,
 ) {
     private val runtime = WindowsRuntime.folder(context)
     private val base = File(context.filesDir, "wine")
@@ -298,7 +300,9 @@ class Wine(
         val code = File(folder, "fex")
         code.mkdirs()
         val path = windowsPath(folder)
-        return mapOf(
+        // Steam's own windows have few textures, and theirs change all the time.
+        val textures = if (saving && name != STEAM) mapOf("GAMEDECK_TEXTURE_STORE" to "$path\\textures") else emptyMap()
+        return textures + mapOf(
             "MESA_SHADER_CACHE_DIR" to folder.path,
             "DXVK_SHADER_CACHE_PATH" to path,
             "DXVK_STATE_CACHE_PATH" to path,
@@ -346,7 +350,7 @@ class Wine(
             "WINEFSYNC" to "1",
             // Lets each program move its memory out of the way when the player looks elsewhere.
             "LD_PRELOAD" to File(context.applicationInfo.nativeLibraryDir, "libgamedeck_rest.so").path,
-        ) + caches(store) + graphics(context) + textures() + extra
+        ) + caches(store) + graphics(context) + textures() + (if (saving) Savings.variables(context) else emptyMap()) + extra
     }
 
     /**

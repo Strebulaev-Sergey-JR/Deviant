@@ -56,6 +56,10 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         pick(R.drawable.ic_chip, R.string.option_translator, R.string.option_translator_note, R.array.translators, { it.translator.ordinal }) {
             settings.copy(translator = Translator.entries[it])
         }
+        switch(
+            R.drawable.ic_layers, R.string.option_small_textures, R.string.option_small_textures_note, { it.smallTextures },
+            shown = { settings.direct3d == Direct3D.OWN && settings.saveMemory },
+        ) { settings.copy(smallTextures = it) }
         switch(R.drawable.ic_ratio, R.string.picture_stretched, R.string.picture_stretched_note, { it.stretch }) { settings.copy(stretch = it) }
         switch(R.drawable.ic_bars, R.string.option_fps, R.string.option_fps_note, { it.showFps }) { settings.copy(showFps = it) }
 
@@ -68,6 +72,9 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         }
 
         rows.group(R.string.group_speed)
+        switch(R.drawable.ic_storage, R.string.option_save_memory, R.string.option_save_memory_note, { it.saveMemory }) {
+            settings.copy(saveMemory = it)
+        }
         switch(R.drawable.ic_timer, R.string.option_short_queue, R.string.option_short_queue_note, { it.shortQueue }) {
             settings.copy(shortQueue = it)
         }

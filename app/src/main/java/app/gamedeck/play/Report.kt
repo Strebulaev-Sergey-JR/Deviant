@@ -7,6 +7,7 @@ import android.content.Context
 import android.os.Build
 import app.gamedeck.Games
 import app.gamedeck.Phone
+import app.gamedeck.Savings
 import java.io.File
 import java.io.IOException
 import java.text.SimpleDateFormat
@@ -28,6 +29,8 @@ object Report {
     private const val LIMIT = 12_000
     private const val SAMPLES = 12
     private const val EXITS = 2
+    private const val PROGRAMS = 6
+    private val SIZES = setOf("taken", "saved", "disk")
     private val SIGN_INS = Regex("eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_.-]+")
     private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck|Deviant")
     private val ERRORS = Regex(":err:|^err: |^wine: |Unhandled|Assertion")
@@ -44,11 +47,19 @@ object Report {
         val translator = if (settings.translator == Translator.OWN) "Deviant's own translator" else "FEX"
         // What the player typed stays with the player.
         val chosen = settings.copy(program = null, arguments = "").toString()
-        file(context).writeText("$appId\n${command.joinToString(" ")}\nWith: $direct3d, $translator\n$chosen")
+        file(context).writeText("$appId\n${command.joinToString(" ")}\nWith: $direct3d, $translator\n$chosen\n${free(context)} MB of memory were free before it")
         samples(context).delete()
     }
 
     private fun samples(context: Context) = File(context.filesDir, "memory")
+
+    private fun free(context: Context) = ActivityManager.MemoryInfo().also {
+        context.getSystemService(ActivityManager::class.java).getMemoryInfo(it)
+    }.availMem shr 20
+
+    /** Kilobytes that a file of the kernel about a process counts under [name]. */
+    private fun count(text: String, name: String) = text.lineSequence().firstOrNull { it.startsWith("$name:") }
+        ?.filter(Char::isDigit)?.toLongOrNull() ?: 0L
 
     /**
      * Notes what memory is free and what the Windows programs hold. When Android ends a game for
@@ -57,20 +68,22 @@ object Report {
     fun sample(context: Context, seconds: Long) {
         val memory = ActivityManager.MemoryInfo()
         context.getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
+        var compressed = 0L
+        var disk = 0L
         val programs = File("/proc").listFiles().orEmpty().mapNotNull { process ->
             val name = read(File(process, "cmdline")).split('\u0000').firstOrNull { it.endsWith(".exe", ignoreCase = true) }
                 ?: return@mapNotNull null
-            // What was moved out to compressed memory is still held.
-            val kilobytes = read(File(process, "status")).lineSequence()
-                .filter { it.startsWith("VmRSS:") || it.startsWith("VmSwap:") }
-                .sumOf { it.filter(Char::isDigit).toLongOrNull() ?: 0L }
-            name.substringAfterLast('\\').substringAfterLast('/') to kilobytes
+            val status = read(File(process, "status"))
+            compressed += count(status, "VmSwap")
+            disk += Savings.of(context, process.name.toInt())["disk"] ?: 0L
+            name.substringAfterLast('\\').substringAfterLast('/') to count(status, "VmRSS")
         }
         val held = programs.sumOf { it.second }
         val largest = programs.sortedByDescending { it.second }.take(4)
             .joinToString { "${it.first} ${it.second shr 10}" }
         val line = "  ${seconds}s: ${memory.availMem shr 20} MB free of ${memory.totalMem shr 20}, " +
-            "Windows programs hold ${held shr 10} MB ($largest)"
+            "Windows programs hold ${held shr 10} MB ($largest), " +
+            "${compressed shr 10} compressed, ${disk shr 10} on the disk"
         val file = samples(context)
         val before = if (file.isFile) file.readLines() else emptyList()
         file.writeText((before + line).takeLast(SAMPLES).joinToString("\n"))
@@ -113,6 +126,7 @@ object Report {
         section("Own parts", log?.let { file -> tail(file, OWN_LINES) { it.startsWith("gamedeck: ") && "put to rest" !in it } }.orEmpty())
         val appId = started.substringBefore('\n').toIntOrNull() ?: 0
         section("Memory", samples(context).takeIf { it.isFile }?.readLines().orEmpty().takeLast(8))
+        section("Memory exactly", exactly(context, appId))
         section("Running", running())
         section("Steam for this game", steamState(context, appId))
         section("Ended", exits(context))
@@ -161,6 +175,34 @@ object Report {
             .filter { it.name == "Player.log" && appId > 0 }.maxByOrNull { it.lastModified() }
         val said = game?.let { log -> tail(log, 10) { "steam" in it.lowercase() && ":" in it && "(" !in it } }.orEmpty()
         return listOf("  script: ${state.ifEmpty { "nothing yet" }}") + logon + said.map { "  game: ${it.trim().take(200)}" }
+    }
+
+    /**
+     * What each program really takes: memory that several share counts by its part. The kernel goes
+     * through all of a program's memory for this, so it is done only for a report.
+     */
+    private fun exactly(context: Context, appId: Int): List<String> {
+        val lines = ArrayList<Pair<Long, String>>()
+        val all = LongArray(3)
+        for (process in File("/proc").listFiles().orEmpty()) {
+            val pid = process.name.toIntOrNull() ?: continue
+            val name = read(File(process, "cmdline")).split('\u0000').firstOrNull { it.endsWith(".exe", ignoreCase = true) } ?: continue
+            val rollup = read(File(process, "smaps_rollup"))
+            val state = Savings.of(context, pid)
+            val now = longArrayOf(count(rollup, "Pss"), count(rollup, "SwapPss"), state["disk"] ?: 0L)
+            for (i in all.indices) all[i] += now[i]
+            val way = if (state.isEmpty()) ", not looked after" else ", way ${state["way"]}, ${(state["left"] ?: 0L) shr 10} MB may still be written"
+            lines += now.sum() to "  ${name.substringAfterLast('\\').substringAfterLast('/')}: ${now[0] shr 10} MB, " +
+                "${now[1] shr 10} compressed, ${now[2] shr 10} on the disk$way"
+        }
+        if (lines.isEmpty()) return emptyList()
+        val textures = Savings.ofTextures(context, appId)
+        return listOf(
+            "  all: ${all[0] shr 10} MB, ${all[1] shr 10} compressed, ${all[2] shr 10} on the disk; ${all.sum() shr 10} without saving; ${free(context)} free",
+        ) + lines.sortedByDescending { it.first }.take(PROGRAMS).map { it.second } +
+            if (textures.isEmpty()) emptyList() else listOf("  graphics: " + textures.entries.joinToString { (name, number) ->
+                if (name in SIZES) "$name ${number shr 10} MB" else "$name $number"
+            })
     }
 
     /** Windows' own libraries say little, except the ones for graphics. */

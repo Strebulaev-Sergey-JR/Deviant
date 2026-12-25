@@ -16,6 +16,7 @@ import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
+import android.os.SystemClock
 import android.system.Os
 import android.system.OsConstants
 import android.util.Log
@@ -42,6 +43,7 @@ import app.gamedeck.Memory
 import app.gamedeck.Phone
 import app.gamedeck.R
 import app.gamedeck.Rows
+import app.gamedeck.Savings
 import app.gamedeck.Session
 import app.gamedeck.WindowsRuntime
 import app.gamedeck.Wine
@@ -128,9 +130,12 @@ class GameActivity : Activity(), Desktop.Events {
                 ownDirect3D = settings.direct3d == Direct3D.OWN,
                 ownTranslator = settings.translator == Translator.OWN,
                 store = if (besideSteam || intent.getBooleanExtra(EXTRA_STEAM, false)) Wine.STEAM else appId.toString(),
+                saving = settings.saveMemory,
             )
             // Whatever an earlier game left running would hold on to the old desktop.
             wine.stop()
+            Savings.tidy(this)
+            if (!settings.saveMemory) Savings.textures(this, appId).deleteRecursively()
             SteamClient.tidy(wine)
             say(getString(R.string.preparing_windows))
             wine.prepare()
@@ -160,6 +165,7 @@ class GameActivity : Activity(), Desktop.Events {
             variables["DXVK_CONFIG_FILE"] = Wine.windowsPath(file)
             variables["GAMEDECK_SHORT_QUEUE"] = "1"
         }
+        if (settings.smallTextures) variables["GAMEDECK_TEXTURE_SMALL"] = "1"
         settings.textures.skipped?.let { variables["GAMEDECK_TEXTURE_SKIP"] = it }
         settings.frameLimit.value?.let { variables["WINE_ANDROID_FRAME_RATE"] = it }
         if (settings.showFps) {
@@ -200,7 +206,7 @@ class GameActivity : Activity(), Desktop.Events {
             SteamClient.install(this, wine, ::say)
             signIn()
             steamStarts = true
-            browser = SteamBrowser(start.program.name, appId) { Memory.little(this) || Memory.runningOut(this) }
+            browser = SteamBrowser(applicationContext, start.program.name, appId) { Memory.little(this) || Memory.runningOut(this) }
             return SteamClient.play(this, wine, start.program, gameVariables(), start.arguments, start.folder) to start.folder
         }
         return listOf(Wine.windowsPath(start.program)) + split(start.arguments) to start.folder
@@ -655,10 +661,20 @@ class GameActivity : Activity(), Desktop.Events {
     private fun rest() {
         if (!paused || rested) return
         rested = true
+        // Steam's browser stays stopped and cannot answer.
+        val before = Savings.rests(this) - browser?.paused.orEmpty()
         WinePrograms.rest()
-        // They have to be running to put their memory away, so they are stopped again a moment later.
+        // They have to be running to put their memory away, so they are stopped again only after that.
         WinePrograms.signal(OsConstants.SIGCONT, browser?.paused.orEmpty())
-        root.postDelayed(freeze, REST_TIME)
+        val latest = SystemClock.elapsedRealtime() + LONGEST_REST
+        val whenDone = object : Runnable {
+            override fun run() {
+                if (!paused) return
+                if (Savings.rested(applicationContext, before) || SystemClock.elapsedRealtime() > latest) freeze.run()
+                else root.postDelayed(this, 500)
+            }
+        }
+        root.postDelayed(whenDone, REST_TIME)
     }
 
     override fun onTrimMemory(level: Int) {
@@ -712,6 +728,7 @@ class GameActivity : Activity(), Desktop.Events {
         private const val SAMPLE_EVERY = 3L
         private const val CLOSE_LIBRARY_AFTER = 10_000L
         private const val REST_TIME = 2_000L
+        private const val LONGEST_REST = 20_000L
         private const val REVEAL_AFTER = 20_000L
         private const val EXIT_GRACE = 4_000L
         private const val MENU_WIDTH = 420

@@ -1,0 +1,72 @@
+package app.gamedeck
+
+import android.content.Context
+import android.system.ErrnoException
+import android.system.Os
+import java.io.File
+import java.io.IOException
+
+/**
+ * How games get by with less memory. A quiet thread in every Windows program, see
+ * native/wine/keeper.c, moves what the program does not use to a file on the disk, and code of
+ * Windows' libraries that was made ready once is shared by all programs and by all later runs.
+ */
+object Savings {
+    /** Code made ready for programs: what was not used for longest goes first. */
+    private const val MOST_CODE = 768L shl 20
+
+    private fun moved(context: Context) = File(context.filesDir, "keep")
+    private fun code(context: Context) = File(context.filesDir, "code")
+
+    /** What a game's own Direct3D keeps of its textures lies with everything else kept for the game. */
+    fun textures(context: Context, appId: Int) = File(context.filesDir, "shaders/$appId/textures")
+
+    fun variables(context: Context): Map<String, String> {
+        val moved = moved(context).apply { mkdirs() }
+        val code = code(context).apply { mkdirs() }
+        return mapOf("GAMEDECK_KEEP" to moved.path, "GAMEDECK_KEEP_CODE" to code.path)
+    }
+
+    /** Between two games, when no Windows program runs. */
+    fun tidy(context: Context) {
+        // Moved memory has no name on the disk and goes with its program; only what it said of it stays.
+        moved(context).listFiles().orEmpty().forEach { it.delete() }
+        val files = code(context).listFiles().orEmpty().sortedByDescending { it.lastModified() }
+        var taken = 0L
+        for (file in files) {
+            taken += room(file)
+            if (taken > MOST_CODE) file.delete()
+        }
+    }
+
+    /** These files have holes for the code that nobody has needed yet. */
+    private fun room(file: File) = try {
+        Os.stat(file.path).st_blocks * 512
+    } catch (e: ErrnoException) {
+        0L
+    }
+
+    /** What the thread in the program [pid] last said of itself: names and numbers, sizes in kilobytes. */
+    fun of(context: Context, pid: Int): Map<String, Long> = numbers(File(moved(context), "state-$pid"))
+
+    /** The same of a game's textures, when Deviant's own Direct3D draws it. */
+    fun ofTextures(context: Context, appId: Int): Map<String, Long> = numbers(File(textures(context, appId), "state"))
+
+    /** How often each program has put all of its memory away, to be handed to [rested]. */
+    fun rests(context: Context): Map<Int, Long> = moved(context).list().orEmpty()
+        .mapNotNull { it.removePrefix("state-").toIntOrNull() }
+        .filter { File("/proc/$it").exists() }
+        .associateWith { of(context, it)["rests"] ?: 0L }
+
+    /** Whether all of these programs have done so once more since [before]. */
+    fun rested(context: Context, before: Map<Int, Long>): Boolean {
+        val now = rests(context)
+        return before.all { (pid, count) -> (now[pid] ?: Long.MAX_VALUE) > count }
+    }
+
+    private fun numbers(file: File): Map<String, Long> = try {
+        file.readText().trim().split(' ').chunked(2).filter { it.size == 2 }.associate { (name, number) -> name to (number.toLongOrNull() ?: 0L) }
+    } catch (e: IOException) {
+        emptyMap()
+    }
+}
