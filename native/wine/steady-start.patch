@@ -1,0 +1,205 @@
+Three reasons why Steam hung now and then as it started, all of them found in recordings of hangs.
+
+Files were closed twice. Android keeps each root certificate in a file of its own, and each of these
+some 130 files was closed once by the function that reads it and once more by the one that opened
+it. In between, another thread could open a file and get the same number. Its file was then gone.
+
+A thread was stopped while it held the lock of the dynamic linker. Another one waited for that lock
+to load a library, with the lock of the memory in its hands, and the one who had stopped the thread
+wanted to look at memory before letting it go on. Nobody could move any more. Chrome's sampler of
+stacks, for one, stops threads like that. The lock of the memory is not held any more meanwhile.
+
+Whoever walks a stack comes across all kinds of values, and asks about each whether it is code for
+ARM. For a value that cannot be an address, the answer was read from beyond the end of the map. That
+failed, and so did the search for somebody to deal with it, which walks the same stack.
+
+--- a/dlls/crypt32/unixlib.c
++++ b/dlls/crypt32/unixlib.c
+@@ -503,7 +503,7 @@
+     return TRUE;
+ }
+ 
+-/* Reads the file fd, and imports any certificates in it into store. */
++/* Reads the file fd, and imports any certificates in it into store. The file is closed. */
+ static void import_certs_from_file( int fd )
+ {
+     FILE *fp = fdopen(fd, "r");
+@@ -512,7 +512,11 @@
+     struct DynamicBuffer saved_cert = { 0, 0, NULL };
+     int num_certs = 0;
+ 
+-    if (!fp) return;
++    if (!fp)
++    {
++        close(fd);
++        return;
++    }
+     TRACE("\n");
+     while (fgets(line, sizeof(line), fp))
+     {
+@@ -602,7 +606,10 @@
+         if (fstat(fd, &st) == 0)
+         {
+             if (S_ISREG(st.st_mode))
++            {
+                 import_certs_from_file(fd);
++                return;
++            }
+             else if (S_ISDIR(st.st_mode))
+             {
+                 if (allow_dir)
+--- a/dlls/ntdll/signal_arm64ec.c
++++ b/dlls/ntdll/signal_arm64ec.c
+@@ -1511,8 +1511,19 @@
+  */
+ BOOLEAN WINAPI RtlIsEcCode( ULONG_PTR ptr )
+ {
++    static ULONG_PTR highest;
+     const UINT64 *map = (const UINT64 *)NtCurrentTeb()->Peb->EcCodeBitMap;
+     ULONG_PTR page = ptr / page_size;
++
++    if (!highest)
++    {
++        SYSTEM_BASIC_INFORMATION info;
++
++        if (syscall_NtQuerySystemInformation( SystemBasicInformation, &info, sizeof(info), NULL )) return FALSE;
++        highest = (ULONG_PTR)info.HighestUserAddress;
++    }
++    /* the map ends there, and whoever walks a stack comes across all kinds of values */
++    if (ptr > highest) return FALSE;
+     return (map[page / 64] >> (page & 63)) & 1;
+ }
+ 
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -939,16 +939,18 @@
+ 
+ /***********************************************************************
+  *           release_builtin_module
++ *
++ * The two handles are for the caller to close, once virtual_mutex is not held any more.
+  */
+-static void release_builtin_module( void *module )
++static void release_builtin_module( void *module, void *handles[2] )
+ {
+     struct builtin_module *builtin = get_builtin_module( module );
+ 
+     if (!builtin) return;
+     if (--builtin->refcount) return;
+     list_remove( &builtin->entry );
+-    if (builtin->handle) dlclose( builtin->handle );
+-    if (builtin->unix_handle) dlclose( builtin->unix_handle );
++    handles[0] = builtin->handle;
++    handles[1] = builtin->unix_handle;
+     free( builtin->unix_path );
+     free( builtin );
+ }
+@@ -1011,28 +1013,56 @@
+ 
+ 
+ /***********************************************************************
+- *           load_builtin_unixlib
++ *           open_builtin_unixlib
++ *
++ * The dynamic linker has a lock of its own, and a thread may be stopped by another one while it holds
++ * that. So virtual_mutex must not be held here: whoever stopped the thread may need it before letting
++ * the thread go on.
+  */
+-static NTSTATUS load_builtin_unixlib( void *module, BOOL wow, const void **funcs )
++static void *open_builtin_unixlib( void *module )
+ {
+     sigset_t sigset;
+-    NTSTATUS status = STATUS_DLL_NOT_FOUND;
+     struct builtin_module *builtin;
++    char *path = NULL;
++    void *handle = NULL, *unused;
+ 
+     server_enter_uninterrupted_section( &virtual_mutex, &sigset );
+     if ((builtin = get_builtin_module( module )))
+     {
+-        if (builtin->unix_path && !builtin->unix_handle)
++        handle = builtin->unix_handle;
++        if (!handle && builtin->unix_path) path = strdup( builtin->unix_path );
++    }
++    server_leave_uninterrupted_section( &virtual_mutex, &sigset );
++    if (!path) return handle;
++
++    load_steam_overlay( path );
++    if ((unused = handle = dlopen( path, RTLD_NOW )))
++    {
++        server_enter_uninterrupted_section( &virtual_mutex, &sigset );
++        if (!(builtin = get_builtin_module( module ))) handle = NULL;
++        else if (builtin->unix_handle) handle = builtin->unix_handle;  /* another thread was faster */
++        else
+         {
+-            load_steam_overlay(builtin->unix_path);
+-            builtin->unix_handle = dlopen( builtin->unix_path, RTLD_NOW );
+-            if (!builtin->unix_handle)
+-                WARN_(module)( "failed to load %s: %s\n", debugstr_a(builtin->unix_path), dlerror() );
++            builtin->unix_handle = handle;
++            unused = NULL;
+         }
+-        if (builtin->unix_handle) status = get_unixlib_funcs( builtin->unix_handle, wow, funcs );
++        server_leave_uninterrupted_section( &virtual_mutex, &sigset );
++        if (unused) dlclose( unused );
+     }
+-    server_leave_uninterrupted_section( &virtual_mutex, &sigset );
+-    return status;
++    else WARN_(module)( "failed to load %s: %s\n", debugstr_a(path), dlerror() );
++    free( path );
++    return handle;
++}
++
++
++/***********************************************************************
++ *           load_builtin_unixlib
++ */
++static NTSTATUS load_builtin_unixlib( void *module, BOOL wow, const void **funcs )
++{
++    void *handle = open_builtin_unixlib( module );
++
++    return handle ? get_unixlib_funcs( handle, wow, funcs ) : STATUS_DLL_NOT_FOUND;
+ }
+ 
+ 
+@@ -1050,13 +1080,9 @@
+     {
+         if (!builtin->unix_path) builtin->unix_path = strdup( name );
+         else status = STATUS_IMAGE_ALREADY_LOADED;
+-        if (!builtin->unix_handle)
+-        {
+-            load_steam_overlay(builtin->unix_path);
+-            builtin->unix_handle = dlopen( builtin->unix_path, RTLD_NOW );
+-        }
+     }
+     server_leave_uninterrupted_section( &virtual_mutex, &sigset );
++    open_builtin_unixlib( module );
+     return status;
+ }
+ 
+@@ -7572,6 +7598,7 @@
+     struct file_view *view;
+     unsigned int status = STATUS_NOT_MAPPED_VIEW;
+     sigset_t sigset;
++    void *handles[2] = { NULL, NULL };
+ 
+     if (process != NtCurrentProcess())
+     {
+@@ -7620,7 +7647,7 @@
+         if (view->protect & SEC_IMAGE)
+         {
+             r_debug_remove_module( view->base );
+-            release_builtin_module( view->base );
++            release_builtin_module( view->base, handles );
+         }
+         if (flags & MEM_PRESERVE_PLACEHOLDER) free_pages_preserve_placeholder( view, view->base, view->size );
+         else delete_view( view );
+@@ -7628,6 +7655,8 @@
+     else FIXME( "failed to unmap %p %x\n", view->base, status );
+ done:
+     server_leave_uninterrupted_section( &virtual_mutex, &sigset );
++    if (handles[0]) dlclose( handles[0] );
++    if (handles[1]) dlclose( handles[1] );
+     return status;
+ }
+ 
