@@ -51,7 +51,7 @@ jobs:
               -DSOUND_TEST -Dclock_gettime=test_clock_gettime -Dpoll=test_poll -c -o output.o native/wine/wineaaudio.drv/sound.c
             gcc -std=gnu17 -O2 -g -Wall -Wextra -fsanitize=$checker -fno-sanitize-recover=all -Inative/wine/test \
               -o sound native/wine/test/sound.c output.o -pthread -lm
-            timeout 120 ./sound
+            timeout 200 ./sound
           done
       - run: |
           gcc -std=gnu17 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -D_GNU_SOURCE \

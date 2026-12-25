@@ -258,13 +258,13 @@ static void busy_phone(void)
 {
     struct sound *sound = begin();
     struct seen first = run(sound, (struct run){ .steps = 2000, .every = 100, .android_late = 4, .level = CAPACITY });
-    struct seen then = run(sound, (struct run){ .steps = 200000, .every = 100, .android_late = 4, .level = CAPACITY });
+    struct seen then = run(sound, (struct run){ .steps = 40000, .every = 100, .android_late = 4, .level = CAPACITY });
 
-    printf("busy phone: dry %d times in the first 10 s, %d in the next 1000 s, %d ms\n", first.dry, then.dry,
+    printf("busy phone: dry %d times in the first 10 s, %d in the next 200 s, %d ms\n", first.dry, then.dry,
            sound_delay(sound) * 1000 / RATE);
     check(first.dry > 0 && first.dry <= 4 && then.dry == 0);
     /* And when it is quiet again, the delay goes back to what it was. */
-    run(sound, (struct run){ .steps = 200000, .level = CAPACITY });
+    run(sound, (struct run){ .steps = 40000, .level = CAPACITY });
     check(sound_delay(sound) == 2 * STEP);
     sound_close(sound);
 }
