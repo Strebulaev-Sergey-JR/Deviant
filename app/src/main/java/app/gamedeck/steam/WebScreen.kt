@@ -10,11 +10,20 @@ import app.gamedeck.SteamWeb
 import app.gamedeck.WebSession
 import app.gamedeck.px
 
-/** What stays Steam's own website: signing in, paying, the market, discussions, the inventory. */
-class WebScreen(page: SteamPage, private var address: String, override val title: String?) : Screen(page) {
+/**
+ * What stays Steam's own website: signing in, paying, the market, discussions, the inventory, and
+ * ([voice]) Steam's chat, which is where talking by voice is.
+ */
+open class WebScreen(
+    page: SteamPage,
+    private var address: String,
+    override val title: String?,
+    private val voice: Boolean = false,
+) : Screen(page) {
     private val frame = FrameLayout(page.activity)
-    private var web: WebView? = null
-    private val panel = Panel(page.activity, frame, false, { (web?.scrollY ?: 0) == 0 }, ::reload)
+    protected var web: WebView? = null
+        private set
+    private val panel = Panel(page.activity, frame, false, { !voice && (web?.scrollY ?: 0) == 0 }, ::reload)
     private val progress = ProgressBar(page.activity, null, android.R.attr.progressBarStyleHorizontal).apply {
         isIndeterminate = true
         visibility = View.GONE
@@ -29,7 +38,8 @@ class WebScreen(page: SteamPage, private var address: String, override val title
     }
 
     override fun hidden() {
-        web?.onPause()
+        // A talk goes on while other things are looked at.
+        if (!busy) web?.onPause()
     }
 
     override fun back(): Boolean {
@@ -57,7 +67,10 @@ class WebScreen(page: SteamPage, private var address: String, override val title
             page.activity,
             onLoading = { view, busy ->
                 progress.visibility = if (busy) View.VISIBLE else View.GONE
-                if (!busy) show(view)
+                if (!busy) {
+                    show(view)
+                    loaded(view)
+                }
             },
             // The engine under the page died: said, with a way to try again.
             onGone = {
@@ -66,11 +79,16 @@ class WebScreen(page: SteamPage, private var address: String, override val title
             },
             onShown = ::show,
             onLink = ::link,
+            asks = page.asks,
+            voice = voice,
         )
         web = next
         frame.addView(next, -1, -1)
         load(next)
     }
+
+    /** The page has finished loading. */
+    protected open fun loaded(view: WebView) {}
 
     private fun show(view: WebView) {
         if (view === web && view.url != null) panel.ready()
@@ -79,7 +97,8 @@ class WebScreen(page: SteamPage, private var address: String, override val title
     /** Some of what Steam links to, the app has a screen of its own for. */
     private fun link(to: Uri): Boolean {
         if (to.path.orEmpty().startsWith("/chat")) {
-            page.select(SteamPage.CHAT)
+            if (voice) return false
+            page.chatPage()
             return true
         }
         val app = SteamPage.appOf(to) ?: return false

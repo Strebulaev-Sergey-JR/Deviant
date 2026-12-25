@@ -36,6 +36,7 @@ class ShellActivity : Activity() {
     private var tab = R.id.tab_library
     private var opened: Game? = null
     private var optionsOpen = false
+    private val asks = WebAsks(this) { steam.heard() }
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(Language.wrap(base))
 
@@ -58,6 +59,7 @@ class ShellActivity : Activity() {
             owned = { appId -> Library.cached(this, session.steamId).firstOrNull { it.appId == appId } },
             openGame = ::openGame,
             leave = ::select,
+            asks = asks,
         )
         arrange(resources.configuration)
 
@@ -148,7 +150,7 @@ class ShellActivity : Activity() {
 
     override fun onDestroy() {
         worker.shutdownNow()
-        if (::steam.isInitialized) steam.drop()
+        if (::steam.isInitialized) steam.drop(everything = true)
         if (::images.isInitialized) images.close()
         super.onDestroy()
     }
@@ -169,7 +171,8 @@ class ShellActivity : Activity() {
         super.onStop()
         // A moment later it is clear whether the player left or only went on to another screen of ours.
         val app = applicationContext
-        Handler(Looper.getMainLooper()).postDelayed({ LauncherIcon.followWhenAway(app) }, 1000)
+        // Not during a talk: changing the icon may take the app's screens with it.
+        if (!::steam.isInitialized || !steam.talking) Handler(Looper.getMainLooper()).postDelayed({ LauncherIcon.followWhenAway(app) }, 1000)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -197,9 +200,16 @@ class ShellActivity : Activity() {
             optionsOpen && tab == R.id.tab_library -> closeOptions()
             opened != null && tab == R.id.tab_library -> closeGame()
             tab != R.id.tab_library -> select(R.id.tab_library)
+            // Leaving in the middle of a talk puts the app aside, so that the talk goes on.
+            steam.talking -> moveTaskToBack(true)
             else -> finish()
         }
     }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) = asks.chosen(requestCode, resultCode, data)
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) =
+        asks.permitted(requestCode, grantResults)
 
     private fun select(id: Int) {
         mark(id)
@@ -323,7 +333,7 @@ class ShellActivity : Activity() {
     private fun signOut() {
         DownloadService.pause(this)
         Downloads.publish(null)
-        steam.drop()
+        steam.drop(everything = true)
         SteamWeb.clear()
         WebSession.clear()
         Library.clear(this)

@@ -4,18 +4,16 @@ import android.app.Activity
 import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ListPopupWindow
 import android.widget.TextView
 import app.gamedeck.Game
 import app.gamedeck.Images
 import app.gamedeck.Look
-import app.gamedeck.Profile
 import app.gamedeck.R
 import app.gamedeck.Session
 import app.gamedeck.SteamException
+import app.gamedeck.WebAsks
 import app.gamedeck.px
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -35,6 +33,8 @@ class SteamPage(
     val openGame: (Game) -> Unit,
     /** A screen that another tab of the app asked for has been left. */
     private val leave: (Int) -> Unit,
+    /** Answers Steam's pages when they want a file or the microphone. */
+    val asks: WebAsks,
 ) {
     private val original = Look.steamOriginal(activity)
     val api = StoreApi(activity.applicationContext, session)
@@ -49,6 +49,12 @@ class SteamPage(
     private val stacks = List(4) { mutableListOf<Screen>() }
     private var tab = STORE_TAB
     private var visible = false
+
+    /** Steam's chat page, built when it is first asked for. */
+    private var voice: VoiceScreen? = null
+
+    /** Whether a talk by voice goes on. */
+    val talking get() = voice?.busy == true
 
     /** The screen that was told it is on view. */
     private var onView: Screen? = null
@@ -65,7 +71,8 @@ class SteamPage(
         view<View>(R.id.steam_back).setOnClickListener { back() }
         view<View>(R.id.steam_search).setOnClickListener { search() }
         view<View>(R.id.steam_cart).setOnClickListener { site("$STORE/cart/", activity.getString(R.string.steam_cart)) }
-        view<View>(R.id.steam_more).setOnClickListener(::more)
+        view<View>(R.id.steam_more).setOnClickListener { if (stacks[tab].lastOrNull() !is Menu) push(Menu(this)) }
+        view<View>(R.id.steam_call).setOnClickListener { (stack.last() as? Talk)?.let { chatPage(it.friend.id, call = true) } }
         chat.changed = {
             when (val top = onView) {
                 is Friends -> top.changed()
@@ -137,7 +144,11 @@ class SteamPage(
         bar.visibility = if (original) View.GONE else View.VISIBLE
         view<View>(R.id.steam_back).visibility = if (deeper) View.VISIBLE else View.GONE
         view<View>(R.id.steam_query).visibility = if (searching) View.VISIBLE else View.GONE
-        view<View>(R.id.steam_search).visibility = if (searching) View.GONE else View.VISIBLE
+        // A conversation has the call in the place of what belongs to the store.
+        val conversation = top is Talk
+        view<View>(R.id.steam_search).visibility = if (searching || conversation) View.GONE else View.VISIBLE
+        view<View>(R.id.steam_cart).visibility = if (conversation) View.GONE else View.VISIBLE
+        view<View>(R.id.steam_call).visibility = if (conversation) View.VISIBLE else View.GONE
         // Sideways there is no height for two rows: at the start of a tab the tabs take the title's place.
         val across = activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val inBar = across && !deeper && !searching
@@ -170,7 +181,7 @@ class SteamPage(
         if (original) return
         if (index == tab && visible) {
             if (stack.size > 1) {
-                while (stack.size > 1) stack.removeAt(stack.lastIndex).also { it.hidden() }.destroy()
+                while (stack.size > 1) close(stack.removeAt(stack.lastIndex))
                 render()
             } else {
                 stack.last().top()
@@ -184,7 +195,10 @@ class SteamPage(
 
     /** The button of the whole app, pressed while Steam is already on view. */
     fun again() {
-        if (original) (stack.last() as WebScreen).go("$STORE/") else select(tab)
+        if (!original) return select(tab)
+        while (stack.size > 1) close(stack.removeAt(stack.lastIndex))
+        render()
+        (stack.last() as WebScreen).go("$STORE/")
     }
 
     private fun push(screen: Screen) {
@@ -198,10 +212,7 @@ class SteamPage(
         if (top.back()) return true
         val from = top.cameFrom
         if (stack.size > 1) {
-            stack.removeAt(stack.lastIndex)
-            top.hidden()
-            if (onView === top) onView = null
-            top.destroy()
+            close(stack.removeAt(stack.lastIndex))
             if (from == 0) render()
         } else if (from == 0) {
             return false
@@ -213,6 +224,38 @@ class SteamPage(
         return true
     }
 
+    private fun close(screen: Screen) {
+        screen.hidden()
+        if (onView === screen) onView = null
+        if (!screen.busy) screen.destroy()
+    }
+
+    /**
+     * Steam's own chat, for what the screens here do not do: talking by voice, group chats, sending
+     * pictures. With a [friend], their conversation in it, and a [call] to them if asked for.
+     */
+    fun chatPage(friend: Long = 0, call: Boolean = false) {
+        val screen = voice ?: VoiceScreen(this).also { voice = it }
+        if (friend != 0L) screen.friend(friend, call)
+        stacks.forEach { it.remove(screen) }
+        if (!original) tab = CHAT
+        if (stack.isEmpty()) stack.add(start(tab))
+        push(screen)
+    }
+
+    /** The page was given the microphone. */
+    fun heard() {
+        voice?.heard()
+    }
+
+    /** The talk was ended from outside its screen, which goes with it. */
+    fun voiceEnded() {
+        val screen = voice ?: return
+        stacks.forEach { it.remove(screen) }
+        if (onView === screen) onView = null
+        if (visible && stack.isNotEmpty()) render()
+    }
+
     private fun search() {
         if (tab != STORE_TAB) {
             tab = STORE_TAB
@@ -220,7 +263,7 @@ class SteamPage(
         }
         val open = stack.indexOfLast { it is Search }
         if (open < 0) return push(Search(this))
-        while (stack.lastIndex > open) stack.removeAt(stack.lastIndex).destroy()
+        while (stack.lastIndex > open) close(stack.removeAt(stack.lastIndex))
         render()
     }
 
@@ -258,32 +301,6 @@ class SteamPage(
         }
     }
 
-    /** What the website's header offered and no tab does. */
-    private fun more(anchor: View) {
-        val items = listOf(
-            R.string.steam_notifications to "$COMMUNITY/my/notifications",
-            R.string.steam_inventory to "$COMMUNITY/my/inventory/",
-            R.string.steam_market to "$COMMUNITY/market/",
-            R.string.steam_profile to Profile.address(session.steamId),
-            R.string.steam_account to "$STORE/account/",
-        )
-        val popup = ListPopupWindow(activity)
-        popup.anchorView = anchor
-        popup.width = anchor.px(240)
-        popup.verticalOffset = anchor.px(4)
-        popup.isModal = true
-        popup.setBackgroundDrawable(activity.getDrawable(R.drawable.bg_dropdown))
-        popup.setAdapter(object : ArrayAdapter<String>(activity, R.layout.dropdown_line, items.map { activity.getString(it.first) }) {
-            override fun getView(position: Int, recycled: View?, parent: ViewGroup) =
-                (super.getView(position, recycled, parent) as TextView).apply { setCompoundDrawables(null, null, null, null) }
-        })
-        popup.setOnItemClickListener { _, _, position, _ ->
-            popup.dismiss()
-            site(items[position].second, activity.getString(items[position].first))
-        }
-        popup.show()
-    }
-
     /** Runs [work] away from the main thread, and [done] on it if the screen is still there. */
     fun <T> ask(work: () -> T, done: (Result<T>) -> Unit) {
         if (worker.isShutdown) return
@@ -305,12 +322,16 @@ class SteamPage(
     }
 
     /** Web pages cost far more memory than the rest, so those out of sight give theirs up. */
-    fun trim() = stacks.forEach { screens -> screens.filter { it !== onView }.forEach { it.destroy() } }
+    fun trim() = stacks.forEach { screens -> screens.filter { it !== onView && !it.busy }.forEach { it.destroy() } }
 
-    /** Everything goes: a game takes the memory, or the app is closing. */
-    fun drop() {
+    /**
+     * Gives up what costs memory: a game takes it. A talk by voice goes on through a game, and ends
+     * only with [everything], when the app closes or the account is signed out.
+     */
+    fun drop(everything: Boolean = false) {
         pause()
-        stacks.forEach { screens -> screens.forEach { it.destroy() } }
+        stacks.forEach { screens -> screens.filter { everything || !it.busy }.forEach { it.destroy() } }
+        if (everything) voice?.destroy()
     }
 
     companion object {

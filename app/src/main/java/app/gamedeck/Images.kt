@@ -41,6 +41,9 @@ class Images(private val folder: File) {
 
     fun picture(view: ImageView, address: String, width: Int = Int.MAX_VALUE) = load(view, 0, address, width)
 
+    /** A picture as it is, with nothing behind it: stickers and faces are partly clear. */
+    fun plain(view: ImageView, address: String, width: Int) = load(view, 0, address, width, plain = true)
+
     fun trim() = memory.evictAll()
 
     fun close() {
@@ -49,24 +52,24 @@ class Images(private val folder: File) {
     }
 
     /** [width] is how many pixels the picture is shown across: it is never made smaller than that. */
-    private fun load(view: ImageView, appId: Int, url: String, width: Int) {
+    private fun load(view: ImageView, appId: Int, url: String, width: Int, plain: Boolean = false) {
         val key = "${appId}_${url.hashCode()}"
         if (view.tag == key && view.drawable != null) return
         view.tag = key
         val ready = memory.get(key)
-        put(view, ready)
+        put(view, ready, plain)
         if (ready != null || workers.isShutdown) return
         workers.execute {
             // The view may show another game by the time this runs.
             if (view.tag != key) return@execute
             val art = read(key, url, width)?.let(::Art) ?: return@execute
             memory.put(key, art)
-            main.post { if (view.tag == key) put(view, art) }
+            main.post { if (view.tag == key) put(view, art, plain) }
         }
     }
 
-    private fun put(view: ImageView, art: Art?) {
-        view.setImageDrawable(art?.let(::ArtDrawable))
+    private fun put(view: ImageView, art: Art?, plain: Boolean) {
+        if (plain) view.setImageBitmap(art?.picture) else view.setImageDrawable(art?.let(::ArtDrawable))
         // The name under a tile's picture is not drawn once the picture covers it.
         (view.parent as? PosterLayout)?.findViewById<View>(R.id.name)?.visibility =
             if (art == null) View.VISIBLE else View.INVISIBLE

@@ -16,6 +16,9 @@ abstract class Screen(protected val page: SteamPage) {
 
     open fun hidden() {}
 
+    /** Set while the screen holds something that must not be given up: a talk by voice. */
+    open val busy get() = false
+
     /** True if the screen had somewhere of its own to go back to. */
     open fun back() = false
 
