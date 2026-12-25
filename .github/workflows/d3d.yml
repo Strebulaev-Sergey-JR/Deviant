@@ -266,9 +266,29 @@ jobs:
           name: wow64
           path: wow64.dll
 
-  # As on a phone: an ARM processor, the libraries built for it, and the program translated by FEX.
+  # Deviant's own translator, which most 32-bit games run with.
+  translator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CPU_WORK: ${{ github.workspace }}/work
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          path: work/llvm-mingw-*
+          key: cpu-${{ hashFiles('tools/cpu.sh') }}
+      - run: tools/cpu.sh out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: translator
+          path: out
+
+  # As on a phone: an ARM processor, the libraries built for it, and the program translated.
   draw-on-arm:
-    needs: [build, wow64]
+    needs: [build, wow64, translator]
     if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
@@ -296,6 +316,11 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: wow64
+          path: engine
+      - if: matrix.program == 'i386'
+        uses: actions/download-artifact@v8
+        with:
+          name: translator
           path: engine
       - name: Install Wine with FEX and the software driver
         run: |
@@ -325,28 +350,37 @@ jobs:
           export DISPLAY=:9
           timeout 300 wineboot -i
           export GAMEDECK_TEST_VIDEO="$(winepath -w video.mp4 2> /dev/null)"
-          # Several times, since what goes wrong between threads does not do so each time.
-          for turn in 1 2 3 4; do
+          # Several times, since what goes wrong between threads does not do so each time. 32-bit programs
+          # begin with a Wine that knows nothing of the engine outside of the game, which then is in it.
+          turns='fex fex fex fex'
+          [ ${{ matrix.program }} = x86_64 ] || turns='fex-within own-within fex-outside own-outside fex-outside own-outside'
+          system="$HOME/.wine/drive_c/windows/system32"
+          [ ! -e ../engine/gamedeckcpu32.dll ] || cp ../engine/gamedeckcpu32.dll "$system/"
+          for turn in $turns; do
             engine=
-            if [ ${{ matrix.program }} = i386 ]; then
-              # At first as with a Wine that knows nothing of the engine, which then is in the game.
-              engine='drawn within the game'
-              if [ $turn != 1 ]; then
-                engine="drawn by code of the phone's own processor"
+            [[ $turn != *-within ]] || engine='drawn within the game'
+            if [[ $turn = *-outside ]]; then
+              engine="drawn by code of the phone's own processor"
+              if [ ! -e "$system/d3dnative.dll" ]; then
                 wineserver -k || true
                 sudo cp ../engine/wow64.dll "$WOW64"
-                cp ../engine/wow64.dll ../engine/aarch64-windows/d3dnative.dll "$HOME/.wine/drive_c/windows/system32/"
+                cp ../engine/wow64.dll ../engine/aarch64-windows/d3dnative.dll "$system/"
               fi
             fi
+            export HODLL=libwow64fex.dll
+            [[ $turn != own-* ]] || export HODLL=gamedeckcpu32.dll
             WINEDEBUG=-all,+loaddll timeout 180 wine test.exe > out.log 2> wine.log || true
             if ! grep -qE '^[1-9][0-9]* tests, 0 failed' out.log || ! grep -q "$engine" wine.log; then
-              echo "turn $turn"
+              echo "$turn"
               cut -c 1-1000 out.log | head -n 400
               tail -n 60 wine.log
               exit 1
             fi
             grep -A 3 '^played_video' out.log
             grep '^info: a frame took' out.log || true
+            sed -n "s/^info: an object of/$turn:/p" out.log | tee -a ../calls.txt
             tail -n 1 out.log
           done
+          echo "What the calls for an object take, in us:"
+          sort ../calls.txt
           grep -v '^$\|loaddll' wine.log | sort | uniq -c | sort -rn | head -n 40

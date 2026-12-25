@@ -109,7 +109,11 @@ bool connected() {
         uint64_t result = 0;
         const NTSTATUS status = call(CONNECT, words, result);
         log(!status && result ? "drawn by code of the phone's own processor" : "drawn within the game (%#lx)", status);
-        return !status && result;
+        if (status || !result) return false;
+        // The engine keeps where the methods and the answers are, whatever the game does with this library.
+        HMODULE self;
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<const wchar_t*>(&answerer), &self);
+        return true;
     }();
     return there;
 }
