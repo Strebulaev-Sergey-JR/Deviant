@@ -2,6 +2,7 @@ package app.gamedeck.play
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Rect
 import android.os.SystemClock
 import android.view.Choreographer
 import android.view.HapticFeedbackConstants
@@ -10,6 +11,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import kotlin.math.hypot
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
  * What the controls on the screen hold down, told to the game as a controller, keys and a mouse.
@@ -128,18 +130,30 @@ class ScreenPad(
     private val out: PadOutput,
     private val game: Pointer,
     private val cameraSpeed: Float,
+    private val presses: Presses,
 ) : PadBoard(context, layout) {
     /** What each finger is on, by its number: a button and maybe a second one, or a stick. */
     private val first = arrayOfNulls<PadPart>(FINGERS)
     private val second = arrayOfNulls<PadPart>(FINGERS)
     private val onGame = BooleanArray(FINGERS)
 
+    /** When the touch that is being dealt with happened. */
+    private var happenedAt = 0L
     private var tapped = false
     private var shapedX = 0f
     private var shapedY = 0f
 
     init {
         game.arrowWanted = parts.any { it.steer == Steer.MOUSE }
+    }
+
+    /** Android looks for its own swipes at the edges of the screen. From the controls none begin. */
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        systemGestureExclusionRects = parts.map { part ->
+            val reach = reach(part).roundToInt()
+            Rect(part.left - reach, part.top - reach, part.right + reach, part.bottom + reach)
+        }
     }
 
     /** Lets go of everything, for when the pad is covered or taken off the screen. */
@@ -161,6 +175,7 @@ class ScreenPad(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         // A mouse works on the game, not on buttons made for fingers.
         if (event.isFromSource(InputDevice.SOURCE_MOUSE)) return false
+        happenedAt = event.eventTime
         val index = event.actionIndex
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN ->
@@ -170,7 +185,10 @@ class ScreenPad(
                 game.fingersMoved()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> up(event.getPointerId(index))
-            MotionEvent.ACTION_CANCEL -> release()
+            MotionEvent.ACTION_CANCEL -> {
+                presses.takenAway()
+                release()
+            }
         }
         out.send()
         // The game first: the way to the vibrator leads through another process.
@@ -191,7 +209,7 @@ class ScreenPad(
         }
         first[id] = part
         if (part.control.kind == Control.Kind.BUTTON) {
-            press(part)
+            press(part, x, y)
             pair(id, x, y)
             return
         }
@@ -238,16 +256,26 @@ class ScreenPad(
         }
     }
 
-    private fun press(part: PadPart) {
+    private fun press(part: PadPart, x: Float, y: Float) {
         part.press?.let(out::down)
-        if (part.held++ == 0) part.invalidate()
+        if (part.held++ == 0) {
+            part.heldSince = happenedAt
+            part.fromEdge = minOf(minOf(x, width - x), minOf(y, height - y)) < ReadyPads.AWAY * look.unit
+            part.invalidate()
+        }
         tapped = true
     }
 
     private fun unpress(part: PadPart) {
         part.press?.let(out::up)
-        if (part.held > 0 && --part.held == 0) part.invalidate()
+        if (part.held > 0 && --part.held == 0) {
+            part.press?.let { presses.add(it.index, happenedAt - part.heldSince, part.fromEdge) }
+            part.invalidate()
+        }
     }
+
+    /** How far next to a control a finger still takes it. */
+    private fun reach(part: PadPart) = if (part.control.kind == Control.Kind.STICK) part.width * STICK_MISS else MISS * scale
 
     /** The control a finger meant: the one it is on, or one it missed by a little. */
     private fun nearest(x: Float, y: Float): PadPart? {
@@ -258,12 +286,7 @@ class ScreenPad(
             val button = part.control.kind == Control.Kind.BUTTON
             if (!button && part.finger >= 0) continue
             var away = part.distance(x, y)
-            val reach = when (part.control.kind) {
-                Control.Kind.BUTTON -> MISS * scale
-                Control.Kind.STICK -> part.width * STICK_MISS
-                Control.Kind.CROSS -> MISS * scale
-            }
-            if (away > reach) continue
+            if (away > reach(part)) continue
             // A button right under the finger is what was meant, even next to a stick.
             if (button && away <= 0) away -= part.width * 100f
             if (away < least) {
@@ -300,7 +323,7 @@ class ScreenPad(
             // It was held as the second one already.
             second[id] = null
         } else {
-            press(next)
+            press(next, x, y)
         }
         unpress(now)
     }
@@ -318,7 +341,7 @@ class ScreenPad(
         val next = if (both) other else null
         if (next === now) return
         second[id] = next
-        next?.let(::press)
+        if (next != null) press(next, x, y)
         now?.let(::unpress)
     }
 

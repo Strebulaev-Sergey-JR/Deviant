@@ -92,24 +92,6 @@ enum class Steer(vararg names: String) {
     }
 }
 
-/**
- * One control on the screen. [x] and [y] are its corner nearest to the start of the screen, in dp from
- * the left and the top edge; negative ones count from the right and the bottom edge, so a control
- * stays under the same thumb on every screen. [does] names a [Press] of a button and a [Steer] of others.
- */
-data class Control(
-    val kind: Kind,
-    val does: String,
-    val x: Float,
-    val y: Float,
-    val width: Float,
-    val height: Float,
-) {
-    enum class Kind { BUTTON, STICK, CROSS }
-
-    val known get() = if (kind == Kind.BUTTON) Press.of(does) != null else Steer.of(does) != null
-}
-
 /** Where the controls of the on-screen controller are, for one game. */
 data class PadLayout(val controls: List<Control>, val opacity: Int = OPACITY) {
     fun save(context: Context, appId: Int, asKeys: Boolean) {
@@ -152,7 +134,7 @@ data class PadLayout(val controls: List<Control>, val opacity: Int = OPACITY) {
                             it.getDouble("x").toFloat(), it.getDouble("y").toFloat(),
                             it.getDouble("width").toFloat(), it.getDouble("height").toFloat(),
                         )
-                    }.filter { it.known },
+                    }.filter(::known),
                     json.optInt("opacity", OPACITY),
                 )
             } catch (e: Exception) {
@@ -160,89 +142,15 @@ data class PadLayout(val controls: List<Control>, val opacity: Int = OPACITY) {
             }
         }
 
-        private fun button(does: String, x: Int, y: Int, width: Int = 46, height: Int = width) =
-            Control(Control.Kind.BUTTON, does, x.toFloat(), y.toFloat(), width.toFloat(), height.toFloat())
-
-        private fun button(key: Int, x: Int, y: Int, width: Int = 46, height: Int = width) =
-            button(KeyEvent.keyCodeToString(key), x, y, width, height)
-
-        private fun stick(does: Steer, x: Int, y: Int, size: Int) =
-            Control(Control.Kind.STICK, does.name, x.toFloat(), y.toFloat(), size.toFloat(), size.toFloat())
-
-        private fun cross(does: Steer, x: Int, y: Int, size: Int) =
-            Control(Control.Kind.CROSS, does.name, x.toFloat(), y.toFloat(), size.toFloat(), size.toFloat())
-
         /** The names of the [ready] layouts. */
         fun names(asKeys: Boolean) = if (asKeys) R.array.key_layouts else R.array.pad_layouts
 
-        /** All fit a screen of 640 by 340 dp; smaller ones get them smaller. */
         fun ready(asKeys: Boolean): List<PadLayout> = if (asKeys) KEYS else PADS
 
-        private val PADS = listOf(
-            PadLayout(
-                listOf(
-                    stick(Steer.LEFT_STICK, 30, -168, 132), stick(Steer.RIGHT_STICK, -250, -128, 112), cross(Steer.DPAD, 172, -112, 104),
-                    button("A", -92, -70), button("B", -54, -116), button("X", -130, -116), button("Y", -92, -162),
-                    button("LB", 24, 62, 68, 36), button("LT", 24, 18, 68, 36), button("RB", -92, 62, 68, 36), button("RT", -92, 18, 68, 36),
-                    button("BACK", 108, 18, 46, 30), button("START", -154, 18, 46, 30),
-                    button("L3", 172, -156, 40, 34), button("R3", -296, -52, 40, 34),
-                ),
-            ),
-            // Large buttons, for games that need no camera.
-            PadLayout(
-                listOf(
-                    stick(Steer.LEFT_STICK, 24, -188, 156), cross(Steer.DPAD, 192, -108, 100),
-                    button("A", -124, -78, 60), button("B", -70, -132, 60), button("X", -178, -132, 60), button("Y", -124, -186, 60),
-                    button("LB", 24, 66, 84, 42), button("LT", 24, 18, 84, 42), button("RB", -108, 66, 84, 42), button("RT", -108, 18, 84, 42),
-                    button("BACK", 124, 18, 46, 30), button("START", -170, 18, 46, 30),
-                ),
-            ),
-            // A large camera stick with the buttons around it, for shooters.
-            PadLayout(
-                listOf(
-                    stick(Steer.LEFT_STICK, 30, -168, 132), stick(Steer.RIGHT_STICK, -176, -160, 140), cross(Steer.DPAD, 172, -112, 104),
-                    button("A", -232, -113), button("X", -202, -186), button("Y", -129, -216), button("B", -58, -186),
-                    button("LB", 24, 66, 84, 40), button("LT", 24, 14, 84, 48), button("RB", -108, 66, 84, 40), button("RT", -108, 14, 84, 48),
-                    button("BACK", 124, 18, 46, 30), button("START", -170, 18, 46, 30),
-                    button("L3", 172, -156, 40, 34), button("R3", -226, -52, 40, 34),
-                ),
-            ),
-        )
+        private val PADS = ReadyPads.PADS.map { PadLayout(it) }
+        private val KEYS = ReadyPads.KEYS.map { PadLayout(it) }
 
-        private val KEYS = listOf(
-            PadLayout(
-                listOf(
-                    stick(Steer.WASD, 30, -168, 132), stick(Steer.ARROWS, -250, -128, 112), cross(Steer.ARROWS, 172, -112, 104),
-                    button(KeyEvent.KEYCODE_SPACE, -92, -70), button(KeyEvent.KEYCODE_ESCAPE, -54, -116),
-                    button(KeyEvent.KEYCODE_E, -130, -116), button(KeyEvent.KEYCODE_R, -92, -162),
-                    button(KeyEvent.KEYCODE_SHIFT_LEFT, 24, 62, 68, 36), button(KeyEvent.KEYCODE_Q, 24, 18, 68, 36),
-                    button(KeyEvent.KEYCODE_F, -92, 62, 68, 36), button(KeyEvent.KEYCODE_CTRL_LEFT, -92, 18, 68, 36),
-                    button(KeyEvent.KEYCODE_TAB, 108, 18, 46, 30), button(KeyEvent.KEYCODE_ENTER, -154, 18, 46, 30),
-                ),
-            ),
-            // Arrows and the keys next to them in older games.
-            PadLayout(
-                listOf(
-                    cross(Steer.ARROWS, 24, -180, 156),
-                    button(KeyEvent.KEYCODE_Z, -124, -78, 60), button(KeyEvent.KEYCODE_X, -70, -132, 60),
-                    button(KeyEvent.KEYCODE_C, -178, -132, 60), button(KeyEvent.KEYCODE_SPACE, -124, -186, 60),
-                    button(KeyEvent.KEYCODE_SHIFT_LEFT, 24, 18, 84, 42), button(KeyEvent.KEYCODE_ENTER, -108, 18, 84, 42),
-                    button(KeyEvent.KEYCODE_ESCAPE, 124, 18, 46, 30), button(KeyEvent.KEYCODE_TAB, -170, 18, 46, 30),
-                ),
-            ),
-            // Keyboard and mouse, for shooters.
-            PadLayout(
-                listOf(
-                    stick(Steer.WASD, 30, -168, 132), stick(Steer.MOUSE, -176, -160, 140),
-                    button("MOUSE_LEFT", -236, -118, 54), button("MOUSE_RIGHT", -206, -190, 50),
-                    button(KeyEvent.KEYCODE_SPACE, -129, -216), button(KeyEvent.KEYCODE_E, -58, -186),
-                    button(KeyEvent.KEYCODE_CTRL_LEFT, 24, 62, 68, 36), button(KeyEvent.KEYCODE_SHIFT_LEFT, 24, 18, 68, 36),
-                    button(KeyEvent.KEYCODE_R, -92, 62, 68, 36), button(KeyEvent.KEYCODE_F, -92, 18, 68, 36),
-                    button(KeyEvent.KEYCODE_ESCAPE, 108, 18, 46, 30), button(KeyEvent.KEYCODE_TAB, -154, 18, 46, 30),
-                    button(KeyEvent.KEYCODE_1, 184, -52, 40, 38), button(KeyEvent.KEYCODE_2, 230, -52, 40, 38),
-                    button(KeyEvent.KEYCODE_3, 276, -52, 40, 38), button(KeyEvent.KEYCODE_4, 322, -52, 40, 38),
-                ),
-            ),
-        )
+        private fun known(control: Control) =
+            if (control.kind == Control.Kind.BUTTON) Press.of(control.does) != null else Steer.of(control.does) != null
     }
 }

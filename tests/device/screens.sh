@@ -267,7 +267,7 @@ menu() { tap "$(word game_menu)"; }
 playing() {
     play; shot p-gamepad
     # Its A button, and its left stick away from where it is drawn.
-    local across=$((width - 69 * density / 160)) down=$((height - 47 * density / 160))
+    local across=$((width - 109 * density / 160)) down=$((height - 71 * density / 160))
     hold $across $down p-button
     hold $((130 * density / 160)) $((height - 70 * density / 160)) p-stick
     menu && shot p-menu
@@ -305,7 +305,7 @@ playing_languages() {
     for l in de uk fr es pt-BR pl tr zh-CN ja ko; do
         speak $l; lang=${l/-/-r}; play
         menu && shot "$l-menu" && tap "$(word control_settings)" && shot "$l-settings" && back
-        tap "$(word edit_controls)" && on input tap $((width - 69 * density / 160)) $((height - 47 * density / 160)) && sleep 1 && shot "$l-editor"
+        tap "$(word edit_controls)" && on input tap $((width - 109 * density / 160)) $((height - 71 * density / 160)) && sleep 1 && shot "$l-editor"
     done
 }
 

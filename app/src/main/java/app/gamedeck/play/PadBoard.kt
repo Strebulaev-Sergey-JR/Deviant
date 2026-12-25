@@ -74,6 +74,10 @@ class PadPart(context: Context, private val look: PadLook, control: Control) : V
     /** How many fingers hold a button. */
     var held = 0
 
+    /** When the first of them came, and whether it came down near an edge of the screen. */
+    var heldSince = 0L
+    var fromEdge = false
+
     /** The finger that holds a stick or a directional pad, or -1. */
     var finger = -1
 
@@ -194,7 +198,7 @@ open class PadBoard(context: Context, layout: PadLayout) : Board(context) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val height = MeasureSpec.getSize(heightMeasureSpec)
         // Small screens get a smaller pad, so it never covers itself.
-        scale = look.unit * minOf(1f, width / look.unit / 640f, height / look.unit / 340f)
+        scale = look.unit * minOf(1f, width / look.unit / ReadyPads.WIDTH, height / look.unit / ReadyPads.HEIGHT)
         for (part in parts) settle(part, width, height)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
@@ -204,8 +208,8 @@ open class PadBoard(context: Context, layout: PadLayout) : Board(context) {
         val control = part.control
         val wide = (control.width * scale).roundToInt()
         val high = (control.height * scale).roundToInt()
-        val x = ((if (control.x < 0) width / scale + control.x else control.x) * scale).roundToInt()
-        val y = ((if (control.y < 0) height / scale + control.y else control.y) * scale).roundToInt()
+        val x = (control.left(width / scale) * scale).roundToInt()
+        val y = (control.top(height / scale) * scale).roundToInt()
         val left = x.coerceIn(0, maxOf(0, width - wide))
         val top = y.coerceIn(0, maxOf(0, height - high))
         place(part, left, top, left + wide, top + high)

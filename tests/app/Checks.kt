@@ -1,11 +1,16 @@
+import app.gamedeck.play.Control
 import app.gamedeck.play.Own
 import app.gamedeck.play.Own.DIRECT3D
 import app.gamedeck.play.Own.STEAM
 import app.gamedeck.play.Own.TRANSLATOR
+import app.gamedeck.play.Presses
+import app.gamedeck.play.ReadyPads
 import app.gamedeck.play.Suspects
 import app.gamedeck.play.Unity
 import java.io.File
 import java.nio.file.Files
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.system.exitProcess
 
 private var failed = 0
@@ -88,10 +93,53 @@ private fun arguments() {
     same("what the player has written", unity(made("2021.3.5f1"), mono, given = "-screen-width 800 -Job-Worker-Count 1 -logFile x"), "-screen-width 800 -Job-Worker-Count 1 -logFile x -gc-max-time-slice 3")
 }
 
+/** How far two controls are from one another on a screen: all of them have round ends. */
+private fun between(one: Control, other: Control, across: Float, along: Float): Float {
+    fun middle(start: Float, size: Float) = start + size / 2
+    val aside = abs(middle(one.left(across), one.width) - middle(other.left(across), other.width))
+    val above = abs(middle(one.top(along), one.height) - middle(other.top(along), other.height))
+    val straight = (one.width - one.height + other.width - other.height) / 2
+    return hypot(maxOf(0f, aside - straight), above) - (one.height + other.height) / 2
+}
+
+private fun pads() {
+    val away = ReadyPads.AWAY
+    for ((name, layouts) in listOf("pad" to ReadyPads.PADS, "keys" to ReadyPads.KEYS)) for ((number, controls) in layouts.withIndex()) {
+        for ((across, along) in listOf(ReadyPads.WIDTH to ReadyPads.HEIGHT, 640f to 360f, 800f to 360f, 914f to 411f, 1280f to 800f)) {
+            val where = "$name $number on $across by $along"
+            for ((i, one) in controls.withIndex()) {
+                val nearest = minOf(one.left(across), across - one.left(across) - one.width, one.top(along), along - one.top(along) - one.height)
+                same("$where: whether ${one.does} is far from the edges", nearest >= away, true)
+                for (other in controls.drop(i + 1)) {
+                    val gap = between(one, other, across, along)
+                    same("$where: whether ${one.does} and ${other.does} are apart, by $gap", gap >= APART, true)
+                }
+            }
+        }
+        same("$name $number: something twice", controls.map { it.kind to it.does }.toSet().size, controls.size)
+    }
+}
+
+private const val APART = 6f
+
+private fun presses() {
+    val presses = Presses(listOf("A", "B", "X"))
+    same("nothing pressed", presses.news(), null)
+    for (time in listOf(90L, 14L, 101L, 95L, 400L)) presses.add(0, time, time < 50)
+    for (i in 1..7) presses.add(2, 2500, false)
+    val told = listOf("X 7 times, middle hold over 1000 ms, shortest 2500, 0 from near an edge", "A 5 times, middle hold 92 ms, shortest 14, 1 from near an edge")
+    same("what was pressed", presses.news(), told)
+    same("nothing new", presses.news(), null)
+    presses.takenAway()
+    same("fingers taken away", presses.news(), told + "Android took the fingers away 1 times")
+}
+
 /** What the app decides by itself and needs no phone for. */
 fun main() {
     suspects()
     arguments()
+    pads()
+    presses()
     println(if (failed == 0) "all right" else "$failed wrong")
     exitProcess(if (failed == 0) 0 else 1)
 }

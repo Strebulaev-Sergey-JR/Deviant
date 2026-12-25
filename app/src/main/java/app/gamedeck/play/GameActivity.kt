@@ -74,6 +74,7 @@ class GameActivity : Activity(), Desktop.Events {
     private var desktop: Desktop? = null
     private var pointer: Pointer? = null
     private var screenPad: ScreenPad? = null
+    private val presses = Presses(Press.all.map { it.name.removePrefix("KEYCODE_") })
     private var gamepads: Gamepads? = null
     private var tilt: Tilt? = null
     private var menu: GameMenu? = null
@@ -461,6 +462,7 @@ class GameActivity : Activity(), Desktop.Events {
                 val programs = WinePrograms.alive()
                 Report.sample(this, seconds, programs)
                 Pace.sample(this, seconds)
+                presses.news()?.let { Report.pressed(this, it) }
                 if (rate.look()) runOnUiThread(::askForRate)
                 browser?.look(programs, steamState() == "signed")
                 trial?.look(SystemClock.elapsedRealtime())
@@ -558,7 +560,7 @@ class GameActivity : Activity(), Desktop.Events {
             key = { action, code -> if (desktop.handle != 0) WineDriver.wine_keyboard_event(desktop.handle, action, code, 0) },
             mouse = pointer,
         )
-        val pad = ScreenPad(this, PadLayout.load(this, appId, asKeys), out, pointer, settings.cameraSpeed / 100f)
+        val pad = ScreenPad(this, PadLayout.load(this, appId, asKeys), out, pointer, settings.cameraSpeed / 100f, presses)
         screenPad = pad
         root.addView(pad, root.indexOfChild(pointer) + 1, FrameLayout.LayoutParams(-1, -1))
         if (settings.tilting != Tilting.OFF) tilt = Tilt(this, settings.tilting, asKeys, settings.cameraSpeed / 100f, out, pointer)

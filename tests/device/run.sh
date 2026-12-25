@@ -128,12 +128,13 @@ sleep 1
 on input keyevent KEYCODE_A
 sleep 1
 # The controller drawn on the screen: its A button.
-on input swipe 1142 626 1142 626 300
+on input swipe 1062 578 1062 578 300
 sleep 1
 # And from there to X beside it, without lifting the finger.
-on input swipe 1142 626 1066 538 900
+on input swipe 1062 578 986 486 900
 sleep 4
 collect window
+as_app "cat files/presses" > "$results/presses.txt"; cat "$results/presses.txt"
 on cmd locale set-app-locales $package --locales ru
 on wm density 320
 sleep 5
@@ -156,6 +157,7 @@ check "a key reached it" '^key 65' "$results/window.test.log"
 check "a controller is seen" '^controller connected' "$results/window.test.log"
 check "a screen button is pressed" '^buttons 1000' "$results/window.test.log"
 check "a finger slides from one button to the next" '^buttons 4000' "$results/window.test.log"
+check "the report tells how the buttons were pressed" '^  A 2 times, middle hold [0-9]+ ms, shortest [0-9]+, 0 from near an edge' "$results/presses.txt"
 check "sound plays" '^sound write 0 played [1-9]' "$results/window.test.log"
 check "left to itself the app takes its own translator" 'gamedeckcpu64' "$results/window.wine.log"
 check "a crash helper is not started" '^crash helper refused 2$' "$results/window.test.log"
