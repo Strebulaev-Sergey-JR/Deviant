@@ -615,21 +615,33 @@ int main(int count, char** arguments) {
             const double start = now();
             const cpu::Stop stop = runner.run(state, FINISH);
             const double first = now() - start;
-            cpu::State second;
-            prepare(second, which, wide);
-            second.table = state.table;
-            const double startAgain = now();
-            const uint64_t entries = runner.counts().entries;
-            runner.run(second, FINISH);
-            const double translated = now() - startAgain;
-            const uint64_t left = runner.counts().entries - entries;
+            // Some take less than a tenth of a millisecond, so one run would say little. What runs often is
+            // translated once more meanwhile, and the best run is one that has nothing left to do with that.
+            constexpr int AGAIN = 12;
+            double translated = first, native = 0;
+            uint64_t left = 0;
+            bool good = stop == cpu::Stop::Finished && uint32_t(state.gpr[0]) == expected[which];
+            for (int turn = 0; turn < AGAIN; turn++) {
+                cpu::State next;
+                prepare(next, which, wide);
+                next.table = state.table;
+                const uint64_t entries = runner.counts().entries;
+                const double startAgain = now();
+                runner.run(next, FINISH);
+                const double took = now() - startAgain;
+                left = runner.counts().entries - entries;
+                if (took < translated) translated = took;
+                good &= uint32_t(next.gpr[0]) == expected[which];
+            }
             learning += first - translated;
-            const double startNative = now();
-            const uint32_t own = run(which);
-            const double native = now() - startNative;
-            const bool good = stop == cpu::Stop::Finished && uint32_t(state.gpr[0]) == expected[which] && (which >= WHOLE_PROGRAMS || own == expected[which]) &&
-                uint32_t(second.gpr[0]) == expected[which];
-            printf("%s program %u, %s memory: %.2f ms, compiled for this processor %.2f ms, started %llu times\n", good ? "right" : "WRONG",
+            for (int turn = 0; turn < AGAIN; turn++) {
+                const double startNative = now();
+                const uint32_t own = run(which);
+                const double took = now() - startNative;
+                if (!turn || took < native) native = took;
+                good &= which >= WHOLE_PROGRAMS || own == expected[which];
+            }
+            printf("%s program %u, %s memory: %.4f ms, compiled for this processor %.4f ms, started %llu times\n", good ? "right" : "WRONG",
                 which, way.c_str(), translated, native, (unsigned long long)left);
             if (good) continue;
             wrong++;
