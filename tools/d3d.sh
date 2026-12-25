@@ -36,13 +36,13 @@ common=(-std=c++20 -O2 -fno-exceptions -fno-rtti -ffunction-sections -fdata-sect
   -DUNICODE -D_WIN32_WINNT=0x0A00 "${warnings[@]}" -isystem "$work/Vulkan-Headers/include" -isystem "$work/SPIRV-Headers/include")
 
 # compile OBJECTS COMPILER_AND_FLAGS... -- SOURCES...
+# Every file is tried, so that one run tells all that is wrong.
 compile() {
   local objects=$1 how=() source
   shift
   while [ "$1" != -- ]; do how+=("$1"); shift; done
   shift
   mkdir -p "$objects"
-  # Every file is tried, so that one run tells all that is wrong.
   printf '%s\0' "$@" | xargs -0 -P "$(nproc)" -I{} sh -c '
     name=$(basename "$1" .cpp); shift
     objects=$1; shift
@@ -62,20 +62,21 @@ compile() {
 build() {
   local triple=$1 folder=$2 objects="$work/objects-$2"
   shift 2
-  local how=("$triple-clang++" "${common[@]}" "$@")
+  local how=("$triple-clang++" "${common[@]}" "$@") all=true
   rm -rf "$objects"
   mkdir -p "$out/$folder"
-  compile "$objects" "${how[@]}" -- "$here"/src/*.cpp
-  compile "$objects/9" "${how[@]}" -- "$here"/src9/*.cpp
-  compile "$objects/8" "${how[@]}" -- "$here"/src8/*.cpp
+  compile "$objects" "${how[@]}" -- "$here"/src/*.cpp || all=false
+  compile "$objects/9" "${how[@]}" -- "$here"/src9/*.cpp || all=false
+  compile "$objects/8" "${how[@]}" -- "$here"/src8/*.cpp || all=false
   # What a 32-bit game sees of an engine that is not translated with it.
   local front8=() front9=() front11=()
   if [ "$folder" = i386-windows ]; then
-    compile "$objects/split" "${how[@]}" -- "$here"/split/game/*.cpp
+    compile "$objects/split" "${how[@]}" -- "$here"/split/game/*.cpp || all=false
     front8=("$objects"/split/front{,8}.o)
     front9=("$objects"/split/front{,9}.o)
     front11=("$objects"/split/front{,11}.o)
   fi
+  $all || return 1
   local link=("$triple-clang++" "$@" -shared -static -s -Wl,--gc-sections,--enable-stdcall-fixup,--kill-at)
   local engine=() object
   for object in "$objects"/*.o; do
