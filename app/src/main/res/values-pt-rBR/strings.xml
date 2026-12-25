@@ -147,6 +147,7 @@
     <string name="step_unpack">Descompactando…</string>
     <string name="step_csharp">verificando se o Deviant consegue executar sozinho o código deste jogo. Isso pode levar alguns minutos</string>
     <string name="csharp_left">a verificação não terminou, porque esta página foi fechada ou um jogo foi iniciado</string>
+    <string name="csharp_unfinished">não terminou. Você pode fazer o teste de novo</string>
     <string name="step_steam_download">Baixando o Steam…</string>
     <string name="step_steam_install">Instalando o Steam…</string>
     <string name="signing_in_steam">Entrando no Steam…</string>

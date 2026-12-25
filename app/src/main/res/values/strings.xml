@@ -149,6 +149,7 @@
     <string name="step_unpack">Unpacking…</string>
     <string name="step_csharp">checking whether Deviant can run this game’s code by itself. This can take some minutes</string>
     <string name="csharp_left">not checked to the end, as this page was left or a game was started</string>
+    <string name="csharp_unfinished">not finished. You can run the test again</string>
     <string name="step_steam_download">Downloading Steam…</string>
     <string name="step_steam_install">Installing Steam…</string>
     <string name="signing_in_steam">Signing in to Steam…</string>

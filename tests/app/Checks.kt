@@ -152,16 +152,19 @@ private fun csharp() {
     same("made into the processor's language", scripts(pc, "Game.exe", "UnityPlayer.dll", "GameAssembly.dll", "Game_Data/globalgamemanagers"), null)
     same("not made with Unity", scripts(pc, "Game.exe", engine), null)
 
+    fun told(ended: Int?, verdict: List<String>) = Scripts.told(ended, verdict, "try again")
     val done = "9488 methods, 9449 kept in 7403 KB, 1.4 seconds, 60 MB at most"
-    same("a yes", Scripts.told(0, listOf("yes", "not needed: A:B ()", done)), "yes\n  not needed: A:B ()\n  $done")
+    same("a yes", told(0, listOf("yes", "not needed: A:B ()", done)), "yes\n  not needed: A:B ()\n  $done")
     val absent = List(60) { "absent: mono_$it" }
-    same("a long no", Scripts.told(1, listOf("no") + absent + done), (listOf("no") + absent.take(40) + "and 20 more" + done).joinToString("\n  "))
-    same("a no before anything was compiled", Scripts.told(1, listOf("no", "absent: mono_a")), "no\n  absent: mono_a")
+    same("a long no", told(1, listOf("no") + absent + done), (listOf("no") + absent.take(40) + "and 20 more" + done).joinToString("\n  "))
+    same("a no before anything was compiled", told(1, listOf("no", "absent: mono_a")), "no\n  absent: mono_a")
+    val much = "System.dll, as it took more than half of the free memory"
+    same("too large", told(1, listOf("no", "not finished: $much", "note: a")), "try again\n  stopped at $much\n  note: a")
     val begun = listOf("no", "not finished: System.dll")
-    same("too long", Scripts.told(5, begun), "no, it took too long\n  not finished: System.dll")
-    same("stopped", Scripts.told(null, begun), "no, it did not come to an end\n  not finished: System.dll")
-    same("broken off", Scripts.told(139, begun), "no, it broke off with 139\n  not finished: System.dll")
-    same("the game's own engine", Scripts.told(4, emptyList()), "no answer, the game's own engine was loaded")
+    same("too long", told(5, begun), "try again\n  it took too long\n  stopped at System.dll")
+    same("stopped", told(null, begun), "try again\n  it did not come to an end\n  stopped at System.dll")
+    same("broken off", told(139, begun), "try again\n  it broke off with 139\n  stopped at System.dll")
+    same("the game's own engine", told(4, emptyList()), "no answer, the game's own engine was loaded")
 }
 
 private fun presses() {

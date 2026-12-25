@@ -82,7 +82,7 @@ object CSharp {
                     wasLeft = left()
                     wasLeft || SystemClock.elapsedRealtime() > until
                 }
-                if (wasLeft) null else Scripts.told(ended, read(verdict))
+                if (wasLeft) null else Scripts.told(ended, read(verdict), context.getString(R.string.csharp_unfinished))
             } finally {
                 wine.stop()
                 // The code it has made is for starts with this engine, and there are none. And one that

@@ -147,6 +147,7 @@
     <string name="step_unpack">Распаковываем…</string>
     <string name="step_csharp">проверяем, сможет ли Deviant сам выполнять код этой игры. Это может занять несколько минут</string>
     <string name="csharp_left">проверка прервана, потому что вы ушли с этой страницы или запустили игру</string>
+    <string name="csharp_unfinished">проверка не закончена. Тест можно запустить ещё раз</string>
     <string name="step_steam_download">Скачиваем Steam…</string>
     <string name="step_steam_install">Устанавливаем Steam…</string>
     <string name="signing_in_steam">Входим в Steam…</string>
