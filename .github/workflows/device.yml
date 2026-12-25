@@ -3,7 +3,7 @@ name: device
 on:
   pull_request:
   push:
-    branches: [main, feat/steam-start]
+    branches: [main]
 permissions:
   contents: read
 jobs:
@@ -62,10 +62,6 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        order: [full, steam, steamtime]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -78,14 +74,13 @@ jobs:
         run: |
           grep -q binder /proc/filesystems || sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
           sudo apt-get update -qq
-          sudo apt-get install -y -qq adb gdb
+          sudo apt-get install -y -qq adb
       # Ends before the job does, so that the results are still uploaded.
       - run: timeout 50m tests/device/run.sh input/app-debug.apk input results
         env:
           STEAM_MINUTES: 5
-          ONLY: ${{ matrix.order }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: device-results-${{ matrix.order }}
+          name: device-results
           path: results

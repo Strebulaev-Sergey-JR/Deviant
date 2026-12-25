@@ -14,8 +14,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* The client asks for a password only once its window is there, and answers itself at once if it can. */
-#define ASKING_SECONDS 10
+/*
+ * The client may say that it waits for a password before it takes the sign-in it has, and slow
+ * phones need their time for that. Closing it then would be worse than waiting a little longer.
+ */
+#define ASKING_SECONDS 20
 #define UPDATE_SECONDS 1200
 
 struct log {
@@ -71,7 +74,7 @@ static void read_new(struct log *log, void (*take)(const char *line))
     CloseHandle(file);
 }
 
-static int updating, asking, percent, started;
+static int updating, asking, percent, started, knows_account;
 
 static void take_update(const char *line)
 {
@@ -101,6 +104,13 @@ static void take_sign_in(const char *line)
     if (found) asking = !strncmp(found + 15, "WaitingForCredentials", 21);
 }
 
+/* While the client talks to Steam's servers it names the account: "[U:1:0]" is nobody. */
+static void take_connection(const char *line)
+{
+    const char *found = strstr(line, "[U:1:");
+    if (found && found[5] >= '1' && found[5] <= '9') knows_account = 1;
+}
+
 static void tell(const char *path, const char *text)
 {
     static char last[32];
@@ -115,12 +125,13 @@ static void tell(const char *path, const char *text)
 
 int main(int argc, char **argv)
 {
-    static struct log update, sign_in;
+    static struct log update, sign_in, connection;
     int quiet = 0, asked = 0;
     if (argc != 4) return 1;
     const int seconds = atoi(argv[3]);
     begin(&update, argv[1], "bootstrap_log.txt");
     begin(&sign_in, argv[1], "steamui_login.txt");
+    begin(&connection, argv[1], "connection_log.txt");
     for (;;) {
         DWORD user = 0, size = sizeof(user);
         char text[32];
@@ -130,11 +141,12 @@ int main(int argc, char **argv)
         started = 0;
         read_new(&update, take_update);
         read_new(&sign_in, take_sign_in);
+        read_new(&connection, take_connection);
         if (started) quiet = 0;
         if (updating) snprintf(text, sizeof(text), "updating %d", percent);
         else strcpy(text, "starting");
         tell(argv[2], text);
-        asked = asking ? asked + 1 : 0;
+        asked = asking && !knows_account ? asked + 1 : 0;
         if (asked > ASKING_SECONDS) return 2;
         if (++quiet > (updating ? UPDATE_SECONDS : seconds)) return 1;
         Sleep(1000);

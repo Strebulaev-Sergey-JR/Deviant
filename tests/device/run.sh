@@ -69,49 +69,6 @@ collect() { # name
     on ps -A -o PID,RSS,NAME,ARGS > "$results/$1.ps.txt"
 }
 
-if [ "${ONLY:-}" = steamtime ]; then
-logs="files/wine/prefix/drive_c/Program Files (x86)/Steam/logs"
-state() { as_app "cat \"$logs/$1.txt\"" 2>/dev/null | grep -c "$2"; }
-part() { printf '%s' "$1" | base64 -w0 | tr '+/' '-_' | tr -d '='; }
-claims='{"iss":"steam","sub":"76561197960287930","aud":["client","web","renew","derive"],"exp":2000000000,"nbf":1700000000,"iat":1700000000,"jti":"0001_00000001_00001","oat":1700000000,"rt_exp":2000000000,"per":1,"ip_subject":"1.1.1.1","ip_confirmer":"1.1.1.1"}'
-fake_token="$(part '{"typ":"JWT","alg":"EdDSA"}').$(part "$claims").$(head -c 64 /dev/zero | base64 -w0 | tr '+/' '-_' | tr -d '=')"
-signin="--es signin gamedecktest:76561197960287930:$fake_token"
-here=$(cd "$(dirname "$0")" && pwd)
-first_line() { # log, pattern, seconds: how long until the pattern is there once more than before
-    local before=$(eval "echo \$had_$1")
-    while [ $(($(date +%s) - began)) -lt "$3" ]; do
-        [ "$(state "$1" "$2")" -gt "$before" ] && { echo $(($(date +%s) - began)); return; }
-        sleep 1
-    done
-    echo never
-}
-steam_start() { # name
-    on am force-stop $package
-    sleep 3
-    had_steamui_html=$(state steamui_html BrowserReady)
-    had_steamui_login=$(state steamui_login WaitingForCredentials)
-    launch=$((launch + 1))
-    began=$(date +%s)
-    on "am start -n $package/.play.GameActivity --el launch $launch --ez steam true --es variables '' $signin" >/dev/null
-    ready=$(first_line steamui_html BrowserReady "$2")
-    asks=$(first_line steamui_login WaitingForCredentials "$2")
-    say "$1: browser ready after $ready s, signing in after $asks s"
-    collect "$1"
-}
-steam_start first 240
-as_app "mkdir -p files/settings"
-for n in 1 2 3 4 5 6; do
-    for translator in READY OWN; do
-        echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false,"translator":"'$translator'"}' > "$results/0.json"
-        device push "$results/0.json" /data/local/tmp/0.json >/dev/null
-        as_app "cp /data/local/tmp/0.json files/settings/0.json"
-        steam_start $translator$n 90
-        say "own translator loaded: $(grep -c gamedeckcpu "$results/$translator$n.wine.log"), stack overflows: $(grep -c 'stack overflow' "$results/$translator$n.wine.log")"
-    done
-done
-exit 0
-fi
-
 if [ "${ONLY:-}" != steam ]; then
 say "64-bit window, input, sound"
 start window.exe "WINEDEBUG=err+all,warn+explorer,+explorer,+process,+android,+loaddll"
@@ -315,6 +272,7 @@ say "Play through a Steam that nobody has signed in to"
 on am force-stop $package
 as_app "rm -f files/settings/999.json files/wine/prefix/drive_c/gamedeck-test.log"
 # Steam is started only for a game that carries its library.
+as_app "mkdir -p files/games/999/bin && cp files/test/window.exe files/games/999/bin/Game.exe"
 as_app "touch files/games/999/bin/steam_api64.dll"
 device logcat -c
 launch=$((launch + 1))
