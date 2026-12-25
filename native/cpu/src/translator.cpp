@@ -1437,6 +1437,7 @@ const uint32_t* Translator::translate(uint64_t key, std::vector<Site>& where, ui
     for (int& w : waiting) w = -1;
     code.clear();
     late.clear();
+    ways.clear();
     marks.clear();
     sites = &where;
     start = pc;

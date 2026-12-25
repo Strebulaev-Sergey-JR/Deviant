@@ -18,6 +18,8 @@ uint32_t* takeCodeRoom(size_t size) {
 }
 
 void giveCodeRoom(uint32_t* room, size_t size) { munmap(room, size); }
+void clean(uint32_t* from, uint32_t* to) { __builtin___clear_cache(reinterpret_cast<char*>(from), reinterpret_cast<char*>(to)); }
+
 uint64_t ticks() { return uint64_t(std::chrono::steady_clock::now().time_since_epoch().count()); }
 void waitWhile(const uint32_t* value, uint32_t is) { syscall(SYS_futex, value, FUTEX_WAIT_PRIVATE, is, nullptr, nullptr, 0); }
 void wake(const uint32_t* value) { syscall(SYS_futex, value, FUTEX_WAKE_PRIVATE, 1, nullptr, nullptr, 0); }

@@ -8,6 +8,8 @@ namespace cpu::system {
 
 uint32_t* takeCodeRoom(size_t size);
 void giveCodeRoom(uint32_t* room, size_t size);
+// New code was written there: the processor may still know what it was before.
+void clean(uint32_t* from, uint32_t* to);
 // Counts up all the time.
 uint64_t ticks();
 // Sleeps for as long as the value is the one given, or a little shorter.

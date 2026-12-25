@@ -44,7 +44,7 @@ using system::Holding;
 
 namespace {
 
-void clean(uint32_t* from, uint32_t* to) { __builtin___clear_cache(reinterpret_cast<char*>(from), reinterpret_cast<char*>(to)); }
+using system::clean;
 
 // One instruction is replaced at once, so another thread that runs it sees the old or the new.
 void aim(uint32_t* site, const uint32_t* to) {
@@ -178,6 +178,7 @@ bool Machine::ready() const { return !parts->rooms.empty(); }
 Counts Machine::counts() const {
     Counts result = parts->counts;
     result.instructions = parts->translator.instructions;
+    if (ready()) result.code = parts->rooms.back()->start;
     return result;
 }
 

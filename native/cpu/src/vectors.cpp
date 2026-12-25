@@ -185,7 +185,7 @@ void Translator::compareSingles(bool wide, int a, int b) {
 // x86 answers with the smallest number where the result does not fit or there is none.
 void Translator::toWhole(Reg to, int from, bool wide, int size) {
     floatToWhole(true, wide, T0, from);
-    const auto back = std::make_shared<Label>();
+    Label* const back = wayBack();
     Label& odd = atEnd([this, back, from, wide, size] {
         Label zero;
         cbz(true, T0, zero);

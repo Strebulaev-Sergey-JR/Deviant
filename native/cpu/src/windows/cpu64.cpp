@@ -13,6 +13,9 @@ namespace cpu {
 
 namespace {
 
+// Asks Windows to do what the program's SYSCALL is meant to do.
+constexpr NTSTATUS SYSCALL_FROM_PROGRAM = 0x40000039;
+
 // What Windows keeps for each thread about the program's side.
 struct Area {
     uint8_t simulating, inCallback;
@@ -76,14 +79,14 @@ void load(State& state, const CONTEXT& c) {
 
 void stopped(State& state, Stop stop) {
     switch (stop) {
-        case Stop::Syscall: raise(state, STATUS_EMULATION_SYSCALL);
+        case Stop::Syscall: raise(state, SYSCALL_FROM_PROGRAM);
         case Stop::DivideError: raise(state, STATUS_INTEGER_DIVIDE_BY_ZERO);
         case Stop::Breakpoint:
             state.pc--;
             raise(state, STATUS_BREAKPOINT, 1);
         case Stop::Interrupt:
             switch (state.argument[0]) {
-                case 0x2E: raise(state, STATUS_EMULATION_SYSCALL);
+                case 0x2E: raise(state, SYSCALL_FROM_PROGRAM);
                 case 0x29: {
                     state.pc -= 2;
                     EXCEPTION_RECORD record = {};

@@ -78,6 +78,7 @@ private:
     std::vector<Instruction> code;
     std::vector<uint8_t> live;  // flags that somebody looks at after each instruction
     std::vector<std::unique_ptr<Late>> late;
+    std::vector<std::unique_ptr<Label>> ways;
     std::vector<Site>* sites = nullptr;
     uint64_t start = 0;
     const uint32_t* startCode = nullptr;
@@ -96,6 +97,8 @@ private:
     void go(uint64_t target);
     void goTo(Reg target);
     void leave(Stop reason, uint64_t pc);
+    // A place for what is written at the end to come back to.
+    Label* wayBack() { return ways.emplace_back(std::make_unique<Label>()).get(); }
     Label& atEnd(std::function<void()> write);
     void help(void (*function)(State*, uint32_t), uint32_t argument);
 

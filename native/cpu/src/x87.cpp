@@ -42,7 +42,7 @@ void Translator::round87() {
     const int v = number(0);
     ldr(2, T3, STATE, FIELD(control));
     ubfx(false, T3, T3, 10, 2);
-    const auto back = std::make_shared<Label>();
+    Label* const back = wayBack();
     Label& other = atEnd([this, v, back] {
         Label up, cut;
         tbz(T3, 0, up);

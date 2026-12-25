@@ -83,6 +83,7 @@ struct Registers {
 
 struct Counts {
     uint64_t blocks = 0, instructions = 0, words = 0;
+    const void* code = nullptr;  // where the latest of it starts
 };
 
 class Machine {

@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <string>
 
 #include <unistd.h>
 
@@ -82,6 +83,21 @@ bool alike(const Case& c, const uint8_t* a, const uint8_t* b) {
     if (c.resultLane == 4) return alikeAs<uint32_t, float>(c, a, b);
     if (c.resultLane == 8) return alikeAs<uint64_t, double>(c, a, b);
     return memcmp(a, b, 16) == 0;
+}
+
+constexpr uint64_t FINISH = CODE - 16;
+
+void prepare(cpu::State& state, uint32_t which, bool wide) {
+    uint64_t stack = PROGRAM_STACK;
+    state.gpr[7] = which;
+    if (!wide) {
+        *reinterpret_cast<uint32_t*>(stack -= 4) = which;
+        *reinterpret_cast<uint32_t*>(stack -= 4) = uint32_t(FINISH);
+    } else {
+        *reinterpret_cast<uint64_t*>(stack -= 8) = FINISH;
+    }
+    state.gpr[4] = stack;
+    state.pc = CODE;
 }
 
 const char* const NAMES[16] = {"ax", "cx", "dx", "bx", "sp", "bp", "si", "di", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"};
@@ -186,6 +202,21 @@ int main(int count, char** arguments) {
     if (!loadProgram(arguments[3])) return 2;
     uint32_t expected[PROGRAMS];
     if (fread(expected, sizeof(expected), 1, in) != 1) return 2;
+    // What became of one program, to be read.
+    for (uint32_t which = 0; which < PROGRAMS; which++) {
+        options.strict = true;
+        options.newer = false;
+        cpu::Machine runner(options);
+        cpu::State state;
+        prepare(state, which, wide);
+        current = &runner;
+        runner.run(state, FINISH);
+        const std::string name = "written" + std::to_string(which) + ".bin";
+        if (FILE* out = fopen(name.c_str(), "wb")) {
+            fwrite(runner.counts().code, 4, runner.counts().words + 400, out);
+            fclose(out);
+        }
+    }
     for (const bool strict : {true, false}) {
         options.strict = strict;
         options.newer = false;
@@ -194,19 +225,9 @@ int main(int count, char** arguments) {
         current = &runner;
         for (uint32_t which = 0; which < PROGRAMS; which++) {
             cpu::State state;
-            uint64_t stack = PROGRAM_STACK;
-            const uint64_t finish = CODE - 16;
-            state.gpr[7] = which;
-            if (!wide) {
-                *reinterpret_cast<uint32_t*>(stack -= 4) = which;
-                *reinterpret_cast<uint32_t*>(stack -= 4) = uint32_t(finish);
-            } else {
-                *reinterpret_cast<uint64_t*>(stack -= 8) = finish;
-            }
-            state.gpr[4] = stack;
-            state.pc = CODE;
+            prepare(state, which, wide);
             const double start = now();
-            const cpu::Stop stop = runner.run(state, finish);
+            const cpu::Stop stop = runner.run(state, FINISH);
             const double translated = now() - start;
             const uint32_t own = run(which);
             const double native = now() - start - translated;
