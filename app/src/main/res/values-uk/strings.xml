@@ -298,5 +298,41 @@
         <item>Веди пальцем, щоб рухати стрілку; торкнись для кліку</item>
     </string-array>
     <string name="steam_original">Оригінальний вигляд Steam</string>
-    <string name="steam_original_note">Сторінки Steam без оформлення Deviant</string>
+    <string name="steam_original_note">Оформлення й екрани Deviant у розділі Steam</string>
+    <string name="steam_store">Крамниця</string>
+    <string name="steam_wishlist">Бажане</string>
+    <string name="steam_community">Спільнота</string>
+    <string name="steam_chat">Чат</string>
+    <string name="steam_search_hint">Пошук у крамниці</string>
+    <string name="steam_cart">Кошик</string>
+    <string name="steam_more">Ще</string>
+    <string name="steam_notifications">Сповіщення</string>
+    <string name="steam_inventory">Інвентар</string>
+    <string name="steam_market">Ринок спільноти</string>
+    <string name="steam_profile">Профіль</string>
+    <string name="steam_account">Обліковий запис</string>
+    <string name="store_free">Безкоштовно</string>
+    <string name="store_buy">Купити на сайті Steam</string>
+    <string name="wish_add">До бажаного</string>
+    <string name="wish_remove">Прибрати з бажаного</string>
+    <string name="in_library">У бібліотеці</string>
+    <string name="game_about">Про гру</string>
+    <string name="game_developer">Розробник</string>
+    <string name="game_publisher">Видавець</string>
+    <string name="game_released">Дата виходу</string>
+    <string name="game_genres">Жанр</string>
+    <string name="game_requirements">Системні вимоги</string>
+    <string name="game_full_page">Повна сторінка в Steam</string>
+    <string name="game_discuss">Обговорення та посібники</string>
+    <string name="search_none">Нічого не знайдено</string>
+    <string name="wishlist_empty">Список бажаного порожній</string>
+    <string name="chat_empty">Список друзів порожній</string>
+    <string name="chat_hint">Повідомлення</string>
+    <string name="chat_send">Надіслати</string>
+    <string name="chat_online">У мережі</string>
+    <string name="chat_away">Відійшов</string>
+    <string name="chat_offline">Не в мережі</string>
+    <string name="chat_playing">Грає: %1$s</string>
+    <string name="chat_no_messages">Повідомлень поки немає</string>
+    <string name="chat_not_sent">Повідомлення не надіслано</string>
 </resources>

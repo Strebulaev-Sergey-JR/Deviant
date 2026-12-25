@@ -22,6 +22,7 @@
         var page = document.documentElement;
         if (!page) return false;
         page.classList.add('dv', kind);
+        if (config.shell) page.classList.add('dv-shell');
         if (careful) page.classList.add('dv-careful');
         // Last in the page, so that it has the last word over Steam's own sheets.
         var into = document.body || document.head || page;

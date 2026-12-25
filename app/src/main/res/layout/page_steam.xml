@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Steam as an app of its own: a bar, its tabs, and the screen that is open in the chosen one. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/steam_page"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:visibility="gone">
+
+    <LinearLayout
+        android:id="@+id/steam_bar"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp">
+
+        <ImageButton
+            android:id="@+id/steam_back"
+            style="@style/Round"
+            android:layout_marginEnd="10dp"
+            android:contentDescription="@string/back"
+            android:src="@drawable/ic_back" />
+
+        <TextView
+            android:id="@+id/steam_title"
+            style="@style/PageTitle"
+            android:layout_width="0dp"
+            android:layout_marginStart="2dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textSize="20sp" />
+
+        <EditText
+            android:id="@+id/steam_query"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_chip"
+            android:hint="@string/steam_search_hint"
+            android:imeOptions="actionSearch|flagNoExtractUi"
+            android:importantForAutofill="no"
+            android:inputType="text"
+            android:maxLines="1"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:textColor="?attr/text"
+            android:textColorHint="?attr/textMuted"
+            android:textSize="15sp"
+            android:visibility="gone" />
+
+        <ImageButton
+            android:id="@+id/steam_search"
+            style="@style/Round"
+            android:layout_marginStart="8dp"
+            android:contentDescription="@string/steam_search_hint"
+            android:src="@drawable/ic_search" />
+
+        <ImageButton
+            android:id="@+id/steam_cart"
+            style="@style/Round"
+            android:layout_marginStart="8dp"
+            android:contentDescription="@string/steam_cart"
+            android:src="@drawable/ic_cart" />
+
+        <ImageButton
+            android:id="@+id/steam_more"
+            style="@style/Round"
+            android:layout_marginStart="8dp"
+            android:contentDescription="@string/steam_more"
+            android:src="@drawable/ic_more" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/steam_tabs"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:orientation="horizontal"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp">
+
+        <TextView android:id="@+id/steam_tab_store" style="@style/Segment" android:text="@string/steam_store" />
+
+        <TextView android:id="@+id/steam_tab_wishlist" style="@style/Segment" android:text="@string/steam_wishlist" />
+
+        <TextView android:id="@+id/steam_tab_community" style="@style/Segment" android:text="@string/steam_community" />
+
+        <TextView android:id="@+id/steam_tab_chat" style="@style/Segment" android:text="@string/steam_chat" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/steam_frame"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+</LinearLayout>

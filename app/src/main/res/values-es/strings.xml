@@ -298,5 +298,41 @@
         <item>Desliza para mover el puntero, toca para hacer clic</item>
     </string-array>
     <string name="steam_original">Aspecto original de Steam</string>
-    <string name="steam_original_note">Páginas de Steam sin el diseño de Deviant</string>
+    <string name="steam_original_note">Diseño y pantallas de Deviant para Steam</string>
+    <string name="steam_store">Tienda</string>
+    <string name="steam_wishlist">Lista de deseos</string>
+    <string name="steam_community">Comunidad</string>
+    <string name="steam_chat">Chat</string>
+    <string name="steam_search_hint">Buscar en la tienda</string>
+    <string name="steam_cart">Carrito</string>
+    <string name="steam_more">Más</string>
+    <string name="steam_notifications">Notificaciones</string>
+    <string name="steam_inventory">Inventario</string>
+    <string name="steam_market">Mercado</string>
+    <string name="steam_profile">Perfil</string>
+    <string name="steam_account">Cuenta</string>
+    <string name="store_free">Gratis</string>
+    <string name="store_buy">Comprar en la web de Steam</string>
+    <string name="wish_add">Añadir a deseados</string>
+    <string name="wish_remove">Quitar de deseados</string>
+    <string name="in_library">En tu biblioteca</string>
+    <string name="game_about">Acerca del juego</string>
+    <string name="game_developer">Desarrollador</string>
+    <string name="game_publisher">Editor</string>
+    <string name="game_released">Fecha de lanzamiento</string>
+    <string name="game_genres">Género</string>
+    <string name="game_requirements">Requisitos del sistema</string>
+    <string name="game_full_page">Página completa en Steam</string>
+    <string name="game_discuss">Discusiones y guías</string>
+    <string name="search_none">No se ha encontrado nada</string>
+    <string name="wishlist_empty">Tu lista de deseos está vacía</string>
+    <string name="chat_empty">Tu lista de amigos está vacía</string>
+    <string name="chat_hint">Mensaje</string>
+    <string name="chat_send">Enviar</string>
+    <string name="chat_online">En línea</string>
+    <string name="chat_away">Ausente</string>
+    <string name="chat_offline">Desconectado</string>
+    <string name="chat_playing">Jugando: %1$s</string>
+    <string name="chat_no_messages">Aún no hay mensajes</string>
+    <string name="chat_not_sent">Mensaje no enviado</string>
 </resources>

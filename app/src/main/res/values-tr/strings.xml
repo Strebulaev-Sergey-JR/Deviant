@@ -298,5 +298,41 @@
         <item>İmleci kaydır, tıklamak için dokun</item>
     </string-array>
     <string name="steam_original">Özgün Steam görünümü</string>
-    <string name="steam_original_note">Deviant tasarımı olmadan Steam sayfaları</string>
+    <string name="steam_original_note">Steam için Deviant tasarımı ve ekranları</string>
+    <string name="steam_store">Mağaza</string>
+    <string name="steam_wishlist">İstek listesi</string>
+    <string name="steam_community">Topluluk</string>
+    <string name="steam_chat">Sohbet</string>
+    <string name="steam_search_hint">Mağazada ara</string>
+    <string name="steam_cart">Sepet</string>
+    <string name="steam_more">Diğer</string>
+    <string name="steam_notifications">Bildirimler</string>
+    <string name="steam_inventory">Envanter</string>
+    <string name="steam_market">Topluluk Pazarı</string>
+    <string name="steam_profile">Profil</string>
+    <string name="steam_account">Hesap</string>
+    <string name="store_free">Ücretsiz</string>
+    <string name="store_buy">Steam sitesinde satın al</string>
+    <string name="wish_add">İstek listesine ekle</string>
+    <string name="wish_remove">İstek listesinden çıkar</string>
+    <string name="in_library">Kütüphanenizde</string>
+    <string name="game_about">Oyun hakkında</string>
+    <string name="game_developer">Geliştirici</string>
+    <string name="game_publisher">Yayıncı</string>
+    <string name="game_released">Çıkış tarihi</string>
+    <string name="game_genres">Tür</string>
+    <string name="game_requirements">Sistem gereksinimleri</string>
+    <string name="game_full_page">Steam’deki tam sayfa</string>
+    <string name="game_discuss">Tartışmalar ve rehberler</string>
+    <string name="search_none">Hiçbir şey bulunamadı</string>
+    <string name="wishlist_empty">İstek listeniz boş</string>
+    <string name="chat_empty">Arkadaş listeniz boş</string>
+    <string name="chat_hint">Mesaj</string>
+    <string name="chat_send">Gönder</string>
+    <string name="chat_online">Çevrimiçi</string>
+    <string name="chat_away">Uzakta</string>
+    <string name="chat_offline">Çevrimdışı</string>
+    <string name="chat_playing">Oynuyor: %1$s</string>
+    <string name="chat_no_messages">Henüz mesaj yok</string>
+    <string name="chat_not_sent">Mesaj gönderilemedi</string>
 </resources>

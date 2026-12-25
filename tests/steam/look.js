@@ -12,13 +12,15 @@ const colors = {
     bg: '#0d111a', card: '#182030', high: '#253046', edge: '#2c384e', text: '#f4f7fb',
     muted: '#a0acbf', accent: '#3ddc84', 'on-accent': '#04160c', soft: 'rgba(61,220,132,0.16)',
 };
-const config = { colors, css: fs.readFileSync(path.join(assets, 'skin.css'), 'utf8') };
+const config = { colors, shell: true, css: fs.readFileSync(path.join(assets, 'skin.css'), 'utf8') };
 const script = `(${fs.readFileSync(path.join(assets, 'skin.js'), 'utf8')})(${JSON.stringify(config)})`;
 
 const STORE = 'https://store.steampowered.com';
 const COMMUNITY = 'https://steamcommunity.com';
 const PAGES = {
     store: `${STORE}/`,
+    home: `${COMMUNITY}/`,
+    cart: `${STORE}/cart/`,
     app: `${STORE}/app/620/`,
     search: `${STORE}/search/?term=portal`,
     wishlist: `${STORE}/wishlist/profiles/76561197960287930/`,
@@ -80,6 +82,12 @@ function wide() {
                 if (dressed) {
                     const sticking = await page.evaluate(wide);
                     console.log(name, JSON.stringify(sticking));
+                    // A rule that hides too much leaves a page with nothing to read.
+                    const read = await page.evaluate(() => document.body.innerText.trim().length);
+                    if (read < 80) {
+                        console.log(name, 'FAIL the dressed page is blank');
+                        failed = true;
+                    }
                     fs.writeFileSync(`${results}/${name}.html`, await page.content());
                 }
             } catch (error) {

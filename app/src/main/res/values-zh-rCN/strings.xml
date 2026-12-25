@@ -298,5 +298,41 @@
         <item>滑动移动指针，轻点点击</item>
     </string-array>
     <string name="steam_original">Steam 原版外观</string>
-    <string name="steam_original_note">不使用 Deviant 设计的 Steam 页面</string>
+    <string name="steam_original_note">Steam 使用 Deviant 的设计和界面</string>
+    <string name="steam_store">商店</string>
+    <string name="steam_wishlist">愿望单</string>
+    <string name="steam_community">社区</string>
+    <string name="steam_chat">聊天</string>
+    <string name="steam_search_hint">搜索商店</string>
+    <string name="steam_cart">购物车</string>
+    <string name="steam_more">更多</string>
+    <string name="steam_notifications">通知</string>
+    <string name="steam_inventory">库存</string>
+    <string name="steam_market">社区市场</string>
+    <string name="steam_profile">个人资料</string>
+    <string name="steam_account">账户</string>
+    <string name="store_free">免费</string>
+    <string name="store_buy">在 Steam 网站购买</string>
+    <string name="wish_add">添加至愿望单</string>
+    <string name="wish_remove">从愿望单移除</string>
+    <string name="in_library">已在库中</string>
+    <string name="game_about">关于这款游戏</string>
+    <string name="game_developer">开发者</string>
+    <string name="game_publisher">发行商</string>
+    <string name="game_released">发行日期</string>
+    <string name="game_genres">类型</string>
+    <string name="game_requirements">系统需求</string>
+    <string name="game_full_page">在 Steam 上查看完整页面</string>
+    <string name="game_discuss">讨论与指南</string>
+    <string name="search_none">没有找到任何内容</string>
+    <string name="wishlist_empty">您的愿望单是空的</string>
+    <string name="chat_empty">您的好友列表是空的</string>
+    <string name="chat_hint">消息</string>
+    <string name="chat_send">发送</string>
+    <string name="chat_online">在线</string>
+    <string name="chat_away">离开</string>
+    <string name="chat_offline">离线</string>
+    <string name="chat_playing">正在玩：%1$s</string>
+    <string name="chat_no_messages">还没有消息</string>
+    <string name="chat_not_sent">消息未发送</string>
 </resources>

@@ -3,6 +3,7 @@ package app.gamedeck
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import app.gamedeck.steam.SteamPage
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -39,6 +40,7 @@ class DemoActivity : Activity() {
         }
         File(folder, "413150").mkdirs()
         Downloads.publish(Download(413150, "Stardew Valley", 210_000_000, 640_000_000))
+        SteamPage.stand = { DemoTalks() }
         startActivity(Intent(this, ShellActivity::class.java))
         finish()
     }

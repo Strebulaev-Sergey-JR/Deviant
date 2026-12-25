@@ -39,7 +39,7 @@ class Images(private val folder: File) {
 
     fun header(view: ImageView, appId: Int, address: String) = load(view, appId, address, Int.MAX_VALUE)
 
-    fun picture(view: ImageView, address: String) = load(view, 0, address, Int.MAX_VALUE)
+    fun picture(view: ImageView, address: String, width: Int = Int.MAX_VALUE) = load(view, 0, address, width)
 
     fun trim() = memory.evictAll()
 

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Said in the middle of a screen that has nothing to show. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/state"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_gravity="center"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+    <ImageView
+        android:id="@+id/state_icon"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:importantForAccessibility="no" />
+
+    <TextView
+        android:id="@+id/state_words"
+        style="@style/Body"
+        android:layout_marginTop="12dp"
+        android:gravity="center"
+        android:maxWidth="420dp" />
+
+    <Button
+        android:id="@+id/state_retry"
+        style="@style/Secondary"
+        android:layout_width="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="@string/try_again" />
+</LinearLayout>
