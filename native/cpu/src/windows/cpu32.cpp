@@ -86,6 +86,8 @@ void callOut(State& state, bool system) {
     const auto* stack = reinterpret_cast<uint32_t*>(state.gpr[4]);
     state.pc = stack[0];
     state.gpr[4] += system ? 4 : 20;
+    // That call is over, and nobody will come to look for it where calls are noted down.
+    if (!((*reinterpret_cast<const uint64_t*>(state.returns) ^ state.pc) << 16)) state.returns += 16;
     store(state, r.context);
     current().inside = 0;
     NTSTATUS status;

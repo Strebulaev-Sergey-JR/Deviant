@@ -7,6 +7,45 @@
 
 namespace gd {
 
+// What was made for a few words of state.
+template <class T>
+class Known9 {
+public:
+    using Key = std::array<uint32_t, 4>;
+    // Null when there is none yet; whatever is put there stays.
+    Ref<T>& operator[](const Key& key) {
+        if (count_ * 2 >= places_.size()) grow();
+        Place& p = find(places_, key);
+        if (!std::exchange(p.taken, true)) {
+            p.key = key;
+            count_++;
+        }
+        return p.made;
+    }
+
+private:
+    struct Place {
+        Key key = {};
+        bool taken = false;
+        Ref<T> made;
+    };
+    static Place& find(std::vector<Place>& in, const Key& key) {
+        uint64_t mixed = (key[0] | uint64_t(key[1]) << 32) * 0x9E3779B97F4A7C15 ^ (key[2] | uint64_t(key[3]) << 32) * 0xC2B2AE3D27D4EB4F;
+        for (size_t i = size_t(mixed ^ mixed >> 32);; i++) {
+            Place& p = in[i & (in.size() - 1)];
+            if (!p.taken || p.key == key) return p;
+        }
+    }
+    void grow() {
+        std::vector<Place> more(std::max<size_t>(places_.size() * 2, 64));
+        for (auto& p : places_)
+            if (p.taken) find(more, p.key) = std::move(p);
+        places_ = std::move(more);
+    }
+    std::vector<Place> places_;
+    size_t count_ = 0;
+};
+
 class Direct3D9;
 class SwapChain9;
 
@@ -164,26 +203,30 @@ public:
     const State9& state() const { return state_; }
     bool extended() const { return extended_; }
     const D3DDEVICE_CREATION_PARAMETERS& made() const { return made_; }
-    // Goes up whenever something that may be bound has new contents.
-    uint32_t changes = 0;
+    // Something that may be bound has new contents, which it has to be asked for before the next draw.
+    void changed(const Storage9& storage);
+    void changed(const Bytes9& bytes);
     void textureChanged(Texels* texture);
     // The one sample a texel that stands for the several of [from], in a texture that is used again.
     Ref<Image> resolved(Storage9& from);
     HRESULT copy(Surface9& from, const RECT* fromRect, Surface9& to, const RECT* toRect, bool smooth);
 
+    // The picture is done, and with it the depth of which the game said that it need not outlive it.
+    void letGo();
+
     // As the methods of similar names, for state blocks.
     void setTexture(UINT slot, Texels* texture);
     void setStream(UINT slot, Vertices9* buffer, UINT offset, UINT stride);
     void setTransform(uint32_t index, const D3DMATRIX& matrix);
-    void setLights(const std::map<DWORD, Light9>& lights);
+    void setLights(const Lights9& lights);
 
 private:
     // What has to be looked at before the next draw.
     enum : uint32_t {
-        TARGETS = 1, PROGRAMS = 2, LAYOUT = 4, STREAMS = 8, INDICES = 16, BLEND = 32, DEPTH = 64, RASTER = 128, VIEWPORT = 256, SCISSOR = 512,
+        TARGETS = 1, PROGRAMS = 2, LAYOUT = 4, INDICES = 16, BLEND = 32, DEPTH = 64, RASTER = 128, VIEWPORT = 256, SCISSOR = 512,
         VERTEX_FLOATS = 1024, PIXEL_FLOATS = 2048, VERTEX_EXTRA = 4096, PIXEL_EXTRA = 8192, FIXED_NUMBERS = 16384, ALL = 32767,
     };
-    static constexpr uint32_t ALL_SAMPLERS = (1u << SAMPLERS) - 1;
+    static constexpr uint32_t ALL_SAMPLERS = (1u << SAMPLERS) - 1, ALL_STREAMS = (1u << 16) - 1;
 
     void resetState();
     HRESULT makeDepth(const D3DPRESENT_PARAMETERS& parameters);
@@ -206,9 +249,6 @@ private:
     void applyRaster();
     void applyTextures(uint32_t slots);
     void applyNumbers();
-    Program9::Code finish(std::optional<Translated> translated, const std::string& error);
-    Program9::Code vertexCode(Program9& program, const VertexVariant& variant);
-    Program9::Code pixelCode(Program9& program, const PixelVariant& variant);
     void fillFixed(FixedVertexConstants& out);
     void fillExtra(VertexExtra& out);
     void fillExtra(PixelExtra& out);
@@ -249,9 +289,10 @@ private:
         }
     } targets_[4], depth_;
     Ref<Surface9> ownDepth_;
+    std::vector<Ref<Storage9>> passing_;     // depth of this picture alone that something else has taken the place of
 
     // ---- What is prepared ----
-    uint32_t dirty_ = ALL, samplersDirty_ = ALL_SAMPLERS, texturesDirty_ = ALL_SAMPLERS, seen_ = 0;
+    uint32_t dirty_ = ALL, samplersDirty_ = ALL_SAMPLERS, texturesDirty_ = ALL_SAMPLERS, streamsDirty_ = ALL_STREAMS;
     bool points_ = false;
     Ref<Program9> programs_[2];              // null for the fixed ones
     Program9::Code codes_[2];
@@ -270,16 +311,14 @@ private:
         UINT stride = 0, offset = 0;
         DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
     } givenVertices_, givenIndices_;
-    std::map<std::string, Ref<Program9>> known_;
-    std::map<std::string, Program9::Code> fixed_;
-    std::map<std::string, Ref<InputLayout>> layouts_;
+    std::unordered_map<ShaderKey, Ref<Program9>, KeyHash9> known_;
+    Ref<Program9> fixedVertices_, fixedPixels_;
+    std::unordered_map<ShaderKey, InputLayout*, KeyHash9> layouts_;
     std::map<DWORD, Ref<Declaration9>> fvfs_;
-    template <class T>
-    using Made = std::map<std::array<uint32_t, 4>, Ref<T>>;
-    Made<BlendState> blends_;
-    Made<DepthState> depths_;
-    Made<RasterState> rasters_;
-    Made<SamplerState> samplers_;
+    Known9<BlendState> blends_;
+    Known9<DepthState> depths_;
+    Known9<RasterState> rasters_;
+    Known9<SamplerState> samplers_;
     Ref<Storage9> black_[3];
     Ref<Image> resolved_;
 

@@ -1,0 +1,39 @@
+Windows said of every phone that its screen shows 60 pictures a second. Many games ask, and draw no more
+than that. The app knows better and tells.
+
+--- a/dlls/wineandroid.drv/init.c
++++ b/dlls/wineandroid.drv/init.c
+@@ -29,6 +29,7 @@
+ #include <fcntl.h>
+ #include <unistd.h>
+ #include <stdarg.h>
++#include <stdlib.h>
+ #include <string.h>
+ #include <dlfcn.h>
+ #include <link.h>
+@@ -268,6 +269,16 @@
+ }
+ 
+ 
++/* How many pictures a second the phone's screen shows, as the app that owns it knows. */
++static DWORD screen_rate(void)
++{
++    const char *rate = getenv( "WINE_ANDROID_SCREEN_RATE" );
++    int number = rate ? atoi( rate ) : 0;
++
++    return number > 1 ? number : 60;
++}
++
++
+ /***********************************************************************
+  *           ANDROID_UpdateDisplayDevices
+  */
+@@ -285,7 +296,7 @@
+         .dmSize = sizeof(mode),
+         .dmFields = DM_DISPLAYORIENTATION | DM_PELSWIDTH | DM_PELSHEIGHT | DM_BITSPERPEL |
+                     DM_DISPLAYFLAGS | DM_DISPLAYFREQUENCY,
+-        .dmBitsPerPel = screen_bpp, .dmPelsWidth = screen_width, .dmPelsHeight = screen_height, .dmDisplayFrequency = 60,
++        .dmBitsPerPel = screen_bpp, .dmPelsWidth = screen_width, .dmPelsHeight = screen_height, .dmDisplayFrequency = screen_rate(),
+     };
+     UINT dpi = NtUserGetSystemDpiForProcess( NULL );
+     DEVMODEW current = mode;

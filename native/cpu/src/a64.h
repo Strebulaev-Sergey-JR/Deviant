@@ -2,6 +2,7 @@
 #pragma once
 #include <cstdint>
 #include <cstring>
+#include <vector>
 
 namespace cpu {
 
@@ -15,10 +16,9 @@ enum Shift : uint8_t { LSL, LSR, ASR, ROR };
 
 // A place in the code that is jumped to before or after it is known.
 struct Label {
-    static constexpr int MAX = 128;
     uint32_t* at = nullptr;
-    uint32_t* uses[MAX];
-    int count = 0;
+    int last = -1;  // of those that lead here and are not finished yet: see Assembler::uses
+    int count = 0;  // how many of these there are
 };
 
 struct Families {
@@ -33,6 +33,9 @@ struct Families {
 };
 struct Words : Families {
     static constexpr uint32_t AND = same(0, 0, 3), BIC = same(0, 1, 3), ORR = same(0, 2, 3), ORN = same(0, 3, 3);
+    // One round of AES each, of which the first two also add a key before that. For v2.
+    static constexpr uint32_t AES_FORTH = 0x4E284800, AES_BACK = 0x4E285800, AES_MIX = 0x4E286800, AES_UNMIX = 0x4E287800;
+    static constexpr uint32_t MULTIPLY_BITS = 0x0EE0E000;  // the lower halves, without carries, for v3
     static constexpr uint32_t EOR = same(1, 0, 3), BSL = same(1, 1, 3), BIT = same(1, 2, 3), BIF = same(1, 3, 3);
 };
 
@@ -40,6 +43,11 @@ struct Assembler : Words {
     uint32_t* code = nullptr;  // where the next instruction goes
     uint32_t* limit = nullptr;
     bool full = false;
+    struct Use {
+        uint32_t* at;
+        int before;  // the one before it that leads to the same label
+    };
+    std::vector<Use> uses;
 
     void put(uint32_t word) {
         if (code < limit) *code++ = word;
@@ -164,12 +172,15 @@ struct Assembler : Words {
     void strPre(int log, Reg t, Reg n, int step) { put(0x38000C00u | uint32_t(log) << 30 | (uint32_t(step) & 0x1FF) << 12 | rn(n) | t); }
     void ldp(Reg a, Reg b, Reg n, int offset) { put(0xA9400000u | (uint32_t(offset / 8) & 0x7F) << 15 | uint32_t(b) << 10 | rn(n) | a); }
     void stp(Reg a, Reg b, Reg n, int offset) { put(0xA9000000u | (uint32_t(offset / 8) & 0x7F) << 15 | uint32_t(b) << 10 | rn(n) | a); }
+    void ldpPost(Reg a, Reg b, Reg n, int step) { put(0xA8C00000u | (uint32_t(step / 8) & 0x7F) << 15 | uint32_t(b) << 10 | rn(n) | a); }
+    void stpPre(Reg a, Reg b, Reg n, int step) { put(0xA9800000u | (uint32_t(step / 8) & 0x7F) << 15 | uint32_t(b) << 10 | rn(n) | a); }
     void ldpQ(Reg a, Reg b, Reg n, int offset) { put(0xAD400000u | (uint32_t(offset / 16) & 0x7F) << 15 | uint32_t(b) << 10 | rn(n) | a); }
     void stpQ(Reg a, Reg b, Reg n, int offset) { put(0xAD000000u | (uint32_t(offset / 16) & 0x7F) << 15 | uint32_t(b) << 10 | rn(n) | a); }
     void ldpD(Reg a, Reg b, Reg n, int offset) { put(0x6D400000u | (uint32_t(offset / 8) & 0x7F) << 15 | uint32_t(b) << 10 | rn(n) | a); }
     void stpD(Reg a, Reg b, Reg n, int offset) { put(0x6D000000u | (uint32_t(offset / 8) & 0x7F) << 15 | uint32_t(b) << 10 | rn(n) | a); }
 
     // Memory that other threads change at the same time.
+    void ldxr(int log, Reg t, Reg n) { put(0x085F7C00u | uint32_t(log) << 30 | rn(n) | t); }
     void ldaxr(int log, Reg t, Reg n) { put(0x085FFC00u | uint32_t(log) << 30 | rn(n) | t); }
     void stlxr(int log, Reg failed, Reg t, Reg n) { put(0x0800FC00u | uint32_t(log) << 30 | rm(failed) | rn(n) | t); }
     void ldar(int log, Reg t, Reg n) { put(LDAR | uint32_t(log) << 30 | rn(n) | t); }
@@ -177,6 +188,7 @@ struct Assembler : Words {
     static constexpr uint32_t LDAR = 0x08DFFC00, STLR = 0x089FFC00;
     void ldaxp(Reg a, Reg b, Reg n) { put(0xC87F8000u | uint32_t(b) << 10 | rn(n) | a); }
     void stlxp(Reg failed, Reg a, Reg b, Reg n) { put(0xC8208000u | rm(failed) | uint32_t(b) << 10 | rn(n) | a); }
+    void nothing() { put(0xD503201Fu); }
     void barrier() { put(0xD5033BBFu); }
     void barrierAfterLoad() { put(0xD50339BFu); }
     void barrierBeforeStore() { put(0xD5033ABFu); }
@@ -223,6 +235,7 @@ struct Assembler : Words {
     void floatToWhole(bool x, bool wide, Reg d, int n) { put(0x1E380000u | sf(x) | uint32_t(wide) << 22 | rn(n) | uint32_t(d)); }
     void wholeToFloat(bool x, bool wide, int d, Reg n) { put(0x1E220000u | sf(x) | uint32_t(wide) << 22 | rn(n) | uint32_t(d)); }
     void wholeToFloatUnsigned(int d, Reg n) { put(0x9E630000u | rn(n) | uint32_t(d)); }  // both of 64 bits
+    void moveFloat(bool wide, int d, int n) { put(0x1E204000u | uint32_t(wide) << 22 | rn(n) | uint32_t(d)); }  // clears the rest
     void toVector32(int v, Reg n) { put(0x1E270000u | rn(n) | uint32_t(v)); }
     void fromVector64(Reg d, int v) { put(0x9E660000u | rn(v) | uint32_t(d)); }
     void readRounding(Reg d) { put(0xD53B4400u | uint32_t(d)); }
@@ -238,10 +251,25 @@ struct Assembler : Words {
     }
     void ldapr(int log, Reg t, Reg n) { put(LDAPR | uint32_t(log) << 30 | rn(n) | t); }
     static constexpr uint32_t LDAPR = 0x38BFC000;
+    // The same, and stores that keep the order, at a distance from -256 to 255.
+    void ldapur(int log, Reg t, Reg n, int64_t offset) { put(LDAPUR | uint32_t(log) << 30 | (uint32_t(offset) & 0x1FF) << 12 | rn(n) | t); }
+    void stlur(int log, Reg t, Reg n, int64_t offset) { put(STLUR | uint32_t(log) << 30 | (uint32_t(offset) & 0x1FF) << 12 | rn(n) | t); }
+    static constexpr uint32_t LDAPUR = 0x19400000, STLUR = 0x19000000;
+
+    // Reads memory into `old` and changes it by `s`, at once and in order with all else.
+    enum class Atomic : uint32_t { Add = 0x38E00000, Clear = 0x38E01000, Flip = 0x38E02000, Set = 0x38E03000, Swap = 0x38E08000 };
+    void atomic(Atomic what, int log, Reg s, Reg old, Reg n) { put(uint32_t(what) | uint32_t(log) << 30 | rm(s) | rn(n) | old); }
+    // Puts `with` there if it finds `old`, which then is what was there.
+    void compareSwap(int log, Reg old, Reg with, Reg n) { put(0x08E0FC00u | uint32_t(log) << 30 | rm(old) | rn(n) | with); }
+
+    // The check sum of the program's processor, over so many bytes more.
+    void checkSum(int log, Reg d, Reg n, Reg m) { put(0x1AC05000u | uint32_t(log == 3) << 31 | uint32_t(log) << 10 | rm(m) | rn(n) | d); }
 
     void toVector(Reg v, Reg n) { put(0x9E670000u | rn(n) | v); }
     void fromVector(Reg d, Reg v) { put(0x1E260000u | rn(v) | d); }
     void countBits(Reg v, Reg n) { put(0x0E205800u | rn(n) | v); }
+    // The larger of each two of the four numbers, both in the lower half.
+    void largestOfPairs(int d, int n) { v3(same(1, 2, 0x14), d, n, n); }
     void addAcross(Reg v, Reg n) { put(0x0E31B800u | rn(n) | v); }
     void fill(int log, Reg v, Reg n) { put(0x4E000C00u | 1u << (16 + log) | rn(n) | v); }
 
@@ -249,10 +277,14 @@ struct Assembler : Words {
     void br(Reg n) { put(0xD61F0000u | rn(n)); }
     void blr(Reg n) { put(0xD63F0000u | rn(n)); }
     void ret() { put(0xD65F03C0u); }
-    void jump(const uint32_t* to) { put(0x14000000u | (uint32_t(to - code) & 0x03FFFFFF)); }
-    void call(const uint32_t* to) { put(0x94000000u | (uint32_t(to - code) & 0x03FFFFFF)); }
+    static uint32_t jumpFrom(const uint32_t* at, const uint32_t* to) { return 0x14000000u | (uint32_t(to - at) & 0x03FFFFFF); }
+    static uint32_t callFrom(const uint32_t* at, const uint32_t* to) { return 0x94000000u | (uint32_t(to - at) & 0x03FFFFFF); }
+    void jump(const uint32_t* to) { put(jumpFrom(code, to)); }
+    void call(const uint32_t* to) { put(callFrom(code, to)); }
 
+    void adr(Reg d, Label& to) { use(to, 0x10000000u | uint32_t(d)); }
     void b(Label& to) { use(to, 0x14000000u); }
+    void bl(Label& to) { use(to, 0x94000000u); }
     void b(Cond c, Label& to) { use(to, 0x54000000u | c); }
     void cbz(bool x, Reg t, Label& to) { use(to, 0x34000000u | sf(x) | t); }
     void cbnz(bool x, Reg t, Label& to) { use(to, 0x35000000u | sf(x) | t); }
@@ -261,7 +293,7 @@ struct Assembler : Words {
 
     void bind(Label& label) {
         label.at = code;
-        for (int i = 0; i < label.count; i++) aim(label.uses[i], code);
+        for (int n = label.last; n >= 0; n = uses[size_t(n)].before) aim(uses[size_t(n)].at, code);
     }
 
     static bool bitmask(bool x, uint64_t imm, uint32_t& bits) {
@@ -298,9 +330,10 @@ private:
         uint32_t* here = code;
         put(word);
         if (full) return;
-        if (label.at) aim(here, label.at);
-        else if (label.count < Label::MAX) label.uses[label.count++] = here;
-        else full = true;
+        if (label.at) return aim(here, label.at);
+        uses.push_back({here, label.last});
+        label.last = int(uses.size()) - 1;
+        label.count++;
     }
 protected:
     static void aim(uint32_t* from, const uint32_t* to) {

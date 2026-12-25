@@ -92,12 +92,13 @@ HRESULT Query::read(void* data, UINT size) {
     if (gpu.lost) return DXGI_ERROR_DEVICE_REMOVED;
     uint64_t sums[11] = {};
     uint32_t count = kind() == QueryPools::Statistics ? 11 : kind() == QueryPools::Stream ? 2 : 1;
-    for (auto& s : slots) {
+    for (auto& [s, weight] : slots) {
         uint64_t values[11] = {};
         VkResult result = gpu.vk.GetQueryPoolResults(gpu.device, s->pool, s->index, 1, sizeof(uint64_t) * count, values, sizeof values,
                                                      VK_QUERY_RESULT_64_BIT);
         if (result == VK_NOT_READY) return S_FALSE;
         if (result != VK_SUCCESS) return E_FAIL;
+        if (weight != 1 && values[0]) values[0] = std::max<uint64_t>(1, uint64_t(double(values[0]) * double(weight)));
         for (uint32_t i = 0; i < count; i++) sums[i] += values[i];
     }
     if (!data) return S_OK;

@@ -36,7 +36,7 @@ void hand(Resource& r, bool toProcessor, uint32_t subresource) {
         if (b->coherent) return;
         Memory m;
         m.memory = b->front.memory;
-        hand(r.gpu, toProcessor, m, b->front.memoryOffset, b->desc.ByteWidth);
+        hand(r.gpu, toProcessor, m, b->front.offset, b->desc.ByteWidth);
     } else if (Image* i = r.image(); !i->memory.coherent) {
         hand(r.gpu, toProcessor, i->memory, i->memory.offset + i->layouts[subresource].offset, i->layouts[subresource].size);
     }
@@ -510,7 +510,7 @@ HRESULT Context::Map(ID3D11Resource* resource, UINT subresource, D3D11_MAP type,
                 emit([b = Ref<Buffer>(b), bytes](Renderer& to) {
                     Slice s = b->fresh();
                     memcpy(s.mapped, bytes->data(), bytes->size());
-                    to.rename(*b, s);
+                    to.rename(*b, s, true);
                 });
             } else if (known == mappings_.end()) {
                 return D3D11_ERROR_DEFERRED_CONTEXT_MAP_WITHOUT_INITIAL_DISCARD;
@@ -588,13 +588,14 @@ void Context::replaceBuffer(Buffer& buffer, const void* data) {
         emit([b = Ref<Buffer>(&buffer), bytes](Renderer& r) {
             Slice s = b->fresh();
             memcpy(s.mapped, bytes->data(), bytes->size());
-            r.rename(*b, s);
+            r.rename(*b, s, true);
         });
         return;
     }
     Slice s = buffer.fresh();
     memcpy(s.mapped, data, size);
     buffer.front = s;
+    buffer.tell(0, size);
     emit([b = Ref<Buffer>(&buffer), s](Renderer& r) { r.rename(*b, s); });
 }
 
@@ -659,7 +660,11 @@ void Context::updateRegion(Image& i, uint32_t subresource, const ImageRegion& re
     Staging s = gpu_.stage(l.size, Image::alignment(f));
     if (!s.buffer) return;
     Image::fill(s.mapped, l, f, region.extent, data, rowPitch, slicePitch);
-    emit([image = Ref<Image>(&i), region, s = std::move(s), l](Renderer& to) { to.updateImage(*image, region, s, l.rowPitch, l.slicePitch); });
+    // All of a mip: with that its store need not have the chip write down what it is made of.
+    const VkExtent3D whole = i.extent(region.mip);
+    std::shared_ptr<const Handed> all;
+    if (gpu_.store && !deferred_ && region.extent.width == whole.width && region.extent.height == whole.height) all = gpu_.store->take(i, region.mip, region.layer, data, rowPitch);
+    emit([image = Ref<Image>(&i), region, s = std::move(s), l, all = std::move(all)](Renderer& to) { to.updateImage(*image, region, s, l.rowPitch, l.slicePitch, all); });
 }
 
 void Context::copyRegion(Resource& to, UINT toSubresource, UINT x, UINT y, UINT z, Resource& from, UINT fromSubresource, const D3D11_BOX* box) {
@@ -800,6 +805,27 @@ void Context::ClearView(ID3D11View* view, const FLOAT color[4], const D3D11_RECT
     } else if (SUCCEEDED(view->QueryInterface(__uuidof(ID3D11UnorderedAccessView), reinterpret_cast<void**>(uav.put())))) {
         ClearUnorderedAccessViewFloat(uav.get(), color);
     }
+}
+
+void Context::DiscardResource(ID3D11Resource* given) {
+    if (!given) return;
+    Resource* r = resourceOf(given);
+    if (!r->image() || r->image()->plain) return;
+    auto entered = enter();
+    emit([r = Ref<Resource>(r)](Renderer& to) { to.discard(*r, nullptr); });
+}
+
+void Context::DiscardView1(ID3D11View* view, const D3D11_RECT*, UINT count) {
+    // Of a part of it nothing is gained.
+    if (!view || count) return;
+    Com<ID3D11RenderTargetView> target;
+    Com<ID3D11DepthStencilView> depth;
+    Ref<View> v;
+    if (SUCCEEDED(view->QueryInterface(__uuidof(ID3D11RenderTargetView), reinterpret_cast<void**>(target.put())))) v = own(target.get());
+    else if (SUCCEEDED(view->QueryInterface(__uuidof(ID3D11DepthStencilView), reinterpret_cast<void**>(depth.put())))) v = own(depth.get());
+    if (!v || !v->resource->image()) return;
+    auto entered = enter();
+    emit([v = std::move(v)](Renderer& to) { to.discard(*v->resource, v.get()); });
 }
 
 // ================ Queries ================

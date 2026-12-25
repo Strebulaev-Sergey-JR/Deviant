@@ -8,22 +8,34 @@ namespace {
 
 alignas(Machine) uint8_t machineRoom[sizeof(Machine)];
 alignas(Pages) uint8_t pagesRoom[sizeof(Pages)];
+alignas(Modules) uint8_t modulesRoom[sizeof(Modules)];
 bool tellsOfAvx = false;
 
 }  // namespace
 
 Machine& machine() { return *std::launder(reinterpret_cast<Machine*>(machineRoom)); }
 Pages& pages() { return *std::launder(reinterpret_cast<Pages*>(pagesRoom)); }
+Modules& modules() { return *std::launder(reinterpret_cast<Modules*>(modulesRoom)); }
 
 bool begin(bool wide, bool (*foreign)(void*, uint64_t), const void* leave) {
     new (pagesRoom) Pages;
+    new (modulesRoom) Modules;
     Options options;
     options.wide = wide;
     options.strict = nt::isSet(L"GAMEDECK_CPU_STRICT", true);
-    options.newer = nt::hasNewerLoads();
-    options.fences = options.strict && system::fencesAreFaster(options.newer);
+    options.extras = facts.extras = system::extras();
+    if (options.strict) system::fastestOrder(options, options.extras.newer);
+    facts.strict = options.strict;
+    facts.loads = options.loads;
+    facts.stores = options.stores;
+    facts.processors = nt::processors();
     options.read = [](void*, uint64_t from, uint8_t* to, size_t count) { return pages().read(from, to, count); };
-    options.loose = [](void*, uint64_t pc) { return pages().isLoose(pc); };
+    options.care = [](void*, uint64_t pc) { return pages().care(pc); };
+    // Only a page that still is as it was in the file has the code that the list was made for.
+    options.free = [](void*, uint64_t from, uint64_t to, uint64_t* bits) {
+        if (pages().care(from) == Care::None && pages().care(to - 1) == Care::None) modules().free(from, to, bits);
+    };
+    options.constant = [](void*, uint64_t pc, uint64_t address) { return pages().care(pc) == Care::None && modules().isConstant(pc, address); };
     options.foreign = foreign;
     options.avx = tellsOfAvx = nt::isSet(L"GAMEDECK_CPU_AVX", false);
     options.leave = leave;
@@ -53,7 +65,10 @@ void describe(void* information, uint16_t architecture) {
 
 void changed(const void* at, uint64_t size) {
     if (!size) size = Pages::SIZE;
-    machine().forget(uint64_t(at) & ~(Pages::SIZE - 1), size + Pages::SIZE, [&] { pages().drop(uint64_t(at), size); });
+    machine().forget(uint64_t(at) & ~(Pages::SIZE - 1), size + Pages::SIZE, [&] {
+        pages().drop(uint64_t(at), size);
+        modules().drop(uint64_t(at), size);
+    });
 }
 
 void protecting(const void* at, uint64_t size, bool after) {

@@ -1,11 +1,11 @@
 // Everything a game sets on a device of Direct3D 9, and which of it a state block keeps.
 #pragma once
+#include "program9.h"
 #include "resource9.h"
-#include "shader9.h"
 
+#include <algorithm>
 #include <array>
 #include <bit>
-#include <map>
 
 namespace gd {
 
@@ -22,25 +22,6 @@ struct Bits {
         for (size_t w = 0; w < words.size(); w++)
             for (uint64_t left = words[w]; left; left &= left - 1) f(w * 64 + size_t(__builtin_ctzll(left)));
     }
-};
-
-// A shader and what was made of it so far. Games make the same shader again and again.
-struct Program9 : Counted {
-    struct Code {
-        Ref<ShaderCode> code;
-        bool numbers = false, extra = false;   // which of the two buffers it reads
-    };
-    struct ForVertices {
-        VertexVariant variant;
-        Code code;
-    };
-    struct ForPixels {
-        PixelVariant variant;
-        Code code;
-    };
-    Shader9 info;
-    std::vector<ForVertices> vertices;
-    std::vector<ForPixels> pixels;
 };
 
 template <class Interface>
@@ -76,6 +57,12 @@ public:
     }
     const std::vector<D3DVERTEXELEMENT9> elements;  // without the end
     const DWORD fvf;
+    // How it meets the shaders it was drawn with lately, all streams going from vertex to vertex.
+    struct Fit {
+        const Program9* program = nullptr;
+        InputLayout* layout = nullptr;
+    } fits[4];
+    uint32_t nextFit = 0;
     bool transformed = false;    // positions are where they belong on the screen
     uint32_t streams = 0;        // a bit for each it reads
     uint32_t texcoords = 0;      // as in FixedVertexKey
@@ -100,8 +87,36 @@ struct Stream9 {
     UINT offset = 0, stride = 0, frequency = 1;
 };
 struct Light9 {
+    DWORD index;
     D3DLIGHT9 light;
     bool on = false;
+};
+// By their numbers, in one piece of memory that stays when others take the place of these.
+class Lights9 {
+public:
+    const Light9* find(DWORD index) const {
+        auto at = place(index);
+        return at != all_.end() && at->index == index ? &*at : nullptr;
+    }
+    // One that is only turned on is white and shines along the z axis.
+    Light9& at(DWORD index) {
+        auto at = all_.begin() + (place(index) - all_.begin());
+        if (at != all_.end() && at->index == index) return *at;
+        D3DLIGHT9 plain = {};
+        plain.Type = D3DLIGHT_DIRECTIONAL;
+        plain.Diffuse = {1, 1, 1, 0};
+        plain.Direction = {0, 0, 1};
+        return *all_.insert(at, Light9{index, plain});
+    }
+    void clear() { all_.clear(); }
+    auto begin() const { return all_.begin(); }
+    auto end() const { return all_.end(); }
+
+private:
+    std::vector<Light9>::const_iterator place(DWORD index) const {
+        return std::lower_bound(all_.begin(), all_.end(), index, [](const Light9& l, DWORD i) { return l.index < i; });
+    }
+    std::vector<Light9> all_;
 };
 struct Numbers9 {
     float floats[256][4] = {};
@@ -125,7 +140,7 @@ struct State9 {
     D3DVIEWPORT9 viewport = {};
     RECT scissor = {};
     D3DMATERIAL9 material = {};
-    std::map<DWORD, Light9> lights;
+    Lights9 lights;
     float clip[6][4] = {};
     D3DMATRIX transforms[TRANSFORMS];
     Numbers9 vertex, pixel;

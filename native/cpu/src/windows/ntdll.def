@@ -4,16 +4,21 @@ EXPORTS
     NtAllocateVirtualMemoryEx
     NtClose
     NtContinue
+    NtCreateFile
+    NtCreateThreadEx
     NtFreeVirtualMemory
     NtGetContextThread
     NtOpenThread
     NtProtectVirtualMemory
     NtRaiseException
+    NtReadFile
     NtQueryInformationThread
     NtQueryVirtualMemory
     NtResumeThread
+    NtSetInformationThread
     NtSuspendThread
     NtTerminateProcess
+    NtTerminateThread
     NtYieldExecution
     RtlAllocateHeap
     RtlCreateHeap

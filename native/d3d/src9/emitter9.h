@@ -87,6 +87,12 @@ protected:
         return load(s.tU32(4), chain(StorageClass::Uniform, s.tU32(4), extra_, {s.u32(0), s.u32(uint32_t(offset / 16))}));
     }
     Id extra(size_t offset) { return s.op(O::OpBitcast, v4(), {extraRow(offset)}); }
+    // The same for a colour: Direct3D keeps those in four bytes, so there is nothing below none or above one.
+    Id extraColour(size_t offset) {
+        Id v = extra(offset);
+        s.colour(v);
+        return v;
+    }
 
     struct Sampler {
         Id texture = 0, sampler = 0, imageType = 0;
@@ -137,6 +143,11 @@ protected:
         if (stage_ == Stage::Vertex) signature_.push_back({.componentType = 3, .reg = location, .mask = 15, .used = 15});
         return v;
     }
+    Id colourInput(uint32_t place, bool flat) {
+        Id v = load(v4(), input(place, flat));
+        s.colour(v);
+        return v;
+    }
     Id builtin(BuiltIn which, Id type, StorageClass where) {
         Id& known = builtins_[uint32_t(which)];
         if (!known) {
@@ -145,7 +156,17 @@ protected:
         }
         return known;
     }
-    Id fragCoord() { return load(v4(), builtin(BuiltIn::FragCoord, v4(), StorageClass::Input)); }
+    // Where in the picture a pixel is, as the game counts however small what it draws into may be.
+    Id fragCoord() {
+        if (!scales_) {
+            Id block = s.ownType(O::OpTypeStruct, {v4()});
+            s.decorate(block, Decoration::Block);
+            s.decorateMember(block, 0, Decoration::Offset, {SCALES_AT});
+            scales_ = s.variable(block, StorageClass::PushConstant);
+        }
+        Id wide = load(v4(), chain(StorageClass::PushConstant, v4(), scales_, {s.u32(0)}));
+        return s.op(O::OpFMul, v4(), {load(v4(), builtin(BuiltIn::FragCoord, v4(), StorageClass::Input)), s.op(O::OpVectorShuffle, v4(), {wide, all(1), 0, 1, 4, 5})});
+    }
 
     void begin() {
         Id type = s.type(O::OpTypeFunction, {s.tVoid()});
@@ -212,7 +233,7 @@ protected:
             Id depth = pixel_.fogByW ? div(f(1), part(at, 3), 1) : part(at, 2);
             amount = fogAmount(pixel_.fog, depth, part(numbers, 0), part(numbers, 1), part(numbers, 2));
         }
-        Id fogColor = first3(extra(offsetof(PixelExtra, fogColor)));
+        Id fogColor = first3(extraColour(offsetof(PixelExtra, fogColor)));
         return join(mix(fogColor, first3(color), splat(clamp01(amount, 1), 3), 3), part(color, 3));
     }
     Id fogAmount(uint32_t kind, Id depth, Id scaleBy, Id offset, Id density) {
@@ -271,7 +292,7 @@ protected:
     std::vector<uint32_t> locals_;
     Sampler samplers_[32];
     std::map<uint32_t, Id> builtins_;
-    Id extra_ = 0, entry_ = 0;
+    Id extra_ = 0, entry_ = 0, scales_ = 0;
     size_t head_ = 0;
     uint32_t outputMask_ = 0;
 };

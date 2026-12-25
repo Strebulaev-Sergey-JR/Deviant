@@ -166,9 +166,9 @@ public:
     void STDMETHODCALLTYPE ClearUnorderedAccessViewUint(ID3D11UnorderedAccessView* view, const UINT values[4]) override;
     void STDMETHODCALLTYPE ClearUnorderedAccessViewFloat(ID3D11UnorderedAccessView* view, const FLOAT values[4]) override;
     void STDMETHODCALLTYPE ClearView(ID3D11View* view, const FLOAT color[4], const D3D11_RECT* rects, UINT count) override;
-    void STDMETHODCALLTYPE DiscardResource(ID3D11Resource*) override {}
-    void STDMETHODCALLTYPE DiscardView(ID3D11View*) override {}
-    void STDMETHODCALLTYPE DiscardView1(ID3D11View*, const D3D11_RECT*, UINT) override {}
+    void STDMETHODCALLTYPE DiscardResource(ID3D11Resource* resource) override;
+    void STDMETHODCALLTYPE DiscardView(ID3D11View* view) override { DiscardView1(view, nullptr, 0); }
+    void STDMETHODCALLTYPE DiscardView1(ID3D11View* view, const D3D11_RECT* rects, UINT count) override;
     void STDMETHODCALLTYPE SetResourceMinLOD(ID3D11Resource*, FLOAT) override {}
     FLOAT STDMETHODCALLTYPE GetResourceMinLOD(ID3D11Resource*) override { return 0; }
 
