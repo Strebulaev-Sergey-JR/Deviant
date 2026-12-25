@@ -420,9 +420,9 @@ check "its next start works" '^window 1280 720' "$results/gave-up.test.log"
 if grep -q gamedeckcpu "$results/gave-up.wine.log"; then say "FAIL with the ready-made ones"; failed=1; else say "PASS with the ready-made ones"; fi
 as_app "rm -rf files/parts files/games/999/bin/Game_Data"
 
-say "a Windows folder and a runtime as earlier versions of the app left them"
+say "a Windows folder as earlier versions of the app left it"
 on am force-stop $package
-as_app "cd files/wine/prefix && echo older > .gamedeck && rm ../../runtime/*/.trimmed &&
+as_app "cd files/wine/prefix && echo older > .gamedeck &&
     cp drive_c/windows/system32/shell32.dll shell32 && rm drive_c/windows/system32/shell32.dll && mv shell32 drive_c/windows/system32/shell32.dll &&
     cp drive_c/windows/system32/notepad.exe drive_c/windows/system32/tabtip.exe"
 as_app "cd files/wine/prefix/drive_c/windows && cat system32/ntdll.dll syswow64/user32.dll system32/c_1252.nls | md5sum" > "$results/before.txt"

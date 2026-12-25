@@ -2,9 +2,7 @@ package app.gamedeck
 
 import android.content.Context
 import android.os.StatFs
-import android.system.Os
 import com.github.luben.zstd.ZstdInputStream
-import org.tukaani.xz.XZInputStream
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.IOException
@@ -22,26 +20,25 @@ import java.util.concurrent.TimeoutException
  * here and accepts them only with these checksums.
  */
 object WindowsRuntime {
-    private const val NAME = "amphora-wine-11.0-ef4ea8d32f17-fex-89de358-gfx-cd3206e7-armv8-opt-legacy-e3832e3d"
+    private const val NAME = "amphora-wine-11.0-ef4ea8d32f17-fex-89de358-gfx-79787891-armv8-opt-legacy-1f03dd33"
     private const val FROM = "https://github.com/Strebulaev-Sergey-JR/Deviant/releases/download/$NAME"
 
-    /** One archive of the runtime. Some hold only what one kind of graphics chip is [needed] for. */
+    /** One archive of the runtime. Some hold what is [needed] only on some phones. */
     private class Part(val file: String, val sha256: String, val size: Long, val needed: () -> Boolean = { true })
 
     private val PARTS = listOf(
-        Part("$NAME.tar.xz", "5aeb3c26837abe17294c9e33dc79f4f02fc17e6ff1a25e7310ced59fc16bf6b1", 87_389_856L),
+        Part("$NAME.tar.zst", "7780405baf924d45fdeebfc75510f8243cceee9a49dd660abb4655227a7ee24b", 65_020_279L),
+        Part("$NAME-adreno.tar.zst", "b1c9d1b83b1596238bbc9ef1e4580ed55d1235a0f130841f665119a35e31b089", 2_085_151L, { Phone.adreno }),
+        Part("$NAME-older.tar.zst", "8a90f0efcf2097a2c6197caca90d59840314c4b6442463083dcf724854683926", 3_931_704L, { Phone.mayNeedOlder }),
+        Part("$NAME-newer.tar.zst", "bd4fb6770f8ea53b8d0362b373cab6807df03560d8a18d2d7291b61903d26802", 7_434_955L, { Phone.mayNeedNewer }),
+        Part("$NAME-asian.tar.zst", "c0d841af3beaa2a26d7b7fb539d59eb6aa3176e3b29919f572c1a61106fe3166", 9_307_954L, { asianFont == null }),
     )
 
-    /** With what [unneeded] leaves out and without what lies in it as zeros. */
+    /** The most that all of it takes, without what lies in it as zeros. */
     private const val UNPACKED = 540_000_000L
 
-    /** Raise when [unneeded] names something more, so existing installs lose it too. */
-    private const val TRIMMED = "1"
-
-    private const val ASIAN_FONT = "NotoSansCJK-Regular.ttc"
-
     /** The phone's own copy of the largest font in the runtime. */
-    val asianFont: File? by lazy { File("/system/fonts/$ASIAN_FONT").takeIf { it.canRead() } }
+    val asianFont: File? by lazy { File("/system/fonts/NotoSansCJK-Regular.ttc").takeIf { it.canRead() } }
 
     fun folder(context: Context) = File(context.filesDir, "runtime/$NAME")
 
@@ -68,7 +65,7 @@ object WindowsRuntime {
      */
     fun install(context: Context, step: (String) -> Unit) {
         val target = folder(context)
-        if (target.isDirectory) return trim(target)
+        if (target.isDirectory) return
         val parts = PARTS.filter { it.needed() }
         val missing = missing(context)
         if (StatFs(context.filesDir.path).availableBytes < missing) {
@@ -81,11 +78,10 @@ object WindowsRuntime {
         val staging = File(parent, "staging")
         if (!staging.mkdirs()) throw IOException("Cannot create the runtime folder")
 
-        val without = unneeded()
         val workers = Executors.newFixedThreadPool(parts.size)
         try {
             val works = parts.map { part ->
-                workers.submit { unpack(context, part, archive(context, part), staging, without) }
+                workers.submit { unpack(context, part, archive(context, part), staging) }
             }
             var said = -1
             for (work in works) {
@@ -105,19 +101,18 @@ object WindowsRuntime {
         } finally {
             workers.shutdownNow()
         }
-        File(staging, ".trimmed").writeText(TRIMMED)
         if (!staging.renameTo(target)) throw IOException("Cannot move the runtime into place")
         for (part in parts) archive(context, part).delete()
     }
 
-    private fun unpack(context: Context, part: Part, archive: File, into: File, without: List<String>) {
+    private fun unpack(context: Context, part: Part, archive: File, into: File) {
         val digest = MessageDigest.getInstance("SHA-256")
         Arrival(URL("$FROM/${part.file}"), archive, part.size).use { arrival ->
             val packed = BufferedInputStream(DigestInputStream(arrival, digest), 1 shl 18)
             val buffer = ByteArray(1 shl 16)
             try {
-                (if (part.file.endsWith(".zst")) ZstdInputStream(packed) else XZInputStream(packed)).use { files ->
-                    untar(files, into, without)
+                ZstdInputStream(packed).use { files ->
+                    untar(files, into)
                     // What follows the last file belongs to the checksum as well.
                     while (files.read(buffer) >= 0) Unit
                     while (packed.read(buffer) >= 0) Unit
@@ -133,34 +128,5 @@ object WindowsRuntime {
             archive.delete()
             throw IOException(context.getString(R.string.error_download))
         }
-    }
-
-    /** Files of the runtime, or the beginnings of their names, that this phone has no use for. */
-    private fun unneeded(): List<String> = Phone.unusedTranslators +
-        // The on-screen keyboard of Windows. Wine's desktop starts it if it is there, and it is a whole
-        // process beside the game; the phone has a keyboard of its own.
-        listOf("lib/wine/aarch64-windows/tabtip.exe", "lib/wine/i386-windows/tabtip.exe") +
-        (if (asianFont != null) listOf("share/fonts/$ASIAN_FONT") else emptyList())
-
-    /** Makes a runtime unpacked by an earlier version as small as one unpacked now. */
-    private fun trim(runtime: File) {
-        val done = File(runtime, ".trimmed")
-        if (done.isFile && done.readText() == TRIMMED) return
-        val without = unneeded()
-        val buffer = ByteArray(256 * 1024)
-        for (file in runtime.walkTopDown().filter { it.isFile }.toList()) {
-            val name = file.relativeTo(runtime).path
-            // A copy that was not finished goes as well.
-            if (without.any(name::startsWith) || name.endsWith(".part")) {
-                file.delete()
-                continue
-            }
-            if (!name.endsWith(".dll") && !name.endsWith(".exe") && !name.endsWith(".drv") && !name.endsWith(".sys")) continue
-            val copy = File(file.path + ".part")
-            file.inputStream().use { writeWithHoles(it, file.length(), copy, buffer) }
-            val gain = Os.stat(file.path).st_blocks - Os.stat(copy.path).st_blocks
-            if (gain <= 0 || !copy.renameTo(file)) copy.delete()
-        }
-        done.writeText(TRIMMED)
     }
 }

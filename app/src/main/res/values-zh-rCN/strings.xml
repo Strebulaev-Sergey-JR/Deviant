@@ -47,7 +47,7 @@
     <string name="steam_client">打开 Windows 版 Steam</string>
     <string name="steam_client_note">一般用不到：需要 Steam 的游戏会自己启动它</string>
     <string name="windows_test">检查游戏能否启动</string>
-    <string name="windows_test_note">简短测试。下载约 90 MB，占用 500 MB</string>
+    <string name="windows_test_note">简短测试。下载约 80 MB，占用 500 MB</string>
     <string name="copy_report">复制报告</string>
     <string name="copied">已复制</string>
     <string name="screenshot">截图</string>

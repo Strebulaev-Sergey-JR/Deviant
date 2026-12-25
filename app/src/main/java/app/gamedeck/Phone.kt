@@ -79,17 +79,9 @@ object Phone {
 
     private const val VULKAN_1_3 = 0x403000
 
-    /** Folders of the runtime that hold translators this graphics chip cannot run or has no need of. */
-    val unusedTranslators: List<String>
-        get() = when {
-            // Any other chip may turn out to need either.
-            !adreno -> emptyList()
-            else -> when (val model = adrenoModel) {
-                null -> emptyList()
-                in 0 until 700 -> listOf("lib/wine/dxvk/", "lib/wine/vkd3d-proton/")
-                else -> listOf("lib/wine/dxvk-legacy/")
-            }
-        }
+    /** Whether games here may get the older DXVK, or the newer one. A chip that cannot be told may turn out to need either. */
+    val mayNeedOlder get() = !adreno || (adrenoModel ?: 0) < 700
+    val mayNeedNewer get() = !adreno || (adrenoModel ?: 700) >= 700
 
     val verdict: Int
         get() = when {

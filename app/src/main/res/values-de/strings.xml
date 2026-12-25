@@ -47,7 +47,7 @@
     <string name="steam_client">Steam für Windows öffnen</string>
     <string name="steam_client_note">Selten nötig: Spiele, die Steam brauchen, starten es selbst</string>
     <string name="windows_test">Prüfen, ob Spiele starten</string>
-    <string name="windows_test_note">Kurzer Test. Lädt etwa 90 MB und belegt 500 MB Speicher</string>
+    <string name="windows_test_note">Kurzer Test. Lädt etwa 80 MB und belegt 500 MB Speicher</string>
     <string name="copy_report">Bericht kopieren</string>
     <string name="copied">Kopiert</string>
     <string name="screenshot">Screenshot</string>

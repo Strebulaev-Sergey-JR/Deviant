@@ -47,7 +47,7 @@
     <string name="steam_client">Ouvrir Steam pour Windows</string>
     <string name="steam_client_note">Rarement utile : les jeux qui ont besoin de Steam le lancent eux-mêmes</string>
     <string name="windows_test">Vérifier que les jeux démarrent</string>
-    <string name="windows_test_note">Test rapide. Télécharge environ 90 Mo et occupe 500 Mo</string>
+    <string name="windows_test_note">Test rapide. Télécharge environ 80 Mo et occupe 500 Mo</string>
     <string name="copy_report">Copier le rapport</string>
     <string name="copied">Copié</string>
     <string name="screenshot">Capture d’écran</string>

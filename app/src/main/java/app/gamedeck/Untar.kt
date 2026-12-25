@@ -13,10 +13,9 @@ private const val PAGE = 4096
 
 /**
  * Unpacks a plain ustar archive of folders and files, which is all the runtime holds. Anything
- * else, or a name that would leave [into], is refused. Files whose name begins with one of [without]
- * are passed over.
+ * else, or a name that would leave [into], is refused.
  */
-fun untar(input: InputStream, into: File, without: List<String> = emptyList()) {
+fun untar(input: InputStream, into: File) {
     val header = ByteArray(BLOCK)
     val buffer = ByteArray(256 * 1024)
     while (true) {
@@ -36,13 +35,9 @@ fun untar(input: InputStream, into: File, without: List<String> = emptyList()) {
         when (header[156].toInt().toChar()) {
             '5' -> if (!target.isDirectory && !target.mkdirs()) throw IOException("Cannot create $name")
             '0', '\u0000' -> {
-                if (without.any(name::startsWith)) {
-                    skip(input, size, buffer)
-                } else {
-                    target.parentFile?.mkdirs()
-                    writeWithHoles(input, size, target, buffer)
-                    if (executable) target.setExecutable(true, true)
-                }
+                target.parentFile?.mkdirs()
+                writeWithHoles(input, size, target, buffer)
+                if (executable) target.setExecutable(true, true)
                 // Data is padded to whole blocks.
                 readFully(input, buffer, ((BLOCK - size % BLOCK) % BLOCK).toInt())
             }
@@ -55,7 +50,7 @@ fun untar(input: InputStream, into: File, without: List<String> = emptyList()) {
  * Writes [size] bytes of [input] to [target], leaving out pages of nothing but zeros: they read the
  * same and take no room. Windows libraries have many, between their parts.
  */
-fun writeWithHoles(input: InputStream, size: Long, target: File, buffer: ByteArray) {
+private fun writeWithHoles(input: InputStream, size: Long, target: File, buffer: ByteArray) {
     RandomAccessFile(target, "rw").use { file ->
         file.setLength(0)
         var at = 0L
@@ -82,15 +77,6 @@ fun writeWithHoles(input: InputStream, size: Long, target: File, buffer: ByteArr
 private fun empty(buffer: ByteArray, page: Int, count: Int): Boolean {
     for (i in page until minOf(page + PAGE, count)) if (buffer[i] != 0.toByte()) return false
     return true
-}
-
-private fun skip(input: InputStream, size: Long, buffer: ByteArray) {
-    var left = size
-    while (left > 0) {
-        val count = minOf(left, buffer.size.toLong()).toInt()
-        readFully(input, buffer, count)
-        left -= count
-    }
 }
 
 private fun readFully(input: InputStream, into: ByteArray, length: Int) {
