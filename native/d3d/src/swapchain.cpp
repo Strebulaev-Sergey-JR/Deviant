@@ -371,10 +371,14 @@ void SwapChain::pace(UINT interval) {
 // next one later, by as much as they waited: it looks at the buttons later and nothing is drawn later.
 void SwapChain::hold() {
     const LONGLONG now = meter::now();
-    if (begunAt_) {
-        const LONGLONG time = std::min<LONGLONG>(meter::micros(now - begunAt_), 200'000);
+    // From one frame to the next with all there is in it, also what it was held back for. Without that
+    // part a slow chip's queue could never be emptied: the game would be held back for no longer than
+    // it works, however long the chip takes.
+    if (presentedAt_) {
+        const LONGLONG time = std::min<LONGLONG>(meter::micros(now - presentedAt_), 200'000);
         frameTime_ += (time - frameTime_) / 8;
     }
+    presentedAt_ = now;
     // This much stays in the queue, for frames that take longer than the one before.
     const LONGLONG margin = std::max<LONGLONG>(3000, frameTime_ / 6), spare = presenter_->spare, latest = presenter_->latest;
     // The effect is seen only some frames later, so it is gone about slowly, and back at once, but only

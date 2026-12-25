@@ -158,7 +158,7 @@ private:
     Ref<Image> picture_, resolved_;
     UINT count_ = 0, latency_ = 0;
     std::deque<uint64_t> tickets_;
-    LONGLONG shownAt_ = 0, begunAt_ = 0, frameTime_ = 0, held_ = 0;  // the last two in microseconds
+    LONGLONG shownAt_ = 0, begunAt_ = 0, presentedAt_ = 0, frameTime_ = 0, held_ = 0;  // the last two in microseconds
     bool filling_ = false;
     LONG style_ = 0, exStyle_ = 0;
     RECT place_ = {};
