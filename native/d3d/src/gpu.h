@@ -7,6 +7,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -210,7 +211,8 @@ public:
     // A command buffer that has begun; it is used again once its submission is over.
     VkCommandBuffer begin(std::deque<CommandPool>& pools);
 
-    void savePipelines(bool force);
+    // Keeps what the driver has made of shaders for the next run. Takes a while: not for a thread that draws.
+    void savePipelines();
     std::atomic<uint32_t> newPipelines = 0;
 
 private:
@@ -240,8 +242,14 @@ private:
     StagingBlock* filling_ = nullptr;
     static constexpr VkDeviceSize STAGING_BLOCK = 4 << 20;
 
-    ULONGLONG savedAt_ = 0;
+    size_t savedSize_ = 0;
 };
+
+// The file for this program in the folder for shaders, or nothing where there is no such folder.
+std::string keptPath(const char* ending);
+std::vector<char> readWhole(const std::string& path);
+// Written aside and then put in place: a game may be ended at any moment.
+bool writeWhole(const std::string& path, const std::vector<char>& data);
 
 constexpr VkBufferUsageFlags ALL_BUFFER_USES =
     VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT |

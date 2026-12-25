@@ -128,6 +128,7 @@ private:
 struct ShaderKey {
     uint64_t lo = 0, hi = 0;
     bool operator==(const ShaderKey&) const = default;
+    explicit operator bool() const { return lo || hi; }
 };
 ShaderKey hashBytes(const void* data, size_t size);
 

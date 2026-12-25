@@ -237,7 +237,6 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, bool wait,
     if (previousBegun_) meter::count(meter::Answer, uint32_t(std::min<LONGLONG>(meter::micros(done - previousBegun_), 1'000'000)));
     previousBegun_ = begun;
     previous_ = gpu_.recording - 1;
-    gpu_.savePipelines(false);
     if (frameDone) ReleaseSemaphore(frameDone, 1, nullptr);
 }
 

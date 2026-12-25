@@ -206,9 +206,6 @@ private:
     void applyRaster();
     void applyTextures(uint32_t slots);
     void applyNumbers();
-    Program9::Code finish(std::optional<Translated> translated, const std::string& error);
-    Program9::Code vertexCode(Program9& program, const VertexVariant& variant);
-    Program9::Code pixelCode(Program9& program, const PixelVariant& variant);
     void fillFixed(FixedVertexConstants& out);
     void fillExtra(VertexExtra& out);
     void fillExtra(PixelExtra& out);
@@ -270,9 +267,9 @@ private:
         UINT stride = 0, offset = 0;
         DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
     } givenVertices_, givenIndices_;
-    std::map<std::string, Ref<Program9>> known_;
-    std::map<std::string, Program9::Code> fixed_;
-    std::map<std::string, Ref<InputLayout>> layouts_;
+    std::unordered_map<ShaderKey, Ref<Program9>, KeyHash9> known_;
+    Ref<Program9> fixedVertices_, fixedPixels_;
+    std::unordered_map<ShaderKey, InputLayout*, KeyHash9> layouts_;
     std::map<DWORD, Ref<Declaration9>> fvfs_;
     template <class T>
     using Made = std::map<std::array<uint32_t, 4>, Ref<T>>;

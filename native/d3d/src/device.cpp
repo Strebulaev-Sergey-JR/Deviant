@@ -41,7 +41,7 @@ Device::Device(std::shared_ptr<Gpu> gpu, IDXGIAdapter* adapter, D3D_FEATURE_LEVE
     options_.flushDenorms = caps.properties12.shaderDenormFlushToZeroFloat32;
     options_.storageAlignment = uint32_t(caps.properties.limits.minStorageBufferOffsetAlignment);
     queries_ = std::make_unique<QueryPools>(*gpu_);
-    pipelines_ = std::make_unique<Pipelines>(*gpu_);
+    pipelines_ = std::make_unique<Pipelines>(*gpu_, *this);
     renderer_ = std::make_unique<Renderer>(*gpu_, *pipelines_, *queries_);
     gpu_->store = Store::open(*gpu_);
     queue_ = std::make_unique<CommandQueue>(*renderer_);
@@ -57,6 +57,8 @@ Device::~Device() {
     }
     gpu_->store.reset();
     renderer_.reset();
+    // Shaders may still be on their way, and they need all of this.
+    pipelines_->end();
     pipelines_.reset();
     gpu_->finish();
     queries_.reset();
@@ -327,8 +329,15 @@ HRESULT Device::CreateBlendState1(const D3D11_BLEND_DESC1* desc, ID3D11BlendStat
         t.LogicOp = D3D11_LOGIC_OP_NOOP;
         t.RenderTargetWriteMask = f.RenderTargetWriteMask;
     }
-    auto made = same(blends_, &d, sizeof d, [&] { return new BlendState(this, d); });
+    Ref<BlendState> made = blendState(d);
     return give(made, out);
+}
+BlendState* Device::blendState(const D3D11_BLEND_DESC1& desc) {
+    return same(blends_, &desc, sizeof desc, [&] { return new BlendState(this, desc); }).get();
+}
+InputLayout* Device::inputLayout(std::vector<VertexElement> elements) {
+    std::string key = wordsOf(elements);
+    return same(layouts_, key.data(), key.size(), [&] { return new InputLayout(this, std::move(elements)); }).get();
 }
 
 HRESULT Device::CreateDepthStencilState(const D3D11_DEPTH_STENCIL_DESC* desc, ID3D11DepthStencilState** out) {
@@ -406,13 +415,7 @@ HRESULT Device::CreateInputLayout(const D3D11_INPUT_ELEMENT_DESC* elements, UINT
             break;
         }
     }
-    // By number and not by name from here on, so layouts for different shaders are often one.
-    std::string key;
-    for (auto& e : found) {
-        uint32_t words[] = {e.reg, e.slot, e.offset, uint32_t(e.format), e.divisor, e.instanced};
-        key.append(reinterpret_cast<const char*>(words), sizeof words);
-    }
-    auto made = same(layouts_, key.data(), key.size(), [&] { return new InputLayout(this, std::move(found)); });
+    Ref<InputLayout> made = inputLayout(std::move(found));
     return give(made, out);
 }
 
@@ -449,6 +452,7 @@ Ref<ShaderCode> Device::translateShader(const void* code, size_t size, Stage exp
         }
         Ref<ShaderCode> made = new ShaderCode(*gpu_, std::move(*translated));
         if (!made->create()) return nullptr;
+        if (!streams) made->key = {key.lo ^ uint64_t(options.dualSource), key.hi};
         return made;
     };
     Ref<ShaderCode> made = make(options_);
@@ -459,12 +463,14 @@ Ref<ShaderCode> Device::translateShader(const void* code, size_t size, Stage exp
     }
     made = keep(made);
     if (made) pipelines_->prepare(*made);
+    if (made && made->dualSource) pipelines_->expects(*made->dualSource);
     return made;
 }
 
-Ref<ShaderCode> Device::adopt(Translated translated) {
+Ref<ShaderCode> Device::adopt(Translated translated, ShaderKey key) {
     Ref<ShaderCode> made = new ShaderCode(*gpu_, std::move(translated));
     if (!made->create()) return nullptr;
+    made->key = key;
     pipelines_->prepare(*made);
     Guard guard(shaderLock_);
     streamShaders_.push_back(made);

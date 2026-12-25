@@ -41,7 +41,6 @@ Gpu::Gpu(std::shared_ptr<Connection> connection)
 Gpu::~Gpu() {
     store.reset();
     finish();
-    savePipelines(true);
     for (auto& b : staging_) vk.DestroyBuffer(device, b->buffer, nullptr);
     for (auto& p : earlyPools_) vk.DestroyCommandPool(device, p.pool, nullptr);
     for (auto& c : chunks_) {
@@ -628,59 +627,66 @@ Staging Gpu::stage(VkDeviceSize size, VkDeviceSize alignment) {
 
 // ================ Shaders kept from one run to the next ================
 
-namespace {
-
-std::string cachePath() {
+std::string keptPath(const char* ending) {
     char folder[MAX_PATH] = "";
     DWORD length = GetEnvironmentVariableA("GAMEDECK_SHADER_CACHE", folder, sizeof folder);
     if (!length || length >= sizeof folder) return {};
     char program[MAX_PATH] = "";
     GetModuleFileNameA(nullptr, program, sizeof program);
     const char* name = strrchr(program, '\\');
-    return std::string(folder) + "\\" + (name ? name + 1 : program) + ".gamedeck";
+    return std::string(folder) + "\\" + (name ? name + 1 : program) + ending;
 }
 
-}  // namespace
+std::vector<char> readWhole(const std::string& path) {
+    std::vector<char> data;
+    FILE* file = path.empty() ? nullptr : fopen(path.c_str(), "rb");
+    if (!file) return data;
+    fseek(file, 0, SEEK_END);
+    long size = ftell(file);
+    fseek(file, 0, SEEK_SET);
+    data.resize(size > 0 ? size_t(size) : 0);
+    if (fread(data.data(), 1, data.size(), file) != data.size()) data.clear();
+    fclose(file);
+    return data;
+}
+
+bool writeWhole(const std::string& path, const std::vector<char>& data) {
+    if (path.empty()) return false;
+    std::string aside = path + ".new";
+    FILE* file = fopen(aside.c_str(), "wb");
+    if (!file) return false;
+    bool whole = fwrite(data.data(), 1, data.size(), file) == data.size();
+    whole &= !fclose(file);
+    return whole && MoveFileExA(aside.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+}
 
 void Gpu::loadPipelines() {
-    std::vector<char> data;
-    if (auto path = cachePath(); !path.empty()) {
-        if (FILE* file = fopen(path.c_str(), "rb")) {
-            fseek(file, 0, SEEK_END);
-            long size = ftell(file);
-            fseek(file, 0, SEEK_SET);
-            data.resize(size > 0 ? size_t(size) : 0);
-            if (fread(data.data(), 1, data.size(), file) != data.size()) data.clear();
-            fclose(file);
-        }
-    }
+    auto data = readWhole(keptPath(".gamedeck"));
     // The driver itself looks whether the data is its own.
     VkPipelineCacheCreateInfo info = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
     info.initialDataSize = data.size();
     info.pInitialData = data.data();
-    if (vk.CreatePipelineCache(device, &info, nullptr, &pipelineCache) == VK_SUCCESS) return;
-    info.initialDataSize = 0;
-    vk.CreatePipelineCache(device, &info, nullptr, &pipelineCache);
+    if (vk.CreatePipelineCache(device, &info, nullptr, &pipelineCache) != VK_SUCCESS) {
+        info.initialDataSize = 0;
+        vk.CreatePipelineCache(device, &info, nullptr, &pipelineCache);
+    }
+    if (pipelineCache) vk.GetPipelineCacheData(device, pipelineCache, &savedSize_, nullptr);
 }
 
-void Gpu::savePipelines(bool force) {
-    ULONGLONG now = GetTickCount64();
-    if (!newPipelines || (!force && now - savedAt_ < 20'000)) return;
-    savedAt_ = now;
-    newPipelines = 0;
-    auto path = cachePath();
+void Gpu::savePipelines() {
+    if (!newPipelines.exchange(0) || !pipelineCache) return;
+    auto path = keptPath(".gamedeck");
     if (path.empty()) return;
     size_t size = 0;
     vk.GetPipelineCacheData(device, pipelineCache, &size, nullptr);
+    // All that was made was known already.
+    if (size <= savedSize_) return;
     std::vector<char> data(size);
-    if (!size || vk.GetPipelineCacheData(device, pipelineCache, &size, data.data()) != VK_SUCCESS) return;
-    // Written aside and then put in place: the game may be ended at any moment.
-    std::string aside = path + ".new";
-    FILE* file = fopen(aside.c_str(), "wb");
-    if (!file) return;
-    bool whole = fwrite(data.data(), 1, size, file) == size;
-    fclose(file);
-    if (whole) MoveFileExA(aside.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+    // Some more may have come in between; those are for the next time.
+    VkResult result = vk.GetPipelineCacheData(device, pipelineCache, &size, data.data());
+    if (result != VK_SUCCESS && result != VK_INCOMPLETE) return;
+    data.resize(size);
+    if (writeWhole(path, data)) savedSize_ = size;
 }
 
 }  // namespace gd

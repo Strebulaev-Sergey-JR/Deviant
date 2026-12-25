@@ -1,7 +1,7 @@
 // Everything a game sets on a device of Direct3D 9, and which of it a state block keeps.
 #pragma once
+#include "program9.h"
 #include "resource9.h"
-#include "shader9.h"
 
 #include <array>
 #include <bit>
@@ -22,25 +22,6 @@ struct Bits {
         for (size_t w = 0; w < words.size(); w++)
             for (uint64_t left = words[w]; left; left &= left - 1) f(w * 64 + size_t(__builtin_ctzll(left)));
     }
-};
-
-// A shader and what was made of it so far. Games make the same shader again and again.
-struct Program9 : Counted {
-    struct Code {
-        Ref<ShaderCode> code;
-        bool numbers = false, extra = false;   // which of the two buffers it reads
-    };
-    struct ForVertices {
-        VertexVariant variant;
-        Code code;
-    };
-    struct ForPixels {
-        PixelVariant variant;
-        Code code;
-    };
-    Shader9 info;
-    std::vector<ForVertices> vertices;
-    std::vector<ForPixels> pixels;
 };
 
 template <class Interface>

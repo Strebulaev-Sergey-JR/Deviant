@@ -49,6 +49,10 @@ HRESULT Device9::create(D3DPRESENT_PARAMETERS* parameters) {
     HRESULT hr = chain_->create(*parameters);
     if (FAILED(hr)) return hr;
     *parameters = chain_->parameters();
+    fixedVertices_ = new Program9(*engine_.get(), Diary::FixedVertices, {});
+    fixedPixels_ = new Program9(*engine_.get(), Diary::FixedPixels, {});
+    fixedVertices_->begin();
+    fixedPixels_->begin();
     hr = makeDepth(*parameters);
     resetState();
     return hr;
@@ -1082,19 +1086,17 @@ HRESULT Device9::makeShader(const DWORD* code, bool pixel, Interface** out) {
     Shader9 info;
     if (!info.parse(code) || info.pixel != pixel) return D3DERR_INVALIDCALL;
     auto entered = enter();
-    auto& known = known_[std::string(reinterpret_cast<const char*>(info.tokens.data()), info.tokens.size() * 4)];
+    auto& known = known_[hashBytes(info.tokens.data(), info.tokens.size() * 4)];
     if (!known) {
-        known = new Program9;
-        known->info = std::move(info);
-        // The way it is most likely to be drawn with, so that the driver can begin right away.
-        if (pixel) {
-            PixelVariant v;
-            v.outputs = uint16_t(known->info.outputs);
-            pixelCode(*known, v);
-        } else {
-            VertexVariant v;
-            v.places = known->info.writes;
-            vertexCode(*known, v);
+        known = new Program9(*engine_.get(), Diary::Variant, std::move(info));
+        // As it was drawn with the last times, or the way it is most likely to be.
+        if (!known->begin()) {
+            PixelVariant forPixels;
+            forPixels.outputs = uint16_t(known->info.outputs);
+            VertexVariant forVertices;
+            forVertices.places = known->info.writes;
+            if (pixel) known->expect(forPixels);
+            else known->expect(forVertices);
         }
     }
     auto made = new Coded9<Interface>(this, known);

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
 
 namespace gd {
 namespace {
@@ -89,11 +90,6 @@ VkFormat elementFormat(BYTE type) {
     case D3DDECLTYPE_FLOAT16_2: return VK_FORMAT_R16G16_SFLOAT;
     default: return VK_FORMAT_R16G16B16A16_SFLOAT;
     }
-}
-
-template <class T>
-std::string bytesOf(const T& key) {
-    return std::string(reinterpret_cast<const char*>(&key), sizeof key);
 }
 
 }  // namespace
@@ -184,36 +180,6 @@ void Device9::applyTargets() {
 bool Device9::usesWFog() const {
     const D3DMATRIX& p = state_.transforms[PROJECTION];
     return p.m[0][3] != 0 || p.m[1][3] != 0 || p.m[2][3] != 0 || p.m[3][3] != 1;
-}
-
-Program9::Code Device9::finish(std::optional<Translated> made, const std::string& error) {
-    if (!made) {
-        GD_LOG_SOME("a shader was not understood: %s", error.c_str());
-        return {};
-    }
-    Program9::Code out;
-    for (auto& b : made->bindings) {
-        if (b.kind != Binding::Kind::Constants) continue;
-        (b.slot ? out.extra : out.numbers) = true;
-    }
-    out.code = engine_->adopt(std::move(*made));
-    return out;
-}
-Program9::Code Device9::vertexCode(Program9& program, const VertexVariant& variant) {
-    for (auto& known : program.vertices)
-        if (known.variant == variant) return known.code;
-    std::string error;
-    auto made = translate9(program.info, variant, {}, error);
-    program.vertices.push_back({variant, finish(std::move(made), error)});
-    return program.vertices.back().code;
-}
-Program9::Code Device9::pixelCode(Program9& program, const PixelVariant& variant) {
-    for (auto& known : program.pixels)
-        if (known.variant == variant) return known.code;
-    std::string error;
-    auto made = translate9(program.info, {}, variant, error);
-    program.pixels.push_back({variant, finish(std::move(made), error)});
-    return program.pixels.back().code;
 }
 
 void Device9::fillStages(FixedPixelKey& key, uint32_t& samplers) const {
@@ -366,19 +332,13 @@ bool Device9::applyPrograms() {
     Program9::Code pixelMade;
     uint32_t reads;
     if (pixel) {
-        pixelMade = pixelCode(*pixel, pv);
+        pixelMade = pixel->with(pv);
         reads = pixel->info.reads;
         if (older && pv.fog != PixelVariant::VertexFog) reads &= ~(1u << PLACE_FOG);
     } else {
         pixelKey.variant = pv;
         reads = fixedPlaces(pixelKey);
-        auto [at, fresh] = fixed_.try_emplace("p" + bytesOf(pixelKey));
-        if (fresh) {
-            std::string error;
-            auto made = fixedPixel(pixelKey, error);
-            at->second = finish(std::move(made), error);
-        }
-        pixelMade = at->second;
+        pixelMade = fixedPixels_->with(pixelKey);
     }
 
     // ---- Vertices ----
@@ -390,20 +350,14 @@ bool Device9::applyPrograms() {
         vv.places = vertex->info.writes | reads;
         used |= (vertex->info.samplers & 15) << 16;
         for (UINT i = 0; i < 4; i++) dims[16 + i] = vertex->info.dims[i] ? vertex->info.dims[i] : 2;
-        vertexMade = vertexCode(*vertex, vv);
+        vertexMade = vertex->with(vv);
     } else {
         vv.places = reads;
         FixedVertexKey key;
         memset(&key, 0, sizeof key);
         key.variant = vv;
         fillVertex(key);
-        auto [at, fresh] = fixed_.try_emplace("v" + bytesOf(key));
-        if (fresh) {
-            std::string error;
-            auto made = fixedVertex(key, error);
-            at->second = finish(std::move(made), error);
-        }
-        vertexMade = at->second;
+        vertexMade = fixedVertices_->with(key);
     }
     pixelVariant_ = pv;
     vertexVariant_ = vv;
@@ -442,14 +396,21 @@ bool Device9::applyPrograms() {
 
 void Device9::applyLayout() {
     const Declaration9& d = *state_.declaration;
-    std::vector<VertexElement> elements;
+    // No more than a declaration can have, and the registers there are.
+    uint32_t elements[MAXD3DDECLLENGTH + 16][4];
+    uint32_t count = 0;
+    auto put = [&](uint32_t reg, uint32_t slot, uint32_t offset, VkFormat format, uint32_t divisor, bool instanced) {
+        if (count == std::size(elements)) return;
+        const uint32_t words[] = {reg | slot << 8 | offset << 16, uint32_t(format), divisor, instanced};
+        memcpy(elements[count++], words, sizeof words);
+    };
     auto add = [&](const D3DVERTEXELEMENT9& e, uint32_t reg) {
         UINT frequency = e.Stream < 16 ? state_.streams[e.Stream].frequency : 1;
         bool instanced = frequency & D3DSTREAMSOURCE_INSTANCEDATA;
-        elements.push_back({reg, e.Stream, e.Offset, elementFormat(e.Type), instanced ? std::max(1u, frequency & 0x3FFFFFFF) : 0, instanced});
+        put(reg, e.Stream, e.Offset, elementFormat(e.Type), instanced ? std::max(1u, frequency & 0x3FFFFFFF) : 0, instanced);
     };
     // What the declaration lacks is nothing, and one in the last place.
-    auto lacks = [&](uint32_t reg) { elements.push_back({reg, 31, 0, VK_FORMAT_R32_SFLOAT, 1, true}); };
+    auto lacks = [&](uint32_t reg) { put(reg, 31, 0, VK_FORMAT_R32_SFLOAT, 1, true); };
     if (const Program9* p = programs_[0].get()) {
         for (auto& i : p->info.inputs) {
             const D3DVERTEXELEMENT9* e = d.find(i.usage, i.index);
@@ -465,14 +426,13 @@ void Device9::applyLayout() {
         for (uint32_t reg = 0; reg < FIXED_INPUTS; reg++)
             if (!(d.has >> reg & 1)) lacks(reg);
     }
-    std::string key;
-    for (auto& e : elements) {
-        const uint32_t words[] = {e.reg | e.slot << 8 | e.offset << 16, uint32_t(e.format), e.divisor << 1 | e.instanced};
-        key.append(reinterpret_cast<const char*>(words), sizeof words);
+    auto& known = layouts_[hashBytes(elements, count * sizeof elements[0])];
+    if (!known) {
+        std::vector<VertexElement> made;
+        for (auto& e : std::span(elements, count)) made.push_back({e[0] & 255, e[0] >> 8 & 255, e[0] >> 16, VkFormat(e[1]), e[2], e[3] != 0});
+        known = engine_->inputLayout(std::move(made));
     }
-    auto& known = layouts_[key];
-    if (!known) known = new InputLayout(engine_.get(), std::move(elements));
-    context().IASetInputLayout(known.get());
+    context().IASetInputLayout(known);
 }
 
 void Device9::applyStreams() {
@@ -530,7 +490,8 @@ void Device9::applyBlend() {
     }
     auto& known = blends_[key];
     if (!known) {
-        D3D11_BLEND_DESC1 d = {};
+        D3D11_BLEND_DESC1 d;
+        memset(&d, 0, sizeof d);
         d.AlphaToCoverageEnable = covers;
         d.IndependentBlendEnable = TRUE;
         for (UINT i = 0; i < 8; i++) {
@@ -551,7 +512,7 @@ void Device9::applyBlend() {
             t.DestBlendAlpha = factor(key[0] >> 19 & 31);
             t.BlendOpAlpha = D3D11_BLEND_OP(key[0] >> 24 & 7);
         }
-        known = new BlendState(engine_.get(), d);
+        known = engine_->blendState(d);
     }
     float factor[4];
     color(factor, r[D3DRS_BLENDFACTOR]);

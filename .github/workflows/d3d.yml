@@ -147,6 +147,16 @@ jobs:
           # This driver works in the thread that hands it the work, where nothing can lie waiting. With a
           # thread of its own, as every real chip has, the game has to be held back.
           [ ${{ matrix.direct3d }} != own ] || env -u GAMEDECK_PACE MESA_VK_ENABLE_SUBMIT_THREAD=1 timeout 60 xvfb-run -a wine test.exe shown_in_time
+          # What was drawn with once is ready the next time before it is drawn with.
+          if [ ${{ matrix.direct3d }} = own ]; then
+            mkdir shaders
+            for turn in 1 2; do
+              GAMEDECK_SHADER_CACHE="$(winepath -w shaders 2> /dev/null)" timeout 60 xvfb-run -a wine test.exe again_the_same again_nine 2> again.log
+              grep 'pipelines were asked for' again.log
+            done
+            ls -l shaders
+            [ "$(grep -cE ' ([1-9][0-9]*) pipelines were asked for, \1 of them were ready' again.log)" = 2 ]
+          fi
           # As on a phone with little memory.
           [ ${{ matrix.direct3d }} != own ] || GAMEDECK_TEXTURE_SKIP=1 timeout 60 xvfb-run -a wine test.exe large_texture
       - name: What was written on the way

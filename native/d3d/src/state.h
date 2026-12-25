@@ -63,6 +63,10 @@ struct VertexElement {
     bool operator==(const VertexElement&) const = default;
 };
 
+// By number and not by name, so layouts for different shaders are often one.
+std::string wordsOf(const std::vector<VertexElement>& elements);
+bool elementsFrom(std::string_view words, std::vector<VertexElement>& out);
+
 class InputLayout final : public Child<ID3D11InputLayout> {
 public:
     InputLayout(Device* device, std::vector<VertexElement> elements) : Child(device), elements(std::move(elements)) {}
@@ -70,6 +74,8 @@ public:
 
     std::vector<VertexElement> elements;
 };
+
+enum class Progress : uint8_t { None, Queued, Working, Done };
 
 // What Vulkan needs of a shader. One is kept for the life of the device: games make the same again.
 class ShaderCode final : public Counted {
@@ -80,8 +86,12 @@ public:
     // What the driver is given, and which places a pixel shader still reads. Made short the first time it
     // is asked for, which is work for a thread that has the time.
     std::vector<uint32_t> words(uint32_t* reads = nullptr);
+    // True when the caller has to make this library; otherwise it is there when this returns. What only
+    // waits to be made is not waited for.
+    bool begin(uint8_t library);
 
     Gpu& gpu;
+    ShaderKey key;                 // the same in every run; nothing for those that cannot be told apart
     Translated info;               // but for the code, which is kept packed
     VkDescriptorSetLayout layout = VK_NULL_HANDLE;
     std::vector<uint8_t> bytes;    // the game's own, where a variant may be asked for
@@ -90,7 +100,7 @@ public:
     Mutex libraryLock;
     CONDITION_VARIABLE libraryReady = CONDITION_VARIABLE_INIT;
     VkPipeline libraries[4] = {};
-    enum : uint8_t { None, Queued, Done } libraryState[4] = {};
+    Progress libraryState[4] = {};
     // Of a compute shader: the whole pipeline.
     VkPipelineLayout computeLayout = VK_NULL_HANDLE;
 

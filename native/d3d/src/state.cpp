@@ -151,6 +151,25 @@ bool SamplerState::create() {
 
 // ================ Shaders ================
 
+std::string wordsOf(const std::vector<VertexElement>& elements) {
+    std::string out;
+    for (auto& e : elements) {
+        uint32_t words[] = {e.reg, e.slot, e.offset, uint32_t(e.format), e.divisor, e.instanced};
+        out.append(reinterpret_cast<const char*>(words), sizeof words);
+    }
+    return out;
+}
+
+bool elementsFrom(std::string_view text, std::vector<VertexElement>& out) {
+    uint32_t words[6];
+    for (; text.size() >= sizeof words; text.remove_prefix(sizeof words)) {
+        memcpy(words, text.data(), sizeof words);
+        if (words[0] >= 32 || words[1] >= 32) return false;
+        out.push_back({words[0], words[1], words[2], VkFormat(words[3]), words[4], words[5] != 0});
+    }
+    return text.empty();
+}
+
 ShaderCode::ShaderCode(Gpu& gpu, Translated translated) : gpu(gpu), info(std::move(translated)) {}
 
 ShaderCode::~ShaderCode() {
@@ -178,6 +197,15 @@ bool ShaderCode::create() {
     set.bindingCount = uint32_t(bindings.size());
     set.pBindings = bindings.data();
     return gpu.vk.CreateDescriptorSetLayout(gpu.device, &set, nullptr, &layout) == VK_SUCCESS;
+}
+
+bool ShaderCode::begin(uint8_t library) {
+    Guard guard(libraryLock);
+    auto& state = libraryState[library];
+    while (state == Progress::Working) SleepConditionVariableSRW(&libraryReady, libraryLock.native(), INFINITE, 0);
+    if (state == Progress::Done) return false;
+    state = Progress::Working;
+    return true;
 }
 
 std::vector<uint32_t> ShaderCode::words(uint32_t* reads) {
