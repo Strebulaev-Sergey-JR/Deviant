@@ -17,12 +17,12 @@ import java.security.MessageDigest
  * named here and accepts it only with this checksum.
  */
 object WindowsRuntime {
-    private const val NAME = "amphora-wine-11.0-ef4ea8d32f17-fex-89de358-gfx-cd3206e7-armv8-opt-legacy-6d10218e"
+    private const val NAME = "amphora-wine-11.0-ef4ea8d32f17-fex-89de358-gfx-cd3206e7-armv8-opt-legacy-8533484d"
     private const val URL_ = "https://github.com/Strebulaev-Sergey-JR/Deviant/releases/download/$NAME/$NAME.tar.xz"
-    private const val SHA256 = "da9c2655b4dd58352be449ee7230217762793f964f601d620762aacee978bd7e"
-    private const val SIZE = 90_271_888L
+    private const val SHA256 = "c5c8f28bb1a1dc600da41eb7fa8fcb509fff6ac91bd68f9a3a358c14b0dce19a"
+    private const val SIZE = 87_348_772L
     /** With what [unneeded] leaves out and without what lies in it as zeros. */
-    private const val UNPACKED = 550_000_000L
+    private const val UNPACKED = 540_000_000L
 
     /** Raise when [unneeded] names something more, so existing installs lose it too. */
     private const val TRIMMED = "1"
