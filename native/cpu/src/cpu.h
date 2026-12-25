@@ -1,0 +1,138 @@
+// Runs x86 programs on a 64-bit ARM processor by turning their code into ARM code, a stretch at a time.
+//
+// Registers of the program live in registers of the processor for good, so nothing is loaded or
+// stored between stretches. The places chosen are those that Windows expects on ARM for programs
+// of the x64 kind (ARM64EC), so that code of both kinds can call each other.
+//
+// Flags live in the processor's own flags. The carry is kept the way ARM leaves it after a
+// subtraction, which is the opposite of x86, since comparisons are what most flags come from.
+// Flags that nobody looks at before they change again are never worked out.
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+
+namespace cpu {
+
+enum class Stop : uint32_t {
+    None, Link, Lookup,  // seen only by the runner itself
+    Finished,            // came to the address that the caller named
+    Breakpoint, Interrupt, Syscall, Trap, DivideError,
+    Unknown,             // an instruction that is not known, or code that cannot be read
+    Full,                // no room for more translated code
+    Stale,               // seen only by the runner: the code is not what it was
+    Foreign,             // came to code that is not x86
+};
+
+// A thread of the program while none of its code runs.
+struct alignas(16) State {
+    uint64_t gpr[16] = {};  // in the order x86 numbers them
+    uint64_t pc = 0;
+    uint64_t address = 0;
+    uint32_t nzcv = 1u << 29;
+    Stop stop = Stop::None;
+    uint64_t parity = 1;  // a value whose lowest byte tells the parity flag
+    uint64_t adjust = 0;  // a value whose bit 4 is the adjust flag
+    uint64_t link = 0;
+    uint64_t segment[2] = {};  // where FS and GS start
+    void* table = nullptr;
+    uint64_t frame = 0;    // the processor's own stack while code runs
+    uint64_t helping = 0;  // not zero while a helper runs, and then where it was called from
+    uint32_t once = 0;     // asks for one instruction only, not to be kept
+    int32_t direction = 1;
+    uint32_t fault = 0;
+    uint64_t argument[3] = {};  // for helpers, with what they give back
+    uint64_t result = 0;
+    uint32_t top = 0;            // of the x87 stack
+    uint32_t status = 0;         // of the x87 unit, without the top
+    uint32_t control = 0x37F;    // of the x87 unit
+    uint32_t vectorControl = 0x1F80;  // MXCSR
+    uint64_t rounding = 0;       // the same as the processor has it
+    alignas(16) uint8_t operand[16] = {};  // for helpers
+    alignas(16) uint8_t vector[16][16] = {};
+    uint64_t media[8] = {};  // the numbers of the x87 unit as doubles, or those of MMX
+    alignas(16) uint8_t upper[16][16] = {};  // the upper halves of the registers of AVX
+    alignas(16) uint8_t spare[16] = {};      // the upper half of what helpers get
+    uint64_t written = 0;    // where code that has to look after itself wrote last
+
+    uint32_t flags() const;  // as x86 keeps them
+    void setFlags(uint32_t flags);
+    void setVectorControl(uint32_t control);  // MXCSR
+    // The x87 unit and the vectors in the form of FXSAVE, 512 bytes.
+    void saveFloat(uint8_t* to) const;
+    void loadFloat(const uint8_t* from);
+};
+
+struct Options {
+    bool wide = false;    // 64-bit code
+    bool newer = false;   // the processor has the loads of ARMv8.3 that ask for no more order than x86
+    bool fences = false;  // plain loads with a fence behind them, which some processors do faster
+    bool strict = true;   // other threads see memory change in the order x86 promises
+    bool avx = false;     // tells the program that there is AVX; without that it works, but is not told of
+    size_t room = 128u << 20;  // a direct jump reaches no further
+    // Reads the program's code: how many bytes there were of those asked for.
+    size_t (*read)(void* context, uint64_t from, uint8_t* to, size_t count) = nullptr;
+    void* context = nullptr;
+    // Whether code there changes so often that it has to look at itself each time it runs.
+    bool (*loose)(void* context, uint64_t pc) = nullptr;
+    // Whether code there is meant for the processor itself.
+    bool (*foreign)(void* context, uint64_t pc) = nullptr;
+    // Where translated code goes for that, straight, with everything still in the registers and the
+    // address in x17. Without this, `run` comes back with Stop::Foreign.
+    const void* leave = nullptr;
+};
+
+// The processor's own registers at some moment.
+struct Registers {
+    uint64_t x[31], sp, pc;
+    uint32_t nzcv;
+    alignas(16) uint8_t v[32][16];
+};
+
+struct Counts {
+    uint64_t blocks = 0, instructions = 0, words = 0;
+    uint64_t entries = 0;        // how often translated code was started from outside
+    const void* code = nullptr;  // where the latest of it starts
+};
+
+class Machine {
+public:
+    explicit Machine(const Options& options);
+    ~Machine();
+    bool ready() const;
+
+    // Runs until something happens that the translated code cannot deal with by itself. `state.pc`
+    // is then the instruction it happened at, or the next one for Breakpoint, Interrupt and Syscall.
+    Stop run(State& state, uint64_t finish) { return run(state, finish, false); }
+    // The same for a thread that found its own way into translated code and out of it again.
+    Stop goOn(State& state) { return run(state, ~0ull, true); }
+
+    // For when the processor stops inside translated code. `at` is where it stopped.
+    bool holds(const void* at) const;
+    // Which instruction of the program that was. Its registers are in their places as always.
+    uint64_t instructionAt(const void* at);
+    // Replaces an ordered load or store that cannot work at the address it was given. If this
+    // gives back true, the thread can go on from the same place.
+    bool unaligned(void* at);
+
+    // Fills the state from the registers of a thread that stopped inside translated code, or inside
+    // a helper called from there. False if it was neither.
+    bool capture(State& state, const Registers& registers);
+    // Makes the registers look as if the thread had just come back to `run`, which then goes on
+    // with whatever the state says.
+    void leave(State& state, Registers& registers);
+
+    // The thread will not run any more.
+    void forgetThread(State& state);
+
+    // The program's code there has changed.
+    void forget(uint64_t from, uint64_t size);
+    Counts counts() const;
+
+private:
+    Stop run(State& state, uint64_t finish, bool stopped);
+    struct Parts;
+    std::unique_ptr<Parts> parts;
+};
+
+}  // namespace cpu

@@ -1,0 +1,24 @@
+LIBRARY gamedeckcpu32.dll
+EXPORTS
+    BTCpuFlushInstructionCache2
+    BTCpuFlushInstructionCacheHeavy
+    BTCpuGetBopCode
+    BTCpuGetContext
+    BTCpuIsProcessorFeaturePresent
+    BTCpuNotifyMapViewOfSection
+    BTCpuNotifyMemoryAlloc
+    BTCpuNotifyMemoryDirty
+    BTCpuNotifyMemoryFree
+    BTCpuNotifyMemoryProtect
+    BTCpuNotifyReadFile
+    BTCpuNotifyUnmapViewOfSection
+    BTCpuProcessInit
+    BTCpuProcessTerm
+    BTCpuResetToConsistentState
+    BTCpuSetContext
+    BTCpuSimulate
+    BTCpuSuspendLocalThread
+    BTCpuThreadInit
+    BTCpuThreadTerm
+    BTCpuUpdateProcessorInformation
+    __wine_get_unix_opcode

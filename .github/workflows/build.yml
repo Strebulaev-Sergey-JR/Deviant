@@ -41,6 +41,7 @@ jobs:
         env:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
           D3D_WORK: ${{ github.workspace }}/work
+          CPU_WORK: ${{ github.workspace }}/work
       - uses: actions/upload-artifact@v7
         with:
           name: GameDeck-apk

@@ -1,0 +1,85 @@
+#include "common.h"
+
+#include <new>
+
+namespace cpu {
+
+namespace {
+
+alignas(Machine) uint8_t machineRoom[sizeof(Machine)];
+alignas(Pages) uint8_t pagesRoom[sizeof(Pages)];
+bool tellsOfAvx = false;
+
+}  // namespace
+
+Machine& machine() { return *std::launder(reinterpret_cast<Machine*>(machineRoom)); }
+Pages& pages() { return *std::launder(reinterpret_cast<Pages*>(pagesRoom)); }
+
+bool begin(bool wide, bool (*foreign)(void*, uint64_t), const void* leave) {
+    new (pagesRoom) Pages;
+    Options options;
+    options.wide = wide;
+    options.strict = nt::isSet(L"GAMEDECK_CPU_STRICT", true);
+    options.newer = nt::hasNewerLoads();
+    options.fences = options.strict && system::fencesAreFaster(options.newer);
+    options.read = [](void*, uint64_t from, uint8_t* to, size_t count) { return pages().read(from, to, count); };
+    options.loose = [](void*, uint64_t pc) { return pages().isLoose(pc); };
+    options.foreign = foreign;
+    options.avx = tellsOfAvx = nt::isSet(L"GAMEDECK_CPU_AVX", false);
+    options.leave = leave;
+    new (machineRoom) Machine(options);
+    return machine().ready();
+}
+
+bool hasFeature(uint32_t feature) {
+    switch (feature) {
+        case PF_COMPARE_EXCHANGE_DOUBLE: case PF_MMX_INSTRUCTIONS_AVAILABLE: case PF_XMMI_INSTRUCTIONS_AVAILABLE:
+        case PF_RDTSC_INSTRUCTION_AVAILABLE: case PF_XMMI64_INSTRUCTIONS_AVAILABLE: case PF_SSE3_INSTRUCTIONS_AVAILABLE:
+        case PF_NX_ENABLED: case PF_FASTFAIL_AVAILABLE: case PF_SSSE3_INSTRUCTIONS_AVAILABLE: case PF_SSE4_1_INSTRUCTIONS_AVAILABLE:
+        case PF_SSE4_2_INSTRUCTIONS_AVAILABLE: case PF_RDTSCP_INSTRUCTION_AVAILABLE: return true;
+        case PF_XSAVE_ENABLED: case PF_AVX_INSTRUCTIONS_AVAILABLE: case PF_AVX2_INSTRUCTIONS_AVAILABLE: return tellsOfAvx;
+        default: return false;
+    }
+}
+
+void describe(void* information, uint16_t architecture) {
+    // An Intel processor of the sixth family, the same as CPUID tells.
+    struct Information { uint16_t architecture, level, revision, processors; uint32_t features; };
+    auto& i = *static_cast<Information*>(information);
+    i.architecture = architecture;
+    i.level = 6;
+    i.revision = 0x0F00;
+}
+
+void changed(const void* at, uint64_t size) {
+    if (!size) size = Pages::SIZE;
+    pages().drop(uint64_t(at), size);
+    machine().forget(uint64_t(at) & ~(Pages::SIZE - 1), size + Pages::SIZE);
+}
+
+// Of the memory around an address that was mapped or taken at once.
+void allChanged(const void* at) {
+    MEMORY_BASIC_INFORMATION info;
+    auto* place = static_cast<const uint8_t*>(at);
+    void* whole = nullptr;
+    while (!NtQueryVirtualMemory(nt::PROCESS, place, 0, &info, sizeof(info), nullptr) && info.State != MEM_FREE) {
+        if (!whole) whole = info.AllocationBase;
+        if (info.AllocationBase != whole) break;
+        changed(info.BaseAddress, info.RegionSize);
+        place = static_cast<uint8_t*>(info.BaseAddress) + info.RegionSize;
+    }
+}
+
+void forgetCode(const void* at, uint64_t size) {
+    if (at) machine().forget(uint64_t(at), size);
+    else machine().forget(0, 1ull << 48);
+}
+
+void complain(uint64_t pc) {
+    uint64_t bytes = 0;
+    pages().read(pc, reinterpret_cast<uint8_t*>(&bytes), 8);
+    nt::say("cpu: an instruction that is not known at", pc);
+    nt::say("cpu: its bytes, last first:", bytes);
+}
+
+}  // namespace cpu

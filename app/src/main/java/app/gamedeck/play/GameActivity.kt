@@ -118,7 +118,7 @@ class GameActivity : Activity(), Desktop.Events {
         try {
             say(getString(R.string.starting))
             WindowsRuntime.install(this, ::say)
-            wine = Wine(this, variables(), ownDirect3D = settings.direct3d == Direct3D.OWN)
+            wine = Wine(this, variables(), ownDirect3D = settings.direct3d == Direct3D.OWN, ownTranslator = settings.translator == Translator.OWN)
             // Whatever an earlier game left running would hold on to the old desktop.
             wine.stop()
             say(getString(R.string.preparing_windows))
@@ -140,7 +140,8 @@ class GameActivity : Activity(), Desktop.Events {
         variables["WINE_ANDROID_RESOLV_CONF"] = File(filesDir, "wine/resolv.conf").path
         if (!settings.fastSync) variables["WINEFSYNC"] = "0"
         if (settings.fastCores) fastCores()?.let { variables["WINE_CPU_TOPOLOGY"] = it }
-        if (settings.fastTranslation && !settings.steam) variables["FEX_TSOENABLED"] = "0"
+        if (settings.avx) variables["GAMEDECK_CPU_AVX"] = "1"
+        if (settings.fastTranslation && !settings.steam) variables += FAST_TRANSLATION
         if (settings.shortQueue) {
             val file = File(filesDir, "dxvk.conf")
             file.writeText("dxgi.maxFrameLatency = 1\nd3d9.maxFrameLatency = 1\n")
@@ -203,7 +204,7 @@ class GameActivity : Activity(), Desktop.Events {
 
     /** Settings for the game's own process only: Steam beside it keeps the careful ones. */
     private fun gameVariables(): Map<String, String> =
-        if (settings.fastTranslation) mapOf("FEX_TSOENABLED" to "0") else emptyMap()
+        if (settings.fastTranslation) FAST_TRANSLATION else emptyMap()
 
     /** The fastest cores, as Wine wants them listed, or null where all are alike. */
     private fun fastCores(): String? {
@@ -638,6 +639,10 @@ class GameActivity : Activity(), Desktop.Events {
         private const val EXTRA_LAUNCH = "launch"
         private const val EXTRA_PROGRAM = "program"
         private const val EXTRA_VARIABLES = "variables"
+
+        /** Memory seen by other threads in any order: for FEX, and for GameDeck's own translator. */
+        private val FAST_TRANSLATION = mapOf("FEX_TSOENABLED" to "0", "GAMEDECK_CPU_STRICT" to "0")
+
         private const val DPI = 96
         private const val SAMPLE_EVERY = 3L
         private const val CLOSE_LIBRARY_AFTER = 10_000L

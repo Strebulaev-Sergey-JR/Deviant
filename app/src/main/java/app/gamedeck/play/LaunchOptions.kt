@@ -40,6 +40,9 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         pick(R.drawable.ic_cube, R.string.option_direct3d, R.string.option_direct3d_note, R.array.direct3d, { it.direct3d.ordinal }) {
             settings.copy(direct3d = Direct3D.entries[it])
         }
+        pick(R.drawable.ic_chip, R.string.option_translator, R.string.option_translator_note, R.array.translators, { it.translator.ordinal }) {
+            settings.copy(translator = Translator.entries[it])
+        }
         switch(R.drawable.ic_ratio, R.string.picture_stretched, R.string.picture_stretched_note, { it.stretch }) { settings.copy(stretch = it) }
         switch(R.drawable.ic_bars, R.string.option_fps, null, { it.showFps }) { settings.copy(showFps = it) }
 
@@ -60,6 +63,9 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         }
         switch(R.drawable.ic_bolt, R.string.option_fast_translation, R.string.option_fast_translation_note, { it.fastTranslation }) {
             settings.copy(fastTranslation = it)
+        }
+        switch(R.drawable.ic_chip, R.string.option_avx, R.string.option_avx_note, { it.avx }, shown = { settings.translator == Translator.OWN }) {
+            settings.copy(avx = it)
         }
         switch(R.drawable.ic_sync, R.string.option_fast_sync, R.string.option_fast_sync_note, { it.fastSync }) {
             settings.copy(fastSync = it)
@@ -101,8 +107,15 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         }
     }
 
-    private fun switch(icon: Int, name: Int, note: Int?, on: (GameSettings) -> Boolean, changed: (Boolean) -> GameSettings) {
-        rows.toggle(icon, name, note, { on(settings) }) { save(changed(it)) }
+    private fun switch(
+        icon: Int,
+        name: Int,
+        note: Int?,
+        on: (GameSettings) -> Boolean,
+        shown: () -> Boolean = { true },
+        changed: (Boolean) -> GameSettings,
+    ) {
+        rows.toggle(icon, name, note, { on(settings) }, shown) { save(changed(it)) }
     }
 
     private fun chooseProgram() {

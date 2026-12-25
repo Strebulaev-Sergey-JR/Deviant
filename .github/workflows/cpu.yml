@@ -1,0 +1,146 @@
+# Tests GameDeck's own translator of x86 code: an x86 processor tells what is right, and an ARM one
+# has to come to the same through the translator.
+name: cpu
+on:
+  pull_request:
+    paths: [native/cpu/**, tools/cpu.sh, .github/workflows/cpu.yml]
+  push:
+    branches: [main]
+    paths: [native/cpu/**, tools/cpu.sh, .github/workflows/cpu.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cpu-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CASES: 200000
+jobs:
+  right:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -qq -y g++-multilib
+      - name: Run everything on x86
+        run: |
+          mkdir out
+          for bits in 32 64; do
+            g++ -std=c++20 -O2 -Wall -Wextra -m$bits -static -no-pie -fno-pie -o right$bits \
+              native/cpu/test/right.cpp native/cpu/src/x86.cpp
+            g++ -std=c++20 -O2 -m$bits -march=$([ $bits = 32 ] && echo i686 || echo x86-64) \
+              -ffreestanding -fno-math-errno -fwrapv -fno-pic -fno-pie -fno-stack-protector -fno-exceptions -fno-asynchronous-unwind-tables \
+              -fno-tree-loop-distribute-patterns -fcf-protection=none -nostdlib -static -no-pie \
+              -Wl,--build-id=none -Wl,-T,native/cpu/test/program.ld -o program$bits.elf native/cpu/test/program.cpp -lgcc
+            objcopy -O binary program$bits.elf out/program$bits.bin
+            setarch -R ./right$bits "$CASES" out/program$bits.bin out/right$bits.bin
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: right
+          path: out
+
+  check:
+    needs: right
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        bits: [32, 64]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: right
+          path: right
+      - run: |
+          g++ -std=c++20 -O2 -Wall -Wextra -march=armv8-a -fwrapv -static -o check native/cpu/src/*.cpp \
+            native/cpu/test/check.cpp native/cpu/test/program.cpp
+          setarch -R ./check ${{ matrix.bits }} "$CASES" right/program${{ matrix.bits }}.bin right/right${{ matrix.bits }}.bin
+      - name: Show what was written
+        if: always()
+        run: for file in written*.bin; do objdump -D -b binary -m aarch64 "$file" > "${file%.bin}.txt"; done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: written${{ matrix.bits }}
+          path: written*.txt
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CPU_WORK: ${{ github.workspace }}/work
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          path: work/llvm-mingw-*
+          key: cpu-${{ hashFiles('tools/cpu.sh') }}
+      - run: tools/cpu.sh out
+      - name: Build a program for Windows
+        run: |
+          for kind in i686:32 x86_64:64; do
+            work/llvm-mingw-*/bin/${kind%:*}-w64-mingw32-clang++ -std=c++20 -O2 -static -Wall -o out/test${kind#*:}.exe \
+              native/cpu/test/windows.cpp -luser32
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: out
+
+  # The whole of Windows on an ARM processor, with the translator in the place of another.
+  windows:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows
+          path: tests
+      - name: Install Wine for ARM
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o wine.tar \
+            https://github.com/AndreRH/hangover/releases/download/hangover-11.16/hangover_11.16_ubuntu2404_noble_arm64.tar
+          echo "94611dad2b23978d35825a018c81b3947caaec174aa04c052849d37bc6a39e72  wine.tar" | sha256sum -c -
+          tar -xf wine.tar
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends ./hangover-*.deb xvfb > install.log 2>&1 || { tail -50 install.log; exit 1; }
+          Xvfb :9 -screen 0 1280x720x24 &
+          sleep 1
+          DISPLAY=:9 HODLL=libwow64fex.dll WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml=' timeout 200 wineboot -i
+          timeout 60 wineserver -w || true
+      - name: Run the program
+        env:
+          DISPLAY: ":9"
+          WINEDEBUG: "-all,err+all"
+          WINEDLLOVERRIDES: mscoree,mshtml=
+        run: |
+          Xvfb :9 -screen 0 1280x720x24 2> /dev/null &
+          cp tests/gamedeckcpu*.dll ~/.wine/drive_c/windows/system32/
+          cd tests
+          run() {
+            echo "== $1 $2"
+            timeout 60 wine "$1" > out.log 2> wine.log || echo "ended with $?"
+            head -c 20000 out.log
+            head -c 12000 wine.log
+            grep -q '^0 failed' out.log
+          }
+          result=0
+          HODLL=libwow64fex.dll run test32.exe FEX || true
+          HODLL=gamedeckcpu32.dll run test32.exe own || result=1
+          run test64.exe FEX || true
+          HODLL64=gamedeckcpu64.dll run test64.exe own || result=1
+          for bits in 32 64; do
+            GAMEDECK_CPU_AVX=1 HODLL=gamedeckcpu32.dll HODLL64=gamedeckcpu64.dll run test$bits.exe "own with AVX" || result=1
+            grep -q '^ok.*AVX' out.log || result=1
+          done
+          exit $result

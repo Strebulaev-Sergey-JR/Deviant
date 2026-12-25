@@ -186,6 +186,38 @@ for program in direct3d direct3d32; do
 done
 as_app "rm files/settings/0.json"
 
+say "GameDeck's own translator of instructions"
+echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false,"translator":"OWN","avx":true}' > "$results/0.json"
+device push "$results/0.json" /data/local/tmp/0.json >/dev/null
+as_app "cp /data/local/tmp/0.json files/settings/0.json"
+for bits in 64 32; do
+    start "cpu$bits.exe" 'GAMEDECK_TEST_FILE=C:\\gamedeck-test.log;WINEDEBUG=err+all,+loaddll'
+    wait_for '^[0-9]+ failed' 180
+    collect "cpu$bits"
+    check "$bits bits: it is the one that is asked" "gamedeckcpu$bits" "$results/cpu$bits.wine.log"
+    check "$bits bits: programs run right" '^0 failed' "$results/cpu$bits.test.log"
+    check "$bits bits: they are told about AVX" '^ok +AVX' "$results/cpu$bits.test.log"
+done
+for program in window window32; do
+    start "$program.exe" "WINEDEBUG=err+all,+loaddll"
+    wait_for '^window' 180
+    sleep 8
+    on input tap 750 300
+    sleep 4
+    collect "own-$program"
+    if grep -qi fex "$results/own-$program.wine.log"; then say "FAIL $program: FEX is not there"; failed=1; else say "PASS $program: FEX is not there"; fi
+    check "$program: it appears" '^window 1280 720' "$results/own-$program.test.log"
+    check "$program: a tap reaches it" '^left ' "$results/own-$program.test.log"
+    check "$program: sound plays" '^sound write 0 played [1-9]' "$results/own-$program.test.log"
+done
+as_app "rm files/settings/0.json"
+# And back to the ready-made one, as somebody would who is not content with ours.
+start window.exe "WINEDEBUG=err+all,+loaddll"
+wait_for '^window' 180
+collect back
+check "the ready-made one comes back" '^window 1280 720' "$results/back.test.log"
+if grep -q gamedeckcpu "$results/back.wine.log"; then say "FAIL ours is out of the way then"; failed=1; else say "PASS ours is out of the way then"; fi
+
 fi
 
 say "Valve's Steam client installs and opens"

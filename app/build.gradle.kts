@@ -48,9 +48,36 @@ abstract class Direct3D : DefaultTask() {
     }
 }
 
+/** GameDeck's own translator of x86 instructions, as libraries for Wine. */
+abstract class Translator : DefaultTask() {
+    @get:InputDirectory
+    abstract val sources: DirectoryProperty
+
+    @get:InputFile
+    abstract val script: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @get:Inject
+    abstract val commands: ExecOperations
+
+    @TaskAction
+    fun build() {
+        commands.exec { commandLine(script.get().asFile.path, output.dir("cpu").get().asFile.path) }
+    }
+}
+
 val direct3d = tasks.register<Direct3D>("direct3d") {
     sources.set(file("../native/d3d"))
     script.set(file("../tools/d3d.sh"))
+}
+
+val translator = tasks.register<Translator>("translator") {
+    sources.set(file("../native/cpu/src"))
+    script.set(file("../tools/cpu.sh"))
+    // Both unpack the same compiler.
+    mustRunAfter(direct3d)
 }
 
 val windowsPrograms = tasks.register<WindowsPrograms>("windowsPrograms") {
@@ -60,6 +87,7 @@ val windowsPrograms = tasks.register<WindowsPrograms>("windowsPrograms") {
 androidComponents.onVariants { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(windowsPrograms, WindowsPrograms::output)
     variant.sources.assets?.addGeneratedSourceDirectory(direct3d, Direct3D::output)
+    variant.sources.assets?.addGeneratedSourceDirectory(translator, Translator::output)
 }
 
 android {
