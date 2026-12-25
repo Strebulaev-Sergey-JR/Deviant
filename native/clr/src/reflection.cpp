@@ -248,7 +248,7 @@ Method* methodFrom(Object* object) { return object ? get<Method*>(object, fieldO
 Object* fieldObject(Field* field, Class* asked) {
     if (!asked) asked = field->parent;
     return once(field, asked, [&] {
-        Object* const object = newObject(KNOWN("System.Reflection", "RtFieldInfo"));
+        Object* const object = newObject(KNOWN("System.Reflection", "RuntimeFieldInfo"));
         put<Class*>(object, "klass", asked);
         put<Field*>(object, "fhandle", field);
         set(object, "name", newString(field->name));

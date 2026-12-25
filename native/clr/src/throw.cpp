@@ -171,17 +171,14 @@ bool onFault(sys::Registers& registers, sys::Fault, u64 address) {
         tellFrames(reinterpret_cast<const u64*>(registers.x[29]));
         return false;
     }
-    // It looks as if the failing instruction had called what raises the exception.
+    // It looks as if the failing instruction had called what raises the exception. A method that
+    // keeps no frame gets one, or its caller could not be found.
     if (!code->frame) {
         registers.sp -= 16;
         reinterpret_cast<u64*>(registers.sp)[0] = registers.x[29];
         reinterpret_cast<u64*>(registers.sp)[1] = registers.x[30];
         registers.x[29] = registers.sp;
     }
-    registers.sp -= 16;
-    reinterpret_cast<u64*>(registers.sp)[0] = registers.x[29];
-    reinterpret_cast<u64*>(registers.sp)[1] = registers.pc + 4;
-    registers.x[29] = registers.sp;
     registers.x[30] = registers.pc + 4;
     registers.pc = u64(uintptr_t(&help::raiseNull));
     return true;

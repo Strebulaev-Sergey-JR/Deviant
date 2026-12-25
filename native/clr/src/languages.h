@@ -17,7 +17,7 @@ struct Locale {
     // Days.
     std::string am = "AM", pm = "PM", timeSeparator = ":", monthDay = "MMMM dd";
     std::vector<std::string> longTimes, shortTimes, longDates, shortDates, yearMonths, days, shortDays, shortestDays, months, shortMonths, monthsInDates, shortMonthsInDates;
-    i32 firstDay = 0, firstWeek = 0, calendar = 1;
+    i32 firstDay = 0, firstWeek = 0, calendar = 0x101;    // the calendar of today, in the words of the language
 };
 
 namespace sys {
