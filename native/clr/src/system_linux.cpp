@@ -15,6 +15,7 @@
 #include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/random.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <time.h>
@@ -221,6 +222,11 @@ int cores() {
 Thread* current() { return own; }
 void setCurrent(Thread* thread) { own = thread; }
 
+u64 mostMemory() {
+    rusage used{};
+    getrusage(RUSAGE_SELF, &used);
+    return u64(used.ru_maxrss) << 10;
+}
 u64 ticks() {
     timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);

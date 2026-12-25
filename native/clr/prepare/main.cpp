@@ -1,10 +1,15 @@
 // Compiles a game's C# code before its first start, and finds out whether our engine can run it.
 // Usage: clr-prepare.exe ENGINE.dll MANAGED_FOLDER UnityPlayer.dll RESULT_FOLDER
-// The result is in the folder's file "verdict". When there is none, something went wrong, and that
-// is a no as well.
+// The result is in the folder's file "verdict", whose first line is "yes" or "no". It says no until
+// everything is done. When there is none, nothing was even begun, and that is a no as well.
+// It ends with 0 for a yes, 1 for a no, 2 when it was called wrongly, 3 when there is no engine,
+// 4 when the game's own Mono was loaded and 5 when it took too long.
 #include <windows.h>
 
+#include <cstdlib>
 #include <string>
+
+constexpr DWORD MOST_MINUTES = 15;
 
 static std::string narrow(const wchar_t* text) {
     std::string out(size_t(WideCharToMultiByte(CP_UTF8, 0, text, -1, nullptr, 0, nullptr, nullptr)), 0);
@@ -12,10 +17,40 @@ static std::string narrow(const wchar_t* text) {
     return out;
 }
 
+// It is in no hurry, and the fast cores are for whatever else goes on. Windows does not know which
+// those are on a phone, but the system below tells how fast each one gets.
+static void takeSlowCores() {
+    DWORD_PTR own = 0, all = 0, slow = 0;
+    if (!GetProcessAffinityMask(GetCurrentProcess(), &own, &all)) return;
+    unsigned long least = ~0ul;
+    for (int core = 0; core < 64; core++) {
+        if (!(own >> core & 1)) continue;
+        const std::wstring path = L"\\\\?\\unix\\sys\\devices\\system\\cpu\\cpu" + std::to_wstring(core) + L"\\cpufreq\\cpuinfo_max_freq";
+        const HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (file == INVALID_HANDLE_VALUE) return;
+        char text[32] = {};
+        DWORD got = 0;
+        const bool good = ReadFile(file, text, sizeof(text) - 1, &got, nullptr);
+        CloseHandle(file);
+        const unsigned long speed = good ? strtoul(text, nullptr, 10) : 0;
+        if (!speed) return;
+        if (speed < least) { least = speed; slow = 0; }
+        if (speed == least) slow |= DWORD_PTR(1) << core;
+    }
+    if (slow) SetProcessAffinityMask(GetCurrentProcess(), slow);
+}
+
 int wmain(int count, wchar_t** all) {
     if (count != 5) return 2;
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    takeSlowCores();
+    // Whatever happens, it ends by itself. The verdict says by then how far it got.
+    CloseHandle(CreateThread(nullptr, 0, [](void*) -> DWORD {
+        Sleep(MOST_MINUTES * 60 * 1000);
+        TerminateProcess(GetCurrentProcess(), 5);
+        return 0;
+    }, nullptr, 0, nullptr));
     const HMODULE engine = LoadLibraryW(all[1]);
     if (!engine) return 3;
     const auto prepare = reinterpret_cast<int (*)(const char*, const char*, const char*)>(reinterpret_cast<void*>(GetProcAddress(engine, "clr_prepare")));

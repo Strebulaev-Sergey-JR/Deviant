@@ -71,13 +71,18 @@ struct InWait {
 };
 i32 waitFor(const sys::Handle* handles, i32 count, bool all, i32 milliseconds) {
     checkEnding();
-    u32 result;
-    {
-        const InWait waiting;
-        result = sys::wait(handles, count, all, milliseconds);
+    const u64 begun = sys::ticks();
+    for (i32 left = milliseconds;;) {
+        u32 result;
+        {
+            const InWait waiting;
+            result = sys::wait(handles, count, all, left);
+        }
+        if (result != sys::WAIT_ALERTED) return i32(result);
+        // A thread that is to end is woken as well, and waits on when it may not end here.
+        checkInterrupted(self());
+        if (milliseconds >= 0) left = i32(std::max<i64>(0, milliseconds - i64(sys::ticks() - begun) / 10000));
     }
-    if (result == sys::WAIT_ALERTED) checkInterrupted(self());
-    return i32(result);
 }
 
 Class* notOwner() { return KNOWN("System.Threading", "SynchronizationLockException"); }

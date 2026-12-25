@@ -234,10 +234,19 @@ void askToEnd(Object* internal, Object* reason) {
     endNow(self());
 }
 
+static bool isCleaningUp() {
+    bool found = false;
+    eachFrame([&](const Frame& frame) {
+        const u32 il = u32(lineAt(frame.code, frame.pc - 4));
+        for (const Guarded& one : frame.code->guarded) found |= (one.kind == CLAUSE_FINALLY || one.kind == CLAUSE_FAULT) && one.ilHandler <= il && il < one.ilHandlerEnd;
+        return !found;
+    });
+    return found;
+}
 void checkEnding() {
     Thread* const thread = self();
     // What cleans up, and what sets up a class for everyone, is left to finish.
-    if (thread->ending == Thread::ASKED && !thread->handling && !thread->initializing) [[unlikely]] endNow(thread);
+    if (thread->ending == Thread::ASKED && !thread->handling && !thread->initializing && !isCleaningUp()) [[unlikely]] endNow(thread);
 }
 void checkEndingAgain() {
     if (self()->ending == Thread::ON_ITS_WAY && !self()->handling) endNow(self());

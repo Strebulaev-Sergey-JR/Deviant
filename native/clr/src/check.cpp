@@ -58,6 +58,7 @@ bool leadsElsewhere(const Method* method) {
 class Preparation {
 public:
     StoreWriter store;
+    explicit Preparation(const char* path) : store(path) {}
     std::vector<std::string> failed, absent, spared;
     u32 methods = 0;
 
@@ -185,8 +186,22 @@ std::vector<std::string> librariesIn(const std::string& folder) {
 }
 
 void write(std::string& to, const char* what, const std::vector<std::string>& all) {
-    for (const std::string& one : all) to += std::string(what) + ": " + one + "\n";
+    constexpr size_t MOST = 300;
+    for (size_t n = 0; n < all.size() && n < MOST; n++) to += std::string(what) + ": " + all[n] + "\n";
+    if (all.size() > MOST) to += format("%s: %zu more\n", what, all.size() - MOST);
 }
+
+// The verdict says no until the very end, and where it got to: whatever breaks this off, it is a no.
+struct Course {
+    std::string verdict, now;
+    std::vector<std::string> notes;
+    void tell() const {
+        std::string report = "no\nnot finished: " + now + "\n";
+        write(report, "note", notes);
+        sys::writeFile(verdict.c_str(), report.data(), report.size());
+    }
+};
+Course* course;
 
 } // namespace
 
@@ -205,36 +220,48 @@ void compileAll(Assembly* assembly, Report& report) {
 
 bool prepareGame(const char* managed, const char* player, const char* folder) {
     const u64 begun = sys::ticks();
-    const std::string verdict = std::string(folder) + "/verdict", code = std::string(folder) + "/code";
+    const std::string code = std::string(folder) + "/code", from = sys::fullPath(managed);
+    course = new Course{std::string(folder) + "/verdict", "the player", {}};
+    course->tell();
+    noteSink = [](const char* text) {
+        if (course->notes.size() < 50) course->notes.push_back(text);
+        course->tell();
+    };
     std::vector<std::string> unknown;
     std::string before;
     if (wasUnserved(folder, &before)) unknown.push_back(before + ", as the game showed while it ran");
     if (player) compareWithPlayer(player, unknown);
-    const std::string from = sys::fullPath(managed);
     if (!sys::exists((from + "/mscorlib.dll").c_str())) unknown.push_back("the class library in " + from);
+    std::string report;
     if (unknown.empty()) {
+        course->now = "the class library";
+        course->tell();
         if (!started()) { addAllInternals(); start(from.c_str()); }
-        Preparation work;
+        Preparation work(code.c_str());
         for (const std::string& name : librariesIn(from)) {
             std::string why;
             // Libraries that are not C# lie among them at times.
             Assembly* const assembly = loadAssembly((from + "/" + name).c_str(), &why);
             if (!assembly || isLibrary(assembly->image)) continue;
+            course->now = name;
+            course->tell();
             eachMethod(assembly, work.failed, [&](Method* method) { work.look(method->cls); work.add(method, nullptr); });
             work.run();
         }
         work.judge();
-        std::string report = work.failed.empty() && work.absent.empty() && work.store.write(code.c_str()) ? "yes\n" : "no\n";
+        const u64 bytes = work.store.bytes();
+        report = work.failed.empty() && work.absent.empty() && work.store.finish() ? "yes\n" : "no\n";
         write(report, "not compiled", work.failed);
         write(report, "absent", work.absent);
         write(report, "not needed", work.spared);
-        report += format("%u methods, %u kept in %zu KB, %.1f seconds\n", work.methods, work.store.count(), work.store.bytes() >> 10, double(sys::ticks() - begun) / 1e7);
-        return sys::writeFile(verdict.c_str(), report.data(), report.size()) && startsWith(report.c_str(), "yes");
+        write(report, "note", course->notes);
+        report += format("%u methods, %u kept in %llu KB, %.1f seconds, %llu MB at most\n", work.methods, work.store.count(), static_cast<unsigned long long>(bytes >> 10), double(sys::ticks() - begun) / 1e7, static_cast<unsigned long long>(sys::mostMemory() >> 20));
+    } else {
+        report = "no\n";
+        write(report, "absent", unknown);
     }
-    std::string report = "no\n";
-    write(report, "absent", unknown);
-    sys::writeFile(verdict.c_str(), report.data(), report.size());
-    return false;
+    noteSink = nullptr;
+    return sys::writeFile(course->verdict.c_str(), report.data(), report.size()) && startsWith(report.c_str(), "yes");
 }
 
 } // namespace clr

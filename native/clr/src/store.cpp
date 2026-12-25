@@ -9,13 +9,14 @@ namespace clr {
 
 namespace {
 
-constexpr char MARK[8] = {'c', 'l', 'r', 'c', 'o', 'd', 'e', '1'};
+constexpr char MARK[8] = {'c', 'l', 'r', 'c', 'o', 'd', 'e', '2'};
 
 struct Header {
     char mark[8];
     u64 engine;                          // which engine made it: its code is written into the methods
     u64 size;
-    u32 images, methods, index, data;    // where the parts are
+    u64 images, index;                   // where these are; the methods themselves come first
+    u32 imageCount, methodCount;
 };
 struct StoredImage {
     char name[96], path[400];
@@ -164,7 +165,7 @@ std::atomic<bool> broken{false};         // something is not as it was: everythi
 i32 storedNumber(Image* image) {
     if (image->stored != -2) return image->stored;
     image->stored = -1;
-    for (u32 n = 0; image->assembly && n < opened->header->images; n++) {
+    for (u32 n = 0; image->assembly && n < opened->header->imageCount; n++) {
         const StoredImage& stored = opened->images[n];
         if (image->assembly->name.name != stored.name) continue;
         if (image->size == stored.size && image->guid() && !memcmp(image->guid(), stored.guid, 16)) {
@@ -178,7 +179,7 @@ i32 storedNumber(Image* image) {
 }
 
 Image* imageOf(u32 number) {
-    if (number >= opened->header->images) return nullptr;
+    if (number >= opened->header->imageCount) return nullptr;
     if (Image* const known = opened->found[number]) return known;
     const StoredImage& stored = opened->images[number];
     Assembly* assembly = loadedAssembly(stored.name);
@@ -254,8 +255,12 @@ struct Finder {
         kind = SymKind(byte());
         switch (kind) {
             case SymKind::Statics: case SymKind::Table: { Class* const of = cls(); return of && needLayout(of) && (kind == SymKind::Statics || needTable(of)) ? of : nullptr; }
-            case SymKind::ClassPtr: case SymKind::TypeObject: case SymKind::TypePtr: return cls();
-            case SymKind::MethodPtr: case SymKind::Entry: return method();
+            // Whoever is given a class or a method may rely on what is known of it once code is made:
+            // how large its values are, and where its virtual methods lie.
+            case SymKind::ClassPtr: { Class* const of = cls(); return of && needLayout(of) ? of : nullptr; }
+            case SymKind::MethodPtr: { Method* const of = method(); return of && needTable(of->cls) ? of : nullptr; }
+            case SymKind::TypeObject: case SymKind::TypePtr: return cls();
+            case SymKind::Entry: return method();
             case SymKind::FieldPtr: return field();
             case SymKind::Text: return imageOf(u32(number()));
             case SymKind::Words: {
@@ -294,9 +299,9 @@ bool openStore(const char* path) {
     if (!data || size < sizeof(Header)) return false;
     const auto* const header = reinterpret_cast<const Header*>(data);
     if (memcmp(header->mark, MARK, sizeof(MARK)) || header->size != size || header->engine != module().hash) return false;
-    const auto* const images = reinterpret_cast<const StoredImage*>(data + sizeof(Header));
+    const auto* const images = reinterpret_cast<const StoredImage*>(data + header->images);
     // A file that looks as it did is taken for the same one; any other is read.
-    for (u32 n = 0; n < header->images; n++) {
+    for (u32 n = 0; n < header->imageCount; n++) {
         sys::files::Stat now;
         i32 error = 0;
         if (!sys::files::stat(toUtf16(images[n].path).c_str(), &now, &error) || u64(now.length) != images[n].size) return false;
@@ -310,7 +315,7 @@ bool openStore(const char* path) {
     all->header = header;
     all->images = images;
     all->index = reinterpret_cast<const StoredMethod*>(data + header->index);
-    all->found.resize(header->images);
+    all->found.resize(header->imageCount);
     opened = all;
     return true;
 }
@@ -343,11 +348,11 @@ Code* storedCode(Method* method, std::vector<u32>& words, std::vector<Fix>& fixe
     if (!names.good || broken) return nullptr;
     const std::vector<u8>& name = names.out;
     const u64 hash = hashBytes(name.data(), name.size());
-    const StoredMethod* const end = opened->index + opened->header->methods;
+    const StoredMethod* const end = opened->index + opened->header->methodCount;
     const StoredMethod* found = std::lower_bound(opened->index, end, hash, [](const StoredMethod& one, u64 value) { return one.hash < value; });
     const u8* at = nullptr;
     for (; found != end && found->hash == hash; found++) {
-        const u8* const here = opened->data + opened->header->data + found->at;
+        const u8* const here = opened->data + sizeof(Header) + found->at;
         u32 size;
         memcpy(&size, here, 4);
         if (size == name.size() && !memcmp(here + 4, name.data(), size)) { at = here + 4 + size; break; }
@@ -411,7 +416,7 @@ bool StoreWriter::add(const Compiler& compiler, const Code& code) {
         guarded.push_back({one.start, one.end, one.handler, one.filter, one.kind, type, one.ilTry, one.ilHandler, one.ilHandlerEnd});
     }
     if (!names.good || all.size() > 0xFFFF) return false;
-    methods_.push_back({hashBytes(own.out.data(), own.out.size()), u32(data_.size())});
+    methods_.push_back({hashBytes(own.out.data(), own.out.size()), u32(bytes())});
     put(data_, u32(own.out.size()));
     data_.insert(data_.end(), own.out.begin(), own.out.end());
     put(data_, Outline{code.size, code.frame, code.outgoing, code.stackSlot, u32(fixes.size()), u32(all.size()), u32(guarded.size()), code.lines.count});
@@ -422,22 +427,39 @@ bool StoreWriter::add(const Compiler& compiler, const Code& code) {
     for (const Line& one : code.lines) put(data_, one);
     const auto* const words = reinterpret_cast<const u8*>(compiler.words.data());
     data_.insert(data_.end(), words, words + code.size);
+    if (data_.size() > 1 << 20) flush();
     return true;
 }
 
-bool StoreWriter::write(const char* path) {
+StoreWriter::StoreWriter(const char* path) : path_(path) {
+    i32 error = 0;
+    file_ = sys::files::open(toUtf16(path_ + ".new").c_str(), 2, 2, 0, 0, &error);  // a new one, to be written
+    const Header none{};
+    good_ = file_ != -1 && sys::files::write(file_, &none, sizeof(none), &error) == sizeof(none);
+}
+StoreWriter::~StoreWriter() {
+    i32 error = 0;
+    if (file_ == -1) return;
+    sys::files::close(file_, &error);
+    sys::files::remove(toUtf16(path_ + ".new").c_str(), &error);
+}
+void StoreWriter::flush() {
+    i32 error = 0;
+    good_ = good_ && sys::files::write(file_, data_.data(), i32(data_.size()), &error) == i32(data_.size());
+    at_ += data_.size();
+    data_.clear();
+}
+
+bool StoreWriter::finish() {
+    const auto even = [&] { while ((sizeof(Header) + bytes()) % 8) data_.push_back(0); };
     std::sort(methods_.begin(), methods_.end(), [](const Entry& a, const Entry& b) { return a.hash < b.hash; });
     Header header{};
     memcpy(header.mark, MARK, sizeof(MARK));
     header.engine = module().hash;
-    header.images = u32(told.size());
-    header.methods = u32(methods_.size());
-    header.index = u32(sizeof(Header) + told.size() * sizeof(StoredImage));
-    header.data = header.index + header.methods * u32(sizeof(StoredMethod));
-    header.size = header.data + data_.size();
-    std::vector<u8> all;
-    all.reserve(header.size);
-    put(all, header);
+    header.imageCount = u32(told.size());
+    header.methodCount = u32(methods_.size());
+    even();
+    header.images = sizeof(Header) + bytes();
     for (Image* const image : told) {
         StoredImage stored{};
         const std::string file = sys::fullPath(image->path.c_str());
@@ -451,11 +473,20 @@ bool StoreWriter::write(const char* path) {
         stored.hash = hashBytes(image->data, image->size);
         stored.written = now.written;
         memcpy(stored.guid, image->guid(), 16);
-        put(all, stored);
+        put(data_, stored);
     }
-    for (const Entry& one : methods_) put(all, StoredMethod{one.hash, one.at, 0});
-    all.insert(all.end(), data_.begin(), data_.end());
-    return sys::writeFile(path, all.data(), all.size());
+    even();
+    header.index = sizeof(Header) + bytes();
+    for (const Entry& one : methods_) put(data_, StoredMethod{one.hash, one.at, 0});
+    header.size = sizeof(Header) + bytes();
+    flush();
+    i32 error = 0;
+    good_ = good_ && header.size < u64(1) << 32 && !sys::files::seek(file_, 0, 0, &error) && sys::files::write(file_, &header, sizeof(header), &error) == sizeof(header);
+    good_ = sys::files::close(file_, &error) && good_;
+    file_ = -1;
+    const std::u16string made = toUtf16(path_ + ".new"), place = toUtf16(path_);
+    sys::files::remove(place.c_str(), &error);
+    return good_ && sys::files::move(made.c_str(), place.c_str(), &error);
 }
 
 } // namespace clr

@@ -4,6 +4,7 @@
 
 #include <windows.h>
 #include <winternl.h>
+#include <psapi.h>
 
 // Where the compiler's own glue keeps the ways into x64 code and back.
 extern "C" void* __os_arm64x_dispatch_call_no_redirect;
@@ -188,6 +189,10 @@ int cores() {
 Thread* current() { return static_cast<Thread*>(slot(ownSlot)); }
 void setCurrent(Thread* thread) { slot(ownSlot) = thread; }
 
+u64 mostMemory() {
+    PROCESS_MEMORY_COUNTERS used{};
+    return K32GetProcessMemoryInfo(GetCurrentProcess(), &used, sizeof(used)) ? used.PeakWorkingSetSize : 0;
+}
 u64 ticks() {
     static const u64 each = [] { LARGE_INTEGER one; QueryPerformanceFrequency(&one); return u64(one.QuadPart); }();
     LARGE_INTEGER now;
