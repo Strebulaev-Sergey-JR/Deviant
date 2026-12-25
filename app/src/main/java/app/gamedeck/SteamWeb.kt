@@ -33,7 +33,7 @@ object SteamWeb {
         WebStorage.getInstance().deleteAllData()
     }
 
-    private fun isSteam(url: Uri): Boolean {
+    fun isSteam(url: Uri): Boolean {
         val host = url.host ?: return false
         return url.scheme == "https" && domains.any { host == it || host.endsWith(".$it") }
     }
@@ -44,16 +44,15 @@ object SteamWeb {
             val value = context.themed(attribute)
             return "rgba(${Color.red(value)},${Color.green(value)},${Color.blue(value)},${Color.alpha(value) / 255f})"
         }
-        fun file(name: String) = context.assets.open("steam/$name").bufferedReader().use { it.readText() }
         val colors = JSONObject()
         for ((name, attribute) in COLOURS) colors.put(name, colour(attribute))
         val config = JSONObject()
             .put("colors", colors)
-            .put("css", file("skin.css"))
+            .put("css", asset(context, "skin.css"))
             .put("back", context.getString(R.string.back))
             // The app has a bar and tabs of its own, so Steam's header goes.
             .put("shell", true)
-        return "${file("skin.js")}($config);"
+        return "${asset(context, "skin.js")}($config);"
     }
 
     private val COLOURS = listOf(
@@ -68,47 +67,24 @@ object SteamWeb {
         "soft" to R.attr.accentSoft,
     )
 
-    /**
-     * Keeps a page inside the screen. A page wider than the phone is laid out at its own width and
-     * scaled down. Steam's own chat shows two panes, so as Steam
-     * sends it, it gets room for both; in the app's look it shows one at a time.
-     */
+    fun asset(context: Context, name: String) = context.assets.open("steam/$name").bufferedReader().use { it.readText() }
+
+    /** Keeps the page inside the screen; see fit.js. */
     private fun fit(view: WebView) {
         val width = (view.width / view.resources.displayMetrics.density).toInt()
+        // Steam's own chat shows two panes, so as Steam sends it, it gets room for both.
         val chat = if (Look.steamOriginal(view.context)) 480 else 0
-        if (width > 0) view.evaluateJavascript("($FIT)($width, $chat)", null)
+        if (width > 0) view.evaluateJavascript("${asset(view.context, "fit.js")}($width, $chat)", null)
     }
 
-    private const val FIT = """function (screen, chat) {
-        var page = document.documentElement;
-        if (!document.head) return;
-        var meta = document.querySelector('meta[name=viewport]');
-        if (!meta) {
-            meta = document.createElement('meta');
-            meta.name = 'viewport';
-            document.head.appendChild(meta);
-        }
-        if (!document.getElementById('gamedeck-fit')) {
-            var style = document.createElement('style');
-            style.id = 'gamedeck-fit';
-            style.textContent = 'html { overflow-x: hidden !important } body { overflow-x: clip !important }';
-            document.head.appendChild(style);
-        }
-        var width = Math.max(screen, location.pathname.indexOf('/chat') === 0 ? chat : 0);
-        function apply() {
-            var scale = screen / width;
-            meta.content = 'width=' + width + ', initial-scale=' + scale + ', minimum-scale=' + scale;
-        }
-        function grow() {
-            var needed = Math.min(page.scrollWidth, 1100);
-            if (needed > width + 2) {
-                width = needed;
-                apply();
-            }
-        }
-        apply();
-        [300, 1500, 4000].forEach(function (delay) { setTimeout(grow, delay); });
-    }"""
+    /**
+     * Steam's chat lets one talk only in the browsers it names, and this phone's web view is not one
+     * of them by name, though it is that very engine: for the chat it goes by the browser's name.
+     */
+    private fun asChrome(agent: String): String {
+        val version = Regex("Chrome/(\\d+)").find(agent)?.groupValues?.get(1) ?: return agent
+        return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$version.0.0.0 Safari/537.36"
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     fun create(
@@ -119,6 +95,10 @@ object SteamWeb {
         onShown: (WebView) -> Unit = {},
         /** True for a link the app answers with a screen of its own. */
         onLink: (Uri) -> Boolean = { false },
+        /** Who answers when a page wants a file or the microphone. */
+        asks: WebAsks? = null,
+        /** Steam's chat: it may be talked in. */
+        voice: Boolean = false,
     ) = WebView(context).apply {
         setBackgroundColor(Color.parseColor("#1B2838"))
         settings.javaScriptEnabled = true
@@ -132,10 +112,20 @@ object SteamWeb {
         settings.textZoom = 100
         settings.builtInZoomControls = true
         settings.displayZoomControls = false
+        if (voice) {
+            settings.userAgentString = asChrome(settings.userAgentString)
+            // The others' voices start by themselves.
+            settings.mediaPlaybackRequiresUserGesture = false
+        }
+        if (asks != null) webChromeClient = asks.chrome()
+        val tap = if (voice) asset(context, "voice.js") else null
+        val origins = domains.flatMap { setOf("https://$it", "https://*.$it") }.toSet()
+        val tapEarly = tap != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+        if (tapEarly) WebViewCompat.addDocumentStartJavaScript(this, tap!!, origins)
         val skin = if (Look.steamOriginal(context)) null else skin(context)
         // Before the page's own scripts where the phone's web engine can do that, so that Steam's look never shows.
         val early = skin != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
-        if (early) WebViewCompat.addDocumentStartJavaScript(this, skin!!, domains.flatMap { setOf("https://$it", "https://*.$it") }.toSet())
+        if (early) WebViewCompat.addDocumentStartJavaScript(this, skin!!, origins)
         addOnLayoutChangeListener { view, left, _, right, _, oldLeft, _, oldRight, _ ->
             if (right - left != oldRight - oldLeft) fit(view as WebView)
         }
@@ -158,6 +148,8 @@ object SteamWeb {
 
             override fun onPageCommitVisible(view: WebView, url: String?) {
                 if (skin != null && !early) view.evaluateJavascript(skin, null)
+                if (tap != null && !tapEarly) view.evaluateJavascript(tap, null)
+                fit(view)
                 onShown(view)
             }
 

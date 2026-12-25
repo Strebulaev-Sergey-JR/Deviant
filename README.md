@@ -18,7 +18,7 @@ right on the phone.
 
 ## What you get
 
-- Your library, the Steam store, wishlist, community and friends chat in one app
+- Your library, the Steam store, wishlist, community, friends chat and voice chat in one app
 - Filters: downloaded, not finished, favorites, played, never played
 - Ready-made launch presets, and every setting explained in plain words
 - Seven themes, or your own mix of colors
