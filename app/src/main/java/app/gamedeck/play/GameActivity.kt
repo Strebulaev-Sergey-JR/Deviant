@@ -719,7 +719,7 @@ class GameActivity : Activity(), Desktop.Events {
             .runningAppProcesses.orEmpty().any { it.processName.endsWith(":game") }
 
         fun play(context: Context, game: Game) = context.startActivity(
-            intent(context, game.name).putExtra(EXTRA_APP, game.appId).putExtra(EXTRA_ART, Images.headerAddress(game)),
+            intent(context, game.name).putExtra(EXTRA_APP, game.appId).putExtra(EXTRA_ART, Images.splashAddress(game)),
         )
 
         fun openSteam(context: Context) =
