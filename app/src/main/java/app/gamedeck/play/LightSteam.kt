@@ -564,6 +564,9 @@ class LightSteam private constructor(
 
     // --- The end
 
+    /** Not when one program of the game has only made way for the next. */
+    private fun over() = finished.get() || !desk.busy
+
     /** The game is over, or one of its programs is: Steam gets what it does not have yet. */
     @Synchronized
     private fun bring() {
@@ -571,8 +574,8 @@ class LightSteam private constructor(
         plays = false
         try {
             account.sendStats(joined)
-            account.cloud(facts)?.sync(SteamCloud(joined.link.steam, appId, facts.build)) { !desk.busy }
-            if (desk.busy) return
+            account.cloud(facts)?.sync(SteamCloud(joined.link.steam, appId, facts.build)) { over() }
+            if (!over()) return
             account.done()
             if (SteamAccount.open(context, me).isEmpty()) SteamLater.stop(context)
         } catch (e: IOException) {

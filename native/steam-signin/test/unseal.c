@@ -15,8 +15,9 @@ int main(int argc, char **argv)
     if (!file) return 2;
     fread(text, 1, sizeof(text) - 1, file);
     fclose(file);
-    /* Every such text of Windows begins with the same number. */
-    const char *at = strstr(text, "01000000d08c9ddf");
+    /* It is the only value there. */
+    const char *at = strstr(text, "\t\t\"");
+    if (at) at += 3;
     DWORD size = 0;
     for (unsigned byte; at && sscanf(at + size * 2, "%2x", &byte) == 1; size++) data[size] = (BYTE)byte;
     DATA_BLOB sealed = {size, data}, entropy = {(DWORD)strlen(argv[2]), (BYTE *)argv[2]}, plain;

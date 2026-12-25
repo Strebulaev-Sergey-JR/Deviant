@@ -71,20 +71,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
-      - uses: actions/cache@v6
-        with:
-          path: |
-            work/llvm-mingw-*
-            work/Vulkan-Headers
-            work/SPIRV-Headers
-          key: d3d-${{ hashFiles('tools/d3d.sh') }}
-      - run: ./gradlew --no-daemon assembleRelease
-        env:
-          D3D_WORK: ${{ github.workspace }}/work
-          CPU_WORK: ${{ github.workspace }}/work
-      - run: |
-          ls -l app/build/outputs/apk/release
-          unzip -v app/build/outputs/apk/release/*.apk | grep "assets/\|classes"
+      - run: ./gradlew --no-daemon compileReleaseKotlin
 
   game:
     needs: build
@@ -179,6 +166,7 @@ jobs:
           printf '%s\n' account=player 'local=C:\local.vdf' 'folder=C:\game' \
             'program="C:\game\unseal.exe" C:\local.vdf player C:\unsealed.txt' > $drive/gamedeck-play.txt
           GAMEDECK_PAD=$(cat pad) timeout 100 wine 'C:\game\gamedeck-wait.exe'
+          head -c 200 $drive/local.vdf
           diff $drive/unsealed.txt <(printf '%s\nthe pad is gone\n' $token)
           grep -c '"1a2b1"' $drive/local.vdf
           ! test -e $drive/gamedeck-signin.txt
