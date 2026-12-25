@@ -7,6 +7,7 @@
 // Where the compiler's own glue keeps the ways into x64 code and back.
 extern "C" void* __os_arm64x_dispatch_call_no_redirect;
 extern "C" void* __os_arm64x_dispatch_ret;
+extern "C" IMAGE_DOS_HEADER __ImageBase;
 extern "C" BOOLEAN NTAPI SystemFunction036(PVOID out, ULONG size);
 
 namespace clr::sys {
@@ -110,6 +111,13 @@ bool writeFile(const char* path, const void* data, size_t size) {
     CloseHandle(file);
     return good && MoveFileExW(next.c_str(), at.c_str(), MOVEFILE_REPLACE_EXISTING);
 }
+void ownModule(const u8** start, size_t* size, std::string* path) {
+    *start = reinterpret_cast<const u8*>(&__ImageBase);
+    *size = reinterpret_cast<const IMAGE_NT_HEADERS64*>(*start + __ImageBase.e_lfanew)->OptionalHeader.SizeOfImage;
+    wchar_t whole[1024];
+    *path = narrow(whole, GetModuleFileNameW(reinterpret_cast<HMODULE>(&__ImageBase), whole, 1024));
+}
+void* ownFunction(const char* name) { return reinterpret_cast<void*>(GetProcAddress(reinterpret_cast<HMODULE>(&__ImageBase), name)); }
 void random(u8* out, size_t size) { SystemFunction036(out, ULONG(size)); }
 
 Native* attachNative() {

@@ -2,7 +2,9 @@
 
 #include <cstdio>
 #include <cstdlib>
+
 #include "icalls.h"
+#include "store.h"
 #include "threads.h"
 
 namespace clr {
@@ -58,6 +60,7 @@ int runProgram(const char* library, const char* path, int count, char** argument
     for (int n = 0; n < count; n++) line.push_back(arguments[n]);
     setCommandLine(line);
     addAllInternals();
+    openStore();
     start(library);
     std::string why;
     entryAssembly = loadAssembly(whole.c_str(), &why);

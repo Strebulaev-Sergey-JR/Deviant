@@ -1,7 +1,13 @@
 #include "check.h"
 
-#include "code.h"
+#include <algorithm>
+#include <deque>
+#include <set>
+
+#include "files.h"
 #include "icalls.h"
+#include "program.h"
+#include "store.h"
 
 namespace clr {
 
@@ -15,28 +21,169 @@ std::vector<Type*> anything(const Span<Type*>& parameters) {
     return all;
 }
 
-} // namespace
-
-void compileAll(Assembly* assembly, Report& report) {
+// Every method that has something to compile, or is a function of the engine.
+template <class F> void eachMethod(Assembly* assembly, std::vector<std::string>& failed, F each) {
     Image* const image = assembly->image;
     for (u32 row = 1; row <= image->rows[TYPE_DEF]; row++) {
         Class* cls = classFromDefinition(image, row);
-        if (!cls) { report.failed.push_back(std::string("a type: ") + missing()); continue; }
+        if (!cls) { failed.push_back(std::string("a type: ") + missing()); continue; }
         if (cls->arguments) cls = instantiate(cls, anything(cls->arguments));
-        if (!cls || !needMethods(cls)) { report.failed.push_back(std::string("a type: ") + (cls && cls->failure ? cls->failure : missing())); continue; }
+        if (!cls || !needMethods(cls)) { failed.push_back(std::string("a type: ") + (cls && cls->failure ? cls->failure : missing())); continue; }
         for (Method* method : cls->methods) {
-            if (method->isInternal()) {
-                if (!hasInternal(method)) report.absent.push_back(nameOf(method, true));
-                continue;
-            }
-            if (method->isAbstract() || (!method->rva && !method->isPInvoke())) continue;
+            if (method->isAbstract() || (!method->rva && !method->isPInvoke() && !method->isInternal())) continue;
             if (method->arguments) method = instantiate(method, anything(method->arguments));
-            report.now = method;
-            std::string why;
-            if (method && compile(method, &why)) report.compiled++;
-            else report.failed.push_back(why.empty() ? std::string("a method: ") + missing() : why);
+            if (method) each(method);
+            else failed.push_back(std::string("a method: ") + missing());
         }
     }
+}
+
+// The class library, whose internal calls are ours to know. All others come from the player.
+bool isLibrary(const Image* image) {
+    const std::string& name = image->assembly->name.name;
+    for (const char* const one : {"mscorlib", "netstandard", "System", "Microsoft.CSharp"}) if (name == one) return true;
+    for (const char* const one : {"System.", "Mono.", "I18N", "Microsoft.Win32."}) if (startsWith(name.c_str(), one)) return true;
+    return false;
+}
+
+class Preparation {
+public:
+    StoreWriter store;
+    std::vector<std::string> failed, absent;
+    u32 methods = 0;
+
+    void add(Method* method, Method* cause) {
+        if (!method || method->special == Special::Synthetic || !causes_.emplace(method, cause).second) return;
+        if (method->isAbstract() || containsOpen(&method->cls->type) || method->isGenericDefinition()) return;
+        if (method->isInternal()) {
+            if (isLibrary(method->cls->image)) {
+                if (!hasInternal(method)) absent.push_back(nameOf(method, true) + chain(cause));
+                return;
+            }
+            if (!sys::WINDOWS) return;       // calls to the player look different there
+        }
+        waiting_.push_back(method);
+    }
+    void run() {
+        while (!waiting_.empty()) {
+            Method* const method = waiting_.front();
+            waiting_.pop_front();
+            std::vector<Fix> needs;
+            std::string why;
+            if (!prepare(method, store, needs, &why)) { failed.push_back(why + chain(method)); continue; }
+            methods++;
+            for (const Fix& fix : needs) {
+                switch (fix.kind) {
+                    case SymKind::Entry: case SymKind::MethodPtr: add(static_cast<Method*>(fix.of), method); break;
+                    case SymKind::Table: use(static_cast<Class*>(fix.of), true, method); break;
+                    case SymKind::Statics: case SymKind::ClassPtr: use(static_cast<Class*>(fix.of), false, method); break;
+                    default: break;
+                }
+            }
+        }
+    }
+
+private:
+    std::deque<Method*> waiting_;
+    std::unordered_map<Method*, Method*> causes_;
+    std::set<std::pair<Class*, bool>> used_;
+
+    // Objects of a class can be asked for all of its virtual methods.
+    void use(Class* cls, bool made, Method* cause) {
+        if (containsOpen(&cls->type) || !used_.emplace(cls, made).second || !needTable(cls)) return;
+        add(cls->cctor, cause);
+        if (!made) return;
+        add(cls->finalizer, cause);
+        for (Method* const method : cls->slots) add(method, cause);
+    }
+    std::string chain(Method* from) const {
+        std::string all;
+        for (int n = 0; from && n < 12; n++) {
+            all += " < " + nameOf(from);
+            const auto found = causes_.find(from);
+            from = found == causes_.end() ? nullptr : found->second;
+        }
+        return all;
+    }
+};
+
+// The functions of Mono a player names. It looks for them when it starts, and gives up without them.
+void compareWithPlayer(const char* path, std::vector<std::string>& absent) {
+    size_t size = 0;
+    const char* const data = reinterpret_cast<const char*>(sys::mapFile(path, &size));
+    if (!data) { absent.push_back(std::string("the player itself: ") + path); return; }
+    std::set<std::string> seen;
+    for (size_t at = 1; at + 5 < size; at++) {
+        if (data[at] != 'm' || data[at - 1] || memcmp(data + at, "mono_", 5)) continue;
+        size_t end = at;
+        while (end < size && (isalnum(u8(data[end])) || data[end] == '_')) end++;
+        if (end == size || data[end]) continue;
+        const std::string name(data + at, end - at);
+        if (seen.insert(name).second && !sys::ownFunction(name.c_str())) absent.push_back(name);
+        at = end;
+    }
+    if (seen.empty()) absent.push_back("any function of Mono the player asks for");
+}
+
+std::vector<std::string> librariesIn(const std::string& folder) {
+    std::vector<std::string> all;
+    std::u16string name;
+    i32 attributes = 0, error = 0;
+    const sys::Handle find = sys::files::findFirst(toUtf16(folder + "/*.dll").c_str(), name, &attributes, &error);
+    if (find == -1 || !find) return all;
+    do all.push_back(toUtf8(name.data(), name.size())); while (sys::files::findNext(find, name, &attributes, &error));
+    sys::files::findClose(find);
+    std::sort(all.begin(), all.end());
+    return all;
+}
+
+void write(std::string& to, const char* what, const std::vector<std::string>& all) {
+    for (const std::string& one : all) to += std::string(what) + ": " + one + "\n";
+}
+
+} // namespace
+
+void compileAll(Assembly* assembly, Report& report) {
+    eachMethod(assembly, report.failed, [&](Method* method) {
+        if (method->isInternal()) {
+            if (!hasInternal(method)) report.absent.push_back(nameOf(method, true));
+            return;
+        }
+        report.now = method;
+        std::string why;
+        if (compile(method, &why)) report.compiled++;
+        else report.failed.push_back(why);
+    });
+}
+
+bool prepareGame(const char* managed, const char* player, const char* folder) {
+    const u64 begun = sys::ticks();
+    const std::string verdict = std::string(folder) + "/verdict", code = std::string(folder) + "/code";
+    std::vector<std::string> unknown;
+    if (player) compareWithPlayer(player, unknown);
+    const std::string from = sys::fullPath(managed);
+    if (!sys::exists((from + "/mscorlib.dll").c_str())) unknown.push_back("the class library in " + from);
+    if (unknown.empty()) {
+        if (!started()) { addAllInternals(); start(from.c_str()); }
+        Preparation work;
+        for (const std::string& name : librariesIn(from)) {
+            std::string why;
+            // Libraries that are not C# lie among them at times.
+            Assembly* const assembly = loadAssembly((from + "/" + name).c_str(), &why);
+            if (!assembly || isLibrary(assembly->image)) continue;
+            eachMethod(assembly, work.failed, [&](Method* method) { work.add(method, nullptr); });
+            work.run();
+        }
+        std::string report = work.failed.empty() && work.absent.empty() && work.store.write(code.c_str()) ? "yes\n" : "no\n";
+        write(report, "not compiled", work.failed);
+        write(report, "absent", work.absent);
+        report += format("%u methods, %u kept in %zu KB, %.1f seconds\n", work.methods, work.store.count(), work.store.bytes() >> 10, double(sys::ticks() - begun) / 1e7);
+        return sys::writeFile(verdict.c_str(), report.data(), report.size()) && startsWith(report.c_str(), "yes");
+    }
+    std::string report = "no\n";
+    write(report, "absent", unknown);
+    sys::writeFile(verdict.c_str(), report.data(), report.size());
+    return false;
 }
 
 } // namespace clr

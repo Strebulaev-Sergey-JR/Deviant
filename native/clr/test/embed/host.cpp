@@ -14,10 +14,12 @@
 #include <windows.h>
 static void* open(const char* path) { return LoadLibraryA(path); }
 static void* symbol(void* library, const char* name) { return reinterpret_cast<void*>(GetProcAddress(static_cast<HMODULE>(library), name)); }
+[[noreturn]] static void end(int code) { TerminateProcess(GetCurrentProcess(), UINT(code)); for (;;) {} }
 #else
 #include <dlfcn.h>
 static void* open(const char* path) { void* const got = dlopen(path, RTLD_NOW); if (!got) printf("%s\n", dlerror()); return got; }
 static void* symbol(void* library, const char* name) { return dlsym(library, name); }
+[[noreturn]] static void end(int code) { _Exit(code); }
 #endif
 
 struct Domain; struct Image; struct Assembly; struct Class; struct Method; struct Field; struct Property; struct Type; struct Object; struct Attributes;
@@ -111,6 +113,12 @@ static Object* invoke(Class* of, const char* name, void* self, std::vector<void*
 static Object* message(Object* exception) { Object* text = nullptr; mono_field_get_value(exception, mono_class_get_field_from_name(mono_object_get_class(exception), "_message"), &text); return text; }
 
 int main(int count, char** all) {
+    if (count == 6 && !strcmp(all[1], "--prepare")) {
+        // What the app does once for each version of a game.
+        void* const library = open(all[2]);
+        auto* const prepare = library ? reinterpret_cast<int (*)(const char*, const char*, const char*)>(symbol(library, "clr_prepare")) : nullptr;
+        end(prepare && prepare(all[3], strcmp(all[4], "-") ? all[4] : nullptr, all[5]) ? 0 : 1);
+    }
     if (count < 5) return 2;
     void* const library = open(all[1]);
     if (!library) { printf("%s cannot be loaded\n", all[1]); return 1; }
@@ -238,14 +246,10 @@ int main(int count, char** all) {
     mono_unity_start_gc_world();
     mono_unity_liveness_free_struct(state);
     mono_field_static_get_value(mono_class_vtable(domain, behaviour), mono_class_get_field_from_name(behaviour, "alive"), &alive);
-    check("what is reached from static fields", std::to_string(found.count == alive) + std::to_string(found.own), "11");
+    check("what is reached from static fields", std::to_string(found.count) + (found.own ? " with ours" : ""), std::to_string(alive) + " with ours");
     mono_thread_suspend_all_other_threads();
     mono_unity_jit_cleanup(domain);
     printf(failures ? "%d checks failed\n" : "all is well\n", failures);
     fflush(stdout);
-#ifdef _WIN32
-    TerminateProcess(GetCurrentProcess(), failures ? 1 : 0);
-#else
-    _Exit(failures ? 1 : 0);
-#endif
+    end(failures ? 1 : 0);
 }

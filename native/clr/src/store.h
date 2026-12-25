@@ -1,0 +1,28 @@
+// Compiled code on disk. All of a game is compiled once, while nobody waits for it, and each start
+// after that only copies what it uses and writes the addresses into it.
+#pragma once
+#include "ir.h"
+
+namespace clr {
+
+// Takes the code from a file from here on. False when it was made by another engine, or for files
+// that are not the same any more.
+bool openStore(const char* path);
+void openStore();                        // the one the app made for this game, if it did
+Code* storedCode(Method* method, std::vector<u32>& words, std::vector<Fix>& fixes);  // null when it is not there
+
+// Making such a file.
+class StoreWriter {
+public:
+    // False when it depends on something that is different each time.
+    bool add(const Compiler& compiler, const Code& code);
+    bool write(const char* path);
+    u32 count() const { return u32(methods_.size()); }
+    size_t bytes() const { return data_.size(); }
+private:
+    struct Entry { u64 hash; u32 at; };
+    std::vector<Entry> methods_;
+    std::vector<u8> data_;
+};
+
+} // namespace clr

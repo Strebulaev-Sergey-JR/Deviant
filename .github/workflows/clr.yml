@@ -49,13 +49,11 @@ jobs:
         if: '!cancelled()'
         run: |
           mcs -unsafe -target:library -out:out/Guest.dll native/clr/test/embed/Guest.cs
-          run() { timeout 100 "$@" out/host out/libclr.so /usr/lib/mono/4.5 out/Guest.dll "$PWD/out/libnative.so"; }
-          run || { run gdb -q -batch -ex run -ex 'bt 30' -ex 'info registers' --args 2>&1 | tail -90; exit 1; }
-      - uses: actions/upload-artifact@v7
+          with() { timeout 100 gdb -q -batch -ex run -ex 'bt 30' -ex 'info registers' --args out/host out/libclr.so /usr/lib/mono/4.5 out/Guest.dll "$PWD/out/libnative.so" 2>&1 | tail -90; }
+          timeout 100 out/host out/libclr.so /usr/lib/mono/4.5 out/Guest.dll "$PWD/out/libnative.so" || { with; exit 1; }
+      - name: Prepare programs and run them from the disk
         if: '!cancelled()'
-        with:
-          name: clr-guest
-          path: out/Guest.dll
+        run: native/clr/test/store.sh out/clr
       - name: Compile the class library
         if: '!cancelled()'
         run: native/clr/test/libraries.sh out/clr
@@ -63,14 +61,16 @@ jobs:
         if: '!cancelled()'
         run: native/clr/test/compiler.sh out/clr
   windows:
-    needs: [library, programs]
-    if: '!cancelled()'
+    needs: library
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          merge-multiple: true
+          name: clr-windows
           path: tests
       - name: Install Wine for ARM
         run: |
@@ -79,7 +79,7 @@ jobs:
           echo "94611dad2b23978d35825a018c81b3947caaec174aa04c052849d37bc6a39e72  wine.tar" | sha256sum -c -
           tar -xf wine.tar
           sudo apt-get update -qq
-          sudo apt-get install -qq -y --no-install-recommends ./hangover-*.deb xvfb libmono-corlib4.5-cil libmono-system-core4.0-cil > install.log 2>&1 || { tail -50 install.log; exit 1; }
+          sudo apt-get install -qq -y --no-install-recommends ./hangover-*.deb xvfb mono-mcs libmono-system-core4.0-cil > install.log 2>&1 || { tail -50 install.log; exit 1; }
           Xvfb :9 -screen 0 1280x720x24 &
           sleep 1
           DISPLAY=:9 HODLL=libwow64fex.dll WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml=' timeout 200 wineboot -i
@@ -92,12 +92,24 @@ jobs:
           Xvfb :9 -screen 0 1280x720x24 2> /dev/null &
           # As in a game: its own engine lies next to the player, and Wine puts ours in its place.
           mkdir -p game/lib own/x86_64-windows
-          cp tests/{host.exe,native.dll,Guest.dll} game/
+          cp tests/{host.exe,native.dll} game/
+          mcs -unsafe -target:library -out:game/Guest.dll native/clr/test/embed/Guest.cs
           cp /usr/lib/mono/4.5/{mscorlib,System.Core,System}.dll game/lib/
           cp tests/native.dll game/mono-2.0-bdwgc.dll
           cp tests/mono-2.0-bdwgc.dll own/x86_64-windows/
           cd game
-          WINEDLLPATH=$PWD/../own WINEDLLOVERRIDES='mscoree,mshtml=;*mono-2.0-bdwgc=b' timeout 120 wine host.exe ./mono-2.0-bdwgc.dll lib Guest.dll native.dll > out.log 2> wine.log || echo "ended with $?"
+          export WINEDLLPATH=$PWD/../own WINEDLLOVERRIDES='mscoree,mshtml=;*mono-2.0-bdwgc=b'
+          # The check before the first start, and then the game with what that has compiled.
+          mkdir managed store
+          cp lib/*.dll Guest.dll managed/
+          printf 'x\0mono_jit_init_version\0mono_runtime_invoke\0' > player.dll
+          timeout 200 wine ../tests/clr-prepare.exe ./mono-2.0-bdwgc.dll managed player.dll store > prepare.log 2>&1 || echo "the check ended with $?"
+          tail -c 3000 prepare.log
+          head -c 6000 store/verdict
+          timeout 120 wine host.exe ./mono-2.0-bdwgc.dll lib Guest.dll native.dll > out.log 2> wine.log || echo "ended with $?"
           head -c 20000 out.log
           head -c 12000 wine.log
           grep -q '^all is well' out.log
+          CLR_STORE=store timeout 120 wine host.exe ./mono-2.0-bdwgc.dll managed managed/Guest.dll native.dll > again.log 2>&1 || echo "ended with $?"
+          grep '^all is well' again.log || { head -c 12000 again.log; exit 1; }
+          grep -q '^yes' store/verdict

@@ -4,7 +4,9 @@
 #include "a64.h"
 #include "allocate.h"
 #include "helpers.h"
+#include "icalls.h"
 #include "marshal.h"
+#include "store.h"
 
 namespace clr {
 
@@ -66,6 +68,12 @@ void* veneer(void* function) {
     return known = place(a);
 }
 
+void* behindVeneer(void* veneer) {
+    const Guard guard(codeLock);
+    for (const auto& [function, place] : veneers) if (place == veneer) return function;
+    return nullptr;
+}
+
 const Code* findCode(u64 pc) {
     u32 low = 0, high = codeCount.load(std::memory_order_acquire);
     while (low < high) {
@@ -95,6 +103,7 @@ u64 addressOf(SymKind kind, void* of, i64 plus) {
         case SymKind::Statics: return number(staticsOf(static_cast<Class*>(of)));
         case SymKind::Text: return u64(uintptr_t(literal(static_cast<Image*>(of), u32(plus))));
         case SymKind::TypeObject: { Class* const cls = static_cast<Class*>(of); return u64(uintptr_t(typeObject(plus ? &cls->byref : &cls->type))); }
+        case SymKind::TypePtr: { Class* const cls = static_cast<Class*>(of); return u64(uintptr_t(plus ? &cls->byref : &cls->type)); }
         case SymKind::Entry: return number(entryOf(static_cast<Method*>(of)));
         default: return number(of);
     }
@@ -155,6 +164,42 @@ static void redirect(Method* method, void* code) {
     sys::flushCode(word, 4);
 }
 
+static Code* translate(Compiler& compiler, Method* method, std::string* why) {
+    compiler.method = method;
+    if (compiler.import()) {
+        compiler.order();
+        compiler.dominators();
+        compiler.promote();
+        compiler.optimize();
+        compiler.lower();
+        compiler.allocate();
+        if (compiler.failure.empty()) return compiler.emit();
+        compiler.failure = nameOf(method) + ": " + compiler.failure;
+    }
+    if (why) *why = compiler.failure;
+    return nullptr;
+}
+
+// From the store, if the function behind an internal call is of the kind the code there is for.
+static Code* takeStored(Method* method, std::vector<u32>& words, std::vector<Fix>& fixes) {
+    bool foreign = sys::WINDOWS;
+    if (method->isInternal() && (!internalFor(method, &foreign) || foreign != sys::WINDOWS)) return nullptr;
+    return storedCode(method, words, fixes);
+}
+
+bool prepare(Method* method, StoreWriter& store, std::vector<Fix>& needs, std::string* why) {
+    const Guard guard(compileLock);
+    if (specialCode(method)) return true;
+    Compiler compiler;
+    compiler.ahead = true;
+    Code* const code = translate(compiler, method, why);
+    if (!code) return false;
+    store.add(compiler, *code);
+    needs = std::move(compiler.fixes);
+    delete code;
+    return true;
+}
+
 void* compile(Method* method, std::string* why) {
     if (void* const done = method->code.load(std::memory_order_acquire)) return done;
     const Guard guard(compileLock);
@@ -165,17 +210,9 @@ void* compile(Method* method, std::string* why) {
         return piece;
     }
     Compiler compiler;
-    compiler.method = method;
-    const auto failed = [&] { if (why) *why = compiler.failure; return nullptr; };
-    if (!compiler.import()) return failed();
-    compiler.order();
-    compiler.dominators();
-    compiler.promote();
-    compiler.optimize();
-    compiler.lower();
-    compiler.allocate();
-    if (!compiler.failure.empty()) { compiler.failure = nameOf(method) + ": " + compiler.failure; return failed(); }
-    Code* const code = compiler.emit();
+    Code* code = takeStored(method, compiler.words, compiler.fixes);
+    if (!code) code = translate(compiler, method, why);
+    if (!code) return nullptr;
     publish(code, compiler.words, compiler.fixes);
     code->wrapper = method->special == Special::Synthetic || method->isPInvoke();
     method->compiled = code;

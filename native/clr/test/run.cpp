@@ -73,13 +73,22 @@ static int compileThem(int count, char** all) {
     return failed ? 1 : 0;
 }
 
+// CLR_TELL tells which methods are compiled while the program runs.
+static void tell(const clr::Compiler&, const clr::Code& code) { fprintf(stderr, "compiled: %s\n", clr::nameOf(code.method, true).c_str()); }
+
 int main(int count, char** all) {
-    if (count > 3 && !strcmp(all[1], "--all")) return compileThem(count - 2, all + 2);
+    if (count == 5 && !strcmp(all[1], "--prepare")) clr::sys::endProcess(clr::prepareGame(all[2], strcmp(all[3], "-") ? all[3] : nullptr, all[4]) ? 0 : 1);
+    if (count > 3 && !strcmp(all[1], "--all")) {
+        const int result = compileThem(count - 2, all + 2);
+        fflush(stdout);
+        clr::sys::endProcess(result);       // its threads are still there
+    }
     if (count < 3) {
         fprintf(stderr, "clr LIBRARY_FOLDER PROGRAM.exe [arguments]\n");
         return 2;
     }
     clr::findPlugin = plugin;
     if (getenv("CLR_PRINT")) clr::whenCompiled = print;
+    if (getenv("CLR_TELL")) clr::whenCompiled = tell;
     return clr::runProgram(all[1], all[2], count - 3, all + 3);
 }

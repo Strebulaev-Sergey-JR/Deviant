@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "helpers.h"
+#include "icalls.h"
 #include "import.h"
 
 namespace clr {
@@ -278,7 +279,7 @@ void Importer::importCall(u32 token, u16 op, Class* with, u32) {
         if (!virtually && method->special != Special::DelegateInvoke) nullCheck(self.ins);
     }
     if (method->isAbstract() && !virtually) {
-        helper(help::raiseMissing, K::None, {symbol(SymKind::Raw, const_cast<char*>("System")), symbol(SymKind::Raw, const_cast<char*>("EntryPointNotFoundException")), number(K::I64, 0)}, false);
+        helper(help::raiseMissing, K::None, {symbol(SymKind::Words, const_cast<char*>("System")), symbol(SymKind::Words, const_cast<char*>("EntryPointNotFoundException")), number(K::I64, 0)}, false);
         return;
     }
     if (method->cls->isArray() && method->special != Special::None) { arrayCall(method, arguments); return; }
@@ -336,7 +337,7 @@ void Importer::importNew(u32 token) {
     stack.resize(stack.size() - count);
     if (cls->isArray()) { arrayCall(method, arguments); return; }
     if (cls->flags & flag::ABSTRACT_TYPE) {
-        helper(help::raiseMissing, K::None, {symbol(SymKind::Raw, const_cast<char*>("System")), symbol(SymKind::Raw, const_cast<char*>("InvalidOperationException")), number(K::I64, 0)}, false);
+        helper(help::raiseMissing, K::None, {symbol(SymKind::Words, const_cast<char*>("System")), symbol(SymKind::Words, const_cast<char*>("InvalidOperationException")), number(K::I64, 0)}, false);
         return;
     }
     if (cls == known.string) {

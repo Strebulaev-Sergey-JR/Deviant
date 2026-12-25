@@ -14,6 +14,8 @@ struct Internal { const char* name; void* function; };
 void addInternals(const Internal* first, size_t count);
 void addInternalCall(const char* name, const void* function);   // of the program around us
 bool hasInternal(Method* method);
+void* internalFor(Method* method, bool* foreign);               // null when it is not there
+std::string parametersOf(const Sig* sig);                       // in the short form: "int,string&"
 
 void addCoreInternals();
 void addThreadInternals();

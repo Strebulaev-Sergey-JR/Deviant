@@ -7,7 +7,7 @@
 namespace clr {
 
 // The number of a text says which one it is, and that of a type object whether it is by reference.
-static bool movable(SymKind kind) { return kind != SymKind::Text && kind != SymKind::TypeObject && kind != SymKind::Entry; }
+static bool movable(SymKind kind) { return kind != SymKind::Text && kind != SymKind::TypeObject && kind != SymKind::TypePtr && kind != SymKind::Entry; }
 
 Cond opposite(Cond cond) {
     static constexpr Cond other[] = {Cond::Ne, Cond::Eq, Cond::Ge, Cond::Gt, Cond::Le, Cond::Lt, Cond::GeU, Cond::GtU, Cond::LeU, Cond::LtU,

@@ -40,7 +40,7 @@ namespace Guest {
 
     [Mark("the base", Order = 3)] public abstract class Behaviour {
         public string name = "none"; protected int updates; public static int alive; public Behaviour other;
-        public Behaviour() { alive++; }
+        public Behaviour() { Interlocked.Increment(ref alive); }
         public virtual void Update(float time) { updates++; }
         public abstract int Kind { get; }
         public int Updates { get { return updates; } }
@@ -49,7 +49,7 @@ namespace Guest {
         [Mark("speed")] public float speed = 2; Vector place; public Vector Place { get { return place; } set { place = value; } }
         public List<string> things = new List<string> { "one", "two" }; public object loot;
         public static readonly Dictionary<string, Player> All = new Dictionary<string, Player>();
-        public Player() { All[name + All.Count] = this; }
+        public Player() { lock (All) All[name + All.Count] = this; }
         public override void Update(float time) { base.Update(time); place.x += speed * time; Vector by = new Vector(0, time, 0), to; Host.Move(ref place, ref by, out to); place = to; }
         public override int Kind { get { return 7; } }
         public string Describe(string word, int number, ref int back) { back = number * 2; return word + number + place + things.Count; }

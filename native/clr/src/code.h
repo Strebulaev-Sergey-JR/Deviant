@@ -40,7 +40,8 @@ Shape shapeOf(const Sig* sig, Class* self);
 const Shape* shapeOf(Method* method);
 
 // Addresses that are known when the method is compiled, by what they are the address of.
-enum class SymKind : u8 { ClassPtr, Table, MethodPtr, FieldPtr, Statics, Text, TypeObject, Entry, Raw };
+// Words are a text of ours, and Raw is anything else: a function of the engine, or a piece of code.
+enum class SymKind : u8 { ClassPtr, Table, MethodPtr, FieldPtr, Statics, Text, TypeObject, TypePtr, Entry, Words, Raw };
 
 // Where the finished code tells an address, so that it can be kept and used again.
 struct Fix {
@@ -80,6 +81,10 @@ i32 lineAt(const Code* code, u64 pc);
 
 // The compiler. The entry can be called at once.
 void* compile(Method* method, std::string* why = nullptr);
+class StoreWriter;
+// The same, but it is only written down for later. What it needs is told, so that this can be prepared
+// as well.
+bool prepare(Method* method, StoreWriter& store, std::vector<Fix>& needs, std::string* why);
 extern void (*whenCompiled)(const Compiler& compiler, const Code& code);   // for tests that want to look
 
 // Pieces of machine code that cannot be said in C++.
@@ -124,6 +129,7 @@ using Resume = void (*)(const void* handler, u64 frame, u64 stack, Object* excep
 void* specialCode(Method* method);       // of methods that are only a few instructions
 void* delegateEntry(const Shape& shape, bool shifts);
 void* veneer(void* function);            // a place within reach that goes on to a function of ours
+void* behindVeneer(void* veneer);        // that function, or null
 // What code outside may call; the handlers get all registers. The second one is for x64 code.
 void* callbackPiece(const void* about, void* handler, void* foreign);
 u64 addressOf(SymKind kind, void* of, i64 plus);

@@ -36,6 +36,6 @@ u64 toULong(double value);
 void lock(Object* object);
 void unlock(Object* object);
 Object* typeOf(Object* object);
-void* perThread(u32 offset);
+void* perThread(Field* field);
 
 } // namespace clr::help

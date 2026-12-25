@@ -3,6 +3,7 @@
 #include <cstdlib>
 
 #include "helpers.h"
+#include "icalls.h"
 #include "import.h"
 #include "locks.h"
 
@@ -623,8 +624,8 @@ void Importer::importNative(const Outside& outside, Sig* sig, std::vector<Value>
     std::vector<After> after;
     Type* const whole = &known.i->type;
     const auto refuse = [&](Class* cls) {
-        helper(help::raiseMissing, K::None, {symbol(SymKind::Raw, const_cast<char*>("System.Runtime.InteropServices")), symbol(SymKind::Raw, const_cast<char*>("MarshalDirectiveException")),
-            symbol(SymKind::Raw, const_cast<char*>(kept("Cannot marshal " + nameOf(cls))))}, false);
+        helper(help::raiseMissing, K::None, {symbol(SymKind::Words, const_cast<char*>("System.Runtime.InteropServices")), symbol(SymKind::Words, const_cast<char*>("MarshalDirectiveException")),
+            symbol(SymKind::Words, const_cast<char*>(kept("Cannot marshal " + nameOf(cls))))}, false);
     };
     for (size_t n = 0; n < arguments.size(); n++) {
         const Passing& passing = outside.arguments[n];
@@ -749,9 +750,11 @@ bool Importer::importMade(Level& own) {
         bool foreign = false;
         void* const function = internalFor(method, &foreign);
         std::vector<Value> arguments = rest(0);
-        if (!function) {
-            helper(help::raiseMissing, K::None, {symbol(SymKind::Raw, const_cast<char*>("System")), symbol(SymKind::Raw, const_cast<char*>("MissingMethodException")),
-                symbol(SymKind::Raw, const_cast<char*>(kept(nameOf(method, true))))}, false);
+        // The player names its functions when the game starts.
+        if (!function && c.ahead) foreign = true;
+        if (!function && !foreign) {
+            helper(help::raiseMissing, K::None, {symbol(SymKind::Words, const_cast<char*>("System")), symbol(SymKind::Words, const_cast<char*>("MissingMethodException")),
+                symbol(SymKind::Words, const_cast<char*>(kept(nameOf(method, true))))}, false);
         } else if (foreign) {
             std::vector<Type*> types;
             for (const Argument& one : own.arguments) types.push_back(one.type);

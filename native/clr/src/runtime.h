@@ -45,7 +45,7 @@ struct VTable {
 };
 inline Class* Object::cls() const { return table->cls; }
 
-inline u32 interfaceSlot(const Method* method) { return u32(uintptr_t(method) >> 4) % INTERFACE_SLOTS; }
+u32 interfaceSlot(const Method* method);  // the same one in every run
 
 // Sizes of small objects, in steps the allocator keeps apart.
 constexpr int SIZE_CLASSES = 32;

@@ -112,6 +112,7 @@ struct Image {
     const u8* data = nullptr;
     size_t size = 0;
     u64 hash = 0;
+    i32 stored = -2;                 // its number in the file with compiled code; -1 when it is not there, -2 when that is not known
     Assembly* assembly = nullptr;
     void* owned = nullptr;           // given back when the image could not be read
     const char* metadataVersion = "";

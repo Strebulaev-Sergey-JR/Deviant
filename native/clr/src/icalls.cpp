@@ -38,14 +38,20 @@ void describe(std::string& out, const Type* type) {
     } else out += nameOf(cls);
     if (type->byref) out += "&";
 }
+} // namespace
+
+std::string parametersOf(const Sig* sig) {
+    std::string all;
+    for (u32 n = 0; n < sig->params.count; n++) { if (n) all += ','; describe(all, sig->params[n]); }
+    return all;
+}
+
+namespace {
 
 void* find(Method* method, bool* foreign) {
     Method* const from = method->definition ? method->definition : method;
     const std::string name = nameOf(from->cls) + "::" + from->name;
-    std::string whole = name + "(";
-    const Sig* const sig = from->signature();
-    for (u32 n = 0; n < sig->params.count; n++) { if (n) whole += ','; describe(whole, sig->params[n]); }
-    whole += ")";
+    const std::string whole = name + "(" + parametersOf(from->signature()) + ")";
     const Guard guard(internalLock);
     *foreign = false;
     for (const std::string& key : {whole, name}) if (const auto found = own().find(key); found != own().end()) return found->second;

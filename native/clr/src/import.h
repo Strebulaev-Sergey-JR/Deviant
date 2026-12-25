@@ -147,7 +147,6 @@ struct Importer {
 };
 
 bool neverReturns(Method* method);
-void* internalFor(Method* method, bool* foreign);   // icalls.cpp
 
 const void* aliasOf(M mem);                          // of the items of an array
 // Lengths and the tables of objects never change, so they are read once.

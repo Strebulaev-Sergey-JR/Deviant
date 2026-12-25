@@ -56,6 +56,7 @@ case $target in
     arm64ec-w64-mingw32-clang++ -shared -static -s -Wl,-u,_load_config_used -o "$out/mono-2.0-bdwgc.dll" "$here/src/embed.def" "$objects"/*.o -lmingwex -lole32 -ladvapi32
     # Wine takes a library for one of its own by this mark behind the header.
     printf 'Wine builtin DLL\0' | dd of="$out/mono-2.0-bdwgc.dll" bs=1 seek=64 conv=notrunc status=none
+    arm64ec-w64-mingw32-clang++ -std=c++20 -O2 -static -s -municode -o "$out/clr-prepare.exe" "$here/prepare/main.cpp"
     # What calls it in a game is x64 code, and so are these.
     x86_64-w64-mingw32-clang++ -std=c++20 -O2 -static -o "$out/host.exe" "$here/test/embed/host.cpp"
     x86_64-w64-mingw32-clang++ -std=c++20 -O2 -shared -static -o "$out/native.dll" "$here/test/embed/plugin.cpp"

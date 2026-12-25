@@ -265,8 +265,8 @@ void Importer::missingHere() {
     const char* const text = kept(missing());
     const bool type = strstr(text, "type") || strstr(text, "assembly") || strstr(text, "parent");
     const bool field = strstr(text, "the field");
-    helper(help::raiseMissing, K::None, {symbol(SymKind::Raw, const_cast<char*>("System")),
-        symbol(SymKind::Raw, const_cast<char*>(field ? "MissingFieldException" : type ? "TypeLoadException" : "MissingMethodException")), symbol(SymKind::Raw, const_cast<char*>(text))}, false);
+    helper(help::raiseMissing, K::None, {symbol(SymKind::Words, const_cast<char*>("System")),
+        symbol(SymKind::Words, const_cast<char*>(field ? "MissingFieldException" : type ? "TypeLoadException" : "MissingMethodException")), symbol(SymKind::Words, const_cast<char*>(text))}, false);
 }
 
 Value Importer::pop() {
@@ -1053,7 +1053,7 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
             if (!cls) return true;
             Slot* const slot = temporary(&known.typedRef->type);
             Ins* const at = slotAddress(slot);
-            store(M::I64, at, 0, symbol(SymKind::Raw, &cls->type), nullptr, 0);
+            store(M::I64, at, 0, symbol(SymKind::TypePtr, cls), nullptr, 0);
             store(M::I64, at, 8, pop().ins, nullptr, 0);
             store(M::I64, at, 16, symbol(SymKind::ClassPtr, cls), nullptr, 0);
             push({nullptr, &known.typedRef->type, slot});
@@ -1065,7 +1065,7 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
             Ins* const from = addressOf(pop());
             Ins* const held = load(M::I64, from, 16, nullptr, 0);
             rarely(Cond::Ne, held, symbol(SymKind::ClassPtr, cls), [&] {
-                helper(help::raiseMissing, K::None, {symbol(SymKind::Raw, const_cast<char*>("System")), symbol(SymKind::Raw, const_cast<char*>("InvalidCastException")), number(K::I64, 0)}, false);
+                helper(help::raiseMissing, K::None, {symbol(SymKind::Words, const_cast<char*>("System")), symbol(SymKind::Words, const_cast<char*>("InvalidCastException")), number(K::I64, 0)}, false);
             });
             push(load(M::I64, from, 8, nullptr, 0), &cls->byref);
             break;
@@ -1310,7 +1310,7 @@ void Importer::staticField(u32 token, u16 op) {
     }
     Ins* place;
     if (field->perThread) {
-        place = helper(help::perThread, K::I64, {number(K::I32, field->offset)});
+        place = helper(help::perThread, K::I64, {symbol(SymKind::FieldPtr, field)});
         place->flags |= NOT_NULL;
     } else {
         staticsOf(cls);
@@ -1503,8 +1503,8 @@ void Importer::token(u32 token) {
     needLayout(cls);
     value.type = &cls->type;
     value.slot = temporary(value.type);
-    const SymKind kind = isField ? SymKind::FieldPtr : cls == known.runtimeMethodHandle ? SymKind::MethodPtr : SymKind::Raw;
-    store(M::I64, slotAddress(value.slot), 0, symbol(kind, handle), nullptr, 0);
+    const SymKind kind = isField ? SymKind::FieldPtr : cls == known.runtimeMethodHandle ? SymKind::MethodPtr : SymKind::TypePtr;
+    store(M::I64, slotAddress(value.slot), 0, value.token ? symbol(kind, value.token->cls, value.token->byref) : symbol(kind, handle), nullptr, 0);
     push(value);
 }
 

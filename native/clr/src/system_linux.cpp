@@ -4,6 +4,8 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
+#include <link.h>
 #include <linux/futex.h>
 #include <pthread.h>
 #include <sched.h>
@@ -93,6 +95,30 @@ bool writeFile(const char* path, const void* data, size_t size) {
     const bool good = fwrite(data, 1, size, file) == size;
     return !fclose(file) && good && !rename(next.c_str(), path);
 }
+void ownModule(const u8** start, size_t* size, std::string* path) {
+    Dl_info about;
+    if (!dladdr(reinterpret_cast<void*>(&ownModule), &about)) fatal("the engine does not know where it is");
+    struct Search { u64 base; u64 end; } search{u64(uintptr_t(about.dli_fbase)), 0};
+    dl_iterate_phdr([](dl_phdr_info* one, size_t, void* data) {
+        auto* const to = static_cast<Search*>(data);
+        u64 end = 0;
+        bool ours = false;
+        for (int n = 0; n < one->dlpi_phnum; n++) {
+            const auto& part = one->dlpi_phdr[n];
+            if (part.p_type != PT_LOAD) continue;
+            const u64 from = one->dlpi_addr + part.p_vaddr;
+            ours |= from <= to->base && to->base < from + part.p_memsz;
+            end = std::max<u64>(end, from + part.p_memsz);
+        }
+        if (ours) to->end = end;
+        return ours ? 1 : 0;
+    }, &search);
+    *start = static_cast<const u8*>(about.dli_fbase);
+    *size = size_t(search.end - search.base);
+    char whole[PATH_MAX];
+    *path = realpath(about.dli_fname, whole) ? whole : about.dli_fname;
+}
+void* ownFunction(const char* name) { return dlsym(RTLD_DEFAULT, name); }
 void random(u8* out, size_t size) {
     for (ssize_t got; size; out += got, size -= size_t(got)) if ((got = getrandom(out, size, 0)) < 0) got = 0;
 }

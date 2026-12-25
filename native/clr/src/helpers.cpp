@@ -130,6 +130,6 @@ Object* typeOf(Object* object) {
     if (!object) raiseNull();
     return typeObject(&object->cls()->type);
 }
-void* perThread(u32 offset) { return self()->statics + offset; }
+void* perThread(Field* field) { return self()->statics + field->offset; }
 
 } // namespace clr::help

@@ -12,6 +12,14 @@ namespace clr {
 
 // ---- Tables of methods
 
+u32 interfaceSlot(const Method* method) {
+    u64 hash = mix(method->token, 3);
+    const auto add = [&](const Span<Type*>& all) { for (const Type* const type : all) hash = mix(u64(type->cls->token) << 8 | u64(type->el), hash); };
+    add(method->cls->arguments);
+    add(method->arguments);
+    return u32(hash >> 40) % INTERFACE_SLOTS;
+}
+
 VTable* tableOf(Class* cls) {
     if (VTable* const table = cls->table.load(std::memory_order_acquire)) return table;
     const Guard guard(typeLock);

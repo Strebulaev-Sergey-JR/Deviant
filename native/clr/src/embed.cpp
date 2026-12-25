@@ -4,12 +4,14 @@
 #include <cstdarg>
 #include <cstdio>
 
+#include "check.h"
 #include "code.h"
 #include "files.h"
 #include "icalls.h"
 #include "marshal.h"
 #include "program.h"
 #include "reflection.h"
+#include "store.h"
 #include "threads.h"
 
 namespace clr {
@@ -121,6 +123,8 @@ API Domain* mono_jit_init_version(const char*, const char*) {
     std::string library;
     for (const std::string& folder : searchFolders) if (library.empty() && sys::exists((folder + "/mscorlib.dll").c_str())) library = folder;
     if (library.empty()) return nullptr;
+    // What was compiled for this game before it started.
+    openStore();
     // It goes first from now on, so that the rest of the class library comes from the same place.
     const std::vector<std::string> before = std::move(searchFolders);
     searchFolders.clear();
@@ -128,6 +132,9 @@ API Domain* mono_jit_init_version(const char*, const char*) {
     for (const std::string& folder : before) if (folder != library) searchFolders.push_back(folder);
     return &root;
 }
+
+// Not one of Mono's: what the app calls before the first start of a game.
+API i32 clr_prepare(const char* managed, const char* player, const char* folder) { return prepareGame(managed, player, folder); }
 
 // ---- The domain. There is only one, whatever the player calls it.
 
@@ -439,7 +446,7 @@ API Method* mono_get_method(Image* image, u32 token, Class* cls) { return rowExi
 API Method* mono_unity_get_method_checked(Image* image, u32 token, Class* cls, const Context* context, Failure* error) {
     return checked(rowExists(image, token) ? methodFromToken(image, token, context ? *context : cls ? contextOf(cls) : Context{}) : nullptr, error);
 }
-API char* mono_method_full_name(Method* method, i32 signature) { return give(nameOf(method, signature)); }
+API char* mono_method_full_name(Method* method, i32 signature) { return give(nameOf(method) + (signature ? " (" + parametersOf(method->signature()) + ")" : "")); }
 API Class* mono_method_get_class(Method* method) { return method->cls; }
 API const char* mono_method_get_name(Method* method) { return method->name; }
 API Object* mono_method_get_object(Domain*, Method* method, Class* asked) { return methodObject(method, asked); }
