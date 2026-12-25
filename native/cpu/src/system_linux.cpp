@@ -26,6 +26,7 @@ void* takeRoom(size_t size) {
     return at;
 }
 void giveRoom(void* room, size_t size) { munmap(room, size); }
+void emptyRoom(void* from, size_t size) { madvise(from, size, MADV_DONTNEED); }
 
 void clean(uint32_t* from, uint32_t* to) { __builtin___clear_cache(reinterpret_cast<char*>(from), reinterpret_cast<char*>(to)); }
 

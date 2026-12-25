@@ -1,11 +1,12 @@
 #include "cpu.h"
 
-#include <algorithm>
 #include <cstring>
 #include <map>
+#include <utility>
 #include <vector>
 
 #include "registers.h"
+#include "rows.h"
 #include "system.h"
 #include "translator.h"
 
@@ -74,14 +75,72 @@ struct Machine::Parts {
         uint32_t from;    // the first of the jumps that lead straight here
         uint32_t next;    // the one before it that starts in the same page
     };
-    struct Way {
-        Site site;
-        uint32_t next;
+    // A jump of a room. Places are words from its start, where no jump is.
+    struct Jump {
+        uint32_t at, branch;
+        uint32_t next;  // the next that leads to the same stretch, LAST, or 0 if it leads nowhere yet
     };
+    static constexpr uint32_t LAST = ~0u;
     struct Made {
         uint32_t from;  // words from the start of the room
         uint32_t firstMark;
         uint64_t pc;
+    };
+
+    // What is known of every single instruction, so it is kept short. Mostly a byte says how much
+    // further the instruction and its code are than the last one, and that all else is the same.
+    class Marks {
+    public:
+        uint32_t end() const { return uint32_t(bytes.size()); }
+        void add(const std::vector<Mark>& marks) {
+            Mark last{};
+            for (const Mark& mark : marks) {
+                const uint32_t words = mark.word - last.word, length = mark.pc - last.pc;
+                const bool same = mark.top == last.top && mark.added == last.added && mark.waiting == last.waiting;
+                if (same && mark.pc >= last.pc && length < 16 && words < 256) {
+                    if (words < 8) {
+                        bytes.add(uint8_t(words << 4 | length));
+                    } else {
+                        bytes.add(uint8_t(LONGER | length));
+                        bytes.add(uint8_t(words));
+                    }
+                } else {
+                    bytes.add(WHOLE);
+                    uint64_t all;
+                    memcpy(&all, &mark, 8);
+                    for (int n = 0; n < 7; n++) bytes.add(uint8_t(all >> 8 * n));
+                }
+                last = mark;
+            }
+        }
+        // The last one before `end` that is not behind the word. The first is at `from`.
+        bool find(uint32_t from, uint32_t end, uint32_t word, Mark& found) const {
+            Mark mark{};
+            bool any = false;
+            while (from < end) {
+                const uint8_t first = bytes[from++];
+                if (first < LONGER) {
+                    mark.word += first >> 4;
+                    mark.pc += first & 15;
+                } else if (first < WHOLE) {
+                    mark.word += bytes[from++];
+                    mark.pc += first & 15;
+                } else {
+                    uint64_t all = 0;
+                    for (int n = 0; n < 7; n++) all |= uint64_t(bytes[from++]) << 8 * n;
+                    memcpy(&mark, &all, 8);
+                }
+                if (mark.word > word) break;
+                found = mark;
+                any = true;
+            }
+            return any;
+        }
+
+    private:
+        static_assert(sizeof(Mark) == 8);
+        static constexpr uint8_t LONGER = 0x80, WHOLE = 0xC0;
+        Row<uint8_t> bytes;
     };
     // Memory for code, as large as a direct jump reaches. When it is full, everything starts anew
     // in another one, since threads may still be on their way through the old. They leave it at the
@@ -90,24 +149,35 @@ struct Machine::Parts {
         uint32_t* start = nullptr;
         size_t size = 0;
         uint32_t* used = nullptr;
-        std::vector<Made> made;  // all that was ever translated, in the order it lies in memory
-        std::vector<Mark> marks;
-        std::vector<Site> sites;
+        Row<Made> made;  // all that was ever translated, in the order it lies in memory
+        Marks marks;
+        Row<Jump> jumps;
 
         ~Room() { if (start) system::giveCodeRoom(start, size); }
         bool holds(const void* at) const { return at >= start && at < start + size / 4; }
 
         // The instruction that a word of the code belongs to.
-        const Mark* markOf(const uint32_t* at, uint64_t& pc) const {
+        bool markOf(const uint32_t* at, Mark& mark, uint64_t& pc) const {
             const uint32_t word = uint32_t(at - start);
-            const auto next = std::upper_bound(made.begin(), made.end(), word, [](uint32_t w, const Made& m) { return w < m.from; });
-            if (next == made.begin()) return nullptr;
-            const Made& found = next[-1];
-            const uint32_t last = next == made.end() ? uint32_t(marks.size()) : next->firstMark;
-            const Mark* mark = nullptr;
-            for (uint32_t n = found.firstMark; n < last && marks[n].word <= word - found.from; n++) mark = &marks[n];
-            if (mark) pc = found.pc + mark->pc;
-            return mark;
+            size_t low = 0, high = made.size();
+            while (low < high) {
+                const size_t middle = (low + high) / 2;
+                if (made[middle].from <= word) low = middle + 1;
+                else high = middle;
+            }
+            if (!low) return false;
+            const Made& found = made[low - 1];
+            const uint32_t end = low == made.size() ? marks.end() : made[low].firstMark;
+            if (!marks.find(found.firstMark, end, word - found.from, mark)) return false;
+            pc = found.pc + mark.pc;
+            return true;
+        }
+
+        // Has a jump that went straight to another stretch ask for the way again.
+        void part(const Jump& jump) const {
+            uint32_t* const at = start + jump.at;
+            aim(at, at + 1);
+            if (jump.branch) aimBranch(start + jump.branch, at);
         }
     };
 
@@ -115,19 +185,18 @@ struct Machine::Parts {
     Shared shared;
     Translator translator;
     system::Lock lock;
-    std::vector<Block> blocks;
-    std::vector<Way> ways;
-    uint32_t freeBlock = 0, freeWay = 0;
+    Row<Block> blocks;
+    uint32_t freeBlock = 0;
     std::map<uint64_t, uint32_t> pages;  // the last stretch that starts in each page
     uint64_t lastPage = NOWHERE;
     uint32_t* lastOfPage = nullptr;
 
     // Where the code of each stretch is. Threads look into this list at any time. An entry stays
     // with its key for good, and only its code goes when the stretch is dropped. A list that was
-    // replaced has no code left, and is kept for those who are still looking.
-    std::unique_ptr<uint64_t[]> list;
-    std::vector<uint32_t> numbers;  // of the stretches, in the order of the list
-    std::vector<std::unique_ptr<uint64_t[]>> oldLists, olderLists;
+    // replaced has no code left, and hardly any memory. It is kept for those who are still looking.
+    Fixed<uint64_t> list;
+    Fixed<uint32_t> numbers;  // of the stretches, in the order of the list
+    std::vector<Fixed<uint64_t>> oldLists, olderLists;
     size_t taken = 0;
     std::vector<std::unique_ptr<Room>> rooms;
     std::vector<TableEntry*> tables;  // of the threads
@@ -148,15 +217,14 @@ struct Machine::Parts {
         Translator::writeShared(a, shared);
         clean(room->start, a.code);
         blocks.clear();
-        ways.clear();
         pages.clear();
-        freeBlock = freeWay = 0;
+        freeBlock = 0;
         lastPage = NOWHERE;
         olderLists = std::move(oldLists);
         oldLists.clear();
-        newList(list ? numbers.size() : 1 << 12);
+        newList(list.get() ? numbers.size() : 1 << 12);
         if (rooms.size() > 1) rooms.erase(rooms.begin());
-        if (!rooms.empty()) for (const Site& site : rooms.back()->sites) part(site);
+        if (!rooms.empty()) for (size_t n = 0; n < rooms.back()->jumps.size(); n++) rooms.back()->part(rooms.back()->jumps[n]);
         for (TableEntry* table : tables) clear(table);
         rooms.push_back(std::move(room));
         return true;
@@ -172,17 +240,18 @@ struct Machine::Parts {
             Room& room = *rooms.back();
             Assembler& a = translator;
             uint32_t* const first = a.code;
-            const size_t known = room.sites.size();
-            if (const uint32_t* code = translator.translate(key, room.sites, end, once)) {
+            if (const uint32_t* code = translator.translate(key, uint32_t(room.jumps.size()), end, once)) {
                 clean(first, a.code);
-                room.made.push_back({uint32_t(code - room.start), uint32_t(room.marks.size()), key & ((1ull << Translator::TOP_AT) - 1)});
-                room.marks.insert(room.marks.end(), translator.marks.begin(), translator.marks.end());
+                room.made.add({uint32_t(code - room.start), room.marks.end(), addressOf(key)});
+                room.marks.add(translator.marks);
+                for (const Site& site : translator.sites) {
+                    room.jumps.add({uint32_t(site.at - room.start), site.branch ? uint32_t(site.branch - room.start) : 0, 0});
+                }
                 counts.blocks++;
                 counts.words += uint64_t(a.code - first);
                 return code;
             }
             a.code = first;
-            room.sites.resize(known);
             if (!newRoom()) return nullptr;
         }
         return nullptr;
@@ -212,16 +281,17 @@ struct Machine::Parts {
 
     // Makes an empty list the one to use. What was in the other is gone.
     void newList(size_t size) {
-        auto next = std::make_unique<uint64_t[]>(2 + 2 * (size + NEARBY));
+        Fixed<uint64_t> next(2 + 2 * (size + NEARBY));
         next[0] = uint64_t(64 - __builtin_ctzll(size));
         for (size_t n = 0; n < size + NEARBY; n++) entries(next.get())[n].pc = NOWHERE;
         const size_t before = numbers.size();
-        list.swap(next);
-        numbers.assign(size, 0);
+        std::swap(list, next);
+        numbers = Fixed<uint32_t>(size);
         taken = 0;
         __atomic_store_n(&shared.list, list.get(), __ATOMIC_RELEASE);
-        if (!next) return;
+        if (!next.get()) return;
         for (size_t n = 0; n < before; n++) __atomic_store_n(&entries(next.get())[n].code, nullptr, __ATOMIC_RELAXED);
+        next.empty();
         __atomic_thread_fence(__ATOMIC_SEQ_CST);
         oldLists.push_back(std::move(next));
     }
@@ -264,7 +334,7 @@ struct Machine::Parts {
             for (const Kept& k : kept) enlist(k.key, k.code, k.number);
         }
         if (!freeBlock) {
-            blocks.push_back({0, 0, 0, 0});
+            blocks.add({0, 0, 0, 0});
             freeBlock = uint32_t(blocks.size());
         }
         const uint32_t number = freeBlock;
@@ -296,15 +366,17 @@ struct Machine::Parts {
         return static_cast<const uint32_t*>(entries(list.get())[placeOf(blocks[number - 1].key)].code);
     }
 
-    void lead(const Site& site, uint32_t number) {
-        if (!freeWay) {
-            ways.push_back({{}, 0});
-            freeWay = uint32_t(ways.size());
-        }
-        const uint32_t way = freeWay;
-        freeWay = ways[way - 1].next;
-        ways[way - 1] = {site, blocks[number - 1].from};
-        blocks[number - 1].from = way;
+    // Has a jump of the present room, by its number there, go straight to a stretch.
+    void lead(uint32_t which, uint32_t number, const uint32_t* to) {
+        Room& room = *rooms.back();
+        Jump& jump = room.jumps[which];
+        aim(room.start + jump.at, to);
+        if (jump.branch) aimBranch(room.start + jump.branch, to);
+        // Another thread may have come from the same jump just before.
+        if (jump.next) return;
+        uint32_t& from = blocks[number - 1].from;
+        jump.next = from ? from : LAST;
+        from = which + 1;
     }
 
     static TableEntry& entry(void* table, uint64_t key) { return static_cast<TableEntry*>(table)[key & ((1u << TABLE_BITS) - 1)]; }
@@ -319,12 +391,6 @@ struct Machine::Parts {
         for (size_t n = 0; n < size_t(1) << TABLE_BITS; n++) {
             if (__atomic_load_n(&table[n].pc, __ATOMIC_RELAXED)) __atomic_store_n(&table[n].pc, NOWHERE, __ATOMIC_RELAXED);
         }
-    }
-
-    // Has a jump that went straight to another stretch ask for the way again.
-    static void part(const Site& site) {
-        aim(site.at, site.at + 1);
-        if (site.branch) aimBranch(site.branch, site.at);
     }
 
     // Drops the stretches that have something of the program's code from here to there.
@@ -344,11 +410,10 @@ struct Machine::Parts {
                 *link = block.next;
                 forget(block.key);
                 while (block.from) {
-                    const uint32_t way = block.from;
-                    part(ways[way - 1].site);
-                    block.from = ways[way - 1].next;
-                    ways[way - 1].next = freeWay;
-                    freeWay = way;
+                    Jump& jump = rooms.back()->jumps[block.from - 1];
+                    rooms.back()->part(jump);
+                    block.from = jump.next == LAST ? 0 : jump.next;
+                    jump.next = 0;
                 }
                 block.next = freeBlock;
                 freeBlock = number;
@@ -426,12 +491,7 @@ Stop Machine::run(State& state, uint64_t finish, bool stopped) {
                     // reaches only as far as the same room.
                     const auto* jump = reinterpret_cast<const uint32_t*>(state.link);
                     Parts::Room* const room = p.roomOf(jump);
-                    if (room && room->holds(code)) {
-                        const Site& site = room->sites[*jump];
-                        aim(site.at, start);
-                        if (site.branch) aimBranch(site.branch, start);
-                        p.lead(site, number);
-                    }
+                    if (room == p.rooms.back().get()) p.lead(*jump, number, start);
                 }
                 known.code = code;
                 known.pc = key;
@@ -455,7 +515,8 @@ bool Machine::holds(const void* at) const { return parts->roomOf(at); }
 uint64_t Machine::instructionAt(const void* at) {
     const Holding holding(parts->lock);
     uint64_t pc = 0;
-    if (const Parts::Room* room = parts->roomOf(at)) room->markOf(static_cast<const uint32_t*>(at), pc);
+    Mark mark;
+    if (const Parts::Room* room = parts->roomOf(at)) room->markOf(static_cast<const uint32_t*>(at), mark, pc);
     return pc;
 }
 
@@ -468,19 +529,19 @@ bool Machine::capture(State& state, const Registers& from) {
     const Parts::Room* room = p.roomOf(at);
     if (!room) return false;
     uint64_t pc = 0;
-    const Mark* mark = room->markOf(at, pc);
-    if (!mark) return false;
+    Mark mark;
+    if (!room->markOf(at, mark, pc)) return false;
     state.pc = pc;
-    state.top = mark->top;
+    state.top = mark.top;
     if (helping) return true;
     for (int r = 0; r < 16; r++) state.gpr[r] = p.options.wide ? from.x[HOST[r]] : uint32_t(from.x[HOST[r]]);
-    state.nzcv = mark->added ? from.nzcv ^ 1u << 29 : from.nzcv;
+    state.nzcv = mark.added ? from.nzcv ^ 1u << 29 : from.nzcv;
     state.parity = from.x[PARITY];
     state.adjust = from.x[ADJUST];
     memcpy(state.vector, from.v, sizeof(state.vector));
     for (int n = 0; n < 8; n++) memcpy(&state.media[n], from.v[MEDIA + n], 8);
     for (int n = 0; n < WAITERS; n++) {
-        const uint32_t waiter = mark->waiting >> 6 * n & 63;
+        const uint32_t waiter = mark.waiting >> 6 * n & 63;
         if (waiter & 32) memcpy(state.vector[waiter & 15], from.v[WAITING + n], waiter & 16 ? 8 : 4);
     }
     return true;
@@ -508,8 +569,8 @@ bool Machine::unaligned(void* at) {
     const uint32_t kind = found & 0x3FFFFC00;
     const bool isLoad = kind == Assembler::LDAR || kind == Assembler::LDAPR, isStore = kind == Assembler::STLR;
     uint64_t pc = 0;
-    const Mark* mark = room->markOf(word, pc);
-    if ((!isLoad && !isStore) || !mark) return false;
+    Mark mark;
+    if ((!isLoad && !isStore) || !room->markOf(word, mark, pc)) return false;
     Assembler& a = p.translator;
     uint32_t* const aside = a.code;
     const Reg value = found & 31, base = found >> 5 & 31;
@@ -526,10 +587,9 @@ bool Machine::unaligned(void* at) {
     if (isLoad) a.barrierAfterLoad();
     a.jump(word + 1);
     if (a.full) return false;
-    Mark copy = *mark;
-    copy.word = 0;
-    room->made.push_back({uint32_t(aside - room->start), uint32_t(room->marks.size()), pc - copy.pc});
-    room->marks.push_back(copy);
+    mark.word = 0;
+    room->made.add({uint32_t(aside - room->start), room->marks.end(), pc - mark.pc});
+    room->marks.add({mark});
     clean(aside, a.code);
     aim(word, aside);
     return true;

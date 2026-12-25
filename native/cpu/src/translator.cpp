@@ -137,12 +137,12 @@ void Translator::go(uint64_t target) {
         return;
     }
     // Goes on to the next instruction until the place is known, and then straight there.
-    sites->push_back({this->Assembler::code, target, nullptr});
+    sites.push_back({this->Assembler::code});
     jump(this->Assembler::code + 1);
     storeTop();
     movImm(PLACE, target);
     call(shared.link);
-    put(uint32_t(sites->size() - 1));
+    put(firstSite + uint32_t(sites.size() - 1));
 }
 
 void Translator::goTo(Reg target) {
@@ -1534,7 +1534,7 @@ static bool lets(Op op) {
     }
 }
 
-const uint32_t* Translator::translate(uint64_t key, std::vector<Site>& where, uint64_t& end, bool once) {
+const uint32_t* Translator::translate(uint64_t key, uint32_t firstOfSites, uint64_t& end, bool once) {
     const uint64_t pc = key & ((1ull << TOP_AT) - 1);
     top = startTop = int(key >> TOP_AT);
     wholes = 0;
@@ -1544,7 +1544,8 @@ const uint32_t* Translator::translate(uint64_t key, std::vector<Site>& where, ui
     late.clear();
     ways.clear();
     marks.clear();
-    sites = &where;
+    sites.clear();
+    firstSite = firstOfSites;
     start = pc;
     startCode = this->Assembler::code;
     carry = Carry::Subtracted;
@@ -1632,13 +1633,13 @@ const uint32_t* Translator::translate(uint64_t key, std::vector<Site>& where, ui
         top = late[n]->top;
         mark(late[n]->pc);
         uint32_t* const first = this->Assembler::code;
-        const size_t known = where.size();
+        const size_t known = sites.size();
         late[n]->write();
         if (full || late[n]->from.count != 1) continue;
         uint32_t* const branch = late[n]->from.uses[0];
         if ((*branch & 0xFF000010) != 0x54000000 && (*branch & 0x7E000000) != 0x34000000) continue;
-        if (where.size() > known && where[known].at == first) {
-            where[known].branch = branch;
+        if (sites.size() > known && sites[known].at == first) {
+            sites[known].branch = branch;
         } else if (this->Assembler::code == first + 1 && (*first & 0xFC000000) == 0x14000000) {
             // Nothing but a jump back to the start.
             *branch &= ~(0x7FFFFu << 5);

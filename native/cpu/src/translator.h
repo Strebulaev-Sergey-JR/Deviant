@@ -35,7 +35,6 @@ constexpr int NEARBY = 4;  // so many `lookup` tries
 // A jump whose place in memory is known when the stretch it goes to is.
 struct Site {
     uint32_t* at;
-    uint64_t target;
     uint32_t* branch = nullptr;  // the one on a condition that leads only here, if it can go straight too
 };
 
@@ -56,9 +55,12 @@ public:
     static uint64_t keyOf(uint64_t pc, uint32_t top) { return pc | uint64_t(top) << TOP_AT; }
 
     // Returns the start of the code, or nothing if there was no room. `end` is where reading ended.
-    const uint32_t* translate(uint64_t key, std::vector<Site>& sites, uint64_t& end, bool once);
+    // The code names its jumps by numbers from `firstSite` on.
+    const uint32_t* translate(uint64_t key, uint32_t firstSite, uint64_t& end, bool once);
     uint64_t instructions = 0;
-    std::vector<Mark> marks;  // of the last stretch
+    // Of the last stretch:
+    std::vector<Mark> marks;
+    std::vector<Site> sites;
 
     static void writeShared(Assembler& a, Shared& shared);
 
@@ -87,7 +89,7 @@ private:
     std::vector<uint8_t> live;  // flags that somebody looks at after each instruction
     std::vector<std::unique_ptr<Late>> late;
     std::vector<std::unique_ptr<Label>> ways;
-    std::vector<Site>* sites = nullptr;
+    uint32_t firstSite = 0;
     uint64_t start = 0;
     const uint32_t* startCode = nullptr;
     Carry carry = Carry::Subtracted;

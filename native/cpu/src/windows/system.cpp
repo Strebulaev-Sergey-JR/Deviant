@@ -51,6 +51,12 @@ void* takeRoom(size_t size) {
 
 void giveRoom(void* room, size_t size) { giveCodeRoom(static_cast<uint32_t*>(room), size); }
 
+// Windows only says that what was there may be gone after this. Wine sees to it that it is.
+void emptyRoom(void* from, size_t size) {
+    SIZE_T whole = size;
+    NtAllocateVirtualMemory(nt::PROCESS, &from, 0, &whole, MEM_RESET, PAGE_READWRITE);
+}
+
 void clean(uint32_t* from, uint32_t* to) {
     // On some systems every look at this register is a call of the kernel.
     static uint64_t known = 0;

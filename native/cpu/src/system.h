@@ -11,6 +11,8 @@ void giveCodeRoom(uint32_t* room, size_t size);
 // Full of zeros, and in memory only where it was written to. There always is some, or the program ends.
 void* takeRoom(size_t size);
 void giveRoom(void* room, size_t size);
+// Makes part of one zeros again and gives its memory back.
+void emptyRoom(void* from, size_t size);
 // New code was written there: the processor may still know what it was before.
 void clean(uint32_t* from, uint32_t* to);
 // Counts up all the time.
