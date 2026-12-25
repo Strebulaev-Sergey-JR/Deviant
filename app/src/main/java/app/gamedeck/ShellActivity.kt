@@ -87,8 +87,11 @@ class ShellActivity : Activity() {
         select(savedInstanceState?.getInt(TAB)?.takeIf { it in tabs } ?: R.id.tab_library)
         refresh()
         SignIn.renewIfDue(this)
-        // The store is the slowest page, so it starts loading before it is asked for.
-        view<View>(R.id.web_frame).postDelayed({ if (!isDestroyed && !GameActivity.running(this)) prepare(R.id.tab_steam, "$STORE/") }, 1500)
+        // The store is the slowest page, so it starts loading before it is asked for. It takes more memory
+        // than all the rest of the app, which a phone with little of it has a better use for.
+        if (!Memory.little(this)) {
+            view<View>(R.id.web_frame).postDelayed({ if (!isDestroyed && !GameActivity.running(this)) prepare(R.id.tab_steam, "$STORE/") }, 1500)
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
