@@ -6,6 +6,7 @@
 #include "icalls.h"
 #include "store.h"
 #include "threads.h"
+#include "written.h"
 
 namespace clr {
 
@@ -29,6 +30,7 @@ void addAllInternals() {
     addCultureInternals();
     addFileInternals();
     addSystemInternals();
+    addWrittenInternals();
 }
 
 int runMain(Assembly* assembly, Array* arguments) {

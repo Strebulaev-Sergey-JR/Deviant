@@ -327,7 +327,7 @@ void unserved(const std::string& what) {
 }
 
 Code* storedCode(Method* method, std::vector<u32>& words, std::vector<Fix>& fixes) {
-    if (!opened || broken || method->special == Special::Synthetic) return nullptr;
+    if (!opened || broken || method->special == Special::Synthetic || method->special == Special::Written) return nullptr;
     Names names(false);
     names.method(method);
     if (!names.good || broken) return nullptr;

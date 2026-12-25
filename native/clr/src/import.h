@@ -19,6 +19,7 @@ struct Value {
 };
 
 struct Outside;
+struct Written;
 
 struct Importer {
     struct Entry { Slot* slot; Type* type; };
@@ -41,6 +42,7 @@ struct Importer {
         int depth = 0;
         i32 region = -1;
         Slot* monitor = nullptr;
+        const Written* written = nullptr;  // the method was made at run time
     };
 
     Compiler& c;
@@ -95,6 +97,11 @@ struct Importer {
     void push(Ins* ins, Type* type) { stack.push_back({ins, type}); }
     void push(const Value& value) { stack.push_back(value); }
     Value pop();
+
+    // What a number in the code stands for.
+    static Class* classFor(const Level& in, u32 token);
+    static Method* methodFor(const Level& in, u32 token);
+    static Field* fieldFor(const Level& in, u32 token);
 
     // ---- Bodies
     bool importBody(Level& own);

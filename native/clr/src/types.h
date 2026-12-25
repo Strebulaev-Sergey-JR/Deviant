@@ -57,7 +57,7 @@ enum : u16 { STATIC = 0x10, FINAL = 0x20, VIRTUAL = 0x40, HIDE_BY_SIG = 0x80, NE
 enum : u16 { CODE_MASK = 3, CODE_RUNTIME = 3, SYNCHRONIZED = 0x20, NO_INLINING = 8, AGGRESSIVE_INLINING = 0x100, INTERNAL_CALL = 0x1000, NO_OPTIMIZATION = 0x40 };
 }
 
-enum class Special : u8 { None, DelegateCtor, DelegateInvoke, DelegateBegin, DelegateEnd, ArrayCtor, ArrayGet, ArraySet, ArrayAddress, Synthetic };
+enum class Special : u8 { None, DelegateCtor, DelegateInvoke, DelegateBegin, DelegateEnd, ArrayCtor, ArrayGet, ArraySet, ArrayAddress, Synthetic, Written };
 
 struct Code;  // what a method was compiled to, see code.h
 

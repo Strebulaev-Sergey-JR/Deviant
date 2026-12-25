@@ -985,6 +985,11 @@ bool needMethods(Class* cls) {
             cls->methods[row - first] = image->methods[row] = method;
             if (method->isCctor()) cls->cctor = method;
         }
+        // This one is done by us, see written.cpp.
+        if (image == (known.corlib ? known.corlib->image : nullptr) && same(cls->name, "AnonHostModuleHolder") && cls->cctor) {
+            cls->cctor->rva = 0;
+            cls->cctor->impl |= flag::INTERNAL_CALL;
+        }
     }
     cls->hasMethods = true;
     return true;

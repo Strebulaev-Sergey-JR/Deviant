@@ -5,6 +5,8 @@
 #include "helpers.h"
 #include "icalls.h"
 #include "import.h"
+#include "marshal.h"
+#include "written.h"
 
 namespace clr {
 
@@ -230,7 +232,7 @@ void Importer::call(Method* method, std::vector<Value>& arguments, bool virtuall
 }
 
 void Importer::importCall(u32 token, u16 op, Class* with, u32) {
-    Method* method = methodFromToken(level->image, token, level->context);
+    Method* method = methodFor(*level, token);
     if (!method) return missingHere();
     Sig* const sig = method->signature();
     if (sig->convention == 0xFF || !needLayout(method->cls)) return missingHere();
@@ -301,25 +303,28 @@ void Importer::importCall(u32 token, u16 op, Class* with, u32) {
 }
 
 void Importer::importPointerCall(u32 token) {
-    const Blob blob = level->image->blob(STAND_ALONE_SIG, token & 0xFFFFFF, 0);
-    Reader reader{blob.data, blob.data + blob.size};
     Sig* sig;
-    {
+    if (level->written) {
+        sig = signatureFrom(level->written->object(token));
+    } else {
+        const Blob blob = level->image->blob(STAND_ALONE_SIG, token & 0xFFFFFF, 0);
+        Reader reader{blob.data, blob.data + blob.size};
         const Guard guard(typeLock);
         sig = readSignature(level->image, reader, level->context);
     }
     if (!sig) return missingHere();
+    // Everything but the first is a way to call functions of the system.
     const u8 convention = sig->convention & 15;
-    if (convention && convention != 9 && sys::codeStart()) {
-        // A function of the system, by its address: the engine makes a method of it.
-        unsupported("a call of a function of the system by its address");
-        return;
-    }
+    if (convention == 5) { unsupported("arguments of any number"); return; }
     Ins* const target = asKind(pop().ins, K::I64);
     const size_t count = sig->params.count + (sig->hasThis ? 1 : 0);
     if (stack.size() < count) { unsupported("its stack is empty where something is needed"); return; }
     std::vector<Value> arguments(stack.end() - long(count), stack.end());
     stack.resize(stack.size() - count);
+    if (convention) {
+        importNative(*outsideOf(level->image, sig), sig, arguments, target);
+        return;
+    }
     CallInfo* const info = c.newCall();
     info->how = CallInfo::Pointer;
     info->managed = false;
@@ -327,7 +332,7 @@ void Importer::importPointerCall(u32 token) {
 }
 
 void Importer::importNew(u32 token) {
-    Method* method = methodFromToken(level->image, token, level->context);
+    Method* method = methodFor(*level, token);
     if (!method) return missingHere();
     Class* const cls = method->cls;
     Sig* const sig = method->signature();

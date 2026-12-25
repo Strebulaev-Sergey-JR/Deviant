@@ -3,10 +3,9 @@
 #include <map>
 
 #include "helpers.h"
+#include "icalls.h"
 
 namespace clr {
-
-#define KNOWN(space, name) ([]() -> Class* { static Class* const cls = findKnown(space, name); return cls; }())
 
 // ---- Names
 

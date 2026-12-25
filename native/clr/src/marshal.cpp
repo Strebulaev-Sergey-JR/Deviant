@@ -21,9 +21,6 @@ enum Unmanaged : u32 {
     LPSTRUCT = 43, LPUTF8STR = 48, NOTHING = 0x50,
 };
 
-Class* knownOnce(const char* space, const char* name) { return findKnown(space, name); }
-#define KNOWN(space, name) ([]() -> Class* { static Class* const cls = knownOnce(space, name); return cls; }())
-
 NativeType number(u32 size, Way way = Way::Same) { return {way, size, size}; }
 
 bool wideByName(Class* cls) { return (cls->flags & 0x30000) != 0; }  // Unicode, or the system's own
@@ -352,6 +349,21 @@ void releaseNative(const NativeType& type, void* native) {
 
 // ---- What is said about a method
 
+static Passing passingOf(Image* image, Type* type, Blob spec, u32 said, bool wide) {
+    Passing one;
+    one.byref = type->byref;
+    one.type = nativeOf(image, type->byref ? &type->cls->type : type, spec, wide, false);
+    const bool builder = one.type.way == Way::Builder || one.type.way == Way::WideBuilder;
+    one.in = said != 2 || builder;
+    one.out = said ? said & 2 : one.byref || builder;
+    return one;
+}
+const Outside* outsideOf(Image* image, const Sig* sig) {
+    auto* const all = new Outside();
+    for (Type* const type : sig->params) all->arguments.push_back(passingOf(image, type, {nullptr, 0}, 0, false));
+    if (sig->ret->el != El::Void || sig->ret->byref) all->result = passingOf(image, sig->ret, {nullptr, 0}, 0, false);
+    return all;
+}
 const Outside* outsideOf(Method* method) {
     auto* const all = new Outside();
     Method* const from = method->definition ? method->definition : method;
@@ -377,16 +389,7 @@ const Outside* outsideOf(Method* method) {
             if (flags[number] & 0x2000) specs[number] = specOf(image, PARAM << 24 | row);
         }
     }
-    const auto passing = [&](Type* type, u32 n) {
-        Passing one;
-        one.byref = type->byref;
-        const u32 said = flags[n] & 3;
-        one.type = type->byref ? nativeOf(image, &type->cls->type, specs[n], all->wide, false) : nativeOf(image, type, specs[n], all->wide, false);
-        const bool back = one.byref || one.type.way == Way::Builder || one.type.way == Way::WideBuilder;
-        one.in = said != 2 || one.type.way == Way::Builder || one.type.way == Way::WideBuilder;
-        one.out = said ? said & 2 : back;
-        return one;
-    };
+    const auto passing = [&](Type* type, u32 n) { return passingOf(image, type, specs[n], flags[n] & 3, all->wide); };
     for (u32 n = 0; n < sig->params.count; n++) all->arguments.push_back(passing(sig->params[n], n + 1));
     if (sig->ret->el != El::Void || sig->ret->byref) all->result = passing(sig->ret, 0);
     return all;

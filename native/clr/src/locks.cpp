@@ -2,6 +2,8 @@
 // second thread comes by does it get a monitor of its own, with a list of who waits.
 #include "locks.h"
 
+#include "threads.h"
+
 #include <chrono>
 #include <condition_variable>
 

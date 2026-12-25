@@ -46,6 +46,7 @@ struct Outside {
     bool wide = false, keepsError = false, plainResult = true;
 };
 const Outside* outsideOf(Method* method);
+const Outside* outsideOf(Image* image, const Sig* sig);   // a function of the system, by its address
 
 // ---- Delegates
 

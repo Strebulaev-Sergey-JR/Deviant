@@ -3,6 +3,9 @@
 #include <algorithm>
 
 #include "helpers.h"
+#include "icalls.h"
+#include "reflection.h"
+#include "written.h"
 #include "threads.h"
 
 namespace clr {
@@ -315,7 +318,7 @@ bool Importer::run() {
         return true;
     }
     Method* const method = root.method;
-    const bool made = method->special != Special::None || method->isInternal() || method->isPInvoke();
+    const bool made = (method->special != Special::None && method->special != Special::Written) || method->isInternal() || method->isPInvoke();
     if (made) {
         root.image = method->cls->image;
         root.context = contextOf(method);
@@ -367,7 +370,7 @@ bool Importer::run() {
         root.answer = {where, sig->ret};
     }
     Class* const cls = root.method->cls;
-    if ((root.method->isStatic() || root.method->isCtor()) && !(cls->flags & flag::BEFORE_FIELD_INIT) && !root.method->isCctor()) initClass(cls);
+    if ((root.method->isStatic() || root.method->isCtor()) && !(cls->flags & flag::BEFORE_FIELD_INIT) && !root.method->isCctor() && !root.written) initClass(cls);
     if (root.method->impl & flag::SYNCHRONIZED) {
         root.monitor = c.newSlot(8, 8);
         root.monitor->exposed = true;
@@ -388,12 +391,26 @@ bool Importer::run() {
     return !failed;
 }
 
+Class* Importer::classFor(const Level& in, u32 token) {
+    if (!in.written) return classFromToken(in.image, token, in.context);
+    Object* const object = in.written->object(token);
+    return object ? typeFrom(object)->cls : nullptr;
+}
+Method* Importer::methodFor(const Level& in, u32 token) { return in.written ? methodFrom(in.written->object(token)) : methodFromToken(in.image, token, in.context); }
+Field* Importer::fieldFor(const Level& in, u32 token) { return in.written ? fieldFrom(in.written->object(token)) : fieldFromToken(in.image, token, in.context); }
+
 bool Importer::prepare(Level& own) {
     Method* const method = own.method;
     own.image = method->cls->image;
     own.context = contextOf(method);
     level = level ? level : &own;
-    if (!method->rva || !own.image->body(method->rva, own.body)) {
+    if ((own.written = writtenOf(method))) {
+        own.body.code = own.written->code.data();
+        own.body.size = u32(own.written->code.size());
+        own.body.clauses = own.written->clauses;
+        own.localTypes = own.written->locals;
+        for (Type* const type : own.localTypes) if (type->cls->valueType) needLayout(type->cls);
+    } else if (!method->rva || !own.image->body(method->rva, own.body)) {
         failed = true;
         why = nameOf(method) + " has no code";
         return false;
@@ -460,7 +477,7 @@ void Importer::regionsOf(Level& own) {
         auto* const handler = new Handler();
         handler->clause = clause;
         if (clause.kind == CLAUSE_CATCH) {
-            handler->type = classFromToken(own.image, clause.filterOrToken, own.context);
+            handler->type = classFor(own, clause.filterOrToken);
             if (handler->type) needTable(handler->type);
         }
         c.handlers.push_back(handler);
@@ -729,7 +746,7 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
     const u16 op = ins.op;
     const auto access = [&] { const u8 flags = u8(MAY_BE_NULL | ordered); ordered = 0; return flags; };
     const auto classAt = [&](i64 token) -> Class* {
-        Class* const cls = classFromToken(own.image, u32(token), own.context);
+        Class* const cls = classFor(own, u32(token));
         if (!cls || !needLayout(cls)) { missingHere(); return nullptr; }
         return cls;
     };
@@ -894,6 +911,11 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
             break;
         }
         case LDSTR: {
+            if (own.written) {
+                Ins* const text = number(K::I64, i64(uintptr_t(own.written->object(u32(ins.number)))));
+                push(text, &known.string->type);
+                break;
+            }
             // The text itself is made when the code is, or is loaded.
             Ins* const text = symbol(SymKind::Text, own.image, i64(ins.number & 0xFFFFFF));
             text->exact = known.string;
@@ -1011,7 +1033,7 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
         }
         case LEAVE: case LEAVE_S: importLeave(ins.at, u32(ins.number)); return true;
         case LDFTN: {
-            Method* const method = methodFromToken(own.image, u32(ins.number), own.context);
+            Method* const method = methodFor(own, u32(ins.number));
             if (!method) { missingHere(); return true; }
             Value value{symbol(SymKind::Entry, method), &known.i->type};
             value.function = method;
@@ -1019,7 +1041,7 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
             break;
         }
         case LDVIRTFTN: {
-            Method* const method = methodFromToken(own.image, u32(ins.number), own.context);
+            Method* const method = methodFor(own, u32(ins.number));
             if (!method) { missingHere(); return true; }
             Ins* const object = pop().ins;
             push(helper(help::virtualEntry, K::I64, {object, symbol(SymKind::MethodPtr, method)}), &known.i->type);
@@ -1050,7 +1072,7 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
         case READONLY: readOnly = true; break;
         case 0x119: break;
         case CONSTRAINED: {
-            constrained = classFromToken(own.image, u32(ins.number), own.context);
+            constrained = classFor(own, u32(ins.number));
             if (!constrained || !needLayout(constrained)) { missingHere(); return true; }
             break;
         }
@@ -1250,7 +1272,7 @@ static const void* aliasOf(const Field* field, const Type* through) {
 }
 
 void Importer::loadField(u32 token, bool address) {
-    Field* const field = fieldFromToken(level->image, token, level->context);
+    Field* const field = fieldFor(*level, token);
     if (!field || !needLayout(field->parent)) { missingHere(); return; }
     const Value from = pop();
     if (field->isStatic()) return staticField(token, address ? LDSFLDA : LDSFLD);
@@ -1274,7 +1296,7 @@ void Importer::loadField(u32 token, bool address) {
 }
 
 void Importer::storeField(u32 token) {
-    Field* const field = fieldFromToken(level->image, token, level->context);
+    Field* const field = fieldFor(*level, token);
     if (!field || !needLayout(field->parent)) { missingHere(); return; }
     if (field->isStatic()) {
         const Value value = pop();
@@ -1292,7 +1314,7 @@ void Importer::storeField(u32 token) {
 }
 
 void Importer::staticField(u32 token, u16 op) {
-    Field* const field = fieldFromToken(level->image, token, level->context);
+    Field* const field = fieldFor(*level, token);
     if (!field || !needLayout(field->parent)) { missingHere(); return; }
     if (!field->isStatic() || field->isLiteral()) { unsupported("a field that is no static one"); return; }
     Class* const cls = field->parent;
@@ -1487,11 +1509,23 @@ void Importer::token(u32 token) {
     Value value;
     const u32 table = token >> 24;
     bool isField = table == FIELD;
-    if (table == MEMBER_REF) {
+    if (table == MEMBER_REF && !level->written) {
         const Blob blob = level->image->blob(MEMBER_REF, token & 0xFFFFFF, column::MEMBER_SIGNATURE);
         isField = blob.size && (*blob.data & 15) == 6;
     }
-    if (isField) {
+    if (level->written) {
+        Object* const object = level->written->object(token);
+        if (object && subclassOf(object->cls(), known.type)) {
+            handle = value.token = typeFrom(object);
+        } else if (object && subclassOf(object->cls(), KNOWN("System.Reflection", "FieldInfo"))) {
+            isField = true;
+            handle = fieldFrom(object);
+            cls = known.runtimeFieldHandle;
+        } else if (object) {
+            handle = methodFrom(object);
+            cls = known.runtimeMethodHandle;
+        }
+    } else if (isField) {
         handle = fieldFromToken(level->image, token, level->context);
         cls = known.runtimeFieldHandle;
     } else if (table == METHOD_DEF || table == MEMBER_REF || table == METHOD_SPEC) {
