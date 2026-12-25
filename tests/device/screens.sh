@@ -361,7 +361,8 @@ languages() {
 $part
 
 look
-device logcat -d | grep -A25 -E 'FATAL EXCEPTION' > "$results/crash.txt"
+# Only the app's own crashes: the system's screen reader falls over by itself now and then.
+device logcat -d | grep -A25 'FATAL EXCEPTION' | grep -A23 "Process: $package" > "$results/crash.txt"
 if [ -s "$results/crash.txt" ]; then say "FAIL the app crashed"; head -40 "$results/crash.txt"; failed=1; else say "PASS nothing crashed"; fi
 
 cd "$results" && rm -f ui.xml at
