@@ -11,14 +11,14 @@ object WinePrograms {
     /** What native/rest listens for. */
     private const val SIGNAL_REST = 55
 
-    /** Asks every program to move its memory out of the way. */
-    fun rest() = signal(SIGNAL_REST, listening = true)
+    /** Asks every program, or only [these], to move its memory out of the way. */
+    fun rest(these: Set<Int>? = null) = signal(SIGNAL_REST, listening = true, only = these)
 
     /** [listening] leaves out programs that have no answer to [signal], which would end them. */
-    fun signal(signal: Int, except: Set<Int> = emptySet(), listening: Boolean = false) {
+    fun signal(signal: Int, except: Set<Int> = emptySet(), listening: Boolean = false, only: Set<Int>? = null) {
         for (entry in File("/proc").list().orEmpty()) {
             val pid = entry.toIntOrNull() ?: continue
-            if (pid == android.os.Process.myPid() || pid in except) continue
+            if (pid == android.os.Process.myPid() || pid in except || only != null && pid !in only) continue
             val environment = try {
                 File("/proc/$pid/environ").readText()
             } catch (e: IOException) {

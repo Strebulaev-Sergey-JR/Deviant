@@ -47,7 +47,7 @@
     <string name="steam_client">Windows용 Steam 열기</string>
     <string name="steam_client_note">보통 필요 없음: Steam이 필요한 게임은 알아서 실행합니다</string>
     <string name="windows_test">게임이 실행되는지 확인</string>
-    <string name="windows_test_note">짧은 테스트. 약 90MB를 받고 600MB를 사용합니다</string>
+    <string name="windows_test_note">짧은 테스트. 약 90MB를 받고 500MB를 사용합니다</string>
     <string name="copy_report">보고서 복사</string>
     <string name="copied">복사됨</string>
     <string name="search">게임 검색</string>

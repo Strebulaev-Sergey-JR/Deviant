@@ -34,7 +34,7 @@ right on the phone.
 - A 64-bit ARM phone with Android 11 or newer
 - Snapdragon works best. Other chips are experimental.
 - A Steam account with games that have a Windows version
-- Free space for the games, plus about 600 MB for Windows support
+- Free space for the games, plus about 500 MB for Windows support
 
 ## Start
 

@@ -4,8 +4,12 @@ import java.io.EOFException
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.RandomAccessFile
 
 private const val BLOCK = 512
+
+/** What the phone's disk gives out room by. */
+private const val PAGE = 4096
 
 /**
  * Unpacks a plain ustar archive of folders and files, which is all the runtime holds. Anything
@@ -32,25 +36,60 @@ fun untar(input: InputStream, into: File, without: List<String> = emptyList()) {
         when (header[156].toInt().toChar()) {
             '5' -> if (!target.isDirectory && !target.mkdirs()) throw IOException("Cannot create $name")
             '0', '\u0000' -> {
-                val output = if (without.any(name::startsWith)) null else {
+                if (without.any(name::startsWith)) {
+                    skip(input, size, buffer)
+                } else {
                     target.parentFile?.mkdirs()
-                    target.outputStream()
+                    writeWithHoles(input, size, target, buffer)
+                    if (executable) target.setExecutable(true, true)
                 }
-                output.use {
-                    var left = size
-                    while (left > 0) {
-                        val count = minOf(left, buffer.size.toLong()).toInt()
-                        readFully(input, buffer, count)
-                        output?.write(buffer, 0, count)
-                        left -= count
-                    }
-                }
-                if (executable && output != null) target.setExecutable(true, true)
                 // Data is padded to whole blocks.
                 readFully(input, buffer, ((BLOCK - size % BLOCK) % BLOCK).toInt())
             }
             else -> throw IOException("Unexpected entry in the archive: $name")
         }
+    }
+}
+
+/**
+ * Writes [size] bytes of [input] to [target], leaving out pages of nothing but zeros: they read the
+ * same and take no room. Windows libraries have many, between their parts.
+ */
+fun writeWithHoles(input: InputStream, size: Long, target: File, buffer: ByteArray) {
+    RandomAccessFile(target, "rw").use { file ->
+        file.setLength(0)
+        var at = 0L
+        while (at < size) {
+            val count = minOf(size - at, buffer.size.toLong()).toInt()
+            readFully(input, buffer, count)
+            var from = 0
+            while (from < count) {
+                while (from < count && empty(buffer, from, count)) from += PAGE
+                var to = from
+                while (to < count && !empty(buffer, to, count)) to += PAGE
+                if (from < count) {
+                    file.seek(at + from)
+                    file.write(buffer, from, minOf(to, count) - from)
+                }
+                from = to
+            }
+            at += count
+        }
+        file.setLength(size)
+    }
+}
+
+private fun empty(buffer: ByteArray, page: Int, count: Int): Boolean {
+    for (i in page until minOf(page + PAGE, count)) if (buffer[i] != 0.toByte()) return false
+    return true
+}
+
+private fun skip(input: InputStream, size: Long, buffer: ByteArray) {
+    var left = size
+    while (left > 0) {
+        val count = minOf(left, buffer.size.toLong()).toInt()
+        readFully(input, buffer, count)
+        left -= count
     }
 }
 

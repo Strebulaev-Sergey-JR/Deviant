@@ -13,5 +13,10 @@
         <activity
             android:name=".DemoActivity"
             android:exported="true" />
+
+        <!-- And downloads from Steam without one. -->
+        <activity
+            android:name=".FetchActivity"
+            android:exported="true" />
     </application>
 </manifest>

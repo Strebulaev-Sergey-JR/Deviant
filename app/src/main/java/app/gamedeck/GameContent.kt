@@ -68,6 +68,7 @@ class GameContent(private val link: SteamLink, private val scope: CoroutineScope
                 files[path.lowercase()] = ContentFile(path, data, depot)
             }
         }
+        files.keys.removeAll { it.startsWith(INSTALLERS) }
         if (files.isEmpty()) throw NotAvailableException()
         return files.values.toList()
     }
@@ -155,7 +156,7 @@ class GameContent(private val link: SteamLink, private val scope: CoroutineScope
         val gid = node["manifests"]["public"]["gid"].value?.toLongOrNull()
         if (gid != null) return appId to gid
         val other = node["depotfromapp"].value?.toIntOrNull() ?: return null
-        return if (followed || other == appId) null else manifest(other, depotId, followed = true)
+        return if (followed || other == appId || other == SHARED_INSTALLERS) null else manifest(other, depotId, followed = true)
     }
 
     /** Names come from the network, so none may leave the game's folder. */
@@ -174,7 +175,16 @@ class GameContent(private val link: SteamLink, private val scope: CoroutineScope
 
     override fun close() = cdn.close()
 
-    private companion object {
-        const val ATTEMPTS = 6
+    companion object {
+        private const val ATTEMPTS = 6
+
+        /**
+         * The app whose depots are Microsoft's installers, the same few for all games. Steam runs them
+         * on a PC once; here the runtime has what they would install.
+         */
+        private const val SHARED_INSTALLERS = 228980
+
+        /** Where Steam puts these installers in a game's folder, and developers their own copies. */
+        const val INSTALLERS = "_commonredist/"
     }
 }

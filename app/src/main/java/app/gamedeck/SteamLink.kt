@@ -45,7 +45,8 @@ class SteamLink(session: Session, loginId: Int) : Closeable {
         val signedOn = CompletableFuture<Unit>()
 
         callbacks.subscribe(ConnectedCallback::class.java) {
-            user.logOn(
+            // Without an account there is still what Steam gives to anybody.
+            if (session.account.isEmpty()) user.logOnAnonymous() else user.logOn(
                 LogOnDetails(
                     username = session.account,
                     accessToken = session.refreshToken,

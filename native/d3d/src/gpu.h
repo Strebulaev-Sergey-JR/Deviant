@@ -51,6 +51,7 @@ struct Chunk {
     Use use = Use::Image;
     std::map<VkDeviceSize, VkDeviceSize> free;  // from an offset to a length
     VkDeviceSize used = 0;
+    bool alone = false;  // made for one resource, and gone with it
 };
 
 struct StagingBlock {
@@ -197,6 +198,7 @@ private:
     void loadPipelines();
     VkCommandBuffer earlyCommands();
     int memoryType(uint32_t allowed, Use use) const;
+    VkDeviceSize pieceOf(uint32_t type, Use use) const;
 
     Mutex memoryLock_;
     std::vector<std::unique_ptr<Chunk>> chunks_;

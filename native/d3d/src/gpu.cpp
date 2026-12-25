@@ -4,6 +4,7 @@
 #include "log.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -258,17 +259,26 @@ int Gpu::memoryType(uint32_t allowed, Use use) const {
     return -1;
 }
 
+// Taken in ever larger pieces, so that no more than about a quarter lies unused, in small games too.
+VkDeviceSize Gpu::pieceOf(uint32_t type, Use use) const {
+    VkDeviceSize have = 0;
+    for (auto& c : chunks_) if (c->type == type && c->use == use) have += c->size;
+    const VkDeviceSize least = 4 << 20, most = use == Use::Image ? 32 << 20 : 16 << 20;
+    return std::clamp(std::bit_floor(have / 4), least, most);
+}
+
 bool Gpu::allocate(const VkMemoryRequirements& needs, Use use, bool alone, VkImage image, Memory& out) {
     int type = memoryType(needs.memoryTypeBits, use);
     if (type < 0) return false;
-    VkDeviceSize whole = use == Use::Image ? 32 << 20 : 16 << 20;
-    alone |= needs.size > whole / 2;
     bool coherent = caps.memory.memoryTypes[type].propertyFlags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
     // What is flushed or read back must not share its last bytes with a neighbour.
     VkDeviceSize alignment = std::max<VkDeviceSize>(needs.alignment, coherent ? 16 : caps.properties.limits.nonCoherentAtomSize);
     VkDeviceSize size = alignUp(needs.size, alignment);
 
     Guard guard(memoryLock_);
+    const VkDeviceSize whole = pieceOf(uint32_t(type), use);
+    const bool asked = alone;
+    alone |= size > whole / 2;
     auto take = [&](Chunk& c, std::map<VkDeviceSize, VkDeviceSize>::iterator at) {
         VkDeviceSize start = alignUp(at->first, alignment), from = at->first, length = at->second;
         c.free.erase(at);
@@ -277,20 +287,28 @@ bool Gpu::allocate(const VkMemoryRequirements& needs, Use use, bool alone, VkIma
         c.used += size;
         out = {c.memory, start, size, c.mapped ? c.mapped + start : nullptr, &c, coherent};
     };
-    if (!alone) {
+    if (!asked) {
+        // The tightest place there is: large ones stay whole for what is large.
+        Chunk* tightest = nullptr;
+        std::map<VkDeviceSize, VkDeviceSize>::iterator place;
         for (auto& c : chunks_) {
-            if (c->type != uint32_t(type) || c->use != use) continue;
+            if (c->type != uint32_t(type) || c->use != use || c->alone) continue;
             for (auto at = c->free.begin(); at != c->free.end(); ++at) {
-                VkDeviceSize start = alignUp(at->first, alignment);
-                if (start + size > at->first + at->second) continue;
-                take(*c, at);
-                return true;
+                if (alignUp(at->first, alignment) + size > at->first + at->second) continue;
+                if (tightest && at->second >= place->second) continue;
+                tightest = c.get();
+                place = at;
             }
+        }
+        if (tightest) {
+            take(*tightest, place);
+            return true;
         }
     }
     auto chunk = std::make_unique<Chunk>();
     chunk->type = uint32_t(type);
     chunk->use = use;
+    chunk->alone = alone;
     VkMemoryAllocateInfo info = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     VkMemoryDedicatedAllocateInfo dedicated = {VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO};
     dedicated.image = image;
@@ -343,8 +361,7 @@ void Gpu::release(const Memory& memory) {
     // One empty chunk of a kind is kept: a game that frees a level loads the next.
     bool spare = false;
     for (auto& other : chunks_) spare |= other.get() != &c && !other->used && other->type == c.type && other->use == c.use;
-    bool odd = c.size != VkDeviceSize(c.use == Use::Image ? 32 << 20 : 16 << 20);
-    if (!spare && !odd) return;
+    if (!spare && !c.alone) return;
     taken -= c.size;
     vk.FreeMemory(device, c.memory, nullptr);
     std::erase_if(chunks_, [&](auto& other) { return other.get() == &c; });
@@ -433,7 +450,7 @@ void Gpu::collect() {
     size_t kept = 0;
     std::erase_if(staging_, [&](auto& b) {
         if (b.get() == filling_ || b->held || b->submission > done) return false;
-        if (b->size == STAGING_BLOCK && ++kept <= 4) return false;
+        if (b->size == STAGING_BLOCK && ++kept <= 2) return false;
         vk.DestroyBuffer(device, b->buffer, nullptr);
         release(b->memory);
         return true;

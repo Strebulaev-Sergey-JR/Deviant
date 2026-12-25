@@ -1,15 +1,19 @@
 /*
- * Starts the Steam client and waits until somebody is signed in to it. One program doing this
- * costs far less, under translation, than a script starting others again and again.
+ * Starts the Steam client, waits until somebody is signed in to it, runs the game and closes the
+ * client after it. One small program made for the phone's own processor does all of it: a script
+ * would hold a command line and a console in memory for as long as the game runs.
  *
- * Usage: wait FOLDER_OF_STEAM_LOGS STATE_FILE SECONDS STEAM [OPTIONS]
+ * What to do is in PLAN, a line for each: "steam=", "close=" and "program=" are command lines,
+ * "folder=" is where the game runs, "logs=" where the client keeps its logs, "state=" the file that
+ * tells the app how far this is, "seconds=" how long to wait for a client that says nothing, and
+ * every "set NAME=VALUE" is a variable for the game alone.
  *
- * Ends with 0 when somebody is signed in, with 2 when the client has nobody to sign in and asks for
- * a password, and with 1 when it has said nothing of either for the given seconds. A client that is
- * bringing itself up to date gets as long as that takes: closed in the middle, it would only have
- * to begin again. What it is doing goes to the state file, for the app to show.
+ * A client that is bringing itself up to date gets as long as that takes: closed in the middle, it
+ * would only have to begin again.
  */
 #include <windows.h>
+#include <shellapi.h>
+#include <tlhelp32.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,6 +27,7 @@
 /* The game starts as soon as somebody is signed in, so that is looked at more often than the logs. */
 #define LOOKS_A_SECOND 5
 
+static const char PLAN[] = "C:\\gamedeck-play.txt";
 static const char ACTIVE[] = "Software\\Valve\\Steam\\ActiveProcess";
 
 struct log {
@@ -133,38 +138,139 @@ static int signed_in(void)
     return !RegGetValueA(HKEY_CURRENT_USER, ACTIVE, "ActiveUser", RRF_RT_REG_DWORD, NULL, &user, &size) && user;
 }
 
-static int start(char **words, int count)
+/* The plan as it was read, cut into lines that end in a zero each. */
+static WCHAR *plan;
+
+static int read_plan(void)
 {
-    static char command[4096];
-    STARTUPINFOA startup = {sizeof(startup)};
+    DWORD count = 0;
+    HANDLE file = CreateFileA(PLAN, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (file == INVALID_HANDLE_VALUE) return 0;
+    const DWORD size = GetFileSize(file, NULL);
+    char *text = malloc(size + 1);
+    const int whole = text && ReadFile(file, text, size, &count, NULL) && count == size;
+    CloseHandle(file);
+    if (!whole) return 0;
+    text[size] = 0;
+    /* No text is longer in wide characters than in bytes. One more zero ends the last line's list. */
+    plan = calloc(size + 2, sizeof(WCHAR));
+    if (!plan) return 0;
+    MultiByteToWideChar(CP_UTF8, 0, text, size, plan, size);
+    free(text);
+    for (WCHAR *c = plan; *c; c++) if (*c == '\n') *c = 0;
+    return 1;
+}
+
+static WCHAR *after(WCHAR *line, const WCHAR *name)
+{
+    const size_t length = wcslen(name);
+    return wcsncmp(line, name, length) ? NULL : line + length;
+}
+
+/* What the plan says of `name`, or an empty text. The last line is empty, and no other. */
+static WCHAR *planned(const WCHAR *name)
+{
+    static WCHAR nothing[1];
+    for (WCHAR *line = plan; *line; line += wcslen(line) + 1) {
+        WCHAR *value = after(line, name);
+        if (value) return value;
+    }
+    return nothing;
+}
+
+static HANDLE run(WCHAR *command, const WCHAR *folder)
+{
+    STARTUPINFOW startup = {sizeof(startup)};
     PROCESS_INFORMATION process;
+    if (!CreateProcessW(NULL, command, NULL, NULL, FALSE, 0, NULL, folder, &startup, &process)) return NULL;
+    CloseHandle(process.hThread);
+    return process.hProcess;
+}
+
+static int start_steam(void)
+{
     const DWORD nobody = 0;
-    size_t length = 0;
     /*
      * A client that was closed from outside leaves its last user written down, which would pass for
      * being signed in before the new one has so much as started.
      */
     RegSetKeyValueA(HKEY_CURRENT_USER, ACTIVE, "ActiveUser", REG_DWORD, &nobody, sizeof(nobody));
-    for (int n = 0; n < count; n++) {
-        length += (size_t)snprintf(command + length, sizeof(command) - length, n ? " \"%s\"" : "\"%s\"", words[n]);
-        if (length >= sizeof(command)) return 0;
-    }
-    if (!CreateProcessA(words[0], command, NULL, NULL, FALSE, CREATE_NEW_CONSOLE, NULL, NULL, &startup, &process)) return 0;
-    CloseHandle(process.hThread);
-    CloseHandle(process.hProcess);
-    return 1;
+    HANDLE steam = run(planned(L"steam="), NULL);
+    if (steam) CloseHandle(steam);
+    return steam != NULL;
 }
 
-int main(int argc, char **argv)
+/* For a client that nobody signed in to: it would only take memory from the game. */
+static void end_steam(void)
+{
+    PROCESSENTRY32W entry = {sizeof(entry)};
+    HANDLE list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (list == INVALID_HANDLE_VALUE) return;
+    for (BOOL more = Process32FirstW(list, &entry); more; more = Process32NextW(list, &entry)) {
+        if (_wcsicmp(entry.szExeFile, L"steam.exe") && _wcsicmp(entry.szExeFile, L"steamwebhelper.exe")) continue;
+        HANDLE process = OpenProcess(PROCESS_TERMINATE, FALSE, entry.th32ProcessID);
+        if (!process) continue;
+        TerminateProcess(process, 1);
+        CloseHandle(process);
+    }
+    CloseHandle(list);
+}
+
+/* Starts what is not a program but, say, a script, the way a double click would. */
+static HANDLE open_file(const WCHAR *command, const WCHAR *folder)
+{
+    static WCHAR file[4096];
+    SHELLEXECUTEINFOW info = {sizeof(info)};
+    const WCHAR *end = *command == '"' ? wcschr(command + 1, '"') : NULL;
+    if (!end || end - command > 4000) return NULL;
+    memcpy(file, command + 1, (size_t)(end - command - 1) * sizeof(WCHAR));
+    /* Only now: it brings half of Windows with it. */
+    HMODULE shell = LoadLibraryW(L"shell32.dll");
+    BOOL (WINAPI *execute)(SHELLEXECUTEINFOW *) = shell ? (void *)GetProcAddress(shell, "ShellExecuteExW") : NULL;
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_NO_UI;
+    info.lpFile = file;
+    info.lpParameters = end + 1;
+    info.lpDirectory = folder;
+    info.nShow = SW_SHOWNORMAL;
+    return execute && execute(&info) ? info.hProcess : NULL;
+}
+
+static void play(void)
+{
+    for (WCHAR *line = plan; *line; line += wcslen(line) + 1) {
+        WCHAR *name = after(line, L"set "), *value = name ? wcschr(name, '=') : NULL;
+        if (!value) continue;
+        *value = 0;
+        SetEnvironmentVariableW(name, value + 1);
+        *value = '=';
+    }
+    WCHAR *command = planned(L"program="), *folder = planned(L"folder=");
+    /* Some games look for their files where they are run, whatever they were told. */
+    SetCurrentDirectoryW(folder);
+    HANDLE game = run(command, folder);
+    if (!game) game = open_file(command, folder);
+    if (!game) return;
+    WaitForSingleObject(game, INFINITE);
+    CloseHandle(game);
+}
+
+static void narrow(const WCHAR *name, char *into, int size)
+{
+    WideCharToMultiByte(CP_ACP, 0, planned(name), -1, into, size, NULL, NULL);
+}
+
+/* "signed", "asks" for a client that has nobody to sign in, "alone" for one that says nothing. */
+static const char *wait_for_steam(const char *state)
 {
     static struct log update, sign_in, connection;
+    static char logs[MAX_PATH];
+    const int seconds = _wtoi(planned(L"seconds="));
     int quiet = 0, asked = 0;
-    if (argc < 5) return 1;
-    const int seconds = atoi(argv[3]);
-    begin(&update, argv[1], "bootstrap_log.txt");
-    begin(&sign_in, argv[1], "steamui_login.txt");
-    begin(&connection, argv[1], "connection_log.txt");
-    if (!start(argv + 4, argc - 4)) return 1;
+    narrow(L"logs=", logs, sizeof(logs));
+    begin(&update, logs, "bootstrap_log.txt");
+    begin(&sign_in, logs, "steamui_login.txt");
+    begin(&connection, logs, "connection_log.txt");
+    if (!start_steam()) return "alone";
     for (;;) {
         char text[32];
         started = 0;
@@ -174,13 +280,30 @@ int main(int argc, char **argv)
         if (started) quiet = 0;
         if (updating) snprintf(text, sizeof(text), "updating %d", percent);
         else strcpy(text, "starting");
-        tell(argv[2], text);
+        tell(state, text);
         asked = asking && !knows_account ? asked + 1 : 0;
-        if (asked > ASKING_SECONDS) return 2;
-        if (++quiet > (updating ? UPDATE_SECONDS : seconds)) return 1;
+        if (asked > ASKING_SECONDS) return "asks";
+        if (++quiet > (updating ? UPDATE_SECONDS : seconds)) return "alone";
         for (int n = 0; n < LOOKS_A_SECOND; n++) {
             Sleep(1000 / LOOKS_A_SECOND);
-            if (signed_in()) return 0;
+            if (signed_in()) return "signed";
         }
     }
+}
+
+int main(void)
+{
+    static char state[MAX_PATH];
+    if (!read_plan()) return 1;
+    narrow(L"state=", state, sizeof(state));
+    const char *found = wait_for_steam(state);
+    const int signed_in_now = !strcmp(found, "signed");
+    if (!signed_in_now) end_steam();
+    tell(state, found);
+    play();
+    if (signed_in_now) {
+        HANDLE closing = run(planned(L"close="), NULL);
+        if (closing) CloseHandle(closing);
+    }
+    return 0;
 }

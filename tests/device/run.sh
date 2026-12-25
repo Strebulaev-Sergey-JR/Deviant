@@ -67,7 +67,46 @@ collect() { # name
     as_app "cat files/wine/wine.log" > "$results/$1.wine.log" 2>&1
     device logcat -d > "$results/$1.logcat.txt"
     on ps -A -o PID,RSS,NAME,ARGS > "$results/$1.ps.txt"
+    held > "$results/$1.memory.txt"
+    on dumpsys meminfo $package:game > "$results/$1.app.txt"
+    pieces > "$results/$1.pieces.txt"
 }
+
+# What each program of the app holds: what is shared counts by the part of it, in kilobytes.
+held() {
+    as_app 'for p in /proc/[0-9]*; do
+        [ -r $p/smaps_rollup ] || continue
+        # Not with echo, which would take the "\t" in a Windows path for a tab.
+        printf "%s\n" "$(grep -E "^(Pss|Pss_Anon|Pss_File|Rss|SwapPss):" $p/smaps_rollup | tr -s " " | cut -d" " -f1,2 | tr "\n" " ") $(tr "\0" " " < $p/cmdline | cut -c1-150)"
+    done' 2>/dev/null | sort -t' ' -k4 -rn
+}
+
+# The largest pieces of memory that the largest programs hold, in kilobytes: in memory, of these its
+# own, and set aside.
+pieces() {
+    for id in $(on ps -A -o PID,RSS,ARGS | grep -E 'exe|:game' | sort -k2 -rn | head -4 | tr -s ' ' | sed 's/^ //' | cut -d' ' -f1); do
+        echo "== $(as_app "cat /proc/$id/cmdline" 2>/dev/null | tr '\0' ' ' | cut -c1-120)"
+        as_app "cat /proc/$id/smaps" 2>/dev/null | tr -d '\r' | awk '
+            /^[0-9a-f]+-[0-9a-f]+ / { name = $1 " " $2; for (i = 6; i <= NF; i++) name = name " " $i }
+            /^Size:/ { size = $2 } /^Pss:/ { pss = $2 }
+            /^Private_Dirty:/ { dirty = $2 }
+            /^VmFlags:/ { if (pss > 0) print pss, dirty, size, name }' | sort -rn | head -40
+    done
+}
+
+# The room that the app's files take on the disk, in kilobytes.
+room() { # name
+    as_app "du -ak files cache" > "$results/$1.room.txt" 2>/dev/null
+    say "room taken: $(as_app "du -sk files/runtime files/wine files/shaders cache" 2>/dev/null | tr '\t\n' '  ')"
+}
+
+taken() { as_app "du -sk $1" 2>/dev/null | cut -f1; }
+below() { # description, kilobytes, limit
+    if [ "${2:-0}" -gt 0 ] && [ "$2" -lt "$3" ]; then say "PASS $1: $2 KB"; else say "FAIL $1: $2 KB"; failed=1; fi
+}
+
+# What all programs of a run held together, where memory that several share counts once.
+together() { sed -n 's/^.* Pss: \([0-9]*\) .*linker64 .*/\1/p' "$results/$1.memory.txt" | awk '{ all += $1 } END { print all + 0 }'; }
 
 if [ "${ONLY:-}" != steam ]; then
 say "64-bit window, input, sound"
@@ -106,6 +145,12 @@ check "a screen button is pressed" '^buttons 1000' "$results/window.test.log"
 check "sound plays" '^sound write 0 played [1-9]' "$results/window.test.log"
 as_app "cat files/wine/prefix/user.reg" > "$results/user.reg"
 check "no window of tray icons over the game" '"ShowSystray"=dword:00000000' "$results/user.reg"
+room window
+below "Windows' libraries are on the disk once" "$(taken files/wine)" 60000
+below "the runtime has no pages of zeros on the disk" "$(taken files/runtime)" 560000
+for name in tabtip start cmd conhost; do
+    if grep -q "$name\.exe" "$results/window.ps.txt"; then say "FAIL no $name beside the game"; failed=1; else say "PASS no $name beside the game"; fi
+done
 
 say "menu and switching away"
 on input tap 640 15
@@ -134,6 +179,18 @@ as_app "cat files/wine/wine.log" | grep 'gamedeck: put to rest' > "$results/rest
 head -5 "$results/rest.log"
 check "a waiting game gives its memory up when Android runs short" 'put to rest [1-9]' "$results/rest.log"
 check "it is stopped again after that" '^ *[0-9]+ T.*window\.exe' "$results/rested.ps.txt"
+
+say "a download from Steam, by nobody in particular"
+on "am start -n $package/.FetchActivity --ei app 1007"
+for _ in $(seq 60); do
+    device logcat -d > "$results/fetch.logcat.txt"
+    grep -qE 'Deviant *: (not )?fetched' "$results/fetch.logcat.txt" && break
+    sleep 3
+done
+grep -A12 -E 'Deviant *: (not )?fetched' "$results/fetch.logcat.txt" | head -20
+check "files arrive whole" 'Deviant *: fetched [1-9]' "$results/fetch.logcat.txt"
+as_app "ls -lR files/games/1007" | head -20
+as_app "rm -r files/games/1007"
 
 say "32-bit window"
 start window32.exe ""
@@ -232,6 +289,24 @@ collect back
 check "the ready-made one comes back" '^window 1280 720' "$results/back.test.log"
 if grep -q gamedeckcpu "$results/back.wine.log"; then say "FAIL ours is out of the way then"; failed=1; else say "PASS ours is out of the way then"; fi
 
+say "a Windows folder and a runtime as earlier versions of the app left them"
+on am force-stop $package
+as_app "cd files/wine/prefix && echo older > .gamedeck && rm ../../runtime/*/.trimmed &&
+    cp drive_c/windows/system32/shell32.dll shell32 && rm drive_c/windows/system32/shell32.dll && mv shell32 drive_c/windows/system32/shell32.dll"
+as_app "cd files/wine/prefix/drive_c/windows && cat system32/ntdll.dll syswow64/user32.dll system32/c_1252.nls | md5sum" > "$results/before.txt"
+start window.exe "WINEDEBUG=err+all,+loaddll"
+sleep 20
+wait_for '^window' 300
+sleep 5
+collect older
+check "Windows is brought up to date" '^window 1280 720' "$results/older.test.log"
+as_app "cd files/wine/prefix/drive_c/windows && ls -l system32/shell32.dll system32/drivers syswow64/shell32.dll" > "$results/links.txt"
+check "its libraries are links now" 'system32/shell32.dll -> .*/lib/wine/aarch64-windows/shell32.dll' "$results/links.txt"
+as_app "cd files/wine/prefix/drive_c/windows && cat system32/ntdll.dll syswow64/user32.dll system32/c_1252.nls | md5sum" > "$results/after.txt"
+if cmp -s "$results/before.txt" "$results/after.txt"; then say "PASS the runtime itself is untouched"; else say "FAIL the runtime itself is untouched"; failed=1; fi
+below "Windows' libraries are still there once" "$(taken files/wine)" 60000
+room older
+
 fi
 
 if [ "${ONLY:-}" = programs ]; then
@@ -271,8 +346,11 @@ watch_steam() { # name, extra variables
     as_app "cat \"$steam_logs/steamui_html.txt\"" > "$results/$1.html.txt" 2>&1
 }
 watch_steam steam "${STEAM_VARIABLES:-}"
+held > "$results/steam.memory.txt"
+room steam
 check "Steam opens its window" 'CreateResponse' "$results/steam.html.txt"
 check "Steam's browser comes up in it" 'BrowserReady' "$results/steam.html.txt"
+below "its programs are not in memory whole" "$(together steam)" 2300000
 as_app "cat \"files/wine/prefix/drive_c/users/steamuser/AppData/Local/Steam/local.vdf\"" > "$results/steam.local.txt" 2>&1
 check "the app's sign-in is handed to Steam" 'ConnectCache' "$results/steam.local.txt"
 as_app "ls -la \"$steam_logs\"" > "$results/steam.logs.txt" 2>&1
@@ -293,6 +371,16 @@ as_app "mkdir -p files/settings && cp /data/local/tmp/0.json files/settings/0.js
 watch_steam own-steam ""
 check "it is the one that is asked" 'gamedeckcpu64' "$results/own-steam.wine.log"
 check "Steam's browser comes up through it" 'BrowserReady' "$results/own-steam.html.txt"
+below "it needs less memory than FEX" "$(together own-steam)" 1750000
+say "Steam without the archives it has unpacked"
+as_app "rm -f \"$steam_logs/bootstrap_log.txt\""
+watch_steam again ""
+as_app "cat \"$steam_logs/bootstrap_log.txt\"" > "$results/again.bootstrap_log.txt" 2>&1
+check "it starts without them" 'BrowserReady' "$results/again.html.txt"
+if grep -q 'Add pending download' "$results/again.bootstrap_log.txt"; then say "FAIL it does not download them again"; failed=1; else say "PASS it does not download them again"; fi
+below "the code translated for it stays small" "$(taken files/shaders)" 320000
+below "they are gone" "$(taken "\"files/wine/prefix/drive_c/Program Files (x86)/Steam/package\"")" 20000
+room again
 as_app "rm files/settings/0.json"
 
 say "Play through a Steam that nobody has signed in to"
@@ -308,6 +396,9 @@ wait_for '^window' 600
 sleep 5
 collect game-steam
 check "the game starts although Steam never signed in" '^window 1280 720' "$results/game-steam.test.log"
+for name in tabtip start cmd conhost steamwebhelper; do
+    if grep -q "$name\.exe" "$results/game-steam.ps.txt"; then say "FAIL no $name beside the game"; failed=1; else say "PASS no $name beside the game"; fi
+done
 
 head -50 "$results"/*.test.log
 exit $failed

@@ -7,6 +7,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 
 #include "system.h"
 
@@ -18,6 +19,15 @@ uint32_t* takeCodeRoom(size_t size) {
 }
 
 void giveCodeRoom(uint32_t* room, size_t size) { munmap(room, size); }
+
+void* takeRoom(size_t size) {
+    void* const at = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (at == MAP_FAILED) abort();
+    return at;
+}
+void giveRoom(void* room, size_t size) { munmap(room, size); }
+void emptyRoom(void* from, size_t size) { madvise(from, size, MADV_DONTNEED); }
+
 void clean(uint32_t* from, uint32_t* to) { __builtin___clear_cache(reinterpret_cast<char*>(from), reinterpret_cast<char*>(to)); }
 
 uint64_t ticks() { return uint64_t(std::chrono::steady_clock::now().time_since_epoch().count()); }

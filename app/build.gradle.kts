@@ -9,6 +9,9 @@ abstract class WindowsPrograms : DefaultTask() {
     @get:InputDirectory
     abstract val sources: DirectoryProperty
 
+    @get:InputFile
+    abstract val script: RegularFileProperty
+
     @get:OutputDirectory
     abstract val output: DirectoryProperty
 
@@ -17,14 +20,7 @@ abstract class WindowsPrograms : DefaultTask() {
 
     @TaskAction
     fun build() {
-        for (name in listOf("signin", "wait")) {
-            commands.exec {
-                commandLine(
-                    "x86_64-w64-mingw32-gcc", "-O2", "-static", "-s", sources.file("$name.c").get().asFile.path,
-                    "-o", output.file("gamedeck-$name.exe").get().asFile.path, "-lcrypt32", "-ladvapi32",
-                )
-            }
-        }
+        commands.exec { commandLine(script.get().asFile.path, output.get().asFile.path) }
     }
 }
 
@@ -76,12 +72,14 @@ val direct3d = tasks.register<Direct3D>("direct3d") {
 val translator = tasks.register<Translator>("translator") {
     sources.set(file("../native/cpu/src"))
     script.set(file("../tools/cpu.sh"))
-    // Both unpack the same compiler.
+    // All of these unpack the same compiler.
     mustRunAfter(direct3d)
 }
 
 val windowsPrograms = tasks.register<WindowsPrograms>("windowsPrograms") {
     sources.set(file("../native/steam-signin"))
+    script.set(file("../tools/steam.sh"))
+    mustRunAfter(direct3d, translator)
 }
 
 androidComponents.onVariants { variant ->
@@ -130,7 +128,13 @@ android {
     packaging {
         // Wine loads our library by its path, so it has to be a real file on the phone.
         jniLibs.useLegacyPackaging = true
-        resources.excludes += setOf("META-INF/versions/**", "META-INF/*.kotlin_module", "META-INF/INDEX.LIST", "META-INF/DEPENDENCIES")
+        // The app does its work only on 64-bit ARM.
+        jniLibs.excludes += setOf("lib/x86/**", "lib/x86_64/**", "lib/armeabi-v7a/**")
+        resources.excludes += setOf(
+            "META-INF/versions/**", "META-INF/*.kotlin_module", "META-INF/INDEX.LIST", "META-INF/DEPENDENCIES",
+            // What the messages of Steam were made from, and words for a check of certificates that is not done here.
+            "**/*.proto", "org/bouncycastle/x509/**", "DebugProbesKt.bin",
+        )
     }
 
     buildTypes {
@@ -141,7 +145,16 @@ android {
             // Without the key (a fork, a local build) the APK cannot update an installed one.
             signingConfig = signingConfigs.findByName("stable") ?: signingConfigs.getByName("debug")
         }
+        // What the device test runs: the app as it is given out, with everything unused left out of
+        // it, but open to the test.
+        create("checked") {
+            initWith(getByName("release"))
+            isDebuggable = true
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
+
+    sourceSets["checked"].setRoot("src/debug")
 }
 
 dependencies {

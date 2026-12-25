@@ -56,6 +56,20 @@ object SteamClient {
     }
 
     /**
+     * Removes the archives that the client has already unpacked, as large as a quarter of itself, and
+     * its own program from before the last update. It looks for them again only when it brings itself
+     * up to date. To be called while it does not run.
+     */
+    fun tidy(wine: Wine) {
+        val folder = File(wine.prefix, FOLDER)
+        val packages = File(folder, "package").listFiles().orEmpty()
+        // An update that is not finished still needs them.
+        if (packages.none { it.name.endsWith(".installed") } || packages.any { it.name.endsWith("(1)") }) return
+        packages.filter { ".zip." in it.name }.forEach { it.delete() }
+        File(folder, "steam.exe.old").delete()
+    }
+
+    /**
      * Whether a game has anything to say to Steam: it carries Valve's library for that, or its
      * program is wrapped in Valve's lock, which only a running Steam opens. Others start at once.
      */
@@ -84,6 +98,9 @@ object SteamClient {
     private const val SIGN_IN_SECONDS = 120
     private const val WAITER = "gamedeck-wait.exe"
 
+    /** What [WAITER] reads: which client to start, which game to run after it, and how. */
+    private const val PLAN = "gamedeck-play.txt"
+
     /**
      * How far [play] is: "starting" and "updating 40" while the client gets ready, then "signed",
      * "asks" for a client with nobody to sign in, or "alone" for one that never answered.
@@ -101,43 +118,22 @@ object SteamClient {
     ): List<String> {
         val waiter = File(wine.prefix, "drive_c/$WAITER")
         context.assets.open(WAITER).use { from -> waiter.outputStream().use(from::copyTo) }
-        val script = File(wine.prefix, "drive_c/gamedeck-play.bat")
+        // Of versions before this one.
+        File(wine.prefix, "drive_c/gamedeck-play.bat").delete()
         state(wine).delete()
-        val state = "C:\\${state(wine).name}"
-        val logs = PATH.substringBeforeLast('\\') + "\\logs"
-        // Percent signs would be read as variables.
-        fun plain(text: String) = text.replace("%", "%%")
-        script.writeText(
+        File(wine.prefix, "drive_c/$PLAN").writeText(
             listOf(
-                "@echo off",
-                "chcp 65001 >nul",
-                "echo Starting Steam...",
-                // Starts the client too. One that nobody has signed in to, or that has died, never
-                // says it is ready.
-                "C:\\$WAITER \"$logs\" $state $SIGN_IN_SECONDS \"$PATH\" ${OPTIONS.joinToString(" ")} -silent",
-                "if errorlevel 2 goto asks",
-                "if errorlevel 1 goto alone",
-                "set signed=1",
-                "echo signed>$state",
-                "goto game",
-                ":asks",
-                "echo asks>$state",
-                "goto without",
-                ":alone",
-                "echo alone>$state",
-                ":without",
-                "echo Steam did not sign in, starting the game without it...",
-                // It would only take memory from the game.
-                "taskkill /f /im steam.exe >nul 2>&1",
-                "taskkill /f /im steamwebhelper.exe >nul 2>&1",
-                ":game",
+                "logs=${PATH.substringBeforeLast('\\')}\\logs",
+                "state=C:\\${state(wine).name}",
+                "seconds=$SIGN_IN_SECONDS",
+                "steam=\"$PATH\" ${OPTIONS.joinToString(" ")} -silent",
+                "close=\"$PATH\" -shutdown",
+                "folder=${Wine.windowsPath(folder)}",
+                "program=\"${Wine.windowsPath(program)}\" ${arguments.replace('\n', ' ')}",
                 *gameVariables.map { "set ${it.key}=${it.value}" }.toTypedArray(),
-                "cd /d \"${plain(Wine.windowsPath(folder))}\"",
-                "start \"\" /wait \"${plain(Wine.windowsPath(program))}\" ${plain(arguments)}",
-                "if defined signed \"$PATH\" -shutdown",
-            ).joinToString("\r\n", postfix = "\r\n"),
+            ).joinToString("\n", postfix = "\n"),
         )
-        return listOf("cmd.exe", "/c", "C:\\gamedeck-play.bat")
+        return listOf("C:\\$WAITER")
     }
 
     private fun <T> fetch(address: String, use: (InputStream) -> T): T {

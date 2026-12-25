@@ -122,12 +122,20 @@ class GameActivity : Activity(), Desktop.Events {
         try {
             say(getString(R.string.starting))
             WindowsRuntime.install(this, ::say)
-            wine = Wine(this, variables(), ownDirect3D = settings.direct3d == Direct3D.OWN, ownTranslator = settings.translator == Translator.OWN)
+            wine = Wine(
+                this,
+                variables(),
+                ownDirect3D = settings.direct3d == Direct3D.OWN,
+                ownTranslator = settings.translator == Translator.OWN,
+                store = if (besideSteam || intent.getBooleanExtra(EXTRA_STEAM, false)) Wine.STEAM else appId.toString(),
+            )
             // Whatever an earlier game left running would hold on to the old desktop.
             wine.stop()
+            SteamClient.tidy(wine)
             say(getString(R.string.preparing_windows))
             wine.prepare()
             writeNameServers()
+            if (appId > 0) Games.dropInstallers(this, appId)
             val command = command()
             runOnUiThread { if (!isDestroyed) start(command.first, command.second) }
         } catch (e: Exception) {
@@ -145,7 +153,7 @@ class GameActivity : Activity(), Desktop.Events {
         if (!settings.fastSync) variables["WINEFSYNC"] = "0"
         if (settings.fastCores) fastCores()?.let { variables["WINE_CPU_TOPOLOGY"] = it }
         if (settings.avx) variables["GAMEDECK_CPU_AVX"] = "1"
-        if (settings.fastTranslation && !settings.steam) variables += FAST_TRANSLATION
+        if (settings.fastTranslation && !besideSteam) variables += FAST_TRANSLATION
         if (settings.shortQueue) {
             val file = File(filesDir, "dxvk.conf")
             file.writeText("dxgi.maxFrameLatency = 1\nd3d9.maxFrameLatency = 1\n")
@@ -172,6 +180,9 @@ class GameActivity : Activity(), Desktop.Events {
         return variables
     }
 
+    /** Whether Steam's client runs beside the game. */
+    private val besideSteam by lazy { settings.steam && SteamClient.wanted(Games.folder(this, appId)) }
+
     /** What to run, and the folder to run it in. */
     private fun command(): Pair<List<String>, File> {
         if (debuggable) {
@@ -183,8 +194,7 @@ class GameActivity : Activity(), Desktop.Events {
             return SteamClient.open() to wine.prefix
         }
         val start = Programs.choose(this, appId, settings) ?: throw IOException(getString(R.string.no_program))
-        val useSteam = settings.steam && SteamClient.wanted(Games.folder(this, appId))
-        if (useSteam) {
+        if (besideSteam) {
             SteamClient.install(this, wine, ::say)
             signIn()
             steamStarts = true
@@ -209,7 +219,7 @@ class GameActivity : Activity(), Desktop.Events {
 
     /** Settings for the game's own process only: Steam beside it keeps the careful ones. */
     private fun gameVariables(): Map<String, String> =
-        if (settings.fastTranslation) FAST_TRANSLATION else emptyMap()
+        wine.caches(appId.toString()) + if (settings.fastTranslation) FAST_TRANSLATION else emptyMap()
 
     /** The fastest cores, as Wine wants them listed, or null where all are alike. */
     private fun fastCores(): String? {
@@ -318,7 +328,7 @@ class GameActivity : Activity(), Desktop.Events {
 
     private var browser: SteamBrowser? = null
 
-    /** While Steam gets ready there is nothing to see but its script, so the start screen stays. */
+    /** While Steam gets ready there is nothing to see, so the start screen stays. */
     @Volatile private var steamStarts = false
 
     private fun steamState() = try {

@@ -1,0 +1,697 @@
+Less memory for x86 programs in Wine.
+
+Their sections are laid out in the file so that Wine cannot map them and reads them instead. All
+of a program is then in memory, and once more in each process, although most of its code never
+runs: Steam's browser alone holds 180 MB of code six times. Large sections that nobody writes to
+are now read in chunks, when somebody first looks at them. One thing is different from Windows:
+another process that reads the memory of such a section finds zeros where nobody looked before.
+
+The table with the protection of every page took a byte for each page that was reserved, however
+little of that was used: 16 MB in each process of a browser. Pages of zeros are given back.
+
+--- a/dlls/ntdll/unix/file.c
++++ b/dlls/ntdll/unix/file.c
+@@ -7120,6 +7120,8 @@
+            handle, event, apc, apc_context, io, code,
+            in_buffer, in_size, out_buffer, out_size );
+ 
++    virtual_fill_deferred( in_buffer, in_size );
++
+     /* some broken applications call this frequently with INVALID_HANDLE_VALUE,
+      * and run slowly if we make a server call every time */
+     if (HandleToLong( handle ) == ~0)
+@@ -7208,6 +7210,8 @@
+            handle, event, apc, apc_context, io, code,
+            in_buffer, in_size, out_buffer, out_size );
+ 
++    virtual_fill_deferred( in_buffer, in_size );
++
+     if (!io) return STATUS_INVALID_PARAMETER;
+ 
+     status = server_get_unix_fd( handle, 0, &fd, &needs_close, NULL, &options );
+--- a/dlls/ntdll/unix/server.c
++++ b/dlls/ntdll/unix/server.c
+@@ -214,6 +214,7 @@
+         {
+             vec[i+1].iov_base = (void *)req->data[i].ptr;
+             vec[i+1].iov_len = req->data[i].size;
++            virtual_fill_deferred( req->data[i].ptr, req->data[i].size );
+         }
+ 
+         for (;;)
+--- a/dlls/ntdll/unix/socket.c
++++ b/dlls/ntdll/unix/socket.c
+@@ -1091,6 +1091,9 @@
+     hdr.msg_iov = async->iov + async->iov_cursor;
+     hdr.msg_iovlen = async->count - async->iov_cursor;
+ 
++    for (unsigned int i = 0; i < hdr.msg_iovlen; i++)
++        virtual_fill_deferred( hdr.msg_iov[i].iov_base, hdr.msg_iov[i].iov_len );
++
+     while ((ret = sendmsg( fd, &hdr, async->unix_flags )) == -1)
+     {
+         if (errno == EISCONN)
+@@ -1377,6 +1380,7 @@
+ static ssize_t do_send( int fd, const void *buffer, size_t len, int flags )
+ {
+     ssize_t ret;
++    virtual_fill_deferred( buffer, len );
+     while ((ret = send( fd, buffer, len, flags )) < 0 && errno == EINTR);
+     if (ret < 0 && errno != EWOULDBLOCK) WARN( "send: %s\n", strerror( errno ) );
+     return ret;
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -1344,6 +1344,26 @@
+ }
+ 
+ /***********************************************************************
++ *           fill_vprot
++ *
++ * Set a run of page protection bytes. Programs reserve far more than they use, some of them
++ * hundreds of gigabytes, so whole pages of zeros are given back instead of being written.
++ */
++static void fill_vprot( BYTE *ptr, BYTE vprot, size_t count )
++{
++    BYTE *start = ROUND_ADDR( ptr + host_page_mask, host_page_mask );
++    BYTE *end = ROUND_ADDR( ptr + count, host_page_mask );
++
++    if (!vprot && start < end && !madvise( start, end - start, MADV_DONTNEED ))
++    {
++        memset( ptr, 0, start - ptr );
++        memset( end, 0, ptr + count - end );
++    }
++    else memset( ptr, vprot, count );
++}
++
++
++/***********************************************************************
+  *           set_page_vprot
+  *
+  * Set a range of page protection bytes.
+@@ -1357,12 +1377,12 @@
+     while (idx >> pages_vprot_shift != end >> pages_vprot_shift)
+     {
+         size_t dir_size = pages_vprot_mask + 1 - (idx & pages_vprot_mask);
+-        memset( pages_vprot[idx >> pages_vprot_shift] + (idx & pages_vprot_mask), vprot, dir_size );
++        fill_vprot( pages_vprot[idx >> pages_vprot_shift] + (idx & pages_vprot_mask), vprot, dir_size );
+         idx += dir_size;
+     }
+-    memset( pages_vprot[idx >> pages_vprot_shift] + (idx & pages_vprot_mask), vprot, end - idx );
++    fill_vprot( pages_vprot[idx >> pages_vprot_shift] + (idx & pages_vprot_mask), vprot, end - idx );
+ #else
+-    memset( pages_vprot + idx, vprot, end - idx );
++    fill_vprot( pages_vprot + idx, vprot, end - idx );
+ #endif
+ }
+ 
+@@ -1886,6 +1906,55 @@
+ }
+ 
+ 
++/*
++ * Sections of x86 programs are laid out in the file so that they cannot be mapped, only read. All
++ * of them would then be in memory, and in each process anew, although most of the code never runs.
++ * Large ones that nobody writes to are left out at first instead: their pages have no access, and
++ * the first look at one reads a chunk of the file around it, and relocates it. The kernel cannot do
++ * that, so what is handed to it goes through virtual_fill_deferred first.
++ */
++#define DEFERRED_CHUNK   0x10000
++#define DEFERRED_MIN     0x100000
++
++struct deferred_code
++{
++    struct list entry;     /* entry in deferred_codes, sorted by address */
++    char       *base;
++    size_t      size;
++    int         fd;
++    off_t       offset;    /* of base in the file */
++    size_t      left;      /* chunks that were not read yet */
++    INT_PTR     delta;     /* how far it is from where it was linked to be */
++    UINT        rva;       /* of base */
++    off_t       relocs;    /* offset of the relocations in the file */
++    struct { UINT from, to; } *blocks;  /* those for each chunk, NULL if there are none */
++    BYTE        filled[1]; /* for each chunk */
++};
++
++static struct list deferred_codes = LIST_INIT( deferred_codes );
++static char *deferred_start = (char *)~(UINT_PTR)0, *deferred_end;  /* all that ever were */
++
++
++/***********************************************************************
++ *           remove_deferred_code
++ *
++ * virtual_mutex must be held by caller.
++ */
++static void remove_deferred_code( char *base, size_t size )
++{
++    struct deferred_code *code, *next;
++
++    LIST_FOR_EACH_ENTRY_SAFE( code, next, &deferred_codes, struct deferred_code, entry )
++    {
++        if (code->base < base || code->base >= base + size) continue;
++        list_remove( &code->entry );
++        close( code->fd );
++        free( code->blocks );
++        free( code );
++    }
++}
++
++
+ /***********************************************************************
+  *           delete_view
+  *
+@@ -1894,6 +1963,7 @@
+ static void delete_view( struct file_view *view ) /* [in] View */
+ {
+     if (!(view->protect & VPROT_SYSTEM)) unmap_area( view->base, view->size );
++    remove_deferred_code( view->base, view->size );
+     set_page_vprot( view->base, view->size, 0 );
+     if (view->protect & VPROT_ARM64EC) clear_arm64ec_range( view->base, view->size );
+     unregister_view( view );
+@@ -2061,11 +2131,11 @@
+ #endif
+ 
+ /***********************************************************************
+- *           mprotect_exec
++ *           mprotect_pages
+  *
+  * Wrapper for mprotect, adds PROT_EXEC if forced by force_exec_prot
+  */
+-static inline int mprotect_exec( void *base, size_t size, int unix_prot )
++static inline int mprotect_pages( void *base, size_t size, int unix_prot )
+ {
+     if (force_exec_prot && (unix_prot & PROT_READ) && !(unix_prot & PROT_EXEC))
+     {
+@@ -2085,6 +2155,185 @@
+ }
+ 
+ 
++static int mprotect_range( void *base, size_t size, BYTE set, BYTE clear );
++
++/***********************************************************************
++ *           read_whole
++ *
++ * What lies behind the end of the file stays as it is.
++ */
++static BOOL read_whole( int fd, void *data, size_t size, off_t offset )
++{
++    size_t pos = 0;
++
++    while (pos < size)
++    {
++        ssize_t ret = pread( fd, (char *)data + pos, size - pos, offset + pos );
++        if (ret > 0) pos += ret;
++        else if (!ret) break;
++        else if (errno != EINTR) return FALSE;
++    }
++    return TRUE;
++}
++
++
++/***********************************************************************
++ *           relocate_deferred_chunk
++ *
++ * The kinds of relocations and their order were looked at by index_relocations.
++ */
++static BOOL relocate_deferred_chunk( const struct deferred_code *code, char *data, UINT rva, size_t size,
++                                     const char *relocs, size_t relocs_size )
++{
++    size_t pos = 0;
++
++    while (pos < relocs_size)
++    {
++        const IMAGE_BASE_RELOCATION *rel = (const IMAGE_BASE_RELOCATION *)(relocs + pos);
++        const USHORT *reloc = (const USHORT *)(rel + 1);
++        unsigned int i, count = (rel->SizeOfBlock - sizeof(*rel)) / sizeof(USHORT);
++
++        for (; count; count--, reloc++)
++        {
++            UINT at = rel->VirtualAddress + (*reloc & 0xfff);
++            UINT len = *reloc >> 12 == IMAGE_REL_BASED_DIR64 ? 8 : *reloc >> 12 == IMAGE_REL_BASED_HIGHLOW ? 4 : 0;
++            INT64 value = 0;
++
++            if (!len || at + len <= rva || at >= rva + size) continue;
++            if (at >= rva && at + len <= rva + size)
++            {
++                memcpy( &value, data + at - rva, len );
++                value += code->delta;
++                memcpy( data + at - rva, &value, len );
++                continue;
++            }
++            /* a part of it is in another chunk */
++            if (!read_whole( code->fd, &value, len, code->offset + (at - code->rva) )) return FALSE;
++            value += code->delta;
++            for (i = 0; i < len; i++)
++                if (at + i >= rva && at + i < rva + size) data[at + i - rva] = ((char *)&value)[i];
++        }
++        pos += rel->SizeOfBlock;
++    }
++    return TRUE;
++}
++
++
++/***********************************************************************
++ *           fill_deferred_chunk
++ *
++ * The other threads see either no access or all of the code, so it is read elsewhere and moved here.
++ * virtual_mutex must be held by caller. This may run in a signal handler.
++ */
++static BOOL fill_deferred_chunk( struct deferred_code *code, size_t idx )
++{
++    size_t pos = idx * DEFERRED_CHUNK, size = min( DEFERRED_CHUNK, code->size - pos );
++    size_t relocs_size = code->blocks ? code->blocks[idx].to - code->blocks[idx].from : 0;
++    size_t total = size + ROUND_SIZE( 0, relocs_size, host_page_mask );
++    char *data, *dest = code->base + pos;
++
++    if (code->filled[idx]) return TRUE;
++    if ((data = anon_mmap_alloc( total, PROT_READ | PROT_WRITE )) == MAP_FAILED) return FALSE;
++    if (!read_whole( code->fd, data, size, code->offset + pos )) goto failed;
++    if (relocs_size)
++    {
++        if (!read_whole( code->fd, data + size, relocs_size, code->relocs + code->blocks[idx].from )) goto failed;
++        if (!relocate_deferred_chunk( code, data, code->rva + pos, size, data + size, relocs_size )) goto failed;
++    }
++    if (mremap( data, size, size, MREMAP_MAYMOVE | MREMAP_FIXED, dest ) == MAP_FAILED) goto failed;
++    if (total > size) munmap( data + size, total - size );
++    code->filled[idx] = 1;
++    code->left--;
++    mprotect_range( dest, size, 0, 0 );
++    return TRUE;
++
++failed:
++    ERR( "could not read code at %p: %s\n", dest, strerror(errno) );
++    munmap( data, total );
++    return FALSE;
++}
++
++
++/***********************************************************************
++ *           fill_deferred_code
++ *
++ * Read the code around an address if that was put off. virtual_mutex must be held by caller.
++ */
++static BOOL fill_deferred_code( char *addr, ULONG_PTR err, int unix_prot )
++{
++    struct deferred_code *code;
++
++    LIST_FOR_EACH_ENTRY( code, &deferred_codes, struct deferred_code, entry )
++    {
++        if (addr < code->base) break;
++        if (addr >= code->base + code->size) continue;
++        /* another thread may have read it while this one was waiting for the lock */
++        if (code->filled[(addr - code->base) / DEFERRED_CHUNK])
++            return (err == EXCEPTION_READ_FAULT && (unix_prot & PROT_READ)) ||
++                   (err == EXCEPTION_EXECUTE_FAULT && (unix_prot & PROT_EXEC));
++        return fill_deferred_chunk( code, (addr - code->base) / DEFERRED_CHUNK );
++    }
++    return FALSE;
++}
++
++
++/***********************************************************************
++ *           fill_deferred_range
++ *
++ * Read all the code of a range that was put off. virtual_mutex must be held by caller.
++ */
++static void fill_deferred_range( const char *start, size_t size )
++{
++    const char *end = start + size;
++    struct deferred_code *code;
++
++    LIST_FOR_EACH_ENTRY( code, &deferred_codes, struct deferred_code, entry )
++    {
++        const char *from = max( start, code->base ), *to = min( end, code->base + code->size );
++        size_t idx;
++
++        if (from >= to) continue;
++        for (idx = (from - code->base) / DEFERRED_CHUNK; idx * DEFERRED_CHUNK < to - code->base; idx++)
++            fill_deferred_chunk( code, idx );
++    }
++}
++
++
++/***********************************************************************
++ *           mprotect_exec
++ *
++ * Wrapper for mprotect, adds PROT_EXEC if forced by force_exec_prot
++ */
++static int mprotect_exec( void *base, size_t size, int unix_prot )
++{
++    char *addr = base, *start = base, *end = addr + size;
++    struct deferred_code *code;
++
++    LIST_FOR_EACH_ENTRY( code, &deferred_codes, struct deferred_code, entry )
++    {
++        if (!code->left || addr >= code->base + code->size) continue;
++        if (end <= code->base) break;
++        addr = max( addr, code->base );
++        while (addr < min( end, code->base + code->size ))
++        {
++            size_t idx = (addr - code->base) / DEFERRED_CHUNK;
++            char *next = min( end, code->base + min( code->size, (idx + 1) * DEFERRED_CHUNK ));
++
++            /* what gets written to has to be there first */
++            if (unix_prot & PROT_WRITE && !fill_deferred_chunk( code, idx )) return -1;
++            if (!code->filled[idx])
++            {
++                /* it gets its protection once it is read */
++                if (start < addr && mprotect_pages( start, addr - start, unix_prot )) return -1;
++                start = next;
++            }
++            addr = next;
++        }
++    }
++    return start < end ? mprotect_pages( start, end - start, unix_prot ) : 0;
++}
++
++
+ /***********************************************************************
+  *           mprotect_range
+  *
+@@ -3352,6 +3601,182 @@
+ 
+ 
+ /***********************************************************************
++ *           can_defer_section
++ *
++ * Whether a section is worth being read piece by piece: a large one of an x86 program that nobody
++ * writes to. The relocations are not, since what they say has to be known first.
++ */
++static BOOL can_defer_section( const struct pe_image_info *image_info, const IMAGE_SECTION_HEADER *sec,
++                               const IMAGE_DATA_DIRECTORY *relocs, size_t file_start, size_t file_size )
++{
++    if (image_info->machine != IMAGE_FILE_MACHINE_I386 && image_info->machine != IMAGE_FILE_MACHINE_AMD64)
++        return FALSE;
++    if (sec->Characteristics & (IMAGE_SCN_MEM_WRITE | IMAGE_SCN_MEM_SHARED)) return FALSE;
++    if (file_size < DEFERRED_MIN) return FALSE;
++    if (relocs && relocs->VirtualAddress - sec->VirtualAddress < file_size) return FALSE;
++    /* otherwise it can be mapped */
++    return ((file_start | sec->VirtualAddress) & host_page_mask) != 0;
++}
++
++
++/***********************************************************************
++ *           get_file_offset
++ *
++ * Where in the file something of an image is, or 0 if not all of it is there.
++ */
++static off_t get_file_offset( const IMAGE_NT_HEADERS *nt, const IMAGE_SECTION_HEADER *sec,
++                              const IMAGE_DATA_DIRECTORY *dir )
++{
++    unsigned int i;
++
++    for (i = 0; i < nt->FileHeader.NumberOfSections; i++)
++    {
++        UINT start = dir->VirtualAddress - sec[i].VirtualAddress;
++
++        if (dir->VirtualAddress < sec[i].VirtualAddress || start >= sec[i].SizeOfRawData) continue;
++        if (dir->Size > sec[i].SizeOfRawData - start) return 0;
++        return (sec[i].PointerToRawData & ~0x1ff) + (off_t)start;
++    }
++    return 0;
++}
++
++
++/***********************************************************************
++ *           is_hybrid_image
++ *
++ * Whether an image also has ARM code, which has to be known before anything of it is relocated.
++ */
++static BOOL is_hybrid_image( int fd, IMAGE_NT_HEADERS *nt, const IMAGE_SECTION_HEADER *sec, SIZE_T total_size )
++{
++    const IMAGE_DATA_DIRECTORY *dir = get_data_dir( nt, total_size, IMAGE_DIRECTORY_ENTRY_LOAD_CONFIG );
++    IMAGE_LOAD_CONFIG_DIRECTORY cfg;
++    off_t offset;
++
++    if (nt->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC || !dir) return FALSE;
++    memset( &cfg, 0, sizeof(cfg) );
++    if (!(offset = get_file_offset( nt, sec, dir ))) return TRUE;
++    if (!read_whole( fd, &cfg, min( dir->Size, sizeof(cfg) ), offset )) return TRUE;
++    return cfg.Size > offsetof( IMAGE_LOAD_CONFIG_DIRECTORY, CHPEMetadataPointer ) && cfg.CHPEMetadataPointer;
++}
++
++
++/***********************************************************************
++ *           index_relocations
++ *
++ * Note down which relocations each chunk needs. They are read from the file once more then, since
++ * the program may do with its own copy what it likes. Whatever is unusual is not put off.
++ */
++static BOOL index_relocations( struct deferred_code *code, const char *relocs, size_t relocs_size,
++                               SIZE_T total_size )
++{
++    size_t pos = 0, from = 0, to = 0, count = (code->size + DEFERRED_CHUNK - 1) / DEFERRED_CHUNK;
++    UINT last = 0, end = code->rva + code->size;
++
++    if (!(code->blocks = malloc( count * sizeof(*code->blocks) ))) return FALSE;
++    while (pos + sizeof(IMAGE_BASE_RELOCATION) < relocs_size)
++    {
++        const IMAGE_BASE_RELOCATION *rel = (const IMAGE_BASE_RELOCATION *)(relocs + pos);
++        const USHORT *reloc = (const USHORT *)(rel + 1);
++        UINT page = rel->VirtualAddress, i;
++
++        if (!rel->SizeOfBlock || page >= total_size) break;
++        if (rel->SizeOfBlock < sizeof(*rel) || rel->SizeOfBlock > relocs_size - pos) return FALSE;
++        if ((rel->SizeOfBlock & 3) || (page & 0xfff) || page < last) return FALSE;
++        last = page;
++
++        /* the last ones of a page may reach into the next */
++        while (from < count && page + 0x1000 >= code->rva + from * DEFERRED_CHUNK) code->blocks[from++].from = pos;
++        while (to < count && page >= code->rva + (to + 1) * DEFERRED_CHUNK) code->blocks[to++].to = pos;
++
++        if (page < end && page + 0x1000 >= code->rva)
++        {
++            for (i = 0; i < (rel->SizeOfBlock - sizeof(*rel)) / sizeof(USHORT); i++)
++            {
++                UINT at = page + (reloc[i] & 0xfff), len;
++
++                switch (reloc[i] >> 12)
++                {
++                case IMAGE_REL_BASED_ABSOLUTE: continue;
++                case IMAGE_REL_BASED_HIGHLOW:  len = 4; break;
++                case IMAGE_REL_BASED_DIR64:    len = 8; break;
++                default: return FALSE;
++                }
++                if ((at < code->rva && at + len > code->rva) || (at < end && at + len > end)) return FALSE;
++            }
++        }
++        pos += rel->SizeOfBlock;
++    }
++    while (from < count) code->blocks[from++].from = pos;
++    while (to < count) code->blocks[to++].to = pos;
++    return TRUE;
++}
++
++
++/***********************************************************************
++ *           relocates_itself
++ *
++ * Whether the relocations of a page are taken care of once it is read.
++ */
++static BOOL relocates_itself( const char *page )
++{
++    struct deferred_code *code;
++
++    LIST_FOR_EACH_ENTRY( code, &deferred_codes, struct deferred_code, entry )
++        if (code->blocks && page >= code->base && page < code->base + code->size) return TRUE;
++    return FALSE;
++}
++
++
++/***********************************************************************
++ *           defer_section
++ *
++ * Put off reading a section. virtual_mutex must be held by caller.
++ */
++static BOOL defer_section( struct file_view *view, int fd, size_t start, size_t size, off_t offset,
++                           const IMAGE_DATA_DIRECTORY *relocs, off_t relocs_offset, INT_PTR delta )
++{
++    char *base = ROUND_ADDR( (char *)view->base + start + host_page_mask, host_page_mask );
++    char *end = ROUND_ADDR( (char *)view->base + start + size, host_page_mask );
++    size_t head = base - ((char *)view->base + start), tail = (char *)view->base + start + size - end;
++    size_t count = (end - base + DEFERRED_CHUNK - 1) / DEFERRED_CHUNK;
++    unsigned int vprot = VPROT_COMMITTED | VPROT_READ | VPROT_WRITECOPY;
++    struct deferred_code *code, *next;
++
++    if (!(code = calloc( 1, offsetof( struct deferred_code, filled[count] )))) return FALSE;
++    code->base   = base;
++    code->size   = end - base;
++    code->offset = offset + head;
++    code->left   = count;
++    code->rva    = base - (char *)view->base;
++    code->delta  = delta;
++    code->relocs = relocs_offset;
++    code->fd     = -1;
++    if (relocs && (!relocs_offset || !index_relocations( code, (char *)view->base + relocs->VirtualAddress,
++                                                         relocs->Size, view->size ))) goto failed;
++    if ((code->fd = fcntl( fd, F_DUPFD_CLOEXEC, 0 )) == -1) goto failed;
++
++    /* what shares its page with something else cannot wait */
++    if (head && map_file_into_view( view, fd, start, head, offset, vprot, TRUE )) goto failed;
++    if (tail && map_file_into_view( view, fd, start + size - tail, tail, offset + size - tail, vprot, TRUE ))
++        goto failed;
++    if (mprotect( base, code->size, PROT_NONE )) goto failed;
++
++    LIST_FOR_EACH_ENTRY( next, &deferred_codes, struct deferred_code, entry )
++        if (next->base > base) break;
++    list_add_before( &next->entry, &code->entry );
++    deferred_start = min( deferred_start, base );
++    deferred_end = max( deferred_end, end );
++    return TRUE;
++
++failed:
++    if (code->fd != -1) close( code->fd );
++    free( code->blocks );
++    free( code );
++    return FALSE;
++}
++
++
++/***********************************************************************
+  *           map_image_into_view
+  *
+  * Map an executable (PE format) image into an existing view.
+@@ -3364,7 +3789,7 @@
+     IMAGE_DOS_HEADER *dos;
+     IMAGE_NT_HEADERS *nt;
+     IMAGE_SECTION_HEADER *sections = NULL, *sec;
+-    IMAGE_DATA_DIRECTORY *imports, *dir;
++    IMAGE_DATA_DIRECTORY *imports, *relocs, *dir;
+     NTSTATUS status = STATUS_CONFLICTING_ADDRESSES;
+     int i;
+     off_t pos;
+@@ -3373,6 +3798,7 @@
+     char *ptr = view->base;
+     SIZE_T header_size, header_map_size, total_size = view->size;
+     SIZE_T align_mask = max( image_info->alignment - 1, page_mask );
++    BOOL deferred = FALSE, hybrid, relocated;
+     INT_PTR delta;
+ 
+     TRACE_(module)( "mapping PE file %s at %p-%p\n", debugstr_us(nt_name), ptr, ptr + total_size );
+@@ -3402,6 +3828,7 @@
+         sec = sections;
+     }
+     imports = get_data_dir( nt, total_size, IMAGE_DIRECTORY_ENTRY_IMPORT );
++    relocs = get_data_dir( nt, total_size, IMAGE_DIRECTORY_ENTRY_BASERELOC );
+ 
+     /* check for non page-aligned binary */
+ 
+@@ -3498,6 +3925,12 @@
+          *       fall back to read(), so we don't need to check anything here.
+          */
+         end = file_start + file_size;
++        if (can_defer_section( image_info, &sec[i], relocs, file_start, file_size ) && end <= st.st_size)
++        {
++            /* relocations are known once the other sections are there */
++            deferred = TRUE;
++            continue;
++        }
+         if (sec[i].PointerToRawData >= st.st_size ||
+             end > ((st.st_size + sector_align) & ~sector_align) ||
+             end < file_start ||
+@@ -3521,9 +3954,34 @@
+         }
+     }
+ 
++    hybrid = deferred && is_hybrid_image( fd, nt, sec, total_size );
++    for (i = 0; deferred && i < nt->FileHeader.NumberOfSections; i++)
++    {
++        SIZE_T map_size = ROUND_SIZE( 0, sec[i].Misc.VirtualSize ? sec[i].Misc.VirtualSize : sec[i].SizeOfRawData, align_mask );
++        SIZE_T file_start = sec[i].PointerToRawData & ~(SIZE_T)0x1ff;
++        SIZE_T file_size = ROUND_SIZE( sec[i].PointerToRawData, sec[i].SizeOfRawData, 0x1ff );
++
++        file_size = min( file_size, map_size );
++        if (!sec[i].PointerToRawData || !can_defer_section( image_info, &sec[i], relocs, file_start, file_size )) continue;
++        if (file_start + file_size > st.st_size) continue;
++
++        delta = image_info->map_addr ? image_info->map_addr - image_info->base : 0;
++        relocated = delta && reloc_may_write_range( ptr, relocs, sec[i].VirtualAddress,
++                                                    sec[i].VirtualAddress + file_size, total_size );
++        if (!hybrid && defer_section( view, fd, sec[i].VirtualAddress, file_size, file_start, relocated ? relocs : NULL,
++                                      relocated ? get_file_offset( nt, sec, relocs ) : 0, delta ))
++            continue;
++
++        if (map_file_into_view( view, fd, sec[i].VirtualAddress, file_size, file_start,
++                                VPROT_COMMITTED | VPROT_READ | VPROT_WRITECOPY, removable ))
++            goto done;
++    }
++
+ #ifdef __aarch64__
+     if ((dir = get_data_dir( nt, total_size, IMAGE_DIRECTORY_ENTRY_LOAD_CONFIG )))
+     {
++        /* the main program is mapped before faults are handled */
++        fill_deferred_range( ptr + dir->VirtualAddress, max( dir->Size, sizeof(IMAGE_LOAD_CONFIG_DIRECTORY) ));
+         if (image_info->machine == IMAGE_FILE_MACHINE_ARM64 &&
+             (machine == IMAGE_FILE_MACHINE_AMD64 ||
+              (!machine && main_image_info.Machine == IMAGE_FILE_MACHINE_AMD64)))
+@@ -3582,7 +4040,12 @@
+             IMAGE_BASE_RELOCATION *end = (IMAGE_BASE_RELOCATION *)((char *)rel + dir->Size);
+ 
+             while (rel && rel < end - 1 && rel->SizeOfBlock && rel->VirtualAddress < total_size)
+-                rel = process_relocation_block( ptr + rel->VirtualAddress, rel, delta );
++            {
++                if (relocates_itself( ptr + rel->VirtualAddress ))
++                    rel = (IMAGE_BASE_RELOCATION *)((char *)rel + rel->SizeOfBlock);
++                else
++                    rel = process_relocation_block( ptr + rel->VirtualAddress, rel, delta );
++            }
+         }
+     }
+ 
+@@ -5010,6 +5473,13 @@
+     mutex_lock( &virtual_mutex );  /* no need for signal masking inside signal handler */
+     vprot = get_host_page_vprot( page );
+ 
++    if (get_unix_prot( vprot ) != PROT_NONE && fill_deferred_code( page, err, get_unix_prot( vprot )))
++    {
++        mutex_unlock( &virtual_mutex );
++        rec->ExceptionCode = STATUS_SUCCESS;
++        return STATUS_SUCCESS;
++    }
++
+ #ifdef __APPLE__
+     /* Rosetta on Apple Silicon misreports certain write faults as read faults. */
+     if (err == EXCEPTION_READ_FAULT && (get_unix_prot( vprot ) & PROT_READ))
+@@ -5259,6 +5729,24 @@
+ 
+ 
+ /***********************************************************************
++ *           virtual_fill_deferred
++ *
++ * Make sure that the kernel can read a buffer, see struct deferred_code.
++ */
++void virtual_fill_deferred( const void *ptr, SIZE_T size )
++{
++    const char *start = ptr, *end = start + size;
++    sigset_t sigset;
++
++    if (!size || start >= deferred_end || end <= deferred_start) return;
++
++    server_enter_uninterrupted_section( &virtual_mutex, &sigset );
++    fill_deferred_range( start, size );
++    server_leave_uninterrupted_section( &virtual_mutex, &sigset );
++}
++
++
++/***********************************************************************
+  *           virtual_check_buffer_for_read
+  *
+  * Check if a memory buffer can be read, triggering page faults if needed for DIB section access.
+@@ -7350,6 +7838,7 @@
+     }
+     else
+     {
++        virtual_fill_deferred( addr, size );  /* it may be this process by its real handle */
+         SERVER_START_REQ( read_process_memory )
+         {
+             req->handle = wine_server_obj_handle( process );
+--- a/dlls/ntdll/unix/unix_private.h
++++ b/dlls/ntdll/unix/unix_private.h
+@@ -333,6 +333,7 @@
+ extern BOOL virtual_is_valid_code_address( const void *addr, SIZE_T size );
+ extern void *virtual_setup_exception( void *stack_ptr, size_t size, EXCEPTION_RECORD *rec );
+ extern BOOL virtual_check_buffer_for_read( const void *ptr, SIZE_T size );
++extern void virtual_fill_deferred( const void *ptr, SIZE_T size );
+ extern BOOL virtual_check_buffer_for_write( void *ptr, SIZE_T size );
+ extern SIZE_T virtual_uninterrupted_read_memory( const void *addr, void *buffer, SIZE_T size );
+ extern NTSTATUS virtual_uninterrupted_write_memory( void *addr, const void *buffer, SIZE_T size );
