@@ -4,8 +4,11 @@
 
 namespace clr {
 
+// Of a thread there are two objects: Thread, and InternalThread behind it.
 void startThreads();
-bool startThread(Object* internal, Object* start, u32 stack);   // System.Threading.InternalThread, a delegate
+bool startThread(Object* managed, Object* start);                // System.Threading.Thread, a delegate
+void constructInternal(Object* managed);
+void forgetThread(Object* internal);                             // its object is gone
 Object* currentThread();                                         // System.Threading.Thread
 Object* internalOf(Thread* thread);
 Thread* threadOf(Object* internal);                              // null when it is not running
@@ -14,6 +17,8 @@ void changeState(Object* internal, u32 set, u32 clear);
 u32 stateOf(Object* internal);
 void waitForFinalizers();
 void waitForForeground();                                        // until only background ones are left
+void tellDomain(const char* event, Object* about);
+void unhandled(Object* exception);                               // tells of one that ends the program
 extern Object* domain;                                           // System.AppDomain
 
 enum ThreadState : u32 { RUNNING = 0, STOP_REQUESTED = 1, BACKGROUND = 4, UNSTARTED = 8, STOPPED = 16, WAITING = 32, SUSPENDED = 64, ABORT_REQUESTED = 128 };

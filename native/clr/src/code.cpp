@@ -4,6 +4,7 @@
 #include "a64.h"
 #include "allocate.h"
 #include "helpers.h"
+#include "marshal.h"
 
 namespace clr {
 
@@ -20,6 +21,7 @@ u8 *pieceAt, *pieceEnd, *pieceReady, *methodAt, *methodReady;
 const Code** codes;                      // in the order of their addresses, only ever added to
 std::atomic<u32> codeCount;
 std::unordered_map<void*, void*> veneers;
+std::unordered_map<void*, Method*> owners;  // of the places methods can be called at before they are compiled
 
 u8* take(u8*& at, u8*& ready, const u8* end, size_t size) {
     u8* const start = at;
@@ -202,6 +204,7 @@ void* entryOf(Method* method) {
     memcpy(at, a.words.data(), 8);
     memcpy(at + 8, &method, 8);
     sys::flushCode(at, 16);
+    owners[at] = method;
     method->stub = at;
     if (void* const code = method->code.load(std::memory_order_acquire)) redirect(method, code);
     return at;
@@ -218,7 +221,16 @@ void* unboxingEntryOf(Method* method) {
     a.b(distance(entry, at + 4));
     memcpy(at, a.words.data(), 8);
     sys::flushCode(at, 8);
+    owners[at] = method;
     return method->unboxing = at;
+}
+
+Method* methodAt(void* entry) {
+    const u64 pc = u64(uintptr_t(entry));
+    if (const Code* const code = findCode(pc)) return u64(uintptr_t(code->start)) == pc ? code->method : nullptr;
+    const Guard guard(codeLock);
+    const auto found = owners.find(entry);
+    return found == owners.end() ? nullptr : found->second;
 }
 
 // ---- Interfaces
@@ -474,6 +486,26 @@ void* delegateEntry(const Shape& shape, bool shifts) {
     else a.ldr(0, 0, target);
     a.br(X16);
     return known = place(a);
+}
+
+void* callbackPiece(const void* about, void* handler) {
+    Asm a;
+    a.stp(FP, LR, SP, -176, Asm::BEFORE);
+    a.movSp(FP, SP);
+    for (u8 n = 0; n < 8; n += 2) a.stp(n, u8(n + 1), SP, 16 + n * 8);
+    a.str(8, SP, 80);
+    for (u8 n = 0; n < 8; n += 2) a.pair(false, n, u8(n + 1), SP, 96 + n * 8, Asm::OFFSET, true);
+    a.mov(true, 0, u64(uintptr_t(about)));
+    a.addImm(true, 1, SP, 16);
+    a.addImm(true, 2, SP, 96);
+    a.addImm(true, 3, SP, 176);
+    callOut(a, handler);
+    a.ldr(1, SP, 24);
+    for (u8 n = 0; n < 4; n += 2) a.pair(true, n, u8(n + 1), SP, 96 + n * 8, Asm::OFFSET, true);
+    a.ldp(FP, LR, SP, 176, Asm::AFTER);
+    a.ret();
+    const Guard guard(codeLock);
+    return place(a);
 }
 
 } // namespace clr

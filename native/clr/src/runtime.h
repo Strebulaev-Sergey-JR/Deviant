@@ -54,7 +54,7 @@ u32 classSize(int number);
 // A call out of compiled code into code that keeps no chain of frames, or back into compiled code.
 struct Crossing {
     Crossing* before;
-    u64 frame, pc;           // the compiled code that called out
+    const u64* frame;        // of the piece that called out; whoever called that is told there
 };
 
 // A finally block or a filter the engine runs in the frame of its method.
@@ -86,7 +86,7 @@ struct Thread {
     bool ownStart = false, leaving = false;
     sys::Registers stopped = {};
     bool isStopped = false;
-    void* pending = nullptr;         // what a failing call left for the one after it
+    i32 error = 0;                   // what the last function of the system said, for those who ask later
     Class* initWaits = nullptr;      // the class whose initializer it waits for
     Thread* next = nullptr;
 };
@@ -134,7 +134,10 @@ Object* objectAt(const void* pointer);                     // the object an addr
 bool isMarked(const Object* object);                       // while the world stands still
 void wantFinalizer(Object* object, bool on);
 Object* nextFinalizable();                                 // null when there is none
-void waitForFinalizable(u32 milliseconds);
+void waitForFinalizable();                                 // or until it is woken
+void wakeFinalizer();
+bool isMarking();
+void giveShaded(Thread* thread);
 void addEphemerons(Array* array);
 extern Object* tombstone;                                  // stands for a key that is gone
 extern void (*onCollection)(int stage);                    // 0 it begins, 1 the marks are complete, 2 it is over
@@ -203,7 +206,7 @@ Method* constructorOf(Class* cls, std::initializer_list<Class*> parameters);
 template <class T> T get(Object* object, Field* field) { return object->at<T>(field->offset); }
 Field* fieldOf(Class* cls, const char* name);              // ends the program when it is not there
 // A field of a class of the library by its name, looked up once.
-#define CLR_FIELD(cls, name) ([]() -> Field* { static Field* const field = fieldOf(cls, name); return field; }())
+#define CLR_FIELD(cls, name) ([&]() -> Field* { static Field* const field = fieldOf(cls, name); return field; }())
 
 void start(const char* library);                           // the class library's folder
 bool started();

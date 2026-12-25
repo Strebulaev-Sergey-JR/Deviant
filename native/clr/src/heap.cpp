@@ -91,6 +91,7 @@ struct Queue { Lasting<Object*> items; std::atomic<u32> taken{0}; };
 Queue finalizing;
 std::mutex finalizeLock;
 std::condition_variable finalizeAsked;
+bool finalizerWoken;
 Spin finalizableLock;
 
 // ---- Handles: slots in chunks that never move
@@ -181,7 +182,7 @@ void look(Object* object) {
 
 void takeHanded() {
     for (Handed* one = handed.exchange(nullptr, std::memory_order_acquire); one;) {
-        for (u32 n = 0; n < one->count; n++) grey.push(one->items[n]);
+        for (u32 n = 0; n < one->count; n++) { mark(one->items[n]); grey.push(one->items[n]); }
         Handed* const next = one->next;
         sys::freePages(reinterpret_cast<u8*>(one), sizeof(Handed));
         one = next;
@@ -597,10 +598,13 @@ void shade(Object* object) {
     // First into the list and then the mark: the world may stand still between any two steps.
     thread->shaded->push_back(object);
     mark(object);
-    if (thread->shaded->size() < 510) return;
+    if (thread->shaded->size() == 510) giveShaded(thread);
+}
+void giveShaded(Thread* thread) {
+    if (thread->shaded->empty()) return;
     Handed* const piece = table<Handed>(1);
-    piece->count = 510;
-    memcpy(piece->items, thread->shaded->data(), 510 * 8);
+    piece->count = u32(thread->shaded->size());
+    memcpy(piece->items, thread->shaded->data(), piece->count * 8);
     piece->next = handed.load();
     while (!handed.compare_exchange_weak(piece->next, piece, std::memory_order_release)) {}
     thread->shaded->clear();
@@ -664,10 +668,17 @@ Object* nextFinalizable() {
     finalizing.taken++;
     return object;
 }
-void waitForFinalizable(u32 milliseconds) {
+void waitForFinalizable() {
     std::unique_lock guard(finalizeLock);
-    finalizeAsked.wait_for(guard, std::chrono::milliseconds(milliseconds), [] { return finalizing.taken != finalizing.items.size; });
+    finalizeAsked.wait(guard, [] { return finalizerWoken || finalizing.taken != finalizing.items.size; });
+    finalizerWoken = false;
 }
+void wakeFinalizer() {
+    const std::lock_guard guard(finalizeLock);
+    finalizerWoken = true;
+    finalizeAsked.notify_all();
+}
+bool isMarking() { return markingNow; }
 void addEphemerons(Array* array) { ephemerons.add(array); }
 
 // ---- Handles

@@ -15,7 +15,8 @@ struct Step {
     const Crossing* across = nullptr;        // the next one is told here and not by the chain
     const Thread* thread;
 
-    Step(const Thread* from, const void* start) : record(static_cast<const u64*>(start)), thread(from) {}
+    // Whatever lies above the last call out of compiled code is passed over: there may be no chain.
+    Step(const Thread* from, const void* start, const Crossing* out) : record(static_cast<const u64*>(start)), across(out), thread(from) {}
     bool on(const u64* at) const {
         const u8* const place = reinterpret_cast<const u8*>(at);
         return place >= thread->low && place + 16 <= thread->high && !(uintptr_t(at) & 7);
@@ -24,17 +25,13 @@ struct Step {
     bool next() {
         boundary = nullptr;
         for (;;) {
-            if (across) {
-                frame = {across->pc, across->frame, nullptr, nullptr};
-                record = reinterpret_cast<const u64*>(across->frame);
-                across = nullptr;
-            } else {
-                if (!on(record)) return false;
-                frame = {record[1], record[0], nullptr, nullptr};
-                const u64* const before = reinterpret_cast<const u64*>(record[0]);
-                if (before <= record) return false;
-                record = before;
-            }
+            if (across) record = across->frame;
+            across = nullptr;
+            if (!on(record)) return false;
+            frame = {record[1], record[0], nullptr, nullptr};
+            const u64* const before = reinterpret_cast<const u64*>(record[0]);
+            if (before <= record) return false;
+            record = before;
             if (frame.pc == u64(uintptr_t(stubs.invokeReturn))) {
                 boundary = *reinterpret_cast<Entering* const*>(frame.frame + ENTERING);
                 across = boundary->out;
@@ -103,13 +100,16 @@ void keepTrace(Object* exception, const std::vector<u64>& trace, bool fresh) {
     Thread* const thread = self();
     thread->running = exception;
     const void* const start = __builtin_frame_address(0);
+    // What runs from here on, runs as if the call out was over.
+    const Crossing* const out = thread->out;
+    thread->out = nullptr;
     const Guarded* found = nullptr;
     u64 goal = 0;
     bool filtered = false;
     {
         // First who takes it, while everything is still as it was.
         std::vector<u64>* trace = new std::vector<u64>();
-        for (Step step(thread, start); step.next();) {
+        for (Step step(thread, start, out); step.next();) {
             if (step.boundary) { goal = step.frame.frame; break; }
             trace->push_back(u64(uintptr_t(step.frame.method)));
             trace->push_back(u64(i64(lineAt(step.frame.code, step.frame.pc - 4))));
@@ -128,7 +128,7 @@ void keepTrace(Object* exception, const std::vector<u64>& trace, bool fresh) {
         eachFrame([](const Frame& frame) { note("    at %s", nameOf(frame.method, true).c_str()); return true; });
         fatal("the program cannot go on");
     }
-    for (Step step(thread, start); step.next();) {
+    for (Step step(thread, start, out); step.next();) {
         const Frame& frame = step.frame;
         if (step.boundary) {
             forget(thread, frame.frame);
@@ -176,7 +176,7 @@ bool onFault(sys::Registers& registers, sys::Fault, u64) {
 void watchFaults() { sys::onFault(onFault); }
 
 void walk(bool (*each)(const Frame& frame, void* data), void* data) {
-    for (Step step(self(), __builtin_frame_address(0)); step.next();) if (!step.boundary && !each(step.frame, data)) return;
+    for (Step step(self(), __builtin_frame_address(0), self()->out); step.next();) if (!step.boundary && !each(step.frame, data)) return;
 }
 
 Method* callerOf(int skip) {

@@ -117,7 +117,7 @@ i64 foldInt(Op op, K kind, i64 a, i64 b, bool* good) {
         case Op::ShrU: return done(x >> by);
         case Op::DivU: if (y) return done(x / y); break;
         case Op::RemU: if (y) return done(x % y); break;
-        case Op::Div: if (y && y != done(~0ull)) return wide ? a / b : i64(i32(a) / i32(b)); break;
+        case Op::Div: if (y && b != -1) return wide ? a / b : i64(i32(a) / i32(b)); break;
         case Op::Rem: if (y && b != -1) return wide ? a % b : i64(i32(a) % i32(b)); break;
         default: break;
     }

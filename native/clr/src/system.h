@@ -54,6 +54,25 @@ void nameThread(const char* name);
 void lowerPriority();
 int cores();
 
+// ---- The machine and who uses it
+
+#ifdef _WIN32
+constexpr bool WINDOWS = true;
+#else
+constexpr bool WINDOWS = false;
+#endif
+std::string osVersion();
+std::string userName();
+std::string machineName();
+i32 processId();
+bool variable(const char* name, std::string& value);
+void setVariable(const char* name, const char* value);  // null takes it away
+std::vector<std::string> variables();
+std::string folder(i32 which);             // Environment.SpecialFolder
+std::vector<std::string> drives();
+std::string fullPath(const char* path);
+bool isTerminal(intptr_t file);
+
 Thread* current();
 void setCurrent(Thread* thread);
 
@@ -85,6 +104,10 @@ void onFault(bool (*handler)(Registers& registers, Fault kind, u64 address));
 
 // ---- Libraries and calls into them
 
+// Memory that code outside gives back or gets to keep.
+void* allocateNative(size_t size);
+void freeNative(void* at);
+void* reallocateNative(void* at, size_t size);
 void* loadLibrary(const char* name, std::string* why);
 void* findSymbol(void* library, const char* name);
 i32 lastError();

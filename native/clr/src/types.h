@@ -90,7 +90,7 @@ struct Method {
     bool isAbstract() const { return flags & flag::ABSTRACT; }
     bool isInternal() const { return impl & flag::INTERNAL_CALL; }
     bool isPInvoke() const { return flags & flag::PINVOKE; }
-    bool isGenericDefinition() const { return arguments && definition == nullptr; }
+    bool isGenericDefinition() const { return arguments && !extra; }
     bool isCtor() const { return (flags & flag::SPECIAL_NAME) && same(name, ".ctor"); }
     bool isCctor() const { return (flags & flag::SPECIAL_NAME) && same(name, ".cctor"); }
 };
@@ -246,6 +246,7 @@ bool fail(Class* cls, const char* pattern, ...) __attribute__((format(printf, 2,
 Method* methodFromToken(Image* image, u32 token, const Context& context);
 Field* fieldFromToken(Image* image, u32 token, const Context& context);
 Method* instantiate(Method* definition, const std::vector<Type*>& arguments);
+Method* genericDefinitionOf(Method* method);        // before its types were chosen, or itself
 Method* methodIn(Class* cls, Method* definition);  // the method of a class with chosen types that belongs to one of the open class
 Method* findMethod(Class* cls, const char* name, int parameters = -1, bool parents = true);
 Field* findField(Class* cls, const char* name, bool parents = true);

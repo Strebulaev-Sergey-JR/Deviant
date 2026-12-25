@@ -356,7 +356,6 @@ struct Allocator {
 
     void moves() {
         for (Ins* const value : values) {
-            Spot last;
             const Interval* before = nullptr;
             for (const Interval* part = value->interval; part; part = part->next) {
                 if (part->ranges.empty()) continue;

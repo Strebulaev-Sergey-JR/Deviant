@@ -79,7 +79,6 @@ i32 lineAt(const Code* code, u64 pc);
 
 // The compiler. The entry can be called at once.
 void* compile(Method* method, std::string* why = nullptr);
-Method* synthetic(const char* name, Class* cls, Sig* sig);  // made up by the engine
 
 // Pieces of machine code that cannot be said in C++.
 struct Stubs {
@@ -123,6 +122,7 @@ using Resume = void (*)(const void* handler, u64 frame, u64 stack, Object* excep
 void* specialCode(Method* method);       // of methods that are only a few instructions
 void* delegateEntry(const Shape& shape, bool shifts);
 void* veneer(void* function);            // a place within reach that goes on to a function of ours
+void* callbackPiece(const void* about, void* handler);  // what code outside may call; the handler gets all registers
 u64 addressOf(SymKind kind, void* of, i64 plus);
 
 } // namespace clr

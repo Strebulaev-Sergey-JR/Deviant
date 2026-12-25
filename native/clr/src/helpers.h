@@ -15,7 +15,6 @@ Object* boxNullable(Class* cls, const void* value);
 void unboxNullable(void* to, Object* object, Class* cls);
 void checkElement(Array* array, Object* value);
 void checkArray(Array* array, Class* element);
-void* rankedElement(Array* array, const i32* indexes, u32 size);
 void raise(Object* exception);
 void raiseAgain(Object* exception);
 void raiseIndex();
@@ -24,7 +23,6 @@ void raiseDivide();
 void raiseOverflow();
 void raiseMissing(const char* space, const char* name, const char* text);
 void* virtualEntry(Object* object, Method* method);
-void* interfaceEntry(VTable* table, Method* method);
 Object* makeDelegate(Class* cls, Object* target, Method* method);
 Object* makeDelegateFrom(Class* cls, Object* target, void* entry);
 void copy(void* to, const void* from, u64 size);
@@ -39,6 +37,5 @@ void lock(Object* object);
 void unlock(Object* object);
 Object* typeOf(Object* object);
 void* perThread(u32 offset);
-Object* typedReference(void* value, Class* cls);
 
 } // namespace clr::help

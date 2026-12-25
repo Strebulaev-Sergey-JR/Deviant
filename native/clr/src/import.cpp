@@ -312,10 +312,17 @@ bool Importer::run() {
         missingHere();
         return true;
     }
-    if (!prepare(root)) return false;
+    Method* const method = root.method;
+    const bool made = method->special != Special::None || method->isInternal() || method->isPInvoke();
+    if (made) {
+        root.image = method->cls->image;
+        root.context = contextOf(method);
+    } else if (!prepare(root)) {
+        return false;
+    }
     level = &root;
     now = c.newBlock();
-    regionsOf(root);
+    if (!made) regionsOf(root);
 
     // What comes in through registers and the stack.
     const Shape& shape = *c.shape;
@@ -366,7 +373,7 @@ bool Importer::run() {
         store(M::I64, slotAddress(root.monitor), 0, object, nullptr, 0);
         helper(help::lock, K::None, {object});
     }
-    if (!importBody(root)) return false;
+    if (made ? !importMade(root) : !importBody(root)) return false;
     // Where a finally block goes on is known once all of them are done.
     for (Handler* const handler : c.handlers) {
         if (!handler->leave) continue;
@@ -1121,8 +1128,8 @@ void Importer::binary(u16 op) {
     if (to >= Op::AddOvf && to <= Op::MulOvfU && a->op == Op::Const && b->op == Op::Const) {
         i64 sum = 0;
         const bool wide = kind == K::I64;
-        const bool over = to == Op::AddOvf ? (wide ? __builtin_add_overflow(a->imm, b->imm, &sum) : (sum = a->imm + b->imm) != i32(sum)) :
-            to == Op::MulOvf ? (wide ? __builtin_mul_overflow(a->imm, b->imm, &sum) : (sum = a->imm * b->imm) != i32(sum)) : true;
+        const bool over = to == Op::AddOvf ? (wide ? __builtin_add_overflow(a->imm, b->imm, &sum) : i64(i32(sum = a->imm + b->imm)) != a->imm + b->imm) :
+            to == Op::MulOvf ? (wide ? __builtin_mul_overflow(a->imm, b->imm, &sum) : i64(i32(sum = a->imm * b->imm)) != a->imm * b->imm) : true;
         if (!over) return push(number(kind, sum), type);
     }
     push(emit(to, kind, a, b), type);

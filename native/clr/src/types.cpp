@@ -161,8 +161,6 @@ bool layFieldsOut(Class* cls) {
     std::vector<u32> words;
     if (parent && parent != known.valueType) eachPointer(parent->pointers, [&](u32 word) { words.push_back(word); });
     bool blittable = parent ? parent->blittable : true;
-    u32 instanceFields = 0;
-    for (const Field& field : cls->fields) instanceFields += !field.isStatic();
     if (!layout && cls->fields.count && !(cls == known.valueType)) blittable = false;
     // References come first in classes that leave the order to us; Unity reads a List as it was written.
     const bool grouped = !layout && !cls->valueType &&
@@ -1200,6 +1198,8 @@ Method* methodIn(Class* cls, Method* definition) {
     }
     return definition;
 }
+
+Method* genericDefinitionOf(Method* method) { return method->arguments && method->extra && method->special == Special::None ? static_cast<Method*>(method->extra) : method; }
 
 Method* instantiate(Method* definition, const std::vector<Type*>& arguments) {
     const Guard guard(typeLock);

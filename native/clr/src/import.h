@@ -18,6 +18,8 @@ struct Value {
     bool isStruct() const { return slot != nullptr; }
 };
 
+struct Outside;
+
 struct Importer {
     struct Entry { Slot* slot; Type* type; };
     struct Point { Block* block = nullptr; std::vector<Entry> stack; bool known = false, done = false; };
@@ -107,6 +109,12 @@ struct Importer {
     void importLeave(u32 at, u32 target);
     bool one(const il::Instruction& ins, const il::Instruction* next);
     void importHandlers(i32 region);
+
+    // ---- Methods without IL of their own (marshal.cpp)
+    bool importMade(Level& own);
+    void importAsync(Level& own);
+    void importNative(const Outside& outside, Sig* sig, std::vector<Value>& arguments, Ins* target);
+    void callOutside(Sig* sig, std::vector<Value>& arguments, Ins* target);
 
     // ---- Instructions
     void binary(u16 op);

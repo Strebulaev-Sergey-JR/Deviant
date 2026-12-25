@@ -392,6 +392,9 @@ void onFault(bool (*handler)(Registers&, Fault, u64)) {
     sigaction(SIGBUS, &action, &older[1]);
 }
 
+void* allocateNative(size_t size) { return malloc(size ? size : 1); }
+void freeNative(void* at) { free(at); }
+void* reallocateNative(void* at, size_t size) { return realloc(at, size ? size : 1); }
 void* loadLibrary(const char* name, std::string* why) {
     void* const library = dlopen(*name ? name : nullptr, RTLD_LAZY);
     if (!library && why) *why = dlerror();
