@@ -1794,11 +1794,10 @@ const uint32_t* Translator::translate(uint64_t key, uint64_t& end, bool once) {
         mark(0);
         wayAgain();
         startCode = this->Assembler::code;
-        // Jumps are changed when it is known where they go. The first word must stay as it is, for it
-        // makes way for one that leads to another look.
-        const Op op = code.front().op;
-        if (care == Care::Watched && (op == Op::Jump || op == Op::JumpIf || op == Op::JumpIfZeroCount)) nothing();
     }
+    // Jumps are changed when it is known where they go. The first word must stay as it is, for it makes
+    // way for one that leads to another look.
+    const auto keepFirst = [this] { if (care == Care::Watched && this->Assembler::code == startCode) nothing(); };
     ahead = uint32_t(startCode - firstWord);
     if (care == Care::Loose) lookAtItself();
     findStack();
@@ -1806,6 +1805,7 @@ const uint32_t* Translator::translate(uint64_t key, uint64_t& end, bool once) {
         if (!lets(code[n].op)) settleAll();
         wanted = live[n];
         mark(uint32_t(code[n].pc - pc));
+        if (code[n].op == Op::Jump || code[n].op == Op::JumpIf || code[n].op == Op::JumpIfZeroCount) keepFirst();
         wrote = false;
         write(code[n]);
         if (wrote && n + 1 < code.size()) {
@@ -1826,6 +1826,7 @@ const uint32_t* Translator::translate(uint64_t key, uint64_t& end, bool once) {
         }
     }
     settleAll();
+    keepFirst();
     if (!last.endsBlock()) go(at);
     for (size_t n = 0; n < late.size(); n++) {
         bind(late[n]->from);

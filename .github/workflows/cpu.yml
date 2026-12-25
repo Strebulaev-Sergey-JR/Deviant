@@ -71,6 +71,46 @@ jobs:
           name: written${{ matrix.bits }}
           path: written*.txt
 
+  # The programs once more, through this translator and through that of the main branch in turns, since
+  # one runner is not like another.
+  speed:
+    if: github.event_name == 'workflow_dispatch'
+    needs: right
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: right
+          path: right
+      - name: Compare
+        run: |
+          git worktree add -q old origin/main
+          for side in . old; do
+            (cd $side && g++ -std=c++20 -O2 -march=armv8-a -fwrapv -static -pthread -o check native/cpu/src/*.cpp \
+              native/cpu/test/check.cpp native/cpu/test/program.cpp)
+          done
+          lscpu | grep -i 'model name' || true
+          for bits in 64 32; do
+            # Only what comes after the pieces: what each program gives.
+            tail -c 44 right/right$bits.bin > end.bin
+            for turn in 1 2 3 4 5; do
+              for side in . old; do
+                setarch -R $side/check $bits 0 right/program$bits.bin end.bin | sed "s/^/$side /" >> times$bits.txt || true
+              done
+            done
+            echo "== $bits bits: the best of five in ms, before and now, and compiled for this processor"
+            awk '$2 == "right" && $3 == "program" { sub(",", "", $4); key = $5 " " $4; if (!(key in seen)) { seen[key] = 1; order[++count] = key }
+                time = $7 + 0; own = $13 + 0
+                if (!(($1, key) in best) || time < best[$1, key]) best[$1, key] = time
+                if (!(key in native) || own < native[key]) native[key] = own }
+              END { for (n = 1; n <= count; n++) printf "%-12s %8.2f %8.2f %8.2f\n", order[n], best["old", order[n]], best[".", order[n]], native[order[n]] }' times$bits.txt
+          done
+
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

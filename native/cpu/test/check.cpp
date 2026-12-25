@@ -206,8 +206,8 @@ bool looksAgain(cpu::Options options) {
         expect("code that is jumped to straight", gives(8) && runner.counts().kept == 3);
         expect("the jump still joined", gives(8) && gives(8) && runner.counts().entries <= entries + 4);
         // A stretch that starts with a jump, and rests while the place it goes to is made anew.
-        // At 64: jmp to 96; at 96: mov eax, 1; int3
-        const uint8_t jump[] = {0xEB, 30}, last[] = {0xB8, 1, 0, 0, 0, 0xCC};
+        // At 64: nop; jmp to 96; at 96: mov eax, 1; int3
+        const uint8_t jump[] = {0x90, 0xEB, 29}, last[] = {0xB8, 1, 0, 0, 0, 0xCC};
         memcpy(at + 64, jump, sizeof(jump));
         memcpy(at + 96, last, sizeof(last));
         const auto from = [&](uint32_t place, uint32_t number) {
@@ -219,7 +219,7 @@ bool looksAgain(cpu::Options options) {
             at[97] = n;
             runner.forget(CODE + 64, 64);
             expect("where a jump leads", from(96, n));
-            at[65] = n % 2 ? 30 : 62;
+            at[66] = n % 2 ? 29 : 61;
             memcpy(at + 128, last, sizeof(last));
             at[129] = 77;
             expect("a jump that changed", from(64, n % 2 ? n : 77) && from(64, n % 2 ? n : 77));
