@@ -83,41 +83,49 @@ static ULONG timesStopped(HANDLE thread) {
 bool rescue(Lock& lock, Seen& seen) {
     // Whoever stopped the thread may let it go on just while we have it going ourselves. That would
     // be lost, and the thread would stand still for good. Programs that only take a look, as
-    // browsers do all the time, are done in far less than these waits. One that stays stopped for
-    // longer was most likely stopped by a thread that waits for the lock itself.
-    constexpr uint32_t WAITS = 3;
-    const uint32_t owner = __atomic_load_n(&lock.value, __ATOMIC_RELAXED) & ~1u, me = self();
-    if (!owner) return false;
-    if (owner != seen.owner) seen = {owner, 0};
+    // browsers do all the time, are done in far less than this. One that stays stopped for longer
+    // was most likely stopped by a thread that waits for the lock itself.
+    constexpr uint64_t LONG_ENOUGH = 30000000;
+    uint64_t now = __atomic_load_n(&lock.word, __ATOMIC_ACQUIRE);
+    const uint32_t owner = uint32_t(now) & ~1u, me = self();
+    // One helper is enough.
+    if (!owner || now >> 32) return false;
     HANDLE thread = nullptr;
     OBJECT_ATTRIBUTES none = {};
     none.Length = sizeof(none);
     struct { HANDLE process, thread; } id = {nullptr, reinterpret_cast<HANDLE>(uint64_t(owner))};
     if (NtOpenThread(&thread, THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, &none, &id)) return false;
-    seen.still = timesStopped(thread) ? seen.still + 1 : 0;
-    uint32_t nobody = 0;
-    if (seen.still < WAITS || !__atomic_compare_exchange_n(&lock.saving, &nobody, 1, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
+    // Whether it has stood still for so long, and with the lock all the time.
+    const auto stands = [&] {
+        const uint32_t turn = __atomic_load_n(&lock.turn, __ATOMIC_RELAXED);
+        const uint64_t time = ticks();
+        if (!timesStopped(thread)) seen.owner = 0;
+        else if (seen.owner != owner || seen.turn != turn) seen = {owner, turn, time};
+        else return time - seen.since >= LONG_ENOUGH;
+        return false;
+    };
+    // From then on the owner can only give the lock to us.
+    bool found = stands(), next = false;
+    while (found && !next && uint32_t(now | 1) == (owner | 1) && !(now >> 32)) {
+        next = lock.change(now, uint64_t(me) << 32 | owner | 1);
+    }
+    if (!next) {
         NtClose(thread);
         return false;
     }
-    __atomic_store_n(&lock.heir, me, __ATOMIC_RELAXED);
     __atomic_store_n(&lock.held, owner, __ATOMIC_RELEASE);
     ULONG times = 0;
-    bool ours = false;
-    for (;;) {
-        uint32_t now = __atomic_load_n(&lock.value, __ATOMIC_ACQUIRE);
-        ours = (now & ~1u) == me;
-        // It may also have given the lock back a moment before it was asked to hand it over.
-        if ((now & ~1u) != owner) break;
-        if (seen.still >= WAITS) {
+    for (;; found = stands()) {
+        now = __atomic_load_n(&lock.word, __ATOMIC_ACQUIRE);
+        if ((uint32_t(now) & ~1u) == me) break;
+        if (found) {
             for (ULONG before = 0; !NtResumeThread(thread, &before) && before;) {
                 times++;
                 if (before == 1) break;
             }
-            seen.still = 0;
+            seen.owner = 0;
         }
-        if ((now & 1) || lock.take(now, now | 1)) waitWhile(&lock.value, now | 1);
-        seen.still = timesStopped(thread) ? seen.still + 1 : 0;
+        waitWhile(lock.half(), uint32_t(now));
     }
     if (times) {
         for (ULONG n = 0; n < times; n++) NtSuspendThread(thread, nullptr);
@@ -127,11 +135,9 @@ bool rescue(Lock& lock, Seen& seen) {
         NtGetContextThread(thread, &context);
     }
     NtClose(thread);
-    seen.still = 0;
     __atomic_store_n(&lock.held, 0, __ATOMIC_RELEASE);
-    __atomic_store_n(&lock.saving, 0, __ATOMIC_RELEASE);
     wake(&lock.held);
-    return ours;
+    return true;
 }
 
 double sine(double x) { return ::sin(x); }
