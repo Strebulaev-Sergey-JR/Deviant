@@ -23,13 +23,22 @@ function(add_shader output source)
         OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${output}
         COMMAND ${GLSLC} -fshader-stage=compute --target-env=vulkan1.0 -O -mfmt=num ${ARGN}
                 -o ${CMAKE_CURRENT_BINARY_DIR}/${output} ${CMAKE_CURRENT_SOURCE_DIR}/${source}
-        DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${source}
+        DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${source} ${PARTS}
         VERBATIM)
 endfunction()
 
-add_shader(decode.spv.inc decode.comp)
+file(GLOB PARTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.glsl ${CMAKE_CURRENT_SOURCE_DIR}/*.inc
+     ${CMAKE_CURRENT_SOURCE_DIR}/places.h)
+set(SHADERS)
+foreach(shader decode etc2 eac astc)
+    add_shader(${shader}.spv.inc ${shader}.comp)
+    list(APPEND SHADERS ${CMAKE_CURRENT_BINARY_DIR}/${shader}.spv.inc)
+endforeach()
+# One target makes them, or those who need them would do so at the same time.
+add_custom_target(shaders DEPENDS ${SHADERS})
 
-add_library(gamedeck_bcn SHARED layer.cpp commands.cpp ${CMAKE_CURRENT_BINARY_DIR}/decode.spv.inc)
+add_library(gamedeck_bcn SHARED layer.cpp commands.cpp tables.cpp)
+add_dependencies(gamedeck_bcn shaders)
 target_include_directories(gamedeck_bcn PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${vulkan_headers_SOURCE_DIR}/include)
 set_target_properties(gamedeck_bcn PROPERTIES CXX_VISIBILITY_PRESET hidden)
 target_compile_options(gamedeck_bcn PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
@@ -68,4 +77,11 @@ if(NOT ANDROID)
         ${CMAKE_CURRENT_BINARY_DIR}/fetch2d.spv.inc ${CMAKE_CURRENT_BINARY_DIR}/fetch3d.spv.inc)
     target_include_directories(bcn_test PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${vulkan_headers_SOURCE_DIR}/include)
     target_link_libraries(bcn_test PRIVATE vulkan)
+
+    # How close to the blocks comes what stands in for them.
+    add_executable(bcn_quality test/quality.cpp tables.cpp)
+    add_dependencies(bcn_quality shaders)
+    target_include_directories(bcn_quality PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${vulkan_headers_SOURCE_DIR}/include)
+    target_compile_options(bcn_quality PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+    target_link_libraries(bcn_quality PRIVATE vulkan)
 endif()
