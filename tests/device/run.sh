@@ -110,34 +110,32 @@ stacks() { # name
     wait
     sudo chmod a+r "$results"/*
 }
-n=101 kept=0
-for kind in OWN OWN OWN OWN OWN OWN OWN OWN READY READY READY; do
-    n=$((n + 1))
+# Which of the other tests makes Steam's browser come up? One after the other, with Steam after each.
+opens() { # name, variables
+    ready=$(state steamui_html BrowserReady)
+    launch=$((launch + 1))
     on am force-stop $package
-    sleep 3
-    echo "{\"program\":null,\"screen\":\"AUTO\",\"frameLimit\":\"GAME\",\"controls\":\"GAMEPAD\",\"touch\":\"DIRECT\",\"startSteam\":true,\"translator\":\"$kind\"}" > "$results/999.json"
-    device push "$results/999.json" /data/local/tmp/999.json >/dev/null
-    as_app "cp /data/local/tmp/999.json files/settings/999.json"
-    created=$(state steamui_html CreateResponse) ready=$(state steamui_html BrowserReady) signing=$(state steamui_login SetLoginState)
-    device logcat -c
-    on "am start -n $package/.play.GameActivity --el launch $n --ei app 999 $signin --es variables 'WINEDEBUG=err+all,+timestamp,+pid'" >/dev/null
-    began=$SECONDS
-    while [ $((SECONDS - began)) -lt 60 ]; do pgrep -f 'cef.win64.steamwebhelper.exe' >/dev/null && break; sleep 0.5; done
-    browser=$((SECONDS - began))
-    while [ $((SECONDS - began - browser)) -lt 9 ]; do [ "$(state steamui_html BrowserReady)" -gt "$ready" ] && break; sleep 0.5; done
-    if [ "$(state steamui_html BrowserReady)" -le "$ready" ] && [ $kept -lt 3 ]; then
-        kept=$((kept + 1))
-        stacks "stand-$n"
-    elif [ $n = 109 ] && [ $kept -gt 0 ]; then
-        stacks "good-$n"
-    fi
-    while [ $((SECONDS - began)) -lt 45 ]; do [ "$(state steamui_login SetLoginState)" -gt "$signing" ] && break; sleep 1; done
-    say "$n $kind: browser started after $browser s; created $(($(state steamui_html CreateResponse) - created)), ready $(($(state steamui_html BrowserReady) - ready)), signing in $(($(state steamui_login SetLoginState) - signing)) after $((SECONDS - began)) s"
-    collect "time-$n"
-    for log in console_log bootstrap_log steamui_html steamui_login connection_log webhelper cef_log; do
-        as_app "cat \"$logs/$log.txt\"" > "$results/time-$n.$log.txt" 2>&1
-    done
-done
+    sleep 2
+    on "am start -n $package/.play.GameActivity --el launch $launch --ez steam true $signin --es variables '$2'" >/dev/null
+    for i in $(seq 25); do [ "$(state steamui_html BrowserReady)" -gt "$ready" ] && break; sleep 1; done
+    say "Steam after $1: ready $(($(state steamui_html BrowserReady) - ready))"
+    collect "after-$1"
+}
+opens nothing ''
+opens traced 'WINEDEBUG=err+all,+msg,+win,+pid,+timestamp'
+opens again ''
+start window.exe "WINEDEBUG=err+all,+loaddll"
+wait_for '^window' 60; sleep 3
+on input tap 750 300; sleep 1
+on input keyevent KEYCODE_A; sleep 1
+on input swipe 1142 626 1142 626 300; sleep 3
+opens touched ''
+start window32.exe "WINEDEBUG=err+all,+loaddll"
+wait_for '^window' 60; sleep 5
+opens window32 ''
+start vulkan.exe "WINEDEBUG=err+all"
+wait_for 'frames 200|failed|no device|cannot|missing' 60; sleep 3
+opens vulkan ''
 echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false,"translator":"OWN"}' > "$results/0.json"
 device push "$results/0.json" /data/local/tmp/0.json >/dev/null
 as_app "cp /data/local/tmp/0.json files/settings/0.json"
@@ -147,6 +145,7 @@ for round in 1 2 3; do
     collect "looking$round"
     grep -E 'FAILED|looking|alone|of 4000|not there|code number|ended with|failed$' "$results/looking$round.test.log"
 done
+opens cpu64 ''
 exit 0
 fi
 
