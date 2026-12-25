@@ -151,7 +151,14 @@ TEST(video_pictures_change) {
         right(p, 0, 0);
         right(p, 31, 15);
     }
-    // Drawn into, plane by plane.
+}
+
+// The planes drawn into, one after the other.
+TEST(video_drawn_into) {
+    const UINT W = 32, H = 16;
+    auto vs = vertexShader(SHADERS);
+    context->VSSetShader(vs, nullptr, 0);
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     auto r = picture(W, H, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET);
     P<ID3D11Texture2D> drawn;
     OK(device->CreateTexture2D(&r, nullptr, &drawn));
