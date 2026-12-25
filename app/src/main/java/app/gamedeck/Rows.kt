@@ -63,8 +63,15 @@ class Rows(private val column: LinearLayout) {
         setOnClickListener { done() }
     }
 
-    fun toggle(icon: Int, name: Int, note: Int? = null, on: () -> Boolean, change: (Boolean) -> Unit): View {
-        val row = row(icon, context.getString(name), { note?.let(context::getString) }, { null })
+    fun toggle(
+        icon: Int,
+        name: Int,
+        note: Int? = null,
+        on: () -> Boolean,
+        shown: () -> Boolean = { true },
+        change: (Boolean) -> Unit,
+    ): View {
+        val row = row(icon, context.getString(name), { note?.let(context::getString) }, { null }, shown)
         val switch = row.findViewById<Switch>(R.id.row_switch)
         switch.visibility = View.VISIBLE
         update {

@@ -790,7 +790,7 @@ private:
                 return constant();
             }
             case 17: case 18: {
-                static const uint16_t moves[] = {0x010, 0x110, 0x011, 0x111, 0x16F, 0x26F, 0x17F, 0x27F, 0x212, 0x312, 0x216, 0x3F0};
+                static const uint16_t moves[] = {0x010, 0x110, 0x011, 0x111, 0x26F, 0x27F, 0x212, 0x312, 0x216, 0x3F0};
                 const int code = pick(moves);
                 return three(code >> 8, 0, code & 0xFF, false, both, 0, code == 0x3F0);
             }

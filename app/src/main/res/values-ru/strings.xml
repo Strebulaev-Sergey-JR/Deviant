@@ -109,6 +109,8 @@
     <string name="option_direct3d_note">Чем рисуется картинка</string>
     <string name="option_translator">Перевод команд процессора</string>
     <string name="option_translator_note">Чем команды игры превращаются в команды телефона</string>
+    <string name="option_avx">Команды AVX</string>
+    <string name="option_avx_note">Включите, если игра требует AVX. Другие могут стать медленнее</string>
     <string name="picture_stretched">На весь экран</string>
     <string name="picture_stretched_note">Картинка может немного вытянуться</string>
     <string name="option_fps">Счётчик кадров</string>

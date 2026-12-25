@@ -64,6 +64,9 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         switch(R.drawable.ic_bolt, R.string.option_fast_translation, R.string.option_fast_translation_note, { it.fastTranslation }) {
             settings.copy(fastTranslation = it)
         }
+        switch(R.drawable.ic_chip, R.string.option_avx, R.string.option_avx_note, { it.avx }, shown = { settings.translator == Translator.OWN }) {
+            settings.copy(avx = it)
+        }
         switch(R.drawable.ic_sync, R.string.option_fast_sync, R.string.option_fast_sync_note, { it.fastSync }) {
             settings.copy(fastSync = it)
         }
@@ -104,8 +107,15 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         }
     }
 
-    private fun switch(icon: Int, name: Int, note: Int?, on: (GameSettings) -> Boolean, changed: (Boolean) -> GameSettings) {
-        rows.toggle(icon, name, note, { on(settings) }) { save(changed(it)) }
+    private fun switch(
+        icon: Int,
+        name: Int,
+        note: Int?,
+        on: (GameSettings) -> Boolean,
+        shown: () -> Boolean = { true },
+        changed: (Boolean) -> GameSettings,
+    ) {
+        rows.toggle(icon, name, note, { on(settings) }, shown) { save(changed(it)) }
     }
 
     private fun chooseProgram() {

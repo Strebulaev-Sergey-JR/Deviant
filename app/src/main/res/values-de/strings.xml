@@ -109,6 +109,8 @@
     <string name="option_direct3d_note">Womit das Bild gezeichnet wird</string>
     <string name="option_translator">Prozessorübersetzung</string>
     <string name="option_translator_note">Womit Befehle des Spiels zu Befehlen des Handys werden</string>
+    <string name="option_avx">AVX-Befehle</string>
+    <string name="option_avx_note">Einschalten, wenn das Spiel AVX verlangt. Andere können langsamer werden</string>
     <string name="picture_stretched">Ganzen Bildschirm füllen</string>
     <string name="picture_stretched_note">Kann das Bild verzerren</string>
     <string name="option_fps">Bildzähler</string>

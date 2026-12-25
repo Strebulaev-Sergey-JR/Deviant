@@ -109,6 +109,8 @@
     <string name="option_direct3d_note">Ce qui dessine l’image</string>
     <string name="option_translator">Traduction du processeur</string>
     <string name="option_translator_note">Ce qui change les instructions du jeu en celles du téléphone</string>
+    <string name="option_avx">Instructions AVX</string>
+    <string name="option_avx_note">À activer si le jeu demande AVX. Les autres peuvent ralentir</string>
     <string name="picture_stretched">Remplir tout l’écran</string>
     <string name="picture_stretched_note">Peut déformer l’image</string>
     <string name="option_fps">Compteur d’images</string>

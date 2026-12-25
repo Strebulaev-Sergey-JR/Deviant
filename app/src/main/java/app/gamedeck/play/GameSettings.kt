@@ -38,6 +38,8 @@ data class GameSettings(
     val textures: Textures = Textures.AUTO,
     val direct3d: Direct3D = Direct3D.READY,
     val translator: Translator = Translator.READY,
+    /** GameDeck's own translator tells the game that the processor has AVX. */
+    val avx: Boolean = false,
     val fastSync: Boolean = true,
     val fastCores: Boolean = false,
     /** Faster translation of the game's instructions, which some games do not survive. */
@@ -60,6 +62,7 @@ data class GameSettings(
             .put("textures", textures.name)
             .put("direct3d", direct3d.name)
             .put("translator", translator.name)
+            .put("avx", avx)
             .put("fastSync", fastSync)
             .put("fastCores", fastCores)
             .put("fastTranslation", fastTranslation)
@@ -89,6 +92,7 @@ data class GameSettings(
                 textures = Textures.valueOf(json.optString("textures", Textures.AUTO.name)),
                 direct3d = Direct3D.valueOf(json.optString("direct3d", Direct3D.READY.name)),
                 translator = Translator.valueOf(json.optString("translator", Translator.READY.name)),
+                avx = json.optBoolean("avx"),
                 fastSync = json.optBoolean("fastSync", true),
                 fastCores = json.optBoolean("fastCores"),
                 fastTranslation = json.optBoolean("fastTranslation"),

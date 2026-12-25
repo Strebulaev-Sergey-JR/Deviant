@@ -109,6 +109,8 @@
     <string name="option_direct3d_note">화면을 그리는 방식</string>
     <string name="option_translator">프로세서 명령 변환</string>
     <string name="option_translator_note">게임 명령을 휴대폰 명령으로 바꾸는 방식</string>
+    <string name="option_avx">AVX 명령</string>
+    <string name="option_avx_note">게임이 AVX를 요구하면 켜세요. 다른 게임은 느려질 수 있습니다</string>
     <string name="picture_stretched">화면 전체 채우기</string>
     <string name="picture_stretched_note">화면 비율이 달라질 수 있습니다</string>
     <string name="option_fps">프레임 표시</string>

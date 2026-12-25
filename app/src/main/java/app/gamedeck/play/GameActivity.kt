@@ -140,6 +140,7 @@ class GameActivity : Activity(), Desktop.Events {
         variables["WINE_ANDROID_RESOLV_CONF"] = File(filesDir, "wine/resolv.conf").path
         if (!settings.fastSync) variables["WINEFSYNC"] = "0"
         if (settings.fastCores) fastCores()?.let { variables["WINE_CPU_TOPOLOGY"] = it }
+        if (settings.avx) variables["GAMEDECK_CPU_AVX"] = "1"
         if (settings.fastTranslation && !settings.steam) variables += FAST_TRANSLATION
         if (settings.shortQueue) {
             val file = File(filesDir, "dxvk.conf")

@@ -109,6 +109,8 @@
     <string name="option_direct3d_note">Görüntüyü çizen</string>
     <string name="option_translator">İşlemci çevirisi</string>
     <string name="option_translator_note">Oyunun komutlarını telefonun komutlarına çeviren</string>
+    <string name="option_avx">AVX komutları</string>
+    <string name="option_avx_note">Oyun AVX istiyorsa açın. Diğerleri yavaşlayabilir</string>
     <string name="picture_stretched">Tüm ekranı doldur</string>
     <string name="picture_stretched_note">Görüntünün biçimini bozabilir</string>
     <string name="option_fps">Kare sayacı</string>

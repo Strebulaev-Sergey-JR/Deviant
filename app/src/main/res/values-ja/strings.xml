@@ -109,6 +109,8 @@
     <string name="option_direct3d_note">画面を描く仕組み</string>
     <string name="option_translator">プロセッサの命令変換</string>
     <string name="option_translator_note">ゲームの命令をスマホの命令に変える仕組み</string>
+    <string name="option_avx">AVX命令</string>
+    <string name="option_avx_note">ゲームがAVXを求める場合にオン。他のゲームは遅くなることがあります</string>
     <string name="picture_stretched">画面全体に広げる</string>
     <string name="picture_stretched_note">映像の縦横比が変わることがあります</string>
     <string name="option_fps">フレーム数の表示</string>

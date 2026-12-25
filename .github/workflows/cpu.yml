@@ -139,4 +139,8 @@ jobs:
           HODLL=gamedeckcpu32.dll run test32.exe own || result=1
           run test64.exe FEX || true
           HODLL64=gamedeckcpu64.dll run test64.exe own || result=1
+          for bits in 32 64; do
+            GAMEDECK_CPU_AVX=1 HODLL=gamedeckcpu32.dll HODLL64=gamedeckcpu64.dll run test$bits.exe "own with AVX" || result=1
+            grep -q '^ok.*AVX' out.log || result=1
+          done
           exit $result

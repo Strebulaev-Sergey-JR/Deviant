@@ -109,6 +109,8 @@
     <string name="option_direct3d_note">Чим малюється зображення</string>
     <string name="option_translator">Переклад команд процесора</string>
     <string name="option_translator_note">Чим команди гри перетворюються на команди телефона</string>
+    <string name="option_avx">Команди AVX</string>
+    <string name="option_avx_note">Увімкніть, якщо гра вимагає AVX. Інші можуть стати повільнішими</string>
     <string name="picture_stretched">На весь екран</string>
     <string name="picture_stretched_note">Зображення може трохи розтягнутися</string>
     <string name="option_fps">Лічильник кадрів</string>

@@ -1,5 +1,7 @@
 // A program for Windows that does what programs do and translators stumble over.
 #include <windows.h>
+#include <immintrin.h>
+#include <intrin.h>
 
 #include <atomic>
 #include <cmath>
@@ -187,6 +189,26 @@ static LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM a, LPARAM b)
 
 static int compareNumbers(const void* a, const void* b) { return *static_cast<const int*>(a) - *static_cast<const int*>(b); }
 
+// The two halves of long registers, a third number and memory all at once.
+__attribute__((target("avx2,fma"))) static bool longRegisters() {
+    alignas(32) double numbers[8] = {1, 2, 3, 4, 5, 6, 7, 8}, out[4];
+    __m256d sum = _mm256_setzero_pd();
+    for (int n = 0; n < 1000; n++) sum = _mm256_fmadd_pd(_mm256_load_pd(numbers), _mm256_permute4x64_pd(_mm256_load_pd(numbers + 4), 0x1B), sum);
+    _mm256_store_pd(out, sum);
+    _mm256_zeroupper();
+    return out[0] == 8000 && out[1] == 14000 && out[2] == 18000 && out[3] == 20000;
+}
+
+static bool hasLongRegisters() {
+    int a[4];
+    __cpuidex(a, 1, 0);
+    if (!(a[2] >> 27 & 1) || !(a[2] >> 28 & 1) || !(a[2] >> 12 & 1)) return false;
+    uint32_t low, high;
+    asm volatile("xgetbv" : "=a"(low), "=d"(high) : "c"(0));
+    __cpuidex(a, 7, 0);
+    return (low & 6) == 6 && a[1] >> 5 & 1;
+}
+
 int main() {
     // On a phone nobody sees what is printed: the device test reads this file.
     if (getenv("GAMEDECK_TEST_FILE")) freopen(getenv("GAMEDECK_TEST_FILE"), "w", stdout);
@@ -219,6 +241,9 @@ int main() {
     good = window != nullptr;
     for (int n = 0; n < 1000; n++) good &= SendMessageW(window, WM_APP, WPARAM(n), 5) == n * 2 + 5;
     check("calls back from Windows", good);
+
+    if (hasLongRegisters()) check("AVX", longRegisters());
+    else printf("       no AVX here\n");
 
     std::vector<int> numbers(20000);
     uint32_t seed = 1;

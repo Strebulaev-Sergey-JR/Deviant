@@ -111,6 +111,8 @@
     <string name="option_direct3d_note">What draws the picture</string>
     <string name="option_translator">Processor translation</string>
     <string name="option_translator_note">What turns the game\'s commands into the phone\'s</string>
+    <string name="option_avx">AVX instructions</string>
+    <string name="option_avx_note">Turn on if the game asks for AVX. Others may get slower</string>
     <string name="picture_stretched">Fill the whole screen</string>
     <string name="picture_stretched_note">May change the shape of the picture</string>
     <string name="option_fps">Frame counter</string>
