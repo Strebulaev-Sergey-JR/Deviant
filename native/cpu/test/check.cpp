@@ -440,12 +440,16 @@ int main(int count, char** arguments) {
     if (!loadProgram(arguments[3])) return 2;
     uint32_t expected[PROGRAMS];
     if (fread(expected, sizeof(expected), 1, in) != 1) return 2;
-    for (const bool newer : {false, true}) {
+    // What it takes for the best there is, and without the newer loads.
+    cpu::Options chosen[2];
+    for (const bool newer : {true, false}) {
+        cpu::Options& best = chosen[!newer];
+        best.extras = newer ? extras : cpu::Extras{};
+        cpu::system::fastestOrder(best, newer && hasNewer);
         if (newer && !hasNewer) continue;
-        cpu::Options best;
-        cpu::system::fastestOrder(best, newer);
-        printf("the fastest order %s: %s loads, %s stores\n", newer ? "with all there is" : "of old processors",
-            best.loads == cpu::Loads::Fenced ? "fenced" : best.loads == cpu::Loads::Newer ? "newer" : "acquiring", best.stores == cpu::Stores::Fenced ? "fenced" : best.stores == cpu::Stores::Barred ? "barred" : "releasing");
+        printf("the fastest order %s: %s loads%s, %s stores\n", newer ? "with all there is" : "of old processors",
+            best.loads == cpu::Loads::Fenced ? "fenced" : best.loads == cpu::Loads::Newer ? "newer" : "acquiring",
+            newer && best.extras.offsets ? " also with a distance" : "", best.stores == cpu::Stores::Fenced ? "fenced" : best.stores == cpu::Stores::Barred ? "barred" : "releasing");
     }
     // What became of one program, to be read.
     for (uint32_t which = 0; which < PROGRAMS; which++) {
@@ -499,11 +503,21 @@ int main(int count, char** arguments) {
             fclose(out);
         }
     }
-    for (const std::string way : {"ordered", "newer", "fenced", "barred", "told", "loose", "first", "whole", "crowded", "suspicious"}) {
+    for (const std::string way : {"ordered", "newer", "distant", "fenced", "barred", "chosen", "older", "told", "loose", "first", "whole", "crowded", "suspicious"}) {
         if (way == "newer" && !hasNewer) continue;
+        if (way == "distant" && !extras.offsets) continue;
         options.strict = way != "loose";
-        options.loads = way == "newer" ? cpu::Loads::Newer : way == "fenced" || way == "barred" ? cpu::Loads::Fenced : cpu::Loads::Acquire;
+        options.extras = extras;
+        options.extras.offsets = way == "distant";
+        options.loads = way == "newer" || way == "distant" ? cpu::Loads::Newer : way == "fenced" || way == "barred" ? cpu::Loads::Fenced : cpu::Loads::Acquire;
         options.stores = way == "fenced" ? cpu::Stores::Fenced : way == "barred" ? cpu::Stores::Barred : cpu::Stores::Release;
+        // What was found to be the fastest, to see whether that is true.
+        if (way == "chosen" || way == "older") {
+            const cpu::Options& best = chosen[way == "older"];
+            options.extras = best.extras;
+            options.loads = best.loads;
+            options.stores = best.stores;
+        }
         // The program says that order matters for one in eight of its instructions.
         options.free = way != "told" ? nullptr : +[](void*, uint64_t from, uint64_t to, uint64_t* bits) {
             for (uint64_t at = from; at < to; at++) if (at * 2654435761u >> 29 & 7) bits[(at - from) / 64] |= 1ull << (at - from) % 64;

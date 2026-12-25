@@ -1,0 +1,302 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Turns BC2, BC3 and BC7 blocks into ASTC blocks of 4x4 texels, which are as small.
+//
+// An ASTC block has the ends of one or two lines through the colours, and for each texel how far along
+// its line it lies. How many levels both are counted in is up to the block. The ways that turn out best
+// are tried, and the one that comes closest is made better once more and written.
+
+#include "blocks.glsl"
+#include "places.h"
+
+layout(set = 0, binding = 2, std430) readonly buffer Tables { uint table[]; };
+
+// A way to spend the 128 bits.
+struct Way {
+    uint weights, colors;  // how each is counted
+    uint head;             // the lowest eleven bits: a weight for each texel, in that many levels
+    bool two;              // two lines
+    bool clear;            // colours have opacity
+    bool apart;            // one channel has weights of its own
+};
+#define HEAD(r, more, both) (64u | ((r & 1u) << 4) | (r >> 1) | (more << 9) | (both << 10))
+const uint WAYS = 12u;
+const Way ways[WAYS] = Way[](
+    Way(WEIGHTS_16, COLORS_192, HEAD(4u, 1u, 0u), false, false, false),
+    Way(WEIGHTS_8, COLORS_256, HEAD(7u, 0u, 0u), false, false, false),
+    Way(WEIGHTS_16, COLORS_48, HEAD(4u, 1u, 0u), false, true, false),
+    Way(WEIGHTS_12, COLORS_96, HEAD(3u, 1u, 0u), false, true, false),
+    Way(WEIGHTS_8, COLORS_192, HEAD(7u, 0u, 0u), false, true, false),
+    Way(WEIGHTS_4, COLORS_256, HEAD(4u, 0u, 0u), false, true, false),
+    Way(WEIGHTS_4, COLORS_48, HEAD(4u, 0u, 1u), false, true, true),
+    Way(WEIGHTS_4, COLORS_40, HEAD(4u, 0u, 0u), true, false, false),
+    Way(WEIGHTS_5, COLORS_32, HEAD(5u, 0u, 0u), true, false, false),
+    Way(WEIGHTS_6, COLORS_24, HEAD(6u, 0u, 0u), true, false, false),
+    Way(WEIGHTS_8, COLORS_16, HEAD(7u, 0u, 0u), true, false, false),
+    Way(WEIGHTS_4, COLORS_16, HEAD(4u, 0u, 0u), true, true, false));
+
+vec4 texel[16];
+uint second = 0u;          // the texels that are on the second line
+vec4 lone = vec4(0.0);     // 1 for the channel with weights of its own
+vec4 wished[4];            // the ends of both lines
+vec4 ends[4];              // and the nearest to them that can be written, as code and value
+uvec4 codes[4];
+
+uint colorAt(uint count, float v) {
+    uint at = uint(clamp(round(v), 0.0, 255.0));
+    return (table[COLORS + count * 128u + (at >> 1)] >> ((at & 1u) * 16u)) & 0xffffu;
+}
+
+void settle(Way way) {
+    for (uint l = 0u; l < (way.two ? 2u : 1u); l++) {
+        for (uint e = 2u * l; e < 2u * l + 2u; e++) {
+            for (uint c = 0u; c < 4u; c++) {
+                uint found = c == 3u && !way.clear ? 0xff00u : colorAt(way.colors, wished[e][c]);
+                codes[e][c] = found & 255u;
+                ends[e][c] = float(found >> 8);
+            }
+        }
+        // The end with the larger sum comes last, or the chip would read the numbers another way.
+        uint a = 2u * l;
+        if (dot(ends[a].rgb, vec3(1.0)) > dot(ends[a + 1u].rgb, vec3(1.0))) {
+            vec4 keep = ends[a];
+            ends[a] = ends[a + 1u];
+            ends[a + 1u] = keep;
+            uvec4 kept = codes[a];
+            codes[a] = codes[a + 1u];
+            codes[a + 1u] = kept;
+        }
+    }
+}
+
+uint weightAt(uint count, vec4 off, vec4 along) {
+    float size = dot(along, along);
+    return table[WEIGHTS + count * 65u + (size > 0.0 ? uint(round(clamp(dot(off, along) / size, 0.0, 1.0) * 64.0)) : 0u)];
+}
+
+// The weights of a texel, as codes and as shares of the last end by channel.
+uvec2 weigh(Way way, uint i, out vec4 share) {
+    uint a = way.two ? 2u * ((second >> i) & 1u) : 0u;
+    vec4 along = ends[a + 1u] - ends[a], off = texel[i] - ends[a];
+    vec4 with = way.apart ? 1.0 - lone : vec4(1.0);
+    uvec2 found = uvec2(weightAt(way.weights, off, along * with), 0u);
+    share = vec4(float(found.x >> 8) / 64.0);
+    if (way.apart) {
+        found.y = weightAt(way.weights, off, along * lone);
+        share = mix(share, vec4(float(found.y >> 8) / 64.0), lone);
+    }
+    return found & 255u;
+}
+
+float errorOf(Way way) {
+    settle(way);
+    float error = 0.0;
+    for (uint i = 0u; i < 16u; i++) {
+        uint a = way.two ? 2u * ((second >> i) & 1u) : 0u;
+        vec4 share;
+        weigh(way, i, share);
+        vec4 off = mix(ends[a], ends[a + 1u], share) - texel[i];
+        error += dot(off, off);
+    }
+    return error;
+}
+
+// With the weights as they are, the ends that come closest.
+void better(Way way) {
+    vec4 aa[2] = vec4[](vec4(0.0), vec4(0.0)), ab[2] = aa, bb[2] = aa, ap[2] = aa, bp[2] = aa;
+    for (uint i = 0u; i < 16u; i++) {
+        uint l = way.two ? (second >> i) & 1u : 0u;
+        vec4 b, a;
+        weigh(way, i, b);
+        a = 1.0 - b;
+        aa[l] += a * a;
+        ab[l] += a * b;
+        bb[l] += b * b;
+        ap[l] += a * texel[i];
+        bp[l] += b * texel[i];
+    }
+    for (uint l = 0u; l < (way.two ? 2u : 1u); l++) {
+        vec4 size = aa[l] * bb[l] - ab[l] * ab[l];
+        vec4 first = (bb[l] * ap[l] - ab[l] * bp[l]) / max(size, 1e-3), last = (aa[l] * bp[l] - ab[l] * ap[l]) / max(size, 1e-3);
+        // Where all weights are the same there is nothing to go by.
+        bvec4 known = greaterThan(size, vec4(1e-2));
+        wished[2u * l] = mix(ends[2u * l], clamp(first, 0.0, 255.0), known);
+        wished[2u * l + 1u] = mix(ends[2u * l + 1u], clamp(last, 0.0, 255.0), known);
+    }
+}
+
+// Wishes for line [l] the one that runs closest to the texels of [which], by the channels [by].
+void through(uint l, uint which, vec4 by) {
+    vec4 middle = vec4(0.0), least = vec4(255.0), most = vec4(0.0);
+    for (uint i = 0u; i < 16u; i++) {
+        if (((which >> i) & 1u) == 0u) continue;
+        middle += texel[i];
+        least = min(least, texel[i]);
+        most = max(most, texel[i]);
+    }
+    middle /= max(float(bitCount(which)), 1.0);
+    mat4 spread = mat4(0.0);
+    for (uint i = 0u; i < 16u; i++) {
+        if (((which >> i) & 1u) == 0u) continue;
+        vec4 off = (texel[i] - middle) * by;
+        spread += outerProduct(off, off);
+    }
+    uint widest = 0u;
+    for (uint c = 1u; c < 4u; c++)
+        if (spread[c][c] > spread[widest][widest]) widest = c;
+    vec4 along = spread[widest];
+    for (int n = 0; n < 5; n++) {
+        vec4 size = abs(along);
+        along = spread * (along / max(max(max(size.x, size.y), max(size.z, size.w)), 1e-6));
+    }
+    float size = length(along), first = 0.0, last = 0.0;
+    along = size > 1e-3 ? along / size : vec4(0.0);
+    for (uint i = 0u; i < 16u; i++) {
+        if (((which >> i) & 1u) == 0u) continue;
+        float at = dot(texel[i] - middle, along);
+        first = min(first, at);
+        last = max(last, at);
+    }
+    // The channel that goes by itself has its own ends.
+    wished[2u * l] = mix(least, clamp(middle + along * first, 0.0, 255.0), by);
+    wished[2u * l + 1u] = mix(most, clamp(middle + along * last, 0.0, 255.0), by);
+}
+
+// ---- Writing ----
+
+uvec4 made = uvec4(0u);
+uint row[32];  // what sequence() is to write
+
+void put(inout uvec4 to, uint value, uint at, uint n) {
+    if (n == 0u) return;
+    uint word = at >> 5, shift = at & 31u;
+    to[word] |= value << shift;
+    if (shift + n > 32u) to[word + 1u] |= value >> (32u - shift);
+}
+
+// Numbers one after another, each with [n] bits; what is above those is a digit of base 3 or 5, and the
+// digits of five or three numbers share a byte or seven bits, which lie in pieces behind the numbers.
+void sequence(inout uvec4 to, uint at, uint count, uint n, uint digits) {
+    uint group = digits == 3u ? 5u : digits == 5u ? 3u : 1u;
+    for (uint i = 0u; i < count; i += group) {
+        uint packed_ = 0u, times = 1u;
+        if (digits != 0u) {
+            for (uint k = 0u; k < group && i + k < count; k++, times *= digits) packed_ += (row[i + k] >> n) * times;
+            uint from = digits == 3u ? TRITS * 4u + packed_ : QUINTS * 4u + packed_;
+            packed_ = (table[from >> 2] >> ((from & 3u) * 8u)) & 255u;
+        }
+        for (uint k = 0u; k < group && i + k < count; k++) {
+            put(to, row[i + k] & ((1u << n) - 1u), at, n);
+            at += n;
+            if (digits == 0u) continue;
+            uint piece = digits == 3u ? (k == 2u || k == 4u ? 1u : 2u) : k == 0u ? 3u : 2u;
+            put(to, packed_ & ((1u << piece) - 1u), at, piece);
+            packed_ >>= piece;
+            at += piece;
+        }
+    }
+}
+
+// Bits, digits, and bits for a whole row of so many.
+const uvec2 colorBits[9] = uvec2[](uvec2(4u, 0u), uvec2(3u, 3u), uvec2(5u, 0u), uvec2(3u, 5u), uvec2(4u, 3u),
+                                   uvec2(5u, 3u), uvec2(5u, 5u), uvec2(6u, 3u), uvec2(8u, 0u));
+const uvec2 weightBits[6] = uvec2[](uvec2(2u, 0u), uvec2(0u, 5u), uvec2(1u, 3u), uvec2(3u, 0u), uvec2(2u, 3u), uvec2(4u, 0u));
+
+void write_(Way way, uint seed) {
+    made.x = way.head;
+    uint kind = way.clear ? 12u : 8u, at = 17u, lines = way.two ? 2u : 1u;
+    if (way.two) {
+        made.x |= (1u << 11) | (seed << 13) | (kind << 25);
+        at = 29u;
+    } else {
+        made.x |= kind << 13;
+    }
+    uint count = 0u;
+    for (uint l = 0u; l < lines; l++)
+        for (uint c = 0u; c < (way.clear ? 4u : 3u); c++) {
+            row[count++] = codes[2u * l][c];
+            row[count++] = codes[2u * l + 1u][c];
+        }
+    sequence(made, at, count, colorBits[way.colors].x, colorBits[way.colors].y);
+
+    count = 0u;
+    for (uint i = 0u; i < 16u; i++) {
+        vec4 share;
+        uvec2 weights = weigh(way, i, share);
+        row[count++] = weights.x;
+        if (way.apart) row[count++] = weights.y;
+    }
+    uvec4 turned = uvec4(0u);
+    sequence(turned, 0u, count, weightBits[way.weights].x, weightBits[way.weights].y);
+    // Weights begin at the last bit and run backwards; which channel goes by itself is told before them.
+    made |= bitfieldReverse(turned.wzyx);
+    if (way.apart) put(made, uint(dot(lone, vec4(0.0, 1.0, 2.0, 3.0)) + 0.5), 62u, 2u);
+}
+
+uint bestWay = 0u, bestSecond = 0u, bestSeed = 0u;
+float best = 1e12;
+vec4 bestWished[4];
+
+void tryWay(uint w, uint seed) {
+    float error = errorOf(ways[w]);
+    if (error >= best) return;
+    best = error;
+    bestWay = w;
+    bestSecond = second;
+    bestSeed = seed;
+    bestWished = wished;
+}
+
+void main() {
+    if (!load()) return;
+    texels();
+    bool clear = false;
+    for (uint i = 0u; i < 16u; i++) {
+        texel[i] = round(unpackUnorm4x8(pixels[i]) * 255.0);
+        clear = clear || (pixels[i] >> 24) != 255u;
+    }
+    through(0u, 0xffffu, vec4(1.0));
+    wished[2] = wished[3] = vec4(0.0);
+    if (clear) for (uint w = 2u; w < 6u; w++) tryWay(w, 0u);
+    else for (uint w = 0u; w < 2u; w++) tryWay(w, 0u);
+
+    // Half a step of eight bits in every number is good enough.
+    const float ENOUGH = 16.0;
+    if ((BC2 || BC3) && clear) apart = 3u;
+    if (best > ENOUGH && apart < (clear ? 4u : 3u)) {
+        lone[apart] = 1.0;
+        through(0u, 0xffffu, 1.0 - lone);
+        tryWay(6u, 0u);
+    }
+    if (best > ENOUGH && subsets > 1u) {
+        // Three lines are more than there is room for: two of them become one.
+        uint from = SPLITS + (subsets == 2u ? shape : 64u + 3u * shape);
+        for (uint s = 0u; s < (subsets == 2u ? 1u : 3u); s++) {
+            uint split = table[from + s];
+            second = split >> 16;
+            through(0u, ~second & 0xffffu, vec4(1.0));
+            through(1u, second, vec4(1.0));
+            if (clear) tryWay(11u, split & 1023u);
+            else for (uint w = 7u; w < 11u; w++) tryWay(w, split & 1023u);
+        }
+    }
+
+    Way way = ways[bestWay];
+    second = bestSecond;
+    wished = bestWished;
+    settle(way);
+    for (int n = 0; n < 2 && best > ENOUGH; n++) {
+        better(way);
+        float error = errorOf(way);
+        if (error >= best) break;
+        best = error;
+        bestWished = wished;
+    }
+    wished = bestWished;
+    settle(way);
+    write_(way, bestSeed);
+
+    uvec3 id = gl_GlobalInvocationID;
+    uint to = 4u * ((id.z * blocksY + id.y) * blocksX + id.x);
+    for (uint i = 0u; i < 4u; i++) dst[to + i] = made[i];
+}
