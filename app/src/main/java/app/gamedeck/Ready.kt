@@ -25,11 +25,7 @@ object Ready {
         if (done(context)) return
         alone(context, {}) {
             WindowsRuntime.install(context) {}
-            windows(context).run {
-                // Of an earlier try that was cut off.
-                stop()
-                prepare()
-            }
+            windows(context).prepare()
         }
     }
 

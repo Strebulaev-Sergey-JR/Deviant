@@ -60,12 +60,18 @@ class Wine(
         translatorLogs.deleteRecursively()
         translatorLogs.mkdirs()
         if (made) return
+        // An earlier try that was cut off may still be running, and would write its registry over the new one.
+        stop()
         val libraries = WindowsLibraries(runtime, prefix)
         libraries.link()
         // Before Windows looks for fonts. Those that move into its folder later are struck off its list
         // at the next start, and without Tahoma Steam's windows never open.
         addFonts()
-        run(600, "wineboot.exe", if (File(prefix, "system.reg").isFile) "--update" else "--init")
+        // A first setup that was cut off leaves a registry with next to nothing in it, by which Windows
+        // finds none of its programs, and a note that all is up to date. It begins anew then.
+        val before = File(prefix, ".gamedeck").isFile && File(prefix, "system.reg").isFile
+        if (!before) for (name in listOf("system.reg", ".update-timestamp")) File(prefix, name).delete()
+        run(600, "C:\\windows\\system32\\wineboot.exe", if (before) "--update" else "--init")
         // The registry is on disk only once Wine's server has exited.
         server(120, "-w")
         if (!File(prefix, "system.reg").isFile) throw IOException("Windows did not finish setting itself up")

@@ -420,6 +420,17 @@ if cmp -s "$results/before.txt" "$results/after.txt"; then say "PASS the runtime
 below "Windows' libraries are still there once" "$(taken files/wine)" 60000
 room older
 
+say "a Windows folder whose setup was cut off"
+on am force-stop $package
+# What is left then: a registry that has only begun, and the note that it is up to date.
+as_app "cd files/wine/prefix && rm .gamedeck && head -5 system.reg > cut && mv cut system.reg"
+start window.exe "WINEDEBUG=err+all,+loaddll"
+sleep 20
+wait_for '^window' 300
+sleep 5
+collect cut-off
+check "it is set up anew" '^window 1280 720' "$results/cut-off.test.log"
+
 fi
 
 if [ "${ONLY:-}" = programs ]; then
