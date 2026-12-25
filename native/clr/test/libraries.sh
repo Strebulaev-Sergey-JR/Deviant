@@ -14,6 +14,8 @@ for library in mscorlib System System.Core System.Xml System.Numerics System.Run
   code=$?
   grep -a "methods compiled" "$log" || echo "$file: ended with $code"
   [ $code = 0 ] && continue
+  # Two methods take arguments of any number, for C++ alone. A game that got to them would be refused.
+  [ $library = mscorlib ] && [ $code = 1 ] && [ "$(grep -a "not compiled" "$log" | grep -avc ": System.Console:Write\(Line\)\?: arguments of any number$")" = 0 ] && continue
   failed=1
   grep -a "not compiled" "$log" | sed 's/.*: \([^:]*\)$/\1/' | sort | uniq -c | sort -rn | head -12
   grep -a "not compiled" "$log" | head -${MOST:-12}

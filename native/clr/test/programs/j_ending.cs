@@ -1,4 +1,5 @@
-// Threads that are ended by others, and what they may still do on their way out.
+// Threads that are ended by others, and what they may still do on their way out. The distribution's
+// Mono crashes on ARM when a thread that makes objects is ended, so j_ending.txt says what is right.
 using System;
 using System.Collections.Generic;
 using System.Threading;

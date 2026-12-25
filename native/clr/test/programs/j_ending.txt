@@ -1,0 +1,12 @@
+asleep: finally False
+caught: caught because ThreadAbortException finally False
+forgiven: goes on over False
+busy: False
+waiting: False
+for an event: False
+for a lock: False
+cleaning up: all of it finally False
+the lock is free
+itself: own
+the next one runs
+done

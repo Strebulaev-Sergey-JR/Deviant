@@ -225,6 +225,7 @@ void* compile(Method* method, std::string* why) {
     }
     Compiler compiler;
     Code* code = takeStored(method, compiler.words, compiler.fixes);
+    const bool stored = code;
     if (!code) code = translate(compiler, method, why);
     if (!code) return nullptr;
     publish(code, compiler.words, compiler.fixes);
@@ -232,7 +233,7 @@ void* compile(Method* method, std::string* why) {
     method->compiled = code;
     method->code.store(code->start, std::memory_order_release);
     redirect(method, code->start);
-    if (whenCompiled) whenCompiled(compiler, *code);
+    if (whenCompiled && !stored) whenCompiled(compiler, *code);
     return code->start;
 }
 void (*whenCompiled)(const Compiler&, const Code&);

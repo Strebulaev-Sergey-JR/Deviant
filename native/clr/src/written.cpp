@@ -7,7 +7,7 @@ namespace clr {
 
 namespace {
 
-constexpr int FILTER_BLOCK = 1, FILTER_START = -1;
+constexpr int FILTER_START = -1;
 
 template <class T> const T* items(Object* array, Class* element, u64 n) { return reinterpret_cast<const T*>(static_cast<Array*>(array)->data + n * element->valueSize()); }
 

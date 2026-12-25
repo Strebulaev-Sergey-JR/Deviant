@@ -322,8 +322,18 @@ void openStore() {
 
 void unserved(const std::string& what) {
     if (folder.empty()) return;
-    const std::string verdict = "no\nneeded after all: " + what + "\n";
-    sys::writeFile((folder + "/verdict").c_str(), verdict.data(), verdict.size());
+    const std::string verdict = "no\nneeded after all: " + what + "\n", needed = format("%016llx ", static_cast<unsigned long long>(module().hash)) + what;
+    const bool first = sys::writeFile((folder + "/needed").c_str(), needed.data(), needed.size());
+    if (!sys::writeFile((folder + "/verdict").c_str(), verdict.data(), verdict.size()) || !first) note("%s is missing, and that cannot be written down", what.c_str());
+}
+bool wasUnserved(const char* folder, std::string* what) {
+    size_t size = 0;
+    const u8* const data = sys::mapFile((std::string(folder) + "/needed").c_str(), &size);
+    if (!data || size < 17) return false;
+    const std::string_view all(reinterpret_cast<const char*>(data), size);
+    if (all.substr(0, 16) != format("%016llx", static_cast<unsigned long long>(module().hash))) return false;
+    *what = all.substr(17);
+    return true;
 }
 
 Code* storedCode(Method* method, std::vector<u32>& words, std::vector<Fix>& fixes) {

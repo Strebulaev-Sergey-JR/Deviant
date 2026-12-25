@@ -6,7 +6,7 @@ using System.Reflection;
 static class Program {
     static void Main() {
         var services = typeof(object).Assembly.GetType("System.Runtime.Remoting." + "Activation.ActivationServices");
-        try { services.GetMethod("Enable" + "ProxyActivation", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { typeof(Program), false }); } catch (TargetInvocationException) {}
+        try { services.GetMethod("Enable" + "ProxyActivation", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { typeof(Program), false }); } catch (TargetInvocationException e) { Console.WriteLine(e.InnerException.GetType().Name); }
         Console.WriteLine("over");
     }
 }

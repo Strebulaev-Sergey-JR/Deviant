@@ -10,9 +10,15 @@ failed=0
 for source in "$here"/programs/*.cs; do
   name=$(basename "$source" .cs)
   mcs -nologo -optimize -unsafe -r:System.Core.dll -r:System.dll -out:"$work/$name.exe" "$source" > "$work/mcs.log" 2>&1 || { cat "$work/mcs.log"; failed=1; continue; }
-  timeout 60 mono "$work/$name.exe" > "$work/right" 2> "$work/right.err"
-  right=$?
-  [ $right -gt 7 ] || [ -s "$work/right.err" ] && { echo "the reference says: $name"; tail -12 "$work/right.err"; }
+  if [ -e "${source%.cs}.txt" ]; then
+    # Where the reference itself fails, what is right is written down.
+    cp "${source%.cs}.txt" "$work/right"
+    right=0
+  else
+    timeout 60 mono "$work/$name.exe" > "$work/right" 2> "$work/right.err"
+    right=$?
+    [ $right -gt 7 ] || [ -s "$work/right.err" ] && { echo "the reference says: $name"; tail -12 "$work/right.err"; }
+  fi
   timeout 60 "$engine" /usr/lib/mono/4.5 "$work/$name.exe" > "$work/ours" 2> "$work/ours.err"
   ours=$?
   if [ $right = $ours ] && cmp -s "$work/right" "$work/ours"; then

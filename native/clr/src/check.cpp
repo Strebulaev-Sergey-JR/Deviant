@@ -114,8 +114,8 @@ public:
             const std::string name = nameOf(method, true);
             if (startsWith(space, "System.Runtime.Remoting") && elsewhere_.empty()) {
                 spared.push_back(name + ": all objects live in the game itself, as nothing outside of mscorlib asks for anything else");
-            } else if (same(space, "System.Reflection.Emit") && !method->isStatic() && !made(method->cls)) {
-                spared.push_back(name + ": nothing makes a " + method->cls->name);
+            } else if (same(space, "System.Reflection.Emit") && endsWith(method->cls->name, "Builder") && !made(KNOWN("System.Reflection.Emit", "AssemblyBuilder"))) {
+                spared.push_back(name + ": types are put together in an assembly of their own, and nothing makes one");
             } else {
                 absent.push_back(name + chain(causes_[method]));
             }
@@ -207,6 +207,8 @@ bool prepareGame(const char* managed, const char* player, const char* folder) {
     const u64 begun = sys::ticks();
     const std::string verdict = std::string(folder) + "/verdict", code = std::string(folder) + "/code";
     std::vector<std::string> unknown;
+    std::string before;
+    if (wasUnserved(folder, &before)) unknown.push_back(before + ", as the game showed while it ran");
     if (player) compareWithPlayer(player, unknown);
     const std::string from = sys::fullPath(managed);
     if (!sys::exists((from + "/mscorlib.dll").c_str())) unknown.push_back("the class library in " + from);

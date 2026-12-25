@@ -92,6 +92,7 @@ inline bool mentions(const char* text, const char* what) {   // whatever the siz
     return false;
 }
 inline bool startsWith(const char* text, const char* with) { return !strncmp(text, with, strlen(with)); }
+inline bool endsWith(std::string_view text, std::string_view with) { return text.size() >= with.size() && text.substr(text.size() - with.size()) == with; }
 
 using Guard = std::lock_guard<std::recursive_mutex>;
 

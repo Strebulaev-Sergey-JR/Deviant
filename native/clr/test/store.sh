@@ -22,14 +22,21 @@ for source in "$here"/programs/*.cs; do
   head -30 "$work/store/verdict" | cut -c1-600
   tail -5 "$work/prepare.err"
   [ -e "$work/store/code" ] || continue
-  timeout 60 mono "$work/$name.exe" > "$work/right" 2> /dev/null
-  right=$?
+  if [ -e "$here/programs/$name.txt" ]; then
+    cp "$here/programs/$name.txt" "$work/right"
+    right=0
+  else
+    timeout 60 mono "$work/$name.exe" > "$work/right" 2> /dev/null
+    right=$?
+  fi
   CLR_TELL=1 CLR_STORE="$work/store" timeout 60 "$engine" "$work/game" "$work/game/$name.dll" > "$work/ours" 2> "$work/ours.err"
   ours=$?
   compiled=$(grep -ac "^compiled: " "$work/ours.err")
   sed -i "s/$name\.dll/$name.exe/g" "$work/ours"
   if [ $right = $ours ] && cmp -s "$work/right" "$work/ours"; then
-    echo "ok      $name, $compiled methods compiled while it ran"
+    # A few are generic ones that only show while a program runs. Many would mean the file is not used.
+    if [ $compiled -gt 60 ]; then failed=1; echo -n "failed  "; else echo -n "ok      "; fi
+    echo "$name, $compiled methods compiled while it ran"
     grep -a "^compiled: " "$work/ours.err" | head -${MOST:-8}
   else
     failed=1
@@ -47,7 +54,13 @@ for source in "$here"/refused/*.cs; do
   ended=$?
   if [ "$name" = late ]; then
     [ $ended = 0 ] || { echo "failed  $name did not even start"; failed=1; head -5 "$work/store/verdict"; continue; }
-    CLR_STORE="$work/store" timeout 60 "$engine" "$work/game" "$work/game/$name.dll" > /dev/null 2>&1
+    CLR_STORE="$work/store" timeout 60 "$engine" "$work/game" "$work/game/$name.dll" > "$work/ours" 2>&1
+    # It has to get to the place in question, or this proves nothing.
+    [ "$(tr '\n' ' ' < "$work/ours")" = "MissingMethodException over " ] || { echo "failed  $name did not run as meant"; failed=1; tail -20 "$work/ours"; }
+    taken=$(head -1 "$work/store/verdict")
+    # Another check with the same engine must not say yes again.
+    timeout 100 "$engine" --prepare "$work/game" - "$work/store" 2> /dev/null && { echo "failed  $name gets a yes again"; failed=1; }
+    [ "$taken" = no ] || { echo "failed  $name: the verdict was not taken back"; failed=1; }
   fi
   if [ "$(head -1 "$work/store/verdict")" = no ]; then
     echo "ok      $name is left to another engine: $(sed -n 2p "$work/store/verdict" | cut -c1-240)"
