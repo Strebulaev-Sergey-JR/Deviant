@@ -14,6 +14,8 @@ struct Internal { const char* name; void* function; };
 void addInternals(const Internal* first, size_t count);
 void addInternalCall(const char* name, const void* function);   // of the program around us
 bool hasInternal(Method* method);
+// The class library, whose internal calls are ours to know. All others come from the player.
+bool isLibrary(const Image* image);
 void* internalFor(Method* method, bool* foreign);               // null when it is not there
 std::string parametersOf(const Sig* sig);                       // in the short form: "int,string&"
 

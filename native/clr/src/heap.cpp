@@ -380,7 +380,7 @@ void searchThreads() {
             else search(thread->low, thread->high);
         }
         if (thread->statics) search(thread->statics, thread->statics + threadStaticsUsed);
-        for (Object* const object : {thread->object, thread->managed, thread->running, thread->context}) reach(object);
+        for (Object* const object : {thread->object, thread->managed, thread->running, thread->context, thread->endReason}) reach(object);
         // It may have stopped before the mark was made.
         if (thread->shaded) for (Object* const object : *thread->shaded) { mark(object); grey.push(object); }
     }

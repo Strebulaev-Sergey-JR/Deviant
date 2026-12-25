@@ -13,6 +13,12 @@ Object* currentThread();                                         // System.Threa
 Object* internalOf(Thread* thread);
 Thread* threadOf(Object* internal);                              // null when it is not running
 bool join(Object* internal, i32 milliseconds);
+// Has a thread end by an exception. It is raised where the thread waits, takes a lock or needs more
+// room for objects, and raised again behind everyone who catches it, unless one of them forgives.
+void askToEnd(Object* internal, Object* reason);
+void checkEnding();
+void checkEndingAgain();                                         // behind a catch
+void forgiveEnding();
 void changeState(Object* internal, u32 set, u32 clear);
 u32 stateOf(Object* internal);
 void waitForFinalizers();

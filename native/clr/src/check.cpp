@@ -38,18 +38,27 @@ template <class F> void eachMethod(Assembly* assembly, std::vector<std::string>&
     }
 }
 
-// The class library, whose internal calls are ours to know. All others come from the player.
-bool isLibrary(const Image* image) {
-    const std::string& name = image->assembly->name.name;
-    for (const char* const one : {"mscorlib", "netstandard", "System", "Microsoft.CSharp"}) if (name == one) return true;
-    for (const char* const one : {"System.", "Mono.", "I18N", "Microsoft.Win32."}) if (startsWith(name.c_str(), one)) return true;
-    return false;
+// Types a program has to name, or to derive from, before any object of it can live in another
+// program, domain or context. What only carries a message or a value along does not lead there.
+bool leadsElsewhere(const Class* cls) {
+    if (cls->image != known.object->image) return false;
+    if (same(cls->name, "ContextBoundObject")) return true;
+    if (!startsWith(cls->space, "System.Runtime.Remoting")) return false;
+    for (const char* const one : {"AsyncResult", "CallContext", "LogicalCallContext", "IllogicalCallContext", "ILogicalThreadAffinative", "RemotingServices"}) if (same(cls->name, one)) return false;
+    return true;
+}
+bool leadsElsewhere(const Method* method) {
+    if (method->cls->image != known.object->image) return false;
+    // Whether an object is a stand-in is asked everywhere.
+    if (same(method->cls->name, "RemotingServices")) return !same(method->name, "IsTransparentProxy") && !same(method->name, "IsObjectOutOfAppDomain");
+    if (same(method->cls->name, "Marshal")) return same(method->name, "GetObjectForIUnknown") || same(method->name, "GetTypedObjectForIUnknown") || same(method->name, "CreateWrapperOfType");
+    return leadsElsewhere(method->cls);
 }
 
 class Preparation {
 public:
     StoreWriter store;
-    std::vector<std::string> failed, absent;
+    std::vector<std::string> failed, absent, spared;
     u32 methods = 0;
 
     void add(Method* method, Method* cause) {
@@ -57,7 +66,7 @@ public:
         if (method->isAbstract() || containsOpen(&method->cls->type) || method->isGenericDefinition()) return;
         if (method->isInternal()) {
             if (isLibrary(method->cls->image)) {
-                if (!hasInternal(method)) absent.push_back(nameOf(method, true) + chain(cause));
+                if (!hasInternal(method)) lacking_.push_back(method);
                 return;
             }
             if (!sys::WINDOWS) return;       // calls to the player look different there
@@ -72,18 +81,51 @@ public:
             std::string why;
             if (!prepare(method, store, needs, &why)) { failed.push_back(why + chain(method)); continue; }
             methods++;
+            const bool outside = method->cls->image != known.object->image;
             for (const Fix& fix : needs) {
                 switch (fix.kind) {
-                    case SymKind::Entry: case SymKind::MethodPtr: add(static_cast<Method*>(fix.of), method); break;
-                    case SymKind::Table: use(static_cast<Class*>(fix.of), true, method); break;
-                    case SymKind::Statics: case SymKind::ClassPtr: use(static_cast<Class*>(fix.of), false, method); break;
+                    case SymKind::Entry: case SymKind::MethodPtr: {
+                        auto* const called = static_cast<Method*>(fix.of);
+                        if (outside && leadsElsewhere(called)) elsewhere(nameOf(called), method);
+                        add(called, method);
+                        break;
+                    }
+                    case SymKind::Table: case SymKind::Statics: case SymKind::ClassPtr: {
+                        auto* const used = static_cast<Class*>(fix.of);
+                        if (outside && leadsElsewhere(used)) elsewhere(nameOf(used), method);
+                        use(used, fix.kind == SymKind::Table, method);
+                        break;
+                    }
                     default: break;
                 }
             }
         }
     }
 
+    // A class of the game may only ever be made by its name, so that no code tells of it.
+    void look(Class* cls) {
+        for (const Class* one = cls->parent; one; one = one->parent) if (leadsElsewhere(one)) elsewhere(nameOf(one), cls->methods.count ? cls->methods[0] : nullptr);
+    }
+    // A function we lack does not count when what it works on cannot come about in this game. That is
+    // looked at anew for each game. Should one get there all the same, the engine tells (unserved).
+    void judge() {
+        for (Method* const method : lacking_) {
+            const char* const space = method->cls->image == known.object->image ? method->cls->space : "";
+            const std::string name = nameOf(method, true);
+            if (startsWith(space, "System.Runtime.Remoting") && elsewhere_.empty()) {
+                spared.push_back(name + ": all objects live in the game itself, as nothing outside of mscorlib asks for anything else");
+            } else if (same(space, "System.Reflection.Emit") && !method->isStatic() && !made(method->cls)) {
+                spared.push_back(name + ": nothing makes a " + method->cls->name);
+            } else {
+                absent.push_back(name + chain(causes_[method]));
+            }
+        }
+        if (!lacking_.empty()) for (const std::string& one : elsewhere_) absent.push_back("objects that live elsewhere, by " + one);
+    }
+
 private:
+    std::vector<Method*> lacking_;
+    std::vector<std::string> elsewhere_;
     std::deque<Method*> waiting_;
     std::unordered_map<Method*, Method*> causes_;
     std::set<std::pair<Class*, bool>> used_;
@@ -95,6 +137,11 @@ private:
         if (!made) return;
         add(cls->finalizer, cause);
         for (Method* const method : cls->slots) add(method, cause);
+    }
+    void elsewhere(const std::string& by, Method* from) { if (elsewhere_.size() < 8) elsewhere_.push_back(by + chain(from)); }
+    bool made(Class* cls) const {
+        for (const auto& [used, whole] : used_) if (whole && (used == cls || subclassOf(used, cls))) return true;
+        return false;
     }
     std::string chain(Method* from) const {
         std::string all;
@@ -171,12 +218,14 @@ bool prepareGame(const char* managed, const char* player, const char* folder) {
             // Libraries that are not C# lie among them at times.
             Assembly* const assembly = loadAssembly((from + "/" + name).c_str(), &why);
             if (!assembly || isLibrary(assembly->image)) continue;
-            eachMethod(assembly, work.failed, [&](Method* method) { work.add(method, nullptr); });
+            eachMethod(assembly, work.failed, [&](Method* method) { work.look(method->cls); work.add(method, nullptr); });
             work.run();
         }
+        work.judge();
         std::string report = work.failed.empty() && work.absent.empty() && work.store.write(code.c_str()) ? "yes\n" : "no\n";
         write(report, "not compiled", work.failed);
         write(report, "absent", work.absent);
+        write(report, "not needed", work.spared);
         report += format("%u methods, %u kept in %zu KB, %.1f seconds\n", work.methods, work.store.count(), work.store.bytes() >> 10, double(sys::ticks() - begun) / 1e7);
         return sys::writeFile(verdict.c_str(), report.data(), report.size()) && startsWith(report.c_str(), "yes");
     }

@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "locks.h"
+#include "store.h"
 
 namespace clr::help {
 
@@ -81,6 +82,10 @@ void raiseNull() { clr::raise("NullReferenceException", "Object reference not se
 void raiseDivide() { clr::raise("DivideByZeroException", "Attempted to divide by zero."); }
 void raiseOverflow() { clr::raise("OverflowException", "Arithmetic operation resulted in an overflow."); }
 void raiseMissing(const char* space, const char* name, const char* text) { clr::raise(makeException(space, name, text)); }
+void raiseAbsent(const char* name) {
+    unserved(name);
+    clr::raise("MissingMethodException", name);
+}
 
 void* virtualEntry(Object* object, Method* method) {
     if (!object) raiseNull();

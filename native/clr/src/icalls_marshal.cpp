@@ -56,7 +56,6 @@ void* moved(void* from, size_t size) {
     if (!made) raise("OutOfMemoryException");
     return made;
 }
-[[noreturn]] void noCom() { raise("NotSupportedException", "COM objects are not supported."); }
 
 const Internal all[] = {
     INTERNAL("System.Runtime.InteropServices.Marshal::AllocCoTaskMem", (i32 size) -> void* { return allocated(size_t(size)); }),
@@ -132,17 +131,6 @@ const Internal all[] = {
     INTERNAL("System.Runtime.InteropServices.Marshal::GetFunctionPointerForDelegateInternal", (Object* delegate) -> void* { return functionFor(delegate); }),
     INTERNAL("System.Runtime.InteropServices.Marshal::IsComObject", (Object*) -> bool { return false; }),
     INTERNAL("System.Runtime.InteropServices.Marshal::GetHRForException_WinRT", (Object*) -> i32 { return -1; }),
-    INTERNAL("System.Runtime.InteropServices.Marshal::AddRefInternal", (void*) -> i32 { noCom(); }),
-    INTERNAL("System.Runtime.InteropServices.Marshal::ReleaseInternal", (void*) -> i32 { noCom(); }),
-    INTERNAL("System.Runtime.InteropServices.Marshal::ReleaseComObjectInternal", (Object*) -> i32 { noCom(); }),
-    INTERNAL("System.Runtime.InteropServices.Marshal::QueryInterfaceInternal", (void*, void*, void**) -> i32 { noCom(); }),
-    INTERNAL("System.Runtime.InteropServices.Marshal::GetCCW", (Object*, Object*) -> void* { noCom(); }),
-    INTERNAL("System.Runtime.InteropServices.Marshal::GetIUnknownForObjectInternal", (Object*) -> void* { noCom(); }),
-    INTERNAL("System.Runtime.InteropServices.Marshal::GetIDispatchForObjectInternal", (Object*) -> void* { noCom(); }),
-    INTERNAL("System.Runtime.InteropServices.Marshal::GetObjectForCCW", (void*) -> Object* { noCom(); }),
-    INTERNAL("System.Runtime.InteropServices.Marshal::GetRawIUnknownForComObjectNoAddRef", (Object*) -> void* { noCom(); }),
-    INTERNAL("System.Runtime.InteropServices.Marshal::GetComSlotForMethodInfoInternal", (Object*) -> i32 { noCom(); }),
-    INTERNAL("System.Runtime.InteropServices.Marshal::GetNativeActivationFactory", (Object*) -> Object* { noCom(); }),
 
     INTERNAL("Mono.SafeStringMarshal::StringToUtf8", (String* string) -> void* { return string ? textOut(string->chars, string->length) : nullptr; }),
     INTERNAL("Mono.SafeStringMarshal::GFree", (void* at) -> void { sys::freeNative(at); }),

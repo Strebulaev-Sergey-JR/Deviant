@@ -69,18 +69,14 @@ struct InWait {
     InWait() { changeState(internal, WAITING, 0); }
     ~InWait() { changeState(internal, 0, WAITING); }
 };
-void checkInterrupted(u32 result) {
-    if (result != sys::WAIT_ALERTED) return;
-    self()->interrupted = false;
-    raise(makeException("System.Threading", "ThreadInterruptedException", "Thread was interrupted from a waiting state."));
-}
 i32 waitFor(const sys::Handle* handles, i32 count, bool all, i32 milliseconds) {
+    checkEnding();
     u32 result;
     {
         const InWait waiting;
         result = sys::wait(handles, count, all, milliseconds);
     }
-    checkInterrupted(result);
+    if (result == sys::WAIT_ALERTED) checkInterrupted(self());
     return i32(result);
 }
 
@@ -115,7 +111,7 @@ const Internal locks[] = {
             const InWait waiting;
             come = waitOn(object, milliseconds);
         }
-        if (self()->interrupted.exchange(false)) checkInterrupted(sys::WAIT_ALERTED);
+        checkInterrupted(self());
         return come;
     }),
 
@@ -218,15 +214,9 @@ const Internal all[] = {
         const Guard guard(threadLock);
         if (Thread* const other = threadOf(get<Object*>(thread, CLR_FIELD(known.thread, "internal_thread")))) { other->interrupted = true; interrupt(other); sys::wake(other->native); }
     }),
-    // A thread that is to end is not ended from outside: nothing says where it is just now.
-    INTERNAL("System.Threading.Thread::Abort_internal", (Object* internal, Object*) -> void {
-        if (threadOf(internal) == self()) raise(makeException("System.Threading", "ThreadAbortException"));
-        raise("PlatformNotSupportedException", "Thread abort is not supported on this platform.");
-    }),
-    INTERNAL("System.Threading.Thread::ResetAbortNative", (Object*) -> void {}),
-    INTERNAL("System.Threading.Thread::GetAbortExceptionState", (Object*) -> Object* { return nullptr; }),
-    INTERNAL("System.Threading.Thread::SuspendInternal", (Object*) -> void { raise("PlatformNotSupportedException"); }),
-    INTERNAL("System.Threading.Thread::ResumeInternal", (Object*) -> void { raise("PlatformNotSupportedException"); }),
+    INTERNAL("System.Threading.Thread::Abort_internal", (Object* internal, Object* reason) -> void { askToEnd(internal, reason); }),
+    INTERNAL("System.Threading.Thread::ResetAbortNative", (Object*) -> void { forgiveEnding(); }),
+    INTERNAL("System.Threading.Thread::GetAbortExceptionState", (Object*) -> Object* { return self()->endReason; }),
     INTERNAL("System.Threading.Thread::SystemMaxStackStize", () -> i32 { return 8 << 20; }),
     INTERNAL("System.Threading.Thread::GetStackTraces", (Object** list, Object** traces) -> void { *list = newArray(known.thread, 0); *traces = newArray(known.object, 0); }),
     INTERNAL("System.Threading.InternalThread::Thread_free_internal", (Object* internal) -> void { forgetThread(internal); }),
@@ -237,7 +227,6 @@ const Internal all[] = {
 
     INTERNAL("System.Threading.ThreadPool::InitializeVMTp", (bool* tracking) -> void { *tracking = false; }),
     INTERNAL("System.Threading.ThreadPool::RequestWorkerThread", () -> bool { return requestWorker(); }),
-    INTERNAL("System.Threading.ThreadPool::PostQueuedCompletionStatus", (void*) -> bool { raise("NotSupportedException"); }),
     INTERNAL("System.Threading.ThreadPool::SetMinThreadsNative", (i32 count, i32) -> bool { const std::lock_guard guard(poolLock); if (count < 0 || count > mostWorkers()) return false; least = count; return true; }),
     INTERNAL("System.Threading.ThreadPool::SetMaxThreadsNative", (i32 count, i32) -> bool { const std::lock_guard guard(poolLock); if (count < leastWorkers()) return false; most = count; return true; }),
     INTERNAL("System.Threading.ThreadPool::GetMinThreadsNative", (i32* count, i32* ports) -> void { *count = leastWorkers(); *ports = sys::cores(); }),

@@ -73,14 +73,17 @@ struct Until {
     }
 };
 
-void checkInterrupted(Thread* thread) {
-    if (thread->interrupted.exchange(false)) raise(makeException("System.Threading", "ThreadInterruptedException"));
-}
-
 } // namespace
 
+void checkInterrupted(Thread* thread) {
+    // One that is to end is woken in the same way.
+    checkEnding();
+    if (thread->interrupted.exchange(false) && !thread->ending) raise(makeException("System.Threading", "ThreadInterruptedException", "Thread was interrupted from a waiting state."));
+}
+
 bool enter(Object* object, i32 milliseconds) {
-    const u32 own = self()->id;
+    Thread* const thread = self();
+    const u32 own = thread->id;
     u64 word = object->lock.load(std::memory_order_relaxed);
     for (int turn = 0; turn < 64; turn++) {
         if (!word) {
@@ -102,8 +105,17 @@ bool enter(Object* object, i32 milliseconds) {
     while (monitor->owner && monitor->owner != own) {
         if (!milliseconds) return false;
         monitor->wanted++;
-        const bool more = until.wait(monitor->free, guard);
+        thread->entering = monitor;
+        const bool more = thread->interrupted || until.wait(monitor->free, guard);
+        thread->entering = nullptr;
         monitor->wanted--;
+        if (thread->interrupted) {
+            // An exception does not give back what C++ holds.
+            guard.unlock();
+            checkInterrupted(thread);
+            guard.lock();
+            continue;
+        }
         if (!more && monitor->owner && monitor->owner != own) return false;
     }
     monitor->owner = own;
@@ -202,6 +214,10 @@ bool pulse(Object* object, bool all) {
 void interrupt(Thread* thread) {
     thread->interrupted = true;
     if (auto* const waiter = static_cast<Waiter*>(thread->waiting)) waiter->woken.notify_all();
+    if (auto* const monitor = static_cast<Monitor*>(thread->entering)) {
+        const std::lock_guard guard(monitor->mutex);
+        monitor->free.notify_all();
+    }
     sys::wake(thread->native);
 }
 

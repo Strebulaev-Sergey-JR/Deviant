@@ -4,6 +4,7 @@
 #include <condition_variable>
 
 #include "code.h"
+#include "locks.h"
 #include "program.h"
 
 namespace clr {
@@ -213,12 +214,48 @@ bool startThread(Object* managed, Object* start) {
     return true;
 }
 
+[[noreturn]] static void endNow(Thread* thread) {
+    thread->ending = Thread::ON_ITS_WAY;
+    thread->interrupted = false;
+    raise(makeException("System.Threading", "ThreadAbortException", "Thread was being aborted."));
+}
+
+void askToEnd(Object* internal, Object* reason) {
+    changeState(internal, ABORT_REQUESTED, 0);
+    if (stateOf(internal) & UNSTARTED) { changeState(internal, STOPPED, UNSTARTED); sys::setEvent(lifeOf(internal)->done); return; }
+    {
+        const Guard guard(threadLock);
+        Thread* const thread = threadOf(internal);
+        if (!thread || thread->ending) return;
+        store(&thread->endReason, reason);
+        thread->ending = Thread::ASKED;
+        if (thread != self()) return interrupt(thread);
+    }
+    endNow(self());
+}
+
+void checkEnding() {
+    Thread* const thread = self();
+    // What cleans up, and what sets up a class for everyone, is left to finish.
+    if (thread->ending == Thread::ASKED && !thread->handling && !thread->initializing) [[unlikely]] endNow(thread);
+}
+void checkEndingAgain() {
+    if (self()->ending == Thread::ON_ITS_WAY && !self()->handling) endNow(self());
+}
+void forgiveEnding() {
+    Thread* const thread = self();
+    thread->ending = 0;
+    thread->endReason = nullptr;
+    changeState(internalOf(thread), 0, ABORT_REQUESTED);
+}
+
 bool join(Object* internal, i32 milliseconds) {
     if (stateOf(internal) & UNSTARTED) raise(makeException("System.Threading", "ThreadStateException", "Thread has not been started."));
     const sys::Handle done = lifeOf(internal)->done;
     changeState(internalOf(self()), WAITING, 0);
     const u32 result = sys::wait(&done, 1, false, milliseconds);
     changeState(internalOf(self()), 0, WAITING);
+    if (result == sys::WAIT_ALERTED) checkInterrupted(self());
     return result == 0;
 }
 

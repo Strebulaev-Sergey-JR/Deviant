@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "helpers.h"
+#include "threads.h"
 
 namespace clr {
 
@@ -698,6 +699,12 @@ void Importer::importReturn(u32) {
 void Importer::importLeave(u32 at, u32 target) {
     stack.clear();
     if (!level->outer) {
+        for (Handler* const handler : c.handlers) {
+            const Clause& clause = handler->clause;
+            if (clause.kind > CLAUSE_FILTER || !(clause.handlerStart <= at && at < clause.handlerEnd) || (clause.handlerStart <= target && target < clause.handlerEnd)) continue;
+            helper(checkEndingAgain, K::None, {});
+            break;
+        }
         for (Handler* const handler : c.handlers) {
             const Clause& clause = handler->clause;
             if (clause.kind != CLAUSE_FINALLY || !(clause.tryStart <= at && at < clause.tryEnd) || (clause.tryStart <= target && target < clause.tryEnd)) continue;

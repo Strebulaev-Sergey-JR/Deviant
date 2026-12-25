@@ -426,6 +426,13 @@ void renameLibrary(const char* from, const char* to) {
     if (to) renamed[from] = to; else renamed.erase(from);
 }
 
+void* resolveInternal(Method* method) {
+    bool foreign;
+    void* const function = internalFor(method, &foreign);
+    if (!function) raise("MissingMethodException", kept(nameOf(method, true)));
+    return function;
+}
+
 void* resolveNative(Method* method) {
     if (method->native) return method->native;
     Method* const from = method->definition ? method->definition : method;
@@ -750,15 +757,17 @@ bool Importer::importMade(Level& own) {
         bool foreign = false;
         void* const function = internalFor(method, &foreign);
         std::vector<Value> arguments = rest(0);
-        // The player names its functions when the game starts.
-        if (!function && c.ahead) foreign = true;
-        if (!function && !foreign) {
-            helper(help::raiseMissing, K::None, {symbol(SymKind::Words, const_cast<char*>("System")), symbol(SymKind::Words, const_cast<char*>("MissingMethodException")),
-                symbol(SymKind::Words, const_cast<char*>(kept(nameOf(method, true))))}, false);
-        } else if (foreign) {
+        if (!function && isLibrary(method->cls->image)) {
+            helper(help::raiseAbsent, K::None, {symbol(SymKind::Words, const_cast<char*>(kept(nameOf(method, true))))}, false);
+        } else if (!function || foreign) {
             std::vector<Type*> types;
             for (const Argument& one : own.arguments) types.push_back(one.type);
-            callOutside(newSig(sig->ret, types), arguments, load(M::I64, symbol(SymKind::MethodPtr, method), offsetof(Method, internal), nullptr, 0));
+            // The player names its functions when the game starts, some of them later than others.
+            Slot* const slot = c.newSlot(8, 8);
+            Ins* const target = load(M::I64, symbol(SymKind::MethodPtr, method), offsetof(Method, internal), nullptr, 0);
+            store(M::I64, slotAddress(slot), 0, target, nullptr, 0);
+            rarely(Cond::Eq, target, number(K::I64, 0), [&] { store(M::I64, slotAddress(slot), 0, helper(resolveInternal, K::I64, {symbol(SymKind::MethodPtr, method)}), nullptr, 0); });
+            callOutside(newSig(sig->ret, types), arguments, load(M::I64, slotAddress(slot), 0, nullptr, 0));
         } else {
             call(method, arguments, false);
         }

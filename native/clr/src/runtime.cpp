@@ -232,7 +232,9 @@ bool tryStaticInit(Class* cls, Object** thrown) {
         cls->initThread = thread;
     }
     Object* inner = nullptr;
+    self()->initializing++;
     invoke(cls->cctor, nullptr, nullptr, &inner);
+    self()->initializing--;
     Object* failure = nullptr;
     if (inner) {
         failure = makeException("System", "TypeInitializationException", kept("The type initializer for '" + nameOf(cls) + "' threw an exception."));

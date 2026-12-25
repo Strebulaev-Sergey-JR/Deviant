@@ -74,6 +74,12 @@ void* internalFor(Method* method, bool* foreign) {
     return function;
 }
 bool hasInternal(Method* method) { bool foreign; return find(method, &foreign) != nullptr; }
+bool isLibrary(const Image* image) {
+    const std::string& name = image->assembly->name.name;
+    for (const char* const one : {"mscorlib", "netstandard", "System", "Microsoft.CSharp"}) if (name == one) return true;
+    for (const char* const one : {"System.", "Mono.", "I18N", "Microsoft.Win32."}) if (startsWith(name.c_str(), one)) return true;
+    return false;
+}
 
 const u8* initialData(const Field* field, u32* size) {
     Image* const image = field->parent->image;
@@ -583,7 +589,6 @@ const Internal system_[] = {
     INTERNAL("System.AppDomain::InternalGetDefaultContext", () -> Object* { return defaultContext(); }),
     INTERNAL("System.AppDomain::InternalGetProcessGuid", (String* wanted) -> Object* { static String* const guid = static_cast<String*>(permanent(wanted)); return guid; }),
     INTERNAL("System.AppDomain::InternalIsFinalizingForUnload", (i32) -> bool { return false; }),
-    INTERNAL("System.AppDomain::createDomain", (String*, Object*) -> Object* { raise("NotSupportedException", "Programs have one application domain."); }),
     INTERNAL("System.AppDomain::InternalUnload", (i32) -> void { raise(makeException("System", "CannotUnloadAppDomainException", "The default application domain cannot be unloaded.")); }),
     INTERNAL("System.AppDomain::ExecuteAssembly", (Object*, Object* assembly, Array* arguments) -> i32 { return runMain(assemblyFrom(assembly), arguments); }),
     INTERNAL("System.AppDomain::GetAssemblies", (Object*, bool) -> Object* {

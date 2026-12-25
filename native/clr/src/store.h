@@ -9,6 +9,9 @@ namespace clr {
 // that are not the same any more.
 bool openStore(const char* path);
 void openStore();                        // the one the app made for this game, if it did
+// The game needs something the check before its first start took for not needed, or could not see.
+// It is written next to the code, and the next start is with the game's own engine.
+void unserved(const std::string& what);
 Code* storedCode(Method* method, std::vector<u32>& words, std::vector<Fix>& fixes);  // null when it is not there
 
 // Making such a file.

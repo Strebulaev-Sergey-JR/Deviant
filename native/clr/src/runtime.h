@@ -85,8 +85,12 @@ struct Thread {
     Object* context = nullptr;      // of remoting, when it is not the usual one
     Object* running = nullptr;       // the exception that is on its way
     u64 allocated = 0;
-    void* waiting = nullptr;         // see locks.cpp
+    void *waiting = nullptr, *entering = nullptr;  // see locks.cpp
     std::atomic<bool> interrupted{false}, inWait{false};
+    enum : int { ASKED = 1, ON_ITS_WAY };
+    std::atomic<int> ending{0};      // another thread wants this one to end (Thread.Abort)
+    Object* endReason = nullptr;
+    u32 initializing = 0;            // static constructors it runs; those are not broken off
     bool ownStart = false, leaving = false;
     sys::Registers stopped = {};
     bool isStopped = false;

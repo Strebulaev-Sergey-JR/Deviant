@@ -315,9 +315,15 @@ bool openStore(const char* path) {
     return true;
 }
 
+static std::string folder;
 void openStore() {
-    std::string folder;
     if (sys::variable("CLR_STORE", folder) && !openStore((folder + "/code").c_str())) note("the compiled code in %s is of no use", folder.c_str());
+}
+
+void unserved(const std::string& what) {
+    if (folder.empty()) return;
+    const std::string verdict = "no\nneeded after all: " + what + "\n";
+    sys::writeFile((folder + "/verdict").c_str(), verdict.data(), verdict.size());
 }
 
 Code* storedCode(Method* method, std::vector<u32>& words, std::vector<Fix>& fixes) {

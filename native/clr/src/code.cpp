@@ -7,6 +7,7 @@
 #include "icalls.h"
 #include "marshal.h"
 #include "store.h"
+#include "threads.h"
 
 namespace clr {
 
@@ -240,6 +241,7 @@ static void* compileFor(Method* method) {
     std::string why;
     if (void* const code = compile(method, &why)) return code;
     note("%s", why.c_str());
+    unserved(why);
     const char* const text = kept(why);
     why = {};
     raise("ExecutionEngineException", text);
@@ -402,7 +404,7 @@ void restoreKept(Asm& a) {
 void shadeFor(Object* object, u64) { shade(object); }
 void shadeRangeFor(void* at, Class* cls) { shadeRange(at, cls, 1); }
 void initFor(u64, Class* cls) { runStaticInit(cls); }
-Object* allocateFor(u64, VTable* table) { return help::make(table); }
+Object* allocateFor(u64, VTable* table) { checkEnding(); return help::make(table); }
 
 } // namespace
 

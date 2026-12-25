@@ -7,14 +7,17 @@ engine=$(realpath "$1")
 here=$(dirname "$(realpath "$0")")
 export LC_ALL=C.UTF-8 TERM=dumb
 failed=0
+prepare() { # a program, and where to
+  mkdir "$2/game" "$2/store"
+  for library in mscorlib System System.Core System.Xml System.Configuration System.Security Mono.Security System.Numerics; do cp "/usr/lib/mono/4.5/$library.dll" "$2/game/" 2> /dev/null || cp /usr/lib/mono/gac/$library/4*/$library.dll "$2/game/"; done
+  mcs -nologo -optimize -unsafe -r:System.Core.dll -r:System.dll -out:"$2/$name.exe" "$1" > "$2/mcs.log" 2>&1 || { cat "$2/mcs.log"; return 9; }
+  cp "$2/$name.exe" "$2/game/$name.dll"
+  timeout 100 "$engine" --prepare "$2/game" - "$2/store" 2> "$2/prepare.err"
+}
 for source in "$here"/programs/*.cs; do
   name=$(basename "$source" .cs)
   work=$(mktemp -d)
-  mkdir "$work/game" "$work/store"
-  for library in mscorlib System System.Core System.Xml System.Configuration System.Security Mono.Security System.Numerics; do cp "/usr/lib/mono/4.5/$library.dll" "$work/game/" 2> /dev/null || cp /usr/lib/mono/gac/$library/4*/$library.dll "$work/game/"; done
-  mcs -nologo -optimize -unsafe -r:System.Core.dll -r:System.dll -out:"$work/$name.exe" "$source" > "$work/mcs.log" 2>&1 || { cat "$work/mcs.log"; failed=1; continue; }
-  cp "$work/$name.exe" "$work/game/$name.dll"
-  timeout 100 "$engine" --prepare "$work/game" - "$work/store" 2> "$work/prepare.err" || { ended=$?; failed=1; echo "failed  $name is refused: $ended"; }
+  prepare "$source" "$work" || { ended=$?; failed=1; echo "failed  $name is refused: $ended"; }
   echo "        $name: $(tail -1 "$work/store/verdict"), $(du -k "$work/store/code" | cut -f1) KB on disk"
   head -30 "$work/store/verdict" | cut -c1-600
   tail -5 "$work/prepare.err"
@@ -33,6 +36,25 @@ for source in "$here"/programs/*.cs; do
     echo "failed  $name: ended with $ours instead of $right"
     diff -a "$work/right" "$work/ours" | head -20
     grep -av "^compiled: " "$work/ours.err" | tail -20
+  fi
+  rm -rf "$work"
+done
+# What the engine cannot do has to be found out before the start, or at the latest while it runs.
+for source in "$here"/refused/*.cs; do
+  name=$(basename "$source" .cs)
+  work=$(mktemp -d)
+  prepare "$source" "$work"
+  ended=$?
+  if [ "$name" = late ]; then
+    [ $ended = 0 ] || { echo "failed  $name did not even start"; failed=1; head -5 "$work/store/verdict"; continue; }
+    CLR_STORE="$work/store" timeout 60 "$engine" "$work/game" "$work/game/$name.dll" > /dev/null 2>&1
+  fi
+  if [ "$(head -1 "$work/store/verdict")" = no ]; then
+    echo "ok      $name is left to another engine: $(sed -n 2p "$work/store/verdict" | cut -c1-240)"
+  else
+    echo "failed  $name would be run"
+    failed=1
+    head -12 "$work/store/verdict"
   fi
   rm -rf "$work"
 done
