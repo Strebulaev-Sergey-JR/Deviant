@@ -52,7 +52,6 @@
     <string name="copied">Copié</string>
     <string name="search">Rechercher dans tes jeux</string>
     <string name="refresh">Actualiser</string>
-    <string name="sort_by">Trier par</string>
     <string name="sort_recent">Joués récemment</string>
     <string name="sort_name">Nom</string>
     <string name="sort_time">Temps de jeu</string>
@@ -98,32 +97,32 @@
     <string name="group_controls">Commandes</string>
     <string name="group_speed">Vitesse et stabilité</string>
     <string name="group_start">Démarrage du jeu (avancé)</string>
-    <string name="option_screen">Netteté de l’image</string>
+    <string name="option_screen">Résolution</string>
     <string name="option_screen_note">Moins net, c’est plus rapide</string>
-    <string name="option_frame_limit">Limite d’images par seconde</string>
-    <string name="option_textures">Détail des surfaces</string>
+    <string name="option_frame_limit">Limite de FPS</string>
+    <string name="option_textures">Qualité des textures</string>
     <string name="option_textures_note">Moins de détails : moins de RAM et moins de plantages</string>
-    <string name="option_direct3d">Moteur graphique</string>
+    <string name="option_direct3d">Moteur de rendu Direct3D</string>
     <string name="option_direct3d_note">À changer si l’image est noire ou abîmée</string>
-    <string name="option_translator">Émulation du processeur PC</string>
+    <string name="option_translator">Traducteur x86</string>
     <string name="option_translator_note">À changer si le jeu ne démarre pas ou plante</string>
     <string name="option_avx">Prise en charge d’AVX</string>
     <string name="option_avx_note">À activer seulement si le jeu exige AVX</string>
     <string name="picture_stretched">Étirer sur tout l’écran</string>
     <string name="picture_stretched_note">Supprime les bandes noires, l’image peut paraître élargie</string>
-    <string name="option_fps">Afficher les images par seconde</string>
+    <string name="option_fps">Compteur de FPS</string>
     <string name="controls">Commandes à l’écran</string>
-    <string name="touch">Toucher</string>
+    <string name="touch">Saisie tactile</string>
     <string name="option_short_queue">Réaction plus rapide au toucher</string>
     <string name="option_short_queue_note">Le jeu peut devenir moins fluide</string>
-    <string name="option_fast_cores">Seulement les cœurs puissants</string>
+    <string name="option_fast_cores">Cœurs performants uniquement</string>
     <string name="option_fast_cores_note">À essayer en cas de saccades. Le téléphone chauffe plus</string>
-    <string name="option_fast_translation">Accélérer l’émulation du processeur</string>
+    <string name="option_fast_translation">Traduction x86 rapide</string>
     <string name="option_fast_translation_note">Plus rapide, mais certains jeux plantent</string>
-    <string name="option_fast_sync">Accélérer le travail en parallèle</string>
+    <string name="option_fast_sync">Synchronisation rapide des threads</string>
     <string name="option_fast_sync_note">À désactiver si le jeu se fige</string>
-    <string name="option_program">Fichier qui lance le jeu</string>
-    <string name="option_arguments">Commandes de lancement</string>
+    <string name="option_program">Fichier exécutable</string>
+    <string name="option_arguments">Options de lancement</string>
     <string name="option_steam">Lancer Steam avec le jeu</string>
     <string name="option_steam_note">À activer si le jeu dit que Steam n’est pas lancé</string>
     <string name="option_reset">Rétablir les réglages</string>
@@ -164,12 +163,12 @@
         <item>Bas</item>
     </string-array>
     <string-array name="direct3d">
-        <item>Standard</item>
-        <item>Deviant, expérimental</item>
+        <item>DXVK</item>
+        <item>Deviant (bêta)</item>
     </string-array>
     <string-array name="translators">
-        <item>Standard</item>
-        <item>Deviant, expérimentale</item>
+        <item>FEX</item>
+        <item>Deviant (bêta)</item>
     </string-array>
     <string-array name="screens">
         <item>Automatique</item>
@@ -186,19 +185,19 @@
     </string-array>
     <string-array name="controls">
         <item>Manette</item>
-        <item>Touches du clavier</item>
-        <item>Rien</item>
+        <item>Clavier</item>
+        <item>Désactivées</item>
     </string-array>
     <string-array name="touch_modes">
-        <item>Clic là où vous touchez</item>
-        <item>Comme un pavé tactile</item>
+        <item>Toucher direct</item>
+        <item>Pavé tactile</item>
     </string-array>
     <string name="filter_unfinished">Incomplets</string>
     <string name="filter_favorite">Favoris</string>
     <string name="filter_played">Joués</string>
     <string name="filter_new">Jamais joués</string>
     <string name="favorite">Favori</string>
-    <string name="favorite_note">Pour le retrouver vite dans la bibliothèque</string>
+    <string name="favorite_note">Marqué d’une étoile et placé en premier</string>
     <string name="settings_look">Apparence</string>
     <string name="theme">Thème</string>
     <string name="theme_own">Personnel</string>
@@ -236,7 +235,7 @@
     <string name="phone_facts">Modèle : %1$s\nProcesseur : %2$s\nRAM (mémoire utilisée en jeu) : %3$s\nAndroid : %4$s\n\n%5$s</string>
     <string name="group_preset">Réglage rapide</string>
     <string name="option_preset">Profil de réglages</string>
-    <string name="preset_own">Personnel</string>
+    <string name="preset_own">Personnalisé</string>
     <string name="preset_own_note">Vous avez modifié des réglages à la main</string>
     <string name="option_frame_limit_note">Une limite basse économise la batterie et chauffe moins</string>
     <string name="option_fps_note">Un chiffre dans le coin : plus il est haut, plus c’est fluide</string>
@@ -246,10 +245,10 @@
     <string name="option_arguments_note">Texte ajouté pour le jeu, comme dans Steam</string>
     <string-array name="presets">
         <item>Recommandé</item>
-        <item>Plus rapide</item>
-        <item>Plus belle image</item>
-        <item>Économiser la batterie</item>
-        <item>Si le jeu ne démarre pas</item>
+        <item>Performances</item>
+        <item>Qualité</item>
+        <item>Économie d’énergie</item>
+        <item>Compatibilité</item>
     </string-array>
     <string-array name="preset_notes">
         <item>Bon équilibre pour la plupart</item>

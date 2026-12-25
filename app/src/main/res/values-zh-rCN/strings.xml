@@ -52,7 +52,6 @@
     <string name="copied">已复制</string>
     <string name="search">搜索游戏</string>
     <string name="refresh">刷新</string>
-    <string name="sort_by">排序方式</string>
     <string name="sort_recent">最近玩过</string>
     <string name="sort_name">名称</string>
     <string name="sort_time">游戏时间</string>
@@ -98,31 +97,31 @@
     <string name="group_controls">操作</string>
     <string name="group_speed">速度与稳定</string>
     <string name="group_start">游戏启动（高级）</string>
-    <string name="option_screen">画面清晰度</string>
+    <string name="option_screen">分辨率</string>
     <string name="option_screen_note">越不清晰运行越快</string>
     <string name="option_frame_limit">帧率上限</string>
-    <string name="option_textures">贴图细节</string>
+    <string name="option_textures">纹理质量</string>
     <string name="option_textures_note">细节越低占用运行内存越少，更少闪退</string>
-    <string name="option_direct3d">图形引擎</string>
+    <string name="option_direct3d">Direct3D 渲染器</string>
     <string name="option_direct3d_note">画面黑屏或出错时更换</string>
-    <string name="option_translator">电脑处理器模拟</string>
+    <string name="option_translator">x86 转译器</string>
     <string name="option_translator_note">游戏无法启动或闪退时更换</string>
     <string name="option_avx">AVX 支持</string>
     <string name="option_avx_note">仅当游戏要求 AVX 时开启</string>
     <string name="picture_stretched">拉伸至全屏</string>
     <string name="picture_stretched_note">去掉黑边，画面可能变宽</string>
-    <string name="option_fps">显示帧率</string>
+    <string name="option_fps">FPS 显示</string>
     <string name="controls">屏幕按键</string>
-    <string name="touch">触控</string>
+    <string name="touch">触控输入</string>
     <string name="option_short_queue">更快响应触摸</string>
     <string name="option_short_queue_note">流畅度可能下降</string>
-    <string name="option_fast_cores">只用高性能核心</string>
+    <string name="option_fast_cores">仅使用性能核心</string>
     <string name="option_fast_cores_note">卡顿时可尝试，手机会更热</string>
-    <string name="option_fast_translation">加速处理器模拟</string>
+    <string name="option_fast_translation">快速 x86 转译</string>
     <string name="option_fast_translation_note">更快，但部分游戏会闪退</string>
-    <string name="option_fast_sync">加速并行运算</string>
+    <string name="option_fast_sync">快速线程同步</string>
     <string name="option_fast_sync_note">游戏卡死时关闭</string>
-    <string name="option_program">启动游戏的文件</string>
+    <string name="option_program">可执行文件</string>
     <string name="option_arguments">启动参数</string>
     <string name="option_steam">随游戏启动 Steam</string>
     <string name="option_steam_note">游戏提示 Steam 未运行时开启</string>
@@ -164,12 +163,12 @@
         <item>低</item>
     </string-array>
     <string-array name="direct3d">
-        <item>标准</item>
-        <item>Deviant，实验性</item>
+        <item>DXVK</item>
+        <item>Deviant (测试版)</item>
     </string-array>
     <string-array name="translators">
-        <item>标准</item>
-        <item>Deviant，实验性</item>
+        <item>FEX</item>
+        <item>Deviant (测试版)</item>
     </string-array>
     <string-array name="screens">
         <item>自动</item>
@@ -186,19 +185,19 @@
     </string-array>
     <string-array name="controls">
         <item>手柄</item>
-        <item>键盘按键</item>
-        <item>不显示</item>
+        <item>键盘</item>
+        <item>关闭</item>
     </string-array>
     <string-array name="touch_modes">
-        <item>点哪里就点击哪里</item>
-        <item>像笔记本触摸板</item>
+        <item>直接点触</item>
+        <item>触控板</item>
     </string-array>
     <string name="filter_unfinished">未下完</string>
     <string name="filter_favorite">收藏</string>
     <string name="filter_played">玩过</string>
     <string name="filter_new">没玩过</string>
     <string name="favorite">已收藏</string>
-    <string name="favorite_note">方便在游戏库中快速找到</string>
+    <string name="favorite_note">加上星标并排在最前</string>
     <string name="settings_look">外观</string>
     <string name="theme">主题</string>
     <string name="theme_own">自定义</string>
@@ -235,7 +234,7 @@
     <string name="free_of">可用 %1$s，共 %2$s</string>
     <string name="phone_facts">型号：%1$s\n处理器：%2$s\n运行内存（游戏时使用）：%3$s\nAndroid：%4$s\n\n%5$s</string>
     <string name="group_preset">快速设置</string>
-    <string name="option_preset">设置方案</string>
+    <string name="option_preset">设置预设</string>
     <string name="preset_own">自定义</string>
     <string name="preset_own_note">你手动改过设置</string>
     <string name="option_frame_limit_note">上限越低越省电、发热越少</string>
@@ -246,10 +245,10 @@
     <string name="option_arguments_note">传给游戏的附加文字，同 Steam</string>
     <string-array name="presets">
         <item>推荐</item>
-        <item>更流畅</item>
-        <item>画质更好</item>
+        <item>性能优先</item>
+        <item>画质优先</item>
         <item>省电</item>
-        <item>游戏打不开时</item>
+        <item>兼容性</item>
     </string-array>
     <string-array name="preset_notes">
         <item>适合大多数游戏</item>

@@ -52,7 +52,6 @@
     <string name="copied">Скопійовано</string>
     <string name="search">Пошук серед ігор</string>
     <string name="refresh">Оновити</string>
-    <string name="sort_by">Сортування</string>
     <string name="sort_recent">Нещодавні</string>
     <string name="sort_name">За назвою</string>
     <string name="sort_time">За часом у грі</string>
@@ -98,32 +97,32 @@
     <string name="group_controls">Керування</string>
     <string name="group_speed">Швидкість і стабільність</string>
     <string name="group_start">Запуск гри (для досвідчених)</string>
-    <string name="option_screen">Чіткість зображення</string>
+    <string name="option_screen">Роздільна здатність</string>
     <string name="option_screen_note">Що менш чітко, то швидше</string>
-    <string name="option_frame_limit">Обмеження кадрів за секунду</string>
-    <string name="option_textures">Деталізація поверхонь</string>
+    <string name="option_frame_limit">Ліміт FPS</string>
+    <string name="option_textures">Якість текстур</string>
     <string name="option_textures_note">Нижча деталізація — менше оперативної пам’яті та вильотів</string>
-    <string name="option_direct3d">Графічний рушій</string>
+    <string name="option_direct3d">Рендер Direct3D</string>
     <string name="option_direct3d_note">Зміни, якщо зображення чорне або з помилками</string>
-    <string name="option_translator">Емуляція процесора ПК</string>
+    <string name="option_translator">Транслятор x86</string>
     <string name="option_translator_note">Зміни, якщо гра не запускається або вилітає</string>
     <string name="option_avx">Підтримка AVX</string>
     <string name="option_avx_note">Вмикай, лише якщо гра пише, що їй потрібен AVX</string>
     <string name="picture_stretched">Розтягнути на весь екран</string>
     <string name="picture_stretched_note">Прибирає чорні смуги, але зображення може стати ширшим</string>
-    <string name="option_fps">Показувати кадри за секунду</string>
-    <string name="controls">Кнопки на екрані</string>
-    <string name="touch">Дотики</string>
+    <string name="option_fps">Лічильник FPS</string>
+    <string name="controls">Екранне керування</string>
+    <string name="touch">Сенсорне введення</string>
     <string name="option_short_queue">Швидший відгук на натискання</string>
     <string name="option_short_queue_note">Плавність може погіршитися</string>
-    <string name="option_fast_cores">Лише потужні ядра</string>
+    <string name="option_fast_cores">Лише продуктивні ядра</string>
     <string name="option_fast_cores_note">Спробуй, якщо гра смикається. Телефон гріється сильніше</string>
-    <string name="option_fast_translation">Прискорити емуляцію процесора</string>
+    <string name="option_fast_translation">Швидка трансляція x86</string>
     <string name="option_fast_translation_note">Швидше, але деякі ігри вилітають</string>
-    <string name="option_fast_sync">Прискорити паралельну роботу</string>
+    <string name="option_fast_sync">Швидка синхронізація потоків</string>
     <string name="option_fast_sync_note">Вимкни, якщо гра зависає</string>
-    <string name="option_program">Який файл запускає гру</string>
-    <string name="option_arguments">Команди запуску</string>
+    <string name="option_program">Виконуваний файл</string>
+    <string name="option_arguments">Аргументи запуску</string>
     <string name="option_steam">Запускати Steam разом із грою</string>
     <string name="option_steam_note">Увімкни, якщо гра пише, що Steam не запущено</string>
     <string name="option_reset">Скинути налаштування</string>
@@ -164,12 +163,12 @@
         <item>Низька</item>
     </string-array>
     <string-array name="direct3d">
-        <item>Звичайний</item>
-        <item>Deviant, пробний</item>
+        <item>DXVK</item>
+        <item>Deviant (бета)</item>
     </string-array>
     <string-array name="translators">
-        <item>Звичайна</item>
-        <item>Deviant, пробна</item>
+        <item>FEX</item>
+        <item>Deviant (бета)</item>
     </string-array>
     <string-array name="screens">
         <item>Автоматично</item>
@@ -186,19 +185,19 @@
     </string-array>
     <string-array name="controls">
         <item>Геймпад</item>
-        <item>Клавіші клавіатури</item>
-        <item>Нічого</item>
+        <item>Клавіатура</item>
+        <item>Вимкнено</item>
     </string-array>
     <string-array name="touch_modes">
-        <item>Натискання там, де торкнувся</item>
-        <item>Як тачпад ноутбука</item>
+        <item>Прямий дотик</item>
+        <item>Тачпад</item>
     </string-array>
     <string name="filter_unfinished">Недозавантажені</string>
     <string name="filter_favorite">Улюблені</string>
     <string name="filter_played">Грав</string>
     <string name="filter_new">Не запускав</string>
     <string name="favorite">В улюблених</string>
-    <string name="favorite_note">Щоб швидко знаходити в бібліотеці</string>
+    <string name="favorite_note">Із зірочкою та на початку списку</string>
     <string name="settings_look">Оформлення</string>
     <string name="theme">Тема</string>
     <string name="theme_own">Своя</string>
@@ -235,8 +234,8 @@
     <string name="free_of">Вільно %1$s з %2$s</string>
     <string name="phone_facts">Модель: %1$s\nПроцесор: %2$s\nОперативна пам’ять (зайнята під час гри): %3$s\nAndroid: %4$s\n\n%5$s</string>
     <string name="group_preset">Швидке налаштування</string>
-    <string name="option_preset">Набір налаштувань</string>
-    <string name="preset_own">Свій</string>
+    <string name="option_preset">Пресет налаштувань</string>
+    <string name="preset_own">Користувацький</string>
     <string name="preset_own_note">Ти змінював налаштування вручну</string>
     <string name="option_frame_limit_note">Менше кадрів — менше витрата батареї та нагрів</string>
     <string name="option_fps_note">Число в кутку: що більше, то плавніше йде гра</string>
@@ -246,10 +245,10 @@
     <string name="option_arguments_note">Додатковий текст для гри, як у Steam</string>
     <string-array name="presets">
         <item>Рекомендований</item>
-        <item>Швидше</item>
-        <item>Гарніше</item>
-        <item>Берегти батарею</item>
-        <item>Якщо гра не запускається</item>
+        <item>Продуктивність</item>
+        <item>Якість</item>
+        <item>Енергозбереження</item>
+        <item>Сумісність</item>
     </string-array>
     <string-array name="preset_notes">
         <item>Підходить більшості ігор</item>

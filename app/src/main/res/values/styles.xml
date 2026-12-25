@@ -19,6 +19,7 @@
         <item name="android:textColorPrimary">?attr/text</item>
         <item name="android:textColorSecondary">?attr/textMuted</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:popupMenuStyle">@style/DropdownList</item>
         <item name="android:alertDialogTheme">@style/Theme.GameDeck.Dialog</item>
     </style>
 
@@ -127,6 +128,21 @@
         <item name="android:paddingEnd">14dp</item>
         <item name="android:textColor">@color/chip_text</item>
         <item name="android:textSize">14sp</item>
+    </style>
+
+    <!-- A chip that opens a list, sharing its line evenly with its neighbours. -->
+    <style name="Dropdown" parent="Chip">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:drawableEnd">@drawable/ic_expand</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">10dp</item>
+    </style>
+
+    <style name="DropdownList" parent="android:Widget.Material.PopupMenu">
+        <item name="android:popupBackground">@drawable/bg_dropdown</item>
+        <item name="android:overlapAnchor">false</item>
     </style>
 
     <style name="Tab">

@@ -489,11 +489,6 @@ class GameActivity : Activity(), Desktop.Events {
             }
         }
         rows.group()
-        rows.action(R.drawable.ic_keyboard, R.string.keyboard, opens = false) {
-            toggleMenu()
-            showKeyboard()
-        }
-        rows.group()
         pick(R.drawable.ic_gamepad, R.string.controls, R.array.controls, R.array.control_notes, { settings.controls.ordinal }) {
             change(settings.copy(controls = Controls.entries[it]))
             addScreenPad()
@@ -506,15 +501,22 @@ class GameActivity : Activity(), Desktop.Events {
             change(settings.copy(stretch = it))
             fit()
         }
-        rows.group()
-        rows.action(R.drawable.ic_copy, R.string.copy_report, opens = false) {
+        val more = Rows(view.findViewById(R.id.menu_more))
+        more.group()
+        more.action(R.drawable.ic_keyboard, R.string.keyboard, opens = false) {
+            toggleMenu()
+            showKeyboard()
+        }
+        more.group()
+        more.action(R.drawable.ic_copy, R.string.copy_report, opens = false) {
             toggleMenu()
             copyReport()
         }
-        rows.action(R.drawable.ic_exit, R.string.quit_game, danger = true) {
+        more.action(R.drawable.ic_exit, R.string.quit_game, danger = true) {
             toggleMenu()
             quit()
         }
+        view.findViewById<View>(R.id.menu_panel).layoutParams.width = minOf(root.width, root.px(MENU_WIDTH))
         menu = view
         root.addView(view)
         back.requestFocus()
@@ -700,6 +702,7 @@ class GameActivity : Activity(), Desktop.Events {
         private const val REST_TIME = 2_000L
         private const val REVEAL_AFTER = 20_000L
         private const val EXIT_GRACE = 4_000L
+        private const val MENU_WIDTH = 600
         private val SYSTEM_KEYS = setOf(
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE,
         )

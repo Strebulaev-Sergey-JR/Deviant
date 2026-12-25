@@ -52,7 +52,6 @@
     <string name="copied">Kopiert</string>
     <string name="search">Spiele suchen</string>
     <string name="refresh">Aktualisieren</string>
-    <string name="sort_by">Sortieren nach</string>
     <string name="sort_recent">Zuletzt gespielt</string>
     <string name="sort_name">Name</string>
     <string name="sort_time">Spielzeit</string>
@@ -98,32 +97,32 @@
     <string name="group_controls">Steuerung</string>
     <string name="group_speed">Tempo und Stabilität</string>
     <string name="group_start">Spielstart (für Erfahrene)</string>
-    <string name="option_screen">Bildschärfe</string>
+    <string name="option_screen">Auflösung</string>
     <string name="option_screen_note">Weniger scharf läuft schneller</string>
-    <string name="option_frame_limit">Bilder pro Sekunde begrenzen</string>
-    <string name="option_textures">Oberflächendetails</string>
+    <string name="option_frame_limit">FPS-Limit</string>
+    <string name="option_textures">Texturqualität</string>
     <string name="option_textures_note">Weniger Details brauchen weniger RAM, weniger Abstürze</string>
-    <string name="option_direct3d">Grafik-Engine</string>
+    <string name="option_direct3d">Direct3D-Renderer</string>
     <string name="option_direct3d_note">Ändern, wenn das Bild schwarz oder fehlerhaft ist</string>
-    <string name="option_translator">PC-Prozessor-Emulation</string>
+    <string name="option_translator">x86-Übersetzer</string>
     <string name="option_translator_note">Ändern, wenn das Spiel nicht startet oder abstürzt</string>
     <string name="option_avx">AVX-Unterstützung</string>
     <string name="option_avx_note">Nur einschalten, wenn das Spiel AVX verlangt</string>
     <string name="picture_stretched">Auf ganzen Bildschirm strecken</string>
     <string name="picture_stretched_note">Entfernt schwarze Balken, das Bild kann breiter wirken</string>
-    <string name="option_fps">Bilder pro Sekunde anzeigen</string>
-    <string name="controls">Bildschirmtasten</string>
-    <string name="touch">Berührung</string>
+    <string name="option_fps">FPS-Anzeige</string>
+    <string name="controls">Bildschirmsteuerung</string>
+    <string name="touch">Toucheingabe</string>
     <string name="option_short_queue">Schnellere Reaktion auf Eingaben</string>
     <string name="option_short_queue_note">Das Spiel kann weniger flüssig werden</string>
-    <string name="option_fast_cores">Nur starke Kerne nutzen</string>
+    <string name="option_fast_cores">Nur Leistungskerne</string>
     <string name="option_fast_cores_note">Bei Rucklern probieren. Das Handy wird wärmer</string>
-    <string name="option_fast_translation">Prozessor-Emulation beschleunigen</string>
+    <string name="option_fast_translation">Schnelle x86-Übersetzung</string>
     <string name="option_fast_translation_note">Schneller, aber manche Spiele stürzen ab</string>
-    <string name="option_fast_sync">Parallele Arbeit beschleunigen</string>
+    <string name="option_fast_sync">Schnelle Thread-Synchronisierung</string>
     <string name="option_fast_sync_note">Ausschalten, wenn das Spiel hängt</string>
-    <string name="option_program">Welche Datei das Spiel startet</string>
-    <string name="option_arguments">Startbefehle</string>
+    <string name="option_program">Programmdatei</string>
+    <string name="option_arguments">Startparameter</string>
     <string name="option_steam">Steam mit dem Spiel starten</string>
     <string name="option_steam_note">Einschalten, wenn das Spiel Steam vermisst</string>
     <string name="option_reset">Zurücksetzen</string>
@@ -164,12 +163,12 @@
         <item>Niedrig</item>
     </string-array>
     <string-array name="direct3d">
-        <item>Standard</item>
-        <item>Deviant, experimentell</item>
+        <item>DXVK</item>
+        <item>Deviant (Beta)</item>
     </string-array>
     <string-array name="translators">
-        <item>Standard</item>
-        <item>Deviant, experimentell</item>
+        <item>FEX</item>
+        <item>Deviant (Beta)</item>
     </string-array>
     <string-array name="screens">
         <item>Automatisch</item>
@@ -186,19 +185,19 @@
     </string-array>
     <string-array name="controls">
         <item>Gamepad</item>
-        <item>Tastaturtasten</item>
-        <item>Nichts</item>
+        <item>Tastatur</item>
+        <item>Aus</item>
     </string-array>
     <string-array name="touch_modes">
-        <item>Klick, wo du tippst</item>
-        <item>Wie ein Laptop-Touchpad</item>
+        <item>Direkte Berührung</item>
+        <item>Touchpad</item>
     </string-array>
     <string name="filter_unfinished">Unvollständig</string>
     <string name="filter_favorite">Favoriten</string>
     <string name="filter_played">Gespielt</string>
     <string name="filter_new">Nie gespielt</string>
     <string name="favorite">Favorit</string>
-    <string name="favorite_note">Schnell in der Bibliothek finden</string>
+    <string name="favorite_note">Mit Stern markiert und zuerst angezeigt</string>
     <string name="settings_look">Aussehen</string>
     <string name="theme">Design</string>
     <string name="theme_own">Eigenes</string>
@@ -235,8 +234,8 @@
     <string name="free_of">%1$s von %2$s frei</string>
     <string name="phone_facts">Modell: %1$s\nProzessor: %2$s\nArbeitsspeicher (beim Spielen genutzt): %3$s\nAndroid: %4$s\n\n%5$s</string>
     <string name="group_preset">Schnelleinstellung</string>
-    <string name="option_preset">Einstellungspaket</string>
-    <string name="preset_own">Eigenes</string>
+    <string name="option_preset">Einstellungsprofil</string>
+    <string name="preset_own">Benutzerdefiniert</string>
     <string name="preset_own_note">Du hast Einstellungen selbst geändert</string>
     <string name="option_frame_limit_note">Weniger Bilder schonen Akku und Temperatur</string>
     <string name="option_fps_note">Zahl in der Ecke: je höher, desto flüssiger</string>
@@ -246,10 +245,10 @@
     <string name="option_arguments_note">Zusätzlicher Text für das Spiel, wie in Steam</string>
     <string-array name="presets">
         <item>Empfohlen</item>
-        <item>Schneller</item>
-        <item>Schöneres Bild</item>
-        <item>Akku sparen</item>
-        <item>Wenn das Spiel nicht startet</item>
+        <item>Leistung</item>
+        <item>Qualität</item>
+        <item>Energiesparen</item>
+        <item>Kompatibilität</item>
     </string-array>
     <string-array name="preset_notes">
         <item>Gut für die meisten Spiele</item>

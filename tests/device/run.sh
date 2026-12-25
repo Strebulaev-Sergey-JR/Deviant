@@ -84,6 +84,14 @@ sleep 1
 on input swipe 1142 626 1142 626 300
 sleep 4
 collect window
+on cmd locale set-app-locales $package --locales ru
+on wm density 320
+sleep 5
+on input tap 640 24
+sleep 2
+on screencap -p /sdcard/shot.png && device pull /sdcard/shot.png "$results/menu.png" >/dev/null
+on wm density reset
+on cmd locale set-app-locales $package --locales en
 check "a window appeared" '^window 1280 720 bits 64' "$results/window.test.log"
 # Nothing else can work without this one.
 if [ $failed = 1 ]; then

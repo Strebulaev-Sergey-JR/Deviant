@@ -79,7 +79,33 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
-                <Button android:id="@+id/game_action" style="@style/Primary" android:layout_height="56dp" android:textSize="17sp" />
+                <!-- Two views, so that the picture and the words are each centred in the button. -->
+                <LinearLayout
+                    android:id="@+id/game_action"
+                    style="@style/Primary"
+                    android:layout_height="56dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/game_action_icon"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:importantForAccessibility="no"
+                        android:tint="?attr/onAccent" />
+
+                    <TextView
+                        android:id="@+id/game_action_words"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:fontFamily="sans-serif-medium"
+                        android:importantForAccessibility="no"
+                        android:includeFontPadding="false"
+                        android:textColor="?attr/onAccent"
+                        android:textSize="17sp" />
+                </LinearLayout>
 
                 <ProgressBar
                     android:id="@+id/game_progress"
