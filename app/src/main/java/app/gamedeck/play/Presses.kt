@@ -38,7 +38,7 @@ class Presses(private val names: List<String>) {
                 "${names[button]} $count times, middle hold ${middle(held[button]!!, count)} ms, shortest ${shortest[button]}, " +
                     "${nearEdge[button]} from near an edge"
             }
-        return if (takenAway == 0) lines else lines + "Android took the fingers away $takenAway times"
+        return if (takenAway == 0) lines else listOf("Android took the fingers away $takenAway times") + lines
     }
 
     /** As many presses were shorter than this as were longer. */

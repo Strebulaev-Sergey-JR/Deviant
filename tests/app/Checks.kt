@@ -131,7 +131,7 @@ private fun presses() {
     same("what was pressed", presses.news(), told)
     same("nothing new", presses.news(), null)
     presses.takenAway()
-    same("fingers taken away", presses.news(), told + "Android took the fingers away 1 times")
+    same("fingers taken away", presses.news(), listOf("Android took the fingers away 1 times") + told)
 }
 
 /** What the app decides by itself and needs no phone for. */
