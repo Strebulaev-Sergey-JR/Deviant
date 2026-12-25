@@ -15,7 +15,8 @@ template <Loads WAY> inline uint64_t load(const uint64_t* from) {
 
 template <Stores WAY> inline void store(uint64_t* to, uint64_t value) {
     if constexpr (WAY == Stores::Release) asm volatile("stlr %1, [%0]" : : "r"(to), "r"(value) : "memory");
-    else asm volatile("dmb ishst\n\tstr %1, [%0]" : : "r"(to), "r"(value) : "memory");
+    else if constexpr (WAY == Stores::Fenced) asm volatile("dmb ishst\n\tstr %1, [%0]" : : "r"(to), "r"(value) : "memory");
+    else asm volatile("dmb ish\n\tstr %1, [%0]" : : "r"(to), "r"(value) : "memory");
 }
 
 inline uint64_t plain(const uint64_t* from) {
@@ -48,6 +49,22 @@ template <Loads LOADS, Stores STORES> uint64_t tryOut(uint64_t* memory) {
 
 }  // namespace
 
+Extras extras() {
+    // The system answers this in place of the processor, and only tells what all cores have.
+    uint64_t first, second;
+    asm volatile("mrs %0, S3_0_C0_C6_0" : "=r"(first));
+    asm volatile("mrs %0, S3_0_C0_C6_1" : "=r"(second));
+    const auto field = [](uint64_t from, int at) { return from >> at & 15; };
+    Extras result;
+    result.newer = field(second, 20) >= 1;
+    result.offsets = field(second, 20) >= 2;
+    result.atomics = field(first, 20) >= 2;
+    result.checkSum = field(first, 16) >= 1;
+    result.aes = field(first, 4) >= 1;
+    result.multiply = field(first, 4) >= 2;
+    return result;
+}
+
 void fastestOrder(Options& options, bool newer) {
     alignas(64) static uint64_t memory[1024];
     const FastestCore there;
@@ -64,8 +81,11 @@ void fastestOrder(Options& options, bool newer) {
     };
     consider(Loads::Fenced, Stores::Release, tryOut<Loads::Fenced, Stores::Release>(memory));
     consider(Loads::Fenced, Stores::Fenced, tryOut<Loads::Fenced, Stores::Fenced>(memory));
+    consider(Loads::Fenced, Stores::Barred, tryOut<Loads::Fenced, Stores::Barred>(memory));
     if (newer) consider(Loads::Newer, Stores::Fenced, tryOut<Loads::Newer, Stores::Fenced>(memory));
     else consider(Loads::Acquire, Stores::Fenced, tryOut<Loads::Acquire, Stores::Fenced>(memory));
+    if (newer) consider(Loads::Newer, Stores::Barred, tryOut<Loads::Newer, Stores::Barred>(memory));
+    else consider(Loads::Acquire, Stores::Barred, tryOut<Loads::Acquire, Stores::Barred>(memory));
 }
 
 }  // namespace cpu::system

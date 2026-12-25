@@ -155,6 +155,7 @@ private:
         int top = 0;
         int8_t waiting[16];
         uint8_t size[16];
+        uint8_t used[16];
         uint32_t cleared = 0;
     };
     // Code that is written on the cold side.
@@ -243,6 +244,7 @@ private:
     void flowAs(const Flow& flow);
     Entry* entryFor(int index);
     Entry& arrive(int index);
+    bool fits(const Flow& flow) const;
     void conform(const Flow& flow);
     bool wantsCarryAt(uint64_t pc) const;
     Label& wayTo(uint64_t target);
@@ -293,6 +295,13 @@ private:
     int newLow(int reg, int size, int keep = -1);  // where to put a new lowest number
     void forgetLow(int reg);                 // the whole register is about to be written
     int from(const Instruction& i, int size, int spare);
+    // Where it is known that nothing but zeros lies beyond a number, no number has to wait: whatever the
+    // processor writes there clears the rest of the register by itself. This is how many bytes may be
+    // something else, and `left` the same for the register that is being written.
+    uint8_t used[32], left = 16;
+    int usedOf(const Operand& o) const { return o.kind == Operand::Vector ? used[o.reg] : 16; }
+    void useAll() { for (uint8_t& u : used) u = 16; }
+    void lowTo(int to, int from, int size);  // moves a single number to where newLow said
     void vector(const Instruction& i);
     void singles(const Instruction& i);
     void compareSingles(bool wide, int a, int b);
@@ -347,11 +356,14 @@ private:
     void compute(AluOp op, int size, Reg a, Second b, Reg result, bool needed);
     void withCarryNarrow(bool sub, int size, Reg a, Second b, Reg result);
     void alu(const Instruction& i, AluOp op, Second b, bool keepCarry);
-    template <typename F> void evenOrNot(int size, Reg at, const F& write);
+    template <typename F> void evenOrNot(int size, Reg at, const F& write, bool atOnce = false);
     void loadLocked(bool even, int size, Reg at, bool stores);
     void storeLocked(bool even, int size, Reg value, Reg at, Label& again);
     void swapUneven(int size, Reg value, Reg at);
-    template <typename F> void lockedChange(const Instruction& i, int size, const F& change);
+    void changeAtOnce(AluOp op, int size, Second by, Reg at);
+    template <typename F> void lockedChange(const Instruction& i, int size, const F& change, AluOp op = AluOp::Cmp, Second by = {false, 0, ZR});
+    // What the ordered kinds of load and store of some processors reach.
+    static bool isNear(int64_t offset) { return offset >= -256 && offset < 256; }
     void shift(const Instruction& i);
     void rotate(const Instruction& i);
     void shiftDouble(const Instruction& i);

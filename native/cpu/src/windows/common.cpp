@@ -23,7 +23,8 @@ bool begin(bool wide, bool (*foreign)(void*, uint64_t), const void* leave) {
     Options options;
     options.wide = wide;
     options.strict = nt::isSet(L"GAMEDECK_CPU_STRICT", true);
-    if (options.strict) system::fastestOrder(options, nt::hasNewerLoads());
+    options.extras = facts.extras = system::extras();
+    if (options.strict) system::fastestOrder(options, options.extras.newer);
     facts.strict = options.strict;
     facts.loads = options.loads;
     facts.stores = options.stores;

@@ -127,11 +127,15 @@ jobs:
           path: work/llvm-mingw-*
           key: cpu-${{ hashFiles('tools/cpu.sh') }}
       - run: tools/cpu.sh out
-      - name: Build a program for Windows
+      - name: Build programs for Windows
         run: |
           for kind in i686:32 x86_64:64; do
             work/llvm-mingw-*/bin/${kind%:*}-w64-mingw32-clang++ -std=c++20 -O2 -static -Wall -o out/test${kind#*:}.exe \
               native/cpu/test/windows.cpp -luser32
+          done
+          for kind in i686:32 x86_64:64 aarch64:arm; do
+            work/llvm-mingw-*/bin/${kind%:*}-w64-mingw32-clang++ -std=c++20 -O2 -static -s -Wall -o out/bench${kind#*:}.exe \
+              native/cpu/test/bench.cpp native/cpu/test/program.cpp
           done
       - uses: actions/upload-artifact@v7
         with:
@@ -188,4 +192,6 @@ jobs:
             GAMEDECK_CPU_AVX=1 HODLL=gamedeckcpu32.dll HODLL64=gamedeckcpu64.dll run test$bits.exe "own with AVX" || result=1
             grep -q '^ok.*AVX' out.log || result=1
           done
+          HODLL=gamedeckcpu32.dll HODLL64=gamedeckcpu64.dll timeout 200 wine bench64.exe || result=1
+          for kind in x64 x86 arm; do grep -q "^core .* $kind:.*first runs" bench.txt || result=1; done
           exit $result

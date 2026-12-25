@@ -2,7 +2,6 @@
 // Usage: check 32|64 CASES PROGRAM RESULTS
 #include <signal.h>
 #include <sys/time.h>
-#include <sys/auxv.h>
 #include <ucontext.h>
 
 #include <algorithm>
@@ -325,7 +324,11 @@ int main(int count, char** arguments) {
     options.wide = wide;
     options.read = readCode;
     std::unique_ptr<cpu::Machine> machine;
-    const bool hasNewer = getauxval(AT_HWCAP) >> 15 & 1;  // the loads of ARMv8.3
+    const cpu::Extras extras = cpu::system::extras();
+    const bool hasNewer = extras.newer;
+    options.extras = extras;
+    printf("this processor has newer loads %d, also with a distance %d, changes at once %d, check sums %d, AES %d, multiplies bits %d\n",
+        extras.newer, extras.offsets, extras.atomics, extras.checkSum, extras.aes, extras.multiply);
     void* table = nullptr;
     uint32_t wrong = 0;
 
@@ -347,7 +350,12 @@ int main(int count, char** arguments) {
         if (n % 2000 == 0) {
             options.strict = n / 2000 % 2 == 0;
             options.loads = n / 2000 % 8 == 2 ? cpu::Loads::Fenced : hasNewer && n / 2000 % 4 == 0 ? cpu::Loads::Newer : cpu::Loads::Acquire;
-            options.stores = n / 2000 % 16 == 2 ? cpu::Stores::Fenced : cpu::Stores::Release;
+            options.stores = n / 2000 % 16 == 2 ? cpu::Stores::Fenced : n / 2000 % 16 == 4 ? cpu::Stores::Barred : cpu::Stores::Release;
+            // The older instructions have to do as well.
+            const bool all = n / 4000 % 2 == 0;
+            options.extras.offsets = extras.offsets && all;
+            options.extras.atomics = extras.atomics && all;
+            options.extras.checkSum = extras.checkSum && all;
             // Here code changes with every case, which may be told in different ways.
             options.care = n / 2000 % 3 == 1 ? watched : n / 2000 % 3 == 2 ? loose : nullptr;
             // Mostly each piece is translated as a whole as soon as it comes.
@@ -428,6 +436,7 @@ int main(int count, char** arguments) {
     printf("%u of %u cases are wrong, %u loads and stores were replaced\n", wrong, cases, replaced);
 
     alarm(120);
+    options.extras = extras;
     if (!loadProgram(arguments[3])) return 2;
     uint32_t expected[PROGRAMS];
     if (fread(expected, sizeof(expected), 1, in) != 1) return 2;
@@ -436,7 +445,7 @@ int main(int count, char** arguments) {
         cpu::Options best;
         cpu::system::fastestOrder(best, newer);
         printf("the fastest order %s: %s loads, %s stores\n", newer ? "with all there is" : "of old processors",
-            best.loads == cpu::Loads::Fenced ? "fenced" : best.loads == cpu::Loads::Newer ? "newer" : "acquiring", best.stores == cpu::Stores::Fenced ? "fenced" : "releasing");
+            best.loads == cpu::Loads::Fenced ? "fenced" : best.loads == cpu::Loads::Newer ? "newer" : "acquiring", best.stores == cpu::Stores::Fenced ? "fenced" : best.stores == cpu::Stores::Barred ? "barred" : "releasing");
     }
     // What became of one program, to be read.
     for (uint32_t which = 0; which < PROGRAMS; which++) {
@@ -490,11 +499,11 @@ int main(int count, char** arguments) {
             fclose(out);
         }
     }
-    for (const std::string way : {"ordered", "newer", "fenced", "told", "loose", "first", "whole", "crowded", "suspicious"}) {
+    for (const std::string way : {"ordered", "newer", "fenced", "barred", "told", "loose", "first", "whole", "crowded", "suspicious"}) {
         if (way == "newer" && !hasNewer) continue;
         options.strict = way != "loose";
-        options.loads = way == "newer" ? cpu::Loads::Newer : way == "fenced" ? cpu::Loads::Fenced : cpu::Loads::Acquire;
-        options.stores = way == "fenced" ? cpu::Stores::Fenced : cpu::Stores::Release;
+        options.loads = way == "newer" ? cpu::Loads::Newer : way == "fenced" || way == "barred" ? cpu::Loads::Fenced : cpu::Loads::Acquire;
+        options.stores = way == "fenced" ? cpu::Stores::Fenced : way == "barred" ? cpu::Stores::Barred : cpu::Stores::Release;
         // The program says that order matters for one in eight of its instructions.
         options.free = way != "told" ? nullptr : +[](void*, uint64_t from, uint64_t to, uint64_t* bits) {
             for (uint64_t at = from; at < to; at++) if (at * 2654435761u >> 29 & 7) bits[(at - from) / 64] |= 1ull << (at - from) % 64;

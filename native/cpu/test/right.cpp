@@ -237,8 +237,9 @@ int main(int count, char** arguments) {
     if (count != 4) return 2;
     const uint32_t cases = uint32_t(atoi(arguments[1]));
     if (!mapMemory()) return 2;
-    if (!__builtin_cpu_supports("avx2") || !__builtin_cpu_supports("fma") || !__builtin_cpu_supports("bmi2")) {
-        printf("This processor cannot tell what is right for AVX.\n");
+    if (!__builtin_cpu_supports("avx2") || !__builtin_cpu_supports("fma") || !__builtin_cpu_supports("bmi2") || !__builtin_cpu_supports("aes") ||
+        !__builtin_cpu_supports("pclmul")) {
+        printf("This processor cannot tell what is right for all that there is.\n");
         return 2;
     }
     FILE* out = fopen(arguments[3], "wb");

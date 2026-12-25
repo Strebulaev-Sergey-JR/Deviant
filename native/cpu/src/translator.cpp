@@ -260,6 +260,7 @@ Translator::Flow Translator::flowNow() const {
     for (int r = 0; r < 16; r++) {
         now.waiting[r] = int8_t(waiting[r]);
         now.size[r] = uint8_t(waiting[r] < 0 ? 0 : waitingSize[r]);
+        now.used[r] = used[r];
     }
     return now;
 }
@@ -272,8 +273,16 @@ void Translator::flowAs(const Flow& flow) {
     nextWaiter = 0;
     for (int r = 0; r < 16; r++) {
         waiting[r] = flow.waiting[r];
+        used[r] = flow.used[r];
         if (flow.waiting[r] >= 0) waitingSize[r] = flow.size[r];
     }
+}
+
+// Whether everything that some place relies on is so.
+bool Translator::fits(const Flow& flow) const {
+    if (flow.top != top || flow.cleared & ~cleared) return false;
+    for (int r = 0; r < 16; r++) if (used[r] > flow.used[r]) return false;
+    return true;
 }
 
 // Where an instruction can be entered with just what is known now. If there is no such place yet, one
@@ -286,7 +295,7 @@ Translator::Entry* Translator::entryFor(int index) {
     for (size_t n = 0; n < entries.size(); n++) {
         Entry& e = entries[n];
         if (int(e.index) != index || e.flow.top != now.top) continue;
-        const bool same = !(e.flow.cleared & ~now.cleared) &&
+        const bool same = fits(e.flow) &&
             !memcmp(e.flow.waiting, now.waiting, sizeof(now.waiting)) && !memcmp(e.flow.size, now.size, sizeof(now.size));
         if (same) return &e;
         others++;
@@ -300,8 +309,7 @@ Translator::Entry* Translator::entryFor(int index) {
     return &e;
 }
 
-// Brings everything into the state that some place asks for. That is always possible, but for the top
-// of the x87 stack and for the upper halves that are nothing.
+// Brings everything into the state that some place asks for, if it fits.
 void Translator::conform(const Flow& flow) {
     for (int r = 0; r < 16; r++) if (waiting[r] >= 0 && (waiting[r] != flow.waiting[r] || waitingSize[r] != flow.size[r])) settle(r);
     for (int r = 0; r < 16; r++) {
@@ -311,23 +319,24 @@ void Translator::conform(const Flow& flow) {
         waitingSize[r] = flow.size[r];
     }
     cleared = flow.cleared;
+    memcpy(used, flow.used, sizeof(flow.used));
 }
 
 // The place where an instruction is entered from here, once all is as that place asks for.
 Translator::Entry& Translator::arrive(int index) {
     if (Entry* const e = entryFor(index)) return *e;
-    for (;; cleared = 0) {
-        for (size_t n = 0; n < entries.size(); n++) {
-            Entry& e = entries[n];
-            if (int(e.index) != index || e.flow.top != top || e.flow.cleared & ~cleared) continue;
-            conform(e.flow);
-            return e;
-        }
-        if (cleared) continue;
-        Entry& e = entries.add();
-        e = {uint32_t(index), flowNow(), {}, nullptr, false};
+    for (size_t n = 0; n < entries.size(); n++) {
+        Entry& e = entries[n];
+        if (int(e.index) != index || !fits(e.flow)) continue;
+        conform(e.flow);
         return e;
     }
+    // One that relies on nothing, so that there never have to be many.
+    cleared = 0;
+    useAll();
+    Entry& e = entries.add();
+    e = {uint32_t(index), flowNow(), {}, nullptr, false};
+    return e;
 }
 
 bool Translator::wantsCarryAt(uint64_t pc) const {
@@ -388,6 +397,7 @@ void Translator::comeBack(uint64_t to) {
         cbnz(false, T0, atEnd([this, to] {
             Label other;
             cleared = 0;
+            useAll();
             top = (top - 1) & 7;
             addSubImm(false, true, false, T0, T3, uint32_t(top));
             cbnz(false, T0, other);
@@ -400,6 +410,7 @@ void Translator::comeBack(uint64_t to) {
     }
     // Whoever was called may have changed these.
     cleared = 0;
+    useAll();
     wholes = 0;
     loose = true;
     if (!goesOn) go(to);
@@ -548,7 +559,7 @@ Translator::Place Translator::place(const Instruction& i, int size) {
     }
     // A small distance is left to the load or store. It cannot turn around the end of memory in
     // a way that a working program would see: nothing is ever there.
-    if (offset && (needsWhole(i) || !offsetFits(offset, logOf(size)))) {
+    if (offset && !(needsWhole(i) ? options.extras.offsets && options.loads != Loads::Acquire && isNear(offset) : offsetFits(offset, logOf(size)))) {
         constantAdd(x, false, false, PLACE, at, offset, BRIEF);
         return {PLACE, 0};
     }
@@ -569,13 +580,16 @@ bool Translator::ordered(const Instruction& i) const { return options.strict && 
 // multiple of the size. Machine::unaligned then replaces the one that did.
 
 bool Translator::needsWhole(const Instruction& i) const {
-    return ordered(i) && (options.loads != Loads::Fenced || (i.to.kind == Operand::Memory && options.stores != Stores::Fenced));
+    return ordered(i) && (options.loads != Loads::Fenced || (i.to.kind == Operand::Memory && options.stores == Stores::Release));
 }
 
 void Translator::load(int size, Reg to, Place from, bool ordered) {
     const int log = logOf(size);
     if (ordered && options.loads == Loads::Acquire) return ldar(log, to, wholePlace(from));
-    if (ordered && options.loads == Loads::Newer) return ldapr(log, to, wholePlace(from));
+    if (ordered && options.loads == Loads::Newer) {
+        if (options.extras.offsets && isNear(from.offset)) return ldapur(log, to, from.base, from.offset);
+        return ldapr(log, to, wholePlace(from));
+    }
     ldr(log, to, from.base, from.offset);
     if (ordered) barrierAfterLoad();
 }
@@ -583,9 +597,11 @@ void Translator::load(int size, Reg to, Place from, bool ordered) {
 // Loads that are ordered hold back the stores after them by themselves, but those of vectors are not.
 void Translator::store(int size, Reg from, Place to, bool ordered) {
     if (ordered && options.stores == Stores::Release) {
-        stlr(logOf(size), from, wholePlace(to));
+        if (options.extras.offsets && to.offset && isNear(to.offset)) stlur(logOf(size), from, to.base, to.offset);
+        else stlr(logOf(size), from, wholePlace(to));
     } else {
         if (ordered && loose) barrier();
+        else if (ordered && options.stores == Stores::Barred) barrier();
         else if (ordered) barrierBeforeStore();
         if (ordered) loose = false;
         str(logOf(size), from, to.base, to.offset);
@@ -721,14 +737,16 @@ void Translator::withCarryNarrow(bool sub, int size, Reg a, Second b, Reg result
 }
 
 // The processor changes memory in one go only where the address is a multiple of the size. x86 does
-// so anywhere, so for other addresses there is a longer way.
-template <typename F> void Translator::evenOrNot(int size, Reg at, const F& write) {
+// so anywhere, so for other addresses there is a longer way. Where one instruction does it all, that
+// also keeps the order.
+template <typename F> void Translator::evenOrNot(int size, Reg at, const F& write, bool atOnce) {
     if (size > 1) {
         Label* const done = wayBack();
         logicImm(true, 0, T3, at, uint64_t(size - 1));
-        cbnz(false, T3, atEnd([this, done, write] {
+        cbnz(false, T3, atEnd([this, done, write, atOnce] {
             barrier();
             write(false);
+            if (atOnce) barrier();
             b(*done);
         }));
         write(true);
@@ -736,7 +754,7 @@ template <typename F> void Translator::evenOrNot(int size, Reg at, const F& writ
     } else {
         write(true);
     }
-    barrier();
+    if (!atOnce) barrier();
 }
 
 // Where something is stored in any case, that alone holds back what came before.
@@ -819,10 +837,28 @@ void Translator::swapUneven(int size, Reg value, Reg at) {
     orr(true, T3, T3, T3, LSR, 32);
 }
 
-// Repeats a change until no other thread came in between. It turns T0 into T2.
-template <typename F> void Translator::lockedChange(const Instruction& i, int size, const F& change) {
+// Changes memory at once and leaves what was there in T0.
+void Translator::changeAtOnce(AluOp op, int size, Second by, Reg at) {
+    const bool less = op == AluOp::Sub, clears = op == AluOp::And;
+    Reg with = by.reg;
+    if (by.constant) {
+        const uint64_t value = less ? 0 - uint64_t(by.value) : clears ? ~uint64_t(by.value) : uint64_t(by.value);
+        movImm(with = T2, size == 8 ? value : uint32_t(value) & uint32_t((1ull << 8 * size) - 1));
+    } else if (less) {
+        sub(true, with = T2, ZR, by.reg);
+    } else if (clears) {
+        mvn(true, with = T2, by.reg);
+    }
+    atomic(clears ? Atomic::Clear : op == AluOp::Or ? Atomic::Set : op == AluOp::Xor ? Atomic::Flip : Atomic::Add, logOf(size), with, T0, at);
+}
+
+// Repeats a change until no other thread came in between. It turns T0 into T2. Where it is no more than
+// `op` with `by`, newer processors do that at once, and then T2 is anything.
+template <typename F> void Translator::lockedChange(const Instruction& i, int size, const F& change, AluOp op, Second by) {
     const Reg at = wholePlace(i);
-    evenOrNot(size, at, [this, size, at, change](bool even) {
+    const bool atOnce = options.extras.atomics && op != AluOp::Cmp && op != AluOp::Adc && op != AluOp::Sbb;
+    evenOrNot(size, at, [this, size, at, change, atOnce, op, by](bool even) {
+        if (even && atOnce) return changeAtOnce(op, size, by, at);
         Label again;
         bind(again);
         loadLocked(even, size, at, true);
@@ -831,7 +867,7 @@ template <typename F> void Translator::lockedChange(const Instruction& i, int si
         change();
         wanted = all;
         storeLocked(even, size, T2, at, again);
-    });
+    }, atOnce);
 }
 
 void Translator::alu(const Instruction& i, AluOp op, Second b, bool keepCarry) {
@@ -842,7 +878,7 @@ void Translator::alu(const Instruction& i, AluOp op, Second b, bool keepCarry) {
     if (locked) {
         // Inside the loop the carry must not be turned round again each time.
         if (op == AluOp::Adc || op == AluOp::Sbb) carryAsAfter(op == AluOp::Adc ? Carry::Added : Carry::Subtracted);
-        lockedChange(i, size, [this, op, size, b] { compute(op, size, T0, b, T2, true); });
+        lockedChange(i, size, [this, op, size, b] { compute(op, size, T0, b, T2, true); }, op, b);
     } else {
         a = get(i, i.to, size, T0, at);
         if (needed && i.to.kind == Operand::Register && size >= 4) result = HOST[i.to.reg];
@@ -1055,8 +1091,8 @@ void Translator::bitTest(const Instruction& i) {
         ubfx(false, T5, index, 0, 4);
         index = T5;
     }
-    const auto change = [this, &i, constant, x, number, index](Reg from, Reg to) {
-        const int kind = i.kind == uint8_t(BitOp::Set) ? 1 : i.kind == uint8_t(BitOp::Reset) ? 0 : 2;
+    const int kind = i.kind == uint8_t(BitOp::Set) ? 1 : i.kind == uint8_t(BitOp::Reset) ? 0 : 2;
+    const auto change = [this, kind, constant, x, number, index](Reg from, Reg to) {
         if (constant) {
             const uint64_t bit = 1ull << number;
             logicImm(x, kind, to, from, kind ? bit : x ? ~bit : uint32_t(~bit));
@@ -1077,13 +1113,19 @@ void Translator::bitTest(const Instruction& i) {
     };
 
     if (inMemory && changes && i.lock) {
-        evenOrNot(size, base, [this, size, base, change](bool even) {
+        const bool atOnce = options.extras.atomics;
+        evenOrNot(size, base, [this, size, base, change, atOnce, x, kind, constant, number, index](bool even) {
+            if (even && atOnce) {
+                movImm(T1, constant ? 1ull << number : 1);
+                if (!constant) shiftBy(x, LSL, T1, T1, index);
+                return atomic(kind == 0 ? Atomic::Clear : kind == 1 ? Atomic::Set : Atomic::Flip, logOf(size), T1, T0, base);
+            }
             Label again;
             bind(again);
             loadLocked(even, size, base, true);
             change(T0, T2);
             storeLocked(even, size, T2, base, again);
-        });
+        }, atOnce);
         test(T0);
     } else if (inMemory) {
         load(size, T0, {base, 0}, ordered(i));
@@ -1325,12 +1367,14 @@ void Translator::exchange(const Instruction& i) {
     if (i.to.kind == Operand::Memory) {
         const Reg value = get(i, i.from, size, T1, at);
         const Reg base = wholePlace(i);
-        evenOrNot(size, base, [this, size, base, value](bool even) {
+        const bool atOnce = options.extras.atomics;
+        evenOrNot(size, base, [this, size, base, value, atOnce](bool even) {
+            if (even && atOnce) return atomic(Atomic::Swap, logOf(size), value, T0, base);
             Label again;
             bind(again);
             loadLocked(even, size, base, true);
             storeLocked(even, size, value, base, again);
-        });
+        }, atOnce);
         return set(i, i.from, size, T0, at);
     }
     mov(true, T0, get(i, i.to, size, T0, at));
@@ -1354,7 +1398,12 @@ void Translator::compareExchange(const Instruction& i) {
     Label end;
     if (i.lock && i.to.kind == Operand::Memory) {
         const Reg base = wholePlace(i);
-        evenOrNot(size, base, [this, size, base, value, differs, x](bool even) {
+        const bool atOnce = options.extras.atomics;
+        evenOrNot(size, base, [this, size, base, value, differs, x, atOnce](bool even) {
+            if (even && atOnce) {
+                mov(true, T0, expected);
+                return compareSwap(logOf(size), T0, value, base);
+            }
             Label again, failed;
             bind(again);
             loadLocked(even, size, base, false);
@@ -1362,7 +1411,7 @@ void Translator::compareExchange(const Instruction& i) {
             cbnz(x, T3, failed);
             storeLocked(even, size, value, base, again);
             bind(failed);
-        });
+        }, atOnce);
         compute(AluOp::Cmp, size, expected, {false, 0, T0}, T2, false);
         differs(expected);
         cbz(x, T3, end);
@@ -1392,13 +1441,19 @@ void Translator::compareExchangePair(const Instruction& i) {
         bfi(true, T4, high, 32, 32);
         mov(false, T1, HOST[3]);
         bfi(true, T1, HOST[1], 32, 32);
-        evenOrNot(8, base, [this, base](bool even) {
+        const bool atOnce = options.extras.atomics;
+        evenOrNot(8, base, [this, base, atOnce](bool even) {
             Label again, failed, end;
             bind(again);
-            loadLocked(even, 8, base, false);
+            if (even && atOnce) {
+                mov(true, T0, T4);
+                compareSwap(3, T0, T1, base);
+            } else {
+                loadLocked(even, 8, base, false);
+            }
             sub(true, T3, T0, T4);
             cbnz(true, T3, failed);
-            storeLocked(even, 8, T1, base, again);
+            if (!even || !atOnce) storeLocked(even, 8, T1, base, again);
             movImm(T5, 1);
             b(end);
             bind(failed);
@@ -1406,7 +1461,7 @@ void Translator::compareExchangePair(const Instruction& i) {
             mov(false, low, T0);
             lsr(true, high, T0, 32);
             bind(end);
-        });
+        }, atOnce);
         return changeZero(T5);
     }
     Label again, failed, end;
@@ -1434,7 +1489,7 @@ void Translator::exchangeAdd(const Instruction& i) {
     Place at{};
     const Second value = {false, 0, get(i, i.from, size, T1, at)};
     if (i.lock && i.to.kind == Operand::Memory) {
-        lockedChange(i, size, [this, size, value] { compute(AluOp::Add, size, T0, value, T2, true); });
+        lockedChange(i, size, [this, size, value] { compute(AluOp::Add, size, T0, value, T2, true); }, AluOp::Add, value);
         compute(AluOp::Add, size, T0, value, T2, false);
         return set(i, i.from, size, T0, at);
     }
@@ -1800,6 +1855,7 @@ void Translator::write(const Instruction& i) {
         }
         case Op::CheckSum: {
             const Reg from = get(i, i.from, size, T0, at);
+            if (options.extras.checkSum) return checkSum(logOf(size), HOST[i.to.reg], HOST[i.to.reg], from);
             str(3, from, STATE, FIELD(argument));
             mov(false, T1, HOST[i.to.reg]);
             str(3, T1, STATE, FIELD(argument) + 8);
@@ -2164,8 +2220,11 @@ void Translator::trace(Entry& first) {
         }
         wrote = false;
         goesOn = all && next[at] >= 0;
+        left = 16;
         write(i);
         if (i.op == Op::Vector || i.op == Op::Wide || i.op == Op::Float) loose = true;
+        if ((i.op == Op::Vector || i.op == Op::Wide) && i.to.kind == Operand::Vector) used[i.to.reg] = left;
+        if (i.op == Op::RestoreFloat) useAll();
         if (ends && !goesOn) return;
         if (ends) {
             // Whoever comes back from the call may have been away for long. Nobody else may come in here,
@@ -2252,6 +2311,7 @@ bool Translator::translate(uint64_t asked, Kind as) {
     for (int& w : waiting) w = -1;
     top = startTop;
     cleared = 0;
+    useAll();
     carry = Carry::Subtracted;
 
     Entry& entry = entries.add();

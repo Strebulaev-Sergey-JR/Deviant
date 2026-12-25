@@ -517,7 +517,9 @@ struct Machine::Parts {
     }
 
     // Whether the program came there, whatever was on the stack of the x87 unit. 64-bit programs have no use for that.
+    // What is there may also be only the way out to code that is not x86.
     bool ranBefore(uint64_t pc) const {
+        if (options.leave && options.foreign(options.context, pc)) return false;
         for (uint32_t top = 0; top < (options.wide ? 1 : 8); top++) if (ready(Translator::keyOf(pc, top))) return true;
         return false;
     }
@@ -1081,26 +1083,28 @@ bool Machine::unaligned(void* at) {
     const uint32_t found = __atomic_load_n(word, __ATOMIC_ACQUIRE);
     // Another thread may have been here first.
     if ((found & 0xFC000000) == 0x14000000) return true;
-    const uint32_t kind = found & 0x3FFFFC00;
-    const bool isLoad = kind == Assembler::LDAR || kind == Assembler::LDAPR, isStore = kind == Assembler::STLR;
+    const uint32_t kind = found & 0x3FFFFC00, distant = found & 0x3FE00C00;
+    const bool isLoad = kind == Assembler::LDAR || kind == Assembler::LDAPR || distant == Assembler::LDAPUR;
+    const bool isStore = kind == Assembler::STLR || distant == Assembler::STLUR;
+    const uint32_t offset = distant == Assembler::LDAPUR || distant == Assembler::STLUR ? found >> 12 & 0x1FF : 0;
+    // The plain ones that take any small distance.
+    const uint32_t plain = (isLoad ? 0x38400000u : 0x38000000u) | (found & 0xC00003FF) | offset << 12;
     uint64_t pc = 0;
     Mark mark;
     if ((!isLoad && !isStore) || !room->markOf(word, mark, pc)) return false;
-    const Reg value = found & 31, base = found >> 5 & 31;
     constexpr int LENGTH = 4;
     Ground& ground = p.translator.ground;
     const bool isNew = room == p.rooms.back().get();
     if (!isNew || (ground.coldEnd - ground.cold < LENGTH && !room->take(ground))) {
         // Nothing can be added to an old room, and soon nobody is there. The plain kind will do.
-        replace(word, (isLoad ? 0x39400000u : 0x39000000u) | (found & 0xC0000000) | uint32_t(base) << 5 | value);
+        replace(word, plain);
         return true;
     }
     Assembler& a = p.translator;
     uint32_t* const aside = a.code = ground.cold;
     a.limit = ground.coldEnd;
     if (isStore) a.barrier();
-    if (isLoad) a.ldr(int(found >> 30), value, base);
-    else a.str(int(found >> 30), value, base);
+    a.put(plain);
     if (isLoad) a.barrierAfterLoad();
     a.jump(word + 1);
     ground.cold = a.code;

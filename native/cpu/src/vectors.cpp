@@ -111,6 +111,12 @@ int Translator::lowOf(int reg, int size) {
 
 // What the operands of the same instruction were given before stays intact until this is written.
 int Translator::newLow(int reg, int size, int keep) {
+    left = used[reg];
+    if (used[reg] <= size) {
+        left = uint8_t(size);
+        forgetLow(reg);
+        return reg;
+    }
     if (waiting[reg] >= 0 && waitingSize[reg] > size) settle(reg);
     if (waiting[reg] < 0) {
         int owner[WAITERS] = {-1, -1, -1, -1};
@@ -131,6 +137,11 @@ int Translator::newLow(int reg, int size, int keep) {
 }
 
 void Translator::forgetLow(int reg) { waiting[reg] = -1; }
+
+void Translator::lowTo(int to, int from, int size) {
+    if (to < 16) moveFloat(size == 8, to, from);
+    else vmov(to, from);
+}
 
 int Translator::from(const Instruction& i, int size, int spare) {
     if (i.from.kind == Operand::Media) return MEDIA + i.from.reg;
@@ -163,9 +174,9 @@ void Translator::singles(const Instruction& i) {
         default:
             // The second number is the answer whenever the first is not really beyond it.
             v3(greater(wide), V1, low == 0x5D ? b : a, low == 0x5D ? a : b);
-            if (to == a) return v3(BIF, to, b, V1);
+            if (to == a && to >= 16) return v3(BIF, to, b, V1);
             v3(BSL, V1, a, b);
-            return vmov(to, V1);
+            return lowTo(to, V1, size);
     }
 }
 
@@ -294,9 +305,9 @@ void Translator::vectorCompare(const Instruction& i) {
     }
     // Kind 3 asks for those that cannot be compared, the opposite of what was found here.
     const bool turned = bool(i.immediate & 4) != (kind == 3);
-    const int to = alone ? newLow(d, size) : d;
-    if (turned) vnot(to, V1);
-    else vmov(to, V1);
+    if (turned) vnot(V1, V1);
+    if (alone) lowTo(newLow(d, size), V1, size);
+    else vmov(d, V1);
 }
 
 void Translator::vectorShift(const Instruction& i) {
@@ -350,6 +361,7 @@ void Translator::testFlags(int same, int other) {
 void Translator::vectorHelp(const Instruction& i) {
     const int s = from(i, 16, V0);
     settleAll();
+    if (!(i.code & 1)) used[0] = 16;  // some of these answer there
     strQ(s, STATE, FIELD(operand));
     help(helpVector, uint32_t(i.code) << 16 | uint32_t(i.immediate & 0xFF) << 8 | uint32_t(i.size == 8) << 4 | uint32_t(i.to.reg));
 }
@@ -415,7 +427,15 @@ void Translator::vector(const Instruction& i) {
     const bool logic = low == 0x54 || low == 0x56 || low == 0x57;
     const bool fractions = !table && !logic && (low == 0x14 || low == 0x15 || (low >= 0x50 && low < 0x60) || low == 0x7C);
     if (uint32_t word = oneForOne(fractions ? code : plain)) {
-        if (word == EOR && i.from.kind == i.to.kind && i.from.reg == i.to.reg) return vzero(fresh());
+        if (word == EOR && i.from.kind == i.to.kind && i.from.reg == i.to.reg) {
+            left = 4;
+            return vzero(fresh());
+        }
+        const int mine = usedOf(i.to), other = usedOf(i.from);
+        if (word == AND) left = uint8_t(mine < other ? mine : other);
+        if (word == ORR || word == EOR) left = uint8_t(mine > other ? mine : other);
+        // Of two that are alone the lower one of each comes first.
+        if (word == mix(2, ZIP1) && mine == 4 && other == 4) left = 8;
         // Of 8 bytes, the pairs and the upper halves lie elsewhere than of 16.
         if (media && (table || (low >= 0x68 && low <= 0x6A))) word = half(word);
         const int b = from(i, size, V0), d = keep();
@@ -430,6 +450,7 @@ void Translator::vector(const Instruction& i) {
                 at = place(i, size);
                 return ldrV(logOf(size), fresh(), at.base, at.offset);
             }
+            left = uint8_t(usedOf(i.from));
             const int s = from(i, size, V0), d = fresh();
             return s == d ? void() : vmov(d, s);
         }
@@ -437,21 +458,23 @@ void Translator::vector(const Instruction& i) {
         case 0xE7: case 0xE7 | P66: {
             const int s = stored(size);
             if (inMemory) return store(logOf(size), s);
+            left = uint8_t(usedOf(i.from));
             const int d = fresh();
             return s == d ? void() : vmov(d, s);
         }
         case 0x10 | PF3: case 0x10 | PF2: {
             if (i.from.kind == Operand::Memory) {
                 at = place(i, size);
+                left = uint8_t(size);
                 return ldrV(logOf(size), fresh(), at.base, at.offset);
             }
             const int s = from(i, size, V0);
-            return vmov(newLow(i.to.reg, size, s), s);
+            return lowTo(newLow(i.to.reg, size, s), s, size);
         }
         case 0x11 | PF3: case 0x11 | PF2: {
             const int s = stored(size);
             if (inMemory) return store(logOf(size), s);
-            return vmov(newLow(i.to.reg, size, s), s);
+            return lowTo(newLow(i.to.reg, size, s), s, size);
         }
         case 0x12: case 0x12 | P66:
             if (i.from.kind == Operand::Memory) {
@@ -478,6 +501,7 @@ void Translator::vector(const Instruction& i) {
             return v3(mix(2, low == 0x12 ? TRN1 : TRN2), fresh(), s, s);
         }
         case 0x6E: case 0x6E | P66:
+            left = uint8_t(size);
             if (i.from.kind == Operand::Memory) {
                 at = place(i, size);
                 return ldrV(logOf(size), fresh(), at.base, at.offset);
@@ -489,6 +513,7 @@ void Translator::vector(const Instruction& i) {
             return size == 8 ? fromVector64(HOST[i.to.reg], s) : fromVector(HOST[i.to.reg], s);
         }
         case 0x7E | PF3: case 0xD6 | PF3: case 0xD6 | PF2: {
+            left = 8;
             if (i.from.kind == Operand::Memory) {
                 at = place(i, 8);
                 return ldrV(3, fresh(), at.base, at.offset);
@@ -497,6 +522,7 @@ void Translator::vector(const Instruction& i) {
             return v2(alone(true, 0), d, s);
         }
         case 0xD6 | P66: {
+            left = 8;
             const int s = stored(8);
             return inMemory ? store(3, s) : v2(alone(true, 0), fresh(), s);
         }
@@ -510,6 +536,7 @@ void Translator::vector(const Instruction& i) {
 
         // Logic that takes the opposite of the first operand.
         case 0x55: case 0x55 | P66: case 0xDF: case 0xDF | P66: {
+            left = uint8_t(usedOf(i.from));
             const int b = from(i, size, V0), d = keep();
             return v3(BIC, d, b, d);
         }
@@ -549,6 +576,7 @@ void Translator::vector(const Instruction& i) {
         }
         case 0xC2: case 0xC2 | P66: case 0xC2 | PF3: case 0xC2 | PF2: return vectorCompare(i);
         case 0x2E: case 0x2E | P66: case 0x2F: case 0x2F | P66: {
+            left = used[i.to.reg];
             const int b = from(i, size, V0);
             return compareSingles(prefix, lowOf(i.to.reg, size), b);
         }
@@ -608,10 +636,13 @@ void Translator::vector(const Instruction& i) {
             return prefix ? doublesToWholes(MEDIA + i.to.reg, s) : toWholes(MEDIA + i.to.reg, s);
         }
         case 0x5A: {
+            // Compilers turn a single number into a double this way.
+            left = usedOf(i.from) == 4 ? 8 : 16;
             const int s = from(i, 8, V0);
             return v2(half(misc(0, 1, 0x17)), fresh(), s);
         }
         case 0x5A | P66: {
+            left = usedOf(i.from) <= 8 ? 4 : 8;
             const int s = from(i, 16, V0);
             return v2(half(misc(0, 1, 0x16)), fresh(), s);
         }
@@ -837,6 +868,48 @@ void Translator::vector(const Instruction& i) {
             v3(AND, V1, d, s);
             v3(BIC, V2, s, d);
             return testFlags(V1, V2);
+        }
+        case M38 | P66 | 0xDB: {
+            if (!options.extras.aes) break;
+            const int s = from(i, 16, V0);
+            return v2(AES_UNMIX, fresh(), s);
+        }
+        case M38 | P66 | 0xDC: case M38 | P66 | 0xDD: case M38 | P66 | 0xDE: case M38 | P66 | 0xDF: {
+            // The key comes before a round here and after it there.
+            if (!options.extras.aes) break;
+            int s = from(i, 16, V0);
+            const int d = keep();
+            if (s == d) vmov(V0, s), s = V0;
+            const bool forth = low < 0xDE;
+            vzero(V1);
+            v2(forth ? AES_FORTH : AES_BACK, d, V1);
+            if (!(low & 1)) v2(forth ? AES_MIX : AES_UNMIX, d, d);
+            return v3(EOR, d, d, s);
+        }
+        case M3A | P66 | 0xDF: {
+            // Two of the four words with their bytes replaced, each also turned round by one byte. The
+            // round moves the bytes about, so they are taken from where they are then.
+            if (!options.extras.aes) break;
+            const int s = from(i, 16, V0), d = fresh();
+            vmov(V1, s);
+            vzero(V2);
+            v2(AES_FORTH, V1, V2);
+            movImm(T0, 0x040B0E010B0E0104);
+            movImm(T1, 0x0C0306090306090C);
+            toVector(V2, T0);
+            laneFrom(3, V2, 1, T1);
+            lookUp(d, V1, V2);
+            if (!places) return;
+            movImm(T0, uint64_t(places) << 32);
+            fill(3, V1, T0);
+            return v3(EOR, d, d, V1);
+        }
+        case M3A | P66 | 0x44: {
+            if (!options.extras.multiply) break;
+            const int s = from(i, 16, V0), d = keep();
+            if (places & 1) repeatLane(3, V1, d, 1);
+            if (places & 16) repeatLane(3, V2, s, 1);
+            return v3(MULTIPLY_BITS, d, places & 1 ? V1 : d, places & 16 ? V2 : s);
         }
         case M38 | P66 | 0x41: case M3A | P66 | 0x42: case M3A | P66 | 0x60: case M3A | P66 | 0x61: case M3A | P66 | 0x62:
         case M3A | P66 | 0x63: return vectorHelp(i);

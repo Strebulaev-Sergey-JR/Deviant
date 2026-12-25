@@ -33,6 +33,9 @@ struct Families {
 };
 struct Words : Families {
     static constexpr uint32_t AND = same(0, 0, 3), BIC = same(0, 1, 3), ORR = same(0, 2, 3), ORN = same(0, 3, 3);
+    // One round of AES each, of which the first two also add a key before that. For v2.
+    static constexpr uint32_t AES_FORTH = 0x4E284800, AES_BACK = 0x4E285800, AES_MIX = 0x4E286800, AES_UNMIX = 0x4E287800;
+    static constexpr uint32_t MULTIPLY_BITS = 0x0EE0E000;  // the lower halves, without carries, for v3
     static constexpr uint32_t EOR = same(1, 0, 3), BSL = same(1, 1, 3), BIT = same(1, 2, 3), BIF = same(1, 3, 3);
 };
 
@@ -232,6 +235,7 @@ struct Assembler : Words {
     void floatToWhole(bool x, bool wide, Reg d, int n) { put(0x1E380000u | sf(x) | uint32_t(wide) << 22 | rn(n) | uint32_t(d)); }
     void wholeToFloat(bool x, bool wide, int d, Reg n) { put(0x1E220000u | sf(x) | uint32_t(wide) << 22 | rn(n) | uint32_t(d)); }
     void wholeToFloatUnsigned(int d, Reg n) { put(0x9E630000u | rn(n) | uint32_t(d)); }  // both of 64 bits
+    void moveFloat(bool wide, int d, int n) { put(0x1E204000u | uint32_t(wide) << 22 | rn(n) | uint32_t(d)); }  // clears the rest
     void toVector32(int v, Reg n) { put(0x1E270000u | rn(n) | uint32_t(v)); }
     void fromVector64(Reg d, int v) { put(0x9E660000u | rn(v) | uint32_t(d)); }
     void readRounding(Reg d) { put(0xD53B4400u | uint32_t(d)); }
@@ -247,6 +251,19 @@ struct Assembler : Words {
     }
     void ldapr(int log, Reg t, Reg n) { put(LDAPR | uint32_t(log) << 30 | rn(n) | t); }
     static constexpr uint32_t LDAPR = 0x38BFC000;
+    // The same, and stores that keep the order, at a distance from -256 to 255.
+    void ldapur(int log, Reg t, Reg n, int64_t offset) { put(LDAPUR | uint32_t(log) << 30 | (uint32_t(offset) & 0x1FF) << 12 | rn(n) | t); }
+    void stlur(int log, Reg t, Reg n, int64_t offset) { put(STLUR | uint32_t(log) << 30 | (uint32_t(offset) & 0x1FF) << 12 | rn(n) | t); }
+    static constexpr uint32_t LDAPUR = 0x19400000, STLUR = 0x19000000;
+
+    // Reads memory into `old` and changes it by `s`, at once and in order with all else.
+    enum class Atomic : uint32_t { Add = 0x38E00000, Clear = 0x38E01000, Flip = 0x38E02000, Set = 0x38E03000, Swap = 0x38E08000 };
+    void atomic(Atomic what, int log, Reg s, Reg old, Reg n) { put(uint32_t(what) | uint32_t(log) << 30 | rm(s) | rn(n) | old); }
+    // Puts `with` there if it finds `old`, which then is what was there.
+    void compareSwap(int log, Reg old, Reg with, Reg n) { put(0x08E0FC00u | uint32_t(log) << 30 | rm(old) | rn(n) | with); }
+
+    // The check sum of the program's processor, over so many bytes more.
+    void checkSum(int log, Reg d, Reg n, Reg m) { put(0x1AC05000u | uint32_t(log == 3) << 31 | uint32_t(log) << 10 | rm(m) | rn(n) | d); }
 
     void toVector(Reg v, Reg n) { put(0x9E670000u | rn(n) | v); }
     void fromVector(Reg d, Reg v) { put(0x1E260000u | rn(v) | d); }

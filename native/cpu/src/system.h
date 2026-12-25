@@ -40,8 +40,10 @@ private:
     uint64_t before = 0;  // the cores it could use, if that was changed
 };
 
-// Finds out how this processor keeps the order of memory at the least cost. No way is the best one on
-// all of them, so each is tried for a moment. `newer` tells whether it has the loads of ARMv8.3.
+// What this processor has.
+Extras extras();
+// Finds out how it keeps the order of memory at the least cost. No way is the best one on all of them,
+// so each is tried for a moment. `newer` tells whether it has the loads of ARMv8.3.
 void fastestOrder(Options& options, bool newer);
 
 double sine(double);

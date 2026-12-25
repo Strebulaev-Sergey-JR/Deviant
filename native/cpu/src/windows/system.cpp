@@ -318,13 +318,6 @@ void say(const char* words, uint64_t number) {
     __wine_dbg_output(line);
 }
 
-bool hasNewerLoads() {
-    // The system answers this in place of the processor.
-    uint64_t features;
-    asm volatile("mrs %0, S3_0_C0_C6_1" : "=r"(features));
-    return features >> 20 & 15;
-}
-
 }  // namespace nt
 
 }  // namespace cpu

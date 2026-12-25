@@ -53,7 +53,5 @@ size_t readFile(const WCHAR* name, void* to, size_t size);
 // Whether a variable of the environment is set to something else than 0.
 bool isSet(const WCHAR* name, bool otherwise);
 void say(const char* words, uint64_t number);
-// Whether the processor has the loads of ARMv8.3.
-bool hasNewerLoads();
 
 }  // namespace cpu::nt

@@ -87,13 +87,28 @@ enum class Loads : uint8_t {
     Newer,    // the loads of ARMv8.3 that ask for just as much
     Fenced,   // plain ones with a fence behind them
 };
-enum class Stores : uint8_t { Release, Fenced };
+enum class Stores : uint8_t {
+    Release,
+    Fenced,  // plain ones with a fence for stores before them
+    Barred,  // the same with a fence for everything, which some do faster
+};
+
+// What a processor may have beyond the first ones of 64 bits. Nothing of it is needed.
+struct Extras {
+    bool newer = false;     // Loads::Newer
+    bool offsets = false;   // those and the stores that keep the order, with a distance
+    bool atomics = false;   // memory is read and changed by one instruction
+    bool checkSum = false;  // CRC32
+    bool aes = false;
+    bool multiply = false;  // without carries
+};
 
 struct Options {
     bool wide = false;    // 64-bit code
     bool strict = true;   // other threads see memory change in the order x86 promises
     Loads loads = Loads::Acquire;
     Stores stores = Stores::Release;
+    Extras extras;
     bool avx = false;     // tells the program that there is AVX; without that it works, but is not told of
     size_t room = 128u << 20;  // a direct jump reaches no further
     // Code that ran so often, as a power of two, is translated again together with all that belongs to
@@ -121,6 +136,7 @@ struct Options {
 // well they run also of the translator.
 struct Facts {
     uint32_t processors = 1;
+    Extras extras;
     bool strict = true;
     Loads loads = Loads::Acquire;
     Stores stores = Stores::Release;
