@@ -45,7 +45,7 @@ jobs:
       - name: Install the reference
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -qq -y --no-install-recommends mono-mcs mono-runtime libmono-system-core4.0-cil libmono-system4.0-cil libmono-system-xml4.0-cil libmono-system-numerics4.0-cil libmono-system-runtime-serialization4.0-cil libmono-system-xml-linq4.0-cil libmono-system-data4.0-cil mono-utils time gdb > install.log 2>&1 || { tail -30 install.log; exit 1; }
+          sudo apt-get install -qq -y --no-install-recommends mono-mcs mono-runtime libmono-system-core4.0-cil libmono-system4.0-cil libmono-system-xml4.0-cil libmono-system-numerics4.0-cil libmono-system-runtime-serialization4.0-cil libmono-system-xml-linq4.0-cil libmono-system-data4.0-cil mono-utils mono-devel time gdb > install.log 2>&1 || { tail -30 install.log; exit 1; }
       - name: Compare programs
         run: native/clr/test/programs.sh out/clr
       - name: Drive it like a player
@@ -63,6 +63,9 @@ jobs:
       - name: Run a compiler
         if: '!cancelled()'
         run: native/clr/test/compiler.sh out/clr
+      - name: Check something large
+        if: '!cancelled()'
+        run: native/clr/test/large.sh out/large "$PWD/out/clr" --prepare
   windows:
     concurrency:
       group: clr-windows-${{ github.ref }}
@@ -85,7 +88,7 @@ jobs:
           echo "94611dad2b23978d35825a018c81b3947caaec174aa04c052849d37bc6a39e72  wine.tar" | sha256sum -c -
           tar -xf wine.tar
           sudo apt-get update -qq
-          sudo apt-get install -qq -y --no-install-recommends ./hangover-*.deb xvfb mono-mcs libmono-system-core4.0-cil > install.log 2>&1 || { tail -50 install.log; exit 1; }
+          sudo apt-get install -qq -y --no-install-recommends ./hangover-*.deb xvfb mono-devel mono-mcs libmono-system-core4.0-cil > install.log 2>&1 || { tail -50 install.log; exit 1; }
           Xvfb :9 -screen 0 1280x720x24 &
           sleep 1
           DISPLAY=:9 HODLL=libwow64fex.dll WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml=' timeout 200 wineboot -i
@@ -132,6 +135,16 @@ jobs:
           grep -q '^yes' store/verdict
           CLR_STORE=store game managed managed/Guest.dll > again.log 2>&1 || echo "ended with $?"
           grep '^all is well' again.log || { head -c 12000 again.log; exit 1; }
+      - name: Check something large
+        if: '!cancelled()'
+        env:
+          WINEDEBUG: "-all"
+          WINEDLLOVERRIDES: "mscoree,mshtml=;*mono-2.0-bdwgc=b"
+        run: |
+          export WINEDLLPATH=$PWD/own
+          mkdir large
+          cp tests/native.dll large/mono-2.0-bdwgc.dll
+          native/clr/test/large.sh large wine "$PWD/tests/clr-prepare.exe" ./mono-2.0-bdwgc.dll
   # What games bring along, from Unity's open source. Each takes long, so it is built once and kept.
   unity-library:
     concurrency:
@@ -147,13 +160,13 @@ jobs:
         id: kept
         with:
           path: unity-library
-          key: clr-unity-library-${{ hashFiles('native/clr/test/unity.sh') }}
+          key: clr-unity-library-${{ hashFiles('native/clr/test/unity-library.sh') }}
       - name: Build Unity's class library
         if: steps.kept.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -qq -y --no-install-recommends mono-devel mono-mcs autoconf automake libtool libtool-bin gettext cmake build-essential python3 bc > install.log 2>&1 || { tail -30 install.log; exit 1; }
-          native/clr/test/unity.sh library unity-library
+          native/clr/test/unity-library.sh unity-library
       - uses: actions/upload-artifact@v7
         with:
           name: clr-unity-library
@@ -172,11 +185,11 @@ jobs:
         id: kept
         with:
           path: unity-engine
-          key: clr-unity-engine-${{ hashFiles('native/clr/test/unity.sh') }}
+          key: clr-unity-engine-${{ hashFiles('native/clr/test/unity-engine.sh') }}
       - name: Build Unity's engine as code for a PC
         if: steps.kept.outputs.cache-hit != 'true'
         shell: bash
-        run: native/clr/test/unity.sh engine unity-engine
+        run: native/clr/test/unity-engine.sh unity-engine
       - uses: actions/upload-artifact@v7
         with:
           name: clr-unity-engine
