@@ -123,14 +123,14 @@ void stopped(State& state, Stop stop) {
 
 }  // namespace
 
-// Runs x86 code until it comes to code for ARM. Gives back where to go in that code. `stopped` tells
+// Runs x86 code until it comes to code for ARM. Gives back where to go in that code. `again` tells
 // that the program ran already and something came up that needs more than translated code can do.
-extern "C" __attribute__((used)) uint64_t runUntilForeign(State* state, uint32_t stopped) {
+extern "C" __attribute__((used)) uint64_t runUntilForeign(State* state, uint32_t again) {
     Area& own = area();
     // Memory that we ask for ourselves must not come back here as news.
     own.inCallback = 1;
     own.simulating = 1;
-    const Stop stop = stopped ? machine().goOn(*state) : machine().run(*state, ~0ull);
+    const Stop stop = again ? machine().goOn(*state) : machine().run(*state, ~0ull);
     if (stop != Stop::Foreign) stopped(*state, stop);
     own.inCallback = 0;
     own.simulating = 0;

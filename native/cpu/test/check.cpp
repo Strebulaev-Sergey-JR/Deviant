@@ -1,10 +1,13 @@
 // Runs the same pieces and programs through the translator and compares.
 // Usage: check 32|64 CASES PROGRAM RESULTS
 #include <signal.h>
+#include <sys/time.h>
 #include <sys/auxv.h>
 #include <ucontext.h>
 
+#include <algorithm>
 #include <chrono>
+#include <iterator>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -84,6 +87,14 @@ bool alike(const Case& c, const uint8_t* a, const uint8_t* b) {
     if (c.resultLane == 4) return alikeAs<uint32_t, float>(c, a, b);
     if (c.resultLane == 8) return alikeAs<uint64_t, double>(c, a, b);
     return memcmp(a, b, 16) == 0;
+}
+
+uint32_t samples[8192];
+uint64_t sampledFrom;
+
+void sample(int, siginfo_t*, void* context) {
+    const uint64_t at = (static_cast<ucontext_t*>(context)->uc_mcontext.pc - sampledFrom) / 4;
+    if (at < std::size(samples)) samples[at]++;
 }
 
 constexpr uint64_t FINISH = CODE - 16;
@@ -215,6 +226,33 @@ int main(int count, char** arguments) {
         prepare(state, which, wide);
         current = &runner;
         runner.run(state, FINISH);
+        // Where the time goes, for those with fractions.
+        if (which >= WHOLE_PROGRAMS) {
+            for (uint32_t& n : samples) n = 0;
+            sampledFrom = uint64_t(runner.counts().code);
+            struct sigaction action = {};
+            action.sa_sigaction = sample;
+            action.sa_flags = SA_SIGINFO | SA_RESTART;
+            sigaction(SIGPROF, &action, nullptr);
+            itimerval every = {{0, 1000}, {0, 1000}};
+            setitimer(ITIMER_PROF, &every, nullptr);
+            for (const double until = now() + 1500; now() < until;) {
+                cpu::State again;
+                prepare(again, which, wide);
+                again.table = state.table;
+                runner.run(again, FINISH);
+            }
+            every = {};
+            setitimer(ITIMER_PROF, &every, nullptr);
+            printf("program %u spends its time at", which);
+            for (int n = 0; n < 14; n++) {
+                uint32_t* const most = std::max_element(samples, std::end(samples));
+                if (!*most) break;
+                printf(" %x:%u", uint32_t(most - samples) * 4, *most);
+                *most = 0;
+            }
+            printf("\n");
+        }
         const std::string name = "written" + std::to_string(which) + ".bin";
         if (FILE* out = fopen(name.c_str(), "wb")) {
             fwrite(runner.counts().code, 4, runner.counts().words + 400, out);
