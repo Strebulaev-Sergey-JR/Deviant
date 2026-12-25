@@ -562,6 +562,20 @@ bool Importer::intrinsic(Method* method, std::vector<Value>& arguments) {
             Class* const array = arguments[0].type->cls;
             if (same(name, "get_Length")) return gives(load(M::I32, at(0), ARRAY_LENGTH, &aliasLength, MAY_BE_NULL));
             if (same(name, "get_LongLength")) return gives(load(M::I64, at(0), ARRAY_LENGTH, &aliasLength, MAY_BE_NULL));
+            // This is how arrays are read as an IList<T>. The library has looked at the length, and
+            // what lies in the array is laid out as a T, whatever kind of array it is.
+            if ((same(name, "GetGenericValueImpl") || same(name, "SetGenericValueImpl")) && method->arguments) {
+                Type* const type = method->arguments[0];
+                const bool gets = name[0] == 'G';
+                if (!gets && isReference(type) && (array->type.el != El::SzArray || !(array->element->flags & flag::SEALED_TYPE))) return false;
+                u8 shift;
+                Ins* scaled;
+                Ins* const item = elementAddress(arguments[0], arguments[1], sizeOf(type), false, &shift, &scaled);
+                if (!now) return true;
+                if (gets) storeValue(type, at(2), 0, loadValue(type, item, 0, nullptr, 0), nullptr, MAY_BE_NULL);
+                else storeValue(type, item, 0, loadValue(type, at(2), 0, nullptr, MAY_BE_NULL), nullptr, 0);
+                return true;
+            }
             if (!array->isArray()) return false;
             if (same(name, "get_Rank") || same(name, "GetRank")) { nullCheck(at(0)); return gives(number(K::I32, array->rank)); }
             if ((same(name, "GetLength") || same(name, "GetUpperBound") || same(name, "GetLowerBound")) && count == 1 && at(1)->op == Op::Const && u64(at(1)->imm) < array->rank) {
@@ -576,17 +590,6 @@ bool Importer::intrinsic(Method* method, std::vector<Value>& arguments) {
                 if (same(name, "GetLength")) return gives(length);
                 Ins* const lower = load(M::I32, bounds, at(1)->imm * 8 + 4, &aliasBounds, 0);
                 return gives(same(name, "GetLowerBound") ? lower : emit(Op::Add, K::I32, emit(Op::Add, K::I32, lower, length), number(K::I32, -1)));
-            }
-            if ((same(name, "GetGenericValueImpl") || same(name, "SetGenericValueImpl")) && array->type.el == El::SzArray) {
-                Type* const type = method->arguments[0];
-                u8 shift;
-                Ins* scaled;
-                if (isReference(type) != isReference(&array->element->type)) return false;
-                Ins* const item = elementAddress(arguments[0], arguments[1], sizeOf(type), false, &shift, &scaled);
-                if (!now) return true;
-                if (name[0] == 'G') storeValue(type, at(2), 0, loadValue(type, item, 0, nullptr, 0), nullptr, MAY_BE_NULL);
-                else storeValue(type, item, 0, loadValue(type, at(2), 0, nullptr, MAY_BE_NULL), nullptr, 0);
-                return true;
             }
             return false;
         }

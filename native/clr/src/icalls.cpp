@@ -225,11 +225,13 @@ const Internal arrays[] = {
     INTERNAL("System.Array::GetValueImpl", (Array* array, i32 at) -> Object* { return getItem(array, u32(at)); }),
     INTERNAL("System.Array::SetValueImpl", (Array* array, Object* value, i32 at) -> void { setItem(array, value, u32(at)); }),
     INTERNAL("System.Array::GetGenericValueImpl", (Array* array, i32 at, void* to) -> void {
-        if (u32(at) >= array->length) raiseNull();
-        copyValue(to, array->data + size_t(at) * array->cls()->elementSize, array->cls()->element);
+        if (u32(at) >= array->length) raise("IndexOutOfRangeException");
+        Class* const element = array->cls()->element;
+        if (!element->valueType) return store(static_cast<Object**>(to), array->items<Object*>()[at]);
+        copyValue(to, array->data + size_t(at) * array->cls()->elementSize, element);
     }),
     INTERNAL("System.Array::SetGenericValueImpl", (Array* array, i32 at, void* from) -> void {
-        if (u32(at) >= array->length) raiseNull();
+        if (u32(at) >= array->length) raise("IndexOutOfRangeException");
         if (!array->cls()->element->valueType) return setItem(array, *static_cast<Object**>(from), u32(at));
         copyValue(array->data + size_t(at) * array->cls()->elementSize, from, array->cls()->element);
     }),
