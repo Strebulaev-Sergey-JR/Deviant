@@ -194,7 +194,7 @@ for a core.
      setpriority( PRIO_PROCESS, thread->unix_tid, niceness );
  }
  
-@@ -816,6 +820,12 @@ int set_thread_affinity( struct thread *thread, affinity_t affinity )
+@@ -816,6 +820,13 @@ int set_thread_affinity( struct thread *thread, affinity_t affinity )
                      CPU_SET( i, &set );
                  }
              }
@@ -202,12 +202,13 @@ for a core.
 +        {
 +            cpu_set_t slow;
 +            CPU_AND( &slow, &set, slow_cores_here() );
-+            if (CPU_COUNT( &slow )) set = slow;
++            /* Windows may have been told of the fast cores only, for the game's sake. */
++            set = CPU_COUNT( &slow ) ? slow : *slow_cores_here();
 +        }
          ret = sched_setaffinity( thread->unix_tid, sizeof(set), &set );
      }
  #endif
-@@ -823,6 +833,14 @@ int set_thread_affinity( struct thread *thread, affinity_t affinity )
+@@ -823,6 +834,14 @@ int set_thread_affinity( struct thread *thread, affinity_t affinity )
      return ret;
  }
  

@@ -41,6 +41,7 @@ int main(void)
     check(kind("\\??\\C:\\windows\\explorer.exe") == PROGRAM_OTHER);
     check(kind("\\??\\C:\\windows\\system32\\explorer.exe") == PROGRAM_OTHER);
     check(kind("\\??\\C:\\windows\\system32\\winedevice.exe") == PROGRAM_OTHER);
+    check(kind("\\??\\C:\\gamedeck-wait.exe") == PROGRAM_OTHER);
     check(kind("\\??\\C:\\Program Files (x86)\\Steam\\steam.exe") == PROGRAM_BESIDE);
     check(kind("\\??\\C:\\Program Files (x86)\\Steam\\bin\\cef\\cef.win7x64\\steamwebhelper.exe") == PROGRAM_BESIDE);
     check(kind("\\??\\C:\\Program Files (x86)\\Common Files\\Steam\\steamservice.exe") == PROGRAM_BESIDE);

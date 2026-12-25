@@ -49,6 +49,8 @@ enum program program_kind( const unsigned short *path, unsigned int length )
         return PROGRAM_BESIDE;
     }
     if (ends_with( name, "\\windows\\explorer.exe" )) return PROGRAM_OTHER;
+    /* Deviant's own, which starts Steam and then the game: it is there before the game is. */
+    if (ends_with( name, "\\gamedeck-wait.exe" )) return PROGRAM_OTHER;
     if (strstr( name, "\\steam\\" ) && !strstr( name, "\\steamapps\\" )) return PROGRAM_BESIDE;
     if (strstr( name, "\\common files\\steam\\" )) return PROGRAM_BESIDE;
     return PROGRAM_GAME;
