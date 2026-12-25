@@ -102,7 +102,7 @@ jobs:
             tail -c 44 right/right$bits.bin > end.bin
             for turn in 1 2 3 4 5; do
               for side in . old; do
-                setarch -R $side/check $bits 0 right/program$bits.bin end.bin | sed "s/^/$side /" >> times$bits.txt || true
+                GAMEDECK_TEST_TURN=$turn setarch -R $side/check $bits 0 right/program$bits.bin end.bin | sed "s/^/$side /" >> times$bits.txt || true
               done
             done
             echo "== $bits bits: the best of five in ms, before and now, and compiled for this processor"

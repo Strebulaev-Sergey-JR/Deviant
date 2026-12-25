@@ -578,6 +578,10 @@ int main(int count, char** arguments) {
             fclose(out);
         }
     }
+    // How fast the smallest programs are depends on where their code happens to lie: the very same code
+    // differs by a quarter. So another program comes first in each turn of a comparison.
+    const char* const turnText = getenv("GAMEDECK_TEST_TURN");
+    const uint32_t before = turnText ? uint32_t(atoi(turnText)) : 0;
     for (const std::string way : {"ordered", "newer", "distant", "fenced", "barred", "chosen", "older", "told", "loose", "first", "whole", "crowded", "suspicious"}) {
         if (way == "newer" && !hasNewer) continue;
         if (way == "distant" && !extras.offsets) continue;
@@ -607,7 +611,8 @@ int main(int count, char** arguments) {
         if (!runner.ready()) return 2;
         current = &runner;
         double learning = 0;
-        for (uint32_t which = 0; which < PROGRAMS; which++) {
+        for (uint32_t n = 0; n < PROGRAMS; n++) {
+            const uint32_t which = (n + before) % PROGRAMS;
             cpu::State state;
             prepare(state, which, wide);
             alarm(60);
