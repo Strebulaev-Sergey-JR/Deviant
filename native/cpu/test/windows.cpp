@@ -148,9 +148,13 @@ static void stopping() {
     }
     Sleep(5);
     bool good = true;
-    int close = 0;
+    [[maybe_unused]] int close = 0;
     for (int n = 0; n < 200; n++) {
-        for (HANDLE t : all) good &= SuspendThread(t) != DWORD(-1);
+        for (HANDLE t : all) {
+            const DWORD before = SuspendThread(t);
+            if (before) printf("round %d: stopped %lu times already, error %lu\n", n, before, GetLastError());
+            good &= before == 0;
+        }
         CONTEXT context = {};
         context.ContextFlags = CONTEXT_FULL;
         good &= GetThreadContext(all[2], &context) != 0;
@@ -161,7 +165,9 @@ static void stopping() {
         auto* const code = static_cast<uint8_t*>(VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
         const uint8_t bytes[] = {0xB8, uint8_t(n), 0, 0, 0, 0xC3};
         memcpy(code, bytes, sizeof(bytes));
-        good &= Function(code)() == n;
+        const int answer = Function(code)();
+        if (answer != n) printf("round %d: %d at %p\n", n, answer, static_cast<void*>(code));
+        good &= answer == n;
         VirtualFree(code, 0, MEM_RELEASE);
         for (HANDLE t : all) ResumeThread(t);
     }
@@ -182,6 +188,9 @@ static LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM a, LPARAM b)
 static int compareNumbers(const void* a, const void* b) { return *static_cast<const int*>(a) - *static_cast<const int*>(b); }
 
 int main() {
+    // On a phone nobody sees what is printed: the device test reads this file.
+    if (getenv("GAMEDECK_TEST_FILE")) freopen(getenv("GAMEDECK_TEST_FILE"), "w", stdout);
+    setvbuf(stdout, nullptr, _IONBF, 0);
     char text[64];
     snprintf(text, sizeof(text), "%.6f %g %lld %s", 3.14159265358979, 1e100, 1234567890123456789ll, "words");
     check("printing numbers", !strcmp(text, "3.141593 1e+100 1234567890123456789 words"));

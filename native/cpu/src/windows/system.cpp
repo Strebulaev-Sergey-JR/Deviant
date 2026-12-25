@@ -69,7 +69,7 @@ void wake(const uint32_t* value) { RtlWakeAddressSingle(value); }
 uint32_t self() { return *reinterpret_cast<uint32_t*>(nt::thread() + 0x48); }
 
 bool rescue(Lock& lock) {
-    const uint32_t owner = __atomic_load_n(&lock.owner, __ATOMIC_RELAXED);
+    const uint32_t owner = __atomic_load_n(&lock.value, __ATOMIC_RELAXED) & ~1u;
     uint32_t nobody = 0;
     if (!owner || !__atomic_compare_exchange_n(&lock.held, &nobody, owner, false, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return false;
     bool ours = false;
@@ -84,7 +84,11 @@ bool rescue(Lock& lock) {
             if (before == 1) break;
         }
         if (times) {
-            while (__atomic_exchange_n(&lock.value, 2, __ATOMIC_ACQUIRE)) waitWhile(&lock.value, 2);
+            uint32_t now = 0;
+            while (!lock.take(now, self() | 1)) {
+                if (now && ((now & 1) || lock.take(now, now | 1))) waitWhile(&lock.value, now | 1);
+                now = 0;
+            }
             ours = true;
             while (times--) NtSuspendThread(thread, nullptr);
             // This waits until the thread really stands still.
@@ -145,10 +149,13 @@ bool hasNewerLoads() {
 
 namespace {
 
-// One of our own: a thread that the program stopped may hold on to the one everybody uses.
+// One of our own, with a lock of our own: a thread that the program stopped may hold on to the one
+// everybody uses.
+constinit cpu::system::Lock heapLock;
 void* heap() {
-    static void* own = nullptr;
-    if (!own) own = RtlCreateHeap(2, nullptr, 0, 0, nullptr, nullptr);
+    static constinit void* own = nullptr;
+    constexpr ULONG NO_LOCK = 1, GROWS = 2;
+    if (!own) own = RtlCreateHeap(NO_LOCK | GROWS, nullptr, 0, 0, nullptr, nullptr);
     return own;
 }
 
@@ -160,12 +167,17 @@ void* heap() {
 }  // namespace
 
 void* operator new(size_t size) {
+    const cpu::system::Holding holding(heapLock);
     void* const at = RtlAllocateHeap(heap(), 0, size ? size : 1);
     if (!at) stop();
     return at;
 }
 void* operator new[](size_t size) { return operator new(size); }
-void operator delete(void* at) noexcept { if (at) RtlFreeHeap(heap(), 0, at); }
+void operator delete(void* at) noexcept {
+    if (!at) return;
+    const cpu::system::Holding holding(heapLock);
+    RtlFreeHeap(heap(), 0, at);
+}
 void operator delete[](void* at) noexcept { operator delete(at); }
 void operator delete(void* at, size_t) noexcept { operator delete(at); }
 void operator delete[](void* at, size_t) noexcept { operator delete(at); }

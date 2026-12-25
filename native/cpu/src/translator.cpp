@@ -205,6 +205,17 @@ Translator::Place Translator::place(const Instruction& i, int size) {
         movImm(PLACE, x ? i.next() + a.offset : uint32_t(i.next() + a.offset));
         return {PLACE, 0};
     }
+    if (a.small) {
+        movImm(PLACE, uint32_t(a.offset));
+        if (a.base >= 0) add(false, PLACE, PLACE, HOST[a.base]);
+        if (a.index >= 0) add(false, PLACE, PLACE, HOST[a.index]);
+        ubfx(false, PLACE, PLACE, 0, 16);
+        if (a.segment >= 0) {
+            ldr(3, BRIEF, STATE, FIELD(segment) + 8 * (a.segment - 4));
+            add(false, PLACE, PLACE, BRIEF);
+        }
+        return {PLACE, 0};
+    }
     Reg at = -1;
     if (a.base >= 0 && a.index >= 0) {
         add(x, PLACE, HOST[a.base], HOST[a.index], LSL, a.scale);
@@ -220,9 +231,9 @@ Translator::Place Translator::place(const Instruction& i, int size) {
         lsl(x, PLACE, HOST[a.index], a.scale);
         at = PLACE;
     }
-    int32_t offset = a.offset;
+    int32_t offset = int32_t(a.offset);
     if (at < 0) {
-        movImm(PLACE, x ? uint64_t(int64_t(offset)) : uint32_t(offset));
+        movImm(PLACE, x ? uint64_t(a.offset) : uint32_t(a.offset));
         at = PLACE;
         offset = 0;
     }
@@ -1214,7 +1225,7 @@ void Translator::write(const Instruction& i) {
             const Reg to = HOST[i.to.reg];
             const bool wideSum = a.wide && x;
             // Segments play no part here, and what does not fit is cut off.
-            if (size >= 4 && !a.relative && a.index < 0 && a.base >= 0 && a.wide == options.wide) {
+            if (size >= 4 && !a.relative && !a.small && a.index < 0 && a.base >= 0 && a.wide == options.wide) {
                 if (a.offset) return constantAdd(wideSum, false, false, to, HOST[a.base], a.offset, BRIEF);
                 return mov(wideSum, to, HOST[a.base]);
             }
@@ -1413,7 +1424,7 @@ void Translator::findStack() {
         for (const int r : registers) known &= ~(1u << r);
     };
     for (Instruction& i : code) {
-        i.onStack = i.address.base >= 0 && known >> i.address.base & 1;
+        i.onStack = i.address.base >= 0 && !i.address.small && known >> i.address.base & 1;
         const bool full = i.size == (options.wide ? 8 : 4);
         bool stays = false;
         switch (i.op) {

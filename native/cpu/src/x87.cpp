@@ -140,8 +140,64 @@ void Translator::floating(const Instruction& i) {
             case 0x31: storeWhole87(i, 4, true); return pop87();
             case 0x32: return storeWhole87(i, 4, false);
             case 0x33: storeWhole87(i, 4, false); return pop87();
-            case 0x35: withAddress(LOAD_EXTENDED); return push87();
-            case 0x37: withAddress(SAVE_EXTENDED); return pop87();
+            case 0x35: {
+                // Ordinary numbers are made here: their digits, times a power of two with the sign.
+                const Reg where = wholePlace(i);
+                settleAll();
+                carryAsAfter(Carry::Subtracted);
+                wholes = 0;
+                Label* const back = wayBack();
+                Label& odd = atEnd([this, where, back] {
+                    str(3, where, STATE, FIELD(argument));
+                    storeTop();
+                    help(helpFloat, LOAD_EXTENDED);
+                    b(*back);
+                });
+                ldr(3, T0, where);
+                ldr(1, T1, where, 8);
+                ubfx(false, T2, T1, 0, 15);
+                constantAdd(false, true, false, T2, T2, 16383 - 512, BRIEF);
+                lsr(false, T3, T2, 10);
+                cbnz(false, T3, odd);
+                tbz(T0, 63, odd);
+                push87();
+                wholeToFloatUnsigned(V0, T0);
+                constantAdd(false, false, false, T2, T2, 1023 - 512 - 63, BRIEF);
+                lsr(false, T1, T1, 15);
+                bfi(false, T2, T1, 11, 1);
+                lsl(true, T2, T2, 52);
+                toVector(V1, T2);
+                v3(single(true, 0), number(0), V0, V1);
+                return bind(*back);
+            }
+            case 0x37: {
+                const Reg where = wholePlace(i);
+                settleAll();
+                carryAsAfter(Carry::Subtracted);
+                wholes = 0;
+                Label* const back = wayBack();
+                Label& odd = atEnd([this, where, back] {
+                    str(3, where, STATE, FIELD(argument));
+                    storeTop();
+                    help(helpFloat, SAVE_EXTENDED);
+                    b(*back);
+                });
+                // Nothing, what is no number, and what is too small for all digits are for the helper.
+                fromVector64(T0, number(0));
+                ubfx(true, T1, T0, 52, 11);
+                addSubImm(false, false, false, T2, T1, 1);
+                ubfx(false, T2, T2, 1, 10);
+                cbz(false, T2, odd);
+                lsl(true, T2, T0, 11);
+                logicImm(true, 1, T2, T2, 1ull << 63);
+                constantAdd(false, false, false, T1, T1, 16383 - 1023, BRIEF);
+                lsr(true, T0, T0, 63);
+                bfi(false, T1, T0, 15, 1);
+                str(3, T2, where);
+                str(1, T1, where, 8);
+                bind(*back);
+                return pop87();
+            }
             case 0x50: push87(); return load(8, number(0));
             case 0x51: storeWhole87(i, 8, true); return pop87();
             case 0x52: return save(8, number(0));

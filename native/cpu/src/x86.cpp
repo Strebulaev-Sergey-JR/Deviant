@@ -64,8 +64,17 @@ struct Reader {
         if (mod == 3) return registerOperand(low | (rex & 1) << 3, size);
         if (shortAddress && !wide) {
             // Addresses of 16 bits.
-            failed = true;
-            return {};
+            static const int8_t bases[8] = {3, 3, 5, 5, 6, 7, 5, 3}, indices[8] = {6, 7, 6, 7, -1, -1, -1, -1};
+            Address& a = i.address;
+            a.small = true;
+            const bool alone = mod == 0 && low == 6;
+            if (!alone) {
+                a.base = bases[low];
+                a.index = indices[low];
+            }
+            if (mod == 1) a.offset = take<int8_t>();
+            if (mod == 2 || alone) a.offset = take<uint16_t>();
+            return {Operand::Memory, 0};
         }
         Address& a = i.address;
         a.wide = wide && !shortAddress;
@@ -354,10 +363,10 @@ void Reader::one(uint8_t code) {
         case 0x9E: i.op = Op::StoreAh; return flags(0, ALL_FLAGS & ~OF);
         case 0x9F: i.op = Op::LoadAh; return flags(ALL_FLAGS & ~OF, 0);
         case 0xA0: case 0xA1: case 0xA2: case 0xA3: {
-            if (wide || shortAddress) return;  // a constant address of 64 bits is rare and not read yet
             i.op = Op::Mov;
             i.size = uint8_t(size);
-            i.address.offset = take<int32_t>();
+            i.address.wide = wide && !shortAddress;
+            i.address.offset = i.address.wide ? take<int64_t>() : wide || !shortAddress ? take<int32_t>() : take<uint16_t>();
             const Operand there = {Operand::Memory, 0};
             i.to = code & 2 ? there : Operand::of(0);
             i.from = code & 2 ? Operand::of(0) : there;

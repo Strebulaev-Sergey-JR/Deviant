@@ -24,7 +24,10 @@ uint64_t ticks() { return uint64_t(std::chrono::steady_clock::now().time_since_e
 void waitWhile(const uint32_t* value, uint32_t is) { syscall(SYS_futex, value, FUTEX_WAIT_PRIVATE, is, nullptr, nullptr, 0); }
 void wake(const uint32_t* value) { syscall(SYS_futex, value, FUTEX_WAKE_PRIVATE, 1, nullptr, nullptr, 0); }
 
-uint32_t self() { return 0; }
+uint32_t self() {
+    static thread_local const uint32_t number = uint32_t(syscall(SYS_gettid)) << 1;
+    return number;
+}
 bool rescue(Lock&) { return false; }
 
 double sine(double x) { return std::sin(x); }

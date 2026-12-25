@@ -39,7 +39,8 @@ struct Address {
     int8_t segment = -1;  // 4 for FS and 5 for GS; the others start at zero
     bool relative = false;  // to the next instruction
     bool wide = false;      // computed in 64 bits
-    int32_t offset = 0;
+    bool small = false;     // computed in 16 bits, which only old code does
+    int64_t offset = 0;
 };
 
 struct Instruction {

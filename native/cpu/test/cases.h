@@ -278,6 +278,20 @@ private:
                 return brief ? putNumber(int64_t(random.value()), 1) : putConstant();
             }
             case 7:
+                if (random.one(4)) {
+                    // A constant address, which is of full width in 64 bits.
+                    chooseSize(true);
+                    put({0xA0 | int(random.below(2)) << 1 | (size > 1)});
+                    return putNumber(int64_t(DATA + random.below(uint32_t(DATA_SIZE - 8))), wide ? 8 : 4);
+                }
+                if (!wide && random.one(4)) {
+                    // Addresses of 16 bits.
+                    hasRex = false;
+                    prefixes.push_back(0x67);
+                    const int mod = int(random.below(3)), low = int(random.below(8));
+                    put({0x8D, mod << 6 | int(random.below(3)) << 3 | low});
+                    return putNumber(int64_t(random.value()), mod == 1 ? 1 : mod == 2 || low == 6 ? 2 : 0);
+                }
                 chooseSize(true);
                 if (random.one(2)) return toPlace({0x84 | (size > 1)});
                 toPlace({0xF6 | (size > 1)}, 0);

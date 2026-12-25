@@ -216,6 +216,7 @@ struct Assembler : Words {
     void chooseFloat(bool wide, int d, int n, int m, Cond c) { put(0x1E200C00u | uint32_t(wide) << 22 | rm(m) | uint32_t(c) << 12 | rn(n) | uint32_t(d)); }
     void floatToWhole(bool x, bool wide, Reg d, int n) { put(0x1E380000u | sf(x) | uint32_t(wide) << 22 | rn(n) | uint32_t(d)); }
     void wholeToFloat(bool x, bool wide, int d, Reg n) { put(0x1E220000u | sf(x) | uint32_t(wide) << 22 | rn(n) | uint32_t(d)); }
+    void wholeToFloatUnsigned(int d, Reg n) { put(0x9E630000u | rn(n) | uint32_t(d)); }  // both of 64 bits
     void toVector32(int v, Reg n) { put(0x1E270000u | rn(n) | uint32_t(v)); }
     void fromVector64(Reg d, int v) { put(0x9E660000u | rn(v) | uint32_t(d)); }
     void readRounding(Reg d) { put(0xD53B4400u | uint32_t(d)); }
