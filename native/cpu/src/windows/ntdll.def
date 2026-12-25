@@ -21,6 +21,7 @@ EXPORTS
     RtlQueryEnvironmentVariable_U
     RtlInitUnicodeString
     RtlWaitOnAddress
+    RtlWakeAddressAll
     RtlWakeAddressSingle
     RtlWow64GetThreadContext
     RtlWow64SetThreadContext

@@ -65,8 +65,20 @@ void waitWhile(const uint32_t* value, uint32_t is) {
     RtlWaitOnAddress(value, &is, 4, &time);
 }
 void wake(const uint32_t* value) { RtlWakeAddressSingle(value); }
+void wakeAll(const uint32_t* value) { RtlWakeAddressAll(value); }
 
 uint32_t self() { return *reinterpret_cast<uint32_t*>(nt::thread() + 0x48); }
+
+// How often a thread was stopped without being let go on.
+static ULONG timesStopped(HANDLE thread) {
+    const auto TIMES_STOPPED = static_cast<THREADINFOCLASS>(35);
+    ULONG times = 0;
+    // Where Windows does not tell, stopping it once more and taking that back does.
+    if (NtQueryInformationThread(thread, TIMES_STOPPED, &times, sizeof(times), nullptr) && !NtSuspendThread(thread, &times)) {
+        NtResumeThread(thread, nullptr);
+    }
+    return times;
+}
 
 bool rescue(Lock& lock, Seen& seen) {
     // Whoever stopped the thread may let it go on just while we have it going ourselves. That would
@@ -74,7 +86,7 @@ bool rescue(Lock& lock, Seen& seen) {
     // browsers do all the time, are done in far less than these waits. One that stays stopped for
     // longer was most likely stopped by a thread that waits for the lock itself.
     constexpr uint32_t WAITS = 3;
-    const uint32_t owner = __atomic_load_n(&lock.value, __ATOMIC_RELAXED) & ~1u;
+    const uint32_t owner = __atomic_load_n(&lock.value, __ATOMIC_RELAXED) & ~1u, me = self();
     if (!owner) return false;
     if (owner != seen.owner) seen = {owner, 0};
     HANDLE thread = nullptr;
@@ -82,30 +94,32 @@ bool rescue(Lock& lock, Seen& seen) {
     none.Length = sizeof(none);
     struct { HANDLE process, thread; } id = {nullptr, reinterpret_cast<HANDLE>(uint64_t(owner))};
     if (NtOpenThread(&thread, THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, &none, &id)) return false;
-    const auto TIMES_STOPPED = static_cast<THREADINFOCLASS>(35);
-    ULONG stopped = 0;
-    // Where Windows does not tell, stopping it once more and taking that back does.
-    if (NtQueryInformationThread(thread, TIMES_STOPPED, &stopped, sizeof(stopped), nullptr) && !NtSuspendThread(thread, &stopped)) {
-        NtResumeThread(thread, nullptr);
-    }
-    seen.still = stopped ? seen.still + 1 : 0;
+    seen.still = timesStopped(thread) ? seen.still + 1 : 0;
     uint32_t nobody = 0;
-    if (seen.still < WAITS || !__atomic_compare_exchange_n(&lock.held, &nobody, owner, false, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) {
+    if (seen.still < WAITS || !__atomic_compare_exchange_n(&lock.saving, &nobody, 1, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
         NtClose(thread);
         return false;
     }
-    seen.still = 0;
-    ULONG times = 0, before = 0;
-    while (!NtResumeThread(thread, &before) && before) {
-        times++;
-        if (before == 1) break;
+    __atomic_store_n(&lock.heir, me, __ATOMIC_RELAXED);
+    __atomic_store_n(&lock.held, owner, __ATOMIC_RELEASE);
+    ULONG times = 0;
+    bool ours = false;
+    for (;;) {
+        uint32_t now = __atomic_load_n(&lock.value, __ATOMIC_ACQUIRE);
+        ours = (now & ~1u) == me;
+        // It may also have given the lock back a moment before it was asked to hand it over.
+        if ((now & ~1u) != owner) break;
+        if (seen.still >= WAITS) {
+            for (ULONG before = 0; !NtResumeThread(thread, &before) && before;) {
+                times++;
+                if (before == 1) break;
+            }
+            seen.still = 0;
+        }
+        if ((now & 1) || lock.take(now, now | 1)) waitWhile(&lock.value, now | 1);
+        seen.still = timesStopped(thread) ? seen.still + 1 : 0;
     }
     if (times) {
-        uint32_t now = 0;
-        while (!lock.take(now, self() | 1)) {
-            if (now && ((now & 1) || lock.take(now, now | 1))) waitWhile(&lock.value, now | 1);
-            now = 0;
-        }
         for (ULONG n = 0; n < times; n++) NtSuspendThread(thread, nullptr);
         // This waits until the thread really stands still.
         alignas(16) CONTEXT context;
@@ -113,9 +127,11 @@ bool rescue(Lock& lock, Seen& seen) {
         NtGetContextThread(thread, &context);
     }
     NtClose(thread);
+    seen.still = 0;
     __atomic_store_n(&lock.held, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&lock.saving, 0, __ATOMIC_RELEASE);
     wake(&lock.held);
-    return times;
+    return ours;
 }
 
 double sine(double x) { return ::sin(x); }

@@ -15,6 +15,7 @@ uint64_t ticks();
 // Sleeps for as long as the value is the one given, or shorter.
 void waitWhile(const uint32_t* value, uint32_t is);
 void wake(const uint32_t* value);
+void wakeAll(const uint32_t* value);
 
 // Whether plain loads with a fence behind them take less time here than loads that ask for order
 // themselves. Neither way is the better one on all processors, so both are tried for a moment.
@@ -57,10 +58,17 @@ public:
         }
     }
     void unlock() {
-        if (__atomic_exchange_n(&value, 0, __ATOMIC_RELEASE) & 1) wake(&value);
-        // Whoever let this thread go on wants it to go no further.
         const uint32_t me = self();
-        while (__atomic_load_n(&held, __ATOMIC_ACQUIRE) == me) waitWhile(&held, me);
+        if (letGoOn() != me) {
+            if (__atomic_exchange_n(&value, 0, __ATOMIC_RELEASE) & 1) wake(&value);
+            stay(me);
+            return;
+        }
+        // Whoever let this thread go on gets the lock from hand to hand. If another thread had it in
+        // between, that could be the one that stopped this thread, and would let it go on too early.
+        __atomic_store_n(&value, heir | 1, __ATOMIC_RELEASE);
+        wakeAll(&value);
+        stay(me);
     }
 
 private:
@@ -68,7 +76,15 @@ private:
     bool take(uint32_t& now, uint32_t next) {
         return __atomic_compare_exchange_n(&value, &now, next, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED);
     }
-    uint32_t value = 0, held = 0;
+    uint32_t letGoOn() const { return __atomic_load_n(&held, __ATOMIC_ACQUIRE); }
+    // Whoever let this thread go on wants it to go no further.
+    void stay(uint32_t me) {
+        while (letGoOn() == me) waitWhile(&held, me);
+    }
+    uint32_t value = 0;
+    uint32_t held = 0;    // the thread that was let go on
+    uint32_t heir = 0;    // who did that
+    uint32_t saving = 0;  // only one at a time does
 };
 
 class Holding {
