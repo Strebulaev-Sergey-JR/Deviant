@@ -85,7 +85,7 @@ collect first
 for log in steamui_html webhelper cef_log; do as_app "cat \"$logs/$log.txt\"" > "$results/first.$log.txt" 2>&1; done
 if [ "$(state steamui_html BrowserReady)" = 0 ]; then
     # Steam was the first program ever here. Does it change anything if another one was there before?
-    start window.exe
+    start window.exe ""
     wait_for '^window' 120
     sleep 5
     launch=50
