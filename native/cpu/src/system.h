@@ -33,7 +33,9 @@ uint32_t self();
 // For when a lock is not given back in time. Programs stop each other's threads, to look for memory
 // nobody uses for example, and may stop one that holds a lock of ours. Then nobody could translate
 // any more, so that thread has to go on until it gives the lock back. True if the lock is ours now.
-bool rescue(Lock& lock);
+// `seen` belongs to the caller's wait: who had the lock before, and how often it stood still.
+struct Seen { uint32_t owner = 0, still = 0; };
+bool rescue(Lock& lock, Seen& seen);
 
 // The value is the thread that has it, so that this is known at any moment, and one more where
 // somebody waits. Numbers of threads are even.
@@ -43,6 +45,7 @@ public:
         const uint32_t me = self();
         uint32_t now = 0;
         if (take(now, me)) return;
+        Seen seen;
         for (;;) {
             // Others may be waiting as well, so whoever waited wakes the next one.
             if (now == 0 && take(now, me | 1)) return;
@@ -50,7 +53,7 @@ public:
             if (!(now & 1) && !take(now, now | 1)) continue;
             waitWhile(&value, now | 1);
             now = __atomic_load_n(&value, __ATOMIC_RELAXED);
-            if (now && rescue(*this)) return;
+            if (now && rescue(*this, seen)) return;
         }
     }
     void unlock() {
@@ -61,7 +64,7 @@ public:
     }
 
 private:
-    friend bool rescue(Lock&);
+    friend bool rescue(Lock&, Seen&);
     bool take(uint32_t& now, uint32_t next) {
         return __atomic_compare_exchange_n(&value, &now, next, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED);
     }

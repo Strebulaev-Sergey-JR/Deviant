@@ -82,6 +82,19 @@ on "am start -n $package/.play.GameActivity --el launch 1 --ez steam true $signi
 for i in $(seq 60); do [ "$(state steamui_login SetLoginState)" -ge 1 ] && break; sleep 3; done
 say "ready: $(state steamui_html CreateResponse) created, $(state steamui_html BrowserReady) ready, $(state steamui_login SetLoginState) signing in"
 collect first
+for log in steamui_html webhelper cef_log; do as_app "cat \"$logs/$log.txt\"" > "$results/first.$log.txt" 2>&1; done
+if [ "$(state steamui_html BrowserReady)" = 0 ]; then
+    # Steam was the first program ever here. Does it change anything if another one was there before?
+    start window.exe
+    wait_for '^window' 120
+    sleep 5
+    launch=50
+    on am force-stop $package
+    on "am start -n $package/.play.GameActivity --el launch 51 --ez steam true $signin"
+    for i in $(seq 20); do [ "$(state steamui_login SetLoginState)" -ge 1 ] && break; sleep 3; done
+    say "after another program: $(state steamui_html CreateResponse) created, $(state steamui_html BrowserReady) ready, $(state steamui_login SetLoginState) signing in"
+    collect second
+fi
 as_app "mkdir -p files/games/999/bin files/settings"
 as_app "cp files/test/window.exe files/games/999/bin/Game.exe"
 as_app "touch files/games/999/bin/steam_api64.dll"
@@ -97,7 +110,7 @@ stacks() { # name
     wait
     sudo chmod a+r "$results"/*
 }
-n=1 kept=0
+n=101 kept=0
 for kind in OWN OWN OWN OWN OWN OWN OWN OWN READY READY READY; do
     n=$((n + 1))
     on am force-stop $package
@@ -115,7 +128,7 @@ for kind in OWN OWN OWN OWN OWN OWN OWN OWN READY READY READY; do
     if [ "$(state steamui_html BrowserReady)" -le "$ready" ] && [ $kept -lt 3 ]; then
         kept=$((kept + 1))
         stacks "stand-$n"
-    elif [ $n = 9 ] && [ $kept -gt 0 ]; then
+    elif [ $n = 109 ] && [ $kept -gt 0 ]; then
         stacks "good-$n"
     fi
     while [ $((SECONDS - began)) -lt 45 ]; do [ "$(state steamui_login SetLoginState)" -gt "$signing" ] && break; sleep 1; done

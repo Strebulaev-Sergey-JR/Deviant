@@ -28,7 +28,7 @@ uint32_t self() {
     static thread_local const uint32_t number = uint32_t(syscall(SYS_gettid)) << 1;
     return number;
 }
-bool rescue(Lock&) { return false; }
+bool rescue(Lock&, Seen&) { return false; }
 
 double sine(double x) { return std::sin(x); }
 double cosine(double x) { return std::cos(x); }
