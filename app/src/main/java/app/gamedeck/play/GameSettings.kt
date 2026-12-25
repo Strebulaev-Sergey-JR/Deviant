@@ -20,7 +20,7 @@ enum class Preset {
         )
         return when (this) {
             RECOMMENDED -> base
-            FASTER -> base.copy(screen = Screen.LOW, textures = Textures.HALF, fastTranslation = true)
+            FASTER -> base.copy(screen = Screen.LOW, textures = Textures.HALF)
             PICTURE -> base.copy(screen = Screen.NATIVE, textures = Textures.FULL)
             BATTERY -> base.copy(screen = Screen.LOW, frameLimit = FrameLimit.THIRTY)
             COMPATIBLE -> base.copy(fastSync = false)
@@ -71,7 +71,10 @@ data class GameSettings(
     val avx: Boolean = false,
     val fastSync: Boolean = true,
     val fastCores: Boolean = false,
-    /** Faster translation of the game's instructions, which some games do not survive. */
+    /**
+     * Faster translation of the game's instructions: its threads may see memory change out of order.
+     * Games whose threads count on the order crash sooner or later, see [Programs.needsOrder].
+     */
     val fastTranslation: Boolean = false,
     val shortQueue: Boolean = false,
     /** Start the Steam client first, for a game that asks for it. */
@@ -94,7 +97,7 @@ data class GameSettings(
             .put("avx", avx)
             .put("fastSync", fastSync)
             .put("fastCores", fastCores)
-            .put("fastTranslation", fastTranslation)
+            .put(OUT_OF_ORDER, fastTranslation)
             .put("shortQueue", shortQueue)
         val file = file(context, appId)
         file.parentFile?.mkdirs()
@@ -104,6 +107,9 @@ data class GameSettings(
     }
 
     companion object {
+        /** Not the name it had when the preset for speed turned it on too: that was not the player's choice. */
+        private const val OUT_OF_ORDER = "outOfOrder"
+
         private fun file(context: Context, appId: Int) = File(context.filesDir, "settings/$appId.json")
 
         fun load(context: Context, appId: Int): GameSettings = try {
@@ -124,7 +130,7 @@ data class GameSettings(
                 avx = json.optBoolean("avx"),
                 fastSync = json.optBoolean("fastSync", true),
                 fastCores = json.optBoolean("fastCores"),
-                fastTranslation = json.optBoolean("fastTranslation"),
+                fastTranslation = json.optBoolean(OUT_OF_ORDER),
                 shortQueue = json.optBoolean("shortQueue"),
             )
         } catch (e: Exception) {

@@ -294,7 +294,8 @@ if grep -q gamedeckcpu "$results/back.wine.log"; then say "FAIL ours is out of t
 say "a Windows folder and a runtime as earlier versions of the app left them"
 on am force-stop $package
 as_app "cd files/wine/prefix && echo older > .gamedeck && rm ../../runtime/*/.trimmed &&
-    cp drive_c/windows/system32/shell32.dll shell32 && rm drive_c/windows/system32/shell32.dll && mv shell32 drive_c/windows/system32/shell32.dll"
+    cp drive_c/windows/system32/shell32.dll shell32 && rm drive_c/windows/system32/shell32.dll && mv shell32 drive_c/windows/system32/shell32.dll &&
+    cp drive_c/windows/system32/notepad.exe drive_c/windows/system32/tabtip.exe"
 as_app "cd files/wine/prefix/drive_c/windows && cat system32/ntdll.dll syswow64/user32.dll system32/c_1252.nls | md5sum" > "$results/before.txt"
 start window.exe "WINEDEBUG=err+all,+loaddll"
 sleep 20
@@ -303,6 +304,7 @@ sleep 5
 collect older
 check "Windows is brought up to date" '^window 1280 720' "$results/older.test.log"
 as_app "cd files/wine/prefix/drive_c/windows && ls -l system32/shell32.dll system32/drivers syswow64/shell32.dll" > "$results/links.txt"
+if as_app "ls files/wine/prefix/drive_c/windows/system32/tabtip.exe" 2>/dev/null | grep -q tabtip; then say "FAIL the on-screen keyboard of Windows is gone"; failed=1; else say "PASS the on-screen keyboard of Windows is gone"; fi
 check "its libraries are links now" 'system32/shell32.dll -> .*/lib/wine/aarch64-windows/shell32.dll' "$results/links.txt"
 as_app "cd files/wine/prefix/drive_c/windows && cat system32/ntdll.dll syswow64/user32.dll system32/c_1252.nls | md5sum" > "$results/after.txt"
 if cmp -s "$results/before.txt" "$results/after.txt"; then say "PASS the runtime itself is untouched"; else say "FAIL the runtime itself is untouched"; failed=1; fi

@@ -254,7 +254,7 @@
     </string-array>
     <string-array name="preset_notes">
         <item>Default settings</item>
-        <item>540p, medium textures, fast x86 translation</item>
+        <item>540p, medium textures</item>
         <item>Screen resolution, high textures</item>
         <item>540p, 30 FPS limit</item>
         <item>No fast synchronisation: if the game freezes</item>
