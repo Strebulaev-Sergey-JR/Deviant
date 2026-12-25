@@ -327,6 +327,12 @@ void saveKept(Asm& a) {
     a.stp(21, 22, SP, 32);
     a.stp(25, 26, SP, 48);
     a.str(27, SP, 64);
+    // An exception passes over code of the system's compiler without giving back what that had
+    // saved. In a game these three belong to the x64 side, and nobody here may touch them.
+    if (!sys::WINDOWS) {
+        a.str(28, SP, 72);
+        a.stp(23, 24, SP, 152);
+    }
     for (u8 n = 0; n < 8; n += 2) a.pair(false, u8(8 + n), u8(9 + n), SP, 80 + n * 8, Asm::OFFSET, true);
 }
 void restoreKept(Asm& a) {
@@ -335,6 +341,10 @@ void restoreKept(Asm& a) {
     a.ldp(21, 22, SP, 32);
     a.ldp(25, 26, SP, 48);
     a.ldr(27, SP, 64);
+    if (!sys::WINDOWS) {
+        a.ldr(28, SP, 72);
+        a.ldp(23, 24, SP, 152);
+    }
     for (u8 n = 0; n < 8; n += 2) a.pair(true, u8(8 + n), u8(9 + n), SP, 80 + n * 8, Asm::OFFSET, true);
     a.ldp(FP, LR, SP, KEPT, Asm::AFTER);
 }
