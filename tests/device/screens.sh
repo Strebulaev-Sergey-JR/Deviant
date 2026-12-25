@@ -161,6 +161,7 @@ small() {
 languages() {
     for l in ru uk de fr es pt-BR pl tr zh-CN ja ko; do
         speak $l; demo; sleep 3; tap resume && shot "$l-a"; tap row_name && shot "$l-b"; tap tab_settings && shot "$l-c"
+        tap tab_steam && sleep 8 && shot "$l-d"
     done
 }
 
