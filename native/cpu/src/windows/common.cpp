@@ -2,6 +2,8 @@
 
 #include <new>
 
+#include "shelf.h"
+
 namespace cpu {
 
 namespace {
@@ -27,6 +29,12 @@ bool begin(bool wide, bool (*foreign)(void*, uint64_t), const void* leave) {
     options.foreign = foreign;
     options.avx = tellsOfAvx = nt::isSet(L"GAMEDECK_CPU_AVX", false);
     options.leave = leave;
+    if (nt::isSet(L"GAMEDECK_CPU_KEEP", true)) {
+        options.keeps = true;
+        options.meet = [](void*, uint64_t pc) { shelf::meet(pc); };
+        options.book = [](void*, uint64_t pc) { return shelf::bookOf(pc); };
+        shelf::begin(options);
+    }
     new (machineRoom) Machine(options);
     return machine().ready();
 }

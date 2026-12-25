@@ -17,6 +17,7 @@
 #include <unistd.h>
 
 #include "../src/cpu.h"
+#include "../src/kept.h"
 #include "../src/system.h"
 #include "cases.h"
 #include "results.h"
@@ -34,6 +35,7 @@ size_t readCode(void*, uint64_t from, uint8_t* to, size_t count) {
     return count;
 }
 
+cpu::Book* book = nullptr;  // what is kept of the program
 cpu::Machine* current = nullptr;
 uint32_t replaced = 0;
 
@@ -114,6 +116,103 @@ void prepare(cpu::State& state, uint32_t which, bool wide) {
 
 const char* const NAMES[16] = {"ax", "cx", "dx", "bx", "sp", "bp", "si", "di", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"};
 
+// Runs all programs through one machine, with what the file has.
+bool runKept(const cpu::Options& options, bool wide, const uint32_t* expected, const char* name, std::vector<uint64_t>& file, cpu::Counts& counts) {
+    cpu::Machine runner(options);
+    cpu::Book pages(CODE, CODE_SIZE);
+    const size_t good = pages.open(reinterpret_cast<const uint8_t*>(file.data()), file.size() * 8);
+    book = &pages;
+    current = &runner;
+    bool right = true;
+    const double start = now();
+    for (uint32_t which = 0; which < PROGRAMS; which++) {
+        cpu::State state;
+        prepare(state, which, wide);
+        right &= runner.run(state, FINISH) == cpu::Stop::Finished && uint32_t(state.gpr[0]) == expected[which];
+        // In several batches, as it is with real programs.
+        if (which % 4 != 3 && which + 1 < PROGRAMS) continue;
+        const std::vector<uint64_t> batch = cpu::Book::batch(runner.takeKept(pages), {});
+        file.insert(file.end(), batch.begin(), batch.end());
+    }
+    counts = runner.counts();
+    printf("%s kept code, %s: %llu stretches translated, %llu recalled, %zu bytes of the file were good, now %zu, %.2f ms\n", right ? "right" : "WRONG", name,
+        (unsigned long long)counts.blocks, (unsigned long long)counts.recalled, good, file.size() * 8, now() - start);
+    book = nullptr;
+    current = nullptr;
+    return right;
+}
+
+bool keeping(const cpu::Options& options, bool wide, const uint32_t* expected) {
+    std::vector<uint64_t> file;
+    cpu::Counts first, second, third;
+    bool good = runKept(options, wide, expected, "new", file, first);
+    const std::vector<uint64_t> whole = file;
+    good &= runKept(options, wide, expected, "again", file, second);
+    // Few are not worth keeping.
+    if (first.recalled || second.blocks > first.blocks / 10 || second.recalled + second.blocks < first.blocks || file.size() != whole.size()) {
+        printf("WRONG number of them\n");
+        good = false;
+    }
+    // A file that was damaged may be of less use, but does no harm.
+    for (size_t step : {7, 101, 1009}) {
+        file = whole;
+        for (size_t n = step; n < file.size(); n += step) file[n] ^= 1ull << n % 64;
+        good &= runKept(options, wide, expected, "damaged", file, third);
+        file.assign(whole.begin(), whole.end() - ptrdiff_t(step));
+        good &= runKept(options, wide, expected, "cut short", file, third);
+    }
+    // Code that is another than it was.
+    file = whole;
+    auto* const code = reinterpret_cast<uint8_t*>(CODE);
+    const std::vector<uint8_t> before(code, code + 0x10000);
+    for (size_t n = 0; n < before.size(); n++) if (before[n] == 0xC3) code[n] = 0xCC;
+    {
+        cpu::Machine runner(options);
+        cpu::Book pages(CODE, CODE_SIZE);
+        pages.open(reinterpret_cast<const uint8_t*>(file.data()), file.size() * 8);
+        book = &pages;
+        cpu::State state;
+        prepare(state, 2, wide);
+        const cpu::Stop stop = runner.run(state, FINISH);
+        printf("%s changed code\n", stop == cpu::Stop::Finished ? "WRONG" : "right");
+        good &= stop != cpu::Stop::Finished;
+        book = nullptr;
+    }
+    memcpy(code, before.data(), before.size());
+    return good;
+}
+
+// A library lies somewhere else the next time.
+bool moved(const cpu::Options& options, bool wide) {
+    // A loop that is called twice: 5 and all from 1 to 10, and then all from 1 to 3.
+    const uint8_t code[] = {0xB8, 5, 0, 0, 0, 0xB9, 10, 0, 0, 0, 0xE8, 7, 0, 0, 0, 0xE8, 2, 0, 0, 0, 0xC3, 0x90,
+        0x01, 0xC8, 0xFF, 0xC9, 0x75, 0xFA, 0xB9, 3, 0, 0, 0, 0xC3};
+    std::vector<uint64_t> file;
+    bool good = true;
+    for (const uint64_t at : {CODE + 0x400000, CODE + 0x512340, CODE + 0x3F0010}) {
+        memcpy(reinterpret_cast<void*>(at), code, sizeof(code));
+        cpu::Machine runner(options);
+        cpu::Book pages(at, 0x1000);
+        pages.open(reinterpret_cast<const uint8_t*>(file.data()), file.size() * 8);
+        book = &pages;
+        current = &runner;
+        cpu::State state;
+        prepare(state, 0, wide);
+        state.pc = at;
+        const cpu::Stop stop = runner.run(state, FINISH);
+        const cpu::Counts counts = runner.counts();
+        const bool fine = stop == cpu::Stop::Finished && uint32_t(state.gpr[0]) == 66 && (file.empty() || !counts.blocks);
+        printf("%s moved code: gave %u, %llu stretches translated, %llu recalled\n", fine ? "right" : "WRONG", uint32_t(state.gpr[0]),
+            (unsigned long long)counts.blocks, (unsigned long long)counts.recalled);
+        good &= fine;
+        if (file.empty()) file = cpu::Book::batch(runner.takeKept(pages), {});
+        memset(reinterpret_cast<void*>(at), 0xCC, sizeof(code));
+        book = nullptr;
+        current = nullptr;
+    }
+    return good;
+}
+
 }  // namespace
 
 int main(int count, char** arguments) {
@@ -155,6 +254,7 @@ int main(int count, char** arguments) {
             options.strict = n / 2000 % 2 == 0;
             options.newer = hasNewer && n / 2000 % 4 == 0;
             options.fences = n / 2000 % 8 == 2;
+            options.keeps = n / 2000 % 3 == 1;
             machine = std::make_unique<cpu::Machine>(options);
             if (!machine->ready()) return 2;
             table = nullptr;
@@ -230,6 +330,7 @@ int main(int count, char** arguments) {
     if (fread(expected, sizeof(expected), 1, in) != 1) return 2;
     printf("fences are %s than ordered loads, %s than newer ones\n", cpu::system::fencesAreFaster(false) ? "faster" : "no faster",
         !hasNewer ? "unlike" : cpu::system::fencesAreFaster(true) ? "faster" : "no faster");
+    options.keeps = false;
     // What became of one program, to be read.
     for (uint32_t which = 0; which < PROGRAMS; which++) {
         options.strict = true;
@@ -314,5 +415,12 @@ int main(int count, char** arguments) {
         printf("%llu stretches, %llu instructions became %llu, which took %.2f ms\n", (unsigned long long)counts.blocks,
             (unsigned long long)counts.instructions, (unsigned long long)counts.words, learning);
     }
+    options.strict = true;
+    options.newer = options.fences = false;
+    options.keeps = true;
+    options.room = 128 << 20;
+    options.book = [](void*, uint64_t pc) { return book && book->holds(pc) ? book : nullptr; };
+    wrong += !keeping(options, wide, expected);
+    wrong += !moved(options, wide);
     return wrong ? 1 : 0;
 }

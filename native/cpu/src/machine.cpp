@@ -5,6 +5,7 @@
 #include <map>
 #include <vector>
 
+#include "kept.h"
 #include "registers.h"
 #include "system.h"
 #include "translator.h"
@@ -177,6 +178,12 @@ struct Machine::Parts {
                 room.marks.insert(room.marks.end(), translator.marks.begin(), translator.marks.end());
                 counts.blocks++;
                 counts.words += uint64_t(a.code - first);
+                if (translator.keepable) {
+                    const uint64_t pc = addressOf(key);
+                    if (Book* const book = options.book ? options.book(options.context, pc) : nullptr) {
+                        book->add(key, end - pc, translator, code, size_t(a.code - first), room.sites.data() + known, room.sites.size() - known, known, options);
+                    }
+                }
                 return code;
             }
             a.code = first;
@@ -184,6 +191,44 @@ struct Machine::Parts {
             if (!newRoom()) return nullptr;
         }
         return nullptr;
+    }
+
+    // The same from what another process has kept.
+    const uint32_t* recall(uint64_t key, uint64_t& end) {
+        const uint64_t pc = addressOf(key);
+        const Book* const book = options.keeps && options.book ? options.book(options.context, pc) : nullptr;
+        const Book::Record* const kept = book ? book->find(key) : nullptr;
+        if (!kept || (options.loose && options.loose(options.context, pc)) || !Book::same(*kept, book->start(), options)) return nullptr;
+        Assembler& a = translator;
+        if (size_t(a.limit - a.code) < kept->words && (!newRoom() || size_t(a.limit - a.code) < kept->words)) return nullptr;
+        Room& room = *rooms.back();
+        uint32_t* const code = a.code;
+        memcpy(code, Book::wordsOf(*kept), kept->words * 4);
+        a.code += kept->words;
+        for (int n = 0; n < kept->fixes; n++) {
+            const uint64_t fix = Book::fixesOf(*kept)[n];
+            const auto kind = Fix::Kind(fix >> 16 & 0xFF);
+            uint32_t* const at = code + (fix & 0xFFFF);
+            const uint64_t value = uint64_t(int64_t(fix) >> 24);
+            if (kind == Fix::Number) {
+                *at = uint32_t(room.sites.size() + value);
+            } else if (kind == Fix::Program || kind == Fix::Ours) {
+                const uint64_t to = value + (kind == Fix::Ours ? Translator::anchor() : book->start());
+                for (int w = 0; w < Translator::wordsOf(kind, options.wide); w++) at[w] = (at[w] & ~(0xFFFFu << 5)) | uint32_t(to >> 16 * w & 0xFFFF) << 5;
+            } else {
+                *at = (*at & 0xFC000000) | (uint32_t(shared.at(kind) - at) & 0x03FFFFFF);
+            }
+        }
+        for (int n = 0; n < kept->sites; n++) {
+            const Book::KeptSite& site = Book::sitesOf(*kept)[n];
+            room.sites.push_back({code + site.at, book->start() + uint64_t(int64_t(site.target)), site.branch ? code + site.branch : nullptr});
+        }
+        clean(code, a.code);
+        room.made.push_back({uint32_t(code - room.start), uint32_t(room.marks.size()), pc});
+        room.marks.insert(room.marks.end(), Book::marksOf(*kept), Book::marksOf(*kept) + kept->marks);
+        counts.recalled++;
+        end = pc + kept->length;
+        return code;
     }
 
     // Stands in the place of a stretch where the program goes on in code that is not x86.
@@ -286,7 +331,9 @@ struct Machine::Parts {
         if (entries(list.get())[at].code) return numbers[at];
         const uint64_t pc = addressOf(key);
         uint64_t end = pc + 1;
-        const uint32_t* const code = options.leave && options.foreign(options.context, pc) ? wayOut(key) : translate(key, end, false);
+        const uint32_t* code;
+        if (options.leave && options.foreign(options.context, pc)) code = wayOut(key);
+        else if (!(code = recall(key, end))) code = translate(key, end, false);
         return code ? add(key, code, end - pc) : 0;
     }
 
@@ -407,6 +454,7 @@ Stop Machine::run(State& state, uint64_t finish, bool stopped) {
         } else if (p.options.foreign && (state.top || !p.options.leave) && p.options.foreign(p.options.context, state.pc)) {
             return state.stop = Stop::Foreign;
         } else if (link || !(code = p.note(known, key))) {
+            if (p.options.meet && !p.ready(key)) p.options.meet(p.options.context, state.pc);
             const Holding holding(p.lock);
             if (const uint32_t number = p.find(key)) {
                 const uint32_t* const start = p.codeOf(number);
@@ -534,6 +582,16 @@ void Machine::forgetThread(State& state) {
         break;
     }
     state.table = nullptr;
+}
+
+std::vector<Kept> Machine::takeKept(Book& book) {
+    const Holding holding(parts->lock);
+    return book.take();
+}
+
+void Machine::giveKept(Book& book, std::vector<Kept> back) {
+    const Holding holding(parts->lock);
+    book.giveBack(std::move(back));
 }
 
 void Machine::forget(uint64_t from, uint64_t size) {

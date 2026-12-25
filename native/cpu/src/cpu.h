@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 namespace cpu {
 
@@ -66,6 +67,9 @@ struct alignas(16) State {
     void loadFloat(const uint8_t* from);
 };
 
+class Book;
+struct Kept;  // a stretch on its way to a file
+
 struct Options {
     bool wide = false;    // 64-bit code
     bool newer = false;   // the processor has the loads of ARMv8.3 that ask for no more order than x86
@@ -84,6 +88,10 @@ struct Options {
     // Where translated code goes for that, straight, with everything still in the registers and the
     // address in x17. Without this, `run` comes back with Stop::Foreign.
     const void* leave = nullptr;
+    // Asked before something new is translated, while other threads may go on.
+    void (*meet)(void* context, uint64_t pc) = nullptr;
+    // What is kept of the library there, if anything is.
+    Book* (*book)(void* context, uint64_t pc) = nullptr;
 };
 
 // The processor's own registers at some moment.
@@ -95,6 +103,7 @@ struct Registers {
 
 struct Counts {
     uint64_t blocks = 0, instructions = 0, words = 0;
+    uint64_t recalled = 0;       // stretches that were kept and still right
     uint64_t entries = 0;        // how often translated code was started from outside
     const void* code = nullptr;  // where the latest of it starts
 };
@@ -132,6 +141,10 @@ public:
     // The program's code there has changed.
     void forget(uint64_t from, uint64_t size);
     Counts counts() const;
+
+    // What is new in a book and has to be written to its file, and back if that did not work.
+    std::vector<Kept> takeKept(Book& book);
+    void giveKept(Book& book, std::vector<Kept> back);
 
 private:
     Stop run(State& state, uint64_t finish, bool stopped);

@@ -142,6 +142,11 @@ jobs:
           # address for one of the program's. The device workflow looks at them with the app's Wine.
           export GAMEDECK_TEST_NO_LOOKING=1
           HODLL64=gamedeckcpu64.dll run test64.exe own || result=1
+          # Once more, now with what the first runs have kept of their translations.
+          ls -l ~/.wine/drive_c/gamedeck-cpu | head -30
+          HODLL=gamedeckcpu32.dll run test32.exe "own again" || result=1
+          HODLL64=gamedeckcpu64.dll run test64.exe "own again" || result=1
+          [ "$(ls ~/.wine/drive_c/gamedeck-cpu | wc -l)" -gt 4 ] || result=1
           for bits in 32 64; do
             GAMEDECK_CPU_AVX=1 HODLL=gamedeckcpu32.dll HODLL64=gamedeckcpu64.dll run test$bits.exe "own with AVX" || result=1
             grep -q '^ok.*AVX' out.log || result=1

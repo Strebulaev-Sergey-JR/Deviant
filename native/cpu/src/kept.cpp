@@ -28,6 +28,10 @@ uint64_t programHash(const Book::KeptSource* sources, size_t count, uint64_t bas
     return so;
 }
 
+uint64_t checkOf(const Book::Record& r) {
+    return mix(uint64_t(r.length) << 32 | r.words, &r + 1, Book::sizeOf(r) - sizeof(Book::Record));
+}
+
 }  // namespace
 
 uint64_t mix(uint64_t so, const void* from, size_t size) {
@@ -71,21 +75,18 @@ size_t Book::open(const uint8_t* file, size_t bytes) {
             const auto* const places = reinterpret_cast<const Place*>(batch + 1);
             if (batch->magic != MAGIC || batch->bytes % 8 || !good(*batch, places, bytes - done)) break;
             for (uint32_t n = 0; n < batch->count; n++) {
-                if (places[n].offset % 8 == 0 && places[n].offset <= batch->bytes - sizeof(Record)) take(places[n].at, file + done + places[n].offset);
+                const uint32_t offset = places[n].offset;
+                if (offset % 8 == 0 && batch->bytes >= sizeof(Record) && offset <= batch->bytes - sizeof(Record)) take(places[n].at, file + done + offset, batch->bytes - offset);
             }
             done += batch->bytes;
         }
     };
-    each([&](uint32_t, const uint8_t*) { count++; });
+    each([&](uint32_t, const uint8_t*, uint32_t) { count++; });
     if (!count) return done;
     size_t places = 64;
     while (places < count * 2) places *= 2;
-    known.assign(places, {NONE, nullptr});
-    each([&](uint32_t at, const uint8_t* record) {
-        Known& k = slot(at);
-        if (!k.record) used++;
-        k = {at, reinterpret_cast<const Record*>(record)};
-    });
+    known.assign(places, Known{NONE, 0, nullptr});
+    each([&](uint32_t at, const uint8_t* record, uint32_t room) { slot(at) = {at, room, reinterpret_cast<const Record*>(record)}; });
     return done;
 }
 
@@ -93,11 +94,10 @@ const Book::Record* Book::find(uint64_t key) const {
     if (known.empty()) return nullptr;
     const uint32_t at = placeOf(key);
     if (at == NONE) return nullptr;
-    const Record* const record = slot(at).record;
-    if (!record) return nullptr;
+    const Known& k = slot(at);
     // The part of the file with it is looked at only now.
-    if (!record->words || record->words > 0xFFFF || record->check != mix(record->words, record + 1, sizeOf(*record) - sizeof(Record))) return nullptr;
-    return record;
+    if (!k.record || !k.record->words || k.record->words > 0xFFFF || sizeOf(*k.record) > k.room || k.record->check != checkOf(*k.record)) return nullptr;
+    return k.record;
 }
 
 bool Book::same(const Record& record, uint64_t base, const Options& options) {
@@ -105,18 +105,18 @@ bool Book::same(const Record& record, uint64_t base, const Options& options) {
     return programHash(sourcesOf(record), record.sources, base, options, all) == record.code && all;
 }
 
-void Book::add(uint64_t key, uint64_t length, const Translator& made, const uint32_t* code, size_t words, const Site* sites, size_t count, const Options& options) {
+void Book::add(uint64_t key, uint64_t length, const Translator& made, const uint32_t* code, size_t words, const Site* sites, size_t count, size_t firstSite, const Options& options) {
     const uint32_t at = placeOf(key);
     // One that is known but was of no use stays: the program changes its code each time.
     if (at == NONE || words > 0xFFFF || made.marks.size() > 0xFFFF || made.fixes.size() > 0xFFFF || (!known.empty() && slot(at).record)) return;
     Record record = {0, 0, uint32_t(length), uint32_t(words), uint16_t(made.marks.size()), uint16_t(made.fixes.size()), uint16_t(count), uint16_t(made.sources.size())};
-    Pending next = {at, std::vector<uint64_t>(sizeOf(record) / 8)};
+    Kept next = {at, std::vector<uint64_t>(sizeOf(record) / 8)};
     auto* const to = reinterpret_cast<Record*>(next.bytes.data());
     *to = record;
     memcpy(const_cast<Mark*>(marksOf(*to)), made.marks.data(), made.marks.size() * sizeof(Mark));
     for (size_t n = 0; n < made.fixes.size(); n++) {
         const Fix& fix = made.fixes[n];
-        const uint64_t from = fix.kind == Fix::Program ? base : fix.kind == Fix::Ours ? Translator::anchor() : fix.kind == Fix::Number ? uint64_t(sites - made.firstSite()) : 0;
+        const uint64_t from = fix.kind == Fix::Program ? base : fix.kind == Fix::Ours ? Translator::anchor() : fix.kind == Fix::Number ? firstSite : 0;
         const int64_t value = int64_t(fix.value - from);
         if (value != value << 24 >> 24) return;
         const_cast<uint64_t*>(fixesOf(*to))[n] = pack(fix.word, fix.kind, value);
@@ -135,22 +135,31 @@ void Book::add(uint64_t key, uint64_t length, const Translator& made, const uint
     bool all;
     to->code = programHash(sourcesOf(*to), to->sources, base, options, all);
     if (!all) return;
-    to->check = mix(to->words, to + 1, sizeOf(*to) - sizeof(Record));
+    to->check = checkOf(*to);
     pendingBytes += next.bytes.size() * 8;
     pending.push_back(std::move(next));
 }
 
-std::vector<Book::Pending> Book::take() {
+std::vector<Kept> Book::take() {
     pendingBytes = 0;
-    return std::move(pending);
+    std::vector<Kept> all;
+    all.swap(pending);
+    return all;
 }
 
-std::vector<uint64_t> Book::batch(const std::vector<Pending>& pending, const std::vector<uint32_t>& known) {
+void Book::giveBack(std::vector<Kept> back) {
+    for (Kept& p : back) {
+        pendingBytes += p.bytes.size() * 8;
+        pending.push_back(std::move(p));
+    }
+}
+
+std::vector<uint64_t> Book::batch(const std::vector<Kept>& pending, const std::vector<uint32_t>& known) {
     std::vector<uint32_t> skipped = known;
     std::sort(skipped.begin(), skipped.end());
-    std::vector<const Pending*> chosen;
+    std::vector<const Kept*> chosen;
     size_t words = 0;
-    for (const Pending& p : pending) {
+    for (const Kept& p : pending) {
         if (std::binary_search(skipped.begin(), skipped.end(), p.at)) continue;
         chosen.push_back(&p);
         words += p.bytes.size();

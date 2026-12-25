@@ -9,6 +9,7 @@
 
 #include "../uneven.h"
 #include "common.h"
+#include "shelf.h"
 
 namespace cpu {
 
@@ -306,7 +307,7 @@ using namespace cpu;
 extern "C" char leaveProgram[];
 
 EXPORT NTSTATUS WINAPI ProcessInit() { return begin(true, isForeign, leaveProgram) ? STATUS_SUCCESS : STATUS_NO_MEMORY; }
-EXPORT void WINAPI ProcessTerm(HANDLE, BOOL, NTSTATUS) {}
+EXPORT void WINAPI ProcessTerm(HANDLE process, BOOL after, NTSTATUS) { if (!after) shelf::end(process); }
 
 EXPORT NTSTATUS WINAPI ThreadInit() {
     auto* const state = new State;
@@ -398,7 +399,11 @@ EXPORT NTSTATUS WINAPI NotifyMapViewOfSection(void*, void* at, void*, SIZE_T siz
     changed(at, size);
     return STATUS_SUCCESS;
 }
-EXPORT void WINAPI NotifyUnmapViewOfSection(void* at, BOOL after, NTSTATUS) { if (!after) allChanged(at); }
+EXPORT void WINAPI NotifyUnmapViewOfSection(void* at, BOOL after, NTSTATUS) {
+    if (after) return;
+    allChanged(at);
+    shelf::close(at);
+}
 EXPORT void WINAPI NotifyMemoryAlloc(void* at, SIZE_T size, ULONG, ULONG, BOOL after, NTSTATUS status) {
     if (after && !status) changed(at, size);
 }

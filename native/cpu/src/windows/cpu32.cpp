@@ -5,6 +5,7 @@
 #include "../cpu.h"
 #include "../uneven.h"
 #include "common.h"
+#include "shelf.h"
 
 extern "C" {
 NTSYSAPI NTSTATUS NTAPI Wow64RaiseException(int, EXCEPTION_RECORD*);
@@ -159,7 +160,7 @@ EXPORT NTSTATUS WINAPI BTCpuProcessInit() {
     return STATUS_SUCCESS;
 }
 
-EXPORT void WINAPI BTCpuProcessTerm(HANDLE, BOOL, NTSTATUS) {}
+EXPORT void WINAPI BTCpuProcessTerm(HANDLE process, BOOL after, NTSTATUS) { if (!after) shelf::end(process); }
 
 EXPORT NTSTATUS WINAPI BTCpuThreadInit() {
     auto* state = new Own;
@@ -342,7 +343,11 @@ EXPORT NTSTATUS WINAPI BTCpuNotifyMapViewOfSection(void*, void* at, void*, SIZE_
     changed(at, size);
     return STATUS_SUCCESS;
 }
-EXPORT void WINAPI BTCpuNotifyUnmapViewOfSection(void* at, BOOL after, NTSTATUS) { if (!after) allChanged(at); }
+EXPORT void WINAPI BTCpuNotifyUnmapViewOfSection(void* at, BOOL after, NTSTATUS) {
+    if (after) return;
+    allChanged(at);
+    shelf::close(at);
+}
 EXPORT void WINAPI BTCpuNotifyMemoryAlloc(void* at, SIZE_T size, ULONG, ULONG, BOOL after, NTSTATUS status) {
     if (after && !status) changed(at, size);
 }

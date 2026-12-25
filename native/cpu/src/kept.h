@@ -8,6 +8,11 @@
 
 namespace cpu {
 
+struct Kept {
+    uint32_t at;
+    std::vector<uint64_t> bytes;
+};
+
 uint64_t mix(uint64_t so, const void* from, size_t size);
 
 // All that is kept of one library or program. The file is a row of batches, each written at once:
@@ -30,7 +35,7 @@ public:
     // Behind it, in this order: marks, fixes, sites, sources and words.
     struct Record {
         uint64_t code;   // tells whether the program's code is the same
-        uint64_t check;  // of all that is behind it
+        uint64_t check;  // of all that is below
         uint32_t length;
         uint32_t words;
         uint16_t marks, fixes, sites, sources;
@@ -42,11 +47,6 @@ public:
     struct KeptSource {
         uint32_t from, size;
     };
-    struct Pending {
-        uint32_t at;
-        std::vector<uint64_t> bytes;
-    };
-
     Book(uint64_t base, uint64_t size) : base(base), size(size) {}
 
     uint64_t start() const { return base; }
@@ -55,15 +55,16 @@ public:
     // Takes over what a file has, which has to stay in memory. How much of it was good.
     size_t open(const uint8_t* file, size_t bytes);
     const Record* find(uint64_t key) const;
-    // What the program has there now, in the same form as `Record::code`.
+    // Whether the program has the same there now.
     static bool same(const Record& record, uint64_t base, const Options& options);
 
-    void add(uint64_t key, uint64_t length, const Translator& made, const uint32_t* code, size_t words, const Site* sites, size_t count, const Options& options);
+    void add(uint64_t key, uint64_t length, const Translator& made, const uint32_t* code, size_t words, const Site* sites, size_t count, size_t firstSite, const Options& options);
     size_t waiting() const { return pendingBytes; }
-    std::vector<Pending> take();
+    std::vector<Kept> take();
+    void giveBack(std::vector<Kept> back);
 
     // Puts a batch together, without those that are in `known`.
-    static std::vector<uint64_t> batch(const std::vector<Pending>& pending, const std::vector<uint32_t>& known);
+    static std::vector<uint64_t> batch(const std::vector<Kept>& pending, const std::vector<uint32_t>& known);
     static bool good(const Batch& batch, const Place* places, size_t rest);
 
     // The parts of a record.
@@ -82,18 +83,17 @@ public:
 private:
     struct Known {
         uint32_t at;
+        uint32_t room;  // up to the end of its batch
         const Record* record;
     };
 
     uint32_t placeOf(uint64_t key) const;
-    void grow();
     Known& slot(uint32_t at);
     const Known& slot(uint32_t at) const { return const_cast<Book*>(this)->slot(at); }
 
     const uint64_t base, size;
     std::vector<Known> known;  // a table with a power of two of places
-    size_t used = 0;
-    std::vector<Pending> pending;
+    std::vector<Kept> pending;
     size_t pendingBytes = 0;
 };
 
