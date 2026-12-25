@@ -1,7 +1,11 @@
 // Runs a C# program the way a console does. Usage: clr LIBRARY_FOLDER PROGRAM.exe [arguments]
+#include <stdlib.h>
+#include <unistd.h>
+
 #include <cstdio>
 #include <cstring>
 
+#include "../src/ir.h"
 #include "../src/marshal.h"
 #include "../src/program.h"
 
@@ -12,11 +16,30 @@ static void* plugin(const char* name) {
     return nullptr;
 }
 
+// CLR_PRINT names methods whose compiled form is to be seen, as parts of their names between commas.
+static void print(const clr::Compiler& compiler, const clr::Code& code) {
+    const std::string name = clr::nameOf(code.method, true);
+    std::string wanted = getenv("CLR_PRINT");
+    for (char* part = strtok(wanted.data(), ","); part; part = strtok(nullptr, ",")) {
+        if (!strstr(name.c_str(), part)) continue;
+        fprintf(stderr, "==== %s\n%s", name.c_str(), compiler.print().c_str());
+        char path[] = "/tmp/clr-code-XXXXXX";
+        const int file = mkstemp(path);
+        if (file < 0 || write(file, code.start, code.size) != ssize_t(code.size)) return;
+        close(file);
+        char command[200];
+        snprintf(command, sizeof(command), "objdump -D -b binary -m aarch64 --adjust-vma=%p %s | tail -n +8 | cut -f1,3- >&2; rm %s", static_cast<void*>(code.start), path, path);
+        if (system(command)) return;
+        return;
+    }
+}
+
 int main(int count, char** all) {
     if (count < 3) {
         fprintf(stderr, "clr LIBRARY_FOLDER PROGRAM.exe [arguments]\n");
         return 2;
     }
     clr::findPlugin = plugin;
+    if (getenv("CLR_PRINT")) clr::whenCompiled = print;
     return clr::runProgram(all[1], all[2], count - 3, all + 3);
 }

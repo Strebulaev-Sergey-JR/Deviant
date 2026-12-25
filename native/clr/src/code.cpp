@@ -181,8 +181,10 @@ void* compile(Method* method, std::string* why) {
     method->compiled = code;
     method->code.store(code->start, std::memory_order_release);
     redirect(method, code->start);
+    if (whenCompiled) whenCompiled(compiler, *code);
     return code->start;
 }
+void (*whenCompiled)(const Compiler&, const Code&);
 
 static void* compileFor(Method* method) {
     std::string why;

@@ -60,6 +60,7 @@ struct Guarded {                         // a protected stretch of compiled code
     u32 ilTry, ilHandler, ilHandlerEnd;  // where it was in the IL
 };
 
+struct Compiler;
 struct Code {
     Method* method = nullptr;
     u8* start = nullptr;
@@ -79,6 +80,7 @@ i32 lineAt(const Code* code, u64 pc);
 
 // The compiler. The entry can be called at once.
 void* compile(Method* method, std::string* why = nullptr);
+extern void (*whenCompiled)(const Compiler& compiler, const Code& code);   // for tests that want to look
 
 // Pieces of machine code that cannot be said in C++.
 struct Stubs {

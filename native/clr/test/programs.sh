@@ -21,7 +21,7 @@ for source in "$here"/programs/*.cs; do
   fi
   failed=1
   echo "failed  $name: ended with $ours instead of $right"
-  diff "$work/right" "$work/ours" | head -40
+  diff -a "$work/right" "$work/ours" | head -40
   tail -30 "$work/ours.err"
   [ $ours -ge 128 ] && gdb -q -batch -ex run -ex 'info registers' -ex 'x/12i $pc-24' -ex 'bt 24' -ex 'thread apply all bt 8' --args "$engine" /usr/lib/mono/4.5 "$work/$name.exe" 2>&1 | grep -v "^\[\|^warning" | tail -90 | cut -c1-220
 done

@@ -28,3 +28,11 @@ jobs:
           sudo apt-get install -qq -y --no-install-recommends mono-mcs mono-runtime libmono-system-core4.0-cil libmono-system4.0-cil gdb > install.log 2>&1 || { tail -30 install.log; exit 1; }
       - name: Compare programs
         run: native/clr/test/programs.sh out/clr
+      - name: Look
+        if: always()
+        run: |
+          cd native/clr/test/look; export LC_ALL=C.UTF-8
+          look() { mcs -nologo -optimize -out:/tmp/$1.exe $1.cs; echo "#### $1"; CLR_PRINT=$2 timeout 60 $GITHUB_WORKSPACE/out/clr /usr/lib/mono/4.5 /tmp/$1.exe 2>&1 | head -${3:-600}; echo "#### ended ${PIPESTATUS[0]}"; }
+          look a UInt32ToDecChars,ThreadSafeCopy,wstrcpy,Buffer:Memmove,Buffer:Memcpy
+          look b B:Main
+          look c C:Main

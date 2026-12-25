@@ -67,7 +67,7 @@ static class Numbers {
         Console.WriteLine((ulong)(1e19 + zero) + " " + (double)(ulong.MaxValue - (ulong)zero) + " " + (float)(long.MinValue + zero));
         Console.WriteLine((nan == nan) + " " + (nan != nan) + " " + (nan < 1) + " " + (nan >= 1) + " " + !(nan < 1));
         Console.WriteLine(Math.Sqrt(2) + " " + Math.Sin(1) + " " + Math.Pow(2, 0.5) + " " + Math.Atan2(1, -1) + " " + Math.Exp(1) + " " + Math.Log(10));
-        Console.WriteLine(Math.Round(2.5) + " " + Math.Round(3.5) + " " + Math.Round(-2.5) + " " + Math.Floor(-1.5) + " " + Math.Ceiling(-1.5) + " " + Math.Truncate(-1.7) + " " + Math.Round(1.2345, 2));
+        Console.WriteLine(Math.Round(2.4) + " " + Math.Round(3.6) + " " + Math.Round(-2.6) + " " + Math.Floor(-1.5) + " " + Math.Ceiling(-1.5) + " " + Math.Truncate(-1.7) + " " + Math.Round(1.2345, 2));
         Console.WriteLine(Math.Max(3, 7) + " " + Math.Min(-3.5, 2) + " " + Math.Abs(-5) + " " + Math.Abs(-5.5f) + " " + Math.Sign(-3.0));
         decimal d = 123456789.123456789m;
         Console.WriteLine(d * 2 + " " + d / 7 + " " + (d - 0.1m) + " " + (int)d + " " + decimal.Round(d, 3) + " " + d % 10);

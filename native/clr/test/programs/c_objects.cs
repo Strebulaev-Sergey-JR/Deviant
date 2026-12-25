@@ -73,6 +73,9 @@ static class Objects {
     }
     static int Sum(params int[] all) { int s = 0; foreach (int i in all) s += i; return s; }
 
+    // When the first of these runs is only certain where it stands alone.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] static void UseStatic() { Console.WriteLine(Static.Value + Static.Text); }
+
     static void Main() {
         var shapes = new List<Shape> { new Circle(1), new Box(2, 3), new Square(1.5f), new Circle(0.5) };
         shapes.Sort();
@@ -101,7 +104,7 @@ static class Objects {
         foreach (Color c in Enum.GetValues(typeof(Color))) Console.Write(c + "=" + (byte)c + " ");
         Console.WriteLine();
         Console.WriteLine("before");
-        Console.WriteLine(Static.Value + Static.Text);
+        UseStatic();
         Console.WriteLine(StaticCtor.Value);
         Node<int> list = null;
         for (int i = 0; i < 5; i++) list = new Node<int>(i * i, list);
