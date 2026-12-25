@@ -1,0 +1,24 @@
+# Tests Deviant's own engine for C# programs: what the distribution's Mono says is right.
+name: clr
+on:
+  pull_request:
+    paths: [native/clr/**, tools/clr.sh, .github/workflows/clr.yml]
+  push:
+    branches: [work/clr, feat/ninety]
+    paths: [native/clr/**, tools/clr.sh, .github/workflows/clr.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: clr-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  programs:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build
+        run: tools/clr.sh linux out
