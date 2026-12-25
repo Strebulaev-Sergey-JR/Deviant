@@ -329,6 +329,25 @@ static void jumpNowhere() {
     VirtualFree(memory, 0, MEM_RELEASE);
 }
 
+#ifndef _WIN64
+// Below a 32-bit program there is a 64-bit Windows, which keeps places in each thread for libraries that
+// ask for one. Whoever uses one without that shares it with the next library that does.
+static void places() {
+    // This thread as that Windows sees it. All of this lies where a 32-bit program can read it too.
+    const auto* const thread = reinterpret_cast<const uint8_t*>(__readfsdword(0xF70));
+    const auto* const process = *reinterpret_cast<const uint8_t* const*>(thread + 0x60);
+    const auto* const given = reinterpret_cast<const uint32_t*>(process + 0x80);
+    const auto* const what = reinterpret_cast<const uint64_t*>(thread + 0x1480);
+    int wrong = 0;
+    for (int n = 0; n < 64; n++) {
+        if (!what[n] || given[n / 32] >> n % 32 & 1) continue;
+        printf("       place %d of the thread is in use, but was given to nobody\n", n);
+        wrong++;
+    }
+    check("places of the thread", !wrong);
+}
+#endif
+
 // The translator's rooms for code are its own. A page of one that is kept from being written would
 // stop everybody as soon as the room is filled up to there.
 static void rooms() {
@@ -657,6 +676,9 @@ int main() {
     HMODULE const library = LoadLibraryA("winmm.dll");
     check("a library", library && GetProcAddress(library, "timeGetTime"));
     rooms();
+#ifndef _WIN64
+    places();
+#endif
     // What ran is kept for the next time once the program is quiet for a moment.
     Sleep(2500);
     int about[4];
