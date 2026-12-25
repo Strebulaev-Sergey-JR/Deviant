@@ -206,6 +206,8 @@ static double convert(const char *from, const char *to)
         snprintf(text, sizeof(text), "video/x-raw,format=%s", to);
         g_object_set(second, "caps", caps = gst_caps_from_string(text), NULL);
         gst_caps_unref(caps);
+        /* bars of all colours, without the snow of the usual picture, which is never the same twice */
+        gst_util_set_object_arg(G_OBJECT(source), "pattern", "smpte75");
         g_object_set(source, "num-buffers", 1, NULL);
         g_object_set(sink, "signal-handoffs", TRUE, NULL);
         converted[i] = NULL;
@@ -221,6 +223,10 @@ static double convert(const char *from, const char *to)
     }
     /* the fourth byte of BGRx is nobody's */
     for (k = 0; k < 640 * 360 * 4; k++) if (k % 4 != 3) sum += abs(converted[0][k] - converted[1][k]);
+    for (k = 40; k < 640; k += 80)
+        printf("%s%d %d %d, theirs %d %d %d", k > 40 ? "; " : "  ", converted[0][k * 4], converted[0][k * 4 + 1], converted[0][k * 4 + 2],
+               converted[1][k * 4], converted[1][k * 4 + 1], converted[1][k * 4 + 2]);
+    printf("\n");
     free(converted[0]);
     free(converted[1]);
     return sum / (640 * 360 * 3);
