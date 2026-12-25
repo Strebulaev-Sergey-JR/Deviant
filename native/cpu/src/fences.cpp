@@ -15,7 +15,7 @@ template <Loads WAY> inline uint64_t load(const uint64_t* from) {
 
 template <Stores WAY> inline void store(uint64_t* to, uint64_t value) {
     if constexpr (WAY == Stores::Release) asm volatile("stlr %1, [%0]" : : "r"(to), "r"(value) : "memory");
-    else asm volatile("dmb ish\n\tstr %1, [%0]" : : "r"(to), "r"(value) : "memory");
+    else asm volatile("dmb ishst\n\tstr %1, [%0]" : : "r"(to), "r"(value) : "memory");
 }
 
 inline uint64_t plain(const uint64_t* from) {

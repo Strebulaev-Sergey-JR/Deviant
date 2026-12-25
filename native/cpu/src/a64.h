@@ -2,6 +2,7 @@
 #pragma once
 #include <cstdint>
 #include <cstring>
+#include <vector>
 
 namespace cpu {
 
@@ -15,10 +16,9 @@ enum Shift : uint8_t { LSL, LSR, ASR, ROR };
 
 // A place in the code that is jumped to before or after it is known.
 struct Label {
-    static constexpr int MAX = 128;
     uint32_t* at = nullptr;
-    uint32_t* uses[MAX];
-    int count = 0;
+    int last = -1;  // of those that lead here and are not finished yet: see Assembler::uses
+    int count = 0;  // how many of these there are
 };
 
 struct Families {
@@ -40,6 +40,11 @@ struct Assembler : Words {
     uint32_t* code = nullptr;  // where the next instruction goes
     uint32_t* limit = nullptr;
     bool full = false;
+    struct Use {
+        uint32_t* at;
+        int before;  // the one before it that leads to the same label
+    };
+    std::vector<Use> uses;
 
     void put(uint32_t word) {
         if (code < limit) *code++ = word;
@@ -261,6 +266,7 @@ struct Assembler : Words {
 
     void adr(Reg d, Label& to) { use(to, 0x10000000u | uint32_t(d)); }
     void b(Label& to) { use(to, 0x14000000u); }
+    void bl(Label& to) { use(to, 0x94000000u); }
     void b(Cond c, Label& to) { use(to, 0x54000000u | c); }
     void cbz(bool x, Reg t, Label& to) { use(to, 0x34000000u | sf(x) | t); }
     void cbnz(bool x, Reg t, Label& to) { use(to, 0x35000000u | sf(x) | t); }
@@ -269,7 +275,7 @@ struct Assembler : Words {
 
     void bind(Label& label) {
         label.at = code;
-        for (int i = 0; i < label.count; i++) aim(label.uses[i], code);
+        for (int n = label.last; n >= 0; n = uses[size_t(n)].before) aim(uses[size_t(n)].at, code);
     }
 
     static bool bitmask(bool x, uint64_t imm, uint32_t& bits) {
@@ -306,9 +312,10 @@ private:
         uint32_t* here = code;
         put(word);
         if (full) return;
-        if (label.at) aim(here, label.at);
-        else if (label.count < Label::MAX) label.uses[label.count++] = here;
-        else full = true;
+        if (label.at) return aim(here, label.at);
+        uses.push_back({here, label.last});
+        label.last = int(uses.size()) - 1;
+        label.count++;
     }
 protected:
     static void aim(uint32_t* from, const uint32_t* to) {

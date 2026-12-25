@@ -8,6 +8,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <ctime>
+#include <thread>
 
 #include "system.h"
 
@@ -33,9 +35,17 @@ void clean(uint32_t* from, uint32_t* to) { __builtin___clear_cache(reinterpret_c
 void cleanWords(uint32_t* const* words, size_t count) { for (size_t n = 0; n < count; n++) clean(words[n], words[n] + 1); }
 
 uint64_t ticks() { return uint64_t(std::chrono::steady_clock::now().time_since_epoch().count()); }
-void waitWhile(const uint32_t* value, uint32_t is) { syscall(SYS_futex, value, FUTEX_WAIT_PRIVATE, is, nullptr, nullptr, 0); }
+void waitWhile(const uint32_t* value, uint32_t is, uint32_t longest) {
+    const timespec time = {longest / 1000, long(longest % 1000) * 1000000};
+    syscall(SYS_futex, value, FUTEX_WAIT_PRIVATE, is, &time, nullptr, 0);
+}
 void wakeAll(const uint32_t* value) { syscall(SYS_futex, value, FUTEX_WAKE_PRIVATE, 1 << 30, nullptr, nullptr, 0); }
 void wake(const uint32_t* value) { syscall(SYS_futex, value, FUTEX_WAKE_PRIVATE, 1, nullptr, nullptr, 0); }
+
+bool startThread(void (*work)(void*), void* with) {
+    std::thread(work, with).detach();
+    return true;
+}
 
 // Here one core is like another.
 FastestCore::FastestCore() {}

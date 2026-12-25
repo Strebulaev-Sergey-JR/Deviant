@@ -125,7 +125,9 @@ bool changesRooms(cpu::Options options) {
     options.strict = true;
     options.loads = cpu::Loads::Acquire;
     options.stores = cpu::Stores::Release;
-    options.room = 1 << 20;
+    options.room = 4 << 20;
+    options.often = 10;
+    options.apart = true;
     cpu::Machine runner(options);
     if (!runner.ready()) return false;
     current = &runner;
@@ -165,6 +167,62 @@ bool changesRooms(cpu::Options options) {
 
 cpu::Care watched(void*, uint64_t) { return cpu::Care::Watched; }
 cpu::Care loose(void*, uint64_t) { return cpu::Care::Loose; }
+
+// Loops that are translated once more as a whole by another thread, while the program goes on running
+// them and now and then changes them.
+bool changesLoops(cpu::Options options) {
+    options.strict = true;
+    options.loads = cpu::Loads::Acquire;
+    options.stores = cpu::Stores::Release;
+    options.room = 128 << 20;
+    options.care = watched;
+    options.often = 4;
+    options.apart = true;
+    constexpr uint32_t LOOPS = 8, TIMES = 2000;
+    // mov ecx, 2000; xor eax, eax; again: add eax, NUMBER; test cl, 1; jz over; nop; over: dec ecx; jnz again; int3
+    const uint8_t code[] = {0xB9, 0xD0, 0x07, 0, 0, 0x31, 0xC0, 0x83, 0xC0, 1, 0xF6, 0xC1, 1, 0x74, 1, 0x90, 0xFF, 0xC9, 0x75, 0xF3, 0xCC};
+    constexpr size_t NUMBER = 9;
+    uint64_t wholes = 0, closed = 0, kept = 0;
+    std::atomic<uint32_t> wrong = 0;
+    for (int round = 0; round < 20; round++) {
+        cpu::Machine runner(options);
+        if (!runner.ready()) return false;
+        current = &runner;
+        for (uint32_t n = 0; n < LOOPS; n++) memcpy(reinterpret_cast<void*>(CODE + 64 * n), code, sizeof(code));
+        std::atomic<bool> finish = false;
+        const auto runs = [&](cpu::State& state, uint32_t loop) {
+            state.pc = CODE + 64 * loop;
+            return runner.run(state, FINISH) == cpu::Stop::Breakpoint ? uint32_t(state.gpr[0]) : 0;
+        };
+        std::vector<std::thread> all;
+        for (int t = 0; t < 2; t++) all.emplace_back([&] {
+            cpu::State state;
+            for (uint32_t n = 0; !finish; n++) {
+                const uint32_t sum = runs(state, n / 64 % LOOPS);
+                if (sum < TIMES || sum > TIMES * 100) wrong++;
+            }
+            runner.forgetThread(state);
+        });
+        cpu::State state;
+        for (uint32_t n = 0; n < 4000; n++) {
+            const uint32_t loop = n / 32 % LOOPS;
+            auto* const number = reinterpret_cast<uint8_t*>(CODE + 64 * loop + NUMBER);
+            if (n % 8 == 0) runner.forget(CODE + 64 * loop, 64, [&] { if (n % 256 == 0) *number = uint8_t(1 + n / 256 % 100); });
+            if (runs(state, loop) != TIMES * *number) wrong++;
+        }
+        finish = true;
+        for (std::thread& t : all) t.join();
+        runner.forgetThread(state);
+        const cpu::Counts counts = runner.counts();
+        wholes += counts.wholes;
+        closed += counts.closed;
+        kept += counts.kept;
+    }
+    const bool good = !wrong && wholes >= 20 && closed && kept;
+    printf("%s: loops were translated as a whole %llu times, which was over %llu times, and code was kept %llu times, %u runs went wrong\n",
+        good ? "right" : "WRONG", (unsigned long long)wholes, (unsigned long long)closed, (unsigned long long)kept, wrong.load());
+    return good;
+}
 
 // Code that is written while nothing in it changes, or only a little of it.
 bool looksAgain(cpu::Options options) {
@@ -291,6 +349,9 @@ int main(int count, char** arguments) {
             options.stores = n / 2000 % 16 == 2 ? cpu::Stores::Fenced : cpu::Stores::Release;
             // Here code changes with every case, which may be told in different ways.
             options.care = n / 2000 % 3 == 1 ? watched : n / 2000 % 3 == 2 ? loose : nullptr;
+            // Mostly each piece is translated as a whole as soon as it comes.
+            options.often = n / 2000 % 5 < 3 ? 0 : -1;
+            options.apart = false;
             machine = std::make_unique<cpu::Machine>(options);
             if (!machine->ready()) return 2;
             table = nullptr;
@@ -380,6 +441,8 @@ int main(int count, char** arguments) {
         options.loads = cpu::Loads::Acquire;
         options.stores = cpu::Stores::Release;
         options.care = nullptr;
+        options.often = 0;
+        options.apart = false;
         cpu::Machine runner(options);
         cpu::State state;
         prepare(state, which, wide);
@@ -417,8 +480,14 @@ int main(int count, char** arguments) {
             fwrite(runner.counts().code, 4, runner.counts().words + 400, out);
             fclose(out);
         }
+        // What was translated as a whole lies in the second part of the room.
+        const std::string whole = "whole" + std::to_string(which) + ".bin";
+        if (FILE* out = fopen(whole.c_str(), "wb")) {
+            fwrite(static_cast<const uint8_t*>(runner.counts().code) + (1 << 20), 4, runner.counts().words, out);
+            fclose(out);
+        }
     }
-    for (const std::string way : {"ordered", "newer", "fenced", "told", "loose", "crowded", "suspicious"}) {
+    for (const std::string way : {"ordered", "newer", "fenced", "told", "loose", "first", "whole", "crowded", "suspicious"}) {
         if (way == "newer" && !hasNewer) continue;
         options.strict = way != "loose";
         options.loads = way == "newer" ? cpu::Loads::Newer : way == "fenced" ? cpu::Loads::Fenced : cpu::Loads::Acquire;
@@ -428,6 +497,9 @@ int main(int count, char** arguments) {
             for (uint64_t at = from; at < to; at++) if (at * 2654435761u >> 29 & 7) bits[(at - from) / 64] |= 1ull << (at - from) % 64;
         };
         options.care = way == "suspicious" ? loose : nullptr;
+        // Only stretches, or all that belongs together at once, or as it is for programs.
+        options.often = way == "first" ? -1 : way == "whole" ? 0 : 10;
+        options.apart = way != "whole";
         // Here the room for code is too small for even one program at once.
         options.room = way == "crowded" ? 8 << 10 : 128 << 20;
         cpu::Machine runner(options);
@@ -462,13 +534,15 @@ int main(int count, char** arguments) {
                 uint32_t(state.gpr[0]), expected[which]);
         }
         const cpu::Counts counts = runner.counts();
-        printf("%llu stretches, %llu instructions became %llu, which took %.2f ms\n", (unsigned long long)counts.blocks,
-            (unsigned long long)counts.instructions, (unsigned long long)counts.words, learning);
+        printf("%llu stretches, %llu instructions became %llu and %llu that are seldom needed, %llu times whole parts, which took %.2f ms\n",
+            (unsigned long long)counts.blocks, (unsigned long long)counts.instructions, (unsigned long long)counts.words,
+            (unsigned long long)counts.coldWords, (unsigned long long)counts.wholes, learning);
     }
     options.care = nullptr;
     if (!changesRooms(options)) wrong++;
     options.care = watched;
     if (!changesRooms(options)) wrong++;
     if (!looksAgain(options)) wrong++;
+    if (!changesLoops(options)) wrong++;
     return wrong ? 1 : 0;
 }

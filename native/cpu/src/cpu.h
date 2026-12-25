@@ -23,6 +23,7 @@ enum class Stop : uint32_t {
     Full,                // no room for more translated code
     Stale,               // seen only by the runner: the code is not what it was
     Again,               // seen only by the runner: the code may not be what it was
+    Often,               // seen only by the runner: this stretch ran often enough to be worth more work
     Foreign,             // came to code that is not x86
 };
 
@@ -95,6 +96,10 @@ struct Options {
     Stores stores = Stores::Release;
     bool avx = false;     // tells the program that there is AVX; without that it works, but is not told of
     size_t room = 128u << 20;  // a direct jump reaches no further
+    // Code that ran so often, as a power of two, is translated again together with all that belongs to
+    // it, on a thread of its own or by whoever comes there. Below zero this never happens.
+    int often = 10;
+    bool apart = true;
     // Reads the program's code: how many bytes there were of those asked for.
     size_t (*read)(void* context, uint64_t from, uint8_t* to, size_t count) = nullptr;
     void* context = nullptr;
@@ -120,6 +125,7 @@ struct Facts {
     Loads loads = Loads::Acquire;
     Stores stores = Stores::Release;
     uint32_t lists = 0;  // modules that came with a list of what needs order
+    uint32_t wholes = 0;  // how often code that runs often was translated together with all that belongs to it
 };
 extern Facts facts;
 
@@ -132,6 +138,9 @@ struct Registers {
 
 struct Counts {
     uint64_t blocks = 0, instructions = 0, words = 0;
+    uint64_t coldWords = 0;      // more of them, which are seldom needed
+    uint64_t wholes = 0;         // how often code was translated once more, with all that belongs to it
+    uint64_t closed = 0;         // how often that was over because the program's code changed
     uint64_t entries = 0;        // how often translated code was started from outside
     uint64_t kept = 0;           // how often code was looked at again and had stayed the same
     const void* code = nullptr;  // where the latest of it starts

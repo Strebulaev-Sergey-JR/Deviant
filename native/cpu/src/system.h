@@ -21,10 +21,13 @@ void clean(uint32_t* from, uint32_t* to);
 void cleanWords(uint32_t* const* words, size_t count);
 // Counts up all the time.
 uint64_t ticks();
-// Sleeps for as long as the value is the one given, or shorter.
-void waitWhile(const uint32_t* value, uint32_t is);
+// Sleeps for as long as the value is the one given, or shorter: never longer than so many thousandths of a second.
+void waitWhile(const uint32_t* value, uint32_t is, uint32_t longest = 10);
 void wake(const uint32_t* value);
 void wakeAll(const uint32_t* value);
+
+// Starts a thread for work that can wait. It leaves the fast cores to the program, where there are others.
+bool startThread(void (*work)(void*), void* with);
 
 // Moves this thread to the fastest core for as long as it exists, where that can be told.
 class FastestCore {

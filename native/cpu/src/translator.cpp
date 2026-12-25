@@ -25,8 +25,12 @@ const uint8_t* Translator::read(uint64_t pc, size_t& size) const {
 
 Care Translator::careOf(uint64_t pc, size_t length) const {
     if (!options.care) return Care::None;
-    const Care first = options.care(options.context, pc), last = options.care(options.context, pc + length - 1);
-    return first > last ? first : last;
+    Care most = options.care(options.context, pc + length - 1);
+    for (uint64_t at = pc; at < pc + length; at = (at | 0xFFF) + 1) {
+        const Care here = options.care(options.context, at);
+        if (here > most) most = here;
+    }
+    return most;
 }
 
 // Each step can be undone, so code that differs in one place only always has another sum.
@@ -41,21 +45,18 @@ uint64_t Translator::sumOf(const uint8_t* bytes, size_t size) {
     return sum;
 }
 
-bool Translator::isSame(uint64_t pc, size_t length, const uint32_t* sum, Care kind) const {
-    uint8_t now[sizeof(source)];
-    if (options.read(options.context, pc, now, length) != length) return false;
+bool Translator::isSame(const Run& run) const {
+    std::vector<uint8_t> now(run.length);
+    if (options.read(options.context, run.pc, now.data(), run.length) != run.length) return false;
     // Only what was read is watched from then on.
-    if (careOf(pc, length) != kind) return false;
-    const uint64_t is = sumOf(now, length);
-    return memcmp(&is, sum, 8) == 0;
+    return careOf(run.pc, run.length) == run.care && sumOf(now.data(), run.length) == run.sum;
 }
 
-// Goes before the code. Nobody comes this way until the first word of the code leads here.
+// Nobody comes this way until the first word of the code leads here.
 void Translator::wayAgain() {
-    const uint64_t sum = sumOf(source, sourceSize);
     put(0);
-    put(uint32_t(sum));
-    put(uint32_t(sum >> 32));
+    put(uint32_t(runs.front().sum));
+    put(uint32_t(runs.front().sum >> 32));
     movImm(PLACE, start);
     storeTop();
     jump(shared.again);
@@ -66,6 +67,7 @@ void Translator::wayAgain() {
 void Translator::lookAtItself() {
     constexpr uint32_t TIMES = 4096;
     constexpr int DIFFERENCE = WAITING, COPY = 16;
+    const uint32_t sourceSize = runs.front().length;
     Label& stale = atEnd([this] { leave(Stop::Stale, start); });
     Label* const copy = wayBack();
     adr(BRIEF, *copy);
@@ -114,14 +116,13 @@ void Translator::lookAtItself() {
     }
     fromVector64(T0, DIFFERENCE);
     cbnz(true, T0, stale);
-    // Behind the code, for it is none itself.
-    atEnd([this, copy] {
+    atEnd([this, copy, sourceSize] {
         bind(*copy);
         put(TIMES);
         for (int n = 0; n < 3; n++) put(0);
         for (size_t n = 0; n < sourceSize; n += 4) {
             uint32_t word = 0;
-            memcpy(&word, source + n, sourceSize - n < 4 ? sourceSize - n : 4);
+            memcpy(&word, source.data() + n, sourceSize - n < 4 ? sourceSize - n : 4);
             put(word);
         }
     });
@@ -132,21 +133,40 @@ void Translator::lookAtItself() {
 // What the code at `pc` still wants to know of the flags, and in the upper byte those of which it was
 // not found out. It is only looked at, never run.
 uint16_t Translator::wantedAt(uint64_t pc) const {
-    uint8_t wanted = 0, settled = 0;
-    for (int step = 0; step < 8; step++) {
-        size_t size;
-        const uint8_t* const bytes = read(pc, size);
-        const Instruction i = decode(bytes, size, pc, options.wide);
-        // Where the program stops, whoever looks at it sees all of them.
-        if (i.op == Op::Breakpoint || i.op == Op::Interrupt || i.op == Op::Syscall || i.op == Op::Trap || i.op == Op::Unknown) return wanted | (ALL_FLAGS & ~settled);
-        wanted |= i.reads & ~settled;
-        if (!i.maybe) settled |= i.writes | i.vague;
-        if (settled == ALL_FLAGS) return wanted;
-        if (i.op == Op::Jump || i.op == Op::Call) pc = i.target;
-        else if (i.endsBlock() || i.op == Op::JumpIf || i.op == Op::Loop || i.op == Op::JumpIfZeroCount) break;
-        else pc = i.next();
+    struct { uint64_t pc; uint8_t settled; } left[4] = {{pc, 0}};
+    constexpr int WAYS = 4, STEPS = 24;
+    uint8_t wanted = 0, unknown = 0;
+    for (int count = 1, step = 0; count;) {
+        auto [at, settled] = left[--count];
+        while (settled != ALL_FLAGS) {
+            if (step++ >= STEPS) {
+                unknown |= ALL_FLAGS & ~settled;
+                break;
+            }
+            size_t size;
+            const uint8_t* const bytes = read(at, size);
+            const Instruction i = decode(bytes, size, at, options.wide);
+            const uint8_t open = ALL_FLAGS & ~settled;
+            // Where the program stops, whoever looks at it sees all of them.
+            if (i.op == Op::Breakpoint || i.op == Op::Interrupt || i.op == Op::Syscall || i.op == Op::Trap || i.op == Op::Unknown) {
+                wanted |= open;
+                break;
+            }
+            wanted |= i.reads & open;
+            if (!i.maybe) settled |= i.writes | i.vague;
+            at = i.next();
+            if (i.op == Op::Jump || i.op == Op::Call) {
+                at = i.target;
+            } else if (i.op == Op::JumpIf || i.op == Op::Loop || i.op == Op::JumpIfZeroCount) {
+                if (count < WAYS) left[count++] = {i.target, settled};
+                else unknown |= ALL_FLAGS & ~settled;
+            } else if (i.endsBlock()) {
+                unknown |= ALL_FLAGS & ~settled;
+                break;
+            }
+        }
     }
-    return uint16_t(wanted | (ALL_FLAGS & ~settled) << 8);
+    return uint16_t(wanted | unknown << 8);
 }
 
 void Translator::carryAsAfter(Carry form) {
@@ -233,17 +253,112 @@ void Translator::changeZero(Reg zeroBit) {
 
 // ---- Going on ----
 
-void Translator::go(uint64_t target) {
-    if (wantedAt(target) & (CF | CF << 8)) carryAsAfter(Carry::Subtracted);
-    if (target == start && top == startTop) {
-        jump(startCode);
-        return;
+Translator::Flow Translator::flowNow() const {
+    Flow now;
+    now.top = top;
+    now.cleared = cleared;
+    for (int r = 0; r < 16; r++) {
+        now.waiting[r] = int8_t(waiting[r]);
+        now.size[r] = uint8_t(waiting[r] < 0 ? 0 : waitingSize[r]);
     }
-    const uint64_t key = keyOf(target, uint32_t(top));
-    sites.push_back({this->Assembler::code});
-    call(shared.link);
-    put(uint32_t(key));
-    put(uint32_t(key >> 32));
+    return now;
+}
+
+void Translator::flowAs(const Flow& flow) {
+    top = flow.top;
+    cleared = flow.cleared;
+    wholes = 0;
+    loose = true;
+    nextWaiter = 0;
+    for (int r = 0; r < 16; r++) {
+        waiting[r] = flow.waiting[r];
+        if (flow.waiting[r] >= 0) waitingSize[r] = flow.size[r];
+    }
+}
+
+// Where an instruction can be entered with just what is known now. If there is no such place yet, one
+// is added where that is worth it.
+Translator::Entry* Translator::entryFor(int index) {
+    constexpr size_t MANY = 400, SMALL = 200;
+    const Flow now = flowNow();
+    int others = 0;
+    bool loops = false;
+    for (size_t n = 0; n < entries.size(); n++) {
+        Entry& e = entries[n];
+        if (int(e.index) != index || e.flow.top != now.top) continue;
+        const bool same = !(e.flow.cleared & ~now.cleared) &&
+            !memcmp(e.flow.waiting, now.waiting, sizeof(now.waiting)) && !memcmp(e.flow.size, now.size, sizeof(now.size));
+        if (same) return &e;
+        others++;
+        loops |= e.written;
+    }
+    // A loop is written a second time if it leaves other things behind than it started with, for it
+    // mostly does so each time.
+    if (kind != Kind::Whole || (others && (!loops || others > 1 || code.size() > SMALL || entries.size() > MANY))) return nullptr;
+    Entry& e = entries.add();
+    e = {uint32_t(index), now, {}, nullptr, false};
+    return &e;
+}
+
+// Brings everything into the state that some place asks for. That is always possible, but for the top
+// of the x87 stack and for the upper halves that are nothing.
+void Translator::conform(const Flow& flow) {
+    for (int r = 0; r < 16; r++) if (waiting[r] >= 0 && (waiting[r] != flow.waiting[r] || waitingSize[r] != flow.size[r])) settle(r);
+    for (int r = 0; r < 16; r++) {
+        if (flow.waiting[r] < 0 || waiting[r] >= 0) continue;
+        vmov(flow.waiting[r], r);
+        waiting[r] = flow.waiting[r];
+        waitingSize[r] = flow.size[r];
+    }
+    cleared = flow.cleared;
+}
+
+// The place where an instruction is entered from here, once all is as that place asks for.
+Translator::Entry& Translator::arrive(int index) {
+    if (Entry* const e = entryFor(index)) return *e;
+    for (;; cleared = 0) {
+        for (size_t n = 0; n < entries.size(); n++) {
+            Entry& e = entries[n];
+            if (int(e.index) != index || e.flow.top != top || e.flow.cleared & ~cleared) continue;
+            conform(e.flow);
+            return e;
+        }
+        if (cleared) continue;
+        Entry& e = entries.add();
+        e = {uint32_t(index), flowNow(), {}, nullptr, false};
+        return e;
+    }
+}
+
+bool Translator::wantsCarryAt(uint64_t pc) const {
+    const int index = kind == Kind::Whole ? indexOf(pc) : -1;
+    if (index >= 0) return needs[size_t(index)].sure & CF;
+    return wantedAt(pc) & (CF | CF << 8);
+}
+
+// A label that leads to that place in the program, for a branch on a condition.
+Label& Translator::wayTo(uint64_t to) {
+    const int index = indexOf(to);
+    if (index >= 0 && (carry == Carry::Subtracted || !wantsCarryAt(to))) {
+        if (Entry* const e = entryFor(index)) return e->label;
+    }
+    return atEnd([this, to] { go(to); });
+}
+
+void Translator::go(uint64_t to) {
+    if (carry != Carry::Subtracted && wantsCarryAt(to)) carryAsAfter(Carry::Subtracted);
+    const int index = indexOf(to);
+    if (index >= 0 && (kind == Kind::Whole || top == startTop)) return b(arrive(index).label);
+    settleAll();
+    const auto site = [this, to, returns = to < current] {
+        const uint64_t key = keyOf(to, uint32_t(top));
+        sites.push_back({this->Assembler::code, nullptr, returns});
+        call(shared.link);
+        put(uint32_t(key));
+        put(uint32_t(key >> 32));
+    };
+    if (cold) site();
+    else b(atEnd(site));
 }
 
 // Makes a key of the address in PLACE.
@@ -263,49 +378,48 @@ void Translator::noteCall(uint64_t next, Label& back) {
     logicImm(true, 1, RETURNS, RETURNS, RING);
 }
 
-// Comes right after a call, where the return of what was called leads. It takes the same room for all.
-void Translator::comeBack(uint64_t next) {
+// Comes right after a call, where the return of what was called leads.
+void Translator::comeBack(uint64_t to) {
     carry = Carry::Subtracted;
-    mark(uint32_t(next - start));
-    const auto onwards = [this, next] {
-        uint32_t* const end = this->Assembler::code + 3;
-        go(next);
-        while (!full && this->Assembler::code < end) put(0);
-    };
-    if (options.wide) return onwards();
-    // T3 tells the top of the x87 stack. Functions leave there what they give back, if it is a fraction.
-    addSubImm(false, true, false, T0, T3, uint32_t(top));
-    cbnz(false, T0, atEnd([this, next] {
-        Label other;
-        top = (top - 1) & 7;
+    mark(to);
+    if (!options.wide) {
+        // T3 tells the top of the x87 stack. Functions leave there what they give back, if it is a fraction.
         addSubImm(false, true, false, T0, T3, uint32_t(top));
-        cbnz(false, T0, other);
-        go(next);
-        bind(other);
-        str(2, T3, STATE, FIELD(top));
-        movImm(PLACE, next);
-        jump(shared.lookup);
-    }));
-    onwards();
+        cbnz(false, T0, atEnd([this, to] {
+            Label other;
+            cleared = 0;
+            top = (top - 1) & 7;
+            addSubImm(false, true, false, T0, T3, uint32_t(top));
+            cbnz(false, T0, other);
+            go(to);
+            bind(other);
+            str(2, T3, STATE, FIELD(top));
+            movImm(PLACE, to);
+            jump(shared.lookup);
+        }));
+    }
+    // Whoever was called may have changed these.
+    cleared = 0;
+    wholes = 0;
+    loose = true;
+    if (!goesOn) go(to);
 }
 
-void Translator::callTo(uint64_t target, uint64_t next) {
+void Translator::callTo(uint64_t to, uint64_t after) {
     // This is how old code finds out where it is. It never comes back.
-    if (target == next) return go(target);
-    if (wantedAt(target) & (CF | CF << 8)) carryAsAfter(Carry::Subtracted);
+    if (to == after) return goesOn ? void() : go(to);
+    if (carry != Carry::Subtracted && wantedAt(to) & (CF | CF << 8)) carryAsAfter(Carry::Subtracted);
     Label back;
-    noteCall(next, back);
-    const uint64_t key = keyOf(target, uint32_t(top));
-    if (target == start && top == startTop) {
-        call(startCode);
-    } else {
+    noteCall(after, back);
+    bl(atEnd([this, to] {
+        const uint64_t key = keyOf(to, uint32_t(top));
         sites.push_back({this->Assembler::code, nullptr, true});
-        call(shared.linkCall);
-    }
+        call(shared.link);
+        put(uint32_t(key));
+        put(uint32_t(key >> 32));
+    }));
     bind(back);
-    comeBack(next);
-    put(uint32_t(key));
-    put(uint32_t(key >> 32));
+    comeBack(after);
 }
 
 // Returns to PLACE.
@@ -347,10 +461,23 @@ void Translator::leave(Stop reason, uint64_t pc) {
     jump(shared.stop);
 }
 
-// Code that is seldom needed goes behind the rest. It starts with the flags as they are now.
-Label& Translator::atEnd(std::function<void()> write) {
-    late.push_back(std::make_unique<Late>(Late{{}, carry, current, top, std::move(write)}));
-    return late.back()->from;
+// Code that is seldom needed goes to the cold side. It starts with all as it is now.
+Label& Translator::atEnd(const Action& write) {
+    Late& l = late.add();
+    l.carry = carry;
+    l.pc = current;
+    l.flow = flowNow();
+    l.write = write;
+    return l.from;
+}
+
+// A branch on a bit does not reach the cold side.
+void Translator::ifBit(bool isSet, Reg reg, int bit, Label& to) {
+    Label skip;
+    if (isSet) tbz(reg, bit, skip);
+    else tbnz(reg, bit, skip);
+    b(to);
+    bind(skip);
 }
 
 void Translator::help(void (*function)(State*, uint32_t), uint32_t argument) {
@@ -453,15 +580,17 @@ void Translator::load(int size, Reg to, Place from, bool ordered) {
     if (ordered) barrierAfterLoad();
 }
 
-// A fence before a store has to hold back loads as well: some of those before it were not ordered.
+// Loads that are ordered hold back the stores after them by themselves, but those of vectors are not.
 void Translator::store(int size, Reg from, Place to, bool ordered) {
     if (ordered && options.stores == Stores::Release) {
         stlr(logOf(size), from, wholePlace(to));
     } else {
-        if (ordered) barrier();
+        if (ordered && loose) barrier();
+        else if (ordered) barrierBeforeStore();
+        if (ordered) loose = false;
         str(logOf(size), from, to.base, to.offset);
     }
-    if (care != Care::Loose) return;
+    if (!isLoose()) return;
     str(3, wholePlace(to), STATE, FIELD(written));
     wrote = true;
 }
@@ -593,19 +722,19 @@ void Translator::withCarryNarrow(bool sub, int size, Reg a, Second b, Reg result
 
 // The processor changes memory in one go only where the address is a multiple of the size. x86 does
 // so anywhere, so for other addresses there is a longer way.
-void Translator::evenOrNot(int size, Reg at, const std::function<void(bool)>& write) {
-    if (size == 1) {
-        write(true);
-    } else {
-        Label uneven, done;
+template <typename F> void Translator::evenOrNot(int size, Reg at, const F& write) {
+    if (size > 1) {
+        Label* const done = wayBack();
         logicImm(true, 0, T3, at, uint64_t(size - 1));
-        cbnz(false, T3, uneven);
+        cbnz(false, T3, atEnd([this, done, write] {
+            barrier();
+            write(false);
+            b(*done);
+        }));
         write(true);
-        b(done);
-        bind(uneven);
-        barrier();
-        write(false);
-        bind(done);
+        bind(*done);
+    } else {
+        write(true);
     }
     barrier();
 }
@@ -689,9 +818,9 @@ void Translator::swapUneven(int size, Reg value, Reg at) {
 }
 
 // Repeats a change until no other thread came in between. It turns T0 into T2.
-void Translator::lockedChange(const Instruction& i, int size, const std::function<void()>& change) {
+template <typename F> void Translator::lockedChange(const Instruction& i, int size, const F& change) {
     const Reg at = wholePlace(i);
-    evenOrNot(size, at, [&](bool even) {
+    evenOrNot(size, at, [this, size, at, change](bool even) {
         Label again;
         bind(again);
         loadLocked(even, size, at);
@@ -711,7 +840,7 @@ void Translator::alu(const Instruction& i, AluOp op, Second b, bool keepCarry) {
     if (locked) {
         // Inside the loop the carry must not be turned round again each time.
         if (op == AluOp::Adc || op == AluOp::Sbb) carryAsAfter(op == AluOp::Adc ? Carry::Added : Carry::Subtracted);
-        lockedChange(i, size, [&] { compute(op, size, T0, b, T2, true); });
+        lockedChange(i, size, [this, op, size, b] { compute(op, size, T0, b, T2, true); });
     } else {
         a = get(i, i.to, size, T0, at);
         if (needed && i.to.kind == Operand::Register && size >= 4) result = HOST[i.to.reg];
@@ -924,7 +1053,7 @@ void Translator::bitTest(const Instruction& i) {
         ubfx(false, T5, index, 0, 4);
         index = T5;
     }
-    const auto change = [&](Reg from, Reg to) {
+    const auto change = [this, &i, constant, x, number, index](Reg from, Reg to) {
         const int kind = i.kind == uint8_t(BitOp::Set) ? 1 : i.kind == uint8_t(BitOp::Reset) ? 0 : 2;
         if (constant) {
             const uint64_t bit = 1ull << number;
@@ -946,7 +1075,7 @@ void Translator::bitTest(const Instruction& i) {
     };
 
     if (inMemory && changes && i.lock) {
-        evenOrNot(size, base, [&](bool even) {
+        evenOrNot(size, base, [this, size, base, change](bool even) {
             Label again;
             bind(again);
             loadLocked(even, size, base);
@@ -1182,7 +1311,7 @@ void Translator::exchange(const Instruction& i) {
     if (i.to.kind == Operand::Memory) {
         const Reg value = get(i, i.from, size, T1, at);
         const Reg base = wholePlace(i);
-        evenOrNot(size, base, [&](bool even) {
+        evenOrNot(size, base, [this, size, base, value](bool even) {
             Label again;
             bind(again);
             loadLocked(even, size, base);
@@ -1204,14 +1333,14 @@ void Translator::compareExchange(const Instruction& i) {
     const Operand accumulator = Operand::of(0);
     Place at{};
     const Reg value = get(i, i.from, size, T1, at);
-    const auto differs = [&](Reg with) {
+    const auto differs = [this, x, size, bits](Reg with) {
         eor(x, T3, T0, with);
         if (size < 4) ubfx(false, T3, T3, 0, bits);
     };
     Label end;
     if (i.lock && i.to.kind == Operand::Memory) {
         const Reg base = wholePlace(i);
-        evenOrNot(size, base, [&](bool even) {
+        evenOrNot(size, base, [this, size, base, value, expected, differs, x](bool even) {
             Label again, failed;
             bind(again);
             loadLocked(even, size, base);
@@ -1249,7 +1378,7 @@ void Translator::compareExchangePair(const Instruction& i) {
         bfi(true, T4, high, 32, 32);
         mov(false, T1, HOST[3]);
         bfi(true, T1, HOST[1], 32, 32);
-        evenOrNot(8, base, [&](bool even) {
+        evenOrNot(8, base, [this, base, low, high](bool even) {
             Label again, failed, end;
             bind(again);
             loadLocked(even, 8, base);
@@ -1291,7 +1420,7 @@ void Translator::exchangeAdd(const Instruction& i) {
     Place at{};
     const Second value = {false, 0, get(i, i.from, size, T1, at)};
     if (i.lock && i.to.kind == Operand::Memory) {
-        lockedChange(i, size, [&] { compute(AluOp::Add, size, T0, value, T2, true); });
+        lockedChange(i, size, [this, size, value] { compute(AluOp::Add, size, T0, value, T2, true); });
         compute(AluOp::Add, size, T0, value, T2, false);
         return set(i, i.from, size, T0, at);
     }
@@ -1443,7 +1572,7 @@ void Translator::write(const Instruction& i) {
         case Op::Dec: return alu(i, AluOp::Sub, {true, 1, ZR}, true);
         case Op::Neg: {
             if (i.lock && i.to.kind == Operand::Memory) {
-                lockedChange(i, size, [&] { sub(x, T2, ZR, T0); });
+                lockedChange(i, size, [this, x] { sub(x, T2, ZR, T0); });
                 return compute(AluOp::Sub, size, ZR, {false, 0, T0}, T2, false);
             }
             const Reg a = get(i, i.to, size, T0, at);
@@ -1452,7 +1581,7 @@ void Translator::write(const Instruction& i) {
             return set(i, i.to, size, result, at);
         }
         case Op::Not: {
-            if (i.lock && i.to.kind == Operand::Memory) return lockedChange(i, size, [&] { mvn(x, T2, T0); });
+            if (i.lock && i.to.kind == Operand::Memory) return lockedChange(i, size, [this, x] { mvn(x, T2, T0); });
             const Reg a = get(i, i.to, size, T0, at);
             const Reg result = i.to.kind == Operand::Register && size >= 4 ? a : T2;
             mvn(x, result, a);
@@ -1574,19 +1703,9 @@ void Translator::write(const Instruction& i) {
             }
             if (i.to.kind == Operand::Memory) at = place(i, 1);
             return set(i, i.to, 1, T0, at);
-        case Op::JumpIf: {
-            const uint64_t target = i.target;
-            if (i.kind >> 1 == 5) {
-                oddParity(T0);
-                Label& taken = atEnd([this, target] { go(target); });
-                return i.kind & 1 ? tbnz(T0, 0, taken) : tbz(T0, 0, taken);
-            }
-            const Cond c = condition(i.kind);
-            return b(c, atEnd([this, target] { go(target); }));
-        }
+        case Op::JumpIf: return branchIf(i, false, i.target);
         case Op::Loop: {
-            const uint64_t target = i.target;
-            Label& taken = atEnd([this, target] { go(target); });
+            Label& taken = wayTo(i.target);
             addSubImm(options.wide, true, false, COUNT, COUNT, 1);
             if (i.kind == 2) return cbnz(options.wide, COUNT, taken);
             Label skip;
@@ -1594,10 +1713,7 @@ void Translator::write(const Instruction& i) {
             b(i.kind == 1 ? EQ : NE, taken);
             return bind(skip);
         }
-        case Op::JumpIfZeroCount: {
-            const uint64_t target = i.target;
-            return cbz(x, COUNT, atEnd([this, target] { go(target); }));
-        }
+        case Op::JumpIfZeroCount: return cbz(x, COUNT, wayTo(i.target));
         case Op::Jump: return go(i.target);
         case Op::JumpTo: return goTo(get(i, i.from, size, T1, at));
         case Op::Call:
@@ -1684,17 +1800,33 @@ void Translator::write(const Instruction& i) {
     }
 }
 
-void Translator::mark(uint32_t pc) {
+// A jump on a condition, or if it is turned, on the opposite.
+void Translator::branchIf(const Instruction& i, bool turned, uint64_t to) {
+    if (i.kind >> 1 == 5) {
+        oddParity(T0);
+        return ifBit(bool(i.kind & 1) != turned, T0, 0, wayTo(to));
+    }
+    // This may change the form of the carry, so it comes before the way is chosen.
+    const Cond c = condition(i.kind ^ int(turned));
+    b(c, wayTo(to));
+}
+
+void Translator::mark(uint64_t pc) {
     current = pc;
+    std::vector<Part>& all = parts[cold];
+    const uint32_t* const at = this->Assembler::code;
+    if (all.empty() || pc < all.back().pc || pc - all.back().pc >= 1 << 10 || at - all.back().from >= 1 << 16) {
+        all.push_back({at, pc, uint32_t(marks[cold].size())});
+    }
     Mark m{};
-    m.word = uint32_t(this->Assembler::code - firstWord) & 0xFFFF;
-    m.pc = pc & 0x3FF;
+    m.word = uint32_t(at - all.back().from) & 0xFFFF;
+    m.pc = uint32_t(pc - all.back().pc) & 0x3FF;
     m.top = uint32_t(top) & 7;
     m.added = carry == Carry::Added;
-    uint32_t all = 0;
-    for (int r = 0; r < 16; r++) if (waiting[r] >= 0) all |= uint32_t(32 | (waitingSize[r] == 8 ? 16 : 0) | r) << 6 * (waiting[r] - WAITING);
-    m.waiting = all & 0xFFFFFF;
-    marks.push_back(m);
+    uint32_t whose = 0;
+    for (int r = 0; r < 16; r++) if (waiting[r] >= 0) whose |= uint32_t(32 | (waitingSize[r] == 8 ? 16 : 0) | r) << 6 * (waiting[r] - WAITING);
+    m.waiting = whose & 0xFFFFFF;
+    marks[cold].push_back(m);
 }
 
 // Whether the frame register points to the stack at `pc`, as it mostly does: it does if the code there
@@ -1726,18 +1858,19 @@ bool Translator::hasFrame(uint64_t pc) {
 }
 
 // Other threads do not look at the stack, so what is known to lie there needs no order. This finds
-// the registers that point there, for as long as the stretch lasts. The rest is asked for.
-void Translator::findFree(uint64_t end) {
-    uint32_t known = 1u << 4;
+// the registers that point there, as far as no other way leads in between. The rest is asked for.
+void Translator::findFree(const Run& run) {
     bool usesFrame = false;
-    for (const Instruction& i : code) usesFrame |= i.address.base == 5 && i.op != Op::Lea;
-    if (usesFrame && hasFrame(start)) known |= 1u << 5;
-    uint64_t told[(sizeof(source) + 63) / 64] = {};
-    if (options.free) options.free(options.context, start, end, told);
+    for (uint32_t n = run.first; n < run.first + run.count; n++) usesFrame |= code[n].address.base == 5 && code[n].op != Op::Lea;
+    uint32_t known = 0;
+    told.assign((run.length + 63) / 64, 0);
+    if (options.free) options.free(options.context, run.pc, run.pc + run.length, told.data());
     const auto lose = [&](std::initializer_list<int> registers) {
         for (const int r : registers) known &= ~(1u << r);
     };
-    for (Instruction& i : code) {
+    for (uint32_t n = run.first; n < run.first + run.count; n++) {
+        Instruction& i = code[n];
+        if (n == run.first || meets[n]) known = 1u << 4 | (usesFrame && hasFrame(i.pc) ? 1u << 5 : 0);
         // Loops that copy from the stack to elsewhere add the distance between the two to a pointer.
         const bool elsewhere = i.address.index >= 0 && i.address.base != 4;
         const bool onStack = i.address.base >= 0 && !elsewhere && !i.address.small && known >> i.address.base & 1;
@@ -1760,12 +1893,13 @@ void Translator::findFree(uint64_t end) {
             case Op::Bits: if (i.first >= 0) lose({i.first}); break;
             case Op::PopAll: known = 0; break;
             case Op::Leave: lose({5}); break;
+            case Op::Call: case Op::CallTo: lose({0, 1, 2, 8, 9, 10, 11}); break;
             default: break;
         }
         if (i.to.kind == Operand::Register || i.to.kind == Operand::High) known = stays ? known | 1u << i.to.reg : known & ~(1u << i.to.reg);
         known |= 1u << 4;
 
-        const uint64_t at = i.pc - start;
+        const uint64_t at = i.pc - run.pc;
         i.free = onStack || told[at / 64] >> at % 64 & 1;
         if (i.free) continue;
         const Address& a = i.address;
@@ -1791,155 +1925,371 @@ static bool lets(Op op) {
     }
 }
 
-const uint32_t* Translator::translate(uint64_t key, uint64_t& end, bool once) {
-    const uint64_t pc = key & ((1ull << TOP_AT) - 1);
-    top = startTop = int(key >> TOP_AT);
-    wholes = 0;
-    for (int& w : waiting) w = -1;
-    cleared = 0;
-    code.clear();
-    late.clear();
-    ways.clear();
-    marks.clear();
-    sites.clear();
-    start = pc;
-    firstWord = startCode = this->Assembler::code;
-    carry = Carry::Subtracted;
-    full = false;
-    pieceSize = pieceAsked = 0;
-    sourceSize = 0;
-    // What looks after itself may have changed since.
-    if (care == Care::Loose) framePlaces.clear();
+// ---- All that belongs together ----
 
-    uint64_t at = pc;
-    while (code.size() < size_t(once ? 1 : LONGEST)) {
-        size_t size;
-        const uint8_t* const bytes = read(at, size);
-        const Instruction i = decode(bytes, size, at, options.wide);
-        // What cannot be read stops the program only once it really gets there.
-        if (i.op == Op::Unknown && !code.empty()) break;
-        code.push_back(i);
-        // If it is not known, a change to any of what is there may make it so.
-        const size_t used = i.op == Op::Unknown ? size : i.length;
-        memcpy(source + sourceSize, bytes, used);
-        sourceSize += used;
-        at = i.next();
-        if (i.endsBlock()) break;
+int Translator::indexOf(uint64_t pc) const {
+    if (kind != Kind::Whole) return pc == start && kind != Kind::Once ? 0 : -1;
+    for (size_t at = pc * HASH >> 52;; at = (at + 1) & (slots.size() - 1)) {
+        if (!slots[at]) return -1;
+        if (code[slots[at] - 1].pc == pc) return slots[at] - 1;
     }
-    end = pc + (sourceSize ? sourceSize : 1);
+}
 
-    const Instruction& last = code.back();
+void Translator::remember(uint64_t pc, size_t index) {
+    size_t at = pc * HASH >> 52;
+    while (slots[at]) at = (at + 1) & (slots.size() - 1);
+    slots[at] = uint16_t(index + 1);
+}
+
+// Reads the program's code from the start on, as far as one stretch goes, or all of it that has run.
+void Translator::gather() {
+    const bool all = kind == Kind::Whole;
+    const size_t most = kind == Kind::Once ? 1 : all ? MOST : LONGEST;
+    code.clear();
+    runs.clear();
+    source.clear();
+    if (all) slots.assign(1 << 12, 0);
+    todo.assign(1, start);
+    for (size_t t = 0; t < todo.size() && code.size() < most; t++) {
+        uint64_t at = todo[t];
+        if (t && (indexOf(at) >= 0 || !known(knownContext, at))) continue;
+        Run run = {at, uint32_t(code.size()), 0, uint32_t(source.size()), 0, Care::None, 0};
+        while (code.size() < most && (!run.count || !all || indexOf(at) < 0)) {
+            size_t size;
+            const uint8_t* const bytes = read(at, size);
+            Instruction i = decode(bytes, size, at, options.wide);
+            // What cannot be read stops the program only once it really gets there.
+            if (i.op == Op::Unknown && !code.empty()) break;
+            // Runtimes load the address of a function right before they call it.
+            if ((i.op == Op::CallTo || i.op == Op::JumpTo) && i.from.kind == Operand::Register && run.count) {
+                const Instruction& before = code.back();
+                const bool loads = before.op == Op::Mov && before.from.kind == Operand::Immediate && before.to.kind == Operand::Register;
+                const uint64_t to = options.wide ? uint64_t(before.immediate) : uint32_t(before.immediate);
+                if (loads && before.size == (options.wide ? 8 : 4) && before.to.reg == i.from.reg && !(to >> 47)) {
+                    i.op = i.op == Op::CallTo ? Op::Call : Op::Jump;
+                    i.target = to;
+                }
+            }
+            if (all) remember(at, code.size());
+            code.push_back(i);
+            run.count++;
+            // If it is not known, a change to any of what is there may make it so.
+            const size_t used = i.op == Op::Unknown ? size : i.length;
+            source.insert(source.end(), bytes, bytes + used);
+            run.length += uint32_t(used);
+            at = i.next();
+            const bool jumps = i.op == Op::JumpIf || i.op == Op::Loop || i.op == Op::JumpIfZeroCount || i.op == Op::Jump;
+            if (all && jumps) todo.push_back(i.target);
+            if (!i.endsBlock()) continue;
+            // What comes after a call belongs to this as well, if the program ever got there.
+            const bool calls = i.op == Op::Call || i.op == Op::CallTo;
+            if (!all || !calls || !known(knownContext, at)) break;
+        }
+        if (!run.count) continue;
+        // What is done only once is not kept, and what cannot be read leaves nothing to look at.
+        if (kind != Kind::Once && run.length) run.care = careOf(run.pc, run.length);
+        run.sum = sumOf(source.data() + run.source, run.length);
+        runs.push_back(run);
+    }
+
+    next.assign(code.size(), -1);
+    target.assign(code.size(), -1);
+    seen.assign(code.size(), -1);
+    meets.assign(code.size(), 0);
+    meets[0] = 1;
+    for (const Run& run : runs) {
+        for (uint32_t n = run.first; n < run.first + run.count; n++) {
+            const Instruction& i = code[n];
+            if (i.op == Op::JumpIf || i.op == Op::Loop || i.op == Op::JumpIfZeroCount || i.op == Op::Jump) {
+                seen[n] = target[n] = indexOf(i.target);
+                // Within a stretch it is known what comes further on, though jumps there leave it.
+                if (!all && i.target > i.pc) {
+                    for (size_t m = n + 1; m < code.size() && code[m].pc <= i.target; m++) if (code[m].pc == i.target) seen[n] = int32_t(m);
+                }
+            }
+            if (target[n] >= 0) meets[size_t(target[n])] = 1;
+            if (n + 1 < run.first + run.count) {
+                next[n] = int32_t(n + 1);
+            } else if (all && (!i.endsBlock() || i.op == Op::Call || i.op == Op::CallTo)) {
+                next[n] = indexOf(i.next());
+                if (next[n] >= 0) meets[size_t(next[n])] = 1;
+            }
+        }
+    }
+}
+
+// Whether translating all of that together brings anything: that is if one part of it leads to another.
+bool Translator::isWorthIt() const {
+    if (always) return true;
+    for (size_t n = 0; n < code.size(); n++) if (target[n] >= 0 || (next[n] >= 0 && code[n].endsBlock())) return true;
+    return false;
+}
+
+// Finds out for each instruction which of the flags somebody asks for after it.
+void Translator::findNeeds() {
     // Of these two nobody asks long after work on whole numbers, across a call or a return least of all.
     // Comparisons of fractions are another matter: they tell more in them, and helpers of compilers
     // pass that on.
     constexpr uint8_t RARE = PF | AF;
-    const bool leaves = last.op == Op::Call || last.op == Op::CallTo || last.op == Op::JumpTo || last.op == Op::Return;
-    uint8_t after = 0, beyond = 0;
-    const auto comesTo = [&](uint16_t there) {
-        after |= uint8_t(there) | uint8_t(there >> 8 & ~RARE);
-        beyond |= uint8_t(there >> 8 & RARE);
+    const auto leaves = [](Op op) { return op == Op::Call || op == Op::CallTo || op == Op::JumpTo || op == Op::Return; };
+    const auto add = [](Need& to, uint16_t there) {
+        to.sure |= uint8_t(there) | uint8_t(there >> 8 & ~RARE);
+        to.rare |= uint8_t(there >> 8 & RARE);
     };
-    if (last.op == Op::Jump) comesTo(wantedAt(last.target));
-    else if (!last.endsBlock()) comesTo(wantedAt(at));
-    else if (last.op == Op::Call) comesTo(uint16_t(wantedAt(last.target) & ~(RARE | RARE << 8)) | RARE << 8);
-    else if (leaves) comesTo(ALL_FLAGS << 8);
-    else after = ALL_FLAGS;
-    // And what moving the stack leaves in the flags before a call or a return means nothing at all.
-    bool untouched = leaves;
-    flagsLeave = true;
-    live.resize(code.size());
-    for (size_t n = code.size(); n-- > 0;) {
+    const size_t count = code.size();
+    outside.assign(count, {});
+    needs.assign(count, {});
+    live.assign(count, 0);
+    silent.assign(count, 0);
+    // Where only one stretch is written, even its own start is looked at like any other place before.
+    const bool all = kind == Kind::Whole;
+    const auto within = [&](size_t n) { return seen[n] >= 0 && (all || size_t(seen[n]) > n); };
+    for (size_t n = 0; n < count; n++) {
         const Instruction& i = code[n];
-        if (i.op == Op::JumpIf || i.op == Op::Loop || i.op == Op::JumpIfZeroCount) {
-            comesTo(wantedAt(i.target));
-            untouched = false;
+        const bool branches = i.op == Op::JumpIf || i.op == Op::Loop || i.op == Op::JumpIfZeroCount;
+        if ((branches || i.op == Op::Jump) && !within(n)) add(outside[n], wantedAt(i.target));
+        if (i.op == Op::Jump) continue;
+        if (i.op == Op::Call) add(outside[n], uint16_t((wantedAt(i.target) & ~(RARE | RARE << 8)) | RARE << 8));
+        else if (leaves(i.op)) add(outside[n], ALL_FLAGS << 8);
+        else if (i.endsBlock()) outside[n].sure = ALL_FLAGS;
+        else if (next[n] < 0) add(outside[n], wantedAt(i.next()));
+    }
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (size_t n = count; n-- > 0;) {
+            const Instruction& i = code[n];
+            Need after = outside[n];
+            const auto merge = [&](int32_t to) {
+                after.sure |= needs[size_t(to)].sure;
+                after.rare |= needs[size_t(to)].rare;
+            };
+            if (within(n)) merge(seen[n]);
+            if (next[n] >= 0 && !i.endsBlock()) merge(next[n]);
+            const bool fractions = i.op == Op::Vector || i.op == Op::Wide || i.op == Op::Float || i.op == Op::StoreAh || i.op == Op::PopFlags;
+            live[n] = fractions ? after.sure | after.rare : after.sure;
+            if (!i.maybe) {
+                after.sure &= uint8_t(~(i.writes | i.vague));
+                after.rare &= uint8_t(~(i.writes | i.vague));
+            }
+            after.sure |= i.reads;
+            if (needs[n] == after) continue;
+            needs[n] = after;
+            changed = all;
         }
-        const bool fractions = i.op == Op::Vector || i.op == Op::Wide || i.op == Op::Float || i.op == Op::StoreAh || i.op == Op::PopFlags;
-        live[n] = fractions ? after | beyond : after;
-        if (untouched && i.writes) {
+    }
+    // What moving the stack leaves in the flags before a call or a return means nothing at all.
+    for (size_t n = 1; n < count; n++) {
+        if (!leaves(code[n].op)) continue;
+        for (size_t m = n; m-- > 0 && next[m] == int32_t(m + 1) && !meets[m + 1];) {
+            const Instruction& i = code[m];
+            if (i.endsBlock() || i.op == Op::JumpIf || i.op == Op::Loop || i.op == Op::JumpIfZeroCount) break;
+            if (!(i.writes | i.vague | i.reads)) continue;
             const bool moves = i.op == Op::Alu && i.from.kind == Operand::Immediate && i.to.kind == Operand::Register && i.to.reg == 4;
-            if (moves && i.kind != uint8_t(AluOp::Cmp)) {
-                live[n] = 0;
-                flagsLeave = false;
+            if (!moves || i.kind == uint8_t(AluOp::Cmp)) break;
+            live[m] = 0;
+            silent[n] = 1;
+            break;
+        }
+    }
+}
+
+void Translator::turn(bool toCold) {
+    if (cold == toCold) return;
+    cold = toCold;
+    std::swap(this->Assembler::code, otherCode);
+    std::swap(limit, otherLimit);
+}
+
+// Writes what comes one after the other from some place on, until that leads out or to code that is there already.
+void Translator::trace(Entry& first) {
+    const bool all = kind == Kind::Whole;
+    flowAs(first.flow);
+    carry = Carry::Subtracted;
+    const auto enter = [this](Entry& e) {
+        // No two of them share their first word.
+        if (this->Assembler::code == firstWord) nothing();
+        bind(e.label);
+        firstWord = e.word = this->Assembler::code;
+        e.written = true;
+    };
+    if (!first.written) enter(first);
+    bool entered = true;
+    for (size_t at = first.index; !full;) {
+        if (meets[at] && !entered) {
+            if (needs[at].sure & CF) carryAsAfter(Carry::Subtracted);
+            carry = Carry::Subtracted;
+            Entry& e = arrive(int(at));
+            if (e.written) return b(e.label);
+            flowAs(e.flow);
+            enter(e);
+        }
+        entered = false;
+        const Instruction& i = code[at];
+        const bool ends = i.endsBlock(), jumps = i.op == Op::Jump || i.op == Op::JumpIf || i.op == Op::Loop || i.op == Op::JumpIfZeroCount;
+        // A jump to something that belongs here needs nothing but that this comes next.
+        if (all && i.op == Op::Jump && target[at] >= 0) {
+            at = size_t(target[at]);
+            continue;
+        }
+        if (!lets(i.op) && !(all && jumps)) settleAll();
+        wanted = live[at];
+        flagsLeave = !silent[at];
+        mark(i.pc);
+        // Jumps are changed when it is known where they go. The first word of an entry must stay as it is,
+        // for it makes way for one that leads out.
+        if (jumps && this->Assembler::code == firstWord) nothing();
+        if (all && i.op == Op::JumpIf && target[at] >= 0 && i.target < i.pc) {
+            // Back to the start of a loop, which comes right here if it is not there yet.
+            bool there = false;
+            for (size_t e = 0; e < entries.size(); e++) there |= int32_t(entries[e].index) == target[at];
+            if (!there) {
+                branchIf(i, true, i.next());
+                at = size_t(target[at]);
+                continue;
             }
         }
-        if (i.writes | i.vague | i.reads) untouched = false;
-        if (!i.maybe) {
-            after &= uint8_t(~(i.writes | i.vague));
-            beyond &= uint8_t(~(i.writes | i.vague));
-        }
-        after |= i.reads;
-    }
-
-    // What is done only once is not kept, and what cannot be read leaves nothing to look at.
-    care = once || !sourceSize ? Care::None : careOf(pc, sourceSize);
-    if (care != Care::None) {
-        mark(0);
-        wayAgain();
-        startCode = this->Assembler::code;
-    }
-    // Jumps are changed when it is known where they go. The first word must stay as it is, for it makes
-    // way for one that leads to another look.
-    const auto keepFirst = [this] { if (care == Care::Watched && this->Assembler::code == startCode) nothing(); };
-    ahead = uint32_t(startCode - firstWord);
-    if (care == Care::Loose) lookAtItself();
-    if (options.strict) findFree(end);
-    for (size_t n = 0; n < code.size(); n++) {
-        if (!lets(code[n].op)) settleAll();
-        wanted = live[n];
-        mark(uint32_t(code[n].pc - pc));
-        if (code[n].op == Op::Jump || code[n].op == Op::JumpIf || code[n].op == Op::JumpIfZeroCount) keepFirst();
         wrote = false;
-        write(code[n]);
-        if (wrote && n + 1 < code.size()) {
+        goesOn = all && next[at] >= 0;
+        write(i);
+        if (i.op == Op::Vector || i.op == Op::Wide || i.op == Op::Float) loose = true;
+        if (ends && !goesOn) return;
+        if (ends) {
+            // Whoever comes back from the call may have been away for long. Nobody else may come in here,
+            // for they would come without what the call leaves behind.
+            if (this->Assembler::code == firstWord) nothing();
+            Entry& e = entries.add();
+            e = {uint32_t(next[at]), flowNow(), {}, this->Assembler::code, true};
+            e.flow.top |= 8;
+            firstWord = e.word;
+        }
+        const uint64_t after = i.next();
+        if (wrote && next[at] >= 0) {
             settleAll();
             // If that went into this very stretch, the rest of it may be new.
-            const uint64_t next = code[n].next();
             ldr(3, BRIEF, STATE, FIELD(written));
-            movImm(PLACE, pc);
+            movImm(PLACE, start);
             sub(true, BRIEF, BRIEF, PLACE);
             lsr(true, BRIEF, BRIEF, 10);
-            Label& changed = atEnd([this, next] {
+            cbz(true, BRIEF, atEnd([this, after] {
                 carryAsAfter(Carry::Subtracted);
                 storeTop();
-                movImm(PLACE, next);
+                movImm(PLACE, after);
                 jump(shared.lookup);
-            });
-            cbz(true, BRIEF, changed);
+            }));
         }
+        if (next[at] < 0) return go(after);
+        at = size_t(next[at]);
     }
-    settleAll();
-    keepFirst();
-    if (!last.endsBlock()) go(at);
-    for (size_t n = 0; n < late.size(); n++) {
-        bind(late[n]->from);
-        carry = late[n]->carry;
-        top = late[n]->top;
-        mark(late[n]->pc);
-        uint32_t* const first = this->Assembler::code;
-        const size_t known = sites.size();
-        late[n]->write();
-        if (full || late[n]->from.count != 1) continue;
-        uint32_t* const branch = late[n]->from.uses[0];
-        if ((*branch & 0xFF000010) != 0x54000000 && (*branch & 0x7E000000) != 0x34000000) continue;
-        if (sites.size() > known && sites[known].at == first) {
-            sites[known].branch = branch;
-        } else if (this->Assembler::code == first + 1 && (*first & 0xFC000000) == 0x14000000) {
-            // Nothing but a jump, mostly back to the start. The branch can go there by itself.
-            const uint32_t* const to = first + (int32_t(*first << 6) >> 6);
-            if (branch - to >= 1 << 18) continue;
-            *branch &= ~(0x7FFFFu << 5);
-            aim(branch, to);
-            this->Assembler::code = first;
+}
+
+// The ways out for the case that the program's code is not the same any more.
+void Translator::writeGates() {
+    for (size_t n = 0; n < entries.size() && !full; n++) {
+        const Entry& e = entries[n];
+        const uint64_t pc = code[e.index].pc;
+        gates.push_back({e.word, this->Assembler::code, 0});
+        flowAs(e.flow);
+        top &= 7;
+        carry = Carry::Subtracted;
+        mark(pc);
+        settleAll();
+        storeTop();
+        movImm(PLACE, pc);
+        jump(shared.again);
+    }
+}
+
+bool Translator::translate(uint64_t asked, Kind as) {
+    // What looks after itself may have changed since, and nobody tells of what is translated together.
+    if (as == Kind::Whole || (!runs.empty() && isLoose())) forget();
+    key = asked;
+    kind = as;
+    start = current = key & ((1ull << TOP_AT) - 1);
+    startTop = int(key >> TOP_AT);
+    pieceSize = pieceAsked = 0;
+    first = aside = nullptr;
+    counted = full = false;
+    gather();
+    if (kind == Kind::Whole) {
+        for (const Run& run : runs) if (run.care == Care::Loose || !run.length) return false;
+        if (!isWorthIt()) return false;
+    }
+    findNeeds();
+    if (options.strict) for (const Run& run : runs) findFree(run);
+
+    uses.clear();
+    late.clear();
+    ways.clear();
+    entries.clear();
+    sites.clear();
+    gates.clear();
+    for (const int side : {0, 1}) {
+        marks[side].clear();
+        parts[side].clear();
+    }
+    uint32_t* const startCode = this->Assembler::code = ground.hot;
+    limit = ground.hotEnd;
+    otherCode = ground.cold;
+    otherLimit = ground.coldEnd;
+    begin[0] = ground.hot;
+    begin[1] = ground.cold;
+    cold = false;
+    firstWord = nullptr;
+    for (int& w : waiting) w = -1;
+    top = startTop;
+    cleared = 0;
+    carry = Carry::Subtracted;
+
+    Entry& entry = entries.add();
+    entry = {0, flowNow(), {}, startCode, kind != Kind::Whole};
+    if (kind != Kind::Whole) {
+        counted = kind == Kind::Counted && !isLoose();
+        turn(true);
+        mark(start);
+        aside = this->Assembler::code;
+        if (counted) {
+            call(shared.count);
+            put(uint32_t(key));
+            put(uint32_t(key >> 32));
+            jump(startCode + 1);
         }
+        if (runs.front().care != Care::None) wayAgain();
+        turn(false);
+        mark(start);
+        bind(entry.label);
+        firstWord = startCode;
+        if (counted) jump(aside);
+        if (isLoose()) lookAtItself();
     }
+    for (size_t e = 0, l = 0; !full && (e < entries.size() || l < late.size());) {
+        for (; e < entries.size(); e++) if (!entries[e].written || !e) trace(entries[e]);
+        turn(true);
+        for (; l < late.size() && !full; l++) {
+            Late& one = late[l];
+            bind(one.from);
+            carry = one.carry;
+            flowAs(one.flow);
+            mark(one.pc);
+            const uint32_t* const at = this->Assembler::code;
+            const size_t before = sites.size();
+            one.write();
+            // Where that is nothing but a way out, the branch can go there by itself.
+            if (one.from.count == 1 && sites.size() > before && sites[before].at == at) sites[before].branch = uses[size_t(one.from.last)].at;
+        }
+        if (e == entries.size() && l == late.size() && kind == Kind::Whole) writeGates();
+        turn(false);
+    }
+    if (full) return false;
     instructions += code.size();
-    return full ? nullptr : startCode;
+    end[0] = ground.hot = this->Assembler::code;
+    end[1] = ground.cold = otherCode;
+    first = startCode;
+    return true;
 }
 
 // ---- What every stretch shares ----
 
-decltype(Shared::enter) Translator::writeShared(Assembler& a, Shared& shared, bool wide) {
+Enter Translator::writeShared(Assembler& a, Shared& shared, bool wide, int often) {
     const auto save = [&] {
         for (int r = 0; r < 16; r += 2) a.stp(HOST[r], HOST[r + 1], STATE, FIELD(gpr) + 8 * r);
         a.stp(PARITY, ADJUST, STATE, FIELD(parity));
@@ -1962,7 +2312,7 @@ decltype(Shared::enter) Translator::writeShared(Assembler& a, Shared& shared, bo
     };
     constexpr int FRAME_SIZE = ENTRY_FRAME;
 
-    const auto enter = reinterpret_cast<decltype(Shared::enter)>(a.code);
+    const auto enter = reinterpret_cast<Enter>(a.code);
     a.addSubImm(true, true, false, SP, SP, FRAME_SIZE);
     for (int r = 0; r < 12; r += 2) a.stp(19 + r, 20 + r, SP, 8 * r);
     for (int v = 0; v < 8; v += 2) a.stpD(8 + v, 9 + v, SP, 96 + 8 * v);
@@ -1983,13 +2333,35 @@ decltype(Shared::enter) Translator::writeShared(Assembler& a, Shared& shared, bo
     a.writeRounding(ZR);
     a.ret();
 
-    Label join;
-    shared.linkCall = a.code;
-    a.ldr(3, PLACE, LINK, 4 * (callKey(wide) - 1));
-    a.b(join);
+    if (often >= 0) {
+        shared.enough = a.code;
+        a.ldr(3, PLACE, LINK);
+        a.ubfx(true, BRIEF, PLACE, TOP_AT, 3);
+        a.str(2, BRIEF, STATE, FIELD(top));
+        a.ubfx(true, PLACE, PLACE, 0, TOP_AT);
+        a.movImm(BRIEF, uint32_t(Stop::Often));
+        a.jump(shared.stop);
+        // One more run of a stretch. After so many this leaves, and starts anew.
+        shared.count = a.code;
+        Label more;
+        a.ldr(3, PLACE, LINK);
+        a.movImm(T0, uint64_t(shared.counters));
+        a.eor(true, T1, PLACE, PLACE, LSR, Shared::COUNTERS);
+        a.ubfx(true, T1, T1, 0, Shared::COUNTERS);
+        a.add(true, T0, T0, T1, LSL, 2);
+        a.ldr(2, T1, T0);
+        a.addSubImm(false, false, false, T1, T1, 1);
+        a.tbz(T1, often, more);
+        a.str(2, ZR, T0);
+        a.jump(shared.enough);
+        a.bind(more);
+        a.str(2, T1, T0);
+        a.addSubImm(true, false, false, LINK, LINK, 8);
+        a.ret();
+    }
+
     shared.link = a.code;
     a.ldr(3, PLACE, LINK);
-    a.bind(join);
     a.str(3, LINK, STATE, FIELD(link));
     a.ubfx(true, BRIEF, PLACE, TOP_AT, 3);
     a.str(2, BRIEF, STATE, FIELD(top));
@@ -2006,7 +2378,7 @@ decltype(Shared::enter) Translator::writeShared(Assembler& a, Shared& shared, bo
     Label away;
     a.ldr(2, T0, STATE, FIELD(top));
     a.cbnz(false, T0, away);
-    a.movImm(T0, uint64_t(&shared.list));
+    a.movImm(T0, uint64_t(shared.list));
     a.ldr(3, T0, T0);
     a.movImm(T1, HASH);
     a.mul(true, T1, PLACE, T1);

@@ -1,31 +1,37 @@
-// Turns one stretch of x86 code into ARM code.
+// Turns x86 code into ARM code: one stretch at a time, or for code that runs often all that belongs together.
 #pragma once
-#include <functional>
-#include <memory>
+#include <type_traits>
 #include <vector>
 
 #include "a64.h"
 #include "cpu.h"
+#include "spare.h"
 #include "x86.h"
 
 namespace cpu {
 
-// Code that every stretch shares.
+// Code that every stretch of one room shares, and what it needs.
 struct Shared {
     const uint32_t* link = nullptr;    // leaves to connect a jump with where it goes: the key of that lies behind the call
-    const uint32_t* linkCall = nullptr;  // the same for a call, where the key lies CALL_KEY words further
     const uint32_t* again = nullptr;   // leaves for another look at the program's code
     const uint32_t* lookup = nullptr;  // leaves to find where register TARGET points
     const uint32_t* stop = nullptr;    // leaves with a reason
     const uint32_t* help = nullptr;    // calls a function and comes back
     const uint32_t* missed = nullptr;  // returns to PLACE, which is not the return address noted down last
+    const uint32_t* count = nullptr;   // counts one more run of the stretch whose key lies behind the call
+    const uint32_t* enough = nullptr;  // leaves since that ran often enough
     // Changes some of the highest bits of the return addresses that are noted down, in each room for
     // code others. So nobody goes from one room back to another, which may be gone by then.
     uint64_t tag = 0;
-    void (*enter)(State*, const void*) = nullptr;
     // The list of all stretches, for `lookup` to look into before it leaves.
-    const uint64_t* list = nullptr;
+    const uint64_t* const* list = nullptr;
+    // How often stretches ran. Several may share one of these numbers.
+    uint32_t* counters = nullptr;
+    static constexpr int COUNTERS = 12;  // as a power of two
+    static uint32_t counterOf(uint64_t key) { return uint32_t(key ^ key >> COUNTERS) & ((1u << COUNTERS) - 1); }
 };
+// The way in from outside.
+using Enter = void (*)(State*, const void*);
 
 struct TableEntry {
     uint64_t pc;
@@ -38,53 +44,100 @@ constexpr int TABLE_BITS = 13;
 constexpr uint64_t HASH = 0x9E3779B97F4A7C15;
 constexpr int NEARBY = 4;  // so many `lookup` tries
 
-// A jump whose place in memory is known when the stretch it goes to is. Until then it is a call of
-// `link`, and either way the key of that stretch lies behind it.
+// A way out of a stretch to another, whose place in memory is known when that is. Until then it is a
+// call of `link`, and either way the key of that stretch lies behind it.
 struct Site {
     uint32_t* at;
-    uint32_t* branch = nullptr;  // the one on a condition that leads only here, if it can go straight too
-    bool calls = false;          // it is a call, and its key lies behind the way on from there
+    uint32_t* branch;  // the one that leads only here, if it can go straight too
+    bool returns;      // to where the program was before, as loops do, or to a function
 };
 
-// From this word of a stretch on, the code belongs to the instruction at `pc`.
+// From this word on, the code belongs to the instruction at `pc`.
 struct Mark {
-    uint64_t word : 16, pc : 10;  // from the first word that was written, and from the start of the program's code
+    uint64_t word : 16, pc : 10;  // from the start of the part
     uint64_t top : 3;             // of the x87 stack
     uint64_t added : 1;           // the carry is not the other way round
     uint64_t waiting : 24;        // of each waiting place, whose it is, whether it is double, and whether it is used
 };
+// A part of the code with its marks, which count from where it starts, here and in the program.
+struct Part {
+    const uint32_t* from;
+    uint64_t pc;
+    uint32_t firstMark;
+};
+// Some of the program's code that goes on without a gap.
+struct Run {
+    uint64_t pc;
+    uint32_t first, count;     // instructions
+    uint32_t source, length;   // bytes
+    Care care;
+    uint64_t sum;  // of the bytes
+};
+// A place in code that was translated together where threads come by before long, whatever they do.
+// Once each of these words leads out, nobody stays in there.
+struct Gate {
+    uint32_t *word, *way;
+    uint32_t kept;  // the word while it leads out
+};
 
-class Translator : public Assembler {
+// What came of a translation. The first of two is the hot side each time, and the second the cold one.
+struct Written {
+    uint64_t key = 0;
+    uint32_t* first = nullptr;  // where it is entered, or nothing if nothing came of it
+    // The first word of a stretch may have to lead elsewhere. This is where, on the cold side: first
+    // the way to count one more run, for those that are counted, and then for those whose code may
+    // change a place for the first word itself, a sum of the program's code, and the way to look at that.
+    uint32_t* aside = nullptr;
+    static constexpr uint32_t COUNTING = 4, WAY_AGAIN = 3;
+    bool counted = false;
+    uint32_t *begin[2] = {}, *end[2] = {};  // all that was written
+    std::vector<Mark> marks[2];
+    std::vector<Part> parts[2];
+    std::vector<Site> sites;
+    std::vector<Run> runs;  // the first is where it starts
+    std::vector<Gate> gates;
+};
+
+// Where code goes. What mostly runs lies close together, and what is seldom needed elsewhere, though
+// not too far for a branch on a condition.
+struct Ground {
+    uint32_t *hot = nullptr, *hotEnd = nullptr, *cold = nullptr, *coldEnd = nullptr;
+};
+
+class Translator : public Assembler, public Written {
 public:
-    Translator(const Options& options, const Shared& shared) : options(options), shared(shared) {}
-    static constexpr int LONGEST = 64;  // instructions in one stretch
+    explicit Translator(const Options& options) : options(options) {}
+    static constexpr int LONGEST = 64;   // instructions in one stretch
+    static constexpr size_t MOST = 600;  // in all that is translated together
 
     // What is translated is named by its address together with the top of the x87 stack.
     static constexpr int TOP_AT = 60;
     static uint64_t keyOf(uint64_t pc, uint32_t top) { return pc | uint64_t(top) << TOP_AT; }
 
-    // Returns the start of the code, or nothing if there was no room. `end` is where reading ended.
-    const uint32_t* translate(uint64_t key, uint64_t& end, bool once);
+    enum class Kind : uint8_t {
+        Once,     // a single instruction, not to be kept
+        Stretch,  // up to the first jump that is always taken
+        Counted,  // the same, with a first word that leads to `count`
+        Whole,    // with all that can be reached from there and has run before
+    };
+    // False if there was no place, which `full` tells, or if it is not worth it to translate that together.
+    bool translate(uint64_t key, Kind kind);
     uint64_t instructions = 0;
+    Shared shared;
+    Ground ground;
+    // Tells which places have run before.
+    bool (*known)(const void* context, uint64_t pc) = nullptr;
+    const void* knownContext = nullptr;
+    // For tests: whatever it is, it is worth it.
+    bool always = false;
     // Some of the program's code changed.
     void forget() { framePlaces.clear(); }
-    // Of the last stretch:
-    std::vector<Mark> marks;
-    std::vector<Site> sites;
-    Care care = Care::None;
-    // So many words lie before the start of code that needs care: a place for its first word, a sum
-    // of the program's code, and from the fourth on a way to leave for another look at that.
-    uint32_t ahead = 0;
-    static constexpr uint32_t WAY_AGAIN = 3;
+    // Whether the program's code is still what it was, and needs the same care.
+    bool isSame(const Run& run) const;
 
-    // Whether the program's code is still what gave that sum, and needs the same care.
-    bool isSame(uint64_t pc, size_t length, const uint32_t* sum, Care care) const;
-
-    // Gives back `enter`, which threads may use at any moment: it is for the caller to announce it,
-    // once all of this can be run.
-    static decltype(Shared::enter) writeShared(Assembler& a, Shared& shared, bool wide);
-    // How many words behind a call the key of where it goes lies.
-    static int callKey(bool wide) { return wide ? 4 : 6; }
+    // Writes what is shared, and gives back the way in, which threads may use at any moment: it is
+    // for the caller to announce it, once all of this can be run.
+    static Enter writeShared(Assembler& a, Shared& shared, bool wide, int often);
 
 private:
     enum class Carry { Subtracted, Added };
@@ -97,29 +150,64 @@ private:
         Reg base;
         int32_t offset;
     };
+    // What is known while code is written, and has to be the same where two ways meet.
+    struct Flow {
+        int top = 0;
+        int8_t waiting[16];
+        uint8_t size[16];
+        uint32_t cleared = 0;
+    };
+    // Code that is written on the cold side.
     struct Late {
         Label from;
         Carry carry;
-        uint32_t pc;
-        int top;
-        std::function<void()> write;
+        uint64_t pc;
+        Flow flow;
+        Action write;
+    };
+    // An instruction that jumps lead to, with what is known there. There may be several of the same.
+    struct Entry {
+        uint32_t index;
+        Flow flow;
+        Label label;
+        uint32_t* word;
+        bool written;
+    };
+    // What code still wants of the flags, and of the rare ones among them that nobody was seen to ask for.
+    struct Need {
+        uint8_t sure = 0, rare = 0;
+        bool operator==(const Need&) const = default;
     };
 
     const Options& options;
-    const Shared& shared;
+    Kind kind = Kind::Once;
     std::vector<Instruction> code;
-    std::vector<uint8_t> live;  // flags that somebody looks at after each instruction
-    std::vector<std::unique_ptr<Late>> late;
-    std::vector<std::unique_ptr<Label>> ways;
+    // Of each instruction: the ones that may come after it, or -1 if they are not among these.
+    std::vector<int32_t> next, target;
+    std::vector<int32_t> seen;    // where a jump leads, even if nobody can go straight there
+    std::vector<uint8_t> live;    // flags that somebody looks at after each instruction
+    std::vector<uint8_t> meets;   // other ways lead there too
+    std::vector<uint8_t> silent;  // of calls and returns: nobody asks for what is in the flags by then
+    std::vector<Need> needs, outside;
+    std::vector<uint64_t> todo;
+    std::vector<uint64_t> told;
+    std::vector<uint8_t> source;  // the program's code as it was read
+    std::vector<uint16_t> slots;  // finds an instruction by its address
+    Pool<Late> late;
+    Pool<Label> ways;
+    Pool<Entry> entries;
     uint64_t start = 0;
-    const uint32_t *firstWord = nullptr, *startCode = nullptr;
+    bool cold = false;
+    uint32_t *otherCode = nullptr, *otherLimit = nullptr;  // of the side that is not written to
+    const uint32_t* firstWord = nullptr;  // of the last entry
+    // Some load came that nothing holds back from what is stored later.
+    bool loose = true;
     Carry carry = Carry::Subtracted;
     bool wrote = false;
-    uint8_t source[LONGEST * 15];  // the program's code as it was read
-    size_t sourceSize = 0;
-    uint32_t current = 0;  // the instruction being written, from the start of the stretch
+    uint64_t current = 0;  // the instruction being written
     uint8_t wanted = 0;  // the entry of `live` for the instruction being written
-    bool flagsLeave = true;  // whoever comes after the stretch may look at the flags
+    bool flagsLeave = true;  // whoever comes after a call or return may look at the flags
+    bool goesOn = false;     // what comes after a call is written right behind it
     // Where hasFrame has been, and what it found there.
     std::vector<uint64_t> framePlaces;
     bool framed = false;
@@ -133,15 +221,32 @@ private:
     const uint8_t* read(uint64_t pc, size_t& size) const;
     Care careOf(uint64_t pc, size_t length) const;
     static uint64_t sumOf(const uint8_t* bytes, size_t size);
+    bool isLoose() const { return runs.front().care == Care::Loose; }
+    bool isWorthIt() const;
     void wayAgain();
     void lookAtItself();
     uint16_t wantedAt(uint64_t pc) const;
     bool wants(uint8_t flags) const { return wanted & flags; }
 
-    void mark(uint32_t pc);
+    void gather();
+    int indexOf(uint64_t pc) const;
+    void remember(uint64_t pc, size_t index);
+    void findNeeds();
+    void turn(bool toCold);
+    void trace(Entry& first);
+    void writeGates();
+    void mark(uint64_t pc);
     void write(const Instruction& i);
 
     // Where execution goes on.
+    Flow flowNow() const;
+    void flowAs(const Flow& flow);
+    Entry* entryFor(int index);
+    Entry& arrive(int index);
+    void conform(const Flow& flow);
+    bool wantsCarryAt(uint64_t pc) const;
+    Label& wayTo(uint64_t target);
+    void branchIf(const Instruction& i, bool turned, uint64_t to);
     void go(uint64_t target);
     void goTo(Reg target, bool calls = false);
     void noteCall(uint64_t next, Label& back);
@@ -150,9 +255,10 @@ private:
     void goBack();
     void addTop();
     void leave(Stop reason, uint64_t pc);
-    // A place for what is written at the end to come back to.
-    Label* wayBack() { return ways.emplace_back(std::make_unique<Label>()).get(); }
-    Label& atEnd(std::function<void()> write);
+    // A place for what is written on the cold side to come back to.
+    Label* wayBack() { return &ways.add(); }
+    Label& atEnd(const Action& write);
+    void ifBit(bool isSet, Reg reg, int bit, Label& to);
     void help(void (*function)(State*, uint32_t), uint32_t argument);
 
     // Flags.
@@ -241,11 +347,11 @@ private:
     void compute(AluOp op, int size, Reg a, Second b, Reg result, bool needed);
     void withCarryNarrow(bool sub, int size, Reg a, Second b, Reg result);
     void alu(const Instruction& i, AluOp op, Second b, bool keepCarry);
-    void evenOrNot(int size, Reg at, const std::function<void(bool)>& write);
+    template <typename F> void evenOrNot(int size, Reg at, const F& write);
     void loadLocked(bool even, int size, Reg at);
     void storeLocked(bool even, int size, Reg value, Reg at, Label& again);
     void swapUneven(int size, Reg value, Reg at);
-    void lockedChange(const Instruction& i, int size, const std::function<void()>& change);
+    template <typename F> void lockedChange(const Instruction& i, int size, const F& change);
     void shift(const Instruction& i);
     void rotate(const Instruction& i);
     void shiftDouble(const Instruction& i);
@@ -258,7 +364,7 @@ private:
     void compareExchangePair(const Instruction& i);
     void exchangeAdd(const Instruction& i);
     bool hasFrame(uint64_t pc);
-    void findFree(uint64_t end);
+    void findFree(const Run& run);
     void push(int size, Reg value);
     void pop(int size, Reg to);
     void string(const Instruction& i);

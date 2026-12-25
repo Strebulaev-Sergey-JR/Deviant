@@ -115,8 +115,9 @@ int Translator::newLow(int reg, int size, int keep) {
     if (waiting[reg] < 0) {
         int owner[WAITERS] = {-1, -1, -1, -1};
         for (int r = 0; r < 16; r++) if (waiting[r] >= 0) owner[waiting[r] - WAITING] = r;
+        // The same place each time if it can be, so that a loop ends the way it starts.
         int place = -1;
-        for (int n = 0; n < WAITERS; n++) if (owner[n] < 0 && WAITING + n != keep) place = n;
+        for (int n = 0; n < WAITERS; n++) if (owner[n] < 0 && WAITING + n != keep && (place < 0 || n == reg % WAITERS)) place = n;
         while (place < 0) {
             nextWaiter = (nextWaiter + 1) % WAITERS;
             if (WAITING + nextWaiter == keep) continue;

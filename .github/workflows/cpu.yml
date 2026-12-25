@@ -64,12 +64,14 @@ jobs:
           setarch -R ./check ${{ matrix.bits }} "$CASES" right/program${{ matrix.bits }}.bin right/right${{ matrix.bits }}.bin
       - name: Show what was written
         if: always()
-        run: for file in written*.bin; do objdump -D -b binary -m aarch64 "$file" > "${file%.bin}.txt"; done
+        run: for file in written*.bin whole*.bin; do objdump -D -b binary -m aarch64 "$file" > "${file%.bin}.txt"; done
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: written${{ matrix.bits }}
-          path: written*.txt
+          path: |
+            written*.txt
+            whole*.txt
 
   # The programs once more, through this translator and through that of the main branch in turns, since
   # one runner is not like another.

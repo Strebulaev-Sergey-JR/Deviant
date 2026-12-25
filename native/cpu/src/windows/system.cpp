@@ -97,10 +97,11 @@ uint64_t ticks() {
     return now / rate * 1000000000 + now % rate * 1000000000 / rate;
 }
 
-constexpr auto WHAT_IT_IS = static_cast<THREADINFOCLASS>(0), WHERE_IT_MAY_RUN = static_cast<THREADINFOCLASS>(4);
+constexpr auto WHAT_IT_IS = static_cast<THREADINFOCLASS>(0), HOW_URGENT_IT_IS = static_cast<THREADINFOCLASS>(3), WHERE_IT_MAY_RUN = static_cast<THREADINFOCLASS>(4);
+struct Thread { NTSTATUS exit; void* block; void* id[2]; uint64_t affinity; LONG priority[2]; };
 
-FastestCore::FastestCore() {
-    // What the system beneath Windows says of each core. Where it says nothing the thread stays where it is.
+// The fastest cores, as the system beneath Windows says. Nothing where it does not say anything.
+static uint64_t fastestCores() {
     WCHAR name[] = L"\\??\\unix\\sys\\devices\\system\\cpu\\cpu00\\cpufreq\\cpuinfo_max_freq";
     WCHAR* number = name;
     while (*number != L'0') number++;
@@ -122,7 +123,12 @@ FastestCore::FastestCore() {
         if (speed >= most) fastest |= 1ull << core;
         if (speed > most) most = speed;
     }
-    struct { NTSTATUS exit; void* block; void* id[2]; uint64_t affinity; LONG priority[2]; } now = {};
+    return fastest;
+}
+
+FastestCore::FastestCore() {
+    uint64_t fastest = fastestCores();
+    Thread now = {};
     if (!fastest || NtQueryInformationThread(nt::THREAD, WHAT_IT_IS, &now, sizeof(now), nullptr) || !(fastest & now.affinity)) return;
     fastest &= now.affinity;
     if (fastest != now.affinity && !NtSetInformationThread(nt::THREAD, WHERE_IT_MAY_RUN, &fastest, sizeof(fastest))) before = now.affinity;
@@ -132,13 +138,54 @@ FastestCore::~FastestCore() {
     if (before) NtSetInformationThread(nt::THREAD, WHERE_IT_MAY_RUN, &before, sizeof(before));
 }
 
-void waitWhile(const uint32_t* value, uint32_t is) {
+void waitWhile(const uint32_t* value, uint32_t is, uint32_t longest) {
     LARGE_INTEGER time;
-    time.QuadPart = -100000;  // a hundredth of a second from now
+    time.QuadPart = -10000 * int64_t(longest);  // so long from now
     RtlWaitOnAddress(value, &is, 4, &time);
 }
 void wake(const uint32_t* value) { RtlWakeAddressSingle(value); }
 void wakeAll(const uint32_t* value) { RtlWakeAddressAll(value); }
+
+namespace {
+
+struct Work {
+    void (*what)(void*);
+    void* with;
+};
+
+ULONG WINAPI workAside(void* given) {
+#ifdef __arm64ec__
+    // Memory that we ask for ourselves is no news for us.
+    (*reinterpret_cast<uint8_t**>(nt::thread() + 0x1788))[1] = 1;
+#endif
+    const Work work = *static_cast<Work*>(given);
+    delete static_cast<Work*>(given);
+    Thread now = {};
+    if (!NtQueryInformationThread(nt::THREAD, WHAT_IT_IS, &now, sizeof(now), nullptr)) {
+        const uint64_t others = now.affinity & ~fastestCores();
+        if (others && others != now.affinity) NtSetInformationThread(nt::THREAD, WHERE_IT_MAY_RUN, &others, sizeof(others));
+    }
+    const LONG less = -2;
+    NtSetInformationThread(nt::THREAD, HOW_URGENT_IT_IS, &less, sizeof(less));
+    work.what(work.with);
+    // No library was told of this thread, so none is told that it is over.
+    NtTerminateThread(nt::THREAD, 0);
+    return 0;
+}
+
+}  // namespace
+
+bool startThread(void (*what)(void*), void* with) {
+    constexpr ULONG NO_LIBRARIES = 0x2 | 0x20;
+    auto* const work = new Work{what, with};
+    HANDLE thread = nullptr;
+    if (NtCreateThreadEx(&thread, THREAD_ALL_ACCESS, nullptr, nt::PROCESS, workAside, work, NO_LIBRARIES, 0, 0x10000, 0x40000, nullptr)) {
+        delete work;
+        return false;
+    }
+    NtClose(thread);
+    return true;
+}
 
 uint32_t self() { return *reinterpret_cast<uint32_t*>(nt::thread() + 0x48); }
 
@@ -167,7 +214,15 @@ bool rescue(Lock& lock, Seen& seen) {
     OBJECT_ATTRIBUTES none = {};
     none.Length = sizeof(none);
     struct { HANDLE process, thread; } id = {nullptr, reinterpret_cast<HANDLE>(uint64_t(owner))};
-    if (NtOpenThread(&thread, THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, &none, &id)) return false;
+    const NTSTATUS failed = NtOpenThread(&thread, THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, &none, &id);
+    // At the end of a program all threads but one are over at once, whatever they had.
+    Thread state = {};
+    const bool isOver = failed ? failed == STATUS_INVALID_CID :
+        !NtQueryInformationThread(thread, WHAT_IT_IS, &state, sizeof(state), nullptr) && state.exit != STATUS_PENDING;
+    if (failed || isOver) {
+        if (!failed) NtClose(thread);
+        return isOver && (uint32_t(now) & ~1u) == owner && lock.change(now, me | 1);
+    }
     // Whether it has stood still for so long, and with the lock all the time.
     const auto stands = [&] {
         const uint32_t turn = __atomic_load_n(&lock.turn, __ATOMIC_RELAXED);

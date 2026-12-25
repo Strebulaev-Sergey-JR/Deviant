@@ -5,6 +5,7 @@ EXPORTS
     NtClose
     NtContinue
     NtCreateFile
+    NtCreateThreadEx
     NtFreeVirtualMemory
     NtGetContextThread
     NtOpenThread
@@ -17,6 +18,7 @@ EXPORTS
     NtSetInformationThread
     NtSuspendThread
     NtTerminateProcess
+    NtTerminateThread
     NtYieldExecution
     RtlAllocateHeap
     RtlCreateHeap

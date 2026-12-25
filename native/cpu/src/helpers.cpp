@@ -139,6 +139,7 @@ void helpCpuId(State* state, uint32_t wideAndAvx) {
         case 0x40000001:
             a = uint32_t(facts.strict) | uint32_t(facts.loads) << 4 | uint32_t(facts.stores) << 8;
             b = __atomic_load_n(&facts.lists, __ATOMIC_RELAXED);
+            c = __atomic_load_n(&facts.wholes, __ATOMIC_RELAXED);
             break;
     }
     state->gpr[0] = a;
