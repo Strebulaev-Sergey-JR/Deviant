@@ -281,8 +281,8 @@ class Wine(
     /**
      * Where programs keep the shaders and the code translated for them. Each game has a folder of its
      * own, which goes when the game does. FEX also reads the list of all code in it into the memory of
-     * every program, so a game must not get Steam's, and Steam's own ends early: what the client
-     * needs to start comes first.
+     * every program, so a game must not get Steam's. Steam alone would fill half a gigabyte: with half
+     * of that it starts nearly as fast, and with less no faster than without any.
      */
     fun caches(name: String): Map<String, String> {
         val folder = File(shaders, name)
@@ -296,7 +296,7 @@ class Wine(
             "VKD3D_SHADER_CACHE_PATH" to path,
             "GAMEDECK_SHADER_CACHE" to path,
             "FEX_DISKCACHEPATH" to windowsPath(code) + "\\",
-            "FEX_DISKCACHEMAXFILESIZE" to ((if (name == STEAM) 64L else 256L) shl 20).toString(),
+            "FEX_DISKCACHEMAXFILESIZE" to (256L shl 20).toString(),
         )
     }
 
