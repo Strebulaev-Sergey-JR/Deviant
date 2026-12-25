@@ -4,10 +4,12 @@ on:
   pull_request:
     paths: [native/bcn/**, .github/workflows/graphics.yml]
   push:
-    branches: [main]
     paths: [native/bcn/**, .github/workflows/graphics.yml]
 permissions:
   contents: read
+concurrency:
+  group: graphics-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   bcn:
     runs-on: ubuntu-24.04
@@ -18,17 +20,29 @@ jobs:
           persist-credentials: false
       - run: |
           sudo apt-get update
-          sudo apt-get install -y glslc libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers
+          sudo apt-get install -y glslc libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers astcenc
       - name: Build
         run: |
           cmake -S native/bcn -B build/bcn -DCMAKE_BUILD_TYPE=Release
           cmake --build build/bcn -j
+      - name: How close comes what stands in for the blocks
+        run: build/bcn/bcn_quality "$(ls /usr/bin/astcenc* | head -n 1)"
       - name: Test, emulating
         env:
           BCN_FORCE_EMULATION: 1
           VK_LAYER_PATH: ${{ github.workspace }}/build/bcn:/usr/share/vulkan/explicit_layer.d
           VK_LAYER_ENABLES: VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT
         run: build/bcn/bcn_test
+      # Mesa's driver reads neither ETC2 nor ASTC. The one that comes with Chrome does.
+      - name: Test, emulating with what phones have
+        env:
+          BCN_FORCE_EMULATION: 1
+          VK_DRIVER_FILES: /opt/google/chrome/vk_swiftshader_icd.json
+          VK_LAYER_PATH: ${{ github.workspace }}/build/bcn:/usr/share/vulkan/explicit_layer.d
+        run: |
+          set -o pipefail
+          build/bcn/bcn_test | tee out.log
+          grep -q 'ETC2: yes, ASTC: yes' out.log
       - name: Test, passing through
         env:
           VK_LAYER_PATH: ${{ github.workspace }}/build/bcn:/usr/share/vulkan/explicit_layer.d

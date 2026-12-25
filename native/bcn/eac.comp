@@ -1,0 +1,154 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Turns BC4 and BC5 blocks into EAC blocks, R11 and R11G11, which are as small.
+//
+// Both keep one number for a texel as one of eight. In BC4 those lie at even steps between two ends,
+// so how EAC comes closest depends on how far apart these are and on nothing else, and has been worked
+// out beforehand. Searched for are only blocks that have the ends of the whole range beside the steps,
+// and those that are nearly even, where a factor of nothing counts in eighths of a step.
+
+#include "blocks.glsl"
+#include "places.h"
+
+layout(set = 0, binding = 2, std430) readonly buffer Tables { uint table[]; };
+
+const int offs[128] = int[](
+#include "eac.inc"
+);
+
+#define LOW (SIGNED ? -127.0 : 0.0)
+#define HIGH (SIGNED ? 127.0 : 255.0)
+// From a number of BC4 to the base of an EAC block that stands for the same. EAC counts to 2047 or
+// 1023, in steps of eight for a base, and without a sign four more.
+#define SCALE (SIGNED ? 1023.0 / (8.0 * 127.0) : 2047.0 / (8.0 * 255.0))
+#define SHIFT (SIGNED ? 0.0 : -0.5)
+#define FLOOR (SIGNED ? -127.875 : -0.5)
+#define CEILING (SIGNED ? 127.875 : 255.375)
+
+uint turned(uint v) { return (v >> 24) | ((v >> 8) & 0xff00u) | ((v << 8) & 0xff0000u) | (v << 24); }
+
+// The block for the numbers whose 64 bits begin at [at].
+uvec2 numbers(uint at) {
+    int first = int(bits(at, 8u)), second = int(bits(at + 8u, 8u));
+    if (SIGNED) {
+        first = bitfieldExtract(first, 0, 8);
+        second = bitfieldExtract(second, 0, 8);
+    }
+    bool eight = first > second;
+    first = max(first, int(LOW));
+    second = max(second, int(LOW));
+    // The eight numbers there can be, and which of the even steps from the lowest each of them is.
+    float steps = eight ? 7.0 : 5.0, low = float(min(first, second)), span = abs(float(first - second));
+    float value[8];
+    uint place[8];
+    for (int i = 0; i < 8; i++) {
+        place[i] = eight ? (i == 0 ? 7u : i == 1 ? 0u : uint(8 - i)) : (i == 0 ? 0u : i == 1 ? 5u : uint(i - 1));
+        value[i] = low + span * float(place[i]) / steps;
+    }
+    if (!eight) {
+        value[6] = LOW;
+        value[7] = HIGH;
+    }
+    uint used = 0u, index[16];
+    float many[8] = float[](0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    for (uint i = 0u; i < 16u; i++) {
+        index[i] = bits(at + 16u + 3u * i, 3u);
+        used |= 1u << index[i];
+        many[index[i]]++;
+    }
+
+    int base = 0;
+    uint factor = 0u, way = 0u, code[8];
+    if (bitCount(used) == 1u) {
+        // One number, which can be had to the last of the eleven bits.
+        int whole = int(round(value[findLSB(used)] * SCALE * 8.0));
+        uint only;
+        if (SIGNED && abs(whole) > 1019) {
+            base = whole < 0 ? -127 : 127;
+            factor = 1u;
+            way = 13u;
+            only = whole < 0 ? 1u : 6u;
+        } else {
+            base = SIGNED ? (whole + 4) >> 3 : whole >> 3;
+            int off = SIGNED ? whole - 8 * base : whole - 8 * base - 4;  // -4 to 3
+            way = off == -4 || off == 3 ? 6u : 13u;
+            only = off == -4 ? 0u : off == 3 ? 4u : off < 0 ? uint(-off - 1) : uint(off + 4);
+        }
+        for (int i = 0; i < 8; i++) code[i] = only;
+    } else if (span > 2.0 && (eight || (used & 0xc0u) == 0u)) {
+        uint from = EVEN + (eight ? 0u : 512u) + 2u * uint(span);
+        uint found = table[from], codes = table[from + 1u];
+        way = found & 15u;
+        factor = (found >> 4) & 15u;
+        base = int(clamp(round(low * SCALE + SHIFT + float(found >> 8) / 16.0), LOW, HIGH));
+        for (int i = 0; i < 8; i++) code[i] = (codes >> (3u * place[i])) & 7u;
+    } else {
+        float least = 1e9, most = -1e9, best = 1e9;
+        for (int i = 0; i < 8; i++) {
+            value[i] = value[i] * SCALE + SHIFT;
+            if (many[i] == 0.0) continue;
+            least = min(least, value[i]);
+            most = max(most, value[i]);
+        }
+        for (uint w = 0u; w < 16u; w++) {
+            float down = float(offs[8u * w + 3u]), up = float(offs[8u * w + 7u]);
+            for (int f = 0; f < 3; f++) {
+                float times = most - least < 2.5 ? 0.125 : clamp(floor((most - least) / (up - down)) + float(f), 1.0, 15.0);
+                float at_ = 0.5 * (least + most) - 0.5 * (up + down) * times;
+                for (int again = 0; again < 2; again++) {
+                    at_ = clamp(round(at_), LOW, HIGH);
+                    float error = 0.0, moved = 0.0, all = 0.0;
+                    uint codes = 0u;
+                    for (int i = 0; i < 8; i++) {
+                        if (many[i] == 0.0) continue;
+                        float nearest = 1e9, by = 0.0;
+                        uint took = 0u;
+                        for (uint k = 0u; k < 8u; k++) {
+                            float is = at_ + float(offs[8u * w + k]) * times, off = value[i] - clamp(is, FLOOR, CEILING);
+                            if (abs(off) >= abs(nearest)) continue;
+                            nearest = off;
+                            by = is < FLOOR || is > CEILING ? 0.0 : off;
+                            took = k;
+                        }
+                        error += many[i] * nearest * nearest;
+                        moved += many[i] * by;
+                        all += many[i];
+                        codes |= took << (3 * i);
+                    }
+                    if (error < best) {
+                        best = error;
+                        base = int(at_);
+                        factor = uint(times);
+                        way = w;
+                        for (int i = 0; i < 8; i++) code[i] = (codes >> (3 * i)) & 7u;
+                    }
+                    at_ += moved / all;
+                }
+            }
+        }
+    }
+
+    // Columns first, the first texel in the highest bits.
+    uvec2 made = uvec2(((uint(base) & 255u) << 24) | (factor << 20) | (way << 16), 0u);
+    for (uint i = 0u; i < 16u; i++) {
+        uint from = 45u - 3u * ((i & 3u) * 4u + (i >> 2)), c = code[index[i]];
+        if (from >= 32u) made.x |= c << (from - 32u);
+        else made.y |= c << from;
+        if (from < 32u && from > 29u) made.x |= c >> (32u - from);
+    }
+    return uvec2(turned(made.x), turned(made.y));
+}
+
+void main() {
+    if (!load()) return;
+    uvec3 id = gl_GlobalInvocationID;
+    uint to = (BC5 ? 4u : 2u) * ((id.z * blocksY + id.y) * blocksX + id.x);
+    uvec2 red = numbers(0u);
+    dst[to] = red.x;
+    dst[to + 1u] = red.y;
+    if (BC5) {
+        uvec2 green = numbers(64u);
+        dst[to + 2u] = green.x;
+        dst[to + 3u] = green.y;
+    }
+}

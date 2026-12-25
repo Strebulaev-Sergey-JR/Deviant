@@ -1,5 +1,7 @@
-// Uploads random blocks of every BC format twice, to the driver directly and through the layer, and
-// compares what a shader reads. The driver's own BC sampling is the reference.
+// Uploads blocks of every BC format twice, to the driver directly and through the layer, and compares
+// what a shader reads. The driver's own BC sampling is the reference. The blocks are random where the
+// layer puts texels in their place, and of a picture where that is another compressed format, which
+// comes only close to them.
 //
 // Run with VK_LAYER_PATH pointing at the built layer, and BCN_FORCE_EMULATION=1 to make the layer
 // emulate on a driver that has BC.
@@ -13,6 +15,8 @@
 #include <random>
 #include <string>
 #include <vector>
+
+#include "bc.h"
 
 namespace {
 
@@ -72,10 +76,11 @@ struct Gpu {
     VkDescriptorUpdateTemplate update;
     VkDescriptorPool descriptors;
     Buffer base;
-    PFN_vkCmdPushDescriptorSetKHR push;
+    PFN_vkCmdPushDescriptorSetKHR push;  // null without VK_KHR_push_descriptor, as the next one
     PFN_vkCmdPushDescriptorSetWithTemplateKHR pushTemplate;
     PFN_vkCmdBindDescriptorSets2KHR bind2;  // null without VK_KHR_maintenance6
     PFN_vkCmdPushConstants2KHR constants2;
+    bool etc2, astc;  // the driver has these
 
     uint32_t memoryType(uint32_t bits, VkMemoryPropertyFlags wanted) {
         VkPhysicalDeviceMemoryProperties memory;
@@ -212,20 +217,31 @@ void createGpu(Gpu& g, bool layered) {
     VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
     features.pNext = &v13;
     features.features.textureCompressionBC = VK_TRUE;
-    std::vector<const char*> wanted = {VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME};
+    VkPhysicalDeviceFeatures has;
+    vkGetPhysicalDeviceFeatures(g.physical, &has);
+    g.etc2 = has.textureCompressionETC2;
+    g.astc = has.textureCompressionASTC_LDR;
+    std::vector<const char*> wanted;
     VkPhysicalDeviceMaintenance6FeaturesKHR maintenance6{
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_6_FEATURES_KHR};
     uint32_t available = 0;
     vkEnumerateDeviceExtensionProperties(g.physical, nullptr, &available, nullptr);
     std::vector<VkExtensionProperties> present(available);
     vkEnumerateDeviceExtensionProperties(g.physical, nullptr, &available, present.data());
-    for (const auto& e : present)
+    bool pushes = false;
+    for (const auto& e : present) {
+        if (!std::strcmp(e.extensionName, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME)) {
+            wanted.push_back(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME);
+            pushes = true;
+        }
         if (!std::strcmp(e.extensionName, VK_KHR_MAINTENANCE_6_EXTENSION_NAME)) {
             wanted.push_back(VK_KHR_MAINTENANCE_6_EXTENSION_NAME);
             maintenance6.maintenance6 = VK_TRUE;
             v13.pNext = &maintenance6;
         }
-    std::printf("maintenance6: %s\n", wanted.size() > 1 ? "yes" : "no");
+    }
+    std::printf("maintenance6: %s, pushed descriptors: %s, ETC2: %s, ASTC: %s\n", maintenance6.maintenance6 ? "yes" : "no",
+                pushes ? "yes" : "no", g.etc2 ? "yes" : "no", g.astc ? "yes" : "no");
     VkDeviceCreateInfo device{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
     device.pNext = &features;
     device.queueCreateInfoCount = 1;
@@ -265,7 +281,7 @@ void createGpu(Gpu& g, bool layered) {
     set.pBindings = bindings;
     CHECK(vkCreateDescriptorSetLayout(g.device, &set, nullptr, &g.sampled));
     VkDescriptorSetLayoutBinding result{0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};
-    set.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
+    if (pushes) set.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
     set.bindingCount = 1;
     set.pBindings = &result;
     CHECK(vkCreateDescriptorSetLayout(g.device, &set, nullptr, &g.pushed));
@@ -301,13 +317,14 @@ void createGpu(Gpu& g, bool layered) {
     update.pipelineBindPoint = VK_PIPELINE_BIND_POINT_COMPUTE;
     update.pipelineLayout = g.layout;
     update.set = 1;
-    CHECK(vkCreateDescriptorUpdateTemplate(g.device, &update, nullptr, &g.update));
+    if (pushes) CHECK(vkCreateDescriptorUpdateTemplate(g.device, &update, nullptr, &g.update));
 
     VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1},
-                                    {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1}};
+                                    {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1},
+                                    {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1}};
     VkDescriptorPoolCreateInfo descriptors{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-    descriptors.maxSets = 1;
-    descriptors.poolSizeCount = 2;
+    descriptors.maxSets = 2;
+    descriptors.poolSizeCount = 3;
     descriptors.pPoolSizes = sizes;
     CHECK(vkCreateDescriptorPool(g.device, &descriptors, nullptr, &g.descriptors));
 
@@ -327,7 +344,9 @@ struct Format {
 };
 
 // The formats that interpolate leave the rounding to the implementation, and the reference's sampler
-// approximates the divisions (and sRGB), so that it can be two steps off the exact value.
+// approximates the divisions (and sRGB), so that it can be two steps off the exact value. The numbers
+// of BC6H without a sign get nine bits for the largest of a texel's three: half a step of those is
+// allowed, as a part of the largest.
 #define F(name, bytes, channels, tolerance, srgb) {VK_FORMAT_##name##_BLOCK, #name, bytes, channels, tolerance, srgb}
 const Format kFormats[] = {
     F(BC1_RGB_UNORM, 8, 4, 1.01f / 255, false),  F(BC1_RGB_SRGB, 8, 4, 1.6f / 255, true),
@@ -336,7 +355,7 @@ const Format kFormats[] = {
     F(BC3_UNORM, 16, 4, 2.01f / 255, false),     F(BC3_SRGB, 16, 4, 2.01f / 255, true),
     F(BC4_UNORM, 8, 1, 2.01f / 255, false),      F(BC4_SNORM, 8, 1, 2.01f / 127, false),
     F(BC5_UNORM, 16, 2, 2.01f / 255, false),     F(BC5_SNORM, 16, 2, 2.01f / 127, false),
-    F(BC6H_UFLOAT, 16, 3, 0, false),             F(BC6H_SFLOAT, 16, 3, 0, false),
+    F(BC6H_UFLOAT, 16, 3, 1.01f / 512, false),   F(BC6H_SFLOAT, 16, 3, 0, false),
     F(BC7_UNORM, 16, 4, 0, false),               F(BC7_SRGB, 16, 4, 0.51f / 255, true),
 };
 
@@ -362,6 +381,23 @@ std::vector<uint8_t> blocks(const Format& f, size_t count, uint32_t seed) {
     return data;
 }
 
+// Whether another compressed format stands in for this one.
+bool squeezed(const Gpu& g, const Format& f) {
+    const bool tried = std::getenv("BCN_FORCE_EMULATION") != nullptr;
+    if (f.format <= VK_FORMAT_BC1_RGBA_SRGB_BLOCK || (f.format >= VK_FORMAT_BC4_UNORM_BLOCK && f.format <= VK_FORMAT_BC5_SNORM_BLOCK)) return tried && g.etc2;
+    return tried && g.astc && f.format != VK_FORMAT_BC6H_UFLOAT_BLOCK && f.format != VK_FORMAT_BC6H_SFLOAT_BLOCK;
+}
+
+std::vector<uint8_t> pictured(const Format& f, size_t count) {
+    std::vector<uint8_t> data(count * f.blockBytes);
+    for (size_t i = 0; i < count; i++) {
+        uint8_t* to = &data[i * f.blockBytes];
+        if (i >= 1024) std::memcpy(to, to - 1024 * f.blockBytes, f.blockBytes);
+        else test::encodeBlock(f.format, test::tile(i & 1 ? test::Landscape : test::Sprite, uint32_t(i % 61), uint32_t(i / 61)), to);
+    }
+    return data;
+}
+
 struct Shape {
     uint32_t width, height, depth, layers, mips;
 };
@@ -381,7 +417,7 @@ VkImageCreateInfo imageInfo(VkFormat format, const Shape& s) {
 }
 
 // Uploads and samples one texture; returns every texel of every subresource.
-std::vector<float> run(Gpu& g, const Format& f, const Shape& s, Path path, bool secondWay) {
+std::vector<float> run(Gpu& g, const Format& f, const Shape& s, Path path, bool secondWay, bool picture) {
     // the source data, padded rows and slices included
     struct Level {
         VkDeviceSize offset;
@@ -400,7 +436,7 @@ std::vector<float> run(Gpu& g, const Format& f, const Shape& s, Path path, bool 
         size += VkDeviceSize(rowLength / 4) * (height / 4) * f.blockBytes * s.layers * level(s.depth, m);
     }
     Buffer source = g.buffer(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-    std::vector<uint8_t> data = blocks(f, size / f.blockBytes, f.format * 7 + s.width);
+    std::vector<uint8_t> data = picture ? pictured(f, size / f.blockBytes) : blocks(f, size / f.blockBytes, f.format * 7 + s.width);
     std::memcpy(source.data, data.data(), data.size());
 
     VkImageCreateInfo info = imageInfo(f.format, s);
@@ -477,7 +513,18 @@ std::vector<float> run(Gpu& g, const Format& f, const Shape& s, Path path, bool 
         vkCmdBindDescriptorSets(g.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g.layout, 0, 1, &set, 1, &dynamic);
     }
     VkDescriptorBufferInfo out{result.buffer, 0, resultSize};
-    if (secondWay) {
+    if (!g.push) {
+        VkDescriptorSet other;
+        alloc.pSetLayouts = &g.pushed;
+        CHECK(vkAllocateDescriptorSets(g.device, &alloc, &other));
+        VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        write.dstSet = other;
+        write.descriptorCount = 1;
+        write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        write.pBufferInfo = &out;
+        vkUpdateDescriptorSets(g.device, 1, &write, 0, nullptr);
+        vkCmdBindDescriptorSets(g.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g.layout, 1, 1, &other, 0, nullptr);
+    } else if (secondWay) {
         g.pushTemplate(g.cmd, g.update, g.layout, 1, &out);
     } else {
         VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
@@ -597,9 +644,11 @@ std::vector<float> run(Gpu& g, const Format& f, const Shape& s, Path path, bool 
 float srgbEncode(float v) { return v <= 0.0031308f ? v * 12.92f : 1.055f * std::pow(v, 1 / 2.4f) - 0.055f; }
 
 void compare(Gpu& direct, Gpu& layered, const Format& f, const Shape& s, Path path, bool secondWay) {
-    std::vector<float> a = run(direct, f, s, path, secondWay);
-    std::vector<float> b = run(layered, f, s, path, secondWay);
+    const bool close = squeezed(direct, f);
+    std::vector<float> a = run(direct, f, s, path, secondWay, close);
+    std::vector<float> b = run(layered, f, s, path, secondWay, close);
     float worst = 0;
+    double squares = 0;
     size_t wrong = 0, at = 0;
     for (size_t i = 0; i < a.size(); i++) {
         float x = a[i], y = b[i];
@@ -608,6 +657,8 @@ void compare(Gpu& direct, Gpu& layered, const Format& f, const Shape& s, Path pa
             y = srgbEncode(y);
         }
         float error = std::fabs(x - y);
+        squares += double(error) * error;
+        if (f.format == VK_FORMAT_BC6H_UFLOAT_BLOCK && i % 4 != 3) error /= std::max({a[i - i % 4], a[i - i % 4 + 1], a[i - i % 4 + 2], 1e-9f});
         if (f.tolerance == 0 && std::memcmp(&a[i], &b[i], 4) == 0) error = 0;
         if (!(error <= f.tolerance)) {
             if (!wrong) at = i;
@@ -617,6 +668,14 @@ void compare(Gpu& direct, Gpu& layered, const Format& f, const Shape& s, Path pa
     }
     std::string name = std::string(f.name) + " " + std::to_string(s.width) + "x" + std::to_string(s.height) + "x" +
                        std::to_string(s.depth) + ", " + kPaths[path];
+    if (close) {
+        // A block in the wrong place would be off by far more.
+        const double range = f.format == VK_FORMAT_BC4_SNORM_BLOCK || f.format == VK_FORMAT_BC5_SNORM_BLOCK ? 4 : 1;
+        const double is = squares > 0 ? 10 * std::log10(range * double(a.size()) / squares) : 99;
+        std::printf("%-70s %.1f dB\n", name.c_str(), is);
+        expect(is > 33, name + ": too far off");
+        return;
+    }
     std::printf("%-70s max error %g\n", name.c_str(), worst);
     if (wrong)
         expect(false, name + ": " + std::to_string(wrong) + " values differ, first at texel " +
