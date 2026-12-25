@@ -130,7 +130,7 @@ collect window
 check "a window appeared" '^window 1280 720 bits 64' "$results/window.test.log"
 # Nothing else can work without this one.
 if [ $failed = 1 ]; then
-    grep -v 'Downloading' "$results/window.logcat.txt" | grep -E 'GameDeck|wine|AndroidRuntime|DEBUG' | tail -40
+    grep -v 'Downloading' "$results/window.logcat.txt" | grep -E 'Deviant|wine|AndroidRuntime|DEBUG' | tail -40
     tail -150 "$results/window.wine.log" | cut -c1-200
     exit 1
 fi
@@ -217,7 +217,7 @@ check "the older translator loads" 'Engine name "DXVK", engine version 0x807001'
 check "a 3D game reaches the graphics driver through it" '^vulkan device ' "$results/vulkan-legacy.test.log"
 as_app "rm files/dxvk-legacy"
 
-say "GameDeck's own Direct3D 11"
+say "Deviant's own Direct3D 11"
 echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false,"direct3d":"OWN"}' > "$results/0.json"
 device push "$results/0.json" /data/local/tmp/0.json >/dev/null
 as_app "mkdir -p files/settings && cp /data/local/tmp/0.json files/settings/0.json"
@@ -233,7 +233,7 @@ for program in direct3d direct3d32; do
 done
 as_app "rm files/settings/0.json"
 
-say "GameDeck's own translator of instructions"
+say "Deviant's own translator of instructions"
 echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false,"translator":"OWN","avx":true}' > "$results/0.json"
 device push "$results/0.json" /data/local/tmp/0.json >/dev/null
 as_app "cp /data/local/tmp/0.json files/settings/0.json"
@@ -285,7 +285,7 @@ watch_steam() { # name, extra variables
         sleep 60
         on screencap -p /sdcard/shot.png && device pull /sdcard/shot.png "$results/$1-$minute.png" >/dev/null
         # A refusal is final: nothing more will happen.
-        if device logcat -d | grep -q 'GameDeck: failed' ||
+        if device logcat -d | grep -q 'Deviant: failed' ||
             as_app "cat \"$steam_logs/steamui_html.txt\"" 2>/dev/null | grep -q 'Timed out waiting for webhelper'; then
             steam_failed=1
             break
@@ -297,6 +297,7 @@ watch_steam() { # name, extra variables
 }
 watch_steam steam "${STEAM_VARIABLES:-}"
 check "Steam opens its window" 'CreateResponse' "$results/steam.html.txt"
+check "Steam's browser comes up in it" 'BrowserReady' "$results/steam.html.txt"
 as_app "cat \"files/wine/prefix/drive_c/users/steamuser/AppData/Local/Steam/local.vdf\"" > "$results/steam.local.txt" 2>&1
 check "the app's sign-in is handed to Steam" 'ConnectCache' "$results/steam.local.txt"
 as_app "ls -la \"$steam_logs\"" > "$results/steam.logs.txt" 2>&1

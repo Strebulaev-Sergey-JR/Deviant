@@ -12,8 +12,8 @@ import java.util.concurrent.TimeUnit
  * started through the system's own loader, which only reads them.
  *
  * [extra] are variables for this run on top of the ones every Windows program gets here.
- * [ownDirect3D] has games draw through GameDeck's own Direct3D instead of the ready-made one.
- * [ownTranslator] has GameDeck's own translator run their instructions instead of FEX.
+ * [ownDirect3D] has games draw through Deviant's own Direct3D instead of the ready-made one.
+ * [ownTranslator] has Deviant's own translator run their instructions instead of FEX.
  */
 class Wine(
     private val context: Context,
@@ -62,7 +62,7 @@ class Wine(
     }
 
     /**
-     * Whose Direct3D lies where games look for it. GameDeck's own keeps the ready-made one beside it,
+     * Whose Direct3D lies where games look for it. Deviant's own keeps the ready-made one beside it,
      * for Steam's windows and for the versions of Direct3D it does not have yet.
      */
     private fun chooseDirect3D() {
@@ -336,11 +336,11 @@ class Wine(
         /** Where 64-bit and 32-bit programs find the libraries of Windows. */
         private val SYSTEM_FOLDERS = listOf("aarch64-windows" to "system32", "i386-windows" to "syswow64")
 
-        /** GameDeck's own translator for 32-bit and for 64-bit programs, and where Windows looks up its name. */
+        /** Deviant's own translator for 32-bit and for 64-bit programs, and where Windows looks up its name. */
         private const val TRANSLATOR_32 = "gamedeckcpu32.dll"
         private const val TRANSLATOR_64 = "gamedeckcpu64.dll"
 
-        /** What GameDeck has of its own of Direct3D. */
+        /** What Deviant has of its own of Direct3D. */
         private val OWN_LIBRARIES = listOf("d3d8.dll", "d3d9.dll", "d3d10core.dll", "d3d11.dll", "dxgi.dll")
 
         private val TRANSLATORS = mapOf(

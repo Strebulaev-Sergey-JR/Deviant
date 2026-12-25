@@ -46,7 +46,7 @@ bool Gpu::createInstance() {
         return false;
     }
     VkApplicationInfo app = {VK_STRUCTURE_TYPE_APPLICATION_INFO};
-    app.pEngineName = "GameDeck";
+    app.pEngineName = "Deviant";
     app.engineVersion = 1;
     app.apiVersion = VK_API_VERSION_1_3;
     const char* extensions[] = {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME};

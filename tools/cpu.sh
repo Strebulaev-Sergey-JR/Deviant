@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds GameDeck's own translator of x86 code for Wine. Usage: cpu.sh OUTPUT_FOLDER
+# Builds Deviant's own translator of x86 code for Wine. Usage: cpu.sh OUTPUT_FOLDER
 set -euo pipefail
 
 TOOLCHAIN=llvm-mingw-20260721-ucrt-ubuntu-22.04-x86_64

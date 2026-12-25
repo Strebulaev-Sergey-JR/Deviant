@@ -29,7 +29,6 @@
     <string name="error_session_expired">Термін входу минув. Увійди знову.</string>
     <string name="error_attempt_expired">Час на вхід вийшов. Спробуй ще раз.</string>
     <string name="qr_placeholder">QR-код</string>
-    <string name="qr_interval">Код змінюється приблизно кожні 20 секунд.</string>
     <string name="one_phone">Маєш лише цей телефон?</string>
     <string name="not_affiliated">Не пов’язано з Valve. Steam є товарним знаком Valve Corporation.</string>
     <string name="update">Оновити застосунок</string>
@@ -42,14 +41,14 @@
     <string name="language">Мова</string>
     <string name="language_phone">Як на телефоні</string>
     <string name="version_label">Версія</string>
-    <string name="free_space">Вільне місце</string>
+    <string name="free_space">Місце для ігор</string>
     <string name="phone_ready">Є все, що потрібно для ігор</string>
     <string name="phone_needs_arm64">Для ігор потрібен 64-бітний телефон на ARM</string>
     <string name="phone_other_graphics">Експериментально: ігри працюють на графічному драйвері самого чипа, його перевірено менше, ніж Snapdragon</string>
-    <string name="steam_client">Steam для Windows</string>
-    <string name="steam_client_note">Справжній клієнт Valve. Ігри, яким потрібен Steam, запускають його самі.</string>
-    <string name="windows_test">Перевірити Windows</string>
-    <string name="windows_test_note">Завантажить близько 90 МБ (600 МБ на телефоні) і запустить дві маленькі програми Windows</string>
+    <string name="steam_client">Відкрити Steam для Windows</string>
+    <string name="steam_client_note">Потрібно рідко: ігри, яким потрібен Steam, запускають його самі</string>
+    <string name="windows_test">Перевірити, чи запустяться ігри</string>
+    <string name="windows_test_note">Коротка перевірка. Завантажить близько 90 МБ і займе 600 МБ пам’яті</string>
     <string name="copy_report">Скопіювати звіт</string>
     <string name="copied">Скопійовано</string>
     <string name="search">Пошук серед ігор</string>
@@ -98,36 +97,36 @@
     <string name="launch_settings">Налаштування запуску</string>
     <string name="group_picture">Зображення</string>
     <string name="group_controls">Керування</string>
-    <string name="group_speed">Швидкість</string>
-    <string name="group_start">Запуск</string>
-    <string name="option_screen">Роздільність</string>
-    <string name="option_screen_note">Що менша, то швидше</string>
-    <string name="option_frame_limit">Частота кадрів</string>
-    <string name="option_textures">Текстури</string>
-    <string name="option_textures_note">Менші займають менше пам’яті</string>
-    <string name="option_direct3d">Direct3D 8–11</string>
-    <string name="option_direct3d_note">Чим малюється зображення</string>
-    <string name="option_translator">Переклад команд процесора</string>
-    <string name="option_translator_note">Чим команди гри перетворюються на команди телефона</string>
-    <string name="option_avx">Команди AVX</string>
-    <string name="option_avx_note">Увімкніть, якщо гра вимагає AVX. Інші можуть стати повільнішими</string>
-    <string name="picture_stretched">На весь екран</string>
-    <string name="picture_stretched_note">Зображення може трохи розтягнутися</string>
-    <string name="option_fps">Лічильник кадрів</string>
+    <string name="group_speed">Швидкість і стабільність</string>
+    <string name="group_start">Запуск гри (для досвідчених)</string>
+    <string name="option_screen">Чіткість зображення</string>
+    <string name="option_screen_note">Що менш чітко, то швидше</string>
+    <string name="option_frame_limit">Обмеження кадрів за секунду</string>
+    <string name="option_textures">Деталізація поверхонь</string>
+    <string name="option_textures_note">Нижча деталізація — менше оперативної пам’яті та вильотів</string>
+    <string name="option_direct3d">Графічний рушій</string>
+    <string name="option_direct3d_note">Зміни, якщо зображення чорне або з помилками</string>
+    <string name="option_translator">Емуляція процесора ПК</string>
+    <string name="option_translator_note">Зміни, якщо гра не запускається або вилітає</string>
+    <string name="option_avx">Підтримка AVX</string>
+    <string name="option_avx_note">Вмикай, лише якщо гра пише, що їй потрібен AVX</string>
+    <string name="picture_stretched">Розтягнути на весь екран</string>
+    <string name="picture_stretched_note">Прибирає чорні смуги, але зображення може стати ширшим</string>
+    <string name="option_fps">Показувати кадри за секунду</string>
     <string name="controls">Кнопки на екрані</string>
     <string name="touch">Дотики</string>
-    <string name="option_short_queue">Менша затримка керування</string>
-    <string name="option_short_queue_note">Кадрів може стати менше</string>
-    <string name="option_fast_cores">Лише швидкі ядра</string>
-    <string name="option_fast_cores_note">Допомагає, якщо кадри йдуть ривками</string>
-    <string name="option_fast_translation">Швидкий переклад команд</string>
-    <string name="option_fast_translation_note">Деякі ігри з ним вилітають</string>
-    <string name="option_fast_sync">Швидка синхронізація потоків</string>
+    <string name="option_short_queue">Швидший відгук на натискання</string>
+    <string name="option_short_queue_note">Плавність може погіршитися</string>
+    <string name="option_fast_cores">Лише потужні ядра</string>
+    <string name="option_fast_cores_note">Спробуй, якщо гра смикається. Телефон гріється сильніше</string>
+    <string name="option_fast_translation">Прискорити емуляцію процесора</string>
+    <string name="option_fast_translation_note">Швидше, але деякі ігри вилітають</string>
+    <string name="option_fast_sync">Прискорити паралельну роботу</string>
     <string name="option_fast_sync_note">Вимкни, якщо гра зависає</string>
-    <string name="option_program">Програма</string>
-    <string name="option_arguments">Додаткові параметри</string>
-    <string name="option_steam">Запускати Steam</string>
-    <string name="option_steam_note">Лише якщо гра його вимагає</string>
+    <string name="option_program">Який файл запускає гру</string>
+    <string name="option_arguments">Команди запуску</string>
+    <string name="option_steam">Запускати Steam разом із грою</string>
+    <string name="option_steam_note">Увімкни, якщо гра пише, що Steam не запущено</string>
     <string name="option_reset">Скинути налаштування</string>
     <string name="option_reset_question">Скинути всі налаштування запуску цієї гри?</string>
     <string name="option_update">Перевірити нову версію</string>
@@ -161,38 +160,139 @@
     <string name="quit_game">Вийти з гри</string>
     <string-array name="texture_sizes">
         <item>Автоматично</item>
-        <item>Повний розмір</item>
-        <item>Половина, менше пам’яті</item>
-        <item>Чверть, найменше пам’яті</item>
+        <item>Висока</item>
+        <item>Середня</item>
+        <item>Низька</item>
     </string-array>
     <string-array name="direct3d">
-        <item>DXVK</item>
-        <item>Власний GameDeck (експериментальний)</item>
+        <item>Звичайний (DXVK)</item>
+        <item>Deviant, пробний</item>
     </string-array>
     <string-array name="translators">
-        <item>FEX</item>
-        <item>Власний GameDeck (експериментальний)</item>
+        <item>Звичайна (FEX)</item>
+        <item>Deviant, пробна</item>
     </string-array>
     <string-array name="screens">
         <item>Автоматично</item>
-        <item>Швидше (540p)</item>
-        <item>Чіткіше (1080p)</item>
-        <item>Роздільність екрана</item>
+        <item>Низька (540p)</item>
+        <item>Висока (1080p)</item>
+        <item>Максимальна</item>
         <item>800×600</item>
     </string-array>
     <string-array name="frame_limits">
-        <item>Вирішує гра</item>
-        <item>Кожне оновлення екрана</item>
+        <item>Без обмеження</item>
+        <item>Як у екрана</item>
         <item>60</item>
         <item>30</item>
     </string-array>
     <string-array name="controls">
         <item>Геймпад</item>
         <item>Клавіші клавіатури</item>
-        <item>Приховано</item>
+        <item>Нічого</item>
     </string-array>
     <string-array name="touch_modes">
-        <item>Прямі</item>
-        <item>Як тачпад</item>
+        <item>Натискання там, де торкнувся</item>
+        <item>Як тачпад ноутбука</item>
+    </string-array>
+    <string name="filter_unfinished">Недозавантажені</string>
+    <string name="filter_favorite">Улюблені</string>
+    <string name="filter_played">Грав</string>
+    <string name="filter_new">Не запускав</string>
+    <string name="favorite">В улюблених</string>
+    <string name="favorite_note">Щоб швидко знаходити в бібліотеці</string>
+    <string name="settings_look">Оформлення</string>
+    <string name="theme">Тема</string>
+    <string name="theme_own">Своя</string>
+    <string name="theme_background">Колір тла</string>
+    <string name="theme_accent">Колір кнопок</string>
+    <string name="back_midnight">Темно-синій</string>
+    <string name="back_black">Чорний</string>
+    <string name="back_graphite">Сірий</string>
+    <string name="back_ocean">Морський</string>
+    <string name="back_plum">Фіолетовий</string>
+    <string name="back_forest">Зелений</string>
+    <string name="back_wine">Бордовий</string>
+    <string name="colour_green">Зелений</string>
+    <string name="colour_blue">Синій</string>
+    <string name="colour_cyan">Бірюзовий</string>
+    <string name="colour_violet">Бузковий</string>
+    <string name="colour_pink">Рожевий</string>
+    <string name="colour_red">Червоний</string>
+    <string name="colour_orange">Помаранчевий</string>
+    <string name="colour_yellow">Жовтий</string>
+    <string name="theme_midnight">Північ</string>
+    <string name="theme_oled">Чистий чорний</string>
+    <string name="theme_graphite">Графіт</string>
+    <string name="theme_ocean">Океан</string>
+    <string name="theme_plum">Слива</string>
+    <string name="theme_forest">Ліс</string>
+    <string name="theme_crimson">Багряна</string>
+    <string name="version_note">Натисни, щоб перевірити оновлення</string>
+    <string name="checking_updates">Перевіряємо оновлення…</string>
+    <string name="up_to_date">У тебе остання версія</string>
+    <string name="update_ready">Оновлення завантажено. Натисни «Оновити застосунок»</string>
+    <string name="phone_details">Твій телефон</string>
+    <string name="free_space_note">Пам’ять для завантажених ігор (не оперативна). Натисни, щоб звільнити</string>
+    <string name="free_of">Вільно %1$s з %2$s</string>
+    <string name="phone_facts">Модель: %1$s\nПроцесор: %2$s\nОперативна пам’ять (зайнята під час гри): %3$s\nAndroid: %4$s\n\n%5$s</string>
+    <string name="group_preset">Швидке налаштування</string>
+    <string name="option_preset">Набір налаштувань</string>
+    <string name="preset_own">Свій</string>
+    <string name="preset_own_note">Ти змінював налаштування вручну</string>
+    <string name="option_frame_limit_note">Менше кадрів — менше витрата батареї та нагрів</string>
+    <string name="option_fps_note">Число в кутку: що більше, то плавніше йде гра</string>
+    <string name="controls_note">Що намальовано поверх гри</string>
+    <string name="touch_note">Що робить палець на екрані</string>
+    <string name="option_program_note">Зміни, якщо відкривається лаунчер або нічого</string>
+    <string name="option_arguments_note">Додатковий текст для гри, як у Steam</string>
+    <string-array name="presets">
+        <item>Рекомендований</item>
+        <item>Швидше</item>
+        <item>Гарніше</item>
+        <item>Берегти батарею</item>
+        <item>Якщо гра не запускається</item>
+    </string-array>
+    <string-array name="preset_notes">
+        <item>Підходить більшості ігор</item>
+        <item>Плавніше, але менш чітко</item>
+        <item>Найчіткіше, може гальмувати</item>
+        <item>30 кадрів, менше нагрів</item>
+        <item>Найобережніші налаштування</item>
+    </string-array>
+    <string-array name="screen_notes">
+        <item>Застосунок обере під твій телефон</item>
+        <item>Найшвидша</item>
+        <item>Чітко, потрібен потужний телефон</item>
+        <item>Повна чіткість екрана</item>
+        <item>Для старих ігор</item>
+    </string-array>
+    <string-array name="frame_limit_notes">
+        <item>Вирішує гра</item>
+        <item>Скільки показує екран</item>
+        <item>Плавно</item>
+        <item>Найкраще береже батарею</item>
+    </string-array>
+    <string-array name="texture_notes">
+        <item>За обсягом оперативної пам’яті</item>
+        <item>Як задумано в грі, потрібно найбільше пам’яті</item>
+        <item>Трохи розмито, пам’яті значно менше</item>
+        <item>Розмито, пам’яті найменше</item>
+    </string-array>
+    <string-array name="direct3d_notes">
+        <item>Підходить більшості ігор</item>
+        <item>Наш власний, ще перевіряється</item>
+    </string-array>
+    <string-array name="translator_notes">
+        <item>Підходить більшості ігор</item>
+        <item>Наша власна, ще перевіряється</item>
+    </string-array>
+    <string-array name="control_notes">
+        <item>Для ігор під контролер</item>
+        <item>Для ігор без підтримки контролера</item>
+        <item>Екран лишається чистим</item>
+    </string-array>
+    <string-array name="touch_notes">
+        <item>Клік прямо під пальцем</item>
+        <item>Веди пальцем, щоб рухати стрілку; торкнись для кліку</item>
     </string-array>
 </resources>

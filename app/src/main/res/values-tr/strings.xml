@@ -29,7 +29,6 @@
     <string name="error_session_expired">Girişinin süresi doldu. Yeniden giriş yap.</string>
     <string name="error_attempt_expired">Giriş süresi doldu. Yeniden dene.</string>
     <string name="qr_placeholder">QR kodu</string>
-    <string name="qr_interval">Kod yaklaşık 20 saniyede bir değişir.</string>
     <string name="one_phone">Yalnızca bu telefon mu var?</string>
     <string name="not_affiliated">Valve ile bağlantılı değildir. Steam, Valve Corporation’ın ticari markasıdır.</string>
     <string name="update">Uygulamayı güncelle</string>
@@ -42,14 +41,14 @@
     <string name="language">Dil</string>
     <string name="language_phone">Telefonla aynı</string>
     <string name="version_label">Sürüm</string>
-    <string name="free_space">Boş alan</string>
+    <string name="free_space">Oyunlar için depolama</string>
     <string name="phone_ready">Oyunlar için gereken her şey var</string>
     <string name="phone_needs_arm64">Oyunlar için 64 bit ARM telefon gerekir</string>
     <string name="phone_other_graphics">Deneysel: oyunlar bu yonganın kendi grafik sürücüsünü kullanır; Snapdragon kadar denenmedi</string>
-    <string name="steam_client">Windows için Steam</string>
-    <string name="steam_client_note">Valve’ın kendi istemcisi. Steam gereken oyunlar onu kendileri başlatır.</string>
-    <string name="windows_test">Windows’u dene</string>
-    <string name="windows_test_note">Yaklaşık 90 MB indirir (telefonda 600 MB) ve iki küçük Windows programı çalıştırır</string>
+    <string name="steam_client">Windows için Steam’i aç</string>
+    <string name="steam_client_note">Nadiren gerekir: Steam isteyen oyunlar onu kendisi açar</string>
+    <string name="windows_test">Oyunlar açılıyor mu, denetle</string>
+    <string name="windows_test_note">Kısa bir test. Yaklaşık 90 MB indirir, 600 MB yer kaplar</string>
     <string name="copy_report">Raporu kopyala</string>
     <string name="copied">Kopyalandı</string>
     <string name="search">Oyunlarında ara</string>
@@ -98,36 +97,36 @@
     <string name="launch_settings">Başlatma ayarları</string>
     <string name="group_picture">Görüntü</string>
     <string name="group_controls">Kontroller</string>
-    <string name="group_speed">Hız</string>
-    <string name="group_start">Başlatma</string>
-    <string name="option_screen">Çözünürlük</string>
-    <string name="option_screen_note">Düşük olan daha hızlıdır</string>
-    <string name="option_frame_limit">Kare hızı</string>
-    <string name="option_textures">Dokular</string>
-    <string name="option_textures_note">Küçükler daha az bellek kullanır</string>
-    <string name="option_direct3d">Direct3D 8 – 11</string>
-    <string name="option_direct3d_note">Görüntüyü çizen</string>
-    <string name="option_translator">İşlemci çevirisi</string>
-    <string name="option_translator_note">Oyunun komutlarını telefonun komutlarına çeviren</string>
-    <string name="option_avx">AVX komutları</string>
-    <string name="option_avx_note">Oyun AVX istiyorsa açın. Diğerleri yavaşlayabilir</string>
-    <string name="picture_stretched">Tüm ekranı doldur</string>
-    <string name="picture_stretched_note">Görüntünün biçimini bozabilir</string>
-    <string name="option_fps">Kare sayacı</string>
+    <string name="group_speed">Hız ve kararlılık</string>
+    <string name="group_start">Oyun başlatma (ileri düzey)</string>
+    <string name="option_screen">Görüntü netliği</string>
+    <string name="option_screen_note">Daha az netlik daha hızlı çalışır</string>
+    <string name="option_frame_limit">Saniyedeki kare sınırı</string>
+    <string name="option_textures">Yüzey ayrıntısı</string>
+    <string name="option_textures_note">Az ayrıntı az RAM kullanır, oyun daha az kapanır</string>
+    <string name="option_direct3d">Grafik motoru</string>
+    <string name="option_direct3d_note">Görüntü siyah veya bozuksa değiştir</string>
+    <string name="option_translator">PC işlemcisi öykünmesi</string>
+    <string name="option_translator_note">Oyun açılmıyor veya kapanıyorsa değiştir</string>
+    <string name="option_avx">AVX desteği</string>
+    <string name="option_avx_note">Yalnızca oyun AVX isterse aç</string>
+    <string name="picture_stretched">Tüm ekrana yay</string>
+    <string name="picture_stretched_note">Siyah şeritleri kaldırır, görüntü genişleyebilir</string>
+    <string name="option_fps">Saniyedeki kareyi göster</string>
     <string name="controls">Ekran kontrolleri</string>
     <string name="touch">Dokunma</string>
-    <string name="option_short_queue">Daha az kontrol gecikmesi</string>
-    <string name="option_short_queue_note">Kare hızını düşürebilir</string>
-    <string name="option_fast_cores">Yalnızca hızlı çekirdekler</string>
-    <string name="option_fast_cores_note">Kareler düzensiz geldiğinde yardımcı olabilir</string>
-    <string name="option_fast_translation">Daha hızlı çeviri</string>
-    <string name="option_fast_translation_note">Bazı oyunlar bununla çöker</string>
-    <string name="option_fast_sync">Hızlı iş parçacığı eşitleme</string>
-    <string name="option_fast_sync_note">Oyun donarsa kapat</string>
-    <string name="option_program">Program</string>
-    <string name="option_arguments">Ek parametreler</string>
-    <string name="option_steam">Steam’i başlat</string>
-    <string name="option_steam_note">Yalnızca oyun isterse</string>
+    <string name="option_short_queue">Dokunuşa daha hızlı tepki</string>
+    <string name="option_short_queue_note">Akıcılık azalabilir</string>
+    <string name="option_fast_cores">Yalnızca güçlü çekirdekler</string>
+    <string name="option_fast_cores_note">Oyun takılıyorsa dene. Telefon daha çok ısınır</string>
+    <string name="option_fast_translation">İşlemci öykünmesini hızlandır</string>
+    <string name="option_fast_translation_note">Daha hızlı, ama bazı oyunlar kapanır</string>
+    <string name="option_fast_sync">Paralel çalışmayı hızlandır</string>
+    <string name="option_fast_sync_note">Oyun donuyorsa kapat</string>
+    <string name="option_program">Oyunu başlatan dosya</string>
+    <string name="option_arguments">Başlatma komutları</string>
+    <string name="option_steam">Oyunla birlikte Steam’i aç</string>
+    <string name="option_steam_note">Oyun Steam açık değil diyorsa aç</string>
     <string name="option_reset">Varsayılana dön</string>
     <string name="option_reset_question">Bu oyunun tüm başlatma ayarları sıfırlansın mı?</string>
     <string name="option_update">Yeni sürümü denetle</string>
@@ -161,38 +160,139 @@
     <string name="quit_game">Oyundan çık</string>
     <string-array name="texture_sizes">
         <item>Otomatik</item>
-        <item>Tam boyut</item>
-        <item>Yarım boyut, daha az bellek</item>
-        <item>Çeyrek boyut, en az bellek</item>
+        <item>Yüksek</item>
+        <item>Orta</item>
+        <item>Düşük</item>
     </string-array>
     <string-array name="direct3d">
-        <item>DXVK</item>
-        <item>GameDeck’in kendisi (deneysel)</item>
+        <item>Standart (DXVK)</item>
+        <item>Deviant, deneysel</item>
     </string-array>
     <string-array name="translators">
-        <item>FEX</item>
-        <item>GameDeck’in kendisi (deneysel)</item>
+        <item>Standart (FEX)</item>
+        <item>Deviant, deneysel</item>
     </string-array>
     <string-array name="screens">
         <item>Otomatik</item>
-        <item>Daha hızlı (540p)</item>
-        <item>Daha keskin (1080p)</item>
-        <item>Ekran çözünürlüğü</item>
+        <item>Düşük (540p)</item>
+        <item>Yüksek (1080p)</item>
+        <item>En yüksek</item>
         <item>800×600</item>
     </string-array>
     <string-array name="frame_limits">
-        <item>Oyun karar verir</item>
-        <item>Her ekran yenilemesinde</item>
+        <item>Sınırsız</item>
+        <item>Ekran kadar</item>
         <item>60</item>
         <item>30</item>
     </string-array>
     <string-array name="controls">
         <item>Oyun kolu</item>
         <item>Klavye tuşları</item>
-        <item>Gizli</item>
+        <item>Hiçbiri</item>
     </string-array>
     <string-array name="touch_modes">
-        <item>Doğrudan</item>
-        <item>Dokunmatik yüzey</item>
+        <item>Dokunduğun yere tıklar</item>
+        <item>Dizüstü dokunmatik yüzeyi gibi</item>
+    </string-array>
+    <string name="filter_unfinished">Yarım kalanlar</string>
+    <string name="filter_favorite">Favoriler</string>
+    <string name="filter_played">Oynananlar</string>
+    <string name="filter_new">Hiç oynanmayan</string>
+    <string name="favorite">Favori</string>
+    <string name="favorite_note">Kitaplıkta hızlıca bul</string>
+    <string name="settings_look">Görünüm</string>
+    <string name="theme">Tema</string>
+    <string name="theme_own">Kendi temam</string>
+    <string name="theme_background">Arka plan rengi</string>
+    <string name="theme_accent">Düğme rengi</string>
+    <string name="back_midnight">Lacivert</string>
+    <string name="back_black">Siyah</string>
+    <string name="back_graphite">Gri</string>
+    <string name="back_ocean">Deniz mavisi</string>
+    <string name="back_plum">Mor</string>
+    <string name="back_forest">Yeşil</string>
+    <string name="back_wine">Bordo</string>
+    <string name="colour_green">Yeşil</string>
+    <string name="colour_blue">Mavi</string>
+    <string name="colour_cyan">Turkuaz</string>
+    <string name="colour_violet">Eflatun</string>
+    <string name="colour_pink">Pembe</string>
+    <string name="colour_red">Kırmızı</string>
+    <string name="colour_orange">Turuncu</string>
+    <string name="colour_yellow">Sarı</string>
+    <string name="theme_midnight">Gece yarısı</string>
+    <string name="theme_oled">Saf siyah</string>
+    <string name="theme_graphite">Grafit</string>
+    <string name="theme_ocean">Okyanus</string>
+    <string name="theme_plum">Erik</string>
+    <string name="theme_forest">Orman</string>
+    <string name="theme_crimson">Kızıl</string>
+    <string name="version_note">Güncelleme aramak için dokun</string>
+    <string name="checking_updates">Güncellemeler aranıyor…</string>
+    <string name="up_to_date">En son sürüm sende</string>
+    <string name="update_ready">Güncelleme indirildi. “Uygulamayı güncelle”ye dokun</string>
+    <string name="phone_details">Telefonun</string>
+    <string name="free_space_note">İndirilen oyunlar için yer (RAM değil). Boşaltmak için dokun</string>
+    <string name="free_of">%2$s içinde %1$s boş</string>
+    <string name="phone_facts">Model: %1$s\nİşlemci: %2$s\nRAM (oyun sırasında kullanılan bellek): %3$s\nAndroid: %4$s\n\n%5$s</string>
+    <string name="group_preset">Hızlı ayar</string>
+    <string name="option_preset">Ayar profili</string>
+    <string name="preset_own">Kendi ayarım</string>
+    <string name="preset_own_note">Ayarları elle değiştirdin</string>
+    <string name="option_frame_limit_note">Düşük sınır pili korur ve daha az ısıtır</string>
+    <string name="option_fps_note">Köşedeki sayı: ne kadar büyükse o kadar akıcı</string>
+    <string name="controls_note">Oyunun üstünde ne çizileceği</string>
+    <string name="touch_note">Ekrandaki parmağın ne yapacağı</string>
+    <string name="option_program_note">Başlatıcı açılıyor veya hiçbir şey olmuyorsa değiştir</string>
+    <string name="option_arguments_note">Steam’deki gibi oyuna verilen ek metin</string>
+    <string-array name="presets">
+        <item>Önerilen</item>
+        <item>Daha hızlı</item>
+        <item>Daha güzel görüntü</item>
+        <item>Pil tasarrufu</item>
+        <item>Oyun açılmıyorsa</item>
+    </string-array>
+    <string-array name="preset_notes">
+        <item>Çoğu oyun için dengeli</item>
+        <item>Daha akıcı, daha az net</item>
+        <item>En net, yavaşlayabilir</item>
+        <item>30 kare, daha az ısı</item>
+        <item>En temkinli ayarlar</item>
+    </string-array>
+    <string-array name="screen_notes">
+        <item>Uygulama telefonuna göre seçer</item>
+        <item>En hızlısı</item>
+        <item>Net, güçlü telefon ister</item>
+        <item>Ekranın tam netliği</item>
+        <item>Eski oyunlar için</item>
+    </string-array>
+    <string-array name="frame_limit_notes">
+        <item>Oyun karar verir</item>
+        <item>Ekranın gösterebildiği kadar</item>
+        <item>Akıcı</item>
+        <item>Pili en çok korur</item>
+    </string-array>
+    <string-array name="texture_notes">
+        <item>Telefonun RAM’ine göre</item>
+        <item>Oyundaki gibi, en çok RAM</item>
+        <item>Biraz bulanık, çok daha az RAM</item>
+        <item>Bulanık, en az RAM</item>
+    </string-array>
+    <string-array name="direct3d_notes">
+        <item>Çoğu oyunla çalışır</item>
+        <item>Bizimki, hâlâ deneniyor</item>
+    </string-array>
+    <string-array name="translator_notes">
+        <item>Çoğu oyunla çalışır</item>
+        <item>Bizimki, hâlâ deneniyor</item>
+    </string-array>
+    <string-array name="control_notes">
+        <item>Kol için yapılmış oyunlar</item>
+        <item>Kol desteği olmayan oyunlar</item>
+        <item>Ekran temiz kalır</item>
+    </string-array>
+    <string-array name="touch_notes">
+        <item>Tıklama parmağının altında</item>
+        <item>İmleci kaydır, tıklamak için dokun</item>
     </string-array>
 </resources>

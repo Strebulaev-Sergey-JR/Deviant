@@ -30,7 +30,7 @@
             android:background="@drawable/bg_chip"
             android:drawableStart="@drawable/ic_search"
             android:drawablePadding="8dp"
-            android:drawableTint="@color/text_muted"
+            android:drawableTint="?attr/textMuted"
             android:hint="@string/search"
             android:imeOptions="actionSearch|flagNoExtractUi"
             android:importantForAutofill="no"
@@ -38,8 +38,8 @@
             android:maxLines="1"
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
-            android:textColor="@color/text"
-            android:textColorHint="@color/text_muted"
+            android:textColor="?attr/text"
+            android:textColorHint="?attr/textMuted"
             android:textSize="15sp" />
 
         <ImageButton
