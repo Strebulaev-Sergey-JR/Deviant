@@ -40,7 +40,94 @@ jobs:
           git fetch -q --depth 1 --filter=blob:none origin "$HEADERS"
           git checkout -q FETCH_HEAD
           python3 -I ../native/steam/test/layout.py lsteamclient ../work/llvm-mingw-*/bin/clang
+      - name: Build the test's game and the stand for the app
+        run: |
+          mkdir -p out/test
+          for kind in i686:32 x86_64:64; do
+            work/llvm-mingw-*/bin/${kind%:*}-w64-mingw32-clang++ -std=c++20 -O2 -static -Wall -Wextra -o out/test/game${kind#*:}.exe native/steam/test/game.cpp
+          done
+          CPU_WORK=$PWD/work tools/steam.sh out/test
+          kotlinc -version
+          kotlinc app/src/main/java/app/gamedeck/light/*.kt tests/steam/*.kt -include-runtime -d out/test/stand.jar
+      - name: Check the app's side
+        run: java -cp out/test/stand.jar StandKt check "$(mktemp -d)"
       - uses: actions/upload-artifact@v7
         with:
           name: libraries
           path: out
+
+  # A game as a phone runs it: made for a PC, on an ARM processor, with our libraries in the place
+  # of Valve's client. Valve's own library, which every game brings along, is fetched for this.
+  game:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: libraries
+          path: out
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install Wine for ARM
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o wine.tar \
+            https://github.com/AndreRH/hangover/releases/download/hangover-11.16/hangover_11.16_ubuntu2404_noble_arm64.tar
+          echo "94611dad2b23978d35825a018c81b3947caaec174aa04c052849d37bc6a39e72  wine.tar" | sha256sum -c -
+          tar -xf wine.tar
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends ./hangover-*.deb xvfb > install.log 2>&1 || { tail -50 install.log; exit 1; }
+          Xvfb :9 -screen 0 1280x720x24 &
+          sleep 1
+          DISPLAY=:9 HODLL=libwow64fex.dll WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml=' timeout 200 wineboot -i
+          timeout 60 wineserver -w || true
+      - name: Fetch the libraries that games bring along
+        run: |
+          mkdir api
+          fetch() {
+            curl -fsSL --retry 5 --retry-all-errors -o "api/$1.dll" "https://raw.githubusercontent.com/rlabrecque/Steamworks.NET/$2"
+            echo "$3  api/$1.dll" | sha256sum -c -
+          }
+          fetch 138-32 eee6e2c86805dcd0c854070f0de71c66125e91a6/Plugins/x86/steam_api.dll 5b6ef90f822209180ed5cafecb90af849ee84bcf6281eeb21be2f89b3b5c89b6
+          fetch 138-64 eee6e2c86805dcd0c854070f0de71c66125e91a6/Plugins/x86_64/steam_api64.dll 38f6a1dd1e738e142160322638dae7b88dabcc30eea3f15c58eb08c5341f9b29
+          fetch 151-32 3403ce0f266fbe0cb0f84b085db5696785e58ec0/Plugins/x86/steam_api.dll ce6f48938493b90ffa175fc93f2b8ee5189e5db81f1274d5b57c9841d6fe4179
+          fetch 151-64 3403ce0f266fbe0cb0f84b085db5696785e58ec0/Plugins/x86_64/steam_api64.dll ca1fa9a7609ab10b7926400559cf073e5888423cc156af72c6027d72a89eea73
+          fetch 165-32 ea51b029a5dbcb47a99d3c1fac930b811672ed32/com.rlabrecque.steamworks.net/Plugins/steam_api.dll 1cb8b7cb77923762d4e49b27e44295369a79e93b5d4282c5e840b268d28fe771
+          fetch 165-64 ea51b029a5dbcb47a99d3c1fac930b811672ed32/com.rlabrecque.steamworks.net/Plugins/steam_api64.dll e6d9bafb9a41e42fba7b21553db49f8719027af3f0deb23ff86cfc44d60e776d
+      - name: Play
+        env:
+          DISPLAY: ":9"
+          HODLL: libwow64fex.dll
+          WINEDEBUG: "-all,err+all"
+          WINEDLLOVERRIDES: mscoree,mshtml=
+          SteamAppId: "12340"
+        run: |
+          Xvfb :9 -screen 0 1280x720x24 2> /dev/null &
+          drive=~/.wine/drive_c
+          mkdir -p $drive/game $drive/gamedeck-steam
+          cp out/phone/*.dll $drive/gamedeck-steam/
+          cp out/test/*.exe $drive/game/
+          result=0
+          for bits in 64 32; do
+            for release in 138 151 165; do
+              echo "== $release, $bits bits"
+              file=steam_api$( [ $bits = 64 ] && echo 64 ).dll
+              cp api/$release-$bits.dll $drive/game/$file
+              rm -rf $drive/saves stand $drive/result.txt
+              mkdir -p $drive/saves stand
+              printf hello > $drive/saves/from-steam.txt
+              java -jar out/test/stand.jar stand > stand.log 2>&1 &
+              stand=$!
+              for n in $(seq 100); do [ -f stand/address ] && break; sleep 0.1; done
+              printf '%s\n' 'own=C:\gamedeck-steam' user=12345678 'folder=C:\game' \
+                "program=\"C:\\game\\game$bits.exe\" C:\\game\\$file $release C:\\result.txt" > $drive/gamedeck-play.txt
+              GAMEDECK_STEAM=$(cat stand/address) timeout 100 wine 'C:\game\gamedeck-wait.exe' > wine.log 2>&1 || echo "the start ended with $?"
+              wait $stand || result=1
+              cat stand.log $drive/result.txt || result=1
+              grep -q '^0 of [0-9]* wrong' $drive/result.txt || { result=1; head -c 6000 wine.log; }
+              timeout 30 wineserver -w || wineserver -k
+            done
+          done
+          exit $result

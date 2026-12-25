@@ -119,6 +119,7 @@ void Steam_TerminateGameConnection(int, int, u32, u16) {}
 
 // What a game says for the report of its crash goes nowhere: nobody here sends such a report.
 void Breakpad_SteamMiniDumpInit(u32, const char*, const char*) {}
+void Breakpad_SteamSendMiniDump(void*, u32) {}
 void Breakpad_SteamSetAppID(u32) {}
 void Breakpad_SteamSetSteamID(u64) {}
 void Breakpad_SteamWriteMiniDumpSetComment(const char*) {}

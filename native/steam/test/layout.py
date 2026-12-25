@@ -29,14 +29,18 @@ STUBS = {
         int sprintf(char*, const char*, ...); int printf(const char*, ...); }''',
     'assert.h': '#pragma once\n#define assert(x) ((void)0)',
 }
-# The same call under the name it had in one release.
-RENAMED = {'SetGameType': 'SetGameTags'}
-ALSO = ('isteam', 'steam_gameserver')
+# The same call under the name it had in some releases.
+RENAMED = {'SetGameType': 'SetGameTags', 'GetISteamUnifiedMessages': 'DEPRECATED_GetISteamUnifiedMessages'}
+ALSO = ('isteam', 'steam_gameserver', 'steamnetworkingfakeip')
+NEWEST = 'steamworks_sdk_165'
+# It was gone before Steam opened to games of others.
+GONE = ('ISteamBilling',)
 
 
 def compile(clang, folder, stubs, bits, source, *more):
     target = {64: 'x86_64', 32: 'i686'}[bits] + '-pc-windows-msvc'
-    command = [clang, f'--target={target}', '-std=c++14', '-ffreestanding', '-w', '-D_WINDOWS', '-I', stubs, '-I', folder,
+    command = [clang, f'--target={target}', '-std=c++14', '-ffreestanding', '-fno-access-control', '-w',
+               '-D_WINDOWS', '-DNULL=0', '-I', stubs, '-I', folder,
                '-x', 'c++', '-', *more]
     return subprocess.run(command, input=source, capture_output=True, text=True)
 
@@ -64,14 +68,14 @@ def main(headers, clang):
                     versions.setdefault(file, []).append(version)
                 for found in re.finditer(r'^class (ISteam\w+)\s*(?:\n\s*)?\{', text, re.M):
                     # What a game implements itself, and what only a console has.
-                    if not found.group(1).endswith('Response'):
+                    if not found.group(1).endswith('Response') and found.group(1) not in GONE:
                         parts[found.group(1)] = file
             includes = included[sdk] = '#include "steam_api.h"\n' + ''.join(f'#include "{f}"\n' for f in texts if f.startswith(ALSO))
             for part, file in parts.items():
                 body = texts[file][texts[file].index('class ' + part):]
                 first = re.search(r'virtual [^;(]*?(\w+)\s*\(', body)
                 names = [n for n in re.findall(r'virtual [^;(]*?(\w+)\s*\(', body[:body.index('\n}')])]
-                single = next((n for n in names if names.count(n) == 1), None)
+                single = next((n for n in names if names.count(n) == 1 and n != part), None)
                 if not first or not single:
                     continue
                 for bits in (64, 32):
@@ -108,12 +112,14 @@ def main(headers, clang):
                     if code != 'p':
                         wrong.append(f'{sdk}: {kind} is not {code}')
                     continue
-                size = {'b': '== 1', 'i': '<= 4', 'l': '== 8', 'f': '== 4', 'd': '== 8', 'p': '== sizeof(void*)'}.get(code) or f'== {code[2:-1]}'
+                # What does not fit a register is handed over by its address in 64 bits, so there any size will do.
+                size = '> 8' if bits == 64 and code.startswith('(') and int(code[2:-1]) > 8 else {'b': '== 1', 'i': '<= 4', 'l': '== 8', 'f': '== 4', 'd': '== 8', 'p': '== sizeof(void*)'}.get(code) or f'== {code[2:-1]}'
                 source += f'static_assert(sizeof({kind}) {size}, "{code}");\n'
                 source += f'static_assert(__is_floating_point({kind}) == {"true" if code in "fd" else "false"}, "{code}");\n'
             made = compile(clang, folder, stubs, bits, source, '-fsyntax-only')
             if made.returncode:
                 wrong.append(f'{sdk}, {bits} bits: ' + error(made))
+        wrong += records(clang, os.path.join(headers, NEWEST), stubs, included[NEWEST])
     for line in wrong:
         print(line)
     missing = sorted(set(known) - seen)
@@ -121,6 +127,19 @@ def main(headers, clang):
     if missing:
         print('Not seen in any header:', ' '.join(missing))
     return 1 if wrong or missing else 0
+
+
+def records(clang, folder, stubs, source):
+    """What is wrong with the records in records.h, which the test's game reads."""
+    mine = os.path.join(make.HERE, 'test', 'records.h')
+    names = re.findall(r'^struct (\w+) \{', open(mine).read(), re.M)
+    source += f'#include "{mine}"\n' + ''.join(f'static_assert(sizeof({name}) == sizeof({name}_t), "{name}");\n' for name in names)
+    found = []
+    for bits in (64, 32):
+        made = compile(clang, folder, stubs, bits, source, '-fsyntax-only')
+        if made.returncode:
+            found.append(f'records.h, {bits} bits: ' + error(made))
+    return found
 
 
 def error(made):
@@ -147,16 +166,23 @@ def shape(calls):
 def similar(calls, real):
     mine = shape(calls)
     # A later release may have the same version with more at its end; layouts.txt has the longest.
-    theirs = [('Destroy', 1) if name.startswith('~') else (RENAMED.get(name, name), len(types)) for name, types, _ in real]
-    return theirs == mine[:len(theirs)]
+    return len(real) <= len(mine) and all(same(*pair) for pair in zip(mine, named(real)))
+
+
+def named(real):
+    return [('Destroy', 1) if name.startswith('~') else (name, len(types)) for name, types, _ in real]
+
+
+def same(mine, theirs):
+    return mine[1] == theirs[1] and mine[0] in (theirs[0], RENAMED.get(theirs[0]))
 
 
 def differs(known, versions, real):
     for version in versions:
         if version not in known:
             continue
-        for n, (mine, theirs) in enumerate(zip(shape(known[version]), [(name, len(types)) for name, types, _ in real])):
-            if mine != theirs:
+        for n, (mine, theirs) in enumerate(zip(shape(known[version]), named(real))):
+            if not same(mine, theirs):
                 return f'{version} has {mine} at {n}, not {theirs}'
         return f'{version} has {len(known[version])} calls, not {len(real)}'
     return 'no such version'

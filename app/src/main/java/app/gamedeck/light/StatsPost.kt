@@ -17,7 +17,7 @@ class StatsPost(
     /** What Steam says to a letter. [stale] is for one that builds on a state Steam no longer has. */
     class Answer(val outcome: Int, val checksum: Int = 0, val refused: Map<Int, Int> = emptyMap(), val stale: Boolean = false)
 
-    private var last = -SPACE
+    private var last = now() - SPACE
     private var waiting = false
     private var busy = false
     private var again = false

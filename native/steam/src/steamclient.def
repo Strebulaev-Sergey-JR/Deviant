@@ -1,6 +1,7 @@
 EXPORTS
     CreateInterface
     Breakpad_SteamMiniDumpInit
+    Breakpad_SteamSendMiniDump
     Breakpad_SteamSetAppID
     Breakpad_SteamSetSteamID
     Breakpad_SteamWriteMiniDumpSetComment

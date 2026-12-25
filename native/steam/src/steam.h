@@ -241,7 +241,6 @@ struct GameInfo {
     std::string language;
     std::string languages;
     std::string folder;
-    std::string arguments;
     std::string saves;
     std::string data;
     std::string shown;  // the language Steam itself is shown in
@@ -249,7 +248,6 @@ struct GameInfo {
     u32 bought = 0;
     bool owned = false;
     bool freeWeekend = false;
-    bool lowViolence = false;
     u64 room = 0;  // how much of Steam's cloud the game may fill
     std::vector<std::string> unsent;  // saves Steam does not have yet
     std::vector<Addition> additions;

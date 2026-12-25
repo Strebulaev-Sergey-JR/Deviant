@@ -24,7 +24,6 @@ void takeGame(Reader& in) {
     game.languages = in.text();
     game.shown = in.text();
     game.folder = in.text();
-    game.arguments = in.text();
     game.saves = in.text();
     game.data = in.text();
     game.room = in.take<u64>();
@@ -34,7 +33,6 @@ void takeGame(Reader& in) {
     game.bought = in.take<u32>();
     game.owned = in.take<u8>();
     game.freeWeekend = in.take<u8>();
-    game.lowViolence = in.take<u8>();
     game.additions.clear();
     for (u32 n = in.count(); n; n--) {
         const u32 id = in.take<u32>();
@@ -52,10 +50,8 @@ bool Apps::BIsSubscribed() {
     Locked lock;
     return game.owned;
 }
-bool Apps::BIsLowViolence() {
-    Locked lock;
-    return game.lowViolence;
-}
+// The app leaves such parts of a game out.
+bool Apps::BIsLowViolence() { return false; }
 bool Apps::BIsCybercafe() { return false; }
 bool Apps::BIsVACBanned() { return false; }
 const char* Apps::GetCurrentGameLanguage() {
