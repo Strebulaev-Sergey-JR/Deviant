@@ -107,6 +107,8 @@
     <string name="option_textures_note">Mniejsze zajmują mniej pamięci</string>
     <string name="option_direct3d">Direct3D 8 do 11</string>
     <string name="option_direct3d_note">Co rysuje obraz</string>
+    <string name="option_translator">Tłumaczenie procesora</string>
+    <string name="option_translator_note">Co zamienia polecenia gry na polecenia telefonu</string>
     <string name="picture_stretched">Wypełnij cały ekran</string>
     <string name="picture_stretched_note">Może zniekształcić obraz</string>
     <string name="option_fps">Licznik klatek</string>
@@ -159,6 +161,10 @@
     </string-array>
     <string-array name="direct3d">
         <item>DXVK</item>
+        <item>Własny GameDeck (eksperymentalny)</item>
+    </string-array>
+    <string-array name="translators">
+        <item>FEX</item>
         <item>Własny GameDeck (eksperymentalny)</item>
     </string-array>
     <string-array name="screens">

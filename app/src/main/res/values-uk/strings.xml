@@ -107,6 +107,8 @@
     <string name="option_textures_note">Менші займають менше пам’яті</string>
     <string name="option_direct3d">Direct3D 8–11</string>
     <string name="option_direct3d_note">Чим малюється зображення</string>
+    <string name="option_translator">Переклад команд процесора</string>
+    <string name="option_translator_note">Чим команди гри перетворюються на команди телефона</string>
     <string name="picture_stretched">На весь екран</string>
     <string name="picture_stretched_note">Зображення може трохи розтягнутися</string>
     <string name="option_fps">Лічильник кадрів</string>
@@ -159,6 +161,10 @@
     </string-array>
     <string-array name="direct3d">
         <item>DXVK</item>
+        <item>Власний GameDeck (експериментальний)</item>
+    </string-array>
+    <string-array name="translators">
+        <item>FEX</item>
         <item>Власний GameDeck (експериментальний)</item>
     </string-array>
     <string-array name="screens">

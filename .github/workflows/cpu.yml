@@ -138,7 +138,5 @@ jobs:
           HODLL=libwow64fex.dll run test32.exe FEX || true
           HODLL=gamedeckcpu32.dll run test32.exe own || result=1
           run test64.exe FEX || true
-          wine reg add 'HKLM\Software\Microsoft\Wow64\amd64' /ve /d gamedeckcpu64.dll /f > /dev/null 2>&1
-          timeout 30 wineserver -w || true
-          run test64.exe own || result=1
+          HODLL64=gamedeckcpu64.dll run test64.exe own || result=1
           exit $result

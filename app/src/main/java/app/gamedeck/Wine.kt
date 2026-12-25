@@ -13,11 +13,13 @@ import java.util.concurrent.TimeUnit
  *
  * [extra] are variables for this run on top of the ones every Windows program gets here.
  * [ownDirect3D] has games draw through GameDeck's own Direct3D instead of the ready-made one.
+ * [ownTranslator] has GameDeck's own translator run their instructions instead of FEX.
  */
 class Wine(
     private val context: Context,
     private val extra: Map<String, String> = emptyMap(),
     private val ownDirect3D: Boolean = false,
+    private val ownTranslator: Boolean = false,
 ) {
     private val runtime = WindowsRuntime.folder(context)
     private val base = File(context.filesDir, "wine")
@@ -34,6 +36,7 @@ class Wine(
     fun prepare() {
         setUp()
         chooseDirect3D()
+        chooseTranslator()
     }
 
     private fun setUp() {
@@ -84,9 +87,45 @@ class Wine(
         done.writeText(choice)
     }
 
+    /**
+     * What runs x86 instructions. For 32-bit programs a variable names it, but for 64-bit ones the
+     * registry does, for all of them alike.
+     */
+    private fun chooseTranslator() {
+        val app = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        val choice = if (ownTranslator) "own $app" else "ready"
+        val done = File(prefix, ".translator")
+        val now = if (done.isFile) done.readText() else "ready"
+        if (now == choice) return
+        done.writeText("unfinished")
+        val system = File(prefix, "drive_c/windows/system32")
+        if (ownTranslator) {
+            for (name in listOf(TRANSLATOR_32, TRANSLATOR_64)) {
+                val target = File(system, name)
+                target.delete()
+                context.assets.open("cpu/$name").use { from -> target.outputStream().use { from.copyTo(it) } }
+            }
+        }
+        if (!now.startsWith("own") || !ownTranslator) {
+            // What was there before is kept, to be put back.
+            val ready = File(prefix, ".translator-ready")
+            val named = File(prefix, "system.reg").readText().substringAfter(TRANSLATOR_SECTION, "")
+                .lineSequence().drop(1).takeWhile { !it.startsWith("[") }.firstOrNull { it.startsWith("@=") }
+                ?.substringAfter('"')?.substringBefore('"')
+            if (named != null && named != TRANSLATOR_64) ready.writeText(named)
+            val next = if (ownTranslator) TRANSLATOR_64 else if (ready.isFile) ready.readText() else null
+            if (next != null) run(60, "reg.exe", "add", TRANSLATOR_KEY, "/ve", "/d", next, "/f")
+            else if (named == TRANSLATOR_64) run(60, "reg.exe", "delete", TRANSLATOR_KEY, "/ve", "/f")
+            server(60, "-w")
+        }
+        done.writeText(choice)
+    }
+
     /** Puts the translators from DirectX and OpenGL to Vulkan where Windows programs look for them. */
     private fun addGraphics() {
         File(prefix, ".direct3d").delete()
+        // Setting Windows up anew also names the ready-made translator again.
+        File(prefix, ".translator").delete()
         for ((folder, names) in TRANSLATORS) {
             for ((architecture, system) in SYSTEM_FOLDERS) {
                 val from = if (older && folder == "dxvk") "dxvk-legacy" else folder
@@ -246,7 +285,7 @@ class Wine(
             "WINEFSYNC" to "1",
             // Lets each program move its memory out of the way when the player looks elsewhere.
             "LD_PRELOAD" to File(context.applicationInfo.nativeLibraryDir, "libgamedeck_rest.so").path,
-        ) + graphics(context) + textures() + extra
+        ) + graphics(context) + textures() + (if (ownTranslator) mapOf("HODLL" to TRANSLATOR_32) else emptyMap()) + extra
     }
 
     /**
@@ -281,6 +320,12 @@ class Wine(
 
         /** Where 64-bit and 32-bit programs find the libraries of Windows. */
         private val SYSTEM_FOLDERS = listOf("aarch64-windows" to "system32", "i386-windows" to "syswow64")
+
+        /** GameDeck's own translator for 32-bit and for 64-bit programs, and where Windows looks up its name. */
+        private const val TRANSLATOR_32 = "gamedeckcpu32.dll"
+        private const val TRANSLATOR_64 = "gamedeckcpu64.dll"
+        private const val TRANSLATOR_KEY = "HKLM\\Software\\Microsoft\\Wow64\\amd64"
+        private const val TRANSLATOR_SECTION = "[Software\\\\Microsoft\\\\Wow64\\\\amd64]"
 
         /** What GameDeck has of its own of Direct3D. */
         private val OWN_LIBRARIES = listOf("d3d8.dll", "d3d9.dll", "d3d10core.dll", "d3d11.dll", "dxgi.dll")

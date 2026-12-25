@@ -32,6 +32,7 @@ jobs:
       - run: ./gradlew --no-daemon assembleDebug
         env:
           D3D_WORK: ${{ github.workspace }}/work
+          CPU_WORK: ${{ github.workspace }}/work
       - name: Build the Windows test programs
         run: |
           tests/windows/build.sh "$RUNNER_TEMP/programs"

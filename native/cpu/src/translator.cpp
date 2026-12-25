@@ -15,11 +15,26 @@ constexpr int LONGEST = 64;  // instructions in one stretch
 // ---- Flags ----
 
 // What the code at `pc` still wants to know of the flags. It is only looked at, never run.
+const uint8_t* Translator::read(uint64_t pc, size_t& size) const {
+    const bool complete = pieceSize == pieceAsked;
+    if (pc < pieceFrom || pc - pieceFrom >= pieceSize || (complete && pc - pieceFrom + 15 > pieceSize)) {
+        // The next page is touched only where an instruction may reach into it.
+        const size_t rest = 0x1000 - (pc & 0xFFF);
+        pieceFrom = pc;
+        pieceAsked = rest < 15 ? 15 : rest < sizeof(piece) ? rest : sizeof(piece);
+        pieceSize = options.read(options.context, pc, piece, pieceAsked);
+    }
+    const size_t at = size_t(pc - pieceFrom);
+    size = pieceSize - at < 15 ? pieceSize - at : 15;
+    return piece + at;
+}
+
 uint8_t Translator::wantedAt(uint64_t pc) const {
     uint8_t wanted = 0, settled = 0;
     for (int step = 0; step < 8; step++) {
-        uint8_t bytes[15];
-        const Instruction i = decode(bytes, read(pc, bytes), pc, options.wide);
+        size_t size;
+        const uint8_t* const bytes = read(pc, size);
+        const Instruction i = decode(bytes, size, pc, options.wide);
         wanted |= i.reads & ~settled;
         if (!i.maybe) settled |= i.writes | i.vague;
         if (settled == ALL_FLAGS) return wanted;
@@ -121,7 +136,7 @@ void Translator::go(uint64_t target) {
         return;
     }
     // Goes on to the next instruction until the place is known, and then straight there.
-    sites->push_back({this->Assembler::code, target});
+    sites->push_back({this->Assembler::code, target, nullptr});
     jump(this->Assembler::code + 1);
     storeTop();
     movImm(PLACE, target);
@@ -248,6 +263,9 @@ void Translator::load(int size, Reg to, Place from, bool ordered) {
 void Translator::store(int size, Reg from, Place to, bool ordered) {
     if (ordered) stlr(logOf(size), from, wholePlace(to));
     else str(logOf(size), from, to.base, to.offset);
+    if (!looksAfterItself) return;
+    str(3, wholePlace(to), STATE, FIELD(written));
+    wrote = true;
 }
 
 // Bits above the size asked for may be anything, except for what comes from memory.
@@ -1444,11 +1462,13 @@ const uint32_t* Translator::translate(uint64_t key, std::vector<Site>& where, ui
     startCode = this->Assembler::code;
     carry = Carry::Subtracted;
     full = false;
+    pieceSize = pieceAsked = 0;
 
     uint64_t at = pc;
     while (code.size() < (once ? 1 : LONGEST)) {
-        uint8_t bytes[15];
-        const Instruction i = decode(bytes, read(at, bytes), at, options.wide);
+        size_t size;
+        const uint8_t* const bytes = read(at, size);
+        const Instruction i = decode(bytes, size, at, options.wide);
         // What cannot be read stops the program only once it really gets there.
         if (i.op == Op::Unknown && !code.empty()) break;
         code.push_back(i);
@@ -1470,14 +1490,15 @@ const uint32_t* Translator::translate(uint64_t key, std::vector<Site>& where, ui
         after |= i.reads;
     }
 
-    if (options.loose && options.loose(options.context, pc)) {
+    looksAfterItself = options.loose && options.loose(options.context, pc);
+    if (looksAfterItself) {
         Label& stale = atEnd([this, pc] { leave(Stop::Stale, pc); });
         uint8_t bytes[LONGEST * 15];
         size_t size = 0;
         for (const Instruction& i : code) {
-            uint8_t part[15];
-            read(i.pc, part);
-            memcpy(bytes + size, part, i.length);
+            size_t there;
+            const uint8_t* const part = read(i.pc, there);
+            if (there >= i.length) memcpy(bytes + size, part, i.length);
             size += i.length;
         }
         for (size_t n = 0; n < size;) {
@@ -1497,7 +1518,24 @@ const uint32_t* Translator::translate(uint64_t key, std::vector<Site>& where, ui
         if (!lets(code[n].op)) settleAll();
         wanted = live[n];
         mark(uint32_t(code[n].pc - pc));
+        wrote = false;
         write(code[n]);
+        if (wrote && n + 1 < code.size()) {
+            settleAll();
+            // If that went into this very stretch, the rest of it may be new.
+            const uint64_t next = code[n].next();
+            ldr(3, BRIEF, STATE, FIELD(written));
+            movImm(PLACE, pc);
+            sub(true, BRIEF, BRIEF, PLACE);
+            lsr(true, BRIEF, BRIEF, 10);
+            Label& changed = atEnd([this, next] {
+                carryAsAfter(Carry::Subtracted);
+                storeTop();
+                movImm(PLACE, next);
+                jump(shared.lookup);
+            });
+            cbz(true, BRIEF, changed);
+        }
     }
     settleAll();
     if (!last.endsBlock()) go(at);
@@ -1506,7 +1544,19 @@ const uint32_t* Translator::translate(uint64_t key, std::vector<Site>& where, ui
         carry = late[n]->carry;
         top = late[n]->top;
         mark(late[n]->pc);
+        uint32_t* const first = this->Assembler::code;
+        const size_t known = where.size();
         late[n]->write();
+        if (full || late[n]->from.count != 1) continue;
+        uint32_t* const branch = late[n]->from.uses[0];
+        if ((*branch & 0xFF000010) != 0x54000000 && (*branch & 0x7E000000) != 0x34000000) continue;
+        if (where.size() > known && where[known].at == first) {
+            where[known].branch = branch;
+        } else if (this->Assembler::code == first + 1 && (*first & 0xFC000000) == 0x14000000) {
+            // Nothing but a jump back to the start.
+            aim(branch, first + (int32_t(*first << 6) >> 6));
+            this->Assembler::code = first;
+        }
     }
     instructions += code.size();
     return full ? nullptr : startCode;

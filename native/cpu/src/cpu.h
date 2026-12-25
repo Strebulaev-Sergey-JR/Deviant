@@ -51,6 +51,7 @@ struct alignas(16) State {
     alignas(16) uint8_t operand[16] = {};  // for helpers
     alignas(16) uint8_t vector[16][16] = {};
     uint64_t media[8] = {};  // the numbers of the x87 unit as doubles, or those of MMX
+    uint64_t written = 0;    // where code that has to look after itself wrote last
 
     uint32_t flags() const;  // as x86 keeps them
     void setFlags(uint32_t flags);

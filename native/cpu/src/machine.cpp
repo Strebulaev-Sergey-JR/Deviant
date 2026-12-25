@@ -52,6 +52,15 @@ void aim(uint32_t* site, const uint32_t* to) {
     clean(site, site + 1);
 }
 
+// The same for a branch on a condition, if it reaches that far.
+bool aimBranch(uint32_t* branch, const uint32_t* to) {
+    const ptrdiff_t distance = to - branch;
+    if (distance < -(1 << 18) || distance >= 1 << 18) return false;
+    __atomic_store_n(branch, (*branch & ~(0x7FFFFu << 5)) | (uint32_t(distance) & 0x7FFFF) << 5, __ATOMIC_RELEASE);
+    clean(branch, branch + 1);
+    return true;
+}
+
 constexpr uint64_t NOWHERE = ~0ull;
 constexpr size_t MOST_ROOMS = 8;
 
@@ -61,7 +70,7 @@ struct Machine::Parts {
     struct Block {
         const uint32_t* code;
         uint64_t end;
-        std::vector<uint32_t*> from;  // the jumps that lead straight here
+        std::vector<Site> from;  // the jumps that lead straight here
     };
     struct Made {
         uint32_t from;  // words from the start of the room
@@ -162,7 +171,10 @@ struct Machine::Parts {
     }
 
     std::map<uint64_t, Block>::iterator drop(std::map<uint64_t, Block>::iterator at) {
-        for (uint32_t* const site : at->second.from) aim(site, site + 1);
+        for (const Site& site : at->second.from) {
+            aim(site.at, site.at + 1);
+            if (site.branch) aimBranch(site.branch, site.at);
+        }
         for (const auto& table : tables) {
             TableEntry& e = entry(table.get(), at->first);
             if (e.pc == at->first) __atomic_store_n(&e.pc, NOWHERE, __ATOMIC_RELAXED);
@@ -215,8 +227,10 @@ Stop Machine::run(State& state, uint64_t finish) {
                     const auto* number = reinterpret_cast<const uint32_t*>(state.link);
                     Parts::Room* const room = p.roomOf(number);
                     if (room && room->holds(code)) {
-                        aim(room->sites[*number].at, block->code);
-                        block->from.push_back(room->sites[*number].at);
+                        const Site& site = room->sites[*number];
+                        aim(site.at, block->code);
+                        if (site.branch) aimBranch(site.branch, block->code);
+                        block->from.push_back(site);
                     }
                 }
                 known.code = code;

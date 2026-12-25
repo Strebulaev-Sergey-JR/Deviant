@@ -24,8 +24,12 @@ struct Reserved {
     WOW64_CONTEXT context;
 };
 constexpr uint16_t WAS_SET = 1;
+
+struct Own : State {
+    uint32_t runs = 0;  // how often the program was entered
+};
 Reserved& reserved() { return *static_cast<Reserved*>(nt::slot(nt::SLOT_CPU)); }
-State& current() { return *static_cast<State*>(nt::slot(nt::SLOT_OWN)); }
+Own& current() { return *static_cast<Own*>(nt::slot(nt::SLOT_OWN)); }
 
 // ---- The state as Windows writes it down ----
 
@@ -155,7 +159,7 @@ EXPORT NTSTATUS WINAPI BTCpuProcessInit() {
 EXPORT void WINAPI BTCpuProcessTerm(HANDLE, BOOL, NTSTATUS) {}
 
 EXPORT NTSTATUS WINAPI BTCpuThreadInit() {
-    auto* state = new State;
+    auto* state = new Own;
     // FS points to the block of the thread that 32-bit code knows, which lies behind the other.
     auto* const block = nt::thread();
     state->segment[0] = uint64_t(block) + uint64_t(int64_t(*reinterpret_cast<int32_t*>(block + 0x180C)));
@@ -175,9 +179,10 @@ EXPORT void* WINAPI BTCpuGetBopCode() { return gates; }
 EXPORT void* WINAPI __wine_get_unix_opcode() { return gates + 16; }
 
 EXPORT void WINAPI BTCpuSimulate() {
-    State& state = current();
+    Own& state = current();
     Reserved& r = reserved();
     r.flags &= uint16_t(~WAS_SET);
+    uint32_t runs = ++state.runs;
     load(state, r.context);
     for (;;) {
         const Stop stop = machine().run(state, ~0ull);
@@ -203,7 +208,9 @@ EXPORT void WINAPI BTCpuSimulate() {
                 default: unknown(state); break;
             }
         }
-        if (!(r.flags & WAS_SET)) continue;
+        // Windows may have called back into the program meanwhile, which leaves its state behind.
+        if (!(r.flags & WAS_SET) && runs == state.runs) continue;
+        runs = state.runs;
         r.flags &= uint16_t(~WAS_SET);
         load(state, r.context);
     }
@@ -217,7 +224,7 @@ EXPORT NTSTATUS WINAPI BTCpuSetContext(HANDLE thread, HANDLE, void*, WOW64_CONTE
 EXPORT NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* pointers) {
     EXCEPTION_RECORD& record = *pointers->ExceptionRecord;
     CONTEXT& context = *pointers->ContextRecord;
-    auto* const own = static_cast<State*>(nt::slot(nt::SLOT_OWN));
+    auto* const own = static_cast<Own*>(nt::slot(nt::SLOT_OWN));
     const bool failed = record.ExceptionCode == DWORD(STATUS_ACCESS_VIOLATION) && record.NumberParameters >= 2;
     const uint64_t address = failed ? record.ExceptionInformation[1] : 0;
     if (record.ExceptionCode == DWORD(STATUS_DATATYPE_MISALIGNMENT) && machine().unaligned(reinterpret_cast<void*>(context.Pc))) {

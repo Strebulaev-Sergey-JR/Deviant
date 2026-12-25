@@ -40,6 +40,9 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         pick(R.drawable.ic_cube, R.string.option_direct3d, R.string.option_direct3d_note, R.array.direct3d, { it.direct3d.ordinal }) {
             settings.copy(direct3d = Direct3D.entries[it])
         }
+        pick(R.drawable.ic_chip, R.string.option_translator, R.string.option_translator_note, R.array.translators, { it.translator.ordinal }) {
+            settings.copy(translator = Translator.entries[it])
+        }
         switch(R.drawable.ic_ratio, R.string.picture_stretched, R.string.picture_stretched_note, { it.stretch }) { settings.copy(stretch = it) }
         switch(R.drawable.ic_bars, R.string.option_fps, null, { it.showFps }) { settings.copy(showFps = it) }
 

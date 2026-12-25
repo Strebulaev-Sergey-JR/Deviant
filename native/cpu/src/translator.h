@@ -29,6 +29,7 @@ constexpr int TABLE_BITS = 13;
 struct Site {
     uint32_t* at;
     uint64_t target;
+    uint32_t* branch = nullptr;  // the one on a condition that leads only here, if it can go straight too
 };
 
 // From this word of a stretch on, the code belongs to the instruction at `pc`.
@@ -83,10 +84,17 @@ private:
     uint64_t start = 0;
     const uint32_t* startCode = nullptr;
     Carry carry = Carry::Subtracted;
+    bool looksAfterItself = false, wrote = false;
     uint32_t current = 0;  // the instruction being written, from the start of the stretch
     uint8_t wanted = 0;  // the entry of `live` for the instruction being written
 
-    size_t read(uint64_t pc, uint8_t* to) const { return options.read(options.context, pc, to, 15); }
+    // The program's code is asked for in larger pieces, since asking takes longer than reading.
+    mutable uint8_t piece[512];
+    mutable uint64_t pieceFrom = 0;
+    mutable size_t pieceSize = 0, pieceAsked = 0;
+
+    // Up to 15 bytes, as many as an instruction can have.
+    const uint8_t* read(uint64_t pc, size_t& size) const;
     uint8_t wantedAt(uint64_t pc) const;
     bool wants(uint8_t flags) const { return wanted & flags; }
 

@@ -34,6 +34,7 @@ jobs:
       - run: ./gradlew --no-daemon assembleDebug
         env:
           D3D_WORK: ${{ github.workspace }}/work
+          CPU_WORK: ${{ github.workspace }}/work
       - uses: actions/upload-artifact@v7
         with:
           name: screens-apk

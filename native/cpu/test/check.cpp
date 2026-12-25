@@ -223,14 +223,23 @@ int main(int count, char** arguments) {
         cpu::Machine runner(options);
         if (!runner.ready()) return 2;
         current = &runner;
+        double learning = 0;
         for (uint32_t which = 0; which < PROGRAMS; which++) {
             cpu::State state;
             prepare(state, which, wide);
             const double start = now();
             const cpu::Stop stop = runner.run(state, FINISH);
-            const double translated = now() - start;
+            const double first = now() - start;
+            cpu::State second;
+            prepare(second, which, wide);
+            second.table = state.table;
+            const double startAgain = now();
+            runner.run(second, FINISH);
+            const double translated = now() - startAgain;
+            learning += first - translated;
+            const double startNative = now();
             const uint32_t own = run(which);
-            const double native = now() - start - translated;
+            const double native = now() - startNative;
             const bool good = stop == cpu::Stop::Finished && uint32_t(state.gpr[0]) == expected[which] && (which >= WHOLE_PROGRAMS || own == expected[which]);
             printf("%s program %u, %s memory: %.2f ms, compiled for this processor %.2f ms\n", good ? "right" : "WRONG",
                 which, strict ? "strict" : "loose", translated, native);
@@ -240,8 +249,8 @@ int main(int count, char** arguments) {
                 uint32_t(state.gpr[0]), expected[which]);
         }
         const cpu::Counts counts = runner.counts();
-        printf("%llu stretches, %llu instructions became %llu\n", (unsigned long long)counts.blocks,
-            (unsigned long long)counts.instructions, (unsigned long long)counts.words);
+        printf("%llu stretches, %llu instructions became %llu, which took %.2f ms\n", (unsigned long long)counts.blocks,
+            (unsigned long long)counts.instructions, (unsigned long long)counts.words, learning);
     }
     return wrong ? 1 : 0;
 }
