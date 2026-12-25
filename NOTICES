@@ -1,4 +1,4 @@
-Third-party components in the GameDeck application
+Third-party components in the Deviant application
 
 ZXing core
 Copyright ZXing authors
@@ -57,5 +57,5 @@ FFmpeg    https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz
 GStreamer https://gstreamer.freedesktop.org/src/ (version 1.26.1)
 The others, with every change made to them, are named by the recipes above.
 
-The Steam client is not distributed by GameDeck: the app downloads Valve's installer from Valve's servers
+The Steam client is not distributed by Deviant: the app downloads Valve's installer from Valve's servers
 when the player asks for it.

@@ -11,10 +11,10 @@ enum class FrameLimit(val value: String?) { GAME(null), DISPLAY("screen"), SIXTY
 /** How large the textures of a game are loaded: AUTO goes by the phone's memory. */
 enum class Textures(val skipped: String?) { AUTO(null), FULL("0"), HALF("1"), QUARTER("2") }
 
-/** Whose Direct3D, from 8 to 11, a game draws with: the ready-made DXVK or GameDeck's own. */
+/** Whose Direct3D, from 8 to 11, a game draws with: the ready-made DXVK or Deviant's own. */
 enum class Direct3D { READY, OWN }
 
-/** What turns a game's x86 instructions into the phone's own: the ready-made FEX or GameDeck's own. */
+/** What turns a game's x86 instructions into the phone's own: the ready-made FEX or Deviant's own. */
 enum class Translator { READY, OWN }
 
 enum class Controls { GAMEPAD, KEYS, HIDDEN }
@@ -38,7 +38,7 @@ data class GameSettings(
     val textures: Textures = Textures.AUTO,
     val direct3d: Direct3D = Direct3D.READY,
     val translator: Translator = Translator.READY,
-    /** GameDeck's own translator tells the game that the processor has AVX. */
+    /** Deviant's own translator tells the game that the processor has AVX. */
     val avx: Boolean = false,
     val fastSync: Boolean = true,
     val fastCores: Boolean = false,

@@ -630,7 +630,7 @@ class GameActivity : Activity(), Desktop.Events {
         Regex("\"([^\"]*)\"|(\\S+)").findAll(line).map { it.groups[1]?.value ?: it.value }.toList()
 
     companion object {
-        private const val TAG = "GameDeck"
+        private const val TAG = "Deviant"
         private const val EXTRA_APP = "app"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_ART = "art"
@@ -640,7 +640,7 @@ class GameActivity : Activity(), Desktop.Events {
         private const val EXTRA_PROGRAM = "program"
         private const val EXTRA_VARIABLES = "variables"
 
-        /** Memory seen by other threads in any order: for FEX, and for GameDeck's own translator. */
+        /** Memory seen by other threads in any order: for FEX, and for Deviant's own translator. */
         private val FAST_TRANSLATION = mapOf("FEX_TSOENABLED" to "0", "GAMEDECK_CPU_STRICT" to "0")
 
         private const val DPI = 96

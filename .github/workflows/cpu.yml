@@ -1,4 +1,4 @@
-# Tests GameDeck's own translator of x86 code: an x86 processor tells what is right, and an ARM one
+# Tests Deviant's own translator of x86 code: an x86 processor tells what is right, and an ARM one
 # has to come to the same through the translator.
 name: cpu
 on:

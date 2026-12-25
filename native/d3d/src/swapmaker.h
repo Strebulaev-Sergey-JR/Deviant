@@ -1,4 +1,4 @@
-// How GameDeck's dxgi.dll asks its d3d11.dll for a swap chain.
+// How Deviant's dxgi.dll asks its d3d11.dll for a swap chain.
 #pragma once
 #include <dxgi1_6.h>
 

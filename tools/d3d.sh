@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds GameDeck's own Direct3D for Windows programs. Usage: d3d.sh OUTPUT_FOLDER ARCHITECTURE...
+# Builds Deviant's own Direct3D for Windows programs. Usage: d3d.sh OUTPUT_FOLDER ARCHITECTURE...
 # with arm64ec (64-bit games on a phone), i386 (32-bit games) and x86_64 (for the tests).
 set -euo pipefail
 

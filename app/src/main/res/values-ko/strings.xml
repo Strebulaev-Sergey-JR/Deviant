@@ -163,11 +163,11 @@
     </string-array>
     <string-array name="direct3d">
         <item>DXVK</item>
-        <item>GameDeck 자체(실험적)</item>
+        <item>Deviant 자체(실험적)</item>
     </string-array>
     <string-array name="translators">
         <item>FEX</item>
-        <item>GameDeck 자체(실험적)</item>
+        <item>Deviant 자체(실험적)</item>
     </string-array>
     <string-array name="screens">
         <item>자동</item>

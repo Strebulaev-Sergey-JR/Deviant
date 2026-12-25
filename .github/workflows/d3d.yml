@@ -1,4 +1,4 @@
-# Builds GameDeck's own Direct3D and draws with it on Mesa's software driver under Wine.
+# Builds Deviant's own Direct3D and draws with it on Mesa's software driver under Wine.
 name: d3d
 on:
   pull_request:
@@ -70,7 +70,7 @@ jobs:
           curl -fsSL --retry 5 --retry-all-errors -o tests/d3dcompiler_47.dll \
             https://raw.githubusercontent.com/mozilla/fxc2/807d26f4e4e9e9d0d0d6c1e05493b28eafb20e91/dll/d3dcompiler_47.dll
           [ "$(git hash-object tests/d3dcompiler_47.dll)" = b1202611d2b455389e785d9a187db0538627113a ]
-      - name: Take GameDeck's own
+      - name: Take Deviant's own
         if: matrix.direct3d == 'own'
         run: |
           cp out/x86_64-windows/*.dll tests/

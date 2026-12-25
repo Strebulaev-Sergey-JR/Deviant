@@ -27,7 +27,7 @@ object Report {
     private const val SAMPLES = 12
     private const val EXITS = 2
     private val SIGN_INS = Regex("eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_.-]+")
-    private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck")
+    private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck|Deviant")
     private val ERRORS = Regex(":err:|^err: |^wine: |Unhandled|Assertion")
 
     /** Lines that every start has by the hundred. */

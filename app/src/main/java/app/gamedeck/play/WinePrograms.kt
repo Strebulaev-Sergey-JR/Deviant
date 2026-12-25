@@ -28,7 +28,7 @@ object WinePrograms {
             try {
                 Os.kill(pid, signal)
             } catch (e: ErrnoException) {
-                Log.w("GameDeck", "cannot signal $pid")
+                Log.w("Deviant", "cannot signal $pid")
             }
         }
     }

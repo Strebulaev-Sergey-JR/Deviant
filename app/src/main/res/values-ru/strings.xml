@@ -163,11 +163,11 @@
     </string-array>
     <string-array name="direct3d">
         <item>DXVK</item>
-        <item>Свой GameDeck (пробный)</item>
+        <item>Свой Deviant (пробный)</item>
     </string-array>
     <string-array name="translators">
         <item>FEX</item>
-        <item>Свой GameDeck (пробный)</item>
+        <item>Свой Deviant (пробный)</item>
     </string-array>
     <string-array name="screens">
         <item>Автоматически</item>

@@ -163,11 +163,11 @@
     </string-array>
     <string-array name="direct3d">
         <item>DXVK</item>
-        <item>GameDeck’in kendisi (deneysel)</item>
+        <item>Deviant’ın kendisi (deneysel)</item>
     </string-array>
     <string-array name="translators">
         <item>FEX</item>
-        <item>GameDeck’in kendisi (deneysel)</item>
+        <item>Deviant’ın kendisi (deneysel)</item>
     </string-array>
     <string-array name="screens">
         <item>Otomatik</item>

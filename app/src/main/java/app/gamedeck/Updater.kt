@@ -22,7 +22,7 @@ import java.util.concurrent.Executors
  * before a public release.
  */
 object Updater {
-    private const val BASE = "https://github.com/Strebulaev-Sergey-JR/GameDeck/releases/download/dev/"
+    private const val BASE = "https://github.com/Strebulaev-Sergey-JR/Deviant/releases/download/dev/"
 
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -69,7 +69,7 @@ object Updater {
         }
         if (!apk.exists()) {
             val part = File(app.cacheDir, "update-$latest.part")
-            download("GameDeck.apk") { input -> part.outputStream().use { input.copyTo(it) } }
+            download("Deviant.apk") { input -> part.outputStream().use { input.copyTo(it) } }
             if (!part.renameTo(apk)) return null
         }
         return apk

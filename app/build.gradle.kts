@@ -28,7 +28,7 @@ abstract class WindowsPrograms : DefaultTask() {
     }
 }
 
-/** GameDeck's own Direct3D for 64-bit and 32-bit games. */
+/** Deviant's own Direct3D for 64-bit and 32-bit games. */
 abstract class Direct3D : DefaultTask() {
     @get:InputDirectory
     abstract val sources: DirectoryProperty
@@ -48,7 +48,7 @@ abstract class Direct3D : DefaultTask() {
     }
 }
 
-/** GameDeck's own translator of x86 instructions, as libraries for Wine. */
+/** Deviant's own translator of x86 instructions, as libraries for Wine. */
 abstract class Translator : DefaultTask() {
     @get:InputDirectory
     abstract val sources: DirectoryProperty

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">GameDeck</string>
+    <string name="app_name" translatable="false">Deviant</string>
     <string name="tab_steam" translatable="false">Steam</string>
     <string name="language_tag">en</string>
     <string name="sign_in_title">Sign in to Steam</string>
@@ -165,11 +165,11 @@
     </string-array>
     <string-array name="direct3d">
         <item>DXVK</item>
-        <item>GameDeck\'s own (experimental)</item>
+        <item>Deviant\'s own (experimental)</item>
     </string-array>
     <string-array name="translators">
         <item>FEX</item>
-        <item>GameDeck\'s own (experimental)</item>
+        <item>Deviant\'s own (experimental)</item>
     </string-array>
     <string-array name="screens">
         <item>Automatic</item>
