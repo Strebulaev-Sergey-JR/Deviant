@@ -145,6 +145,8 @@
     <string name="preparing_windows">Windows を準備しています。初回は数分かかります。</string>
     <string name="step_download">Windows の実行環境をダウンロード中：%1$d%%</string>
     <string name="step_unpack">展開中…</string>
+    <string name="step_csharp">このゲームのコードを Deviant 自身で実行できるか確認しています。数分かかることがあります</string>
+    <string name="csharp_left">このページを離れたか、ゲームを起動したため、確認は途中で終わりました</string>
     <string name="step_steam_download">Steam をダウンロード中…</string>
     <string name="step_steam_install">Steam をインストール中…</string>
     <string name="signing_in_steam">Steam にサインイン中…</string>

@@ -146,7 +146,13 @@ class ShellActivity : Activity() {
     override fun onStart() {
         super.onStart()
         started = true
+        watchTest()
         if (::session.isInitialized) follow()
+    }
+
+    /** The last part of the launch test goes on only as long as somebody looks at it. */
+    private fun watchTest() {
+        WindowsTest.watched = started && tab == R.id.tab_settings
     }
 
     /** Keeps what is on view up to date, for as long as it is. */
@@ -203,6 +209,7 @@ class ShellActivity : Activity() {
 
     override fun onStop() {
         started = false
+        watchTest()
         Updater.unbind(view(R.id.update))
         Downloads.listener = null
         WindowsTest.listener = null
@@ -265,6 +272,7 @@ class ShellActivity : Activity() {
 
     private fun mark(id: Int) {
         tab = id
+        watchTest()
         tabs.forEach { view<View>(it).isSelected = it == id }
     }
 

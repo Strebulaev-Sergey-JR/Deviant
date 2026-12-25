@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import app.gamedeck.play.GameActivity
+import app.gamedeck.play.Parts
 import java.util.concurrent.Executors
 
 /** A first check that Windows programs run on this phone, with a report that can be sent on. */
@@ -18,6 +19,9 @@ object WindowsTest {
     var running = false
         private set
     var listener: (() -> Unit)? = null
+
+    /** Whether the player has the page with the report before him. */
+    @Volatile var watched = false
 
     fun start(context: Context) {
         if (running) return
@@ -45,6 +49,8 @@ object WindowsTest {
             }
 
             try {
+                // By what the last game has left in Wine's log, which begins anew here.
+                if (!playing) Parts.judge(app, wine.log)
                 Ready.alone(app, ::show) {
                     WindowsRuntime.install(app, ::show)
                     show(app.getString(R.string.preparing_windows))
@@ -55,19 +61,30 @@ object WindowsTest {
                 timed(::show, "A 32-bit PC program ran") {
                     show(wine.run(120, "C:\\windows\\syswow64\\cmd.exe", "/c", "ver"))
                 }
-                if (!playing) Drivers.time(app, ::show)
+                if (!playing) {
+                    Drivers.time(app, ::show)
+                    CSharp.check(app, { watched }, ::show)
+                }
                 show("Everything works")
             } catch (e: Exception) {
                 show("Failed: ${e.message}")
                 if (wine.log.isFile) show(wine.log.readText().takeLast(4000))
             } finally {
-                if (!playing) wine.stop()
-                main.post {
-                    running = false
-                    listener?.invoke()
+                try {
+                    end(app, wine)
+                } finally {
+                    main.post {
+                        running = false
+                        listener?.invoke()
+                    }
                 }
             }
         }
+    }
+
+    /** Ends what is left of Windows, but not under a game: one may have been started meanwhile. */
+    private fun end(context: Context, wine: Wine) {
+        if (!GameActivity.running(context)) Ready.alone(context, {}) { if (!GameActivity.running(context)) wine.stop() }
     }
 
     private fun timed(show: (String) -> Unit, done: String, work: () -> Unit) {

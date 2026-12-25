@@ -5,6 +5,7 @@ import app.gamedeck.play.Own.STEAM
 import app.gamedeck.play.Own.TRANSLATOR
 import app.gamedeck.play.Presses
 import app.gamedeck.play.ReadyPads
+import app.gamedeck.play.Scripts
 import app.gamedeck.play.Suspects
 import app.gamedeck.play.Unity
 import java.io.File
@@ -122,6 +123,47 @@ private fun pads() {
 
 private const val APART = 6f
 
+/** A file for Windows as far as the word that says for which processor it is. */
+private fun library(machine: Int) = ByteArray(0x100).also {
+    it[0x3C] = 0x80.toByte()
+    it[0x80] = 'P'.code.toByte()
+    it[0x81] = 'E'.code.toByte()
+    it[0x84] = machine.toByte()
+    it[0x85] = (machine shr 8).toByte()
+}
+
+/** What of a game with these files goes to the check, as paths in it, or null. */
+private fun scripts(engine: Int, vararg files: String): List<String>? {
+    val folder = Files.createTempDirectory("game").toFile()
+    for (name in files) File(folder, name).apply { parentFile.mkdirs() }.writeBytes(library(engine))
+    val found = Scripts.of(File(folder, "Game.exe"))
+    return found?.let { game -> listOf(game.engine, game.code, game.player).map { it.relativeTo(folder).invariantSeparatorsPath } }
+        .also { folder.deleteRecursively() }
+}
+
+private fun csharp() {
+    val pc = 0x8664
+    val engine = "MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll"
+    val code = "Game_Data/Managed/Assembly-CSharp.dll"
+    same("C# of a game", scripts(pc, "Game.exe", "UnityPlayer.dll", engine, code), listOf(engine, "Game_Data/Managed", "UnityPlayer.dll"))
+    same("in other letters", scripts(pc, "Game.exe", "unityplayer.dll", engine.uppercase(), "game_data/managed/A.dll"), listOf(engine.uppercase(), "game_data/managed", "unityplayer.dll"))
+    same("without a player of its own", scripts(pc, "Game.exe", engine, code), listOf(engine, "Game_Data/Managed", "Game.exe"))
+    same("of 32 bits", scripts(0x14C, "Game.exe", "UnityPlayer.dll", engine, code), null)
+    same("made into the processor's language", scripts(pc, "Game.exe", "UnityPlayer.dll", "GameAssembly.dll", "Game_Data/globalgamemanagers"), null)
+    same("not made with Unity", scripts(pc, "Game.exe", engine), null)
+
+    val done = "9488 methods, 9449 kept in 7403 KB, 1.4 seconds, 60 MB at most"
+    same("a yes", Scripts.told(0, listOf("yes", "not needed: A:B ()", done)), "yes\n  not needed: A:B ()\n  $done")
+    val absent = List(60) { "absent: mono_$it" }
+    same("a long no", Scripts.told(1, listOf("no") + absent + done), (listOf("no") + absent.take(40) + "and 20 more" + done).joinToString("\n  "))
+    same("a no before anything was compiled", Scripts.told(1, listOf("no", "absent: mono_a")), "no\n  absent: mono_a")
+    val begun = listOf("no", "not finished: System.dll")
+    same("too long", Scripts.told(5, begun), "no, it took too long\n  not finished: System.dll")
+    same("stopped", Scripts.told(null, begun), "no, it did not come to an end\n  not finished: System.dll")
+    same("broken off", Scripts.told(139, begun), "no, it broke off with 139\n  not finished: System.dll")
+    same("the game's own engine", Scripts.told(4, emptyList()), "no answer, the game's own engine was loaded")
+}
+
 private fun presses() {
     val presses = Presses(listOf("A", "B", "X"))
     same("nothing pressed", presses.news(), null)
@@ -140,6 +182,7 @@ private fun presses() {
 fun main() {
     suspects()
     arguments()
+    csharp()
     pads()
     presses()
     println(if (failed == 0) "all right" else "$failed wrong")

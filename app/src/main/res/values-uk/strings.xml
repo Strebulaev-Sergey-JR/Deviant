@@ -145,6 +145,8 @@
     <string name="preparing_windows">Готуємо Windows. Першого разу це займе кілька хвилин.</string>
     <string name="step_download">Завантажуємо підтримку Windows: %1$d %%</string>
     <string name="step_unpack">Розпаковуємо…</string>
+    <string name="step_csharp">перевіряємо, чи зможе Deviant сам виконувати код цієї гри. Це може зайняти кілька хвилин</string>
+    <string name="csharp_left">перевірку перервано, бо ви пішли з цієї сторінки або запустили гру</string>
     <string name="step_steam_download">Завантажуємо Steam…</string>
     <string name="step_steam_install">Встановлюємо Steam…</string>
     <string name="signing_in_steam">Входимо в Steam…</string>

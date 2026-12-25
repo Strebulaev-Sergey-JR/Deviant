@@ -145,6 +145,8 @@
     <string name="preparing_windows">Windows hazırlanıyor. İlk seferde birkaç dakika sürer.</string>
     <string name="step_download">Windows desteği indiriliyor: %%%1$d</string>
     <string name="step_unpack">Açılıyor…</string>
+    <string name="step_csharp">Deviant bu oyunun kodunu kendisi çalıştırabilir mi, kontrol ediliyor. Birkaç dakika sürebilir</string>
+    <string name="csharp_left">bu sayfadan çıkıldığı veya bir oyun başlatıldığı için kontrol tamamlanmadı</string>
     <string name="step_steam_download">Steam indiriliyor…</string>
     <string name="step_steam_install">Steam kuruluyor…</string>
     <string name="signing_in_steam">Steam’e giriş yapılıyor…</string>

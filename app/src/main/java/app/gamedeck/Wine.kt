@@ -241,6 +241,20 @@ class Wine(
         return log.readText().drop(before.toInt()).lines().filterNot(OF_WINE::containsMatchIn).joinToString("\n").trim()
     }
 
+    /**
+     * Runs one program until it ends by itself or it is [enough], which is asked twice a second.
+     * Gives what it ended with, or null if it was stopped.
+     */
+    fun watch(command: List<String>, enough: () -> Boolean): Int? {
+        val process = start(listOf(loader) + command, prefix)
+        try {
+            while (!process.waitFor(500, TimeUnit.MILLISECONDS)) if (enough()) return null
+            return process.exitValue()
+        } finally {
+            if (process.isAlive) process.destroyForcibly().waitFor()
+        }
+    }
+
     /** Starts a program in a desktop of its own, shown by this app's driver. */
     fun startDesktop(width: Int, height: Int, command: List<String>, folder: File): Process = start(
         // By its whole path, or Wine would start it through one more program, which stays beside it.
@@ -327,7 +341,7 @@ class Wine(
             // Proton would hand Steam's own libraries over to a Linux Steam, which a phone has not got.
             "PROTON_DISABLE_LSTEAMCLIENT" to "1",
             // Start menu entries mean nothing here.
-            "WINEDLLOVERRIDES" to "winemenubuilder.exe=d",
+            "WINEDLLOVERRIDES" to OVERRIDES,
             // The app scales the picture itself; Wine's own fullscreen scaling would be a second pass.
             "WINE_DISABLE_FULLSCREEN_HACK" to "1",
             // OpenGL games go through Vulkan as well.
@@ -376,6 +390,9 @@ class Wine(
     companion object {
         /** A thread's number stands before each of its messages. */
         private val OF_WINE = Regex("^([0-9a-f]{4}:|fsync: )")
+
+        /** Libraries and programs that are not Windows' own, or not to be had at all. */
+        const val OVERRIDES = "winemenubuilder.exe=d"
 
         /** The [store] of Steam's client, whose programs all games share. */
         const val STEAM = "steam"
