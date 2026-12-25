@@ -1495,7 +1495,9 @@ void Translator::findStack() {
         for (const int r : registers) known &= ~(1u << r);
     };
     for (Instruction& i : code) {
-        i.onStack = i.address.base >= 0 && !i.address.small && known >> i.address.base & 1;
+        // Loops that copy from the stack to elsewhere add the distance between the two to a pointer.
+        const bool elsewhere = i.address.index >= 0 && i.address.base != 4;
+        i.onStack = i.address.base >= 0 && !elsewhere && !i.address.small && known >> i.address.base & 1;
         const bool full = i.size == (options.wide ? 8 : 4);
         bool stays = false;
         switch (i.op) {
