@@ -75,6 +75,11 @@ i32 waitUntil(Socket socket, u8 event, i32 timeout = 0) {
     }
 }
 
+i64 newSocket(i32 family, i32 type, i32 protocol, i32* error) {
+    const Socket made = open(family, type, protocol);
+    *error = result(made != NONE);
+    return *error ? 0 : made;
+}
 i64 acceptOne(Socket socket, i32* error, bool blocking) {
     *error = blocking ? waitUntil(socket, READ) : 0;
     if (*error) return 0;
@@ -391,11 +396,8 @@ bool hostByAddress(String* address, Object** real, Object** aliases, Object** ad
 #define SOCKET(name, ...) BOTH("System.Net.Sockets.Socket", name, __VA_ARGS__)
 
 const Internal internals[] = {
-    SOCKET("Socket", (i32 family, i32 type, i32 protocol, i32* error) -> i64 {
-        const Socket made = open(family, type, protocol);
-        *error = result(made != NONE);
-        return *error ? 0 : made;
-    }),
+    INTERNAL("System.Net.Sockets.Socket::Socket_internal", (Object*, i32 family, i32 type, i32 protocol, i32* error) -> i64 { return newSocket(family, type, protocol, error); }),
+    INTERNAL("System.Net.Sockets.Socket::Socket_icall", (i32 family, i32 type, i32 protocol, i32* error) -> i64 { return newSocket(family, type, protocol, error); }),
     SOCKET("Close", (i64 socket, i32* error) -> void { removeJobs(socket); *error = result(close(socket)); }),
     SOCKET("Blocking", (i64 socket, bool on, i32* error) -> void { *error = result(setBlocking(socket, on)); }),
     SOCKET("Available", (i64 socket, i32* error) -> i32 { u32 bytes = 0; *error = result(available(socket, &bytes)); return *error ? 0 : i32(bytes); }),

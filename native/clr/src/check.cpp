@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <deque>
 #include <set>
+#include <unordered_set>
 
 #include "files.h"
 #include "icalls.h"
@@ -55,6 +56,43 @@ bool leadsElsewhere(const Method* method) {
     return leadsElsewhere(method->cls);
 }
 
+// Types that are chosen for others, told apart only as far as compiled code differs by them: one
+// reference is like any other. What can be said of a method with one choice holds for all like it.
+class Shapes {
+public:
+    Class* of(Class* cls) {
+        if (!cls->definition && !cls->isArray()) return cls;
+        const auto known = classes_.find(cls);
+        if (known != classes_.end()) return known->second;
+        Class* made = cls;
+        if (cls->definition) made = instantiate(cls->definition, all(cls->arguments));
+        else if (cls->type.el == El::SzArray) made = arrayOf(argument(&cls->element->type)->cls);
+        if (!made) made = cls;
+        classes_.emplace(cls, made);
+        return made;
+    }
+    Method* of(Method* method) {
+        if (!method->cls->definition && !method->arguments) return method;
+        Method* const plain = genericDefinitionOf(method);
+        Method* const there = methodIn(of(method->cls), plain->definition ? plain->definition : plain);
+        Method* const made = method->arguments && there ? instantiate(there, all(method->arguments)) : there;
+        return made ? made : method;
+    }
+
+private:
+    std::unordered_map<Class*, Class*> classes_;
+    Type* argument(Type* type) { return isReference(type) ? &known.object->type : type->byref ? type : &of(type->cls)->type; }
+    std::vector<Type*> all(const Span<Type*>& arguments) {
+        std::vector<Type*> out;
+        for (Type* const one : arguments) out.push_back(argument(one));
+        return out;
+    }
+};
+
+// Compiles a game in two rounds. What the player can start and all that this gets to is compiled the
+// way it will run, with each choice of types. Everything else in the game is compiled as well, since
+// a game may get there in ways nobody can see from outside, but once for all choices that are alike:
+// the verdict needs no more than that.
 class Preparation {
 public:
     StoreWriter store;
@@ -65,45 +103,34 @@ public:
     const u64 room = sys::freeMemory() / 2;
     bool tooLarge = false;
 
-    void add(Method* method, Method* cause) {
-        if (!method || method->special == Special::Synthetic || !causes_.emplace(method, cause).second) return;
-        if (method->isAbstract() || containsOpen(&method->cls->type) || method->isGenericDefinition()) return;
-        if (method->isInternal()) {
-            if (isLibrary(method->cls->image)) {
-                if (!hasInternal(method)) lacking_.push_back(method);
-                return;
-            }
-            if (!sys::WINDOWS) return;       // calls to the player look different there
-        }
-        waiting_.push_back(method);
+    // The player gets to this one.
+    void reach(Method* method, Method* cause) {
+        if (!fit(method, cause) || !reached_.insert(method).second) return;
+        causes_.emplace(method, cause);
+        looked_.insert(method);
+        first_.push_back(method);
     }
-    void run() {
-        while (!waiting_.empty() && !tooLarge) {
+    void look(Method* method, Method* cause) {
+        if (!fit(method, cause)) return;
+        method = shapes_.of(method);
+        if (!looked_.insert(method).second) return;
+        causes_.emplace(method, cause);
+        second_.push_back(method);
+    }
+    void run(bool all) {
+        while (!tooLarge && (!first_.empty() || (all && !second_.empty()))) {
             if (methods % 256 == 0) tooLarge = room && sys::mostMemory() > room;
-            Method* const method = waiting_.front();
-            waiting_.pop_front();
-            std::vector<Fix> needs;
+            const bool exact = !first_.empty();
+            std::deque<Method*>& from = exact ? first_ : second_;
+            Method* const method = from.front();
+            from.pop_front();
+            Needs needs;
             std::string why;
-            if (!prepare(method, store, needs, &why)) { failed.push_back(why + chain(method)); continue; }
+            // With types chosen for the verdict alone, the code would hardly ever be of use.
+            const bool keeps = exact || (!method->cls->definition && !method->arguments);
+            if (!prepare(method, keeps ? &store : nullptr, needs, &why)) { failed.push_back(why + chain(method)); continue; }
             methods++;
-            const bool outside = method->cls->image != known.object->image;
-            for (const Fix& fix : needs) {
-                switch (fix.kind) {
-                    case SymKind::Entry: case SymKind::MethodPtr: {
-                        auto* const called = static_cast<Method*>(fix.of);
-                        if (outside && leadsElsewhere(called)) elsewhere(nameOf(called), method);
-                        add(called, method);
-                        break;
-                    }
-                    case SymKind::Table: case SymKind::Statics: case SymKind::ClassPtr: {
-                        auto* const used = static_cast<Class*>(fix.of);
-                        if (outside && leadsElsewhere(used)) elsewhere(nameOf(used), method);
-                        use(used, fix.kind == SymKind::Table, method);
-                        break;
-                    }
-                    default: break;
-                }
-            }
+            follow(method, needs, exact);
         }
     }
 
@@ -131,20 +158,118 @@ public:
     }
 
 private:
+    Shapes shapes_;
     std::vector<Method*> lacking_;
     std::vector<std::string> elsewhere_;
-    std::deque<Method*> waiting_;
+    std::deque<Method*> first_, second_;
+    std::unordered_set<Method*> reached_, looked_;
     std::unordered_map<Method*, Method*> causes_;
     std::set<std::pair<Class*, bool>> used_;
+    // For the first round: which objects there are, and what they are asked for. Under each class and
+    // interface is what belongs to it; an interface with chosen types stands for all of its choices.
+    std::unordered_set<Class*> made_;
+    std::unordered_set<Method*> asked_;
+    struct Under { std::vector<Class*> objects; std::vector<Method*> asked; };
+    std::unordered_map<Class*, Under> under_;
+
+    bool fit(Method* method, Method* cause) {
+        if (!method || method->special == Special::Synthetic || method->isAbstract() || containsOpen(&method->cls->type) || method->isGenericDefinition()) return false;
+        if (!method->isInternal()) return true;
+        if (!isLibrary(method->cls->image)) return sys::WINDOWS;      // calls to the player look different elsewhere
+        if (causes_.emplace(method, cause).second && !hasInternal(method)) lacking_.push_back(method);
+        return false;
+    }
+
+    void follow(Method* method, const Needs& needs, bool exact) {
+        const bool outside = method->cls->image != known.object->image;
+        for (const Fix& fix : needs.fixes) {
+            if (fix.how == Fix::Low) continue;                        // the other half of the same
+            switch (fix.kind) {
+                case SymKind::Entry: case SymKind::MethodPtr: {
+                    auto* const called = static_cast<Method*>(fix.of);
+                    if (outside && leadsElsewhere(called)) elsewhere(nameOf(called), method);
+                    if (exact) {
+                        reach(called, method);
+                        if (fix.kind == SymKind::MethodPtr && called->isVirtual()) ask(called, method);
+                    }
+                    look(called, method);
+                    break;
+                }
+                case SymKind::Table: case SymKind::Statics: case SymKind::ClassPtr: {
+                    auto* used = static_cast<Class*>(fix.of);
+                    if (outside && leadsElsewhere(used)) elsewhere(nameOf(used), method);
+                    // Arrays and what is in a Nullable are made by functions that are told the class.
+                    const bool makes = fix.kind == SymKind::Table || used->isArray() || used->nullable;
+                    if (used->nullable) used = used->arguments[0]->cls;
+                    bring(used, makes, method, exact);
+                    if (Class* const comparer = comparerFor(used)) {
+                        if (exact) reach(findMethod(comparer, ".ctor", 0, false), method);
+                        look(findMethod(comparer, ".ctor", 0, false), method);
+                        bring(comparer, true, method, exact);
+                    }
+                    break;
+                }
+                default: break;
+            }
+        }
+        if (exact) for (Method* const asked : needs.asked) ask(asked, method);
+    }
+
+    void bring(Class* cls, bool made, Method* cause, bool exact) {
+        if (exact) arrive(cls, made, cause);
+        use(shapes_.of(cls), made, cause);
+    }
+    // The library makes what compares values of a type by reflection, so that no code names it.
+    static Class* comparerFor(Class* cls) {
+        if (!cls->definition || cls->image != known.object->image || !same(cls->space, "System.Collections.Generic") || containsOpen(&cls->type)) return nullptr;
+        const bool equal = same(cls->name, "EqualityComparer`1");
+        if (!equal && !same(cls->name, "Comparer`1")) return nullptr;
+        Type* const of = cls->arguments[0];
+        if (of->cls->nullable || of->cls->enumType) return nullptr;
+        Class* const compares = instantiate(findKnown("System", equal ? "IEquatable`1" : "IComparable`1"), {of});
+        const bool itself = compares && needTable(of->cls) && implements(of->cls, compares);
+        Class* const general = findKnown("System.Collections.Generic", equal ? (itself ? "GenericEqualityComparer`1" : "ObjectEqualityComparer`1") : itself ? "GenericComparer`1" : "ObjectComparer`1");
+        return general ? instantiate(general, {of}) : nullptr;
+    }
 
     // Objects of a class can be asked for all of its virtual methods.
     void use(Class* cls, bool made, Method* cause) {
         if (containsOpen(&cls->type) || !used_.emplace(cls, made).second || !needTable(cls)) return;
-        add(cls->cctor, cause);
+        look(cls->cctor, cause);
         if (!made) return;
-        add(cls->finalizer, cause);
-        for (Method* const method : cls->slots) add(method, cause);
+        look(cls->finalizer, cause);
+        for (Method* const method : cls->slots) look(method, cause);
     }
+
+    // In the first round only what somebody asks for is followed.
+    void arrive(Class* cls, bool made, Method* cause) {
+        if (containsOpen(&cls->type) || !needTable(cls)) return;
+        reach(cls->cctor, cause);
+        if (!made || !made_.insert(cls).second) return;
+        reach(cls->finalizer, cause);
+        const auto join = [&](Class* above) {
+            Under& under = under_[kind(above)];
+            under.objects.push_back(cls);
+            for (Method* const asked : under.asked) answer(cls, above, asked, cause);
+        };
+        for (Class* const above : cls->supers) join(above);
+        for (Class* const above : cls->interfaces) join(above);
+    }
+    static Class* kind(Class* above) { return above->isInterface() && above->definition ? above->definition : above; }
+    void ask(Method* method, Method* cause) {
+        Class* const above = method->cls;
+        // One with types of its own is taken as it is.
+        Method* const asked = above->isInterface() && method->definition && !method->arguments ? method->definition : method;
+        if (!asked_.insert(asked).second) return;
+        Under& under = under_[kind(above)];
+        under.asked.push_back(asked);
+        for (Class* const cls : under.objects) {
+            if (!above->isInterface() || !above->definition) { answer(cls, above, asked, cause); continue; }
+            for (Class* const one : cls->interfaces) if (one->definition == above->definition) answer(cls, one, asked, cause);
+        }
+    }
+    void answer(Class* cls, Class* above, Method* asked, Method* cause) { reach(virtualTarget(cls, asked->arguments ? asked : methodIn(above, asked)), cause); }
+
     void elsewhere(const std::string& by, Method* from) { if (elsewhere_.size() < 8) elsewhere_.push_back(by + chain(from)); }
     bool made(Class* cls) const {
         for (const auto& [used, whole] : used_) if (whole && (used == cls || subclassOf(used, cls))) return true;
@@ -160,6 +285,21 @@ private:
         return all;
     }
 };
+
+// Whether the player starts a method by itself. It finds the methods of its own kind of objects by
+// their names, and others by an attribute they have for it.
+bool isStart(Method* method) {
+    Image* const image = method->cls->image;
+    if (method->token == image->entryPoint()) return true;
+    for (const Class* cls = method->cls; cls; cls = cls->parent) if (same(cls->name, "Object") && same(cls->space, "UnityEngine")) return true;
+    u32 first, last;
+    attributesOf(image, method->token, first, last);
+    for (u32 row = first; row < last; row++) {
+        const Method* const ctor = methodFromToken(image, decode(Coded::CustomAttributeType, image->get(CUSTOM_ATTRIBUTE, row, column::ATTRIBUTE_TYPE)), {});
+        if (ctor && !isLibrary(ctor->cls->image)) return true;
+    }
+    return false;
+}
 
 // The functions of Mono a player names. It looks for them when it starts, and gives up without them.
 void compareWithPlayer(const char* path, std::vector<std::string>& absent) {
@@ -244,21 +384,35 @@ bool prepareGame(const char* managed, const char* player, const char* folder) {
         course->tell();
         if (!started()) { addAllInternals(); start(from.c_str()); }
         Preparation work(code.c_str());
+        const auto finishes = [&] {
+            if (!work.tooLarge) return true;
+            course->now += ", as it took more than half of the free memory";
+            course->tell();
+            noteSink = nullptr;
+            return false;
+        };
+        std::vector<std::pair<std::string, Assembly*>> game;
         for (const std::string& name : librariesIn(from)) {
             std::string why;
             // Libraries that are not C# lie among them at times.
             Assembly* const assembly = loadAssembly((from + "/" + name).c_str(), &why);
-            if (!assembly || isLibrary(assembly->image)) continue;
+            if (assembly && !isLibrary(assembly->image)) game.emplace_back(name, assembly);
+        }
+        std::vector<std::string> told;                       // what is wrong is told in the second round
+        for (const auto& [name, assembly] : game) eachMethod(assembly, told, [&](Method* method) { if (isStart(method)) work.reach(method, nullptr); });
+        // What the engine itself throws, or starts on other threads.
+        for (const char* const name : {"NullReferenceException", "IndexOutOfRangeException", "DivideByZeroException", "OverflowException", "InvalidCastException", "ArrayTypeMismatchException"}) work.reach(findMethod(findKnown("System", name), ".ctor", 0, false), nullptr);
+        work.reach(findMethod(findKnown("System.Threading", "_ThreadPoolWaitCallback"), "PerformWaitCallback", 0), nullptr);
+        course->now = "what the player gets to";
+        course->tell();
+        work.run(false);
+        if (!finishes()) return false;
+        for (const auto& [name, assembly] : game) {
             course->now = name;
             course->tell();
-            eachMethod(assembly, work.failed, [&](Method* method) { work.look(method->cls); work.add(method, nullptr); });
-            work.run();
-            if (work.tooLarge) {
-                course->now = name + ", as it took more than half of the free memory";
-                course->tell();
-                noteSink = nullptr;
-                return false;
-            }
+            eachMethod(assembly, work.failed, [&](Method* method) { work.look(method->cls); work.look(method, nullptr); });
+            work.run(true);
+            if (!finishes()) return false;
         }
         work.judge();
         const u64 bytes = work.store.bytes();

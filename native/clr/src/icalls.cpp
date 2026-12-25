@@ -19,7 +19,7 @@ namespace clr {
 
 namespace {
 std::recursive_mutex internalLock;
-std::unordered_map<std::string, void*>& own() { static std::unordered_map<std::string, void*> all; return all; }
+std::unordered_map<std::string, Internal>& own() { static std::unordered_map<std::string, Internal> all; return all; }
 std::unordered_map<std::string, const void*>& others() { static std::unordered_map<std::string, const void*> all; return all; }
 
 const char* shortName(const Class* cls) {
@@ -51,10 +51,12 @@ namespace {
 void* find(Method* method, bool* foreign) {
     Method* const from = method->definition ? method->definition : method;
     const std::string name = nameOf(from->cls) + "::" + from->name;
-    const std::string whole = name + "(" + parametersOf(from->signature()) + ")";
+    const Sig* const sig = from->signature();
+    const std::string whole = name + "(" + parametersOf(sig) + ")";
+    const size_t given = sig->params.count + (sig->hasThis ? 1 : 0);
     const Guard guard(internalLock);
     *foreign = false;
-    for (const std::string& key : {whole, name}) if (const auto found = own().find(key); found != own().end()) return found->second;
+    for (const std::string& key : {whole, name}) if (const auto found = own().find(key); found != own().end() && found->second.takes == given) return found->second.function;
     for (const std::string& key : {whole, name}) if (const auto found = others().find(key); found != others().end()) { *foreign = sys::isForeign(found->second); return const_cast<void*>(found->second); }
     return nullptr;
 }
@@ -62,7 +64,7 @@ void* find(Method* method, bool* foreign) {
 
 void addInternals(const Internal* first, size_t count) {
     const Guard guard(internalLock);
-    for (size_t n = 0; n < count; n++) own().emplace(first[n].name, first[n].function);
+    for (size_t n = 0; n < count; n++) own().emplace(first[n].name, first[n]);
 }
 void addInternalCall(const char* name, const void* function) {
     const Guard guard(internalLock);

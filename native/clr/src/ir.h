@@ -166,6 +166,7 @@ struct Compiler {
     void layout();
     std::vector<u32> words;
     std::vector<Fix> fixes;
+    std::vector<Method*> asked;  // called by way of an object's table
     Code* emit();
 };
 

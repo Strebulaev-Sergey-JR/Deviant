@@ -8,6 +8,8 @@ using System.Threading;
 
 // What a game's own code looks like from the player's side: classes it finds by name, methods it
 // calls, functions of its own that are called back.
+// What a player makes by itself is known by this parent.
+namespace UnityEngine { public class Object { } }
 namespace Guest {
     public struct Vector { public float x, y, z; public Vector(float a, float b, float c) { x = a; y = b; z = c; } public override string ToString() { return x + "," + y + "," + z; } }
     public struct Large { public double a, b, c, d; }
@@ -38,7 +40,7 @@ namespace Guest {
     public delegate Large Bigger(Large value, int by);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int Counter(int n);
 
-    [Mark("the base", Order = 3)] public abstract class Behaviour {
+    [Mark("the base", Order = 3)] public abstract class Behaviour : UnityEngine.Object {
         public string name = "none"; protected int updates; public static int alive; public Behaviour other;
         public Behaviour() { Interlocked.Increment(ref alive); }
         public virtual void Update(float time) { updates++; }

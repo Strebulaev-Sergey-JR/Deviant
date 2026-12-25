@@ -201,15 +201,15 @@ static Code* takeStored(Method* method, std::vector<u32>& words, std::vector<Fix
     return storedCode(method, words, fixes);
 }
 
-bool prepare(Method* method, StoreWriter& store, std::vector<Fix>& needs, std::string* why) {
+bool prepare(Method* method, StoreWriter* store, Needs& needs, std::string* why) {
     const Guard guard(compileLock);
     if (specialCode(method)) return true;
     Compiler compiler;
     compiler.ahead = true;
     Code* const code = translate(compiler, method, why);
     if (!code) return false;
-    store.add(compiler, *code);
-    needs = std::move(compiler.fixes);
+    if (store) store->add(compiler, *code);
+    needs = {std::move(compiler.fixes), std::move(compiler.asked)};
     delete code;
     return true;
 }

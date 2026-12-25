@@ -82,9 +82,13 @@ i32 lineAt(const Code* code, u64 pc);
 // The compiler. The entry can be called at once.
 void* compile(Method* method, std::string* why = nullptr);
 class StoreWriter;
-// The same, but it is only written down for later. What it needs is told, so that this can be prepared
-// as well.
-bool prepare(Method* method, StoreWriter& store, std::vector<Fix>& needs, std::string* why);
+struct Needs {
+    std::vector<Fix> fixes;              // what its code names
+    std::vector<Method*> asked;          // what it calls without knowing whose method that will be
+};
+// The same, but it is only written down for later, or only looked at when there is no store. What it
+// needs is told, so that this can be prepared as well.
+bool prepare(Method* method, StoreWriter* store, Needs& needs, std::string* why);
 extern void (*whenCompiled)(const Compiler& compiler, const Code& code);   // for tests that want to look
 
 // Pieces of machine code that cannot be said in C++.

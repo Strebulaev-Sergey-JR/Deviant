@@ -29,10 +29,39 @@ cp --update=none "$(dirname "$pointers")"/*.dll managed/
 for library in mscorlib System System.Core System.Xml System.Xml.Linq System.Numerics System.Configuration System.Security Mono.Security System.Runtime.Serialization; do
   cp "$(find /usr/lib/mono/4.5 /usr/lib/mono/gac -name $library.dll | head -1)" managed/
 done
+# A program that uses it, for what is compiled the way it runs.
+cat > program.cs <<'PROGRAM'
+using System.IO;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+static class Program {
+    static int Main() {
+        var tree = CSharpSyntaxTree.ParseText("class A { int f(int n) { return n < 2 ? n : f(n - 1) + f(n - 2); } }");
+        var made = CSharpCompilation.Create("a", new[] { tree }, new[] { MetadataReference.CreateFromFile(typeof(object).Assembly.Location) }, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using (var to = new MemoryStream()) return made.Emit(to).Success ? 0 : 1;
+    }
+}
+PROGRAM
+mcs -nologo -r:managed/Microsoft.CodeAnalysis.dll -r:managed/Microsoft.CodeAnalysis.CSharp.dll -r:managed/System.Collections.Immutable.dll -r:managed/netstandard.dll -out:program.exe program.cs
+cp program.exe managed/program.dll
 printf 'x\0mono_jit_init_version\0mono_runtime_invoke\0' > player.dll
 
+# Every second, where its memory is. The last picture is told, by what each part of it is.
+picture() {
+  local id
+  while sleep 1; do
+    id=$(ps -eo rss=,pid=,args= | grep 'managed player.dll store$' | sort -n | tail -1 | awk '{print $2}')
+    [ -n "$id" ] && cat "/proc/$id/smaps" > smaps.now 2> /dev/null && [ -s smaps.now ] && mv smaps.now smaps
+  done
+}
+picture &
+watcher=$!
 code=0
 timeout 600 "$@" managed player.dll store > log 2>&1 || code=$?
+kill $watcher
+awk '/^[0-9a-f]+-[0-9a-f]+ /{name = $6 ? $6 : "nameless"; sub(".*/", "", name); from = $1}
+     /^Rss:/{sum[name] += $2; all += $2; if ($2 > 6000) large = large sprintf("  %s %s %d KB\n", from, name, $2)}
+     END{printf "memory: %d MB in all\n", all / 1024; for (name in sum) if (sum[name] > 1500) printf "  %s %d KB\n", name, sum[name] | "sort -k2 -nr"; close("sort -k2 -nr"); printf "%s", large}' smaps || true
 echo "ended with $code: $(tail -1 store/verdict)"
 grep -v '^not needed' store/verdict | cut -c1-300 | sed -n 1,60p
 [ $code -le 1 ] && tail -1 store/verdict | grep -q 'MB at most$' || { tail -40 log; exit 1; }

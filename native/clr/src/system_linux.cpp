@@ -440,7 +440,8 @@ void* allocateNative(size_t size) { return malloc(size ? size : 1); }
 void freeNative(void* at) { free(at); }
 void* reallocateNative(void* at, size_t size) { return realloc(at, size ? size : 1); }
 void* loadLibrary(const char* name, std::string* why) {
-    void* const library = dlopen(*name ? name : nullptr, RTLD_LAZY);
+    // By that name there is only a text for the linker.
+    void* const library = dlopen(!strcmp(name, "libc") ? "libc.so.6" : *name ? name : nullptr, RTLD_LAZY);
     if (!library && why) *why = dlerror();
     return library;
 }
