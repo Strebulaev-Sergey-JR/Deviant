@@ -30,7 +30,6 @@
     <string name="error_attempt_expired">Час на вхід вийшов. Спробуй ще раз.</string>
     <string name="qr_placeholder">QR-код</string>
     <string name="one_phone">Маєш лише цей телефон?</string>
-    <string name="not_affiliated">Не пов’язано з Valve. Steam є товарним знаком Valve Corporation.</string>
     <string name="update">Оновити застосунок</string>
     <string name="tab_library">Бібліотека</string>
     <string name="tab_settings">Налаштування</string>
@@ -140,7 +139,7 @@
     <string name="step_download">Завантажуємо підтримку Windows: %1$d %%</string>
     <string name="step_check">Перевіряємо завантажене…</string>
     <string name="step_unpack">Розпаковуємо…</string>
-    <string name="step_steam_download">Завантажуємо Steam із серверів Valve…</string>
+    <string name="step_steam_download">Завантажуємо Steam…</string>
     <string name="step_steam_install">Встановлюємо Steam…</string>
     <string name="signing_in_steam">Входимо в Steam…</string>
     <string name="step_steam_start">Запускаємо Steam…</string>
@@ -165,11 +164,11 @@
         <item>Низька</item>
     </string-array>
     <string-array name="direct3d">
-        <item>Звичайний (DXVK)</item>
+        <item>Звичайний</item>
         <item>Deviant, пробний</item>
     </string-array>
     <string-array name="translators">
-        <item>Звичайна (FEX)</item>
+        <item>Звичайна</item>
         <item>Deviant, пробна</item>
     </string-array>
     <string-array name="screens">

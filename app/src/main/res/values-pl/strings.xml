@@ -30,7 +30,6 @@
     <string name="error_attempt_expired">Czas na zalogowanie minął. Spróbuj ponownie.</string>
     <string name="qr_placeholder">Kod QR</string>
     <string name="one_phone">Masz tylko ten telefon?</string>
-    <string name="not_affiliated">Bez powiązań z Valve. Steam jest znakiem towarowym Valve Corporation.</string>
     <string name="update">Zaktualizuj aplikację</string>
     <string name="tab_library">Biblioteka</string>
     <string name="tab_settings">Ustawienia</string>
@@ -140,7 +139,7 @@
     <string name="step_download">Pobieranie obsługi Windows: %1$d%%</string>
     <string name="step_check">Sprawdzanie pobranych plików…</string>
     <string name="step_unpack">Rozpakowywanie…</string>
-    <string name="step_steam_download">Pobieranie Steam z serwerów Valve…</string>
+    <string name="step_steam_download">Pobieranie Steam…</string>
     <string name="step_steam_install">Instalowanie Steam…</string>
     <string name="signing_in_steam">Logowanie do Steam…</string>
     <string name="step_steam_start">Uruchamianie Steam…</string>
@@ -165,11 +164,11 @@
         <item>Niska</item>
     </string-array>
     <string-array name="direct3d">
-        <item>Standardowy (DXVK)</item>
+        <item>Standardowy</item>
         <item>Deviant, eksperymentalny</item>
     </string-array>
     <string-array name="translators">
-        <item>Standardowa (FEX)</item>
+        <item>Standardowa</item>
         <item>Deviant, eksperymentalna</item>
     </string-array>
     <string-array name="screens">

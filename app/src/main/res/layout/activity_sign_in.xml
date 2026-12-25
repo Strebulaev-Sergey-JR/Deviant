@@ -216,12 +216,6 @@
                         android:layout_marginTop="10dp"
                         android:text="@string/back_to_qr" />
                 </LinearLayout>
-
-                <TextView
-                    style="@style/Note"
-                    android:layout_marginTop="16dp"
-                    android:text="@string/not_affiliated"
-                    android:textSize="11sp" />
             </app.gamedeck.FormLayout>
         </LinearLayout>
     </ScrollView>

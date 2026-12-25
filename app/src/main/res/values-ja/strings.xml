@@ -30,7 +30,6 @@
     <string name="error_attempt_expired">サインインが時間切れになりました。やり直してください。</string>
     <string name="qr_placeholder">QR コード</string>
     <string name="one_phone">このスマホしかない場合は</string>
-    <string name="not_affiliated">Valve とは関係ありません。Steam は Valve Corporation の商標です。</string>
     <string name="update">アプリを更新</string>
     <string name="tab_library">ライブラリ</string>
     <string name="tab_settings">設定</string>
@@ -140,7 +139,7 @@
     <string name="step_download">Windows の実行環境をダウンロード中：%1$d%%</string>
     <string name="step_check">ダウンロードを確認中…</string>
     <string name="step_unpack">展開中…</string>
-    <string name="step_steam_download">Valve から Steam をダウンロード中…</string>
+    <string name="step_steam_download">Steam をダウンロード中…</string>
     <string name="step_steam_install">Steam をインストール中…</string>
     <string name="signing_in_steam">Steam にサインイン中…</string>
     <string name="step_steam_start">Steam を起動中…</string>
@@ -165,11 +164,11 @@
         <item>低</item>
     </string-array>
     <string-array name="direct3d">
-        <item>標準（DXVK）</item>
+        <item>標準</item>
         <item>Deviant（試験版）</item>
     </string-array>
     <string-array name="translators">
-        <item>標準（FEX）</item>
+        <item>標準</item>
         <item>Deviant（試験版）</item>
     </string-array>
     <string-array name="screens">
