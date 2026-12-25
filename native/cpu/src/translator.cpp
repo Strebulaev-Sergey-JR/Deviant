@@ -48,7 +48,7 @@ uint64_t Translator::sumOf(const uint8_t* bytes, size_t size) {
 
 bool Translator::isSame(const Run& run) const {
     std::vector<uint8_t> now(run.length);
-    if (options.read(options.context, run.pc, now.data(), run.length) != run.length) return false;
+    if (options.read(options.context, run.pc, now.data(), run.length, false) != run.length) return false;
     // Only what was read is watched from then on.
     return careOf(run.pc, run.length) == run.care && sumOf(now.data(), run.length) == run.sum;
 }
