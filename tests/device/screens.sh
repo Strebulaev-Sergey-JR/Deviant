@@ -89,6 +89,12 @@ upright() {
     demo; sleep 4; tap filter_phone && shot b-filter
     tap sort && shot b-sort
     demo; sleep 4; tap tab_settings && tap Theme && shot d-themes && tap "Plum" && sleep 3 && shot d-plum
+    # Leaving the app puts the icon of the theme on the home screen.
+    on input keyevent KEYCODE_HOME; sleep 5
+    icon=$(on cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $package | tail -1 | tr -d '\r')
+    case $icon in *icon.ThemePlum) say "PASS the icon follows the theme" ;; *) say "FAIL the icon follows the theme: $icon"; failed=1 ;; esac
+    on am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p $package >/dev/null; sleep 5; shot d-plum-icon
+    on input keyevent KEYCODE_HOME; sleep 2; on input swipe 540 1800 540 300 300; sleep 3; shot d-plum-home
     demo; sleep 4; shot d-plum-library; tap resume && tap row_name && tap "Settings preset" && shot d-presets
     demo --ez empty true; sleep 5; shot c-empty
     tap tab_steam; sleep 3; shot c-steam

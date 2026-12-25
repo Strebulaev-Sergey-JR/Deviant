@@ -26,12 +26,176 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
             android:exported="true"
             android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="fullUser">
+            android:screenOrientation="fullUser" />
+
+        <!-- The icons on the home screen, one for each look: LauncherIcon keeps exactly one of them on. -->
+        <activity-alias
+            android:name=".icon.ThemeMidnight"
+            android:targetActivity=".SignInActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.ThemeBlack"
+            android:targetActivity=".SignInActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_black">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.ThemeGraphite"
+            android:targetActivity=".SignInActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_graphite">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.ThemeOcean"
+            android:targetActivity=".SignInActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_ocean">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.ThemePlum"
+            android:targetActivity=".SignInActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_plum">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.ThemeForest"
+            android:targetActivity=".SignInActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_forest">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.ThemeWine"
+            android:targetActivity=".SignInActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_wine">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.AccentBlue"
+            android:targetActivity=".SignInActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_accent_blue">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.AccentCyan"
+            android:targetActivity=".SignInActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_accent_cyan">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.AccentViolet"
+            android:targetActivity=".SignInActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_accent_violet">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.AccentPink"
+            android:targetActivity=".SignInActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_accent_pink">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.AccentRed"
+            android:targetActivity=".SignInActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_accent_red">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.AccentOrange"
+            android:targetActivity=".SignInActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_accent_orange">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.AccentYellow"
+            android:targetActivity=".SignInActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_accent_yellow">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <activity
             android:name=".ShellActivity"
