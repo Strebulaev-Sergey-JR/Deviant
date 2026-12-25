@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "GameDeck"
+rootProject.name = "Deviant"
 include(":app")

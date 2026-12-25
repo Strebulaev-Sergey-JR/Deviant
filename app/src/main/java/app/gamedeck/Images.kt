@@ -38,6 +38,8 @@ class Images(private val folder: File) {
 
     fun header(view: ImageView, appId: Int, address: String) = load(view, appId, address, 1)
 
+    fun picture(view: ImageView, address: String) = load(view, 0, address, 1)
+
     fun trim() = memory.evictAll()
 
     fun close() {

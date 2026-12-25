@@ -29,6 +29,9 @@ class GamePage(
         val installed = { game?.let { onPhone(it) } == true }
         rows.group()
         rows.action(R.drawable.ic_tune, R.string.launch_settings, shown = installed) { game?.let(options) }
+        rows.toggle(R.drawable.ic_star, R.string.favorite, R.string.favorite_note, on = { game?.let { it.appId in Favorites.all(activity) } == true }) { on ->
+            game?.let { Favorites.set(activity, it.appId, on) }
+        }
         rows.action(R.drawable.ic_refresh, R.string.option_update, opens = false, shown = installed) {
             game?.let {
                 Games.recheck(activity, it.appId)
@@ -118,7 +121,7 @@ class GamePage(
     /** The picture stands right before the words, in the middle of the button. */
     private fun Button.put(icon: Int, words: Int) {
         val picture = context.getDrawable(icon)!!.mutate().apply {
-            setTint(context.getColor(R.color.on_accent))
+            setTint(context.themed(R.attr.onAccent))
             // A little lower: letters stand below the middle of their line.
             setBounds(0, px(2), px(22), px(24))
         }

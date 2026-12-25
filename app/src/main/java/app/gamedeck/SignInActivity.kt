@@ -21,6 +21,7 @@ class SignInActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Look.apply(this)
         val saved = SessionStore(this).load()
         if (saved != null && saved.expiresAt !in 1..System.currentTimeMillis() / 1000) {
             SignIn.adopt(saved)

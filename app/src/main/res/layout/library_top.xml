@@ -54,7 +54,7 @@
                     style="@style/Note"
                     android:fontFamily="sans-serif-medium"
                     android:text="@string/jump_back_in"
-                    android:textColor="@color/accent" />
+                    android:textColor="?attr/accent" />
 
                 <TextView
                     android:id="@+id/resume_name"
@@ -63,7 +63,7 @@
                     android:ellipsize="end"
                     android:fontFamily="sans-serif-medium"
                     android:maxLines="1"
-                    android:textColor="@color/text"
+                    android:textColor="?attr/text"
                     android:textSize="20sp" />
 
                 <TextView android:id="@+id/resume_info" style="@style/Note" android:ellipsize="end" android:maxLines="1" />
@@ -79,7 +79,7 @@
                 android:padding="13dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_play"
-                android:tint="@color/on_accent"
+                android:tint="?attr/onAccent"
                 android:visibility="gone" />
         </LinearLayout>
     </app.gamedeck.HeroLayout>
@@ -115,27 +115,27 @@
         <ProgressBar android:id="@+id/downloading_bar" style="@style/Bar" android:layout_marginTop="10dp" />
     </LinearLayout>
 
-    <HorizontalScrollView
+    <app.gamedeck.FlowLayout
         android:id="@+id/filters"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="14dp"
-        android:scrollbars="none">
+        android:layout_marginBottom="14dp">
 
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
+        <TextView android:id="@+id/filter_all" style="@style/Chip" />
 
-            <TextView android:id="@+id/filter_all" style="@style/Chip" />
+        <TextView android:id="@+id/filter_phone" style="@style/Chip" />
 
-            <TextView android:id="@+id/filter_phone" style="@style/Chip" android:layout_marginStart="8dp" />
+        <TextView android:id="@+id/filter_unfinished" style="@style/Chip" />
 
-            <TextView
-                android:id="@+id/sort"
-                style="@style/Chip"
-                android:layout_marginStart="8dp"
-                android:drawableStart="@drawable/ic_sort" />
-        </LinearLayout>
-    </HorizontalScrollView>
+        <TextView android:id="@+id/filter_favorite" style="@style/Chip" />
+
+        <TextView android:id="@+id/filter_played" style="@style/Chip" />
+
+        <TextView android:id="@+id/filter_new" style="@style/Chip" />
+
+        <TextView
+            android:id="@+id/sort"
+            style="@style/Chip"
+            android:drawableStart="@drawable/ic_sort" />
+    </app.gamedeck.FlowLayout>
 </LinearLayout>

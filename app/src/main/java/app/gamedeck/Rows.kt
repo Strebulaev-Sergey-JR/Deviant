@@ -36,24 +36,18 @@ class Rows(private val column: LinearLayout) {
         column.addView(group)
     }
 
-    /** A row that only tells something. */
-    fun info(icon: Int, name: String, note: () -> String? = { null }, value: () -> String? = { null }): View =
-        row(icon, name, note, value).also {
-            it.background = null
-            it.findViewById<TextView>(R.id.row_value).setTextColor(context.getColor(R.color.text_muted))
-        }
-
     /** A row that does something or opens something; [value] is what is chosen now. */
     fun action(
         icon: Int,
         name: Int,
         note: Int? = null,
+        detail: () -> String? = { note?.let(context::getString) },
         danger: Boolean = false,
         opens: Boolean = true,
         shown: () -> Boolean = { true },
         value: () -> String? = { null },
         done: () -> Unit,
-    ): View = row(icon, context.getString(name), { note?.let(context::getString) }, value, shown).apply {
+    ): View = row(icon, context.getString(name), detail, value, shown).apply {
         if (danger) {
             val color = context.getColor(R.color.danger)
             findViewById<TextView>(R.id.row_name).setTextColor(color)

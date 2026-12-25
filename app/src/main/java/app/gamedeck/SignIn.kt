@@ -59,7 +59,7 @@ object SignIn {
     private var started = false
     private var listener: ((SignInState) -> Unit)? = null
 
-    private val deviceName = "GameDeck (${Build.MODEL})"
+    private val deviceName = "Deviant (${Build.MODEL})"
 
     fun adopt(saved: Session) {
         session = saved

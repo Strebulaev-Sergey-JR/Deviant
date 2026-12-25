@@ -88,6 +88,8 @@ upright() {
     pages a
     demo; sleep 4; tap filter_phone && shot b-filter
     tap sort && shot b-sort
+    demo; sleep 4; tap tab_settings && tap Theme && shot d-themes && tap "Plum" && sleep 3 && shot d-plum
+    demo; sleep 4; shot d-plum-library; tap resume && tap row_name && tap "Settings preset" && shot d-presets
     demo --ez empty true; sleep 5; shot c-empty
     tap tab_steam; sleep 3; shot c-steam
 }

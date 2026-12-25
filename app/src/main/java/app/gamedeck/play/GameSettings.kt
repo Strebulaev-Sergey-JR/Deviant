@@ -4,6 +4,35 @@ import android.content.Context
 import org.json.JSONObject
 import java.io.File
 
+/**
+ * Ready mixes of the settings that decide speed and picture. Controls, the program and what is
+ * typed for it are the player's and stay as they are.
+ */
+enum class Preset {
+    RECOMMENDED, FASTER, PICTURE, BATTERY, COMPATIBLE;
+
+    fun apply(to: GameSettings): GameSettings {
+        val d = GameSettings()
+        val base = to.copy(
+            screen = d.screen, frameLimit = d.frameLimit, textures = d.textures, direct3d = d.direct3d,
+            translator = d.translator, avx = d.avx, fastSync = d.fastSync, fastCores = d.fastCores,
+            fastTranslation = d.fastTranslation, shortQueue = d.shortQueue,
+        )
+        return when (this) {
+            RECOMMENDED -> base
+            FASTER -> base.copy(screen = Screen.LOW, textures = Textures.HALF, fastTranslation = true)
+            PICTURE -> base.copy(screen = Screen.NATIVE, textures = Textures.FULL)
+            BATTERY -> base.copy(screen = Screen.LOW, frameLimit = FrameLimit.THIRTY)
+            COMPATIBLE -> base.copy(fastSync = false)
+        }
+    }
+
+    companion object {
+        /** The mix these settings are, or null for the player's own. */
+        fun of(settings: GameSettings) = entries.firstOrNull { it.apply(settings) == settings }
+    }
+}
+
 enum class Screen { AUTO, LOW, HIGH, NATIVE, CLASSIC }
 
 enum class FrameLimit(val value: String?) { GAME(null), DISPLAY("screen"), SIXTY("60"), THIRTY("30") }
@@ -11,10 +40,10 @@ enum class FrameLimit(val value: String?) { GAME(null), DISPLAY("screen"), SIXTY
 /** How large the textures of a game are loaded: AUTO goes by the phone's memory. */
 enum class Textures(val skipped: String?) { AUTO(null), FULL("0"), HALF("1"), QUARTER("2") }
 
-/** Whose Direct3D, from 8 to 11, a game draws with: the ready-made DXVK or GameDeck's own. */
+/** Whose Direct3D, from 8 to 11, a game draws with: the ready-made DXVK or Deviant's own. */
 enum class Direct3D { READY, OWN }
 
-/** What turns a game's x86 instructions into the phone's own: the ready-made FEX or GameDeck's own. */
+/** What turns a game's x86 instructions into the phone's own: the ready-made FEX or Deviant's own. */
 enum class Translator { READY, OWN }
 
 enum class Controls { GAMEPAD, KEYS, HIDDEN }
@@ -38,7 +67,7 @@ data class GameSettings(
     val textures: Textures = Textures.AUTO,
     val direct3d: Direct3D = Direct3D.READY,
     val translator: Translator = Translator.READY,
-    /** GameDeck's own translator tells the game that the processor has AVX. */
+    /** Deviant's own translator tells the game that the processor has AVX. */
     val avx: Boolean = false,
     val fastSync: Boolean = true,
     val fastCores: Boolean = false,

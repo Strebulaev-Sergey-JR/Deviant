@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">GameDeck</string>
+    <string name="app_name" translatable="false">Deviant</string>
     <string name="tab_steam" translatable="false">Steam</string>
     <string name="language_tag">en</string>
     <string name="sign_in_title">Sign in to Steam</string>
@@ -31,7 +31,6 @@
     <string name="error_session_expired">Your sign-in expired. Sign in again.</string>
     <string name="error_attempt_expired">The sign-in attempt timed out. Try again.</string>
     <string name="qr_placeholder">QR code</string>
-    <string name="qr_interval">The code changes about every 20 seconds.</string>
     <string name="one_phone">Only have this phone?</string>
     <string name="not_affiliated">Not affiliated with Valve. Steam is a trademark of Valve Corporation.</string>
     <string name="update">Update the app</string>
@@ -44,14 +43,14 @@
     <string name="language">Language</string>
     <string name="language_phone">Same as the phone</string>
     <string name="version_label">Version</string>
-    <string name="free_space">Free space</string>
+    <string name="free_space">Storage space for games</string>
     <string name="phone_ready">Has what running games needs</string>
     <string name="phone_needs_arm64">Games need a 64-bit ARM phone</string>
     <string name="phone_other_graphics">Experimental: games use this chip\'s own graphics driver, which is less tested than Snapdragon</string>
-    <string name="steam_client">Steam for Windows</string>
-    <string name="steam_client_note">Valve\'s own client. Games that need Steam start it by themselves.</string>
-    <string name="windows_test">Test Windows</string>
-    <string name="windows_test_note">Downloads about 90 MB (600 MB on the phone) and runs two small Windows programs</string>
+    <string name="steam_client">Open Steam for Windows</string>
+    <string name="steam_client_note">You rarely need this: games that require Steam start it themselves</string>
+    <string name="windows_test">Check that games can start</string>
+    <string name="windows_test_note">Runs a short test. Downloads about 90 MB, takes 600 MB of storage</string>
     <string name="copy_report">Copy report</string>
     <string name="copied">Copied</string>
     <string name="search">Search your games</string>
@@ -100,36 +99,36 @@
     <string name="launch_settings">Launch settings</string>
     <string name="group_picture">Picture</string>
     <string name="group_controls">Controls</string>
-    <string name="group_speed">Speed</string>
-    <string name="group_start">Start</string>
-    <string name="option_screen">Resolution</string>
-    <string name="option_screen_note">Lower is faster</string>
-    <string name="option_frame_limit">Frame rate</string>
-    <string name="option_textures">Textures</string>
-    <string name="option_textures_note">Smaller ones take less memory</string>
-    <string name="option_direct3d">Direct3D 8 to 11</string>
-    <string name="option_direct3d_note">What draws the picture</string>
-    <string name="option_translator">Processor translation</string>
-    <string name="option_translator_note">What turns the game\'s commands into the phone\'s</string>
-    <string name="option_avx">AVX instructions</string>
-    <string name="option_avx_note">Turn on if the game asks for AVX. Others may get slower</string>
-    <string name="picture_stretched">Fill the whole screen</string>
-    <string name="picture_stretched_note">May change the shape of the picture</string>
-    <string name="option_fps">Frame counter</string>
+    <string name="group_speed">Speed and stability</string>
+    <string name="group_start">Game start (for experts)</string>
+    <string name="option_screen">Picture sharpness</string>
+    <string name="option_screen_note">Less sharp runs faster</string>
+    <string name="option_frame_limit">Frames per second limit</string>
+    <string name="option_textures">Surface detail</string>
+    <string name="option_textures_note">Lower detail uses less RAM, so games close less often</string>
+    <string name="option_direct3d">Graphics engine</string>
+    <string name="option_direct3d_note">Change it if the picture is broken or black</string>
+    <string name="option_translator">PC processor emulation</string>
+    <string name="option_translator_note">Change it if the game does not start or crashes</string>
+    <string name="option_avx">AVX support</string>
+    <string name="option_avx_note">Turn on only if the game says it needs AVX</string>
+    <string name="picture_stretched">Stretch to the whole screen</string>
+    <string name="picture_stretched_note">Removes black bars, shapes may look wider</string>
+    <string name="option_fps">Show frames per second</string>
     <string name="controls">Screen controls</string>
     <string name="touch">Touch</string>
-    <string name="option_short_queue">Less input delay</string>
-    <string name="option_short_queue_note">May lower the frame rate</string>
-    <string name="option_fast_cores">Fast cores only</string>
-    <string name="option_fast_cores_note">Can help when frames come unevenly</string>
-    <string name="option_fast_translation">Faster translation</string>
-    <string name="option_fast_translation_note">Some games crash with it</string>
-    <string name="option_fast_sync">Fast thread sync</string>
-    <string name="option_fast_sync_note">Turn it off if the game hangs</string>
-    <string name="option_program">Program</string>
-    <string name="option_arguments">Extra arguments</string>
-    <string name="option_steam">Start Steam</string>
-    <string name="option_steam_note">Only for a game that asks for it</string>
+    <string name="option_short_queue">Faster response to touches</string>
+    <string name="option_short_queue_note">The game may become less smooth</string>
+    <string name="option_fast_cores">Use only powerful cores</string>
+    <string name="option_fast_cores_note">Try it if the game stutters. The phone heats more</string>
+    <string name="option_fast_translation">Speed up the processor emulation</string>
+    <string name="option_fast_translation_note">More speed, but some games crash</string>
+    <string name="option_fast_sync">Speed up parallel work</string>
+    <string name="option_fast_sync_note">Turn off if the game freezes</string>
+    <string name="option_program">Which file starts the game</string>
+    <string name="option_arguments">Launch commands</string>
+    <string name="option_steam">Start Steam with the game</string>
+    <string name="option_steam_note">Turn on if the game complains that Steam is not running</string>
     <string name="option_reset">Reset to defaults</string>
     <string name="option_reset_question">Reset all launch settings of this game?</string>
     <string name="option_update">Check for a new version</string>
@@ -159,38 +158,139 @@
     <string name="quit_game">Quit game</string>
     <string-array name="texture_sizes">
         <item>Automatic</item>
-        <item>Full size</item>
-        <item>Half size, less memory</item>
-        <item>Quarter size, least memory</item>
+        <item>High</item>
+        <item>Medium</item>
+        <item>Low</item>
     </string-array>
     <string-array name="direct3d">
-        <item>DXVK</item>
-        <item>GameDeck\'s own (experimental)</item>
+        <item>Standard (DXVK)</item>
+        <item>Deviant, experimental</item>
     </string-array>
     <string-array name="translators">
-        <item>FEX</item>
-        <item>GameDeck\'s own (experimental)</item>
+        <item>Standard (FEX)</item>
+        <item>Deviant, experimental</item>
     </string-array>
     <string-array name="screens">
         <item>Automatic</item>
-        <item>Faster (540p)</item>
-        <item>Sharper (1080p)</item>
-        <item>Full screen resolution</item>
+        <item>Low (540p)</item>
+        <item>High (1080p)</item>
+        <item>Maximum</item>
         <item>800×600</item>
     </string-array>
     <string-array name="frame_limits">
-        <item>The game decides</item>
-        <item>Every screen refresh</item>
+        <item>No limit</item>
+        <item>Match the screen</item>
         <item>60</item>
         <item>30</item>
     </string-array>
     <string-array name="controls">
-        <item>Controller</item>
+        <item>Gamepad</item>
         <item>Keyboard keys</item>
-        <item>Hidden</item>
+        <item>Nothing</item>
     </string-array>
     <string-array name="touch_modes">
-        <item>Direct</item>
-        <item>Trackpad</item>
+        <item>Tap where you press</item>
+        <item>Like a laptop touchpad</item>
+    </string-array>
+    <string name="filter_unfinished">Not finished</string>
+    <string name="filter_favorite">Favorites</string>
+    <string name="filter_played">Played</string>
+    <string name="filter_new">Never played</string>
+    <string name="favorite">Favorite</string>
+    <string name="favorite_note">Find it quickly in the library</string>
+    <string name="settings_look">Look</string>
+    <string name="theme">Theme</string>
+    <string name="theme_own">My own</string>
+    <string name="theme_background">Background color</string>
+    <string name="theme_accent">Button color</string>
+    <string name="back_midnight">Dark blue</string>
+    <string name="back_black">Black</string>
+    <string name="back_graphite">Gray</string>
+    <string name="back_ocean">Sea</string>
+    <string name="back_plum">Purple</string>
+    <string name="back_forest">Green</string>
+    <string name="back_wine">Burgundy</string>
+    <string name="colour_green">Green</string>
+    <string name="colour_blue">Blue</string>
+    <string name="colour_cyan">Turquoise</string>
+    <string name="colour_violet">Violet</string>
+    <string name="colour_pink">Pink</string>
+    <string name="colour_red">Red</string>
+    <string name="colour_orange">Orange</string>
+    <string name="colour_yellow">Yellow</string>
+    <string name="theme_midnight">Midnight</string>
+    <string name="theme_oled">Pure black</string>
+    <string name="theme_graphite">Graphite</string>
+    <string name="theme_ocean">Ocean</string>
+    <string name="theme_plum">Plum</string>
+    <string name="theme_forest">Forest</string>
+    <string name="theme_crimson">Crimson</string>
+    <string name="version_note">Tap to check for an update</string>
+    <string name="checking_updates">Checking for updates…</string>
+    <string name="up_to_date">You have the latest version</string>
+    <string name="update_ready">Update downloaded. Tap “Update the app”</string>
+    <string name="phone_details">Your phone</string>
+    <string name="free_space_note">Room for downloaded games (not RAM). Tap to free some</string>
+    <string name="free_of">%1$s free of %2$s</string>
+    <string name="phone_facts">Model: %1$s\nProcessor: %2$s\nRAM (memory used while playing): %3$s\nAndroid: %4$s\n\n%5$s</string>
+    <string name="group_preset">Quick setup</string>
+    <string name="option_preset">Settings preset</string>
+    <string name="preset_own">My own</string>
+    <string name="preset_own_note">You changed settings by hand</string>
+    <string name="option_frame_limit_note">A lower limit saves battery and heats less</string>
+    <string name="option_fps_note">A number in the corner that shows how smooth the game is</string>
+    <string name="controls_note">What is drawn over the game</string>
+    <string name="touch_note">What a finger on the screen does</string>
+    <string name="option_program_note">Change it if a launcher or nothing opens</string>
+    <string name="option_arguments_note">Extra text passed to the game, as in Steam</string>
+    <string-array name="presets">
+        <item>Recommended</item>
+        <item>Faster</item>
+        <item>Better picture</item>
+        <item>Save battery</item>
+        <item>If the game won\'t start</item>
+    </string-array>
+    <string-array name="preset_notes">
+        <item>A good balance for most games</item>
+        <item>Smoother, the picture is less sharp</item>
+        <item>Sharpest, may run slower</item>
+        <item>30 frames, less heat</item>
+        <item>The most careful settings</item>
+    </string-array>
+    <string-array name="screen_notes">
+        <item>The app chooses for your phone</item>
+        <item>Fastest</item>
+        <item>Sharp, needs a strong phone</item>
+        <item>Your screen\'s full sharpness</item>
+        <item>For old games</item>
+    </string-array>
+    <string-array name="frame_limit_notes">
+        <item>The game decides</item>
+        <item>As many as the screen can show</item>
+        <item>Smooth</item>
+        <item>Saves the most battery</item>
+    </string-array>
+    <string-array name="texture_notes">
+        <item>Chosen by your phone\'s RAM</item>
+        <item>As the game intended, needs the most RAM</item>
+        <item>Slightly blurry, much less RAM</item>
+        <item>Blurry, the least RAM</item>
+    </string-array>
+    <string-array name="direct3d_notes">
+        <item>Works with most games</item>
+        <item>Our own, still being tested</item>
+    </string-array>
+    <string-array name="translator_notes">
+        <item>Works with most games</item>
+        <item>Our own, still being tested</item>
+    </string-array>
+    <string-array name="control_notes">
+        <item>For games made for a controller</item>
+        <item>For games without controller support</item>
+        <item>The screen stays clean</item>
+    </string-array>
+    <string-array name="touch_notes">
+        <item>The click happens under your finger</item>
+        <item>Slide to move the arrow, tap to click</item>
     </string-array>
 </resources>

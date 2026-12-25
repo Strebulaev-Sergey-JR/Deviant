@@ -1,5 +1,7 @@
 package app.gamedeck.play
 
+import app.gamedeck.choose
+import app.gamedeck.Look
 import android.app.Activity
 import android.app.ActivityManager
 import android.content.Context
@@ -75,6 +77,7 @@ class GameActivity : Activity(), Desktop.Events {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Look.apply(this)
         // Android brings this screen back when the game's process ends. That must not start it again.
         val launch = intent.getLongExtra(EXTRA_LAUNCH, 0)
         val marker = File(cacheDir, "last-launch")
@@ -434,22 +437,29 @@ class GameActivity : Activity(), Desktop.Events {
         val rows = Rows(view.findViewById(R.id.menu_rows))
         fun words(array: Int, index: Int) = resources.getStringArray(array)[index]
 
+        val back = view.findViewById<View>(R.id.menu_back)
+        back.setOnClickListener { toggleMenu() }
+        fun pick(icon: Int, name: Int, array: Int, told: Int, now: () -> Int, chosen: (Int) -> Unit) {
+            rows.action(icon, name, value = { words(array, now()) }) {
+                choose(getString(name), resources.getStringArray(array).asList(), now(), resources.getStringArray(told).asList()) {
+                    chosen(it)
+                    rows.refresh()
+                }
+            }
+        }
         rows.group()
-        val first = rows.action(R.drawable.ic_play, R.string.resume_game, opens = false) { toggleMenu() }
         rows.action(R.drawable.ic_keyboard, R.string.keyboard, opens = false) {
             toggleMenu()
             showKeyboard()
         }
         rows.group()
-        rows.action(R.drawable.ic_gamepad, R.string.controls, opens = false, value = { words(R.array.controls, settings.controls.ordinal) }) {
-            change(settings.copy(controls = Controls.entries[(settings.controls.ordinal + 1) % Controls.entries.size]))
+        pick(R.drawable.ic_gamepad, R.string.controls, R.array.controls, R.array.control_notes, { settings.controls.ordinal }) {
+            change(settings.copy(controls = Controls.entries[it]))
             addScreenPad()
-            rows.refresh()
         }
-        rows.action(R.drawable.ic_touch, R.string.touch, opens = false, value = { words(R.array.touch_modes, settings.touch.ordinal) }) {
-            change(settings.copy(touch = Touch.entries[(settings.touch.ordinal + 1) % Touch.entries.size]))
+        pick(R.drawable.ic_touch, R.string.touch, R.array.touch_modes, R.array.touch_notes, { settings.touch.ordinal }) {
+            change(settings.copy(touch = Touch.entries[it]))
             pointer?.trackpad = settings.touch == Touch.TRACKPAD
-            rows.refresh()
         }
         rows.toggle(R.drawable.ic_ratio, R.string.picture_stretched, on = { settings.stretch }) {
             change(settings.copy(stretch = it))
@@ -466,7 +476,7 @@ class GameActivity : Activity(), Desktop.Events {
         }
         menu = view
         root.addView(view)
-        first.requestFocus()
+        back.requestFocus()
     }
 
     private fun copyReport(note: String = "") {
@@ -630,7 +640,7 @@ class GameActivity : Activity(), Desktop.Events {
         Regex("\"([^\"]*)\"|(\\S+)").findAll(line).map { it.groups[1]?.value ?: it.value }.toList()
 
     companion object {
-        private const val TAG = "GameDeck"
+        private const val TAG = "Deviant"
         private const val EXTRA_APP = "app"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_ART = "art"
@@ -640,7 +650,7 @@ class GameActivity : Activity(), Desktop.Events {
         private const val EXTRA_PROGRAM = "program"
         private const val EXTRA_VARIABLES = "variables"
 
-        /** Memory seen by other threads in any order: for FEX, and for GameDeck's own translator. */
+        /** Memory seen by other threads in any order: for FEX, and for Deviant's own translator. */
         private val FAST_TRANSLATION = mapOf("FEX_TSOENABLED" to "0", "GAMEDECK_CPU_STRICT" to "0")
 
         private const val DPI = 96

@@ -29,7 +29,6 @@
     <string name="error_session_expired">サインインの有効期限が切れました。もう一度サインインしてください。</string>
     <string name="error_attempt_expired">サインインが時間切れになりました。やり直してください。</string>
     <string name="qr_placeholder">QR コード</string>
-    <string name="qr_interval">コードは約 20 秒ごとに変わります。</string>
     <string name="one_phone">このスマホしかない場合は</string>
     <string name="not_affiliated">Valve とは関係ありません。Steam は Valve Corporation の商標です。</string>
     <string name="update">アプリを更新</string>
@@ -42,14 +41,14 @@
     <string name="language">言語</string>
     <string name="language_phone">スマホと同じ</string>
     <string name="version_label">バージョン</string>
-    <string name="free_space">空き容量</string>
+    <string name="free_space">ゲーム用の保存容量</string>
     <string name="phone_ready">ゲームに必要なものが揃っています</string>
     <string name="phone_needs_arm64">ゲームには 64 ビット ARM のスマホが必要です</string>
     <string name="phone_other_graphics">実験的：このチップ自身のグラフィックドライバーを使います。Snapdragon ほど検証されていません</string>
-    <string name="steam_client">Windows 版 Steam</string>
-    <string name="steam_client_note">Valve 純正のクライアント。Steam が必要なゲームは自動で起動します。</string>
-    <string name="windows_test">Windows をテスト</string>
-    <string name="windows_test_note">約 90 MB をダウンロード（スマホ上では 600 MB）し、小さな Windows プログラムを 2 つ実行します</string>
+    <string name="steam_client">Windows版Steamを開く</string>
+    <string name="steam_client_note">通常は不要です。Steamが必要なゲームは自分で起動します</string>
+    <string name="windows_test">ゲームが起動するか確認</string>
+    <string name="windows_test_note">短いテストです。約90MBをダウンロードし600MBを使います</string>
     <string name="copy_report">レポートをコピー</string>
     <string name="copied">コピーしました</string>
     <string name="search">ゲームを検索</string>
@@ -98,36 +97,36 @@
     <string name="launch_settings">起動設定</string>
     <string name="group_picture">画面</string>
     <string name="group_controls">操作</string>
-    <string name="group_speed">速度</string>
-    <string name="group_start">起動</string>
-    <string name="option_screen">解像度</string>
-    <string name="option_screen_note">低いほど速くなります</string>
-    <string name="option_frame_limit">フレームレート</string>
-    <string name="option_textures">テクスチャ</string>
-    <string name="option_textures_note">小さいほどメモリを使いません</string>
-    <string name="option_direct3d">Direct3D 8～11</string>
-    <string name="option_direct3d_note">画面を描く仕組み</string>
-    <string name="option_translator">プロセッサの命令変換</string>
-    <string name="option_translator_note">ゲームの命令をスマホの命令に変える仕組み</string>
-    <string name="option_avx">AVX命令</string>
-    <string name="option_avx_note">ゲームがAVXを求める場合にオン。他のゲームは遅くなることがあります</string>
-    <string name="picture_stretched">画面全体に広げる</string>
-    <string name="picture_stretched_note">映像の縦横比が変わることがあります</string>
-    <string name="option_fps">フレーム数の表示</string>
+    <string name="group_speed">速度と安定性</string>
+    <string name="group_start">ゲームの起動（上級者向け）</string>
+    <string name="option_screen">画面の鮮明さ</string>
+    <string name="option_screen_note">低いほど速く動きます</string>
+    <string name="option_frame_limit">フレームレートの上限</string>
+    <string name="option_textures">表面の細かさ</string>
+    <string name="option_textures_note">下げるとメモリが減り、落ちにくくなります</string>
+    <string name="option_direct3d">描画エンジン</string>
+    <string name="option_direct3d_note">画面が黒い・崩れる場合に変更</string>
+    <string name="option_translator">PCプロセッサの再現</string>
+    <string name="option_translator_note">起動しない・落ちる場合に変更</string>
+    <string name="option_avx">AVX対応</string>
+    <string name="option_avx_note">ゲームがAVXを要求する場合のみオン</string>
+    <string name="picture_stretched">画面いっぱいに引き伸ばす</string>
+    <string name="picture_stretched_note">黒帯が消えますが横長になることがあります</string>
+    <string name="option_fps">フレームレートを表示</string>
     <string name="controls">画面上のボタン</string>
     <string name="touch">タッチ</string>
-    <string name="option_short_queue">入力の遅れを減らす</string>
-    <string name="option_short_queue_note">フレームレートが下がることがあります</string>
-    <string name="option_fast_cores">高速コアのみ</string>
-    <string name="option_fast_cores_note">フレームが不安定なときに効くことがあります</string>
-    <string name="option_fast_translation">高速な命令変換</string>
-    <string name="option_fast_translation_note">一部のゲームは落ちます</string>
-    <string name="option_fast_sync">高速なスレッド同期</string>
-    <string name="option_fast_sync_note">ゲームが固まる場合はオフに</string>
-    <string name="option_program">プログラム</string>
-    <string name="option_arguments">追加の引数</string>
-    <string name="option_steam">Steam を起動</string>
-    <string name="option_steam_note">ゲームが必要とする場合のみ</string>
+    <string name="option_short_queue">タッチの反応を速く</string>
+    <string name="option_short_queue_note">滑らかさが下がることがあります</string>
+    <string name="option_fast_cores">高性能コアのみ使う</string>
+    <string name="option_fast_cores_note">カクつくときに。発熱は増えます</string>
+    <string name="option_fast_translation">プロセッサ再現を高速化</string>
+    <string name="option_fast_translation_note">速くなりますが落ちるゲームもあります</string>
+    <string name="option_fast_sync">並列処理を高速化</string>
+    <string name="option_fast_sync_note">固まる場合はオフ</string>
+    <string name="option_program">ゲームを起動するファイル</string>
+    <string name="option_arguments">起動コマンド</string>
+    <string name="option_steam">ゲームと一緒にSteamを起動</string>
+    <string name="option_steam_note">Steam未起動と表示される場合にオン</string>
     <string name="option_reset">初期設定に戻す</string>
     <string name="option_reset_question">このゲームの起動設定をすべて初期設定に戻しますか？</string>
     <string name="option_update">新しいバージョンを確認</string>
@@ -157,38 +156,139 @@
     <string name="quit_game">ゲームを終了</string>
     <string-array name="texture_sizes">
         <item>自動</item>
-        <item>元のサイズ</item>
-        <item>半分、メモリ少なめ</item>
-        <item>4 分の 1、メモリ最小</item>
+        <item>高</item>
+        <item>中</item>
+        <item>低</item>
     </string-array>
     <string-array name="direct3d">
-        <item>DXVK</item>
-        <item>GameDeck 独自（実験的）</item>
+        <item>標準（DXVK）</item>
+        <item>Deviant（試験版）</item>
     </string-array>
     <string-array name="translators">
-        <item>FEX</item>
-        <item>GameDeck 独自（実験的）</item>
+        <item>標準（FEX）</item>
+        <item>Deviant（試験版）</item>
     </string-array>
     <string-array name="screens">
         <item>自動</item>
-        <item>速さ優先 (540p)</item>
-        <item>鮮明さ優先 (1080p)</item>
-        <item>画面の解像度</item>
+        <item>低（540p）</item>
+        <item>高（1080p）</item>
+        <item>最高</item>
         <item>800×600</item>
     </string-array>
     <string-array name="frame_limits">
-        <item>ゲームに任せる</item>
-        <item>画面の更新ごと</item>
+        <item>制限なし</item>
+        <item>画面に合わせる</item>
         <item>60</item>
         <item>30</item>
     </string-array>
     <string-array name="controls">
-        <item>コントローラー</item>
+        <item>ゲームパッド</item>
         <item>キーボードのキー</item>
-        <item>非表示</item>
+        <item>表示しない</item>
     </string-array>
     <string-array name="touch_modes">
-        <item>直接</item>
-        <item>トラックパッド</item>
+        <item>触れた場所をクリック</item>
+        <item>ノートPCのタッチパッド風</item>
+    </string-array>
+    <string name="filter_unfinished">未完了</string>
+    <string name="filter_favorite">お気に入り</string>
+    <string name="filter_played">プレイ済み</string>
+    <string name="filter_new">未プレイ</string>
+    <string name="favorite">お気に入り</string>
+    <string name="favorite_note">ライブラリですぐ見つかります</string>
+    <string name="settings_look">見た目</string>
+    <string name="theme">テーマ</string>
+    <string name="theme_own">自分用</string>
+    <string name="theme_background">背景の色</string>
+    <string name="theme_accent">ボタンの色</string>
+    <string name="back_midnight">紺</string>
+    <string name="back_black">黒</string>
+    <string name="back_graphite">グレー</string>
+    <string name="back_ocean">海の青</string>
+    <string name="back_plum">紫</string>
+    <string name="back_forest">緑</string>
+    <string name="back_wine">ワインレッド</string>
+    <string name="colour_green">緑</string>
+    <string name="colour_blue">青</string>
+    <string name="colour_cyan">ターコイズ</string>
+    <string name="colour_violet">薄紫</string>
+    <string name="colour_pink">ピンク</string>
+    <string name="colour_red">赤</string>
+    <string name="colour_orange">オレンジ</string>
+    <string name="colour_yellow">黄色</string>
+    <string name="theme_midnight">ミッドナイト</string>
+    <string name="theme_oled">真っ黒</string>
+    <string name="theme_graphite">グラファイト</string>
+    <string name="theme_ocean">オーシャン</string>
+    <string name="theme_plum">プラム</string>
+    <string name="theme_forest">フォレスト</string>
+    <string name="theme_crimson">クリムゾン</string>
+    <string name="version_note">タップして更新を確認</string>
+    <string name="checking_updates">更新を確認中…</string>
+    <string name="up_to_date">最新版です</string>
+    <string name="update_ready">更新を取得しました。「アプリを更新」をタップ</string>
+    <string name="phone_details">お使いのスマホ</string>
+    <string name="free_space_note">ダウンロードしたゲーム用（メモリではありません）。タップして整理</string>
+    <string name="free_of">空き %1$s / %2$s</string>
+    <string name="phone_facts">機種：%1$s\nプロセッサ：%2$s\nメモリ（プレイ中に使用）：%3$s\nAndroid：%4$s\n\n%5$s</string>
+    <string name="group_preset">かんたん設定</string>
+    <string name="option_preset">設定セット</string>
+    <string name="preset_own">自分用</string>
+    <string name="preset_own_note">手動で変更しています</string>
+    <string name="option_frame_limit_note">低いほど電池と発熱を抑えます</string>
+    <string name="option_fps_note">隅の数字が大きいほど滑らかです</string>
+    <string name="controls_note">ゲーム画面の上に表示するもの</string>
+    <string name="touch_note">画面を指で触ったときの動き</string>
+    <string name="option_program_note">ランチャーが出る・何も出ない場合に変更</string>
+    <string name="option_arguments_note">Steamと同じく、ゲームに渡す追加の文字</string>
+    <string-array name="presets">
+        <item>おすすめ</item>
+        <item>速さ優先</item>
+        <item>画質優先</item>
+        <item>電池を節約</item>
+        <item>起動しないとき</item>
+    </string-array>
+    <string-array name="preset_notes">
+        <item>ほとんどのゲームに最適</item>
+        <item>滑らかですが鮮明さは下がります</item>
+        <item>最も鮮明、遅くなることも</item>
+        <item>30フレーム、発熱を抑えます</item>
+        <item>最も慎重な設定</item>
+    </string-array>
+    <string-array name="screen_notes">
+        <item>端末に合わせて自動で選択</item>
+        <item>最速</item>
+        <item>鮮明。高性能な端末向け</item>
+        <item>画面そのままの鮮明さ</item>
+        <item>古いゲーム向け</item>
+    </string-array>
+    <string-array name="frame_limit_notes">
+        <item>ゲーム任せ</item>
+        <item>画面が表示できる分だけ</item>
+        <item>滑らか</item>
+        <item>最も省電力</item>
+    </string-array>
+    <string-array name="texture_notes">
+        <item>端末のメモリ量で決定</item>
+        <item>本来の画質。メモリを最も使用</item>
+        <item>少しぼやけ、メモリは大幅減</item>
+        <item>ぼやけるがメモリ最少</item>
+    </string-array>
+    <string-array name="direct3d_notes">
+        <item>ほとんどのゲームで動作</item>
+        <item>独自開発、テスト中</item>
+    </string-array>
+    <string-array name="translator_notes">
+        <item>ほとんどのゲームで動作</item>
+        <item>独自開発、テスト中</item>
+    </string-array>
+    <string-array name="control_notes">
+        <item>コントローラー対応ゲーム向け</item>
+        <item>コントローラー非対応ゲーム向け</item>
+        <item>画面がすっきりします</item>
+    </string-array>
+    <string-array name="touch_notes">
+        <item>指の下がクリックされます</item>
+        <item>なぞって矢印を移動、タップでクリック</item>
     </string-array>
 </resources>

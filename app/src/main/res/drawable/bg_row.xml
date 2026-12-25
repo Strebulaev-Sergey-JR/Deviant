@@ -3,7 +3,7 @@
     <item android:id="@android:id/mask"><shape><solid android:color="#FFFFFF" /></shape></item>
     <item>
         <selector>
-            <item android:state_focused="true"><shape><solid android:color="@color/card_high" /><stroke android:width="2dp" android:color="@color/accent" /><corners android:radius="16dp" /></shape></item>
+            <item android:state_focused="true"><shape><solid android:color="?attr/cardHigh" /><stroke android:width="2dp" android:color="?attr/accent" /><corners android:radius="16dp" /></shape></item>
             <item><shape><solid android:color="#00000000" /></shape></item>
         </selector>
     </item>

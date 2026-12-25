@@ -25,11 +25,24 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         column.removeAllViews()
         rows = Rows(column)
 
+        rows.group(R.string.group_preset)
+        val presets = activity.resources.getStringArray(R.array.presets)
+        val told = activity.resources.getStringArray(R.array.preset_notes)
+        rows.action(
+            R.drawable.ic_bolt, R.string.option_preset,
+            detail = { Preset.of(settings)?.let { told[it.ordinal] } ?: activity.getString(R.string.preset_own_note) },
+            value = { Preset.of(settings)?.let { presets[it.ordinal] } ?: activity.getString(R.string.preset_own) },
+        ) {
+            activity.choose(
+                activity.getString(R.string.option_preset), presets.asList(), Preset.of(settings)?.ordinal ?: -1, told.asList(),
+            ) { save(Preset.entries[it].apply(settings)) }
+        }
+
         rows.group(R.string.group_picture)
         pick(R.drawable.ic_picture, R.string.option_screen, R.string.option_screen_note, R.array.screens, { it.screen.ordinal }) {
             settings.copy(screen = Screen.entries[it])
         }
-        pick(R.drawable.ic_speed, R.string.option_frame_limit, null, R.array.frame_limits, { it.frameLimit.ordinal }) {
+        pick(R.drawable.ic_speed, R.string.option_frame_limit, R.string.option_frame_limit_note, R.array.frame_limits, { it.frameLimit.ordinal }) {
             settings.copy(frameLimit = FrameLimit.entries[it])
         }
         pick(
@@ -44,13 +57,13 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
             settings.copy(translator = Translator.entries[it])
         }
         switch(R.drawable.ic_ratio, R.string.picture_stretched, R.string.picture_stretched_note, { it.stretch }) { settings.copy(stretch = it) }
-        switch(R.drawable.ic_bars, R.string.option_fps, null, { it.showFps }) { settings.copy(showFps = it) }
+        switch(R.drawable.ic_bars, R.string.option_fps, R.string.option_fps_note, { it.showFps }) { settings.copy(showFps = it) }
 
         rows.group(R.string.group_controls)
-        pick(R.drawable.ic_gamepad, R.string.controls, null, R.array.controls, { it.controls.ordinal }) {
+        pick(R.drawable.ic_gamepad, R.string.controls, R.string.controls_note, R.array.controls, { it.controls.ordinal }) {
             settings.copy(controls = Controls.entries[it])
         }
-        pick(R.drawable.ic_touch, R.string.touch, null, R.array.touch_modes, { it.touch.ordinal }) {
+        pick(R.drawable.ic_touch, R.string.touch, R.string.touch_note, R.array.touch_modes, { it.touch.ordinal }) {
             settings.copy(touch = Touch.entries[it])
         }
 
@@ -72,10 +85,10 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         }
 
         rows.group(R.string.group_start)
-        rows.action(R.drawable.ic_play, R.string.option_program, value = {
+        rows.action(R.drawable.ic_play, R.string.option_program, R.string.option_program_note, value = {
             settings.program?.replace('\\', '/')?.substringAfterLast('/') ?: activity.getString(R.string.automatic)
         }) { chooseProgram() }
-        rows.action(R.drawable.ic_text, R.string.option_arguments, value = {
+        rows.action(R.drawable.ic_text, R.string.option_arguments, R.string.option_arguments_note, value = {
             settings.arguments.ifEmpty { activity.getString(R.string.none) }
         }) { editArguments() }
         switch(R.drawable.ic_window, R.string.option_steam, R.string.option_steam_note, { it.steam }) { settings.copy(steam = it) }
@@ -102,8 +115,9 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         changed: (Int) -> GameSettings,
     ) {
         val choices = activity.resources.getStringArray(words)
+        val told = CHOICE_NOTES[words]?.let { activity.resources.getStringArray(it).asList() }
         rows.action(icon, name, note, shown = shown, value = { choices[now(settings)] }) {
-            activity.choose(activity.getString(name), choices.asList(), now(settings)) { save(changed(it)) }
+            activity.choose(activity.getString(name), choices.asList(), now(settings), told) { save(changed(it)) }
         }
     }
 
@@ -145,5 +159,18 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
             .setPositiveButton(R.string.confirm) { _, _ -> save(settings.copy(arguments = field.text.toString().trim())) }
             .setNegativeButton(android.R.string.cancel, null)
             .showFullscreen()
+    }
+
+    private companion object {
+        /** What each choice of a setting does, said under it. */
+        val CHOICE_NOTES = mapOf(
+            R.array.screens to R.array.screen_notes,
+            R.array.frame_limits to R.array.frame_limit_notes,
+            R.array.texture_sizes to R.array.texture_notes,
+            R.array.direct3d to R.array.direct3d_notes,
+            R.array.translators to R.array.translator_notes,
+            R.array.controls to R.array.control_notes,
+            R.array.touch_modes to R.array.touch_notes,
+        )
     }
 }

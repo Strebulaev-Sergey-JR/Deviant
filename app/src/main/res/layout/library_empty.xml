@@ -19,14 +19,14 @@
         android:layout_height="44dp"
         android:layout_marginBottom="12dp"
         android:importantForAccessibility="no"
-        android:tint="@color/text_muted" />
+        android:tint="?attr/textMuted" />
 
     <TextView
         android:id="@+id/empty_text"
         style="@style/Body"
         android:gravity="center"
         android:maxWidth="420dp"
-        android:textColor="@color/text_muted" />
+        android:textColor="?attr/textMuted" />
 
     <Button
         android:id="@+id/empty_retry"

@@ -5,7 +5,7 @@
 namespace gd {
 
 struct Chip {
-    wchar_t name[128] = L"GameDeck";
+    wchar_t name[128] = L"Deviant";
     uint32_t vendor = 0, device = 0;
     uint64_t memory = 1ull << 30;
     LUID luid = {1000, 0};

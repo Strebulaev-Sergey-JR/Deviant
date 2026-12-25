@@ -27,6 +27,16 @@ class LibraryPage(
 ) {
     private enum class Sort(val label: Int) { RECENT(R.string.sort_recent), NAME(R.string.sort_name), TIME(R.string.sort_time) }
 
+    /** Which games are listed. A chip with nothing behind it is not shown, but for the first two. */
+    private enum class Show(val chip: Int, val label: Int) {
+        ALL(R.id.filter_all, R.string.filter_all),
+        DOWNLOADED(R.id.filter_phone, R.string.filter_phone),
+        UNFINISHED(R.id.filter_unfinished, R.string.filter_unfinished),
+        FAVORITE(R.id.filter_favorite, R.string.filter_favorite),
+        PLAYED(R.id.filter_played, R.string.filter_played),
+        NEW(R.id.filter_new, R.string.filter_new),
+    }
+
     private val inflater = LayoutInflater.from(activity)
     private val list: ListView = activity.findViewById(R.id.games)
     private val search: EditText = activity.findViewById(R.id.search)
@@ -37,7 +47,9 @@ class LibraryPage(
     private var shown = emptyList<Game>()
     private var installed = Games.installed(activity)
     private var sort = Sort.RECENT
-    private var onlyInstalled = false
+    private var showing = Show.ALL
+    private var favorites = Favorites.all(activity)
+    private var unfinished = emptySet<Int>()
     private var columns = LEAST_COLUMNS
     private var loading = false
     private var problem: Int? = null
@@ -70,8 +82,7 @@ class LibraryPage(
             override fun afterTextChanged(s: Editable?) = Unit
         })
         activity.findViewById<View>(R.id.refresh).setOnClickListener { reload() }
-        inTop<View>(R.id.filter_all).setOnClickListener { limit(false) }
-        inTop<View>(R.id.filter_phone).setOnClickListener { limit(true) }
+        Show.entries.forEach { show -> inTop<View>(show.chip).setOnClickListener { limit(show) } }
         inTop<View>(R.id.sort).setOnClickListener {
             activity.choose(activity.getString(R.string.sort_by), Sort.entries.map { activity.getString(it.label) }, sort.ordinal) {
                 sort = Sort.entries[it]
@@ -99,14 +110,31 @@ class LibraryPage(
         filter()
     }
 
-    private fun limit(toInstalled: Boolean) {
-        onlyInstalled = toInstalled
+    private fun limit(to: Show) {
+        showing = to
+        filter()
+    }
+
+    private fun matches(game: Game, show: Show) = when (show) {
+        Show.ALL -> true
+        Show.DOWNLOADED -> game.appId in installed
+        Show.UNFINISHED -> game.appId in unfinished
+        Show.FAVORITE -> game.appId in favorites
+        Show.PLAYED -> game.minutes > 0
+        Show.NEW -> game.minutes == 0
+    }
+
+    /** Looks again at what the player may have changed on another page. */
+    fun reread() {
+        favorites = Favorites.all(activity)
+        installed = Games.installed(activity)
         filter()
     }
 
     private fun filter() {
         val query = search.text.toString().trim()
-        val matching = games.filter { (!onlyInstalled || it.appId in installed) && it.name.contains(query, ignoreCase = true) }
+        unfinished = games.map { it.appId }.filter { Games.partial(activity, it) }.toSet()
+        val matching = games.filter { matches(it, showing) && it.name.contains(query, ignoreCase = true) }
         val byName = compareBy(String.CASE_INSENSITIVE_ORDER, Game::name)
         shown = when (sort) {
             Sort.RECENT -> matching.sortedWith(compareByDescending(Game::lastPlayed).then(byName))
@@ -124,11 +152,17 @@ class LibraryPage(
             problem?.let(::setText)
         }
         inTop<View>(R.id.filters).visibility = if (games.isEmpty()) View.GONE else View.VISIBLE
-        chip(R.id.filter_all, "${activity.getString(R.string.filter_all)}  ${games.size}", !onlyInstalled)
-        chip(R.id.filter_phone, "${activity.getString(R.string.filter_phone)}  ${games.count { it.appId in installed }}", onlyInstalled)
+        for (show in Show.entries) {
+            val count = games.count { matches(it, show) }
+            inTop<TextView>(show.chip).run {
+                text = "${activity.getString(show.label)}  $count"
+                isSelected = show == showing
+                visibility = if (count > 0 || isSelected || show <= Show.DOWNLOADED) View.VISIBLE else View.GONE
+            }
+        }
         inTop<TextView>(R.id.sort).setText(sort.label)
 
-        val last = last()?.takeIf { !searching && !onlyInstalled }
+        val last = last()?.takeIf { !searching && showing == Show.ALL }
         inTop<View>(R.id.resume).visibility = if (last != null) View.VISIBLE else View.GONE
         if (last != null) {
             inTop<TextView>(R.id.resume_name).text = last.name
@@ -138,11 +172,6 @@ class LibraryPage(
             images.header(inTop(R.id.resume_art), last)
         }
         showDownload()
-    }
-
-    private fun chip(id: Int, words: String, chosen: Boolean) = inTop<TextView>(id).run {
-        text = words
-        isSelected = chosen
     }
 
     private fun showDownload() {
@@ -245,7 +274,7 @@ class LibraryPage(
                 waiting -> R.string.library_loading
                 failed -> problem!!
                 games.isEmpty() -> R.string.library_empty
-                onlyInstalled && installed.isEmpty() -> R.string.none_on_phone
+                showing == Show.DOWNLOADED && installed.isEmpty() -> R.string.none_on_phone
                 else -> R.string.nothing_found
             },
         )

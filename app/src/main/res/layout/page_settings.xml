@@ -27,18 +27,37 @@
 
             <LinearLayout style="@style/Group" android:layout_marginTop="16dp">
 
-                <LinearLayout style="@style/Row" android:paddingTop="14dp" android:paddingBottom="14dp">
+                <LinearLayout
+                    android:id="@+id/account"
+                    style="@style/Row"
+                    android:background="@drawable/bg_row"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp">
 
-                    <TextView
-                        android:id="@+id/avatar"
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
-                        android:background="@drawable/bg_step"
-                        android:fontFamily="sans-serif-medium"
-                        android:gravity="center"
-                        android:importantForAccessibility="no"
-                        android:textColor="@color/accent"
-                        android:textSize="19sp" />
+                    <FrameLayout
+                        android:layout_width="52dp"
+                        android:layout_height="52dp">
+
+                        <TextView
+                            android:id="@+id/avatar"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:background="@drawable/bg_step"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:importantForAccessibility="no"
+                            android:textColor="?attr/accent"
+                            android:textSize="19sp" />
+
+                        <ImageView
+                            android:id="@+id/avatar_picture"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:background="@drawable/bg_step"
+                            android:importantForAccessibility="no" />
+                    </FrameLayout>
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -57,6 +76,13 @@
 
                         <TextView style="@style/Note" android:text="@string/signed_in" />
                     </LinearLayout>
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_chevron"
+                        android:tint="?attr/textMuted" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -90,12 +116,6 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 android:orientation="vertical" />
-
-            <TextView
-                style="@style/Note"
-                android:layout_marginStart="4dp"
-                android:layout_marginTop="16dp"
-                android:text="@string/not_affiliated" />
         </app.gamedeck.ColumnLayout>
     </FrameLayout>
 </ScrollView>
