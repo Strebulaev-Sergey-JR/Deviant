@@ -734,9 +734,12 @@ private:
                 if (random.one(3)) {
                     put({0xD9, 0xFC});
                 } else {
+                    // To where no fractions are read from. A few bits written into a zero make a number so
+                    // small that what is divided by it fits into 80 bits, but not into a double.
                     static const uint8_t codes[] = {0xDB, 0xDF, 0xDF};
                     const uint32_t which = random.below(3);
-                    memory87(codes[which], which == 2 ? 7 : 3);
+                    put({codes[which], 0x86 | (which == 2 ? 7 : 3) << 3});
+                    putNumber(0x710 + 8 * int(random.below(16)), 4);
                     depth--;
                 }
                 return control(0x27F);
