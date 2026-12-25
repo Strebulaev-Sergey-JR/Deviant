@@ -202,7 +202,10 @@ int main(int count, char** all) {
     check("exceptions come out", failure, "NativeError NullReferenceException IndexOutOfRangeException DivideByZeroException ");
     Class* const tests = cls("Tests");
     check("internal calls", narrow(invoke(tests, "Calls", nullptr, {})), "7 5.5 TrueFalse LOUD 11,22,33 15 xxx -10 from the host finally");
-    check("calls to libraries", narrow(invoke(tests, "Plugins", nullptr, {})), "21 23.5 12/14/21/4 5sdrow 11 1,3,5,9 20 25 8");
+    const struct { const char *what, *method, *wanted; } outside[] = {{"numbers to a library", "PluginNumbers", "21 23.5"}, {"structs to a library", "PluginStructs", "12/14/21/4"},
+        {"texts to a library", "PluginTexts", "5sdrow"}, {"an array to a library", "PluginArrays", "1,3,5,9"}, {"a library calls back", "PluginCallsBack", "11"},
+        {"our function given out", "OursGivenOut", "20"}, {"their function as a delegate", "TheirsAsDelegate", "25"}, {"the same with structs", "TheirsWithStructs", "8"}};
+    for (const auto& one : outside) check(one.what, narrow(invoke(tests, one.method, nullptr, {})), one.wanted);
     int depth = 5;
     check("back and forth", narrow(invoke(tests, "Nested", nullptr, {nullptr, &depth})), "deep1");
     check("failures inside", narrow(invoke(tests, "Faults", nullptr, {})), "NativeError NullReferenceException IndexOutOfRangeException DivideByZeroException 200");

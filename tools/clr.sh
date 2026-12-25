@@ -53,7 +53,7 @@ case $target in
     export PATH="$work/$TOOLCHAIN/bin:$PATH"
     flags+=(-DUNICODE -D_WIN32_WINNT=0x0A00)
     build arm64ec-w64-mingw32-clang++ "$here"/src/*.cpp
-    arm64ec-w64-mingw32-clang++ -shared -static -s -Wl,-u,_load_config_used -o "$out/mono-2.0-bdwgc.dll" "$here/src/embed.def" "$objects"/*.o -lmingwex -lole32 -ladvapi32
+    arm64ec-w64-mingw32-clang++ -shared -static -s -Wl,-u,_load_config_used -Wl,-Map="$out/engine.map" -o "$out/mono-2.0-bdwgc.dll" "$here/src/embed.def" "$objects"/*.o -lmingwex -lole32 -ladvapi32
     # Wine takes a library for one of its own by this mark behind the header.
     printf 'Wine builtin DLL\0' | dd of="$out/mono-2.0-bdwgc.dll" bs=1 seek=64 conv=notrunc status=none
     arm64ec-w64-mingw32-clang++ -std=c++20 -O2 -static -s -municode -o "$out/clr-prepare.exe" "$here/prepare/main.cpp"

@@ -75,14 +75,14 @@ namespace Guest {
             try { Host.Fail("from the host"); told.Append(" not reached"); } catch (NativeError e) { told.Append(' ').Append(e.Message); } finally { told.Append(" finally"); }
             return told.ToString();
         }
-        public static string Plugins() {
-            var told = new StringBuilder(); told.Append(plugin_add(1, 2, 3, 4, 5, 6)).Append(' ').Append(plugin_real(1.5, 2.5f, 3, 4.5, 5.5f, 6.5));
-            Large large = plugin_large(new Large { a = 1, b = 2, c = 3, d = 4 }, new Small { a = 5 }, new Vector(6, 7, 8)); told.Append(' ').Append(large.a).Append('/').Append(large.b).Append('/').Append(large.c).Append('/').Append(large.d);
-            var back = new StringBuilder(64); told.Append(' ').Append(plugin_text("words", back, 64)).Append(back); told.Append(' ').Append(plugin_calls(OnCall, 3)); int[] some = { 5, 3, 9, 1 }; plugin_sort(some, 4); told.Append(' ').Append(string.Join(",", some));
-            Counter twice = n => n * 2; IntPtr pointer = Marshal.GetFunctionPointerForDelegate(twice); told.Append(' ').Append(Host.Use(pointer, 5)); GC.KeepAlive(twice);
-            var native = (Binary)Marshal.GetDelegateForFunctionPointer(Host.Function(0), typeof(Binary)); told.Append(' ').Append(native(3, 4)); var bigger = (Bigger)Marshal.GetDelegateForFunctionPointer(Host.Function(1), typeof(Bigger)); told.Append(' ').Append(bigger(large, 2).d);
-            return told.ToString();
-        }
+        public static string PluginNumbers() { return plugin_add(1, 2, 3, 4, 5, 6) + " " + plugin_real(1.5, 2.5f, 3, 4.5, 5.5f, 6.5); }
+        public static string PluginStructs() { Large large = plugin_large(new Large { a = 1, b = 2, c = 3, d = 4 }, new Small { a = 5 }, new Vector(6, 7, 8)); return large.a + "/" + large.b + "/" + large.c + "/" + large.d; }
+        public static string PluginTexts() { var back = new StringBuilder(64); return plugin_text("words", back, 64) + back.ToString(); }
+        public static string PluginArrays() { int[] some = { 5, 3, 9, 1 }; plugin_sort(some, 4); return string.Join(",", some); }
+        public static string PluginCallsBack() { return plugin_calls(OnCall, 3).ToString(); }
+        public static string OursGivenOut() { Counter twice = n => n * 2; IntPtr pointer = Marshal.GetFunctionPointerForDelegate(twice); int sum = Host.Use(pointer, 5); GC.KeepAlive(twice); return sum.ToString(); }
+        public static string TheirsAsDelegate() { return ((Binary)Marshal.GetDelegateForFunctionPointer(Host.Function(0), typeof(Binary)))(3, 4).ToString(); }
+        public static string TheirsWithStructs() { return ((Bigger)Marshal.GetDelegateForFunctionPointer(Host.Function(1), typeof(Bigger)))(new Large { a = 1, b = 2, c = 3, d = 4 }, 2).d.ToString(); }
         public static object Nested(object target, int depth) { if (depth == 0) throw new NativeError("deep"); try { return Host.Again(target, depth - 1); } catch (NativeError e) { return e.Message + depth; } }
         public static string Faults() {
             var told = new StringBuilder(); var player = new Player();

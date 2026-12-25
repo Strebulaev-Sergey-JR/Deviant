@@ -99,6 +99,18 @@ jobs:
           cp tests/mono-2.0-bdwgc.dll own/x86_64-windows/
           cd game
           export WINEDLLPATH=$PWD/../own WINEDLLOVERRIDES='mscoree,mshtml=;*mono-2.0-bdwgc=b'
+          game() { timeout 120 wine host.exe ./mono-2.0-bdwgc.dll "$@" native.dll; }
+          if ! game lib Guest.dll > out.log 2> wine.log || ! grep -q '^all is well' out.log; then
+            head -c 12000 out.log
+            head -c 6000 wine.log
+            # Once more, with what Wine itself says about the first failures.
+            WINEDEBUG=err+all,+seh,+loaddll game lib Guest.dll 2>&1 | grep -a 'loaddll:.*\(mono\|native\|host\|ntdll\|arm64ec\)\|trace:seh\|ok \|FAILED' | head -c 30000
+            exit 1
+          fi
+          cat out.log
+          # A game that is not to have our engine gets its own: here that is one without any function.
+          (unset WINEDLLPATH; WINEDLLOVERRIDES='mscoree,mshtml=' game lib Guest.dll 2> /dev/null) | tee plain.log
+          grep -q '^FAILED there is no mono_set_dirs' plain.log
           # The check before the first start, and then the game with what that has compiled.
           mkdir managed store
           cp lib/*.dll Guest.dll managed/
@@ -106,10 +118,6 @@ jobs:
           timeout 200 wine ../tests/clr-prepare.exe ./mono-2.0-bdwgc.dll managed player.dll store > prepare.log 2>&1 || echo "the check ended with $?"
           tail -c 3000 prepare.log
           head -c 6000 store/verdict
-          timeout 120 wine host.exe ./mono-2.0-bdwgc.dll lib Guest.dll native.dll > out.log 2> wine.log || echo "ended with $?"
-          head -c 20000 out.log
-          head -c 12000 wine.log
-          grep -q '^all is well' out.log
-          CLR_STORE=store timeout 120 wine host.exe ./mono-2.0-bdwgc.dll managed managed/Guest.dll native.dll > again.log 2>&1 || echo "ended with $?"
-          grep '^all is well' again.log || { head -c 12000 again.log; exit 1; }
           grep -q '^yes' store/verdict
+          CLR_STORE=store game managed managed/Guest.dll > again.log 2>&1 || echo "ended with $?"
+          grep '^all is well' again.log || { head -c 12000 again.log; exit 1; }

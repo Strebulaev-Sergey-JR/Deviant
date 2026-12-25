@@ -250,7 +250,19 @@ static LONG CALLBACK onException(EXCEPTION_POINTERS* about) {
     auto& context = *reinterpret_cast<ARM64EC_NT_CONTEXT*>(about->ContextRecord);
     // What fails in x64 code is for the program to deal with, as it is used to.
     const u8* const pc = reinterpret_cast<const u8*>(context.Pc);
-    if (isForeign(pc)) return EXCEPTION_CONTINUE_SEARCH;
+    if (isForeign(pc)) {
+        // The first ones are told, since what comes of them is often seen somewhere else.
+        static std::atomic<int> left{4};
+        HMODULE module = nullptr;
+        wchar_t name[MAX_PATH] = L"";
+        if (left.load() > 0 && left.fetch_sub(1) > 0) {
+            if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<const wchar_t*>(pc), &module)) GetModuleFileNameW(module, name, MAX_PATH);
+            const auto wide = [](u64 value) { return static_cast<unsigned long long>(value); };
+            note("x64 code failed with %lx at %llx, %llx into %s, reaching for %llx; rcx %llx, rdx %llx, r8 %llx, rsp %llx", code, wide(context.Pc), wide(context.Pc - u64(uintptr_t(module))), narrow(name).c_str(),
+                wide(about->ExceptionRecord->NumberParameters > 1 ? about->ExceptionRecord->ExceptionInformation[1] : 0), wide(context.X0), wide(context.X1), wide(context.X2), wide(context.Sp));
+        }
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
     Registers registers;
     load(registers, context);
     const bool memory = code != EXCEPTION_ILLEGAL_INSTRUCTION;

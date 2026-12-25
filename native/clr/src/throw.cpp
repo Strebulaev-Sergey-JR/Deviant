@@ -157,7 +157,7 @@ void tellFrames(const u64* frame) {
     const Thread* const thread = self();
     if (!thread) return;
     for (int most = 60; most && reinterpret_cast<const u8*>(frame) >= thread->low && reinterpret_cast<const u8*>(frame) < thread->high && !(uintptr_t(frame) & 7); most--) {
-        if (const Code* const code = findCode(frame[1] - 4)) note("    in %s at %x", nameOf(code->method, true).c_str(), u32(frame[1] - u64(uintptr_t(code->start))));
+        if (const Code* const code = findCode(frame[1] - 4)) note("    in %s at %x, IL %x", nameOf(code->method, true).c_str(), u32(frame[1] - u64(uintptr_t(code->start))), u32(lineAt(code, frame[1] - 4)));
         const u64* const above = reinterpret_cast<const u64*>(frame[0]);
         if (above <= frame) break;
         frame = above;
