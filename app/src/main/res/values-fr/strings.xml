@@ -144,7 +144,6 @@
     <string name="starting">Démarrage…</string>
     <string name="preparing_windows">Préparation de Windows. La première fois prend quelques minutes.</string>
     <string name="step_download">Téléchargement de la prise en charge de Windows : %1$d %%</string>
-    <string name="step_check">Vérification du téléchargement…</string>
     <string name="step_unpack">Décompression…</string>
     <string name="step_steam_download">Téléchargement de Steam…</string>
     <string name="step_steam_install">Installation de Steam…</string>

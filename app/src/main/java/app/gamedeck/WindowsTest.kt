@@ -42,9 +42,11 @@ object WindowsTest {
             }
 
             try {
-                WindowsRuntime.install(app, ::show)
-                show(app.getString(R.string.preparing_windows))
-                timed(::show, "Windows is set up") { wine.prepare() }
+                Ready.alone(app, ::show) {
+                    WindowsRuntime.install(app, ::show)
+                    show(app.getString(R.string.preparing_windows))
+                    timed(::show, "Windows is set up") { wine.prepare() }
+                }
                 timed(::show, "A 64-bit program ran") { show(wine.run(120, "cmd.exe", "/c", "ver")) }
                 // This one is made for a PC processor, so it only runs if translation works.
                 timed(::show, "A 32-bit PC program ran") {

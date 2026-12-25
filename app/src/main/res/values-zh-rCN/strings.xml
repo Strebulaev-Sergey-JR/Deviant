@@ -144,7 +144,6 @@
     <string name="starting">正在启动…</string>
     <string name="preparing_windows">正在准备 Windows。第一次需要几分钟。</string>
     <string name="step_download">正在下载 Windows 支持：%1$d%%</string>
-    <string name="step_check">正在检查下载的文件…</string>
     <string name="step_unpack">正在解压…</string>
     <string name="step_steam_download">正在下载 Steam…</string>
     <string name="step_steam_install">正在安装 Steam…</string>

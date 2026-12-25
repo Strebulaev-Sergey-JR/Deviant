@@ -144,7 +144,6 @@
     <string name="starting">시작하는 중…</string>
     <string name="preparing_windows">Windows를 준비하는 중입니다. 처음에는 몇 분 걸립니다.</string>
     <string name="step_download">Windows 지원 파일 다운로드 중: %1$d%%</string>
-    <string name="step_check">다운로드 확인 중…</string>
     <string name="step_unpack">압축 푸는 중…</string>
     <string name="step_steam_download">Steam을 다운로드하는 중…</string>
     <string name="step_steam_install">Steam 설치 중…</string>

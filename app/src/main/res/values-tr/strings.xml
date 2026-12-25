@@ -144,7 +144,6 @@
     <string name="starting">Başlatılıyor…</string>
     <string name="preparing_windows">Windows hazırlanıyor. İlk seferde birkaç dakika sürer.</string>
     <string name="step_download">Windows desteği indiriliyor: %%%1$d</string>
-    <string name="step_check">İndirilen dosya denetleniyor…</string>
     <string name="step_unpack">Açılıyor…</string>
     <string name="step_steam_download">Steam indiriliyor…</string>
     <string name="step_steam_install">Steam kuruluyor…</string>

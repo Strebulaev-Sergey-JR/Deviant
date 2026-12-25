@@ -3,24 +3,35 @@ package app.gamedeck
 import android.content.Context
 import android.os.StatFs
 import android.system.Os
+import com.github.luben.zstd.ZstdInputStream
 import org.tukaani.xz.XZInputStream
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.IOException
-import java.net.HttpURLConnection
 import java.net.URL
+import java.security.DigestInputStream
 import java.security.MessageDigest
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * What runs Windows programs: Wine, FEX and the graphics translators, built from source by this
- * repository's "runtime" workflow. It is too big for the APK, so the app downloads the one archive
- * named here and accepts it only with this checksum.
+ * repository's "runtime" workflow. It is too big for the APK, so the app downloads the archives named
+ * here and accepts them only with these checksums.
  */
 object WindowsRuntime {
     private const val NAME = "amphora-wine-11.0-ef4ea8d32f17-fex-89de358-gfx-cd3206e7-armv8-opt-legacy-e3832e3d"
-    private const val URL_ = "https://github.com/Strebulaev-Sergey-JR/Deviant/releases/download/$NAME/$NAME.tar.xz"
-    private const val SHA256 = "5aeb3c26837abe17294c9e33dc79f4f02fc17e6ff1a25e7310ced59fc16bf6b1"
-    private const val SIZE = 87_389_856L
+    private const val FROM = "https://github.com/Strebulaev-Sergey-JR/Deviant/releases/download/$NAME"
+
+    /** One archive of the runtime. Some hold only what one kind of graphics chip is [needed] for. */
+    private class Part(val file: String, val sha256: String, val size: Long, val needed: () -> Boolean = { true })
+
+    private val PARTS = listOf(
+        Part("$NAME.tar.xz", "5aeb3c26837abe17294c9e33dc79f4f02fc17e6ff1a25e7310ced59fc16bf6b1", 87_389_856L),
+    )
+
     /** With what [unneeded] leaves out and without what lies in it as zeros. */
     private const val UNPACKED = 540_000_000L
 
@@ -36,33 +47,92 @@ object WindowsRuntime {
 
     fun installed(context: Context) = folder(context).isDirectory
 
-    /** Downloads and unpacks unless that is already done. An interrupted download continues. */
+    private fun archive(context: Context, part: Part) = File(context.cacheDir, part.file)
+
+    private fun percent(context: Context, parts: List<Part>) =
+        (parts.sumOf { minOf(archive(context, it).length(), it.size) } * 100 / parts.sumOf { it.size }).toInt()
+
+    /** How much of the download is here, in percent, or null when there is nothing left of it to wait for. */
+    fun arrived(context: Context): Int? =
+        if (installed(context)) null else percent(context, PARTS.filter { it.needed() }).takeIf { it < 100 }
+
+    /** The room on the disk that it still has to take. */
+    fun missing(context: Context): Long =
+        if (installed(context)) 0L
+        else UNPACKED + PARTS.filter { it.needed() }.sumOf { it.size - minOf(archive(context, it).length(), it.size) }
+
+    /**
+     * Downloads and unpacks unless that is already done. An archive is unpacked and its checksum
+     * taken while it still arrives, so little is left to do once it has. Nothing in it is used before
+     * the checksum is found right. An interrupted download continues.
+     */
     fun install(context: Context, step: (String) -> Unit) {
         val target = folder(context)
         if (target.isDirectory) return trim(target)
-        val archive = File(context.cacheDir, "$NAME.tar.xz")
-        val free = StatFs(context.filesDir.path).availableBytes
-        if (free < UNPACKED + SIZE - archive.length()) throw IOException(context.getString(R.string.error_space, context.size(UNPACKED + SIZE)))
-
-        download(archive) { step(context.getString(R.string.step_download, it)) }
-        step(context.getString(R.string.step_check))
-        if (sha256(archive) != SHA256) {
-            archive.delete()
-            throw IOException(context.getString(R.string.error_download))
+        val parts = PARTS.filter { it.needed() }
+        val missing = missing(context)
+        if (StatFs(context.filesDir.path).availableBytes < missing) {
+            throw IOException(context.getString(R.string.error_space, context.size(missing)))
         }
 
-        step(context.getString(R.string.step_unpack))
         // Older versions and half-unpacked folders go first.
         val parent = target.parentFile!!
         parent.deleteRecursively()
         val staging = File(parent, "staging")
         if (!staging.mkdirs()) throw IOException("Cannot create the runtime folder")
-        XZInputStream(BufferedInputStream(archive.inputStream(), 1 shl 20)).use {
-            untar(it, staging, unneeded())
+
+        val without = unneeded()
+        val workers = Executors.newFixedThreadPool(parts.size)
+        try {
+            val works = parts.map { part ->
+                workers.submit { unpack(context, part, archive(context, part), staging, without) }
+            }
+            var said = -1
+            for (work in works) {
+                while (true) {
+                    try {
+                        work.get(300, TimeUnit.MILLISECONDS)
+                        break
+                    } catch (e: TimeoutException) {
+                        val now = percent(context, parts)
+                        if (now != said) step(context.getString(if (now < 100) R.string.step_download else R.string.step_unpack, now))
+                        said = now
+                    }
+                }
+            }
+        } catch (e: ExecutionException) {
+            throw e.cause ?: e
+        } finally {
+            workers.shutdownNow()
         }
         File(staging, ".trimmed").writeText(TRIMMED)
         if (!staging.renameTo(target)) throw IOException("Cannot move the runtime into place")
-        archive.delete()
+        for (part in parts) archive(context, part).delete()
+    }
+
+    private fun unpack(context: Context, part: Part, archive: File, into: File, without: List<String>) {
+        val digest = MessageDigest.getInstance("SHA-256")
+        Arrival(URL("$FROM/${part.file}"), archive, part.size).use { arrival ->
+            val packed = BufferedInputStream(DigestInputStream(arrival, digest), 1 shl 18)
+            val buffer = ByteArray(1 shl 16)
+            try {
+                (if (part.file.endsWith(".zst")) ZstdInputStream(packed) else XZInputStream(packed)).use { files ->
+                    untar(files, into, without)
+                    // What follows the last file belongs to the checksum as well.
+                    while (files.read(buffer) >= 0) Unit
+                    while (packed.read(buffer) >= 0) Unit
+                }
+            } catch (e: IOException) {
+                // Nothing wrong with the archive if it did not come through at all.
+                arrival.failure?.let { throw it }
+                archive.delete()
+                throw IOException(context.getString(R.string.error_download), e)
+            }
+        }
+        if (digest.digest().joinToString("") { "%02x".format(it) } != part.sha256) {
+            archive.delete()
+            throw IOException(context.getString(R.string.error_download))
+        }
     }
 
     /** Files of the runtime, or the beginnings of their names, that this phone has no use for. */
@@ -92,51 +162,5 @@ object WindowsRuntime {
             if (gain <= 0 || !copy.renameTo(file)) copy.delete()
         }
         done.writeText(TRIMMED)
-    }
-
-    private fun download(archive: File, step: (percent: Int) -> Unit) {
-        val have = archive.length()
-        if (have == SIZE) return
-        val connection = URL(URL_).openConnection() as HttpURLConnection
-        try {
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 30_000
-            if (have in 1 until SIZE) connection.setRequestProperty("Range", "bytes=$have-")
-            val resumed = connection.responseCode == 206
-            if (!resumed && connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
-            var done = if (resumed) have else 0L
-            var shown = -1L
-            connection.inputStream.use { input ->
-                java.io.FileOutputStream(archive, resumed).use { output ->
-                    val buffer = ByteArray(256 * 1024)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                        done += count
-                        val percent = done * 100 / SIZE
-                        if (percent != shown) {
-                            shown = percent
-                            step(percent.toInt())
-                        }
-                    }
-                }
-            }
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    private fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(256 * 1024)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 }

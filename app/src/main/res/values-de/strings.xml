@@ -144,7 +144,6 @@
     <string name="starting">Wird gestartet…</string>
     <string name="preparing_windows">Windows wird eingerichtet. Beim ersten Mal dauert das einige Minuten.</string>
     <string name="step_download">Windows-Unterstützung wird geladen: %1$d %%</string>
-    <string name="step_check">Download wird geprüft…</string>
     <string name="step_unpack">Wird entpackt…</string>
     <string name="step_steam_download">Steam wird geladen…</string>
     <string name="step_steam_install">Steam wird installiert…</string>

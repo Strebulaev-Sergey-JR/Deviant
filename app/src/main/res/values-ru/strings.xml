@@ -144,7 +144,6 @@
     <string name="starting">Запускаем…</string>
     <string name="preparing_windows">Готовим Windows. В первый раз это займёт несколько минут.</string>
     <string name="step_download">Скачиваем поддержку Windows: %1$d %%</string>
-    <string name="step_check">Проверяем скачанное…</string>
     <string name="step_unpack">Распаковываем…</string>
     <string name="step_steam_download">Скачиваем Steam…</string>
     <string name="step_steam_install">Устанавливаем Steam…</string>

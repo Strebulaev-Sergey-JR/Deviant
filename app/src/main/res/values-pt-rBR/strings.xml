@@ -144,7 +144,6 @@
     <string name="starting">Iniciando…</string>
     <string name="preparing_windows">Preparando o Windows. Na primeira vez leva alguns minutos.</string>
     <string name="step_download">Baixando o suporte ao Windows: %1$d%%</string>
-    <string name="step_check">Verificando o download…</string>
     <string name="step_unpack">Descompactando…</string>
     <string name="step_steam_download">Baixando o Steam…</string>
     <string name="step_steam_install">Instalando o Steam…</string>
