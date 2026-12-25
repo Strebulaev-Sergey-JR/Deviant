@@ -4,6 +4,8 @@ namespace cpu::system {
 
 namespace {
 
+constexpr int ROUNDS = 5;
+
 // Loads and stores that can take a distance get one here, though the address is the same.
 constexpr int DISTANCE = 64;
 
@@ -33,11 +35,28 @@ inline uint64_t plain(const uint64_t* from) {
     return value;
 }
 
+// What only looks things up: each load says where the next one goes.
+template <Loads LOADS, bool DISTANT> uint64_t tryReading(uint64_t* memory) {
+    uint64_t best = ~0ull;
+    for (int n = 0; n < 0x208; n++) memory[n] = 0;
+    for (int round = 0; round < ROUNDS; round++) {
+        const uint64_t start = ticks();
+        uint64_t* at = memory;
+        for (uint64_t n = 0; n < 500; n++) {
+            const uint64_t a = load<LOADS, DISTANT>(at), b = load<LOADS, DISTANT>(at + 3), c = plain(at + 5), d = load<LOADS, DISTANT>(at + 6);
+            at = memory + ((n * 24 + a + b + c + d) & 0x1F8);
+        }
+        const uint64_t took = ticks() - start;
+        if (took < best) best = took;
+    }
+    return best;
+}
+
 // About what programs do: more loads than stores, one of them of what was only just stored, and some
 // of the stack in between, which need no order but have to wait for fences like all others.
-template <Loads LOADS, Stores STORES, bool DISTANT> uint64_t tryLoads(uint64_t* memory) {
+template <Loads LOADS, Stores STORES, bool DISTANT> uint64_t tryBoth(uint64_t* memory) {
     uint64_t best = ~0ull;
-    for (int round = 0; round < 8; round++) {
+    for (int round = 0; round < ROUNDS; round++) {
         const uint64_t start = ticks();
         uint64_t* at = memory;
         for (uint64_t n = 0; n < 500; n++) {
@@ -56,9 +75,9 @@ template <Loads LOADS, Stores STORES, bool DISTANT> uint64_t tryLoads(uint64_t* 
 }
 
 // And what others do, that write one thing after the other. What costs little between loads may cost much here.
-template <Loads LOADS, Stores STORES, bool DISTANT> uint64_t tryStores(uint64_t* memory) {
+template <Loads LOADS, Stores STORES, bool DISTANT> uint64_t tryWriting(uint64_t* memory) {
     uint64_t best = ~0ull;
-    for (int round = 0; round < 8; round++) {
+    for (int round = 0; round < ROUNDS; round++) {
         const uint64_t start = ticks();
         uint64_t* at = memory;
         for (uint64_t n = 0; n < 500; n++) {
@@ -76,11 +95,27 @@ template <Loads LOADS, Stores STORES, bool DISTANT> uint64_t tryStores(uint64_t*
     return best;
 }
 
-struct Cost { uint64_t loads, stores; };
+// And what fills large tables: there is no load in between that would have to wait anyway, and hardly
+// anything it writes to is in the nearest cache. Where each store waits for the one before it, all this adds up.
+constexpr size_t FAR = 32768;  // numbers, which are 256 KB
+template <Stores STORES, bool DISTANT> uint64_t tryFar(uint64_t* memory) {
+    uint64_t best = ~0ull;
+    for (int round = 0; round < ROUNDS; round++) {
+        const uint64_t start = ticks();
+        for (uint64_t n = 0; n < 2000; n++) store<STORES, DISTANT>(memory + n * 61 % (FAR - DISTANCE / 8), n);
+        const uint64_t took = ticks() - start;
+        if (took < best) best = took;
+    }
+    return best;
+}
+
+// How long each kind of work took.
+constexpr int KINDS = 4;
+struct Cost { uint64_t of[KINDS]; };
 template <Loads LOADS, Stores STORES, bool DISTANT = false> Cost tryOut(uint64_t* memory) {
     // Never the start of it, for some come from before the address.
     memory += DISTANCE / 8;
-    return {tryLoads<LOADS, STORES, DISTANT>(memory) + 1, tryStores<LOADS, STORES, DISTANT>(memory) + 1};
+    return {{tryReading<LOADS, DISTANT>(memory), tryBoth<LOADS, STORES, DISTANT>(memory), tryWriting<LOADS, STORES, DISTANT>(memory), tryFar<STORES, DISTANT>(memory)}};
 }
 
 }  // namespace
@@ -102,19 +137,28 @@ Extras extras() {
 }
 
 void fastestOrder(Options& options, bool newer) {
-    alignas(64) static uint64_t memory[1024];
+    auto* const memory = static_cast<uint64_t*>(takeRoom(FAR * sizeof(uint64_t)));
     const FastestCore there;
     options.loads = newer ? Loads::Newer : Loads::Acquire;
     options.stores = Stores::Release;
+    const Loads usualLoads = options.loads;
     const Cost usual = newer ? tryOut<Loads::Newer, Stores::Release>(memory) : tryOut<Loads::Acquire, Stores::Release>(memory);
-    // The others are longer, so they have to be better by more than a little, and for one kind of work
-    // no way may cost much more than for the other it gains.
-    constexpr uint64_t SAME = 1024;
-    uint64_t least = 2 * SAME - 2 * SAME / 8;
+    // Nobody knows what a program does most. So another way has to be clearly faster at some kind of work
+    // and may not be slower at any. Where that is not certain, all stays as it is.
+    double least = KINDS;
     const auto consider = [&](Loads loads, Stores stores, Cost took) {
-        const uint64_t both = took.loads * SAME / usual.loads + took.stores * SAME / usual.stores;
-        if (both >= least) return;
-        least = both;
+        // What is the same in both takes equally long, whatever was measured.
+        if (loads == usualLoads) took.of[0] = usual.of[0];
+        if (stores == Stores::Release) took.of[KINDS - 1] = usual.of[KINDS - 1];
+        double all = 0;
+        bool isFaster = false;
+        for (int n = 0; n < KINDS; n++) {
+            if (took.of[n] > usual.of[n]) return;
+            isFaster |= took.of[n] < usual.of[n] - usual.of[n] / 8;
+            all += double(took.of[n]) / double(usual.of[n] + 1);
+        }
+        if (!isFaster || all >= least) return;
+        least = all;
         options.loads = loads;
         options.stores = stores;
     };
@@ -126,9 +170,11 @@ void fastestOrder(Options& options, bool newer) {
     if (newer) consider(Loads::Newer, Stores::Barred, tryOut<Loads::Newer, Stores::Barred>(memory));
     else consider(Loads::Acquire, Stores::Barred, tryOut<Loads::Acquire, Stores::Barred>(memory));
     // A distance saves an instruction each time, but on some processors such loads wait for the stores before them.
-    if (!options.extras.offsets || !newer) return;
-    const Cost distant = tryOut<Loads::Newer, Stores::Release, true>(memory);
-    options.extras.offsets = distant.loads <= usual.loads + usual.loads / 8 && distant.stores <= usual.stores + usual.stores / 8;
+    if (options.extras.offsets && newer) {
+        const Cost distant = tryOut<Loads::Newer, Stores::Release, true>(memory);
+        for (int n = 0; n < KINDS; n++) if (distant.of[n] > usual.of[n] + usual.of[n] / 16) options.extras.offsets = false;
+    }
+    giveRoom(memory, FAR * sizeof(uint64_t));
 }
 
 }  // namespace cpu::system
