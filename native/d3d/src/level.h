@@ -136,7 +136,10 @@ private:
         const uint32_t fine = std::min(lowest, FINE);
         for (uint32_t level = 0; level <= fine; level++)
             if (expected(level) <= time * 0.85f) return level;
-        if (expected(fine) > time * 0.97f)
+        // Behind the last aim frames are not kept to whole pictures of the screen, so to miss it by a little costs a
+        // frame or two in a second. That is not worth lines that fall apart.
+        const bool last = float(aim_ + 1) * period_ > float(LONGEST);
+        if (expected(fine) > time * (last ? 1.1f : 0.97f))
             for (uint32_t level = fine + 1; level <= lowest; level++)
                 if (expected(level) <= time * 0.95f) return level;
         return fine;

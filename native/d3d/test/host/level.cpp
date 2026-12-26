@@ -103,12 +103,16 @@ int main() {
     // A size that brings many more frames is had soon after a menu in which no size brought any.
     r = play({9000, 16667}, [](uint32_t i) { return i < 3000 ? std::pair(45000.f, 1000.f) : std::pair(12000.f, 47000.f); });
     CHECK(r.levels[3150] == 3 && r.last == 3 && r.steps == 0);
-    // As it is where no aim can be had before nor after.
+    // As it is where no aim can be had before or after.
     r = play({9000, 16667}, [](uint32_t i) { return i < 3000 ? std::pair(45000.f, 1000.f) : std::pair(30000.f, 45000.f); });
     CHECK(r.levels[3150] == 3 && r.last == 3 && r.steps == 0);
     // The smallest sizes are for what they win: here every second picture instead of every third.
     r = play({20000, 16667}, [](uint32_t) { return std::pair(8000.f, 90000.f); });
     CHECK(r.last == 4 && r.aim == 2 && r.late < 400);
+    // But not for twenty-nine frames in a second instead of thirty.
+    r = play({20000, 16667}, [](uint32_t) { return std::pair(12000.f, 61000.f); });
+    CHECK(r.aim == 2 && r.steps == 0);
+    for (uint32_t l : r.levels) CHECK(l <= 3);
     r = play({6000, 16667, 1}, [](uint32_t) { return std::pair(40000.f, 60000.f); });
     CHECK(r.last == 1 && r.steps == 0);
     // The game itself is slower than the chip: nothing would be gained.
