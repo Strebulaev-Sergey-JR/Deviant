@@ -341,6 +341,14 @@ class Talk(page: SteamPage, val peer: Peer, override val title: String) : Screen
     )
     override val view get() = conversation.view
 
+    init {
+        // With a keyboard on a phone held sideways, what stands over the words would push the line off.
+        conversation.view.addOnLayoutChangeListener { view, _, top, _, bottom, _, _, _, _ ->
+            val low = bottom - top < view.px(260)
+            view.post { conversation.compact(low) }
+        }
+    }
+
     override fun shown() = conversation.shown()
 
     override fun hidden() = conversation.hidden()
