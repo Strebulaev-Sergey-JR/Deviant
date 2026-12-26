@@ -99,6 +99,16 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
     /** Hears of a name that was learnt after the conversation was opened. */
     var named: () -> Unit = {}
 
+    /**
+     * A top row of whoever shows this, with a talk_avatar and a talk_status of its own: there the friend's
+     * picture and state are told then, and not in a line of their own here.
+     */
+    var header: View? = null
+        set(value) {
+            field = value
+            who()
+        }
+
     private var fetching = false
     private var olderFailed = false
 
@@ -428,13 +438,14 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
     /** The friend's picture and what they are doing, under their name. */
     private fun who() {
         val friend = if (peer.group) null else talks.friend(peer.id)
-        content.findViewById<View>(R.id.talk_who).visibility = if (friend == null || tight) View.GONE else View.VISIBLE
+        content.findViewById<View>(R.id.talk_who).visibility = if (friend == null || tight || header != null) View.GONE else View.VISIBLE
         if (friend == null) return
         if (friend.name != name) {
             name = friend.name
             named()
         }
-        val avatar = content.findViewById<ImageView>(R.id.talk_avatar)
+        val told = header ?: content
+        val avatar = told.findViewById<ImageView>(R.id.talk_avatar)
         if (friend.avatar == null) {
             avatar.tag = null
             avatar.scaleType = ImageView.ScaleType.CENTER
@@ -446,7 +457,7 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
             showPicture(avatar, friend.avatar, host.images, avatar.px(36))
         }
         val writing = talks.writing(peer)
-        content.findViewById<TextView>(R.id.talk_status).apply {
+        told.findViewById<TextView>(R.id.talk_status).apply {
             text = when {
                 writing -> activity.getString(R.string.chat_writing)
                 friend.game != null -> activity.getString(R.string.chat_playing, friend.game)

@@ -16,6 +16,7 @@ import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.webkit.WebView
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -35,7 +36,6 @@ import app.gamedeck.steam.Peer
 import app.gamedeck.steam.SteamPage
 import app.gamedeck.steam.Talks
 import app.gamedeck.steam.steamError
-import app.gamedeck.toast
 import java.io.File
 
 /**
@@ -121,10 +121,12 @@ class GamePanel(
         bar.visibility = if (tight) View.GONE else View.VISIBLE
         view.findViewById<View>(R.id.panel_back).visibility = if (deeper) View.VISIBLE else View.GONE
         view.findViewById<View>(R.id.panel_tabs).visibility = if (deeper) View.GONE else View.VISIBLE
-        view.findViewById<TextView>(R.id.panel_title).apply {
-            visibility = if (deeper) View.VISIBLE else View.GONE
-            text = if (talking) name else "Steam"
-        }
+        view.findViewById<View>(R.id.panel_heading).visibility = if (deeper) View.VISIBLE else View.GONE
+        view.findViewById<TextView>(R.id.panel_title).text = if (talking) name else "Steam"
+        // A group has no picture and no state of its own.
+        val friend = if (talking && peer?.group == false) View.VISIBLE else View.GONE
+        view.findViewById<View>(R.id.panel_face).visibility = friend
+        view.findViewById<View>(R.id.talk_status).visibility = friend
         view.findViewById<View>(R.id.panel_call).visibility = if (talking && peer?.group == false) View.VISIBLE else View.GONE
         view.findViewById<View>(R.id.panel_friends).isSelected = !guides
         view.findViewById<View>(R.id.panel_guides).isSelected = guides
@@ -170,6 +172,13 @@ class GamePanel(
             this.name = opened.name
             chrome()
         }
+        // Nothing of the friend who was talked with before.
+        view.findViewById<TextView>(R.id.talk_status).text = null
+        view.findViewById<ImageView>(R.id.talk_avatar).run {
+            tag = null
+            setImageDrawable(null)
+        }
+        opened.header = bar
         put(opened.view)
         opened.shown()
     }

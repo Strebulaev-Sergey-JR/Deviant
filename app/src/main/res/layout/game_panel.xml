@@ -32,6 +32,22 @@
                 android:contentDescription="@string/back"
                 android:src="@drawable/ic_back" />
 
+            <!-- In a talk with a friend: their picture, and under their name what they are doing. -->
+            <FrameLayout
+                android:id="@+id/panel_face"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/bg_avatar"
+                android:clipToOutline="true">
+
+                <ImageView
+                    android:id="@+id/talk_avatar"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no" />
+            </FrameLayout>
+
             <LinearLayout
                 android:id="@+id/panel_tabs"
                 android:layout_width="0dp"
@@ -44,14 +60,27 @@
                 <TextView android:id="@+id/panel_guides" style="@style/Segment" android:text="@string/game_guides" android:textSize="13sp" />
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/panel_title"
-                style="@style/PageTitle"
+            <LinearLayout
+                android:id="@+id/panel_heading"
                 android:layout_width="0dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textSize="18sp" />
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/panel_title"
+                    style="@style/PageTitle"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textSize="17sp" />
+
+                <TextView
+                    android:id="@+id/talk_status"
+                    style="@style/Note"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textSize="12sp" />
+            </LinearLayout>
 
             <ImageButton
                 android:id="@+id/panel_call"
@@ -100,6 +129,8 @@
             android:id="@+id/panel_quick"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:fadingEdgeLength="40dp"
+            android:requiresFadingEdge="horizontal"
             android:scrollbars="none">
 
             <LinearLayout
