@@ -26,7 +26,7 @@ jobs:
           java-version: 21
       - name: Check what needs no phone
         run: |
-          kotlinc app/src/main/java/app/gamedeck/play/{Suspects,Unity,ReadyPads,Presses}.kt tests/app/*.kt -include-runtime -d checks.jar
+          kotlinc app/src/main/java/app/gamedeck/play/{Suspects,Unity,Scripts,ReadyPads,Presses}.kt tests/app/*.kt -include-runtime -d checks.jar
           java -jar checks.jar
       - uses: gradle/actions/setup-gradle@v6
       - uses: actions/cache@v6
@@ -40,6 +40,7 @@ jobs:
         env:
           D3D_WORK: ${{ github.workspace }}/work
           CPU_WORK: ${{ github.workspace }}/work
+          CLR_WORK: ${{ github.workspace }}/work
       - uses: actions/upload-artifact@v7
         with:
           name: screens-apk

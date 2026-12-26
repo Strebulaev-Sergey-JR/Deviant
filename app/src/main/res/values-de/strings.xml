@@ -145,6 +145,9 @@
     <string name="preparing_windows">Windows wird eingerichtet. Beim ersten Mal dauert das einige Minuten.</string>
     <string name="step_download">Windows-Unterstützung wird geladen: %1$d %%</string>
     <string name="step_unpack">Wird entpackt…</string>
+    <string name="step_csharp">es wird geprüft, ob Deviant den Code dieses Spiels selbst ausführen kann. Das kann einige Minuten dauern</string>
+    <string name="csharp_left">nicht zu Ende geprüft, weil diese Seite verlassen oder ein Spiel gestartet wurde</string>
+    <string name="csharp_unfinished">nicht fertig geworden. Du kannst den Test noch einmal starten</string>
     <string name="step_steam_download">Steam wird geladen…</string>
     <string name="step_steam_install">Steam wird installiert…</string>
     <string name="signing_in_steam">Anmeldung bei Steam…</string>
@@ -423,8 +426,10 @@
     </string-array>
     <string name="key_space">Leertaste</string>
     <string name="control_settings">Steuerung anpassen</string>
+    <string name="stick_speed">Stick-Empfindlichkeit</string>
+    <string name="stick_speed_note">Höher heißt kürzerer Weg</string>
     <string name="camera_speed">Kamerageschwindigkeit</string>
-    <string name="camera_speed_note">Empfindlichkeit des rechten Sticks</string>
+    <string name="camera_speed_note">Wie schnell der rechte Stick die Kamera dreht</string>
     <string name="mouse_speed">Mausgeschwindigkeit</string>
     <string name="mouse_speed_note">Auch für das Touchpad</string>
     <string name="tilting">Gyro-Zielen</string>

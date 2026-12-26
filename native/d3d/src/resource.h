@@ -90,6 +90,7 @@ public:
     uint64_t lastCommand = 0;
     // Since when it is drawn into time and again, and when it last was.
     ULONGLONG drawnSince = 0, drawnAt = 0;
+    uint64_t paintedIn = 0;  // the frame in which it, or what was copied into it, was last drawn into
     uint32_t bind = 0;       // D3D11_BIND flags
     bool dxgiOwner = false;  // whether it is what a swap chain shows
     bool shares = false;     // whether other devices see it as well
@@ -120,6 +121,11 @@ public:
     void rename(const Slice& slice, bool late = false);
     // Tells the chip of these bytes, which the processor has written where commands from now on read them.
     void tell(uint32_t start, uint32_t size) const;
+    // Where these bytes are, as long as the game itself was the last to write into it: what the chip writes
+    // comes later than anybody could look here. The recording thread.
+    const uint8_t* known(uint64_t at, uint32_t bytes) const {
+        return renames() && !copied && slice.mapped && at + bytes <= desc.ByteWidth ? slice.mapped + at : nullptr;
+    }
     // Whether new contents may simply go to a new place.
     bool renames() const {
         return desc.Usage != D3D11_USAGE_STAGING && !(desc.BindFlags & (D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_STREAM_OUTPUT | D3D11_BIND_RENDER_TARGET)) &&
@@ -132,6 +138,7 @@ public:
     uint32_t stages = 0;  // where it was ever bound: bits of what to bind again, for numbers from the first on, for views from the eighth
     Ref<Buffer> counter;  // how much stream output has written
     bool coherent = true;
+    bool copied = false;  // the chip has written into it since the game last wrote all of it. The recording thread.
 
 private:
     // The recording thread is done with it.
@@ -186,6 +193,11 @@ public:
     Image(Gpu& gpu, const ImageDesc& desc);
     ~Image() override;
     HRESULT create(const D3D11_SUBRESOURCE_DATA* data);
+    // Games have small textures of a single colour for where a shader wants one and they have none. Looks at what
+    // is written to [mip] whether this is such a one: the first time while it is made, then on the recording thread.
+    void look(uint32_t mip, const void* from, uint32_t rowPitch, bool whole);
+    // What such a one gives wherever it is sampled, as the bits of fractions. False when it is none.
+    bool oneColour(const Format& as, uint32_t colour[4]) const;
     // Becomes the same image as that of another device.
     void adopt(std::shared_ptr<SharedImage> of);
     // Becomes the colours in the plain memory of [whole], behind its brightness.
@@ -220,6 +232,9 @@ public:
 
     ImageDesc desc;
     Format format;
+    struct {
+        uint32_t texel, mips = 0, version = 0;   // which mips are nothing but this, and as of when
+    } same;
     bool depth;                 // whether it is one with depth
     // On a phone with little memory: how many of the largest mips are not kept. The game is not
     // told, and all numbers but those given to Vulkan are the game's.
@@ -257,6 +272,7 @@ public:
     bool unfit = false;
     uint32_t strange = 0;
     uint64_t strangeIn = 0;
+    uint64_t largeIn = 0;  // the frame in which it was last drawn into when the scene was over
     // Has a smaller one of this size, with nothing in it.
     bool lessen(VkExtent2D size);
     void forgetLittle();

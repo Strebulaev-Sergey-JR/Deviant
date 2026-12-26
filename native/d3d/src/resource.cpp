@@ -5,6 +5,7 @@
 #include "store.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace gd {
 
@@ -53,6 +54,8 @@ void Buffer::rename(const Slice& to, bool late) {
     if (late && !late_) aside_ = old;
     else part(old);
     if (!late) part(aside_);
+    // Out of a list it may be back where it was before, with what the chip wrote there.
+    if (!late && !late_) copied = false;
     late_ = late;
     writtenIn = readIn = 0;
 }
@@ -129,6 +132,50 @@ void Image::fill(uint8_t* to, const SubresourceLayout& layout, const Format& for
     }
 }
 
+void Image::look(uint32_t mip, const void* from, uint32_t rowPitch, bool whole) {
+    if (desc.bind != D3D11_BIND_SHADER_RESOURCE || desc.dimension != D3D11_RESOURCE_DIMENSION_TEXTURE2D || desc.layers > 1 || desc.samples > 1 ||
+        std::max(desc.width, desc.height) > 16 || format.block > 1 || format.bytes > 4) return;
+    if (same.version != version) same.mips = 0;
+    const VkExtent3D size = extent(mip);
+    uint32_t first = 0;
+    if (whole && from) memcpy(&first, from, format.bytes);
+    auto differs = [&](uint32_t x, uint32_t y) { return memcmp(static_cast<const uint8_t*>(from) + size_t(y) * rowPitch + x * format.bytes, &first, format.bytes) != 0; };
+    bool one = whole && from;
+    for (uint32_t y = 0; y < size.height && one; y++)
+        for (uint32_t x = 0; x < size.width && one; x++) one = !differs(x, y);
+    if (!one || (same.mips && same.texel != first)) same.mips = 0;
+    if (!one) return;
+    same.texel = first;
+    same.mips |= 1u << mip;
+}
+
+bool Image::oneColour(const Format& as, uint32_t colour[4]) const {
+    if (same.mips != (1u << desc.mips) - 1 || same.version != version || shares) return false;
+    int count = 4;
+    bool turnedRound = false, light = false;
+    switch (as.vk) {
+    case VK_FORMAT_R8_UNORM: count = 1; break;
+    case VK_FORMAT_R8G8_UNORM: count = 2; break;
+    case VK_FORMAT_R8G8B8A8_UNORM: break;
+    case VK_FORMAT_R8G8B8A8_SRGB: light = true; break;
+    case VK_FORMAT_B8G8R8A8_UNORM: turnedRound = true; break;
+    case VK_FORMAT_B8G8R8A8_SRGB: turnedRound = light = true; break;
+    default: return false;
+    }
+    float is[4] = {0, 0, 0, 1};
+    for (int l = 0; l < count; l++) {
+        const float v = float(same.texel >> 8 * (turnedRound && l < 3 ? 2 - l : l) & 255) / 255;
+        is[l] = !light || l == 3 ? v : v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f);
+    }
+    const VkComponentSwizzle order[4] = {as.swizzle.r, as.swizzle.g, as.swizzle.b, as.swizzle.a};
+    for (int l = 0; l < 4; l++) {
+        const VkComponentSwizzle o = order[l];
+        const float v = o == VK_COMPONENT_SWIZZLE_IDENTITY ? is[l] : o == VK_COMPONENT_SWIZZLE_ZERO ? 0 : o == VK_COMPONENT_SWIZZLE_ONE ? 1 : is[o - VK_COMPONENT_SWIZZLE_R];
+        memcpy(&colour[l], &v, 4);
+    }
+    return true;
+}
+
 HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
     if (!format) {
         GD_LOG_SOME("a texture of format %d", desc.format);
@@ -151,6 +198,7 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
         return S_OK;
     }
 
+    for (uint32_t i = 0; data && i < desc.mips; i++) look(i, data[i].pSysMem, data[i].SysMemPitch, true);
     // Known from an earlier run, or from another image: then it need not be made as it is given.
     if (data && gpu.store && gpu.store->recognize(*this, data)) {
         gpu.store->add(*this);

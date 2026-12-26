@@ -145,6 +145,9 @@
     <string name="preparing_windows">正在准备 Windows。第一次需要几分钟。</string>
     <string name="step_download">正在下载 Windows 支持：%1$d%%</string>
     <string name="step_unpack">正在解压…</string>
+    <string name="step_csharp">正在检查 Deviant 能否自行运行此游戏的代码。可能需要几分钟</string>
+    <string name="csharp_left">检查未完成，因为离开了此页面或启动了游戏</string>
+    <string name="csharp_unfinished">检查未完成。可以再次运行测试</string>
     <string name="step_steam_download">正在下载 Steam…</string>
     <string name="step_steam_install">正在安装 Steam…</string>
     <string name="signing_in_steam">正在登录 Steam…</string>
@@ -423,8 +426,10 @@
     </string-array>
     <string name="key_space">空格</string>
     <string name="control_settings">操作设置</string>
+    <string name="stick_speed">摇杆灵敏度</string>
+    <string name="stick_speed_note">越高，所需移动越短</string>
     <string name="camera_speed">视角速度</string>
-    <string name="camera_speed_note">右摇杆的灵敏度</string>
+    <string name="camera_speed_note">右摇杆转动视角的快慢</string>
     <string name="mouse_speed">鼠标速度</string>
     <string name="mouse_speed_note">同样作用于触摸板</string>
     <string name="tilting">陀螺仪瞄准</string>

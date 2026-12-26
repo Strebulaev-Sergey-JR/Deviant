@@ -16,7 +16,8 @@ public:
     explicit Pages(bool (*foreign)(void*, uint64_t)) : foreign(foreign) {}
     // Copies code that is about to be translated: how many bytes could be read. A `guess` is a look at
     // where a jump leads that the program may never take. It may lead anywhere, into numbers as well as
-    // into our own memory, and what is written there must not be kept from being written.
+    // into our own memory, and what is written there must not be kept from being written. The same holds
+    // for all pages behind the first one: those with code in them are watched once `care` is asked.
     size_t read(uint64_t from, uint8_t* to, size_t count, bool guess = false);
     // How code there may change, once it was read.
     Care care(uint64_t address);

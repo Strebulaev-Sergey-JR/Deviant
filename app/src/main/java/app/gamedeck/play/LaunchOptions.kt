@@ -71,6 +71,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         pick(R.drawable.ic_touch, R.string.touch, R.string.touch_note, R.array.touch_modes, { it.touch.ordinal }) {
             settings.copy(touch = Touch.entries[it])
         }
+        speed(R.drawable.ic_stick, R.string.stick_speed, R.string.stick_speed_note, { it.stickSpeed }) { settings.copy(stickSpeed = it) }
         speed(R.drawable.ic_camera, R.string.camera_speed, R.string.camera_speed_note, { it.cameraSpeed }) { settings.copy(cameraSpeed = it) }
         speed(R.drawable.ic_speed, R.string.mouse_speed, R.string.mouse_speed_note, { it.mouseSpeed }) { settings.copy(mouseSpeed = it) }
         val turns = Tilt.possible(activity)

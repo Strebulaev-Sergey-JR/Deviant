@@ -19,6 +19,7 @@ NTSYSAPI NTSTATUS NTAPI NtContinue(CONTEXT*, BOOLEAN);
 NTSYSAPI NTSTATUS NTAPI NtRaiseException(EXCEPTION_RECORD*, CONTEXT*, BOOL);
 NTSYSAPI NTSTATUS NTAPI NtTerminateProcess(HANDLE, NTSTATUS);
 NTSYSAPI NTSTATUS NTAPI RtlQueryEnvironmentVariable_U(void*, UNICODE_STRING*, UNICODE_STRING*);
+NTSYSAPI BOOLEAN NTAPI RtlDllShutdownInProgress(void);
 NTSYSAPI NTSTATUS NTAPI RtlWaitOnAddress(const void*, const void*, SIZE_T, const LARGE_INTEGER*);
 NTSYSAPI void NTAPI RtlWakeAddressSingle(const void*);
 NTSYSAPI void NTAPI RtlWakeAddressAll(const void*);

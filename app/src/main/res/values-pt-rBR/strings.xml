@@ -145,6 +145,9 @@
     <string name="preparing_windows">Preparando o Windows. Na primeira vez leva alguns minutos.</string>
     <string name="step_download">Baixando o suporte ao Windows: %1$d%%</string>
     <string name="step_unpack">Descompactando…</string>
+    <string name="step_csharp">verificando se o Deviant consegue executar sozinho o código deste jogo. Isso pode levar alguns minutos</string>
+    <string name="csharp_left">a verificação não terminou, porque esta página foi fechada ou um jogo foi iniciado</string>
+    <string name="csharp_unfinished">não terminou. Você pode fazer o teste de novo</string>
     <string name="step_steam_download">Baixando o Steam…</string>
     <string name="step_steam_install">Instalando o Steam…</string>
     <string name="signing_in_steam">Entrando no Steam…</string>
@@ -423,8 +426,10 @@
     </string-array>
     <string name="key_space">Espaço</string>
     <string name="control_settings">Ajustes de controle</string>
+    <string name="stick_speed">Sensibilidade dos analógicos</string>
+    <string name="stick_speed_note">Quanto maior, menor o curso</string>
     <string name="camera_speed">Velocidade da câmera</string>
-    <string name="camera_speed_note">Sensibilidade do analógico direito</string>
+    <string name="camera_speed_note">Rapidez com que o analógico direito gira a câmera</string>
     <string name="mouse_speed">Velocidade do mouse</string>
     <string name="mouse_speed_note">Também no touchpad</string>
     <string name="tilting">Mira por giroscópio</string>

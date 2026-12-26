@@ -37,8 +37,8 @@ jobs:
         run: |
           target=${{ matrix.architecture == 'i386' && 'i686' || 'x86_64' }}
           # What makes shaders shorter is tried out by itself too.
-          work/llvm-mingw-*/bin/$target-w64-mingw32-clang++ -std=c++20 -O1 -static -Wall -msse4.1 -mfpmath=sse -isystem work/SPIRV-Headers/include -o out/test.exe \
-            native/d3d/test/*.cpp native/d3d/src/{optimise,translate,dxbc,blocks}.cpp native/d3d/src9/{shader9,fixed}.cpp -luser32 -ld3d11 -ldxguid
+          work/llvm-mingw-*/bin/$target-w64-mingw32-clang++ -std=c++20 -O1 -static -Wall -msse4.1 -mfpmath=sse -isystem work/SPIRV-Headers/include -isystem work/Vulkan-Headers/include -o out/test.exe \
+            native/d3d/test/*.cpp native/d3d/src/{optimise,proof,translate,dxbc,blocks}.cpp native/d3d/src9/{shader9,fixed}.cpp -luser32 -ld3d11 -ldxguid
       - name: Make a short video
         if: matrix.architecture != 'arm64ec'
         run: |
@@ -64,7 +64,7 @@ jobs:
           clang++ -std=c++20 -O2 -fno-exceptions -fno-rtti -fno-math-errno -march=armv8-a -Wall -Wextra -o astc \
             native/d3d/test/host/astc.cpp native/d3d/src/astc.cpp
           ./astc "$(ls /usr/bin/astcenc* | head -n 1)"
-          for part in level pace; do
+          for part in level pace order; do
             clang++ -std=c++20 -O2 -Wall -Wextra -o $part native/d3d/test/host/$part.cpp
             ./$part
           done
@@ -172,6 +172,62 @@ jobs:
       - name: What was written on the way
         if: always()
         run: "[ ! -e tests/wine.log ] || grep -v '^$' tests/wine.log | sort | uniq -c | sort -rn | head -n 60"
+
+  # What the phone's own driver makes of the tests' shaders. It is asked on this machine, where a library
+  # answers in place of the chip: nothing is drawn, but what would run on an Adreno 610 is known to the last step.
+  compiled:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: d3d-x86_64
+          path: out
+      - name: Install Wine and what builds the driver
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends wine wine64 mesa-vulkan-drivers xvfb libvulkan-dev clang \
+            ninja-build glslang-tools bison flex python3-mako python3-yaml python3-packaging libdrm-dev libudev-dev zlib1g-dev libexpat1-dev
+          sudo python3 -m pip install -q --break-system-packages meson==1.9.1
+      - id: driver
+        uses: actions/cache@v6
+        with:
+          path: ~/turnip
+          key: turnip-for-measuring-26.3.1
+      - name: Build the driver
+        if: steps.driver.outputs.cache-hit != 'true'
+        run: |
+          curl -sSfLo mesa.tar.xz --retry 5 https://archive.mesa3d.org/mesa-26.3.1.tar.xz
+          echo "4e4e438eac7b840a9383988cbb7c08dad8041da544b9319fc26d319fa7348961  mesa.tar.xz" | sha256sum -c
+          mkdir mesa && tar -xJf mesa.tar.xz -C mesa --strip-components=1 && cd mesa
+          meson setup build --prefix ~/turnip --libdir lib --wrap-mode=nodownload -Dbuildtype=release -Dvulkan-drivers=freedreno -Dfreedreno-kmds=msm \
+            -Dgallium-drivers= -Dplatforms= -Dtools=drm-shim -Dopengl=false -Dglx=disabled -Degl=disabled -Dgbm=disabled -Dgles1=disabled -Dgles2=disabled \
+            -Dllvm=disabled -Dzstd=disabled -Dvalgrind=disabled -Dlibunwind=disabled -Dvideo-codecs= > setup.log || { tail -n 40 setup.log; exit 1; }
+          ninja -C build install > build.log || { grep -A 20 FAILED build.log | head -n 60; exit 1; }
+      - name: Compile
+        env:
+          WINEDEBUG: -all
+          WINEDLLOVERRIDES: d3d11,dxgi,d3dcompiler_47=n;mscoree,mshtml=
+        run: |
+          mkdir -p tests/shaders
+          cp out/test.exe out/x86_64-windows/*.dll tests/
+          clang++ -std=c++20 -O1 -Wall -Wextra -o tests/compiled native/d3d/test/host/compiled.cpp -lvulkan
+          cd tests
+          curl -fsSL --retry 5 --retry-all-errors -O \
+            https://raw.githubusercontent.com/mozilla/fxc2/807d26f4e4e9e9d0d0d6c1e05493b28eafb20e91/dll/d3dcompiler_47.dll
+          [ "$(git hash-object d3dcompiler_47.dll)" = b1202611d2b455389e785d9a187db0538627113a ]
+          timeout 120 xvfb-run -a wineboot -i
+          GAMEDECK_TEST_SHADERS="$(winepath -w shaders 2> /dev/null)" timeout 150 xvfb-run -a wine test.exe shorter_shaders > out.log 2> wine.log || true
+          cut -c 1-1000 out.log | head -n 100
+          grep -qE '^[1-9][0-9]* tests, 0 failed' out.log
+          LD_PRELOAD=$HOME/turnip/lib/libfreedreno_noop_drm_shim.so FD_GPU_ID=610 VK_DRIVER_FILES="$(ls ~/turnip/share/vulkan/icd.d/*.json)" \
+            ./compiled shaders ps_5_0-bumped ps_5_0-flat_lit ps_5_0-early | tee compiled.log
+          grep -q '^all .2 ' compiled.log
 
   # The formats of phones: no released software driver has them yet, so it is built here.
   draw-small:

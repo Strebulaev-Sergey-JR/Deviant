@@ -150,6 +150,9 @@ public:
         return rested_;
     }
 
+    // How long the game takes for a frame, from when it may begin with it to when it gives it away.
+    float game() const { return game_.value(); }
+
     // For how long at least the game has waited for others in each of the last frames.
     uint32_t slack() const { return *std::min_element(std::begin(slack_), std::end(slack_)); }
 

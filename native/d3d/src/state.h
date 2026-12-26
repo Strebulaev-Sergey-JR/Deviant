@@ -79,6 +79,8 @@ public:
     std::vector<VertexElement> elements;
 };
 
+class Variants;
+
 enum class Progress : uint8_t { None, Queued, Working, Done };
 
 // What Vulkan needs of a shader. One is kept for the life of the device: games make the same again.
@@ -90,6 +92,8 @@ public:
     // What the driver is given, and which places a pixel shader still reads. Made short the first time it
     // is asked for, which is work for a thread that has the time.
     std::vector<uint32_t> words(uint32_t* reads = nullptr);
+    // What it is made of. Worked out the first time as well.
+    const Terms& terms();
     // True when the caller has to make this library; otherwise it is there when this returns. What only
     // waits to be made is not waited for.
     bool begin(uint8_t library);
@@ -109,6 +113,7 @@ public:
     CONDITION_VARIABLE libraryReady = CONDITION_VARIABLE_INIT;
     VkPipeline libraries[4] = {};
     Progress libraryState[4] = {};
+    std::unique_ptr<Variants> variants;   // of a pixel shader, once it is drawn with
     // Of a compute shader: the whole pipeline.
     VkPipelineLayout computeLayout = VK_NULL_HANDLE;
 
@@ -116,6 +121,8 @@ private:
     Mutex wordsLock_;
     std::vector<uint8_t> packed_;
     uint32_t reads_ = ~0u;
+    Mutex termsLock_;
+    std::unique_ptr<const Terms> terms_;
 };
 
 template <class Interface>

@@ -145,6 +145,9 @@
     <string name="preparing_windows">Windows를 준비하는 중입니다. 처음에는 몇 분 걸립니다.</string>
     <string name="step_download">Windows 지원 파일 다운로드 중: %1$d%%</string>
     <string name="step_unpack">압축 푸는 중…</string>
+    <string name="step_csharp">이 게임의 코드를 Deviant가 직접 실행할 수 있는지 확인하는 중입니다. 몇 분 걸릴 수 있습니다</string>
+    <string name="csharp_left">이 페이지를 벗어났거나 게임을 시작해서 확인을 끝내지 못했습니다</string>
+    <string name="csharp_unfinished">확인을 끝내지 못했습니다. 테스트를 다시 실행할 수 있습니다</string>
     <string name="step_steam_download">Steam을 다운로드하는 중…</string>
     <string name="step_steam_install">Steam 설치 중…</string>
     <string name="signing_in_steam">Steam에 로그인하는 중…</string>
@@ -423,8 +426,10 @@
     </string-array>
     <string name="key_space">스페이스</string>
     <string name="control_settings">조작 설정</string>
+    <string name="stick_speed">스틱 감도</string>
+    <string name="stick_speed_note">높을수록 짧게 움직여도 반응</string>
     <string name="camera_speed">카메라 속도</string>
-    <string name="camera_speed_note">오른쪽 스틱 감도</string>
+    <string name="camera_speed_note">오른쪽 스틱으로 카메라가 도는 속도</string>
     <string name="mouse_speed">마우스 속도</string>
     <string name="mouse_speed_note">터치패드에도 적용</string>
     <string name="tilting">자이로 조준</string>

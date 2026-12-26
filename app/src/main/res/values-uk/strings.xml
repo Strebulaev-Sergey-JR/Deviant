@@ -145,6 +145,9 @@
     <string name="preparing_windows">Готуємо Windows. Першого разу це займе кілька хвилин.</string>
     <string name="step_download">Завантажуємо підтримку Windows: %1$d %%</string>
     <string name="step_unpack">Розпаковуємо…</string>
+    <string name="step_csharp">перевіряємо, чи зможе Deviant сам виконувати код цієї гри. Це може зайняти кілька хвилин</string>
+    <string name="csharp_left">перевірку перервано, бо ви пішли з цієї сторінки або запустили гру</string>
+    <string name="csharp_unfinished">перевірку не закінчено. Тест можна запустити ще раз</string>
     <string name="step_steam_download">Завантажуємо Steam…</string>
     <string name="step_steam_install">Встановлюємо Steam…</string>
     <string name="signing_in_steam">Входимо в Steam…</string>
@@ -423,8 +426,10 @@
     </string-array>
     <string name="key_space">Пробіл</string>
     <string name="control_settings">Налаштування керування</string>
+    <string name="stick_speed">Чутливість стіків</string>
+    <string name="stick_speed_note">Що вища, то коротший хід</string>
     <string name="camera_speed">Швидкість камери</string>
-    <string name="camera_speed_note">Чутливість правого стіка</string>
+    <string name="camera_speed_note">Як швидко правий стік повертає камеру</string>
     <string name="mouse_speed">Швидкість миші</string>
     <string name="mouse_speed_note">Діє і на тачпад</string>
     <string name="tilting">Гіроскоп</string>

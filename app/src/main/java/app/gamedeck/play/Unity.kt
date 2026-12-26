@@ -41,7 +41,8 @@ object Unity {
 
     private fun name(argument: String) = argument.trimStart('-').substringBefore('=').lowercase()
 
-    private fun find(folder: File, name: String) = folder.listFiles()?.firstOrNull { it.name.equals(name, ignoreCase = true) }
+    /** What lies in [folder] by this name, however the case of its letters differs. */
+    fun find(folder: File, name: String) = folder.listFiles()?.firstOrNull { it.name.equals(name, ignoreCase = true) }
 
     /** 2019.4 is 201904. */
     private fun version(data: File): Int? = FIRST.firstNotNullOfOrNull { first ->

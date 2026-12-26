@@ -67,6 +67,7 @@ object Games {
         Parts.forget(context, appId)
         SteamChoice.forget(context, appId)
         Wine.forget(context, appId)
+        CSharp.forget(context, appId)
         folder(context, appId).deleteRecursively()
     }
 }

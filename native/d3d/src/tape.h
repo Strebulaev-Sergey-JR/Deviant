@@ -109,6 +109,7 @@ struct Step {
     VkExtent2D size = {};
     uint32_t layers = 1, samples = 1;
     uint32_t draws = 0, doings = 0;
+    uint32_t number = ~0u;  // among the game's passes in this frame, unless it is none of them
     uint64_t stretch = 0;
     bool timed = false;
     const char* name = nullptr;  // of work that is no pass of the game's, to be timed as one
