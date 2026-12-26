@@ -198,10 +198,10 @@ int main(int count, char** all) {
     if ((what == "endure" || what.compare(0, 5, "leave") == 0) && count > 4) {
         const DWORD from = GetTickCount(), most = DWORD(atoi(all[2])) * 60000;
         const char* const engine = all[4];
-        const bool leave = what != "endure", all = what == "leave-steps";
+        const bool leave = what != "endure", always = what == "leave-steps";
         std::vector<std::thread> lanes;
         for (int n = 1; n <= atoi(all[3]); n++) lanes.emplace_back([=] {
-            for (int round = 1; GetTickCount() - from < most; round++) pass(std::to_string(n) + "-" + std::to_string(round) + (round % 2 && !all ? "" : "-in-steps"), engine, leave ? "Leave" : "Bench", round % 2 == 0 || all, "lane" + std::to_string(n) + ".log", false, leave ? 30000 : LONGEST);
+            for (int round = 1; GetTickCount() - from < most; round++) pass(std::to_string(n) + "-" + std::to_string(round) + (round % 2 && !always ? "" : "-in-steps"), engine, leave ? "Leave" : "Bench", round % 2 == 0 || always, "lane" + std::to_string(n) + ".log", false, leave ? 30000 : LONGEST);
         });
         for (std::thread& one : lanes) one.join();
     } else {
