@@ -1,6 +1,6 @@
 // Memory for objects. Nothing ever moves, because the player holds bare addresses. What is alive
-// is found while the program runs on: it only stands still twice for a moment, once to agree that
-// marking has begun and once to look at what the stacks hold. A player that does not ask for steps
+// is found while the program runs on: it only stands still for a few moments, to agree that marking
+// has begun and to look at what the stacks hold. A player that does not ask for steps
 // may store references without telling, so with that one it stands still until all is found, and
 // several threads look for it.
 #include <algorithm>
@@ -215,9 +215,11 @@ struct Ahead {
         return items[at++ % 8];
     }
 };
-void drain() {
+u64 drain() {
     Ahead ahead;
-    while (Object* const object = ahead.next(grey)) look(object, grey);
+    u64 count = 0;
+    for (; Object* const object = ahead.next(grey); count++) look(object, grey);
+    return count;
 }
 
 // ---- Several threads that look together, for when everything stands still until they are done. They
@@ -574,8 +576,11 @@ void run() {
     }
     if (onCollection) onCollection(0);
     const bool steps = incremental;
-    if (!steps) callHelpers();
-    if (steps) {
+    // What is made while others are looked at has to be found as well. So the stacks are looked at a few
+    // times, until little is new: the rest is for the last time, when nothing goes on.
+    constexpr u64 LITTLE = 2000;
+    bool first = true;
+    for (int turn = 0; steps && turn < 6; turn++) {
         {
             const Guard guard(threadLock);
             const std::lock_guard heap(heapLock);
@@ -586,11 +591,13 @@ void run() {
             searchThreads();
             goOn();
         }
-        searchRest();
-        drain();
-        // What was handed over meanwhile, as long as that makes sense.
-        for (int turn = 0; turn < 8 && handed.load(); turn++) { takeHanded(); drain(); }
+        if (first) searchRest();
+        u64 found = drain();
+        for (int again = 0; again < 8 && handed.load(); again++) { takeHanded(); found += drain(); }
+        if (!first && found < LITTLE) break;
+        first = false;
     }
+    callHelpers();
     {
         const Guard guard(threadLock);
         const std::lock_guard heap(heapLock);
@@ -599,8 +606,8 @@ void run() {
         searchThreads();
         for (Thread* thread = threads; thread; thread = thread->next) if (thread->shaded) thread->shaded->clear();
         takeHanded();
-        if (steps) drain();
-        else { searchRest(); drainTogether(); }
+        if (!steps) searchRest();
+        drainTogether();
         const bool toFinalize = finish();
         markingNow = false;
         tellThreads(0);
