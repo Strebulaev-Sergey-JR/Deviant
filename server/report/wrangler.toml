@@ -13,3 +13,12 @@ namespace_id = "1001"
 [ratelimits.simple]
 limit = 5
 period = 60
+
+# A report brings up to four files.
+[[ratelimits]]
+name = "FILES"
+namespace_id = "1002"
+
+[ratelimits.simple]
+limit = 10
+period = 60
