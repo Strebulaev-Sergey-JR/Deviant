@@ -70,7 +70,14 @@ class ShellActivity : Activity() {
         session = saved
         library = LibraryPage(this, images, ::openGame, ::play, ::refresh)
         page = GamePage(this, images, worker, ::play, ::openOptions, ::browse)
-        settings = SettingsPage(this, session, images, worker, ::openSteam, ::browse, ::signOut)
+        settings = SettingsPage(
+            this, session, images, worker, ::openSteam,
+            openGame = {
+                optionsOpen = false
+                openGame(it)
+            },
+            browse = ::browse, signOut = ::signOut,
+        )
         steam = SteamPage(
             this, session, images, worker,
             owned = { appId -> Library.owned(this, session.steamId, appId) },
