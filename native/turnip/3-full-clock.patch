@@ -7,158 +7,20 @@ itself now asks for the highest clock, through the kernel's own way to ask, and 
 little is left that it would be little at the lowest clock too. Heat still has the last word, in the
 kernel. One that says no is not asked again. What was asked and answered is told in Wine's log.
 
-A kernel may take that request and leave the clock where it was, and an app cannot read the clock to
-find out. So the kernel's governor is put aside as well for as long, which keeps the chip at the
-highest clock heat allows. That holds for the whole phone until it is undone, so a small process of
-its own holds it: it lets go when the game says so, when the game has drawn nothing for half a second
-and when the game is gone, however it went.
-
 --- a/src/freedreno/vulkan/tu_knl_kgsl.cc
 +++ b/src/freedreno/vulkan/tu_knl_kgsl.cc
-@@ -8,8 +8,15 @@
+@@ -8,6 +8,7 @@
  #include <linux/dma-heap.h>
  #include <poll.h>
  #include <stdint.h>
-+#include <pthread.h>
-+#include <signal.h>
 +#include <stdio.h>
  #include <sys/ioctl.h>
  #include <sys/mman.h>
-+#include <sys/socket.h>
-+#include <sys/syscall.h>
-+#include <sys/wait.h>
-+#include <unistd.h>
  
- #define __user
- #include "ion/ion.h"
-@@ -1494,6 +1501,190 @@ kgsl_bind_finalize(struct tu_kgsl_queue_submit *submit)
+@@ -1494,6 +1495,63 @@ kgsl_bind_finalize(struct tu_kgsl_queue_submit *submit)
     }
  }
  
-+/* Puts the kernel's governor aside, which leaves the chip at its highest clock,
-+ * or gives it back its say.
-+ */
-+static int
-+kgsl_set_governor(int fd, bool governs)
-+{
-+   uint32_t enable = governs;
-+   struct kgsl_device_getproperty property = {
-+      .type = KGSL_PROP_PWRCTRL,
-+      .value = &enable,
-+      .sizebytes = sizeof(enable),
-+   };
-+
-+   return safe_ioctl(fd, IOCTL_KGSL_SETPROPERTY, &property) ? errno : 0;
-+}
-+
-+/* The process that holds the governor back. It outlives a game that crashes or
-+ * is killed, sees the end of the line and lets go. It is a copy of one with
-+ * many threads, so it does nothing but ask the kernel.
-+ */
-+static void
-+kgsl_keep_clock(int line, int fd)
-+{
-+   for (int other = 0; other < 65536; other++) {
-+      if (other != line && other != fd)
-+         close(other);
-+   }
-+
-+   bool held = false;
-+   for (;;) {
-+      struct pollfd heard = { .fd = line, .events = POLLIN };
-+      char said[64];
-+      bool wanted = false;
-+      ssize_t length = -1;
-+
-+      const int ready = poll(&heard, 1, held ? 500 : -1);
-+      if (ready > 0) {
-+         length = read(line, said, sizeof(said));
-+         wanted = length > 0 && said[length - 1] == '1';
-+      }
-+      if (ready < 0 && errno == EINTR)
-+         continue;
-+
-+      if (wanted != held && !kgsl_set_governor(fd, !wanted))
-+         held = wanted;
-+      if (ready < 0 || (ready > 0 && length <= 0))
-+         break;
-+   }
-+   if (held)
-+      kgsl_set_governor(fd, true);
-+}
-+
-+/* The line to that process, or -1 when it could not be started. */
-+static int
-+kgsl_start_clock_keeper(int fd)
-+{
-+   int ends[2];
-+   if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, ends))
-+      return -1;
-+
-+   sigset_t all, before;
-+   sigfillset(&all);
-+   pthread_sigmask(SIG_SETMASK, &all, &before);
-+
-+   /* Without the handlers of fork(), and twice, so that nobody has to wait for
-+    * it later. In a session of its own no signal to the game's group reaches it.
-+    */
-+   const pid_t child = syscall(SYS_clone, SIGCHLD, NULL, NULL, NULL, NULL);
-+   if (child == 0) {
-+      setsid();
-+      if (syscall(SYS_clone, SIGCHLD, NULL, NULL, NULL, NULL) == 0)
-+         kgsl_keep_clock(ends[1], fd);
-+      _exit(0);
-+   }
-+
-+   pthread_sigmask(SIG_SETMASK, &before, NULL);
-+   close(ends[1]);
-+   if (child < 0) {
-+      close(ends[0]);
-+      return -1;
-+   }
-+   waitpid(child, NULL, 0);
-+   return ends[0];
-+}
-+
-+/* Tells that process what is wanted. It takes silence for no, so this is said
-+ * with every submission.
-+ */
-+static const char *
-+kgsl_hold_clock(int fd, bool wanted)
-+{
-+   static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-+   static int line = -1;
-+   static bool looked, gone;
-+   static int refused;
-+
-+   pthread_mutex_lock(&lock);
-+   if (!looked) {
-+      /* What a game that was ended together with its keeper may have left. */
-+      refused = kgsl_set_governor(fd, true);
-+      looked = true;
-+   }
-+   if (wanted && line < 0 && !gone && !refused) {
-+      line = kgsl_start_clock_keeper(fd);
-+      gone = line < 0;
-+   }
-+   if (line >= 0) {
-+      const char said = wanted ? '1' : '0';
-+      if (send(line, &said, 1, MSG_NOSIGNAL | MSG_DONTWAIT) < 0 && errno != EAGAIN) {
-+         /* Without the keeper nothing holds the clock, as nothing would let go. */
-+         kgsl_set_governor(fd, true);
-+         close(line);
-+         line = -1;
-+         gone = true;
-+      }
-+   }
-+   const char *how = refused       ? strerror(refused)
-+                     : gone        ? "not held, its keeper is gone"
-+                     : !wanted     ? "left to the kernel"
-+                                   : "put aside";
-+   pthread_mutex_unlock(&lock);
-+   return how;
-+}
-+
 +/* The kernel's governor may leave the chip at its lowest clock although that is
 + * busy nearly all of the time: it lowers the clock in every gap between two
 + * frames, and whoever draws waits for the next picture of the screen and so
@@ -198,20 +60,17 @@ and when the game is gone, however it went.
 +      tell = queue->full_clock_changes++ < 4;
 +   }
 +
-+   const char *governor = kgsl_hold_clock(queue->device->physical_device->local_fd, wanted);
-+
 +   /* Seldom enough not to matter, and often enough to be seen in any report. */
 +   const uint32_t submits = ++queue->full_clock_submits;
 +   if (tell || (submits >= 256 && util_is_power_of_two_nonzero(submits))) {
 +      fprintf(stderr,
-+              "gamedeck: graphics chip: busy %u%% after %u submissions, full clock %s, changed %u times, the kernel said %s, governor %s\n",
++              "gamedeck: graphics chip: busy %u%% after %u submissions, full clock %s, changed %u times, the kernel said %s\n",
 +              queue->device->autotune->get_chip_percent(), submits,
 +              queue->full_clock ? "asked for" : "not asked for",
 +              queue->full_clock_changes,
 +              queue->full_clock_error     ? strerror(queue->full_clock_error)
 +              : queue->full_clock_changes ? "yes"
-+                                          : "nothing yet",
-+              governor);
++                                          : "nothing yet");
 +   }
 +
 +   return queue->full_clock && !queue->full_clock_error
@@ -222,7 +81,7 @@ and when the game is gone, however it went.
  static VkResult
  kgsl_queue_submit(struct tu_queue *queue, void *_submit,
                    struct vk_sync_wait *waits, uint32_t wait_count,
-@@ -1662,7 +1853,7 @@ kgsl_queue_submit(struct tu_queue *queue, void *_submit,
+@@ -1662,7 +1720,7 @@ kgsl_queue_submit(struct tu_queue *queue, void *_submit,
  
     if (submit->bind_cmds.size == 0) {
        struct kgsl_gpu_command req = {

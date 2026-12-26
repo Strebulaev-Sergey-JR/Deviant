@@ -23,7 +23,7 @@ the full clock, and so does the kernel's no, where it says that.
     /* Backup in-memory cache to be used if the app doesn't provide one */
 --- a/src/freedreno/vulkan/tu_knl_kgsl.cc
 +++ b/src/freedreno/vulkan/tu_knl_kgsl.cc
-@@ -69,6 +69,20 @@ kgsl_submitqueue_new(struct tu_device *d
+@@ -63,6 +63,20 @@ kgsl_submitqueue_new(struct tu_device *d
  
     queue->msm_queue_id = req.drawctxt_id;
  
@@ -44,7 +44,7 @@ the full clock, and so does the kernel's no, where it says that.
     return 0;
  }
  
-@@ -80,6 +94,15 @@ kgsl_submitqueue_close(struct tu_device
+@@ -74,6 +88,15 @@ kgsl_submitqueue_close(struct tu_device
     };
  
     safe_ioctl(dev->physical_device->local_fd, IOCTL_KGSL_DRAWCTXT_DESTROY, &req);
@@ -60,20 +60,20 @@ the full clock, and so does the kernel's no, where it says that.
  }
  
  static void kgsl_bo_finish(struct tu_device *dev, struct tu_bo *bo);
-@@ -1670,14 +1693,16 @@ kgsl_full_clock_flag(struct tu_queue *qu
+@@ -1538,13 +1561,16 @@ kgsl_full_clock_flag(struct tu_queue *qu
     const uint32_t submits = ++queue->full_clock_submits;
     if (tell || (submits >= 256 && util_is_power_of_two_nonzero(submits))) {
        fprintf(stderr,
--              "gamedeck: graphics chip: busy %u%% after %u submissions, full clock %s, changed %u times, the kernel said %s, governor %s\n",
-+              "gamedeck: graphics chip: busy %u%% after %u submissions, full clock %s, changed %u times, the kernel said %s, governor %s, %u MHz by its own count%s%s\n",
+-              "gamedeck: graphics chip: busy %u%% after %u submissions, full clock %s, changed %u times, the kernel said %s\n",
++              "gamedeck: graphics chip: busy %u%% after %u submissions, full clock %s, changed %u times, the kernel said %s, %u MHz by its own count%s%s\n",
                queue->device->autotune->get_chip_percent(), submits,
                queue->full_clock ? "asked for" : "not asked for",
                queue->full_clock_changes,
                queue->full_clock_error     ? strerror(queue->full_clock_error)
                : queue->full_clock_changes ? "yes"
-                                           : "nothing yet",
--              governor);
-+              governor, queue->device->autotune->get_chip_mhz(),
+-                                          : "nothing yet");
++                                          : "nothing yet",
++              queue->device->autotune->get_chip_mhz(),
 +              queue->device->cycles_refused ? ", its counter was refused: " : "",
 +              queue->device->cycles_refused ? strerror(queue->device->cycles_refused) : "");
     }
