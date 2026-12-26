@@ -129,6 +129,7 @@ class ScreenPad(
     layout: PadLayout,
     private val out: PadOutput,
     private val game: Pointer,
+    private val stickSpeed: Float,
     private val cameraSpeed: Float,
     private val presses: Presses,
 ) : PadBoard(context, layout) {
@@ -352,7 +353,7 @@ class ScreenPad(
             turn(part, steer, (x - (part.left + part.right) / 2f) / far, (y - (part.top + part.bottom) / 2f) / far)
             return
         }
-        val reach = part.width * if (steer == Steer.RIGHT_STICK || steer == Steer.MOUSE) RIGHT_WAY else LEFT_WAY
+        val reach = part.width * (if (steer == Steer.RIGHT_STICK || steer == Steer.MOUSE) RIGHT_WAY else LEFT_WAY) / stickSpeed
         var dx = (x - part.midX) / reach
         var dy = (y - part.midY) / reach
         val far = hypot(dx, dy)
@@ -410,8 +411,10 @@ class ScreenPad(
     }
 
     /** Nothing in the middle, then smoothly from [least] to everything, the same in every direction. */
-    private fun shape(x: Float, y: Float, dead: Float, least: Float, curve: Float, speed: Float) {
+    private fun shape(x: Float, y: Float, rest: Float, least: Float, curve: Float, speed: Float) {
         val far = hypot(x, y)
+        // A thumb at rest trembles as much on a quick stick as on a slow one.
+        val dead = minOf(MOST_DEAD, rest * stickSpeed)
         if (far <= dead) {
             shapedX = 0f
             shapedY = 0f
@@ -539,6 +542,7 @@ class ScreenPad(
         /** Of that way, how much counts as resting. */
         const val LEFT_DEAD = 0.15f
         const val RIGHT_DEAD = 0.08f
+        const val MOST_DEAD = 0.5f
 
         /** What a stick begins with: games take less than about this for a worn stick at rest. */
         const val LEFT_LEAST = 0.22f

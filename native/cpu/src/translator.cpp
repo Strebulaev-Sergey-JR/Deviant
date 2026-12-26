@@ -2635,6 +2635,9 @@ Enter Translator::writeShared(Assembler& a, Shared& shared, bool wide, int often
     a.mov(true, STATE, 0);
     a.addSubImm(true, false, false, T0, SP, 0);
     a.str(3, T0, STATE, FIELD(frame));
+    Label elsewhere;
+    a.ldr(3, T0, STATE, FIELD(wanted));
+    a.cbnz(true, T0, elsewhere);
     a.mov(true, BRIEF, 1);
     restore();
     a.br(BRIEF);
@@ -2643,11 +2646,18 @@ Enter Translator::writeShared(Assembler& a, Shared& shared, bool wide, int often
     a.str(3, PLACE, STATE, FIELD(pc));
     a.str(2, BRIEF, STATE, FIELD(stop));
     save();
+    shared.saved = a.code;
     for (int v = 0; v < 8; v += 2) a.ldpD(8 + v, 9 + v, SP, 96 + 8 * v);
     for (int r = 0; r < 12; r += 2) a.ldp(19 + r, 20 + r, SP, 8 * r);
     a.addSubImm(true, false, false, SP, SP, FRAME_SIZE);
     a.writeRounding(ZR);
     a.ret();
+    // The thread has to go on from another place, and the state is not to be saved over.
+    a.bind(elsewhere);
+    a.movImm(BRIEF, uint32_t(Stop::Lookup));
+    a.str(2, BRIEF, STATE, FIELD(stop));
+    a.jump(shared.saved);
+    shared.left = a.code;
 
     if (often >= 0) {
         shared.enough = a.code;
@@ -2771,16 +2781,23 @@ Enter Translator::writeShared(Assembler& a, Shared& shared, bool wide, int often
     a.str(3, 30, STATE, FIELD(link));
     a.str(3, PLACE, STATE, FIELD(address));
     save();
+    shared.helped = a.code;
     a.str(3, 30, STATE, FIELD(helping));
     a.writeRounding(ZR);
     a.mov(true, 0, STATE);
     a.mov(false, 1, T6);
     a.blr(T5);
     a.str(3, ZR, STATE, FIELD(helping));
+    Label stays;
+    a.ldr(3, T0, STATE, FIELD(wanted));
+    a.cbz(true, T0, stays);
+    a.jump(elsewhere.at);
+    a.bind(stays);
     restore();
     a.ldr(3, PLACE, STATE, FIELD(address));
     a.ldr(3, 30, STATE, FIELD(link));
     a.ret();
+    shared.end = a.code;
     return enter;
 }
 

@@ -2,8 +2,9 @@
 //
 // What games draw into textures as large as the screen, to look at it later, may be drawn smaller without
 // the game being told: it goes on to say where things are as if all were as it had asked for. What is
-// drawn right onto the screen, as text and buttons mostly are, stays as sharp as it is. Where the two meet
-// the smaller picture is made large again, sharper than a texture unit would do it.
+// drawn right onto the screen, or over a scene that is finished, as text and buttons mostly are, stays as
+// sharp as it is, see Order. Where the two meet the texture unit makes the smaller picture large on the
+// way, or else it is made large again first.
 //
 // This has the sizes and what makes pictures large; the renderer says when.
 #pragma once
@@ -38,15 +39,16 @@ public:
 
     uint32_t level() const { return level_; }
     VkExtent2D size() const { return size_; }
+    VkExtent2D screen() const { return screen_; }
     // How much smaller each side is.
     float across() const { return float(size_.width) / float(screen_.width); }
     float down() const { return float(size_.height) / float(screen_.height); }
 
     // For each frame the chip is done with, see Level.
     void measured(uint32_t busy, uint32_t interval, uint32_t drawnAt) { steps_.frame(busy, interval, period_, drawnAt, lowest_); }
-    // Between two frames. [any]: something was drawn that could be smaller; [mostly]: next to nothing was
-    // drawn onto it, so that whatever text there is lies in it as well. True when sizes change with it.
-    bool next(bool any, bool mostly);
+    // Between two frames. [any]: something was drawn that could be smaller; [apart]: what the player reads
+    // is no part of it. True when sizes change with it.
+    bool next(bool any, bool apart);
 
     // What makes a picture large.
     struct Growing {
@@ -77,7 +79,7 @@ private:
     uint32_t period_ = 16667;
     Level steps_;
     uint32_t level_ = 0, lowest_ = 0;
-    uint32_t without_ = 0, apart_ = 0;   // for how many frames on end there was no scene, and text of its own
+    uint32_t without_ = 0;               // for how many frames on end there was no scene
     int fixed_ = -1;                     // for tests: always this
     bool prepared_ = false;
     VkDescriptorSetLayout set_ = VK_NULL_HANDLE;

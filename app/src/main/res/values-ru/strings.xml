@@ -423,8 +423,10 @@
     </string-array>
     <string name="key_space">Пробел</string>
     <string name="control_settings">Настройки управления</string>
+    <string name="stick_speed">Чувствительность стиков</string>
+    <string name="stick_speed_note">Чем выше, тем короче ход</string>
     <string name="camera_speed">Скорость камеры</string>
-    <string name="camera_speed_note">Чувствительность правого стика</string>
+    <string name="camera_speed_note">Как быстро правый стик поворачивает камеру</string>
     <string name="mouse_speed">Скорость мыши</string>
     <string name="mouse_speed_note">Действует и на тачпад</string>
     <string name="tilting">Гироскоп</string>

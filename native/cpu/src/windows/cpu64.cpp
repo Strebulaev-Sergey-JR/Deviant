@@ -24,9 +24,15 @@ struct Area {
     CONTEXT* context;
     uint32_t* doorbell;
     uint64_t unused;
-    State* state;  // the first of four places left to us
+    // Four places left to us.
+    State* state;
+    Registers* place;  // for Machine::change
+    // Our Wine calls `stopped` if it finds the mark before it. Any other leaves both alone.
+    uint64_t mark;
+    LONG (*stopped)(Area*, ARM64_NT_CONTEXT*, ARM64_NT_CONTEXT*, const ARM64_NT_CONTEXT*);
 };
-static_assert(offsetof(Area, state) == 0x30 && offsetof(Area, stackBase) == 8 && offsetof(Area, context) == 0x18);
+constexpr uint64_t MARK = 0x3130504F54534447;
+static_assert(offsetof(Area, mark) == 0x40 && offsetof(Area, stopped) == 0x48 && offsetof(Area, state) == 0x30 && offsetof(Area, stackBase) == 8 && offsetof(Area, context) == 0x18);
 Area& area() { return **reinterpret_cast<Area**>(nt::thread() + 0x1788); }
 
 // A map with one bit for each page: whether its code is for ARM.
@@ -60,6 +66,7 @@ void load(State& state, const CONTEXT& c) {
 // Hands the program over to Windows, which goes on from the program's own stack.
 [[noreturn]] void raise(State& state, EXCEPTION_RECORD& record) {
     alignas(16) CONTEXT context;
+    state.wanted = nullptr;
     store(state, context);
     area().inCallback = 0;
     area().simulating = 0;
@@ -155,7 +162,7 @@ extern "C" __attribute__((naked)) void resumeProgram(State*) {
 
 static_assert(offsetof(State, gpr) == 0 && offsetof(State, pc) == 0x80 && offsetof(State, address) == 0x88);
 static_assert(offsetof(State, vector) == 0x130 && offsetof(State, table) == 0xC0 && offsetof(State, frame) == 0xC8);
-static_assert(offsetof(State, rounding) == 0x118 && offsetof(State, top) == 0x108 && offsetof(State, returns) == 0x3A0);
+static_assert(offsetof(State, wanted) == 0x3A8 && offsetof(State, rounding) == 0x118 && offsetof(State, top) == 0x108 && offsetof(State, returns) == 0x3A0);
 
 asm(R"(
     .text
@@ -175,6 +182,8 @@ RetToEntryThunk:
     mov x9, x30
 
     // Mostly the code was translated before, and nothing but the stack has to change places.
+    .globl enteringProgram
+enteringProgram:
 4:  ldr x16, [x18, #0x1788]
     ldr x17, [x16, #0x30]
     ldr x10, [x17, #0xC0]
@@ -215,6 +224,8 @@ RetToEntryThunk:
     br x12
 
     // The translated code came back from there, with the reason in the state.
+    .globl enteredProgram
+enteredProgram:
 5:  ldr x16, [x18, #0x1788]
     ldr x17, [x16, #0x30]
     mov w1, #1
@@ -236,7 +247,9 @@ leaveProgram:
     cmp w16, w10
     b.ne 9f
     mov sp, x23
-    br x17
+    // The processor foresees where returns go, and the call that this belongs to was one of its own.
+    mov x30, x17
+    ret
 9:  mov x9, x17
     and w16, w16, #~3
     add x16, x17, w16, sxtw
@@ -246,6 +259,8 @@ leaveProgram:
     mov sp, x10
     br x16
 
+    .globl leftProgram
+leftProgram:
 1:
     stp x8, x0, [x17]
     stp x1, x27, [x17, #0x10]
@@ -276,6 +291,8 @@ enterProgram:
     mov x0, x17
     bl "#runUntilForeign"
     ldr x17, [sp]
+    ldr x10, [x17, #0x3A8]
+    cbnz x10, 2f
     add x10, x17, #0x130
     ldp q0, q1, [x10]
     ldp q2, q3, [x10, #0x20]
@@ -304,7 +321,79 @@ enterProgram:
     and x10, x10, #~15
     mov sp, x10
     br x16
+    // Somebody sent the thread elsewhere.
+2:  ldr x16, [x18, #0x1788]
+    b enterProgram
+    .globl endOfGlue
+endOfGlue:
 )");
+
+extern "C" char DispatchJump[], enteringProgram[], enteredProgram[], leaveProgram[], leftProgram[], endOfGlue[];
+
+static Registers registersOf(const ARM64_NT_CONTEXT& c) {
+    Registers r;
+    memcpy(r.x, c.X, sizeof(r.x));
+    r.sp = c.Sp;
+    r.pc = c.Pc;
+    r.nzcv = c.Cpsr & 0xF0000000;
+    memcpy(r.v, c.V, sizeof(r.v));
+    return r;
+}
+
+static void put(const Registers& r, ARM64_NT_CONTEXT& c) {
+    memcpy(c.X, r.x, sizeof(r.x));
+    c.Sp = r.sp;
+    c.Pc = r.pc;
+    c.Cpsr = (c.Cpsr & 0x0FFFFFFF) | r.nzcv;
+    memcpy(c.V, r.v, sizeof(r.v));
+}
+
+// Our Wine asks this from its handlers of signals, so nothing here may ask anything of the system. Garbage
+// collectors stop a thread and look for what its registers lead to, and how much of its stack is in use. In
+// here the program's registers are partly in others, partly in the state, and its stack is another one.
+//
+// First `program` is a copy of `native`, and becomes what others are to see. If somebody asked for another
+// one, this is called again with what was `given` before. Without a `program` something went wrong at
+// `native`, and until ResetToConsistentState comes to that, the thread can be stopped as well.
+enum : LONG { NOT_HERE, GO_ON, SET_NATIVE, SET_PROGRAM };
+static Machine::Glue glueAt(const ARM64_NT_CONTEXT& native, uint64_t& to) {
+    const auto* const at = reinterpret_cast<const char*>(native.Pc);
+    const bool entering = at >= enteringProgram && at < enteredProgram;
+    to = native.X[entering ? 9 : 17];
+    if (entering || (at >= leaveProgram && at < leftProgram)) return Machine::Glue::Live;
+    return at >= DispatchJump && at < endOfGlue ? Machine::Glue::Idle : Machine::Glue::None;
+}
+
+// Apart, so that neither takes more of the stack than one page.
+[[gnu::noinline]] static LONG changedHere(Area* own, ARM64_NT_CONTEXT* native, const ARM64_NT_CONTEXT* program, const ARM64_NT_CONTEXT* given) {
+    uint64_t to;
+    Registers from = registersOf(*native);
+    const Machine::Going going = machine().change(*own->state, from, registersOf(*given), registersOf(*program), *own->place, glueAt(*native, to));
+    if (going == Machine::Going::On) return GO_ON;
+    if (going == Machine::Going::Changed) {
+        put(from, *native);
+        return SET_NATIVE;
+    }
+    own->simulating = own->inCallback = 0;
+    return SET_PROGRAM;
+}
+
+static LONG stoppedHere(Area* own, ARM64_NT_CONTEXT* native, ARM64_NT_CONTEXT* program, const ARM64_NT_CONTEXT* given) {
+    State* const state = own->state;
+    if (!state || native->Sp <= own->stackLimit || native->Sp > own->stackBase) return NOT_HERE;
+    if (given) return changedHere(own, native, program, given);
+    const Registers from = registersOf(*native);
+    if (!program) {
+        machine().note(*state, from);
+        return GO_ON;
+    }
+    uint64_t to;
+    const Machine::Glue glue = glueAt(*native, to);
+    Registers seen;
+    machine().see(*state, from, seen, glue, to);
+    put(seen, *program);
+    return GO_ON;
+}
 
 }  // namespace cpu
 
@@ -321,15 +410,23 @@ EXPORT NTSTATUS WINAPI ThreadInit() {
     auto* const state = new State;
     state->segment[1] = uint64_t(nt::thread());
     state->control = 0x27F;
-    area().state = state;
+    Area& own = area();
+    own.state = state;
+    own.place = new Registers;
+    own.stopped = stoppedHere;
+    own.mark = MARK;
     return STATUS_SUCCESS;
 }
 
 EXPORT NTSTATUS WINAPI ThreadTerm(HANDLE thread, LONG) {
     if (thread != nt::THREAD || !area().state) return STATUS_SUCCESS;
-    machine().forgetThread(*area().state);
-    delete area().state;
-    area().state = nullptr;
+    Area& own = area();
+    own.mark = 0;
+    machine().forgetThread(*own.state);
+    delete own.state;
+    delete own.place;
+    own.state = nullptr;
+    own.place = nullptr;
     return STATUS_SUCCESS;
 }
 
@@ -370,12 +467,7 @@ EXPORT void WINAPI ResetToConsistentState(EXCEPTION_RECORD* record, CONTEXT* con
     const bool mended = record->ExceptionCode == DWORD(STATUS_DATATYPE_MISALIGNMENT) && machine().unaligned(reinterpret_cast<void*>(native->Pc));
     const bool changesCode = failed && record->ExceptionInformation[0] == 1 && release(address);
 
-    Registers registers;
-    memcpy(registers.x, native->X, sizeof(registers.x));
-    registers.sp = native->Sp;
-    registers.pc = native->Pc;
-    registers.nzcv = native->Cpsr & 0xF0000000;
-    memcpy(registers.v, native->V, sizeof(registers.v));
+    const Registers registers = registersOf(*native);
     const bool inside = own && (own->helping || machine().holds(reinterpret_cast<void*>(native->Pc))) && machine().capture(*own, registers);
     if (!inside) {
         area().inCallback = simulating;

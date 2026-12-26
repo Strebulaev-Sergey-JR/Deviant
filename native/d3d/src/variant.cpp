@@ -1,0 +1,72 @@
+#include "variant.h"
+
+#include "renderer.h"
+
+#include <bit>
+
+namespace gd {
+
+void Variants::find(ShaderCode& of) {
+    places_ = numbersOf(of.words());
+    std::erase_if(places_, [&](const Settled& s) { return s.binding >= of.info.bindings.size() || of.info.bindings[s.binding].kind != Binding::Kind::Constants; });
+    busy_.store(false, std::memory_order_release);
+}
+
+void Variants::make(ShaderCode& of, std::vector<Settled> numbers) {
+    struct Done {
+        std::atomic<bool>& busy;
+        ~Done() { busy.store(false, std::memory_order_release); }
+    } done{busy_};
+    const std::vector<uint32_t> words = of.words();
+    Cost now, best, tried;
+    settled(words, {}, now);
+    settled(words, numbers, best);
+    // Another pipeline has to be worth it.
+    if (best.looks >= now.looks && best.work + std::max(now.work / 8, 2u) > now.work) return;
+    // Those that nothing comes of are not to be looked at before every draw. Most of them are, so first many are
+    // left out at a time.
+    for (size_t step = std::bit_ceil(numbers.size()); step; step /= 2)
+        for (size_t at = 0; at < numbers.size();) {
+            std::vector<Settled> fewer = numbers;
+            fewer.erase(fewer.begin() + ptrdiff_t(at), fewer.begin() + ptrdiff_t(std::min(at + step, fewer.size())));
+            settled(words, fewer, tried);
+            if (tried == best) numbers = std::move(fewer);
+            else at += step;
+        }
+    if (numbers.size() > MOST_NUMBERS) return;
+    // Its own is kept packed by now.
+    Translated info = of.info;
+    info.code = settled(words, numbers, tried);
+    Ref<ShaderCode> code = new ShaderCode(of.gpu, std::move(info));
+    if (!code->create()) return;
+    const uint32_t n = made.load(std::memory_order_relaxed);
+    for (auto& s : numbers) all[n].numbers.push_back({of.info.bindings[s.binding].slot, s.place * 4, s.bits});
+    all[n].code = std::move(code);
+    made.store(n + 1, std::memory_order_release);
+}
+
+// The pixel shader made for the numbers there are now, if there is one.
+ShaderCode* Renderer::chooseVariant() {
+    const StageState& s = stages_[int(Stage::Pixel)];
+    ShaderCode* code = s.code.get();
+    if (!code) return nullptr;
+    if (!code->variants) code->variants = std::make_unique<Variants>();
+    Variants& v = *code->variants;
+    auto number = [&](uint8_t slot, uint32_t at, uint32_t& bits) {
+        const Constants& c = s.constants[slot];
+        const uint8_t* from = c.buffer && at + 4 <= uint64_t(c.count) * 16 ? c.buffer->known(uint64_t(c.first) * 16 + at, 4) : nullptr;
+        if (from) memcpy(&bits, from, 4);
+        return from != nullptr;
+    };
+    for (uint32_t k = 0, n = v.made.load(std::memory_order_acquire); k < n; k++) {
+        auto same = [&](const Variant::Number& is) {
+            uint32_t bits;
+            return number(is.slot, is.at, bits) && bits == is.bits;
+        };
+        if (std::all_of(v.all[k].numbers.begin(), v.all[k].numbers.end(), same)) return v.all[k].code.get();
+    }
+    if (++v.draws >= v.next) v.study(*code, pipelines_, [&](const Binding& b, uint32_t at, uint32_t& bits) { return number(b.slot, at, bits); });
+    return nullptr;
+}
+
+}  // namespace gd

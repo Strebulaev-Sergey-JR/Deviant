@@ -21,7 +21,7 @@ const std::string& place() {
 }
 
 const char* const names[PARTS] = {"behind", "held", "asked", "paced", "idle", "screen", "chip", "made", "drawn"};
-const char* const counted[NUMBERS] = {"submissions", "passes", "draws", "dispatches", "pipelines", "answer", "wished", "questions", "roomless"};
+const char* const counted[NUMBERS] = {"submissions", "passes", "draws", "dispatches", "pipelines", "answer", "wished", "questions", "roomless", "vain", "shorter"};
 
 uint64_t microsOf(uint32_t part, uint64_t value) { return part == Drawn ? value / 1000 : value * 1000000 / uint64_t(second()); }
 
@@ -74,7 +74,7 @@ struct Long {
     uint64_t parts[PARTS];
     uint32_t pipelines;
 } longest[3];
-std::string passesOf;
+std::string passesOf, drawsOf;
 
 void keep(const Long& frame) {
     for (Long& place : longest) {
@@ -105,6 +105,12 @@ bool stoppedSince(LONGLONG from) {
 void sampled(std::string passes) {
     AcquireSRWLockExclusive(&lock);
     passesOf = std::move(passes);
+    ReleaseSRWLockExclusive(&lock);
+}
+
+void sampledDraws(std::string draws) {
+    AcquireSRWLockExclusive(&lock);
+    drawsOf = std::move(draws);
     ReleaseSRWLockExclusive(&lock);
 }
 
@@ -159,7 +165,10 @@ void frame(uint32_t width, uint32_t height) {
     put("width", width);
     put("height", height);
     put("scene", scene);
+    put("together", together);
     put("rate", rate);
+    put("clock", clock);
+    put("speed", speed);
     for (uint32_t n = 0; n < PARTS; n++) put(names[n], microsOf(n, partsOf[n]));
     for (uint32_t n = 0; n < NUMBERS; n++) put(counted[n], numbersOf[n]);
     // As "time:part=time:part=time,...", of the parts only those that matter.
@@ -173,6 +182,7 @@ void frame(uint32_t width, uint32_t height) {
         if (l.pipelines) text += ":pipelines=" + std::to_string(l.pipelines);
     }
     if (!passesOf.empty()) text += " sampled " + std::exchange(passesOf, {});
+    if (!drawsOf.empty()) text += " dearest " + std::exchange(drawsOf, {});
     since = t;
     total = 0;
     frames = slow = 0;

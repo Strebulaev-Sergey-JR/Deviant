@@ -423,8 +423,10 @@
     </string-array>
     <string name="key_space">空格</string>
     <string name="control_settings">操作设置</string>
+    <string name="stick_speed">摇杆灵敏度</string>
+    <string name="stick_speed_note">越高，所需移动越短</string>
     <string name="camera_speed">视角速度</string>
-    <string name="camera_speed_note">右摇杆的灵敏度</string>
+    <string name="camera_speed_note">右摇杆转动视角的快慢</string>
     <string name="mouse_speed">鼠标速度</string>
     <string name="mouse_speed_note">同样作用于触摸板</string>
     <string name="tilting">陀螺仪瞄准</string>

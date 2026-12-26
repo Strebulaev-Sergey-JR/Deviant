@@ -385,6 +385,10 @@ struct Machine::Parts {
     // Where the last two rooms start, for those who ask without the lock.
     const uint32_t* starts[2] = {};
     uint32_t newest = 0, tags = ~0u, roomsMade = 0;
+    // The parts of what all stretches share where the state has the program's registers, counted from
+    // where a part of a room starts: each from its first word to the one behind its last. They are the same
+    // in all.
+    uint32_t idle[3][2] = {}, partSize = 1;
     std::vector<TableEntry*> tables;  // of the threads
     std::vector<uint32_t*> changed;   // words that were written to, but not cleaned yet
     Counts counts;
@@ -460,6 +464,10 @@ struct Machine::Parts {
             else translator.ground.hot = a.code;
         }
         translator.shared = room->sharedAt(translator.ground.hot);
+        const Shared& first = room->shared[0];
+        const uint32_t* const ends[3][2] = {{room->start, first.stop}, {first.saved, first.left}, {first.helped, first.end}};
+        for (int n = 0; n < 3; n++) for (const int end : {0, 1}) idle[n][end] = uint32_t(ends[n][end] - room->start);
+        partSize = room->part;
         __atomic_store_n(&starts[newest ^= 1], room->start, __ATOMIC_RELEASE);
         // Threads go in through this without the lock, so not a moment earlier.
         __atomic_store_n(&enter, way, __ATOMIC_RELEASE);
@@ -504,6 +512,19 @@ struct Machine::Parts {
     void cleanChanged() {
         system::cleanWords(changed.data(), changed.size());
         changed.clear();
+    }
+
+    // Which of the parts where the state has the registers this is, or 3 for translated code, or -1 if it
+    // is neither. Asks for no lock.
+    int partAt(const void* at) const {
+        for (const auto& place : starts) {
+            const uint32_t* const start = __atomic_load_n(&place, __ATOMIC_ACQUIRE);
+            if (!start || at < start || at >= start + options.room / 4) continue;
+            const auto word = uint32_t(static_cast<const uint32_t*>(at) - start) % partSize;
+            for (int n = 0; n < 3; n++) if (word >= idle[n][0] && word < idle[n][1]) return n;
+            return 3;
+        }
+        return -1;
     }
 
     Room* roomOf(const void* at) const {
@@ -1191,6 +1212,13 @@ Counts Machine::counts() const {
     return result;
 }
 
+// Those that programs know of each other's threads. The carry is kept the other way around here.
+static void takeRegisters(State& state, const Registers& program) {
+    for (int r = 0; r < 16; r++) state.gpr[r] = r == 4 ? program.sp : program.x[HOST[r]];
+    state.nzcv = program.nzcv ^ 1u << 29;
+    memcpy(state.vector, program.v, sizeof(state.vector));
+}
+
 Stop Machine::run(State& state, uint64_t finish, bool stopped) {
     Parts& p = *parts;
     if (!state.table) {
@@ -1201,9 +1229,16 @@ Stop Machine::run(State& state, uint64_t finish, bool stopped) {
     }
     if (!state.returns) state.returns = endOfRing(state.table);
     const auto isOurs = [](Stop stop) { return stop == Stop::Link || stop == Stop::Lookup || stop == Stop::Stale || stop == Stop::Again || stop == Stop::Often; };
-    if (stopped && !isOurs(state.stop)) return state.stop;
+    if (stopped && !isOurs(state.stop) && !state.wanted) return state.stop;
     // How the thread came here.
     for (Stop why = stopped ? state.stop : Stop::None;; why = state.stop) {
+        if (state.wanted) {
+            takeRegisters(state, *state.wanted);
+            state.pc = state.wanted->pc;
+            state.once = 0;
+            __atomic_store_n(&state.wanted, nullptr, __ATOMIC_RELEASE);
+            why = Stop::None;
+        }
         if (state.pc == finish) return Stop::Finished;
         const uint64_t key = Translator::keyOf(state.pc, state.top);
         const void* code = nullptr;
@@ -1320,6 +1355,89 @@ void Machine::leave(State& state, Registers& registers) {
     registers.pc = registers.x[30];
     state.helping = 0;
     state.stop = Stop::Lookup;
+}
+
+void Machine::note(State& state, const Registers& from) const {
+    if (parts->partAt(reinterpret_cast<const void*>(from.pc)) != 3) return;
+    for (int r = 0; r < 16; r++) state.gpr[r] = from.x[HOST[r]];
+    state.nzcv = from.nzcv;
+}
+
+void Machine::see(const State& state, const Registers& from, Registers& program, Glue glue, uint64_t to) const {
+    Parts& p = *parts;
+    if (const Registers* const wanted = state.wanted) {
+        program = *wanted;
+        return;
+    }
+    program = from;
+    const auto* at = reinterpret_cast<const uint32_t*>(from.pc);
+    const int part = p.partAt(at);
+    const bool live = part == 3 || glue == Glue::Live;
+    if (live) {
+        program.sp = from.x[STACK];
+        program.pc = glue == Glue::Live ? to : state.pc;
+    } else {
+        for (int r = 0; r < 16; r++) (r == 4 ? program.sp : program.x[HOST[r]]) = state.gpr[r];
+        program.nzcv = state.nzcv;
+        program.pc = state.pc;
+        memcpy(program.v, state.vector, sizeof(state.vector));
+        // In a helper, or on the way back from it.
+        const uint64_t helping = state.helping ? state.helping : part == 2 ? state.link : 0;
+        at = helping ? reinterpret_cast<const uint32_t*>(helping) - 1 : nullptr;
+    }
+    program.nzcv ^= 1u << 29;
+    if (glue != Glue::None || !at) return;
+
+    // Whoever has the lock is done soon, unless it is stopped as well. Those who come meanwhile wait for
+    // a moment at most and are not woken, since that is the system's work.
+    constexpr int TURNS = 20000;
+    bool ours = false;
+    for (int n = 0; n < TURNS && !(ours = p.lock.tryLock(system::PASSING)); n++) asm volatile("yield");
+    if (!ours) return;
+    uint64_t pc = 0;
+    Mark mark;
+    const Parts::Room* const room = p.roomOf(at);
+    if (room && room->markOf(at, mark, pc)) {
+        program.pc = pc;
+        if (live && mark.added) program.nzcv ^= 1u << 29;
+        for (int n = 0; n < WAITERS && live; n++) {
+            const uint32_t waiter = mark.waiting >> 6 * n & 63;
+            if (waiter & 32) memcpy(program.v[waiter & 15], from.v[WAITING + n], waiter & 16 ? 8 : 4);
+        }
+    } else if (live && room && at >= room->sharedAt(at).lookup && at < room->sharedAt(at).helped) {
+        program.pc = from.x[PLACE];
+    }
+    p.lock.drop();
+}
+
+Machine::Going Machine::change(State& state, Registers& from, const Registers& given, const Registers& program, Registers& place, Glue glue) const {
+    // What the program has no name for is not compared.
+    uint32_t others = 0, vectors = 0;
+    for (int r = 0; r < 16; r++) if (r == 4 ? given.sp != program.sp : given.x[HOST[r]] != program.x[HOST[r]]) others |= 1u << r;
+    for (int r = 0; r < 16; r++) if (memcmp(given.v[r], program.v[r], 16)) vectors |= 1u << r;
+    const int part = parts->partAt(reinterpret_cast<const void*>(from.pc));
+    const bool elsewhere = given.pc != program.pc;
+    if (!elsewhere && !others && !vectors) return Going::On;
+    if (part == 3 || glue == Glue::Live) {
+        if (elsewhere) return Going::Anew;
+        for (int r = 0; r < 16; r++) if (others >> r & 1) from.x[HOST[r]] = r == 4 ? program.sp : program.x[HOST[r]];
+        for (int r = 0; r < 16; r++) if (vectors >> r & 1) memcpy(from.v[r], program.v[r], 16);
+        return Going::Changed;
+    }
+    if (part >= 0 || glue == Glue::Idle) {
+        // Nothing here has a lock, or is half done.
+        state.helping = 0;
+        state.wanted = nullptr;
+        return Going::Anew;
+    }
+    if (!elsewhere && !state.wanted) {
+        for (int r = 0; r < 16; r++) if (others >> r & 1) state.gpr[r] = r == 4 ? program.sp : program.x[HOST[r]];
+        for (int r = 0; r < 16; r++) if (vectors >> r & 1) memcpy(state.vector[r], program.v[r], 16);
+        return Going::On;
+    }
+    place = program;
+    __atomic_store_n(&state.wanted, &place, __ATOMIC_RELEASE);
+    return Going::On;
 }
 
 bool Machine::unaligned(void* at) {

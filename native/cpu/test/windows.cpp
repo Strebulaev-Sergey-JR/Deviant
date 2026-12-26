@@ -673,6 +673,128 @@ static bool hasLongRegisters() {
     return (low & 6) == 6 && a[1] >> 5 & 1;
 }
 
+#ifdef _WIN64
+// Garbage collectors stop a thread and look for what its registers lead to. Here one register alone has
+// a number, while the thread runs code that nobody translated yet nearly all the time.
+constexpr uint64_t HELD = 0x5EC0DE5AFE123457;
+constexpr int PIECES = 1 << 16;
+static uint8_t* pieces;
+
+static DWORD WINAPI holding(void*) {
+    while (!finish) {
+        FlushInstructionCache(GetCurrentProcess(), pieces, PIECES * 16);
+        const uint8_t *at = pieces, *const end = pieces + PIECES * 16;
+        register uint64_t held __asm__("r13") = ~HELD;
+        __asm__ volatile(R"(
+            notq %%r13
+        1:  callq *%%rsi
+            addq $16, %%rsi
+            cmpq %%rdi, %%rsi
+            jne 1b
+            notq %%r13
+        )" : "+S"(at), "+r"(held) : "D"(end) : "rax", "cc", "memory");
+        if (held != ~HELD) return 1;
+    }
+    return 0;
+}
+
+static void collecting() {
+    pieces = static_cast<uint8_t*>(VirtualAlloc(nullptr, PIECES * 16, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    for (int n = 0; n < PIECES; n++) {
+        const uint8_t gives[] = {0xB8, uint8_t(n), uint8_t(n >> 8), 0, 0, 0xC3};
+        memcpy(pieces + n * 16, gives, sizeof(gives));
+    }
+    DWORD old;
+    VirtualProtect(pieces, PIECES * 16, PAGE_EXECUTE_READ, &old);
+    finish = false;
+    const HANDLE thread = CreateThread(nullptr, 0, holding, nullptr, 0, nullptr);
+    Sleep(50);
+    constexpr int TIMES = 3000;
+    int seen = 0;
+    for (int n = 0; n < TIMES; n++) {
+        CONTEXT context;
+        context.ContextFlags = CONTEXT_FULL;
+        SuspendThread(thread);
+        GetThreadContext(thread, &context);
+        seen += context.R13 == HELD;
+        ResumeThread(thread);
+        // Not always at the same moment of its work.
+        for (int wait = 0; wait < n % 50 * 20; wait++) _mm_pause();
+    }
+    finish = true;
+    DWORD result = 1;
+    WaitForSingleObject(thread, 20000);
+    GetExitCodeThread(thread, &result);
+    CloseHandle(thread);
+    printf("       the number in the register was seen %d of %d times\n", seen, TIMES);
+    // Now and then it is between two rounds.
+    check("what a stopped thread holds", !result && seen > TIMES / 100 * 97);
+    VirtualFree(pieces, 0, MEM_RELEASE);
+}
+
+// They also reckon with how much of its stack a thread uses. Unity's thought that one was enormous whose
+// code only counted, and collected no more until the memory was gone.
+static char *volatile stackLow, *volatile stackHigh;
+static volatile LONG64 counted;
+static volatile bool arrived;
+
+static DWORD WINAPI counting(void*) {
+    const auto* const block = reinterpret_cast<const NT_TIB*>(NtCurrentTeb());
+    stackLow = static_cast<char*>(block->StackLimit);
+    stackHigh = static_cast<char*>(block->StackBase);
+    for (;;) counted = counted * 3 + 1;
+}
+
+static void elsewhere() {
+    arrived = true;
+    ExitThread(7);
+}
+
+static void stoppedCounting() {
+    stackHigh = nullptr;
+    arrived = false;
+    const HANDLE thread = CreateThread(nullptr, 0, counting, nullptr, 0, nullptr);
+    while (!stackHigh) Sleep(1);
+    const auto isThere = [&](const CONTEXT& c) {
+        MEMORY_BASIC_INFORMATION code;
+        const char* const stack = reinterpret_cast<const char*>(c.Rsp);
+        return stack >= stackLow - 65536 && stack < stackHigh && VirtualQuery(reinterpret_cast<const void*>(c.Rip), &code, sizeof(code)) &&
+            code.AllocationBase == GetModuleHandleW(nullptr);
+    };
+    int right = 0;
+    constexpr int TIMES = 200;
+    CONTEXT context, again;
+    for (int n = 0; n < TIMES; n++) {
+        context.ContextFlags = again.ContextFlags = CONTEXT_FULL;
+        SuspendThread(thread);
+        const bool first = GetThreadContext(thread, &context);
+        // Stopped twice it stays where it is.
+        SuspendThread(thread);
+        ResumeThread(thread);
+        const bool second = GetThreadContext(thread, &again);
+        right += first && second && isThere(context) && context.Rsp == again.Rsp && context.Rip == again.Rip && context.Rax == again.Rax;
+        ResumeThread(thread);
+        if (n % 8 == 0) Sleep(1);
+    }
+    printf("       the stack and the place of a thread were right %d of %d times\n", right, TIMES);
+    check("the stack of a stopped thread", right == TIMES);
+
+    SuspendThread(thread);
+    context.ContextFlags = CONTEXT_FULL;
+    GetThreadContext(thread, &context);
+    context.Rip = reinterpret_cast<DWORD64>(elsewhere);
+    context.Rsp = ((context.Rsp - 256) & ~15ull) - 8;
+    const bool set = SetThreadContext(thread, &context);
+    ResumeThread(thread);
+    DWORD result = 0;
+    const bool over = WaitForSingleObject(thread, 10000) == WAIT_OBJECT_0;
+    GetExitCodeThread(thread, &result);
+    if (!over) TerminateThread(thread, 0);
+    CloseHandle(thread);
+    check("a stopped thread goes on elsewhere", set && over && arrived && result == 7);
+}
+#endif
+
 int main() {
     // On a phone nobody sees what is printed: the device test reads this file.
     if (getenv("GAMEDECK_TEST_FILE")) freopen(getenv("GAMEDECK_TEST_FILE"), "w", stdout);
@@ -706,6 +828,13 @@ int main() {
     // Wine 11.16 itself crashes some of the 64-bit threads that are stopped. The one in the app does not.
     if (getenv("GAMEDECK_TEST_NO_LOOKING")) printf("       threads are not looked at here\n");
     else looking();
+#ifdef _WIN64
+    // This takes a Wine that asks the translator, as the one in the app does.
+    if (getenv("GAMEDECK_TEST_STOPPED")) {
+        collecting();
+        stoppedCounting();
+    }
+#endif
 
     WNDCLASSW kind = {};
     kind.lpfnWndProc = procedure;
