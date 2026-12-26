@@ -290,7 +290,11 @@ class GamePanel(
         }
 
         override fun games() = Library.cached(game, steamId)
-            .filter { it.lastPlayed > 0 }.sortedByDescending { it.lastPlayed }.take(20).map { it.appId to it.name }
+            .sortedByDescending { it.lastPlayed }.map { it.appId to it.name }
+
+        override fun gamePicture(view: ImageView, appId: Int) {
+            Library.cached(game, steamId).firstOrNull { it.appId == appId }?.let { images.header(view, it) }
+        }
 
         override fun describe(error: Throwable) = steamError(error)
     }

@@ -9,15 +9,22 @@ import android.provider.MediaStore
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.text.Editable
+import android.text.TextWatcher
 import android.widget.BaseAdapter
 import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridView
 import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.TextView
 import app.gamedeck.Images
 import app.gamedeck.R
 import app.gamedeck.px
 import app.gamedeck.showFullscreen
+import app.gamedeck.themed
 import app.gamedeck.toast
 import java.net.HttpURLConnection
 import java.net.URL
@@ -114,6 +121,74 @@ private fun pick(activity: Activity, images: Images, names: List<String>, cell: 
     grid.setOnItemClickListener { _, _, position, _ ->
         dialog.dismiss()
         chosen(names[position])
+    }
+}
+
+/** The games to ask a friend to, each with its picture, and a search among them. */
+fun pickGame(
+    activity: Activity,
+    games: List<Pair<Int, String>>,
+    picture: (ImageView, Int) -> Unit,
+    chosen: (Int, String) -> Unit,
+) {
+    var shown = games
+    val adapter = object : BaseAdapter() {
+        override fun getCount() = shown.size
+        override fun getItem(position: Int) = shown[position]
+        override fun getItemId(position: Int) = shown[position].first.toLong()
+        override fun getView(position: Int, recycled: View?, parent: ViewGroup): View {
+            val row = recycled ?: activity.layoutInflater.inflate(R.layout.item_choose_game, parent, false)
+            val (appId, name) = shown[position]
+            row.findViewById<TextView>(R.id.choose_game_name).text = name
+            picture(row.findViewById(R.id.choose_game_picture), appId)
+            return row
+        }
+    }
+    val search = EditText(activity).apply {
+        setHint(R.string.chat_search)
+        setSingleLine()
+        setBackgroundResource(R.drawable.bg_field)
+        setPadding(px(16), 0, px(16), 0)
+        setTextColor(context.themed(R.attr.text))
+        setHintTextColor(context.themed(R.attr.textMuted))
+        textSize = 15f
+        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+    }
+    val none = TextView(activity, null, 0, R.style.Note).apply {
+        setText(R.string.chat_not_found)
+        setPadding(px(20), px(12), px(20), px(12))
+        visibility = View.GONE
+    }
+    val list = ListView(activity).apply {
+        divider = null
+        setSelector(R.drawable.bg_row)
+        this.adapter = adapter
+    }
+    val content = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(search, LinearLayout.LayoutParams(-1, px(44)).apply { setMargins(px(20), px(8), px(20), px(4)) })
+        addView(none, -2, -2)
+        addView(list, LinearLayout.LayoutParams(-1, -2, 1f))
+    }
+    search.addTextChangedListener(object : TextWatcher {
+        override fun beforeTextChanged(text: CharSequence, start: Int, count: Int, after: Int) {}
+        override fun onTextChanged(text: CharSequence, start: Int, before: Int, count: Int) {
+            val sought = text.toString().trim()
+            shown = games.filter { it.second.contains(sought, ignoreCase = true) }
+            none.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
+            adapter.notifyDataSetChanged()
+        }
+        override fun afterTextChanged(text: Editable) {}
+    })
+    val dialog = AlertDialog.Builder(activity)
+        .setTitle(R.string.chat_which_game)
+        .setView(content)
+        .setNegativeButton(android.R.string.cancel, null)
+        .showFullscreen()
+    list.setOnItemClickListener { _, _, position, _ ->
+        val (appId, name) = shown[position]
+        dialog.dismiss()
+        chosen(appId, name)
     }
 }
 

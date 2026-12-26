@@ -1,7 +1,6 @@
 package app.gamedeck.steam
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.res.ColorStateList
@@ -44,7 +43,6 @@ import app.gamedeck.R
 import app.gamedeck.SteamWeb
 import app.gamedeck.ask
 import app.gamedeck.px
-import app.gamedeck.showFullscreen
 import app.gamedeck.themed
 import app.gamedeck.toast
 
@@ -71,8 +69,11 @@ interface ChatHost {
     /** Starts a game so that it joins the one it was told of. */
     fun join(appId: Int, connect: String)
 
-    /** The games lately played, to invite a friend to one of them. */
+    /** The account's games, those lately played first, to invite a friend to one of them. */
     fun games(): List<Pair<Int, String>>
+
+    /** Puts a game's picture into [view]. */
+    fun gamePicture(view: ImageView, appId: Int)
     fun describe(error: Throwable): Int
 
     /** The friend is no friend any more: there is nothing to stay for. */
@@ -531,14 +532,9 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
             if (sent) return@invite activity.toast(R.string.chat_invited)
             val games = host.games()
             if (games.isEmpty()) return@invite activity.toast(R.string.chat_no_game)
-            AlertDialog.Builder(activity)
-                .setTitle(R.string.chat_which_game)
-                .setItems(games.map { it.second }.toTypedArray()) { _, which ->
-                    val (appId, game) = games[which]
-                    talks.send(peer, activity.getString(R.string.chat_lets_play, game, "${SteamPage.STORE}/app/$appId/"))
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .showFullscreen()
+            pickGame(activity, games, host::gamePicture) { appId, game ->
+                talks.send(peer, activity.getString(R.string.chat_lets_play, game, "${SteamPage.STORE}/app/$appId/"))
+            }
         }.onFailure { activity.toast(host.describe(it)) }
     }
 
