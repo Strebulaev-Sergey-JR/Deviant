@@ -1988,7 +1988,7 @@ bool Renderer::prepareDraw(bool indexed, uint32_t corners, uint32_t instances) {
     p.depth.used |= depths_.act;
     p.depth.written |= depths_.write;
     for (uint32_t left = colorWrites_; left; left &= left - 1) p.colors[__builtin_ctz(left)].written = true;
-    if (p.timed && p.draws <= NOTED && same(p.size, scene_.screen())) note(p);
+    if (p.timed && p.draws <= NOTED && uint64_t(p.size.width) * p.size.height * 2 >= uint64_t(scene_.screen().width) * scene_.screen().height) note(p);
     if (watchNext_) beginWatch();
     if (asking_) beginAsk(corners * instances);
     return true;

@@ -29,7 +29,7 @@ and when the game is gone, however it went.
 +#include <sys/wait.h>
 +#include <unistd.h>
  
-@@ -1494,6 +1501,183 @@ kgsl_bind_finalize(struct tu_kgsl_queue_submit *submit)
+@@ -1494,6 +1501,190 @@ kgsl_bind_finalize(struct tu_kgsl_queue_submit *submit)
     }
  }
  
@@ -121,20 +121,21 @@ and when the game is gone, however it went.
 +/* Tells that process what is wanted. It takes silence for no, so this is said
 + * with every submission.
 + */
-+static void
++static const char *
 +kgsl_hold_clock(int fd, bool wanted)
 +{
 +   static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 +   static int line = -1;
 +   static bool looked, gone;
++   static int refused;
 +
 +   pthread_mutex_lock(&lock);
 +   if (!looked) {
 +      /* What a game that was ended together with its keeper may have left. */
-+      kgsl_set_governor(fd, true);
++      refused = kgsl_set_governor(fd, true);
 +      looked = true;
 +   }
-+   if (wanted && line < 0 && !gone) {
++   if (wanted && line < 0 && !gone && !refused) {
 +      line = kgsl_start_clock_keeper(fd);
 +      gone = line < 0;
 +   }
@@ -148,7 +149,12 @@ and when the game is gone, however it went.
 +         gone = true;
 +      }
 +   }
++   const char *how = refused       ? strerror(refused)
++                     : gone        ? "not held, its keeper is gone"
++                     : !wanted     ? "left to the kernel"
++                                   : "put aside";
 +   pthread_mutex_unlock(&lock);
++   return how;
 +}
 +
 +/* The kernel's governor may leave the chip at its lowest clock although that is
@@ -190,19 +196,20 @@ and when the game is gone, however it went.
 +      tell = queue->full_clock_changes++ < 4;
 +   }
 +
-+   kgsl_hold_clock(queue->device->physical_device->local_fd, wanted);
++   const char *governor = kgsl_hold_clock(queue->device->physical_device->local_fd, wanted);
 +
 +   /* Seldom enough not to matter, and often enough to be seen in any report. */
 +   const uint32_t submits = ++queue->full_clock_submits;
 +   if (tell || (submits >= 256 && util_is_power_of_two_nonzero(submits))) {
 +      fprintf(stderr,
-+              "gamedeck: graphics chip: busy %u%% after %u submissions, full clock %s, changed %u times, the kernel said %s\n",
++              "gamedeck: graphics chip: busy %u%% after %u submissions, full clock %s, changed %u times, the kernel said %s, governor %s\n",
 +              queue->device->autotune->get_chip_percent(), submits,
 +              queue->full_clock ? "asked for" : "not asked for",
 +              queue->full_clock_changes,
 +              queue->full_clock_error     ? strerror(queue->full_clock_error)
 +              : queue->full_clock_changes ? "yes"
-+                                          : "nothing yet");
++                                          : "nothing yet",
++              governor);
 +   }
 +
 +   return queue->full_clock && !queue->full_clock_error
@@ -213,7 +220,7 @@ and when the game is gone, however it went.
  static VkResult
  kgsl_queue_submit(struct tu_queue *queue, void *_submit,
                    struct vk_sync_wait *waits, uint32_t wait_count,
-@@ -1662,7 +1846,7 @@ kgsl_queue_submit(struct tu_queue *queue, void *_submit,
+@@ -1662,7 +1853,7 @@ kgsl_queue_submit(struct tu_queue *queue, void *_submit,
  
     if (submit->bind_cmds.size == 0) {
        struct kgsl_gpu_command req = {

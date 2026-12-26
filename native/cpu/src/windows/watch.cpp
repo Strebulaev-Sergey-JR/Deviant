@@ -168,12 +168,12 @@ void Watch::lookAt(One& one) {
     alignas(16) CONTEXT context;
     context.ContextFlags = CONTEXT_CONTROL;
     // Nothing of ours is needed until the thread goes on, for it may have our locks.
-    if (NtSuspendThread(one.thread, nullptr)) return;
 #ifdef __arm64ec__
-    // Among translated code the answer is the program's place. The translator notes its own when asked.
+    // Among translated code the answer is the program's place. The translator notes its own as it is stopped.
     State* const state = stateAt(one.block);
     if (state) state->stoppedAt = 0;
 #endif
+    if (NtSuspendThread(one.thread, nullptr)) return;
     const NTSTATUS failed = NtGetContextThread(one.thread, &context);
 #ifdef __arm64ec__
     const uint64_t own = state ? state->stoppedAt : 0;
