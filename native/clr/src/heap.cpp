@@ -499,18 +499,18 @@ void consider() {
     if (allocated.load(std::memory_order_relaxed) < threshold.load(std::memory_order_relaxed) || paused.load(std::memory_order_relaxed) || !ready) return;
     collect(false);
     // Whoever makes objects faster than they are looked at, as while a level is loaded, is slowed down
-    // in small pieces: to wait for all of it would be one very long frame. Only when it still gets far
-    // too much is there no other way.
-    constexpr u64 PIECE = 1 << 20;
-    const u64 now = allocated.load(std::memory_order_relaxed);
-    if (now <= slowed.load(std::memory_order_relaxed)) return;
-    const bool far = now > held.load(std::memory_order_relaxed);
+    // in small pieces, the more the closer it gets to the limit: to wait for all of it would be one very
+    // long frame. Only at the limit is there no other way.
+    constexpr u64 PIECE = 256 << 10, MOST = 4;
+    const u64 now = allocated.load(std::memory_order_relaxed), from = slowed.load(std::memory_order_relaxed), limit = held.load(std::memory_order_relaxed);
+    if (now <= from) return;
+    const bool far = now > limit;
     u64 next = nextWait.load(std::memory_order_relaxed);
     if (!far && (now < next || !nextWait.compare_exchange_strong(next, now + PIECE))) return;
     std::unique_lock guard(collectLock);
     const auto over = [goal = begun.load() + asked] { return finished.load() >= goal; };
     if (far) collectDone.wait(guard, over);
-    else collectDone.wait_for(guard, std::chrono::milliseconds(1), over);
+    else collectDone.wait_for(guard, std::chrono::microseconds(1000 + 1000 * MOST * (now - from) / (limit - from)), over);
 }
 
 Object* takeLarge(u64 size) {

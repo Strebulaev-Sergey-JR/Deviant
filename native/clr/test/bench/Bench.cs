@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Threading;
 
 public struct Vector {
     public float x, y, z;
@@ -155,15 +156,16 @@ public static class Bench {
     }
 
     // A level in memory, and frames that each leave a few hundred KB behind and change some of it. The
-    // large one is what a big game holds: how long a pause gets depends on that.
-    public static void Frames(string kind, int size) {
+    // large one is what a big game holds: how long a pause gets depends on that. A game does this only
+    // as often as there are pictures, one in so many milliseconds; at full speed it is far more garbage.
+    public static void Frames(string kind, int size, int turns, int each) {
         var level = new List<Item>();
         for (int n = 0; n < size; n++) { Item chain = null; for (int k = 0; k < 60; k++) chain = new Item { Next = chain, Number = k, Boxed = k % 4 == 0 ? new int[8] : null }; level.Add(chain); }
         var frames = new List<double>(4000);
         var random = new Random(3);
         int before = GC.CollectionCount(0);
         double begun = Now();
-        for (int frame = 0; frame < 3000; frame++) {
+        for (int frame = 0; frame < turns; frame++) {
             double start = Now();
             for (int n = 0; n < 3000; n++) { var item = new Item { Boxed = n }; if (n % 100 == 0) { item.Next = level[random.Next(level.Count)].Next; level[random.Next(level.Count)].Next = item; } }
             var text = new StringBuilder();
@@ -171,6 +173,7 @@ public static class Bench {
             var room = new byte[64 << 10];
             room[frame % room.Length] = (byte)text.Length;
             frames.Add(Now() - start);
+            if (each > 0) Thread.Sleep(Math.Max(0, each - (int)(Now() - start)));
         }
         double whole = Now() - begun;
         double usual = Median(frames);
@@ -196,10 +199,10 @@ public static class Bench {
         Measure("failures", Failures);
         Measure("to-player", ToPlayer);
         Measure("from-player", FromPlayer);
-        Frames("frames", 6000);
-        Frames("large", 60000);
+        Frames("frames", 6000, 3000, 0);
+        Frames("large", 60000, 3000, 0);
     }
 }
 
 // Only the large level: the most memory that this takes is not hidden behind what the others took.
-public static class Level { public static void Run() { Bench.Frames("large", 60000); } }
+public static class Level { public static void Run() { Bench.Frames("large", 60000, 3000, 0); Bench.Frames("paced", 60000, 1500, 11); } }

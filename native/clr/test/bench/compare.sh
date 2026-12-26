@@ -23,7 +23,7 @@ run() { # what to call it, and how
   shift
   "$@" > out.log 2>&1 || echo "$name ended with $?"
   grep -q '^over' out.log || { echo "== $name"; head -c 4000 out.log; }
-  sed -n "s/^\(start\|turn\|frames\|large\|memory\) /$name &/p" out.log >> all.log
+  sed -n "s/^\(start\|turn\|frames\|large\|paced\|memory\) /$name &/p" out.log >> all.log
 }
 ours timeout 300 wine clr-prepare.exe ./mono-2.0-bdwgc.dll managed run.exe store > prepare.log 2>&1 || head -c 3000 store/verdict
 tail -1 store/verdict
@@ -52,6 +52,8 @@ time.sleep(600)' $left > taken &
   done
   kill $holder; wait $holder 2> /dev/null
 done
+run theirs-free theirs timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Level
+run theirs-free-in-steps theirs timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Level steps
 run ours-free ours timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Level
 run ours-free-in-steps ours timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Level steps
 cat all.log
