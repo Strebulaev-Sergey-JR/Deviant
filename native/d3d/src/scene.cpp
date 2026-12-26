@@ -33,10 +33,10 @@ std::vector<uint32_t> cornerShader() {
     return s.finish(spv::ExecutionModel::Vertex, entry);
 }
 
-// Draws a smooth curve through the texels rather than straight lines between them, a little steeper than
-// it need be, for that is what looks sharp. The sixteen texels around a pixel are had with five looks, as
-// the chip takes the mean of neighbours for nothing; the four corners count for next to nothing. Never
-// brighter or darker than what it was made of, so that edges get no seams.
+// One look at each place, a little nearer to the middle of the closest texel than it is, so that the step
+// from one texel to the next is shorter than the texture unit alone would make it. More looks make a better
+// picture, but all of this is done only where the chip has too much to do as it is, and most of what takes it
+// time are looks.
 std::vector<uint32_t> growShader() {
     Spirv s;
     s.capability(spv::Capability::Shader);
@@ -62,55 +62,18 @@ std::vector<uint32_t> growShader() {
     auto pair = [&](float v) { return s.composite(f2, {s.f32(v), s.f32(v)}); };
     auto add = [&](Id a, Id b) { return s.op(O::OpFAdd, f2, {a, b}); };
     auto times = [&](Id a, Id b) { return s.op(O::OpFMul, f2, {a, b}); };
-    auto part = [&](Id v, uint32_t n) { return s.op(O::OpCompositeExtract, f, {v, n}); };
-    // Colours need no more than half precision, with which these chips are twice as quick.
-    auto rough = [&](Id v) {
-        s.decorate(v, spv::Decoration::RelaxedPrecision);
-        return v;
-    };
-
     Id sizes = s.op(O::OpLoad, f4, {s.op(O::OpAccessChain, s.pointer(spv::StorageClass::PushConstant, f4), {push, s.u32(0)})});
-    Id size = s.op(O::OpVectorShuffle, f2, {sizes, sizes, 0, 1}), texel = s.op(O::OpVectorShuffle, f2, {sizes, sizes, 2, 3});
-    Id at = times(s.op(O::OpLoad, f2, {place}), size);
-    Id centre = add(s.math(GLSLstd450Floor, f2, {add(at, pair(-0.5f))}), pair(0.5f));
-    Id t = s.op(O::OpFSub, f2, {at, centre});
-    // How much each of four texels in a row counts, [t] on from the second.
-    constexpr float A = -0.7f;
-    Id t2 = times(t, t);
-    auto curve = [&](float three, float two, float one, float none) {
-        Id v = add(times(t, pair(three)), pair(two));
-        v = add(times(v, t2), times(t, pair(one)));
-        return none != 0 ? add(v, pair(none)) : v;
-    };
-    Id w0 = curve(A, -2 * A, A, 0), w1 = curve(A + 2, -(A + 3), 0, 1), w2 = curve(-(A + 2), 2 * A + 3, -A, 0), w3 = curve(-A, A, 0, 0);
-    Id w12 = add(w1, w2);
-    Id middle = times(add(centre, s.op(O::OpFDiv, f2, {w2, w12})), texel), before = times(add(centre, pair(-1)), texel), behind = times(add(centre, pair(2)), texel);
-
-    const Id sampled = s.type(O::OpTypeSampledImage, {image});
-    Id source = s.op(O::OpSampledImage, sampled, {s.op(O::OpLoad, image, {picture}), s.op(O::OpLoad, sampler, {how})});
-    auto look = [&](Id x, Id y) {
-        Id where = s.op(O::OpCompositeConstruct, f2, {part(x, 0), part(y, 1)});
-        return rough(s.op(O::OpImageSampleExplicitLod, f4, {source, where, uint32_t(spv::ImageOperandsMask::Lod), s.f32(0)}));
-    };
-    struct Look {
-        Id color, weight;
-    };
-    auto weigh = [&](Id x, Id y) { return s.op(O::OpFMul, f, {part(x, 0), part(y, 1)}); };
-    const Look looks[5] = {
-        {look(middle, middle), weigh(w12, w12)}, {look(middle, before), weigh(w12, w0)}, {look(before, middle), weigh(w0, w12)},
-        {look(behind, middle), weigh(w3, w12)},  {look(middle, behind), weigh(w12, w3)},
-    };
-    Id sum = 0, weights = 0, low = looks[0].color, high = low;
-    for (auto& l : looks) {
-        Id c = rough(s.op(O::OpVectorTimesScalar, f4, {l.color, l.weight}));
-        sum = sum ? rough(s.op(O::OpFAdd, f4, {sum, c})) : c;
-        weights = weights ? s.op(O::OpFAdd, f, {weights, l.weight}) : l.weight;
-        if (l.color == looks[0].color) continue;
-        low = rough(s.math(GLSLstd450FMin, f4, {low, l.color}));
-        high = rough(s.math(GLSLstd450FMax, f4, {high, l.color}));
-    }
-    Id all = rough(s.op(O::OpVectorTimesScalar, f4, {sum, s.op(O::OpFDiv, f, {s.f32(1), weights})}));
-    s.run(O::OpStore, {out, rough(s.math(GLSLstd450FMax, f4, {low, rough(s.math(GLSLstd450FMin, f4, {high, all}))}))});
+    Id size = s.op(O::OpVectorShuffle, f2, {sizes, sizes, 0, 1}), strength = s.op(O::OpVectorShuffle, f2, {sizes, sizes, 2, 3});
+    Id at = s.op(O::OpLoad, f2, {place});
+    // How far on from the middle of one texel to that of the next, straight on and in a curve that is steep half way.
+    Id t = s.math(GLSLstd450Fract, f2, {add(times(at, size), pair(-0.5f))});
+    Id curve = times(times(t, t), add(pair(3), times(t, pair(-2))));
+    Id nearer = add(at, times(s.op(O::OpFSub, f2, {curve, t}), strength));
+    Id source = s.op(O::OpSampledImage, s.type(O::OpTypeSampledImage, {image}), {s.op(O::OpLoad, image, {picture}), s.op(O::OpLoad, sampler, {how})});
+    Id color = s.op(O::OpImageSampleExplicitLod, f4, {source, nearer, uint32_t(spv::ImageOperandsMask::Lod), s.f32(0)});
+    // Colours need no more than half precision, with which these chips are twice as quick.
+    s.decorate(color, spv::Decoration::RelaxedPrecision);
+    s.run(O::OpStore, {out, color});
     s.run(O::OpReturn);
     s.run(O::OpFunctionEnd);
     return s.finish(spv::ExecutionModel::Fragment, entry);
@@ -213,13 +176,12 @@ bool Scene::fits(const Image& i) {
     return !i.dxgiOwner && (i.desc.samples == 1 || i.anew >= 60) && grows(i);
 }
 
-bool Scene::next(bool any, bool mostly) {
+bool Scene::next(bool any, bool apart) {
     // Between two scenes there is often a picture or a film for a while.
     without_ = any ? 0 : std::min(without_ + 1, 1000u);
     if (without_ && without_ < 300) return false;
     // When the text is part of the scene it has to stay readable.
-    apart_ = mostly ? 0 : std::min(apart_ + 1, 1000u);
-    lowest_ = without_ ? 0 : apart_ < 120 ? 2 : Level::COUNT - 1;
+    lowest_ = without_ ? 0 : apart ? Level::COUNT - 1 : 1;
     const uint32_t level = without_ ? 0 : fixed_ >= 0 ? uint32_t(fixed_) : std::min(steps_.now(), lowest_);
     if (level == level_) return false;
     level_ = level;

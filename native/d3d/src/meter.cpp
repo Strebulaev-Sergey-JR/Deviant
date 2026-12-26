@@ -159,6 +159,7 @@ void frame(uint32_t width, uint32_t height) {
     put("width", width);
     put("height", height);
     put("scene", scene);
+    put("together", together);
     put("rate", rate);
     for (uint32_t n = 0; n < PARTS; n++) put(names[n], microsOf(n, partsOf[n]));
     for (uint32_t n = 0; n < NUMBERS; n++) put(counted[n], numbersOf[n]);

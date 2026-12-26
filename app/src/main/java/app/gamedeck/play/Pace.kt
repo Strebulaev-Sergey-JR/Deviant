@@ -126,7 +126,8 @@ object Pace {
         fun each(micros: Long) = "%.1f".format(java.util.Locale.US, maxOf(micros, 0L) / 1000.0 / count)
         val game = time - number("behind") - number("held") - number("asked") - number("paced")
         val ours = time - number("idle") - number("screen") - number("chip") - number("made")
-        val scene = number("scene").let { if (it in 1..99) " with scenes drawn at $it% of each side" else "" }
+        val together = if (number("together") > 0) ", no smaller as text cannot be told from them" else ""
+        val scene = number("scene").let { if (it in 1..99) " with scenes drawn at $it% of each side$together" else "" }
         val cuts = listOf("wished" to "by the game's wish", "questions" to "for what it asked", "roomless" to "for want of a picture of the screen")
             .filter { number(it.first) * 20 >= count }
             .joinToString { "%.1f ".format(java.util.Locale.US, number(it.first).toDouble() / count) + it.second }

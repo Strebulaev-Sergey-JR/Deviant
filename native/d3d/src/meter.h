@@ -42,6 +42,8 @@ inline std::atomic<uint32_t> numbers[NUMBERS];
 inline std::atomic<bool> unseen = false;
 // How large scenes are drawn, in hundredths of each side.
 inline std::atomic<uint32_t> scene = 100;
+// Whether what the player reads cannot be told from the scene, which is then not made as small as it might be.
+inline std::atomic<bool> together = false;
 // How many pictures the screen shows a second, as far as is known.
 inline std::atomic<uint32_t> rate = 0;
 // How many times the figures were written down, for whoever adds something to each of them.
