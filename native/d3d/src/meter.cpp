@@ -50,14 +50,17 @@ DWORD WINAPI beats(void*) {
         Sleep(BEAT);
     }
 }
-bool startBeats() {
+bool start(LPTHREAD_START_ROUTINE what) {
     // The library has to stay for as long as the thread does.
     HMODULE self;
     if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<const char*>(&beats), &self)) return false;
-    beat();
-    const HANDLE thread = CreateThread(nullptr, 64 << 10, beats, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
+    const HANDLE thread = CreateThread(nullptr, 64 << 10, what, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
     if (thread) CloseHandle(thread);
     return thread;
+}
+bool startBeats() {
+    beat();
+    return start(beats);
 }
 
 // ---- The figures ----
@@ -77,6 +80,27 @@ struct Long {
     uint32_t pipelines;
 } longest[3];
 std::string passesOf, drawsOf;
+
+// ---- Writing them down ----
+// The storage may take seconds for a few words while it is busy with something else. No frame waits for that.
+
+SRWLOCK toWriteLock = SRWLOCK_INIT;
+CONDITION_VARIABLE somethingToWrite = CONDITION_VARIABLE_INIT;
+std::string toWrite;
+
+DWORD WINAPI writes(void*) {
+    while (true) {
+        AcquireSRWLockExclusive(&toWriteLock);
+        while (toWrite.empty()) SleepConditionVariableSRW(&somethingToWrite, &toWriteLock, INFINITE, 0);
+        const std::string text = std::exchange(toWrite, {});
+        ReleaseSRWLockExclusive(&toWriteLock);
+        const HANDLE file = CreateFileA(place().c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file == INVALID_HANDLE_VALUE) continue;
+        DWORD written;
+        WriteFile(file, text.data(), DWORD(text.size()), &written, nullptr);
+        CloseHandle(file);
+    }
+}
 
 void keep(const Long& frame) {
     for (Long& place : longest) {
@@ -202,11 +226,12 @@ void frame(uint32_t width, uint32_t height) {
     std::fill(std::begin(numbersOf), std::end(numbersOf), 0);
     period++;
     ReleaseSRWLockExclusive(&lock);
-    const HANDLE file = CreateFileA(place().c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE) return;
-    DWORD written;
-    WriteFile(file, text.data(), DWORD(text.size()), &written, nullptr);
-    CloseHandle(file);
+    static const bool writing = start(writes);
+    if (!writing) return;
+    AcquireSRWLockExclusive(&toWriteLock);
+    toWrite = std::move(text);
+    ReleaseSRWLockExclusive(&toWriteLock);
+    WakeConditionVariable(&somethingToWrite);
 }
 
 }  // namespace gd::meter

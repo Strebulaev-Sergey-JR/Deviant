@@ -81,8 +81,7 @@ public:
         // A chip with little to do runs slowly and so seems to have more to do than it has. Now and then it is worth a try.
         const bool perhaps = next < time * 1.1f && mean_ < time * 0.85f && float(f.interval) < time * 1.15f;
         // How long to wait was learnt in a scene that may be over, after a fight or while something was loaded. When a
-        // frame takes clearly less than it did at this very size, or the last step up has held, that is forgotten.
-        if (wentUp_ && frames_ - wentUp_ == 1800) patience_ = PATIENCE;
+        // frame takes clearly less than it did at this very size, that is forgotten.
         if (seen_ >= 16) {
             was_ = std::max(was_, mean_);
             if (mean_ < was_ * 0.87f) patience_ = PATIENCE / 2, was_ = mean_;
@@ -171,7 +170,6 @@ private:
         if (smaller == level_) return level_;
         // One that went up not long ago waits longer before it does so again.
         patience_ = wentUp_ && frames_ - wentUp_ < 1800 ? std::min(patience_ * 2, 7200u) : PATIENCE;
-        wentUp_ = 0;
         if (smaller != COUNT) return smaller;
         uint32_t to = level_ + 1;
         while (to < fine && to < level_ + 2 && expected(to) > time * 0.82f) to++;
