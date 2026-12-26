@@ -857,7 +857,8 @@ class GameActivity : Activity(), Desktop.Events {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (covered) return super.dispatchKeyEvent(event)
+        // With the start failed the controller presses the buttons of the screen that says so.
+        if (covered || failed) return super.dispatchKeyEvent(event)
         if (gamepads?.key(event) == true) {
             // Both middle buttons together open the menu, for playing without touching the screen.
             if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE && event.action == KeyEvent.ACTION_UP) openMenu()
@@ -870,7 +871,7 @@ class GameActivity : Activity(), Desktop.Events {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
-        (!covered && gamepads?.motion(event) == true) || super.dispatchGenericMotionEvent(event)
+        (!covered && !failed && gamepads?.motion(event) == true) || super.dispatchGenericMotionEvent(event)
 
     @Deprecated("Only called below Android 13")
     override fun onBackPressed() = goBack()
