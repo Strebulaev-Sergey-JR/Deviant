@@ -8,6 +8,7 @@
 #include "files.h"
 #include "icalls.h"
 #include "program.h"
+#include "reflection.h"
 #include "store.h"
 
 namespace clr {
@@ -116,16 +117,18 @@ public:
 
     // The player gets to this one.
     void reach(Method* method, Method* cause) {
-        if (!fit(method, cause) || !reached_.insert(method).second) return;
-        causes_.emplace(method, cause);
-        looked_.insert(method);
+        if (!fit(method, cause)) return;
+        Met& met = met_.try_emplace(method, Met{cause}).first->second;
+        if (met.reached) return;
+        met.reached = met.looked = true;
         first_.push_back(method);
     }
     void look(Method* method, Method* cause) {
         if (!fit(method, cause)) return;
         method = shapes_.of(method);
-        if (!looked_.insert(method).second) return;
-        causes_.emplace(method, cause);
+        Met& met = met_.try_emplace(method, Met{cause}).first->second;
+        if (met.looked) return;
+        met.looked = true;
         second_.push_back(method);
     }
     void run(bool all) {
@@ -147,6 +150,8 @@ public:
 
     // A class of the game may only ever be made by its name, so that no code tells of it.
     void look(Class* cls) {
+        if (!seen_.insert(cls).second) return;
+        use(shapes_.of(cls), !(cls->flags & flag::ABSTRACT_TYPE), nullptr);
         if (cls->flags & flag::IMPORT && com_.size() < 8) com_.push_back(nameOf(cls));
         for (const Class* one = cls->parent; one; one = one->parent) if (leadsElsewhere(one)) elsewhere(nameOf(one), cls->methods.count ? cls->methods[0] : nullptr);
     }
@@ -165,7 +170,7 @@ public:
             } else if (isCom(method) && com_.empty()) {
                 spared.push_back(name + ": is for objects of COM, and nothing in the game declares one or asks for one");
             } else {
-                absent.push_back(name + chain(causes_[method]));
+                absent.push_back(name + chain(met_[method].cause));
             }
         }
         if (!lacking_.empty()) for (const std::string& one : com_) absent.push_back("objects of COM, by " + one);
@@ -177,9 +182,10 @@ private:
     std::vector<Method*> lacking_;
     std::vector<std::string> elsewhere_, com_;
     std::deque<Method*> first_, second_;
-    std::unordered_set<Method*> reached_, looked_;
-    std::unordered_map<Method*, Method*> causes_;
-    std::set<std::pair<Class*, bool>> used_;
+    struct Met { Method* cause; bool reached = false, looked = false; };
+    std::unordered_map<Method*, Met> met_;
+    std::unordered_map<Class*, bool> used_;                           // and whether there are objects of it
+    std::unordered_set<Class*> seen_, named_;
     // For the first round: which objects there are, and what they are asked for. Under each class and
     // interface is what belongs to it; an interface with chosen types stands for all of its choices.
     std::unordered_set<Class*> made_;
@@ -191,7 +197,7 @@ private:
         if (!method || method->special == Special::Synthetic || method->isAbstract() || containsOpen(&method->cls->type) || method->isGenericDefinition()) return false;
         if (!method->isInternal()) return true;
         if (!isLibrary(method->cls->image)) return sys::WINDOWS;      // calls to the player look different elsewhere
-        if (causes_.emplace(method, cause).second && !hasInternal(method)) lacking_.push_back(method);
+        if (met_.try_emplace(method, Met{cause}).second && !hasInternal(method)) lacking_.push_back(method);
         return false;
     }
 
@@ -227,12 +233,42 @@ private:
                     }
                     break;
                 }
+                case SymKind::TypeObject: case SymKind::TypePtr:
+                    if (!fix.plus) name(static_cast<Class*>(fix.of), method, exact);
+                    break;
+                case SymKind::Text: {
+                    // Or the name of a type is there in letters.
+                    const Image* const image = static_cast<Image*>(fix.of);
+                    const Blob letters = image->userString(u32(fix.plus));
+                    std::u16string chars(letters.size / 2, 0);
+                    memcpy(chars.data(), letters.data, chars.size() * 2);
+                    const std::string text = toUtf8(chars.data(), chars.size());
+                    if (text.find('.') == std::string::npos || text.size() > 400 || strpbrk(text.c_str(), "/\\{}<>:;!?%")) break;
+                    if (Type* const type = typeByName(text, image->assembly, false)) name(type->cls, method, exact);
+                    break;
+                }
                 default: break;
             }
         }
         if (exact) for (Method* const asked : needs.asked) ask(asked, method);
     }
 
+    // Whoever has the type of a class may make objects of it, without any code that says so. One
+    // that has neither a constructor for everybody nor one without arguments is not made that way.
+    void name(Class* cls, Method* cause, bool exact) {
+        if (cls->isArray() || cls->isInterface() || cls->flags & flag::ABSTRACT_TYPE || containsOpen(&cls->type) || cls == known.string || subclassOf(cls, known.delegate) || !needMethods(cls)) return;
+        if (!named_.insert(cls).second && !exact) return;
+        bool can = cls->valueType;
+        for (Method* const method : cls->methods) {
+            if (method->isStatic() || !same(method->name, ".ctor")) continue;
+            const bool plain = method->signature() && !method->signature()->params.count;
+            if (!plain && (method->flags & flag::ACCESS_MASK) != flag::PUBLIC) continue;
+            can = true;
+            if (exact && (plain || subclassOf(cls, known.attribute))) reach(method, cause);
+            look(method, cause);
+        }
+        if (can) bring(cls, true, cause, exact);
+    }
     void bring(Class* cls, bool made, Method* cause, bool exact) {
         if (exact) arrive(cls, made, cause);
         use(shapes_.of(cls), made, cause);
@@ -252,7 +288,11 @@ private:
 
     // Objects of a class can be asked for all of its virtual methods.
     void use(Class* cls, bool made, Method* cause) {
-        if (containsOpen(&cls->type) || !used_.emplace(cls, made).second || !needTable(cls)) return;
+        if (containsOpen(&cls->type)) return;
+        const auto [used, first] = used_.try_emplace(cls, made);
+        if (!first && (used->second || !made)) return;
+        used->second = made;
+        if (!needTable(cls)) return;
         look(cls->cctor, cause);
         if (!made) return;
         look(cls->finalizer, cause);
@@ -292,7 +332,7 @@ private:
             eachInterface(cls, [&](Class* one) { if (one->definition == above->definition) answer(cls, one, asked, cause); });
         }
     }
-    void answer(Class* cls, Class* above, Method* asked, Method* cause) { reach(virtualTarget(cls, asked->arguments ? asked : methodIn(above, asked)), cause); }
+    void answer(Class* cls, Class* above, Method* asked, Method* cause) { reach(findTarget(cls, asked->arguments ? asked : methodIn(above, asked)), cause); }
 
     void elsewhere(const std::string& by, Method* from) { if (elsewhere_.size() < 8) elsewhere_.push_back(by + chain(from)); }
     bool made(Class* cls) const {
@@ -303,8 +343,8 @@ private:
         std::string all;
         for (int n = 0; from && n < 12; n++) {
             all += " < " + nameOf(from);
-            const auto found = causes_.find(from);
-            from = found == causes_.end() ? nullptr : found->second;
+            const auto found = met_.find(from);
+            from = found == met_.end() ? nullptr : found->second.cause;
         }
         return all;
     }

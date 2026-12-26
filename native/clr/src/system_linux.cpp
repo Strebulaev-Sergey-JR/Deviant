@@ -29,7 +29,7 @@ namespace clr::sys {
 
 namespace {
 
-constexpr size_t CODE = 112ull << 20, NEAR = 400ull << 20, HEAP = 3000ull << 20;
+constexpr size_t CODE = 112ull << 20, NEAR = 400ull << 20, HEAP = 3000ull << 20, POOL = 512ull << 20;
 u8* base;
 thread_local Thread* own;
 thread_local Native* ownNative;
@@ -51,7 +51,7 @@ struct Native {
 
 bool reserveAll() {
     if (base) return true;
-    void* const all = mmap(nullptr, CODE + NEAR + HEAP + (2 << 20), PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    void* const all = mmap(nullptr, CODE + NEAR + HEAP + POOL + (2 << 20), PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     if (all == MAP_FAILED) return false;
     base = reinterpret_cast<u8*>(alignUp(uintptr_t(all), 2 << 20));
     return true;
@@ -62,6 +62,8 @@ u8* nearStart() { return base + CODE; }
 u8* nearEnd() { return base + CODE + NEAR; }
 u8* heapStart() { return base + CODE + NEAR; }
 u8* heapEnd() { return base + CODE + NEAR + HEAP; }
+u8* poolStart() { return heapEnd(); }
+u8* poolEnd() { return heapEnd() + POOL; }
 bool commit(u8* at, size_t size) { return mprotect(at, size, PROT_READ | PROT_WRITE | (at < codeEnd() ? PROT_EXEC : 0)) == 0; }
 void giveBack(u8* at, size_t size) { madvise(at, size, MADV_DONTNEED); }
 u8* pages(size_t size) {

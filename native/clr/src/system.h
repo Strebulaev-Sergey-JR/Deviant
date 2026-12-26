@@ -20,6 +20,8 @@ u8* nearStart();
 u8* nearEnd();
 u8* heapStart();
 u8* heapEnd();
+u8* poolStart();                          // for the engine itself, see pool.cpp
+u8* poolEnd();
 bool commit(u8* at, size_t size);
 void giveBack(u8* at, size_t size);       // reads as zeroes afterwards
 u8* pages(size_t size);                   // zeroed memory anywhere; never asks the C library

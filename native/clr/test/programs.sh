@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Runs every program with the distribution's Mono and with our engine, which has to say the same.
-# Usage: programs.sh ENGINE
+# Usage: programs.sh ENGINE [CLASS_LIBRARY]
 set -uo pipefail
 engine=$(realpath "$1")
+library=$(realpath "${2:-/usr/lib/mono/4.5}")
 here=$(dirname "$(realpath "$0")")
 work=$(mktemp -d)
 export LC_ALL=C.UTF-8 TERM=dumb
@@ -19,7 +20,7 @@ for source in "$here"/programs/*.cs; do
     right=$?
     [ $right -gt 7 ] || [ -s "$work/right.err" ] && { echo "the reference says: $name"; tail -12 "$work/right.err"; }
   fi
-  timeout 60 "$engine" /usr/lib/mono/4.5 "$work/$name.exe" > "$work/ours" 2> "$work/ours.err"
+  timeout 60 "$engine" "$library" "$work/$name.exe" > "$work/ours" 2> "$work/ours.err"
   ours=$?
   if [ $right = $ours ] && cmp -s "$work/right" "$work/ours"; then
     echo "ok      $name"
@@ -29,6 +30,6 @@ for source in "$here"/programs/*.cs; do
   echo "failed  $name: ended with $ours instead of $right"
   diff -a "$work/right" "$work/ours" | head -40
   tail -30 "$work/ours.err"
-  [ $ours -ge 128 ] && gdb -q -batch -ex run -ex 'info registers' -ex 'x/12i $pc-24' -ex 'bt 24' -ex 'thread apply all bt 8' --args "$engine" /usr/lib/mono/4.5 "$work/$name.exe" 2>&1 | grep -v "^\[\|^warning" | tail -90 | cut -c1-220
+  [ $ours -ge 128 ] && gdb -q -batch -ex run -ex 'info registers' -ex 'x/12i $pc-24' -ex 'bt 24' -ex 'thread apply all bt 8' --args "$engine" "$library" "$work/$name.exe" 2>&1 | grep -v "^\[\|^warning" | tail -90 | cut -c1-220
 done
 exit $failed

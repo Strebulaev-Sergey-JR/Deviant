@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Compiles all methods of the reference's class library with our engine, to see which it cannot.
-# Usage: libraries.sh ENGINE
+# Compiles all methods of a class library with our engine, to see which it cannot.
+# Usage: libraries.sh ENGINE [CLASS_LIBRARY]
 set -uo pipefail
 engine=$(realpath "$1")
-folder=/usr/lib/mono/4.5
+folder=$(realpath "${2:-/usr/lib/mono/4.5}")
 log=$(mktemp)
 failed=0
 for library in mscorlib System System.Core System.Xml System.Numerics System.Runtime.Serialization System.Xml.Linq System.Data mcs.exe; do

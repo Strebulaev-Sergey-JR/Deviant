@@ -66,11 +66,41 @@ jobs:
       - name: Check something large
         if: '!cancelled()'
         run: native/clr/test/large.sh out/large "$PWD/out/clr" --prepare
+  # The same with the class library that games bring along.
+  unity:
+    concurrency:
+      group: clr-unity-${{ github.ref }}
+      cancel-in-progress: true
+    needs: unity-library
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: clr-unity-library
+          path: library
+      - name: Build
+        run: tools/clr.sh linux out
+      - name: Install the reference
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends mono-devel mono-mcs time gdb > install.log 2>&1 || { tail -30 install.log; exit 1; }
+      - name: Compare programs
+        run: native/clr/test/programs.sh out/clr library/linux
+      - name: Prepare programs and run them from the disk
+        if: '!cancelled()'
+        run: native/clr/test/store.sh out/clr library/linux
+      - name: Compile the class library
+        if: '!cancelled()'
+        run: native/clr/test/libraries.sh out/clr library/linux
   windows:
     concurrency:
       group: clr-windows-${{ github.ref }}
       cancel-in-progress: true
-    needs: library
+    needs: [library, unity-library]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
@@ -81,6 +111,10 @@ jobs:
         with:
           name: clr-windows
           path: tests
+      - uses: actions/download-artifact@v8
+        with:
+          name: clr-unity-library
+          path: library
       - name: Install Wine for ARM
         run: |
           curl -fsSL --retry 5 --retry-all-errors -o wine.tar \
@@ -135,6 +169,23 @@ jobs:
           grep -q '^yes' store/verdict
           CLR_STORE=store game managed managed/Guest.dll > again.log 2>&1 || echo "ended with $?"
           grep '^all is well' again.log || { head -c 12000 again.log; exit 1; }
+      - name: Drive it with the class library of games
+        if: '!cancelled()'
+        env:
+          WINEDEBUG: "-all"
+          WINEDLLOVERRIDES: "mscoree,mshtml=;*mono-2.0-bdwgc=b"
+        run: |
+          export WINEDLLPATH=$PWD/own
+          cd game
+          mkdir -p unity/managed unity/store
+          cp ../library/win32/{mscorlib,System.Core,System,System.Configuration,System.Security,System.Xml,Mono.Security}.dll Guest.dll unity/managed/
+          timeout 120 wine host.exe ./mono-2.0-bdwgc.dll unity/managed Guest.dll native.dll 2> /dev/null | tee unity/out.log
+          grep -q '^all is well' unity/out.log
+          timeout 200 wine ../tests/clr-prepare.exe ./mono-2.0-bdwgc.dll unity/managed player.dll unity/store > prepare.log 2>&1 || echo "the check ended with $?"
+          head -c 6000 unity/store/verdict
+          grep -q '^yes' unity/store/verdict
+          CLR_STORE=unity/store timeout 120 wine host.exe ./mono-2.0-bdwgc.dll unity/managed unity/managed/Guest.dll native.dll > unity/again.log 2>&1 || echo "ended with $?"
+          grep '^all is well' unity/again.log || { head -c 12000 unity/again.log; exit 1; }
       - name: Check something large
         if: '!cancelled()'
         env:

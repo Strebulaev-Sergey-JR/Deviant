@@ -226,8 +226,14 @@ void* compile(Method* method, std::string* why) {
     Compiler compiler;
     Code* code = takeStored(method, compiler.words, compiler.fixes);
     const bool stored = code;
-    if (!code) code = translate(compiler, method, why);
-    if (!code) return nullptr;
+    if (!code) {
+        code = translate(compiler, method, why);
+        if (!code) return nullptr;
+        // Until here they were the compiler's, and would go with it.
+        const Guard types(typeLock);
+        code->guarded = typeArena.copy(std::vector<Guarded>(code->guarded.begin(), code->guarded.end()));
+        code->lines = typeArena.copy(std::vector<Line>(code->lines.begin(), code->lines.end()));
+    }
     publish(code, compiler.words, compiler.fixes);
     code->wrapper = method->special == Special::Synthetic || method->isPInvoke();
     method->compiled = code;

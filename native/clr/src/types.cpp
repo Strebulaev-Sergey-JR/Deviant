@@ -1423,6 +1423,12 @@ static Method* interfaceTarget(Class* cls, Method* asked) {
     return nullptr;
 }
 
+Method* findTarget(Class* cls, Method* method) {
+    if (!method->isVirtual() || !method->cls->isInterface()) return virtualTarget(cls, method);
+    const Guard guard(typeLock);
+    return interfaceTarget(cls, method);
+}
+
 Method* virtualTarget(Class* cls, Method* method) {
     if (!method->isVirtual()) return method;
     if (method->cls->isInterface()) {

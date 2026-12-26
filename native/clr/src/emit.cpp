@@ -875,10 +875,9 @@ struct Emitter {
                 }
             }
         }
-        const Guard guard(typeLock);
-        code->guarded = typeArena.copy(guarded);
-        code->lines = typeArena.copy(lines);
-        c.words = a.words;
+        code->guarded = c.arena.copy(guarded);
+        code->lines = c.arena.copy(lines);
+        c.words = std::move(a.words);
         return code;
     }
 };

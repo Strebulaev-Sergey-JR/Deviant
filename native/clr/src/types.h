@@ -252,6 +252,7 @@ Method* methodIn(Class* cls, Method* definition);  // the method of a class with
 Method* findMethod(Class* cls, const char* name, int parameters = -1, bool parents = true);
 Field* findField(Class* cls, const char* name, bool parents = true);
 Method* virtualTarget(Class* cls, Method* method);
+Method* findTarget(Class* cls, Method* method);     // the same without keeping it, for who asks only once
 bool sameType(const Type* a, const Type* b);
 bool sameSignature(const Sig* a, const Sig* b);
 const char* missing();  // what the last failed search was after

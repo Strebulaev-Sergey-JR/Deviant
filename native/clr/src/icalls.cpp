@@ -553,7 +553,7 @@ const Internal system_[] = {
         for (size_t n = 0; n < names.size(); n++) store(&all->items<Object*>()[n], static_cast<Object*>(newString(names[n])));
         return all;
     }),
-    INTERNAL("System.Environment::GetMachineConfigPath", () -> Object* { return newString((settingsFolder.empty() ? libraryFolder() + "/../etc" : settingsFolder) + "/mono/4.5/machine.config"); }),
+    INTERNAL("System.Environment::GetMachineConfigPath", () -> Object* { return newString(settingsPath()); }),
     INTERNAL("System.Environment::get_bundled_machine_config", () -> Object* { return nullptr; }),
     INTERNAL("System.Environment::GetPageSize", () -> i32 { return 4096; }),
     INTERNAL("Microsoft.Win32.NativeMethods::GetCurrentProcessId", () -> i32 { return sys::processId(); }),
