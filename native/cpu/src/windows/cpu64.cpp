@@ -328,7 +328,7 @@ enterProgram:
 endOfGlue:
 )");
 
-extern "C" const uint8_t DispatchJump[], enteringProgram[], enteredProgram[], leaveProgram[], leftProgram[], endOfGlue[];
+extern "C" char DispatchJump[], enteringProgram[], enteredProgram[], leaveProgram[], leftProgram[], endOfGlue[];
 
 static Registers registersOf(const ARM64_NT_CONTEXT& c) {
     Registers r;
@@ -357,7 +357,7 @@ static void put(const Registers& r, ARM64_NT_CONTEXT& c) {
 // `native`, and until ResetToConsistentState comes to that, the thread can be stopped as well.
 enum : LONG { NOT_HERE, GO_ON, SET_NATIVE, SET_PROGRAM };
 static Machine::Glue glueAt(const ARM64_NT_CONTEXT& native, uint64_t& to) {
-    const auto* const at = reinterpret_cast<const uint8_t*>(native.Pc);
+    const auto* const at = reinterpret_cast<const char*>(native.Pc);
     const bool entering = at >= enteringProgram && at < enteredProgram;
     to = native.X[entering ? 9 : 17];
     if (entering || (at >= leaveProgram && at < leftProgram)) return Machine::Glue::Live;
