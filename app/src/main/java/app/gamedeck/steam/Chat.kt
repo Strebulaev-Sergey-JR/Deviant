@@ -66,7 +66,8 @@ class Chat private constructor(private val context: Context, private val session
     private val worker = ThreadPoolExecutor(3, 3, 30, TimeUnit.SECONDS, LinkedBlockingQueue<Runnable>()).apply {
         allowCoreThreadTimeOut(true)
     }
-    private val prefs = context.getSharedPreferences("chat", Context.MODE_PRIVATE)
+    /** Read anew each time: a game's process and the app's share them. */
+    private val prefs get() = ChatAlerts.settings(context)
     private val me = session.steamId.toLongOrNull() ?: 0L
 
     @Volatile

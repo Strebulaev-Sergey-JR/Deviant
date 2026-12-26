@@ -58,7 +58,6 @@ class GameChat(private val game: GameActivity, private val root: FrameLayout) {
         get() = prefs.getBoolean("popups", true)
         set(value) {
             prefs.edit().putBoolean("popups", value).apply()
-            listen()
         }
 
     val unread get() = made?.unread() ?: 0
@@ -78,14 +77,9 @@ class GameChat(private val game: GameActivity, private val root: FrameLayout) {
         }
     }
 
-    /** Stays connected through the game, for messages and calls, where either way of hearing of them is on. */
+    /** Stays connected through the game: a call has to be heard even with the word of messages turned off. */
     fun listen() {
         handler.removeCallbacks(keep)
-        val wanted = popups || ChatAlerts.enabled(game)
-        if (!wanted) {
-            made?.watch(false)
-            return
-        }
         chat()?.watch(true) ?: return
         handler.postDelayed(keep, EVERY)
     }

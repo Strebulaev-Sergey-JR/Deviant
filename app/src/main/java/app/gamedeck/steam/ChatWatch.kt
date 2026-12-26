@@ -10,6 +10,7 @@ import android.app.RemoteInput
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
@@ -33,10 +34,14 @@ object ChatAlerts {
 
     fun allowed(context: Context) = manager(context).areNotificationsEnabled()
 
-    fun enabled(context: Context) = context.getSharedPreferences("chat", Context.MODE_PRIVATE).getBoolean("notify", true)
+    /** The chat's own settings. The old mode is the one that reads again what another process wrote. */
+    @Suppress("DEPRECATION")
+    fun settings(context: Context): SharedPreferences = context.getSharedPreferences("chat", Context.MODE_MULTI_PROCESS)
+
+    fun enabled(context: Context) = settings(context).getBoolean("notify", true)
 
     fun enable(context: Context, on: Boolean) {
-        context.getSharedPreferences("chat", Context.MODE_PRIVATE).edit().putBoolean("notify", on).apply()
+        settings(context).edit().putBoolean("notify", on).commit()
     }
 
     /** Words for a message that is not words. */
