@@ -98,11 +98,22 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
+                <TextView
+                    android:id="@+id/game_warning"
+                    style="@style/Note"
+                    android:layout_marginBottom="12dp"
+                    android:drawableStart="@drawable/ic_warning"
+                    android:drawablePadding="10dp"
+                    android:drawableTint="@color/caution"
+                    android:textColor="?attr/text"
+                    android:visibility="gone" />
+
                 <!-- Two views, so that the picture and the words are each centred in the button. -->
                 <LinearLayout
                     android:id="@+id/game_action"
                     style="@style/Primary"
-                    android:layout_height="56dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="56dp"
                     android:clickable="true"
                     android:focusable="true"
                     android:orientation="horizontal">
@@ -119,6 +130,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
+                        android:gravity="center"
                         android:fontFamily="sans-serif-medium"
                         android:importantForAccessibility="no"
                         android:includeFontPadding="false"

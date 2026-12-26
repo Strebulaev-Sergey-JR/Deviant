@@ -15,6 +15,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
 import app.gamedeck.play.AntiCheat
 import app.gamedeck.play.GameActivity
@@ -49,6 +50,8 @@ class ShellActivity : Activity() {
         Look.apply(this)
         images = Images(File(cacheDir, "art"))
         before = savedInstanceState
+        // Recreated screens have done what the notification that opened them asked for.
+        if (savedInstanceState == null) asked = intent
         // The sign-in and the games are read while the screen is being put together.
         worker.execute {
             val saved = SignIn.session ?: SessionStore(this).load()
@@ -68,8 +71,8 @@ class ShellActivity : Activity() {
     private fun begin(saved: Session, games: List<Game>) {
         SignIn.adopt(saved)
         session = saved
-        library = LibraryPage(this, images, ::openGame, ::play, ::refresh)
-        page = GamePage(this, images, worker, ::play, ::openOptions, ::browse)
+        library = LibraryPage(this, images, ::openGame, ::play, ::refresh, ::signOut)
+        page = GamePage(this, images, worker, session, ::play, ::openOptions, ::browse)
         settings = SettingsPage(this, session, images, worker, ::openSteam, ::browse, ::signOut)
         steam = SteamPage(
             this, session, images, worker,
@@ -107,6 +110,28 @@ class ShellActivity : Activity() {
         SignIn.renewIfDue(this)
         getReady()
         if (started) follow()
+        arrive()
+    }
+
+    /** What a notification about a download opened the app with, until it is done. */
+    private var asked: Intent? = null
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        asked = intent
+        if (::session.isInitialized) arrive()
+    }
+
+    /** Opens the game of a notification, and starts it if that was asked for. */
+    private fun arrive() {
+        val intent = asked ?: return
+        asked = null
+        val appId = intent.getIntExtra(EXTRA_GAME, 0)
+        if (appId == 0) return
+        val game = Library.owned(this, session.steamId, appId) ?: return
+        optionsOpen = false
+        openGame(game)
+        if (intent.action == PLAY && Games.installed(this, appId) && !GameActivity.running(this)) play(game)
     }
 
     /** An update of the app may bring another runtime. It is fetched now and not when a game is to start. */
@@ -299,6 +324,24 @@ class ShellActivity : Activity() {
     private fun showDownload() {
         library.downloadsChanged()
         if (opened != null) page.refresh()
+        askForMobileData()
+    }
+
+    /** The game for which it was asked, once each time Wi-Fi is gone, whether to go on over mobile data. */
+    private var askedMobile = 0
+
+    private fun askForMobileData() {
+        val waiting = Downloads.current?.takeIf { it.waiting }
+        if (waiting == null) {
+            askedMobile = 0
+            return
+        }
+        if (askedMobile == waiting.appId) return
+        askedMobile = waiting.appId
+        val rest = Outlook.of(waiting.appId)?.download?.let { if (waiting.total > 0) it * (waiting.total - waiting.done) / waiting.total else it }
+            ?: (waiting.total - waiting.done)
+        val question = if (rest > 0) getString(R.string.wifi_gone_size, waiting.name, size(rest)) else getString(R.string.wifi_gone, waiting.name)
+        ask(question, R.string.use_mobile_data) { DownloadService.start(this, waiting.appId, waiting.name, mobile = true) }
     }
 
     private fun openOptions(game: Game) {
@@ -333,20 +376,20 @@ class ShellActivity : Activity() {
         }
 
     /** A game gets all the memory, the processor and the network. */
-    private fun makeRoom() {
+    private fun makeRoom(playing: Int = 0) {
         steam.drop()
         images.trim()
-        Downloads.current?.takeIf { it.running }?.let {
+        // The player may want it to go on, but never under the feet of the game being updated.
+        Downloads.current?.takeIf { it.busy && (it.appId == playing || !DownloadQueue.duringGames(this)) }?.let {
             heldDownload = it.appId to it.name
             DownloadService.pause(this)
+            DownloadService.sayPaused(this, it.appId, it.name)
+            Toast.makeText(this, getString(R.string.download_held_name, it.name), Toast.LENGTH_LONG).show()
         }
     }
 
     private fun play(game: Game) {
         if (!Phone.canPlay) return toast(Phone.verdict)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 0)
-        }
         // Looks through the game's folders, which takes a moment for a large one.
         Thread {
             val guard = AntiCheat.found(applicationContext, game.appId)
@@ -361,7 +404,7 @@ class ShellActivity : Activity() {
     }
 
     private fun start(game: Game) {
-        makeRoom()
+        makeRoom(game.appId)
         GameActivity.play(this, game)
     }
 
@@ -380,8 +423,11 @@ class ShellActivity : Activity() {
     }
 
     private fun signOut() {
+        DownloadQueue.clear(this)
         DownloadService.pause(this)
         Downloads.publish(null)
+        heldDownload = null
+        Outlook.clear()
         steam.drop(everything = true)
         SteamWeb.clear()
         WebSession.clear(this)
@@ -405,8 +451,13 @@ class ShellActivity : Activity() {
 
     private fun <T : View> view(id: Int): T = findViewById(id)
 
-    private companion object {
-        const val TAB = "tab"
-        const val OPENED = "opened"
+    companion object {
+        private const val TAB = "tab"
+        private const val OPENED = "opened"
+
+        /** What a notification opens the app with: a game's number, and to see it or to play it. */
+        const val EXTRA_GAME = "game"
+        const val SHOW = "show"
+        const val PLAY = "play"
     }
 }

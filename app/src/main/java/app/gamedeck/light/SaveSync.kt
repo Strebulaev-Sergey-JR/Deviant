@@ -166,6 +166,20 @@ class SaveSync(
         private const val FORMAT = 1
         private const val KEPT_SETS = 10
 
+        /**
+         * Drops what [notes] remember of the saves under [folder], whose going is then not taken for the
+         * game's doing: they are fetched again from Steam instead of being removed there as well.
+         */
+        fun forget(notes: File, folder: String) {
+            if (!notes.isFile) return
+            Unpacked(notes.readBytes()).run {
+                if (int() != FORMAT) return
+                val number = long()
+                val left = list { text() to text() }.filterNot { it.first.startsWith(folder) }
+                StatsBook.replace(notes, Packed().int(FORMAT).long(number).list(left) { text(it.first).text(it.second) }.done())
+            }
+        }
+
         fun sha(data: ByteArray) = MessageDigest.getInstance("SHA-1").digest(data).joinToString("") { "%02x".format(it) }
     }
 }
