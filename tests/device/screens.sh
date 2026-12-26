@@ -22,8 +22,17 @@ on svc power stayon true
 on settings put secure immersive_mode_confirmations confirmed
 device install -g "$apk" || exit 1
 
+picture() { # name
+    on "rm -f /data/local/tmp/shot.png; screencap -p /data/local/tmp/shot.png" &&
+        device pull /data/local/tmp/shot.png "$results/$1.png" >/dev/null && [ -s "$results/$1.png" ]
+}
+# The emulator can lose its graphics for good. Nothing after that says anything about the app, so the
+# set stops there, with what the system wrote about it.
 shot() { # name
-    on screencap -p /data/local/tmp/shot.png && device pull /data/local/tmp/shot.png "$results/$1.png" >/dev/null
+    picture "$1" || { sleep 5; picture "$1"; } && return
+    say "FAIL the phone takes no more pictures, at $1"
+    device logcat -d | tail -500 > "$results/device.txt"
+    exit 1
 }
 look() { on uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; on cat /data/local/tmp/ui.xml > "$results/ui.xml" 2>/dev/null; }
 tap() { # what to look for in a node: a resource name, or words
@@ -34,10 +43,11 @@ import re, sys, xml.etree.ElementTree as tree
 want = sys.argv[1]
 try: nodes = list(tree.parse(sys.argv[2]).iter("node"))
 except Exception: sys.exit()
-for n in nodes:
-    if n.get("resource-id", "").endswith("/" + want) or want in (n.get("text"), n.get("content-desc")):
-        a, b, c, d = map(int, re.findall(r"-?\d+", n.get("bounds")))
-        if c > a and d > b: print((a + c) // 2, (b + d) // 2); break
+# The words themselves first; failing that, the words with what is chosen after them.
+exact = [n for n in nodes if n.get("resource-id", "").endswith("/" + want) or want in (n.get("text"), n.get("content-desc"))]
+for n in exact or [n for n in nodes if n.get("text", "").startswith(want + " \u00b7 ")]:
+    a, b, c, d = map(int, re.findall(r"-?\d+", n.get("bounds")))
+    if c > a and d > b: print((a + c) // 2, (b + d) // 2); break
 P
 )
         [ -n "$at" ] && { on input tap $at; sleep 1.5; return 0; }
@@ -67,7 +77,7 @@ pages() { # prefix
     tap tab_settings && shot "$1-settings"
     on input swipe 500 900 500 200 200; sleep 1; shot "$1-settings-end"
     tap tab_steam && sleep 12 && shot "$1-steam"
-    tap steam_tab_chat && shot "$1-chat" && tap Alex && shot "$1-talk"
+    tap steam_tab_chat && shot "$1-chat" && press Alex && shot "$1-talk"
 }
 
 # A string of the app in the language it is being shown in: taps and checks work in any of them.
@@ -120,6 +130,12 @@ reach() { # scrolls until it is on the screen, clear of its lower edge if the pa
 }
 press() { reach "$1" && tap "$1"; }
 back() { on input keyevent KEYCODE_BACK; sleep 1.2; }
+# "Back" closes the keyboard if one is up, and would leave the page if none were.
+hide_keyboard() { on dumpsys input_method | grep -q 'mInputShown=true' && back; }
+absent() { # words, what is checked
+    look
+    if shown "$1"; then say "FAIL $2"; failed=1; else say "PASS $2"; fi
+}
 checked() { # words of a row: what its switch shows
     look
     python3 - "$1" "$results/ui.xml" <<'P'
@@ -155,12 +171,16 @@ window() { # words of a row, picture name: what it opens, and the way back
     press "$1" && sleep 1 && shot "$2" && back
 }
 
+# The player's own mix is the last of a list that a low screen cuts off. It is opened afresh each
+# time, or a window that a failed step left open would cover everything that follows.
+own_theme() { demo; sleep 4; tap tab_settings && press "$(word theme)" && drag up && tap "$(word theme_own)" && sleep 1; }
+
 # Every control of the library, a game's page and the settings.
 controls() {
     demo; sleep 6; shot g-library
-    tap filter && shot g-filter-menu && back
+    press filter && shot g-filter-menu && back
     for name in filter_phone filter_unfinished filter_favorite filter_played filter_new; do
-        demo; sleep 4; tap filter && look && at=$(word $name) && python3 - "$at" "$results/ui.xml" <<'P' > "$results/at"
+        demo; sleep 4; press filter && look && at=$(word $name) && python3 - "$at" "$results/ui.xml" <<'P' > "$results/at"
 import re, sys, xml.etree.ElementTree as tree
 for n in tree.parse(sys.argv[2]).iter("node"):
     if n.get("text", "").startswith(sys.argv[1] + " "):
@@ -168,8 +188,8 @@ for n in tree.parse(sys.argv[2]).iter("node"):
 P
         [ -s "$results/at" ] && { on input tap $(cat "$results/at"); sleep 2; shot "g-$name"; }
     done
-    demo; sleep 4; tap sort && shot g-sort-menu && tap "$(word sort_name)" && sleep 1 && shot g-sort-name
-    tap sort && tap "$(word sort_time)" && sleep 1 && shot g-sort-time
+    demo; sleep 4; press sort && shot g-sort-menu && tap "$(word sort_name)" && sleep 1 && shot g-sort-name
+    press sort && tap "$(word sort_time)" && sleep 1 && shot g-sort-time
     demo; sleep 4; tap search && sleep 1.5 && on input text port && sleep 2 && shot g-search
     on input text zzzz && sleep 2 && shot g-search-nothing
     demo; sleep 4; tap refresh && sleep 4 && shot g-refresh
@@ -187,14 +207,18 @@ P
     say "the settings"
     demo; sleep 4; tap tab_settings && shot g-settings
     window "$(word theme)" g-themes
-    window "$(word theme_background)" g-backgrounds
-    window "$(word theme_accent)" g-accents
+    own_theme && shot g-own-theme && tap "$(word theme_background)" && sleep 1 && shot g-backgrounds && back
+    own_theme && tap "$(word theme_accent)" && sleep 1 && shot g-accents && back
+    demo; sleep 4; tap tab_settings
     flip "$(word steam_original)" g-original
     window "$(word language)" g-languages
-    press "$(word version_label)" && shot g-version
+    # A newer release is offered in a window, once it is downloaded: it would cover all that follows.
+    press "$(word version_label)" && { for _ in $(seq 10); do look; shown button1 && break; sleep 2; done; shot g-version; shown button1 && back; }
     window "$(word phone_details)" g-phone
     drag up; shot g-settings-middle
-    press "$(word windows_test)" && sleep 3 && shot g-windows-test && drag up && shot g-windows-test-report
+    window "$(word free_space)" g-storage
+    # Where what runs Windows is not there yet, the test asks before it fetches it.
+    press "$(word windows_test)" && { sleep 1; look; shown "$(word download)" && tap "$(word download)"; sleep 3; } && shot g-windows-test && drag up && shot g-windows-test-report
     window "$(word sign_out)" g-sign-out
 
     say "Steam as it is sent"
@@ -208,21 +232,22 @@ P
 options() {
     demo; sleep 4; tap resume && press "$(word launch_settings)" && sleep 2 && shot o-top
     window "$(word option_preset)" o-preset
-    for name in option_screen option_frame_limit option_direct3d option_translator; do window "$(word $name)" "o-$name"; done
+    for name in option_screen option_frame_limit controls; do window "$(word $name)" "o-$name"; done
+    press "$(word advanced)" && shot o-advanced
     flip "$(word picture_stretched)" o-stretched
     flip "$(word option_fps)" o-fps
     shot o-graphics
-    window "$(word controls)" o-controls
     window "$(word touch)" o-touch
     window "$(word stick_speed)" o-stick-speed
     window "$(word camera_speed)" o-camera
     window "$(word mouse_speed)" o-mouse
     flip "$(word vibration)" o-vibration
-    window "$(word controller_buttons)" o-buttons
+    absent "$(word controller_buttons)" "no controller, no row for its buttons in the launch settings"
     flip "$(word option_save_memory)" o-memory
     flip "$(word option_short_queue)" o-queue
     flip "$(word option_fast_cores)" o-cores
     shot o-speed
+    for name in option_direct3d option_translator; do window "$(word $name)" "o-$name"; done
     flip "$(word option_fast_translation)" o-translation
     flip "$(word option_fast_sync)" o-sync
     window "$(word option_program)" o-program
@@ -265,6 +290,7 @@ P
 play() { on am force-stop $package; on "am start -W -n $package/.play.GameActivity --el launch $(date +%s) --ei app 70 --es title Half-Life --ez look true" >/dev/null; sleep "${PATIENCE:-4}"; }
 hold() { on input swipe "$1" "$2" "$1" "$2" 2500 & sleep 1.2; shot "$3"; wait $!; }
 menu() { tap "$(word game_menu)"; }
+replace_layout() { look; ! shown "$(word pad_replace)" || tap "$(word pad_replace)"; }
 playing() {
     play; shot p-gamepad
     # Its A button, and its left stick away from where it is drawn.
@@ -272,16 +298,17 @@ playing() {
     hold $across $down p-button
     hold $((130 * density / 160)) $((height - 70 * density / 160)) p-stick
     menu && shot p-menu
+    tap "$(word group_controls)" && shot p-settings
     window "$(word controls)" p-controls
     window "$(word touch)" p-touch
-    tap "$(word control_settings)" && shot p-settings
     window "$(word stick_speed)" p-stick-speed
     window "$(word camera_speed)" p-camera
-    window "$(word controller_buttons)" p-buttons
+    reach "$(word vibration)" && absent "$(word controller_buttons)" "no controller, no row for its buttons in the game's menu"
     back; shot p-menu-again
     look
-    if shown "$(word edit_controls)"; then say "PASS the second page leads back to the first"; else say "FAIL the second page leads back to the first"; failed=1; fi
-    tap "$(word edit_controls)" && shot p-editor
+    # Only the first page has this on its button; "Edit buttons" is on the second.
+    if shown "$(word resume_game)" && ! shown "$(word edit_controls)"; then say "PASS the second page leads back to the first"; else say "FAIL the second page leads back to the first"; failed=1; fi
+    tap "$(word group_controls)" && tap "$(word edit_controls)" && shot p-editor
     # The same A button, chosen and pulled up.
     on input swipe $across $down $across $((height - 120 * density / 160)) 600
     sleep 1; shot p-editor-moved
@@ -292,11 +319,11 @@ playing() {
     if on run-as $package cat files/pads/70-pad.json | grep -q '"does":"A"'; then say "PASS the moved buttons are kept"; else say "FAIL the moved buttons are kept"; failed=1; fi
     local layout
     for layout in 1 2; do
-        menu && tap "$(word edit_controls)" && tap "$(word pad_layouts_title)" && tap "$(words pad_layouts $layout)" && tap "$(word 'done')" && shot "p-pad-$layout"
+        menu && tap "$(word group_controls)" && tap "$(word edit_controls)" && tap "$(word pad_layouts_title)" && tap "$(words pad_layouts $layout)" && replace_layout && tap "$(word 'done')" && shot "p-pad-$layout"
     done
-    menu && tap "$(word controls)" && tap "$(words controls 1)" && back && sleep 1 && shot p-keys-0
+    menu && tap "$(word group_controls)" && tap "$(word controls)" && tap "$(words controls 1)" && back && back && sleep 1 && shot p-keys-0
     for layout in 1 2; do
-        menu && tap "$(word edit_controls)" && tap "$(word pad_layouts_title)" && tap "$(words key_layouts $layout)" && tap "$(word 'done')" && shot "p-keys-$layout"
+        menu && tap "$(word group_controls)" && tap "$(word edit_controls)" && tap "$(word pad_layouts_title)" && tap "$(words key_layouts $layout)" && replace_layout && tap "$(word 'done')" && shot "p-keys-$layout"
     done
 }
 playing_wide() { screen 2340x1080 420; playing; }
@@ -306,7 +333,7 @@ playing_languages() {
     local l
     for l in de uk fr es pt-BR pl tr zh-CN ja ko; do
         speak $l; lang=${l/-/-r}; play
-        menu && shot "$l-menu" && tap "$(word control_settings)" && shot "$l-settings" && back
+        menu && shot "$l-menu" && tap "$(word group_controls)" && shot "$l-settings"
         tap "$(word edit_controls)" && on input tap $((width - 109 * density / 160)) $((height - 71 * density / 160)) && sleep 1 && shot "$l-editor"
     done
 }
@@ -330,24 +357,34 @@ steam() {
     expect 'id/item_name' "the store's shelves are filled"
     drag up; sleep 3; shot f-store-scrolled
     tap steam_search && sleep 2 && on input text portal && sleep 10 && shot f-search
+    # On a low screen it covers all but the first result.
+    hide_keyboard
+    # Steam itself answers, at times after more than that.
+    for _ in $(seq 10); do look; shown "Portal 2" && break; sleep 2; done
     expect 'Portal 2' "the search finds a game"
-    tap "Portal 2" && sleep 15 && shot f-game
+    press "Portal 2" && sleep 15 && shot f-game
     expect 'id/product_buy' "a game's page opens"
     drag up; sleep 3; shot f-game-scrolled
     drag up; sleep 3; shot f-game-end
     tap steam_back && sleep 2 && shot f-back
-    tap steam_tab_wishlist && sleep 10 && shot f-wishlist
+    tap steam_back && sleep 2
+    # The wishlist is at the head of the store, which is still where it was scrolled to.
+    drag down
+    tap "$(word steam_wishlist)" && sleep 10 && shot f-wishlist
+    tap steam_back && sleep 2
     tap steam_tab_community && sleep 30 && shot f-community
     drag up; sleep 5; shot f-community-scrolled
+    # The cart is the store's, the community has none.
+    tap steam_tab_store && sleep 2
     tap steam_cart && sleep 30 && shot f-cart
-    expect 'id/steam_tab_store' "the tabs are within reach in the cart"
+    expect 'id/steam_back' "the cart can be left"
     tap steam_back && sleep 2
     tap steam_more && shot f-more
     expect 'id/steam_back' "everything else of Steam has its screen"
     drag up; sleep 2; shot f-more-scrolled
     on input keyevent KEYCODE_BACK; sleep 1
     tap steam_tab_chat && sleep 2 && shot f-chat
-    tap Alex && sleep 2 && shot f-talk
+    press Alex && sleep 2 && shot f-talk
     tap talk_line && sleep 2 && on input text hello && sleep 1 && shot f-typing
     tap talk_send && sleep 2 && shot f-sent
     expect 'text="hello"' "what was typed is in the conversation"
@@ -381,7 +418,10 @@ upright() {
     tap filter && shot b-filter && tap "Downloaded  2"
     tap sort && shot b-sort
     demo; sleep 4; tap tab_settings && tap Theme && shot d-themes && tap "Plum" && sleep 3 && shot d-plum
-    # Leaving the app puts the icon of the theme on the home screen.
+    # Closing the app puts the icon of the theme on the home screen; one that is only left keeps its screens.
+    for _ in 1 2 3 4; do
+        on dumpsys activity activities | grep -q "ResumedActivity.*$package/" && back
+    done
     on input keyevent KEYCODE_HOME; sleep 5
     icon=$(on cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $package | tail -1 | tr -d '\r')
     case $icon in *icon.ThemePlum) say "PASS the icon follows the theme" ;; *) say "FAIL the icon follows the theme: $icon"; failed=1 ;; esac

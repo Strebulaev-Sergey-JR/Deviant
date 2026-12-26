@@ -165,8 +165,10 @@ function wide() {
     await page.click('text=Friend one');
     await page.screenshot({ path: `${results}/chat-talking.png` });
     check('a friend opens the conversation', await page.isVisible('.chat_area') && !(await page.isVisible('.friendsListContainer')));
-    await page.click('#dv-back');
-    check('the way back shows the friends', await page.isVisible('.friendsListContainer') && !(await page.isVisible('.chat_area')));
+    // The app's own "back" asks the page, which has no button of its own for it.
+    const back = () => page.evaluate(() => window.__dvBack());
+    check('the way back shows the friends', await back() && await page.isVisible('.friendsListContainer') && !(await page.isVisible('.chat_area')));
+    check('from the friends the way back is the app\'s', !(await back()));
     await browser.close();
     process.exit(failed ? 1 : 0);
 })();

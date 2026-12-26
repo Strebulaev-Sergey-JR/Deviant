@@ -187,6 +187,11 @@ sleep 4
 on ps -A -o PID,STAT,NAME,ARGS > "$results/background.ps.txt"
 on "am start -n $package/.play.GameActivity"
 sleep 3
+# A game that is come back to waits under the menu until the player leaves the menu.
+on ps -A -o PID,STAT,NAME,ARGS > "$results/menu.ps.txt"
+check "a game come back to waits in the menu" '^ *[0-9]+ T.*window\.exe' "$results/menu.ps.txt"
+on input keyevent KEYCODE_BACK
+sleep 3
 on input tap 900 300
 sleep 3
 test_log > "$results/after.test.log"
@@ -205,12 +210,14 @@ head -5 "$results/rest.log"
 check "a waiting game gives its memory up when Android runs short" 'put to rest [1-9]' "$results/rest.log"
 check "it is stopped again after that" '^ *[0-9]+ T.*window\.exe' "$results/rested.ps.txt"
 on "am start -n $package/.play.GameActivity"
+sleep 3
+on input keyevent KEYCODE_BACK
 sleep 6
 on input tap 700 300
 sleep 3
 collect returned
 check "its memory is brought back when the player returns" 'Deviant *: [1-9][0-9]* MB came back' "$results/returned.logcat.txt"
-check "and it goes on" '^left 7[0-9][0-9] ' "$results/returned.test.log"
+check "and it goes on" '^left (69|70)[0-9] ' "$results/returned.test.log"
 
 say "a download from Steam, by nobody in particular"
 fetch() { # name, more for the start
@@ -503,7 +510,11 @@ launch_test() {
 report() { # what it says when the wait is over, seconds, name
     for _ in $(seq $(($2 / 3))); do
         page
-        grep -q '/windows_report"' "$results/page.xml" || on input swipe 700 560 700 260 500
+        # The report is folded away until it is asked for.
+        if ! grep -q '/windows_report"' "$results/page.xml"; then
+            at=$(middle 'text="Show details"')
+            if [ -n "$at" ]; then on input tap $at; sleep 1; page; else on input swipe 700 560 700 260 500; fi
+        fi
         sed -n '/\/windows_report"/s/.* text="\([^"]*\)".*/\1/p' "$results/page.xml" | sed 's/&#10;/\n/g' > "$results/$3.txt"
         grep -qE "$1" "$results/$3.txt" && break
         sleep 3

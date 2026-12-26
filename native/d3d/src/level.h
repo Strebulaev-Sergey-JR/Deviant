@@ -4,8 +4,8 @@
 // of them and not quick enough for each. A scene is drawn as large as is in time for each picture of the
 // screen; where that cannot be had however small it is, for every second, and so on.
 //
-// Lines as thin as those of drawn figures fall apart when a scene is very small. So the smallest sizes are only
-// for what they really win: frames that come for every picture and else would for every second one.
+// Figures and lines as thin as theirs turn into blocks when a scene is very small. So however late frames are,
+// a scene keeps a little over seven tenths of each side.
 //
 // The size goes in steps, and down quickly but up slowly: a step costs new images, and one that has to be
 // taken back at once is seen. What a step will bring is reckoned from what the last one brought, as a part
@@ -19,9 +19,9 @@ namespace gd {
 
 class Level {
 public:
-    static constexpr uint32_t COUNT = 6;
+    static constexpr uint32_t COUNT = 3;
     // Of each side.
-    static constexpr float SIDES[COUNT] = {1, 0.85f, 0.72f, 0.6f, 0.5f, 0.45f};
+    static constexpr float SIDES[COUNT] = {1, 0.85f, 0.72f};
 
     // A frame that is over, in microseconds.
     struct Frame {
@@ -55,6 +55,20 @@ public:
         share_ += (SHARE - share_) / 4096;
         if (rest_ && !--rest_) share_ = SHARE;
         if (level_ != from_ && seen_ == 16 && learn()) return;
+        if (seen_ >= 16 && level_ == from_) {
+            // A frame that takes far longer than it did at this very size is one of another place, after a menu for
+            // example. What was learnt before says nothing of it.
+            const float work = mean_ * speed_;
+            if (learnt_ == 0 || work < learnt_) {
+                learnt_ = work;
+            } else if (work > learnt_ * 1.3f) {
+                share_ = SHARE;
+                known_ = false;
+                rest_ = seen_ = over_ = 0;
+                mean_ = every_ = learnt_ = 0;
+                return;
+            }
+        }
         const uint32_t most = std::max(LONGEST / f.period, 1u);
         aim_ = std::min(aim_, most);
         if (!lowest) return;
@@ -64,7 +78,7 @@ public:
         const bool late = float(f.busy) > time * 0.92f && float(f.busy) > float(f.interval) * 0.85f;
         over_ = late ? over_ + 1 : over_ ? over_ - 1 : 0;
         if (over_ >= 20 && !rest_) {
-            const float room = level_ != lowest ? 0.95f : lowest <= FINE ? 1.08f : 1;
+            const float room = level_ != lowest ? 0.95f : 1.08f;
             if (least(lowest) > time * room) {
                 if (slower(most, lowest, "unreachable")) return;
                 aim_ = most;
@@ -81,11 +95,11 @@ public:
         const float next = expected(level_ - 1);
         // A chip with little to do lowers its clock until it is busy for most of the time again. What it could do is
         // seen by its speed. One that is late although it runs slowly is held back by something: it has no more to give.
-        const float spare = time * (level_ > FINE ? 0.9f : 0.8f);
+        const float spare = time * 0.8f;
         const bool easy = mean_ < time * 0.95f && float(f.interval) < time * 1.15f;
         const bool room = next < spare || (easy && next * speed_ < spare);
-        // Where its speed is not known, now and then it is worth a try.
-        const bool perhaps = next < time * 1.1f && mean_ < time * 0.85f && float(f.interval) < time * 1.15f;
+        // Where its speed is not known, now and then it is worth a try. Not where even all of it would be too little.
+        const bool perhaps = next < time * 1.1f && next * speed_ < time && mean_ < time * 0.85f && float(f.interval) < time * 1.15f;
         // How long to wait was learnt in a scene that may be over, after a fight or while something was loaded. When a
         // frame takes clearly less than it did at this very size, that is forgotten.
         if (seen_ >= 16) {
@@ -117,25 +131,20 @@ private:
         return game_ <= time ? time : game_ * 1.1f > even ? even : game_;
     }
 
-    // The largest there is time for. One of the smallest only where no other will do and that one will.
+    // The largest there is time for, or else the smallest there may be.
     uint32_t enough(float time, uint32_t lowest) const {
-        const uint32_t fine = std::min(lowest, FINE);
-        for (uint32_t level = 0; level <= fine; level++)
+        for (uint32_t level = 0; level < lowest; level++)
             if (expected(level) <= time * 0.85f) return level;
-        if (expected(fine) > time * 0.97f)
-            for (uint32_t level = fine + 1; level <= lowest; level++)
-                if (expected(level) <= time * 0.95f) return level;
-        return fine;
+        return lowest;
     }
 
     // No aim can be had. Then each frame counts, but only where a size really brings more of them.
     void settle(uint32_t lowest) {
-        const uint32_t fine = std::min(lowest, FINE);
-        const float best = least(fine);
+        const float best = least(lowest);
         over_ = 0;
-        if (level_ > fine || best * 1.15f < mean_) {
+        if (best * 1.1f < mean_) {
             uint32_t to = 0;
-            while (to < fine && expected(to) > best * 1.08f) to++;
+            while (to < lowest && expected(to) > best * 1.08f) to++;
             set(known_ ? to : std::min(to, level_ + 2), "best");
         } else if (level_ && known_ && expected(level_ - 1) < best * 1.05f) {
             set(level_ - 1, "useless");
@@ -149,8 +158,10 @@ private:
             const float time = target(aim);
             if (time < target(aim_) * 1.05f || least(lowest) > time * 0.95f) continue;
             missed_ = least(lowest) * speed_;
-            // When it was only just tried it is not tried again for longer than the last time.
-            faith_ = tried_ && frames_ - tried_ < 900 ? std::min(faith_ * 2, 28800u) : PATIENCE;
+            // When it was only just tried, or missed by little, it is not tried again for longer than the last time. One
+            // missed by little is given up only when a few frames happen to be long, which may take a while.
+            const bool again = tried_ && (frames_ - tried_ < 900 || least(lowest) < target(aim_) * 1.2f);
+            faith_ = again ? std::min(faith_ * 2, 28800u) : PATIENCE;
             aim_ = aim;
             start(enough(time, lowest), why);
             return true;
@@ -162,24 +173,25 @@ private:
     bool quicker(float time, uint32_t lowest) {
         const float wanted = target(aim_ - 1), needed = least(lowest);
         // Here too a chip with little to do is not as slow as it seems.
-        const bool sure = needed < wanted * 0.85f || (needed * speed_ < wanted * 0.85f && mean_ < time * 0.95f), perhaps = needed < wanted * 1.2f && mean_ < time * 0.85f;
+        const bool sure = needed < wanted * 0.85f || (needed * speed_ < wanted * 0.85f && mean_ < time * 0.95f);
+        // As above, nothing is tried that the chip could not do at its fastest.
+        const bool perhaps = needed < wanted * 1.2f && needed * speed_ < wanted && mean_ < time * 0.85f;
         hope_ = wanted > time * 0.95f ? 0 : sure ? hope_ + 4 : perhaps ? hope_ + 1 : 0;
         if (hope_ < 4 * (needed * speed_ < missed_ * 0.85f ? PATIENCE : faith_)) return false;
         aim_--;
         tried_ = frames_;
-        start(enough(wanted, lowest), "quicker");
+        // A frame that is long only because the chip has slowed itself down is not drawn smaller for that.
+        const uint32_t to = enough(wanted, lowest);
+        start(mean_ * speed_ < wanted * 0.85f && mean_ < time * 0.95f ? std::min(to, level_) : to, "quicker");
         return true;
     }
 
     uint32_t down(float time, uint32_t lowest) {
-        const uint32_t fine = std::min(lowest, FINE);
-        const uint32_t smaller = level_ < fine ? COUNT : mean_ > time * 0.97f ? std::max(level_, enough(time, lowest)) : level_;
-        if (smaller == level_) return level_;
+        if (level_ >= lowest) return level_;
         // One that went up not long ago waits longer before it does so again.
         patience_ = wentUp_ && frames_ - wentUp_ < 1800 ? std::min(patience_ * 2, 7200u) : PATIENCE;
-        if (smaller != COUNT) return smaller;
         uint32_t to = level_ + 1;
-        while (to < fine && to < level_ + 2 && expected(to) > time * 0.82f) to++;
+        while (to < lowest && to < level_ + 2 && expected(to) > time * 0.82f) to++;
         return to;
     }
 
@@ -213,12 +225,10 @@ private:
         from_ = level_;
         level_ = level;
         seen_ = skipped_ = over_ = calm_ = hope_ = vain_ = 0;
-        mean_ = every_ = was_ = 0;
+        mean_ = every_ = was_ = learnt_ = 0;
     }
 
     static constexpr uint32_t PATIENCE = 120;
-    // The last level at which thin lines still hold together.
-    static constexpr uint32_t FINE = 3;
     // Frames that come more seldom than thirty times a second are not made larger for being even: each counts.
     static constexpr uint32_t LONGEST = 34000;
     // How much of a frame's work goes with its size, as long as nothing is known, and what is believed at least.
@@ -231,6 +241,7 @@ private:
     float mean_ = 0, every_ = 0, before_ = 1, share_ = SHARE;
     float speed_ = 1;
     float was_ = 0;     // the most a frame would have taken at this level at full speed
+    float learnt_ = 0;  // and the least
     float missed_ = 0;  // what the last aim that was given up would have taken at full speed
     bool known_ = false;
     const char* why_ = "none";

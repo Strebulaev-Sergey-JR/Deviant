@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Low enough to leave the controls of a small phone held sideways in sight. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="304dp"
+    android:layout_width="272dp"
     android:layout_height="wrap_content"
     android:layout_gravity="top|center_horizontal"
     android:layout_marginTop="6dp"
@@ -16,13 +16,22 @@
         android:orientation="horizontal"
         android:paddingStart="6dp">
 
-        <TextView
-            android:id="@+id/pad_name"
-            style="@style/Body"
+        <LinearLayout
             android:layout_width="0dp"
+            android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:fontFamily="sans-serif-medium"
-            android:maxLines="2" />
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/pad_name"
+                style="@style/Body"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="2" />
+
+            <TextView
+                style="@style/Note"
+                android:text="@string/pad_only_this_game" />
+        </LinearLayout>
 
         <Button
             android:id="@+id/pad_done"
@@ -62,6 +71,26 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
+
+        <Button android:id="@+id/pad_change" style="@style/PadAction" android:text="@string/pad_button" />
+
+        <Button android:id="@+id/pad_delete" style="@style/PadAction" android:layout_marginStart="6dp" android:text="@string/delete" />
+    </LinearLayout>
+
+    <!-- Above the line is the chosen button, below it what is for all of them. -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="4dp"
+        android:background="?attr/cardEdge" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="6dp">
@@ -70,28 +99,16 @@
             style="@style/Note"
             android:layout_width="0dp"
             android:layout_weight="2"
-            android:maxLines="1"
-            android:text="@string/pad_opacity" />
+            android:maxLines="2"
+            android:text="@string/pad_opacity_all" />
 
         <SeekBar
             android:id="@+id/pad_opacity"
             android:layout_width="0dp"
             android:layout_height="30dp"
             android:layout_weight="3"
-            android:contentDescription="@string/pad_opacity"
+            android:contentDescription="@string/pad_opacity_all"
             android:max="85" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:baselineAligned="false"
-        android:orientation="horizontal">
-
-        <Button android:id="@+id/pad_change" style="@style/PadAction" android:text="@string/pad_button" />
-
-        <Button android:id="@+id/pad_add" style="@style/PadAction" android:layout_marginStart="6dp" android:text="@string/pad_add" />
     </LinearLayout>
 
     <LinearLayout
@@ -101,8 +118,30 @@
         android:baselineAligned="false"
         android:orientation="horizontal">
 
-        <Button android:id="@+id/pad_ready" style="@style/PadAction" android:text="@string/pad_layouts_title" />
+        <Button android:id="@+id/pad_add" style="@style/PadAction" android:text="@string/pad_add" />
 
-        <Button android:id="@+id/pad_delete" style="@style/PadAction" android:layout_marginStart="6dp" android:text="@string/delete" />
+        <Button android:id="@+id/pad_ready" style="@style/PadAction" android:layout_marginStart="6dp" android:text="@string/pad_layouts_title" />
     </LinearLayout>
+
+    <Button
+        android:id="@+id/pad_all"
+        style="@style/Secondary"
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:layout_marginTop="6dp"
+        android:maxLines="1"
+        android:text="@string/pad_apply_all"
+        android:textSize="14sp" />
+
+    <!-- There only once something has been changed. -->
+    <Button
+        android:id="@+id/pad_undo"
+        style="@style/Secondary"
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:layout_marginTop="6dp"
+        android:maxLines="1"
+        android:text="@string/pad_undo"
+        android:textSize="14sp"
+        android:visibility="gone" />
 </LinearLayout>

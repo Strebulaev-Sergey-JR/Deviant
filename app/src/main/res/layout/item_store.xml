@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One game in a list: the search and the wishlist. -->
+<!-- One game in a list: the search, the wishlist and a game's add-ons. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -44,6 +44,22 @@
             android:maxLines="1"
             android:textSize="12sp" />
 
+        <TextView
+            android:id="@+id/item_device"
+            style="@style/Note"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
         <include layout="@layout/price" />
     </LinearLayout>
+
+    <!-- Not focusable, or the row it is in could no longer be pressed. -->
+    <ImageButton
+        android:id="@+id/item_remove"
+        style="@style/Round"
+        android:layout_marginStart="8dp"
+        android:contentDescription="@string/wish_remove"
+        android:focusable="false"
+        android:src="@drawable/ic_close"
+        android:visibility="gone" />
 </LinearLayout>

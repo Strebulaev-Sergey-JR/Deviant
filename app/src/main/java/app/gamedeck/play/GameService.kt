@@ -23,6 +23,8 @@ class GameService : Service() {
 
     /** The app was swiped away: nothing of the game may stay behind holding memory. */
     override fun onTaskRemoved(rootIntent: Intent?) {
+        // The player's own doing, and nothing to tell of.
+        GameActivity.lastRun(this).delete()
         WinePrograms.signal(OsConstants.SIGKILL)
         stopSelf()
         Process.killProcess(Process.myPid())

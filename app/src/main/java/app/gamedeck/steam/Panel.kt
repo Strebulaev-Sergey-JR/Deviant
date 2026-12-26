@@ -16,7 +16,9 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import app.gamedeck.R
 import app.gamedeck.px
 import app.gamedeck.themed
+import app.gamedeck.toast
 import kotlin.math.abs
+import kotlin.math.min
 import kotlin.math.sin
 
 /** The shape of what is coming, shown in its place while Steam is asked. */
@@ -30,10 +32,11 @@ class Skeleton(private val activity: Activity, private val shelves: Boolean) : V
 
     override fun onDraw(canvas: Canvas) {
         paint.alpha = 90 + (120 * abs(sin(SystemClock.uptimeMillis() / 450.0))).toInt()
-        fun block(left: Int, top: Int, width: Int, height: Int) = canvas.drawRoundRect(
-            left.toFloat(), top.toFloat(), (left + width).toFloat(), (top + height).toFloat(),
-            px(10).toFloat(), px(10).toFloat(), paint,
-        )
+        // Lines of words are pills, and what stands for a picture has a tile's corners.
+        fun block(left: Int, top: Int, width: Int, height: Int) {
+            val corner = min(height / 2, px(20)).toFloat()
+            canvas.drawRoundRect(left.toFloat(), top.toFloat(), (left + width).toFloat(), (top + height).toFloat(), corner, corner, paint)
+        }
         var y = px(12)
         while (y < height) {
             if (shelves) {
@@ -143,8 +146,13 @@ class Panel(
 
     /** What was there before stays; only an empty screen says why it is empty. */
     fun failed(words: Int) {
+        val pulled = pull.isRefreshing
         done()
-        if (filled) return
+        if (filled) {
+            // A pull that fetched nothing says so, or the old would pass for new.
+            if (pulled) activity.toast(if (words == R.string.error_network) R.string.showing_old else words)
+            return
+        }
         say(activity.getString(words), R.drawable.ic_warning, activity.getColor(R.color.caution), retry = true)
     }
 

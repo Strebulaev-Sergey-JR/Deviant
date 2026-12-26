@@ -69,7 +69,7 @@ fun arrangeShell(
     if (portrait) {
         searchRow.addView(search, FrameLayout.LayoutParams(-1, search.px(44)))
     } else {
-        header.addView(search, 2, LinearLayout.LayoutParams(0, search.px(40), 1f).apply { marginStart = search.px(20) })
+        header.addView(search, 2, LinearLayout.LayoutParams(0, search.px(44), 1f).apply { marginStart = search.px(20) })
     }
 }
 

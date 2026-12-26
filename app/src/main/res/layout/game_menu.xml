@@ -27,14 +27,24 @@
             android:paddingEnd="12dp"
             android:paddingBottom="8dp">
 
-            <TextView
-                android:id="@+id/menu_name"
-                style="@style/PageTitle"
+            <LinearLayout
                 android:layout_width="0dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textSize="18sp" />
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/menu_name"
+                    style="@style/PageTitle"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textSize="18sp" />
+
+                <!-- The system's own line with them is hidden while a game is played. -->
+                <TextView
+                    android:id="@+id/menu_clock"
+                    style="@style/Note" />
+            </LinearLayout>
 
             <Button
                 android:id="@+id/menu_back"

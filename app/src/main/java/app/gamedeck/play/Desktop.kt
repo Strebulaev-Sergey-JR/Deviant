@@ -2,6 +2,7 @@ package app.gamedeck.play
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.view.Surface
@@ -134,6 +135,23 @@ class Desktop(
     /** What the game draws its picture into: the largest there is, if any. */
     fun surface(): SurfaceView? = windows.values.filter { it.visible }.mapNotNull { it.surface }
         .filter { it.isAttachedToWindow }.maxByOrNull { it.width * it.height }
+
+    /**
+     * A copy of what [surface] shows where that is not in the view itself: the frames of Direct3D and Vulkan go
+     * to a layer of the driver's own in it. Null otherwise, and with a runtime whose driver cannot say.
+     */
+    fun frame(surface: SurfaceView): Bitmap? {
+        val window = windows.values.firstOrNull { it.surface === surface } ?: return null
+        val frame = try {
+            WineDriver.wine_last_frame(window.handle)
+        } catch (e: UnsatisfiedLinkError) {
+            null
+        } ?: return null
+        // Copied at once, as the game goes on to draw into the frame again.
+        val copy = frame.use { Bitmap.wrapHardwareBuffer(it, null)?.copy(Bitmap.Config.ARGB_8888, false) }
+        // What a game left in the alpha channel says nothing: the screen shows the frame as solid.
+        return copy?.apply { setHasAlpha(false) }
+    }
 
     // Wine waits for this answer before it makes the desktop's window.
     override fun desktopCreated() = events.desktopReady()

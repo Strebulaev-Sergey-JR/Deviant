@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.text.InputType
 import android.view.HapticFeedbackConstants
 import android.view.InputDevice
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.PointerIcon
@@ -65,6 +66,9 @@ class Pointer(context: Context, private val desktop: Desktop) : Board(context) {
     var speed = 1f
 
     var softKeyboard = false
+
+    /** How far down this view the pointer is: where the player last pointed at. */
+    val cursorAt get() = offsetY + cursorY * scaleY_
 
     // Where the desktop is on this view, set by the owner when it scales the picture.
     private var offsetX = 0f
@@ -431,7 +435,10 @@ class Pointer(context: Context, private val desktop: Desktop) : Board(context) {
 
     override fun onCheckIsTextEditor() = softKeyboard
 
-    /** The driver takes keys, not text, so typed text goes out as the key presses that type it. */
+    /**
+     * The driver takes keys, not text, so typed text goes out as the key presses that type it, and
+     * what no key types as the character itself.
+     */
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
         if (!softKeyboard) return null
         outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
@@ -444,10 +451,40 @@ class Pointer(context: Context, private val desktop: Desktop) : Board(context) {
                 }
                 return true
             }
+
+            override fun sendKeyEvent(event: KeyEvent): Boolean {
+                if (event.keyCode == KeyEvent.KEYCODE_BACK || desktop.handle == 0) return super.sendKeyEvent(event)
+                // Words, and letters that the phone's keys do not have, come as characters in one event.
+                @Suppress("DEPRECATION")
+                val words = event.characters
+                    .takeIf { event.action == KeyEvent.ACTION_MULTIPLE && event.keyCode == KeyEvent.KEYCODE_UNKNOWN }
+                if (words == null) key(event) else words.forEach(::type)
+                return true
+            }
+        }
+    }
+
+    private val keys by lazy { KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD) }
+
+    /** Straight to the game, so that keys and characters arrive in the order they were typed in. */
+    private fun key(event: KeyEvent) {
+        WineDriver.wine_keyboard_event(desktop.handle, event.action, event.keyCode, event.metaState)
+    }
+
+    private fun type(char: Char) {
+        val presses = keys.getEvents(charArrayOf(char))
+        if (presses != null) {
+            presses.forEach(::key)
+            return
+        }
+        // The runtime's driver takes a code above all keys as a character: native/wine/typed-characters.patch.
+        for (action in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            WineDriver.wine_keyboard_event(desktop.handle, action, CHARACTER + char.code, 0)
         }
     }
 
     private companion object {
+        const val CHARACTER = 0x10000
         const val FINGERS = 10
         const val CLICK_MS = 60L
         const val TAP_MS = 250L

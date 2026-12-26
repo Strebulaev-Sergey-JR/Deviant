@@ -92,7 +92,7 @@ html.dv-store .Panel.Focusable:has(button.Focusable), html.dv-store .Panel.Focus
 html.dv .responsive_header form > div, html.dv header form > div {
     background: var(--dv-card) !important;
     border: 1px solid var(--dv-edge) !important;
-    border-radius: 14px !important;
+    border-radius: 999px !important;
     overflow: hidden !important;
     box-shadow: none !important;
 }
@@ -111,7 +111,7 @@ html.dv [class*="btn_green"], html.dv [class*="btnv6_green"], html.dv .btn_addto
 html.dv [class*="btn_blue_steamui"], html.dv .btnv6_blue_blue_innerfade {
     background: var(--dv-accent) !important;
     border: 0 !important;
-    border-radius: 12px !important;
+    border-radius: 999px !important;
     color: var(--dv-on-accent) !important;
     text-shadow: none !important;
 }
@@ -126,7 +126,7 @@ html.dv .btn_grey_white_innerfade, html.dv .btn_grey_black, html.dv .btn_profile
 html.dv .btn_small_thin:not([class*="btn_green"]), html.dv .btn_medium:not([class*="btn_green"]):not([class*="blue_steamui"]) {
     background: var(--dv-high) !important;
     border: 0 !important;
-    border-radius: 12px !important;
+    border-radius: 999px !important;
     color: var(--dv-text) !important;
     text-shadow: none !important;
 }
@@ -139,40 +139,47 @@ html.dv input[type="email"], html.dv input[type="number"], html.dv textarea, htm
 html.dv .gray_bevel, html.dv .dynamiclink_box, html.dv .dselect_container .trigger {
     background: var(--dv-card) !important;
     border: 1px solid var(--dv-edge) !important;
-    border-radius: 12px !important;
+    border-radius: 999px !important;
     box-shadow: none !important;
     color: var(--dv-text) !important;
 }
+/* Words off the round ends, and a field of several lines keeps the corners of one. */
+html.dv input[type="text"], html.dv input[type="search"], html.dv input[type="password"],
+html.dv input[type="email"], html.dv input[type="number"] { padding-left: 14px !important; padding-right: 14px !important; }
+html.dv textarea { border-radius: 22px !important; padding: 10px 16px !important; }
 html.dv .dropcontainer, html.dv .popup_menu, html.dv .popup_body, html.dv .search_suggest, html.dv .match {
     background: var(--dv-high) !important;
     border-color: var(--dv-edge) !important;
-    border-radius: 12px !important;
+    border-radius: 20px !important;
 }
+
+html.dv .newmodal, html.dv .newmodal_background, html.dv .newmodal_content { border-radius: 28px !important; }
 
 html.dv .btnv6_white_transparent {
     background: var(--dv-high) !important;
     border: 0 !important;
-    border-radius: 12px !important;
+    border-radius: 999px !important;
     color: var(--dv-text) !important;
 }
 html.dv .btnv6_white_transparent span { color: var(--dv-text) !important; }
 html.dv form button[type="submit"]:not(header button):not(.responsive_header button) {
     background: var(--dv-accent) !important;
-    border-radius: 12px !important;
+    border-radius: 999px !important;
     color: var(--dv-on-accent) !important;
 }
 html.dv .responsive_local_menu_tab {
     background-color: var(--dv-high) !important;
+    border-radius: 999px !important;
     box-shadow: none !important;
 }
 html.dv .responsive_tab_control, html.dv .responsive_tab_control_inner { background: transparent !important; border: 0 !important; }
 html.dv .responsive_tab_select {
     background-color: var(--dv-card) !important;
-    border-radius: 12px !important;
+    border-radius: 999px !important;
 }
 html.dv .app_tag {
     background: var(--dv-soft) !important;
-    border-radius: 10px !important;
+    border-radius: 999px !important;
     color: var(--dv-accent) !important;
 }
 html.dv .user_reviews a, html.dv .dev_row a, html.dv .user_reviews .game_review_summary { color: var(--dv-accent) !important; }
@@ -196,19 +203,23 @@ html.dv .commentthread_area, html.dv .profile_customization_block, html.dv .prof
 html.dv .user_reviews_summary_bar, html.dv .review_box, html.dv .forum_op, html.dv .leftcol .forum_area {
     background: var(--dv-card) !important;
     border-color: var(--dv-edge) !important;
-    border-radius: 14px !important;
+    border-radius: 24px !important;
     box-shadow: none !important;
 }
 html.dv .search_result_row, html.dv .tab_item, html.dv .wishlist_row {
     background: var(--dv-card) !important;
     border: 1px solid var(--dv-edge) !important;
-    border-radius: 14px !important;
+    border-radius: 20px !important;
     margin-bottom: 8px !important;
     overflow: hidden;
 }
 html.dv .search_capsule img, html.dv .tab_item_cap img, html.dv .capsule img, html.dv .store_capsule img,
-html.dv .game_header_image_full, html.dv .highlight_screenshot img { border-radius: 10px !important; }
-html.dv .discount_block, html.dv .discount_pct { border-radius: 8px !important; }
+html.dv .game_header_image_full, html.dv .highlight_screenshot img { border-radius: 20px !important; }
+html.dv .discount_block, html.dv .discount_pct { border-radius: 999px !important; overflow: hidden; }
+/* Faces are round. */
+html.dv .playerAvatar, html.dv .playerAvatar img, html.dv .playerAvatarAutoSizeInner,
+html.dv .playerAvatarAutoSizeInner img, html.dv .friend_block_avatar img, html.dv .commentthread_comment_avatar img,
+html.dv .apphub_friend_block img, html.dv.dv-chat .avatar, html.dv.dv-chat .avatar img { border-radius: 50% !important; }
 
 /* ---------------------------------------------------------------- the chat */
 html.dv.dv-chat .friendsui-container, html.dv.dv-chat .chat_main, html.dv.dv-chat .friendsListContainer,
@@ -219,14 +230,14 @@ html.dv.dv-chat .chatTitleBar, html.dv.dv-chat .chatBody, html.dv.dv-chat .chatE
 }
 html.dv.dv-chat .chatEntry textarea, html.dv.dv-chat .chatEntry form {
     background: var(--dv-card) !important;
-    border-radius: 20px !important;
+    border-radius: 22px !important;
 }
-html.dv.dv-chat .friend { border-radius: 12px !important; min-height: 44px; }
+html.dv.dv-chat .friend, html.dv.dv-chat .ChatRoomListGroupItem { border-radius: 20px !important; min-height: 44px; }
+html.dv.dv-chat input, html.dv.dv-chat button, html.dv.dv-chat .DialogButton { border-radius: 999px !important; }
 html.dv.dv-chat .ActiveTab { color: var(--dv-accent) !important; }
 html.dv.dv-chat .title-bar-actions, html.dv.dv-chat .singleWindowDivider { display: none !important; }
 
 /* One thing at a time: the friends, or the conversation. */
-#dv-back { display: none; }
 html.dv-chat:not(.dv-talking) .chat_main.singlewindow .chat_main_flex > :not(.friendsListContainer) { display: none !important; }
 html.dv-chat .chat_main.singlewindow .friendsListContainer {
     width: 100% !important;
@@ -239,38 +250,22 @@ html.dv-chat.dv-talking .chat_main.singlewindow .chat_main_flex > :not(.friendsL
     width: 100% !important;
     min-width: 0 !important;
 }
-html.dv-chat.dv-talking #dv-back {
-    display: block;
-    position: fixed;
-    z-index: 1000;
-    top: 6px;
-    left: 6px;
-    width: 40px;
-    height: 40px;
-    border: 1px solid var(--dv-edge);
-    border-radius: 20px;
-    background: var(--dv-high);
-    color: var(--dv-text);
-    font-size: 26px;
-    line-height: 34px;
-}
-html.dv-chat.dv-talking .chat_main.singlewindow .chatTabs, html.dv-chat.dv-talking .chat_main.singlewindow .ChatTabs {
-    padding-left: 52px !important;
-}
+/* Inside the app, whose bar says where one is, the row of tabs over a conversation is a second header. */
+html.dv-shell.dv-chat.dv-talking .chat_main.singlewindow .chatTabs,
+html.dv-shell.dv-chat.dv-talking .chat_main.singlewindow .ChatTabs { display: none !important; }
 
 /* ---------------------------------------------------------------- page by page */
 html.dv:not(.dv-careful) .ctn_background {
     background: var(--dv-card) !important;
-    border-radius: 16px !important;
+    border-radius: 24px !important;
 }
 html.dv .page_header_ctn, html.dv .search_page .page_content_ctn, html.dv .sortbox { background: transparent !important; }
 html.dv .searchbar, html.dv .search_results_filtered_warning, html.dv .user_reviews,
 html.dv .apphub_HomeHeaderContent, html.dv .apphub_HeaderBottom, html.dv .forum_area, html.dv .rightbox {
     background: var(--dv-card) !important;
     border: 0 !important;
-    border-radius: 14px !important;
+    border-radius: 24px !important;
 }
-html.dv .forum_topic { border-radius: 0 !important; }
 html.dv .apphub_Stats, html.dv .apphub_HomeHeader { background: transparent !important; border: 0 !important; }
 html.dv .discount_prices, html.dv .game_purchase_action_bg, html.dv .game_purchase_price,
 html.dv .apphub_StoreAppText { background: transparent !important; border: 0 !important; }
@@ -296,7 +291,7 @@ html.dv-shell section[style*="--store-menu-overlap-height"] { --store-menu-overl
 
 /* The buttons of the newer pages, the cart among them. */
 html.dv-store #StoreTemplate button[type="button"], html.dv-store #StoreTemplate button[type="submit"],
-html.dv button.DialogButton { border-radius: 12px !important; }
+html.dv button.DialogButton { border-radius: 999px !important; }
 
 /* ---------------------------------------------------------------- the community's front page and hubs */
 /* The two search fields: one box each, the button inside it. */
@@ -307,7 +302,8 @@ html.dv .community_home_search_content form {
     align-items: center !important;
     background: var(--dv-card) !important;
     border: 1px solid var(--dv-edge) !important;
-    border-radius: 12px !important;
+    border-radius: 999px !important;
+    overflow: hidden !important;
     box-shadow: none !important;
     padding: 0 !important;
     height: 44px !important;
@@ -316,7 +312,7 @@ html.dv .community_home_search_content form input[type="text"] {
     flex: 1 1 auto !important;
     min-width: 0 !important;
     height: 42px !important;
-    padding: 0 12px !important;
+    padding: 0 16px !important;
     border: 0 !important;
     background: transparent !important;
     font-style: normal !important;
@@ -358,7 +354,7 @@ html.dv .community_home_sort_buttons > a {
     text-transform: none !important;
     background: var(--dv-high) !important;
     border: 0 !important;
-    border-radius: 12px !important;
+    border-radius: 999px !important;
     box-shadow: none !important;
 }
 html.dv .community_home_sort_buttons > a > span {
@@ -381,7 +377,7 @@ html.dv .apphub_StoreInfoHeader {
     height: auto !important;
     padding: 12px !important;
 }
-html.dv .apphub_StoreAppLogo { float: none !important; width: 100% !important; max-width: none !important; height: auto !important; max-height: none !important; margin: 0 !important; border-radius: 12px !important; }
+html.dv .apphub_StoreAppLogo { float: none !important; width: 100% !important; max-width: none !important; height: auto !important; max-height: none !important; margin: 0 !important; border-radius: 20px !important; }
 html.dv .apphub_StoreAppText { float: none !important; width: auto !important; height: auto !important; margin: 0 !important; }
 html.dv .apphub_StoreAppData {
     float: none !important;

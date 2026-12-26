@@ -21,7 +21,7 @@ class Press private constructor(val index: Int, val name: String, val label: Str
             fun key(label: String, code: Int) = put(KeyEvent.keyCodeToString(code), label, Kind.KEY, code)
 
             // The first fourteen are in the order of their bits, see [PadState].
-            listOf("A", "B", "X", "Y", "LB", "RB", "⧉", "☰", "L3", "R3", "↑", "→", "↓", "←").forEachIndexed { bit, label ->
+            listOf("A", "B", "X", "Y", "LB", "RB", "Back", "Start", "L3", "R3", "↑", "→", "↓", "←").forEachIndexed { bit, label ->
                 put(PAD_NAMES[bit], label, Kind.PAD, 1 shl bit)
             }
             put("LT", "LT", Kind.LEFT_TRIGGER, 0)
@@ -96,11 +96,22 @@ enum class Steer(vararg names: String) {
 data class PadLayout(val controls: List<Control>, val opacity: Int = OPACITY) {
     fun save(context: Context, appId: Int, asKeys: Boolean) {
         val file = file(context, appId, asKeys)
-        // A ready one as it is needs no file, and gets better with the app.
-        if (this == ready(asKeys).first()) {
+        // What the game would have anyway needs no file, and a ready one gets better with the app.
+        if (this == usual(context, asKeys)) {
             file.delete()
             return
         }
+        write(file)
+    }
+
+    /** Makes this the controller of every game, those with one of their own too. */
+    fun saveForAll(context: Context, asKeys: Boolean) {
+        val kind = if (asKeys) "-keys.json" else "-pad.json"
+        File(context.filesDir, "pads").listFiles()?.filter { it.name.endsWith(kind) }?.forEach { it.delete() }
+        if (this != ready(asKeys).first()) write(all(context, asKeys))
+    }
+
+    private fun write(file: File) {
         val list = JSONArray()
         for (control in controls) {
             list.put(
@@ -121,9 +132,18 @@ data class PadLayout(val controls: List<Control>, val opacity: Int = OPACITY) {
         private fun file(context: Context, appId: Int, asKeys: Boolean) =
             File(context.filesDir, "pads/$appId-${if (asKeys) "keys" else "pad"}.json")
 
-        fun load(context: Context, appId: Int, asKeys: Boolean): PadLayout {
-            val file = file(context, appId, asKeys)
-            if (!file.isFile) return ready(asKeys).first()
+        /** Where the controller that the player has put in every game is. */
+        private fun all(context: Context, asKeys: Boolean) =
+            File(context.filesDir, "pads/all-${if (asKeys) "keys" else "pad"}.json")
+
+        /** What a game without a controller of its own has. */
+        private fun usual(context: Context, asKeys: Boolean) = read(all(context, asKeys)) ?: ready(asKeys).first()
+
+        fun load(context: Context, appId: Int, asKeys: Boolean) =
+            read(file(context, appId, asKeys)) ?: usual(context, asKeys)
+
+        private fun read(file: File): PadLayout? {
+            if (!file.isFile) return null
             return try {
                 val json = JSONObject(file.readText())
                 val list = json.getJSONArray("controls")
@@ -138,7 +158,7 @@ data class PadLayout(val controls: List<Control>, val opacity: Int = OPACITY) {
                     json.optInt("opacity", OPACITY),
                 )
             } catch (e: Exception) {
-                ready(asKeys).first()
+                null
             }
         }
 

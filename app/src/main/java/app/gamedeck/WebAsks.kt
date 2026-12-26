@@ -16,7 +16,7 @@ import android.webkit.WebView
  * What Steam's pages ask the phone for: a file to send, and the microphone to talk into. The answers
  * come back to the activity, which passes them on here.
  */
-class WebAsks(private val activity: Activity, private val heard: () -> Unit) {
+class WebAsks(private val activity: Activity, private val heard: () -> Unit, private val refused: () -> Unit) {
     private var file: ValueCallback<Array<Uri>>? = null
     private var microphone: PermissionRequest? = null
 
@@ -56,7 +56,25 @@ class WebAsks(private val activity: Activity, private val heard: () -> Unit) {
         heard()
     }
 
+    private var photo: ((Uri) -> Unit)? = null
+
+    /** Lets the player choose a picture, for the app's own screens. */
+    fun pick(done: (Uri) -> Unit) {
+        photo = done
+        try {
+            activity.startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), PHOTO)
+        } catch (e: ActivityNotFoundException) {
+            photo = null
+            activity.toast(R.string.error_steam)
+        }
+    }
+
     fun chosen(code: Int, result: Int, data: Intent?) {
+        if (code == PHOTO) {
+            val picked = data?.data.takeIf { result == Activity.RESULT_OK }
+            picked?.let { photo?.invoke(it) }
+            photo = null
+        }
         if (code != FILE) return
         file?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data))
         file = null
@@ -71,11 +89,13 @@ class WebAsks(private val activity: Activity, private val heard: () -> Unit) {
         } else {
             request.deny()
             activity.toast(R.string.steam_no_microphone)
+            refused()
         }
     }
 
     private companion object {
         const val FILE = 41
         const val MICROPHONE = 42
+        const val PHOTO = 43
     }
 }

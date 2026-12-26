@@ -170,7 +170,7 @@ class Gamepads(context: Context) : InputManager.InputDeviceListener {
 
     override fun onInputDeviceAdded(deviceId: Int) {
         val device = input.getInputDevice(deviceId) ?: return
-        if (device.isVirtual || deviceId in devices || !isGamepad(device)) return
+        if (deviceId in devices || !isGamepad(device)) return
         fun has(axis: Int) = device.getMotionRange(axis) != null
         fun first(vararg axes: Int) = axes.firstOrNull { has(it) } ?: -1
         // The controller says itself how far its sticks may be off when nobody touches them.
@@ -206,6 +206,29 @@ class Gamepads(context: Context) : InputManager.InputDeviceListener {
             buttons.turn(device.real, device.told)
             device.told.send(id)
         }
+    }
+
+    /** Lets go of all that is held, for when the game is not to hear the controllers for a while. */
+    fun release() {
+        for ((id, device) in devices) {
+            device.real.run {
+                buttons = 0
+                lx = 0
+                ly = 0
+                rx = 0
+                ry = 0
+                lt = 0
+                rt = 0
+            }
+            device.hatMask = 0
+            send(id, device)
+        }
+    }
+
+    /** Whether Back and Start are both held, which opens the menu on a controller without a Guide button. */
+    fun menuChord(deviceId: Int): Boolean {
+        val held = devices[deviceId]?.real?.buttons ?: return false
+        return held and MENU_CHORD == MENU_CHORD
     }
 
     /** True when the key was a controller's. */
@@ -275,13 +298,6 @@ class Gamepads(context: Context) : InputManager.InputDeviceListener {
     private fun hasRumble(device: InputDevice) =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && device.vibratorManager.vibratorIds.isNotEmpty()
 
-    private fun isGamepad(device: InputDevice): Boolean {
-        val pad = device.sources and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD
-        val stick = device.sources and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK
-        if (!pad && !stick) return false
-        return device.hasKeys(KeyEvent.KEYCODE_BUTTON_A).any { it } || device.getMotionRange(MotionEvent.AXIS_X) != null
-    }
-
     private fun button(keyCode: Int) = when (keyCode) {
         KeyEvent.KEYCODE_BUTTON_A -> PadState.A
         KeyEvent.KEYCODE_BUTTON_B -> PadState.B
@@ -303,6 +319,18 @@ class Gamepads(context: Context) : InputManager.InputDeviceListener {
 
     companion object {
         const val SCREEN_ID = 100_000
+        private const val MENU_CHORD = PadState.BACK or PadState.START
+
+        private fun isGamepad(device: InputDevice): Boolean {
+            if (device.isVirtual) return false
+            val pad = device.sources and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD
+            val stick = device.sources and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK
+            if (!pad && !stick) return false
+            return device.hasKeys(KeyEvent.KEYCODE_BUTTON_A).any { it } || device.getMotionRange(MotionEvent.AXIS_X) != null
+        }
+
+        /** Whether a controller is plugged in or paired, for screens where no game runs. */
+        fun present() = InputDevice.getDeviceIds().any { id -> InputDevice.getDevice(id)?.let(::isGamepad) == true }
         private const val XBOX_VENDOR = 0x045e
         private const val XBOX_PRODUCT = 0x028e
         private const val VERSION = 0x0114

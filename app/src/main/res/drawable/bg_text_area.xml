@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Several lines to write in: a card, as a pill this high would be an oval. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true"><shape><solid android:color="?attr/cardHigh" /><stroke android:width="2dp" android:color="?attr/accent" /><corners android:radius="24dp" /></shape></item>
+    <item><shape><solid android:color="?attr/cardHigh" /><corners android:radius="24dp" /></shape></item>
+</selector>

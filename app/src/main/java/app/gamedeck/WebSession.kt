@@ -70,7 +70,7 @@ class WebSession private constructor(
             )
             val reply = JSONObject(body)
             val transfers = reply.optJSONArray("transfer_info")
-                ?: throw SteamException(reply.optInt("error", 2))
+                ?: throw SteamException(reply.optInt("error", 2), "finalizelogin")
 
             val cookies = mutableListOf<Pair<String, String>>()
             var token = ""
