@@ -426,8 +426,10 @@
     </string-array>
     <string name="key_space">Espaço</string>
     <string name="control_settings">Ajustes de controle</string>
+    <string name="stick_speed">Sensibilidade dos analógicos</string>
+    <string name="stick_speed_note">Quanto maior, menor o curso</string>
     <string name="camera_speed">Velocidade da câmera</string>
-    <string name="camera_speed_note">Sensibilidade do analógico direito</string>
+    <string name="camera_speed_note">Rapidez com que o analógico direito gira a câmera</string>
     <string name="mouse_speed">Velocidade do mouse</string>
     <string name="mouse_speed_note">Também no touchpad</string>
     <string name="tilting">Mira por giroscópio</string>

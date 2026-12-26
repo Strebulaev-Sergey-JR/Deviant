@@ -66,6 +66,8 @@ data class GameSettings(
     val frameLimit: FrameLimit = FrameLimit.GAME,
     val controls: Controls = Controls.GAMEPAD,
     val touch: Touch = Touch.DIRECT,
+    /** Percent of the usual: how soon the sticks are pushed all the way, see [ScreenPad]. */
+    val stickSpeed: Int = 100,
     /** Percent of the usual speed: of the right stick, and of the mouse and the trackpad. */
     val cameraSpeed: Int = 100,
     val mouseSpeed: Int = 100,
@@ -103,6 +105,7 @@ data class GameSettings(
             .put("frameLimit", frameLimit.name)
             .put("controls", controls.name)
             .put("touch", touch.name)
+            .put("stickSpeed", stickSpeed)
             .put("cameraSpeed", cameraSpeed)
             .put("mouseSpeed", mouseSpeed)
             .put("tilting", tilting.name)
@@ -152,6 +155,7 @@ data class GameSettings(
                 frameLimit = json.one("frameLimit", d.frameLimit),
                 controls = json.one("controls", d.controls),
                 touch = json.one("touch", d.touch),
+                stickSpeed = json.optInt("stickSpeed", 100),
                 cameraSpeed = json.optInt("cameraSpeed", 100),
                 mouseSpeed = json.optInt("mouseSpeed", 100),
                 tilting = json.one("tilting", d.tilting),

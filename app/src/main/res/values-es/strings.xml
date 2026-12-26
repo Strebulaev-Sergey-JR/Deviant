@@ -426,8 +426,10 @@
     </string-array>
     <string name="key_space">Espacio</string>
     <string name="control_settings">Ajustes de control</string>
+    <string name="stick_speed">Sensibilidad de los sticks</string>
+    <string name="stick_speed_note">Cuanto más alta, más corto el recorrido</string>
     <string name="camera_speed">Velocidad de cámara</string>
-    <string name="camera_speed_note">Sensibilidad del stick derecho</string>
+    <string name="camera_speed_note">Rapidez con la que el stick derecho gira la cámara</string>
     <string name="mouse_speed">Velocidad del ratón</string>
     <string name="mouse_speed_note">También para el panel táctil</string>
     <string name="tilting">Apuntar con giroscopio</string>

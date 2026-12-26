@@ -423,6 +423,20 @@ Pipeline* Pipelines::graphics(const GraphicsKey& key) {
     return p->handle ? p : p->refused ? nullptr : hurry(key, *p);
 }
 
+Pipeline* Pipelines::whenReady(const GraphicsKey& key) {
+    Pipeline* p;
+    {
+        Guard guard(tableLock_);
+        auto& found = graphics_[key];
+        if (!found) found = std::make_unique<Pipeline>();
+        p = found.get();
+    }
+    if (p->handle) return p;
+    if (!p->layout) p->layout = layout(key.stages, linkable(key));
+    queueWhole(key, *p, Haste::Soon);
+    return nullptr;
+}
+
 // There is something to draw with this and no pipeline yet.
 Pipeline* Pipelines::hurry(const GraphicsKey& key, Pipeline& p) {
     const meter::Span span(meter::Made);

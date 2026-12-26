@@ -426,8 +426,10 @@
     </string-array>
     <string name="key_space">스페이스</string>
     <string name="control_settings">조작 설정</string>
+    <string name="stick_speed">스틱 감도</string>
+    <string name="stick_speed_note">높을수록 짧게 움직여도 반응</string>
     <string name="camera_speed">카메라 속도</string>
-    <string name="camera_speed_note">오른쪽 스틱 감도</string>
+    <string name="camera_speed_note">오른쪽 스틱으로 카메라가 도는 속도</string>
     <string name="mouse_speed">마우스 속도</string>
     <string name="mouse_speed_note">터치패드에도 적용</string>
     <string name="tilting">자이로 조준</string>

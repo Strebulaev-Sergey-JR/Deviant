@@ -426,8 +426,10 @@
     </string-array>
     <string name="key_space">Spacja</string>
     <string name="control_settings">Ustawienia sterowania</string>
+    <string name="stick_speed">Czułość drążków</string>
+    <string name="stick_speed_note">Im wyższa, tym krótszy ruch</string>
     <string name="camera_speed">Szybkość kamery</string>
-    <string name="camera_speed_note">Czułość prawego drążka</string>
+    <string name="camera_speed_note">Jak szybko prawy drążek obraca kamerę</string>
     <string name="mouse_speed">Szybkość myszy</string>
     <string name="mouse_speed_note">Także dla touchpada</string>
     <string name="tilting">Celowanie żyroskopem</string>
