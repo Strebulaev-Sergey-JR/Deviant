@@ -778,6 +778,17 @@ static void stoppedCounting() {
     }
     printf("       the stack and the place of a thread were right %d of %d times\n", right, TIMES);
     check("the stack of a stopped thread", right == TIMES);
+    // What a collector pays for each thread and round, whatever there is to collect.
+    LARGE_INTEGER each, begun, now;
+    QueryPerformanceFrequency(&each);
+    QueryPerformanceCounter(&begun);
+    for (int n = 0; n < 1000; n++) {
+        SuspendThread(thread);
+        GetThreadContext(thread, &context);
+        ResumeThread(thread);
+    }
+    QueryPerformanceCounter(&now);
+    printf("       to stop a thread, look at it and let it go on takes %.1f us\n", double(now.QuadPart - begun.QuadPart) * 1000 / double(each.QuadPart));
 
     SuspendThread(thread);
     context.ContextFlags = CONTEXT_FULL;
