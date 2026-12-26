@@ -83,11 +83,6 @@ bool looksFor(const Way& way, const ShaderCode& vertex, const ShaderCode& pixel,
     return true;
 }
 
-// Where these bytes are, as long as the game itself was the last to write into the buffer.
-const uint8_t* written(const Buffer* b, uint64_t at, uint32_t bytes) {
-    return b && b->renames() && !b->copied && b->slice.mapped && at + bytes <= b->desc.ByteWidth ? b->slice.mapped + at : nullptr;
-}
-
 }  // namespace
 
 void Vain::find(ShaderCode& vertex, ShaderCode& pixel, const InputLayout* layout, const std::vector<Canvas>& canvases, bool several) {
@@ -149,7 +144,7 @@ bool Renderer::holds(const Look& look, const Corners& corners) const {
         const Constants& c = stages_[look.stage].constants[look.slot];
         // Where nothing is bound a shader reads zeros.
         if (!c.buffer) return look.holds(0);
-        return look.at + look.bytes <= uint64_t(c.count) * 16 && right(written(c.buffer.get(), uint64_t(c.first) * 16 + look.at, look.bytes));
+        return look.at + look.bytes <= uint64_t(c.count) * 16 && right(c.buffer->known(uint64_t(c.first) * 16 + look.at, look.bytes));
     }
     if (look.of == Fact::Texel) {
         const StageState& s = stages_[look.stage];
@@ -171,7 +166,7 @@ bool Renderer::holds(const Look& look, const Corners& corners) const {
     }
     const VertexBuffer& v = vertexBuffers_[look.slot];
     if (!v.buffer) return look.holds(0);
-    auto at = [&](uint64_t number) { return written(v.buffer.get(), v.offset + number * v.stride + look.at, look.bytes); };
+    auto at = [&](uint64_t number) { return v.buffer->known(v.offset + number * v.stride + look.at, look.bytes); };
     if (look.instanced) return corners.instances == 1 && right(at(corners.firstInstance));
     if (corners.count > MOST_CORNERS) return false;
     if (!corners.indexed) {
@@ -180,7 +175,7 @@ bool Renderer::holds(const Look& look, const Corners& corners) const {
         return true;
     }
     const uint32_t unit = indexType_ == VK_INDEX_TYPE_UINT32 ? 4 : 2;
-    const uint8_t* index = written(indexBuffer_.get(), indexOffset_ + uint64_t(corners.first) * unit, corners.count * unit);
+    const uint8_t* index = indexBuffer_ ? indexBuffer_->known(indexOffset_ + uint64_t(corners.first) * unit, corners.count * unit) : nullptr;
     if (!index) return false;
     const bool strips = topology_ == D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP || topology_ == D3D11_PRIMITIVE_TOPOLOGY_LINESTRIP;
     for (uint32_t i = 0; i < corners.count; i++, index += unit) {

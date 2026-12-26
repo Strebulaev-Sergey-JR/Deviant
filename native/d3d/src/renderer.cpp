@@ -1499,6 +1499,15 @@ Pipeline* Renderer::choosePipeline() {
         if (raster_->desc.FillMode == D3D11_FILL_WIREFRAME) key.raster |= GraphicsKey::Wireframe;
         if (!raster_->desc.DepthClipEnable) key.raster |= GraphicsKey::NoDepthClip;
     }
+    shorter_ = false;
+    if (variant_ && pixel == stages_[int(Stage::Pixel)].code.get()) {
+        GraphicsKey shorter = key;
+        shorter.stages[int(Stage::Pixel)] = variant_;
+        if (Pipeline* p = pipelines_.whenReady(shorter)) {
+            shorter_ = true;
+            return p;
+        }
+    }
     return pipelines_.graphics(key);
 }
 
@@ -1619,6 +1628,9 @@ bool Renderer::prepareDraw(bool indexed) {
     }
     if (startCounts_) startQueries();
 
+    // One that is only right with certain numbers is asked about each time: a game may write new ones where they are.
+    if (const auto& s = stages_[int(Stage::Pixel)]; variant_ || s.dirty || s.moved || dirty_ & PIPELINE)
+        if (ShaderCode* variant = chooseVariant(); variant != std::exchange(variant_, variant)) dirty_ |= PIPELINE;
     if (dirty_ & PIPELINE) {
         pipeline_ = choosePipeline();
         if (!pipeline_) return false;
@@ -1693,6 +1705,7 @@ bool Renderer::prepareDraw(bool indexed) {
     uint32_t keep = indexed ? 0 : dirty_ & INDICES;
     dirty_ = keep;
     if (!streaming_) beginStreams();
+    if (shorter_) meter::count(meter::Shorter);
     Step& p = steps_[open_];
     p.draws++;
     p.doings++;
@@ -2194,7 +2207,7 @@ void Renderer::betweenCopies(const Vk& vk, VkCommandBuffer c) {
 }
 
 void Renderer::updateBuffer(Buffer& buffer, uint32_t offset, uint32_t size, const Staging& from) {
-    buffer.copied = true;
+    chipWrites(buffer);
     VkBufferCopy region = {from.offset, buffer.slice.offset + offset, size};
     // Not touched by this submission: it can be done before all of it, without leaving a pass.
     if (buffer.lastUse < gpu.recording && buffer.desc.Usage != D3D11_USAGE_STAGING) {
@@ -2244,7 +2257,7 @@ void Renderer::copyBuffer(Buffer& to, uint32_t toOffset, Buffer& from, uint32_t 
     if (!size) return;
     Reel* reel = prepareTransfer({&from}, {&to});
     if (!reel) return;
-    to.copied = true;
+    chipWrites(to);
     VkBufferCopy region = {from.slice.offset + fromOffset, to.slice.offset + toOffset, size};
     put(*reel, [a = from.slice.buffer, b = to.slice.buffer, region](const Vk& vk, VkCommandBuffer c) { vk.CmdCopyBuffer(c, a, b, 1, &region); });
 }

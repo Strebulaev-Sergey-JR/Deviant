@@ -118,6 +118,10 @@ public:
     void halve(const Colours* colours);
     std::vector<uint32_t> write(bool named);
     Terms terms();
+    void settle(const std::vector<Settled>& numbers);
+    bool straighten();
+    Cost cost() const;
+    std::vector<Settled> numbers() const;
     // The locations something is still read from.
     uint32_t reads() const {
         uint32_t out = 0;
@@ -267,6 +271,11 @@ private:
         for (int i = 0, n = shapeOf(v).n; i < n && i < 4; i++) ask(v, i, need);
     }
 
+    // ---- The game's numbers ----
+    // Whether what is loaded is of these, from a place that is always the same: the first of them is at [place].
+    bool ofGame(const Ins& load, uint32_t& binding, uint32_t& place) const;
+    Id looser(uint32_t index);
+
     // ---- What a number is made of ----
     uint16_t add(const Term& t) {
         if (apart_.all.size() >= MOST_TERMS) return 0;
@@ -307,7 +316,7 @@ private:
     Terms apart_;
     std::unordered_map<uint64_t, uint16_t> termOf_;
     int deep_ = 0;
-    bool changed_ = false, feedback_ = false;
+    bool changed_ = false, feedback_ = false, loose_ = false;
     uint32_t version_ = 0, model_ = 0;
     Id entry_ = 0;
 };
@@ -1160,6 +1169,8 @@ Id Module::simpler(uint32_t index) {
     // A copy: new constants may move the words.
     uint32_t a[6] = {};
     std::copy_n(w(i), std::min<uint32_t>(i.count, 6), a);
+    if (loose_)
+        if (Id other = looser(index)) return other;
     switch (i.op) {
     case O::OpPhi: {
         Id only = 0;
@@ -1767,6 +1778,164 @@ std::vector<uint32_t> Module::write(bool named) {
     return out;
 }
 
+// ================ Numbers that are nothing, or one ================
+
+bool Module::ofGame(const Ins& load, uint32_t& binding, uint32_t& place) const {
+    const Ins& chain = def(w(load)[0]);
+    if (chain.op != O::OpAccessChain || storage(w(load)[0]) != StorageClass::Uniform) return false;
+    // The only thing in such a buffer is a list of rows.
+    auto at = bindings_.find(w(chain)[0]);
+    uint32_t row, lane = 0;
+    if (at == bindings_.end() || chain.count < 3 || chain.count > 4 || !constantPart(w(chain)[2], 0, row)) return false;
+    if (chain.count == 4 && !constantPart(w(chain)[3], 0, lane)) return false;
+    binding = at->second;
+    place = row * 4 + lane;
+    return row < 4096 && lane < 4;
+}
+
+std::vector<Settled> Module::numbers() const {
+    std::vector<Settled> out;
+    for (auto& b : blocks_)
+        for (uint32_t index : b.code) {
+            uint32_t binding, place;
+            if (all_[index].op != O::OpLoad || !ofGame(all_[index], binding, place)) continue;
+            for (uint32_t l = 0; l < uint32_t(shape(all_[index].type).n); l++) out.push_back({uint16_t(binding), place + l, 0});
+        }
+    auto order = [](const Settled& s) { return uint64_t(s.binding) << 32 | s.place; };
+    std::sort(out.begin(), out.end(), [&](const Settled& a, const Settled& b) { return order(a) < order(b); });
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
+void Module::settle(const std::vector<Settled>& numbers) {
+    loose_ = true;
+    for (auto& b : blocks_) {
+        std::vector<uint32_t> code;
+        for (uint32_t index : b.code) {
+            code.push_back(index);
+            uint32_t binding, place;
+            if (all_[index].op != O::OpLoad || !ofGame(all_[index], binding, place)) continue;
+            const Id type = all_[index].type, id = all_[index].id;
+            const uint32_t n = uint32_t(shape(type).n);
+            std::vector<std::pair<uint32_t, Id>> known;
+            for (auto& s : numbers)
+                if (s.binding == binding && s.place >= place && s.place < place + n) known.push_back({s.place - place, constant(scalar(type), &s.bits)});
+            if (known.empty()) continue;
+            if (n == 1) {
+                alias_[id] = known[0].second;
+                continue;
+            }
+            // What was loaded gets another name, and its own goes to what it is once these are put in.
+            Id last = fresh();
+            all_[index].id = last;
+            def_[last] = index;
+            for (size_t k = 0; k < known.size(); k++) {
+                const Id now = k + 1 < known.size() ? fresh() : id;
+                code.push_back(make(O::OpCompositeInsert, type, now, {known[k].second, last, known[k].first}));
+                last = now;
+            }
+        }
+        b.code = std::move(code);
+    }
+}
+
+// What becomes of an instruction one of whose sides is nothing, or one. Another value, or 0.
+Id Module::looser(uint32_t index) {
+    const Ins i = all_[index];
+    if (flags_[i.id] & PRECISE) return 0;
+    uint32_t a[5] = {};
+    std::copy_n(w(i), std::min<uint32_t>(i.count, 5), a);
+    const uint32_t zeros[4] = {}, ones[4] = {bitsOf(1), bitsOf(1), bitsOf(1), bitsOf(1)};
+    auto zero = [&](Id v) { return allAre(v, 0) || allAre(v, 0x80000000); };
+    auto one = [&](Id v) { return allAre(v, bitsOf(1)); };
+    switch (i.op) {
+    case O::OpFMul: case O::OpVectorTimesScalar: return zero(a[0]) || zero(a[1]) ? constant(i.type, zeros) : 0;
+    case O::OpFDiv: return zero(a[0]) ? constant(i.type, zeros) : 0;
+    case O::OpFSub: return zero(a[1]) ? a[0] : a[0] == a[1] ? constant(i.type, zeros) : 0;
+    case O::OpFAdd:
+        if (zero(a[0])) return a[1];
+        if (zero(a[1])) return a[0];
+        // All the way from one to the other.
+        for (int k = 0; k < 2; k++)
+            if (const Ins& way = def(a[k]); way.op == O::OpFSub && w(way)[1] == a[1 - k] && !(flags_[way.id] & PRECISE)) return w(way)[0];
+        return 0;
+    case O::OpDot:
+        // One of several numbers is often chosen like this.
+        for (int side = 0; side < 2; side++) {
+            int chosen = -1;
+            bool plain = true;
+            for (int k = 0, n = shapeOf(a[side]).n; k < n && plain; k++) {
+                uint32_t bits;
+                plain = constantPart(a[side], k, bits) && (!(bits << 1) || (bits == bitsOf(1) && chosen < 0));
+                if (plain && bits << 1) chosen = k;
+            }
+            if (plain) return chosen < 0 ? constant(i.type, zeros) : put(O::OpCompositeExtract, i.type, {a[1 - side], uint32_t(chosen)});
+        }
+        return 0;
+    case O::OpExtInst: {
+        const Ins& inner = def(a[2]);
+        switch (a[1]) {
+        case GLSLstd450Pow: return one(a[3]) ? a[2] : zero(a[3]) ? constant(i.type, ones) : 0;
+        case GLSLstd450Exp2:
+            if (zero(a[2])) return constant(i.type, ones);
+            return inner.op == O::OpExtInst && w(inner)[1] == GLSLstd450Log2 ? w(inner)[2] : 0;
+        case GLSLstd450FMix: return zero(a[4]) ? a[2] : one(a[4]) ? a[3] : 0;
+        default: return 0;
+        }
+    }
+    default: return 0;
+    }
+}
+
+// Leaves out the ways nobody goes any more. False when there are none.
+bool Module::straighten() {
+    bool any = false;
+    for (auto& b : blocks_) {
+        if (b.code.size() < 2) continue;
+        const uint32_t last = b.code.back(), before = b.code[b.code.size() - 2];
+        uint32_t truth;
+        if (all_[last].op != O::OpBranchConditional || all_[before].op != O::OpSelectionMerge || !constantPart(w(all_[last])[0], 0, truth)) continue;
+        const Id to = w(all_[last])[truth ? 1 : 2];
+        become(last, O::OpBranch, {to});
+        b.code.erase(b.code.end() - 2);
+        any = true;
+    }
+    if (!any) return false;
+    graph();
+    for (auto& b : blocks_)
+        for (uint32_t index : b.code) {
+            if (all_[index].op != O::OpPhi) continue;
+            const Ins phi = all_[index];
+            std::vector<uint32_t> left;
+            for (uint32_t p : b.before) {
+                Id value = 0;
+                for (uint32_t k = 0; k < phi.count; k += 2)
+                    if (blocks_[p].met && w(phi)[k + 1] == blocks_[p].label) value = w(phi)[k];
+                left.push_back(value ? value : undefined(phi.type));
+                left.push_back(blocks_[p].label);
+            }
+            become(index, O::OpPhi, left);
+        }
+    return true;
+}
+
+Cost Module::cost() const {
+    Cost out;
+    for (auto& b : blocks_)
+        for (uint32_t index : b.code) {
+            const Ins& i = all_[index];
+            switch (i.op) {
+            case O::OpImageSampleImplicitLod: case O::OpImageSampleExplicitLod: case O::OpImageSampleDrefImplicitLod: case O::OpImageSampleDrefExplicitLod:
+            case O::OpImageFetch: case O::OpImageGather: case O::OpImageDrefGather: case O::OpImageRead: out.looks++; break;
+            case O::OpCompositeConstruct: case O::OpCompositeExtract: case O::OpCompositeInsert: case O::OpVectorShuffle: case O::OpBitcast:
+            case O::OpAccessChain: case O::OpSampledImage: break;
+            default:
+                if (pure(i.op)) out.work += uint32_t(shape(i.type).n);
+            }
+        }
+    return out;
+}
+
 // ================ What a number is made of ================
 
 uint16_t Module::term(Id v, int lane) {
@@ -1789,10 +1958,11 @@ uint16_t Module::taken(const Ins& i, int l) {
     auto of = [&](Term::Kind kind, std::initializer_list<uint16_t> parts) -> uint16_t {
         Term t{.kind = kind};
         uint16_t* to[] = {&t.a, &t.b, &t.c};
+        size_t n = 0;
         for (uint16_t part : parts) {
             // Only bounds make something known of what is not.
             if (!part && kind != Term::Least && kind != Term::Most && kind != Term::Kept) return 0;
-            *to[&part - parts.begin()] = part;
+            *to[n++] = part;
         }
         return add(t);
     };
@@ -1828,14 +1998,8 @@ uint16_t Module::taken(const Ins& i, int l) {
             auto at = locations_.find(variable);
             return at == locations_.end() || variable != a[0] ? 0 : add({.kind = Term::Input, .place = at->second * 4 + uint32_t(l)});
         }
-        if (storage(a[0]) != StorageClass::Uniform || variable == a[0]) return 0;
-        // The only thing in such a buffer is a list of rows.
-        const Ins& chain = def(a[0]);
-        auto at = bindings_.find(variable);
-        uint32_t row, lane = uint32_t(l);
-        if (at == bindings_.end() || w(chain)[0] != variable || chain.count < 3 || chain.count > 4 || !constantPart(w(chain)[2], 0, row)) return 0;
-        if (chain.count == 4 && !constantPart(w(chain)[3], 0, lane)) return 0;
-        return row >= 4096 || lane >= 4 ? 0 : add({.kind = Term::Constant, .binding = uint16_t(at->second), .place = row * 4 + lane});
+        uint32_t binding, place;
+        return ofGame(i, binding, place) ? add({.kind = Term::Constant, .binding = uint16_t(binding), .place = place + uint32_t(l)}) : 0;
     }
     // Some of the game's numbers are read as whole ones first.
     case O::OpBitcast: {
@@ -1941,6 +2105,26 @@ std::vector<uint32_t> fitted(const std::vector<uint32_t>& code, const Wanted& wa
     m.sweep();
     m.halve(wanted.colours);
     return m.write(false);
+}
+
+std::vector<uint32_t> settled(const std::vector<uint32_t>& code, const std::vector<Settled>& numbers, Cost& cost) {
+    Module m;
+    cost = {};
+    if (!m.read(code) || !m.join()) return code;
+    m.values();
+    m.settle(numbers);
+    do m.shorten();
+    while (m.straighten());
+    m.sweep();
+    cost = m.cost();
+    return m.write(true);
+}
+
+std::vector<Settled> numbersOf(const std::vector<uint32_t>& code) {
+    Module m;
+    if (!m.read(code) || !m.join()) return {};
+    m.values();
+    return m.numbers();
 }
 
 Terms takenApart(const std::vector<uint32_t>& code) {

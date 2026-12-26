@@ -2,6 +2,7 @@
 
 #include "device.h"
 #include "log.h"
+#include "variant.h"
 
 #include <algorithm>
 

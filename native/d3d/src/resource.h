@@ -120,6 +120,11 @@ public:
     void rename(const Slice& slice, bool late = false);
     // Tells the chip of these bytes, which the processor has written where commands from now on read them.
     void tell(uint32_t start, uint32_t size) const;
+    // Where these bytes are, as long as the game itself was the last to write into it: what the chip writes
+    // comes later than anybody could look here. The recording thread.
+    const uint8_t* known(uint64_t at, uint32_t bytes) const {
+        return renames() && !copied && slice.mapped && at + bytes <= desc.ByteWidth ? slice.mapped + at : nullptr;
+    }
     // Whether new contents may simply go to a new place.
     bool renames() const {
         return desc.Usage != D3D11_USAGE_STAGING && !(desc.BindFlags & (D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_STREAM_OUTPUT | D3D11_BIND_RENDER_TARGET)) &&

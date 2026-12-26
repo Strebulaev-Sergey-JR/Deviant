@@ -82,6 +82,8 @@ public:
     // For the recording thread. Null when the driver refuses.
     Pipeline* graphics(const GraphicsKey& key);
     VkPipeline compute(ShaderCode& code);
+    // For what there is something else for: null until it is ready, which it is made in the meantime.
+    Pipeline* whenReady(const GraphicsKey& key);
     // Starts on what a new shader will need, before it is drawn with: on the pipelines it was in the last
     // times, or on its half of one.
     void prepare(ShaderCode& code);

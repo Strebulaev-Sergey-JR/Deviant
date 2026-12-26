@@ -54,6 +54,23 @@ struct Terms {
 // Takes apart what a shader gives to the next stage, or to the pictures it draws into.
 Terms takenApart(const std::vector<uint32_t>& code);
 
+// One of the game's numbers, and what it is.
+struct Settled {
+    uint16_t binding;
+    uint32_t place, bits;
+    bool operator==(const Settled&) const = default;
+};
+// What a pixel costs: how often it looks at a texture, and how many numbers it works out.
+struct Cost {
+    uint32_t looks = 0, work = 0;
+    bool operator==(const Cost&) const = default;
+};
+// The same shader for as long as these numbers are what they are. It is what a compiler would have made of it
+// had they been written in the shader itself: nothing times anything is nothing.
+std::vector<uint32_t> settled(const std::vector<uint32_t>& code, const std::vector<Settled>& numbers, Cost& cost);
+// The numbers a shader reads from places that are always the same.
+std::vector<Settled> numbersOf(const std::vector<uint32_t>& code);
+
 // Shaders are kept for as long as the game runs, so they are kept small.
 std::vector<uint8_t> packed(const std::vector<uint32_t>& words);
 std::vector<uint32_t> unpacked(const std::vector<uint8_t>& bytes);

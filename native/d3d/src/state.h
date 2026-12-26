@@ -79,6 +79,8 @@ public:
     std::vector<VertexElement> elements;
 };
 
+class Variants;
+
 enum class Progress : uint8_t { None, Queued, Working, Done };
 
 // What Vulkan needs of a shader. One is kept for the life of the device: games make the same again.
@@ -111,6 +113,7 @@ public:
     CONDITION_VARIABLE libraryReady = CONDITION_VARIABLE_INIT;
     VkPipeline libraries[4] = {};
     Progress libraryState[4] = {};
+    std::unique_ptr<Variants> variants;   // of a pixel shader, once it is drawn with
     // Of a compute shader: the whole pipeline.
     VkPipelineLayout computeLayout = VK_NULL_HANDLE;
 

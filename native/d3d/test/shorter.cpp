@@ -114,9 +114,11 @@ public:
     }
 
     // [colours] are the places whose input is one. [way]: only what it says is so, and all else is as bad as can be.
-    Outcome run(uint32_t seed, uint32_t colours, const gd::Way* way = nullptr) {
+    Outcome run(uint32_t seed, uint32_t colours, const gd::Way* way = nullptr,
+                const std::vector<gd::Settled>* settled = nullptr) {
         out_ = {};
         way_ = way;
+        settled_ = settled;
         seed_ = seed;
         colours_ = colours;
         steps_ = 0;
@@ -165,6 +167,9 @@ private:
         uint32_t from = place(variable), bits = mixed(mixed(seed_, from), offset);
         if (way_ && storage_[variable] == StorageClass::Uniform) return told(gd::Fact::Constant, from - 2000, offset, bits);
         if (way_ && storage_[variable] == StorageClass::Input && from < 1000 && fractional) return told(gd::Fact::Input, 0, from * 4 + offset, bits);
+        if (settled_ && storage_[variable] == StorageClass::Uniform)
+            for (auto& s : *settled_)
+                if (s.binding + 2000u == from && s.place == offset) return s.bits;
         switch (storage_[variable]) {
         case StorageClass::Uniform: return asBits(fraction(bits) * 2);
         case StorageClass::Input:
@@ -525,12 +530,14 @@ private:
     std::vector<size_t> globals_;
     uint32_t entry_ = 0, seed_ = 0, colours_ = 0;
     const gd::Way* way_ = nullptr;
+    const std::vector<gd::Settled>* settled_ = nullptr;
     size_t steps_ = 0;
     bool inside_ = false;
     Outcome out_;
 };
 
-size_t looked, unknown, before, after, fractions, halves, proven, proofs;
+size_t looked, unknown, before, after, fractions, halves, proven, proofs, fixed;
+gd::Cost usual, least;
 
 float shown(float v, bool light) {
     v = !(v > 0) ? 0 : std::min(v, 1.f);
@@ -575,6 +582,41 @@ void provedRight(const char* name, const std::vector<uint32_t>& code, bool pixel
             }
 }
 
+// With some of its numbers written into it a shader gives what it gave with these numbers.
+void settledRight(const char* name, const std::vector<uint32_t>& code, uint32_t colours) {
+    const auto numbers = gd::numbersOf(code);
+    if (numbers.empty()) return;
+    Machine first(code);
+    gd::Cost cost;
+    for (uint32_t seed = 1; seed <= 12; seed++) {
+        std::vector<gd::Settled> some;
+        for (auto s : numbers) {
+            const uint32_t kind = mixed(mixed(seed, s.binding), s.place) & 7;
+            if (kind > 5) continue;
+            s.bits = kind < 3 ? 0 : kind < 5 ? asBits(1) : 2;
+            some.push_back(s);
+        }
+        const auto shorter = gd::settled(code, some, cost);
+        least.looks += cost.looks, least.work += cost.work;
+        gd::settled(code, {}, cost);
+        usual.looks += cost.looks, usual.work += cost.work;
+        Machine second(shorter);
+        const Outcome wanted = first.run(seed, colours, nullptr, &some), is = second.run(seed, colours, nullptr, &some);
+        if (!wanted.known) continue;
+        if (!is.known || is.discarded != wanted.discarded) return FAIL("%s, settled %u: %s", name, seed, is.known ? "left out here and not there" : "it cannot be run");
+        fixed++;
+        if (wanted.discarded) continue;
+        for (auto& [where, bits] : wanted.written) {
+            auto at = is.written.find(where);
+            if (at == is.written.end()) return FAIL("%s, settled %u: nothing at %u, %u", name, seed, where.first, where.second);
+            const float x = asFloat(bits), y = asFloat(at->second);
+            // Where it came to no number at all, nothing times that is nothing now.
+            if (bits == at->second || !(std::fabs(x) < 1e30f) || std::fabs(x - y) <= 1e-4f * std::max(1.f, std::fabs(x))) continue;
+            return FAIL("%s, settled %u: %g and not %g at %u, %u", name, seed, y, x, where.first, where.second);
+        }
+    }
+}
+
 // Runs [code] and what became of it over the same numbers.
 void compared(const char* name, const std::vector<uint32_t>& code, bool pixel, uint32_t colours) {
     uint32_t reads;
@@ -614,6 +656,7 @@ void compared(const char* name, const std::vector<uint32_t>& code, bool pixel, u
     }
     looked++;
     provedRight(name, shorter, pixel, colours);
+    if (pixel) settledRight(name, shorter, colours);
 }
 
 }  // namespace
@@ -709,7 +752,9 @@ TEST(shorter_shaders) {
     }
     printf("    %zu shaders were run both ways, %zu were not known; %zu instructions became %zu, %zu of %zu with half the bits\n", looked, unknown, before, after, halves, fractions);
     printf("    %zu numbers are nothing or one for a reason that is known, which held %zu times\n", proven, proofs);
+    printf("    with some numbers written into them %zu times: %u looks at textures became %u, and %u numbers to work out %u\n", fixed, usual.looks, least.looks, usual.work, least.work);
     CHECK(looked >= std::size(names));
+    CHECK(fixed >= 100 && least.looks < usual.looks && least.work < usual.work * 9 / 10);
     CHECK(proven >= 20 && proofs >= 1000);
     CHECK(after < before * 3 / 4);
 

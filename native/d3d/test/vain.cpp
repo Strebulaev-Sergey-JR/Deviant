@@ -186,6 +186,151 @@ double figure(const std::string& text, const char* name) {
     return at == std::string::npos ? -1 : atof(text.c_str() + at + strlen(name) + 2);
 }
 
+// A window to show pictures in, for the figures of them.
+struct Screen {
+    HWND window = nullptr;
+    P<IDXGISwapChain> chain;
+    Target t;
+    std::string text;
+
+    bool begin() {
+        WNDCLASSA c = {};
+        c.lpfnWndProc = DefWindowProcA;
+        c.hInstance = GetModuleHandleA(nullptr);
+        c.lpszClassName = "vain";
+        RegisterClassA(&c);
+        window = CreateWindowA("vain", "vain", WS_POPUP | WS_VISIBLE, 0, 0, 320, 200, nullptr, nullptr, c.hInstance, nullptr);
+        DXGI_SWAP_CHAIN_DESC d = {};
+        d.BufferDesc.Width = 320;
+        d.BufferDesc.Height = 200;
+        d.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        d.SampleDesc.Count = 1;
+        d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+        d.BufferCount = 1;
+        d.OutputWindow = window;
+        d.Windowed = TRUE;
+        P<IDXGIDevice> dxgi;
+        P<IDXGIAdapter> adapter;
+        P<IDXGIFactory> factory;
+        return SUCCEEDED(device->QueryInterface(__uuidof(IDXGIDevice), reinterpret_cast<void**>(&dxgi))) && SUCCEEDED(dxgi->GetAdapter(&adapter)) &&
+               SUCCEEDED(adapter->GetParent(__uuidof(IDXGIFactory), reinterpret_cast<void**>(&factory))) && SUCCEEDED(factory->CreateSwapChain(device, &d, &chain)) &&
+               SUCCEEDED(chain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&t.texture))) &&
+               SUCCEEDED(device->CreateRenderTargetView(t.texture, nullptr, &t.view));
+    }
+    ~Screen() {
+        context->ClearState();
+        t = {};
+        chain = {};
+        DestroyWindow(window);
+    }
+    // Shows what [draw] draws until the figures were written down so many times again. How often what is
+    // called [name] was counted in each frame then.
+    double counted(const char* name, int rounds, const std::function<void()>& draw) {
+        for (int i = 0; i < rounds; i++) {
+            const std::string before = figures();
+            for (ULONGLONG until = GetTickCount64() + 5000; GetTickCount64() < until && (text = figures()) == before;) {
+                ::begin(t);
+                draw();
+                CHECK(SUCCEEDED(chain->Present(0, 0)));
+            }
+        }
+        return figure(text, name) / figure(text, "frames");
+    }
+};
+
+// One shader for several looks, as games write them, and what comes of it with some numbers.
+const char* const LOOKS = R"(
+cbuffer Numbers : register(b0) { float4 tint; float glow, other, unused, more; uint4 ways; };
+Texture2D one : register(t0); Texture2D two : register(t1); SamplerState s : register(s0);
+float4 many(float4 at : SV_Position, float4 color : COLOR, float2 uv : TEXCOORD) : SV_Target {
+    float4 c = one.Sample(s, uv);
+    [branch] if (other > 0.5) c = two.Sample(s, uv);
+    c.rgb += glow * two.Sample(s, uv).rgb;
+    c.rgb = lerp(c.rgb, tint.rgb, tint.a);
+    if (ways.x == 2) c.rg = c.gr;
+    return c * color;
+}
+)";
+struct Numbers {
+    float tint[4], glow, other, unused, more;
+    uint32_t ways[4];
+};
+const int ONE[4] = {100, 50, 20, 255}, TWO[4] = {30, 60, 90, 255};
+
+Numbers numbersOf(int n) {
+    const float steps[4] = {0, 1, 0.5f, 0};
+    Numbers out = {{0.2f, 0.4f, 0.8f, steps[n >> 2 & 3]}, steps[n & 3], float(n >> 4 & 1), 0.3f, float(n), {uint32_t(n >> 5 & 1) * 2, 7, 8, 9}};
+    return out;
+}
+std::array<int, 4> lookOf(const Numbers& n) {
+    float c[4];
+    for (int k = 0; k < 3; k++) {
+        c[k] = float(n.other > 0.5f ? TWO[k] : ONE[k]) + n.glow * float(TWO[k]);
+        c[k] += (n.tint[k] * 255 - c[k]) * n.tint[3];
+    }
+    if (n.ways[0] == 2) std::swap(c[0], c[1]);
+    return {int(std::lround(c[0])), int(std::lround(c[1])), int(std::lround(c[2])), 255};
+}
+
+class Looks {
+public:
+    Looks() {
+        P<ID3DBlob> code;
+        vertex_ = vertexShader(SHADERS, "corner", &code);
+        pixel_ = pixelShader(LOOKS, "many");
+        const D3D11_INPUT_ELEMENT_DESC layout[] = {
+            {"POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
+            {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 8, D3D11_INPUT_PER_VERTEX_DATA, 0},
+        };
+        if (code && FAILED(device->CreateInputLayout(layout, 2, code->GetBufferPointer(), code->GetBufferSize(), &layout_))) FAIL("no layout");
+        std::vector<Corner> corners;
+        for (auto& at : AT) corners.push_back({{at[0], at[1]}, {1, 1, 1, 1}});
+        corners_ = buffer(corners, D3D11_BIND_VERTEX_BUFFER);
+        changing = buffer(nullptr, sizeof(Numbers), D3D11_BIND_CONSTANT_BUFFER, D3D11_USAGE_DYNAMIC);
+        for (int k = 0; k < 2; k++) {
+            uint8_t bytes[4];
+            for (int l = 0; l < 4; l++) bytes[l] = uint8_t((k ? TWO : ONE)[l]);
+            textures_[k] = texel(DXGI_FORMAT_R8G8B8A8_UNORM, bytes);
+        }
+    }
+    void set(ID3D11Buffer* numbers) const {
+        ID3D11Buffer* corners = corners_;
+        ID3D11ShaderResourceView* seen[] = {textures_[0], textures_[1]};
+        const UINT stride = sizeof(Corner), offset = 0;
+        context->VSSetShader(vertex_, nullptr, 0);
+        context->PSSetShader(pixel_, nullptr, 0);
+        context->IASetInputLayout(layout_);
+        context->IASetVertexBuffers(0, 1, &corners, &stride, &offset);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+        context->PSSetConstantBuffers(0, 1, &numbers);
+        context->PSSetShaderResources(0, 2, seen);
+        context->OMSetBlendState(nullptr, nullptr, ~0u);
+    }
+    // All of them, each in a square of its own.
+    void all() const {
+        set(changing);
+        for (int n = 0; n < 64; n++) {
+            const D3D11_VIEWPORT v = {float(n % 8 * 8), float(n / 8 * 8), 8, 8, 0, 1};
+            context->RSSetViewports(1, &v);
+            const Numbers numbers = numbersOf(n);
+            D3D11_MAPPED_SUBRESOURCE m;
+            if (FAILED(context->Map(changing, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return FAIL("cannot be written");
+            memcpy(m.pData, &numbers, sizeof numbers);
+            context->Unmap(changing, 0);
+            context->Draw(4, 0);
+        }
+    }
+
+    P<ID3D11Buffer> changing;
+
+private:
+    P<ID3D11VertexShader> vertex_;
+    P<ID3D11PixelShader> pixel_;
+    P<ID3D11InputLayout> layout_;
+    P<ID3D11Buffer> corners_;
+    P<ID3D11ShaderResourceView> textures_[2];
+};
+
 }  // namespace
 
 // Drawn or not, each leaves the picture as it should be, before and after it is known which are in vain.
@@ -288,62 +433,63 @@ TEST(nine_and_what_is_seen) {
 // The figures say how many of a frame's draws were left out: all those that are in vain, and no others.
 TEST(shown_in_vain) {
     if (!getenv("GAMEDECK_PACE")) return void(printf("info: nobody reads the figures here\n"));
-    WNDCLASSA c = {};
-    c.lpfnWndProc = DefWindowProcA;
-    c.hInstance = GetModuleHandleA(nullptr);
-    c.lpszClassName = "vain";
-    RegisterClassA(&c);
-    HWND window = CreateWindowA("vain", "vain", WS_POPUP | WS_VISIBLE, 0, 0, 320, 200, nullptr, nullptr, c.hInstance, nullptr);
-    DXGI_SWAP_CHAIN_DESC d = {};
-    d.BufferDesc.Width = 320;
-    d.BufferDesc.Height = 200;
-    d.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    d.SampleDesc.Count = 1;
-    d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    d.BufferCount = 1;
-    d.OutputWindow = window;
-    d.Windowed = TRUE;
-    P<IDXGIDevice> dxgi;
-    P<IDXGIAdapter> adapter;
-    P<IDXGIFactory> factory;
-    P<IDXGISwapChain> chain;
-    OK(device->QueryInterface(__uuidof(IDXGIDevice), reinterpret_cast<void**>(&dxgi)));
-    OK(dxgi->GetAdapter(&adapter));
-    OK(adapter->GetParent(__uuidof(IDXGIFactory), reinterpret_cast<void**>(&factory)));
-    OK(factory->CreateSwapChain(device, &d, &chain));
-    Target t;
-    OK(chain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&t.texture)));
-    OK(device->CreateRenderTargetView(t.texture, nullptr, &t.view));
     Layers layers;
-    std::string text;
-    // How many of these are left out of each frame, by the figures after the next [rounds].
-    auto leftOut = [&](const std::vector<const Ready*>& some, int rounds) {
-        for (int i = 0; i < rounds; i++) {
-            const std::string before = figures();
-            for (ULONGLONG until = GetTickCount64() + 5000; GetTickCount64() < until && (text = figures()) == before;) {
-                begin(t);
-                for (auto r : some) layers.put(*r);
-                CHECK(SUCCEEDED(chain->Present(0, 0)));
-            }
-        }
-        return figure(text, "vain") / figure(text, "frames");
-    };
+    Screen screen;
+    if (!screen.begin()) return FAIL("no screen");
     std::vector<const Ready*> all;
     int wanted = 0;
     for (auto& r : layers.all) {
         all.push_back(&r);
         wanted += r.layer->vain;
     }
-    const double are = leftOut(all, 3);
-    printf("info: of %zu layers in a frame %.2f were left out, and %d change nothing\ninfo: %s\n", all.size(), are, wanted, text.c_str());
-    if (std::fabs(are - wanted) >= 0.5) {
-        FAIL("%.2f were left out, not %d", are, wanted);
-        for (auto r : all) {
-            const double is = leftOut({r}, 2);
-            if (std::fabs(is - r->layer->vain) > 0.2) FAIL("%s: %.2f of each were left out", r->layer->name, is);
-        }
+    const double are = screen.counted("vain", 3, [&] {
+        for (auto r : all) layers.put(*r);
+    });
+    printf("info: of %zu layers in a frame %.2f were left out, and %d change nothing\ninfo: %s\n", all.size(), are, wanted, screen.text.c_str());
+    if (std::fabs(are - wanted) < 0.5) return;
+    FAIL("%.2f were left out, not %d", are, wanted);
+    for (auto r : all) {
+        const double is = screen.counted("vain", 2, [&] { layers.put(*r); });
+        if (std::fabs(is - r->layer->vain) > 0.2) FAIL("%s: %.2f of each were left out", r->layer->name, is);
     }
-    context->ClearState();
-    chain = {};
-    DestroyWindow(window);
+}
+
+// A shader for several looks gives each of them, before and after there is a shorter one for some.
+TEST(looks_of_one_shader) {
+    Looks looks;
+    auto t = target();
+    for (int round = 0; round < 90; round++) {
+        begin(t);
+        looks.all();
+        if (round % 5) continue;
+        auto p = look(t.texture);
+        for (int n = 0; n < 64; n++) {
+            const auto want = lookOf(numbersOf(n));
+            PIXEL(p, UINT(n % 8 * 8 + 4), UINT(n / 8 * 8 + 4), want[0], want[1], want[2], want[3], 3);
+        }
+        Sleep(20);
+    }
+    // Numbers that the chip copies are not known here, and what was known of the old ones is not true any more.
+    const Numbers plain = numbersOf(0), other = numbersOf(0b110101);
+    auto fixed = buffer(&plain, sizeof plain, D3D11_BIND_CONSTANT_BUFFER), from = buffer(&other, sizeof other, D3D11_BIND_CONSTANT_BUFFER);
+    for (int copied = 0; copied < 2; copied++) {
+        if (copied) context->CopyResource(fixed, from);
+        else {
+            begin(t);
+            looks.set(fixed);
+        }
+        context->Draw(4, 0);
+        const auto want = lookOf(copied ? other : plain);
+        PIXEL(look(t.texture), 30, 30, want[0], want[1], want[2], want[3], 3);
+    }
+}
+
+TEST(shown_shorter) {
+    if (!getenv("GAMEDECK_PACE")) return void(printf("info: nobody reads the figures here\n"));
+    Looks looks;
+    Screen screen;
+    if (!screen.begin()) return FAIL("no screen");
+    const double shorter = screen.counted("shorter", 4, [&] { looks.all(); });
+    printf("info: of 64 draws in a frame %.2f had a shorter shader\ninfo: %s\n", shorter, screen.text.c_str());
+    CHECK(shorter >= 4);
 }

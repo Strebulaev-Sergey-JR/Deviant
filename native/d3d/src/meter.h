@@ -34,6 +34,7 @@ enum Number : uint32_t {
     Questions,
     Roomless,
     Vain,       // draws left out because nothing would have come of them
+    Shorter,    // draws with a shader made for the numbers they have
     NUMBERS
 };
 
