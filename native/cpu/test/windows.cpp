@@ -329,6 +329,36 @@ static void jumpNowhere() {
     VirtualFree(memory, 0, MEM_RELEASE);
 }
 
+// The last function of a page, with numbers behind it, as runtimes have it: their methods fill whole
+// blocks, and whose memory comes next is anybody's guess. The translator's own may.
+static void codeBeforeNumbers() {
+    constexpr size_t PAGE = 0x1000;
+    auto* const memory = static_cast<uint8_t*>(VirtualAlloc(nullptr, 2 * PAGE, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
+    DWORD before;
+    VirtualProtect(memory + PAGE, PAGE, PAGE_READWRITE, &before);
+    const auto gives = [](uint8_t* at, int number) {
+        const uint8_t code[] = {0xB8, uint8_t(number), uint8_t(number >> 8), 0, 0, 0xC3};
+        memcpy(at, code, sizeof(code));
+        return reinterpret_cast<int (*)()>(at)() == number;
+    };
+    bool good = true;
+    for (int n = 0; n < 8; n++) good &= gives(memory + PAGE - 6 - n * 6, n + 1);
+    MEMORY_BASIC_INFORMATION info = {};
+    VirtualQuery(memory + PAGE, &info, sizeof(info));
+    if (info.Protect != PAGE_READWRITE) printf("       the numbers were left with protection %lx\n", info.Protect);
+    check("code right before numbers", good && info.Protect == PAGE_READWRITE);
+
+    // One that lies in both pages, of which only the part in the second one changes.
+    VirtualProtect(memory + PAGE, PAGE, PAGE_EXECUTE_READWRITE, &before);
+    good = gives(memory + PAGE - 2, 1);
+    for (int n = 0; n < 200; n++) {
+        memory[PAGE] = uint8_t(n);
+        good &= reinterpret_cast<int (*)()>(memory + PAGE - 2)() == (n << 8 | 1);
+    }
+    check("code in two pages", good);
+    VirtualFree(memory, 0, MEM_RELEASE);
+}
+
 // The translator's rooms for code are its own. A page of one that is kept from being written would
 // stop everybody as soon as the room is filled up to there.
 static void rooms() {
@@ -609,6 +639,7 @@ int main() {
     codeForThreads();
     codeBesideWrites();
     jumpNowhere();
+    codeBeforeNumbers();
     threads();
     ring();
     told();
