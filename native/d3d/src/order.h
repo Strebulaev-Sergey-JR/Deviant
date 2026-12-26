@@ -95,6 +95,7 @@ private:
         bool starts = false;  // what comes after the scene begins with it
         bool small = false;   // what follows it is still a part of the scene
         uint32_t agree = 0, needed = 8;
+        uint32_t idle = 0;    // how often nothing followed it though something came later
     };
     static constexpr uint32_t SURE = 60, LONG = 1800;  // frames
 
@@ -112,20 +113,23 @@ private:
     void learn(size_t begins) {
         const size_t last = std::min(begins, events_.size());
         for (size_t i = 0; i < last; i++) {
-            // One that nothing follows says nothing: what the player reads may just not be there.
             bool followed = false;
             for (size_t k = i; k < last; k++) followed |= events_[k].things != 0;
             Known& k = known_[events_[i].place];
-            if (!followed || k.small || ++k.agree < k.needed) continue;
-            k.small = true;
-            k.starts = false;
+            if (followed && !k.small && ++k.agree >= k.needed) {
+                k.small = true;
+                k.starts = false;
+            }
+            // One that nothing follows says little: what the player reads may just not be there. But when that
+            // is seen to begin later it no longer begins here, unless something is drawn here again.
+            if (!followed && k.starts && begins < events_.size() && ++k.idle >= 8) k.starts = false;
         }
         if (begins < events_.size()) {
             Known& k = known_[events_[begins].place];
             if (k.small) k.needed = std::min(k.needed * 2, 1000u);
             k.starts = true;
             k.small = false;
-            k.agree = 0;
+            k.agree = k.idle = 0;
         }
     }
 

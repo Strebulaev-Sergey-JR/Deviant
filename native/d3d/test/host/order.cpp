@@ -130,6 +130,14 @@ int main() {
     // What the player reads has a picture of its own, which is laid over the scene at the end.
     SIZES(settled("200 a 20! A"), ".###");
     {
+        // Where it was held to begin at first it no longer does once it is seen to begin later.
+        gd::Order order;
+        SIZES(settled(order, "200 a~ 10! B"), ".###");
+        SIZES(settled(order, "200 a~ b c 20 d"), "...###");
+        // But something that is drawn there again may be text.
+        SIZES(draw(order, "200 a~ 10! B"), "..##");
+    }
+    {
         // Half of the scene comes behind an effect. That does not become text when the text goes.
         gd::Order order;
         SIZES(settled(order, "100 a 60 b 16 c"), "...###");
