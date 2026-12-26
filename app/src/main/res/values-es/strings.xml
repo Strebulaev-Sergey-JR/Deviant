@@ -760,4 +760,7 @@
     <string name="notify_stopped">Android había detenido las notificaciones de mensajes. Para mantenerlas, quita el límite de batería a Deviant.</string>
     <string name="notify_open_settings">Abrir ajustes</string>
     <string name="notify_allow_battery">Ajustes de batería</string>
+    <string name="chat_react_sticker">Reaccionar con un sticker</string>
+    <string name="chat_search_progress">Buscando… %1$s · Parar</string>
+    <string name="download_after_restart">El reinicio ha interrumpido esta descarga.</string>
 </resources>

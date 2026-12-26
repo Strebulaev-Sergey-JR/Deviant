@@ -653,13 +653,22 @@ class Chat private constructor(private val context: Context, private val session
 
     private fun recent(link: SteamLink, peer: Peer, before: Message?): Pair<List<Message>, Boolean> {
         if (!peer.group) return recent(link, peer.id, PAGE, before)
-        val request = CChatRoom_GetMessageHistory_Request.newBuilder()
+        fun page(time: Int?, ordinal: Int) = CChatRoom_GetMessageHistory_Request.newBuilder()
             .setChatGroupId(peer.id)
             .setChatId(peer.room)
             .setMaxCount(PAGE)
-        if (before != null) request.setLastTime(before.time.toInt()).setLastOrdinal(before.ordinal)
-        val reply = answer(service<ChatRoom>(link).getMessageHistory(request.build()))
-        val said = reply.messagesList.filter { !it.hasServerMessage() && !it.deleted }
+            .also { if (time != null) it.setLastTime(time).setLastOrdinal(ordinal) }
+            .let { answer(service<ChatRoom>(link).getMessageHistory(it.build())) }
+        var reply = page(before?.time?.toInt(), before?.ordinal ?: 0)
+        var said = reply.messagesList.filter { !it.hasServerMessage() && !it.deleted }
+        // A page of nothing but who came and went is not the end of what was written: it is passed over.
+        var passed = 0
+        while (said.isEmpty() && reply.moreAvailable && reply.messagesCount > 0 && passed++ < PASSED) {
+            Thread.sleep(500)
+            val oldest = reply.messagesList.minByOrNull { it.serverTimestamp.toLong() shl 32 or (it.ordinal.toLong() and 0xFFFFFFFFL) }!!
+            reply = page(oldest.serverTimestamp, oldest.ordinal)
+            said = reply.messagesList.filter { !it.hasServerMessage() && !it.deleted }
+        }
         val nameless = said.map { SteamID(whole(it.sender)) }.distinct()
             .filter { handler(link).getFriendPersonaName(it).isNullOrEmpty() }
         if (nameless.isNotEmpty()) {
@@ -936,6 +945,8 @@ class Chat private constructor(private val context: Context, private val session
         private const val GAME = 0x43484147
         private const val FIRST_ACCOUNT = 76561197960265728L
         private const val PAGE = 50
+        /** How many pages with nothing written on them are gone past at one asking. */
+        private const val PASSED = 20
         private const val PREVIEWS = 30
         private const val WRITING = 12_000L
         private const val TYPED_EVERY = 5_000L

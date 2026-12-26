@@ -101,6 +101,16 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
 
     private var fetching = false
     private var olderFailed = false
+
+    /** The player has stopped the search from going further back. */
+    private var stopped = false
+    private val nextPage = Runnable { earlier(asked = true) }
+
+    /** A search goes back by itself, a page at a time, until Steam has no more or the player stops it. */
+    private val searching get() = query.isNotEmpty() && !stopped && !olderFailed && talks.hasOlder(peer)
+
+    /** The words of each message as a search reads them: a long history is gone through at every letter. */
+    private val bodies = HashMap<String, String>()
     private var unreachable = false
     private var tight = false
     private var query = ""
@@ -158,11 +168,22 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
         content.findViewById<View>(R.id.talk_invite).setOnClickListener { invite() }
         content.findViewById<View>(R.id.talk_link).setOnClickListener { load() }
         content.findViewById<View>(R.id.talk_search_close).setOnClickListener { closeSearch() }
-        older.setOnClickListener { earlier(asked = true) }
+        older.setOnClickListener {
+            if (searching) {
+                stopped = true
+                content.removeCallbacks(nextPage)
+                show()
+            } else {
+                stopped = false
+                earlier(asked = true)
+            }
+        }
         down.setOnClickListener { toEnd() }
         search.addTextChangedListener(watcher { text ->
             query = text.trim()
+            if (query.isEmpty()) stopped = false
             if (panel.filled) show()
+            seek()
         })
         line.setOnEditorActionListener { _, action, _ -> (action == EditorInfo.IME_ACTION_SEND).also { if (it) write() } }
         // What was not sent last time is where it was left.
@@ -194,6 +215,7 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
 
     fun hidden() {
         talks.reading = null
+        content.removeCallbacks(nextPage)
         activity.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(line.windowToken, 0)
     }
 
@@ -274,6 +296,7 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
                 }
                 show()
                 settled = true
+                seek()
             }.onFailure {
                 // Old messages left standing would pass for all there is.
                 unreachable = panel.filled
@@ -294,7 +317,14 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
             fetching = false
             olderFailed = result.isFailure
             show()
+            seek()
         }
+    }
+
+    /** The next page of a search, after a pause: Steam is not to be asked without a rest. */
+    private fun seek() {
+        content.removeCallbacks(nextPage)
+        if (searching && talks.reading == peer) content.postDelayed(nextPage, SEARCH_PAUSE)
     }
 
     private fun key(message: Message): Any = Triple(message.time, message.ordinal, message.mine)
@@ -302,7 +332,9 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
     private fun show() {
         val before = rows.items
         val all = talks.talk(peer)
-        val messages = if (query.isEmpty()) all else all.filter { Rich.of(it.text).body.contains(query, ignoreCase = true) }
+        val messages = if (query.isEmpty()) all else all.filter {
+            bodies.getOrPut(it.text) { Rich.of(it.text).body }.contains(query, ignoreCase = true)
+        }
         val grown = messages.size - before.size
         val tail = before.lastOrNull()
         // What has come below, not what was fetched above or has changed where it stands.
@@ -333,7 +365,8 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
         // How far a photo has got is not part of the message.
         if (messages.any { it.photo != null }) rows.notifyDataSetChanged()
         content.findViewById<TextView>(R.id.talk_none).apply {
-            visibility = if (messages.isEmpty()) View.VISIBLE else View.GONE
+            // Not found is not said while there is still where to look.
+            visibility = if (messages.isEmpty() && !searching) View.VISIBLE else View.GONE
             setText(if (query.isEmpty()) R.string.chat_no_messages else R.string.chat_not_found)
         }
         strip()
@@ -370,13 +403,14 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
     private fun olderPill() {
         val words = when {
             !panel.filled -> null
-            fetching -> R.string.chat_loading_older
-            olderFailed -> R.string.try_again
-            query.isNotEmpty() && talks.hasOlder(peer) -> R.string.chat_search_older
+            olderFailed -> activity.getString(R.string.try_again)
+            searching -> talks.talk(peer).firstOrNull()?.let { activity.getString(R.string.chat_search_progress, day(it.time)) }
+            fetching -> activity.getString(R.string.chat_loading_older)
+            query.isNotEmpty() && talks.hasOlder(peer) -> activity.getString(R.string.chat_search_older)
             else -> null
         }
         older.visibility = if (words == null) View.GONE else View.VISIBLE
-        if (words != null) older.setText(words)
+        older.text = words
     }
 
     private fun banner() {
@@ -459,11 +493,13 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
 
     private fun photo() = host.pickPhoto { talks.photo(peer, it) }
 
-    private fun sticker() = talks.stickers { result ->
+    private fun sticker() = pickOwnSticker { talks.send(peer, stickerMessage(it)) }
+
+    private fun pickOwnSticker(chosen: (String) -> Unit) = talks.stickers { result ->
         if (activity.isDestroyed) return@stickers
         result.onSuccess { names ->
             if (names.isEmpty()) activity.toast(R.string.chat_no_stickers)
-            else pickSticker(activity, host.images, names) { talks.send(peer, stickerMessage(it)) }
+            else pickSticker(activity, host.images, names, chosen)
         }.onFailure { activity.toast(host.describe(it)) }
     }
 
@@ -499,8 +535,13 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
     private fun choices(message: Message, words: String) {
         val choices = mutableListOf<Choice>()
         when (message.delivery) {
-            Delivery.SENT -> if (message.photo == null) choices += Choice(R.drawable.ic_smile, R.string.chat_react) {
-                pickOwnFace { react(message, ":$it:", sticker = false, on = true) }
+            Delivery.SENT -> if (message.photo == null) {
+                choices += Choice(R.drawable.ic_smile, R.string.chat_react) {
+                    pickOwnFace { react(message, ":$it:", sticker = false, on = true) }
+                }
+                choices += Choice(R.drawable.ic_layers, R.string.chat_react_sticker) {
+                    pickOwnSticker { react(message, it, sticker = true, on = true) }
+                }
             }
             Delivery.FAILED -> {
                 choices += Choice(R.drawable.ic_send, R.string.try_again) { talks.retry(peer, message) }
@@ -743,8 +784,10 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
             }
             val picture = ImageView(activity)
             val address = if (reaction.sticker) Rich.of(stickerMessage(bare)).picture else Rich.face(bare)
-            if (address != null) host.images.plain(picture, address, view.px(20))
-            chip.addView(picture, LinearLayout.LayoutParams(view.px(20), view.px(20)))
+            // A sticker is a whole drawing, and too small to make out at the size of a face.
+            val side = view.px(if (reaction.sticker) 28 else 20)
+            if (address != null) host.images.plain(picture, address, side)
+            chip.addView(picture, LinearLayout.LayoutParams(side, side))
             chip.addView(
                 TextView(activity, null, 0, R.style.Note).apply {
                     text = reaction.count.toString()
@@ -759,5 +802,8 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
     private companion object {
         /** Messages of one person no further apart than this, in seconds, stand together. */
         const val TOGETHER = 180L
+
+        /** Between one page of a search and the next, in milliseconds. */
+        const val SEARCH_PAUSE = 1_000L
     }
 }

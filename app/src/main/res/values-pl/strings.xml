@@ -760,4 +760,7 @@
     <string name="notify_stopped">Android zatrzymał powiadomienia o wiadomościach. Aby działały, wyłącz ograniczenia baterii dla Deviant.</string>
     <string name="notify_open_settings">Otwórz ustawienia</string>
     <string name="notify_allow_battery">Ustawienia baterii</string>
+    <string name="chat_react_sticker">Zareaguj naklejką</string>
+    <string name="chat_search_progress">Szukanie… %1$s · Zatrzymaj</string>
+    <string name="download_after_restart">Ponowne uruchomienie przerwało to pobieranie.</string>
 </resources>

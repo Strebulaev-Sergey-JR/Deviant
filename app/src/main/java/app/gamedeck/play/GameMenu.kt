@@ -183,10 +183,7 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
         more.group()
         more.action(R.drawable.ic_library, R.string.game_minimise, opens = false) { game.minimise() }
         more.action(R.drawable.ic_exit, R.string.quit_game, danger = true) {
-            game.ask(game.getString(R.string.quit_question), R.string.quit_game) {
-                game.closeMenu()
-                game.quit()
-            }
+            game.ask(game.getString(R.string.quit_question), R.string.quit_game, done = game::quit)
         }
         more.action(R.drawable.ic_report, R.string.report_problem) {
             game.closeMenu()

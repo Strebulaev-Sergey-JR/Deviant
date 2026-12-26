@@ -6,6 +6,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -262,7 +263,7 @@ class DownloadService : Service() {
                 .setContentTitle(name)
                 .setContentText(getString(R.string.download_paused))
                 .setContentIntent(open(this, appId, ShellActivity.SHOW))
-                .addAction(action(R.string.resume_short, again(appId, name, mobile)))
+                .addAction(action(this, R.string.resume_short, again(this, appId, name, mobile)))
                 .setAutoCancel(true)
                 .build(),
         )
@@ -484,8 +485,8 @@ class DownloadService : Service() {
             .setAutoCancel(true)
             .setContentIntent(open(this, appId, ShellActivity.SHOW))
         builder.addAction(
-            if (failed == null) action(R.string.play, open(this, appId, ShellActivity.PLAY))
-            else action(R.string.try_again, again(appId, name, anyNetwork = false)),
+            if (failed == null) action(this, R.string.play, open(this, appId, ShellActivity.PLAY))
+            else action(this, R.string.try_again, again(this, appId, name, anyNetwork = false)),
         )
         getSystemService(NotificationManager::class.java).notify(TAG_END, appId, builder.build())
     }
@@ -516,17 +517,8 @@ class DownloadService : Service() {
         if (wifi.isHeld) wifi.release()
     }
 
-    private fun action(words: Int, what: PendingIntent) = Notification.Action.Builder(null, getString(words), what).build()
-
-    private fun again(appId: Int, name: String, anyNetwork: Boolean) = PendingIntent.getForegroundService(
-        this,
-        appId,
-        Intent(this, DownloadService::class.java).setAction(if (anyNetwork) ACTION_MOBILE else null)
-            .putExtra(EXTRA_APP, appId).putExtra(EXTRA_NAME, name).putExtra(EXTRA_MOBILE, anyNetwork),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
-
     private fun pausing() = action(
+        this,
         R.string.pause,
         PendingIntent.getService(
             this,
@@ -554,7 +546,7 @@ class DownloadService : Service() {
 
     private fun waitingFor(appId: Int, name: String): Notification = ongoing(name, appId)
         .setContentText(getString(R.string.download_waiting))
-        .addAction(action(R.string.use_mobile_data, again(appId, name, anyNetwork = true)))
+        .addAction(action(this, R.string.use_mobile_data, again(this, appId, name, anyNetwork = true)))
         .addAction(pausing())
         .build()
 
@@ -589,6 +581,17 @@ class DownloadService : Service() {
             Intent(context, ShellActivity::class.java).setAction(what).putExtra(ShellActivity.EXTRA_GAME, appId)
                 // Brought up over a game that is put away, not opened a second time on top of it.
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        private fun action(context: Context, words: Int, what: PendingIntent) =
+            Notification.Action.Builder(null, context.getString(words), what).build()
+
+        private fun again(context: Context, appId: Int, name: String, anyNetwork: Boolean) = PendingIntent.getForegroundService(
+            context,
+            appId,
+            Intent(context, DownloadService::class.java).setAction(if (anyNetwork) ACTION_MOBILE else null)
+                .putExtra(EXTRA_APP, appId).putExtra(EXTRA_NAME, name).putExtra(EXTRA_MOBILE, anyNetwork),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
@@ -637,6 +640,25 @@ class DownloadService : Service() {
             }
         }
 
+        /** Says that a download was cut off, with a button that goes on with it. */
+        fun offerResume(context: Context) {
+            val going = DownloadQueue.going(context) ?: return
+            channels(context)
+            context.getSystemService(NotificationManager::class.java).notify(
+                TAG_END,
+                going.appId,
+                Notification.Builder(context, CHANNEL)
+                    .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                    .setContentTitle(going.name)
+                    .setContentText(context.getString(R.string.download_after_restart))
+                    .setStyle(Notification.BigTextStyle().bigText(context.getString(R.string.download_after_restart)))
+                    .setContentIntent(open(context, going.appId, ShellActivity.SHOW))
+                    .addAction(action(context, R.string.resume_short, again(context, going.appId, going.name, going.mobile)))
+                    .setAutoCancel(true)
+                    .build(),
+            )
+        }
+
         /** Says that a download stands still while a game is played. Its next start takes this back. */
         fun sayPaused(context: Context, appId: Int, name: String) {
             channels(context)
@@ -652,6 +674,20 @@ class DownloadService : Service() {
                     .setAutoCancel(true)
                     .build(),
             )
+        }
+    }
+}
+
+/** Downloads and the line behind them go on after a restart of the phone or an update of the app. */
+class DownloadBoot : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            // From Android 15 on, the news of a start of the phone may not start a service that
+            // downloads. A touch of a notification may.
+            Intent.ACTION_BOOT_COMPLETED ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) DownloadService.offerResume(Language.wrap(context))
+                else DownloadService.resume(context)
+            Intent.ACTION_MY_PACKAGE_REPLACED -> DownloadService.resume(context)
         }
     }
 }

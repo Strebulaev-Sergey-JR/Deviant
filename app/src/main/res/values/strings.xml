@@ -764,4 +764,7 @@
     <string name="notify_stopped">Android had stopped message notifications. To keep them on, let Deviant run without battery limits.</string>
     <string name="notify_open_settings">Open settings</string>
     <string name="notify_allow_battery">Battery settings</string>
+    <string name="chat_react_sticker">React with a sticker</string>
+    <string name="chat_search_progress">Searching… %1$s · Stop</string>
+    <string name="download_after_restart">The restart cut this download off.</string>
 </resources>

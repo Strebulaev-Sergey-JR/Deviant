@@ -760,4 +760,7 @@
     <string name="notify_stopped">Android がメッセージ通知を停止していました。継続するには Deviant の電池制限を解除してください。</string>
     <string name="notify_open_settings">設定を開く</string>
     <string name="notify_allow_battery">電池の設定</string>
+    <string name="chat_react_sticker">ステッカーでリアクション</string>
+    <string name="chat_search_progress">検索中… %1$s · 停止</string>
+    <string name="download_after_restart">再起動でダウンロードが中断されました。</string>
 </resources>

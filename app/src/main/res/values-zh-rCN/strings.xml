@@ -760,4 +760,7 @@
     <string name="notify_stopped">Android 曾停止消息通知。要保持通知，请取消对 Deviant 的电池限制。</string>
     <string name="notify_open_settings">打开设置</string>
     <string name="notify_allow_battery">电池设置</string>
+    <string name="chat_react_sticker">用贴纸回应</string>
+    <string name="chat_search_progress">正在搜索… %1$s · 停止</string>
+    <string name="download_after_restart">手机重启中断了此下载。</string>
 </resources>

@@ -760,4 +760,7 @@
     <string name="notify_stopped">Android가 메시지 알림을 중지했었습니다. 유지하려면 Deviant의 배터리 제한을 해제하세요.</string>
     <string name="notify_open_settings">설정 열기</string>
     <string name="notify_allow_battery">배터리 설정</string>
+    <string name="chat_react_sticker">스티커로 반응</string>
+    <string name="chat_search_progress">검색 중… %1$s · 중지</string>
+    <string name="download_after_restart">다시 시작되어 다운로드가 중단되었습니다.</string>
 </resources>

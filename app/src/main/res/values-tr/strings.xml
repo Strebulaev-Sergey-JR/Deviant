@@ -760,4 +760,7 @@
     <string name="notify_stopped">Android mesaj bildirimlerini durdurmuştu. Sürmeleri için Deviant’ın pil kısıtlamasını kaldır.</string>
     <string name="notify_open_settings">Ayarları aç</string>
     <string name="notify_allow_battery">Pil ayarları</string>
+    <string name="chat_react_sticker">Çıkartmayla tepki ver</string>
+    <string name="chat_search_progress">Aranıyor… %1$s · Durdur</string>
+    <string name="download_after_restart">Yeniden başlatma bu indirmeyi yarıda kesti.</string>
 </resources>

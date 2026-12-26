@@ -760,4 +760,7 @@
     <string name="notify_stopped">Android hatte die Nachrichten-Benachrichtigungen gestoppt. Damit sie bleiben, hebe die Akkubeschränkung für Deviant auf.</string>
     <string name="notify_open_settings">Einstellungen öffnen</string>
     <string name="notify_allow_battery">Akku-Einstellungen</string>
+    <string name="chat_react_sticker">Mit Sticker reagieren</string>
+    <string name="chat_search_progress">Suche… %1$s · Stopp</string>
+    <string name="download_after_restart">Der Neustart hat diesen Download unterbrochen.</string>
 </resources>

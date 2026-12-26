@@ -97,7 +97,13 @@ class GameActivity : Activity(), Desktop.Events {
     private var typing = false
     @Volatile private var paused = false
     @Volatile private var rested = false
-    private var visible = false
+    @Volatile private var visible = false
+
+    /** Come back to: the game stays stopped until the player is out of the menu. */
+    private var waitsForPlayer = false
+
+    /** From when on a game that was stopped has a picture again. */
+    private var pictureFrom = 0L
     private var audio: AudioFocusRequest? = null
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(Language.wrap(base))
@@ -568,7 +574,7 @@ class GameActivity : Activity(), Desktop.Events {
             val seconds = (SystemClock.elapsedRealtime() - began) / 1000
             if (paused) {
                 // Android does not say so to a game that it keeps running in the background.
-                if (!rested && Memory.runningOut(this)) runOnUiThread(::rest)
+                if (!visible && !rested && Memory.runningOut(this)) runOnUiThread(::rest)
             } else {
                 val programs = WinePrograms.alive()
                 Report.sample(this, seconds, programs)
@@ -732,6 +738,10 @@ class GameActivity : Activity(), Desktop.Events {
             takeMovesAtOnce()
             takeMouse()
         }
+        if (waitsForPlayer && visible && !covered) {
+            waitsForPlayer = false
+            resumeGame()
+        }
     }
 
     /** Whether something is over the game that has all that is pressed. */
@@ -814,7 +824,13 @@ class GameActivity : Activity(), Desktop.Events {
         coverControls()
     }
 
-    fun takeScreenshot() = Screenshot.take(this, title(), desktop?.surface())
+    fun takeScreenshot() {
+        if (!visible) return
+        // The picture of a game that was stopped is empty until it has drawn again.
+        val early = pictureFrom - SystemClock.elapsedRealtime()
+        if (early <= 0) Screenshot.take(this, title(), desktop?.surface())
+        else root.postDelayed(::takeScreenshot, minOf(early, FIRST_PICTURE))
+    }
 
     fun sendReport(note: String = "") = Report.send(this, title(), note)
 
@@ -827,6 +843,8 @@ class GameActivity : Activity(), Desktop.Events {
 
     /** Over to the app, with the game waiting where it is, to be come back to. */
     fun minimise() {
+        // It stays stopped on the way out.
+        waitsForPlayer = false
         closeMenu()
         startActivity(Intent(this, ShellActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
     }
@@ -846,12 +864,15 @@ class GameActivity : Activity(), Desktop.Events {
         root.removeCallbacks(closeLibrary)
         // What was put away is not worth bringing back for a game that ends.
         putAway = null
+        // Only programs that run can be asked to end.
+        waitsForPlayer = false
+        resumeGame()
+        closeMenu()
         lastRun(this).delete()
         trial?.left()
         trial = null
         waiting(R.string.closing)
         Thread {
-            resumeGame()
             wine.stop()
             light?.finish()
             Thread.sleep(EXIT_GRACE)
@@ -999,12 +1020,17 @@ class GameActivity : Activity(), Desktop.Events {
         visible = true
         val returned = paused && shown
         trial?.back()
-        resumeGame()
+        // A game that is come back to waits in the menu. One that was putting its memory away stops at once.
+        if (returned) freeze.run() else resumeGame()
         // A controller may have been plugged in or taken away meanwhile.
         showControls()
         social?.shown()
-        // The game goes on at once: in the menu the player has a moment before its controls are theirs.
-        if (returned) openMenu()
+        if (returned) {
+            openMenu()
+            waitsForPlayer = true
+            // Goes on at once if nothing could be put over it.
+            coverControls()
+        }
         // The app may have been looked at meanwhile: its memory is taken back for the game.
         if (shown) {
             root.removeCallbacks(closeLibrary)
@@ -1016,9 +1042,8 @@ class GameActivity : Activity(), Desktop.Events {
         super.onNewIntent(intent)
         social?.take(intent)
         if (visible) social?.shown()
-        // Posted, so that the game is on view and running again before it is ended.
+        // Posted, so that the game is on view before it is ended.
         if (intent.getBooleanExtra(ShellActivity.EXTRA_QUIT, false)) root.post {
-            closeMenu()
             if (desktop == null) cancelStart() else quit()
         }
     }
@@ -1050,8 +1075,12 @@ class GameActivity : Activity(), Desktop.Events {
     }
 
     private fun pause() {
-        paused = true
-        rested = false
+        waitsForPlayer = false
+        // One that still waited has its memory where it was put.
+        if (!paused) {
+            paused = true
+            rested = false
+        }
         freeze.run()
     }
 
@@ -1060,13 +1089,13 @@ class GameActivity : Activity(), Desktop.Events {
      * it is, and going back to it takes no time at all.
      */
     private fun rest() {
-        if (!paused || rested) return
+        if (!paused || rested || visible) return
         rested = true
         val stays = browser?.paused.orEmpty()
         thread(name = "rest") {
             val memory = PutAway.of(WinePrograms.alive().map { it.pid } - stays)
             runOnUiThread {
-                if (!paused) return@runOnUiThread
+                if (!paused || visible) return@runOnUiThread
                 putAway = memory
                 putToRest()
             }
@@ -1101,6 +1130,7 @@ class GameActivity : Activity(), Desktop.Events {
     private fun resumeGame() {
         if (!paused) return
         paused = false
+        pictureFrom = Long.MAX_VALUE
         root.removeCallbacks(freeze)
         val memory = putAway ?: return goOn()
         putAway = null
@@ -1119,6 +1149,7 @@ class GameActivity : Activity(), Desktop.Events {
     private fun goOn() {
         // Steam's browser stays stopped, or it would grow again.
         WinePrograms.signal(OsConstants.SIGCONT, browser?.paused.orEmpty())
+        pictureFrom = SystemClock.elapsedRealtime() + FIRST_PICTURE
         if (shown) status.visibility = View.GONE
     }
 
@@ -1170,6 +1201,7 @@ class GameActivity : Activity(), Desktop.Events {
         private const val REST_TIME = 2_000L
         private const val LONGEST_REST = 20_000L
         private const val LONGEST_RETURN = 4_000L
+        private const val FIRST_PICTURE = 1_000L
         private const val REVEAL_AFTER = 20_000L
         private const val CHORD_HOLD = 800L
         private const val EXIT_GRACE = 4_000L

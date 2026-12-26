@@ -760,4 +760,7 @@
     <string name="notify_stopped">Android зупиняв сповіщення про повідомлення. Щоб вони не зникали, зніміть для Deviant обмеження батареї.</string>
     <string name="notify_open_settings">Відкрити налаштування</string>
     <string name="notify_allow_battery">Налаштування батареї</string>
+    <string name="chat_react_sticker">Реакція стікером</string>
+    <string name="chat_search_progress">Шукаємо… %1$s · Стоп</string>
+    <string name="download_after_restart">Завантаження перервано перезавантаженням телефона.</string>
 </resources>
