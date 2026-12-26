@@ -632,7 +632,7 @@ Reg Translator::wholePlace(const Place& at) {
     return PLACE;
 }
 
-bool Translator::ordered(const Instruction& i) const { return options.strict && !i.free && !isOnStack(i) && i.op != Op::Vector && i.op != Op::Float && i.op != Op::Wide; }
+bool Translator::ordered(const Instruction& i) const { return options.strict && !i.free && (options.everywhere || !isOnStack(i)) && i.op != Op::Vector && i.op != Op::Float && i.op != Op::Wide; }
 
 // The ordered kinds of load and store take no distance, and stop at some addresses that are not a
 // multiple of the size. Machine::unaligned then replaces the one that did.
@@ -2177,7 +2177,7 @@ uint32_t Translator::frameAt(int index) {
 void Translator::findFree() {
     usesFrame = false;
     bases = 0;
-    if (!options.strict) return;
+    if (!options.strict || options.everywhere) return;
     for (const Instruction& i : code) {
         usesFrame |= i.address.base == 5 && i.op != Op::Lea;
         if (i.address.base >= 0) bases |= 1u << i.address.base;

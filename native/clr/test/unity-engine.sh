@@ -21,4 +21,5 @@ msbuild=$('/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe'
 # Some of its many parts are of no use here, so that only the library itself has to be there.
 "$(cygpath "$msbuild")" 'msvc\mono.sln' /m /v:m /nologo /t:Build "/p:Configuration=Release;Platform=x64;PlatformToolset=v143;MONO_TARGET_GC=boehm;MONO_USE_STATIC_C_RUNTIME=true" > make.log 2>&1 || grep -a ' error ' make.log | sort -u | head -40
 cp msvc/build/boehm/x64/bin/Release/mono-2.0-bdwgc.dll "$out/"
+find . -name "mono-2.0-bdwgc.pdb" -size +100k -exec cp {} "$out/" \;
 ls -l "$out"

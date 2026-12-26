@@ -2,11 +2,13 @@
 # Runs passes of the comparison in the app on a real Android system: there both engines have the Wine
 # and the translator that a player has. Usage: device.sh INPUT_FOLDER RESULTS_FOLDER compare|endure|endure-theirs|ending|leave|leave-theirs
 set -uo pipefail
-input=$1 results=$2 what=$3
+input=$1 results=$2 what=$3 way=$4
 here=$(dirname "$(realpath "$0")")
 mkdir -p "$results"
 package=app.gamedeck
-launch=0
+launch=0 translator=OWN more=
+[ "$way" = fex ] && translator=READY
+[ "$way" = everywhere ] && more=';GAMEDECK_TEST_EVERYWHERE=1'
 device() { timeout 180 adb -s localhost:5555 "$@"; }
 on() { device shell "$@"; }
 as_app() { on "run-as $package sh -c '$1'"; }
@@ -30,7 +32,7 @@ rm "$results/passes.tar"
 # The app may open that file but not list the folder.
 as_app "tar -C files/test -xf /data/local/tmp/passes.tar" || exit 1
 # Our translator is asked for by its name, and the log has to show that it was there.
-echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false,"translator":"OWN"}' > "$results/0.json"
+echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false,"x86":"'"$translator"'"}' > "$results/0.json"
 device push "$results/0.json" /data/local/tmp/0.json > /dev/null
 as_app "cp /data/local/tmp/0.json files/settings/0.json"
 
@@ -39,7 +41,7 @@ run() { # name, program and arguments, the most minutes
   launch=$((launch + 1))
   on am force-stop $package
   as_app "rm -f files/wine/prefix/drive_c/gamedeck-test.log"
-  on "am start -n $package/.play.GameActivity --el launch $launch --es program 'Z:\\data\\user\\0\\$package\\files\\test\\$2' --es variables 'WINEDEBUG=err+all,+loaddll'"
+  on "am start -n $package/.play.GameActivity --el launch $launch --es program 'Z:\\data\\user\\0\\$package\\files\\test\\$2' --es variables 'WINEDEBUG=err+all,+loaddll$more'"
   for n in $(seq $(($3 * 6))); do
     sleep 10
     said | grep -q '^passes begun' && break
@@ -54,7 +56,7 @@ run() { # name, program and arguments, the most minutes
   local ours fex
   ours=$(grep -c 'loaddll:.*gamedeckcpu64' "$results/$1.wine.txt") fex=$(grep -ci 'loaddll:.*\(libarm64ecfex\|xtajit\)' "$results/$1.wine.txt")
   echo "$1: our translator was loaded $ours times, another one $fex times"
-  [ "$ours" -gt 0 ] && [ "$fex" = 0 ] || failed=1
+  if [ "$way" = fex ]; then [ "$ours" = 0 ] && [ "$fex" -gt 0 ] || failed=1; else [ "$ours" -gt 0 ] && [ "$fex" = 0 ] || failed=1; fi
   grep -q '^passes begun [1-9][0-9]*, ended [1-9][0-9]*, stood still 0, hung at their end 0, broken off 0$' "$results/$1.log" || { echo "$1: not every pass came to its end"; tail -30 "$results/$1.wine.txt" | cut -c1-200; failed=1; }
 }
 
@@ -65,7 +67,8 @@ elif [ "$what" = endure-theirs ]; then
 elif [ "$what" = leave ]; then
   for engine in ours theirs; do run "leave-$engine" "passes.exe|leave|25|3|$engine" 35; done
 elif [ "$what" = leave-theirs ]; then
-  run leave-theirs "passes.exe|leave|45|3|theirs" 55
+  run "leave-$way" "passes.exe|leave-steps|45|3|theirs" 55
+  for name in $(as_app "ls files/test" | tr -d "\r" | grep "^dump-"); do as_app "cat files/test/$name" > "$results/$way-$name"; done
 elif [ "$what" = ending ]; then
   run ending "ending.exe|40|4|C:\\gamedeck-test.log" 60
 else

@@ -125,6 +125,7 @@ struct Ran {
 struct Options {
     bool wide = false;    // 64-bit code
     bool strict = true;   // other threads see memory change in the order x86 promises
+    bool everywhere = false;  // even where nobody else looks, as far as is known
     Loads loads = Loads::Acquire;
     Stores stores = Stores::Release;
     Extras extras;

@@ -34,6 +34,11 @@ bool begin(bool wide, bool (*foreign)(void*, uint64_t), const void* leave) {
     options.strict = nt::isSet(L"GAMEDECK_CPU_STRICT", true);
     options.extras = system::extras();
     if (options.strict) facts.order = system::fastestOrder(options, options.extras.newer);
+    if (nt::isSet(L"GAMEDECK_TEST_EVERYWHERE", false)) {
+        options.everywhere = true;
+        options.loads = Loads::Acquire;
+        options.stores = Stores::Release;
+    }
     facts.extras = options.extras;
     facts.strict = options.strict;
     facts.loads = options.loads;
