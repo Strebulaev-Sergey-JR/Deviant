@@ -65,7 +65,7 @@
     <string name="report_sent">Report sent, number %1$d. Thank you!</string>
     <string name="report_failed">The report was not sent. Check the internet and try again, or send it another way.</string>
     <!-- Where reports are filed, see server/report. With none set they are shared instead. -->
-    <string name="report_address" translatable="false"></string>
+    <string name="report_address" translatable="false">https://deviant-report.strebulasergey.workers.dev</string>
     <string name="windows_test_question">The test first downloads %1$s and takes about 500 MB of storage.</string>
     <string name="windows_test_running">Checking…</string>
     <string name="windows_test_ok">Everything works</string>
