@@ -467,6 +467,8 @@
     <string name="game_released">출시일</string>
     <string name="game_genres">장르</string>
     <string name="game_requirements">시스템 요구 사항</string>
+    <string name="game_requirements_min">최소</string>
+    <string name="game_requirements_rec">권장</string>
     <string name="game_languages">언어</string>
     <string name="game_reviews">평가</string>
     <string name="game_all_reviews">모든 평가</string>

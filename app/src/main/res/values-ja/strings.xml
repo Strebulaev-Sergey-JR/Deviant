@@ -467,6 +467,8 @@
     <string name="game_released">リリース日</string>
     <string name="game_genres">ジャンル</string>
     <string name="game_requirements">システム要件</string>
+    <string name="game_requirements_min">最低</string>
+    <string name="game_requirements_rec">推奨</string>
     <string name="game_languages">対応言語</string>
     <string name="game_reviews">レビュー</string>
     <string name="game_all_reviews">すべてのレビュー</string>

@@ -467,6 +467,8 @@
     <string name="game_released">Дата выхода</string>
     <string name="game_genres">Жанр</string>
     <string name="game_requirements">Системные требования</string>
+    <string name="game_requirements_min">Минимальные</string>
+    <string name="game_requirements_rec">Рекомендованные</string>
     <string name="game_languages">Языки</string>
     <string name="game_reviews">Отзывы</string>
     <string name="game_all_reviews">Все отзывы</string>

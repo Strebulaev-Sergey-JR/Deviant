@@ -8,6 +8,8 @@ import app.gamedeck.play.ReadyPads
 import app.gamedeck.play.Scripts
 import app.gamedeck.play.Suspects
 import app.gamedeck.play.Unity
+import app.gamedeck.steam.Requirements
+import app.gamedeck.steam.Requirements.Line
 import java.io.File
 import java.nio.file.Files
 import kotlin.math.abs
@@ -33,6 +35,19 @@ private fun starts(bad: Set<Own>, offered: Set<Own> = Own.entries.toSet(), toget
         if (known.suspected(took).isNotEmpty()) known = if (fails) known.failed(took) else known.good(took)
     }
     return all to known
+}
+
+private fun requirements() {
+    same(
+        "what the store says of a computer",
+        Requirements.lines(
+            "<strong>Minimum:</strong><br><ul class=\"bb_ul\"><li>Requires a 64-bit system<br></li>" +
+                "<li><strong>OS *:</strong> Windows 10<br></li><li><strong>Memory</strong>: 12&nbsp;GB<br></li></ul>",
+        ),
+        listOf(Line(null, "Requires a 64-bit system"), Line("OS", "Windows 10"), Line("Memory", "12 GB")),
+    )
+    same("a label apart from its words", Requirements.lines("<strong>Notes:</strong><br><strong>Sound:</strong><br>Any &amp; all"), listOf(Line("Sound", "Any & all")))
+    same("nothing at all", Requirements.lines(""), emptyList<Line>())
 }
 
 private fun suspects() {
@@ -194,6 +209,7 @@ private fun presses() {
 /** What the app decides by itself and needs no phone for. */
 fun main() {
     suspects()
+    requirements()
     arguments()
     csharp()
     pads()

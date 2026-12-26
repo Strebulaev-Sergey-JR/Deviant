@@ -467,6 +467,8 @@
     <string name="game_released">发行日期</string>
     <string name="game_genres">类型</string>
     <string name="game_requirements">系统需求</string>
+    <string name="game_requirements_min">最低配置</string>
+    <string name="game_requirements_rec">推荐配置</string>
     <string name="game_languages">语言</string>
     <string name="game_reviews">评测</string>
     <string name="game_all_reviews">全部评测</string>

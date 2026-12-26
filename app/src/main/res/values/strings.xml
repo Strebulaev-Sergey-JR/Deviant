@@ -471,6 +471,8 @@
     <string name="game_released">Release date</string>
     <string name="game_genres">Genre</string>
     <string name="game_requirements">System requirements</string>
+    <string name="game_requirements_min">Minimum</string>
+    <string name="game_requirements_rec">Recommended</string>
     <string name="game_languages">Languages</string>
     <string name="game_reviews">Reviews</string>
     <string name="game_all_reviews">All reviews</string>

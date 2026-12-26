@@ -467,6 +467,8 @@
     <string name="game_released">Çıkış tarihi</string>
     <string name="game_genres">Tür</string>
     <string name="game_requirements">Sistem gereksinimleri</string>
+    <string name="game_requirements_min">Minimum</string>
+    <string name="game_requirements_rec">Önerilen</string>
     <string name="game_languages">Diller</string>
     <string name="game_reviews">İncelemeler</string>
     <string name="game_all_reviews">Tüm incelemeler</string>

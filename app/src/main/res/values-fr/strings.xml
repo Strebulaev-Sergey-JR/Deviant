@@ -467,6 +467,8 @@
     <string name="game_released">Date de sortie</string>
     <string name="game_genres">Genre</string>
     <string name="game_requirements">Configuration requise</string>
+    <string name="game_requirements_min">Minimale</string>
+    <string name="game_requirements_rec">Recommandée</string>
     <string name="game_languages">Langues</string>
     <string name="game_reviews">Évaluations</string>
     <string name="game_all_reviews">Toutes les évaluations</string>

@@ -467,6 +467,8 @@
     <string name="game_released">Дата виходу</string>
     <string name="game_genres">Жанр</string>
     <string name="game_requirements">Системні вимоги</string>
+    <string name="game_requirements_min">Мінімальні</string>
+    <string name="game_requirements_rec">Рекомендовані</string>
     <string name="game_languages">Мови</string>
     <string name="game_reviews">Відгуки</string>
     <string name="game_all_reviews">Усі відгуки</string>

@@ -467,6 +467,8 @@
     <string name="game_released">Data wydania</string>
     <string name="game_genres">Gatunek</string>
     <string name="game_requirements">Wymagania systemowe</string>
+    <string name="game_requirements_min">Minimalne</string>
+    <string name="game_requirements_rec">Zalecane</string>
     <string name="game_languages">Języki</string>
     <string name="game_reviews">Recenzje</string>
     <string name="game_all_reviews">Wszystkie recenzje</string>
