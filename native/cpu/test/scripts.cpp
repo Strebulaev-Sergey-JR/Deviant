@@ -60,6 +60,17 @@ inline double wide(float value) {
     return result;
 }
 
+inline double root(double value) {
+#if defined(__x86_64__)
+    asm("sqrtsd %0, %0" : "+x"(value));
+#elif defined(__i386__)
+    asm("fsqrt" : "+t"(value));
+#else
+    asm("fsqrt %d0, %d0" : "+w"(value));
+#endif
+    return value;
+}
+
 uint32_t bitsOf(float value) {
     uint32_t bits;
     __builtin_memcpy(&bits, &value, 4);
@@ -114,7 +125,7 @@ SCRIPT WAY Vector plus(Vector a, Vector b) { return vector(float(wide(a.x) + wid
 SCRIPT WAY Vector minus(Vector a, Vector b) { return vector(float(wide(a.x) - wide(b.x)), float(wide(a.y) - wide(b.y)), float(wide(a.z) - wide(b.z))); }
 SCRIPT WAY Vector times(Vector a, float by) { return vector(float(wide(a.x) * wide(by)), float(wide(a.y) * wide(by)), float(wide(a.z) * wide(by))); }
 SCRIPT WAY float dot(Vector a, Vector b) { return float(wide(a.x) * wide(b.x) + wide(a.y) * wide(b.y) + wide(a.z) * wide(b.z)); }
-SCRIPT WAY float lengthOf(Vector a) { return float(__builtin_sqrt(wide(dot(a, a)))); }
+SCRIPT WAY float lengthOf(Vector a) { return float(root(wide(dot(a, a)))); }
 SCRIPT WAY float within(float value, float least, float most) { return value < least ? least : value > most ? most : value; }
 
 SCRIPT WAY Turn turned(Turn a, Turn b) {
