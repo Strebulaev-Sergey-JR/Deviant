@@ -23,7 +23,7 @@ run() { # what to call it, and how
   shift
   "$@" > out.log 2>&1 || echo "$name ended with $?"
   grep -q '^over' out.log || { echo "== $name"; head -c 4000 out.log; }
-  sed -n "s/^\(start\|turn\|frames\|large\|paced\|memory\) /$name &/p" out.log >> all.log
+  sed -n "s/^\(start\|turn\|frames\|large\|paced\|memory\) /$name &/p" out.log | tee -a all.log
 }
 ours timeout 300 wine clr-prepare.exe ./mono-2.0-bdwgc.dll managed run.exe store > prepare.log 2>&1 || head -c 3000 store/verdict
 tail -1 store/verdict
@@ -36,7 +36,7 @@ for turn in 1 2 3; do
 done
 # A phone has far less memory left than this computer, so something else takes the rest of it.
 sudo swapoff -a
-for left in 1574 800 400; do
+for left in 1574 800 600; do   # with less the computer itself may give up
   python3 -c '
 import sys, time
 free = next(int(line.split()[1]) for line in open("/proc/meminfo") if line.startswith("MemAvailable")) >> 10
@@ -56,7 +56,6 @@ run theirs-free theirs timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed man
 run theirs-free-in-steps theirs timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Level steps
 run ours-free ours timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Level
 run ours-free-in-steps ours timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Level steps
-cat all.log
 echo
 awk '
   function least(key, value) { if (!(key in best) || value < best[key]) best[key] = value }
