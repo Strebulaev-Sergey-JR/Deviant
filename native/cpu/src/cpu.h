@@ -201,7 +201,7 @@ struct Counts {
     uint64_t anew = 0;           // and those that took the place of an earlier one
     uint64_t rooms = 0;          // how many rooms were begun
     uint64_t full = 0;           // hundredths of the latest that are taken
-    uint64_t distant = 0;        // jumps in there that lead too far to go straight
+    uint64_t distant = 0;        // jumps in all of them that lead too far to go straight
     uint64_t spent = 0, waited = 0;  // for how long the program's threads translated, or waited to, in thousand millionths of a second
     const void* code = nullptr;  // where the latest of it starts
 };

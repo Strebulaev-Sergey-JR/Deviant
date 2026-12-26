@@ -97,10 +97,10 @@ void Places::ran(const Ran* places, size_t count) {
         if (kept.added.empty()) continue;
         nt::addToFile(Name(identity).text, KIND, kept.added.data(), kept.added.size() * 4);
         // There may be a few new ones every other second, and all of them are many.
-        const auto before = ptrdiff_t(kept.sorted.size());
         std::sort(kept.added.begin(), kept.added.end(), ASCENDING);
-        kept.sorted.insert(kept.sorted.end(), kept.added.begin(), kept.added.end());
-        std::inplace_merge(kept.sorted.begin(), kept.sorted.begin() + before, kept.sorted.end(), ASCENDING);
+        std::vector<uint32_t> all(kept.sorted.size() + kept.added.size());
+        std::merge(kept.sorted.begin(), kept.sorted.end(), kept.added.begin(), kept.added.end(), all.begin(), ASCENDING);
+        kept.sorted = std::move(all);
         kept.added = {};
     }
 }

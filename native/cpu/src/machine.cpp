@@ -220,6 +220,11 @@ struct Machine::Parts {
         }
         static constexpr int WAY = 4;       // words
         static constexpr int RESERVE = 64;  // so many ways are left for those who cannot do without
+        uint64_t waysTaken() const {
+            uint64_t all = 0;
+            for (const Kept& k : keeps) all += uint64_t(k.nextWay - k.ways) / WAY;
+            return all;
+        }
         bool isWorn() const {
             for (const Kept& k : keeps) if (kept && k.endOfWays - k.nextWay < RESERVE * WAY) return true;
             return false;
@@ -429,7 +434,10 @@ struct Machine::Parts {
     bool newRoom() {
         auto room = std::make_unique<Room>(options.room, options.reach);
         if (!room->start) return false;
-        if (!rooms.empty()) empty(*rooms.back());
+        if (!rooms.empty()) {
+            counts.distant += rooms.back()->waysTaken();
+            empty(*rooms.back());
+        }
         room->number = ++roomsMade;
         translator.ground = {};
         room->take(translator.ground);
@@ -1177,7 +1185,7 @@ Counts Machine::counts() const {
         const Parts::Room& room = *parts->rooms.back();
         result.code = room.start;
         result.rooms = parts->roomsMade;
-        for (const auto& kept : room.keeps) result.distant += uint64_t(kept.nextWay - kept.ways) / Parts::Room::WAY;
+        result.distant += room.waysTaken();
         result.full = uint64_t(room.taken < room.chunks.size() ? room.taken : room.chunks.size()) * 100 / room.chunks.size();
     }
     return result;
