@@ -87,6 +87,7 @@ std::string passesOf, drawsOf;
 SRWLOCK toWriteLock = SRWLOCK_INIT;
 CONDITION_VARIABLE somethingToWrite = CONDITION_VARIABLE_INIT;
 std::string toWrite;
+std::atomic<uint64_t> longestWrite = 0;  // in microseconds, of all so far
 
 DWORD WINAPI writes(void*) {
     while (true) {
@@ -94,11 +95,13 @@ DWORD WINAPI writes(void*) {
         while (toWrite.empty()) SleepConditionVariableSRW(&somethingToWrite, &toWriteLock, INFINITE, 0);
         const std::string text = std::exchange(toWrite, {});
         ReleaseSRWLockExclusive(&toWriteLock);
+        const LONGLONG from = now();
         const HANDLE file = CreateFileA(place().c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (file == INVALID_HANDLE_VALUE) continue;
         DWORD written;
         WriteFile(file, text.data(), DWORD(text.size()), &written, nullptr);
         CloseHandle(file);
+        longestWrite = std::max(longestWrite.load(), uint64_t(micros(now() - from)));
     }
 }
 
@@ -204,6 +207,7 @@ void frame(uint32_t width, uint32_t height) {
     put("aim", aim);
     put("clock", clock);
     put("speed", speed);
+    put("written", longestWrite);
     for (uint32_t n = 0; n < PARTS; n++) put(names[n], microsOf(n, partsOf[n]));
     for (uint32_t n = 0; n < NUMBERS; n++) put(counted[n], numbersOf[n]);
     // As "time:part=time:part=time,...", of the parts only those that matter.

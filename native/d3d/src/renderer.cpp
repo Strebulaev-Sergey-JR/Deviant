@@ -236,7 +236,7 @@ void Renderer::measureWork() {
                 uint64_t since = frameEnd_ && workEnd_ ? uint64_t(double(workEnd_ - frameEnd_) * double(gpu.caps.properties.limits.timestampPeriod) / 1000) : ~0ull;
                 // When the game has to wait for its frames to be taken it is the chip or the screen that takes the time.
                 if (waited_ > 1500) since = busy;
-                if (busyScene_) scene_.measured(busy, uint32_t(std::min<uint64_t>(since, 10'000'000)), busyLevel_);
+                if (busyScene_) scene_.measured(busy, uint32_t(std::min<uint64_t>(since, 10'000'000)), busyLevel_, clock_.speed());
                 frameEnd_ = workEnd_;
                 busyFrame_ = work_.front().frame;
                 busy_ = 0;
@@ -412,7 +412,7 @@ void Renderer::play(bool over) {
     auto& vk = gpu.vk;
     if (!commands_) {
         commands_ = gpu.begin(pools_);
-        clock_.measure(commands_);
+        clock_.measure(commands_, scene_.level() || scene_.aim() > 1);
         // The chip may be so far behind that its answers would pile up.
         if (work_.size() < 32) workFrom_ = queryPools_.take(QueryPools::Timestamp);
         if (workFrom_) vk.CmdWriteTimestamp2(commands_, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, workFrom_->pool, workFrom_->index);
