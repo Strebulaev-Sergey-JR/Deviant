@@ -704,7 +704,7 @@ int main(int count, char** arguments) {
         // Here the room for code is too small for even one program at once.
         options.room = way == "crowded" ? 8 << 10 : way == "far" ? 8 << 20 : 128 << 20;
         // And here a direct jump gets no further than to a small part of it.
-        options.reach = way == "far" ? 256 << 10 : 128 << 20;
+        options.reach = way == "far" ? 128 << 10 : 128 << 20;
         cpu::Machine runner(options);
         if (!runner.ready()) return 2;
         current = &runner;
