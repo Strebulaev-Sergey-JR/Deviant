@@ -116,6 +116,7 @@ public:
     void leaveOut(uint32_t outputs);
     void sweep();
     void halve(const Colours* colours);
+    void weigh();
     std::vector<uint32_t> write(bool named);
     Terms terms();
     void settle(const std::vector<Settled>& numbers);
@@ -274,6 +275,8 @@ private:
     // ---- The game's numbers ----
     // Whether what is loaded is of these, from a place that is always the same: the first of them is at [place].
     bool ofGame(const Ins& load, uint32_t& binding, uint32_t& place) const;
+    // Whether it samples a texture, which gives the same wherever that is of a single colour.
+    bool ofTexture(const Ins& i, uint32_t& binding) const;
     Id looser(uint32_t index);
 
     // ---- What a number is made of ----
@@ -1701,6 +1704,160 @@ void Module::halve(const Colours* colours) {
             }
         }
     } while (changed_);
+    weigh();
+}
+
+// Half the bits are no gain where numbers have to be turned from one kind into the other for them: that is
+// work as well. A number of a texture or of the vertices comes in halves for nothing if all that use it want
+// that, one of the game's always does, and a colour may leave as either. So what costs more than it saves is
+// worked out in full after all, first one by one and then what hangs together.
+void Module::weigh() {
+    struct Use {
+        Id of;            // what uses it, or the output it goes to
+        uint32_t lane;    // of what is used
+    };
+    std::vector<std::vector<Use>> uses(def_.size());   // by what gives a number
+    std::vector<std::vector<Id>> gives(def_.size());   // what each is made of; of an output, what goes there
+    std::vector<uint8_t> output(def_.size(), 0);
+    std::vector<Id> halves;
+    auto half = [&](Id id) { return (flags_[id] & HALF) != 0; };
+    // What a texture or the vertices give. The latter is known by its variable, as it comes whole or in halves.
+    auto given = [&](Id id) {
+        const Ins& i = def(id);
+        return i.op == O::OpVariable || i.op == O::OpImageSampleImplicitLod || i.op == O::OpImageSampleExplicitLod || i.op == O::OpImageFetch || i.op == O::OpImageGather;
+    };
+    auto use = [&](Id user, Id v, int lane) {
+        const Part p = trace(v, lane);
+        if (!p.from || home_[p.from] == NONE || shapeOf(p.from).kind != Kind::Float) return;
+        Id from = p.from;
+        uint32_t at = uint32_t(p.lane);
+        if (const Ins& i = def(from); i.op == O::OpLoad) {
+            const StorageClass where = storage(w(i)[0]);
+            if (where == StorageClass::Uniform) return;
+            if (where == StorageClass::Input && locations_.count(root(w(i)[0]))) {
+                from = root(w(i)[0]);
+                if (from != w(i)[0]) at = 4;       // a part of it, whichever
+            }
+        }
+        for (auto& u : uses[from])
+            if (u.of == user && u.lane == at) return;
+        uses[from].push_back({user, at});
+        gives[user].push_back(from);
+    };
+    for (uint32_t k : order_)
+        for (uint32_t index : blocks_[k].code) {
+            const Ins& i = all_[index];
+            const uint32_t* a = w(i);
+            Id user = i.id;
+            switch (i.op) {
+            case O::OpCompositeExtract: case O::OpCompositeConstruct: case O::OpCompositeInsert: case O::OpVectorShuffle: continue;
+            case O::OpStore: {
+                user = root(a[0]);
+                auto at = locations_.find(user);
+                output[user] = storage(a[0]) == StorageClass::Output && at != locations_.end() && at->second < 8 && colours_[at->second] != Colours::Exact;
+                break;
+            }
+            default: break;
+            }
+            // Those without a name want all they get in full.
+            if (user && half(user)) halves.push_back(user);
+            const bool each = half(user);
+            names(i, [&](uint32_t& id) {
+                if (id == library_[0] || home_[id] == NONE || shapeOf(id).kind != Kind::Float) return;
+                const int n = shapeOf(id).n, mine = i.type ? shape(i.type).n : 0;
+                for (int l = 0; l < n && l < 4; l++)
+                    if (!each || n != mine || i.op == O::OpDot || needs_[size_t(i.id) * 4 + size_t(l)]) use(user, id, l);
+            });
+        }
+    if (halves.empty()) return;
+
+    // How many numbers are turned into the other kind on their way out of [from].
+    auto turned = [&](Id from) {
+        uint32_t whole = 0, some = 0;
+        for (auto& u : uses[from]) {
+            if (output[u.of]) continue;
+            (half(u.of) ? some : whole) |= 1u << u.lane;
+        }
+        if (given(from) && !whole) return 0;
+        return std::popcount(half(from) ? whole : some);
+    };
+    // The same on the way into an output.
+    auto leaving = [&](Id to) {
+        int whole = 0, some = 0;
+        for (Id from : gives[to]) {
+            bool may = half(from);
+            if (given(from)) may = std::all_of(uses[from].begin(), uses[from].end(), [&](const Use& u) { return output[u.of] || half(u.of); });
+            (may ? some : whole)++;
+        }
+        return std::min(whole, some);
+    };
+    auto saves = [&](Id id) { return shapeOf(id).n; };
+    auto around = [&](Id id) {
+        std::vector<Id> from = gives[id];
+        from.push_back(id);
+        std::sort(from.begin(), from.end());
+        from.erase(std::unique(from.begin(), from.end()), from.end());
+        return from;
+    };
+    for (bool again = true; again;) {
+        again = false;
+        for (Id id : halves) {
+            if (!half(id)) continue;
+            const auto from = around(id);
+            std::vector<Id> to;
+            for (Id f : from)
+                for (auto& u : uses[f])
+                    if (output[u.of] && std::find(to.begin(), to.end(), u.of) == to.end()) to.push_back(u.of);
+            auto cost = [&] {
+                int sum = 0;
+                for (Id f : from) sum += turned(f);
+                for (Id t : to) sum += leaving(t);
+                return sum;
+            };
+            const int now = cost();
+            flags_[id] &= uint8_t(~HALF);
+            if (cost() * 2 + saves(id) < now * 2) again = true;
+            else flags_[id] |= HALF;
+        }
+    }
+
+    // What hangs together by a number that one gives and others use.
+    std::vector<Id> top(def_.size());
+    for (Id id = 0; id < top.size(); id++) top[id] = id;
+    auto first = [&](Id id) {
+        while (top[id] != id) id = top[id] = top[top[id]];
+        return id;
+    };
+    std::vector<Id> touched;
+    for (Id id : halves) {
+        if (!half(id)) continue;
+        for (Id f : around(id)) {
+            top[first(f)] = first(id);
+            touched.push_back(f);
+            for (auto& u : uses[f])
+                if (output[u.of]) top[first(u.of)] = first(id), touched.push_back(u.of);
+        }
+    }
+    std::sort(touched.begin(), touched.end());
+    touched.erase(std::unique(touched.begin(), touched.end()), touched.end());
+    std::vector<int> balance(def_.size(), 0);
+    for (Id id : touched) {
+        balance[first(id)] -= 2 * (output[id] ? leaving(id) : turned(id));
+        if (half(id)) balance[first(id)] += saves(id);
+    }
+    for (Id id : halves)
+        if (half(id) && balance[first(id)] <= 0) flags_[id] &= uint8_t(~HALF);
+
+    // The driver has to be told of what is in halves from the start, and of what is to the end.
+    for (Id id : touched) {
+        if (output[id]) {
+            int some = 0, all = int(gives[id].size());
+            for (Id from : gives[id]) some += half(from);
+            if (some * 2 > all) flags_[id] |= HALF;
+        } else if (def(id).op == O::OpVariable && std::all_of(uses[id].begin(), uses[id].end(), [&](const Use& u) { return !output[u.of] && half(u.of); })) {
+            flags_[id] |= HALF;
+        }
+    }
 }
 
 // ================ Writing ================
@@ -1793,12 +1950,22 @@ bool Module::ofGame(const Ins& load, uint32_t& binding, uint32_t& place) const {
     return row < 4096 && lane < 4;
 }
 
+bool Module::ofTexture(const Ins& i, uint32_t& binding) const {
+    if ((i.op != O::OpImageSampleImplicitLod && i.op != O::OpImageSampleExplicitLod) || shape(i.type).kind != Kind::Float) return false;
+    const Ins& given = def(w(i)[0]);
+    const Ins& image = given.op == O::OpSampledImage ? def(w(given)[0]) : given;
+    auto at = image.op == O::OpLoad ? bindings_.find(w(image)[0]) : bindings_.end();
+    if (at == bindings_.end()) return false;
+    binding = at->second;
+    return true;
+}
+
 std::vector<Settled> Module::numbers() const {
     std::vector<Settled> out;
     for (auto& b : blocks_)
         for (uint32_t index : b.code) {
-            uint32_t binding, place;
-            if (all_[index].op != O::OpLoad || !ofGame(all_[index], binding, place)) continue;
+            uint32_t binding, place = 0;
+            if (!ofTexture(all_[index], binding) && (all_[index].op != O::OpLoad || !ofGame(all_[index], binding, place))) continue;
             for (uint32_t l = 0; l < uint32_t(shape(all_[index].type).n); l++) out.push_back({uint16_t(binding), place + l, 0});
         }
     auto order = [](const Settled& s) { return uint64_t(s.binding) << 32 | s.place; };
@@ -1814,8 +1981,15 @@ void Module::settle(const std::vector<Settled>& numbers) {
         for (uint32_t index : b.code) {
             code.push_back(index);
             uint32_t binding, place;
-            if (all_[index].op != O::OpLoad || !ofGame(all_[index], binding, place)) continue;
             const Id type = all_[index].type, id = all_[index].id;
+            if (ofTexture(all_[index], binding)) {
+                uint32_t bits[4] = {}, found = 0;
+                for (auto& s : numbers)
+                    if (s.binding == binding && s.place < 4) bits[s.place] = s.bits, found |= 1u << s.place;
+                if (found == 15) alias_[id] = constant(type, bits);
+                continue;
+            }
+            if (all_[index].op != O::OpLoad || !ofGame(all_[index], binding, place)) continue;
             const uint32_t n = uint32_t(shape(type).n);
             std::vector<std::pair<uint32_t, Id>> known;
             for (auto& s : numbers)

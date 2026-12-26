@@ -1,7 +1,7 @@
 // What the phone's own driver makes of shaders: how much is worked out for each pixel, how much of that with
 // half the bits, and how long the chip waits. It asks Turnip, which takes this machine for an Adreno 610.
-// Usage: compiled FOLDER [NAME]
-// The folder holds NAME.WAY.spv, as test.exe leaves them there; of NAME it also shows the machine code.
+// Usage: compiled FOLDER [NAME...]
+// The folder holds NAME.WAY.spv, as test.exe leaves them there; of each NAME it also shows the machine code.
 #include <vulkan/vulkan.h>
 
 #include <algorithm>
@@ -174,7 +174,7 @@ int main(int argc, char** argv) {
     };
     for (auto& f : files) {
         const std::string name = f.stem().string(), way = f.stem().extension().string();
-        const bool show = argc > 2 && f.stem().stem().string() == argv[2];
+        const bool show = std::find(argv + 2, argv + argc, f.stem().stem().string()) != argv + argc;
         Numbers n = compiled(read(f), show);
         line(name.c_str(), n);
         for (auto& [what, much] : n) sums[way][what] += much;

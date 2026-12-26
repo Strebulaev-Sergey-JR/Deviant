@@ -2487,7 +2487,10 @@ void Renderer::updateImage(Image& image, const ImageRegion& to, const Staging& f
     need(image, Want::Exact);
     if (image.altered) return;
     const uint32_t before = image.version;
+    const VkExtent3D whole = image.extent(to.mip);
+    image.look(to.mip, from.mapped, rowPitch, to.extent.width == whole.width && to.extent.height == whole.height);
     auto told = [&] {
+        image.same.version = image.version;
         if (all) gpu.store->handed(image, to.mip, to.layer, std::move(all), before);
     };
     VkBufferImageCopy copy = {};
@@ -2509,7 +2512,10 @@ void Renderer::updateImage(Image& image, const ImageRegion& to, const Staging& f
         return told();
     }
     Reel* reel = prepareTransfer({}, {&image});
-    if (!reel) return;
+    if (!reel) {
+        image.same.mips = 0;
+        return;
+    }
     put(*reel, [a = from.buffer, b = image.handle, copy](const Vk& vk, VkCommandBuffer c) { vk.CmdCopyBufferToImage(c, a, b, VK_IMAGE_LAYOUT_GENERAL, 1, &copy); });
     told();
 }
