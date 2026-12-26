@@ -101,13 +101,22 @@ object Pace {
 
     private fun millis(micros: Long) = "%.1f".format(java.util.Locale.US, micros / 1000.0)
 
-    /** The passes as native/d3d/src/renderer.cpp tells them: size, colours, depth with a mark when it counted, draws, microseconds. */
+    /**
+     * The passes as native/d3d/src/renderer.cpp tells them: size, colours, depth with a mark when it counted, draws, microseconds.
+     * Behind the draws of a large pass of few stands what each does, and a picture that was made larger says why in the
+     * place of the depth.
+     */
     private fun measured(passes: String): String = passes.split(',').joinToString("; ") { pass ->
         val parts = pass.split(':')
         if (parts.size < 5) return@joinToString "outside of them ${millis(parts.last().toLongOrNull() ?: 0L)} ms"
         val (size, colours, depth, draws, time) = parts
-        val used = if (depth.endsWith("!") || depth == "none") "" else " unused"
-        "$size $colours, depth ${depth.trimEnd('!')}$used, $draws draws ${millis(time.toLongOrNull() ?: 0L)}"
+        val count = draws.substringBefore('{')
+        val does = draws.substringAfter('{', "").removeSuffix("}").let { if (it.isEmpty()) "" else " (${it.replace("/", ", ")})" }
+        val what = if (colours == "larger") "larger as it is $depth" else {
+            val used = if (depth.endsWith("!") || depth == "none") "" else " unused"
+            "$colours, depth ${depth.trimEnd('!')}$used"
+        }
+        "$size $what, $count draws$does ${millis(time.toLongOrNull() ?: 0L)}"
     }
 
     /** The draws that took most in the two passes that did, as the renderer tells them. */
@@ -141,6 +150,12 @@ object Pace {
             }
             millis(frame[0].toLongOrNull() ?: 0L) + if (waits.isEmpty()) "" else " ($waits)"
         }
+    }
+
+    /** The frame that took the chip longest, with what was in it. */
+    private fun hardest(values: Map<String, String>): String {
+        val (time, draws, passes, speed) = values["hardest"]?.split(':')?.takeIf { it.size == 4 } ?: return ""
+        return ". The chip's hardest: ${millis(time.toLongOrNull() ?: 0L)} ms for $draws draws in $passes passes at $speed% of its speed"
     }
 
     /** When the size of scenes last changed, and why, as native/d3d/src/level.h has it. */
@@ -180,7 +195,7 @@ object Pace {
             "Each: game ${each(game)} ms (waits ${each(number("behind"))}, held back ${each(number("held"))}, for data ${each(number("asked"))}, by its wish ${each(number("paced"))}), " +
             "our thread ${each(ours)} (waits for the screen ${each(number("screen"))}, for the chip ${each(number("chip"))}, makes pipelines ${each(number("made"))}), chip ${each(number("drawn"))}. Seen after ${each(number("answer"))}. " +
             "${values["width"]}x${values["height"]}$scene on a screen of ${number("rate")} a second, ${number("draws") / count} draws, ${number("shorter") / count} of them with shorter shaders, and ${number("vain") / count} left out$partly, ${number("passes") / count} passes, " +
-            "${number("dispatches") / count} computations, ${number("submissions") / count} submissions$cuts, ${number("pipelines")} new pipelines${worst(values)}"
+            "${number("dispatches") / count} computations, ${number("submissions") / count} submissions$cuts, ${number("pipelines")} new pipelines${worst(values)}${hardest(values)}"
     }
 
     /** The threads of the game: of [program], or else of the program that holds most memory. */

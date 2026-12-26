@@ -169,7 +169,8 @@ void Renderer::submit(VkSemaphore wait, VkSemaphore signal) {
         vk.CmdPipelineBarrier2(commands_, &info);
         if (auto to = workFrom_ ? queryPools_.take(QueryPools::Timestamp) : nullptr) {
             vk.CmdWriteTimestamp2(commands_, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, to->pool, to->index);
-            work_.push_back({gpu.recording, frame_, std::move(workFrom_), std::move(to), scene_.level(), sceneSeen_});
+            work_.push_back({gpu.recording, frame_, std::move(workFrom_), std::move(to), scene_.level(), sceneSeen_, drawsSent_, passesSent_});
+            drawsSent_ = passesSent_ = 0;
         }
         workFrom_.reset();
         vk.EndCommandBuffer(commands_);
@@ -237,6 +238,8 @@ void Renderer::measureWork() {
                 // When the game has to wait for its frames to be taken it is the chip or the screen that takes the time.
                 if (waited_ > 1500) since = busy;
                 if (busyScene_) scene_.measured(busy, uint32_t(std::min<uint64_t>(since, 10'000'000)), busyLevel_, clock_.speed());
+                meter::worked(busy, frameDraws_, framePasses_, uint32_t(clock_.speed() * 100 + 0.5f));
+                frameDraws_ = framePasses_ = 0;
                 frameEnd_ = workEnd_;
                 busyFrame_ = work_.front().frame;
                 busy_ = 0;
@@ -244,6 +247,8 @@ void Renderer::measureWork() {
             }
             workEnd_ = to;
             busy_ += time;
+            frameDraws_ += work_.front().draws;
+            framePasses_ += work_.front().passes;
             busyLevel_ = work_.front().level;
             busyScene_ |= work_.front().scene;
         }
@@ -445,7 +450,7 @@ void Renderer::play(bool over) {
         s.reel.play(vk, commands_);
         if (!s.name || !s.timed) continue;
         time.to = stamp(commands_);
-        time.what = std::to_string(s.size.width) + "x" + std::to_string(s.size.height) + ":" + s.name + ":none:1";
+        time.what = std::to_string(s.size.width) + "x" + std::to_string(s.size.height) + ":" + s.name + ":" + (s.why ? s.why : "none") + ":1";
         timed_.push_back(std::move(time));
     }
     if (straight_) {
@@ -558,12 +563,15 @@ void Renderer::playPass(Step& p, VkCommandBuffer c, bool over) {
     p.reel.play(vk, c);
     vk.CmdEndRendering(c);
     meter::count(meter::Passes);
+    passesSent_++;
+    drawsSent_ += p.draws;
     if (!p.timed) return;
     time.to = stamp(c);
     time.number = p.number;
     time.size = p.size;
     time.what = std::to_string(p.size.width) + "x" + std::to_string(p.size.height) + (p.samples > 1 ? "x" + std::to_string(p.samples) : "") + ":" + what + ":" +
                 std::to_string(p.draws);
+    if (p.draws <= NOTED && !p.note.empty()) time.what += "{" + p.note + "}";
     timed_.push_back(std::move(time));
 }
 
@@ -976,7 +984,7 @@ void Renderer::sizePass(bool draws) {
         // A picture that is a part of the scene first and has text upon it later is made large and small in each frame.
         if (small ? i.largeIn + 1 < frame_ : !order_.over() && scene_.fits(i)) strange(i);
         if (small) shrink(i);
-        else grow(i);
+        else grow(i, "drawn-on");
     });
     if (small == small_ && same(aim, aim_)) return;
     // What is looked at depends on the size it is looked at for.
@@ -1114,7 +1122,7 @@ void Renderer::strange(Image& i) {
     if (i.strange >= 4) i.unfit = true;
 }
 
-void Renderer::grow(Image& i) {
+void Renderer::grow(Image& i, const char* why) {
     if (i.clearWaits) flushClears(&i);
     if (i.inFull) return;
     i.inFull = true;
@@ -1131,6 +1139,7 @@ void Renderer::grow(Image& i) {
     here();
     Step& s = steps_.emplace_back();
     s.name = "larger";
+    s.why = why;
     s.size = to;
     s.timed = timing_;
     if (!drawn) {
@@ -1681,7 +1690,7 @@ bool Renderer::stageConflicts(Stage stage, bool mark) {
                 if (!mark && b.kind == Binding::Kind::Texture) needSampled(*view->View::resource, s, b, stage);
                 if (!mark && view->View::resource->clearWaits) flushClears(view->View::resource.get());
                 if (Image* i = mark ? nullptr : view->View::resource->image(); i && !i->inFull) {
-                    if (!seesLittle(*i, s, b, stage)) grow(*i);
+                    if (!seesLittle(*i, s, b, stage)) grow(*i, b.exact ? "read-texel-by-texel" : b.measured ? "read-and-measured" : "read-sharply");
                     // The mean of samples is taken by the shader, for more pixels than there are.
                     else if (i->desc.samples > 1 && !i->depth && !small_ && aim_.width > i->little.size.width) strange(*i);
                 }
@@ -1979,9 +1988,22 @@ bool Renderer::prepareDraw(bool indexed, uint32_t corners, uint32_t instances) {
     p.depth.used |= depths_.act;
     p.depth.written |= depths_.write;
     for (uint32_t left = colorWrites_; left; left &= left - 1) p.colors[__builtin_ctz(left)].written = true;
+    if (p.timed && p.draws <= NOTED && same(p.size, scene_.screen())) note(p);
     if (watchNext_) beginWatch();
     if (asking_) beginAsk(corners * instances);
     return true;
+}
+
+// As "instructions+looks", with "=" behind what does no more than copy a texture: one look, next to nothing
+// worked out of it and nothing mixed with what was there. Passes like that are what there may be to save.
+void Renderer::note(Step& p) {
+    ShaderCode* code = stages_[int(Stage::Pixel)].code.get();
+    if (!code) return;
+    const ShaderCost& cost = costOf(*code);
+    const bool mixes = blend_ && blend_->targets[0].blendEnable;
+    if (!p.note.empty()) p.note += "/";
+    p.note += std::to_string(cost.instructions) + "+" + std::to_string(cost.looks);
+    if (cost.looks == 1 && cost.instructions <= 2 && !mixes) p.note += "=";
 }
 
 void Renderer::draw(uint32_t vertices, uint32_t instances, uint32_t firstVertex, uint32_t firstInstance) {

@@ -134,7 +134,7 @@ public:
     }
     // Sees to it that an image has in it all that was drawn, in the size the game knows.
     void complete(Image& image) {
-        if (!image.inFull) grow(image);
+        if (!image.inFull) grow(image, "needed-whole");
     }
 
     Gpu& gpu;
@@ -235,7 +235,7 @@ private:
         bool act = false, write = false;
     };
     Depths depths() const;
-    void grow(Image& image);
+    void grow(Image& image, const char* why);
     void shrink(Image& image);
     // Has to do again and again what would not be needed were it as large as the game asked for.
     void strange(Image& image);
@@ -323,8 +323,11 @@ private:
         QueryPools::Shared from, to;
         uint32_t level;
         bool scene;
+        uint32_t draws, passes;
     };
     std::deque<Work> work_;
+    uint32_t drawsSent_ = 0, passesSent_ = 0;    // in the submission that is being made
+    uint32_t frameDraws_ = 0, framePasses_ = 0;  // and in the frame whose work is being added up
     QueryPools::Shared workFrom_;
     // When the last ended and when the last of the frame before did, and the work so far for one frame in nanoseconds.
     uint64_t workEnd_ = 0, frameEnd_ = 0, busy_ = 0, busyFrame_ = 0;
@@ -351,6 +354,9 @@ private:
     // as these are there again. How long each took no chip can tell that draws tile by tile, but for how many
     // pixels its shader ran, and what that has to do for each.
     static constexpr uint32_t DEAREST = 2, DRAWS_TOLD = 8;
+    // A pass of no more draws than this has each of them noted down, see Step::note.
+    static constexpr uint32_t NOTED = 3;
+    void note(Step& p);
     struct Dear {
         uint32_t number;
         VkExtent2D size;

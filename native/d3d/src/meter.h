@@ -100,6 +100,10 @@ bool wanted();
 void frame(uint32_t width, uint32_t height);
 // What the passes of one frame took, in the words of the renderer, to go with the next figures.
 void sampled(std::string passes);
+// A frame that the chip is done with: how long it was at work on it, what was in it and how fast the chip ran, in
+// hundredths. The longest of them goes with the next figures, as one that took far longer than the others says
+// little in the average.
+void worked(uint32_t micros, uint32_t draws, uint32_t passes, uint32_t speed);
 // The same for the draws that took the chip most in the passes that did.
 void sampledDraws(std::string draws);
 // Scenes are drawn at another size from now on, in hundredths, and the word that says why.
