@@ -26,6 +26,9 @@ jobs:
           key: clr-toolchain-20260721
       - name: Build the library for games
         run: CLR_WORK=$PWD/work tools/clr.sh windows out
+      # The code of a game goes through it.
+      - name: Build our translator
+        run: CPU_WORK=$PWD/work tools/cpu.sh out
       - uses: actions/upload-artifact@v7
         with:
           name: clr-windows
@@ -256,22 +259,9 @@ jobs:
           path: unity-engine
   # How fast it is next to what a game has today: Unity's own engine, which is x64 code, by way of
   # our translator. The processor of the runner is not that of a phone.
-  translator:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - run: tools/cpu.sh out
-      - uses: actions/upload-artifact@v7
-        with:
-          name: clr-translator
-          path: out
   speed:
     if: github.event_name == 'workflow_dispatch'
-    needs: [library, unity-library, unity-engine, translator]
+    needs: [library, unity-library, unity-engine]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 40
     steps:
@@ -294,6 +284,6 @@ jobs:
           sleep 1
           DISPLAY=:9 WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml=' timeout 200 wineboot -i
           timeout 60 wineserver -w || true
-          cp made/clr-translator/gamedeckcpu*.dll ~/.wine/drive_c/windows/system32/
+          cp made/clr-windows/gamedeckcpu*.dll ~/.wine/drive_c/windows/system32/
       - name: Compare
         run: native/clr/test/bench/compare.sh made

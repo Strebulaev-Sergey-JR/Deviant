@@ -211,6 +211,7 @@ u64 clock() {
     GetSystemTimePreciseAsFileTime(&now);
     return u64(now.dwHighDateTime) << 32 | now.dwLowDateTime;
 }
+u32 codePage() { return GetACP(); }
 i64 zoneOffset(u64 at) {
     const FILETIME when{DWORD(at), DWORD(at >> 32)};
     SYSTEMTIME utc, local;

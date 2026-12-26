@@ -604,7 +604,13 @@ const Internal system_[] = {
     INTERNAL("System.Security.Cryptography.RNGCryptoServiceProvider::RngInitialize", (const u8*, i64) -> i64 { return 1; }),
     INTERNAL("System.Security.Cryptography.RNGCryptoServiceProvider::RngGetBytes", (i64 handle, u8* out, i64 count) -> i64 { sys::random(out, size_t(count)); return handle; }),
     INTERNAL("System.Security.Cryptography.RNGCryptoServiceProvider::RngClose", (i64) -> void {}),
-    INTERNAL("System.Text.EncodingHelper::InternalCodePage", (i32* page) -> Object* { *page = 3; return nullptr; }),
+    // 3 is UTF-8. Of Windows the library wants the name, and only when it says so.
+    INTERNAL("System.Text.EncodingHelper::InternalCodePage", (i32* page) -> Object* {
+        const bool named = *page;
+        const u32 usual = sys::codePage();
+        *page = usual ? -1 : 3;
+        return usual && named ? newString(format("CP%u", usual)) : nullptr;
+    }),
     INTERNAL("System.Runtime.Remoting.RemotingServices::IsTransparentProxy", (Object*) -> bool { return false; }),
     INTERNAL("System.Runtime.Remoting.Contexts.Context::RegisterContext", (Object*) -> void {}),
     INTERNAL("System.Runtime.Remoting.Contexts.Context::ReleaseContext", (Object*) -> void {}),

@@ -87,6 +87,7 @@ u64 freeMemory();                          // what is left for all programs
 u64 ticks();                               // 100 ns steps that never go back
 u64 clock();                               // 100 ns since 1601
 i64 zoneOffset(u64 at);
+u32 codePage();                          // of texts in old programs, 0 when they are UTF-8
 
 // ---- Waiting. Handles are those of Windows, or imitated ones.
 

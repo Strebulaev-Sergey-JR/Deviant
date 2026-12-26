@@ -248,6 +248,7 @@ u64 clock() {
     clock_gettime(CLOCK_REALTIME, &now);
     return (u64(now.tv_sec) + 11644473600ull) * 10000000 + u64(now.tv_nsec) / 100;
 }
+u32 codePage() { return 0; }
 i64 zoneOffset(u64 at) {
     const time_t when = time_t(at / 10000000) - 11644473600ll;
     tm local;
