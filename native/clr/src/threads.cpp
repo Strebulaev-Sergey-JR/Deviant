@@ -5,6 +5,7 @@
 
 #include "code.h"
 #include "locks.h"
+#include "pool.h"
 #include "program.h"
 
 namespace clr {
@@ -165,6 +166,7 @@ void detach(Thread* thread) {
     sys::detachNative(thread->native);
     sys::freePages(thread->statics, THREAD_STATICS);
     delete thread;
+    leavePool();
 }
 
 Object* internalOf(Thread* thread) {

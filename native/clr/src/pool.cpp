@@ -13,6 +13,8 @@ namespace clr {
 namespace {
 
 constexpr size_t STEP = 16, MOST = 2048, AT_ONCE = 1 << 20;
+constexpr size_t OWN_MOST = 512;         // larger pieces are always taken from the pages for all
+constexpr u32 BATCH = 32;
 
 class Held {
 public:
@@ -40,10 +42,11 @@ void giveTo(Kind& kind, void* at) {
     kind.back = piece;
 }
 
-void* take(size_t size) {
-    const size_t number = (size + STEP - 1) / STEP;
-    Kind& kind = kinds[number];
-    const Held held(kind.held);
+// Of each size a thread keeps a few pieces to itself, which it takes and gives without a lock.
+struct Own { Piece* back[OWN_MOST / STEP + 1]; u32 count[OWN_MOST / STEP + 1]; };
+constinit thread_local Own own{};
+
+void* fresh(Kind& kind, size_t number) {
     if (void* const piece = takeFrom(kind)) return piece;
     if (size_t(kind.end - kind.at) < number * STEP) {
         kind.at = static_cast<u8*>(takePage());
@@ -55,6 +58,50 @@ void* take(size_t size) {
     u8* const piece = kind.at;
     kind.at += number * STEP;
     return piece;
+}
+
+void* take(size_t size) {
+    const size_t number = (size + STEP - 1) / STEP;
+    Kind& kind = kinds[number];
+    if (number > OWN_MOST / STEP) {
+        const Held held(kind.held);
+        return fresh(kind, number);
+    }
+    Piece*& back = own.back[number];
+    if (!back) {
+        const Held held(kind.held);
+        for (u32 n = 0; n < BATCH; n++) {
+            auto* const piece = static_cast<Piece*>(fresh(kind, number));
+            piece->next = back;
+            back = piece;
+        }
+        own.count[number] = BATCH;
+    }
+    Piece* const piece = back;
+    back = piece->next;
+    own.count[number]--;
+    return piece;
+}
+
+// Gives back so many of the thread's own.
+void leave(size_t number, u32 count) {
+    Kind& kind = kinds[number];
+    const Held held(kind.held);
+    for (; count; count--) {
+        Piece* const piece = own.back[number];
+        own.back[number] = piece->next;
+        own.count[number]--;
+        piece->next = kind.back;
+        kind.back = piece;
+    }
+}
+
+void give(size_t number, void* at) {
+    if (number > OWN_MOST / STEP) return giveTo(kinds[number], at);
+    auto* const piece = static_cast<Piece*>(at);
+    piece->next = own.back[number];
+    own.back[number] = piece;
+    if (++own.count[number] == BATCH * 2) leave(number, BATCH);
 }
 
 } // namespace
@@ -73,6 +120,7 @@ void* takePage() {
     return page;
 }
 void givePage(void* page) { giveTo(whole, page); }
+void leavePool() { for (size_t number = 1; number <= OWN_MOST / STEP; number++) if (own.count[number]) leave(number, own.count[number]); }
 
 } // namespace clr
 
@@ -86,7 +134,7 @@ void operator delete(void* at) noexcept {
     if (!at) return;
     if (!clr::whole.at || at < clr::sys::poolStart() || at >= clr::sys::poolEnd()) return free(at);
     const uintptr_t page = uintptr_t(at) & ~uintptr_t(clr::PAGE - 1);
-    clr::giveTo(clr::kinds[*reinterpret_cast<const size_t*>(page)], at);
+    clr::give(*reinterpret_cast<const size_t*>(page), at);
 }
 void operator delete(void* at, size_t) noexcept { operator delete(at); }
 void* operator new[](size_t size) { return operator new(size); }
