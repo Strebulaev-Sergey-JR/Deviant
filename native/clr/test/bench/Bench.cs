@@ -178,7 +178,6 @@ public static class Bench {
     }
 
     public static void Run() {
-        double begun = Now();
         Measure("vectors", Vectors);
         Measure("virtual", Virtual);
         Measure("interfaces", Interfaces);
@@ -195,6 +194,5 @@ public static class Bench {
         Measure("to-player", ToPlayer);
         Measure("from-player", FromPlayer);
         Frames();
-        GC.KeepAlive(begun);
     }
 }

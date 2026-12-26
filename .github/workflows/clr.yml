@@ -245,3 +245,46 @@ jobs:
         with:
           name: clr-unity-engine
           path: unity-engine
+  # How fast it is next to what a game has today: Unity's own engine, which is x64 code, by way of
+  # our translator. The processor of the runner is not that of a phone.
+  translator:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: tools/cpu.sh out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: clr-translator
+          path: out
+  speed:
+    if: github.event_name == 'workflow_dispatch'
+    needs: [library, unity-library, unity-engine, translator]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: clr-*
+          path: made
+      - name: Install Wine for ARM
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o wine.tar \
+            https://github.com/AndreRH/hangover/releases/download/hangover-11.16/hangover_11.16_ubuntu2404_noble_arm64.tar
+          echo "94611dad2b23978d35825a018c81b3947caaec174aa04c052849d37bc6a39e72  wine.tar" | sha256sum -c -
+          tar -xf wine.tar
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends ./hangover-*.deb mono-mcs xvfb > install.log 2>&1 || { tail -50 install.log; exit 1; }
+          Xvfb :9 -screen 0 1280x720x24 2> /dev/null &
+          sleep 1
+          DISPLAY=:9 WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml=' timeout 200 wineboot -i
+          timeout 60 wineserver -w || true
+          cp made/clr-translator/gamedeckcpu*.dll ~/.wine/drive_c/windows/system32/
+      - name: Compare
+        run: native/clr/test/bench/compare.sh made
