@@ -12,7 +12,7 @@
 #include <vector>
 
 static FILE* out;
-static CRITICAL_SECTION lock;
+static CRITICAL_SECTION lock, starting;
 static volatile LONG begun, ended, stoodStill, hungAtTheEnd, brokenOff;
 
 static void say(const std::string& text) {
@@ -35,6 +35,8 @@ static std::string contents(const std::string& path) {
 // Returns whether the program ended by itself in this time.
 static bool runs(std::string line, const std::string& log, DWORD most) {
     SECURITY_ATTRIBUTES shared{sizeof(shared), nullptr, TRUE};
+    // A program started meanwhile by another lane would get this file too, and hold it while it runs.
+    EnterCriticalSection(&starting);
     const HANDLE file = CreateFileA(log.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &shared, CREATE_ALWAYS, 0, nullptr);
     STARTUPINFOA how{};
     how.cb = sizeof(how);
@@ -42,7 +44,11 @@ static bool runs(std::string line, const std::string& log, DWORD most) {
     how.hStdOutput = how.hStdError = file;
     PROCESS_INFORMATION made{};
     bool over = false;
-    if (CreateProcessA(nullptr, line.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr, &how, &made)) {
+    const bool started = file != INVALID_HANDLE_VALUE && CreateProcessA(nullptr, line.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr, &how, &made);
+    const DWORD error = GetLastError();
+    if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
+    LeaveCriticalSection(&starting);
+    if (started) {
         over = WaitForSingleObject(made.hProcess, most) == WAIT_OBJECT_0;
         if (!over) {
             // One whose first thread is only stopped, with nobody left to let it go on, ends now.
@@ -58,9 +64,8 @@ static bool runs(std::string line, const std::string& log, DWORD most) {
         CloseHandle(made.hThread);
         CloseHandle(made.hProcess);
     } else {
-        say("cannot start " + line + ": " + std::to_string(GetLastError()));
+        say("cannot start " + line + ": " + std::to_string(error));
     }
-    CloseHandle(file);
     return over;
 }
 
@@ -97,6 +102,7 @@ int main(int count, char** all) {
     *strrchr(own, '\\') = 0;
     SetCurrentDirectoryA(own);
     InitializeCriticalSection(&lock);
+    InitializeCriticalSection(&starting);
     out = fopen("C:\\gamedeck-test.log", "w");
     if (count < 2 || !out) return 2;
     const std::string what = all[1];
