@@ -111,7 +111,7 @@ int main() {
     r = play({6000, 11111, 2, 33000}, [](uint32_t) { return std::pair(3000.f, 12000.f); });
     CHECK(r.last == 0 && r.steps == 0);
     // It is a little slower than the screen, and the chip much: only as small as the game can make use of.
-    r = play({20000, 16667, 2, 17400}, [](uint32_t) { return std::pair(5000.f, 27000.f); });
+    r = play({20000, 16667, 2, 17400}, [](uint32_t) { return std::pair(5000.f, 24000.f); });
     CHECK(r.last == 2 && r.aim == 1);
     // The frames wait for something that does not get quicker with their size, whatever that is.
     r = play({60000, 16667, 2, 5000, 22000}, [](uint32_t) { return std::pair(3000.f, 22000.f); });

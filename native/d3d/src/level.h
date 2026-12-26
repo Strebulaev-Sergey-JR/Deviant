@@ -158,8 +158,10 @@ private:
             const float time = target(aim);
             if (time < target(aim_) * 1.05f || least(lowest) > time * 0.95f) continue;
             missed_ = least(lowest) * speed_;
-            // When it was only just tried it is not tried again for longer than the last time.
-            faith_ = tried_ && frames_ - tried_ < 900 ? std::min(faith_ * 2, 28800u) : PATIENCE;
+            // When it was only just tried, or missed by little, it is not tried again for longer than the last time. One
+            // missed by little is given up only when a few frames happen to be long, which may take a while.
+            const bool again = tried_ && (frames_ - tried_ < 900 || least(lowest) < target(aim_) * 1.2f);
+            faith_ = again ? std::min(faith_ * 2, 28800u) : PATIENCE;
             aim_ = aim;
             start(enough(time, lowest), why);
             return true;
@@ -176,7 +178,9 @@ private:
         if (hope_ < 4 * (needed * speed_ < missed_ * 0.85f ? PATIENCE : faith_)) return false;
         aim_--;
         tried_ = frames_;
-        start(enough(wanted, lowest), "quicker");
+        // A frame that is long only because the chip has slowed itself down is not drawn smaller for that.
+        const uint32_t to = enough(wanted, lowest);
+        start(mean_ * speed_ < wanted * 0.85f && mean_ < time * 0.95f ? std::min(to, level_) : to, "quicker");
         return true;
     }
 
