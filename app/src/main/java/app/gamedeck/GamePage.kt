@@ -230,6 +230,8 @@ class GamePage(
             Games.delete(app, game.appId, keep)
             activity.runOnUiThread {
                 view<View>(R.id.game_action).isEnabled = true
+                // It can be downloaded again, so how large it is matters again.
+                if (this.game?.appId == game.appId) Outlook.ask(activity, session, game.appId, ::refresh)
                 if (Downloads.current?.appId == game.appId) Downloads.publish(null) else Downloads.listener?.invoke()
             }
         }

@@ -59,7 +59,7 @@ class Outlook(val size: Long, val download: Long, val antiCheat: String?, val di
             return Outlook(
                 files.sumOf { it.size },
                 files.sumOf { file -> file.pieces.sumOf { it.packed.toLong() } },
-                if (valve) "Valve Anti-Cheat" else files.firstNotNullOfOrNull { it.path.split('/').firstNotNullOfOrNull(AntiCheat::named) },
+                if (valve) "Valve Anti-Cheat" else files.firstNotNullOfOrNull { it.path.split('/').firstNotNullOfOrNull { part -> AntiCheat.named(part) } },
                 TWELVE.containsMatchIn(asks) || files.any { it.path.endsWith("d3d12core.dll", ignoreCase = true) },
                 MEMORY.find(asks)?.groupValues?.get(1)?.toIntOrNull() ?: 0,
             )

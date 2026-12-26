@@ -103,7 +103,7 @@
     <string name="download_paused">Wstrzymano</string>
     <string name="download_waiting">Czekamy na Wi-Fi</string>
     <string name="use_mobile_data">Użyj danych komórkowych</string>
-    <string name="download_done">Pobrano</string>
+    <string name="download_done">Pobrana</string>
     <string name="download_ready">Gra pobrana</string>
     <string name="download_finished">Zakończone pobierania</string>
     <string name="download_held">Pobieranie wstrzymane na czas gry. Potem ruszy dalej.</string>

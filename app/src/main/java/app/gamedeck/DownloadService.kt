@@ -79,7 +79,7 @@ object DownloadQueue {
     private fun prefs(context: Context) = context.getSharedPreferences("queue", Context.MODE_PRIVATE)
 
     fun all(context: Context): List<Pair<Int, String>> {
-        val array = JSONArray(prefs(context).getString("games", "[]"))
+        val array = JSONArray(prefs(context).getString("games", null) ?: "[]")
         return (0 until array.length()).map { array.getJSONObject(it) }.map { it.getInt("app") to it.getString("name") }
     }
 
@@ -211,6 +211,7 @@ class DownloadService : Service() {
         hold()
         val was = Downloads.current?.takeIf { it.appId == appId }
         Downloads.publish(Download(appId, name, was?.done ?: 0, was?.total ?: 0))
+        getSystemService(NotificationManager::class.java).notify(ID, progress(name, appId, null))
         job = scope.launch {
             before?.join()
             download(session, appId, name)
@@ -237,7 +238,6 @@ class DownloadService : Service() {
             val session = session() ?: return
             held = null
             begin(session, waiting.first, waiting.second, anyNetwork = false)
-            getSystemService(NotificationManager::class.java).notify(ID, progress(waiting.second, waiting.first, null))
         }
     }
 

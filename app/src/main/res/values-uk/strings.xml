@@ -103,7 +103,7 @@
     <string name="download_paused">На паузі</string>
     <string name="download_waiting">Чекаємо на Wi-Fi</string>
     <string name="use_mobile_data">Мобільною мережею</string>
-    <string name="download_done">Завантажено</string>
+    <string name="download_done">Завантажена</string>
     <string name="download_ready">Гру завантажено</string>
     <string name="download_finished">Завершені завантаження</string>
     <string name="download_held">Завантаження на паузі, поки ви граєте. Потім продовжиться.</string>

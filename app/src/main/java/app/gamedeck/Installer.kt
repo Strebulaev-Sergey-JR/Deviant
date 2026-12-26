@@ -100,14 +100,19 @@ object Games {
         }.toList()
     }
 
-    private fun digest(pieces: List<Piece>) = SaveSync.sha(pieces.fold(ByteArray(0)) { all, piece -> all + piece.id })
+    /** One name for what a file is made of. */
+    private fun digest(pieces: List<Piece>): String {
+        val all = ByteArray(pieces.size * Listing.ID)
+        pieces.forEachIndexed { i, piece -> piece.id.copyInto(all, i * Listing.ID) }
+        return SaveSync.sha(all)
+    }
 
     private fun notes(context: Context, appId: Int) = kept(context, appId).let { File(it, "files") to File(it, "from") }
 
     private fun from(notes: File): Map<String, String> =
         if (!notes.isFile) emptyMap() else notes.readLines().associate { it.substringAfter('\t') to it.substringBefore('\t') }
 
-    private fun keep(context: Context, appId: Int) {
+    private fun putBy(context: Context, appId: Int) {
         val own = own(context, appId)
         if (own.isEmpty()) return
         val (files, notes) = notes(context, appId)
@@ -146,7 +151,7 @@ object Games {
 
     /** With [keep], what the game saved in its own folder stays on the phone and comes back with the next download. */
     fun delete(context: Context, appId: Int, keep: Boolean = true) {
-        if (keep) keep(context, appId) else kept(context, appId).deleteRecursively()
+        if (keep) putBy(context, appId) else kept(context, appId).deleteRecursively()
         // Saves that Steam brought to its cloud from the game's folder must not count as removed by the game.
         SteamAccount.root(context).listFiles().orEmpty().forEach { SaveSync.forget(File(it, "$appId/saves"), "%gameinstall%") }
         marker(context, appId).delete()
