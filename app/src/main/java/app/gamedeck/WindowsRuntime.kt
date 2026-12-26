@@ -53,10 +53,15 @@ object WindowsRuntime {
     fun arrived(context: Context): Int? =
         if (installed(context)) null else percent(context, PARTS.filter { it.needed() }).takeIf { it < 100 }
 
+    /** How much of it is still to be fetched from the net. */
+    fun toDownload(context: Context): Long =
+        if (installed(context)) 0L
+        else PARTS.filter { it.needed() }.sumOf { it.size - minOf(archive(context, it).length(), it.size) }
+
     /** The room on the disk that it still has to take. */
     fun missing(context: Context): Long =
         if (installed(context)) 0L
-        else UNPACKED + PARTS.filter { it.needed() }.sumOf { it.size - minOf(archive(context, it).length(), it.size) }
+        else UNPACKED + toDownload(context)
 
     /**
      * Downloads and unpacks unless that is already done. An archive is unpacked and its checksum
