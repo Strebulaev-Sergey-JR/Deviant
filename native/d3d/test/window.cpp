@@ -331,10 +331,10 @@ TEST(shown_while_asking) {
     };
     if (getenv("GAMEDECK_PACE")) {
         std::string text = figures();
-        // The first figures may be of what was drawn before.
-        for (int part = 0; part < 2; part++) {
+        // The first figures may be of what was drawn before, and even those may be on their way to the storage yet.
+        for (int part = 0; part < 3; part++) {
             const std::string before = text;
-            for (ULONGLONG until = GetTickCount64() + FIGURES; GetTickCount64() < until && (text = figures()) == before;) frame();
+            for (ULONGLONG until = GetTickCount64() + FIGURES; GetTickCount64() < until && ((text = figures()).empty() || text == before);) frame();
         }
         printf("info: %s\n", text.c_str());
         CHECK(figure(text, "frames") > 0 && figure(text, "questions") == 0 && figure(text, "wished") == 0);
