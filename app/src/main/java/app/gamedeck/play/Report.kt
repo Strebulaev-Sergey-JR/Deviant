@@ -18,31 +18,34 @@ import java.util.Locale
 /** What a player sends when something does not work: enough to tell why without seeing the phone. */
 object Report {
     // Short enough to be pasted whole into a chat, with what tells most first.
-    private const val ERROR_LINES = 15
-    private const val CRASH_LINES = 32
-    private const val OWN_LINES = 24
+    private const val ERROR_LINES = 6
+    private const val CRASH_LINES = 16
+    private const val OWN_LINES = 10
     /** Of lines that differ only in their numbers these many of the last are told. */
-    private const val ALIKE = 2
-    private const val CHIP_LINES = 3
-    private const val LOG_LINES = 50
-    private const val LOGCAT_LINES = 20
-    private const val STEAM_LINES = 20
-    private const val FILES = 40
-    private const val ENGINE_LINES = 30
+    private const val ALIKE = 1
+    private const val CHIP_LINES = 1
+    private const val LOG_LINES = 20
+    private const val LOGCAT_LINES = 10
+    private const val STEAM_LINES = 10
+    private const val FILES = 20
+    private const val ENGINE_LINES = 12
     private const val DRIVER_LINES = 10
     private const val TRANSLATOR_LINES = 8
-    private const val LIMIT = 12_000
+    private const val LIMIT = 7_000
     private const val SAMPLES = 12
     private const val EXITS = 2
     private const val PROGRAMS = 6
-    private const val PACE_LINES = 8
-    private const val PRESS_LINES = 10
+    private const val PACE_LINES = 3
+    private const val PRESS_LINES = 4
+    private const val MEMORY_LINES = 2
     private val SIZES = setOf("taken", "saved", "disk", "textures", "targets", "buffers", "staging", "loose")
     private val SIGN_INS = Regex("eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_.-]+")
     private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck|Deviant")
     private val DRIVERS = Regex("TU_AUTOTUNE: Algorithm|^gamedeck: video/.* is decoded by ")
     private val CHIP = Regex("^gamedeck: graphics chip: ")
     private val NUMBERS = Regex("\\d+")
+    /** What our parts say of themselves that has not yet helped anybody to find a fault. */
+    private val DULL = Regex("put to rest|textures are kept|order of memory|pipelines were asked")
     private val ERRORS = Regex(":err:|^err: |^wine: |Unhandled|Assertion")
 
     /** Lines that every start has by the hundred. */
@@ -137,20 +140,21 @@ object Report {
             appendLine("$name:")
             lines.forEach(::appendLine)
         }
-        section("Errors", log?.let { file -> tail(file, ERROR_LINES) { ERRORS.containsMatchIn(it) && wanted(it) } }.orEmpty())
+        // Why it ended and what went wrong come first: the end of a long report may not arrive.
+        section("Ended", exits(context))
         section("Crash", log?.let(::crash).orEmpty())
+        section("Errors", log?.let { file -> tail(file, ERROR_LINES, 160, ALIKE) { ERRORS.containsMatchIn(it) && wanted(it) } }.orEmpty())
         // Whether the chip runs as fast as it can comes before the figures, which mean little without it.
-        section("Graphics chip", log?.let { file -> tail(file, CHIP_LINES) { CHIP.containsMatchIn(it) }.ifEmpty { listOf("  the driver said nothing of its clock") } }.orEmpty())
-        section("Speed", Pace.told(context, PACE_LINES))
-        section("Buttons on the screen", presses(context).takeIf { it.isFile }?.readLines().orEmpty().take(PRESS_LINES))
+        section("Chip", log?.let { file -> tail(file, CHIP_LINES) { CHIP.containsMatchIn(it) }.map { "  " + it.replace(CHIP, "") } }.orEmpty())
         // What Deviant's own parts have to say, first of all what they cannot do.
-        section("Own parts", log?.let { file -> tail(file, OWN_LINES, 600, ALIKE) { it.startsWith("gamedeck: ") && "put to rest" !in it && !DRIVERS.containsMatchIn(it) && !CHIP.containsMatchIn(it) } }.orEmpty())
+        section("Own", log?.let { file -> tail(file, OWN_LINES, 220, ALIKE) { it.startsWith("gamedeck: ") && !DULL.containsMatchIn(it) && !DRIVERS.containsMatchIn(it) && !CHIP.containsMatchIn(it) } }.orEmpty().map { "  " + it.removePrefix("gamedeck: ") })
+        section("Speed", Pace.told(context, PACE_LINES))
+        section("Buttons", presses(context).takeIf { it.isFile }?.readLines().orEmpty().take(PRESS_LINES))
         val appId = started.substringBefore('\n').toIntOrNull() ?: 0
-        section("Memory", samples(context).takeIf { it.isFile }?.readLines().orEmpty().takeLast(8))
+        section("Memory", samples(context).takeIf { it.isFile }?.readLines().orEmpty().takeLast(MEMORY_LINES))
         section("Memory exactly", exactly(context, appId))
         section("Running", running())
         section("Steam for this game", steamState(context, appId))
-        section("Ended", exits(context))
         val system = android()
         val drivers = log?.let { file -> tail(file, DRIVER_LINES) { DRIVERS.containsMatchIn(it) } }.orEmpty() + system.filter(DRIVERS::containsMatchIn)
         section("Drivers", drivers.distinct().takeLast(DRIVER_LINES))
@@ -251,7 +255,7 @@ object Report {
         val summary = threads.groupingBy { it }.eachCount().entries.joinToString(" ") { "${it.key}x${it.value}" }
         val held = read(File(process, "status")).lineSequence().firstOrNull { it.startsWith("VmRSS:") }
             ?.filter(Char::isDigit)?.toLongOrNull() ?: 0L
-        "  ${process.name} ${held shr 10} MB ${command.take(160)}\n    $summary"
+        "  ${process.name} ${held shr 10} MB ${command.take(60)}: ${summary.take(120)}"
     }
 
     /** What the system logged about this app: the graphics driver speaks here, and so do crashes. */
