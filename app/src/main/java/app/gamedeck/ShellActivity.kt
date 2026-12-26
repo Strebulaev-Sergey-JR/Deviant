@@ -133,8 +133,12 @@ class ShellActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         asked = intent
-        if (::session.isInitialized) arrive()
+        if (::session.isInitialized) {
+            arrive()
+            openChat()
+        }
     }
 
     /** Opens the game of a notification, and starts it if that was asked for. */
@@ -157,12 +161,6 @@ class ShellActivity : Activity() {
             if (getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered) return@execute
             runOnUiThread { if (started) DownloadService.getReady(this) }
         }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        if (::session.isInitialized) openChat()
     }
 
     /** A message's notification was pressed. */
