@@ -1,0 +1,47 @@
+# Only for branch work/apk: an APK and nothing else, numbered after the builds there were, as Android takes no older one.
+name: driver
+on:
+  push:
+    branches: [work/apk]
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - uses: actions/cache@v6
+        with:
+          path: |
+            work/llvm-mingw-*
+            work/Vulkan-Headers
+            work/SPIRV-Headers
+          key: d3d-${{ hashFiles('tools/d3d.sh') }}
+      - name: Prepare the signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+        run: |
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/signing.p12"
+          echo "SIGNING_KEYSTORE=$RUNNER_TEMP/signing.p12" >> "$GITHUB_ENV"
+      - run: GITHUB_RUN_NUMBER=251 ./gradlew --no-daemon assembleRelease
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          D3D_WORK: ${{ github.workspace }}/work
+          CPU_WORK: ${{ github.workspace }}/work
+          CLR_WORK: ${{ github.workspace }}/work
+      - name: See its number
+        run: |
+          "$ANDROID_HOME"/build-tools/*/aapt2 version >/dev/null 2>&1 || true
+          "$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)" dump badging app/build/outputs/apk/release/app-release.apk | grep '^package:'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Deviant-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
