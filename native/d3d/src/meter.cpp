@@ -21,7 +21,7 @@ const std::string& place() {
 }
 
 const char* const names[PARTS] = {"behind", "held", "asked", "paced", "idle", "screen", "chip", "made", "drawn"};
-const char* const counted[NUMBERS] = {"submissions", "passes", "draws", "dispatches", "pipelines", "answer", "wished", "questions", "roomless", "vain", "shorter"};
+const char* const counted[NUMBERS] = {"submissions", "passes", "draws", "dispatches", "pipelines", "answer", "wished", "questions", "roomless", "vain", "shorter", "partly"};
 
 uint64_t microsOf(uint32_t part, uint64_t value) { return part == Drawn ? value / 1000 : value * 1000000 / uint64_t(second()); }
 
@@ -170,6 +170,7 @@ void frame(uint32_t width, uint32_t height) {
     put("aim", aim);
     put("clock", clock);
     put("speed", speed);
+    put("partlyFor", partly.exchange(0, std::memory_order_relaxed));
     for (uint32_t n = 0; n < PARTS; n++) put(names[n], microsOf(n, partsOf[n]));
     for (uint32_t n = 0; n < NUMBERS; n++) put(counted[n], numbersOf[n]);
     // As "time:part=time:part=time,...", of the parts only those that matter.
