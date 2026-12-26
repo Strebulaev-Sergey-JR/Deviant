@@ -44,6 +44,11 @@ object Report {
     private val DRIVERS = Regex("TU_AUTOTUNE: Algorithm|^gamedeck: video/.* is decoded by ")
     private val CHIP = Regex("^gamedeck: graphics chip: ")
     private val NUMBERS = Regex("\\d+")
+    /** Programs that are there with every game. */
+    private val SYSTEM = setOf(
+        "explorer.exe", "services.exe", "winedevice.exe", "plugplay.exe", "svchost.exe", "rpcss.exe",
+        "conhost.exe", "steam.exe", "steamservice.exe", "steamwebhelper.exe", "gamedeck-wait.exe",
+    )
     /** What our parts say of themselves that has not yet helped anybody to find a fault. */
     private val DULL = Regex("put to rest|textures are kept|order of memory|pipelines were asked")
     private val ERRORS = Regex(":err:|^err: |^wine: |Unhandled|Assertion")
@@ -146,14 +151,15 @@ object Report {
         section("Errors", log?.let { file -> tail(file, ERROR_LINES, 160, ALIKE) { ERRORS.containsMatchIn(it) && wanted(it) } }.orEmpty())
         // Whether the chip runs as fast as it can comes before the figures, which mean little without it.
         section("Chip", log?.let { file -> tail(file, CHIP_LINES) { CHIP.containsMatchIn(it) }.map { "  " + it.replace(CHIP, "") } }.orEmpty())
+        section("Speed", Pace.told(context, PACE_LINES))
+        // For a game that stands still this tells most, so it comes before all that is long.
+        section("Running", running())
         // What Deviant's own parts have to say, first of all what they cannot do.
         section("Own", log?.let { file -> tail(file, OWN_LINES, 220, ALIKE) { it.startsWith("gamedeck: ") && !DULL.containsMatchIn(it) && !DRIVERS.containsMatchIn(it) && !CHIP.containsMatchIn(it) } }.orEmpty().map { "  " + it.removePrefix("gamedeck: ") })
-        section("Speed", Pace.told(context, PACE_LINES))
         section("Buttons", presses(context).takeIf { it.isFile }?.readLines().orEmpty().take(PRESS_LINES))
         val appId = started.substringBefore('\n').toIntOrNull() ?: 0
         section("Memory", samples(context).takeIf { it.isFile }?.readLines().orEmpty().takeLast(MEMORY_LINES))
         section("Memory exactly", exactly(context, appId))
-        section("Running", running())
         section("Steam for this game", steamState(context, appId))
         val system = android()
         val drivers = log?.let { file -> tail(file, DRIVER_LINES) { DRIVERS.containsMatchIn(it) } }.orEmpty() + system.filter(DRIVERS::containsMatchIn)
@@ -243,20 +249,23 @@ object Report {
     /** Windows' own libraries say little, except the ones for graphics. */
     private fun wanted(line: String) = (": builtin" !in line || "vulkan" in line) && NOISE.none { it in line }
 
-    /** The Windows programs alive now, and what each of their threads is waiting in. */
+    /** The Windows programs alive now, the game's own first, and what each of their threads is waiting in. */
     private fun running(): List<String> = File("/proc").listFiles().orEmpty().mapNotNull { process ->
-        val command = read(File(process, "cmdline")).replace('\u0000', ' ').trim()
-        if (".exe" !in command) return@mapNotNull null
+        val command = read(File(process, "cmdline")).split('\u0000')
+        val path = command.firstOrNull { it.endsWith(".exe", ignoreCase = true) }
+            ?: command.firstOrNull { ".exe" in it } ?: return@mapNotNull null
+        val name = path.substringAfterLast('\\').substringAfterLast('/').take(40)
         val threads = File(process, "task").listFiles().orEmpty().map { thread ->
             // The state is the first letter after the thread's name, which is in brackets.
             val state = read(File(thread, "stat")).substringAfterLast(") ").take(1)
             "$state:${read(File(thread, "wchan")).trim()}"
         }
-        val summary = threads.groupingBy { it }.eachCount().entries.joinToString(" ") { "${it.key}x${it.value}" }
+        val summary = threads.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
+            .joinToString(" ") { "${it.key}x${it.value}" }
         val held = read(File(process, "status")).lineSequence().firstOrNull { it.startsWith("VmRSS:") }
             ?.filter(Char::isDigit)?.toLongOrNull() ?: 0L
-        "  ${process.name} ${held shr 10} MB ${command.take(60)}: ${summary.take(120)}"
-    }
+        (name.lowercase() in SYSTEM) to "  $name ${held shr 10} MB: ${summary.take(200)}"
+    }.sortedBy { it.first }.take(PROGRAMS).map { it.second }
 
     /** What the system logged about this app: the graphics driver speaks here, and so do crashes. */
     private fun android(): List<String> = try {
