@@ -204,12 +204,18 @@ static Code* takeStored(Method* method, std::vector<u32>& words, std::vector<Fix
 bool prepare(Method* method, StoreWriter* store, Needs& needs, std::string* why) {
     const Guard guard(compileLock);
     if (specialCode(method)) return true;
+    const ShapesForNow shapes;
     Compiler compiler;
     compiler.ahead = true;
     Code* const code = translate(compiler, method, why);
     if (!code) return false;
     if (store) store->add(compiler, *code);
-    needs = {std::move(compiler.fixes), std::move(compiler.asked), std::move(compiler.refused)};
+    needs = {std::move(compiler.fixes), std::move(compiler.asked), std::move(compiler.refused), {}};
+    for (const Block* const block : compiler.blocks) {
+        for (Ins* ins = block->first; ins; ins = ins->after) {
+            if (ins->op != Op::Cmp) eachInput(ins, [&](const Ins* used) { if (used->op == Op::Sym && used->sym == SymKind::TypeObject && !used->imm) needs.held.push_back(static_cast<Class*>(used->ref)); });
+        }
+    }
     delete code;
     return true;
 }

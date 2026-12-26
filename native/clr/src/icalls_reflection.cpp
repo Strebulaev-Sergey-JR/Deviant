@@ -245,6 +245,19 @@ Method* instantiatedLike(Object* type, Method* method) {
     return found;
 }
 
+// The compiler gives such a type an attribute.
+bool livesOnStack(Class* cls) {
+    cls = open(cls);
+    if (!cls->valueType || cls->token >> 24 != TYPE_DEF) return false;
+    u32 first, last;
+    attributesOf(cls->image, cls->token, first, last);
+    for (u32 row = first; row < last; row++) {
+        const Class* const attribute = attributeClass(cls->image, row);
+        if (attribute && same(attribute->name, "IsByRefLikeAttribute")) return true;
+    }
+    return false;
+}
+
 const Internal types[] = {
     INTERNAL("System.Type::internal_from_handle", (Type* type) -> Object* { return type ? typeObject(type) : nullptr; }),
     INTERNAL("System.RuntimeType::IsWindowsRuntimeObjectType", (Object*) -> bool { return false; }),
@@ -354,7 +367,7 @@ const Internal types[] = {
     INTERNAL("System.RuntimeTypeHandle::IsGenericTypeDefinition", (Object* type) -> bool { const Type* const of = typeFrom(type); return !of->byref && of->cls->isGenericDefinition(); }),
     INTERNAL("System.RuntimeTypeHandle::GetGenericParameterInfo", (Object* type) -> void* { return parameterInfo(type); }),
     INTERNAL("System.RuntimeTypeHandle::is_subclass_of", (Type* child, Type* parent) -> bool { needTable(child->cls); needTable(parent->cls); return child->cls != parent->cls && (parent->cls->isInterface() ? implements(child->cls, parent->cls) : subclassOf(child->cls, parent->cls)); }),
-    INTERNAL("System.RuntimeTypeHandle::IsByRefLike", (Object* type) -> bool { const Type* const of = typeFrom(type); return !of->byref && of->cls->isByRefLike; }),
+    INTERNAL("System.RuntimeTypeHandle::IsByRefLike", (Object* type) -> bool { const Type* const of = typeFrom(type); return !of->byref && livesOnStack(of->cls); }),
     INTERNAL("System.RuntimeTypeHandle::internal_from_name", (String* name, void*, Object*, bool throws, bool ignoreCase, bool) -> Object* {
         Assembly* from = nullptr;
         eachFrame([&](const Frame& frame) { if (frame.method->cls->image == known.corlib->image) return true; from = frame.method->cls->image->assembly; return false; });

@@ -9,7 +9,8 @@ failed=0
 for library in mscorlib System System.Core System.Xml System.Numerics System.Runtime.Serialization System.Xml.Linq System.Data mcs.exe; do
   file=$library
   [ -e "$folder/$file" ] || file=$library.dll
-  [ -e "$folder/$file" ] || { echo "there is no $file"; failed=1; continue; }
+  # Games do not bring the compiler along.
+  [ -e "$folder/$file" ] || { echo "there is no $file"; [ $library = mcs.exe ] || failed=1; continue; }
   timeout 200 "$engine" --all "$folder" "$file" > "$log" 2>&1
   code=$?
   grep -a "methods compiled" "$log" || echo "$file: ended with $code"

@@ -391,7 +391,23 @@ i32 hashValues(Object* object, Array** rest) {
 i32 writeDouble(double value, const char* pattern, char* out, i32 room) { return snprintf(out, size_t(room), pattern, value); }
 #pragma clang diagnostic pop
 
+// The digits of a number, and where its point is.
+void digitsOf(char* out, i32 room, double value, i32 count, i32* point, i32* negative) {
+    char text[360];
+    count = std::min({count, room - 1, 340});
+    *negative = std::signbit(value);
+    *point = 0;
+    if (count < 1) { if (room > 0) *out = 0; return; }
+    snprintf(text, sizeof(text), "%.*e", count - 1, std::fabs(value));
+    // One digit, the point, the others, and then the power of ten.
+    out[0] = text[0];
+    if (count > 1) memcpy(out + 1, text + 2, size_t(count - 1));
+    out[count] = 0;
+    if (value != 0) *point = atoi(strchr(text, 'e') + 1) + 1;
+}
+
 const Internal values[] = {
+    INTERNAL("System.Runtime.RuntimeImports::_ecvt_s", (char* out, i32 room, double value, i32 count, i32* point, i32* negative) -> void { digitsOf(out, room, value, count, point, negative); }),
     INTERNAL("System.Object::GetType", (Object* object) -> Object* { return help::typeOf(object); }),
     INTERNAL("System.Object::MemberwiseClone", (Object* object) -> Object* { return clone(object); }),
     INTERNAL("System.Object::InternalGetHashCode", (Object* object) -> i32 { return object ? hashOf(object) : 0; }),

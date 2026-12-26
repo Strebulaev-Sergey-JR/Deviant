@@ -121,6 +121,18 @@ Shape shapeOf(const Sig* sig, Class* self) {
     return shape;
 }
 
+static thread_local std::vector<Method*>* shaped;
+ShapesForNow::ShapesForNow() { shaped = new std::vector<Method*>(); }
+ShapesForNow::~ShapesForNow() {
+    const Guard guard(typeLock);
+    for (Method* const method : *shaped) {
+        delete static_cast<const Shape*>(method->shape);
+        method->shape = nullptr;
+    }
+    delete shaped;
+    shaped = nullptr;
+}
+
 const Shape* shapeOf(Method* method) {
     if (method->shape) return static_cast<const Shape*>(method->shape);
     const Guard guard(typeLock);
@@ -128,6 +140,7 @@ const Shape* shapeOf(Method* method) {
         auto* const shape = new Shape(shapeOf(method->signature(), method->cls));
         std::atomic_thread_fence(std::memory_order_release);
         method->shape = shape;
+        if (shaped) shaped->push_back(method);
     }
     return static_cast<const Shape*>(method->shape);
 }

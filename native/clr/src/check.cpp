@@ -68,6 +68,11 @@ bool isCom(const Method* method) {
     return false;
 }
 
+// What is only there where games run.
+bool isForWindows(const Method* method) {
+    return same(method->cls->name, "CurrentSystemTimeZone") || same(method->cls->space, "Microsoft.Win32") || (same(method->cls->space, "System.Diagnostics") && same(method->cls->name, "Process"));
+}
+
 // Types that are chosen for others, told apart only as far as compiled code differs by them: one
 // reference is like any other. What can be said of a method with one choice holds for all like it.
 class Shapes {
@@ -167,6 +172,10 @@ public:
                 spared.push_back(name + ": types are put together in an assembly of their own, and nothing makes one");
             } else if (startsWith(method->cls->space, "System.Net.NetworkInformation") && (startsWith(method->cls->name, "MacOs") || startsWith(method->cls->name, "Aix"))) {
                 spared.push_back(name + ": is for another system, and the library asks on which it is before it gets there");
+            } else if (strstr(method->name, "unitydroid")) {
+                spared.push_back(name + ": is for Android's own programs, and this is one for Windows");
+            } else if (!sys::WINDOWS && isLibrary(method->cls->image) && isForWindows(method)) {
+                spared.push_back(name + ": no game runs here, only tests do");
             } else if (isCom(method) && com_.empty()) {
                 spared.push_back(name + ": is for objects of COM, and nothing in the game declares one or asks for one");
             } else {
@@ -233,30 +242,36 @@ private:
                     }
                     break;
                 }
-                case SymKind::TypeObject: case SymKind::TypePtr:
+                case SymKind::TypePtr:
                     if (!fix.plus) name(static_cast<Class*>(fix.of), method, exact);
                     break;
                 case SymKind::Text: {
-                    // Or the name of a type is there in letters.
+                    // Or the name of a type is there in letters. The class library has tables of such
+                    // names, from which one is taken by a name that comes from outside. Of those only
+                    // the ciphers count, which are usually made that way. Whatever else a game gets
+                    // that way and lacks, it finds out while it runs, and the verdict is taken back.
                     const Image* const image = static_cast<Image*>(fix.of);
                     const Blob letters = image->userString(u32(fix.plus));
                     std::u16string chars(letters.size / 2, 0);
                     memcpy(chars.data(), letters.data, chars.size() * 2);
                     const std::string text = toUtf8(chars.data(), chars.size());
                     if (text.find('.') == std::string::npos || text.size() > 400 || strpbrk(text.c_str(), "/\\{}<>:;!?%")) break;
-                    if (Type* const type = typeByName(text, image->assembly, false)) name(type->cls, method, exact);
+                    Type* const type = typeByName(text, image->assembly, false);
+                    if (type && (own || same(type->cls->space, "System.Security.Cryptography"))) name(type->cls, method, exact);
                     break;
                 }
                 default: break;
             }
         }
+        for (Class* const held : needs.held) name(held, method, exact);
         if (exact) for (Method* const asked : needs.asked) ask(asked, method);
     }
 
     // Whoever has the type of a class may make objects of it, without any code that says so. One
-    // that has neither a constructor for everybody nor one without arguments is not made that way.
+    // that has neither a constructor for everybody nor one without arguments is not made that way,
+    // and the arguments of a call that takes any number of them never are.
     void name(Class* cls, Method* cause, bool exact) {
-        if (cls->isArray() || cls->isInterface() || cls->flags & flag::ABSTRACT_TYPE || containsOpen(&cls->type) || cls == known.string || subclassOf(cls, known.delegate) || !needMethods(cls)) return;
+        if (cls->isArray() || same(cls->name, "ArgIterator") || cls->isInterface() || cls->flags & flag::ABSTRACT_TYPE || containsOpen(&cls->type) || cls == known.string || subclassOf(cls, known.delegate) || !needMethods(cls)) return;
         if (!named_.insert(cls).second && !exact) return;
         bool can = cls->valueType;
         for (Method* const method : cls->methods) {

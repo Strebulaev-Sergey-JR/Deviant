@@ -120,7 +120,7 @@ struct Class {
     Class* element = nullptr;      // of an array or a pointer; the number type of an enum
     u8 rank = 0;                   // of an array that is not a plain one
     bool valueType = false, enumType = false, delegate = false, nullable = false, open = false;
-    bool hasFinalizer = false, blittable = false, isByRefLike = false;
+    bool hasFinalizer = false, blittable = false;
 
     Class* definition = nullptr;   // List`1 for a List<int>
     Span<Type*> arguments;         // int for a List<int>; T for List`1
@@ -228,7 +228,7 @@ Class* pointerTo(Type* target);
 Class* instantiate(Class* definition, const std::vector<Type*>& arguments);
 Class* functionPointer(Sig* sig);
 Type* readType(Image* image, Reader& reader, const Context& context);
-Sig* readSignature(Image* image, Reader& reader, const Context& context);
+Sig* readSignature(Image* image, Reader& reader, const Context& context, Arena& into = typeArena);
 Type* inflate(Type* type, const Context& context);
 inline Context contextOf(const Class* cls) { return {cls->arguments, {}}; }
 inline Context contextOf(const Method* method) { return {method->cls->arguments, method->arguments}; }
