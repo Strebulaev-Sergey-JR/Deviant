@@ -16,15 +16,13 @@ struct Allocator {
     Compiler& c;
     std::vector<Interval*>& all;        // they are asked for while the code is written, too
     std::vector<Ins*> values;
-    std::vector<std::vector<u64>> liveIn;
+    Bits liveIn;
     std::vector<i32> calls, walls;       // where the caller-saved registers are lost, and where all are
     struct Later { bool operator()(const Interval* a, const Interval* b) const { return a->start() != b->start() ? a->start() > b->start() : a->ins->id > b->ins->id; } };
     std::priority_queue<Interval*, std::vector<Interval*>, Later> waiting;
-    std::vector<Interval*> active, inactive;
+    std::vector<Interval*> active, inactive, on, off;
 
     explicit Allocator(Compiler& compiler) : c(compiler), all(compiler.intervals) {}
-
-    static bool has(const std::vector<u64>& bits, u32 n) { return bits[n / 64] >> (n % 64) & 1; }
 
     static bool holdsValue(const Ins* ins) { return ins->kind != K::None && !(ins->flags & CONTAINED); }
     // Where a value may also be used from memory.
@@ -64,25 +62,23 @@ struct Allocator {
             values.push_back(ins);
             all.push_back(interval);
         }
-        const size_t words = (values.size() + 63) / 64;
-        std::vector<std::vector<u64>> uses(c.blocks.size(), std::vector<u64>(words)), kills = uses, out = uses;
+        Bits uses(c.blocks.size(), values.size()), kills = uses, out = uses;
         liveIn = uses;
-        const auto set = [](std::vector<u64>& bits, u32 n) { bits[n / 64] |= 1ull << (n % 64); };
+        const size_t words = uses.words;
         for (size_t b = 0; b < c.blocks.size(); b++) {
             for (Ins* ins = c.blocks[b]->first; ins; ins = ins->after) {
-                if (ins->op != Op::Phi && ins->op != Op::Result && !(ins->flags & CONTAINED)) eachRead(ins, [&](Ins* input) { if (!has(kills[b], input->uses)) set(uses[b], input->uses); });
-                if (ins->interval) set(kills[b], ins->uses);
+                if (ins->op != Op::Phi && ins->op != Op::Result && !(ins->flags & CONTAINED)) eachRead(ins, [&](Ins* input) { if (!Bits::has(kills[b], input->uses)) Bits::set(uses[b], input->uses); });
+                if (ins->interval) Bits::set(kills[b], ins->uses);
             }
             // What a phi takes is used at the end of the block it comes from.
             for (Block* const to : c.blocks[b]->after) {
                 const size_t index = size_t(std::find(to->before.begin(), to->before.end(), c.blocks[b]) - to->before.begin());
                 for (Ins* phi = to->first; phi && phi->op == Op::Phi; phi = phi->after) {
                     Ins* const value = (*phi->list)[index];
-                    if (value->interval) set(out[b], value->uses);
+                    if (value->interval) Bits::set(out[b], value->uses);
                 }
             }
         }
-        const std::vector<std::vector<u64>> given = out;
         for (bool changed = true; changed;) {
             changed = false;
             for (size_t b = c.blocks.size(); b-- > 0;) {
@@ -162,7 +158,8 @@ struct Allocator {
         }
         return NEVER;
     }
-    i32 lost(u8 reg, const Interval* interval) const {
+    struct Lost { i32 any, kept; i32 operator[](int reg) const { return CALLER_SAVED >> reg & 1 ? any : kept; } };
+    Lost lost(const Interval* interval) const {
         const auto first = [&](const std::vector<i32>& places) {
             for (const Range& range : interval->ranges) {
                 const auto at = std::lower_bound(places.begin(), places.end(), range.from);
@@ -171,7 +168,7 @@ struct Allocator {
             return NEVER;
         };
         const i32 wall = first(walls);
-        return CALLER_SAVED >> reg & 1 ? std::min(wall, first(calls)) : wall;
+        return {std::min(wall, first(calls)), wall};
     }
     static i32 nextUse(const Interval* interval, i32 from, bool must) {
         for (const Use& use : interval->uses) if (use.at >= from && (use.must || !must)) return use.at;
@@ -247,7 +244,8 @@ struct Allocator {
         const int first = real ? REAL : 0;
         i32 until[64];
         std::fill(until, until + 64, 0);
-        for (int reg = first; reg < first + 32; reg++) if ((CALLER_SAVED | CALLEE_SAVED) >> reg & 1) until[reg] = lost(u8(reg), current);
+        const Lost gone = lost(current);
+        for (int reg = first; reg < first + 32; reg++) if ((CALLER_SAVED | CALLEE_SAVED) >> reg & 1) until[reg] = gone[reg];
         for (const Interval* const other : active) if (other->reg >= 0) until[int(other->reg)] = 0;
         for (const Interval* const other : inactive) if (other->reg >= 0) until[int(other->reg)] = std::min(until[int(other->reg)], meet(other, current));
         const i32 start = current->start(), end = current->end();
@@ -298,7 +296,8 @@ struct Allocator {
         i32 use[64], blocked[64];
         std::fill(use, use + 64, -1);
         std::fill(blocked, blocked + 64, -1);
-        for (int reg = first; reg < first + 32; reg++) if ((CALLER_SAVED | CALLEE_SAVED) >> reg & 1) use[reg] = blocked[reg] = lost(u8(reg), current);
+        const Lost gone = lost(current);
+        for (int reg = first; reg < first + 32; reg++) if ((CALLER_SAVED | CALLEE_SAVED) >> reg & 1) use[reg] = blocked[reg] = gone[reg];
         for (const auto* const list : {&active, &inactive}) for (const Interval* const other : *list) {
             if (other->reg < 0 || isReal(other) != real || (list == &inactive && meet(other, current) == NEVER)) continue;
             // One that began here has to be where it is.
@@ -337,7 +336,8 @@ struct Allocator {
             Interval* const current = waiting.top();
             waiting.pop();
             const i32 at = current->start();
-            std::vector<Interval*> on, off;
+            on.clear();
+            off.clear();
             for (const auto* const list : {&active, &inactive}) for (Interval* const one : *list) {
                 if (one->end() <= at) continue;
                 (one->covers(at) ? on : off).push_back(one);
@@ -374,8 +374,8 @@ struct Allocator {
                 if (from == goal || (goal.where != Spot::Register && !always)) return;
                 where.push_back({from, goal, memoryFor(value->kind)});
             };
-            const std::vector<u64>& live = liveIn[size_t(to->order)];
-            for (size_t w = 0; w < live.size(); w++) for (u64 bits = live[w]; bits; bits &= bits - 1) {
+            const u64* const live = liveIn[size_t(to->order)];
+            for (size_t w = 0; w < liveIn.words; w++) for (u64 bits = live[w]; bits; bits &= bits - 1) {
                 Ins* const value = values[w * 64 + size_t(__builtin_ctzll(bits))];
                 add(value, spotAt(value, to->from), false);
             }
