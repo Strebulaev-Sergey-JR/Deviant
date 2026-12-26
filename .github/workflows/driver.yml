@@ -30,7 +30,7 @@ jobs:
         run: |
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/signing.p12"
           echo "SIGNING_KEYSTORE=$RUNNER_TEMP/signing.p12" >> "$GITHUB_ENV"
-      - run: GITHUB_RUN_NUMBER=251 ./gradlew --no-daemon assembleRelease
+      - run: GITHUB_RUN_NUMBER=252 ./gradlew --no-daemon assembleRelease
         env:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
           D3D_WORK: ${{ github.workspace }}/work
