@@ -117,11 +117,21 @@ private fun pads() {
                 }
             }
         }
+        // A stick is pushed hard and past its ring: what is pressed for itself stands well clear of it.
+        if (name == "pad") {
+            val sticks = controls.filter { it.kind == Control.Kind.STICK }
+            val others = controls.filter { it.kind == Control.Kind.CROSS || it.does == "L3" || it.does == "R3" }
+            for (stick in sticks) for (other in others) {
+                val gap = between(stick, other, ReadyPads.WIDTH, ReadyPads.HEIGHT)
+                same("$name $number: whether ${other.does} is clear of ${stick.does}, by $gap", gap >= CLEAR, true)
+            }
+        }
         same("$name $number: something twice", controls.map { it.kind to it.does }.toSet().size, controls.size)
     }
 }
 
 private const val APART = 6f
+private const val CLEAR = 24f
 
 /** A file for Windows as far as the word that says for which processor it is. */
 private fun library(machine: Int) = ByteArray(0x100).also {
