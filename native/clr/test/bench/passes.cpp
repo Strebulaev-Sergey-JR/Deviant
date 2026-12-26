@@ -102,8 +102,11 @@ int main(int count, char** all) {
         const bool everything = what == "compare";
         if (everything) {
             // What our engine compiles while a game downloads is there at its start.
+            CreateDirectoryA("store", nullptr);
             runs("clr-prepare.exe ./ours/mono-2.0-bdwgc.dll managed run.exe store", "prepare.log", LONGEST);
-            say(contents("store/verdict"));
+            const std::string verdict = contents("store/verdict");
+            say("the check says: " + verdict);
+            if (verdict.compare(0, 3, "yes")) InterlockedIncrement(&brokenOff);
         }
         for (int round = 0; round < 3; round++) {
             for (const char* const engine : {"theirs", "ours"}) for (const bool steps : {false, true}) {
