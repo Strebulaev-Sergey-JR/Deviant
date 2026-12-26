@@ -513,6 +513,11 @@ report() { # what it says when the wait is over, seconds, name
 variables() { as_app 'for p in $(pgrep -f "'"$1"'"); do tr "\0" "\n" < /proc/$p/environ; done' 2>/dev/null | tr -d '\r'; }
 # The check is over in a moment here. Held as soon as it is there, it lasts for as long as a test needs.
 hold() { as_app 'for i in $(seq 2000); do p=$(pgrep -f "clr[-]prepare") && kill -STOP $p && break; sleep 0.05; done' & }
+# And goes on once the app has told it to end, which it learns only then: signal 15 waits for it.
+let_go() {
+    as_app 'p=$(pgrep -f "clr[-]prepare"); for i in $(seq 150); do grep -q "^ShdPnd:.*[4-7c-f]...$" /proc/$p/status && echo told && break; sleep 0.2; done; kill -CONT $p' > "$results/$1.told.txt" 2>&1
+    check "the app has told it to end" '^told' "$results/$1.told.txt"
+}
 gone() { # seconds
     for _ in $(seq "$1"); do
         on ps -A -o PID,STAT,NAME,ARGS > "$results/csharp.ps.txt"
@@ -540,7 +545,8 @@ variables "clr[-]prepare" > "$results/csharp.variables.txt"
 check "Wine is to take our engine in that program" '^WINEDLLPATH=.*/cache/csharp$' "$results/csharp.variables.txt"
 check "and only in place of the game's" '^WINEDLLOVERRIDES=winemenubuilder\.exe=d;\*mono-2\.0-bdwgc=b$' "$results/csharp.variables.txt"
 on input keyevent KEYCODE_HOME
-if gone 30; then say "PASS it ends when the player leaves"; else say "FAIL it ends when the player leaves"; failed=1; fi
+let_go left
+if gone 5; then say "PASS it ends when the player leaves"; else say "FAIL it ends when the player leaves"; failed=1; fi
 open_settings
 report '^(Everything works|Failed)' 60 launch-test-left
 check "the report says so" '^Game \(999\): not checked to the end' "$results/launch-test-left.txt"
@@ -553,6 +559,7 @@ report '^Game \(999\): checking' 400 launch-test-again
 as_app "rm -f files/wine/prefix/drive_c/gamedeck-test.log"
 launch=$((launch + 1))
 on "am start -n $package/.play.GameActivity --el launch $launch --ei app 999"
+let_go started
 wait_for '^window' 180
 sleep 5
 collect after-csharp

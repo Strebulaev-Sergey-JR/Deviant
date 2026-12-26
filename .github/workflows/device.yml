@@ -10,7 +10,8 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # With the class library for C# that native/clr is tried with. Newer ones ask for other functions.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
         with:
