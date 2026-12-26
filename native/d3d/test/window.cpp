@@ -241,7 +241,11 @@ TEST(shown_and_measured) {
     printf("info: the dearest draws: %s\n", draws.c_str());
     int nth = 0, corners = 0, pixels = 0, instructions = -1, looks = -1;
     CHECK(sscanf(draws.c_str(), "320x200:7,%d:%d:%d:%d:%d:over:none:0x0:", &nth, &corners, &pixels, &instructions, &looks) == 5);
-    CHECK(nth == 1 && corners == 3 && pixels >= 64000 && pixels < 80000 && instructions == 0 && looks == 0);
+    // Which of them is a driver's to choose: one that draws at the end leaves out what is painted over.
+    CHECK(nth >= 1 && nth <= 7);
+    CHECK(corners == 3);
+    CHECK(pixels >= 64000 && pixels < 80000);
+    CHECK(instructions == 0 && looks == 0);
     printf("info: %s\n", text.c_str());
     CHECK(text.find(" sampled outside:") != std::string::npos);
     CHECK(text.find(",320x200:") != std::string::npos);
@@ -272,6 +276,8 @@ TEST(shown_and_measured) {
     text = figures();
     printf("info: stopped for %llu ms: %s\ninfo: then %s\n", static_cast<unsigned long long>(longest), before.c_str(), text.c_str());
     CHECK(longest >= 1200);
+    // By now the chip's speed was measured too.
+    CHECK(figure(text, "speed") > 0 && figure(text, "speed") <= 100);
     for (auto& t : {before, text}) CHECK(figure(t, "longest") >= 0 && figure(t, "longest") < 1.2e6);
     CloseHandle(other.hThread);
     CloseHandle(other.hProcess);
