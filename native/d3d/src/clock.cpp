@@ -10,10 +10,10 @@
 namespace gd {
 namespace {
 
-// Each of so many threads multiplies and adds so many times in a round, one after the other. The second part
-// of the work has more rounds than the first and is like it in all else, so that what remains when the one is
-// taken from the other is multiplying alone.
-constexpr uint32_t THREADS = 128, GROUPS = 16, STEPS = 256, ROUNDS[2] = {4, 12};
+// Each of so many threads multiplies and adds four numbers so many times in a round. Four and not one, as a chip
+// would have to wait for what the last step made of the one. The second part of the work has more rounds than the
+// first and is like it in all else, so that what remains when the one is taken from the other is multiplying alone.
+constexpr uint32_t THREADS = 128, GROUPS = 16, NUMBERS = 4, STEPS = 64, ROUNDS[2] = {4, 12};
 
 struct Numbers {
     float by = 0.9999f, more = 0.5f;
@@ -24,7 +24,7 @@ std::vector<uint32_t> shader() {
     using O = spv::Op;
     Spirv s;
     s.capability(spv::Capability::Shader);
-    const Id f = s.tF32(), u = s.tU32();
+    const Id f = s.tF32(), u = s.tU32(), four = s.vector(f, int(NUMBERS));
     Id number = s.variable(u, spv::StorageClass::Input);
     s.decorate(number, spv::Decoration::BuiltIn, {uint32_t(spv::BuiltIn::LocalInvocationIndex)});
     Id block = s.ownType(O::OpTypeStruct, {f, f, u});
@@ -42,19 +42,21 @@ std::vector<uint32_t> shader() {
     s.run(O::OpFunction, {s.tVoid(), entry, 0, s.type(O::OpTypeFunction, {s.tVoid()})});
     const Id start = s.id(), head = s.id(), body = s.id(), next = s.id(), done = s.id(), write = s.id(), end = s.id();
     s.label(start);
-    Id value = s.op(O::OpVariable, s.pointer(spv::StorageClass::Function, f), {uint32_t(spv::StorageClass::Function)});
+    Id value = s.op(O::OpVariable, s.pointer(spv::StorageClass::Function, four), {uint32_t(spv::StorageClass::Function)});
     Id round = s.op(O::OpVariable, s.pointer(spv::StorageClass::Function, u), {uint32_t(spv::StorageClass::Function)});
     const auto told = [&](Id type, uint32_t n) { return s.op(O::OpLoad, type, {s.op(O::OpAccessChain, s.pointer(spv::StorageClass::PushConstant, type), {push, s.u32(n)})}); };
-    const Id by = told(f, 0), more = told(f, 1), rounds = told(u, 2);
-    s.run(O::OpStore, {value, s.op(O::OpConvertUToF, f, {s.op(O::OpLoad, u, {number})})});
+    const Id by = told(f, 0), more = told(f, 1), rounds = told(u, 2), own = s.op(O::OpConvertUToF, f, {s.op(O::OpLoad, u, {number})});
+    const Id most = s.op(O::OpCompositeConstruct, four, {more, more, more, more});
+    // No two of the four are alike, or one would do for all.
+    s.run(O::OpStore, {value, s.op(O::OpCompositeConstruct, four, {own, s.op(O::OpFAdd, f, {own, by}), s.op(O::OpFAdd, f, {own, more}), s.op(O::OpFMul, f, {own, more})})});
     s.run(O::OpStore, {round, s.u32(0)});
     s.run(O::OpBranch, {head});
     s.label(head);
     s.run(O::OpLoopMerge, {done, next, 0});
     s.run(O::OpBranch, {body});
     s.label(body);
-    Id x = s.op(O::OpLoad, f, {value});
-    for (uint32_t i = 0; i < STEPS; i++) x = s.op(O::OpFAdd, f, {s.op(O::OpFMul, f, {x, by}), more});
+    Id x = s.op(O::OpLoad, four, {value});
+    for (uint32_t i = 0; i < STEPS; i++) x = s.op(O::OpFAdd, four, {s.op(O::OpVectorTimesScalar, four, {x, by}), most});
     s.run(O::OpStore, {value, x});
     s.run(O::OpBranch, {next});
     s.label(next);
@@ -63,9 +65,10 @@ std::vector<uint32_t> shader() {
     s.run(O::OpBranchConditional, {s.op(O::OpULessThan, s.tBool(), {one, rounds}), head, done});
     // It never comes to this number, but the driver cannot know that and leave all of it out.
     s.label(done);
-    Id last = s.op(O::OpLoad, f, {value});
+    const Id last = s.op(O::OpDot, f, {s.op(O::OpLoad, four, {value}), most});
+    const Id never = s.op(O::OpFOrdLessThan, s.tBool(), {last, s.f32(-1)});
     s.run(O::OpSelectionMerge, {end, 0});
-    s.run(O::OpBranchConditional, {s.op(O::OpFOrdLessThan, s.tBool(), {last, s.f32(-1)}), write, end});
+    s.run(O::OpBranchConditional, {never, write, end});
     s.label(write);
     s.run(O::OpStore, {s.op(O::OpAccessChain, s.pointer(spv::StorageClass::StorageBuffer, f), {nowhere, s.u32(0)}), last});
     s.run(O::OpBranch, {end});
@@ -180,7 +183,7 @@ void ChipClock::read(uint64_t completed) {
         }
         if (!known || at[1] < at[0] || at[2] - at[1] <= at[1] - at[0]) continue;
         const double time = double(at[2] - at[1] - (at[1] - at[0])) * double(gpu_.caps.properties.limits.timestampPeriod);
-        const double work = double(THREADS) * GROUPS * STEPS * (ROUNDS[1] - ROUNDS[0]) / time;
+        const double work = double(THREADS) * GROUPS * NUMBERS * STEPS * (ROUNDS[1] - ROUNDS[0]) / time;
         best_ = std::max(best_, work);
         const uint32_t each = lanes(gpu_.caps.properties.deviceName);
         meter::clock = each ? uint32_t(work / each * 1000) : 0;
