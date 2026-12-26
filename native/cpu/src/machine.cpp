@@ -1299,6 +1299,9 @@ void Machine::see(const State& state, const Registers& from, Registers& program,
     uint64_t pc = 0;
     Mark mark;
     const Parts::Room* const room = p.roomOf(at);
+    const Shared* const shared = room ? &room->shared : nullptr;
+    // On the way to a helper: what called it is in the register for that.
+    if (live && shared && at >= shared->help && at < shared->helped) at = reinterpret_cast<const uint32_t*>(from.x[LINK]) - 1;
     if (room && room->markOf(at, mark, pc)) {
         program.pc = pc;
         if (live && mark.added) program.nzcv ^= 1u << 29;
@@ -1306,8 +1309,8 @@ void Machine::see(const State& state, const Registers& from, Registers& program,
             const uint32_t waiter = mark.waiting >> 6 * n & 63;
             if (waiter & 32) memcpy(program.v[waiter & 15], from.v[WAITING + n], waiter & 16 ? 8 : 4);
         }
-    } else if (live && room && at >= room->shared.lookup && at < room->shared.helped) {
-        program.pc = from.x[PLACE];
+    } else if (live && shared && at >= shared->lookup && at < shared->help) {
+        program.pc = from.x[PLACE] & ((1ull << Translator::TOP_AT) - 1);
     }
     p.lock.drop();
 }
