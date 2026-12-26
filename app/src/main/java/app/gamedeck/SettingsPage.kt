@@ -85,7 +85,8 @@ class SettingsPage(
             if (Phone.canPlay) {
                 WindowsTest.start(activity)
                 val report = view<View>(R.id.windows_report)
-                report.post { report.requestRectangleOnScreen(Rect(0, 0, report.width, report.height)) }
+                // At once, or the next line would come while the page still moves, and not be followed.
+                report.post { report.requestRectangleOnScreen(Rect(0, 0, report.width, report.height), true) }
             } else {
                 activity.toast(Phone.verdict)
             }
@@ -155,7 +156,7 @@ class SettingsPage(
         val seen = Rect()
         val follows = report.getLocalVisibleRect(seen) && seen.bottom == report.height
         report.text = WindowsTest.report
-        if (follows) report.post { report.requestRectangleOnScreen(Rect(0, report.height - 1, report.width, report.height)) }
+        if (follows) report.post { report.requestRectangleOnScreen(Rect(0, report.height - 1, report.width, report.height), true) }
         // The first run is long, and the screen going off would freeze it half way.
         report.keepScreenOn = WindowsTest.running
         report.visibility = if (WindowsTest.report.isEmpty()) View.GONE else View.VISIBLE

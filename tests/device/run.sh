@@ -541,6 +541,9 @@ hold
 launch_test
 report '^Game \(999\): checking' 400 launch-test-asks
 check "it says what it is doing" '^Game \(999\): checking whether' "$results/launch-test-asks.txt"
+# All its lines are there by then. At the lower edge of the screen, where it begins, are two at most.
+tall=$(grep -m 1 '/windows_report"' "$results/page.xml" | sed -n 's/.*bounds="\[[0-9]*,\([0-9]*\)\]\[[0-9]*,\([0-9]*\)\]".*/\1 \2/p' | awk '{ print $2 - $1 }')
+if [ "${tall:-0}" -gt 200 ]; then say "PASS the page moves along with the report: $tall"; else say "FAIL the page moves along with the report: $tall"; failed=1; fi
 variables "clr[-]prepare" > "$results/csharp.variables.txt"
 check "Wine is to take our engine in that program" '^WINEDLLPATH=.*/cache/csharp$' "$results/csharp.variables.txt"
 check "and only in place of the game's" '^WINEDLLOVERRIDES=winemenubuilder\.exe=d;\*mono-2\.0-bdwgc=b$' "$results/csharp.variables.txt"
