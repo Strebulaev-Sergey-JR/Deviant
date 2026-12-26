@@ -2,8 +2,8 @@
 <ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#40000000">
     <item>
         <selector>
-            <item android:state_focused="true"><shape><solid android:color="?attr/accent" /><stroke android:width="3dp" android:color="?attr/text" /><corners android:radius="14dp" /></shape></item>
-            <item><shape><solid android:color="?attr/accent" /><corners android:radius="14dp" /></shape></item>
+            <item android:state_focused="true"><shape><solid android:color="?attr/accent" /><stroke android:width="3dp" android:color="?attr/text" /><corners android:radius="100dp" /></shape></item>
+            <item><shape><solid android:color="?attr/accent" /><corners android:radius="100dp" /></shape></item>
         </selector>
     </item>
 </ripple>

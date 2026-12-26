@@ -56,7 +56,7 @@
             android:id="@+id/rail"
             android:layout_width="88dp"
             android:layout_height="match_parent"
-            android:background="#80090C12"
+            android:background="@drawable/bg_bar"
             android:orientation="vertical"
             android:padding="6dp">
 

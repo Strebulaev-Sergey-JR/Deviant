@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_top">#131B2B</color>
+    <color name="bg_top">#0D121C</color>
     <color name="bg_bottom">#0A0D14</color>
-    <color name="card">#182030</color>
-    <color name="card_high">#253046</color>
-    <color name="card_edge">#2C384E</color>
+    <color name="card">#161D2A</color>
+    <color name="card_high">#222C3D</color>
+    <color name="card_edge">#303B50</color>
     <color name="text">#F4F7FB</color>
     <color name="text_muted">#A0ACBF</color>
     <color name="accent">#3DDC84</color>

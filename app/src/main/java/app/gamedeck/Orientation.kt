@@ -46,7 +46,10 @@ fun arrangeShell(
     root.removeView(rail)
     root.addView(rail, if (portrait) root.childCount else 0)
     content.layoutParams = if (portrait) LinearLayout.LayoutParams(-1, 0, 1f) else LinearLayout.LayoutParams(0, -1, 1f)
-    rail.layoutParams = if (portrait) LinearLayout.LayoutParams(-1, rail.px(68)) else LinearLayout.LayoutParams(rail.px(88), -1)
+    rail.layoutParams = (if (portrait) LinearLayout.LayoutParams(-1, rail.px(64)) else LinearLayout.LayoutParams(rail.px(88), -1)).apply {
+        // It floats clear of the screen's edges.
+        setMargins(rail.px(if (portrait) 12 else 8), rail.px(if (portrait) 4 else 8), rail.px(if (portrait) 12 else 0), rail.px(8))
+    }
     rail.orientation = if (portrait) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
     // Sideways the buttons stay together in the middle.
     rail.gravity = if (portrait) Gravity.NO_GRAVITY else Gravity.CENTER_VERTICAL
@@ -54,8 +57,8 @@ fun arrangeShell(
         val tab = rail.getChildAt(i) as TextView
         tab.layoutParams = if (portrait) {
             LinearLayout.LayoutParams(0, -1, 1f).apply {
-                marginStart = tab.px(4)
-                marginEnd = tab.px(4)
+                marginStart = tab.px(2)
+                marginEnd = tab.px(2)
             }
         } else {
             LinearLayout.LayoutParams(-1, tab.px(56)).apply { if (i > 0) topMargin = tab.px(8) }
