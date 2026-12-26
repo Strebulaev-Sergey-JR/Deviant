@@ -301,8 +301,8 @@ class GamePanel(
                 friends.ready()
                 entries.clear()
                 // Who wrote comes first, then who is about.
-                entries += it.friends.sortedWith(compareByDescending<Friend> { friend -> friend.unread > 0 }.thenByDescending { friend -> friend.online })
-                entries += it.groups
+                entries.addAll(it.friends.sortedWith(compareByDescending<Friend> { friend -> friend.unread > 0 }.thenByDescending { friend -> friend.online }))
+                entries.addAll(it.groups)
                 adapter.notifyDataSetChanged()
             }.onFailure { error -> friends.failed(steamError(error)) }
             if (again) {

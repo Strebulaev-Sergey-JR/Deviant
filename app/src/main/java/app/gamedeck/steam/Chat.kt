@@ -531,7 +531,7 @@ class Chat private constructor(private val context: Context, private val session
     }
 
     override fun history(peer: Peer, done: (Result<Unit>) -> Unit) = connected({ link ->
-        if (peer !in older) fetch(link, peer)
+        if (!older.containsKey(peer)) fetch(link, peer)
     }, done)
 
     private fun fetch(link: SteamLink, peer: Peer) {

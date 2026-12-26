@@ -218,7 +218,7 @@ class LightSteam private constructor(
             if (mine != null) {
                 account.choose(mine)
                 // The player waits for the cloud's saves, and must not be given the phone's in their place.
-                if (bringSaves(CHOSEN) != true && !mine) {
+                if (bringSaves(CHOSEN_SAVES) != true && !mine) {
                     throw NotAllowedException(Language.wrap(context).getString(R.string.saves_not_fetched))
                 }
             }
@@ -646,7 +646,7 @@ class LightSteam private constructor(
          */
         private const val FIRST = 30L
         private const val SAVES = 15L
-        private const val CHOSEN = 120L
+        private const val CHOSEN_SAVES = 120L
         private const val KNOWN = 5L
         private const val UNKNOWN = 20L
         private const val FINISH = 8L
