@@ -36,6 +36,11 @@ XZ for Java
 Copyright The XZ for Java authors
 BSD Zero Clause License: https://github.com/tukaani-project/xz-java/blob/master/COPYING
 
+Tables of languages from Mono, as Unity changed it (in native/clr/src/culture-info-tables.h)
+Copyright Ximian, Inc., Novell, Inc., PT Cakram Datalingga Duaribu and Xamarin Inc
+MIT License: https://github.com/Unity-Technologies/mono/blob/unity-6000.0-mbe/LICENSE
+They hold data of the Unicode CLDR, Copyright Unicode, Inc., Unicode License: https://www.unicode.org/license.txt
+
 Downloaded at run time (not part of the APK): the Windows runtime, built by .github/workflows/runtime.yml
 with the recipes of amphora-engine (Apache-2.0, https://github.com/amphora-dev/amphora-engine), which
 name the exact source of every part:

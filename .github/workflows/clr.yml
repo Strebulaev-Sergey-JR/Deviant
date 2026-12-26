@@ -198,6 +198,13 @@ jobs:
         env:
           DISPLAY: ":9"
         run: native/clr/test/windows.sh tests library/win32 "$(find engine -name mono-2.0-bdwgc.dll | head -1)"
+      # That is how games run today, and what fails here is the translator, not the engine.
+      - name: Let Unity's own engine write methods in our translator
+        if: '!cancelled()'
+        continue-on-error: true
+        env:
+          DISPLAY: ":9"
+        run: native/clr/test/windows.sh tests library/win32 "$(find engine -name mono-2.0-bdwgc.dll | head -1)" i_written
       - name: Check something large
         if: '!cancelled()'
         env:

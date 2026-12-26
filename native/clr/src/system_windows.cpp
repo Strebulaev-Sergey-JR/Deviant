@@ -211,6 +211,14 @@ u64 clock() {
     GetSystemTimePreciseAsFileTime(&now);
     return u64(now.dwHighDateTime) << 32 | now.dwLowDateTime;
 }
+std::string currentLocale() {
+    const auto ask = [](LCTYPE what) {
+        wchar_t text[16] = {};
+        GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, what, text, 16);
+        return narrow(text);
+    };
+    return ask(LOCALE_SISO639LANGNAME) + "-" + ask(LOCALE_SISO3166CTRYNAME);
+}
 u32 codePage() { return GetACP(); }
 i64 zoneOffset(u64 at) {
     const FILETIME when{DWORD(at), DWORD(at >> 32)};
