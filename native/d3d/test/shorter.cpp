@@ -3,6 +3,7 @@
 // there is no other way to see what that does to a picture.
 #include "shorter.h"
 
+#include "../src/cost.h"
 #include "../src/optimise.h"
 #include "../src/proof.h"
 #include "../src/translate.h"
@@ -651,6 +652,8 @@ std::vector<gd::Settled> switchedOff(const std::string& name, const std::vector<
     static const std::map<std::string, std::map<uint32_t, float>> known = {
         {"ps_5_0 flat_lit", {{0, 1.f}, {1, 1.f}, {2, 1.f}, {3, 1.f}, {7, 0.f}, {8, 1.f}}},
         {"ps_5_0 graded", {{4, 1.f}, {5, 1.f}, {8, 0.f}, {9, 0.f}}},
+        // Neither sharpened nor grained, and nothing glows: it is only graded, with darker edges.
+        {"ps_5_0 finished", {{6, 0.f}, {7, 0.f}, {15, 0.f}, {21, 0.f}, {24, 1.f}, {30, 0.f}}},
     };
     std::vector<gd::Settled> out;
     auto at = known.find(name);
@@ -841,6 +844,29 @@ float4 graded(In i) : SV_Target {
     c = (c - 0.5) * other.y + 0.5;
     return float4(saturate(c), 1);
 }
+// All that games put over a finished picture, in one: sharpened, with a glow, graded by a table laid out flat, darker
+// at the edges, and with grain.
+float3 looked_up(float3 c) {
+    c = saturate(c);
+    float blue = c.b * 15, slice = floor(blue);
+    float2 at = float2((c.r * 15 + 0.5) / 256 + slice / 16, (c.g * 15 + 0.5) / 16);
+    return lerp(two.SampleLevel(s, at, 0).rgb, two.SampleLevel(s, at + float2(1 / 16., 0), 0).rgb, blue - slice);
+}
+float4 finished(In i) : SV_Target {
+    float4 c = one.Sample(s, i.uv);
+    float3 around = one.Sample(s, i.uv + numbers.xy * float2(1, 1)).rgb + one.Sample(s, i.uv + numbers.xy * float2(-1, 1)).rgb
+                  + one.Sample(s, i.uv + numbers.xy * float2(1, -1)).rgb + one.Sample(s, i.uv + numbers.xy * float2(-1, -1)).rgb;
+    c.rgb += clamp((c.rgb - around * 0.25) * other.z, -other.w, other.w);
+    c.rgb += two.Sample(s, i.uv).rgb * rows[0].rgb * rows[0].w;
+    float2 far = abs(i.uv - rows[1].xy) * rows[1].z;
+    far.x *= lerp(1, rows[2].x, rows[2].y);
+    float edge = pow(saturate(1 - dot(far, far)), rows[2].z);
+    c.rgb *= lerp(tint.rgb, 1, edge);
+    c.rgb = lerp(c.rgb, looked_up(c.rgb), rows[3].x);
+    float grain = frac(sin(dot(i.uv + rows[4].xy, float2(12.9898, 78.233))) * 43758.5453) - 0.5;
+    c.rgb += c.rgb * grain * rows[4].z;
+    return float4(saturate(c.rgb), 1);
+}
 float4 spread(In i) : SV_Target {
     float4 c = one.Sample(s, i.uv) * 0.2270270270;
     c += (one.Sample(s, i.uv + numbers.xy) + one.Sample(s, i.uv - numbers.xy)) * 0.3162162162;
@@ -850,7 +876,7 @@ float4 spread(In i) : SV_Target {
 )";
 
 TEST(shorter_shaders) {
-    static const char* const names[] = {"sprite", "mixing", "blurred", "lit", "soft", "early", "left", "chosen", "kept", "back", "table", "tone", "flat_lit", "bumped", "foggy", "graded", "spread"};
+    static const char* const names[] = {"sprite", "mixing", "blurred", "lit", "soft", "early", "left", "chosen", "kept", "back", "table", "tone", "flat_lit", "bumped", "foggy", "graded", "spread", "finished"};
     for (auto name : names) {
         size_t old[] = {before, after, fractions, halves};
         compile(COLOURS, name, "ps_5_0");
@@ -863,6 +889,25 @@ TEST(shorter_shaders) {
     CHECK(fixed >= 100 && least.looks < usual.looks && least.work < usual.work * 9 / 10);
     CHECK(proven >= 20 && proofs >= 1000);
     CHECK(after < before * 3 / 4);
+
+    // What the report tells of a shader: the place of the second look is made of what the first has brought.
+    auto outline = [&](const char* name) {
+        auto from = compile(COLOURS, name, "ps_5_0");
+        gd::Dxbc is;
+        std::string wrong;
+        if (!from || !is.parse(from->GetBufferPointer(), from->GetBufferSize())) return std::string();
+        auto made = gd::translate(is, {}, nullptr, wrong);
+        uint32_t reads;
+        return made ? gd::outlineOf(gd::optimise(made->code, reads)) : std::string();
+    };
+    for (auto name : {"back", "graded", "spread", "finished"}) {
+        const std::string text = outline(name);
+        printf("    %s: %s\n", name, text.c_str());
+        CHECK(text.size() <= 440 && text.find(' ') == std::string::npos);
+    }
+    CHECK(outline("back").find("<in+") != std::string::npos);
+    CHECK(outline("back").find("<#0") != std::string::npos);
+    CHECK(outline("spread").find("<in~,c*4") != std::string::npos);
 
     // The plainest thing of all: nothing of it needs every bit, and nothing of it is asked for but once.
     auto code = compile(COLOURS, "sprite", "ps_5_0");

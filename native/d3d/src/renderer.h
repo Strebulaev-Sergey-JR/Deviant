@@ -283,6 +283,8 @@ private:
     bool attached(const View& view) const;
     Pipeline* choosePipeline();
     ShaderCode* chooseVariant();
+    bool valueOf(const StageState& s, const Binding& b, uint32_t at, uint32_t& bits) const;
+    std::string foundNow() const;
     // What was known of the numbers in it is not any more.
     void chipWrites(Buffer& buffer) {
         buffer.copied = true;
@@ -362,6 +364,7 @@ private:
         VkExtent2D largest;    // of the textures it looks at
         QueryPools::Shared slot;
         bool statistics;       // or else only the pixels that were seen of it
+        std::string found;     // the numbers and textures it was given
     };
     std::vector<Asked> asked_;
     std::unordered_map<uint64_t, ShaderCost> costs_;  // by the first half of a shader's key

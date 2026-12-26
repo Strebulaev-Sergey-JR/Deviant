@@ -86,7 +86,7 @@ object Pace {
         val frames = state?.let { (file, values) ->
             seen = file.lastModified()
             values["sampled"]?.let { keep(passes(context), "  ${seconds}s, one frame pass by pass: ${measured(it)}", MEASURED) }
-            values["dearest"]?.let { keep(draws(context), "  ${seconds}s, ${dearest(it)}", 1) }
+            values["dearest"]?.let { keep(draws(context), "  ${seconds}s, ${dearest(it)}${outline(values["outline"])}", 1) }
             frames(values)
         }
         if (frames == null && busy.isEmpty()) return
@@ -117,6 +117,15 @@ object Pace {
                     "#${draw[0]} ${draw[1]} ${draw[2]} ${draw[3]}+${draw[4]} ${draw.drop(5).joinToString(" ")}"
                 }
             }
+
+    /** What the dearest draw of all does, as native/d3d/src/cost.h and Renderer::foundNow tell it. */
+    private fun outline(text: String?): String {
+        val (shader, kinds, looks, numbers, textures) = text?.split('|')?.takeIf { it.size == 5 } ?: return ""
+        val (all, nothing, one, unknown) = numbers.split('+').takeIf { it.size == 4 } ?: return ""
+        fun list(items: String) = items.split('+').joinToString(" ").ifEmpty { "none" }
+        return "\n    the dearest of them, $shader: ${list(kinds)}; looks, each with what its place is made of: ${list(looks)}; " +
+            "$all numbers, $nothing of them 0, $one of them 1, $unknown unknown; textures: ${list(textures)}"
+    }
 
     /** The longest frames, each with what was waited for in it. */
     private fun worst(values: Map<String, String>): String {

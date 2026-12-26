@@ -32,6 +32,9 @@ public:
     template <class Value>
     void study(ShaderCode& of, Pipelines& pipelines, Value value);
 
+    // Where the shader takes its numbers from, once that is known.
+    const std::vector<Settled>* places() const { return found_ && !busy_.load(std::memory_order_acquire) ? &places_ : nullptr; }
+
     std::atomic<uint32_t> made = 0;       // how many of these there are
     Variant all[MOST];
     uint32_t draws = 0, next = FIRST;     // the recording thread's
