@@ -75,9 +75,12 @@ class ShellActivity : Activity() {
             this, session, images, worker,
             owned = { appId -> Library.owned(this, session.steamId, appId) },
             openGame = ::openGame,
+            play = ::play,
+            download = ::download,
             leave = ::select,
             asks = asks,
         )
+        before?.getBundle(STEAM)?.let(steam::restore)
         arrange(resources.configuration)
 
         tabs.forEach { id ->
@@ -129,6 +132,7 @@ class ShellActivity : Activity() {
         before?.let { return outState.putAll(it) }
         outState.putInt(TAB, tab)
         outState.putInt(OPENED, opened?.appId ?: 0)
+        if (::steam.isInitialized) outState.putBundle(STEAM, steam.save())
     }
 
     private fun arrange(config: Configuration) {
@@ -137,7 +141,6 @@ class ShellActivity : Activity() {
             view(R.id.header), view(R.id.search_row), view(R.id.search), config.isPortrait,
         )
         arrangeGame(view(R.id.game_columns), view(R.id.game_about), view(R.id.game_actions), config.isPortrait)
-        steam.arrange()
     }
 
     /** Android lets an app begin such work only while it is looked at. */
@@ -365,6 +368,17 @@ class ShellActivity : Activity() {
         GameActivity.play(this, game)
     }
 
+    /** A game asked for on its page in the store: the game's own screen shows how it goes. */
+    private fun download(game: Game) {
+        openGame(game)
+        fun start() = DownloadService.start(this, game.appId, game.name)
+        if (!getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered) {
+            start()
+        } else {
+            ask(getString(R.string.metered_question), R.string.download) { start() }
+        }
+    }
+
     private fun closeGame() {
         opened = null
         select(R.id.tab_library)
@@ -383,6 +397,7 @@ class ShellActivity : Activity() {
         DownloadService.pause(this)
         Downloads.publish(null)
         steam.drop(everything = true)
+        steam.forget()
         SteamWeb.clear()
         WebSession.clear(this)
         Library.clear(this)
@@ -408,5 +423,6 @@ class ShellActivity : Activity() {
     private companion object {
         const val TAB = "tab"
         const val OPENED = "opened"
+        const val STEAM = "steam"
     }
 }
