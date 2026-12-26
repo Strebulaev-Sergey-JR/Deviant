@@ -4,6 +4,7 @@
 #include "shorter.h"
 
 #include "../src/optimise.h"
+#include "../src/proof.h"
 #include "../src/translate.h"
 #include "../src9/shader9.h"
 
@@ -112,9 +113,10 @@ public:
         }
     }
 
-    // [colours] are the places whose input is one.
-    Outcome run(uint32_t seed, uint32_t colours) {
+    // [colours] are the places whose input is one. [way]: only what it says is so, and all else is as bad as can be.
+    Outcome run(uint32_t seed, uint32_t colours, const gd::Way* way = nullptr) {
         out_ = {};
+        way_ = way;
         seed_ = seed;
         colours_ = colours;
         steps_ = 0;
@@ -161,6 +163,8 @@ private:
     // What is in a buffer or comes in from outside, made up from where it is.
     uint32_t outside(uint32_t variable, uint32_t offset, bool fractional) {
         uint32_t from = place(variable), bits = mixed(mixed(seed_, from), offset);
+        if (way_ && storage_[variable] == StorageClass::Uniform) return told(gd::Fact::Constant, from - 2000, offset, bits);
+        if (way_ && storage_[variable] == StorageClass::Input && from < 1000 && fractional) return told(gd::Fact::Input, 0, from * 4 + offset, bits);
         switch (storage_[variable]) {
         case StorageClass::Uniform: return asBits(fraction(bits) * 2);
         case StorageClass::Input:
@@ -174,6 +178,20 @@ private:
             return at != out_.written.end() ? at->second : bits & 7;
         }
         }
+    }
+
+    // One of the numbers a way is about.
+    uint32_t told(gd::Fact::Of of, uint32_t binding, uint32_t at, uint32_t bits) const {
+        bool tame = false;
+        for (auto& f : *way_) {
+            if (f.of != of || f.binding != binding || f.place != at) continue;
+            if (f.ask == gd::Fact::Zero) return bits & 1 ? 0x80000000 : 0;
+            if (f.ask == gd::Fact::One) return asBits(1);
+            tame = true;
+        }
+        if (tame) return asBits(of == gd::Fact::Texel ? fraction(bits) : (fraction(bits) * 2 - 1) * 1024);
+        const float bad[] = {NAN, INFINITY, -INFINITY, 1e38f, -1e38f, 1, 0, fraction(bits)};
+        return asBits(bad[bits & 7]);
     }
 
     bool fail() {
@@ -260,13 +278,13 @@ private:
     }
 
     // What a texture has at a place: another colour for any other place, so that not a bit of it may change.
-    void look(const uint32_t* a, uint32_t coordinates, Value& out, bool whole) {
+    void look(const uint32_t* a, uint32_t coordinates, Value& out, bool whole, bool compared = false) {
         uint32_t hash = mixed(seed_, place(images_[a[0]]));
         uint32_t size = types_[typeOf_[a[1]]].size;
         for (uint32_t k = 0; k < coordinates && k < size; k++) hash = mixed(hash, values_[a[1]].w[k] << 1 ? values_[a[1]].w[k] : 0);
         for (uint32_t k = 0; k < 4; k++) {
             uint32_t bits = mixed(hash, k) & 255;
-            out.w[k] = whole ? bits : asBits(float(bits) / 255);
+            out.w[k] = whole ? bits : way_ && !compared ? told(gd::Fact::Texel, place(images_[a[0]]) - 2000, 0, mixed(hash, k)) : asBits(float(bits) / 255);
         }
     }
 
@@ -430,7 +448,7 @@ private:
             look(a, 4, out, kindOf(type) != O::OpTypeFloat);
             break;
         case O::OpImageSampleDrefImplicitLod: case O::OpImageSampleDrefExplicitLod: case O::OpImageDrefGather: {
-            look(a, 4, out, false);
+            look(a, 4, out, false, true);
             for (uint32_t l = 0; l < size; l++) out.w[l] = asBits(values_[a[2]].w[0] == asBits(asFloat(out.w[l])) ? 1.f : asFloat(out.w[l]));
             break;
         }
@@ -506,17 +524,55 @@ private:
     std::map<uint32_t, size_t> functions_, labels_;
     std::vector<size_t> globals_;
     uint32_t entry_ = 0, seed_ = 0, colours_ = 0;
+    const gd::Way* way_ = nullptr;
     size_t steps_ = 0;
     bool inside_ = false;
     Outcome out_;
 };
 
-size_t looked, unknown, before, after, fractions, halves;
+size_t looked, unknown, before, after, fractions, halves, proven, proofs;
 
 float shown(float v, bool light) {
     v = !(v > 0) ? 0 : std::min(v, 1.f);
     if (light) v = v <= 0.0031308f ? v * 12.92f : 1.055f * std::pow(v, 1 / 2.4f) - 0.055f;
     return v * 255;
+}
+
+// Whatever is said to make a number nothing, or one, does so with all else as bad as can be.
+void provedRight(const char* name, const std::vector<uint32_t>& code, bool pixel, uint32_t colours) {
+    const gd::Terms terms = gd::takenApart(code);
+    Machine machine(code);
+    for (auto& o : terms.outputs)
+        for (uint32_t lane = 0; lane < 4; lane++)
+            for (int one = 0; one < (pixel ? 2 : 1); one++) {
+                // Blended like this only the number that is asked about counts, and what the shader is given is
+                // what the one before it gives on. For one in front of the pixels there is one that gives on this.
+                gd::Terms before, last;
+                for (uint32_t at = 0; at < 32; at++) {
+                    gd::Terms::Output given{at, {}};
+                    for (uint32_t l = 0; l < 4; l++) {
+                        given.lanes[l] = uint16_t(before.all.size());
+                        before.all.push_back({.kind = gd::Term::Input, .place = at * 4 + l});
+                    }
+                    before.outputs.push_back(given);
+                }
+                last.all.push_back({.kind = gd::Term::Input, .place = o.location * 4 + lane});
+                last.outputs.push_back({o.location, {1, 1, 1, 1}});
+                const auto from = one ? VK_BLEND_FACTOR_DST_COLOR : VK_BLEND_FACTOR_ONE, to = one ? VK_BLEND_FACTOR_ZERO : VK_BLEND_FACTOR_ONE;
+                const VkPipelineColorBlendAttachmentState blend = {VK_TRUE, from, to, VK_BLEND_OP_ADD, from, to, VK_BLEND_OP_ADD, 1u << lane};
+                const auto ways = gd::waysInVain(pixel ? before : terms, pixel ? terms : last, {{o.location, blend, one ? gd::Reach::Above : gd::Reach::Any}}, false);
+                proven += !ways.empty();
+                for (auto& way : ways)
+                    for (uint32_t seed = 1; seed <= 16; seed++) {
+                        const Outcome is = machine.run(seed, colours, &way);
+                        // With such numbers it may go round for ever.
+                        if (!is.known) break;
+                        auto at = is.written.find({o.location, lane});
+                        if (at == is.written.end()) return FAIL("%s: nothing at %u, %u", name, o.location, lane);
+                        proofs++;
+                        if (asFloat(at->second) != float(one)) return FAIL("%s: %g at %u, %u is said to be %d", name, asFloat(at->second), o.location, lane, one);
+                    }
+            }
 }
 
 // Runs [code] and what became of it over the same numbers.
@@ -557,6 +613,7 @@ void compared(const char* name, const std::vector<uint32_t>& code, bool pixel, u
         }
     }
     looked++;
+    provedRight(name, shorter, pixel, colours);
 }
 
 }  // namespace
@@ -651,7 +708,9 @@ TEST(shorter_shaders) {
         printf("    %s: %zu instructions became %zu, %zu of %zu with half the bits\n", name, before - old[0], after - old[1], halves - old[3], fractions - old[2]);
     }
     printf("    %zu shaders were run both ways, %zu were not known; %zu instructions became %zu, %zu of %zu with half the bits\n", looked, unknown, before, after, halves, fractions);
+    printf("    %zu numbers are nothing or one for a reason that is known, which held %zu times\n", proven, proofs);
     CHECK(looked >= std::size(names));
+    CHECK(proven >= 20 && proofs >= 1000);
     CHECK(after < before * 3 / 4);
 
     // The plainest thing of all: nothing of it needs every bit, and nothing of it is asked for but once.

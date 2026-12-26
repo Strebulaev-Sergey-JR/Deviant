@@ -1704,15 +1704,16 @@ bool Renderer::prepareDraw(bool indexed) {
 }
 
 void Renderer::draw(uint32_t vertices, uint32_t instances, uint32_t firstVertex, uint32_t firstInstance) {
-    if (vertices && instances && prepareDraw(false))
+    if (vertices && instances && !inVain({vertices, firstVertex, 0, instances, firstInstance, false}) && prepareDraw(false))
         put([=](const Vk& vk, VkCommandBuffer c) { vk.CmdDraw(c, vertices, instances, firstVertex, firstInstance); });
 }
 void Renderer::drawIndexed(uint32_t indices, uint32_t instances, uint32_t firstIndex, int32_t base, uint32_t firstInstance) {
-    if (indices && instances && prepareDraw(true))
+    if (indices && instances && !inVain({indices, firstIndex, base, instances, firstInstance, true}) && prepareDraw(true))
         put([=](const Vk& vk, VkCommandBuffer c) { vk.CmdDrawIndexed(c, indices, instances, firstIndex, base, firstInstance); });
 }
 void Renderer::drawIndirect(Buffer& arguments, uint32_t offset, bool indexed) {
     if (clashes(arguments, false)) barrier();
+    vain_ = nullptr;   // what is set now is not looked at here
     if (!prepareDraw(indexed)) return;
     use(arguments, false);
     put([indexed, b = arguments.slice.buffer, at = arguments.slice.offset + offset](const Vk& vk, VkCommandBuffer c) {
@@ -1725,6 +1726,7 @@ void Renderer::drawAuto() {
     if (!v.buffer || !v.buffer->counter || !v.stride || !gpu.vk.CmdDrawIndirectByteCountEXT) return;
     Ref<Buffer> counter = v.buffer->counter;
     if (clashes(*counter, false)) barrier();
+    vain_ = nullptr;
     if (!prepareDraw(false)) return;
     use(*counter, false);
     put([b = counter->slice.buffer, at = counter->slice.offset, start = v.offset, stride = v.stride](const Vk& vk, VkCommandBuffer c) {
@@ -2192,6 +2194,7 @@ void Renderer::betweenCopies(const Vk& vk, VkCommandBuffer c) {
 }
 
 void Renderer::updateBuffer(Buffer& buffer, uint32_t offset, uint32_t size, const Staging& from) {
+    buffer.copied = true;
     VkBufferCopy region = {from.offset, buffer.slice.offset + offset, size};
     // Not touched by this submission: it can be done before all of it, without leaving a pass.
     if (buffer.lastUse < gpu.recording && buffer.desc.Usage != D3D11_USAGE_STAGING) {
@@ -2241,6 +2244,7 @@ void Renderer::copyBuffer(Buffer& to, uint32_t toOffset, Buffer& from, uint32_t 
     if (!size) return;
     Reel* reel = prepareTransfer({&from}, {&to});
     if (!reel) return;
+    to.copied = true;
     VkBufferCopy region = {from.slice.offset + fromOffset, to.slice.offset + toOffset, size};
     put(*reel, [a = from.slice.buffer, b = to.slice.buffer, region](const Vk& vk, VkCommandBuffer c) { vk.CmdCopyBuffer(c, a, b, 1, &region); });
 }

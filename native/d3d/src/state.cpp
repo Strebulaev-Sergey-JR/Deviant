@@ -234,4 +234,10 @@ std::vector<uint32_t> ShaderCode::words(uint32_t* reads) {
     return unpacked(packed_);
 }
 
+const Terms& ShaderCode::terms() {
+    Guard guard(termsLock_);
+    if (!terms_) terms_ = std::make_unique<const Terms>(takenApart(words()));
+    return *terms_;
+}
+
 }  // namespace gd

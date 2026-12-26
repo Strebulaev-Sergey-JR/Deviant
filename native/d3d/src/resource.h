@@ -132,6 +132,7 @@ public:
     uint32_t stages = 0;  // where it was ever bound: bits of what to bind again, for numbers from the first on, for views from the eighth
     Ref<Buffer> counter;  // how much stream output has written
     bool coherent = true;
+    bool copied = false;  // the chip has written into it since the game last wrote all of it. The recording thread.
 
 private:
     // The recording thread is done with it.

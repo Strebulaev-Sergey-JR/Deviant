@@ -1,5 +1,6 @@
 // Makes a translated shader shorter, and less exact where nobody can see it.
 #pragma once
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -22,6 +23,36 @@ std::vector<uint32_t> optimise(const std::vector<uint32_t>& code, uint32_t& read
 // The same shader for one pipeline: without what the next stage does not read, and with half the bits
 // for colours that cannot be told apart from those with all of them.
 std::vector<uint32_t> fitted(const std::vector<uint32_t>& code, const Wanted& wanted);
+
+// What one number in a shader is made of. The others are named by where they are in a list.
+struct Term {
+    enum Kind : uint8_t {
+        Unknown,
+        Fixed,                                    // [bits]
+        Constant,                                 // of the game's numbers at [binding], the one at [place]
+        Texel,                                    // of the texture at [binding]
+        Input,                                    // [place] is four times its location, and which of its four
+        Sum, Difference, Product, Least, Most,    // of a and b; what is fixed of the last two is b
+        Kept,                                     // a, between the fixed b and c
+        Mixed,                                    // of a and b, the more of b the more c is
+        Either,                                   // a or b
+        Opposite, Size, Root, Rounded,            // of a
+        Small,                                    // from -1 to 1, if a is a number at all
+    };
+    Kind kind = Unknown;
+    uint16_t a = 0, b = 0, c = 0, binding = 0;
+    uint32_t place = 0, bits = 0;
+};
+struct Terms {
+    struct Output {
+        uint32_t location;
+        std::array<uint16_t, 4> lanes;
+    };
+    std::vector<Term> all = std::vector<Term>(1);   // the first is the unknown one
+    std::vector<Output> outputs;                    // those that are given whole, and once whatever happens
+};
+// Takes apart what a shader gives to the next stage, or to the pictures it draws into.
+Terms takenApart(const std::vector<uint32_t>& code);
 
 // Shaders are kept for as long as the game runs, so they are kept small.
 std::vector<uint8_t> packed(const std::vector<uint32_t>& words);

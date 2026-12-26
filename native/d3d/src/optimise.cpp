@@ -4,6 +4,7 @@
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <initializer_list>
 #include <map>
 #include <spirv/unified1/GLSL.std.450.h>
 #include <spirv/unified1/spirv.hpp11>
@@ -116,6 +117,7 @@ public:
     void sweep();
     void halve(const Colours* colours);
     std::vector<uint32_t> write(bool named);
+    Terms terms();
     // The locations something is still read from.
     uint32_t reads() const {
         uint32_t out = 0;
@@ -265,6 +267,19 @@ private:
         for (int i = 0, n = shapeOf(v).n; i < n && i < 4; i++) ask(v, i, need);
     }
 
+    // ---- What a number is made of ----
+    uint16_t add(const Term& t) {
+        if (apart_.all.size() >= MOST_TERMS) return 0;
+        apart_.all.push_back(t);
+        return uint16_t(apart_.all.size() - 1);
+    }
+    uint16_t fixed(uint32_t bits) { return add({.kind = Term::Fixed, .bits = bits}); }
+    uint16_t term(Id v, int lane);
+    uint16_t taken(const Ins& i, int lane);
+
+    // A shader that goes further than this is not looked into any deeper, so that it takes no longer than others.
+    static constexpr size_t MOST_TERMS = 4096;
+    static constexpr int DEEPEST = 100;
     static constexpr uint8_t PRECISE = 1, COLOUR = 2, LIVE = 4, HALF = 8;
 
     std::vector<uint32_t> words_;
@@ -277,7 +292,7 @@ private:
     std::vector<Note> modes_, notes_;
     std::vector<uint32_t> globals_;
     std::map<std::vector<uint32_t>, Id> known_;
-    std::unordered_map<Id, uint32_t> locations_;
+    std::unordered_map<Id, uint32_t> locations_, bindings_;
     std::vector<Function> functions_;
     std::vector<Block> blocks_;
     std::vector<uint32_t> order_;                  // blocks, each after those above it
@@ -289,6 +304,9 @@ private:
     std::vector<Fact> facts_;
     std::vector<uint8_t> needs_;
     const Colours* colours_ = nullptr;
+    Terms apart_;
+    std::unordered_map<uint64_t, uint16_t> termOf_;
+    int deep_ = 0;
     bool changed_ = false, feedback_ = false;
     uint32_t version_ = 0, model_ = 0;
     Id entry_ = 0;
@@ -374,6 +392,7 @@ bool Module::read(const std::vector<uint32_t>& code) {
             if (n < 2 || from[0] >= def_.size()) return false;
             if (op == O::OpDecorate && from[1] == uint32_t(Decoration::NoContraction)) flags_[from[0]] |= PRECISE;
             if (op == O::OpDecorate && from[1] == uint32_t(Decoration::Location)) locations_[from[0]] = from[2];
+            if (op == O::OpDecorate && from[1] == uint32_t(Decoration::Binding)) bindings_[from[0]] = from[2];
             note(notes_);
             break;
         default: {
@@ -1748,6 +1767,158 @@ std::vector<uint32_t> Module::write(bool named) {
     return out;
 }
 
+// ================ What a number is made of ================
+
+uint16_t Module::term(Id v, int lane) {
+    const Part p = trace(v, lane);
+    if (!p.from || shapeOf(p.from).kind != Kind::Float) return 0;
+    uint32_t bits;
+    if (constantPart(p.from, p.lane, bits)) return fixed(bits);
+    const uint64_t key = uint64_t(p.from) << 8 | uint32_t(p.lane);
+    // What is being worked out just now leads round a loop, and is not known.
+    if (auto [at, isNew] = termOf_.try_emplace(key, 0); !isNew) return at->second;
+    if (deep_ == DEEPEST) return 0;
+    deep_++;
+    const uint16_t made = taken(def(p.from), p.lane);
+    deep_--;
+    return termOf_[key] = made;
+}
+
+uint16_t Module::taken(const Ins& i, int l) {
+    const uint32_t* a = w(i);
+    auto of = [&](Term::Kind kind, std::initializer_list<uint16_t> parts) -> uint16_t {
+        Term t{.kind = kind};
+        uint16_t* to[] = {&t.a, &t.b, &t.c};
+        for (uint16_t part : parts) {
+            // Only bounds make something known of what is not.
+            if (!part && kind != Term::Least && kind != Term::Most && kind != Term::Kept) return 0;
+            *to[&part - parts.begin()] = part;
+        }
+        return add(t);
+    };
+    switch (i.op) {
+    case O::OpFAdd: return of(Term::Sum, {term(a[0], l), term(a[1], l)});
+    case O::OpFSub: return of(Term::Difference, {term(a[0], l), term(a[1], l)});
+    case O::OpFMul: return of(Term::Product, {term(a[0], l), term(a[1], l)});
+    case O::OpVectorTimesScalar: return of(Term::Product, {term(a[0], l), term(a[1], 0)});
+    case O::OpFNegate: return of(Term::Opposite, {term(a[0], l)});
+    case O::OpFDiv: {
+        uint32_t bits;
+        if (!constantPart(a[1], l, bits)) return 0;
+        const float part = 1 / number(bits);
+        return std::isnormal(number(bits)) && std::isnormal(part) ? of(Term::Product, {term(a[0], l), fixed(bitsOf(part))}) : 0;
+    }
+    case O::OpDot: {
+        uint16_t sum = 0;
+        for (int k = 0, n = shapeOf(a[0]).n; k < n; k++) {
+            const uint16_t one = of(Term::Product, {term(a[0], k), term(a[1], k)});
+            sum = k ? of(Term::Sum, {sum, one}) : one;
+        }
+        return sum;
+    }
+    case O::OpSelect: return of(Term::Either, {term(a[1], l), term(a[2], l)});
+    case O::OpPhi: {
+        uint16_t any = term(a[0], l);
+        for (uint32_t k = 2; k < i.count && any; k += 2) any = of(Term::Either, {any, term(a[k], l)});
+        return any;
+    }
+    case O::OpLoad: {
+        const Id variable = root(a[0]);
+        if (storage(a[0]) == StorageClass::Input) {
+            auto at = locations_.find(variable);
+            return at == locations_.end() || variable != a[0] ? 0 : add({.kind = Term::Input, .place = at->second * 4 + uint32_t(l)});
+        }
+        if (storage(a[0]) != StorageClass::Uniform || variable == a[0]) return 0;
+        // The only thing in such a buffer is a list of rows.
+        const Ins& chain = def(a[0]);
+        auto at = bindings_.find(variable);
+        uint32_t row, lane = uint32_t(l);
+        if (at == bindings_.end() || w(chain)[0] != variable || chain.count < 3 || chain.count > 4 || !constantPart(w(chain)[2], 0, row)) return 0;
+        if (chain.count == 4 && !constantPart(w(chain)[3], 0, lane)) return 0;
+        return row >= 4096 || lane >= 4 ? 0 : add({.kind = Term::Constant, .binding = uint16_t(at->second), .place = row * 4 + lane});
+    }
+    // Some of the game's numbers are read as whole ones first.
+    case O::OpBitcast: {
+        const Part p = trace(a[0], l);
+        const Ins* from = p.from ? &def(p.from) : nullptr;
+        return from && from->op == O::OpLoad && storage(w(*from)[0]) == StorageClass::Uniform ? taken(*from, p.lane) : 0;
+    }
+    case O::OpImageSampleImplicitLod: case O::OpImageSampleExplicitLod: case O::OpImageFetch: case O::OpImageGather: {
+        const Ins& given = def(a[0]);
+        const Ins& image = given.op == O::OpSampledImage ? def(w(given)[0]) : given;
+        if (image.op != O::OpLoad) return 0;
+        auto at = bindings_.find(w(image)[0]);
+        return at == bindings_.end() ? 0 : add({.kind = Term::Texel, .binding = uint16_t(at->second)});
+    }
+    // How much of it is nearer, whatever it was compared with.
+    case O::OpImageSampleDrefImplicitLod: case O::OpImageSampleDrefExplicitLod: case O::OpImageDrefGather: return of(Term::Small, {fixed(0)});
+    case O::OpExtInst: break;
+    default: return 0;
+    }
+    auto bounded = [&](uint16_t x, uint16_t y, bool least) {
+        if (apart_.all[x].kind == Term::Fixed) std::swap(x, y);
+        const Term inner = apart_.all[x];
+        if (apart_.all[y].kind != Term::Fixed || inner.kind != (least ? Term::Most : Term::Least) || apart_.all[inner.b].kind != Term::Fixed)
+            return of(least ? Term::Least : Term::Most, {x, y});
+        return of(Term::Kept, {inner.a, least ? inner.b : y, least ? y : inner.b});
+    };
+    switch (a[1]) {
+    case GLSLstd450FAbs: return of(Term::Size, {term(a[2], l)});
+    case GLSLstd450Floor: case GLSLstd450Ceil: case GLSLstd450Trunc: case GLSLstd450RoundEven: return of(Term::Rounded, {term(a[2], l)});
+    case GLSLstd450Sin: case GLSLstd450Cos: case GLSLstd450Fract: case GLSLstd450FSign: return of(Term::Small, {term(a[2], l)});
+    case GLSLstd450Sqrt: return of(Term::Root, {term(a[2], l)});
+    case GLSLstd450NMin: case GLSLstd450NMax: {
+        const uint16_t x = term(a[2], l), y = term(a[3], l);
+        return bounded(x, y, a[1] == GLSLstd450NMin);
+    }
+    case GLSLstd450NClamp: {
+        const uint16_t x = term(a[2], l), low = term(a[3], l), high = term(a[4], l);
+        return bounded(bounded(x, low, false), high, true);
+    }
+    case GLSLstd450FMix: return of(Term::Mixed, {term(a[2], l), term(a[3], l), term(a[4], l)});
+    case GLSLstd450Length: {
+        uint16_t sum = 0;
+        for (int k = 0, n = shapeOf(a[2]).n; k < n; k++) {
+            const uint16_t x = term(a[2], k), one = of(Term::Product, {x, x});
+            sum = k ? of(Term::Sum, {sum, one}) : one;
+        }
+        return of(Term::Root, {sum});
+    }
+    default: return 0;
+    }
+}
+
+Terms Module::terms() {
+    if (feedback_) return {};
+    struct Given {
+        uint32_t index, block;
+        bool once;
+    };
+    std::map<Id, Given> given;
+    for (uint32_t k = 0; k < blocks_.size(); k++)
+        for (uint32_t index : blocks_[k].code) {
+            const Ins& i = all_[index];
+            if (i.op != O::OpStore || storage(w(i)[0]) != StorageClass::Output) continue;
+            const Id variable = root(w(i)[0]);
+            auto [at, isNew] = given.try_emplace(variable, Given{index, k, w(i)[0] == variable});
+            at->second.once &= isNew;
+        }
+    for (auto& [variable, g] : given) {
+        auto at = locations_.find(variable);
+        const Id value = w(all_[g.index])[1];
+        const Shape s = shapeOf(value);
+        if (at == locations_.end() || !g.once || s.kind != Kind::Float || s.n != 4) continue;
+        bool sure = true;
+        for (uint32_t k = 0; k < blocks_.size(); k++) sure &= all_[blocks_[k].code.back()].op != O::OpReturn || above(g.block, k);
+        if (!sure) continue;
+        Terms::Output o{at->second, {}};
+        for (int l = 0; l < 4; l++) o.lanes[size_t(l)] = term(value, l);
+        apart_.outputs.push_back(o);
+    }
+    apart_.all.shrink_to_fit();
+    return std::move(apart_);
+}
+
 }  // namespace
 
 std::vector<uint32_t> optimise(const std::vector<uint32_t>& code, uint32_t& reads) {
@@ -1770,6 +1941,13 @@ std::vector<uint32_t> fitted(const std::vector<uint32_t>& code, const Wanted& wa
     m.sweep();
     m.halve(wanted.colours);
     return m.write(false);
+}
+
+Terms takenApart(const std::vector<uint32_t>& code) {
+    Module m;
+    if (!m.read(code) || !m.join()) return {};
+    m.values();
+    return m.terms();
 }
 
 // Most words of a shader are small numbers.

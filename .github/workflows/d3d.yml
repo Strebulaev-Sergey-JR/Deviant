@@ -37,8 +37,8 @@ jobs:
         run: |
           target=${{ matrix.architecture == 'i386' && 'i686' || 'x86_64' }}
           # What makes shaders shorter is tried out by itself too.
-          work/llvm-mingw-*/bin/$target-w64-mingw32-clang++ -std=c++20 -O1 -static -Wall -msse4.1 -mfpmath=sse -isystem work/SPIRV-Headers/include -o out/test.exe \
-            native/d3d/test/*.cpp native/d3d/src/{optimise,translate,dxbc,blocks}.cpp native/d3d/src9/{shader9,fixed}.cpp -luser32 -ld3d11 -ldxguid
+          work/llvm-mingw-*/bin/$target-w64-mingw32-clang++ -std=c++20 -O1 -static -Wall -msse4.1 -mfpmath=sse -isystem work/SPIRV-Headers/include -isystem work/Vulkan-Headers/include -o out/test.exe \
+            native/d3d/test/*.cpp native/d3d/src/{optimise,proof,translate,dxbc,blocks}.cpp native/d3d/src9/{shader9,fixed}.cpp -luser32 -ld3d11 -ldxguid
       - name: Make a short video
         if: matrix.architecture != 'arm64ec'
         run: |

@@ -90,6 +90,8 @@ public:
     // What the driver is given, and which places a pixel shader still reads. Made short the first time it
     // is asked for, which is work for a thread that has the time.
     std::vector<uint32_t> words(uint32_t* reads = nullptr);
+    // What it is made of. Worked out the first time as well.
+    const Terms& terms();
     // True when the caller has to make this library; otherwise it is there when this returns. What only
     // waits to be made is not waited for.
     bool begin(uint8_t library);
@@ -116,6 +118,8 @@ private:
     Mutex wordsLock_;
     std::vector<uint8_t> packed_;
     uint32_t reads_ = ~0u;
+    Mutex termsLock_;
+    std::unique_ptr<const Terms> terms_;
 };
 
 template <class Interface>
