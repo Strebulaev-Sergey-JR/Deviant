@@ -223,6 +223,12 @@ class ShellActivity : Activity() {
         // The game's process may still be on its way out when this screen comes back.
         window.decorView.postDelayed(::reportEndedGame, 1000)
         window.decorView.postDelayed(::resumeDownload, 1000)
+        // A game's last saves may still be on their way when it has only just been left.
+        for (wait in longArrayOf(1000, 10_000)) window.decorView.postDelayed(::lookAtSaves, wait)
+    }
+
+    private fun lookAtSaves() {
+        if (::page.isInitialized && opened != null && !isDestroyed) page.look()
     }
 
     /** A download that made way for a game goes on once no game is left. */

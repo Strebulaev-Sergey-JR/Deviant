@@ -72,7 +72,8 @@ class GameActivity : Activity(), Desktop.Events {
     private lateinit var wine: Wine
     lateinit var settings: GameSettings
         private set
-    private var appId = 0
+    var appId = 0
+        private set
     private lateinit var parts: Parts.Choice
     @Volatile private var trial: Trial? = null
     private var putAway: PutAway? = null
@@ -315,7 +316,7 @@ class GameActivity : Activity(), Desktop.Events {
             val arguments = "${it.arguments} ${intent.getStringExtra(EXTRA_JOIN).orEmpty()}".trim()
             Programs.Start(it.program, Unity.arguments(it.program, arguments, fast, quiet = !parts.cameToNothing), it.folder)
         } ?: throw Explained(getString(R.string.no_program))
-        light?.let { return it.start(wine, start.program, start.arguments, start.folder) to start.folder }
+        light?.let { return it.start(wine, start.program, start.arguments, start.folder, this::askWhichSaves) to start.folder }
         if (besideSteam) {
             SteamClient.install(this, wine, ::say)
             val signIn = signIn()

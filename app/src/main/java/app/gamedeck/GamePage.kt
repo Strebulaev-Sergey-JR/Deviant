@@ -2,12 +2,20 @@ package app.gamedeck
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
 import android.os.StatFs
 import android.view.View
+import android.widget.Button
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
+import app.gamedeck.play.Achievements
+import app.gamedeck.play.Saves
+import app.gamedeck.play.chooseSaves
+import app.gamedeck.play.moment
+import app.gamedeck.play.showAchievements
 import java.util.concurrent.Executor
+import kotlin.concurrent.thread
 
 /** One game: its picture, what it is doing on this phone, and everything that can be done with it. */
 class GamePage(
@@ -25,8 +33,18 @@ class GamePage(
     /** The game whose update is being looked for, or 0. */
     private var checking = 0
 
+    /** The game being deleted, and the one whose saves are being moved, or 0. */
+    private var deleting = 0
+    private var moving = 0
+
+    /** What the phone knows of the game's saves and achievements, once it has been looked up. */
+    private var saves: Saves.State? = null
+    private var awards: String? = null
+    private val user = session.steamId.toLongOrNull() ?: 0L
+
     init {
         view<View>(R.id.game_action).setOnClickListener { game?.let(::act) }
+        view<View>(R.id.game_clash).setOnClickListener { game?.let(::settle) }
         val installed = { game?.let { onPhone(it) } == true }
         rows.group()
         rows.action(R.drawable.ic_tune, R.string.launch_settings, shown = installed) { game?.let(options) }
@@ -40,6 +58,16 @@ class GamePage(
             opens = false,
             shown = installed,
         ) { game?.let(::lookForUpdate) }
+        rows.action(R.drawable.ic_badge, R.string.achievements, value = { awards }) {
+            game?.let { activity.showAchievements(it.appId, it.name, ::look) }
+        }
+        rows.action(
+            R.drawable.ic_refresh,
+            R.string.saves_previous,
+            detail = { saves?.previous?.let { activity.getString(R.string.saves_previous_note, activity.moment(it)) } },
+            opens = false,
+            shown = { saves?.previous != null },
+        ) { game?.let(::askToBringBack) }
         rows.action(R.drawable.ic_store, R.string.store_page) { game?.let { browse("$STORE/app/${it.appId}") } }
         rows.action(R.drawable.ic_people, R.string.community_hub) { game?.let { browse("$COMMUNITY/app/${it.appId}") } }
         rows.action(R.drawable.ic_delete, R.string.delete_game, danger = true, shown = ::canDelete) { game?.let(::askToDelete) }
@@ -62,6 +90,10 @@ class GamePage(
     private fun queued(game: Game) = otherBusy(game) != null && DownloadQueue.has(activity, game.appId)
 
     fun show(next: Game) {
+        if (game?.appId != next.appId) {
+            saves = null
+            awards = null
+        }
         game = next
         view<TextView>(R.id.game_name).text = next.name
         view<TextView>(R.id.game_time).text = activity.playTime(next.minutes)
@@ -71,7 +103,54 @@ class GamePage(
         view<View>(R.id.game_scroll).scrollTo(0, 0)
         if (!Games.installed(activity, next.appId)) Outlook.ask(activity, session, next.appId, ::refresh)
         refresh()
+        look()
         view<View>(R.id.game_action).requestFocus()
+    }
+
+    /** Reads anew what the phone knows of the saves and achievements: after a game, and after a change. */
+    fun look() {
+        val appId = game?.appId ?: return
+        val app = activity.applicationContext
+        thread(name = "game-look") {
+            val found = runCatching { Saves.look(app, user, appId) }.getOrNull()
+            val got = runCatching { Achievements.count(app, user, appId) }.getOrNull()
+            activity.runOnUiThread {
+                if (activity.isDestroyed || game?.appId != appId) return@runOnUiThread
+                saves = found
+                awards = got
+                refresh()
+            }
+        }
+    }
+
+    private fun settle(game: Game) {
+        val clash = saves?.clash ?: return
+        activity.chooseSaves(game.name, clash) { mine -> move(game) { Saves.choose(it, user, game.appId, mine) } }
+    }
+
+    private fun askToBringBack(game: Game) {
+        val time = saves?.previous ?: return
+        activity.ask(activity.getString(R.string.saves_previous_question, activity.moment(time)), R.string.saves_previous_do, game.name) {
+            move(game) { Saves.bringBack(it, user, game.appId) }
+        }
+    }
+
+    /** Changes which saves are the game's. The game cannot be started while that goes on. */
+    private fun move(game: Game, work: (Context) -> Unit) {
+        if (moving != 0) return
+        moving = game.appId
+        refresh()
+        val app = activity.applicationContext
+        thread(name = "game-saves") {
+            val done = runCatching { work(app) }
+            activity.runOnUiThread {
+                moving = 0
+                if (activity.isDestroyed) return@runOnUiThread
+                done.onFailure { activity.toast(R.string.saves_not_moved) }
+                refresh()
+                look()
+            }
+        }
     }
 
     private fun act(game: Game) {
@@ -116,6 +195,28 @@ class GamePage(
             view<ImageView>(R.id.game_action_icon).setImageResource(icon)
             view<TextView>(R.id.game_action_words).text = label
             contentDescription = label
+            isEnabled = moving == 0 && deleting != game.appId
+        }
+        view<TextView>(R.id.game_cloud).apply {
+            val sent = saves?.sent ?: 0L
+            text = when {
+                saves?.waiting == true -> activity.getString(R.string.cloud_waiting)
+                sent > 0 -> activity.getString(R.string.cloud_sent, activity.moment(sent))
+                else -> null
+            }
+            visibility = if (text.isNullOrEmpty() || saves?.clash != null) View.GONE else View.VISIBLE
+        }
+        view<Button>(R.id.game_clash).apply {
+            val clash = saves?.clash
+            visibility = if (clash != null && installed) View.VISIBLE else View.GONE
+            setText(
+                when {
+                    moving == game.appId -> R.string.saves_applying
+                    clash != null && clash.chosen != 0L -> R.string.saves_pending
+                    else -> R.string.saves_differ
+                },
+            )
+            isEnabled = moving == 0
         }
         view<ProgressBar>(R.id.game_progress).apply {
             visibility = if (mine != null && mine.total > 0) View.VISIBLE else View.GONE
@@ -221,6 +322,7 @@ class GamePage(
     }
 
     private fun delete(game: Game, keep: Boolean) {
+        deleting = game.appId
         view<View>(R.id.game_action).isEnabled = false
         DownloadQueue.remove(activity, game.appId)
         // One that waits for Wi-Fi must not come back by itself.
@@ -229,7 +331,9 @@ class GamePage(
         worker.execute {
             Games.delete(app, game.appId, keep)
             activity.runOnUiThread {
-                view<View>(R.id.game_action).isEnabled = true
+                deleting = 0
+                view<View>(R.id.game_action).isEnabled = moving == 0
+                if (this.game?.appId == game.appId) look()
                 // It can be downloaded again, so how large it is matters again.
                 if (this.game?.appId == game.appId) Outlook.ask(activity, session, game.appId, ::refresh)
                 if (Downloads.current?.appId == game.appId) Downloads.publish(null) else Downloads.listener?.invoke()

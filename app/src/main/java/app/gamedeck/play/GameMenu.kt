@@ -77,6 +77,10 @@ class GameMenu(private val game: GameActivity, root: FrameLayout) {
 
         more.group()
         more.action(R.drawable.ic_gamepad, R.string.group_controls) { showControls() }
+        // Steam's own window and the programs of the tests are no game with achievements.
+        more.action(R.drawable.ic_badge, R.string.achievements, shown = { game.appId > 0 }) {
+            game.showAchievements(game.appId, game.title())
+        }
 
         more.group()
         more.action(R.drawable.ic_exit, R.string.quit_game, danger = true) {
