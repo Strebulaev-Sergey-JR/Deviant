@@ -170,10 +170,12 @@ jobs:
           mkdir managed store
           cp lib/*.dll Guest.dll managed/
           printf 'x\0mono_jit_init_version\0mono_runtime_invoke\0' > player.dll
+          printf 'wait-for-native-debugger=0\r\ngc-max-time-slice=0\r\n' > boot.config
           timeout 200 wine ../tests/clr-prepare.exe ./mono-2.0-bdwgc.dll managed player.dll store > prepare.log 2>&1 || echo "the check ended with $?"
           tail -c 3000 prepare.log
           head -c 6000 store/verdict
           grep -q '^yes' store/verdict
+          grep -q '^note: boot.config says gc-max-time-slice=0$' store/verdict
           CLR_STORE=store game managed managed/Guest.dll > again.log 2>&1 || echo "ended with $?"
           grep '^all is well' again.log || { head -c 12000 again.log; exit 1; }
       - name: Drive it with the class library of games

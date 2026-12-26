@@ -34,6 +34,26 @@ for turn in 1 2 3; do
   run ours-in-steps ours timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Bench steps
   CLR_STORE=store run ours-prepared ours timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Bench
 done
+# A phone has far less memory left than this computer, so something else takes the rest of it.
+sudo swapoff -a
+for left in 1574 800 400; do
+  python3 -c '
+import sys, time
+free = next(int(line.split()[1]) for line in open("/proc/meminfo") if line.startswith("MemAvailable")) >> 10
+rest = [b"\1" * (1 << 20) for _ in range(free - int(sys.argv[1]))]
+print("taken", flush=True)
+time.sleep(600)' $left > taken &
+  holder=$!
+  until grep -q taken taken || ! kill -0 $holder; do sleep 1; done
+  echo "with $left MB left: $(grep MemAvailable /proc/meminfo)"
+  for turn in 1 2 3; do
+    run ours-$left ours timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Level
+    run ours-$left-in-steps ours timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Level steps
+  done
+  kill $holder; wait $holder 2> /dev/null
+done
+run ours-free ours timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Level
+run ours-free-in-steps ours timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Level steps
 cat all.log
 echo
 awk '

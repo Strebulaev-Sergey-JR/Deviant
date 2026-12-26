@@ -41,7 +41,9 @@ std::mutex heapLock;
 std::atomic<u32> wanting;                   // threads of the program that wait for it
 std::vector<u32> partly[2][SIZE_CLASSES];  // blocks with room that nobody uses
 std::atomic<u64> used, allocated;          // bytes: after the last collection, and since then
-std::atomic<u64> threshold{16 << 20};
+// What may be allocated until the next collection begins, until the program is slowed down because that
+// one takes too long, and until it has to wait.
+std::atomic<u64> threshold, slowed, held;
 std::atomic<u64> nextWait;                  // when that much was allocated, whoever allocates waits a moment
 std::atomic<int> count;
 u32 freeKept;                               // free blocks that still have their memory
@@ -481,16 +483,28 @@ bool refill(Thread* thread, int references, int number) {
     return true;
 }
 
+// Garbage may take a part of what the phone has left, and never much more than what is in use: where
+// little is free, collecting more often is better than being ended by the system.
+void setLimits() {
+    const u64 left = sys::freeMemory();
+    const auto within = [](u64 wanted, u64 least, u64 most) { return std::max(least, std::min(wanted, most)); };
+    const u64 first = within(used / 2, 16 << 20, left / 8);
+    const u64 second = first + within(first * 2, 8 << 20, left / 16);
+    held = second + within(std::max<u64>(32 << 20, used / 2), 8 << 20, left / 16);
+    slowed = second;
+    threshold = first;
+}
+
 void consider() {
     if (allocated.load(std::memory_order_relaxed) < threshold.load(std::memory_order_relaxed) || paused.load(std::memory_order_relaxed) || !ready) return;
     collect(false);
     // Whoever makes objects faster than they are looked at, as while a level is loaded, is slowed down
     // in small pieces: to wait for all of it would be one very long frame. Only when it still gets far
     // too much is there no other way.
-    constexpr u64 FAR = 256 << 20, PIECE = 1 << 20;
-    const u64 now = allocated.load(std::memory_order_relaxed), limit = threshold.load(std::memory_order_relaxed) * 3;
-    if (now <= limit) return;
-    const bool far = now > limit + FAR;
+    constexpr u64 PIECE = 1 << 20;
+    const u64 now = allocated.load(std::memory_order_relaxed);
+    if (now <= slowed.load(std::memory_order_relaxed)) return;
+    const bool far = now > held.load(std::memory_order_relaxed);
     u64 next = nextWait.load(std::memory_order_relaxed);
     if (!far && (now < next || !nextWait.compare_exchange_strong(next, now + PIECE))) return;
     std::unique_lock guard(collectLock);
@@ -661,7 +675,7 @@ void run() {
         const std::lock_guard guard(heapLock);
         sweep(n);
     }
-    threshold = std::max<u64>(16 << 20, used / 2);
+    setLimits();
     count++;
     if (onCollection) onCollection(2);
 }
@@ -703,6 +717,7 @@ void startHeap() {
     distances = table<u32>(blockCount);
     blocks = table<Block>(blockCount);
     rootStatics = [](u8* at, Class* cls) { statics.add({at, cls}); };
+    setLimits();
     sys::start(work, nullptr, 512 << 10);
     ready = true;
 }

@@ -156,7 +156,7 @@ public static class Bench {
 
     // A level in memory, and frames that each leave a few hundred KB behind and change some of it. The
     // large one is what a big game holds: how long a pause gets depends on that.
-    static void Frames(string kind, int size) {
+    public static void Frames(string kind, int size) {
         var level = new List<Item>();
         for (int n = 0; n < size; n++) { Item chain = null; for (int k = 0; k < 60; k++) chain = new Item { Next = chain, Number = k, Boxed = k % 4 == 0 ? new int[8] : null }; level.Add(chain); }
         var frames = new List<double>(4000);
@@ -200,3 +200,6 @@ public static class Bench {
         Frames("large", 60000);
     }
 }
+
+// Only the large level: the most memory that this takes is not hidden behind what the others took.
+public static class Level { public static void Run() { Bench.Frames("large", 60000); } }
