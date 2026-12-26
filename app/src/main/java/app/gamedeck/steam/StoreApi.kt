@@ -64,7 +64,7 @@ data class Filter(
 }
 
 /** A choice the store offers: what it is called and what is sent for it. */
-class Choice<T>(val words: String, val value: T)
+class StoreChoice<T>(val words: String, val value: T)
 
 class Trailer(val name: String, val picture: String, val stream: String)
 
@@ -296,27 +296,27 @@ class StoreApi(private val context: Context, private val session: Session) {
         return items(ids) to (start + PAGE < reply.optInt("total_count"))
     }
 
-    private var prices: List<Choice<String?>> = emptyList()
+    private var prices: List<StoreChoice<String?>> = emptyList()
 
     /** The prices the store's search offers in the account's money, in the store's own words. */
-    fun prices(): List<Choice<String?>> {
+    fun prices(): List<StoreChoice<String?>> {
         if (prices.isNotEmpty()) return prices
         val page = read("$STORE/search/?l=$language&cc=${country()}")
         val stops = Regex("rgPriceStopData = (\\[.*?\\]);").find(page)?.groupValues?.get(1)
             ?: throw IOException("The store names no prices")
         return JSONArray(stops).objects().map {
-            Choice(it.optString("label"), if (it.isNull("price")) null else it.optString("price"))
+            StoreChoice(it.optString("label"), if (it.isNull("price")) null else it.optString("price"))
         }.also { prices = it }
     }
 
-    private var genres: List<Choice<Int>> = emptyList()
+    private var genres: List<StoreChoice<Int>> = emptyList()
 
     /** The kinds of games, named by Steam. */
-    fun genres(): List<Choice<Int>> {
+    fun genres(): List<StoreChoice<Int>> {
         if (genres.isNotEmpty()) return genres
         val names = JSONArray(read("$STORE/tagdata/populartags/$language")).objects()
             .associate { it.optInt("tagid") to it.optString("name") }
-        return GENRES.mapNotNull { id -> names[id]?.let { Choice(it, id) } }.also { genres = it }
+        return GENRES.mapNotNull { id -> names[id]?.let { StoreChoice(it, id) } }.also { genres = it }
     }
 
     /** A few reviews, the ones others found most helpful: in the app's language, or else in English. */

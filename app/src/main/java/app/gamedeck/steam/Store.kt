@@ -404,7 +404,7 @@ open class Browse(page: SteamPage, name: String?, private var filter: Filter) : 
 
     private fun pickGenre(chip: TextView) = page.ask({ page.api.genres() }) { result ->
         result.onSuccess { kinds ->
-            val all = listOf(Choice(page.activity.getString(R.string.steam_genre_any), 0)) + kinds
+            val all = listOf(StoreChoice(page.activity.getString(R.string.steam_genre_any), 0)) + kinds
             val now = all.indexOfFirst { it.value == filter.genre }
             page.activity.choose(page.activity.getString(R.string.game_genres), all.map { it.words }, now) {
                 filter = filter.copy(genre = all[it].value)
