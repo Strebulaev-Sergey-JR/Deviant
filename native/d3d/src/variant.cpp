@@ -26,8 +26,13 @@ void Variants::make(ShaderCode& of, std::vector<Settled> numbers) {
     Cost now, best, tried;
     settled(words, {}, now);
     settled(words, numbers, best);
-    // Another pipeline has to be worth it.
-    if (best.looks >= now.looks && best.work + std::max(now.work / 8, 2u) > now.work) return;
+    // Another pipeline has to be worth it, next to those there are for the same numbers.
+    const uint32_t n = made.load(std::memory_order_relaxed);
+    uint32_t least = now.all();
+    for (uint32_t k = 0; k < n; k++)
+        if (std::all_of(all[k].settled.begin(), all[k].settled.end(), [&](const Settled& s) { return std::find(numbers.begin(), numbers.end(), s) != numbers.end(); }))
+            least = std::min(least, all[k].cost);
+    if (best.all() + std::max(least / 8, 2u) > least) return;
     // Those that nothing comes of are not to be looked at before every draw. Most of them are, so first many are
     // left out at a time.
     for (size_t step = std::bit_ceil(numbers.size()); step; step /= 2)
@@ -40,13 +45,15 @@ void Variants::make(ShaderCode& of, std::vector<Settled> numbers) {
         }
     // The game's own lie where the processor is slow to read.
     if (std::count_if(numbers.begin(), numbers.end(), [&](const Settled& s) { return of.info.bindings[s.binding].kind == Binding::Kind::Constants; }) > MOST_NUMBERS) return;
+    std::stable_partition(numbers.begin(), numbers.end(), [&](const Settled& s) { return of.info.bindings[s.binding].kind == Binding::Kind::Texture; });
     // Its own is kept packed by now.
     Translated info = of.info;
     info.code = settled(words, numbers, tried);
     Ref<ShaderCode> code = new ShaderCode(of.gpu, std::move(info));
     if (!code->create()) return;
-    const uint32_t n = made.load(std::memory_order_relaxed);
     for (auto& s : numbers) all[n].numbers.push_back({&of.info.bindings[s.binding], s.place * 4, s.bits});
+    all[n].settled = std::move(numbers);
+    all[n].cost = best.all();
     all[n].code = std::move(code);
     made.store(n + 1, std::memory_order_release);
 }
@@ -80,15 +87,17 @@ ShaderCode* Renderer::chooseVariant() {
         if (from) memcpy(&bits, from, 4);
         return from != nullptr;
     };
+    const Variant* chosen = nullptr;
     for (uint32_t k = 0, n = v.made.load(std::memory_order_acquire); k < n; k++) {
+        if (chosen && chosen->cost <= v.all[k].cost) continue;
         auto same = [&](const Variant::Number& is) {
             uint32_t bits;
             return number(*is.of, is.at, bits) && bits == is.bits;
         };
-        if (std::all_of(v.all[k].numbers.begin(), v.all[k].numbers.end(), same)) return v.all[k].code.get();
+        if (std::all_of(v.all[k].numbers.begin(), v.all[k].numbers.end(), same)) chosen = &v.all[k];
     }
     if (++v.draws >= v.next) v.study(*code, pipelines_, number);
-    return nullptr;
+    return chosen ? chosen->code.get() : nullptr;
 }
 
 }  // namespace gd

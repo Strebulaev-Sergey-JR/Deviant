@@ -64,6 +64,8 @@ struct Settled {
 struct Cost {
     uint32_t looks = 0, work = 0;
     bool operator==(const Cost&) const = default;
+    // A texture is far away: a look takes as long as several numbers.
+    uint32_t all() const { return looks * 8 + work; }
 };
 // The same shader for as long as these numbers are what they are. It is what a compiler would have made of it
 // had they been written in the shader itself: nothing times anything is nothing.

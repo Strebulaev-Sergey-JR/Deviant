@@ -18,6 +18,8 @@ struct Variant {
         uint32_t at, bits;       // in bytes from the first the shader sees
     };
     std::vector<Number> numbers;
+    std::vector<Settled> settled;   // the same as the shaders know them
+    uint32_t cost;
     Ref<ShaderCode> code;
 };
 
