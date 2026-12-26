@@ -6,13 +6,19 @@
 // belong to, and copies that have nothing to do with the pass go ahead of it. What a pass must fetch
 // from memory and leave there is settled when the submission is put together from the tape.
 #pragma once
+#include "clock.h"
+#include "cost.h"
 #include "meter.h"
+#include "order.h"
 #include "pipeline.h"
 #include "query.h"
 #include "scene.h"
 #include "sets.h"
 #include "store.h"
 #include "tape.h"
+
+#include <deque>
+#include <unordered_map>
 
 namespace gd {
 
@@ -204,9 +210,27 @@ private:
     // Whether what is drawn next could be drawn smaller.
     bool fitsPass();
     // Settles the size of the next pass and has what it draws into ready for that. Outside of any pass.
-    void sizePass();
+    // [draws]: it begins with what is set now being drawn, and not with a clear.
+    void sizePass(bool draws);
     // Whether a shader may look at the smaller image as it is.
-    bool seesLittle(const Image& image, const Binding& b, Stage stage) const;
+    bool seesLittle(const Image& image, const StageState& s, const Binding& b, Stage stage) const;
+    // Before each draw: finds out what it is in the order of the frame, and leaves the pass when the scene is over.
+    void place(uint32_t corners, uint32_t instances);
+    // Of all of a picture into another one: the same as if it had been drawn.
+    void placeCopy(Image& to, const Image& from);
+    // Whether a picture is about as large as the screen.
+    bool aboutScreen(VkExtent2D size) const;
+    // The picture drawn in this frame that what is drawn next may well show all of. Null when there is none.
+    const Image* source(const Image& to) const;
+    // Around a draw of which the chip is to count the pixels, and once it has.
+    void beginWatch();
+    void endWatch();
+    void readWatched();
+    // Whether depth or stencil have a part in what is drawn with what is set now, and whether that changes them.
+    struct Depths {
+        bool act = false, write = false;
+    };
+    Depths depths() const;
     void grow(Image& image);
     void shrink(Image& image);
     // Has to do again and again what would not be needed were it as large as the game asked for.
@@ -221,7 +245,7 @@ private:
 
     // Has the store bring back what is about to be used, and an image made anew for its latest views.
     void need(Resource& r, Want want);
-    void needTargets();
+    void needTargets(bool draws = false);
     // The same for a texture that a shader looks at.
     void needSampled(Resource& r, const StageState& s, const Binding& b, Stage stage);
     // Whether what is drawn now is drawn anew many times a second, so that nothing of it lasts.
@@ -241,7 +265,8 @@ private:
     // The same outside of any pass, for commands given to the driver at once.
     VkCommandBuffer prepare(std::initializer_list<Resource*> reads, std::initializer_list<Resource*> writes);
 
-    bool prepareDraw(bool indexed);
+    // [corners]: of each of the [instances], as far as that is known.
+    bool prepareDraw(bool indexed, uint32_t corners, uint32_t instances);
     bool prepareDispatch();
     // Looks at everything a stage has bound; true when a barrier must come first.
     bool stageConflicts(Stage stage, bool mark);
@@ -275,6 +300,7 @@ private:
 
     Pipelines& pipelines_;
     QueryPools& queryPools_;
+    ChipClock clock_;
     // How long the chip was at work on each submission, for the report.
     struct Work {
         uint64_t submission, frame;
@@ -290,12 +316,14 @@ private:
     bool busyScene_ = false;
     uint32_t chipTime_ = 0;
     void measureWork();
-    bool timeOf(const QueryPools::Shared& slot, uint64_t& ticks) const;
+    bool numberOf(const QueryPools::Shared& slot, uint64_t& number) const;
     // Every so often a frame is measured pass by pass. The chip empties itself before and after each
     // pass of such a frame, so this one frame takes a little longer.
     struct PassTime {
         std::string what;
         QueryPools::Shared from, to;
+        uint32_t number = ~0u;  // among the game's passes, unless it is none
+        VkExtent2D size = {};
     };
     std::vector<PassTime> timed_;
     uint64_t timedIn_ = 0;
@@ -303,6 +331,33 @@ private:
     bool timing_ = false;
     QueryPools::Shared stamp(VkCommandBuffer c);
     void tellPasses();
+    // In the frame after that the draws of the two passes that took longest are looked at one by one, as far
+    // as these are there again. How long each took no chip can tell that draws tile by tile, but for how many
+    // pixels its shader ran, and what that has to do for each.
+    static constexpr uint32_t DEAREST = 2, DRAWS_TOLD = 8;
+    struct Dear {
+        uint32_t number;
+        VkExtent2D size;
+    };
+    std::vector<Dear> dear_;
+    struct Asked {
+        uint32_t pass, nth, corners;
+        Ref<ShaderCode> vertex, pixel;
+        std::string blending;
+        Depths depths;
+        VkExtent2D largest;    // of the textures it looks at
+        QueryPools::Shared slot;
+        bool statistics;       // or else only the pixels that were seen of it
+    };
+    std::vector<Asked> asked_;
+    std::unordered_map<uint64_t, ShaderCost> costs_;  // by the first half of a shader's key
+    uint64_t askedIn_ = 0;
+    bool asking_ = false, askOpen_ = false;
+    uint32_t passNumber_ = 0;
+    void beginAsk(uint32_t corners);
+    // What follows each draw.
+    void drawn();
+    void tellDraws();
 
     // ---- Recording ----
     std::deque<Gpu::CommandPool> pools_;
@@ -329,8 +384,29 @@ private:
     uint32_t smallSlots_ = 0;      // which textures the pixel shader has to be told about
     uint64_t scalesTold_ = ~0ull;
     uint64_t sizedIn_ = 0;         // the frame since which sizes are as they are
-    bool sceneSeen_ = false, ontoScreen_ = false;
-    uint32_t screenDraws_ = 0;     // this frame, onto what the screen shows
+    bool sceneSeen_ = false;
+    Order order_;
+    // What is drawn next leaves nothing of what was there before.
+    bool replaces_ = false;
+    // The pass goes without the depth that is set, which has no part in it and would have to be made another size.
+    bool depthOut_ = false;
+    // Whether a kind of draw goes over a whole picture, as the chip counts its pixels now and then: how often on
+    // end that was so, how often it has to be before it is believed, and from which frame on to count again.
+    // Some games leave a narrow border, which makes no other thing of it unless [every] pixel matters.
+    struct Cover {
+        uint32_t whole = 0, needed = 1;
+        uint64_t again = 0;
+        bool every = false;
+        bool all() const { return whole >= needed; }
+    };
+    std::unordered_map<uint64_t, Cover> covers_;
+    struct Watched {
+        uint64_t kind, pixels, submission;
+        QueryPools::Shared slot;
+    };
+    std::deque<Watched> watched_;
+    uint64_t watchNext_ = 0;       // the kind of the next draw, if it is to be counted
+    QueryPools::Shared watching_;
 
     // ---- What is bound ----
     StageState stages_[STAGES];
@@ -366,7 +442,7 @@ private:
     uint32_t dirty_ = ALL;
     bool look_ = true;             // whether resources have to be looked at again for conflicts
     bool inPass_ = false, streaming_ = false;
-    bool depthActs_ = false, depthWrites_ = false;  // whether depth or stencil has a part in what is drawn, and is changed
+    Depths depths_;
     uint32_t colorWrites_ = 0;     // which colours are drawn into
     // What the pass draws into, which outlasts a game's setting other targets and these again.
     std::array<Ref<Rtv>, 8> passColors_;

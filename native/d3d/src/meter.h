@@ -42,6 +42,11 @@ inline std::atomic<uint32_t> numbers[NUMBERS];
 inline std::atomic<bool> unseen = false;
 // How large scenes are drawn, in hundredths of each side.
 inline std::atomic<uint32_t> scene = 100;
+// Whether what the player reads cannot be told from the scene, which is then not made as small as it might be.
+inline std::atomic<bool> together = false;
+// How fast the chip runs: in millions of steps a second, 0 where that cannot be told, and in hundredths of the
+// fastest it was yet.
+inline std::atomic<uint32_t> clock = 0, speed = 0;
 // How many pictures the screen shows a second, as far as is known.
 inline std::atomic<uint32_t> rate = 0;
 // How many times the figures were written down, for whoever adds something to each of them.
@@ -88,5 +93,7 @@ bool wanted();
 void frame(uint32_t width, uint32_t height);
 // What the passes of one frame took, in the words of the renderer, to go with the next figures.
 void sampled(std::string passes);
+// The same for the draws that took the chip most in the passes that did.
+void sampledDraws(std::string draws);
 
 }  // namespace gd::meter

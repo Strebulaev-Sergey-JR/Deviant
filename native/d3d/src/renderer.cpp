@@ -48,6 +48,9 @@ bool strip(VkPrimitiveTopology t) {
 // Milliseconds: drawn again within the one, for as long as the other.
 constexpr ULONGLONG STEADY_GAP = 250, STEADY = 500;
 
+// Of a sampler: that it takes the mean of neighbours, both where texels are smaller than pixels and where they are larger.
+constexpr uint32_t SMOOTH = 0x14;
+
 constexpr VkPipelineStageFlags2 DRAWING = VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, COMPUTING = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                                 COPYING = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
                                 ONTO_SCREEN = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -55,9 +58,26 @@ constexpr VkPipelineStageFlags2 DRAWING = VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, 
 // For so many frames on end something has to begin empty before what is left in it is held to be of no use.
 constexpr int32_t USUAL = 120;
 
+uint32_t trianglesOf(D3D11_PRIMITIVE_TOPOLOGY t, uint32_t corners) {
+    const VkPrimitiveTopology how = topologyOf(t);
+    if (topologyClass(how) != 2) return corners;
+    return strip(how) || how == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_FAN ? std::max(corners, 2u) - 2 : corners / 3;
+}
+
+// Whether a format holds light of any strength, rather than what a screen shows.
+bool holdsLight(VkFormat f) {
+    return f == VK_FORMAT_R16G16B16A16_SFLOAT || f == VK_FORMAT_B10G11R11_UFLOAT_PACK32 || f == VK_FORMAT_R32G32B32A32_SFLOAT;
+}
+
+uint64_t kindOf(std::initializer_list<uint64_t> parts) {
+    uint64_t kind = 0;
+    for (uint64_t p : parts) kind = (kind ^ p) * 0x9E3779B97F4A7C15ull, kind ^= kind >> 32;
+    return kind | 1;
+}
+
 }  // namespace
 
-Renderer::Renderer(Gpu& gpu, Pipelines& pipelines, QueryPools& queries) : gpu(gpu), pipelines_(pipelines), queryPools_(queries), scene_(gpu), sets_(gpu) {
+Renderer::Renderer(Gpu& gpu, Pipelines& pipelines, QueryPools& queries) : gpu(gpu), pipelines_(pipelines), queryPools_(queries), clock_(gpu, queries), scene_(gpu), sets_(gpu) {
     if (gpu.createBuffer(ZEROS, ALL_BUFFER_USES, Use::Upload, zeros_, zerosMemory_)) memset(zerosMemory_.mapped, 0, ZEROS);
     VkSamplerCreateInfo sampler = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
     // What Direct3D uses where a game sets none.
@@ -76,6 +96,8 @@ Renderer::~Renderer() {
     work_.clear();
     workFrom_.reset();
     timed_.clear();
+    asked_.clear();
+    watched_.clear();
     passColors_ = {};
     passDepth_ = nullptr;
     straight_ = nullptr;
@@ -188,16 +210,17 @@ void Renderer::submit(VkSemaphore wait, VkSemaphore signal) {
     submitting_ = false;
 }
 
-bool Renderer::timeOf(const QueryPools::Shared& slot, uint64_t& ticks) const {
+bool Renderer::numberOf(const QueryPools::Shared& slot, uint64_t& number) const {
     return slot && !gpu.lost &&
-           gpu.vk.GetQueryPoolResults(gpu.device, slot->pool, slot->index, 1, sizeof ticks, &ticks, sizeof ticks, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS;
+           gpu.vk.GetQueryPoolResults(gpu.device, slot->pool, slot->index, 1, sizeof number, &number, sizeof number, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS;
 }
 
 void Renderer::measureWork() {
     const uint64_t completed = gpu.completed();
+    clock_.read(completed);
     while (!work_.empty() && work_.front().submission <= completed) {
         uint64_t from = 0, to = 0;
-        if (timeOf(work_.front().from, from) && timeOf(work_.front().to, to)) {
+        if (numberOf(work_.front().from, from) && numberOf(work_.front().to, to)) {
             // An older Adreno begins to count anew whenever it was switched off for want of work, so an
             // end before the last one is no mistake but another count.
             if (to < workEnd_) workEnd_ = frameEnd_ = 0;
@@ -227,6 +250,7 @@ void Renderer::measureWork() {
         work_.pop_front();
     }
     if (!timing_ && !timed_.empty() && timedIn_ <= completed) tellPasses();
+    if (!asking_ && !asked_.empty() && askedIn_ <= completed) tellDraws();
 }
 
 QueryPools::Shared Renderer::stamp(VkCommandBuffer c) {
@@ -237,12 +261,22 @@ QueryPools::Shared Renderer::stamp(VkCommandBuffer c) {
 
 void Renderer::frameEnds() {
     frame_++;
-    if (scene_.next(sceneSeen_, screenDraws_ <= 1)) {
+    readWatched();
+    order_.frameEnds();
+    if (scene_.next(sceneSeen_, order_.apart())) {
         sizedIn_ = frame_;
         meter::scene = uint32_t(Level::SIDES[scene_.level()] * 100 + 0.5f);
     }
+    meter::together = !order_.apart();
     sceneSeen_ = false;
-    screenDraws_ = 0;
+    passNumber_ = 0;
+    if (asking_) {
+        asking_ = false;
+        askedIn_ = gpu.recording - 1;
+        if (asked_.empty()) dear_.clear();
+    } else if (!dear_.empty() && asked_.empty()) {
+        asking_ = true;
+    }
     if (timing_) {
         timing_ = false;
         timedIn_ = gpu.recording - 1;
@@ -257,18 +291,106 @@ void Renderer::tellPasses() {
     const double scale = double(gpu.caps.properties.limits.timestampPeriod) / 1000;
     std::string text;
     uint64_t first = 0, last = 0, inside = 0;
+    std::vector<std::pair<uint64_t, Dear>> all;
     bool known = true;
     for (auto& p : timed_) {
         uint64_t from = 0, to = 0;
-        known &= timeOf(p.from, from) && timeOf(p.to, to) && last <= from && from <= to;
+        known &= numberOf(p.from, from) && numberOf(p.to, to) && last <= from && from <= to;
         if (!known) break;
         if (!first) first = from;
         last = to;
         inside += to - from;
         text += "," + p.what + ":" + std::to_string(uint64_t(double(to - from) * scale));
+        if (p.number != ~0u) all.push_back({to - from, {p.number, p.size}});
     }
-    if (known) meter::sampled("outside:" + std::to_string(uint64_t(double(last - first - inside) * scale)) + text);
+    if (known) {
+        meter::sampled("outside:" + std::to_string(uint64_t(double(last - first - inside) * scale)) + text);
+        if (asked_.empty() && !asking_) {
+            std::stable_sort(all.begin(), all.end(), [](auto& a, auto& b) { return a.first > b.first; });
+            dear_.clear();
+            for (size_t i = 0; i < all.size() && i < DEAREST; i++) dear_.push_back(all[i].second);
+        }
+    }
     timed_.clear();
+}
+
+void Renderer::beginAsk(uint32_t corners) {
+    const Step& p = steps_[open_];
+    const auto found = std::find_if(dear_.begin(), dear_.end(), [&](auto& d) { return d.number == p.number && same(d.size, p.size); });
+    if (found == dear_.end() || asked_.size() >= 500) return;
+    const bool statistics = gpu.caps.features.pipelineStatisticsQuery;
+    const auto kind = statistics ? QueryPools::Statistics : QueryPools::Occlusion;
+    if ((!statistics && watching_) || std::any_of(counts_.begin(), counts_.end(), [&](auto& c) { return c.kind == kind; })) return;
+    auto slot = queryPools_.take(kind);
+    if (!slot) return;
+    put([s = *slot](const Vk& vk, VkCommandBuffer c) { vk.CmdBeginQuery(c, s.pool, s.index, 0); });
+    askOpen_ = true;
+    Asked a = {uint32_t(found - dear_.begin()), p.draws, corners, stages_[int(Stage::Vertex)].code, stages_[int(Stage::Pixel)].code, {}, depths_, {}, std::move(slot), statistics};
+    VkPipelineColorBlendAttachmentState plain = {};
+    plain.colorWriteMask = 15;
+    a.blending = !colors_[0] || !a.pixel ? "nothing" : blendingOf(blend_ ? blend_->targets[0] : plain);
+    if (a.pixel)
+        for (auto& b : a.pixel->info.bindings) {
+            const View* v = b.kind == Binding::Kind::Texture ? stages_[int(Stage::Pixel)].views[b.slot].get() : nullptr;
+            const Image* i = v ? v->resource->image() : nullptr;
+            if (i && uint64_t(i->desc.width) * i->desc.height > uint64_t(a.largest.width) * a.largest.height) a.largest = {i->desc.width, i->desc.height};
+        }
+    asked_.push_back(std::move(a));
+}
+
+void Renderer::drawn() {
+    endWatch();
+    if (!std::exchange(askOpen_, false)) return;
+    put([s = *asked_.back().slot](const Vk& vk, VkCommandBuffer c) { vk.CmdEndQuery(c, s.pool, s.index); });
+}
+
+// As "size:draws,nth:corners:pixels:instructions:looks:blending:depth:largest:shaders,...;...".
+void Renderer::tellDraws() {
+    std::string text;
+    for (uint32_t pass = 0; pass < dear_.size(); pass++) {
+        struct Weighed {
+            const Asked* draw;
+            uint64_t pixels, weight;
+            ShaderCost cost;
+        };
+        std::vector<Weighed> all;
+        for (auto& a : asked_) {
+            if (a.pass != pass) continue;
+            uint64_t numbers[11] = {};
+            if (gpu.lost || gpu.vk.GetQueryPoolResults(gpu.device, a.slot->pool, a.slot->index, 1, a.statistics ? sizeof numbers : sizeof numbers[0], numbers, sizeof numbers,
+                                                       VK_QUERY_RESULT_64_BIT) != VK_SUCCESS)
+                continue;
+            Weighed w = {&a, numbers[a.statistics ? 7 : 0], 0, {}};
+            if (ShaderCode* code = a.pixel.get()) {
+                const auto [at, fresh] = costs_.try_emplace(code->key.lo);
+                if (fresh) at->second = costOf(code->words());
+                w.cost = at->second;
+            }
+            w.weight = w.pixels * std::max<uint64_t>(w.cost.weight(), 1);
+            all.push_back(w);
+        }
+        if (all.empty()) continue;
+        const size_t count = all.size();
+        std::stable_sort(all.begin(), all.end(), [](auto& a, auto& b) { return a.weight > b.weight; });
+        all.resize(std::min<size_t>(count, DRAWS_TOLD));
+        const auto sized = [](VkExtent2D e) { return std::to_string(e.width) + "x" + std::to_string(e.height); };
+        const auto key = [](const ShaderCode* code) {
+            char name[12] = "0";
+            if (code) snprintf(name, sizeof name, "%08x", uint32_t(code->key.lo));
+            return std::string(name);
+        };
+        if (!text.empty()) text += ";";
+        text += sized(dear_[pass].size) + ":" + std::to_string(count);
+        for (auto& w : all) {
+            const Asked& a = *w.draw;
+            text += "," + std::to_string(a.nth);
+            for (uint64_t n : {uint64_t(a.corners), w.pixels, uint64_t(w.cost.instructions), uint64_t(w.cost.looks)}) text += ":" + std::to_string(n);
+            text += ":" + a.blending + ":" + (a.depths.write ? "written" : a.depths.act ? "tested" : "none") + ":" + sized(a.largest) + ":" + key(a.vertex.get()) + "/" + key(a.pixel.get());
+        }
+    }
+    if (!text.empty()) meter::sampledDraws(text);
+    asked_.clear();
+    dear_.clear();
 }
 
 // ================ The tape ================
@@ -287,6 +409,7 @@ void Renderer::play(bool over) {
     auto& vk = gpu.vk;
     if (!commands_) {
         commands_ = gpu.begin(pools_);
+        clock_.measure(commands_);
         // The chip may be so far behind that its answers would pile up.
         if (work_.size() < 32) workFrom_ = queryPools_.take(QueryPools::Timestamp);
         if (workFrom_) vk.CmdWriteTimestamp2(commands_, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, workFrom_->pool, workFrom_->index);
@@ -429,6 +552,8 @@ void Renderer::playPass(Step& p, VkCommandBuffer c, bool over) {
     meter::count(meter::Passes);
     if (!p.timed) return;
     time.to = stamp(c);
+    time.number = p.number;
+    time.size = p.size;
     time.what = std::to_string(p.size.width) + "x" + std::to_string(p.size.height) + (p.samples > 1 ? "x" + std::to_string(p.samples) : "") + ":" + what + ":" +
                 std::to_string(p.draws);
     timed_.push_back(std::move(time));
@@ -498,6 +623,7 @@ void Renderer::attach(Attachment& a, View& view, bool write, bool small) {
         });
     seen(r, whole);
     if (whole) r.whole = {tape_, open_};
+    if (write) r.paintedIn = frame_;
     mark(r, write);
     if (Image& i = *r.image(); write || anew) {
         i.inLittle = small;
@@ -634,7 +760,7 @@ void Renderer::needSampled(Resource& r, const StageState& s, const Binding& b, S
     // Single texels are read of what is numbers rather than a picture.
     bool exact = b.exact;
     for (uint32_t k = 0; k < 16; k++)
-        exact |= b.samplers >> k & 1 && s.samplers[k] && !(s.samplers[k]->desc.Filter & 0x14);  // nearest, however far
+        exact |= b.samplers >> k & 1 && s.samplers[k] && !(s.samplers[k]->desc.Filter & SMOOTH);  // nearest, however far
     if (exact && i->format.block == 1) {
         i->keep->plainOnly = true;
         return need(r, Want::Exact);
@@ -810,11 +936,12 @@ bool Renderer::fitsPass() {
     all &= topology_ != D3D11_PRIMITIVE_TOPOLOGY_POINTLIST || stages_[uint32_t(Stage::Geometry)].code;
     if (!any || !all) return false;
     sceneSeen_ = true;
-    return scene_.level();
+    return scene_.level() && !order_.over();
 }
 
-void Renderer::sizePass() {
+void Renderer::sizePass(bool draws) {
     bool small = fitsPass();
+    depthOut_ = false;
     if (small)
         eachTarget([&](View& v) {
             Image& i = *v.resource->image();
@@ -829,8 +956,16 @@ void Renderer::sizePass() {
         Image& i = *v.resource->image();
         const VkExtent3D whole = i.extent(v.mip);
         aim = {std::min(aim.width, whole.width), std::min(aim.height, whole.height)};
+        if (!small && order_.over()) i.largeIn = frame_;
         if ((small ? i.inLittle : i.inFull) || anew(v)) return;
-        if (scene_.fits(i)) strange(i);
+        // What is there is gone once it is drawn into.
+        if (draws && replaces_ && colors_[0] && &v == static_cast<View*>(colors_[0].get())) return;
+        if (draws && colors_[0] && &v == static_cast<View*>(depth_.get()) && gpu.caps.unusedAttachments && !depths().act) {
+            depthOut_ = true;
+            return;
+        }
+        // A picture that is a part of the scene first and has text upon it later is made large and small in each frame.
+        if (small ? i.largeIn + 1 < frame_ : !order_.over() && scene_.fits(i)) strange(i);
         if (small) shrink(i);
         else grow(i);
     });
@@ -843,11 +978,114 @@ void Renderer::sizePass() {
     dirty_ |= VIEWPORTS | RASTER;
 }
 
-bool Renderer::seesLittle(const Image& i, const Binding& b, Stage stage) const {
+bool Renderer::seesLittle(const Image& i, const StageState& s, const Binding& b, Stage stage) const {
     if (!scene_.holds(i) || !scene_.level() || stage == Stage::Compute) return false;
     if ((b.exact || b.measured) && (stage != Stage::Pixel || b.slot >= SCALED_TEXTURES)) return false;
     // Depth, and samples, would be made large by taking the nearest, which looking at them does as well.
-    return small_ || (aim_.width <= i.little.size.width && aim_.height <= i.little.size.height) || i.depth || i.desc.samples > 1;
+    if (small_ || (aim_.width <= i.little.size.width && aim_.height <= i.little.size.height) || i.depth || i.desc.samples > 1) return true;
+    // The texture unit makes it large on the way, for nothing, wherever it is asked for more than single texels.
+    bool smooth = !i.inFull && !b.exact && b.samplers;
+    for (uint32_t k = 0; k < 16; k++)
+        if (b.samplers >> k & 1 && s.samplers[k]) smooth &= (s.samplers[k]->desc.Filter & SMOOTH) == SMOOTH;
+    return smooth;
+}
+
+bool Renderer::aboutScreen(VkExtent2D size) const {
+    const VkExtent2D screen = scene_.screen();
+    const auto close = [](uint64_t a, uint64_t b) { return a * 10 >= b * 9 && a * 10 <= b * 11; };
+    return screen.width && close(size.width, screen.width) && close(size.height, screen.height);
+}
+
+const Image* Renderer::source(const Image& to) const {
+    auto& s = stages_[int(Stage::Pixel)];
+    if (!s.code) return nullptr;
+    const Image* found = nullptr;
+    for (auto& b : s.code->info.bindings) {
+        const Image* i = b.kind == Binding::Kind::Texture && s.views[b.slot] ? s.views[b.slot]->View::resource->image() : nullptr;
+        if (!i || i == &to || i->depth || i->paintedIn != frame_) continue;
+        // Of the same shape, but for what is lost when it is halved a few times.
+        const uint64_t a = uint64_t(i->desc.width) * to.desc.height, c = uint64_t(to.desc.width) * i->desc.height;
+        if (a * 10 < c * 9 || a * 10 > c * 11) continue;
+        if (!found || i->desc.width > found->desc.width) found = i;
+    }
+    return found;
+}
+
+void Renderer::place(uint32_t corners, uint32_t instances) {
+    replaces_ = false;
+    watchNext_ = 0;
+    if (!colors_[0] || !aboutScreen(colors_[0]->size)) return;
+    View& view = *colors_[0];
+    const Image& to = *view.resource->image();
+    const bool whole = same(colors_[0]->size, scene_.screen());
+    const uint32_t triangles = trianglesOf(topology_, corners) * instances;
+    const Image* from = triangles && triangles <= 2 && to.desc.samples == 1 ? source(to) : nullptr;
+    for (uint32_t i = 1; i < 8; i++)
+        if (colors_[i]) from = nullptr;
+    bool begins = false, effect = false;
+    if (from) {
+        const VkPipelineColorBlendAttachmentState plain = {VK_FALSE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD,
+                                                           VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD, 15};
+        const auto& how = blend_ ? blend_->targets[0] : plain;
+        const bool mixes = how.blendEnable || (blend_ && blend_->desc.RenderTarget[0].LogicOpEnable);
+        const bool cut = raster_ && raster_->desc.ScissorEnable;
+        const uint64_t kind = kindOf({uintptr_t(stages_[int(Stage::Vertex)].code.get()), uintptr_t(stages_[int(Stage::Pixel)].code.get()),
+                                      uint64_t(from->desc.width) << 32 | from->desc.height, uint64_t(colors_[0]->size.width) << 32 | colors_[0]->size.height,
+                                      uint64_t(from->format.vk) << 32 | to.format.vk, uint64_t(corners) << 8 | uint64_t(cut) << 5 | uint64_t(mixes) << 4 | how.colorWriteMask});
+        const Cover& cover = covers_[kind];
+        if (frame_ >= cover.again) watchNext_ = kind;
+        if (cover.all()) {
+            effect = true;
+            replaces_ = cover.every && !mixes && how.colorWriteMask == 15;
+            begins = order_.effect({kind, &to, !mixes && (how.colorWriteMask & 7) == 7, !whole || to.dxgiOwner, holdsLight(from->format.vk) && !holdsLight(to.format.vk)});
+        }
+    }
+    if (!effect && whole) begins = order_.thing(std::max(triangles, 1u), &to, !inPass_ && anew(view), to.dxgiOwner);
+    if (begins && inPass_ && small_) endPass();
+}
+
+void Renderer::placeCopy(Image& to, const Image& from) {
+    to.paintedIn = from.paintedIn;
+    const VkExtent2D size = {to.desc.width, to.desc.height};
+    if (from.paintedIn != frame_ || to.plain || to.depth || !aboutScreen(size)) return;
+    const uint64_t kind = kindOf({uint64_t(from.desc.width) << 32 | from.desc.height, uint64_t(size.width) << 32 | size.height,
+                                  uint64_t(from.format.vk) << 32 | to.format.vk, uint64_t(from.desc.samples) << 1 | to.dxgiOwner});
+    const bool begins = order_.effect({kind, &to, true, !same(size, scene_.screen()) || to.dxgiOwner, holdsLight(from.format.vk) && !holdsLight(to.format.vk)});
+    if (begins && inPass_ && small_) endPass(false);
+}
+
+void Renderer::beginWatch() {
+    // There is only one count of a kind at a time, and that of the game comes first.
+    if (!gpu.caps.features.occlusionQueryPrecise || std::any_of(counts_.begin(), counts_.end(), [](auto& c) { return c.kind == QueryPools::Occlusion; })) return;
+    watching_ = queryPools_.take(QueryPools::Occlusion);
+    if (watching_) put([s = *watching_](const Vk& vk, VkCommandBuffer c) { vk.CmdBeginQuery(c, s.pool, s.index, VK_QUERY_CONTROL_PRECISE_BIT); });
+}
+
+void Renderer::endWatch() {
+    if (!watching_) return;
+    put([s = *watching_](const Vk& vk, VkCommandBuffer c) { vk.CmdEndQuery(c, s.pool, s.index); });
+    const VkExtent2D size = steps_[open_].size;
+    watched_.push_back({watchNext_, uint64_t(size.width) * size.height, gpu.recording, std::move(watching_)});
+    watching_ = nullptr;
+}
+
+void Renderer::readWatched() {
+    for (const uint64_t completed = gpu.completed(); !watched_.empty() && watched_.front().submission <= completed; watched_.pop_front()) {
+        uint64_t pixels = 0;
+        if (!numberOf(watched_.front().slot, pixels)) continue;
+        Cover& c = covers_[watched_.front().kind];
+        c.every = pixels == watched_.front().pixels;
+        if (pixels * 10 >= watched_.front().pixels * 9) {
+            c.whole++;
+            if (c.all()) c.again = frame_ + 16;
+        } else {
+            // Of a kind that sometimes does and sometimes does not it is soon believed no more.
+            if (c.whole) c.needed = std::min(c.needed * 2, 1u << 20);
+            c.whole = 0;
+            c.again = frame_ + 30;
+        }
+    }
+    if (covers_.size() > 500) covers_.clear();
 }
 
 void Renderer::strange(Image& i) {
@@ -903,9 +1141,11 @@ void Renderer::grow(Image& i) {
         }
         gpu.vk.UpdateDescriptorSets(gpu.device, 2, writes, 0, nullptr);
     }
-    const float w = float(from.width), h = float(from.height);
-    // The one shader wants to know how large what it looks at is, the other how much smaller.
-    const std::array<float, 4> sizes = i.desc.samples > 1 ? std::array{w / float(to.width), h / float(to.height), 0.f, 0.f} : std::array{w, h, 1 / w, 1 / h};
+    const float w = float(from.width), h = float(from.height), across = float(to.width) / w, down = float(to.height) / h;
+    // The one shader wants to know how much smaller what it looks at is, the other how large and how much
+    // sharper to make it, in texels: the more pixels there are for each, the more there is to win.
+    const auto sharper = [](float larger) { return std::clamp((larger - 1) * 2, 0.f, 1.f); };
+    const std::array<float, 4> sizes = i.desc.samples > 1 ? std::array{1 / across, 1 / down, 0.f, 0.f} : std::array{w, h, sharper(across) / w, sharper(down) / h};
     put(s.reel, [how = *how, whole, to, set, sizes, depth = i.depth](const Vk& vk, VkCommandBuffer c) {
         VkRenderingAttachmentInfo a = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         a.imageView = whole;
@@ -1062,7 +1302,7 @@ void Renderer::setSampler(Stage stage, uint32_t slot, SamplerState* sampler) {
     auto& known = stages_[int(stage)].samplers[slot];
     if (known == sampler) return;
     known = sampler;
-    look_ |= sampler && !(sampler->desc.Filter & 0x14);
+    look_ |= sampler && (sampler->desc.Filter & SMOOTH) != SMOOTH;
     stages_[int(stage)].dirty = true;
 }
 void Renderer::setUav(bool compute, uint32_t slot, Uav* view, uint32_t count) {
@@ -1164,17 +1404,17 @@ void Renderer::rename(Buffer& buffer, const Slice& slice, bool late) {
 
 bool Renderer::attached(const View& view) const {
     if (!inPass_) return false;
-    if (passDepth_.get() == &view) return true;
+    if (passDepth_.get() == &view) return !depthOut_;
     for (auto& c : passColors_)
         if (c.get() == &view) return true;
     return false;
 }
 
-void Renderer::needTargets() {
+void Renderer::needTargets(bool draws) {
     for (auto& c : colors_)
         if (c) need(*c->View::resource, Want::Exact);
     if (depth_) need(*depth_->View::resource, Want::Exact);
-    sizePass();
+    sizePass(draws);
 }
 
 Step& Renderer::nextPass() {
@@ -1192,10 +1432,10 @@ void Renderer::beginPass() {
     const ULONGLONG now = GetTickCount64();
     Step& p = nextPass();
     p.timed = timing_;
+    p.number = passNumber_++;
     VkExtent2D size = {~0u, ~0u};
     uint32_t layers = ~0u;
     passSamples_ = 1;
-    ontoScreen_ = false;
     auto add = [&](Attachment& a, View& view, VkExtent2D whole, bool write) {
         for (auto& c : clears_) {
             if (!(c.view == &view)) continue;
@@ -1210,7 +1450,6 @@ void Renderer::beginPass() {
         size = {std::min(size.width, whole.width), std::min(size.height, whole.height)};
         passSamples_ = r.image()->desc.samples;
         towardsScreen_ |= r.dxgiOwner;
-        ontoScreen_ |= r.dxgiOwner;
         if (now - r.drawnAt > STEADY_GAP) r.drawnSince = now;
         r.drawnAt = now;
     };
@@ -1219,7 +1458,7 @@ void Renderer::beginPass() {
         p.count = i + 1;
         add(p.colors[i], *colors_[i], colors_[i]->size, true);
     }
-    if (depth_) add(p.depth, *depth_, depth_->size, !depth_->readOnly);
+    if (depth_ && !depthOut_) add(p.depth, *depth_, depth_->size, !depth_->readOnly);
     if (size.width == ~0u) {
         auto& l = gpu.caps.properties.limits;
         size = {std::min(16384u, l.maxFramebufferWidth), std::min(16384u, l.maxFramebufferHeight)};
@@ -1281,7 +1520,7 @@ void Renderer::clearAlone(const PendingClear& c) {
     // As small as that will be which is drawn over it.
     bool small = !i.inFull || scene_.holds(i);
     if (c.aspects == view.format.aspects)
-        small = scene_.level() && scene_.fits(i) && steady(i, GetTickCount64()) && (same(i.little.size, scene_.size()) || i.lessen(scene_.size()));
+        small = scene_.level() && !order_.over() && scene_.fits(i) && steady(i, GetTickCount64()) && (same(i.little.size, scene_.size()) || i.lessen(scene_.size()));
     if (conflicts(i, true)) barrier();
     Step& p = nextPass();
     const bool color = view.format.aspects & VK_IMAGE_ASPECT_COLOR_BIT;
@@ -1424,7 +1663,7 @@ bool Renderer::stageConflicts(Stage stage, bool mark) {
                 if (!mark && b.kind == Binding::Kind::Texture) needSampled(*view->View::resource, s, b, stage);
                 if (!mark && view->View::resource->clearWaits) flushClears(view->View::resource.get());
                 if (Image* i = mark ? nullptr : view->View::resource->image(); i && !i->inFull) {
-                    if (!seesLittle(*i, b, stage)) grow(*i);
+                    if (!seesLittle(*i, s, b, stage)) grow(*i);
                     // The mean of samples is taken by the shader, for more pixels than there are.
                     else if (i->desc.samples > 1 && !i->depth && !small_ && aim_.width > i->little.size.width) strange(*i);
                 }
@@ -1469,6 +1708,15 @@ bool Renderer::drawConflicts(bool mark) {
         if (mark && inPass_) s.buffer->passOf = s.buffer->counter->passOf = pass_;
     }
     return found;
+}
+
+Renderer::Depths Renderer::depths() const {
+    if (!depth_) return {};
+    const DepthState* d = depthState_.get();
+    const bool test = d ? d->desc.DepthEnable : true, stencil = d && d->desc.StencilEnable;
+    const bool write = test && !depth_->readOnly && (d ? d->desc.DepthWriteMask == D3D11_DEPTH_WRITE_MASK_ALL : true);
+    // One that everything passes does nothing unless it writes.
+    return {write || stencil || (test && (d ? d->compare : VK_COMPARE_OP_LESS) != VK_COMPARE_OP_ALWAYS), write || (stencil && !depth_->readOnly)};
 }
 
 Pipeline* Renderer::choosePipeline() {
@@ -1548,8 +1796,7 @@ void Renderer::setState() {
         const DepthState* d = depthState_.get();
         const bool test = d ? d->desc.DepthEnable : true, stencil = d && d->desc.StencilEnable, only = depth_ && depth_->readOnly;
         const bool write = test && !only && (d ? d->desc.DepthWriteMask == D3D11_DEPTH_WRITE_MASK_ALL : true);
-        depthActs_ = depth_ && (test || stencil);
-        depthWrites_ = depth_ && (write || (stencil && !only));
+        depths_ = depths();
         const VkStencilOpState keep = {VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP, VK_COMPARE_OP_ALWAYS, 0xFF, 0xFF, 0};
         VkStencilOpState front = stencil ? d->front : keep, back = stencil ? d->back : keep;
         if (only) front.writeMask = back.writeMask = 0;
@@ -1576,7 +1823,7 @@ void Renderer::setState() {
         });
 }
 
-bool Renderer::prepareDraw(bool indexed) {
+bool Renderer::prepareDraw(bool indexed, uint32_t corners, uint32_t instances) {
     if (gpu.lost) return false;
     meter::count(meter::Draws);
     if ((dirty_ & TARGETS) && inPass_) {
@@ -1586,6 +1833,8 @@ bool Renderer::prepareDraw(bool indexed) {
         else endPass();
     }
     if (indexed && !indexBuffer_) return false;
+    place(corners, instances);
+    if (inPass_ && depthOut_ && depths().act) endPass();
     // Looked at only when something could have changed; else every draw would go through all of it.
     if (look_ || !inPass_) {
         if (!clears_.empty()) {
@@ -1604,7 +1853,7 @@ bool Renderer::prepareDraw(bool indexed) {
             for (auto r : others) flushClears(r);
         }
         if (small_ && inPass_ && !fitsPass()) endPass();
-        if (!inPass_) needTargets();
+        if (!inPass_) needTargets(true);
         if (drawConflicts(false)) barrier();
     }
     if (!inPass_) {
@@ -1696,40 +1945,45 @@ bool Renderer::prepareDraw(bool indexed) {
     Step& p = steps_[open_];
     p.draws++;
     p.doings++;
-    screenDraws_ += ontoScreen_;
-    p.depth.used |= depthActs_;
-    p.depth.written |= depthWrites_;
+    p.depth.used |= depths_.act;
+    p.depth.written |= depths_.write;
     for (uint32_t left = colorWrites_; left; left &= left - 1) p.colors[__builtin_ctz(left)].written = true;
+    if (watchNext_) beginWatch();
+    if (asking_) beginAsk(corners * instances);
     return true;
 }
 
 void Renderer::draw(uint32_t vertices, uint32_t instances, uint32_t firstVertex, uint32_t firstInstance) {
-    if (vertices && instances && prepareDraw(false))
-        put([=](const Vk& vk, VkCommandBuffer c) { vk.CmdDraw(c, vertices, instances, firstVertex, firstInstance); });
+    if (!vertices || !instances || !prepareDraw(false, vertices, instances)) return;
+    put([=](const Vk& vk, VkCommandBuffer c) { vk.CmdDraw(c, vertices, instances, firstVertex, firstInstance); });
+    drawn();
 }
 void Renderer::drawIndexed(uint32_t indices, uint32_t instances, uint32_t firstIndex, int32_t base, uint32_t firstInstance) {
-    if (indices && instances && prepareDraw(true))
-        put([=](const Vk& vk, VkCommandBuffer c) { vk.CmdDrawIndexed(c, indices, instances, firstIndex, base, firstInstance); });
+    if (!indices || !instances || !prepareDraw(true, indices, instances)) return;
+    put([=](const Vk& vk, VkCommandBuffer c) { vk.CmdDrawIndexed(c, indices, instances, firstIndex, base, firstInstance); });
+    drawn();
 }
 void Renderer::drawIndirect(Buffer& arguments, uint32_t offset, bool indexed) {
     if (clashes(arguments, false)) barrier();
-    if (!prepareDraw(indexed)) return;
+    if (!prepareDraw(indexed, 0, 1)) return;
     use(arguments, false);
     put([indexed, b = arguments.slice.buffer, at = arguments.slice.offset + offset](const Vk& vk, VkCommandBuffer c) {
         if (indexed) vk.CmdDrawIndexedIndirect(c, b, at, 1, 0);
         else vk.CmdDrawIndirect(c, b, at, 1, 0);
     });
+    drawn();
 }
 void Renderer::drawAuto() {
     auto& v = vertexBuffers_[0];
     if (!v.buffer || !v.buffer->counter || !v.stride || !gpu.vk.CmdDrawIndirectByteCountEXT) return;
     Ref<Buffer> counter = v.buffer->counter;
     if (clashes(*counter, false)) barrier();
-    if (!prepareDraw(false)) return;
+    if (!prepareDraw(false, 0, 1)) return;
     use(*counter, false);
     put([b = counter->slice.buffer, at = counter->slice.offset, start = v.offset, stride = v.stride](const Vk& vk, VkCommandBuffer c) {
         vk.CmdDrawIndirectByteCountEXT(c, 1, 0, b, at, start, stride);
     });
+    drawn();
 }
 
 bool Renderer::prepareDispatch() {
@@ -1827,7 +2081,7 @@ void Renderer::tell(const StageState& s, Stage stage, const Binding& b, Told& t,
         if (b.offsetIndex != 255) starts[b.offsetIndex / 4] |= uint32_t((at - start) / 4) << (b.offsetIndex % 4 * 8);
     };
     auto image = [&](View* v) {
-        if (const Image* i = v ? v->resource->image() : nullptr; i && b.kind == Binding::Kind::Texture && seesLittle(*i, b, stage) && v->small()) {
+        if (const Image* i = v ? v->resource->image() : nullptr; i && b.kind == Binding::Kind::Texture && seesLittle(*i, s, b, stage) && v->small()) {
             t.image = {VK_NULL_HANDLE, v->small(), VK_IMAGE_LAYOUT_GENERAL};
             t.words[0] = v->littleSerial;
             t.words[1] = 1;
@@ -2252,6 +2506,7 @@ void Renderer::copyImage(Image& to, uint32_t toMip, uint32_t toLayer, VkOffset3D
     fromMip -= from.dropped;
     if (size.width == to.desc.width && size.height == to.desc.height && size.width == from.desc.width && size.height == from.desc.height &&
         to.subresources() == 1 && from.subresources() == 1 && to.desc.depth == 1 && from.desc.depth == 1 && !to.plain) {
+        placeCopy(to, from);
         if (copySmall(to, from)) return;
         to.inFull = true;
     }
@@ -2378,6 +2633,7 @@ void Renderer::resolve(Image& to, uint32_t toMip, uint32_t toLayer, Image& from,
     need(to, Want::Exact);
     need(from, Want::Exact);
     const bool all = to.subresources() == 1 && to.desc.depth == 1;
+    if (all) placeCopy(to, from);
     if (all && from.subresources() == 1 && staysSmall(to, from)) {
         if (resolveInPass(to, 0, 0, from, 0, 0, true)) return;
         overwritten(to);
@@ -2481,6 +2737,7 @@ void Renderer::blit(Image& to, uint32_t toMip, uint32_t toLayer, const VkOffset3
     const auto all = [](const Image& i, const VkOffset3D o[2]) {
         return !o[0].x && !o[0].y && o[1].x == int32_t(i.desc.width) && o[1].y == int32_t(i.desc.height) && i.subresources() == 1 && i.desc.depth == 1;
     };
+    if (all(to, at) && all(from, of)) placeCopy(to, from);
     // No more of it is wanted than there is in the smaller one.
     bool small = false;
     if (scene_.holds(from) && all(from, of))
