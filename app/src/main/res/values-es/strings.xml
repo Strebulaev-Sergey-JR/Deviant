@@ -54,8 +54,14 @@
     <string name="windows_test_note">Prueba corta. Descarga unos 80 MB y ocupa 500 MB</string>
     <string name="report_problem">Informar de un problema</string>
     <string name="send_report">Enviar informe</string>
-    <string name="report_question">El informe se copiará y se abrirá una incidencia nueva del proyecto Deviant en GitHub. Pega el informe en ella y envíala. Necesitas una cuenta de GitHub y las incidencias son públicas.</string>
-    <string name="open_github">Abrir GitHub</string>
+    <string name="report_intro">Su mensaje y el informe sobre el teléfono, el juego y sus registros llegan a los desarrolladores de Deviant. Solo ellos lo ven. No hace falta cuenta.</string>
+    <string name="report_share_intro">Escriba su mensaje y elija adónde enviarlo junto con el informe.</string>
+    <string name="report_message_hint">¿Qué ha pasado? (opcional)</string>
+    <string name="report_show">Contenido del informe</string>
+    <string name="report_send">Enviar</string>
+    <string name="report_share">Enviar de otra forma</string>
+    <string name="report_sent">Informe enviado, número %1$d. ¡Gracias!</string>
+    <string name="report_failed">No se ha enviado. Compruebe internet y repita, o envíelo de otra forma.</string>
     <string name="windows_test_question">La prueba descarga primero %1$s y ocupa unos 500 MB.</string>
     <string name="windows_test_running">Comprobando…</string>
     <string name="windows_test_ok">Todo funciona</string>

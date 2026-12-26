@@ -54,8 +54,14 @@
     <string name="windows_test_note">Проверяет среду Windows. Загрузка 80 МБ, на диске 500 МБ</string>
     <string name="report_problem">Сообщить о проблеме</string>
     <string name="send_report">Отправить отчёт</string>
-    <string name="report_question">Отчёт будет скопирован, и откроется новая задача проекта Deviant на GitHub. Вставьте отчёт в её текст и отправьте. Нужен аккаунт GitHub, задачи видны всем.</string>
-    <string name="open_github">Открыть GitHub</string>
+    <string name="report_intro">Ваше сообщение и отчёт о телефоне, игре и её журналах получат разработчики Deviant. Их видят только они. Аккаунт не нужен.</string>
+    <string name="report_share_intro">Напишите сообщение и выберите, куда отправить его вместе с отчётом.</string>
+    <string name="report_message_hint">Что случилось? (необязательно)</string>
+    <string name="report_show">Что в отчёте</string>
+    <string name="report_send">Отправить</string>
+    <string name="report_share">Отправить иначе</string>
+    <string name="report_sent">Отчёт отправлен, номер %1$d. Спасибо!</string>
+    <string name="report_failed">Отчёт не отправлен. Проверьте интернет и повторите или отправьте иначе.</string>
     <string name="windows_test_question">Сначала тест скачает %1$s, на диске он займёт около 500 МБ.</string>
     <string name="windows_test_running">Проверяем…</string>
     <string name="windows_test_ok">Всё работает</string>

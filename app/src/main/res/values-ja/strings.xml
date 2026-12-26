@@ -54,8 +54,14 @@
     <string name="windows_test_note">短いテストです。約80MBをダウンロードし500MBを使います</string>
     <string name="report_problem">問題を報告</string>
     <string name="send_report">レポートを送信</string>
-    <string name="report_question">レポートをコピーし、GitHub の Deviant プロジェクトに新しい Issue を開きます。本文に貼り付けて送信してください。GitHub アカウントが必要で、Issue は誰でも閲覧できます。</string>
-    <string name="open_github">GitHub を開く</string>
+    <string name="report_intro">メッセージと、端末・ゲーム・ログに関するレポートが Deviant の開発者に送られます。閲覧できるのは開発者だけです。アカウントは不要です。</string>
+    <string name="report_share_intro">メッセージを入力し、レポートと一緒に送る先を選んでください。</string>
+    <string name="report_message_hint">何が起きましたか？（任意）</string>
+    <string name="report_show">レポートの内容</string>
+    <string name="report_send">送信</string>
+    <string name="report_share">別の方法で送る</string>
+    <string name="report_sent">レポートを送信しました。番号は %1$d です。ありがとうございます。</string>
+    <string name="report_failed">送信できませんでした。インターネット接続を確認するか、別の方法で送ってください。</string>
     <string name="windows_test_question">テストはまず %1$s をダウンロードし、約 500 MB の容量を使います。</string>
     <string name="windows_test_running">確認中…</string>
     <string name="windows_test_ok">すべて正常です</string>

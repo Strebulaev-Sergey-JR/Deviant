@@ -54,8 +54,14 @@
     <string name="windows_test_note">简短测试。下载约 80 MB，占用 500 MB</string>
     <string name="report_problem">报告问题</string>
     <string name="send_report">发送报告</string>
-    <string name="report_question">报告将被复制，并在 GitHub 上打开 Deviant 项目的新 issue。请将报告粘贴进去并提交。需要 GitHub 账户，issue 所有人可见。</string>
-    <string name="open_github">打开 GitHub</string>
+    <string name="report_intro">您的留言以及有关手机、游戏及其日志的报告将发送给 Deviant 开发者，仅开发者可见。无需任何账号。</string>
+    <string name="report_share_intro">请填写留言，然后选择将它和报告一起发送到哪里。</string>
+    <string name="report_message_hint">发生了什么？（选填）</string>
+    <string name="report_show">报告内容</string>
+    <string name="report_send">发送</string>
+    <string name="report_share">用其他方式发送</string>
+    <string name="report_sent">报告已发送，编号 %1$d。谢谢！</string>
+    <string name="report_failed">报告未发送。请检查网络后重试，或用其他方式发送。</string>
     <string name="windows_test_question">测试会先下载 %1$s，约占用 500 MB 存储空间。</string>
     <string name="windows_test_running">正在检查…</string>
     <string name="windows_test_ok">一切正常</string>

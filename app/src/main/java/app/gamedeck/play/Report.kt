@@ -3,19 +3,15 @@ package app.gamedeck.play
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.GameManager
-import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import app.gamedeck.Games
 import app.gamedeck.R
-import app.gamedeck.ask
 import app.gamedeck.Phone
 import app.gamedeck.Savings
-import app.gamedeck.toast
+import app.gamedeck.SessionStore
 import java.io.File
 import java.io.IOException
 import java.text.SimpleDateFormat
@@ -39,7 +35,6 @@ object Report {
     private const val DRIVER_LINES = 3
     private const val TRANSLATOR_LINES = 4
     private const val LIMIT = 20_000
-    private const val ISSUES = "https://github.com/Strebulaev-Sergey-JR/Deviant/issues/new"
     private const val SAMPLES = 12
     private const val EXITS = 2
     private const val PROGRAMS = 4
@@ -48,6 +43,7 @@ object Report {
     private const val MEMORY_LINES = 1
     private val SIZES = setOf("taken", "saved", "disk", "textures", "targets", "buffers", "staging", "loose")
     private val SIGN_INS = Regex("eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_.-]+")
+    private val STEAM_IDS = Regex("\\b7656119\\d{10}\\b|U:1:\\d+")
     private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck|Deviant")
     private val DRIVERS = Regex("TU_AUTOTUNE: Algorithm|^gamedeck: video/.* is decoded by ")
     private val CHIP = Regex("^gamedeck: graphics chip: ")
@@ -140,27 +136,16 @@ object Report {
             }
     }
 
-    /** Says where a report goes, and on agreement copies it and opens a new issue of the project for it. */
-    fun send(activity: Activity, title: String, note: String = "") {
-        activity.ask(activity.getString(R.string.report_question), R.string.open_github, activity.getString(R.string.send_report)) {
-            copy(activity, title, note)
-            // Newer Android shows by itself what was copied.
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) activity.toast(R.string.copied)
-            try {
-                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ISSUES)))
-            } catch (e: ActivityNotFoundException) {
-                // The report is in the clipboard all the same.
-                activity.toast(R.string.copied)
-            }
-        }
-    }
+    /** Asks for the player's own words and sends them with the report. */
+    fun send(activity: Activity, title: String, note: String = "") = ReportDialog.show(activity, title, note)
 
     fun copy(context: Context, title: String, note: String = "") {
         context.getSystemService(ClipboardManager::class.java)
             .setPrimaryClip(ClipData.newPlainText(title, text(context, title, note)))
     }
 
-    private fun text(context: Context, title: String, note: String) = buildString {
+    /** Not for the main thread where it can be helped: logs are read whole. */
+    fun text(context: Context, title: String, note: String) = buildString {
         appendLine(title)
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
         appendLine("Deviant $version, ${Phone.name}, ${Phone.chip}, Android API ${Build.VERSION.SDK_INT}${gameMode(context)}")
@@ -220,7 +205,14 @@ object Report {
             if (names.isNotEmpty()) section("Files", listOf("  $names"))
         }
     // A report is sent to others: no sign-in may be in it, whatever printed one.
-    }.replace(SIGN_INS, "<sign-in>").take(LIMIT)
+    }.replace(SIGN_INS, "<sign-in>").replace(STEAM_IDS, "<steam-id>").let { nameless(context, it) }.take(LIMIT)
+
+    /** Neither may it say who the player is: Steam's logs name the account. */
+    private fun nameless(context: Context, report: String): String {
+        val account = SessionStore(context).load()?.account.orEmpty()
+        // A very short name is also part of ordinary words.
+        return if (account.length < 3) report else report.replace(Regex("\\b${Regex.escape(account)}\\b", RegexOption.IGNORE_CASE), "<account>")
+    }
 
     /**
      * Unity games keep their own account of how far they got, and why they stopped. After a start that

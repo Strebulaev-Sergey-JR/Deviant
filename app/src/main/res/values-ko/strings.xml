@@ -54,8 +54,14 @@
     <string name="windows_test_note">짧은 테스트. 약 80MB를 받고 500MB를 사용합니다</string>
     <string name="report_problem">문제 신고</string>
     <string name="send_report">보고서 보내기</string>
-    <string name="report_question">보고서를 복사하고 GitHub의 Deviant 프로젝트에 새 이슈를 엽니다. 보고서를 붙여 넣어 제출하세요. GitHub 계정이 필요하며 이슈는 누구나 볼 수 있습니다.</string>
-    <string name="open_github">GitHub 열기</string>
+    <string name="report_intro">메시지와 휴대전화, 게임, 로그에 관한 보고서가 Deviant 개발자에게 전달됩니다. 개발자만 볼 수 있으며 계정은 필요 없습니다.</string>
+    <string name="report_share_intro">메시지를 입력하고 보고서와 함께 보낼 곳을 선택하세요.</string>
+    <string name="report_message_hint">무슨 일이 있었나요? (선택)</string>
+    <string name="report_show">보고서 내용</string>
+    <string name="report_send">보내기</string>
+    <string name="report_share">다른 방법으로 보내기</string>
+    <string name="report_sent">보고서를 보냈습니다. 번호 %1$d. 감사합니다!</string>
+    <string name="report_failed">보고서를 보내지 못했습니다. 인터넷을 확인하거나 다른 방법으로 보내세요.</string>
     <string name="windows_test_question">테스트는 먼저 %1$s를 다운로드하며 약 500MB의 저장공간을 사용합니다.</string>
     <string name="windows_test_running">확인 중…</string>
     <string name="windows_test_ok">모두 정상입니다</string>

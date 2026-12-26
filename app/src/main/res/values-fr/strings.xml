@@ -54,8 +54,14 @@
     <string name="windows_test_note">Test rapide. Télécharge environ 80 Mo et occupe 500 Mo</string>
     <string name="report_problem">Signaler un problème</string>
     <string name="send_report">Envoyer le rapport</string>
-    <string name="report_question">Le rapport sera copié et un nouveau ticket du projet Deviant s’ouvrira sur GitHub. Colle le rapport dedans et envoie. Il faut un compte GitHub ; les tickets sont visibles par tous.</string>
-    <string name="open_github">Ouvrir GitHub</string>
+    <string name="report_intro">Votre message et le rapport sur le téléphone, le jeu et ses journaux sont envoyés aux développeurs de Deviant. Eux seuls le voient. Aucun compte requis.</string>
+    <string name="report_share_intro">Écrivez votre message, puis choisissez où l’envoyer avec le rapport.</string>
+    <string name="report_message_hint">Que s’est-il passé ? (facultatif)</string>
+    <string name="report_show">Contenu du rapport</string>
+    <string name="report_send">Envoyer</string>
+    <string name="report_share">Envoyer autrement</string>
+    <string name="report_sent">Rapport envoyé, numéro %1$d. Merci !</string>
+    <string name="report_failed">Le rapport n’est pas parti. Vérifiez internet ou envoyez-le autrement.</string>
     <string name="windows_test_question">Le test télécharge d’abord %1$s et occupe environ 500 Mo.</string>
     <string name="windows_test_running">Vérification…</string>
     <string name="windows_test_ok">Tout fonctionne</string>

@@ -54,8 +54,14 @@
     <string name="windows_test_note">Kısa bir test. Yaklaşık 80 MB indirir, 500 MB yer kaplar</string>
     <string name="report_problem">Sorun bildir</string>
     <string name="send_report">Rapor gönder</string>
-    <string name="report_question">Rapor kopyalanacak ve GitHub’da Deviant projesinin yeni bir kaydı açılacak. Raporu içine yapıştırıp gönder. GitHub hesabı gerekir; kayıtları herkes görür.</string>
-    <string name="open_github">GitHub’ı aç</string>
+    <string name="report_intro">Mesajınız ve telefon, oyun ve kayıtlarıyla ilgili rapor Deviant geliştiricilerine gider. Yalnızca onlar görür. Hesap gerekmez.</string>
+    <string name="report_share_intro">Mesajınızı yazın ve raporla birlikte nereye gönderileceğini seçin.</string>
+    <string name="report_message_hint">Ne oldu? (isteğe bağlı)</string>
+    <string name="report_show">Raporda neler var</string>
+    <string name="report_send">Gönder</string>
+    <string name="report_share">Başka yolla gönder</string>
+    <string name="report_sent">Rapor gönderildi, numara %1$d. Teşekkürler!</string>
+    <string name="report_failed">Rapor gönderilmedi. İnterneti kontrol edin veya başka yolla gönderin.</string>
     <string name="windows_test_question">Test önce %1$s indirir ve yaklaşık 500 MB yer kaplar.</string>
     <string name="windows_test_running">Kontrol ediliyor…</string>
     <string name="windows_test_ok">Her şey çalışıyor</string>

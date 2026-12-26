@@ -56,8 +56,16 @@
     <string name="windows_test_note">Runs a short test. Downloads about 80 MB, takes 500 MB of storage</string>
     <string name="report_problem">Report a problem</string>
     <string name="send_report">Send report</string>
-    <string name="report_question">The report will be copied and a new issue of the Deviant project will open on GitHub. Paste the report into it and submit. You need a GitHub account, and everyone can see issues.</string>
-    <string name="open_github">Open GitHub</string>
+    <string name="report_intro">Your message and the report about the phone, the game and its logs go to the developers of Deviant. Only they see it. No account is needed.</string>
+    <string name="report_share_intro">Add your message, then pick where to send it together with the report.</string>
+    <string name="report_message_hint">What happened? (optional)</string>
+    <string name="report_show">What is in the report</string>
+    <string name="report_send">Send</string>
+    <string name="report_share">Send another way</string>
+    <string name="report_sent">Report sent, number %1$d. Thank you!</string>
+    <string name="report_failed">The report was not sent. Check the internet and try again, or send it another way.</string>
+    <!-- Where reports are filed, see server/report. With none set they are shared instead. -->
+    <string name="report_address" translatable="false"></string>
     <string name="windows_test_question">The test first downloads %1$s and takes about 500 MB of storage.</string>
     <string name="windows_test_running">Checking…</string>
     <string name="windows_test_ok">Everything works</string>

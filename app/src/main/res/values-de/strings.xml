@@ -54,8 +54,14 @@
     <string name="windows_test_note">Kurzer Test. Lädt etwa 80 MB und belegt 500 MB Speicher</string>
     <string name="report_problem">Problem melden</string>
     <string name="send_report">Bericht senden</string>
-    <string name="report_question">Der Bericht wird kopiert und ein neues Issue des Deviant-Projekts auf GitHub geöffnet. Füge den Bericht dort ein und sende es ab. Du brauchst ein GitHub-Konto; Issues sind für alle sichtbar.</string>
-    <string name="open_github">GitHub öffnen</string>
+    <string name="report_intro">Ihre Nachricht und der Bericht über Telefon, Spiel und Protokolle gehen an die Entwickler von Deviant. Nur sie sehen ihn. Ein Konto ist nicht nötig.</string>
+    <string name="report_share_intro">Schreiben Sie eine Nachricht und wählen Sie, wohin sie mit dem Bericht gehen soll.</string>
+    <string name="report_message_hint">Was ist passiert? (optional)</string>
+    <string name="report_show">Inhalt des Berichts</string>
+    <string name="report_send">Senden</string>
+    <string name="report_share">Anders senden</string>
+    <string name="report_sent">Bericht gesendet, Nummer %1$d. Danke!</string>
+    <string name="report_failed">Der Bericht wurde nicht gesendet. Prüfen Sie das Internet oder senden Sie ihn anders.</string>
     <string name="windows_test_question">Der Test lädt zuerst %1$s herunter und belegt etwa 500 MB Speicher.</string>
     <string name="windows_test_running">Wird geprüft…</string>
     <string name="windows_test_ok">Alles funktioniert</string>

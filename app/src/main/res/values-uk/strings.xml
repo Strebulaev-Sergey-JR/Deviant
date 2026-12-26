@@ -54,8 +54,14 @@
     <string name="windows_test_note">Коротка перевірка. Завантажить близько 80 МБ і займе 500 МБ пам’яті</string>
     <string name="report_problem">Повідомити про проблему</string>
     <string name="send_report">Надіслати звіт</string>
-    <string name="report_question">Звіт буде скопійовано, і відкриється нове завдання проєкту Deviant на GitHub. Встав звіт у текст і надішли. Потрібен акаунт GitHub, завдання бачать усі.</string>
-    <string name="open_github">Відкрити GitHub</string>
+    <string name="report_intro">Ваше повідомлення та звіт про телефон, гру та її журнали отримають розробники Deviant. Їх бачать лише вони. Обліковий запис не потрібен.</string>
+    <string name="report_share_intro">Напишіть повідомлення й виберіть, куди надіслати його разом зі звітом.</string>
+    <string name="report_message_hint">Що сталося? (необовʼязково)</string>
+    <string name="report_show">Що у звіті</string>
+    <string name="report_send">Надіслати</string>
+    <string name="report_share">Надіслати інакше</string>
+    <string name="report_sent">Звіт надіслано, номер %1$d. Дякуємо!</string>
+    <string name="report_failed">Звіт не надіслано. Перевірте інтернет і повторіть або надішліть інакше.</string>
     <string name="windows_test_question">Спершу тест завантажить %1$s, на диску він займе близько 500 МБ.</string>
     <string name="windows_test_running">Перевіряємо…</string>
     <string name="windows_test_ok">Усе працює</string>
