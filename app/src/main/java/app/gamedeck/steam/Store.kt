@@ -412,7 +412,7 @@ class Search(page: SteamPage) : Browse(page, null, Filter()) {
         field.setOnEditorActionListener { _, action, _ ->
             (action == EditorInfo.IME_ACTION_SEARCH).also {
                 if (it) {
-                    keep()
+                    remember(words)
                     keyboard.hideSoftInputFromWindow(field.windowToken, 0)
                 }
             }

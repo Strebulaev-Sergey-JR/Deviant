@@ -234,7 +234,7 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
                     when {
                         game != null -> host.product(game)
                         SteamWeb.isSteam(address) -> host.open(address.toString())
-                        else -> openOutside(activity, address)
+                        else -> SteamWeb.leave(activity, address)
                     }
                 }
             }
