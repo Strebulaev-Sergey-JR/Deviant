@@ -40,6 +40,7 @@ jobs:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
           D3D_WORK: ${{ github.workspace }}/work
           CPU_WORK: ${{ github.workspace }}/work
+          CLR_WORK: ${{ github.workspace }}/work
       - name: See that what Android is to translate ahead went into the APK
         run: unzip -l app/build/outputs/apk/release/app-release.apk | grep assets/dexopt/baseline.prof
       - uses: actions/upload-artifact@v7

@@ -145,6 +145,9 @@
     <string name="preparing_windows">Preparando Windows. La primera vez tarda unos minutos.</string>
     <string name="step_download">Descargando la compatibilidad con Windows: %1$d %%</string>
     <string name="step_unpack">Descomprimiendo…</string>
+    <string name="step_csharp">comprobando si Deviant puede ejecutar por sí mismo el código de este juego. Puede tardar unos minutos</string>
+    <string name="csharp_left">la comprobación no terminó, porque se salió de esta página o se inició un juego</string>
+    <string name="csharp_unfinished">no ha terminado. Puedes volver a hacer la prueba</string>
     <string name="step_steam_download">Descargando Steam…</string>
     <string name="step_steam_install">Instalando Steam…</string>
     <string name="signing_in_steam">Iniciando sesión en Steam…</string>

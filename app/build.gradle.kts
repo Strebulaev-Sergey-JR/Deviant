@@ -64,6 +64,30 @@ abstract class Translator : DefaultTask() {
     }
 }
 
+/** Deviant's own engine for C#, and the program that finds out whether it could run a game. */
+abstract class CSharp : DefaultTask() {
+    @get:InputDirectory
+    abstract val sources: DirectoryProperty
+
+    @get:InputFile
+    abstract val script: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @get:Inject
+    abstract val commands: ExecOperations
+
+    @TaskAction
+    fun build() {
+        commands.exec { commandLine(script.get().asFile.path, "windows", temporaryDir.path) }
+        // The rest of what it makes is for tests.
+        for (name in listOf("mono-2.0-bdwgc.dll", "clr-prepare.exe")) {
+            temporaryDir.resolve(name).copyTo(output.file("clr/$name").get().asFile, overwrite = true)
+        }
+    }
+}
+
 /** Deviant's own light Steam, as the libraries that games look for. */
 abstract class LightSteam : DefaultTask() {
     @get:InputDirectory
@@ -102,16 +126,23 @@ val windowsPrograms = tasks.register<WindowsPrograms>("windowsPrograms") {
     mustRunAfter(direct3d, translator)
 }
 
+val csharp = tasks.register<CSharp>("csharp") {
+    sources.set(file("../native/clr"))
+    script.set(file("../tools/clr.sh"))
+    mustRunAfter(direct3d, translator, windowsPrograms)
+}
+
 val lightSteam = tasks.register<LightSteam>("lightSteam") {
     sources.set(file("../native/steam"))
     script.set(file("../tools/steamclient.sh"))
-    mustRunAfter(direct3d, translator, windowsPrograms)
+    mustRunAfter(direct3d, translator, windowsPrograms, csharp)
 }
 
 androidComponents.onVariants { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(windowsPrograms, WindowsPrograms::output)
     variant.sources.assets?.addGeneratedSourceDirectory(direct3d, Direct3D::output)
     variant.sources.assets?.addGeneratedSourceDirectory(translator, Translator::output)
+    variant.sources.assets?.addGeneratedSourceDirectory(csharp, CSharp::output)
     variant.sources.assets?.addGeneratedSourceDirectory(lightSteam, LightSteam::output)
 }
 

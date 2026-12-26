@@ -10,7 +10,8 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # With the class library for C# that native/clr is tried with. Newer ones ask for other functions.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
         with:
@@ -30,11 +31,12 @@ jobs:
       - name: Get the Windows compilers
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 libvulkan-dev
+          sudo apt-get install -y -qq gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 libvulkan-dev mono-mcs libmono-system-core4.0-cil
       - run: ./gradlew --no-daemon assembleChecked
         env:
           D3D_WORK: ${{ github.workspace }}/work
           CPU_WORK: ${{ github.workspace }}/work
+          CLR_WORK: ${{ github.workspace }}/work
       # build.yml, which looks at this on a pull request, would also publish what it has built.
       - name: See that what Android is to translate ahead goes into the APK
         if: github.event_name == 'workflow_dispatch'
@@ -44,6 +46,7 @@ jobs:
         env:
           D3D_WORK: ${{ github.workspace }}/work
           CPU_WORK: ${{ github.workspace }}/work
+          CLR_WORK: ${{ github.workspace }}/work
       - name: Build the Windows test programs
         run: |
           tests/windows/build.sh "$RUNNER_TEMP/programs"
@@ -65,6 +68,17 @@ jobs:
           curl -fsSL --retry 5 --retry-all-errors --remote-name-all "$from/d3dcompiler_47.dll" "$from/d3dcompiler_47_32.dll"
           [ "$(git hash-object d3dcompiler_47.dll)" = b1202611d2b455389e785d9a187db0538627113a ]
           [ "$(git hash-object d3dcompiler_47_32.dll)" = dbfe9cee5cba456b6fb507fa134914f0392a6c84 ]
+      - name: Build what looks like the C# code of a game made with Unity
+        run: |
+          mkdir "$RUNNER_TEMP/programs/csharp"
+          cd "$RUNNER_TEMP/programs/csharp"
+          mcs -unsafe -target:library -out:Guest.dll "$GITHUB_WORKSPACE"/native/clr/test/embed/Guest.cs
+          cp /usr/lib/mono/4.5/{mscorlib,System.Core,System}.dll .
+          # In the place of its own engine a library without any function of one, so that only ours can answer.
+          "$GITHUB_WORKSPACE"/work/llvm-mingw-*/bin/x86_64-w64-mingw32-clang++ -std=c++20 -O2 -shared -static -o mono-2.0-bdwgc.dll \
+            "$GITHUB_WORKSPACE"/native/clr/test/embed/plugin.cpp
+          # Of the player only the names of the functions that it calls are read.
+          printf 'x\0mono_jit_init_version\0mono_runtime_invoke\0' > UnityPlayer.dll
       - uses: actions/upload-artifact@v7
         with:
           name: device-input
