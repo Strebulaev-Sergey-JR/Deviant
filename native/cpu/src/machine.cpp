@@ -337,7 +337,7 @@ struct Machine::Parts {
             return true;
         }
         // Has it ask for the way again.
-        void part(const Jump& jump) const {
+        void unjoin(const Jump& jump) const {
             uint32_t *const at = start + jump.at, *const branch = start + jump.branch;
             replace(at, Assembler::callFrom(at, sharedAt(at).link));
             if (jump.branch) replace(branch, branchFrom(branch, at, at));
@@ -476,7 +476,7 @@ struct Machine::Parts {
     // Has everybody leave a room before long.
     void empty(Room& room) {
         for (const auto& chunk : room.chunks) {
-            if (chunk) for (size_t n = 0; n < chunk->jumps.size(); n++) if (chunk->jumps[n].next) room.part(chunk->jumps[n]);
+            if (chunk) for (size_t n = 0; n < chunk->jumps.size(); n++) if (chunk->jumps[n].next) room.unjoin(chunk->jumps[n]);
         }
         for (Unit& unit : units) if (unit.number && !unit.resting) close(unit);
         // Every loop comes by the first word of a stretch whose runs are counted. From now on one is enough.
@@ -730,7 +730,7 @@ struct Machine::Parts {
         for (uint32_t which = block.from; which;) {
             const Jump& jump = room.jump(which - 1);
             // The one that finds no way asks for it each time.
-            if (!room.join(jump, code, true)) room.part(jump);
+            if (!room.join(jump, code, true)) room.unjoin(jump);
             which = jump.next == LAST ? 0 : jump.next;
         }
     }
@@ -1128,7 +1128,7 @@ struct Machine::Parts {
                     forget(block.key);
                     while (block.from) {
                         Jump& jump = rooms.back()->jump(block.from - 1);
-                        rooms.back()->part(jump);
+                        rooms.back()->unjoin(jump);
                         block.from = jump.next == LAST ? 0 : jump.next;
                         jump.next = 0;
                     }
