@@ -800,6 +800,78 @@ TEST(shown_text_sharp) {
         CHECK(without);
     }
 }
+// Nothing but one layer of light is between the scene and the text, and now and then there is none of it to be
+// seen, so that it is not drawn. The text is no part of the scene for that.
+TEST(shown_text_sharp_without_light) {
+    Smaller s("2");
+    auto world = target(320, 200), grabbed = target(320, 200);
+    P<ID3D11SamplerState> smooth;
+    D3D11_SAMPLER_DESC how = {D3D11_FILTER_MIN_MAG_MIP_LINEAR, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE_ADDRESS_CLAMP};
+    how.MaxLOD = 100;
+    OK(device->CreateSamplerState(&how, &smooth));
+    P<ID3D11BlendState> added;
+    D3D11_BLEND_DESC add = {};
+    add.RenderTarget[0] = {TRUE, D3D11_BLEND_ONE, D3D11_BLEND_ONE, D3D11_BLEND_OP_ADD, D3D11_BLEND_ZERO, D3D11_BLEND_ONE, D3D11_BLEND_OP_ADD, 15};
+    OK(device->CreateBlendState(&add, &added));
+    auto wide = vertexShader(R"(void vs(uint i : SV_VertexID, out float4 p : SV_Position, out float2 at : TEXCOORD) {
+        at = float2(i == 1 ? 2 : 0, i == 2 ? 2 : 0);
+        p = float4(at.x * 2 - 1, 1 - at.y * 2, 0, 1); })");
+    auto light = pixelShader("cbuffer C : register(b0) { float4 c; } Texture2D t : register(t0); SamplerState s : register(s0); float4 ps(float4 p : SV_Position, float2 at : TEXCOORD) : SV_Target { return t.Sample(s, at) * c; }");
+    auto copied = pixelShader("Texture2D t : register(t0); SamplerState s : register(s0); float4 ps(float4 p : SV_Position, float2 at : TEXCOORD) : SV_Target { return t.Sample(s, at); }");
+    auto lines = pixelShader("float4 ps(float4 p : SV_Position) : SV_Target { int2 i = p.xy; return (i.x + i.y) & 1 ? float4(1, 1, 1, 1) : float4(0, 0, 0, 1); }");
+    ID3D11SamplerState* samplers[] = {smooth};
+    context->PSSetSamplers(0, 1, samplers);
+    auto numbers = buffer(nullptr, 16, D3D11_BIND_CONSTANT_BUFFER);
+    int wrong = 0;
+    bool small = false;
+    auto frame = [&](float strength) {
+        clear(world, 0, 0, 0, 1);
+        drawInto(world);
+        s.draw(s.scene);
+        for (LONG i = 0; i < 30; i++) s.part(0, 0, 1, {200 + i * 3, 40, 202 + i * 3, 80});
+        context->CopyResource(grabbed.texture, world.texture);
+        const float c[4] = {strength, strength, strength, strength};
+        context->UpdateSubresource(numbers, 0, nullptr, c, 0, 0);
+        ID3D11Buffer* b0 = numbers;
+        context->PSSetConstantBuffers(0, 1, &b0);
+        context->OMSetBlendState(added, nullptr, ~0u);
+        context->VSSetShader(wide, nullptr, 0);
+        s.draw(light, {grabbed.read});
+        context->VSSetShader(s.vs, nullptr, 0);
+        context->OMSetBlendState(nullptr, nullptr, ~0u);
+        const D3D11_RECT box = {20, 140, 60, 190};
+        context->RSSetState(s.cut);
+        context->RSSetScissorRects(1, &box);
+        s.draw(lines);
+        context->RSSetState(nullptr);
+        for (LONG i = 0; i < 6; i++) s.part(1, 1, 1, {200 + i * 3, 150, 201 + i * 3, 190});
+        drawInto(s.back);
+        context->VSSetShader(wide, nullptr, 0);
+        s.draw(copied, {world.read});
+        context->VSSetShader(s.vs, nullptr, 0);
+        const Picture p = look(s.back.texture);
+        wrong += !Smaller::sharp(p);
+        for (UINT x = 200; x < 218; x++) wrong += ((p.at<uint32_t>(x, 170) & 0xff0000) == 0xff0000) != (x % 3 == 2);
+        CHECK(SUCCEEDED(s.chain->Present(0, 0)));
+        Sleep(3);
+    };
+    for (ULONGLONG end = GetTickCount64() + 10000; GetTickCount64() < end && !small;) {
+        frame(0.25f);
+        small = !Smaller::sharp(look(grabbed.texture));
+    }
+    CHECK(small);
+    const bool told = getenv("GAMEDECK_PACE");
+    bool without = !told;
+    const ULONGLONG end = GetTickCount64() + 10000;
+    for (int i = 0; i < 200 || (!without && GetTickCount64() < end); i++) {
+        frame(i / 10 % 2 ? 0.25f : 0);
+        without = without || figure(figures(), "vain") > 0;
+    }
+    CHECK(!Smaller::sharp(look(grabbed.texture)));
+    CHECK(without);
+    if (wrong) printf("info: %d times it was not as drawn\n", wrong);
+    CHECK(wrong == 0);
+}
 
 // The same as the first of these with several samples, whose mean goes to a texture, or onto the screen.
 TEST(shown_smaller_of_samples) {

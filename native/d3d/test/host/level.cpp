@@ -13,75 +13,116 @@ static int failures = 0;
 
 struct Run {
     std::vector<uint32_t> levels;
-    uint32_t steps = 0, last = 0, late = 0;  // over the second half
+    // The rest over the second half: [late] are frames that took longer than was aimed at.
+    uint32_t steps = 0, aims = 0, last = 0, aim = 0, late = 0;
 };
 
-// [fixed] and [whole]: what a frame takes whatever its size, and what goes with it, in microseconds.
-// [slow]: how much slower the chip runs when it has little to do.
-static Run play(uint32_t frames, uint32_t period, uint32_t game, uint32_t lowest, const std::function<std::pair<float, float>(uint32_t)>& work, bool slow = false) {
+struct Made {
+    uint32_t frames, period, lowest = 5;
+    uint32_t game = 0;    // what the game takes for a frame
+    uint32_t others = 0;  // and what something else does, of which nobody knows
+    bool slow = false;    // the chip runs slower when it has little to do
+};
+
+// [work]: what a frame takes whatever its size, and what goes with it, in microseconds.
+static Run play(const Made& made, const std::function<std::pair<float, float>(uint32_t)>& work) {
     gd::Level level;
     Run run;
     uint32_t onTheWay[2] = {}, noise = 1;
-    for (uint32_t i = 0; i < frames; i++) {
+    for (uint32_t i = 0; i < made.frames; i++) {
         const uint32_t drawn = onTheWay[0];
         onTheWay[0] = onTheWay[1];
         onTheWay[1] = level.now();
         noise = noise * 1103515245 + 12345;
         const float side = gd::Level::SIDES[drawn], shake = 1 + float(noise >> 16 & 255) / 255 * 0.08f - 0.04f;
+        const float time = float(level.aim() * made.period);
         auto [fixed, whole] = work(i);
         float busy = (fixed + whole * side * side) * shake;
-        if (slow && busy < float(period) * 0.7f) busy = std::min(busy * 1.6f, float(period) * 0.75f);
-        const uint32_t interval = std::max({uint32_t(busy), period, game});
-        const uint32_t before = level.now();
-        level.frame(uint32_t(busy), interval, period, drawn, lowest);
+        if (made.slow && busy < time * 0.7f) busy = std::min(busy * 1.6f, time * 0.75f);
+        const uint32_t interval = std::max({uint32_t(busy), made.period, made.game, made.others});
+        const uint32_t before = level.now(), aim = level.aim();
+        level.frame({uint32_t(busy), interval, made.period, made.game, drawn}, made.lowest);
         run.levels.push_back(level.now());
-        if (i < frames / 2) continue;
+        if (i < made.frames / 2) continue;
         run.steps += level.now() != before;
-        run.late += busy > float(period);
+        run.aims += level.aim() != aim;
+        run.late += busy > time;
         run.last = level.now();
+        run.aim = level.aim();
     }
     return run;
 }
 
 int main() {
     // A quick chip draws everything as it is.
-    Run r = play(6000, 11111, 0, 5, [](uint32_t) { return std::pair(2000.f, 6000.f); });
+    Run r = play({6000, 11111}, [](uint32_t) { return std::pair(2000.f, 6000.f); });
     for (uint32_t l : r.levels) CHECK(l == 0);
     // Too much for it by a half: it goes down, stays there, and is in time.
-    r = play(20000, 11111, 0, 5, [](uint32_t) { return std::pair(3000.f, 13000.f); });
-    CHECK(r.last >= 1 && r.last <= 3);
+    r = play({20000, 11111}, [](uint32_t) { return std::pair(3000.f, 13000.f); });
+    CHECK(r.last >= 1 && r.last <= 3 && r.aim == 1);
     CHECK(r.steps <= 6);
     CHECK(r.late < 400);
-    // Three times too much: as far down as it goes, and no further.
-    r = play(6000, 11111, 0, 5, [](uint32_t) { return std::pair(3000.f, 40000.f); });
-    CHECK(r.last == 5 && r.steps == 0);
-    r = play(6000, 11111, 0, 2, [](uint32_t) { return std::pair(3000.f, 40000.f); });
-    CHECK(r.last == 2 && r.steps == 0);
+    // Every picture of the screen can only be had at the smallest size: then that is what it takes.
+    r = play({20000, 16667}, [](uint32_t) { return std::pair(4000.f, 48000.f); });
+    CHECK(r.last >= 4 && r.aim == 1 && r.steps <= 4);
+    CHECK(r.late < 400);
+    // It cannot be had at all: the scene is as large as is in time for every second one, and no smaller.
+    r = play({40000, 16667}, [](uint32_t) { return std::pair(15000.f, 30000.f); });
+    CHECK(r.last >= 1 && r.last <= 3 && r.aim == 2);
+    CHECK(r.steps <= 12 && r.aims == 0);
+    CHECK(r.late < 400);
+    // Nor when it may not be made smaller than that because of what is in it.
+    r = play({20000, 16667, 2}, [](uint32_t) { return std::pair(3000.f, 40000.f); });
+    CHECK(r.last <= 2 && r.aim == 2);
+    CHECK(r.late < 400);
+    // So slow that not even every second one can be had: as small as it goes, each frame counts.
+    r = play({6000, 16667}, [](uint32_t) { return std::pair(40000.f, 60000.f); });
+    CHECK(r.last == 5 && r.aim == 2 && r.steps == 0);
+    r = play({6000, 16667, 1}, [](uint32_t) { return std::pair(40000.f, 60000.f); });
+    CHECK(r.last == 1 && r.steps == 0);
     // The game itself is slower than the chip: nothing would be gained.
-    r = play(6000, 11111, 33000, 5, [](uint32_t) { return std::pair(3000.f, 12000.f); });
+    r = play({6000, 11111, 5, 33000}, [](uint32_t) { return std::pair(3000.f, 12000.f); });
     CHECK(r.last == 0 && r.steps == 0);
-    // All of the time goes to something that has nothing to do with the size: it is not kept small for that.
-    r = play(20000, 11111, 0, 5, [](uint32_t) { return std::pair(16000.f, 100.f); });
+    // It is a little slower than the screen, and the chip much: only as small as the game can make use of.
+    r = play({20000, 16667, 5, 17400}, [](uint32_t) { return std::pair(5000.f, 27000.f); });
+    CHECK(r.last >= 2 && r.last <= 4 && r.aim == 1);
+    // The frames wait for something that does not get quicker with their size, whatever that is.
+    r = play({60000, 16667, 5, 5000, 22000}, [](uint32_t) { return std::pair(3000.f, 22000.f); });
     uint32_t small = 0;
+    for (uint32_t l : r.levels) small += l != 0;
+    CHECK(small < 6000);
+    CHECK(r.last == 0);
+    // All of the time goes to something that has nothing to do with the size: it is not kept small for that.
+    r = play({20000, 11111}, [](uint32_t) { return std::pair(16000.f, 100.f); });
+    small = 0;
     for (uint32_t l : r.levels) small += l != 0;
     CHECK(small < 1000);
     // Nothing in it can be drawn smaller.
-    r = play(6000, 11111, 0, 0, [](uint32_t) { return std::pair(3000.f, 40000.f); });
+    r = play({6000, 11111, 0}, [](uint32_t) { return std::pair(3000.f, 40000.f); });
     CHECK(r.last == 0);
     // A heavy scene, and then a light one: it comes back to what the game wanted, also when the chip slows down.
     for (bool slow : {false, true}) {
-        r = play(40000, 16667, 0, 5, [](uint32_t i) { return i < 4000 ? std::pair(4000.f, 26000.f) : std::pair(2000.f, 6000.f); }, slow);
-        CHECK(r.levels[3999] >= 2);
-        CHECK(r.last == 0);
-        CHECK(r.steps <= 2);
+        for (float fixed : {4000.f, 14000.f}) {
+            r = play({40000, 16667, 5, 0, 0, slow}, [&](uint32_t i) { return i < 4000 ? std::pair(fixed, 26000.f) : std::pair(2000.f, 6000.f); });
+            CHECK(r.levels[3999] >= 1);
+            CHECK(r.last == 0 && r.aim == 1);
+            CHECK(r.steps <= 2);
+        }
+        // And the other way round: frames that were there for every picture are for every second one.
+        r = play({40000, 16667, 5, 0, 0, slow}, [](uint32_t i) { return i < 4000 ? std::pair(2000.f, 6000.f) : std::pair(18000.f, 24000.f); });
+        CHECK(r.levels[3999] == 0);
+        CHECK(r.aim == 2 && r.last >= 1 && r.last <= 3);
+        CHECK(r.aims <= 6);
     }
-    // Between two steps it does not go to and fro.
-    for (float whole = 9000; whole < 40000; whole += 500) {
-        r = play(40000, 11111, 0, 5, [&](uint32_t) { return std::pair(2500.f, whole); });
-        if (r.steps > 16) printf("with %.0f there are %u steps, the last to %u\n", double(whole), r.steps, r.last);
-        CHECK(r.steps <= 16);
-        CHECK(r.last == 5 || r.late < 2000);
-    }
+    // Between two steps it does not go to and fro, nor between two aims.
+    for (uint32_t period : {8333u, 11111u, 16667u})
+        for (float whole = 9000; whole < 60000; whole += 500) {
+            r = play({40000, period}, [&](uint32_t) { return std::pair(2500.f, whole); });
+            if (r.steps > 16 || r.aims > 6) printf("with %.0f at %u there are %u steps and %u aims, the last at %u for %u\n", double(whole), period, r.steps, r.aims, r.last, r.aim);
+            CHECK(r.steps <= 16);
+            CHECK(r.aims <= 6);
+            CHECK(r.last == 5 || r.late < 2000);
+        }
     printf("%d failed\n", failures);
     return failures != 0;
 }

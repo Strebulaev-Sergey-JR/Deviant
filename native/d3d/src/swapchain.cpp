@@ -221,7 +221,7 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, UINT inter
     uint32_t index = 0;
     Acquire acquire = {};
     bool shown = false;
-    r.shows({picture.desc.width, picture.desc.height}, period * std::max(interval, 1u), slack);
+    r.shows({picture.desc.width, picture.desc.height}, period * std::max(interval, 1u), slack, game);
     // What was drawn into it may still be small.
     r.complete(picture);
     bool brighter = picture.format.vk == VK_FORMAT_R8G8B8A8_SRGB || picture.format.vk == VK_FORMAT_B8G8R8A8_SRGB || picture.format.vk == VK_FORMAT_R16G16B16A16_SFLOAT;
@@ -524,6 +524,9 @@ HRESULT SwapChain::Present(UINT interval, UINT flags) {
         rest(kept);
     }
     shownAt_ = meter::now();
+    // What it waited for the chip for is none of its own time.
+    const uint64_t answered = meter::parts[meter::Asked];
+    presenter_->game = uint32_t(std::max(pace_.game() - float(meter::micros(LONGLONG(answered - std::exchange(asked_, answered)))), 0.f));
     auto& context = device_->immediate();
     uint64_t ticket;
     {

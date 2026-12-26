@@ -126,10 +126,10 @@ public:
     void remake(Image& image, bool turned = false);
     // How long the chip is busy with a frame, in microseconds.
     uint32_t chipTime() const { return chipTime_; }
-    // The size of the game's picture, how long the screen shows one, and for how long the last frames at
-    // least lay finished before anybody took them, in microseconds.
-    void shows(VkExtent2D screen, uint32_t period, uint32_t waited) {
-        scene_.shows(screen, period);
+    // The size of the game's picture, how long the screen shows one, for how long the last frames at least
+    // lay finished before anybody took them, and how long the game itself takes for one, in microseconds.
+    void shows(VkExtent2D screen, uint32_t period, uint32_t waited, uint32_t game) {
+        scene_.shows(screen, period, game);
         waited_ = waited;
     }
     // Sees to it that an image has in it all that was drawn, in the size the game knows.
@@ -217,6 +217,9 @@ private:
     bool seesLittle(const Image& image, const StageState& s, const Binding& b, Stage stage) const;
     // Before each draw: finds out what it is in the order of the frame, and leaves the pass when the scene is over.
     void place(uint32_t corners, uint32_t instances);
+    // The same for one that is left out as nothing would be seen of it. It has its place all the same: a frame
+    // in which an effect fades to nothing is no other frame, and what comes after it is no part of the scene.
+    void placeLeftOut(uint32_t corners, uint32_t instances);
     // Of all of a picture into another one: the same as if it had been drawn.
     void placeCopy(Image& to, const Image& from);
     // Whether a picture is about as large as the screen.

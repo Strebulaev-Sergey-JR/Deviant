@@ -138,8 +138,9 @@ Scene::~Scene() {
     for (auto shader : {corners_, smooth_, samples_[0], samples_[1]}) vk.DestroyShaderModule(gpu_.device, shader, nullptr);
 }
 
-void Scene::shows(VkExtent2D screen, uint32_t period) {
+void Scene::shows(VkExtent2D screen, uint32_t period, uint32_t game) {
     period_ = std::max(period, 1000u);
+    game_ = game;
     if (same(screen, screen_)) return;
     screen_ = screen;
     resize();

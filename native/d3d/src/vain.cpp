@@ -196,6 +196,7 @@ bool Renderer::inVain(const Corners& corners) {
     for (auto& way : vain_->ways) {
         if (!std::all_of(way.begin(), way.end(), [&](const Look& look) { return holds(look, corners); })) continue;
         meter::count(meter::Vain);
+        placeLeftOut(corners.count, corners.instances);
         return true;
     }
     return false;
