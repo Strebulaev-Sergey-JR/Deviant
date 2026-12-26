@@ -69,10 +69,31 @@
         </LinearLayout>
 
         <FrameLayout
-            android:id="@+id/panel_body"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1" />
+            android:layout_weight="1">
+
+            <FrameLayout
+                android:id="@+id/panel_body"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <!-- What went wrong with speaking, over the line that is written in and not on it. -->
+            <TextView
+                android:id="@+id/panel_said"
+                style="@style/Body"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginStart="12dp"
+                android:layout_marginEnd="12dp"
+                android:accessibilityLiveRegion="polite"
+                android:background="@drawable/bg_chip"
+                android:paddingStart="16dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="8dp"
+                android:textSize="14sp"
+                android:visibility="gone" />
+        </FrameLayout>
 
         <!-- Answers that take one touch, and speaking instead of typing. -->
         <app.gamedeck.SidewaysScroll

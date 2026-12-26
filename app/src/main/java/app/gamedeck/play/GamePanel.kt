@@ -1,12 +1,14 @@
 package app.gamedeck.play
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -182,6 +184,7 @@ class GamePanel(
 
     private fun leaveTalk() {
         stopListening()
+        unsay.run()
         talk?.hidden()
         talk = null
         peer = null
@@ -293,7 +296,7 @@ class GamePanel(
             row.addView(it, LinearLayout.LayoutParams(-2, row.px(36)).apply { marginEnd = row.px(8) })
         }
         dictate = chip(game.getString(R.string.chat_voice_input)) {
-            if (listening == null) social.withMicrophone(::listen) else stopListening()
+            if (listening == null) social.withMicrophone { listen() } else stopListening()
         }
         dictate.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_mic, 0, 0, 0)
         for (words in game.resources.getStringArray(R.array.chat_quick)) {
@@ -301,11 +304,45 @@ class GamePanel(
         }
     }
 
-    /** Writes down what is said, into the line, without leaving the game. */
-    private fun listen() {
+    /** Said over the line that is written in, for a few seconds: a word of the system's own would cover it. */
+    private fun tell(words: Int) {
+        val said: TextView = view.findViewById(R.id.panel_said)
+        said.removeCallbacks(unsay)
+        said.setText(words)
+        // The line and the buttons by it are the last of the conversation's own.
+        val talking = talk?.view as? ViewGroup
+        val line = talking?.getChildAt(talking.childCount - 1)?.height ?: 0
+        (said.layoutParams as FrameLayout.LayoutParams).bottomMargin = line + said.px(4)
+        said.visibility = View.VISIBLE
+        said.postDelayed(unsay, TOLD)
+    }
+
+    private val unsay = Runnable { view.findViewById<View>(R.id.panel_said).visibility = View.GONE }
+
+    private fun speech() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+
+    /**
+     * The phone's own window for speaking, for where its recogniser will not serve us: the window has its
+     * own leave to use the microphone and its own languages.
+     */
+    private fun askSystem() {
+        try {
+            social.dictate(speech()) { talk?.say(it) }
+        } catch (e: ActivityNotFoundException) {
+            tell(R.string.chat_no_speech)
+        }
+    }
+
+    /**
+     * Writes down what is said, into the line, without leaving the game. A language the recogniser does
+     * not have is left out on a second try, which takes the phone's own.
+     */
+    private fun listen(language: Boolean = true) {
         if (talk == null) return
+        unsay.run()
         if (!SpeechRecognizer.isRecognitionAvailable(game)) {
-            game.toast(R.string.chat_no_speech)
+            askSystem()
             return
         }
         stopListening()
@@ -318,7 +355,15 @@ class GamePanel(
 
             override fun onError(error: Int) {
                 stopListening()
-                game.toast(R.string.chat_no_speech)
+                // The number is what a report about it has to go by.
+                Log.w("Deviant", "speech recognition failed with error $error")
+                when (error) {
+                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> tell(R.string.chat_heard_nothing)
+                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> tell(R.string.error_network)
+                    SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
+                        if (language) listen(language = false) else askSystem()
+                    else -> askSystem()
+                }
             }
 
             override fun onReadyForSpeech(params: Bundle?) {}
@@ -332,11 +377,9 @@ class GamePanel(
         listening = recognizer
         dictate.setText(R.string.chat_listening)
         dictate.isSelected = true
-        recognizer.startListening(
-            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, game.resources.configuration.locales[0].toLanguageTag()),
-        )
+        val asked = speech()
+        if (language) asked.putExtra(RecognizerIntent.EXTRA_LANGUAGE, game.resources.configuration.locales[0].toLanguageTag())
+        recognizer.startListening(asked)
     }
 
     fun stopListening() {
@@ -348,6 +391,9 @@ class GamePanel(
 
     private companion object {
         private var apartDone = false
+
+        /** How long [tell] is in sight. */
+        private const val TOLD = 4_000L
 
         /**
          * Android lets only one process of an app keep a web engine's files in the usual place, and

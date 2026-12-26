@@ -494,6 +494,7 @@
     <string name="chat_voice_input">Sesle yaz</string>
     <string name="chat_listening">Dinliyorum…</string>
     <string name="chat_no_speech">Sesle yazma çalışmadı</string>
+    <string name="chat_heard_nothing">Hiçbir şey duyulmadı</string>
     <string-array name="chat_quick">
         <item>Evet</item>
         <item>Hayır</item>

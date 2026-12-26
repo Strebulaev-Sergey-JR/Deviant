@@ -494,6 +494,7 @@
     <string name="chat_voice_input">音声入力</string>
     <string name="chat_listening">聞き取り中…</string>
     <string name="chat_no_speech">音声入力に失敗しました</string>
+    <string name="chat_heard_nothing">声が聞き取れませんでした</string>
     <string-array name="chat_quick">
         <item>はい</item>
         <item>いいえ</item>

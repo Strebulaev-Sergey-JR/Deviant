@@ -494,6 +494,7 @@
     <string name="chat_voice_input">음성 입력</string>
     <string name="chat_listening">듣는 중…</string>
     <string name="chat_no_speech">음성 입력에 실패했습니다</string>
+    <string name="chat_heard_nothing">아무 소리도 듣지 못했습니다</string>
     <string-array name="chat_quick">
         <item>네</item>
         <item>아니요</item>

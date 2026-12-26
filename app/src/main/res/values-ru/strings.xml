@@ -494,6 +494,7 @@
     <string name="chat_voice_input">Диктовать</string>
     <string name="chat_listening">Слушаю…</string>
     <string name="chat_no_speech">Голосовой ввод не сработал</string>
+    <string name="chat_heard_nothing">Ничего не слышно</string>
     <string-array name="chat_quick">
         <item>Да</item>
         <item>Нет</item>

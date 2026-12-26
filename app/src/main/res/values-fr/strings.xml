@@ -494,6 +494,7 @@
     <string name="chat_voice_input">Dicter</string>
     <string name="chat_listening">J’écoute…</string>
     <string name="chat_no_speech">La saisie vocale n’a pas marché</string>
+    <string name="chat_heard_nothing">Rien n’a été entendu</string>
     <string-array name="chat_quick">
         <item>Oui</item>
         <item>Non</item>

@@ -494,6 +494,7 @@
     <string name="chat_voice_input">语音输入</string>
     <string name="chat_listening">正在听…</string>
     <string name="chat_no_speech">语音输入失败</string>
+    <string name="chat_heard_nothing">没有听到声音</string>
     <string-array name="chat_quick">
         <item>好的</item>
         <item>不行</item>
