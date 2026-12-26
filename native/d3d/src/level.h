@@ -55,6 +55,20 @@ public:
         share_ += (SHARE - share_) / 4096;
         if (rest_ && !--rest_) share_ = SHARE;
         if (level_ != from_ && seen_ == 16 && learn()) return;
+        if (seen_ >= 16 && level_ == from_) {
+            // A frame that takes far longer than it did at this very size is one of another place, after a menu for
+            // example. What was learnt before says nothing of it.
+            const float work = mean_ * speed_;
+            if (learnt_ == 0 || work < learnt_) {
+                learnt_ = work;
+            } else if (work > learnt_ * 1.3f) {
+                share_ = SHARE;
+                known_ = false;
+                rest_ = seen_ = over_ = 0;
+                mean_ = every_ = learnt_ = 0;
+                return;
+            }
+        }
         const uint32_t most = std::max(LONGEST / f.period, 1u);
         aim_ = std::min(aim_, most);
         if (!lowest) return;
@@ -133,7 +147,7 @@ private:
         const uint32_t fine = std::min(lowest, FINE);
         const float best = least(fine);
         over_ = 0;
-        if (level_ > fine || best * 1.15f < mean_) {
+        if (level_ > fine || best * 1.1f < mean_) {
             uint32_t to = 0;
             while (to < fine && expected(to) > best * 1.08f) to++;
             set(known_ ? to : std::min(to, level_ + 2), "best");
@@ -213,7 +227,7 @@ private:
         from_ = level_;
         level_ = level;
         seen_ = skipped_ = over_ = calm_ = hope_ = vain_ = 0;
-        mean_ = every_ = was_ = 0;
+        mean_ = every_ = was_ = learnt_ = 0;
     }
 
     static constexpr uint32_t PATIENCE = 120;
@@ -231,6 +245,7 @@ private:
     float mean_ = 0, every_ = 0, before_ = 1, share_ = SHARE;
     float speed_ = 1;
     float was_ = 0;     // the most a frame would have taken at this level at full speed
+    float learnt_ = 0;  // and the least
     float missed_ = 0;  // what the last aim that was given up would have taken at full speed
     bool known_ = false;
     const char* why_ = "none";

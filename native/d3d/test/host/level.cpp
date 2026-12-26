@@ -100,6 +100,12 @@ int main() {
     // And where a size hardly brings any it is not smaller for nothing.
     r = play({20000, 16667}, [](uint32_t) { return std::pair(45000.f, 8000.f); });
     CHECK(r.last <= 2);
+    // A size that brings many more frames is had soon after a menu in which no size brought any.
+    r = play({9000, 16667}, [](uint32_t i) { return i < 3000 ? std::pair(45000.f, 1000.f) : std::pair(12000.f, 47000.f); });
+    CHECK(r.levels[3150] == 3 && r.last == 3 && r.steps == 0);
+    // As it is where no aim can be had before nor after.
+    r = play({9000, 16667}, [](uint32_t i) { return i < 3000 ? std::pair(45000.f, 1000.f) : std::pair(30000.f, 45000.f); });
+    CHECK(r.levels[3150] == 3 && r.last == 3 && r.steps == 0);
     // The smallest sizes are for what they win: here every second picture instead of every third.
     r = play({20000, 16667}, [](uint32_t) { return std::pair(8000.f, 90000.f); });
     CHECK(r.last == 4 && r.aim == 2 && r.late < 400);
