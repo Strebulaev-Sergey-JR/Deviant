@@ -503,7 +503,11 @@ launch_test() {
 report() { # what it says when the wait is over, seconds, name
     for _ in $(seq $(($2 / 3))); do
         page
-        grep -q '/windows_report"' "$results/page.xml" || on input swipe 700 560 700 260 500
+        # The report is folded away until it is asked for.
+        if ! grep -q '/windows_report"' "$results/page.xml"; then
+            at=$(middle 'text="Show details"')
+            if [ -n "$at" ]; then on input tap $at; sleep 1; page; else on input swipe 700 560 700 260 500; fi
+        fi
         sed -n '/\/windows_report"/s/.* text="\([^"]*\)".*/\1/p' "$results/page.xml" | sed 's/&#10;/\n/g' > "$results/$3.txt"
         grep -qE "$1" "$results/$3.txt" && break
         sleep 3

@@ -212,7 +212,8 @@ P
     demo; sleep 4; tap tab_settings
     flip "$(word steam_original)" g-original
     window "$(word language)" g-languages
-    press "$(word version_label)" && shot g-version
+    # A newer release is offered in a window, once it is downloaded: it would cover all that follows.
+    press "$(word version_label)" && { for _ in $(seq 10); do look; shown button1 && break; sleep 2; done; shot g-version; shown button1 && back; }
     window "$(word phone_details)" g-phone
     drag up; shot g-settings-middle
     window "$(word free_space)" g-storage
@@ -365,10 +366,14 @@ steam() {
     drag up; sleep 3; shot f-game-end
     tap steam_back && sleep 2 && shot f-back
     tap steam_back && sleep 2
+    # The wishlist is at the head of the store, which is still where it was scrolled to.
+    drag down
     tap "$(word steam_wishlist)" && sleep 10 && shot f-wishlist
     tap steam_back && sleep 2
     tap steam_tab_community && sleep 30 && shot f-community
     drag up; sleep 5; shot f-community-scrolled
+    # The cart is the store's, the community has none.
+    tap steam_tab_store && sleep 2
     tap steam_cart && sleep 30 && shot f-cart
     expect 'id/steam_back' "the cart can be left"
     tap steam_back && sleep 2

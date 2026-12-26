@@ -116,6 +116,11 @@ class SettingsPage(
         view<View>(R.id.windows_details).setOnClickListener {
             detailsShown = !detailsShown
             showWindowsTest()
+            // Opened while the test runs, they are at what it is doing now, and go on with it.
+            if (detailsShown && WindowsTest.running) {
+                val report = view<TextView>(R.id.windows_report)
+                report.post { report.requestRectangleOnScreen(Rect(0, report.height - 1, report.width, report.height), true) }
+            }
         }
         view<View>(R.id.windows_copy).setOnClickListener {
             activity.getSystemService(ClipboardManager::class.java)

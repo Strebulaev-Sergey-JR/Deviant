@@ -5,9 +5,9 @@
 Deviant signs in to your Steam account, downloads the games you own and runs their Windows versions
 right on the phone.
 
-**[Download the APK](https://github.com/Strebulaev-Sergey-JR/Deviant/releases/download/dev/Deviant.apk)**
+**[Download the APK](https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk)**
 
-> **Early test build.** Many games will not start or will run slowly yet. Tell us what happened on your
+> **Early version.** Many games will not start or will run slowly yet. Tell us what happened on your
 > phone in [Issues](https://github.com/Strebulaev-Sergey-JR/Deviant/issues).
 
 ![Game library](screenshots/library.png)

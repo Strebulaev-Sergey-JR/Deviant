@@ -160,9 +160,14 @@ android {
         versionCode = build
         // Shown to the player, so that one build can be told from the next.
         versionName = "0.10.$build"
+        // A build of main is a release and updates from releases; any other follows the test builds.
+        val channel = if (System.getenv("RELEASE") == "true") "latest/download" else "download/dev"
+        buildConfigField("String", "UPDATES", "\"https://github.com/Strebulaev-Sergey-JR/Deviant/releases/$channel/\"")
         // Only what runs Windows programs is native code of our own, and that needs a 64-bit ARM phone.
         externalNativeBuild.cmake.abiFilters("arm64-v8a")
     }
+
+    buildFeatures.buildConfig = true
 
     externalNativeBuild.cmake {
         path = file("../native/bcn/CMakeLists.txt")

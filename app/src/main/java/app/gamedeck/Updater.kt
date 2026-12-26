@@ -20,13 +20,13 @@ import java.util.concurrent.Executors
 import org.tukaani.xz.XZInputStream
 
 /**
- * Offers the newest CI build. Where data costs nothing the APK is downloaded as soon as it appears,
+ * Offers the newest build of its channel: releases, or for a test build the newest CI build. Where data costs nothing the APK is downloaded as soon as it appears,
  * and otherwise when the player asks for it; the button opens it in Android's own installer: some
  * phones refuse an install started by the app itself. Android accepts it only when it is signed with
- * the same key. This channel follows unreviewed builds and must change before a public release.
+ * the same key.
  */
 object Updater {
-    private const val BASE = "https://github.com/Strebulaev-Sergey-JR/Deviant/releases/download/dev/"
+    private const val BASE = BuildConfig.UPDATES
 
     /** Characters, as many as a window shows without much scrolling. */
     private const val MOST_NOTES = 600
