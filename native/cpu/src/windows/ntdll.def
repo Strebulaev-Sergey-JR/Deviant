@@ -21,12 +21,14 @@ EXPORTS
     NtTerminateProcess
     NtTerminateThread
     NtWriteFile
+    NtWaitForSingleObject
     NtYieldExecution
     RtlAllocateHeap
     RtlCreateHeap
     RtlFreeHeap
     RtlQueryEnvironmentVariable_U
     RtlInitUnicodeString
+    RtlDllShutdownInProgress
     RtlWaitOnAddress
     RtlWakeAddressAll
     RtlWakeAddressSingle
