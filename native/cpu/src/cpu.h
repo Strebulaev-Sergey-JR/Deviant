@@ -25,7 +25,6 @@ enum class Stop : uint32_t {
     Again,               // seen only by the runner: the code may not be what it was
     Often,               // seen only by the runner: this stretch ran often enough to be worth more work
     Foreign,             // came to code that is not x86
-    Asked,               // somebody wants the thread to stand still, see State::bell
 };
 
 // A thread of the program while none of its code runs.
@@ -66,12 +65,6 @@ struct alignas(16) State {
     // so the program's returns are made to be some as well, if they find there what they expect.
     // Whatever is in the list may be used at any time, so nobody has to keep it in order.
     uint64_t returns = 0;
-    // Programs stop each other's threads and look at their registers, to find memory that nobody uses for
-    // example. While the runner is at work these are not in the processor but here, where nobody looks.
-    // So for as long as that is so, the system finds the address of `bell` where `listens` leads, if it leads
-    // anywhere. Then it does not stop the thread but rings, and `run` comes back with Stop::Asked.
-    uint32_t bell = 0;
-    uint32_t** listens = nullptr;
 
     uint32_t flags() const;  // as x86 keeps them
     void setFlags(uint32_t flags);

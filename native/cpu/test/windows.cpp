@@ -646,66 +646,6 @@ static void looking() {
     check("looking at threads", going && !lost && !gone);
 }
 
-#ifdef _WIN64
-// Garbage collectors stop a thread and look for what its registers lead to. Here one register alone has
-// a number, while the thread runs code that nobody translated yet nearly all the time.
-constexpr uint64_t HELD = 0x5EC0DE5AFE123457;
-constexpr int PIECES = 1 << 16;
-static uint8_t* pieces;
-
-static DWORD WINAPI holding(void*) {
-    while (!finish) {
-        FlushInstructionCache(GetCurrentProcess(), pieces, PIECES * 16);
-        const uint8_t *at = pieces, *const end = pieces + PIECES * 16;
-        register uint64_t held __asm__("r13") = ~HELD;
-        __asm__ volatile(R"(
-            notq %%r13
-        1:  callq *%%rsi
-            addq $16, %%rsi
-            cmpq %%rdi, %%rsi
-            jne 1b
-            notq %%r13
-        )" : "+S"(at), "+r"(held) : "D"(end) : "rax", "cc", "memory");
-        if (held != ~HELD) return 1;
-    }
-    return 0;
-}
-
-static void collecting() {
-    pieces = static_cast<uint8_t*>(VirtualAlloc(nullptr, PIECES * 16, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
-    for (int n = 0; n < PIECES; n++) {
-        const uint8_t gives[] = {0xB8, uint8_t(n), uint8_t(n >> 8), 0, 0, 0xC3};
-        memcpy(pieces + n * 16, gives, sizeof(gives));
-    }
-    DWORD old;
-    VirtualProtect(pieces, PIECES * 16, PAGE_EXECUTE_READ, &old);
-    finish = false;
-    const HANDLE thread = CreateThread(nullptr, 0, holding, nullptr, 0, nullptr);
-    Sleep(50);
-    constexpr int TIMES = 3000;
-    int seen = 0;
-    for (int n = 0; n < TIMES; n++) {
-        CONTEXT context;
-        context.ContextFlags = CONTEXT_FULL;
-        SuspendThread(thread);
-        GetThreadContext(thread, &context);
-        seen += context.R13 == HELD;
-        ResumeThread(thread);
-        // Not always at the same moment of its work.
-        for (int wait = 0; wait < n % 50 * 20; wait++) _mm_pause();
-    }
-    finish = true;
-    DWORD result = 1;
-    WaitForSingleObject(thread, 20000);
-    GetExitCodeThread(thread, &result);
-    CloseHandle(thread);
-    printf("       the number in the register was seen %d of %d times\n", seen, TIMES);
-    // Now and then it is between two rounds.
-    check("what a stopped thread holds", !result && seen > TIMES / 100 * 97);
-    VirtualFree(pieces, 0, MEM_RELEASE);
-}
-#endif
-
 static LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM a, LPARAM b) {
     if (message == WM_APP) return LRESULT(a * 2 + b);
     return DefWindowProcW(window, message, a, b);
@@ -765,12 +705,7 @@ int main() {
     stopping();
     // Wine 11.16 itself crashes some of the 64-bit threads that are stopped. The one in the app does not.
     if (getenv("GAMEDECK_TEST_NO_LOOKING")) printf("       threads are not looked at here\n");
-    else {
-        looking();
-#ifdef _WIN64
-        collecting();
-#endif
-    }
+    else looking();
 
     WNDCLASSW kind = {};
     kind.lpfnWndProc = procedure;

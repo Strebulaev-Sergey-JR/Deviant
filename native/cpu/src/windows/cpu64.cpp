@@ -5,11 +5,6 @@
 //
 // x86 code runs while the processor's stack is one made for the translator, and that stack starts
 // anew every time, so nothing may be kept on it while ARM code runs.
-//
-// While a thread is in here, the program's registers are where nobody looks for them: a garbage collector
-// that stops the thread would take for garbage what only a register still leads to. So Windows is given a
-// doorbell for that time. It rings instead of stopping the thread, and that stops by itself as soon as
-// everything is back in its place. In translated code all registers but the stack's are in theirs anyway.
 #include <cstring>
 
 #include "../uneven.h"
@@ -27,7 +22,7 @@ struct Area {
     uint8_t simulating, inCallback;
     uint64_t stackBase, stackLimit;
     CONTEXT* context;
-    uint32_t* doorbell;  // only there while the program's registers are not in the processor's
+    uint32_t* doorbell;
     uint64_t unused;
     State* state;  // the first of four places left to us
 };
@@ -83,26 +78,8 @@ void load(State& state, const CONTEXT& c) {
     raise(state, record);
 }
 
-// Lets others stop this thread, now that it is asked for, with the program's registers for everybody to
-// see. Whoever goes on after that comes back here by a way that keeps all else as the state has it.
-extern "C" char goOnWithProgram[];
-[[noreturn]] void standStill(State& state) {
-    alignas(16) CONTEXT context;
-    store(state, context);
-    // Not the program's way to round, but the one that this code here needs.
-    context.MxCsr = 0x1F80;
-    auto& place = reinterpret_cast<ARM64EC_NT_CONTEXT&>(context);
-    place.X9 = state.pc;
-    place.Pc = uint64_t(goOnWithProgram);
-    area().inCallback = 0;
-    area().simulating = 0;
-    NtContinue(&context, FALSE);
-    __builtin_trap();
-}
-
 void stopped(State& state, Stop stop) {
     switch (stop) {
-        case Stop::Asked: standStill(state);
         case Stop::Syscall: raise(state, SYSCALL_FROM_PROGRAM);
         case Stop::DivideError: raise(state, STATUS_INTEGER_DIVIDE_BY_ZERO);
         case Stop::Breakpoint:
@@ -150,8 +127,14 @@ void stopped(State& state, Stop stop) {
 // Runs x86 code until it comes to code for ARM. Gives back where to go in that code. `again` tells
 // that the program ran already and something came up that needs more than translated code can do.
 extern "C" __attribute__((used)) uint64_t runUntilForeign(State* state, uint32_t again) {
+    Area& own = area();
+    // Memory that we ask for ourselves must not come back here as news.
+    own.inCallback = 1;
+    own.simulating = 1;
     const Stop stop = again ? machine().goOn(*state) : machine().run(*state, ~0ull);
     if (stop != Stop::Foreign) stopped(*state, stop);
+    own.inCallback = 0;
+    own.simulating = 0;
 
     // The only calls of this form are those of the compiler's glue to us, so this is a return.
     const uint64_t to = state->pc;
@@ -173,7 +156,6 @@ extern "C" __attribute__((naked)) void resumeProgram(State*) {
 static_assert(offsetof(State, gpr) == 0 && offsetof(State, pc) == 0x80 && offsetof(State, address) == 0x88);
 static_assert(offsetof(State, vector) == 0x130 && offsetof(State, table) == 0xC0 && offsetof(State, frame) == 0xC8);
 static_assert(offsetof(State, rounding) == 0x118 && offsetof(State, top) == 0x108 && offsetof(State, returns) == 0x3A0);
-static_assert(offsetof(State, bell) == 0x3A8 && offsetof(Area, doorbell) == 0x20);
 
 asm(R"(
     .text
@@ -195,9 +177,6 @@ RetToEntryThunk:
     // Mostly the code was translated before, and nothing but the stack has to change places.
 4:  ldr x16, [x18, #0x1788]
     ldr x17, [x16, #0x30]
-    str xzr, [x16, #0x20]
-    ldr w10, [x17, #0x3A8]
-    cbnz w10, 1f
     ldr x10, [x17, #0xC0]
     ldr w11, [x17, #0x108]
     cbz x10, 1f
@@ -267,11 +246,6 @@ leaveProgram:
     mov sp, x10
     br x16
 
-    // Here the program goes on after the thread was stopped by way of the doorbell.
-    .globl goOnWithProgram
-goOnWithProgram:
-    ldr x16, [x18, #0x1788]
-    ldr x17, [x16, #0x30]
 1:
     stp x8, x0, [x17]
     stp x1, x27, [x17, #0x10]
@@ -294,11 +268,6 @@ goOnWithProgram:
     stp q14, q15, [x10, #0xE0]
     .globl enterProgram
 enterProgram:
-    add x10, x17, #0x3A8
-    str x10, [x16, #0x20]
-    // Memory that we ask for ourselves must not come back here as news.
-    mov w10, #0x0101
-    strh w10, [x16]
     mov w1, wzr
 7:  ldr x10, [x16, #8]
     and x10, x10, #~15
@@ -326,12 +295,6 @@ enterProgram:
     ldp x19, x20, [x17, #0x60]
     ldp x21, x22, [x17, #0x70]
     ldp x9, x11, [x17, #0x80]
-    // Nothing of the program is missing any more. If somebody rang before that, all this has to wait.
-    ldr x12, [x18, #0x1788]
-    str xzr, [x12, #0x20]
-    ldr w13, [x17, #0x3A8]
-    cbnz w13, 2f
-    strh wzr, [x12]
     cbnz x11, 3f
     mov sp, x10
     br x16
@@ -341,8 +304,6 @@ enterProgram:
     and x10, x10, #~15
     mov sp, x10
     br x16
-2:  mov x16, x12
-    b enterProgram
 )");
 
 }  // namespace cpu
@@ -360,14 +321,12 @@ EXPORT NTSTATUS WINAPI ThreadInit() {
     auto* const state = new State;
     state->segment[1] = uint64_t(nt::thread());
     state->control = 0x27F;
-    state->listens = &area().doorbell;
     area().state = state;
     return STATUS_SUCCESS;
 }
 
 EXPORT NTSTATUS WINAPI ThreadTerm(HANDLE thread, LONG) {
     if (thread != nt::THREAD || !area().state) return STATUS_SUCCESS;
-    area().doorbell = nullptr;
     machine().forgetThread(*area().state);
     delete area().state;
     area().state = nullptr;
@@ -407,8 +366,6 @@ EXPORT void WINAPI ResetToConsistentState(EXCEPTION_RECORD* record, CONTEXT* con
     const bool failed = record->ExceptionCode == DWORD(STATUS_ACCESS_VIOLATION) && record->NumberParameters >= 2;
     const uint64_t address = failed ? record->ExceptionInformation[1] : 0;
     const bool simulating = area().inCallback;
-    uint32_t* const doorbell = area().doorbell;
-    if (own) area().doorbell = &own->bell;
     area().inCallback = 1;
     const bool mended = record->ExceptionCode == DWORD(STATUS_DATATYPE_MISALIGNMENT) && machine().unaligned(reinterpret_cast<void*>(native->Pc));
     const bool changesCode = failed && record->ExceptionInformation[0] == 1 && release(address);
@@ -422,9 +379,6 @@ EXPORT void WINAPI ResetToConsistentState(EXCEPTION_RECORD* record, CONTEXT* con
     const bool inside = own && (own->helping || machine().holds(reinterpret_cast<void*>(native->Pc))) && machine().capture(*own, registers);
     if (!inside) {
         area().inCallback = simulating;
-        // Windows itself lets the thread stand still if somebody rang.
-        area().doorbell = doorbell;
-        if (own && own->bell) area().doorbell = &own->bell;
         if (own && record->ExceptionCode == DWORD(STATUS_DATATYPE_MISALIGNMENT) && doForWindows(*own, *context, *native)) NtContinue(context, FALSE);
         // Code for ARM keeps nothing in the registers that this way of going on loses.
         if (changesCode) NtContinue(context, FALSE);
