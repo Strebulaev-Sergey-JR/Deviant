@@ -330,18 +330,33 @@ bool enumNames(Object* type, Array** values, Array** names) {
 
 template <class F> void eachValueField(Class* cls, F each) { for (const Field& field : cls->fields) if (!field.isStatic()) each(field); }
 
-Array* listOf(const std::vector<Object*>& all) {
-    Array* const array = newArray(known.object, all.size());
-    for (size_t n = 0; n < all.size(); n++) store(&array->items<Object*>()[n], all[n]);
-    return array;
-}
+// Objects for the class library. They are in one of them from the start, since the collector does not
+// look into the memory of C++.
+class Gathered {
+public:
+    explicit Gathered(size_t most) : most_(most) {}
+    void add(Object* one) {
+        if (!all_) all_ = newArray(known.object, most_);
+        store(&all_->items<Object*>()[count_++], one);
+    }
+    // Whether there are any.
+    bool give(Array** to) const {
+        if (!count_) return false;
+        Array* const whole = newArray(known.object, count_);
+        for (size_t n = 0; n < count_; n++) store(&whole->items<Object*>()[n], all_->items<Object*>()[n]);
+        store(reinterpret_cast<Object**>(to), static_cast<Object*>(whole));
+        return true;
+    }
+private:
+    size_t most_, count_ = 0;
+    Array* all_ = nullptr;
+};
 
 bool equalValues(Object* a, Object* b, Array** rest) {
     if (!b) return false;
     Class* const cls = a->cls();
     if (cls != b->cls()) return false;
-    Object* held[32];
-    std::vector<Object*> all;
+    Gathered all(size_t(cls->fields.count) * 2);
     bool equal = true;
     eachValueField(cls, [&](const Field& field) {
         if (!equal) return;
@@ -350,40 +365,36 @@ bool equalValues(Object* a, Object* b, Array** rest) {
             Object *const p = *reinterpret_cast<Object* const*>(x), *const q = *reinterpret_cast<Object* const*>(y);
             if (p == q) return;
             if (!p || !q) { equal = false; return; }
-            all.push_back(p);
-            all.push_back(q);
+            all.add(p);
+            all.add(q);
             return;
         }
         const El el = field.type->cls->storage();
         const u32 size = sizeOf(field.type);
         if (el == El::Struct || el == El::Inst) {
             if (field.type->cls->blittable && !memcmp(x, y, size)) return;
-            Object *const p = box(field.type->cls, x), *const q = box(field.type->cls, y);
-            for (Object* const each : {p, q}) { if (all.size() < 32) held[all.size()] = each; all.push_back(each); }
+            all.add(box(field.type->cls, x));
+            all.add(box(field.type->cls, y));
             return;
         }
         if (el == El::R4 || el == El::R8) { const double p = realOf(el, x), q = realOf(el, y); equal &= p == q || (std::isnan(p) && std::isnan(q)); return; }
         equal &= !memcmp(x, y, size);
     });
-    if (!equal) return false;
-    if (!all.empty()) store(reinterpret_cast<Object**>(rest), static_cast<Object*>(listOf(all)));
-    std::atomic_signal_fence(std::memory_order_seq_cst);
-    (void)held;
-    return all.empty();
+    return equal && !all.give(rest);
 }
 
 i32 hashValues(Object* object, Array** rest) {
     u32 hash = u32(hashOf(reinterpret_cast<Object*>(object->cls())));
-    std::vector<Object*> all;
+    Gathered all(object->cls()->fields.count);
     eachValueField(object->cls(), [&](const Field& field) {
         u8* const at = reinterpret_cast<u8*>(object) + field.offset;
-        if (isReference(field.type)) { if (Object* const one = *reinterpret_cast<Object**>(at)) all.push_back(one); return; }
+        if (isReference(field.type)) { if (Object* const one = *reinterpret_cast<Object**>(at)) all.add(one); return; }
         const El el = field.type->cls->storage();
-        if (el == El::Struct || el == El::Inst || el == El::R4 || el == El::R8) { all.push_back(box(field.type->cls, at)); return; }
+        if (el == El::Struct || el == El::Inst || el == El::R4 || el == El::R8) { all.add(box(field.type->cls, at)); return; }
         const i64 value = wholeOf(el == El::I || el == El::U || el == El::Ptr ? El::I8 : el, at);
         hash ^= u32(value) ^ u32(u64(value) >> 32 & (value < 0 ? 0 : ~0u));
     });
-    if (!all.empty()) store(reinterpret_cast<Object**>(rest), static_cast<Object*>(listOf(all)));
+    all.give(rest);
     return i32(hash);
 }
 

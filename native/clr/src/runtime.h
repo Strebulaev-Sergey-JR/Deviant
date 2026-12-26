@@ -134,6 +134,7 @@ void addRoot(void* at, size_t size);                       // memory of others t
 void removeRoot(void* at);
 void collect(bool wait);
 void setIncremental(bool on);                              // whether the player tells of all its stores
+bool isIncremental();
 void setCollecting(bool on);
 bool isCollecting();
 u64 usedBytes();

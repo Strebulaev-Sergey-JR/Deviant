@@ -66,7 +66,15 @@ static class More {
         for (int i = 0; i < 3000; i++) { noise = i; if (noise != i) Console.WriteLine("lost"); } uint wrap = 5; wrap -= 6; ushort small = 65535; small++; Console.WriteLine(wrap + " " + small + " " + (wrap >> 28) + " " + ((int)wrap >> 28) + " " + (ulong)wrap * 2);
         object boxed = 5; try { long wrong = (long)boxed; Console.WriteLine(wrong); } catch (InvalidCastException) { Console.WriteLine("not a long"); } Console.WriteLine((DayOfWeek)boxed + " " + ((int)(object)DayOfWeek.Friday));
         var random = new Random(7); var data = Enumerable.Range(0, 5000).Select(i => random.Next(100000)).ToArray(); var copy = (int[])data.Clone(); Array.Sort(copy); int inversions = 0; for (int i = 1; i < copy.Length; i++) if (copy[i - 1] > copy[i]) inversions++; Console.WriteLine(inversions + " " + copy[2500] + " " + data.Distinct().Count() + " " + data.Where(n => n > 50000).Select(n => (long)n).Sum());
-        Func<int, int> fib = null; fib = n => n < 2 ? n : fib(n - 1) + fib(n - 2); Console.WriteLine(fib(20)); dynamicless();
+        Func<int, int> fib = null; fib = n => n < 2 ? n : fib(n - 1) + fib(n - 2); Console.WriteLine(fib(20)); dynamicless(); Console.WriteLine(Alike(3000));
+    }
+    // Compared field by field, with much garbage around.
+    struct Packed { public Vector A, B; public string Name; public double Weight; public float? Maybe; public object Any; public Vector C, D, E, F; }
+    static Packed Pack(int n) { return new Packed { A = new Vector(n, 1, 2), B = new Vector(3, n, 4), Name = "n" + n, Weight = n * 0.25, Maybe = n % 2 == 0 ? (float?)n : null, Any = n, C = new Vector(n, n, n), F = new Vector(0, 0, n) }; }
+    static string Alike(int times) {
+        int equal = 0, same = 0, different = 0;
+        for (int n = 0; n < times; n++) { object a = Pack(n), b = Pack(n), c = Pack(n + 1); if (a.Equals(b)) equal++; if (a.GetHashCode() == b.GetHashCode()) same++; if (!a.Equals(c)) different++; }
+        return equal + " " + same + " " + different;
     }
     static void dynamicless() { var parts = new StringBuilder(); foreach (var pair in new SortedList<string, Func<double, double>> { { "sin", Math.Sin }, { "sqrt", Math.Sqrt }, { "twice", x => x * 2 } }) parts.Append(pair.Key).Append('=').Append(pair.Value(2).ToString("F4")).Append(' '); Console.WriteLine(parts); }
 }
