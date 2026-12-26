@@ -236,7 +236,9 @@ leaveProgram:
     cmp w16, w10
     b.ne 9f
     mov sp, x23
-    br x17
+    // The processor foresees where returns go, and the call that this belongs to was one of its own.
+    mov x30, x17
+    ret
 9:  mov x9, x17
     and w16, w16, #~3
     add x16, x17, w16, sxtw
