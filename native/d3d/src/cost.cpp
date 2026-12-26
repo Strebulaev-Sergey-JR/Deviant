@@ -92,7 +92,7 @@ std::string kindOfLibrary(uint32_t which) {
 std::string outlineOf(const std::vector<uint32_t>& words) {
     using O = spv::Op;
     // What a value is made of: a bit for each of the first looks, and these.
-    constexpr uint64_t IN = 1ull << 63, WORKED = 1ull << 62, NUMBERS = 1ull << 61;
+    constexpr uint64_t CORNERS = 1ull << 63, WORKED = 1ull << 62, NUMBERS = 1ull << 61;
     constexpr size_t LOOKS = 60;
     std::unordered_map<uint32_t, uint32_t> lanes, bindings, picture, behind;  // [behind] a pointer is this variable
     std::unordered_map<uint32_t, uint64_t> made;
@@ -113,7 +113,7 @@ std::string outlineOf(const std::vector<uint32_t>& words) {
         if (op == O::OpDecorate && n >= 3 && spv::Decoration(a[1]) == spv::Decoration::Binding) bindings[a[0]] = a[2];
         if (op == O::OpVariable) {
             const auto where = spv::StorageClass(a[2]);
-            made[a[1]] = where == spv::StorageClass::Input ? IN : where == spv::StorageClass::Uniform || where == spv::StorageClass::PushConstant || where == spv::StorageClass::StorageBuffer ? NUMBERS : 0;
+            made[a[1]] = where == spv::StorageClass::Input ? CORNERS : where == spv::StorageClass::Uniform || where == spv::StorageClass::PushConstant || where == spv::StorageClass::StorageBuffer ? NUMBERS : 0;
             behind[a[1]] = a[1];
         }
         if (!inside) continue;
@@ -163,7 +163,7 @@ std::string outlineOf(const std::vector<uint32_t>& words) {
             std::string look = (picture.contains(a[2]) ? std::to_string(picture[a[2]]) : "?") + "<";
             const size_t begins = look.size();
             const auto add = [&](const std::string& what) { look += (look.size() > begins ? "," : "") + what; };
-            if (of & IN) add(of & WORKED ? "in~" : "in");
+            if (of & CORNERS) add(of & WORKED ? "in~" : "in");
             if (of & NUMBERS) add("c");
             for (size_t k = 0; k < LOOKS; k++)
                 if (of >> k & 1) add("#" + std::to_string(k));
