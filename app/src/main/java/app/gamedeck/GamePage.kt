@@ -81,7 +81,8 @@ class GamePage(
 
     private fun canDelete(): Boolean {
         val game = game ?: return false
-        return mine(game)?.running != true && (Games.installed(activity, game.appId) || Games.partial(activity, game.appId))
+        // Nor may the files go of a game that only waits behind the app.
+        return activity.playingGame() != game.appId && mine(game)?.running != true && (Games.installed(activity, game.appId) || Games.partial(activity, game.appId))
     }
 
     /** Another download goes on, or waits for Wi-Fi, so this one would have to wait for it. */

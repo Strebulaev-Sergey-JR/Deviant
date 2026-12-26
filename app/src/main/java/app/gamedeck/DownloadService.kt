@@ -153,6 +153,14 @@ class DownloadService : Service() {
         val name = intent?.getStringExtra(EXTRA_NAME).orEmpty()
         val session = session()
         if (intent?.action == ACTION_PAUSE) {
+            // At a sign-out nothing is left to be seen or gone on with.
+            if (intent.getBooleanExtra(EXTRA_FORGET, false)) {
+                held = null
+                current = null
+                onward = false
+                job?.cancel()
+                Downloads.publish(null)
+            }
             held?.let {
                 held = null
                 Downloads.publish(Downloads.current?.copy(running = false, waiting = false))
@@ -320,7 +328,7 @@ class DownloadService : Service() {
                                     0L
                                 }
                                 state = state.copy(done = done, total = total, left = left)
-                                if (now - shown >= 500 && job === own && held == null) {
+                                if (now - shown >= 500 && job === own && held == null && current != null) {
                                     shown = now
                                     Downloads.publish(state)
                                     getSystemService(NotificationManager::class.java).notify(ID, progress(name, appId, state))
@@ -341,7 +349,7 @@ class DownloadService : Service() {
             tell(appId, name, null)
         } catch (e: CancellationException) {
             // One that has made way for its own next run says nothing more.
-            if (job === own) Downloads.publish(state.copy(running = false, waiting = held?.first == appId))
+            if (job === own && current != null) Downloads.publish(state.copy(running = false, waiting = held?.first == appId))
             throw e
         } catch (e: Exception) {
             // Steam's errors can carry addresses with tokens, so only the kind of error is kept.
@@ -354,6 +362,11 @@ class DownloadService : Service() {
             }
             // Wi-Fi going may break the download before Android has said that it is gone.
             if (held?.first == appId) return
+            if (message == R.string.error_network && !mobile && job === own &&
+                getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
+            ) {
+                return await(appId, name)
+            }
             val missing = (e as? NoSpaceException)?.missing ?: 0
             Downloads.publish(state.copy(running = false, error = message, missingSpace = missing))
             // The next in line would fail in the same way without a network, room or a sign-in.
@@ -452,6 +465,7 @@ class DownloadService : Service() {
         private const val EXTRA_APP = "app"
         private const val EXTRA_NAME = "name"
         private const val EXTRA_MOBILE = "mobile"
+        private const val EXTRA_FORGET = "forget"
         private const val MAX_HOLD = 6L * 3600 * 1000
 
         /** How long the speed is watched before it says how long the rest takes. */
@@ -467,7 +481,8 @@ class DownloadService : Service() {
             context,
             appId,
             Intent(context, ShellActivity::class.java).setAction(what).putExtra(ShellActivity.EXTRA_GAME, appId)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                // Brought up over a game that is put away, not opened a second time on top of it.
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
@@ -484,8 +499,11 @@ class DownloadService : Service() {
             context.startForegroundService(Intent(context, DownloadService::class.java).setAction(ACTION_READY))
         }
 
-        fun pause(context: Context) {
-            context.startService(Intent(context, DownloadService::class.java).setAction(ACTION_PAUSE))
+        /** With [forget], what was downloading is no longer shown either. */
+        fun pause(context: Context, forget: Boolean = false) {
+            context.startService(
+                Intent(context, DownloadService::class.java).setAction(ACTION_PAUSE).putExtra(EXTRA_FORGET, forget),
+            )
         }
 
         /** Says that a download stands still while a game is played. Its next start takes this back. */
@@ -507,11 +525,20 @@ class DownloadService : Service() {
     }
 }
 
+/** The number of the game that runs behind the app, or null. */
+fun Context.playingGame(): Int? {
+    val ran = GameActivity.lastRun(this)
+    if (!ran.isFile || !GameActivity.running(this)) return null
+    return runCatching { ran.readText() }.getOrNull()?.substringBefore('\n')?.toIntOrNull()
+}
+
 /**
  * Downloads a game, or puts it in line behind the one that goes on, asking first what has to be
  * asked. [bytes] is what is still to come over the net, or 0 while that is not known.
  */
 fun Activity.download(appId: Int, name: String, bytes: Long = 0) {
+    // A game is not updated under its own feet.
+    if (playingGame() == appId) return toast(R.string.chat_game_running)
     if (Downloads.current?.let { it.busy && it.appId != appId } == true) {
         DownloadQueue.add(this, appId, name)
         Downloads.listener?.invoke()
