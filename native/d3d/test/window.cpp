@@ -855,6 +855,44 @@ TEST(shown_text_sharp_after_dear) {
     if (wrong) printf("info: %d times it was not as drawn\n", wrong);
     CHECK(wrong == 0);
 }
+// A game that looks at its scene pixel by pixel asks for the nearest. When the scene is smaller that would make
+// blocks of it, so it has to be made large smoothly all the same.
+TEST(shown_smooth_from_nearest) {
+    Smaller s("4");
+    auto world = target(320, 200);
+    P<ID3D11SamplerState> nearest;
+    D3D11_SAMPLER_DESC how = {D3D11_FILTER_MIN_MAG_MIP_POINT, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE_ADDRESS_CLAMP};
+    how.MaxLOD = 100;
+    OK(device->CreateSamplerState(&how, &nearest));
+    // A slope of four steps of light for each pixel, and the corner by which the size is seen.
+    auto slope = pixelShader(R"(float4 ps(float4 p : SV_Position) : SV_Target {
+        int2 i = p.xy;
+        if (i.x >= 20 && i.x < 60 && i.y >= 140) return (i.x + i.y) & 1 ? float4(1, 1, 1, 1) : float4(0, 0, 0, 1);
+        return float4(saturate((p.x - 100) * 4 / 255), 0, 0, 1); })");
+    auto copied = pixelShader("Texture2D t : register(t0); SamplerState s : register(s0); float4 ps(float4 p : SV_Position) : SV_Target { return t.Sample(s, p.xy / float2(320, 200)); }");
+    ID3D11SamplerState* samplers[] = {nearest};
+    context->PSSetSamplers(0, 1, samplers);
+    bool small = false;
+    int blocks = 0;
+    for (int after = 0, i = 0; i < 2000 && after < 20; i++) {
+        clear(world, 0, 0, 0, 1);
+        drawInto(world);
+        s.draw(slope);
+        for (LONG k = 0; k < 30; k++) s.part(0, 0, 1, {200 + k * 3, 40, 202 + k * 3, 80});
+        drawInto(s.back);
+        s.draw(copied, {world.read});
+        for (LONG k = 0; k < 6; k++) s.part(1, 1, 1, {200 + k * 3, 150, 201 + k * 3, 190});
+        const Picture p = look(s.back.texture);
+        small = !Smaller::sharp(p);
+        if (small) after++;
+        for (UINT x = 110; x < 150; x++) blocks += (p.at<uint32_t>(x + 1, 100) & 255) <= (p.at<uint32_t>(x, 100) & 255);
+        CHECK(SUCCEEDED(s.chain->Present(0, 0)));
+        Sleep(3);
+    }
+    CHECK(small);
+    if (blocks) printf("info: %d pixels are like the ones beside them\n", blocks);
+    CHECK(blocks == 0);
+}
 // Nothing but one layer of light is between the scene and the text, and now and then there is none of it to be
 // seen, so that it is not drawn. The text is no part of the scene for that.
 TEST(shown_text_sharp_without_light) {
