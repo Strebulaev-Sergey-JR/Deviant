@@ -226,7 +226,7 @@ jobs:
           cut -c 1-1000 out.log | head -n 100
           grep -qE '^[1-9][0-9]* tests, 0 failed' out.log
           LD_PRELOAD=$HOME/turnip/lib/libfreedreno_noop_drm_shim.so FD_GPU_ID=610 VK_DRIVER_FILES="$(ls ~/turnip/share/vulkan/icd.d/*.json)" \
-            ./compiled shaders ps_5_0-bumped ps_5_0-flat_lit ps_5_0-early | tee compiled.log
+            ./compiled shaders ps_5_0-bumped ps_5_0-flat_lit ps_5_0-early ps_5_0-finished | tee compiled.log
           grep -q '^all .2 ' compiled.log
 
   # The formats of phones: no released software driver has them yet, so it is built here.
