@@ -28,21 +28,14 @@ fun Activity.goFullscreen(underCamera: Boolean = false) {
 }
 
 /**
- * The screen is drawn edge to edge, so the content steps back from the camera. Held upright, the top
- * keeps the height of the status bar even while that bar is hidden.
+ * The screen is drawn edge to edge, so the content steps back from the camera, and by no more than it
+ * takes: the status bar is hidden, and its height kept free would be an empty strip over every page.
  */
 private fun Activity.keepClearOfCamera() {
     val content = findViewById<View>(android.R.id.content)
     content.setOnApplyWindowInsetsListener { view, insets ->
         val cutout = insets.displayCutout
-        val statusBar = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            insets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top
-        } else {
-            @Suppress("DEPRECATION")
-            insets.stableInsetTop
-        }
-        val portrait = view.resources.configuration.isPortrait
-        val top = maxOf(cutout?.safeInsetTop ?: 0, if (portrait) statusBar else 0)
+        val top = cutout?.safeInsetTop ?: 0
         // The window is drawn edge to edge, so it is not shrunk for the keyboard: the content is.
         val keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom
         view.setPadding(cutout?.safeInsetLeft ?: 0, top, cutout?.safeInsetRight ?: 0, keyboard)
