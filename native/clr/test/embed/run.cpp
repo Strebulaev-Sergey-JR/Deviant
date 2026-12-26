@@ -1,5 +1,6 @@
-// Plays the player for the benchmark: x64 code that starts an engine and lends it a few functions.
-// Usage: run ENGINE.dll LIBRARIES Bench.dll [bit by bit]
+// Plays the player for programs: x64 code that starts an engine, lends it a few functions and calls
+// the method Run of a class. Usage: run ENGINE.dll LIBRARIES PROGRAM.dll CLASS [steps]
+// With the last one garbage is collected in steps, as a game's player can ask for.
 #include <windows.h>
 
 #include <cstdint>
@@ -42,7 +43,7 @@ static void say(Text* text) {
 }
 
 int main(int count, char** all) {
-    if (count < 4) return 2;
+    if (count < 5) return 2;
     HMODULE const engine = LoadLibraryA(all[1]);
     if (!engine) { printf("%s cannot be loaded: %lu\n", all[1], GetLastError()); return 1; }
 #define FIND(result, name, parameters) if (!(name = reinterpret_cast<result (*) parameters>(reinterpret_cast<void*>(GetProcAddress(engine, #name))))) { printf("there is no %s\n", #name); return 1; }
@@ -50,7 +51,7 @@ int main(int count, char** all) {
     mono_set_dirs(all[2], all[2]);
     const std::string paths = std::string(all[2]) + '\0' + '\0';
     mono_set_assemblies_path_null_separated(paths.c_str());
-    if (count > 4) mono_gc_set_incremental(1);
+    if (count > 5) mono_gc_set_incremental(1);
     LARGE_INTEGER each, begun, now;
     QueryPerformanceFrequency(&each);
     QueryPerformanceCounter(&begun);
@@ -66,11 +67,14 @@ int main(int count, char** all) {
     int status = 0;
     Image* const image = mono_image_open_from_data_with_name(data.data(), uint32_t(data.size()), 1, &status, 0, all[3]);
     if (!image || !mono_assembly_load_from_full(image, all[3], &status, 0)) { printf("%s is not loaded: %d\n", all[3], status); return 1; }
-    update = mono_class_get_method_from_name(mono_class_from_name(image, "", "Thing"), "Update", 0);
-    QueryPerformanceCounter(&now);
-    printf("start %.1f\n", double(now.QuadPart - begun.QuadPart) * 1000 / double(each.QuadPart));
+    if (Class* const thing = mono_class_from_name(image, "", "Thing")) {
+        update = mono_class_get_method_from_name(thing, "Update", 0);
+        QueryPerformanceCounter(&now);
+        printf("start %.1f\n", double(now.QuadPart - begun.QuadPart) * 1000 / double(each.QuadPart));
+        fflush(stdout);
+    }
     Object* thrown = nullptr;
-    mono_runtime_invoke(mono_class_get_method_from_name(mono_class_from_name(image, "", "Bench"), "Run", 0), nullptr, nullptr, &thrown);
+    mono_runtime_invoke(mono_class_get_method_from_name(mono_class_from_name(image, "", all[4]), "Run", 0), nullptr, nullptr, &thrown);
     if (thrown) { printf("it threw %s\n", mono_class_get_name(mono_object_get_class(thrown))); return 1; }
     printf("over\n");
     fflush(stdout);

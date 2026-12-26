@@ -11,7 +11,7 @@ mkdir -p managed own/x86_64-windows theirs store
 cp "$made"/clr-unity-library/win32/{mscorlib,System,System.Core,System.Configuration,System.Xml,System.Security,Mono.Security}.dll managed/
 mcs -nologo -optimize -nostdlib -target:library -r:managed/mscorlib.dll -r:managed/System.dll -r:managed/System.Core.dll -out:managed/Bench.dll "$here/Bench.cs" || exit 1
 cp "$made/clr-windows/mono-2.0-bdwgc.dll" own/x86_64-windows/
-cp "$made/clr-windows/bench.exe" "$made/clr-windows/clr-prepare.exe" .
+cp "$made/clr-windows/run.exe" "$made/clr-windows/clr-prepare.exe" .
 theirs=$(find "$made/clr-unity-engine" -name mono-2.0-bdwgc.dll | head -1)
 cp "$theirs" mono-2.0-bdwgc.dll
 file mono-2.0-bdwgc.dll own/x86_64-windows/mono-2.0-bdwgc.dll
@@ -25,13 +25,13 @@ run() { # what to call it, and how
   grep -q '^over' out.log || { echo "== $name"; head -c 4000 out.log; }
   sed -n "s/^\(start\|turn\|frames\) /$name &/p" out.log >> all.log
 }
-ours timeout 300 wine clr-prepare.exe ./mono-2.0-bdwgc.dll managed bench.exe store > prepare.log 2>&1 || head -c 3000 store/verdict
+ours timeout 300 wine clr-prepare.exe ./mono-2.0-bdwgc.dll managed run.exe store > prepare.log 2>&1 || head -c 3000 store/verdict
 tail -1 store/verdict
 for turn in 1 2 3; do
-  run theirs theirs timeout 200 wine bench.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll
-  run theirs-in-steps theirs timeout 200 wine bench.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll steps
-  run ours ours timeout 200 wine bench.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll
-  CLR_STORE=store run ours-prepared ours timeout 200 wine bench.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll
+  run theirs theirs timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Bench
+  run theirs-in-steps theirs timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Bench steps
+  run ours ours timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Bench
+  CLR_STORE=store run ours-prepared ours timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Bench
 done
 cat all.log
 echo

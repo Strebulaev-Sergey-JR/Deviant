@@ -100,9 +100,9 @@ jobs:
     concurrency:
       group: clr-windows-${{ github.ref }}
       cancel-in-progress: true
-    needs: [library, unity-library]
+    needs: [library, unity-library, unity-engine]
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
@@ -115,6 +115,10 @@ jobs:
         with:
           name: clr-unity-library
           path: library
+      - uses: actions/download-artifact@v8
+        with:
+          name: clr-unity-engine
+          path: engine
       - name: Install Wine for ARM
         run: |
           curl -fsSL --retry 5 --retry-all-errors -o wine.tar \
@@ -186,6 +190,11 @@ jobs:
           grep -q '^yes' unity/store/verdict
           CLR_STORE=unity/store timeout 120 wine host.exe ./mono-2.0-bdwgc.dll unity/managed unity/managed/Guest.dll native.dll > unity/again.log 2>&1 || echo "ended with $?"
           grep '^all is well' unity/again.log || { head -c 12000 unity/again.log; exit 1; }
+      - name: Compare programs with Unity's own engine
+        if: '!cancelled()'
+        env:
+          DISPLAY: ":9"
+        run: native/clr/test/windows.sh tests library/win32 "$(find engine -name mono-2.0-bdwgc.dll | head -1)"
       - name: Check something large
         if: '!cancelled()'
         env:
