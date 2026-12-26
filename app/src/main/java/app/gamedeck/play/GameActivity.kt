@@ -108,6 +108,18 @@ class GameActivity : Activity(), Desktop.Events {
             Process.killProcess(Process.myPid())
             return
         }
+        // A notification of a talk or a call that outlived its game is no start of one: over to the app.
+        if (launch == 0L) {
+            startActivity(
+                Intent(intent).setClass(this, ShellActivity::class.java)
+                    .setFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+            finish()
+            // Left alive, the process would pass for a running game.
+            if (!started) Process.killProcess(Process.myPid())
+            return
+        }
+        started = true
         marker.writeText(launch.toString())
         appId = intent.getIntExtra(EXTRA_APP, 0)
         // Read by the library if this process ends without the player having asked.
@@ -1015,6 +1027,9 @@ class GameActivity : Activity(), Desktop.Events {
 
     companion object {
         private const val TAG = "Deviant"
+
+        /** Whether this process has a game. */
+        private var started = false
         private const val EXTRA_APP = "app"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_ART = "art"
