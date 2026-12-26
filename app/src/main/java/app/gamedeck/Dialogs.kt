@@ -41,7 +41,14 @@ private fun AlertDialog.layOutButtons() {
     if (shown.isEmpty()) return
     val bar = shown[0].second.parent as ViewGroup
     val panel = bar.parent as ViewGroup
-    val pills = LinearLayout(context).apply {
+    // The window keeps for its buttons only the least height they say they can do with, and gives the
+    // rest to a long list first: all of theirs is that least, or they are cut off.
+    val pills = object : LinearLayout(context) {
+        override fun onMeasure(width: Int, height: Int) {
+            super.onMeasure(width, height)
+            if (minimumHeight != measuredHeight) minimumHeight = measuredHeight
+        }
+    }.apply {
         orientation = if (upright) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         setPadding(px(20), px(4), px(20), px(12))
     }
