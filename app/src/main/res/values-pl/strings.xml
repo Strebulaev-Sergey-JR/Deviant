@@ -763,4 +763,16 @@
     <string name="chat_react_sticker">Zareaguj naklejką</string>
     <string name="chat_search_progress">Szukanie… %1$s · Zatrzymaj</string>
     <string name="download_after_restart">Ponowne uruchomienie przerwało to pobieranie.</string>
+    <string name="report_attach">Dołącz zdjęcia lub filmy</string>
+    <string name="report_attach_note">Do %1$d zdjęć lub filmów, każdy do %2$s. Są wysyłane tylko przyciskiem „Wyślij”.</string>
+    <string name="report_attach_remove">Usuń %1$s</string>
+    <string name="report_attach_large">%1$s jest większy niż %2$s.</string>
+    <string name="report_attach_many">Można dołączyć najwyżej %1$d plików.</string>
+    <string name="report_attach_type">%1$s to nie zdjęcie ani film, który można wysłać.</string>
+    <string name="report_attach_unread">Nie udało się odczytać %1$s.</string>
+    <string name="report_attach_adding">Dodawanie…</string>
+    <string name="report_uploading">Przesyłanie %1$d z %2$d: %3$d%%</string>
+    <string name="report_files_failed">Pliki nie zostały przesłane. Twoja wiadomość jest zachowana. Spróbuj ponownie lub usuń pliki i wyślij sam tekst.</string>
+    <string name="open_scanner">Otwórz skaner Steam</string>
+    <string name="open_scanner_note">Nie zeskanuje ekranu tego telefonu. Steam pokaże ostrzeżenie, bo skaner otwiera inna aplikacja.</string>
 </resources>

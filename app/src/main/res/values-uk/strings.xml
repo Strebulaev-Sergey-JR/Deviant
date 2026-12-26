@@ -763,4 +763,16 @@
     <string name="chat_react_sticker">Реакція стікером</string>
     <string name="chat_search_progress">Шукаємо… %1$s · Стоп</string>
     <string name="download_after_restart">Завантаження перервано перезавантаженням телефона.</string>
+    <string name="report_attach">Додати фото або відео</string>
+    <string name="report_attach_note">До %1$d фото або відео, кожен файл до %2$s. Вони надсилаються лише кнопкою «Надіслати».</string>
+    <string name="report_attach_remove">Прибрати %1$s</string>
+    <string name="report_attach_large">%1$s більший за %2$s.</string>
+    <string name="report_attach_many">Можна додати не більше %1$d файлів.</string>
+    <string name="report_attach_type">%1$s не можна надіслати: це не підтримуване фото чи відео.</string>
+    <string name="report_attach_unread">Не вдалося прочитати %1$s.</string>
+    <string name="report_attach_adding">Додавання…</string>
+    <string name="report_uploading">Завантаження %1$d з %2$d: %3$d%%</string>
+    <string name="report_files_failed">Файли не завантажилися. Ваше повідомлення збережено. Спробуйте ще раз або приберіть файли й надішліть лише текст.</string>
+    <string name="open_scanner">Відкрити сканер Steam</string>
+    <string name="open_scanner_note">Власний екран він не відсканує. Steam покаже попередження, бо сканер відкрито з іншого застосунку.</string>
 </resources>

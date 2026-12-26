@@ -763,4 +763,16 @@
     <string name="chat_react_sticker">ステッカーでリアクション</string>
     <string name="chat_search_progress">検索中… %1$s · 停止</string>
     <string name="download_after_restart">再起動でダウンロードが中断されました。</string>
+    <string name="report_attach">画像や動画を添付</string>
+    <string name="report_attach_note">画像や動画は%1$d件まで、1件%2$sまで。「送信」でのみ送られます。</string>
+    <string name="report_attach_remove">%1$sを削除</string>
+    <string name="report_attach_large">%1$sは%2$sを超えています。</string>
+    <string name="report_attach_many">添付できるのは%1$d件までです。</string>
+    <string name="report_attach_type">%1$sは送信できる画像や動画ではありません。</string>
+    <string name="report_attach_unread">%1$sを読み込めませんでした。</string>
+    <string name="report_attach_adding">追加中…</string>
+    <string name="report_uploading">アップロード中 %1$d/%2$d：%3$d%%</string>
+    <string name="report_files_failed">ファイルをアップロードできませんでした。メッセージは保存されています。もう一度試すか、ファイルを削除して本文だけを送信してください。</string>
+    <string name="open_scanner">Steam のスキャナーを開く</string>
+    <string name="open_scanner_note">この端末自身の画面は読み取れません。別のアプリから開くため、Steam に警告が表示されます。</string>
 </resources>

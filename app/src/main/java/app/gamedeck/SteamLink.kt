@@ -73,7 +73,7 @@ class SteamLink(
         }
         callbacks.subscribe(LoggedOnCallback::class.java) {
             if (it.result == EResult.OK) signedOn.complete(Unit)
-            else signedOn.completeExceptionally(SteamException(it.result.code()))
+            else signedOn.completeExceptionally(SteamException(it.result.code(), "sign-on"))
         }
         callbacks.subscribe(DisconnectedCallback::class.java) {
             signedOn.completeExceptionally(IOException("Steam closed the connection"))

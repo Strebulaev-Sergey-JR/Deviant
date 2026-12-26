@@ -24,6 +24,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import app.gamedeck.Language
+import app.gamedeck.LauncherIcon
 import app.gamedeck.Look
 import app.gamedeck.R
 import app.gamedeck.SessionStore
@@ -299,6 +300,9 @@ class ChatWatch : Service() {
     override fun attachBaseContext(base: Context) = super.attachBaseContext(Language.wrap(base))
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    /** The app was swiped away: with its screens gone, the icon may follow the look. */
+    override fun onTaskRemoved(rootIntent: Intent?) = LauncherIcon.followWhenClosed(applicationContext)
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {

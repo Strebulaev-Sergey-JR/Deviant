@@ -5,9 +5,28 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-/** Steam answered, but refused the request. [result] is Steam's EResult. */
-class SteamException(val result: Int) : IOException("Steam result $result")
+/** Steam answered, but refused [request]. [result] is Steam's EResult. */
+class SteamException(val result: Int, request: String) : IOException("Steam result $result to $request") {
+    init {
+        val line = "  ${SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())} $message"
+        synchronized(told) {
+            if (told.size == TOLD) told.removeFirst()
+            told.addLast(line)
+        }
+    }
+
+    companion object {
+        private const val TOLD = 4
+        private val told = ArrayDeque<String>()
+
+        /** What Steam turned down while this process ran, newest last, for a report. */
+        fun turnedDown(): List<String> = synchronized(told) { told.toList() }
+    }
+}
 
 /**
  * The part of IAuthenticationService the app needs. Request and response bodies carry credentials,
@@ -48,11 +67,6 @@ object SteamAuthApi {
     fun poll(clientId: String, requestId: String): JSONObject =
         post("PollAuthSessionStatus", JSONObject().put("client_id", clientId).put("request_id", requestId))
 
-    /** Throws [SteamException] where Steam no longer takes the sign-in. Changes nothing. */
-    fun check(refreshToken: String, steamId: String) {
-        post("GenerateAccessTokenForApp", JSONObject().put("refresh_token", refreshToken).put("steamid", steamId))
-    }
-
     fun renew(refreshToken: String, steamId: String): JSONObject = post(
         "GenerateAccessTokenForApp",
         JSONObject().put("refresh_token", refreshToken).put("steamid", steamId).put("renewal_type", 1),
@@ -88,7 +102,7 @@ object SteamAuthApi {
         try {
             val status = connection.responseCode
             val result = connection.getHeaderField("x-eresult")?.toIntOrNull()
-            if (result != null && result != 1) throw SteamException(result)
+            if (result != null && result != 1) throw SteamException(result, connection.url.path.removePrefix("/IAuthenticationService/").substringBefore('/'))
             if (status != 200) throw IOException("HTTP $status")
             val body = connection.inputStream.bufferedReader().use { it.readText() }
             done = true

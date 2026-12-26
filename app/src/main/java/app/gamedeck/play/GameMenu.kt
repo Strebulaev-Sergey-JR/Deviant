@@ -57,6 +57,9 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
         if (root.width < root.px(WIDTH)) {
             view.findViewById<LinearLayout>(R.id.menu_rows).orientation = LinearLayout.VERTICAL
             for (column in listOf(left, right)) column.layoutParams = LinearLayout.LayoutParams(-1, -2)
+        } else {
+            // As high as each other, for [level].
+            for (column in listOf(left, right)) column.layoutParams.height = LinearLayout.LayoutParams.MATCH_PARENT
         }
         view.findViewById<View>(R.id.menu_panel).layoutParams.width = minOf(root.width - root.px(20), root.px(WIDTH))
         showClock()
@@ -189,6 +192,7 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
             game.closeMenu()
             game.sendReport()
         }
+        level()
     }
 
     /** Everything about how the game is controlled. */
@@ -232,7 +236,18 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
                 game.change(game.settings.copy(tilting = Tilting.entries[it]))
             }
         }
+        level()
         focus()
+    }
+
+    /** Two columns that end at one height: the last block of the shorter one has taller rows. */
+    private fun level() {
+        if ((view.findViewById<LinearLayout>(R.id.menu_rows)).orientation == LinearLayout.VERTICAL) return
+        for (column in listOf(left, right)) {
+            val group = column.getChildAt(column.childCount - 1) as? LinearLayout ?: continue
+            (group.layoutParams as LinearLayout.LayoutParams).weight = 1f
+            for (i in 0 until group.childCount) (group.getChildAt(i).layoutParams as LinearLayout.LayoutParams).weight = 1f
+        }
     }
 
     private fun speed(rows: Rows, icon: Int, name: Int, note: Int, now: () -> Int, changed: (Int) -> GameSettings) {

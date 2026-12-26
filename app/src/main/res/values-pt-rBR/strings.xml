@@ -763,4 +763,16 @@
     <string name="chat_react_sticker">Reagir com um adesivo</string>
     <string name="chat_search_progress">Buscando… %1$s · Parar</string>
     <string name="download_after_restart">A reinicialização interrompeu este download.</string>
+    <string name="report_attach">Anexar imagens ou vídeos</string>
+    <string name="report_attach_note">Até %1$d imagens ou vídeos, %2$s cada. Só vão com “Enviar”.</string>
+    <string name="report_attach_remove">Remover %1$s</string>
+    <string name="report_attach_large">%1$s é maior que %2$s.</string>
+    <string name="report_attach_many">No máximo %1$d arquivos podem ser anexados.</string>
+    <string name="report_attach_type">%1$s não é uma imagem ou um vídeo que possa ser enviado.</string>
+    <string name="report_attach_unread">Não foi possível ler %1$s.</string>
+    <string name="report_attach_adding">Adicionando…</string>
+    <string name="report_uploading">Enviando %1$d de %2$d: %3$d%%</string>
+    <string name="report_files_failed">Os arquivos não foram enviados. Sua mensagem foi mantida. Tente de novo ou remova os arquivos e envie só o texto.</string>
+    <string name="open_scanner">Abrir o leitor do Steam</string>
+    <string name="open_scanner_note">Ele não lê a tela deste próprio celular. O Steam vai mostrar um aviso, pois o leitor foi aberto por outro app.</string>
 </resources>

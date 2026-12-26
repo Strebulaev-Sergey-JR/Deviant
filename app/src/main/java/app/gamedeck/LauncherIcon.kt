@@ -7,8 +7,9 @@ import android.content.pm.PackageManager
 
 /**
  * The icon on the home screen follows the look. Android lets an app choose only among icons it
- * ships, each an alias in the manifest, and may close the app's screens when the one it was started
- * from is switched off. So it is switched only once the player has left and no game is running.
+ * ships, each an alias in the manifest, and removes the app's task, with all its screens, when the
+ * one that task was started from is switched off. So it is switched only once the app has no screen
+ * left: after the player closed it, not when they only went elsewhere and will come back.
  */
 object LauncherIcon {
     private const val FIRST = "ThemeMidnight"
@@ -23,12 +24,11 @@ object LauncherIcon {
         return if (accent == "Green") FIRST else "Accent$accent"
     }
 
-    fun followWhenAway(context: Context) {
-        val running = context.getSystemService(ActivityManager::class.java).runningAppProcesses ?: return
-        val inSight = running.any {
-            it.processName.endsWith(":game") || it.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
-        }
-        if (inSight) return
+    fun followWhenClosed(context: Context) {
+        // A task that has gone meanwhile cannot be asked, and holds nothing.
+        val open = context.getSystemService(ActivityManager::class.java).appTasks
+            .any { task -> runCatching { task.taskInfo.numActivities }.getOrDefault(0) > 0 }
+        if (open) return
         val packages = context.packageManager
         fun component(name: String) = ComponentName(context.packageName, "app.gamedeck.icon.$name")
         fun on(name: String) = when (packages.getComponentEnabledSetting(component(name))) {

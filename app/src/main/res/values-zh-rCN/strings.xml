@@ -763,4 +763,16 @@
     <string name="chat_react_sticker">用贴纸回应</string>
     <string name="chat_search_progress">正在搜索… %1$s · 停止</string>
     <string name="download_after_restart">手机重启中断了此下载。</string>
+    <string name="report_attach">添加图片或视频</string>
+    <string name="report_attach_note">最多 %1$d 个图片或视频，每个不超过 %2$s。仅通过“发送”上传。</string>
+    <string name="report_attach_remove">移除 %1$s</string>
+    <string name="report_attach_large">%1$s 超过 %2$s。</string>
+    <string name="report_attach_many">最多只能添加 %1$d 个文件。</string>
+    <string name="report_attach_type">%1$s 不是可发送的图片或视频。</string>
+    <string name="report_attach_unread">无法读取 %1$s。</string>
+    <string name="report_attach_adding">正在添加…</string>
+    <string name="report_uploading">正在上传第 %1$d 个，共 %2$d 个：%3$d%%</string>
+    <string name="report_files_failed">文件未能上传。您的留言已保留。请重试，或移除文件后只发送文字。</string>
+    <string name="open_scanner">打开 Steam 扫码器</string>
+    <string name="open_scanner_note">它无法扫描本机屏幕。由于是从其他应用打开扫码器，Steam 会显示警告。</string>
 </resources>

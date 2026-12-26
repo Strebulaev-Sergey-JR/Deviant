@@ -78,6 +78,23 @@
                         android:layout_width="236dp"
                         android:layout_marginTop="6dp"
                         android:text="@string/use_password" />
+
+                    <!-- For a code shown on another screen: Steam's scanner, or its page in the store. -->
+                    <Button
+                        android:id="@+id/open_scanner"
+                        style="@style/Secondary"
+                        android:layout_width="236dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:minHeight="48dp"
+                        android:text="@string/open_scanner" />
+
+                    <TextView
+                        style="@style/Note"
+                        android:layout_width="236dp"
+                        android:layout_marginTop="6dp"
+                        android:gravity="center"
+                        android:text="@string/open_scanner_note" />
                 </LinearLayout>
 
                 <app.gamedeck.FormLayout

@@ -2,12 +2,16 @@ package app.gamedeck
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.widget.ArrayAdapter
+import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.TextView
 import android.widget.Toast
@@ -16,11 +20,54 @@ import android.widget.Toast
 fun AlertDialog.Builder.showFullscreen(): AlertDialog {
     val dialog = create()
     dialog.show()
+    dialog.layOutButtons()
     dialog.window?.insetsController?.apply {
         systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         hide(WindowInsets.Type.systemBars())
     }
     return dialog
+}
+
+/**
+ * Android's own row of worded buttons goes crooked once they do not fit. Here they are pills of one
+ * width: one under another on a phone held upright, side by side when it is held sideways.
+ */
+private fun AlertDialog.layOutButtons() {
+    val upright = context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+    // What is asked for comes first in a column and last in a row.
+    val order = listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEUTRAL, AlertDialog.BUTTON_NEGATIVE)
+        .let { if (upright) it else listOf(it[2], it[1], it[0]) }
+    val shown = order.mapNotNull { which -> getButton(which)?.takeIf { it.visibility == View.VISIBLE }?.let { which to it } }
+    if (shown.isEmpty()) return
+    val bar = shown[0].second.parent as ViewGroup
+    val panel = bar.parent as ViewGroup
+    val pills = LinearLayout(context).apply {
+        orientation = if (upright) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        setPadding(px(20), px(4), px(20), px(12))
+    }
+    for ((which, button) in shown) {
+        val main = which == AlertDialog.BUTTON_POSITIVE
+        val colour = button.context.themed(if (main) R.attr.onAccent else R.attr.text)
+        bar.removeView(button)
+        button.setBackgroundResource(if (main) R.drawable.bg_button else R.drawable.bg_button_second)
+        // A button that cannot be pressed yet has its words faded.
+        button.setTextColor(
+            ColorStateList(
+                arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+                intArrayOf(colour and 0x00FFFFFF or 0x66000000, colour),
+            ),
+        )
+        button.minHeight = button.px(48)
+        button.gravity = Gravity.CENTER
+        pills.addView(
+            button,
+            LinearLayout.LayoutParams(if (upright) -1 else 0, -2, if (upright) 0f else 1f).apply {
+                setMargins(button.px(4), button.px(4), button.px(4), button.px(4))
+            },
+        )
+    }
+    panel.removeView(bar)
+    panel.addView(pills)
 }
 
 /**

@@ -584,7 +584,7 @@ class GameActivity : Activity(), Desktop.Events {
                 browser?.look(programs, steamState() == "signed")
                 trial?.look(SystemClock.elapsedRealtime())
                 // What a game draws, and not just any window: that may be one that says why it does not start.
-                if (trial?.wantsPicture == true) runOnUiThread { desktop?.surface()?.let { trial?.lookAt(it) } }
+                if (trial?.wantsPicture == true) runOnUiThread { desktop?.let { trial?.lookAt(it) } }
                 else if (trial?.wantsPicture == false) runOnUiThread(::reveal)
             }
             val settled = seconds > SETTLED_AFTER && browser?.settled != false
@@ -828,7 +828,7 @@ class GameActivity : Activity(), Desktop.Events {
         if (!visible) return
         // The picture of a game that was stopped is empty until it has drawn again.
         val early = pictureFrom - SystemClock.elapsedRealtime()
-        if (early <= 0) Screenshot.take(this, title(), desktop?.surface())
+        if (early <= 0) Screenshot.take(this, title(), desktop)
         else root.postDelayed(::takeScreenshot, minOf(early, FIRST_PICTURE))
     }
 
@@ -1048,9 +1048,10 @@ class GameActivity : Activity(), Desktop.Events {
         }
     }
 
-    /** A photo chosen for a friend. */
+    /** A photo chosen for a friend, or what is to go with a report. */
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         social?.picked(requestCode, data)
+        ReportDialog.picked(this, requestCode, resultCode, data)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {

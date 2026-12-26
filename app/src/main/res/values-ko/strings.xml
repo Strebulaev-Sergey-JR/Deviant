@@ -763,4 +763,16 @@
     <string name="chat_react_sticker">스티커로 반응</string>
     <string name="chat_search_progress">검색 중… %1$s · 중지</string>
     <string name="download_after_restart">다시 시작되어 다운로드가 중단되었습니다.</string>
+    <string name="report_attach">사진 또는 동영상 첨부</string>
+    <string name="report_attach_note">사진 또는 동영상 최대 %1$d개, 각 %2$s까지. ‘보내기’로만 전송됩니다.</string>
+    <string name="report_attach_remove">%1$s 삭제</string>
+    <string name="report_attach_large">%1$s 파일이 %2$s보다 큽니다.</string>
+    <string name="report_attach_many">파일은 최대 %1$d개까지 첨부할 수 있습니다.</string>
+    <string name="report_attach_type">%1$s 파일은 보낼 수 있는 사진이나 동영상이 아닙니다.</string>
+    <string name="report_attach_unread">%1$s 파일을 읽을 수 없습니다.</string>
+    <string name="report_attach_adding">추가하는 중…</string>
+    <string name="report_uploading">업로드 중 %1$d/%2$d: %3$d%%</string>
+    <string name="report_files_failed">파일을 업로드하지 못했습니다. 메시지는 보관됩니다. 다시 시도하거나 파일을 삭제하고 글만 보내세요.</string>
+    <string name="open_scanner">Steam 스캐너 열기</string>
+    <string name="open_scanner_note">이 휴대전화의 화면은 스캔할 수 없습니다. 다른 앱에서 여는 것이므로 Steam에 경고가 표시됩니다.</string>
 </resources>

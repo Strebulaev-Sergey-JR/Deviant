@@ -25,6 +25,7 @@ import app.gamedeck.play.AntiCheat
 import app.gamedeck.play.GameActivity
 import app.gamedeck.play.LaunchOptions
 import app.gamedeck.play.Report
+import app.gamedeck.play.ReportDialog
 import app.gamedeck.steam.CallView
 import app.gamedeck.steam.Chat
 import app.gamedeck.steam.ChatAlerts
@@ -422,10 +423,9 @@ class ShellActivity : Activity() {
         window.decorView.removeCallbacks(watchBars)
         if (::steam.isInitialized) steam.pause()
         super.onStop()
-        // A moment later it is clear whether the player left or only went on to another screen of ours.
+        // A moment later it is clear whether the app was closed or only left.
         val app = applicationContext
-        // Not during a talk: changing the icon may take the app's screens with it.
-        if (!::steam.isInitialized || !steam.talking) Handler(Looper.getMainLooper()).postDelayed({ LauncherIcon.followWhenAway(app) }, 1000)
+        Handler(Looper.getMainLooper()).postDelayed({ LauncherIcon.followWhenClosed(app) }, 1000)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -463,7 +463,10 @@ class ShellActivity : Activity() {
         }
     }
 
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) = asks.chosen(requestCode, resultCode, data)
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        asks.chosen(requestCode, resultCode, data)
+        ReportDialog.picked(this, requestCode, resultCode, data)
+    }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         if (requestCode == ChatWatch.ASKED) ChatWatch.start(this) else asks.permitted(requestCode, grantResults)

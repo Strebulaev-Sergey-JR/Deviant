@@ -763,4 +763,16 @@
     <string name="chat_react_sticker">Reaccionar con un sticker</string>
     <string name="chat_search_progress">Buscando… %1$s · Parar</string>
     <string name="download_after_restart">El reinicio ha interrumpido esta descarga.</string>
+    <string name="report_attach">Adjuntar imágenes o vídeos</string>
+    <string name="report_attach_note">Hasta %1$d imágenes o vídeos, %2$s cada uno. Solo se envían con «Enviar».</string>
+    <string name="report_attach_remove">Quitar %1$s</string>
+    <string name="report_attach_large">%1$s supera %2$s.</string>
+    <string name="report_attach_many">Se pueden adjuntar como máximo %1$d archivos.</string>
+    <string name="report_attach_type">%1$s no es una imagen o un vídeo que se pueda enviar.</string>
+    <string name="report_attach_unread">No se pudo leer %1$s.</string>
+    <string name="report_attach_adding">Añadiendo…</string>
+    <string name="report_uploading">Subiendo %1$d de %2$d: %3$d%%</string>
+    <string name="report_files_failed">Los archivos no se subieron. Tu mensaje se conserva. Inténtalo de nuevo o quita los archivos y envía solo el texto.</string>
+    <string name="open_scanner">Abrir el escáner de Steam</string>
+    <string name="open_scanner_note">No puede escanear la pantalla de este mismo teléfono. Steam mostrará un aviso porque el escáner se abre desde otra app.</string>
 </resources>

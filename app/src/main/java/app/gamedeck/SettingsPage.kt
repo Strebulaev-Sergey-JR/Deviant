@@ -134,8 +134,11 @@ class SettingsPage(
         if (now.expiresAt in 1..System.currentTimeMillis() / 1000) return showSignIn(R.string.sign_in_refused, R.color.caution)
         checkingSignIn = true
         showSignIn(R.string.sign_in_checking)
+        val app = activity.applicationContext
         worker.execute {
-            val answer = runCatching { SteamAuthApi.check(now.refreshToken, now.steamId) }
+            // Signing on is what the app itself does with the saved sign-in. Asking the website for a token
+            // does not tell: it turns down the sign-in of a Steam client, good or not.
+            val answer = runCatching { SteamLink(now, SteamLink.loginId(app) xor CHECK_LOGIN).close() }
             activity.runOnUiThread {
                 checkingSignIn = false
                 if (activity.isDestroyed) return@runOnUiThread
@@ -362,5 +365,10 @@ class SettingsPage(
         report.visibility = if (begun && detailsShown) View.VISIBLE else View.GONE
         if (follows) report.post { report.requestRectangleOnScreen(Rect(0, report.height - 1, report.width, report.height), true) }
         view<View>(R.id.windows_copy).visibility = if (begun && !WindowsTest.running) View.VISIBLE else View.GONE
+    }
+
+    private companion object {
+        /** Its own sign-on, so that asking pushes none of the others out. */
+        const val CHECK_LOGIN = 0x43484B31
     }
 }

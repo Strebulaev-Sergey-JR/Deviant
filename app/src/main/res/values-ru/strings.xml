@@ -763,4 +763,16 @@
     <string name="chat_react_sticker">Реакция стикером</string>
     <string name="chat_search_progress">Ищем… %1$s · Стоп</string>
     <string name="download_after_restart">Загрузка прервана перезагрузкой телефона.</string>
+    <string name="report_attach">Прикрепить фото или видео</string>
+    <string name="report_attach_note">До %1$d фото или видео, каждый файл до %2$s. Они уходят только по кнопке «Отправить».</string>
+    <string name="report_attach_remove">Убрать %1$s</string>
+    <string name="report_attach_large">%1$s больше %2$s.</string>
+    <string name="report_attach_many">Можно прикрепить не больше %1$d файлов.</string>
+    <string name="report_attach_type">%1$s нельзя отправить: это не подходящее фото или видео.</string>
+    <string name="report_attach_unread">Не удалось прочитать %1$s.</string>
+    <string name="report_attach_adding">Добавление…</string>
+    <string name="report_uploading">Загрузка %1$d из %2$d: %3$d%%</string>
+    <string name="report_files_failed">Файлы не загрузились. Ваше сообщение сохранено. Попробуйте ещё раз или уберите файлы и отправьте только текст.</string>
+    <string name="open_scanner">Открыть сканер Steam</string>
+    <string name="open_scanner_note">Свой же экран он не отсканирует. Steam покажет предупреждение, потому что сканер открыт из другого приложения.</string>
 </resources>

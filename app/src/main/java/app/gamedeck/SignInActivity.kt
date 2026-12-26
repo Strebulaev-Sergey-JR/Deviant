@@ -1,10 +1,12 @@
 package app.gamedeck
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.drawable.BitmapDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -40,6 +42,7 @@ class SignInActivity : Activity() {
         setContentView(R.layout.activity_sign_in)
         arrange(resources.configuration)
         view<Button>(R.id.use_password).setOnClickListener { SignIn.showPassword() }
+        view<Button>(R.id.open_scanner).setOnClickListener { openScanner() }
         view<Button>(R.id.password_back).setOnClickListener { SignIn.showQr() }
         view<Button>(R.id.guard_back).setOnClickListener { SignIn.showQr() }
         view<Button>(R.id.password_submit).setOnClickListener { submitPassword() }
@@ -165,6 +168,20 @@ class SignInActivity : Activity() {
         )
     }
 
+    /**
+     * The Steam app answers a challenge link by opening its own scanner under a warning, never by
+     * approving the sign-in, so the link is only the way to that scanner.
+     */
+    private fun openScanner() {
+        val link = shownUrl.takeUnless { it.isNullOrEmpty() } ?: ANY_CHALLENGE
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(STEAM_APP))
+        } catch (e: ActivityNotFoundException) {
+            val store = Uri.parse("https://play.google.com/store/apps/details?id=$STEAM_APP")
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, store)) }
+        }
+    }
+
     private fun submitPassword() = SignIn.submitPassword(
         view<EditText>(R.id.account_name).text.toString(),
         view<EditText>(R.id.password).text.toString(),
@@ -190,4 +207,11 @@ class SignInActivity : Activity() {
     }
 
     private fun <T : View> view(id: Int): T = findViewById(id)
+
+    private companion object {
+        const val STEAM_APP = "com.valvesoftware.android.steam.community"
+
+        /** Of the shape Steam takes for a challenge, for while there is no code to show yet. */
+        const val ANY_CHALLENGE = "https://s.team/q/1/0"
+    }
 }

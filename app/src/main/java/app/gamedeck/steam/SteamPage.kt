@@ -516,6 +516,7 @@ class SteamPage(
     /** Where the player is, for the app to come back to after it was closed to make room for a game. */
     fun save() = Bundle().apply {
         putInt(TAB, tab)
+        putBoolean(ORIGINAL, original)
         stacks.forEachIndexed { index, screens ->
             val kept = screens.mapIndexedNotNull { depth, screen ->
                 screen.keep()?.apply {
@@ -529,20 +530,28 @@ class SteamPage(
 
     fun restore(state: Bundle) {
         tab = state.getInt(TAB).coerceIn(stacks.indices)
+        // The look may have been changed meanwhile: the same place then takes another kind of screen.
+        val changed = state.getBoolean(ORIGINAL, original) != original
         stacks.forEachIndexed { index, screens ->
             if (screens.isNotEmpty()) return@forEachIndexed
             @Suppress("DEPRECATION")
             val kept = state.getParcelableArrayList<Bundle>("$SCREENS$index").orEmpty()
             for (one in kept) {
-                val address = one.getString(ADDRESS)
+                // Steam's original look is the website alone, so a game's page is its address there.
+                val address = one.getString(ADDRESS) ?: "$STORE/app/${one.getInt(APP)}/".takeIf { original }
                 if (one.getBoolean(BASE)) {
                     screens.add(start(index).also { if (address != null) (it as? WebScreen)?.returnTo(address) })
-                    continue
+                    // Where the website was left goes on top of the start that the app's look has of its own.
+                    if (!changed || original || address == null || isFront(address)) continue
                 }
                 if (screens.isEmpty()) screens.add(start(index))
                 val title = one.getString(TITLE)
-                val screen = if (address == null) ProductPage(this, one.getInt(APP))
-                else WebScreen(this, address, title, learns = title == null).also { it.returnTo(address) }
+                val game = if (changed && !original) address?.let { appOf(Uri.parse(it)) } else null
+                val screen = when {
+                    address == null -> ProductPage(this, one.getInt(APP))
+                    game != null -> ProductPage(this, game)
+                    else -> WebScreen(this, address, title, learns = title == null).also { it.returnTo(address) }
+                }
                 screens.add(screen.also { it.cameFrom = one.getInt(FROM) })
             }
         }
@@ -590,11 +599,18 @@ class SteamPage(
         private const val SCREENS = "screens"
         private const val BASE = "base"
         private const val FROM = "from"
+        private const val ORIGINAL = "original"
         private const val LARGEST_TAB = 13
         private const val SMALLEST_TAB = 9
 
         /** Test builds set this; see [chat]. */
         var stand: (() -> Talks)? = null
+
+        /** Whether [address] is the front page of the store or of the community. */
+        private fun isFront(address: String): Boolean {
+            val at = Uri.parse(address)
+            return (at.host == "store.steampowered.com" || at.host == "steamcommunity.com") && at.pathSegments.isEmpty()
+        }
 
         /** The game whose store page [address] is, if it is one. */
         fun appOf(address: Uri): Int? {

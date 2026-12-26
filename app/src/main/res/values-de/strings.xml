@@ -763,4 +763,16 @@
     <string name="chat_react_sticker">Mit Sticker reagieren</string>
     <string name="chat_search_progress">Suche… %1$s · Stopp</string>
     <string name="download_after_restart">Der Neustart hat diesen Download unterbrochen.</string>
+    <string name="report_attach">Bilder oder Videos anhängen</string>
+    <string name="report_attach_note">Bis zu %1$d Bilder oder Videos, je höchstens %2$s. Sie werden nur mit „Senden“ übertragen.</string>
+    <string name="report_attach_remove">%1$s entfernen</string>
+    <string name="report_attach_large">%1$s ist größer als %2$s.</string>
+    <string name="report_attach_many">Höchstens %1$d Dateien können angehängt werden.</string>
+    <string name="report_attach_type">%1$s ist kein Bild oder Video, das gesendet werden kann.</string>
+    <string name="report_attach_unread">%1$s konnte nicht gelesen werden.</string>
+    <string name="report_attach_adding">Wird hinzugefügt…</string>
+    <string name="report_uploading">Hochladen %1$d von %2$d: %3$d%%</string>
+    <string name="report_files_failed">Die Dateien wurden nicht hochgeladen. Deine Nachricht bleibt erhalten. Versuche es erneut oder entferne die Dateien und sende nur den Text.</string>
+    <string name="open_scanner">Steam-Scanner öffnen</string>
+    <string name="open_scanner_note">Den Bildschirm dieses Telefons kann er nicht scannen. Steam zeigt eine Warnung, weil der Scanner aus einer anderen App geöffnet wird.</string>
 </resources>

@@ -767,4 +767,16 @@
     <string name="chat_react_sticker">React with a sticker</string>
     <string name="chat_search_progress">Searching… %1$s · Stop</string>
     <string name="download_after_restart">The restart cut this download off.</string>
+    <string name="report_attach">Attach pictures or videos</string>
+    <string name="report_attach_note">Up to %1$d pictures or videos, %2$s each. They go only with “Send”.</string>
+    <string name="report_attach_remove">Remove %1$s</string>
+    <string name="report_attach_large">%1$s is larger than %2$s.</string>
+    <string name="report_attach_many">At most %1$d files can be attached.</string>
+    <string name="report_attach_type">%1$s is not a picture or video that can be sent.</string>
+    <string name="report_attach_unread">%1$s could not be read.</string>
+    <string name="report_attach_adding">Adding…</string>
+    <string name="report_uploading">Uploading %1$d of %2$d: %3$d%%</string>
+    <string name="report_files_failed">The files were not uploaded. Your message is kept. Try again, or remove the files and send the text alone.</string>
+    <string name="open_scanner">Open Steam’s scanner</string>
+    <string name="open_scanner_note">It cannot scan this phone’s own screen. Steam will show a warning, as the scanner is opened from another app.</string>
 </resources>
