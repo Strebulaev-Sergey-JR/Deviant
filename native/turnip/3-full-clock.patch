@@ -15,7 +15,7 @@ and when the game is gone, however it went.
 
 --- a/src/freedreno/vulkan/tu_knl_kgsl.cc
 +++ b/src/freedreno/vulkan/tu_knl_kgsl.cc
-@@ -8,6 +8,13 @@
+@@ -8,8 +8,15 @@
  #include <linux/dma-heap.h>
  #include <poll.h>
  #include <stdint.h>
@@ -29,6 +29,8 @@ and when the game is gone, however it went.
 +#include <sys/wait.h>
 +#include <unistd.h>
  
+ #define __user
+ #include "ion/ion.h"
 @@ -1494,6 +1501,190 @@ kgsl_bind_finalize(struct tu_kgsl_queue_submit *submit)
     }
  }
