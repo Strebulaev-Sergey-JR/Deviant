@@ -25,8 +25,7 @@ public:
     // long the game itself takes for a frame, in microseconds.
     void shows(VkExtent2D screen, uint32_t period, uint32_t game);
     // The picture that was last laid over the whole screen. A game may draw all it shows smaller than the screen,
-    // as its own settings say; then its scene is as small as its player wants it, and only effects that are
-    // dear are drawn smaller still.
+    // as its own settings say; then that is the size of its scene, which is drawn smaller from there.
     void laid(VkExtent2D picture);
 
     // Whether an image can be drawn smaller and made large again.
@@ -44,9 +43,8 @@ public:
     uint32_t level() const { return level_; }
     VkExtent2D size() const { return size_; }
     VkExtent2D screen() const { return screen_; }
-    // The size of the game's own pictures, and whether that is less than the screen's.
+    // The size of the game's own pictures.
     VkExtent2D whole() const { return whole_; }
-    bool partly() const { return !same(whole_, screen_); }
     // How much smaller each side is.
     float across() const { return float(size_.width) / float(whole_.width); }
     float down() const { return float(size_.height) / float(whole_.height); }

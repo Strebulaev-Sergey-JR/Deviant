@@ -190,8 +190,8 @@ bool Scene::next(bool any, bool apart) {
     // Between two scenes there is often a picture or a film for a while.
     without_ = any ? 0 : std::min(without_ + 1, 1000u);
     if (without_ && without_ < 300) return false;
-    // When the text is part of the scene it has to stay readable. An effect alone holds none.
-    lowest_ = without_ ? 0 : apart || partly() ? Level::COUNT - 1 : 1;
+    // When the text is part of the scene it has to stay readable.
+    lowest_ = without_ ? 0 : apart ? Level::COUNT - 1 : 1;
     const uint32_t level = without_ ? 0 : fixed_ >= 0 ? uint32_t(fixed_) : std::min(steps_.now(), lowest_);
     if (level == level_) return false;
     level_ = level;

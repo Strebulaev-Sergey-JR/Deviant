@@ -235,7 +235,19 @@ private:
         bool act = false, write = false;
     };
     Depths depths() const;
-    void grow(Image& image, const char* why);
+    // [upon]: the view a pass is about to draw into, when that pass can begin with making the image large.
+    void grow(Image& image, const char* why, const View* upon = nullptr);
+    // All it takes to draw one image large.
+    struct Larger {
+        Scene::Growing how;
+        VkDescriptorSet set;
+        std::array<float, 4> sizes;
+        VkExtent2D to;
+    };
+    static void drawLarger(const Vk& vk, VkCommandBuffer c, const Larger& larger);
+    // Waiting for the pass that is about to begin, and the picture it is for.
+    Larger larger_ = {};
+    const Image* largerIn_ = nullptr;
     void shrink(Image& image);
     // Has to do again and again what would not be needed were it as large as the game asked for.
     void strange(Image& image);
@@ -275,6 +287,8 @@ private:
     // Looks at everything a stage has bound; true when a barrier must come first.
     bool stageConflicts(Stage stage, bool mark);
     bool drawConflicts(bool mark);
+    // What the last look for conflicts went over, and whether it is written.
+    std::vector<std::pair<Resource*, bool>> touched_;
     void beginPass();
     // [cut]: the chip may begin with what there is if it has nothing else to do.
     void endPass(bool cut = true);
@@ -347,6 +361,9 @@ private:
     std::vector<PassTime> timed_;
     uint64_t timedIn_ = 0;
     uint32_t timedPeriod_ = 0;
+    // The frame whose draws are asked about one by one takes several times as long as others, which is seen.
+    static constexpr uint32_t ASK_EVERY = 12;
+    uint32_t timedFrames_ = 0;
     bool timing_ = false;
     QueryPools::Shared stamp(VkCommandBuffer c);
     void tellPasses();
@@ -412,8 +429,6 @@ private:
     Order order_;
     // What is drawn next leaves nothing of what was there before.
     bool replaces_ = false;
-    // What is drawn next is an effect that is dear and leaves nothing of what was there, see Order.
-    bool dear_now_ = false;
     void laidBy(const Image& screen);
     // The pass goes without the depth that is set, which has no part in it and would have to be made another size.
     bool depthOut_ = false;
@@ -454,6 +469,7 @@ private:
     std::array<D3D11_RECT, 16> scissors_ = {};
     Ref<InputLayout> layout_;
     VertexBuffer vertexBuffers_[32];
+    uint32_t vertexSlots_ = 0;  // a bit for each that has a buffer
     Ref<Buffer> indexBuffer_;
     VkIndexType indexType_ = VK_INDEX_TYPE_UINT16;
     uint32_t indexOffset_ = 0;

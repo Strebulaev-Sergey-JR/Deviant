@@ -121,6 +121,17 @@ void keep(const Long& frame) {
 
 bool wanted() { return !place().empty(); }
 
+// How many seconds pass between two writings of the figures.
+static LONGLONG every() {
+    static const LONGLONG seconds = [] {
+        char value[8];
+        const DWORD length = GetEnvironmentVariableA("GAMEDECK_PACE_EVERY", value, sizeof value);
+        return LONGLONG(length && length < sizeof value ? std::max(std::atoi(value), 1) : 15);
+    }();
+    return seconds;
+}
+bool often() { return every() < 15; }
+
 bool stoppedSince(LONGLONG from) {
     // Whoever is the first to go on finds out.
     AcquireSRWLockExclusive(&beatLock);
@@ -187,12 +198,7 @@ void frame(uint32_t width, uint32_t height) {
     }
     if (!since) since = t;
     last = t;
-    static const LONGLONG every = [] {
-        char value[8];
-        const DWORD length = GetEnvironmentVariableA("GAMEDECK_PACE_EVERY", value, sizeof value);
-        return LONGLONG(length && length < sizeof value ? std::max(std::atoi(value), 1) : 15);
-    }();
-    if (t - since < every * second() || !frames) return ReleaseSRWLockExclusive(&lock);
+    if (t - since < every() * second() || !frames) return ReleaseSRWLockExclusive(&lock);
     static const std::string program = [] {
         char path[MAX_PATH] = {};
         GetModuleFileNameA(nullptr, path, sizeof path - 1);

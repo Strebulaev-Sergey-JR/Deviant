@@ -94,6 +94,8 @@ private:
     LONGLONG start_;
 };
 
+// Whether the figures are written down more often than in a game that is played, as a test does.
+bool often();
 // Whether anybody reads the figures.
 bool wanted();
 // Called by the game's thread for each frame. Every so often it writes down how the time went.
