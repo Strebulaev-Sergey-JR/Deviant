@@ -23,7 +23,7 @@ run() { # what to call it, and how
   shift
   "$@" > out.log 2>&1 || echo "$name ended with $?"
   grep -q '^over' out.log || { echo "== $name"; head -c 4000 out.log; }
-  sed -n "s/^\(start\|turn\|frames\|large\|paced\|memory\) /$name &/p" out.log | tee -a all.log
+  sed -n "s/^\(start\|turn\|rounds\|frames\|large\|paced\|memory\) /$name &/p" out.log | tee -a all.log
 }
 ours timeout 300 wine clr-prepare.exe ./mono-2.0-bdwgc.dll managed run.exe store > prepare.log 2>&1 || head -c 3000 store/verdict
 tail -1 store/verdict
@@ -53,6 +53,11 @@ time.sleep(600)' $left > taken &
   done
   kill $holder; wait $holder 2> /dev/null
 done
+for turn in 1 2 3; do
+  run theirs theirs timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Fresh
+  run ours ours timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Fresh
+  CLR_STORE=store run ours-prepared ours timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Fresh
+done
 run theirs-free theirs timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Level
 run theirs-free-in-steps theirs timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Level steps
 run ours-free ours timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Level
@@ -65,7 +70,7 @@ awk '
   $2 == "turn" { least($1 " first " $3, $4); least($1 " later " $3, $5); if (!($3 in seen)) { seen[$3] = 1; order[++count] = $3 }
     if ($3 in result && result[$3] != $6) print "the results of " $3 " differ: " result[$3] " and " $6
     result[$3] = $6 }
-  $2 == "memory" { least($1 " memory", $3) }
+  $2 == "memory" && !(($1 " memory") in best) { best[$1 " memory"] = $3 }   # that of the first, with everything in it
   $2 == "frames" || $2 == "large" { for (n = 3; n <= 9; n++) if (n == 6) most($1 " " $2 " " n, $n); else least($1 " " $2 " " n, $n) }   # of the longest the worst
   END {
     printf "%-14s %10s %10s %10s   %10s %10s %8s\n", "best of 3, ms", "first", "ours", "prepared", "later", "ours", "times"
