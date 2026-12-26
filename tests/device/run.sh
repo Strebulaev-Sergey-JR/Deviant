@@ -557,5 +557,25 @@ for name in tabtip start cmd conhost steamwebhelper; do
     if grep -q "$name\.exe" "$results/game-steam.ps.txt"; then say "FAIL no $name beside the game"; failed=1; else say "PASS no $name beside the game"; fi
 done
 
+say "Valve's client goes once no game has needed it for a week"
+on am force-stop $package
+as_app "mkdir -p \"$steam/userdata/1\" && touch \"$steam/userdata/1/save\""
+start window.exe ""
+wait_for '^window' 180
+as_app "ls \"$steam\"" > "$results/steam-lately.txt"
+check "it stays while a game may still need it" '^steam\.exe' "$results/steam-lately.txt"
+on am force-stop $package
+as_app "rm -rf files/games/999 && touch -t 202001010000 \"$steam/steam.exe\" && find \"$steam/logs\" -type f -exec touch -t 202001010000 {} +"
+start window.exe ""
+wait_for '^window' 180
+for _ in $(seq 20); do
+    as_app "ls files/wine/prefix/drive_c" | grep -q gamedeck-gone || break
+    sleep 3
+done
+as_app "ls files/wine/prefix/drive_c \"$steam\"" | tr -d '\r' > "$results/steam-gone.txt"
+if grep -qiE '^(steam\.exe|package|logs|gamedeck-gone)$' "$results/steam-gone.txt"; then say "FAIL its files are gone"; failed=1; else say "PASS its files are gone"; fi
+as_app "ls \"$steam/userdata/1\"" > "$results/steam-kept.txt"
+check "what it keeps for the player stays" '^save' "$results/steam-kept.txt"
+
 head -50 "$results"/*.test.log
 exit $failed

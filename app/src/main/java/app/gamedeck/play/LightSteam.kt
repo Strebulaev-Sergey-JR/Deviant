@@ -641,11 +641,14 @@ class LightSteam private constructor(
 
         private val LIBRARIES = listOf("steamclient64.dll", "steamclient.dll")
 
+        /** Whether the light one does for this game and this player, who may have it from somebody else. */
+        fun fits(context: Context, session: Session, appId: Int) = session.steamId.toLongOrNull() != null &&
+            SteamChoice.light(context, appId) && Library.cached(context, session.steamId).any { it.appId == appId }
+
         /** The light Steam for a game, or null for one that has to have Valve's client. Not for the main thread. */
         fun begin(context: Context, appId: Int): LightSteam? {
             val session = SessionStore(context).load() ?: return null
-            if (session.steamId.toLongOrNull() == null || !SteamChoice.light(context, appId)) return null
-            if (Library.cached(context, session.steamId).none { it.appId == appId }) return null
+            if (!fits(context, session, appId)) return null
             // What is being sent from an earlier game gives way.
             SteamLater.stop(context)
             val until = SystemClock.elapsedRealtime() + 10_000

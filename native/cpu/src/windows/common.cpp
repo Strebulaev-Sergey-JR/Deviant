@@ -22,7 +22,7 @@ Places& places() { return *std::launder(reinterpret_cast<Places*>(placesRoom)); 
 Watch& watch() { return *std::launder(reinterpret_cast<Watch*>(watchRoom)); }
 
 bool begin(bool wide, bool (*foreign)(void*, uint64_t), const void* leave) {
-    new (pagesRoom) Pages;
+    new (pagesRoom) Pages(foreign);
     new (modulesRoom) Modules;
     new (placesRoom) Places;
     new (watchRoom) Watch;
@@ -36,7 +36,7 @@ bool begin(bool wide, bool (*foreign)(void*, uint64_t), const void* leave) {
     facts.loads = options.loads;
     facts.stores = options.stores;
     facts.processors = nt::processors();
-    options.read = [](void*, uint64_t from, uint8_t* to, size_t count) { return pages().read(from, to, count); };
+    options.read = [](void*, uint64_t from, uint8_t* to, size_t count, bool guess) { return pages().read(from, to, count, guess); };
     options.care = [](void*, uint64_t pc) { return pages().care(pc); };
     // Only a page that still is as it was in the file has the code that the list was made for.
     options.free = [](void*, uint64_t from, uint64_t to, uint64_t* bits) {
@@ -45,7 +45,6 @@ bool begin(bool wide, bool (*foreign)(void*, uint64_t), const void* leave) {
     options.constant = [](void*, uint64_t pc, uint64_t address) { return pages().care(pc) == Care::None && modules().isConstant(pc, address); };
     options.foreign = foreign;
     options.avx = tellsOfAvx = nt::isSet(L"GAMEDECK_CPU_AVX", false);
-    if (nt::isSet(L"GAMEDECK_TEST_WHOLE", false)) options.often = Options::OFTEN;
     options.leave = leave;
     options.likely = [](void*, Ran* to, size_t most) { return places().likely(to, most); };
     options.ran = [](void*, const Ran* from, size_t count) { places().ran(from, count); };

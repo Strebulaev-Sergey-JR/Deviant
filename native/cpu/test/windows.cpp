@@ -295,7 +295,60 @@ static void told() {
     printf("       order of memory: way %x, %d modules tell where it matters\n", about[0], about[1]);
     check("a program that tells where order matters", about[1] >= 1);
     printf("       %d parts ran often and were translated as a whole\n", about[2]);
-    check("code that runs often", getenv("GAMEDECK_TEST_WHOLE") ? about[2] >= 1 : !about[2]);
+    check("code that runs often", about[2] >= 1);
+}
+
+// A jump that is never taken may lead anywhere, for example into numbers. Whoever reads ahead there
+// must leave them as they are.
+static void jumpNowhere() {
+    constexpr size_t PAGE = 0x1000;
+    auto* const memory = static_cast<uint8_t*>(VirtualAlloc(nullptr, 2 * PAGE, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
+    DWORD before;
+    VirtualProtect(memory + PAGE, PAGE, PAGE_READWRITE, &before);
+    static const uint8_t code[] = {
+        0x55,                           // push rbp
+#ifdef _WIN64
+        0x48,
+#endif
+        0x89, 0xE5,                     // mov rbp, rsp
+        0xEB, 0x00,                     // jmp to the next instruction, where new code starts
+        0x8B, 0x45, sizeof(void*),      // mov eax, [rbp + ...]: the return address, which is not zero
+        0x85, 0xC0,                     // test eax, eax
+        0x75, 0x05,                     // jnz over the next jump
+        0xE9, 0, 0, 0, 0,               // jmp into the numbers
+        0x5D, 0xC3};                    // pop rbp; ret
+    memcpy(memory, code, sizeof(code));
+    const int32_t distance = int32_t(PAGE + 64 - (sizeof(code) - 2));
+    memcpy(memory + sizeof(code) - 6, &distance, 4);
+    FlushInstructionCache(GetCurrentProcess(), memory, sizeof(code));
+    const uint32_t got = reinterpret_cast<uint32_t (*)()>(memory)();
+    MEMORY_BASIC_INFORMATION info = {};
+    VirtualQuery(memory + PAGE, &info, sizeof(info));
+    if (info.Protect != PAGE_READWRITE) printf("       the numbers were left with protection %lx\n", info.Protect);
+    check("a jump into numbers that is never taken", got && info.Protect == PAGE_READWRITE);
+    VirtualFree(memory, 0, MEM_RELEASE);
+}
+
+// The translator's rooms for code are its own. A page of one that is kept from being written would
+// stop everybody as soon as the room is filled up to there.
+static void rooms() {
+    constexpr size_t ROOM = 128 << 20;
+    int broken = 0, parts = 0;
+    size_t size = 0;
+    void* whole = nullptr;
+    MEMORY_BASIC_INFORMATION info;
+    for (uint8_t *at = nullptr, *next; VirtualQuery(at, &info, sizeof(info)); at = next) {
+        next = static_cast<uint8_t*>(info.BaseAddress) + info.RegionSize;
+        if (next <= at) break;
+        if (info.State == MEM_FREE || info.AllocationProtect != PAGE_EXECUTE_READWRITE) continue;
+        if (info.AllocationBase != whole) size = 0, parts = 0;
+        whole = info.AllocationBase;
+        size += info.RegionSize;
+        parts++;
+        if (size >= ROOM && parts > 1) broken++;
+    }
+    if (broken) printf("       %d rooms are in parts\n", broken);
+    check("rooms for code are whole", !broken);
 }
 
 // How engines such as Unity hand their drawing over to a thread of its own: commands go into a ring,
@@ -555,6 +608,7 @@ int main() {
     changingCode();
     codeForThreads();
     codeBesideWrites();
+    jumpNowhere();
     threads();
     ring();
     told();
@@ -602,6 +656,7 @@ int main() {
 
     HMODULE const library = LoadLibraryA("winmm.dll");
     check("a library", library && GetProcAddress(library, "timeGetTime"));
+    rooms();
     // What ran is kept for the next time once the program is quiet for a moment.
     Sleep(2500);
     int about[4];

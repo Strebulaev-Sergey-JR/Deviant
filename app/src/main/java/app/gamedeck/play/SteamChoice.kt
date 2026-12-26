@@ -5,6 +5,7 @@ import app.gamedeck.ContentFile
 import app.gamedeck.GameContent
 import app.gamedeck.Games
 import app.gamedeck.Session
+import app.gamedeck.SessionStore
 import app.gamedeck.SteamLink
 import app.gamedeck.light.Needs
 import org.json.JSONArray
@@ -61,6 +62,18 @@ object SteamChoice {
     fun light(context: Context, appId: Int): Boolean {
         val known = known(context, appId) ?: return scan(context, appId)
         return known.optString("why").isEmpty() && known.strings("missed").isEmpty()
+    }
+
+    /** Whether any game on the phone has to have Valve's client. Of one that is not all there nobody knows. */
+    fun needsClient(context: Context): Boolean {
+        val games = Games.onPhone(context)
+        if (games.partial.isNotEmpty()) return true
+        val session = SessionStore(context).load()
+        return games.complete.any { appId ->
+            val settings = GameSettings.load(context, appId)
+            settings.steam && Facts.of(context, appId).steam &&
+                !(session != null && Parts.choose(context, appId, settings).steam && LightSteam.fits(context, session, appId))
+        }
     }
 
     /** The game asked for [what], and there was no true answer to give. */
