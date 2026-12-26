@@ -206,13 +206,25 @@ class GamePanel(
         peer = null
     }
 
+    /** The game is out of sight: what comes now has not been read. */
+    fun hidden() {
+        stopListening()
+        chat?.reading = null
+    }
+
+    fun shown() {
+        if (web == null) talk?.shown()
+    }
+
     /** One of Steam's pages in the panel; the conversation it was linked from waits underneath. */
     private fun page(address: String) {
         closeWeb()
         apart()
+        if (talk != null) chat?.reading = null
         val frame = FrameLayout(game)
         val busy = ProgressBar(game, null, android.R.attr.progressBarStyleHorizontal).apply { isIndeterminate = true }
-        val panel = Panel(game, frame, false, { false }) { web?.reload() }
+        // After the engine has gone there is nothing to reload: the page is made anew.
+        val panel = Panel(game, frame, false, { false }) { web?.reload() ?: page(address) }
         // The page that says it could not be fetched is not shown in the fetched one's place.
         var broken = false
         val shown = SteamWeb.create(
@@ -224,6 +236,7 @@ class GamePanel(
             },
             onGone = {
                 closeWeb()
+                panel.reset()
                 panel.failed(R.string.error_steam)
             },
             onShown = { if (!broken) panel.ready() },
@@ -257,6 +270,7 @@ class GamePanel(
             shown != null && open != null -> {
                 closeWeb()
                 put(open.view)
+                open.shown()
             }
             shown != null && !guides -> showFriends()
             open != null -> showFriends()

@@ -93,6 +93,7 @@ class GameChat(private val game: GameActivity, private val root: FrameLayout) {
     fun shown() {
         visible = true
         Ring.screen = ::ring
+        panel?.shown()
         taking?.let { (friend, who) ->
             taking = null
             dial(friend, who)
@@ -101,7 +102,7 @@ class GameChat(private val game: GameActivity, private val root: FrameLayout) {
 
     fun hidden() {
         visible = false
-        panel?.stopListening()
+        panel?.hidden()
         dismissPopup()
         ring(null)
         Ring.screen = null
