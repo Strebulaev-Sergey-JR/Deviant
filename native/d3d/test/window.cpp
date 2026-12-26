@@ -275,7 +275,9 @@ TEST(shown_and_measured) {
     text = figures();
     printf("info: stopped for %llu ms: %s\ninfo: then %s\n", static_cast<unsigned long long>(longest), before.c_str(), text.c_str());
     CHECK(longest >= 1200);
-    // By now the chip's speed was measured too.
+    // The chip's speed is measured too, but where many programs share a processor not every try is of use.
+    for (ULONGLONG end = GetTickCount64() + 10000; GetTickCount64() < end && figure(text, "speed") <= 0; text = figures()) frame();
+    printf("info: the chip runs at %.0f of 100\n", figure(text, "speed"));
     CHECK(figure(text, "speed") > 0 && figure(text, "speed") <= 100);
     for (auto& t : {before, text}) CHECK(figure(t, "longest") >= 0 && figure(t, "longest") < 1.2e6);
     CloseHandle(other.hThread);

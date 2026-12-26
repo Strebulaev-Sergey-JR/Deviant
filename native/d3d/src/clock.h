@@ -16,7 +16,8 @@ public:
     ~ChipClock();
     ChipClock(const ChipClock&) = delete;
 
-    // At the beginning of a submission. Once for each time the figures are written down, else it does nothing.
+    // At the beginning of a submission. For each time the figures are written down it measures until that has
+    // succeeded once, else it does nothing.
     void measure(VkCommandBuffer commands);
     // What came of those the chip is done with, into the figures.
     void read(uint64_t completed);
@@ -27,7 +28,7 @@ private:
     Gpu& gpu_;
     QueryPools& pools_;
     bool prepared_ = false;
-    uint32_t period_ = 0;
+    uint32_t period_ = 0, tries_ = 0;
     VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkDescriptorPool pool_ = VK_NULL_HANDLE;
