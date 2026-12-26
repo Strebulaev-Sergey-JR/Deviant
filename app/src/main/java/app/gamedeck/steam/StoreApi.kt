@@ -249,7 +249,7 @@ class StoreApi(private val context: Context, private val session: Session) {
     fun prices(): List<Choice<String?>> {
         if (prices.isNotEmpty()) return prices
         val page = read("$STORE/search/?l=$language&cc=${country()}")
-        val stops = Regex("rgPriceStopData = (\\[.*?]);").find(page)?.groupValues?.get(1)
+        val stops = Regex("rgPriceStopData = (\\[.*?\\]);").find(page)?.groupValues?.get(1)
             ?: throw IOException("The store names no prices")
         return JSONArray(stops).objects().map {
             Choice(it.optString("label"), if (it.isNull("price")) null else it.optString("price"))
@@ -439,6 +439,6 @@ class StoreApi(private val context: Context, private val session: Session) {
         private val GUARDS = listOf("Easy Anti-Cheat", "EasyAntiCheat", "BattlEye", "EA AntiCheat", "nProtect GameGuard", "XIGNCODE", "RICOCHET")
 
         /** The marks Steam's reviews are written with. */
-        private val MARKUP = Regex("\\[/?(h\\d|b|i|u|strike|spoiler|noparse|url|list|olist|quote|code|hr|table|tr|th|td|\\*)(=[^]]*)?]")
+        private val MARKUP = Regex("\\[/?(h\\d|b|i|u|strike|spoiler|noparse|url|list|olist|quote|code|hr|table|tr|th|td|\\*)(=[^\\]]*)?\\]")
     }
 }
