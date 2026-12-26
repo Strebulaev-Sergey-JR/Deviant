@@ -1,0 +1,80 @@
+A picture of a Direct3D or Vulkan game can be taken. Its frames go to a layer of their own in the game's
+view, so the view's surface holds nothing and Android answers that there is nothing to take. The app
+asks for the frame that is on the layer.
+
+--- a/dlls/wineandroid.drv/android.h
++++ b/dlls/wineandroid.drv/android.h
+@@ -225,6 +225,7 @@
+ extern void looper_init( JNIEnv *env, jobject obj );
+ extern void wine_init_jni( JNIEnv *env, jobject obj );
+ extern jint present_drain_jni( JNIEnv *env, jobject obj, jlongArray out );
++extern jobject present_last_frame_jni( JNIEnv *env, jobject obj, jint window );
+ extern void desktop_changed( JNIEnv *env, jobject obj, jint width, jint height );
+ extern void config_changed( JNIEnv *env, jobject obj, jint dpi );
+ extern void surface_changed( JNIEnv *env, jobject obj, jint win, jobject surface,
+--- a/dlls/wineandroid.drv/init.c
++++ b/dlls/wineandroid.drv/init.c
+@@ -349,7 +349,8 @@
+ 
+ static const JNINativeMethod optional_methods[] =
+ {
+-    { "wine_drain_presents", "([J)I", present_drain_jni }
++    { "wine_drain_presents", "([J)I", present_drain_jni },
++    { "wine_last_frame", "(I)Landroid/hardware/HardwareBuffer;", present_last_frame_jni }
+ };
+ 
+ #define DECL_FUNCPTR(f) typeof(f) * p##f = NULL
+--- a/dlls/wineandroid.drv/present.c
++++ b/dlls/wineandroid.drv/present.c
+@@ -26,6 +26,7 @@
+ 
+ #include "config.h"
+ 
++#include <dlfcn.h>
+ #include <errno.h>
+ #include <poll.h>
+ #include <stdarg.h>
+@@ -736,3 +737,43 @@
+     LOG( INFO, "%p: surface connected, window %p", hwnd, window );
+     return fds[1];
+ }
++
++/* The frame the window's layer was given last, as an android.hardware.HardwareBuffer, or NULL. What
++ * is drawn there goes to the layer and not into the view's surface, which a picture of it would be
++ * taken from. Any thread. */
++jobject present_last_frame_jni( JNIEnv *env, jobject obj, jint window )
++{
++    static jobject (*to_hardware_buffer)( JNIEnv *, AHardwareBuffer * );
++    AHardwareBuffer *buffer = NULL;
++    struct presenter *presenter;
++    void *libandroid;
++    jobject ret;
++
++    if (!to_hardware_buffer && (libandroid = dlopen( "libandroid.so", RTLD_NOW )))
++        to_hardware_buffer = dlsym( libandroid, "AHardwareBuffer_toHardwareBuffer" );
++    if (!to_hardware_buffer) return NULL;
++
++    pthread_mutex_lock( &presenters_lock );
++    LIST_FOR_EACH_ENTRY( presenter, &presenters, struct presenter, entry )
++    {
++        struct swapchain *swapchain;
++
++        if (presenter->hwnd != LongToHandle( window )) continue;
++        pthread_mutex_lock( &presenter->lock );
++        if (presenter->shown.swapchain && (swapchain = find_swapchain( presenter, presenter->shown.swapchain )) &&
++            presenter->shown.image >= 0 && presenter->shown.image < swapchain->count)
++        {
++            /* a later surface of the same window comes later in the list */
++            if (buffer) pAHardwareBuffer_release( buffer );
++            buffer = swapchain->buffers[presenter->shown.image];
++            pAHardwareBuffer_acquire( buffer );
++        }
++        pthread_mutex_unlock( &presenter->lock );
++    }
++    pthread_mutex_unlock( &presenters_lock );
++
++    if (!buffer) return NULL;
++    ret = to_hardware_buffer( env, buffer );
++    pAHardwareBuffer_release( buffer );
++    return ret;
++}

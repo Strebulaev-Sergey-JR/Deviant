@@ -9,7 +9,6 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.util.Log
 import android.view.PixelCopy
-import android.view.SurfaceView
 import app.gamedeck.R
 import app.gamedeck.toast
 import java.io.IOException
@@ -19,22 +18,26 @@ import java.util.Locale
 
 /** The game's picture, without the buttons over it, put among the phone's pictures. */
 object Screenshot {
-    fun take(activity: Activity, title: String, surface: SurfaceView?) {
+    fun take(activity: Activity, title: String, desktop: Desktop?) {
+        val surface = desktop?.surface()
         val main = Handler(Looper.getMainLooper())
         val view = activity.window.decorView
-        fun finish(result: Int, picture: Bitmap) {
-            if (result != PixelCopy.SUCCESS) {
-                Log.w(TAG, "no screenshot: $result")
-                activity.toast(R.string.screenshot_failed)
-                return
-            }
+        fun keep(picture: Bitmap) {
             Thread {
                 val saved = save(activity, title, picture)
                 main.post { activity.toast(if (saved) R.string.screenshot_saved else R.string.screenshot_failed) }
             }.start()
         }
+        fun finish(result: Int, picture: Bitmap) {
+            if (result == PixelCopy.SUCCESS) return keep(picture)
+            Log.w(TAG, "no screenshot: $result")
+            activity.toast(R.string.screenshot_failed)
+        }
         try {
-            if (surface != null && surface.holder.surface.isValid) {
+            val frame = surface?.let { desktop?.frame(it) }
+            if (frame != null) {
+                keep(frame)
+            } else if (surface != null && surface.holder.surface.isValid) {
                 val size = surface.holder.surfaceFrame
                 val picture = Bitmap.createBitmap(size.width(), size.height(), Bitmap.Config.ARGB_8888)
                 PixelCopy.request(surface, picture, { finish(it, picture) }, main)

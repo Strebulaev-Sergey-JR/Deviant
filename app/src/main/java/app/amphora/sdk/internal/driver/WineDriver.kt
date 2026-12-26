@@ -1,6 +1,7 @@
 package app.amphora.sdk.internal.driver
 
 import android.graphics.Rect
+import android.hardware.HardwareBuffer
 import android.os.Handler
 import android.os.Looper
 import android.view.Surface
@@ -41,6 +42,12 @@ object WineDriver {
 
     /** When the latest frames were shown, oldest first in nanoseconds, since the last time this was asked. */
     external fun wine_drain_presents(times: LongArray): Int
+
+    /**
+     * The frame that a Direct3D or Vulkan window shows, or null for any other one. Only where the runtime's
+     * driver has it, see native/wine/last-frame.patch.
+     */
+    external fun wine_last_frame(window: Int): HardwareBuffer?
     external fun wine_desktop_changed(width: Int, height: Int)
     external fun wine_config_changed(dpi: Int)
     external fun wine_surface_changed(window: Int, surface: Surface?, draws3d: Boolean)

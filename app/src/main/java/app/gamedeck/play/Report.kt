@@ -12,6 +12,7 @@ import app.gamedeck.R
 import app.gamedeck.Phone
 import app.gamedeck.Savings
 import app.gamedeck.SessionStore
+import app.gamedeck.SteamException
 import java.io.File
 import java.io.IOException
 import java.text.SimpleDateFormat
@@ -22,7 +23,7 @@ import java.util.Locale
 object Report {
     // Short, with what tells most first, and a limit well above what it comes to, so that nothing is cut off.
     private const val ERROR_LINES = 4
-    private const val CRASH_LINES = 12
+    private const val CRASH_LINES = 36
     private const val OWN_LINES = 6
     /** Of lines that differ only in their numbers these many of the last are told. */
     private const val ALIKE = 1
@@ -159,6 +160,7 @@ object Report {
             appendLine("$name:")
             lines.forEach(::appendLine)
         }
+        section("Steam turned down", SteamException.turnedDown())
         // Why it ended and what went wrong come first: the end of a long report may not arrive.
         section("Ended", exits(context))
         section("Crash", log?.let(::crash).orEmpty())

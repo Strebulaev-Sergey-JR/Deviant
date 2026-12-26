@@ -9,7 +9,6 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.PixelCopy
-import android.view.SurfaceView
 import app.gamedeck.Phone
 import org.json.JSONArray
 import org.json.JSONObject
@@ -230,7 +229,13 @@ class Trial(private val context: Context, private val appId: Int, private val to
     val wantsPicture get() = !picture && !over
 
     /** Looks whether the game draws anything yet: a screen of one colour is no picture. */
-    fun lookAt(surface: SurfaceView) {
+    fun lookAt(desktop: Desktop) {
+        val surface = desktop.surface() ?: return
+        val frame = desktop.frame(surface)
+        if (frame != null) {
+            if (!plain(Bitmap.createScaledBitmap(frame, 32, 18, true))) shown()
+            return
+        }
         if (!surface.holder.surface.isValid) return
         val small = Bitmap.createBitmap(32, 18, Bitmap.Config.ARGB_8888)
         PixelCopy.request(surface, small, { result ->
