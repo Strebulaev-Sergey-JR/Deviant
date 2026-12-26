@@ -148,13 +148,21 @@ FastestCore::~FastestCore() {
     if (before) NtSetInformationThread(nt::THREAD, WHERE_IT_MAY_RUN, &before, sizeof(before));
 }
 
+// At the end of a program all threads but one are over at once, whatever they were in the middle of. If that
+// was waiting, Windows' own list of who waits may stay locked for good, so nobody looks into it any more.
 void waitWhile(const uint32_t* value, uint32_t is, uint32_t longest) {
     LARGE_INTEGER time;
     time.QuadPart = -10000 * int64_t(longest);  // so long from now
-    RtlWaitOnAddress(value, &is, 4, &time);
+    if (!RtlDllShutdownInProgress()) {
+        RtlWaitOnAddress(value, &is, 4, &time);
+    } else if (__atomic_load_n(value, __ATOMIC_ACQUIRE) == is) {
+        // This thread is not going to be over meanwhile.
+        time.QuadPart = -10000;
+        NtWaitForSingleObject(nt::THREAD, FALSE, &time);
+    }
 }
-void wake(const uint32_t* value) { RtlWakeAddressSingle(value); }
-void wakeAll(const uint32_t* value) { RtlWakeAddressAll(value); }
+void wake(const uint32_t* value) { if (!RtlDllShutdownInProgress()) RtlWakeAddressSingle(value); }
+void wakeAll(const uint32_t* value) { if (!RtlDllShutdownInProgress()) RtlWakeAddressAll(value); }
 
 namespace {
 
