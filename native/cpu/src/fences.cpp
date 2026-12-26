@@ -9,7 +9,17 @@ constexpr int ROUNDS = 5;
 // Loads and stores that can take a distance get one here, though the address is the same.
 constexpr int DISTANCE = 64;
 
-template <Loads WAY, bool DISTANT> inline uint64_t load(const uint64_t* from) {
+// Not one of the ways that are used: a plain load whose address depends on what the one before gave. That
+// keeps loads in order too, and unlike `ldar` it does not wait for a store that keeps the order. It is
+// measured to learn what that would bring.
+constexpr auto LINKED = static_cast<Loads>(3);
+
+template <Loads WAY, bool DISTANT> inline uint64_t load(const uint64_t* from, [[maybe_unused]] uint64_t& link) {
+    if constexpr (WAY == LINKED) {
+        uint64_t linked;
+        asm volatile("ldr %0, [%2, %1]\n\teor %1, %0, %0" : "=&r"(linked), "+r"(link) : "r"(from) : "memory");
+        return linked;
+    }
     register uint64_t value asm("x9");
     register const uint64_t* at asm("x10") = DISTANT ? from - DISTANCE / 8 : from;
     if constexpr (DISTANT) asm volatile(".inst 0xD9440149" : "=r"(value) : "r"(at) : "memory");  // ldapur
@@ -42,8 +52,9 @@ template <Loads LOADS, bool DISTANT> uint64_t tryReading(uint64_t* memory) {
     for (int round = 0; round < ROUNDS; round++) {
         const uint64_t start = ticks();
         uint64_t* at = memory;
+        uint64_t link = 0;
         for (uint64_t n = 0; n < 500; n++) {
-            const uint64_t a = load<LOADS, DISTANT>(at), b = load<LOADS, DISTANT>(at + 3), c = plain(at + 5), d = load<LOADS, DISTANT>(at + 6);
+            const uint64_t a = load<LOADS, DISTANT>(at, link), b = load<LOADS, DISTANT>(at + 3, link), c = plain(at + 5), d = load<LOADS, DISTANT>(at + 6, link);
             at = memory + ((n * 24 + a + b + c + d) & 0x1F8);
         }
         const uint64_t took = ticks() - start;
@@ -59,12 +70,13 @@ template <Loads LOADS, Stores STORES, bool DISTANT> uint64_t tryBoth(uint64_t* m
     for (int round = 0; round < ROUNDS; round++) {
         const uint64_t start = ticks();
         uint64_t* at = memory;
+        uint64_t link = 0;
         for (uint64_t n = 0; n < 500; n++) {
-            const uint64_t a = load<LOADS, DISTANT>(at + 8), b = plain(at + 32);
+            const uint64_t a = load<LOADS, DISTANT>(at + 8, link), b = plain(at + 32);
             store<STORES, DISTANT>(at, n + (a & 1));
-            const uint64_t c = load<LOADS, DISTANT>(at + 16), d = load<LOADS, DISTANT>(at);
+            const uint64_t c = load<LOADS, DISTANT>(at + 16, link), d = load<LOADS, DISTANT>(at, link);
             store<STORES, DISTANT>(at + 24, d);
-            const uint64_t e = plain(at + 40), f = load<LOADS, DISTANT>(at + 9);
+            const uint64_t e = plain(at + 40), f = load<LOADS, DISTANT>(at + 9, link);
             // Where the next ones go depends on these, as it often does.
             at = memory + ((n * 8 + ((b ^ c ^ e ^ f) & 8)) & 0x1F8);
         }
@@ -80,12 +92,13 @@ template <Loads LOADS, Stores STORES, bool DISTANT> uint64_t tryWriting(uint64_t
     for (int round = 0; round < ROUNDS; round++) {
         const uint64_t start = ticks();
         uint64_t* at = memory;
+        uint64_t link = 0;
         for (uint64_t n = 0; n < 500; n++) {
-            const uint64_t a = load<LOADS, DISTANT>(at + 8), b = plain(at + 32);
+            const uint64_t a = load<LOADS, DISTANT>(at + 8, link), b = plain(at + 32);
             store<STORES, DISTANT>(at, n + (a & 1));
             store<STORES, DISTANT>(at + 1, n);
             store<STORES, DISTANT>(at + 24, b);
-            const uint64_t c = load<LOADS, DISTANT>(at + 16);
+            const uint64_t c = load<LOADS, DISTANT>(at + 16, link);
             store<STORES, DISTANT>(at + 2, c);
             at = memory + ((n * 8 + ((b ^ c) & 8)) & 0x1F8);
         }
@@ -110,7 +123,7 @@ template <Stores STORES, bool DISTANT> uint64_t tryFar(uint64_t* memory) {
 }
 
 // How long each kind of work took.
-constexpr int KINDS = 4;
+constexpr int KINDS = OrderCosts::KINDS;
 struct Cost { uint64_t of[KINDS]; };
 template <Loads LOADS, Stores STORES, bool DISTANT = false> Cost tryOut(uint64_t* memory) {
     // Never the start of it, for some come from before the address.
@@ -136,7 +149,7 @@ Extras extras() {
     return result;
 }
 
-void fastestOrder(Options& options, bool newer) {
+OrderCosts fastestOrder(Options& options, bool newer) {
     auto* const memory = static_cast<uint64_t*>(takeRoom(FAR * sizeof(uint64_t)));
     const FastestCore there;
     options.loads = newer ? Loads::Newer : Loads::Acquire;
@@ -146,7 +159,17 @@ void fastestOrder(Options& options, bool newer) {
     // Nobody knows what a program does most. So another way has to be clearly faster at some kind of work
     // and may not be slower at any. Where that is not certain, all stays as it is.
     double least = KINDS;
+    OrderCosts costs;
+    int way = 0;
+    const auto note = [&](const Cost& took) {
+        for (int n = 0; n < KINDS; n++) {
+            const uint64_t part = took.of[n] * 100 / (usual.of[n] + 1);
+            costs.of[way][n] = uint16_t(part < 9999 ? part : 9999);
+        }
+        way++;
+    };
     const auto consider = [&](Loads loads, Stores stores, Cost took) {
+        note(took);
         // What is the same in both takes equally long, whatever was measured.
         if (loads == usualLoads) took.of[0] = usual.of[0];
         if (stores == Stores::Release) took.of[KINDS - 1] = usual.of[KINDS - 1];
@@ -169,12 +192,14 @@ void fastestOrder(Options& options, bool newer) {
     else consider(Loads::Acquire, Stores::Fenced, tryOut<Loads::Acquire, Stores::Fenced>(memory));
     if (newer) consider(Loads::Newer, Stores::Barred, tryOut<Loads::Newer, Stores::Barred>(memory));
     else consider(Loads::Acquire, Stores::Barred, tryOut<Loads::Acquire, Stores::Barred>(memory));
+    note(tryOut<LINKED, Stores::Release>(memory));
     // A distance saves an instruction each time, but on some processors such loads wait for the stores before them.
     if (options.extras.offsets && newer) {
         const Cost distant = tryOut<Loads::Newer, Stores::Release, true>(memory);
         for (int n = 0; n < KINDS; n++) if (distant.of[n] > usual.of[n] + usual.of[n] / 16) options.extras.offsets = false;
     }
     giveRoom(memory, FAR * sizeof(uint64_t));
+    return costs;
 }
 
 }  // namespace cpu::system

@@ -605,8 +605,12 @@ int main(int count, char** arguments) {
     for (const bool newer : {true, false}) {
         cpu::Options& best = chosen[!newer];
         best.extras = newer ? extras : cpu::Extras{};
-        cpu::system::fastestOrder(best, newer && hasNewer);
+        const cpu::OrderCosts costs = cpu::system::fastestOrder(best, newer && hasNewer);
         if (newer && !hasNewer) continue;
+        for (int way = 0; way < cpu::OrderCosts::WAYS; way++) {
+            const uint16_t* const of = costs.of[way];
+            printf("%s: %u %u %u %u %% of the usual way for reading, both, writing, far away\n", cpu::OrderCosts::NAMES[way], of[0], of[1], of[2], of[3]);
+        }
         printf("the fastest order %s: %s loads%s, %s stores\n", newer ? "with all there is" : "of old processors",
             best.loads == cpu::Loads::Fenced ? "fenced" : best.loads == cpu::Loads::Newer ? "newer" : "acquiring",
             newer && best.extras.offsets ? " also with a distance" : "", best.stores == cpu::Stores::Fenced ? "fenced" : best.stores == cpu::Stores::Barred ? "barred" : "releasing");

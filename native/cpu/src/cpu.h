@@ -93,6 +93,13 @@ enum class Stores : uint8_t {
     Barred,  // the same with a fence for everything, which some do faster
 };
 
+// How long other ways than the usual one took for some kinds of work, in hundredths of what that takes.
+struct OrderCosts {
+    static constexpr int WAYS = 6, KINDS = 4;
+    static constexpr const char* NAMES[WAYS] = {"fenced loads", "with fenced stores", "with barred stores", "fenced stores", "barred stores", "linked loads"};
+    uint16_t of[WAYS][KINDS] = {};
+};
+
 // What a processor may have beyond the first ones of 64 bits. Nothing of it is needed.
 struct Extras {
     bool newer = false;     // Loads::Newer
@@ -158,6 +165,7 @@ struct Facts {
     bool strict = true;
     Loads loads = Loads::Acquire;
     Stores stores = Stores::Release;
+    OrderCosts order;
     uint32_t lists = 0;  // modules that came with a list of what needs order
     uint32_t wholes = 0;  // how often code that runs often was translated together with all that belongs to it
     uint32_t ahead = 0;   // stretches that were translated before the program came there

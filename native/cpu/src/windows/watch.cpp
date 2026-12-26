@@ -169,6 +169,14 @@ void Watch::tell(uint64_t now) {
         if (facts.strict) line << LOADS[int(facts.loads)] << " loads and " << STORES[int(facts.stores)] << " stores, ";
         line << uint64_t(__atomic_load_n(&facts.lists, __ATOMIC_RELAXED)) << " modules tell which of them matter";
     }
+    if (facts.strict) {
+        Line line;
+        line << "order of memory, in % of the usual way for reading, both, writing, far away:";
+        for (int way = 0; way < OrderCosts::WAYS; way++) {
+            line << (way ? ", " : " ") << OrderCosts::NAMES[way];
+            for (int kind = 0; kind < OrderCosts::KINDS; kind++) line << (kind ? "/" : " ") << uint64_t(facts.order.of[way][kind]);
+        }
+    }
     for (One& one : ones) {
         if (!one.looks) continue;
         const uint64_t all = timeOf(one.thread), took = all > one.before ? all - one.before : 0;
