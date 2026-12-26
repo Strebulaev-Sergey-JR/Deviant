@@ -90,7 +90,7 @@ object Pace {
             frames(values)
         }
         if (frames == null && busy.isEmpty()) return
-        val line = "  ${seconds}s: ${frames ?: "no word of frames"}\n    busy: $busy; ${speed()}${chip()}${heat(context)}${touches()}"
+        val line = "  ${seconds}s: ${frames ?: "no word of frames"}\n    busy: $busy; ${speed()}${chip(state?.second.orEmpty())}${heat(context)}${touches()}"
         keep(lines(context), line, LINES)
     }
 
@@ -180,9 +180,13 @@ object Pace {
         return "${fastest.first / 1000} of ${fastest.second / 1000} MHz"
     }
 
-    /** How fast the graphics chip runs just now, where the phone lets an app know. */
-    private fun chip(): String {
-        val now = read(File(CHIP, "gpuclk")).trim().toLongOrNull() ?: return ""
+    /** How fast the graphics chip runs just now. Where the phone does not let an app know it is measured, see native/d3d/src/clock.h. */
+    private fun chip(values: Map<String, String>): String {
+        val now = read(File(CHIP, "gpuclk")).trim().toLongOrNull() ?: run {
+            val speed = values["speed"]?.toLongOrNull() ?: 0L
+            val clock = values["clock"]?.toLongOrNull() ?: 0L
+            return if (speed == 0L) "" else ", chip ${if (clock > 0) "about $clock MHz, " else ""}$speed% of the fastest it ran"
+        }
         val most = read(File(CHIP, "max_gpuclk")).trim().toLongOrNull()?.let { " of ${it / 1_000_000}" }.orEmpty()
         val busy = read(File(CHIP, "gpu_busy_percentage")).filter { it.isDigit() }.let { if (it.isEmpty()) "" else ", busy $it%" }
         return ", chip ${now / 1_000_000}$most MHz$busy"

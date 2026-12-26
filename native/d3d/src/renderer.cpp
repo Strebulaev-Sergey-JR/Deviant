@@ -77,7 +77,7 @@ uint64_t kindOf(std::initializer_list<uint64_t> parts) {
 
 }  // namespace
 
-Renderer::Renderer(Gpu& gpu, Pipelines& pipelines, QueryPools& queries) : gpu(gpu), pipelines_(pipelines), queryPools_(queries), scene_(gpu), sets_(gpu) {
+Renderer::Renderer(Gpu& gpu, Pipelines& pipelines, QueryPools& queries) : gpu(gpu), pipelines_(pipelines), queryPools_(queries), clock_(gpu, queries), scene_(gpu), sets_(gpu) {
     if (gpu.createBuffer(ZEROS, ALL_BUFFER_USES, Use::Upload, zeros_, zerosMemory_)) memset(zerosMemory_.mapped, 0, ZEROS);
     VkSamplerCreateInfo sampler = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
     // What Direct3D uses where a game sets none.
@@ -217,6 +217,7 @@ bool Renderer::numberOf(const QueryPools::Shared& slot, uint64_t& number) const 
 
 void Renderer::measureWork() {
     const uint64_t completed = gpu.completed();
+    clock_.read(completed);
     while (!work_.empty() && work_.front().submission <= completed) {
         uint64_t from = 0, to = 0;
         if (numberOf(work_.front().from, from) && numberOf(work_.front().to, to)) {
@@ -408,6 +409,7 @@ void Renderer::play(bool over) {
     auto& vk = gpu.vk;
     if (!commands_) {
         commands_ = gpu.begin(pools_);
+        clock_.measure(commands_);
         // The chip may be so far behind that its answers would pile up.
         if (work_.size() < 32) workFrom_ = queryPools_.take(QueryPools::Timestamp);
         if (workFrom_) vk.CmdWriteTimestamp2(commands_, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, workFrom_->pool, workFrom_->index);

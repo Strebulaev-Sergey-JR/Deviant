@@ -6,6 +6,7 @@
 // belong to, and copies that have nothing to do with the pass go ahead of it. What a pass must fetch
 // from memory and leave there is settled when the submission is put together from the tape.
 #pragma once
+#include "clock.h"
 #include "cost.h"
 #include "meter.h"
 #include "order.h"
@@ -299,6 +300,7 @@ private:
 
     Pipelines& pipelines_;
     QueryPools& queryPools_;
+    ChipClock clock_;
     // How long the chip was at work on each submission, for the report.
     struct Work {
         uint64_t submission, frame;
