@@ -466,6 +466,45 @@ bool findsFrames(cpu::Options options) {
     return good;
 }
 
+// More code in one circle than a jump gets across, so some of its jumps have to go by way of another.
+bool goesFar(cpu::Options options, int often) {
+    options.room = 8 << 20;
+    options.reach = 64 << 10;
+    options.often = often;
+    options.care = nullptr;
+    constexpr uint32_t PIECES = 3000, STEP = 128, ADDS = 20, ROUNDS = 5;
+    auto* const base = reinterpret_cast<uint8_t*>(CODE);
+    memset(base, 0xCC, PIECES * STEP + 16);
+    const auto put = [](uint8_t*& at, std::initializer_list<uint8_t> bytes, uint32_t number) {
+        for (const uint8_t byte : bytes) *at++ = byte;
+        memcpy(at, &number, 4);
+        at += 4;
+    };
+    uint32_t sum = 0;
+    for (uint32_t n = 0; n < PIECES; n++) {
+        uint8_t* at = base + n * STEP;
+        for (uint32_t k = 0; k < ADDS; k++) {
+            put(at, {0x05}, n * k + 0x12345);  // add eax, number
+            sum += n * k + 0x12345;
+        }
+        // jmp to the next one. After the last: sub ecx, 1; jnz to the first; int3
+        if (n + 1 < PIECES) put(at, {0xE9}, uint32_t(base + (n + 1) * STEP - at - 5));
+        else put(at, {0x83, 0xE9, 1, 0x0F, 0x85}, uint32_t(base - at - 9));
+    }
+    cpu::Machine runner(options);
+    if (!runner.ready()) return false;
+    current = &runner;
+    cpu::State state;
+    state.gpr[1] = ROUNDS;
+    state.pc = CODE;
+    const cpu::Stop stop = runner.run(state, FINISH);
+    const uint64_t distant = runner.counts().distant;
+    runner.forgetThread(state);
+    const bool good = stop == cpu::Stop::Breakpoint && uint32_t(state.gpr[0]) == sum * ROUNDS && distant;
+    printf("%s: %llu jumps went by way of another\n", good ? "right" : "WRONG", (unsigned long long)distant);
+    return good;
+}
+
 // A thread is stopped at any moment, as garbage collectors do it. Whatever it was at just then, one
 // register has a certain number, the stack is one of two places, and the program is in its own code.
 constexpr uint32_t HELD = 0x5EC0DE57;
@@ -880,9 +919,6 @@ int main(int count, char** arguments) {
         printf("%llu stretches, %llu instructions became %llu and %llu that are seldom needed, %llu times whole parts, which took %.2f ms\n",
             (unsigned long long)counts.blocks, (unsigned long long)counts.instructions, (unsigned long long)counts.words,
             (unsigned long long)counts.coldWords, (unsigned long long)counts.wholes, learning);
-        if (way != "far") continue;
-        printf("%s: %llu jumps went by way of another\n", counts.distant ? "right" : "WRONG", (unsigned long long)counts.distant);
-        wrong += !counts.distant;
     }
     alarm(120);
     options.care = nullptr;
@@ -891,6 +927,7 @@ int main(int count, char** arguments) {
     if (!changesRooms(options)) wrong++;
     if (!looksAgain(options)) wrong++;
     if (!findsFrames(options)) wrong++;
+    for (const int often : {-1, 2}) if (!goesFar(options, often)) wrong++;
     if (!changesLoops(options)) wrong++;
     if (!isSeen(options)) wrong++;
     // Those before wrote their own code there.
