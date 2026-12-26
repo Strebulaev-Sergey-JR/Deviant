@@ -65,7 +65,7 @@ static std::string settled(const std::string& frame) {
 
 #define SIZES(given, wanted) \
     do { \
-        if (const std::string is = given; is != wanted) failures++, printf("%s:%d: %s is %s\n", __FILE__, __LINE__, #given, is.c_str()); \
+        if (const std::string is = given; is != (wanted)) failures++, printf("%s:%d: %s is %s\n", __FILE__, __LINE__, #given, is.c_str()); \
     } while (0)
 
 int main() {
