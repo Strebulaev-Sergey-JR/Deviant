@@ -98,8 +98,8 @@ public:
         const float spare = time * 0.8f;
         const bool easy = mean_ < time * 0.95f && float(f.interval) < time * 1.15f;
         const bool room = next < spare || (easy && next * speed_ < spare);
-        // Where its speed is not known, now and then it is worth a try.
-        const bool perhaps = next < time * 1.1f && mean_ < time * 0.85f && float(f.interval) < time * 1.15f;
+        // Where its speed is not known, now and then it is worth a try. Not where even all of it would be too little.
+        const bool perhaps = next < time * 1.1f && next * speed_ < time && mean_ < time * 0.85f && float(f.interval) < time * 1.15f;
         // How long to wait was learnt in a scene that may be over, after a fight or while something was loaded. When a
         // frame takes clearly less than it did at this very size, that is forgotten.
         if (seen_ >= 16) {
@@ -173,7 +173,9 @@ private:
     bool quicker(float time, uint32_t lowest) {
         const float wanted = target(aim_ - 1), needed = least(lowest);
         // Here too a chip with little to do is not as slow as it seems.
-        const bool sure = needed < wanted * 0.85f || (needed * speed_ < wanted * 0.85f && mean_ < time * 0.95f), perhaps = needed < wanted * 1.2f && mean_ < time * 0.85f;
+        const bool sure = needed < wanted * 0.85f || (needed * speed_ < wanted * 0.85f && mean_ < time * 0.95f);
+        // As above, nothing is tried that the chip could not do at its fastest.
+        const bool perhaps = needed < wanted * 1.2f && needed * speed_ < wanted && mean_ < time * 0.85f;
         hope_ = wanted > time * 0.95f ? 0 : sure ? hope_ + 4 : perhaps ? hope_ + 1 : 0;
         if (hope_ < 4 * (needed * speed_ < missed_ * 0.85f ? PATIENCE : faith_)) return false;
         aim_--;
