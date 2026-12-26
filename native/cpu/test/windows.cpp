@@ -669,8 +669,7 @@ static void collecting() {
     WaitForSingleObject(thread, 20000);
     GetExitCodeThread(thread, &result);
     CloseHandle(thread);
-    printf("       the number in the register was seen %d of %d times
-", seen, TIMES);
+    printf("       the number in the register was seen %d of %d times\n", seen, TIMES);
     // Now and then it is between two rounds.
     check("what a stopped thread holds", !result && seen > TIMES / 100 * 97);
     VirtualFree(pieces, 0, MEM_RELEASE);
