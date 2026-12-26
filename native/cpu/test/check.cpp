@@ -505,6 +505,54 @@ bool goesFar(cpu::Options options, int often) {
     return good;
 }
 
+// A room is filled further than one jump reaches only while there is memory to spare. This tells what both
+// ways take, with a room of a sixteenth of the usual size.
+struct Filled { uint64_t pieces, most; };
+Filled fillsRooms(cpu::Options options, bool spare) {
+    options.room = 24 << 20;
+    options.reach = 8 << 20;
+    options.care = nullptr;
+    options.often = -1;
+    options.spare = spare ? +[](void*, size_t) { return true; } : +[](void*, size_t) { return false; };
+    const auto held = [] {
+        unsigned long all = 0, now = 0;
+        if (FILE* in = fopen("/proc/self/statm", "r")) {
+            if (fscanf(in, "%lu %lu", &all, &now) != 2) now = 0;
+            fclose(in);
+        }
+        return uint64_t(now) * uint64_t(sysconf(_SC_PAGESIZE));
+    };
+    const uint64_t before = held();
+    cpu::Machine runner(options);
+    if (!runner.ready()) return {};
+    current = &runner;
+    cpu::State state;
+    Filled filled = {};
+    // Until the third room begins two were full at once.
+    for (uint32_t n = 0; runner.counts().rooms < 3; n++) {
+        if (n) runner.forget(CODE, 6);
+        uint8_t code[6] = {0xB8, 0, 0, 0, 0, 0xCC};  // mov eax, n; int3
+        memcpy(code + 1, &n, 4);
+        memcpy(reinterpret_cast<void*>(CODE), code, sizeof(code));
+        state.pc = CODE;
+        if (runner.run(state, FINISH) != cpu::Stop::Breakpoint || uint32_t(state.gpr[0]) != n) return {};
+        filled.pieces++;
+        if (n % 1024) continue;
+        const uint64_t now = held();
+        if (now > before && now - before > filled.most) filled.most = now - before;
+    }
+    runner.forgetThread(state);
+    return filled;
+}
+
+bool sparesMemory(cpu::Options options) {
+    const Filled little = fillsRooms(options, false), much = fillsRooms(options, true);
+    const bool good = little.pieces && much.pieces > little.pieces * 2 && little.most < much.most;
+    printf("%s: two rooms held %llu pieces in at most %.1f MB with little memory to spare, and %llu in %.1f MB with enough\n", good ? "right" : "WRONG",
+        (unsigned long long)little.pieces, double(little.most) / (1 << 20), (unsigned long long)much.pieces, double(much.most) / (1 << 20));
+    return good;
+}
+
 // A thread is stopped at any moment, as garbage collectors do it. Whatever it was at just then, one
 // register has a certain number, the stack is one of two places, and the program is in its own code.
 constexpr uint32_t HELD = 0x5EC0DE57;
@@ -929,6 +977,7 @@ int main(int count, char** arguments) {
     if (!findsFrames(options)) wrong++;
     for (const int often : {-1, 2}) if (!goesFar(options, often)) wrong++;
     if (!changesLoops(options)) wrong++;
+    if (!sparesMemory(options)) wrong++;
     if (!isSeen(options)) wrong++;
     // Those before wrote their own code there.
     if (!loadProgram(arguments[3]) || !remembers(options, expected)) wrong++;

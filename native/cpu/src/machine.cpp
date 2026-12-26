@@ -201,11 +201,13 @@ struct Machine::Parts {
         std::vector<std::unique_ptr<Chunk>> chunks;
         std::vector<uint32_t> splits;
         uint32_t taken = 0;
+        uint32_t allowed;  // so many chunks may be taken for now
+        bool closed = false;
 
         Room(size_t size, size_t reach) : start(system::takeCodeRoom(size)), size(size), part(uint32_t((size < reach ? size : reach) / 4)),
             each(uint32_t(size <= reach ? size < CHUNK ? size : CHUNK : reach / 16 < CHUNK ? reach / 16 : CHUNK) / 4),
             kept(size <= reach ? 0 : (part / 64 + each - 1) / each), shared(size / 4 / part), keeps(shared.size()),
-            chunks(size / 4 / each), splits(chunks.size()) {}
+            chunks(size / 4 / each), splits(chunks.size()), allowed(part / each) {}
         ~Room() { if (start) system::giveCodeRoom(start, size); }
         bool holds(const void* at) const { return at >= start && at < start + size / 4; }
         size_t partOf(const uint32_t* at) const { return size_t(at - start) / part; }
@@ -254,10 +256,19 @@ struct Machine::Parts {
         void aim(uint32_t* site, const uint32_t* to) { replace(site, Assembler::jumpFrom(site, wayTo(site, to, true))); }
 
         // The next chunk, split the way the last one was used. Any thread may ask for one.
-        bool take(Ground& ground) {
+        bool take(Ground& ground, const Options& options) {
             uint32_t n;
             do n = __atomic_fetch_add(&taken, 1, __ATOMIC_RELAXED); while (n < chunks.size() && n % (part / each) < kept);
-            if (n >= chunks.size()) return false;
+            if (n >= chunks.size() || __atomic_load_n(&closed, __ATOMIC_RELAXED)) return false;
+            // The room is only addresses until code is written there. A new one is begun at the latest when this
+            // is full, and this one stays until that is full as well, so all of it counts twice.
+            if (n >= __atomic_load_n(&allowed, __ATOMIC_RELAXED)) {
+                if (options.spare && !options.spare(options.context, size_t(part) * 4)) {
+                    __atomic_store_n(&closed, true, __ATOMIC_RELAXED);
+                    return false;
+                }
+                __atomic_store_n(&allowed, (n / (part / each) + 1) * (part / each), __ATOMIC_RELAXED);
+            }
             uint64_t split = each / 2;
             if (ground.hot) {
                 const uint64_t hot = uint64_t(ground.hot - (ground.coldEnd - each)), cold = uint64_t(ground.cold - ground.hotEnd);
@@ -444,7 +455,7 @@ struct Machine::Parts {
         }
         room->number = ++roomsMade;
         translator.ground = {};
-        room->take(translator.ground);
+        room->take(translator.ground, options);
         Assembler& a = translator;
         a.full = false;  // it was the old room that had no place left
         // One to twelve bits next to each other above all addresses, so that one instruction can change them.
@@ -534,7 +545,7 @@ struct Machine::Parts {
 
     // The next chunk of a room for a translator, with what is shared there.
     static bool give(Room& room, Translator& to) {
-        if (!room.take(to.ground)) return false;
+        if (!room.take(to.ground, options)) return false;
         to.shared = room.sharedAt(to.ground.hot);
         return true;
     }
@@ -1207,7 +1218,8 @@ Counts Machine::counts() const {
         result.code = room.start;
         result.rooms = parts->roomsMade;
         result.distant += room.waysTaken();
-        result.full = uint64_t(room.taken < room.chunks.size() ? room.taken : room.chunks.size()) * 100 / room.chunks.size();
+        result.size = uint64_t(room.allowed) * room.each * 4;
+        result.full = uint64_t(room.taken < room.allowed ? room.taken : room.allowed) * 100 / room.allowed;
     }
     return result;
 }

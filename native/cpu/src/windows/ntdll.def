@@ -14,6 +14,7 @@ EXPORTS
     NtRaiseException
     NtReadFile
     NtQueryInformationThread
+    NtQuerySystemInformation
     NtQueryVirtualMemory
     NtResumeThread
     NtSetInformationThread

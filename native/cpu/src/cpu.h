@@ -147,6 +147,9 @@ struct Options {
     void (*free)(void* context, uint64_t from, uint64_t to, uint64_t* bits) = nullptr;
     // Whether what the program's code at `pc` finds at that address never changes.
     bool (*constant)(void* context, uint64_t pc, uint64_t address) = nullptr;
+    // Whether there is memory to spare for so much more code. Asked each time before a room is filled further
+    // than one jump reaches. If not, that much has to do, and what is in it is made anew sooner.
+    bool (*spare)(void* context, size_t size) = nullptr;
     // Whether code there is meant for the processor itself.
     bool (*foreign)(void* context, uint64_t pc) = nullptr;
     // Where translated code goes for that, straight, with everything still in the registers and the
@@ -199,7 +202,8 @@ struct Counts {
     uint64_t loose = 0;          // and those that compare the program's code with what it was each time they run
     uint64_t anew = 0;           // and those that took the place of an earlier one
     uint64_t rooms = 0;          // how many rooms were begun
-    uint64_t full = 0;           // hundredths of the latest that are taken
+    uint64_t full = 0;           // hundredths of the latest that are taken, of what it may fill for now
+    uint64_t size = 0;           // and how many bytes that is
     uint64_t distant = 0;        // jumps in all of them that lead too far to go straight
     uint64_t spent = 0, waited = 0;  // for how long the program's threads translated, or waited to, in thousand millionths of a second
     const void* code = nullptr;  // where the latest of it starts

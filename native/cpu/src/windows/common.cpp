@@ -30,6 +30,7 @@ bool begin(bool wide, bool (*foreign)(void*, uint64_t), const void* leave) {
     options.wide = wide;
     // The addresses of a 32-bit program are few, and it needs them itself.
     if (!wide) options.room = options.reach;
+    options.spare = [](void*, size_t size) { return system::freeMemory() / 4 >= size; };
     options.strict = nt::isSet(L"GAMEDECK_CPU_STRICT", true);
     options.extras = system::extras();
     if (options.strict) facts.order = system::fastestOrder(options, options.extras.newer);

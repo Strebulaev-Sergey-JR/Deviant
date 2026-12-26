@@ -38,6 +38,8 @@ void clean(uint32_t* from, uint32_t* to) { __builtin___clear_cache(reinterpret_c
 void cleanWords(uint32_t* const* words, size_t count) { for (size_t n = 0; n < count; n++) clean(words[n], words[n] + 1); }
 
 uint64_t ticks() { return uint64_t(std::chrono::steady_clock::now().time_since_epoch().count()); }
+uint64_t freeMemory() { return uint64_t(sysconf(_SC_AVPHYS_PAGES)) * uint64_t(sysconf(_SC_PAGESIZE)); }
+
 void waitWhile(const uint32_t* value, uint32_t is, uint32_t longest) {
     const timespec time = {longest / 1000, long(longest % 1000) * 1000000};
     syscall(SYS_futex, value, FUTEX_WAIT_PRIVATE, is, &time, nullptr, 0);

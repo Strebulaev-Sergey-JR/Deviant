@@ -229,7 +229,7 @@ void Watch::tellOfTranslator(uint64_t now) {
     Line() << "in the last " << (now - lastTime) / 1000 << "s " << counts.blocks - last.blocks << " of the pieces were made, which took the program's threads "
         << (counts.spent - last.spent) / THOUSANDTH << " ms and " << (counts.waited - last.waited) / THOUSANDTH << " ms of waiting for each other; "
         << uint64_t(__atomic_load_n(&facts.writes, __ATOMIC_RELAXED)) << " writes went to pages with code; room " << counts.rooms << " is " << counts.full
-        << "% full, with " << counts.distant << " far jumps";
+        << "% full of " << (counts.size >> 20) << " MB, with " << counts.distant << " far jumps";
     last = counts;
     lastTime = now;
 }
