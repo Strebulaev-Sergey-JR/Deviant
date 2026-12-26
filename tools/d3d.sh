@@ -32,7 +32,7 @@ headers SPIRV-Headers "$SPIRV_HEADERS"
 export PATH="$work/$TOOLCHAIN/bin:$PATH"
 
 warnings=(-Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -Wno-non-virtual-dtor -Wno-delete-non-abstract-non-virtual-dtor)
-common=(-std=c++20 -O3 -flto=thin -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections -fno-math-errno
+common=(-std=c++20 -O3 -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections -fno-math-errno
   -DUNICODE -D_WIN32_WINNT=0x0A00 "${warnings[@]}" -isystem "$work/Vulkan-Headers/include" -isystem "$work/SPIRV-Headers/include")
 
 build() {
@@ -62,7 +62,7 @@ build() {
       mv "$objects/$(basename "$source" .cpp).o" "$objects/$version/"
     done
   done
-  local link=("$triple-clang++" "$@" -O3 -flto=thin -shared -static -s -Wl,--gc-sections,--enable-stdcall-fixup,--kill-at)
+  local link=("$triple-clang++" "$@" -shared -static -s -Wl,--gc-sections,--enable-stdcall-fixup,--kill-at)
   "${link[@]}" -o "$out/$folder/dxgi.dll" "$here/src/dxgi.def" "$objects"/{dxgi,chip,com,vk,log,ready}.o -luser32
   "$triple-clang++" "${common[@]}" "$@" -shared -static -s -Wl,--enable-stdcall-fixup,--kill-at -o "$out/$folder/d3d10core.dll" "$here"/src10/d3d10core.{def,cpp}
   "${link[@]}" -o "$out/$folder/d3d11.dll" "$here/src/d3d11.def" \
