@@ -359,6 +359,8 @@ steam() {
     tap steam_search && sleep 2 && on input text portal && sleep 10 && shot f-search
     # On a low screen it covers all but the first result.
     hide_keyboard
+    # Steam itself answers, at times after more than that.
+    for _ in $(seq 10); do look; shown "Portal 2" && break; sleep 2; done
     expect 'Portal 2' "the search finds a game"
     press "Portal 2" && sleep 15 && shot f-game
     expect 'id/product_buy' "a game's page opens"
@@ -416,7 +418,10 @@ upright() {
     tap filter && shot b-filter && tap "Downloaded  2"
     tap sort && shot b-sort
     demo; sleep 4; tap tab_settings && tap Theme && shot d-themes && tap "Plum" && sleep 3 && shot d-plum
-    # Leaving the app puts the icon of the theme on the home screen.
+    # Closing the app puts the icon of the theme on the home screen; one that is only left keeps its screens.
+    for _ in 1 2 3 4; do
+        on dumpsys activity activities | grep -q "ResumedActivity.*$package/" && back
+    done
     on input keyevent KEYCODE_HOME; sleep 5
     icon=$(on cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $package | tail -1 | tr -d '\r')
     case $icon in *icon.ThemePlum) say "PASS the icon follows the theme" ;; *) say "FAIL the icon follows the theme: $icon"; failed=1 ;; esac
