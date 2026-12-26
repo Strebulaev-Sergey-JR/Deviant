@@ -63,6 +63,9 @@ class Talk(page: SteamPage, val peer: Peer, title: String) : Screen(page) {
     )
     override val view: View get() = conversation.view
 
+    /** Who this is with, for the bar. */
+    val header: View = conversation.header()
+
     /** The friend's name may be learnt only after the conversation is opened. */
     override val title: String get() = conversation.name
 

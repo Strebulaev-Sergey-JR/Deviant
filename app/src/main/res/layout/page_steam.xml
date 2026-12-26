@@ -57,6 +57,14 @@
             android:maxLines="2"
             android:textSize="18sp" />
 
+        <!-- In a conversation: who it is with. -->
+        <FrameLayout
+            android:id="@+id/steam_who"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:visibility="gone" />
+
         <EditText
             android:id="@+id/steam_query"
             android:layout_width="0dp"

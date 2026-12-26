@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.text.TextPaint
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -106,8 +107,8 @@ class SteamPage(
             }
         }
         // The friend's name leads to their profile.
-        view<View>(R.id.steam_title).setOnClickListener {
-            (stack.lastOrNull() as? Talk)?.let { site(Profile.address(it.peer.id.toString()), it.title) }
+        view<View>(R.id.steam_who).setOnClickListener {
+            (stack.lastOrNull() as? Talk)?.takeUnless { it.peer.group }?.let { site(Profile.address(it.peer.id.toString()), it.title) }
         }
         tabs.addOnLayoutChangeListener { view, left, _, right, _, oldLeft, _, oldRight, _ ->
             if (right - left != oldRight - oldLeft) view.post(::fitTabs)
@@ -215,7 +216,15 @@ class SteamPage(
         tabs.visibility = if (deeper || searching) View.GONE else View.VISIBLE
         view<TextView>(R.id.steam_title).apply {
             text = top.title ?: activity.getString(TITLES[tab])
-            visibility = if (deeper && !searching) View.VISIBLE else View.GONE
+            visibility = if (deeper && !searching && !conversation) View.VISIBLE else View.GONE
+        }
+        view<FrameLayout>(R.id.steam_who).apply {
+            val header = (top as? Talk)?.header
+            if (getChildAt(0) !== header) {
+                removeAllViews()
+                header?.let { addView(it, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL)) }
+            }
+            visibility = if (header == null) View.GONE else View.VISIBLE
             isClickable = top is Talk && !top.peer.group
             isFocusable = isClickable
             setBackgroundResource(if (isClickable) R.drawable.bg_row else 0)

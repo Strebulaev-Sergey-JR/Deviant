@@ -12,6 +12,7 @@ import android.text.Editable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextPaint
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.text.format.DateUtils
 import android.text.method.LinkMovementMethod
@@ -92,6 +93,10 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
     private val rows = Listed<Message>(R.layout.item_message, ::row)
     private val panel: Panel
     val view get() = content
+    private val who: View = content.findViewById(R.id.talk_who)
+
+    /** Whether who this is with stands in the bar of whoever shows the conversation. */
+    private var headed = false
 
     /** The friend's name, or the group's, as it is known by now. */
     var name = name
@@ -104,7 +109,7 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
      * A top row of whoever shows this, with a talk_avatar and a talk_status of its own: there the friend's
      * picture and state are told then, and not in a line of their own here.
      */
-    var header: View? = null
+    var topRow: View? = null
         set(value) {
             field = value
             who()
@@ -213,6 +218,24 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
         override fun beforeTextChanged(text: CharSequence, start: Int, count: Int, after: Int) {}
         override fun onTextChanged(text: CharSequence, start: Int, before: Int, count: Int) = changed(text.toString())
         override fun afterTextChanged(text: Editable) {}
+    }
+
+    /** Who this is with, taken out of the conversation to stand in a bar: one row for all of it. */
+    fun header(): View {
+        headed = true
+        (who.parent as ViewGroup).removeView(who)
+        who.setPadding(who.px(2), 0, who.px(4), 0)
+        for (id in listOf(R.id.talk_name, R.id.talk_status)) {
+            who.findViewById<TextView>(id).run {
+                ellipsize = TextUtils.TruncateAt.MARQUEE
+                isSingleLine = true
+                // Only a selected line runs along.
+                isSelected = true
+                visibility = View.VISIBLE
+            }
+        }
+        who()
+        return who
     }
 
     fun shown() {
@@ -439,13 +462,17 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
     /** The friend's picture and what they are doing, under their name. */
     private fun who() {
         val friend = if (peer.group) null else talks.friend(peer.id)
-        content.findViewById<View>(R.id.talk_who).visibility = if (friend == null || tight || header != null) View.GONE else View.VISIBLE
+        // In a bar it takes no room from the words, and the name is always said there.
+        who.visibility = if (topRow == null && (headed || friend != null && !tight)) View.VISIBLE else View.GONE
+        who.findViewById<View>(R.id.talk_face).visibility = if (friend == null) View.GONE else View.VISIBLE
+        who.findViewById<TextView>(R.id.talk_status).visibility = if (friend == null) View.GONE else View.VISIBLE
+        who.findViewById<TextView>(R.id.talk_name).text = friend?.name ?: name
         if (friend == null) return
         if (friend.name != name) {
             name = friend.name
             named()
         }
-        val told = header ?: content
+        val told = topRow ?: who
         val avatar = told.findViewById<ImageView>(R.id.talk_avatar)
         if (friend.avatar == null) {
             avatar.tag = null

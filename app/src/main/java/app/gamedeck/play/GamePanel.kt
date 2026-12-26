@@ -178,7 +178,7 @@ class GamePanel(
             tag = null
             setImageDrawable(null)
         }
-        opened.header = bar
+        opened.topRow = bar
         put(opened.view)
         opened.shown()
     }
