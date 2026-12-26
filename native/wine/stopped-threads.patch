@@ -1,0 +1,132 @@
+A thread that is stopped shows the program's registers.
+
+Garbage collectors stop the threads of a program, and look for what their registers lead to and how
+much of each stack is in use. A translator of x86 code has the program's registers in places of its
+own meanwhile, and works on a stack of its own. What others saw was that stack: Unity's collector took
+it for one of enormous size, thought that there was room for as much garbage, and collected no more
+until the memory was gone.
+
+Wine has a way for this, by which the emulator goes on until the registers are in place. But then it
+has to look for that again and again while the program runs. Here it is asked at the moment itself.
+The thread is stopped where it is, and goes on from there with what it had, so this costs nothing
+during play. If somebody sends the thread elsewhere meanwhile, the emulator tells how to do that.
+
+--- a/dlls/ntdll/unix/signal_arm64.c
++++ b/dlls/ntdll/unix/signal_arm64.c
+@@ -795,6 +795,72 @@
+ 
+ 
+ /***********************************************************************
++ *           ask_emulator
++ *
++ * While an emulator is at work the registers are its own, and so is the stack. One without a doorbell
++ * may leave a mark and a function that knows what the program's registers are at such a moment.
++ * The function belongs to a Windows library, for which x18 is the TEB.
++ */
++enum emulator_answer { EMULATOR_NOT_THERE, EMULATOR_GO_ON, EMULATOR_SET_NATIVE, EMULATOR_SET_PROGRAM };
++
++static enum emulator_answer ask_emulator( CONTEXT *native, CONTEXT *program, const CONTEXT *given )
++{
++    CHPE_V2_CPU_AREA_INFO *chpe = NtCurrentTeb()->ChpeV2CpuAreaInfo;
++
++    if (!chpe || chpe->SuspendDoorbell || (ULONG_PTR)chpe->EmulatorData[2] != 0x3130504f54534447) return EMULATOR_NOT_THERE;
++    {
++        register ULONG_PTR x0 __asm__("x0") = (ULONG_PTR)chpe;
++        register ULONG_PTR x1 __asm__("x1") = (ULONG_PTR)native;
++        register ULONG_PTR x2 __asm__("x2") = (ULONG_PTR)program;
++        register ULONG_PTR x3 __asm__("x3") = (ULONG_PTR)given;
++        register ULONG_PTR x9 __asm__("x9") = (ULONG_PTR)chpe->EmulatorData[3];
++        register ULONG_PTR x10 __asm__("x10") = (ULONG_PTR)NtCurrentTeb();
++
++        __asm__ volatile( "mov x19, x18\n\t"
++                          "mov x18, x10\n\t"
++                          "blr x9\n\t"
++                          "mov x18, x19"
++                          : "+r" (x0), "+r" (x1), "+r" (x2), "+r" (x3), "+r" (x9), "+r" (x10)
++                          :
++                          : "x4", "x5", "x6", "x7", "x8", "x11", "x12", "x13", "x14", "x15", "x16", "x17", "x19", "x30",
++                            "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15",
++                            "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23", "v24", "v25", "v26", "v27", "v28", "v29",
++                            "v30", "v31", "cc", "memory" );
++        return (enum emulator_answer)(LONG)x0;
++    }
++}
++
++
++/***********************************************************************
++ *           suspend_in_emulator
++ *
++ * Others see the program's registers while the thread is stopped. The thread goes on with those it
++ * had, unless somebody set others. Returns FALSE if it was not in the emulator, and has not waited then.
++ */
++static BOOL suspend_in_emulator( CONTEXT *context, BOOL *changed )
++{
++    CONTEXT program = *context, given;
++
++    if (ask_emulator( context, &program, NULL ) == EMULATOR_NOT_THERE) return FALSE;
++    given = program;
++    wait_suspend( &program );
++    switch (ask_emulator( context, &program, &given ))
++    {
++    case EMULATOR_SET_PROGRAM:
++        *context = program;
++        /* fall through */
++    case EMULATOR_SET_NATIVE:
++        *changed = TRUE;
++        break;
++    default:
++        *changed = FALSE;
++        break;
++    }
++    return TRUE;
++}
++
++
++/***********************************************************************
+  *           setup_raise_exception
+  */
+ static void setup_raise_exception( ucontext_t *sigcontext, EXCEPTION_RECORD *rec, CONTEXT *context )
+@@ -840,6 +906,7 @@
+ 
+     rec->ExceptionAddress = (void *)PC_sig(sigcontext);
+     save_context( &context, sigcontext );
++    ask_emulator( &context, NULL, NULL );
+     setup_raise_exception( sigcontext, rec, &context );
+ }
+ 
+@@ -1423,6 +1490,7 @@
+     ucontext_t *sigcontext = _sigcontext;
+     CHPE_V2_CPU_AREA_INFO *chpe;
+     CONTEXT context;
++    BOOL changed;
+ 
+     extern const ULONG_PTR __wine_syscall_dispatcher_kernel_stack_ptr;
+     extern const ULONG_PTR __wine_syscall_dispatcher_user_stack;
+@@ -1465,15 +1533,23 @@
+     {
+         context.ContextFlags = CONTEXT_FULL | CONTEXT_ARM64_X18 | CONTEXT_EXCEPTION_REQUEST;
+         NtGetContextThread( GetCurrentThread(), &context );
+-        wait_suspend( &context );
+-        NtSetContextThread( GetCurrentThread(), &context );
++        if (!suspend_in_emulator( &context, &changed ))
++        {
++            wait_suspend( &context );
++            changed = TRUE;
++        }
++        if (changed) NtSetContextThread( GetCurrentThread(), &context );
+     }
+     else
+     {
+         save_context( &context, sigcontext );
+         context.ContextFlags |= CONTEXT_EXCEPTION_REPORTING;
+-        wait_suspend( &context );
+-        restore_context( &context, sigcontext );
++        if (!suspend_in_emulator( &context, &changed ))
++        {
++            wait_suspend( &context );
++            changed = TRUE;
++        }
++        if (changed) restore_context( &context, sigcontext );
+     }
+ }
+ 

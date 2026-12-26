@@ -227,7 +227,7 @@ bool rescue(Lock& lock, Seen& seen) {
     uint64_t now = __atomic_load_n(&lock.word, __ATOMIC_ACQUIRE);
     const uint32_t owner = uint32_t(now) & ~1u, me = self();
     // One helper is enough.
-    if (!owner || now >> 32) return false;
+    if (!owner || owner == PASSING || now >> 32) return false;
     HANDLE thread = nullptr;
     OBJECT_ATTRIBUTES none = {};
     none.Length = sizeof(none);

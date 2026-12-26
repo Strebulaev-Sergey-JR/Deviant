@@ -64,6 +64,8 @@ uint32_t self();
 // stands still.
 struct Seen { uint32_t owner = 0, turn = 0; uint64_t since = 0; };
 bool rescue(Lock& lock, Seen& seen);
+// The owner of a lock while a handler of signals has it. That is no thread to let go on.
+constexpr uint32_t PASSING = ~1u;
 
 // The lower half of the word is the thread that has it, so that this is known at any moment, and one
 // more where somebody waits. Numbers of threads are even. The upper half is who gets it next, if
@@ -77,9 +79,10 @@ public:
         __atomic_store_n(&turn, turn + 1, __ATOMIC_RELAXED);
     }
     // Only if nobody has it.
-    bool tryLock() {
+    bool tryLock() { return tryLock(self()); }
+    bool tryLock(uint32_t me) {
         uint64_t now = 0;
-        if (!change(now, self())) return false;
+        if (!change(now, me)) return false;
         __atomic_store_n(&turn, turn + 1, __ATOMIC_RELAXED);
         return true;
     }
@@ -96,6 +99,12 @@ public:
         } else if (now & 1) {
             wake(half());
         }
+    }
+
+    // Gives it back without asking anything of the system. Whoever fell asleep meanwhile looks again soon.
+    void drop() {
+        uint64_t now = __atomic_load_n(&word, __ATOMIC_RELAXED);
+        while (!change(now, 0)) {}
     }
 
 private:
