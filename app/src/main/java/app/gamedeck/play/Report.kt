@@ -19,7 +19,7 @@ object Report {
     // Short enough to be pasted whole into a chat, with what tells most first.
     private const val ERROR_LINES = 15
     private const val CRASH_LINES = 32
-    private const val OWN_LINES = 12
+    private const val OWN_LINES = 24
     private const val LOG_LINES = 50
     private const val LOGCAT_LINES = 20
     private const val STEAM_LINES = 20
@@ -136,7 +136,7 @@ object Report {
         section("Speed", Pace.told(context, PACE_LINES))
         section("Buttons on the screen", presses(context).takeIf { it.isFile }?.readLines().orEmpty().take(PRESS_LINES))
         // What Deviant's own parts have to say, first of all what they cannot do.
-        section("Own parts", log?.let { file -> tail(file, OWN_LINES) { it.startsWith("gamedeck: ") && "put to rest" !in it } }.orEmpty())
+        section("Own parts", log?.let { file -> tail(file, OWN_LINES, 600) { it.startsWith("gamedeck: ") && "put to rest" !in it && !DRIVERS.containsMatchIn(it) } }.orEmpty())
         val appId = started.substringBefore('\n').toIntOrNull() ?: 0
         section("Memory", samples(context).takeIf { it.isFile }?.readLines().orEmpty().takeLast(8))
         section("Memory exactly", exactly(context, appId))
@@ -270,13 +270,13 @@ object Report {
         ""
     }
 
-    private fun tail(file: File, count: Int, wanted: (String) -> Boolean): List<String> {
+    private fun tail(file: File, count: Int, length: Int = 300, wanted: (String) -> Boolean): List<String> {
         val lines = ArrayDeque<String>()
         file.useLines { all ->
             for (line in all) {
                 if (!wanted(line)) continue
                 if (lines.size == count) lines.removeFirst()
-                lines.addLast(line.take(300))
+                lines.addLast(line.take(length))
             }
         }
         return lines
