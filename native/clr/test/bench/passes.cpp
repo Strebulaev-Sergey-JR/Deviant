@@ -130,7 +130,12 @@ static bool looks = true;
 
 static bool runs(std::string line, const std::string& log, DWORD most, const std::string& name = "") {
     SECURITY_ATTRIBUTES shared{sizeof(shared), nullptr, TRUE};
+    // Every program that is started meanwhile would get the file as well, and hold it for as long as it runs.
+    static CRITICAL_SECTION starting;
+    static const bool ready = (InitializeCriticalSection(&starting), true);
+    if (ready) EnterCriticalSection(&starting);
     const HANDLE file = CreateFileA(log.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &shared, CREATE_ALWAYS, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE) say("== no log of its own: " + log + " " + std::to_string(GetLastError()));
     STARTUPINFOA how{};
     how.cb = sizeof(how);
     how.dwFlags = STARTF_USESTDHANDLES;
@@ -138,6 +143,8 @@ static bool runs(std::string line, const std::string& log, DWORD most, const std
     PROCESS_INFORMATION made{};
     bool over = false;
     if (CreateProcessA(nullptr, line.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr, &how, &made)) {
+        CloseHandle(file);
+        LeaveCriticalSection(&starting);
         over = WaitForSingleObject(made.hProcess, most) == WAIT_OBJECT_0;
         if (!over) {
             say("== what stands: " + name);
@@ -156,8 +163,9 @@ static bool runs(std::string line, const std::string& log, DWORD most, const std
         CloseHandle(made.hProcess);
     } else {
         say("cannot start " + line + ": " + std::to_string(GetLastError()));
+        CloseHandle(file);
+        LeaveCriticalSection(&starting);
     }
-    CloseHandle(file);
     return over;
 }
 
@@ -167,7 +175,7 @@ constexpr DWORD LONGEST = 200000;
 static void pass(const std::string& name, const char* engine, const char* what, bool steps, const std::string& log, bool numbers, DWORD longest = LONGEST) {
     InterlockedIncrement(&begun);
     const DWORD start = GetTickCount();
-    const bool over = runs(std::string("run.exe ./") + engine + "/mono-2.0-bdwgc.dll managed managed/Bench.dll " + what + (steps ? " steps" : "") + (what == std::string("Leave") ? " leave" : ""), log, longest, name);
+    const bool over = runs(std::string("run.exe ./") + engine + "/mono-2.0-bdwgc.dll managed managed/Bench.dll " + what + (steps ? " steps" : "") + (!strncmp(what, "Leave", 5) ? " leave" : ""), log, longest, name);
     const std::string text = contents(log);
     const bool done = text.find("\nover") != std::string::npos;
     for (size_t at = 0; (at = text.find("lost ", at)) != text.npos; at++) say("== " + name + " " + text.substr(at, text.find_first_of("\r\n", at) - at));
@@ -206,7 +214,7 @@ int main(int count, char** all) {
         looks = what != "leave-steps-blind";
         std::vector<std::thread> lanes;
         for (int n = 1; n <= atoi(all[3]); n++) lanes.emplace_back([=] {
-            for (int round = 1; GetTickCount() - from < most; round++) pass(std::to_string(n) + "-" + std::to_string(round) + (round % 2 && !always ? "" : "-in-steps"), engine, leave ? "Leave" : "Bench", round % 2 == 0 || always, "lane" + std::to_string(n) + ".log", false, leave ? 30000 : LONGEST);
+            for (int round = 1; GetTickCount() - from < most; round++) pass(std::to_string(n) + "-" + std::to_string(round) + (round % 2 ? "" : "-in-steps"), engine, leave ? (always && round & 2 ? "LeaveReady" : "Leave") : "Bench", round % 2 == 0, "lane" + std::to_string(n) + ".log", false, leave ? 30000 : LONGEST);
         });
         for (std::thread& one : lanes) one.join();
     } else {

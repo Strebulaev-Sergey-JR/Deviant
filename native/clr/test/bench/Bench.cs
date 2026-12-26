@@ -221,9 +221,10 @@ public static class Leave {
             if (n % 1000 != 0) continue;
             int wrong = 0;
             for (int at = 0; at < signed.Length; at++) if (signed[at] != 0x5157000000000000 + at) wrong++;
-            if (wrong == 0 && watch.IsRunning) continue;
+            long now = watch.ElapsedMilliseconds;
+            if (wrong == 0 && watch.IsRunning && now >= 0) continue;
             Player.Say(string.Format("lost {0}: after {1} rounds and {2} ms, {3} of the array are wrong and the first is {4:x}, the watch runs: {5}, and says {6} ms",
-                milliseconds < 0 ? "beside" : "first", n, Environment.TickCount - began, wrong, signed[0], watch.IsRunning, watch.ElapsedMilliseconds));
+                milliseconds < 0 ? "beside" : "first", n, Environment.TickCount - began, wrong, signed[0], watch.IsRunning, now));
             return;
         }
     }
@@ -234,3 +235,6 @@ public static class Leave {
         Make(300 + (Environment.TickCount & 511));
     }
 }
+
+// The same, but the engine has worked out where its time begins before there are two threads.
+public static class LeaveReady { public static void Run() { Stopwatch.GetTimestamp(); Leave.Run(); } }
