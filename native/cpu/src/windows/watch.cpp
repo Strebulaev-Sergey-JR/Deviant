@@ -137,13 +137,14 @@ Watch::Watch() {
 
 // Finds the threads that took the most time since the last call.
 void Watch::choose(uint64_t now) {
-    struct Found { HANDLE thread; uint64_t more; };
+    struct Found { HANDLE thread; const void* block; uint64_t more; };
     std::vector<Found> found;
     std::map<uint64_t, uint64_t> next;
     for (HANDLE one = nullptr; !NtGetNextThread(nt::PROCESS, one, THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, 0, 0, &one);) {
-        found.push_back({one, 0});
+        found.push_back({one, nullptr, 0});
         Thread what = {};
         if (NtQueryInformationThread(one, WHAT_IT_IS, &what, sizeof(what), nullptr) || what.id == system::self()) continue;
+        found.back().block = what.block;
         const uint64_t all = next[what.id] = timeOf(one);
         const auto before = times.find(what.id);
         if (before != times.end() && before->second < all) found.back().more = all - before->second;
@@ -154,7 +155,9 @@ void Watch::choose(uint64_t now) {
     for (size_t n = 0; n < MOST; n++) {
         if (ones[n].thread) NtClose(ones[n].thread);
         ones[n] = {};
-        if (n < found.size() && found[n].more) ones[n].thread = std::exchange(found[n].thread, nullptr);
+        if (n >= found.size() || !found[n].more) continue;
+        ones[n].thread = std::exchange(found[n].thread, nullptr);
+        ones[n].block = found[n].block;
     }
     for (const Found& one : found) if (one.thread) NtClose(one.thread);
     times.swap(next);
@@ -166,11 +169,19 @@ void Watch::lookAt(One& one) {
     context.ContextFlags = CONTEXT_CONTROL;
     // Nothing of ours is needed until the thread goes on, for it may have our locks.
     if (NtSuspendThread(one.thread, nullptr)) return;
+#ifdef __arm64ec__
+    // Among translated code the answer is the program's place. The translator notes its own when asked.
+    State* const state = stateAt(one.block);
+    if (state) state->stoppedAt = 0;
+#endif
     const NTSTATUS failed = NtGetContextThread(one.thread, &context);
+#ifdef __arm64ec__
+    const uint64_t own = state ? state->stoppedAt : 0;
+#endif
     NtResumeThread(one.thread, nullptr);
     if (failed) return;
 #ifdef __arm64ec__
-    const uint64_t at = context.Rip;
+    const uint64_t at = own ? own : context.Rip;
 #else
     const uint64_t at = context.Pc;
 #endif
@@ -220,7 +231,8 @@ void Watch::tellOfTranslator(uint64_t now) {
     constexpr const char* STORES[] = {"releasing", "fenced", "barred"};
     {
         Line line;
-        line << "translator: " << counts.blocks << " pieces, " << counts.ahead << " of them ahead, " << counts.anew << " anew, " << counts.loose
+        line << "translator: " << counts.blocks << " pieces, " << counts.ahead << " of them ahead, " << counts.anew << " anew, " << counts.again
+            << " of code already seen, " << counts.kept << " kept as they were, " << counts.loose
             << " that compare themselves, " << counts.wholes << " parts as a whole and " << counts.closed << " of them over; ";
         if (facts.strict) line << LOADS[int(facts.loads)] << " loads and " << STORES[int(facts.stores)] << " stores, ";
         line << uint64_t(__atomic_load_n(&facts.lists, __ATOMIC_RELAXED)) << " modules tell which of them matter";
