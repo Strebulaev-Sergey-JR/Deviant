@@ -208,6 +208,8 @@ class GameChat(private val game: GameActivity, private val root: FrameLayout) {
         val opened = GamePanel(game, root, this, chat, session?.steamId.orEmpty())
         panel = opened
         root.addView(opened.view)
+        opened.view.isFocusableInTouchMode = true
+        opened.view.requestFocus()
         opened.view.requestApplyInsets()
         // Over the panel.
         ringing?.bringToFront()

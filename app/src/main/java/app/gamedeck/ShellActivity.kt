@@ -276,7 +276,7 @@ class ShellActivity : Activity() {
         val frame = FrameLayout(this)
         val dialog = AlertDialog.Builder(this).setView(frame).create()
         // Steam's page of the call is there only for one that was begun on it.
-        val page = if (Voice.line is VoiceScreen) {
+        val onSteam = if (Voice.line is VoiceScreen) {
             {
                 dialog.dismiss()
                 select(R.id.tab_steam)
@@ -285,7 +285,7 @@ class ShellActivity : Activity() {
         } else {
             null
         }
-        frame.addView(CallView(frame, page, over = { dialog.dismiss() }).view)
+        frame.addView(CallView(frame, onSteam, over = { dialog.dismiss() }).view)
         talk?.dismiss()
         talk = dialog
         dialog.show()
