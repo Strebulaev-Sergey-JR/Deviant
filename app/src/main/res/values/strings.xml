@@ -262,7 +262,7 @@
     <string name="game_chat">Friends and chat</string>
     <string name="game_guides">Guides</string>
     <string name="game_minimise">Minimise game</string>
-    <string name="game_return">%1$s · Back to the game</string>
+    <string name="game_return_action">Back to the game</string>
     <string name="keyboard">Keyboard</string>
     <string name="quit_game">Quit game</string>
     <string name="quit_question">Quit the game? Unsaved progress will be lost.</string>

@@ -258,7 +258,7 @@
     <string name="game_chat">Друзі та чат</string>
     <string name="game_guides">Посібники</string>
     <string name="game_minimise">Згорнути гру</string>
-    <string name="game_return">%1$s · Повернутися до гри</string>
+    <string name="game_return_action">Повернутися в гру</string>
     <string name="keyboard">Клавіатура</string>
     <string name="quit_game">Вийти з гри</string>
     <string name="quit_question">Вийти з гри? Незбережений поступ буде втрачено.</string>

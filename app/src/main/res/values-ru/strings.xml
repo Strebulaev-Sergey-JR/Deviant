@@ -258,7 +258,7 @@
     <string name="game_chat">Друзья и чат</string>
     <string name="game_guides">Руководства</string>
     <string name="game_minimise">Свернуть игру</string>
-    <string name="game_return">%1$s · Вернуться в игру</string>
+    <string name="game_return_action">Вернуться в игру</string>
     <string name="keyboard">Клавиатура</string>
     <string name="quit_game">Выйти из игры</string>
     <string name="quit_question">Выйти из игры? Несохранённый прогресс пропадёт.</string>

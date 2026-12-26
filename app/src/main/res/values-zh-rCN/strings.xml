@@ -258,7 +258,7 @@
     <string name="game_chat">好友与聊天</string>
     <string name="game_guides">指南</string>
     <string name="game_minimise">最小化游戏</string>
-    <string name="game_return">%1$s · 返回游戏</string>
+    <string name="game_return_action">返回游戏</string>
     <string name="keyboard">键盘</string>
     <string name="quit_game">退出游戏</string>
     <string name="quit_question">要退出游戏吗？未保存的进度将丢失。</string>

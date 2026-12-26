@@ -258,7 +258,7 @@
     <string name="game_chat">フレンドとチャット</string>
     <string name="game_guides">ガイド</string>
     <string name="game_minimise">ゲームを最小化</string>
-    <string name="game_return">%1$s · ゲームに戻る</string>
+    <string name="game_return_action">ゲームに戻る</string>
     <string name="keyboard">キーボード</string>
     <string name="quit_game">ゲームを終了</string>
     <string name="quit_question">ゲームを終了しますか？保存していない進行状況は失われます。</string>

@@ -258,7 +258,7 @@
     <string name="game_chat">Freunde und Chat</string>
     <string name="game_guides">Guides</string>
     <string name="game_minimise">Spiel minimieren</string>
-    <string name="game_return">%1$s · Zurück zum Spiel</string>
+    <string name="game_return_action">Zurück zum Spiel</string>
     <string name="keyboard">Tastatur</string>
     <string name="quit_game">Spiel beenden</string>
     <string name="quit_question">Spiel beenden? Nicht gespeicherter Fortschritt geht verloren.</string>

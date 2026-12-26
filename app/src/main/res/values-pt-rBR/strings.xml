@@ -258,7 +258,7 @@
     <string name="game_chat">Amigos e chat</string>
     <string name="game_guides">Guias</string>
     <string name="game_minimise">Minimizar jogo</string>
-    <string name="game_return">%1$s · Voltar ao jogo</string>
+    <string name="game_return_action">Voltar ao jogo</string>
     <string name="keyboard">Teclado</string>
     <string name="quit_game">Sair do jogo</string>
     <string name="quit_question">Sair do jogo? O progresso não salvo será perdido.</string>

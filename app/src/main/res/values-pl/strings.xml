@@ -258,7 +258,7 @@
     <string name="game_chat">Znajomi i czat</string>
     <string name="game_guides">Poradniki</string>
     <string name="game_minimise">Zminimalizuj grę</string>
-    <string name="game_return">%1$s · Wróć do gry</string>
+    <string name="game_return_action">Wróć do gry</string>
     <string name="keyboard">Klawiatura</string>
     <string name="quit_game">Wyjdź z gry</string>
     <string name="quit_question">Wyjść z gry? Niezapisany postęp przepadnie.</string>

@@ -281,10 +281,8 @@ class ShellActivity : Activity() {
                 }
             }
             val game = waitingGame()
-            view<TextView>(R.id.game_bar).run {
-                visibility = if (game == null) View.GONE else View.VISIBLE
-                if (game != null) text = getString(R.string.game_return, game.second)
-            }
+            view<View>(R.id.game_bar).visibility = if (game == null) View.GONE else View.VISIBLE
+            if (game != null) view<TextView>(R.id.game_bar_name).text = game.second
             bars.postDelayed(this, 1000)
         }
     }
