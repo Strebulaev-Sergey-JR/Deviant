@@ -525,8 +525,8 @@ HRESULT SwapChain::Present(UINT interval, UINT flags) {
     }
     shownAt_ = meter::now();
     // What it waited for the chip for is none of its own time.
-    const uint64_t asked = meter::parts[meter::Asked];
-    presenter_->game = uint32_t(std::max(pace_.game() - float(meter::micros(LONGLONG(asked - std::exchange(asked_, asked)))), 0.f));
+    const uint64_t answered = meter::parts[meter::Asked];
+    presenter_->game = uint32_t(std::max(pace_.game() - float(meter::micros(LONGLONG(answered - std::exchange(asked_, answered)))), 0.f));
     auto& context = device_->immediate();
     uint64_t ticket;
     {
