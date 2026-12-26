@@ -161,6 +161,44 @@ static void codeBesideWrites() {
     VirtualFree(code, 0, MEM_RELEASE);
 }
 
+// Methods that a program writes while it runs lie in small pieces between numbers that change all the
+// time, on pages where all of that is allowed. Some threads run what counts beside itself, and one
+// writes a method there that it runs at once.
+static void codeBesideNumbers() {
+    constexpr int TURNS = 20000;
+    const DWORD start = GetTickCount();
+    for (int count = 1; count <= 2; count++) {
+        auto* const page = static_cast<uint8_t*>(VirtualAlloc(nullptr, 8192, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+        std::atomic<int> wrong = 0;
+        std::vector<std::thread> all;
+        for (int t = 0; t < count; t++) all.emplace_back([&, t] {
+            // The last of them reaches into the next page, and so does its number.
+            uint8_t* const own = page + (t ? 4096 - 16 : 256);
+            // lock inc dword ptr [own + 32]; mov eax, [own + 32]; ret
+            uint8_t counts[] = {0xF0, 0xFF, 0x05, 0, 0, 0, 0, 0x8B, 0x05, 0, 0, 0, 0, 0xC3};
+            const auto place = [&](int end) { return sizeof(void*) == 8 ? uint32_t(32 - end) : uint32_t(uintptr_t(own + 32)); };
+            const uint32_t first = place(7), second = place(13);
+            memcpy(counts + 3, &first, 4);
+            memcpy(counts + 9, &second, 4);
+            memcpy(own, counts, sizeof(counts));
+            for (int n = 1; n <= TURNS; n++) wrong += Function(own)() != n;
+        });
+        all.emplace_back([&] {
+            for (int n = 0; n < TURNS; n++) {
+                uint8_t* const own = page + 1024 + n % 32 * 32;
+                const uint8_t gives[] = {0xB8, uint8_t(n), uint8_t(n >> 8), 0, 0, 0xC3};
+                memcpy(own, gives, sizeof(gives));
+                wrong += Function(own)() != n;
+            }
+        });
+        for (auto& t : all) t.join();
+        if (wrong) printf("       %d calls gave something else with %d threads\n", int(wrong), count);
+        check(count == 1 ? "code between numbers" : "code between numbers of two threads", !wrong);
+        VirtualFree(page, 0, MEM_RELEASE);
+    }
+    printf("       that took %lu ms\n", GetTickCount() - start);
+}
+
 static void threads() {
     std::atomic<int> sum = 0;
     long plain = 0;
@@ -578,6 +616,67 @@ static void looking() {
     check("looking at threads", going && !lost && !gone);
 }
 
+#ifdef _WIN64
+// Garbage collectors stop a thread and look for what its registers lead to. Here one register alone has
+// a number, while the thread runs code that nobody translated yet nearly all the time.
+constexpr uint64_t HELD = 0x5EC0DE5AFE123457;
+constexpr int PIECES = 1 << 16;
+static uint8_t* pieces;
+
+static DWORD WINAPI holding(void*) {
+    while (!finish) {
+        FlushInstructionCache(GetCurrentProcess(), pieces, PIECES * 16);
+        const uint8_t *at = pieces, *const end = pieces + PIECES * 16;
+        register uint64_t held __asm__("r13") = ~HELD;
+        __asm__ volatile(R"(
+            notq %%r13
+        1:  callq *%%rsi
+            addq $16, %%rsi
+            cmpq %%rdi, %%rsi
+            jne 1b
+            notq %%r13
+        )" : "+S"(at), "+r"(held) : "D"(end) : "rax", "cc", "memory");
+        if (held != ~HELD) return 1;
+    }
+    return 0;
+}
+
+static void collecting() {
+    pieces = static_cast<uint8_t*>(VirtualAlloc(nullptr, PIECES * 16, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    for (int n = 0; n < PIECES; n++) {
+        const uint8_t gives[] = {0xB8, uint8_t(n), uint8_t(n >> 8), 0, 0, 0xC3};
+        memcpy(pieces + n * 16, gives, sizeof(gives));
+    }
+    DWORD old;
+    VirtualProtect(pieces, PIECES * 16, PAGE_EXECUTE_READ, &old);
+    finish = false;
+    const HANDLE thread = CreateThread(nullptr, 0, holding, nullptr, 0, nullptr);
+    Sleep(50);
+    constexpr int TIMES = 3000;
+    int seen = 0;
+    for (int n = 0; n < TIMES; n++) {
+        CONTEXT context;
+        context.ContextFlags = CONTEXT_FULL;
+        SuspendThread(thread);
+        GetThreadContext(thread, &context);
+        seen += context.R13 == HELD;
+        ResumeThread(thread);
+        // Not always at the same moment of its work.
+        for (int wait = 0; wait < n % 50 * 20; wait++) _mm_pause();
+    }
+    finish = true;
+    DWORD result = 1;
+    WaitForSingleObject(thread, 20000);
+    GetExitCodeThread(thread, &result);
+    CloseHandle(thread);
+    printf("       the number in the register was seen %d of %d times
+", seen, TIMES);
+    // Now and then it is between two rounds.
+    check("what a stopped thread holds", !result && seen > TIMES / 100 * 97);
+    VirtualFree(pieces, 0, MEM_RELEASE);
+}
+#endif
+
 static LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM a, LPARAM b) {
     if (message == WM_APP) return LRESULT(a * 2 + b);
     return DefWindowProcW(window, message, a, b);
@@ -627,6 +726,7 @@ int main() {
     changingCode();
     codeForThreads();
     codeBesideWrites();
+    codeBesideNumbers();
     jumpNowhere();
     threads();
     ring();
@@ -635,7 +735,12 @@ int main() {
     stopping();
     // Wine 11.16 itself crashes some of the 64-bit threads that are stopped. The one in the app does not.
     if (getenv("GAMEDECK_TEST_NO_LOOKING")) printf("       threads are not looked at here\n");
-    else looking();
+    else {
+        looking();
+#ifdef _WIN64
+        collecting();
+#endif
+    }
 
     WNDCLASSW kind = {};
     kind.lpfnWndProc = procedure;

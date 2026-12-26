@@ -1114,6 +1114,7 @@ Stop Machine::run(State& state, uint64_t finish, bool stopped) {
     // How the thread came here.
     for (Stop why = stopped ? state.stop : Stop::None;; why = state.stop) {
         if (state.pc == finish) return Stop::Finished;
+        if (state.bell) return state.stop = Stop::Asked;
         const uint64_t key = Translator::keyOf(state.pc, state.top);
         const void* code = nullptr;
         TableEntry& known = Parts::entry(state.table, key);

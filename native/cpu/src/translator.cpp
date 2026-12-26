@@ -2247,7 +2247,8 @@ void Translator::gather() {
         Run run = {at, uint32_t(code.size()), 0, uint32_t(source.size()), 0, Care::None, 0};
         while (code.size() < most && (!run.count || !all || indexOf(at) < 0)) {
             size_t size;
-            const uint8_t* const bytes = read(at, size);
+            // What runs only once needs nobody to watch its page. It may be about to write there.
+            const uint8_t* const bytes = read(at, size, kind == Kind::Once);
             Instruction i = decode(bytes, size, at, options.wide);
             // What cannot be read stops the program only once it really gets there.
             if (i.op == Op::Unknown && !code.empty()) break;
@@ -2625,11 +2626,29 @@ Enter Translator::writeShared(Assembler& a, Shared& shared, bool wide, int often
     a.str(3, T0, STATE, FIELD(frame));
     a.mov(true, BRIEF, 1);
     restore();
+    // From here on everything is where it belongs, so the thread may be stopped at any moment. If that
+    // was asked for just before, it goes back.
+    Label go, asked;
+    a.ldr(3, PLACE, STATE, FIELD(listens));
+    a.cbz(true, PLACE, go);
+    a.str(3, ZR, PLACE);
+    a.ldr(2, T0, STATE, FIELD(bell));
+    a.cbnz(false, T0, asked);
+    a.bind(go);
     a.br(BRIEF);
+    a.bind(asked);
+    a.ldr(3, PLACE, STATE, FIELD(pc));
+    a.movImm(BRIEF, uint32_t(Stop::Lookup));
 
     shared.stop = a.code;
     a.str(3, PLACE, STATE, FIELD(pc));
     a.str(2, BRIEF, STATE, FIELD(stop));
+    Label alone;
+    a.ldr(3, PLACE, STATE, FIELD(listens));
+    a.cbz(true, PLACE, alone);
+    a.addSubImm(true, false, false, BRIEF, STATE, FIELD(bell));
+    a.str(3, BRIEF, PLACE);
+    a.bind(alone);
     save();
     for (int v = 0; v < 8; v += 2) a.ldpD(8 + v, 9 + v, SP, 96 + 8 * v);
     for (int r = 0; r < 12; r += 2) a.ldp(19 + r, 20 + r, SP, 8 * r);
