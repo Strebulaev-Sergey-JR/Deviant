@@ -314,8 +314,7 @@ Object* invoke(Method* method, void* self, void** arguments, Object** thrown) {
     entering.thread = thread;
     entering.out = thread->out;
     thread->out = nullptr;
-    void* const code = method->isStatic() || !method->cls->valueType ? entryOf(method) : entryOf(method);
-    const int failed = reinterpret_cast<EnterCode>(stubs.invoke)(code, &entering);
+    const int failed = reinterpret_cast<EnterCode>(stubs.invoke)(entryOf(method), &entering);
     thread->out = entering.out;
     if (failed) {
         Object* const exception = thread->running;

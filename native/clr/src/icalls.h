@@ -6,8 +6,11 @@
 
 namespace clr {
 
-struct Internal { const char* name; void* function; };
-#define INTERNAL(name, ...) {name, reinterpret_cast<void*>(+[] __VA_ARGS__)}
+// It serves only a method that gives as much as the function takes: a class library may have the same
+// name with other parameters.
+struct Internal { const char* name; void* function; size_t takes; };
+template <class Result, class... Taken> Internal internalOf(const char* name, Result (*function)(Taken...)) { return {name, reinterpret_cast<void*>(function), sizeof...(Taken)}; }
+#define INTERNAL(name, ...) internalOf(name, +[] __VA_ARGS__)
 #define KNOWN(space, name) ([]() -> Class* { static Class* const cls = findKnown(space, name); return cls; }())
 
 // A name is that of the type and the method, with the parameters behind it where there are several.
@@ -24,6 +27,9 @@ void addThreadInternals();
 void addMarshalInternals();
 void addReflectionInternals();
 void addCultureInternals();
+void addUnicodeInternals();
+void addNetInternals();
+void addProcessInternals();
 void addFileInternals();
 void addSystemInternals();
 extern const void* unityTls;                                    // what the player lends to those who speak to servers

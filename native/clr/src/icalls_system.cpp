@@ -2,6 +2,7 @@
 // of performance are not here: a game that needs them is told so before it starts.
 #include "files.h"
 #include "icalls.h"
+#include "program.h"
 
 namespace clr {
 
@@ -13,8 +14,10 @@ namespace files = sys::files;
 
 const Internal all[] = {
     INTERNAL("Mono.Unity.UnityTls::GetUnityTlsInterface", () -> const void* { return unityTls; }),
-    INTERNAL("System.Configuration.DefaultConfig::get_machine_config_path", () -> Object* { return newString("machine.config"); }),
+    INTERNAL("System.Configuration.DefaultConfig::get_machine_config_path", () -> Object* { return newString(settingsPath()); }),
     INTERNAL("System.Configuration.DefaultConfig::get_bundled_machine_config", () -> Object* { return nullptr; }),
+    INTERNAL("System.Configuration.InternalConfigurationHost::get_bundled_machine_config", () -> Object* { return nullptr; }),
+    INTERNAL("System.Configuration.InternalConfigurationHost::get_bundled_app_config", () -> Object* { return nullptr; }),
     INTERNAL("System.Diagnostics.DefaultTraceListener::WriteWindowsDebugString", (const char16* text) -> void { size_t n = 0; while (text[n]) n++; note("%s", toUtf8(text, n).c_str()); }),
     // 1: the library looks for changes itself from time to time.
     INTERNAL("System.IO.FileSystemWatcher::InternalSupportsFSW", () -> i32 { return 1; }),

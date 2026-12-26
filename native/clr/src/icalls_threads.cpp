@@ -181,6 +181,11 @@ Object* threadName(Object* internal) {
 
 const Internal all[] = {
     INTERNAL("System.Threading.Thread::GetCurrentThread", () -> Object* { return currentThread(); }),
+    INTERNAL("System.Threading.Thread::GetCurrentThread_icall", (Object** to) -> void { store(to, currentThread()); }),
+    INTERNAL("System.Exception::ReportUnhandledException", (Object* exception) -> void {
+        unhandled(exception);
+        if (!threadsMayFail()) sys::endProcess(1);
+    }),
     INTERNAL("System.Threading.Thread::ConstructInternalThread", (Object* thread) -> void { constructInternal(thread); }),
     INTERNAL("System.Threading.Thread::Thread_internal", (Object* thread, Object* start) -> bool { return startThread(thread, start); }),
     INTERNAL("System.Threading.Thread::JoinInternal", (Object* thread, i32 milliseconds) -> bool { return join(get<Object*>(thread, CLR_FIELD(known.thread, "internal_thread")), milliseconds); }),

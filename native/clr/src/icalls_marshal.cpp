@@ -133,6 +133,7 @@ const Internal all[] = {
     INTERNAL("System.Runtime.InteropServices.Marshal::GetHRForException_WinRT", (Object*) -> i32 { return -1; }),
 
     INTERNAL("Mono.SafeStringMarshal::StringToUtf8", (String* string) -> void* { return string ? textOut(string->chars, string->length) : nullptr; }),
+    INTERNAL("Mono.SafeStringMarshal::StringToUtf8_icall", (String** string) -> void* { return *string ? textOut((*string)->chars, (*string)->length) : nullptr; }),
     INTERNAL("Mono.SafeStringMarshal::GFree", (void* at) -> void { sys::freeNative(at); }),
     INTERNAL("Mono.RuntimeGPtrArrayHandle::GPtrArrayFree", (GrowingList* list) -> void { sys::freeNative(list); }),
     INTERNAL("Mono.RuntimeClassHandle::GetTypeFromClass", (Class* cls) -> Type* { return &cls->type; }),

@@ -1,63 +1,89 @@
 // Languages: what the class library asks the engine about them.
-#include <map>
+#include <algorithm>
 
 #include "icalls.h"
-#include "languages.h"
+#include "system.h"
 
 namespace clr {
 
 namespace {
 
-std::mutex cultureLock;
-std::vector<Locale*> locales;      // the library remembers them by their place here
-std::map<std::string, int> places;
+// The tables give the names of these and the order of what is in them. A number stands for the place
+// where a text begins.
+struct DateTimeFormatEntry {
+    u16 monthDay, am, pm, days[7], shortDays[7], shortestDays[7], months[13], monthsInDates[13], shortMonths[13], shortMonthsInDates[13];
+    i8 firstWeek, firstDay;
+    u16 dateSeparator, timeSeparator, shortDates[14], longDates[10], shortTimes[12], longTimes[9], yearMonths[8];
+};
+struct NumberFormatEntry {
+    u16 currencyDecimal, currencyGroup, decimal, group, currencySymbol, percent, nan, perMille, minusInfinity, infinity, minus, plus;
+    i8 currencyNegative, currencyPositive, percentNegative, percentPositive, negative, currencyDigits, digits;
+    i32 currencyGroups[2], groups[2];
+};
+struct TextInfoEntry { i32 ansi, ebcdic, mac, oem; bool rightToLeft; char listSeparator; };      // the library reads it as it is here
+struct CultureInfoEntry {
+    i16 number, parent, calendar, region;
+    u16 name, english, native, win3, iso3, iso2, territory, calendars[4];
+    i16 dates, numbers;
+    TextInfoEntry text;
+};
+struct CultureInfoNameEntry { u16 name; i16 at; };
+struct RegionInfoEntry { i16 number; u16 iso2, iso3, win3, english, native, currencySymbol, currency, currencyEnglish, currencyNative; };
+struct RegionInfoNameEntry { u16 name; i16 at; };
 
-std::string lower(std::string text) { for (char& c : text) if (c >= 'A' && c <= 'Z') c = char(c + 32); return text; }
+#include "culture-info-tables.h"
 
-int localeAt(const std::string& name) {
-    const std::lock_guard guard(cultureLock);
-    const auto found = places.find(lower(name));
-    if (found != places.end()) return found->second;
-    auto* const locale = new Locale();
-    if (!sys::localeByName(name, *locale)) { delete locale; return -1; }
-    locales.push_back(locale);
-    places[lower(name)] = int(locales.size()) - 1;
-    return int(locales.size()) - 1;
+const char* word(u16 at) { return locale_strings + at; }
+
+// Cuts the rest in half until it is found. A few languages share a number, and which of them is taken
+// comes from where the cuts are: Unity's engine cuts at the same places.
+template <class Entry, size_t length, class Compare> const Entry* find(const Entry (&all)[length], Compare compare) {
+    const Entry* from = all;
+    for (size_t count = length; count; count /= 2) {
+        const Entry* const middle = from + count / 2;
+        const i32 way = compare(*middle);
+        if (!way) return middle;
+        if (way < 0) continue;
+        from = middle + 1;
+        count--;
+    }
+    return nullptr;
 }
-const Locale& locale(int at) {
-    const std::lock_guard guard(cultureLock);
-    if (at < 0 || size_t(at) >= locales.size()) fatal("a culture that is not known: %d", at);
-    return *locales[size_t(at)];
+template <class Entry, size_t length> const Entry* byName(const Entry (&all)[length], const std::string& name) {
+    return find(all, [&](const Entry& entry) { return name.compare(word(entry.name)); });
+}
+const CultureInfoEntry* cultureOf(const std::string& name) {
+    const CultureInfoNameEntry* const found = byName(culture_name_entries, name);
+    return found ? &culture_entries[found->at] : nullptr;
 }
 
-void set(Object* object, const char* field, const std::string& text) { store(&object->at<Object*>(fieldOf(object->cls(), field)->offset), static_cast<Object*>(newString(text))); }
-void set(Object* object, const char* field, const std::vector<std::string>& texts) {
-    Array* const all = newArray(known.string, texts.size());
-    store(&object->at<Object*>(fieldOf(object->cls(), field)->offset), static_cast<Object*>(all));
-    for (size_t n = 0; n < texts.size(); n++) store(&all->items<Object*>()[n], static_cast<Object*>(newString(texts[n])));
-}
+void set(Object* object, const char* field, const char* text) { store(&object->at<Object*>(fieldOf(object->cls(), field)->offset), static_cast<Object*>(newString(text))); }
 void set(Object* object, const char* field, i32 value) { object->at<i32>(fieldOf(object->cls(), field)->offset) = value; }
+void set(Object* object, const char* field, const char* texts, const u16* places, size_t count) {
+    Array* const all = newArray(known.string, count);
+    store(&object->at<Object*>(fieldOf(object->cls(), field)->offset), static_cast<Object*>(all));
+    for (size_t n = 0; n < count; n++) store(&all->items<Object*>()[n], static_cast<Object*>(newString(texts + places[n])));
+}
+template <size_t count> void setNames(Object* object, const char* field, const u16 (&places)[count]) { set(object, field, datetime_strings, places, count); }
+// Of ways to write there are as many as come before the first 0.
+template <size_t count> void setWays(Object* object, const char* field, const u16 (&places)[count]) { set(object, field, patterns, places, size_t(std::find(places, places + count, 0) - places)); }
 
-struct TextData { i32 ansi, ebcdic, mac, oem; bool rightToLeft; u8 listSeparator; };
-
-bool fillCulture(Object* culture, int at) {
-    if (at < 0) return false;
-    const Locale& from = locale(at);
-    set(culture, "cultureID", from.number);
-    set(culture, "parent_lcid", from.parent);
-    set(culture, "datetime_index", at);
-    set(culture, "number_index", at);
-    set(culture, "default_calendar_type", from.calendar);
-    set(culture, "m_name", from.name);
-    set(culture, "englishname", from.english);
-    set(culture, "nativename", from.native);
-    set(culture, "iso3lang", from.iso3);
-    set(culture, "iso2lang", from.iso2);
-    set(culture, "win3lang", from.win3);
-    if (!from.territory.empty()) set(culture, "territory", from.territory);
-    set(culture, "native_calendar_names", std::vector<std::string>{"Gregorian Calendar"});
-    auto* const data = new TextData{from.ansi, from.ebcdic, from.mac, from.oem, from.rightToLeft, u8(from.listSeparator.empty() ? ',' : from.listSeparator[0])};
-    culture->at<const void*>(fieldOf(culture->cls(), "textinfo_data")->offset) = data;
+bool fillCulture(Object* culture, const CultureInfoEntry* from) {
+    if (!from) return false;
+    set(culture, "cultureID", from->number);
+    set(culture, "parent_lcid", from->parent);
+    set(culture, "datetime_index", from->dates);
+    set(culture, "number_index", from->numbers);
+    set(culture, "default_calendar_type", from->calendar);
+    set(culture, "m_name", word(from->name));
+    set(culture, "englishname", word(from->english));
+    set(culture, "nativename", word(from->native));
+    set(culture, "iso3lang", word(from->iso3));
+    set(culture, "iso2lang", word(from->iso2));
+    set(culture, "win3lang", word(from->win3));
+    if (from->territory) set(culture, "territory", word(from->territory));
+    setNames(culture, "native_calendar_names", from->calendars);
+    culture->at<const void*>(fieldOf(culture->cls(), "textinfo_data")->offset) = &from->text;
     return true;
 }
 
@@ -65,20 +91,6 @@ struct NumberData {
     i32 currencyDigits, currencyDecimal, currencyGroup, currencyGroups[2], currencyNegative, currencyPositive, currencySymbol, nan, minusInfinity, minus, digits, decimal, group, groups[2], negative,
         perMille, percentNegative, percentPositive, percent, infinity, plus;
 };
-const char* fillNumbers(int at, NumberData* out) {
-    const Locale& from = locale(at);
-    // The texts one behind the other, each told by where it starts.
-    static std::map<int, std::string*> kept;
-    const std::lock_guard guard(cultureLock);
-    std::string*& texts = kept[at];
-    std::string fresh(1, '\0');
-    const auto add = [&](const std::string& text) { const i32 start = i32(fresh.size()); fresh += text; fresh += '\0'; return start; };
-    *out = {from.currencyDigits, add(from.currencyDecimal), add(from.currencyGroup), {from.currencyGroups[0], from.currencyGroups[1]}, from.currencyNegative, from.currencyPositive, add(from.currencySymbol), add(from.nan),
-        add(from.minusInfinity), add(from.minus), from.digits, add(from.decimal), add(from.group), {from.groups[0], from.groups[1]}, from.negative, add(from.perMille), from.percentNegative, from.percentPositive,
-        add(from.percent), add(from.infinity), add(from.plus)};
-    if (!texts) texts = new std::string(fresh);
-    return texts->data();
-}
 
 i32 compareTexts(const char16* a, i32 lengthA, const char16* b, i32 lengthB, u32 options) {
     const bool ordinal = options & 0x40000000, ignoreCase = options & 0x10000001;
@@ -100,75 +112,80 @@ const Internal all[] = {
         return -1;
     }),
     INTERNAL("System.Globalization.CultureInfo::construct_internal_locale_from_lcid", (Object* culture, i32 number) -> bool {
-        const std::string name = sys::localeByNumber(number);
-        return !name.empty() && fillCulture(culture, localeAt(name));
+        return fillCulture(culture, find(culture_entries, [&](const CultureInfoEntry& entry) { return number - entry.number; }));
     }),
-    INTERNAL("System.Globalization.CultureInfo::construct_internal_locale_from_name", (Object* culture, String* name) -> bool { return fillCulture(culture, localeAt(text(name))); }),
-    INTERNAL("System.Globalization.CultureInfo::get_current_locale_name", () -> Object* { return newString(sys::currentLocale()); }),
+    // The library gives names in small letters here, and those of regions in large ones.
+    INTERNAL("System.Globalization.CultureInfo::construct_internal_locale_from_name", (Object* culture, String* name) -> bool { return fillCulture(culture, cultureOf(text(name))); }),
+    INTERNAL("System.Globalization.CultureInfo::get_current_locale_name", () -> Object* {
+        std::string name = sys::currentLocale();
+        for (char& c : name) if (c >= 'A' && c <= 'Z') c = char(c + 32);
+        return newString(name);
+    }),
     INTERNAL("System.Globalization.CultureInfo::internal_get_cultures", (bool neutral, bool specific, bool) -> Object* {
         Class* const cls = KNOWN("System.Globalization", "CultureInfo");
-        std::vector<int> found;
-        for (const std::string& name : sys::localeNames()) if (const int at = localeAt(name); at >= 0 && (locale(at).neutral ? neutral : specific)) found.push_back(at);
+        const auto wanted = [&](const CultureInfoEntry& entry) { return entry.territory ? specific : neutral; };
         // In front of them is a place for the one of no language, which the library fills itself.
-        const size_t front = neutral ? 1 : 0;
-        Array* const array = newArray(cls, found.size() + front);
-        for (size_t n = 0; n < found.size(); n++) {
+        size_t place = neutral ? 1 : 0;
+        Array* const array = newArray(cls, size_t(std::count_if(std::begin(culture_entries), std::end(culture_entries), wanted)) + place);
+        for (const CultureInfoEntry& entry : culture_entries) {
+            if (!wanted(entry)) continue;
             Object* const culture = newObject(cls);
-            store(&array->items<Object*>()[n + front], culture);
-            fillCulture(culture, found[n]);
-            culture->at<bool>(fieldOf(cls, "m_useUserOverride")->offset) = true;
+            store(&array->items<Object*>()[place++], culture);
+            fillCulture(culture, &entry);
+            culture->at<bool>(fieldOf(cls, "constructed")->offset) = culture->at<bool>(fieldOf(cls, "m_useUserOverride")->offset) = true;
         }
         return array;
     }),
     INTERNAL("System.Globalization.CultureData::fill_culture_data", (Object* data, i32 at) -> void {
-        const Locale& from = locale(at);
-        set(data, "sAM1159", from.am);
-        set(data, "sPM2359", from.pm);
-        set(data, "sTimeSeparator", from.timeSeparator);
-        set(data, "saLongTimes", from.longTimes);
-        set(data, "saShortTimes", from.shortTimes);
+        const DateTimeFormatEntry& from = datetime_format_entries[at];
+        set(data, "sAM1159", word(from.am));
+        set(data, "sPM2359", word(from.pm));
+        set(data, "sTimeSeparator", word(from.timeSeparator));
+        setWays(data, "saLongTimes", from.longTimes);
+        setWays(data, "saShortTimes", from.shortTimes);
         set(data, "iFirstDayOfWeek", from.firstDay);
         set(data, "iFirstWeekOfYear", from.firstWeek);
     }),
-    INTERNAL("System.Globalization.CultureData::fill_number_data", (i32 at, NumberData* out) -> const char* { return fillNumbers(at, out); }),
+    INTERNAL("System.Globalization.CultureData::fill_number_data", (i32 at, NumberData* out) -> const char* {
+        const NumberFormatEntry& from = number_format_entries[at];
+        *out = {from.currencyDigits, from.currencyDecimal, from.currencyGroup, {from.currencyGroups[0], from.currencyGroups[1]}, from.currencyNegative, from.currencyPositive, from.currencySymbol, from.nan,
+            from.minusInfinity, from.minus, from.digits, from.decimal, from.group, {from.groups[0], from.groups[1]}, from.negative, from.perMille, from.percentNegative, from.percentPositive,
+            from.percent, from.infinity, from.plus};
+        return locale_strings;
+    }),
     INTERNAL("System.Globalization.CalendarData::fill_calendar_data", (Object* data, String* name, i32) -> bool {
-        const int at = localeAt(text(name));
-        if (at < 0) return false;
-        const Locale& from = locale(at);
-        set(data, "sNativeName", std::string("Gregorian Calendar"));
-        set(data, "saShortDates", from.shortDates);
-        set(data, "saYearMonths", from.yearMonths);
-        set(data, "saLongDates", from.longDates);
-        set(data, "sMonthDay", from.monthDay);
-        set(data, "saDayNames", from.days);
-        set(data, "saAbbrevDayNames", from.shortDays);
-        set(data, "saSuperShortDayNames", from.shortestDays);
-        set(data, "saMonthNames", from.months);
-        set(data, "saAbbrevMonthNames", from.shortMonths);
-        set(data, "saMonthGenitiveNames", from.monthsInDates.empty() ? from.months : from.monthsInDates);
-        set(data, "saAbbrevMonthGenitiveNames", from.shortMonthsInDates.empty() ? from.shortMonths : from.shortMonthsInDates);
+        const CultureInfoEntry* const culture = cultureOf(text(name));
+        if (!culture) return false;
+        const DateTimeFormatEntry& from = datetime_format_entries[culture->dates];
+        set(data, "sNativeName", word(culture->native));
+        setWays(data, "saShortDates", from.shortDates);
+        setWays(data, "saYearMonths", from.yearMonths);
+        setWays(data, "saLongDates", from.longDates);
+        set(data, "sMonthDay", patterns + from.monthDay);
+        setNames(data, "saDayNames", from.days);
+        setNames(data, "saAbbrevDayNames", from.shortDays);
+        setNames(data, "saSuperShortDayNames", from.shortestDays);
+        setNames(data, "saMonthNames", from.months);
+        setNames(data, "saAbbrevMonthNames", from.shortMonths);
+        setNames(data, "saMonthGenitiveNames", from.monthsInDates);
+        setNames(data, "saAbbrevMonthGenitiveNames", from.shortMonthsInDates);
         return true;
     }),
     INTERNAL("System.Globalization.RegionInfo::construct_internal_region_from_name", (Object* region, String* name) -> bool {
-        const std::string wanted = text(name);
-        for (const std::string& each : wanted.size() == 2 ? sys::localeNames() : std::vector<std::string>{wanted}) {
-            if (wanted.size() == 2 && (each.size() < 3 || lower(each.substr(each.size() - 2)) != lower(wanted) || each[each.size() - 3] != '-')) continue;
-            const int at = localeAt(each);
-            if (at < 0 || locale(at).territory.empty()) continue;
-            const Locale& from = locale(at);
-            set(region, "regionId", from.region);
-            set(region, "iso2Name", from.territory);
-            set(region, "iso3Name", from.region3);
-            set(region, "win3Name", from.region3);
-            set(region, "englishName", from.regionEnglish);
-            set(region, "nativeName", from.regionNative);
-            set(region, "currencySymbol", from.currencySymbol);
-            set(region, "isoCurrencySymbol", from.currency);
-            set(region, "currencyEnglishName", from.currencyEnglish);
-            set(region, "currencyNativeName", from.currencyNative);
-            return true;
-        }
-        return false;
+        const RegionInfoNameEntry* const found = byName(region_name_entries, text(name));
+        if (!found) return false;
+        const RegionInfoEntry& from = region_entries[found->at];
+        set(region, "regionId", from.number);
+        set(region, "iso2Name", word(from.iso2));
+        set(region, "iso3Name", word(from.iso3));
+        set(region, "win3Name", word(from.win3));
+        set(region, "englishName", word(from.english));
+        set(region, "nativeName", word(from.native));
+        set(region, "currencySymbol", word(from.currencySymbol));
+        set(region, "isoCurrencySymbol", word(from.currency));
+        set(region, "currencyEnglishName", word(from.currencyEnglish));
+        set(region, "currencyNativeName", word(from.currencyNative));
+        return true;
     }),
 };
 

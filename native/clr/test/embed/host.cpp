@@ -119,6 +119,15 @@ int main(int count, char** all) {
         auto* const prepare = library ? reinterpret_cast<int (*)(const char*, const char*, const char*)>(symbol(library, "clr_prepare")) : nullptr;
         end(prepare && prepare(all[3], strcmp(all[4], "-") ? all[4] : nullptr, all[5]) ? 0 : 1);
     }
+    if (count == 3 && !strcmp(all[1], "say")) {
+        // Started by the guest, to say something back.
+        char line[64] = "";
+        const char* const there = getenv("CLR_GUEST");
+        if (fgets(line, sizeof(line), stdin)) line[strcspn(line, "\r\n")] = 0;
+        // The class library begins with a mark that this is UTF-8.
+        printf("%s %s %s\n", all[2], line + (strncmp(line, "\xEF\xBB\xBF", 3) ? 0 : 3), there ? there : "nothing");
+        return 7;
+    }
     if (count < 5) return 2;
     void* const library = open(all[1]);
     if (!library) { printf("%s cannot be loaded\n", all[1]); return 1; }
@@ -216,6 +225,12 @@ int main(int count, char** all) {
         "Unix"
 #endif
         : ""));
+    check("a connection", narrow(invoke(tests, "Connection", nullptr, {})), "hi let go True 127.0.0.1");
+#ifdef _WIN32
+    char own[1024];
+    GetModuleFileNameA(nullptr, own, sizeof(own));
+    check("other programs", narrow(invoke(tests, "OtherPrograms", nullptr, {mono_string_new_wrapper(own)})), "hostTrueTrueTrue a b and back there True7 2");
+#endif
 
     if (count > 5 && !strcmp(all[5], "fail")) {
         // Nobody takes this one. The program has to end, and soon: a game that hangs looks as if it ran.

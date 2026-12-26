@@ -352,7 +352,7 @@ class ScreenPad(
             turn(part, steer, (x - (part.left + part.right) / 2f) / far, (y - (part.top + part.bottom) / 2f) / far)
             return
         }
-        val reach = part.width * PadPart.REACH
+        val reach = part.width * if (steer == Steer.RIGHT_STICK || steer == Steer.MOUSE) RIGHT_WAY else LEFT_WAY
         var dx = (x - part.midX) / reach
         var dy = (y - part.midY) / reach
         val far = hypot(dx, dy)
@@ -366,15 +366,15 @@ class ScreenPad(
         }
         when (steer) {
             Steer.LEFT_STICK -> {
-                shape(dx, dy, LEFT_DEAD, 1f, 1f)
+                shape(dx, dy, LEFT_DEAD, LEFT_LEAST, 1f, 1f)
                 out.left(shapedX, shapedY)
             }
             Steer.RIGHT_STICK -> {
-                shape(dx, dy, RIGHT_DEAD, RIGHT_CURVE, cameraSpeed)
+                shape(dx, dy, RIGHT_DEAD, RIGHT_LEAST, RIGHT_CURVE, cameraSpeed)
                 out.right(shapedX, shapedY)
             }
             Steer.MOUSE -> {
-                shape(dx, dy, RIGHT_DEAD, RIGHT_CURVE, 1f)
+                shape(dx, dy, RIGHT_DEAD, 0f, RIGHT_CURVE, 1f)
                 look(shapedX, shapedY)
             }
             else -> turn(part, steer, dx, dy)
@@ -409,8 +409,8 @@ class ScreenPad(
         }
     }
 
-    /** Nothing in the middle, then smoothly from nothing to everything, the same in every direction. */
-    private fun shape(x: Float, y: Float, dead: Float, curve: Float, speed: Float) {
+    /** Nothing in the middle, then smoothly from [least] to everything, the same in every direction. */
+    private fun shape(x: Float, y: Float, dead: Float, least: Float, curve: Float, speed: Float) {
         val far = hypot(x, y)
         if (far <= dead) {
             shapedX = 0f
@@ -418,7 +418,7 @@ class ScreenPad(
             return
         }
         val part = minOf(1f, (far - dead) / (1 - dead))
-        val strength = minOf(1f, (if (curve == 1f) part else part.pow(curve)) * speed)
+        val strength = minOf(1f, least + (1 - least) * (if (curve == 1f) part else part.pow(curve)) * speed)
         shapedX = x / far * strength
         shapedY = y / far * strength
     }
@@ -528,8 +528,21 @@ class ScreenPad(
         const val STICK_MISS = 0.18f
         const val FOLLOW = 1.4f
 
-        const val LEFT_DEAD = 0.10f
-        const val RIGHT_DEAD = 0.06f
+        /**
+         * How far a finger goes for a stick to be pushed all the way, in widths of the stick. It is less
+         * than the drawn one moves, as a thumb on glass has nothing to push against: some 3.5 mm to run.
+         * Looking around needs more, to be aimed with.
+         */
+        const val LEFT_WAY = 0.17f
+        const val RIGHT_WAY = 0.24f
+
+        /** Of that way, how much counts as resting. */
+        const val LEFT_DEAD = 0.15f
+        const val RIGHT_DEAD = 0.08f
+
+        /** What a stick begins with: games take less than about this for a worn stick at rest. */
+        const val LEFT_LEAST = 0.22f
+        const val RIGHT_LEAST = 0.12f
         const val RIGHT_CURVE = 1.5f
 
         /** From where a direction counts, and how far from an axis its neighbour joins in. */

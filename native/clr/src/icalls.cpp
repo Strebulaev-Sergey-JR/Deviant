@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 
 #include "code.h"
@@ -19,7 +20,7 @@ namespace clr {
 
 namespace {
 std::recursive_mutex internalLock;
-std::unordered_map<std::string, void*>& own() { static std::unordered_map<std::string, void*> all; return all; }
+std::unordered_map<std::string, Internal>& own() { static std::unordered_map<std::string, Internal> all; return all; }
 std::unordered_map<std::string, const void*>& others() { static std::unordered_map<std::string, const void*> all; return all; }
 
 const char* shortName(const Class* cls) {
@@ -51,10 +52,12 @@ namespace {
 void* find(Method* method, bool* foreign) {
     Method* const from = method->definition ? method->definition : method;
     const std::string name = nameOf(from->cls) + "::" + from->name;
-    const std::string whole = name + "(" + parametersOf(from->signature()) + ")";
+    const Sig* const sig = from->signature();
+    const std::string whole = name + "(" + parametersOf(sig) + ")";
+    const size_t given = sig->params.count + (sig->hasThis ? 1 : 0);
     const Guard guard(internalLock);
     *foreign = false;
-    for (const std::string& key : {whole, name}) if (const auto found = own().find(key); found != own().end()) return found->second;
+    for (const std::string& key : {whole, name}) if (const auto found = own().find(key); found != own().end() && found->second.takes == given) return found->second.function;
     for (const std::string& key : {whole, name}) if (const auto found = others().find(key); found != others().end()) { *foreign = sys::isForeign(found->second); return const_cast<void*>(found->second); }
     return nullptr;
 }
@@ -62,7 +65,7 @@ void* find(Method* method, bool* foreign) {
 
 void addInternals(const Internal* first, size_t count) {
     const Guard guard(internalLock);
-    for (size_t n = 0; n < count; n++) own().emplace(first[n].name, first[n].function);
+    for (size_t n = 0; n < count; n++) own().emplace(first[n].name, first[n]);
 }
 void addInternalCall(const char* name, const void* function) {
     const Guard guard(internalLock);
@@ -222,6 +225,18 @@ u32 bytesOf(const Array* array) {
     return u32(array->length * array->cls()->elementSize);
 }
 
+void readItem(Array* array, i32 at, void* to) {
+    if (u32(at) >= array->length) raise("IndexOutOfRangeException");
+    Class* const element = array->cls()->element;
+    if (!element->valueType) return store(static_cast<Object**>(to), array->items<Object*>()[at]);
+    copyValue(to, array->data + size_t(at) * array->cls()->elementSize, element);
+}
+void writeItem(Array* array, i32 at, const void* from) {
+    if (u32(at) >= array->length) raise("IndexOutOfRangeException");
+    if (!array->cls()->element->valueType) return setItem(array, *static_cast<Object* const*>(from), u32(at));
+    copyValue(array->data + size_t(at) * array->cls()->elementSize, from, array->cls()->element);
+}
+
 const Internal arrays[] = {
     INTERNAL("System.Array::GetRank", (Array* array) -> i32 { return i32(rankOf(array)); }),
     INTERNAL("System.Array::GetLength", (Array* array, i32 n) -> i32 {
@@ -236,17 +251,10 @@ const Internal arrays[] = {
     INTERNAL("System.Array::SetValue", (Array* array, Object* value, Array* indexes) -> void { setItem(array, value, placeOf(array, indexes)); }),
     INTERNAL("System.Array::GetValueImpl", (Array* array, i32 at) -> Object* { return getItem(array, u32(at)); }),
     INTERNAL("System.Array::SetValueImpl", (Array* array, Object* value, i32 at) -> void { setItem(array, value, u32(at)); }),
-    INTERNAL("System.Array::GetGenericValueImpl", (Array* array, i32 at, void* to) -> void {
-        if (u32(at) >= array->length) raise("IndexOutOfRangeException");
-        Class* const element = array->cls()->element;
-        if (!element->valueType) return store(static_cast<Object**>(to), array->items<Object*>()[at]);
-        copyValue(to, array->data + size_t(at) * array->cls()->elementSize, element);
-    }),
-    INTERNAL("System.Array::SetGenericValueImpl", (Array* array, i32 at, void* from) -> void {
-        if (u32(at) >= array->length) raise("IndexOutOfRangeException");
-        if (!array->cls()->element->valueType) return setItem(array, *static_cast<Object**>(from), u32(at));
-        copyValue(array->data + size_t(at) * array->cls()->elementSize, from, array->cls()->element);
-    }),
+    INTERNAL("System.Array::GetGenericValueImpl", (Array* array, i32 at, void* to) -> void { readItem(array, at, to); }),
+    INTERNAL("System.Array::GetGenericValue_icall", (Array** array, i32 at, void* to) -> void { readItem(*array, at, to); }),
+    INTERNAL("System.Array::SetGenericValueImpl", (Array* array, i32 at, void* from) -> void { writeItem(array, at, from); }),
+    INTERNAL("System.Array::SetGenericValue_icall", (Array** array, i32 at, void* from) -> void { writeItem(*array, at, from); }),
     INTERNAL("System.Array::FastCopy", (Array* from, i32 start, Array* to, i32 at, i32 count) -> bool { return fastCopy(from, start, to, at, count); }),
     INTERNAL("System.Array::CreateInstanceImpl", (Object* type, Array* lengths, Array* bounds) -> Object* {
         Class* const element = typeFrom(type)->cls;
@@ -322,18 +330,33 @@ bool enumNames(Object* type, Array** values, Array** names) {
 
 template <class F> void eachValueField(Class* cls, F each) { for (const Field& field : cls->fields) if (!field.isStatic()) each(field); }
 
-Array* listOf(const std::vector<Object*>& all) {
-    Array* const array = newArray(known.object, all.size());
-    for (size_t n = 0; n < all.size(); n++) store(&array->items<Object*>()[n], all[n]);
-    return array;
-}
+// Objects for the class library. They are in one of them from the start, since the collector does not
+// look into the memory of C++.
+class Gathered {
+public:
+    explicit Gathered(size_t most) : most_(most) {}
+    void add(Object* one) {
+        if (!all_) all_ = newArray(known.object, most_);
+        store(&all_->items<Object*>()[count_++], one);
+    }
+    // Whether there are any.
+    bool give(Array** to) const {
+        if (!count_) return false;
+        Array* const whole = newArray(known.object, count_);
+        for (size_t n = 0; n < count_; n++) store(&whole->items<Object*>()[n], all_->items<Object*>()[n]);
+        store(reinterpret_cast<Object**>(to), static_cast<Object*>(whole));
+        return true;
+    }
+private:
+    size_t most_, count_ = 0;
+    Array* all_ = nullptr;
+};
 
 bool equalValues(Object* a, Object* b, Array** rest) {
     if (!b) return false;
     Class* const cls = a->cls();
     if (cls != b->cls()) return false;
-    Object* held[32];
-    std::vector<Object*> all;
+    Gathered all(size_t(cls->fields.count) * 2);
     bool equal = true;
     eachValueField(cls, [&](const Field& field) {
         if (!equal) return;
@@ -342,40 +365,36 @@ bool equalValues(Object* a, Object* b, Array** rest) {
             Object *const p = *reinterpret_cast<Object* const*>(x), *const q = *reinterpret_cast<Object* const*>(y);
             if (p == q) return;
             if (!p || !q) { equal = false; return; }
-            all.push_back(p);
-            all.push_back(q);
+            all.add(p);
+            all.add(q);
             return;
         }
         const El el = field.type->cls->storage();
         const u32 size = sizeOf(field.type);
         if (el == El::Struct || el == El::Inst) {
             if (field.type->cls->blittable && !memcmp(x, y, size)) return;
-            Object *const p = box(field.type->cls, x), *const q = box(field.type->cls, y);
-            for (Object* const each : {p, q}) { if (all.size() < 32) held[all.size()] = each; all.push_back(each); }
+            all.add(box(field.type->cls, x));
+            all.add(box(field.type->cls, y));
             return;
         }
         if (el == El::R4 || el == El::R8) { const double p = realOf(el, x), q = realOf(el, y); equal &= p == q || (std::isnan(p) && std::isnan(q)); return; }
         equal &= !memcmp(x, y, size);
     });
-    if (!equal) return false;
-    if (!all.empty()) store(reinterpret_cast<Object**>(rest), static_cast<Object*>(listOf(all)));
-    std::atomic_signal_fence(std::memory_order_seq_cst);
-    (void)held;
-    return all.empty();
+    return equal && !all.give(rest);
 }
 
 i32 hashValues(Object* object, Array** rest) {
     u32 hash = u32(hashOf(reinterpret_cast<Object*>(object->cls())));
-    std::vector<Object*> all;
+    Gathered all(object->cls()->fields.count);
     eachValueField(object->cls(), [&](const Field& field) {
         u8* const at = reinterpret_cast<u8*>(object) + field.offset;
-        if (isReference(field.type)) { if (Object* const one = *reinterpret_cast<Object**>(at)) all.push_back(one); return; }
+        if (isReference(field.type)) { if (Object* const one = *reinterpret_cast<Object**>(at)) all.add(one); return; }
         const El el = field.type->cls->storage();
-        if (el == El::Struct || el == El::Inst || el == El::R4 || el == El::R8) { all.push_back(box(field.type->cls, at)); return; }
+        if (el == El::Struct || el == El::Inst || el == El::R4 || el == El::R8) { all.add(box(field.type->cls, at)); return; }
         const i64 value = wholeOf(el == El::I || el == El::U || el == El::Ptr ? El::I8 : el, at);
         hash ^= u32(value) ^ u32(u64(value) >> 32 & (value < 0 ? 0 : ~0u));
     });
-    if (!all.empty()) store(reinterpret_cast<Object**>(rest), static_cast<Object*>(listOf(all)));
+    all.give(rest);
     return i32(hash);
 }
 
@@ -384,7 +403,23 @@ i32 hashValues(Object* object, Array** rest) {
 i32 writeDouble(double value, const char* pattern, char* out, i32 room) { return snprintf(out, size_t(room), pattern, value); }
 #pragma clang diagnostic pop
 
+// The digits of a number, and where its point is.
+void digitsOf(char* out, i32 room, double value, i32 count, i32* point, i32* negative) {
+    char text[360];
+    count = std::min({count, room - 1, 340});
+    *negative = std::signbit(value);
+    *point = 0;
+    if (count < 1) { if (room > 0) *out = 0; return; }
+    snprintf(text, sizeof(text), "%.*e", count - 1, std::fabs(value));
+    // One digit, the point, the others, and then the power of ten.
+    out[0] = text[0];
+    if (count > 1) memcpy(out + 1, text + 2, size_t(count - 1));
+    out[count] = 0;
+    if (value != 0) *point = atoi(strchr(text, 'e') + 1) + 1;
+}
+
 const Internal values[] = {
+    INTERNAL("System.Runtime.RuntimeImports::_ecvt_s", (char* out, i32 room, double value, i32 count, i32* point, i32* negative) -> void { digitsOf(out, room, value, count, point, negative); }),
     INTERNAL("System.Object::GetType", (Object* object) -> Object* { return help::typeOf(object); }),
     INTERNAL("System.Object::MemberwiseClone", (Object* object) -> Object* { return clone(object); }),
     INTERNAL("System.Object::InternalGetHashCode", (Object* object) -> i32 { return object ? hashOf(object) : 0; }),
@@ -546,7 +581,7 @@ const Internal system_[] = {
         for (size_t n = 0; n < names.size(); n++) store(&all->items<Object*>()[n], static_cast<Object*>(newString(names[n])));
         return all;
     }),
-    INTERNAL("System.Environment::GetMachineConfigPath", () -> Object* { return newString(libraryFolder() + "/../etc/mono/4.5/machine.config"); }),
+    INTERNAL("System.Environment::GetMachineConfigPath", () -> Object* { return newString(settingsPath()); }),
     INTERNAL("System.Environment::get_bundled_machine_config", () -> Object* { return nullptr; }),
     INTERNAL("System.Environment::GetPageSize", () -> i32 { return 4096; }),
     INTERNAL("Microsoft.Win32.NativeMethods::GetCurrentProcessId", () -> i32 { return sys::processId(); }),
@@ -557,6 +592,7 @@ const Internal system_[] = {
     INTERNAL("System.Diagnostics.Debugger::IsAttached_internal", () -> bool { return false; }),
     INTERNAL("System.Diagnostics.Debugger::IsLogging", () -> bool { return false; }),
     INTERNAL("System.Diagnostics.Debugger::Log", (i32, String*, String*) -> void {}),
+    INTERNAL("System.Diagnostics.Debugger::Log_icall", (i32, String**, String**) -> void {}),
     INTERNAL("Mono.Runtime::mono_runtime_install_handlers", () -> void {}),
     INTERNAL("Mono.Runtime::GetDisplayName", () -> Object* { return newString("6.13.0 (Deviant)"); }),
     INTERNAL("Mono.Runtime::GetNativeStackTrace", (Object*) -> Object* { return newString(""); }),
@@ -568,7 +604,13 @@ const Internal system_[] = {
     INTERNAL("System.Security.Cryptography.RNGCryptoServiceProvider::RngInitialize", (const u8*, i64) -> i64 { return 1; }),
     INTERNAL("System.Security.Cryptography.RNGCryptoServiceProvider::RngGetBytes", (i64 handle, u8* out, i64 count) -> i64 { sys::random(out, size_t(count)); return handle; }),
     INTERNAL("System.Security.Cryptography.RNGCryptoServiceProvider::RngClose", (i64) -> void {}),
-    INTERNAL("System.Text.EncodingHelper::InternalCodePage", (i32* page) -> Object* { *page = 3; return nullptr; }),
+    // 3 is UTF-8. Of Windows the library wants the name, and only when it says so.
+    INTERNAL("System.Text.EncodingHelper::InternalCodePage", (i32* page) -> Object* {
+        const bool named = *page;
+        const u32 usual = sys::codePage();
+        *page = usual ? -1 : 3;
+        return usual && named ? newString(format("CP%u", usual)) : nullptr;
+    }),
     INTERNAL("System.Runtime.Remoting.RemotingServices::IsTransparentProxy", (Object*) -> bool { return false; }),
     INTERNAL("System.Runtime.Remoting.Contexts.Context::RegisterContext", (Object*) -> void {}),
     INTERNAL("System.Runtime.Remoting.Contexts.Context::ReleaseContext", (Object*) -> void {}),

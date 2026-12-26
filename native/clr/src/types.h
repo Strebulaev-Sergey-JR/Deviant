@@ -52,7 +52,7 @@ struct Sig {
 };
 
 namespace flag {
-enum : u32 { ABSTRACT_TYPE = 0x80, SEALED_TYPE = 0x100, INTERFACE = 0x20, BEFORE_FIELD_INIT = 0x100000, LAYOUT_MASK = 0x18, SEQUENTIAL = 8, EXPLICIT = 0x10 };
+enum : u32 { ABSTRACT_TYPE = 0x80, SEALED_TYPE = 0x100, IMPORT = 0x1000, INTERFACE = 0x20, BEFORE_FIELD_INIT = 0x100000, LAYOUT_MASK = 0x18, SEQUENTIAL = 8, EXPLICIT = 0x10 };
 enum : u16 { STATIC = 0x10, FINAL = 0x20, VIRTUAL = 0x40, HIDE_BY_SIG = 0x80, NEW_SLOT = 0x100, STRICT = 0x200, ABSTRACT = 0x400, SPECIAL_NAME = 0x800, PINVOKE = 0x2000, ACCESS_MASK = 7, PUBLIC = 6 };
 enum : u16 { CODE_MASK = 3, CODE_RUNTIME = 3, SYNCHRONIZED = 0x20, NO_INLINING = 8, AGGRESSIVE_INLINING = 0x100, INTERNAL_CALL = 0x1000, NO_OPTIMIZATION = 0x40 };
 }
@@ -120,7 +120,7 @@ struct Class {
     Class* element = nullptr;      // of an array or a pointer; the number type of an enum
     u8 rank = 0;                   // of an array that is not a plain one
     bool valueType = false, enumType = false, delegate = false, nullable = false, open = false;
-    bool hasFinalizer = false, blittable = false, isByRefLike = false;
+    bool hasFinalizer = false, blittable = false;
 
     Class* definition = nullptr;   // List`1 for a List<int>
     Span<Type*> arguments;         // int for a List<int>; T for List`1
@@ -228,7 +228,7 @@ Class* pointerTo(Type* target);
 Class* instantiate(Class* definition, const std::vector<Type*>& arguments);
 Class* functionPointer(Sig* sig);
 Type* readType(Image* image, Reader& reader, const Context& context);
-Sig* readSignature(Image* image, Reader& reader, const Context& context);
+Sig* readSignature(Image* image, Reader& reader, const Context& context, Arena& into = typeArena);
 Type* inflate(Type* type, const Context& context);
 inline Context contextOf(const Class* cls) { return {cls->arguments, {}}; }
 inline Context contextOf(const Method* method) { return {method->cls->arguments, method->arguments}; }
@@ -252,6 +252,7 @@ Method* methodIn(Class* cls, Method* definition);  // the method of a class with
 Method* findMethod(Class* cls, const char* name, int parameters = -1, bool parents = true);
 Field* findField(Class* cls, const char* name, bool parents = true);
 Method* virtualTarget(Class* cls, Method* method);
+Method* findTarget(Class* cls, Method* method);     // the same without keeping it, for who asks only once
 bool sameType(const Type* a, const Type* b);
 bool sameSignature(const Sig* a, const Sig* b);
 const char* missing();  // what the last failed search was after

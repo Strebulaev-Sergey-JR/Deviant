@@ -639,6 +639,7 @@ void collect(bool wait) {
     if (wait) collectDone.wait(guard, [&] { return finished.load() >= goal; });
 }
 void setIncremental(bool on) { incremental = on; }
+bool isIncremental() { return incremental; }
 void setCollecting(bool on) { on ? paused-- : paused++; }
 bool isCollecting() { return !paused.load(); }
 u64 usedBytes() { return used + allocated; }

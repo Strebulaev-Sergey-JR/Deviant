@@ -1,6 +1,7 @@
 // Does nothing twice: values that are known already, checks that cannot fail, work that is the same
 // on every turn of a loop.
 #include <algorithm>
+#include <bit>
 
 #include "import.h"
 
@@ -17,13 +18,15 @@ struct Optimizer {
     std::vector<Fact> facts;
     std::vector<Ins*> present;       // references that are there
     std::vector<Class*> ready;       // classes whose initializer has run
-    std::unordered_map<u64, std::vector<Ins*>> values;
-    std::vector<u64> valueOrder;
+    // The last one comes first, and is the first to be forgotten again.
+    struct Same { u64 key; Ins* ins; i32 next; };
+    std::vector<Same> values;
+    std::vector<i32> chains;
 
     struct Memory { Ins* base; Ins* index; i64 imm; u8 shift; M mem; const void* alias; Ins* value; };
     std::vector<Memory> memory;
 
-    explicit Optimizer(Compiler& compiler) : c(compiler), replaced(compiler.next + 256) {}
+    explicit Optimizer(Compiler& compiler) : c(compiler), replaced(compiler.next + 256), chains(std::bit_ceil(size_t(compiler.next / 2 + 16)), -1) {}
 
     Ins* resolve(Ins* ins) {
         while (ins->id < replaced.size() && replaced[ins->id]) ins = replaced[ins->id];
@@ -157,7 +160,7 @@ struct Optimizer {
     static const Slot* privateSlot(const Ins* address) { return address->op == Op::SlotAddr ? static_cast<const Slot*>(address->ref) : nullptr; }
 
     void visit(Block* block) {
-        const size_t factCount = facts.size(), presentCount = present.size(), readyCount = ready.size(), valueCount = valueOrder.size();
+        const size_t factCount = facts.size(), presentCount = present.size(), readyCount = ready.size(), valueCount = values.size();
         if (block->before.size() != 1) memory.clear();
         const std::vector<Memory> before = memory;
         if (block->before.size() == 1) {
@@ -184,9 +187,9 @@ struct Optimizer {
         facts.resize(factCount);
         present.resize(presentCount);
         ready.resize(readyCount);
-        while (valueOrder.size() > valueCount) {
-            values[valueOrder.back()].pop_back();
-            valueOrder.pop_back();
+        while (values.size() > valueCount) {
+            chains[values.back().key & (chains.size() - 1)] = values.back().next;
+            values.pop_back();
         }
     }
 
@@ -199,16 +202,18 @@ struct Optimizer {
 
     bool number(Ins* ins) {
         const u64 key = keyOf(ins);
-        auto& same = values[key];
-        for (size_t n = same.size(); n-- > 0;) if (alike(same[n], ins)) {
+        i32& chain = chains[key & (chains.size() - 1)];
+        for (i32 n = chain; n >= 0; n = values[size_t(n)].next) {
+            const Same& same = values[size_t(n)];
+            if (same.key != key || !alike(same.ins, ins)) continue;
             // The first one was made before that was sure, so it is known from here on only.
-            if (ins->flags & NOT_NULL) present.push_back(same[n]);
-            replace(ins, same[n]);
+            if (ins->flags & NOT_NULL) present.push_back(same.ins);
+            replace(ins, same.ins);
             c.remove(ins);
             return true;
         }
-        same.push_back(ins);
-        valueOrder.push_back(key);
+        values.push_back({key, ins, chain});
+        chain = i32(values.size()) - 1;
         return false;
     }
 

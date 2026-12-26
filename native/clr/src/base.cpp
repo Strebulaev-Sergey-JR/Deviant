@@ -1,4 +1,4 @@
-#include "base.h"
+#include "pool.h"
 
 #include <utility>
 #include <cstdarg>
@@ -13,8 +13,8 @@ void* Arena::take(size_t size, size_t align) {
     uintptr_t place = alignUp(uintptr_t(at_), align);
     if (!at_ || place + size > uintptr_t(end_)) {
         const size_t want = size + align + sizeof(Chunk);
-        const size_t whole = want > 64 << 10 ? want : 64 << 10;
-        auto* const chunk = static_cast<Chunk*>(malloc(whole));
+        const size_t whole = want > PAGE ? want : PAGE;
+        auto* const chunk = static_cast<Chunk*>(whole == PAGE ? takePage() : malloc(whole));
         if (!chunk) fatal("no memory left for %zu bytes", whole);
         chunk->next = chunks_;
         chunk->size = whole;
@@ -31,7 +31,8 @@ void* Arena::take(size_t size, size_t align) {
 void Arena::clear() {
     while (chunks_) {
         Chunk* const next = chunks_->next;
-        free(chunks_);
+        if (chunks_->size == PAGE) givePage(chunks_);
+        else free(chunks_);
         chunks_ = next;
     }
     at_ = end_ = nullptr;

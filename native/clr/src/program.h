@@ -19,6 +19,8 @@ extern int exitCode;
 extern bool shuttingDown;
 extern Assembly* entryAssembly;
 const std::string& libraryFolder();
+extern std::string settingsFolder;       // where the class library finds its settings, if that was told
+std::string settingsPath();
 const std::string& programFolder();     // with a slash at its end
 const std::string& programName();
 void setProgram(const std::string& folder, const std::string& name);

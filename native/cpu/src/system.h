@@ -76,6 +76,13 @@ public:
         if (!change(now, me)) wait(now, me);
         __atomic_store_n(&turn, turn + 1, __ATOMIC_RELAXED);
     }
+    // Only if nobody has it.
+    bool tryLock() {
+        uint64_t now = 0;
+        if (!change(now, self())) return false;
+        __atomic_store_n(&turn, turn + 1, __ATOMIC_RELAXED);
+        return true;
+    }
     void unlock() {
         uint64_t now = __atomic_load_n(&word, __ATOMIC_RELAXED);
         while (!change(now, now >> 32 ? now >> 32 | 1 : 0)) {}

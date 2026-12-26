@@ -434,11 +434,13 @@ struct Emitter {
             case CallInfo::Direct: callTo(SymKind::Entry, info.method); break;
             case CallInfo::Help: callTo(SymKind::Raw, veneer(info.help)); break;
             case CallInfo::Virtual:
+                c.asked.push_back(info.method);
                 a.ldr(TARGET, 0);
                 a.ldr(TARGET, TARGET, i64(offsetof(VTable, slots)) + info.method->slot * 8);
                 a.blr(TARGET);
                 break;
             case CallInfo::Interface:
+                c.asked.push_back(info.method);
                 a.ldr(TARGET, 0);
                 address(X17, SymKind::MethodPtr, info.method, 0);
                 a.ldr(TARGET, TARGET, (i64(interfaceSlot(info.method)) - INTERFACE_SLOTS) * 8);
@@ -873,10 +875,9 @@ struct Emitter {
                 }
             }
         }
-        const Guard guard(typeLock);
-        code->guarded = typeArena.copy(guarded);
-        code->lines = typeArena.copy(lines);
-        c.words = a.words;
+        code->guarded = c.arena.copy(guarded);
+        code->lines = c.arena.copy(lines);
+        c.words = std::move(a.words);
         return code;
     }
 };

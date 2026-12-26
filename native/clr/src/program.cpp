@@ -17,6 +17,8 @@ int exitCode;
 namespace {
 std::string folder, name;
 }
+std::string settingsFolder;
+std::string settingsPath() { return (settingsFolder.empty() ? libraryFolder() + "/../etc" : settingsFolder) + "/mono/4.5/machine.config"; }
 const std::string& libraryFolder() { return searchFolders.empty() ? folder : searchFolders[0]; }
 const std::string& programFolder() { return folder; }
 const std::string& programName() { return name; }
@@ -28,6 +30,9 @@ void addAllInternals() {
     addMarshalInternals();
     addReflectionInternals();
     addCultureInternals();
+    addUnicodeInternals();
+    addNetInternals();
+    if constexpr (sys::WINDOWS) addProcessInternals();
     addFileInternals();
     addSystemInternals();
     addWrittenInternals();

@@ -38,6 +38,14 @@ struct Shape {
 };
 Shape shapeOf(const Sig* sig, Class* self);
 const Shape* shapeOf(Method* method);
+// As long as there is one, the shapes this thread makes for methods go again with it. Those of a
+// whole game, each asked for a few times, would take more memory than its types.
+class ShapesForNow {
+public:
+    ShapesForNow();
+    ~ShapesForNow();
+    ShapesForNow(const ShapesForNow&) = delete;
+};
 
 // Addresses that are known when the method is compiled, by what they are the address of.
 // Words are a text of ours, and Raw is anything else: a function of the engine, or a piece of code.
@@ -82,9 +90,15 @@ i32 lineAt(const Code* code, u64 pc);
 // The compiler. The entry can be called at once.
 void* compile(Method* method, std::string* why = nullptr);
 class StoreWriter;
-// The same, but it is only written down for later. What it needs is told, so that this can be prepared
-// as well.
-bool prepare(Method* method, StoreWriter& store, std::vector<Fix>& needs, std::string* why);
+struct Needs {
+    std::vector<Fix> fixes;              // what its code names
+    std::vector<Method*> asked;          // what it calls without knowing whose method that will be
+    std::vector<Class*> refused;         // what it hands to native code in a way we do not know
+    std::vector<Class*> held;            // whose type it does more with than to compare it
+};
+// The same, but it is only written down for later, or only looked at when there is no store. What it
+// needs is told, so that this can be prepared as well.
+bool prepare(Method* method, StoreWriter* store, Needs& needs, std::string* why);
 extern void (*whenCompiled)(const Compiler& compiler, const Code& code);   // for tests that want to look
 
 // Pieces of machine code that cannot be said in C++.

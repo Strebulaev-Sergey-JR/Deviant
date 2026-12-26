@@ -36,33 +36,31 @@ std::vector<Monitor*> monitors;
 Monitor* unused;
 
 Monitor* monitorOf(Object* object) {
-    for (;;) {
-        u64 word = object->lock.load(std::memory_order_acquire);
-        if ((word & KIND) == FAT) return monitors[word >> 2];
-        const std::lock_guard guard(tableLock);
-        // The table may move while others read it, so it has room for all there can be.
-        if (monitors.capacity() < 1 << 20) monitors.reserve(1 << 20);
-        word = object->lock.load(std::memory_order_acquire);
-        if ((word & KIND) == FAT) return monitors[word >> 2];
-        Monitor* monitor = unused;
-        u64 number;
-        if (monitor) {
-            number = u64(monitor->owner);    // where it lies is kept there while nobody uses it
-            unused = monitor->next;
-        } else {
-            if (monitors.size() == 1 << 20) fatal("there are too many locks");
-            monitor = new Monitor();
-            number = monitors.size();
-            monitors.push_back(monitor);
-        }
-        monitor->next = nullptr;
-        monitor->object = object;
-        do {
-            monitor->owner = (word & KIND) == THIN ? u32(word >> 32) : 0;
-            monitor->times = (word & KIND) == THIN ? u32(word) >> 2 : 0;
-        } while (!object->lock.compare_exchange_weak(word, number << 2 | FAT, std::memory_order_acq_rel));
-        return monitor;
+    u64 word = object->lock.load(std::memory_order_acquire);
+    if ((word & KIND) == FAT) return monitors[word >> 2];
+    const std::lock_guard guard(tableLock);
+    // The table may move while others read it, so it has room for all there can be.
+    if (monitors.capacity() < 1 << 20) monitors.reserve(1 << 20);
+    word = object->lock.load(std::memory_order_acquire);
+    if ((word & KIND) == FAT) return monitors[word >> 2];
+    Monitor* monitor = unused;
+    u64 number;
+    if (monitor) {
+        number = u64(monitor->owner);        // where it lies is kept there while nobody uses it
+        unused = monitor->next;
+    } else {
+        if (monitors.size() == 1 << 20) fatal("there are too many locks");
+        monitor = new Monitor();
+        number = monitors.size();
+        monitors.push_back(monitor);
     }
+    monitor->next = nullptr;
+    monitor->object = object;
+    do {
+        monitor->owner = (word & KIND) == THIN ? u32(word >> 32) : 0;
+        monitor->times = (word & KIND) == THIN ? u32(word) >> 2 : 0;
+    } while (!object->lock.compare_exchange_weak(word, number << 2 | FAT, std::memory_order_acq_rel));
+    return monitor;
 }
 
 struct Until {

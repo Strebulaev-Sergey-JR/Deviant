@@ -45,7 +45,7 @@ static class Reflection {
         IntPtr memory = Marshal.AllocHGlobal(64); Marshal.StructureToPtr(new Native { a = 1, b = 2, c = "abc", d = new[] { 4, 5, 6 }, e = true }, memory, false);
         var back = (Native)Marshal.PtrToStructure(memory, typeof(Native)); Console.WriteLine(back.a + " " + back.b + " " + back.c + " " + back.d[2] + " " + back.e + " " + Marshal.ReadInt32(memory, 4)); Marshal.FreeHGlobal(memory);
         Union u = new Union { f = 1 }; Console.WriteLine(u.i + " " + u.b);
-        Console.WriteLine(MethodBase.GetCurrentMethod().Name + " " + Assembly.GetExecutingAssembly().GetTypes().Length + " " + Assembly.GetEntryAssembly().EntryPoint.Name);
+        Console.WriteLine(MethodBase.GetCurrentMethod().Name + " " + Assembly.GetExecutingAssembly().GetTypes().Length + " " + (Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly()).EntryPoint.Name);
         IntPtr text = Marshal.StringToHGlobalAnsi("ansi é"); Console.WriteLine(strlen(text) + " " + Marshal.PtrToStringAnsi(text)); Marshal.FreeHGlobal(text);
         Console.WriteLine(strlen2("hello") + " " + abs(-5) + " " + sqrt(16) + " " + getenv("CLR_NOTHING"));
         int[] numbers = { 5, 3, 9, 1 }; qsort(numbers, (IntPtr)4, (IntPtr)4, (ref int a, ref int b) => a.CompareTo(b)); Console.WriteLine(string.Join(",", numbers));

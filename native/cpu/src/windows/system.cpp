@@ -27,8 +27,18 @@ uint32_t* takeCodeRoom(size_t size) {
     // As high as possible: the lower part belongs to the program.
 #ifdef __arm64ec__
     // Marked as code for the processor itself, or it would be taken for x86 code.
-    struct { uint64_t kind, value; } parameter = {5, 0x40};
-    const NTSTATUS status = NtAllocateVirtualMemoryEx(nt::PROCESS, &at, &whole, MEM_RESERVE | MEM_COMMIT | MEM_TOP_DOWN, PAGE_EXECUTE_READWRITE, &parameter, 1);
+    struct { uint64_t kind, value; } parameters[2] = {{5, 0x40}, {}};
+    // Libraries lie in 4 GB of their own. Code right behind these finds what is in there from where it is itself.
+    constexpr uint64_t RANGE = 1ull << 32;
+    struct { uint64_t lowest, highest, multipleOf; } where = {(uint64_t(&NtClose) | (RANGE - 1)) + 1, 0, 0};
+    where.highest = where.lowest + RANGE / 4 - 1;
+    parameters[1] = {1, uint64_t(&where)};
+    NTSTATUS status = NtAllocateVirtualMemoryEx(nt::PROCESS, &at, &whole, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE, parameters, 2);
+    if (status) {
+        at = nullptr;
+        whole = size;
+        status = NtAllocateVirtualMemoryEx(nt::PROCESS, &at, &whole, MEM_RESERVE | MEM_COMMIT | MEM_TOP_DOWN, PAGE_EXECUTE_READWRITE, parameters, 1);
+    }
 #else
     const NTSTATUS status = NtAllocateVirtualMemory(nt::PROCESS, &at, 0, &whole, MEM_RESERVE | MEM_COMMIT | MEM_TOP_DOWN, PAGE_EXECUTE_READWRITE);
 #endif
@@ -287,7 +297,8 @@ bool isSet(const WCHAR* name, bool otherwise) {
     return text[0] != L'0';
 }
 
-size_t readFile(const WCHAR* name, void* to, size_t size) {
+// Nothing, if that is not possible.
+static HANDLE open(const WCHAR* name, ACCESS_MASK access, ULONG sharing, ULONG how, ULONG options, ULONG_PTR* result = nullptr) {
     UNICODE_STRING text;
     RtlInitUnicodeString(&text, name);
     OBJECT_ATTRIBUTES what = {};
@@ -295,13 +306,39 @@ size_t readFile(const WCHAR* name, void* to, size_t size) {
     what.ObjectName = &text;
     HANDLE file = nullptr;
     IO_STATUS_BLOCK status = {};
-    if (NtCreateFile(&file, FILE_GENERIC_READ, &what, &status, nullptr, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-            FILE_OPEN, FILE_SYNCHRONOUS_IO_NONALERT | FILE_NON_DIRECTORY_FILE, nullptr, 0)) return 0;
+    if (NtCreateFile(&file, access, &what, &status, nullptr, 0, sharing, how, FILE_SYNCHRONOUS_IO_NONALERT | options, nullptr, 0)) return nullptr;
+    if (result) *result = status.Information;
+    return file;
+}
+
+size_t readFile(const WCHAR* name, void* to, size_t size) {
+    const HANDLE file = open(name, FILE_GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, FILE_OPEN, FILE_NON_DIRECTORY_FILE);
+    if (!file) return 0;
     LARGE_INTEGER from = {};
-    status = {};
+    IO_STATUS_BLOCK status = {};
     const NTSTATUS failed = NtReadFile(file, nullptr, nullptr, nullptr, &status, to, ULONG(size), &from, nullptr);
     NtClose(file);
     return failed ? 0 : size_t(status.Information);
+}
+
+void addToFile(const WCHAR* name, uint32_t kind, const void* what, size_t size) {
+    // Another program may do the same just now. Then this one has to do without.
+    ULONG_PTR result = 0;
+    const HANDLE file = open(name, FILE_GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_DELETE, FILE_OPEN_IF, FILE_NON_DIRECTORY_FILE, &result);
+    if (!file) return;
+    const auto write = [&](const void* from, size_t count) {
+        LARGE_INTEGER atTheEnd;
+        atTheEnd.QuadPart = -1;
+        IO_STATUS_BLOCK status = {};
+        NtWriteFile(file, nullptr, nullptr, nullptr, &status, from, ULONG(count), &atTheEnd, nullptr);
+    };
+    if (result == FILE_CREATED) write(&kind, sizeof(kind));
+    write(what, size);
+    NtClose(file);
+}
+
+void makeFolder(const WCHAR* name) {
+    if (const HANDLE folder = open(name, FILE_LIST_DIRECTORY | SYNCHRONIZE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, FILE_OPEN_IF, FILE_DIRECTORY_FILE)) NtClose(folder);
 }
 
 void say(const char* words, uint64_t number) {

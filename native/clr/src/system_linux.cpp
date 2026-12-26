@@ -29,7 +29,7 @@ namespace clr::sys {
 
 namespace {
 
-constexpr size_t CODE = 112ull << 20, NEAR = 400ull << 20, HEAP = 3000ull << 20;
+constexpr size_t CODE = 112ull << 20, NEAR = 400ull << 20, HEAP = 3000ull << 20, POOL = 512ull << 20;
 u8* base;
 thread_local Thread* own;
 thread_local Native* ownNative;
@@ -51,7 +51,7 @@ struct Native {
 
 bool reserveAll() {
     if (base) return true;
-    void* const all = mmap(nullptr, CODE + NEAR + HEAP + (2 << 20), PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    void* const all = mmap(nullptr, CODE + NEAR + HEAP + POOL + (2 << 20), PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     if (all == MAP_FAILED) return false;
     base = reinterpret_cast<u8*>(alignUp(uintptr_t(all), 2 << 20));
     return true;
@@ -62,6 +62,8 @@ u8* nearStart() { return base + CODE; }
 u8* nearEnd() { return base + CODE + NEAR; }
 u8* heapStart() { return base + CODE + NEAR; }
 u8* heapEnd() { return base + CODE + NEAR + HEAP; }
+u8* poolStart() { return heapEnd(); }
+u8* poolEnd() { return heapEnd() + POOL; }
 bool commit(u8* at, size_t size) { return mprotect(at, size, PROT_READ | PROT_WRITE | (at < codeEnd() ? PROT_EXEC : 0)) == 0; }
 void giveBack(u8* at, size_t size) { madvise(at, size, MADV_DONTNEED); }
 u8* pages(size_t size) {
@@ -227,6 +229,15 @@ u64 mostMemory() {
     getrusage(RUSAGE_SELF, &used);
     return u64(used.ru_maxrss) << 10;
 }
+u64 freeMemory() {
+    u64 free = 0;
+    if (FILE* const file = fopen("/proc/meminfo", "r")) {
+        char line[128];
+        while (fgets(line, sizeof(line), file)) if (sscanf(line, "MemAvailable: %lu", &free) == 1) break;
+        fclose(file);
+    }
+    return free << 10;
+}
 u64 ticks() {
     timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
@@ -237,6 +248,8 @@ u64 clock() {
     clock_gettime(CLOCK_REALTIME, &now);
     return (u64(now.tv_sec) + 11644473600ull) * 10000000 + u64(now.tv_nsec) / 100;
 }
+std::string currentLocale() { return ""; }
+u32 codePage() { return 0; }
 i64 zoneOffset(u64 at) {
     const time_t when = time_t(at / 10000000) - 11644473600ll;
     tm local;
@@ -431,7 +444,8 @@ void* allocateNative(size_t size) { return malloc(size ? size : 1); }
 void freeNative(void* at) { free(at); }
 void* reallocateNative(void* at, size_t size) { return realloc(at, size ? size : 1); }
 void* loadLibrary(const char* name, std::string* why) {
-    void* const library = dlopen(*name ? name : nullptr, RTLD_LAZY);
+    // By that name there is only a text for the linker.
+    void* const library = dlopen(!strcmp(name, "libc") ? "libc.so.6" : *name ? name : nullptr, RTLD_LAZY);
     if (!library && why) *why = dlerror();
     return library;
 }

@@ -122,6 +122,20 @@ struct Block {
     u32 at = 0;              // in the finished code
 };
 
+// Yes or no for each value in each block.
+class Bits {
+public:
+    Bits() = default;
+    Bits(size_t rows, size_t values) : words((values + 63) / 64), all_(rows * words) {}
+    u64* operator[](size_t row) { return all_.data() + row * words; }
+    const u64* operator[](size_t row) const { return all_.data() + row * words; }
+    static bool has(const u64* row, size_t n) { return row[n / 64] >> (n % 64) & 1; }
+    static void set(u64* row, size_t n) { row[n / 64] |= 1ull << (n % 64); }
+    size_t words = 0;                    // of a row
+private:
+    std::vector<u64> all_;
+};
+
 struct Compiler {
     Arena arena;
     Method* method = nullptr;
@@ -166,6 +180,8 @@ struct Compiler {
     void layout();
     std::vector<u32> words;
     std::vector<Fix> fixes;
+    std::vector<Method*> asked;  // called by way of an object's table
+    std::vector<Class*> refused;  // cannot be handed to native code
     Code* emit();
 };
 

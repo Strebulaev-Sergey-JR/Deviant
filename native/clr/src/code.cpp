@@ -201,15 +201,21 @@ static Code* takeStored(Method* method, std::vector<u32>& words, std::vector<Fix
     return storedCode(method, words, fixes);
 }
 
-bool prepare(Method* method, StoreWriter& store, std::vector<Fix>& needs, std::string* why) {
+bool prepare(Method* method, StoreWriter* store, Needs& needs, std::string* why) {
     const Guard guard(compileLock);
     if (specialCode(method)) return true;
+    const ShapesForNow shapes;
     Compiler compiler;
     compiler.ahead = true;
     Code* const code = translate(compiler, method, why);
     if (!code) return false;
-    store.add(compiler, *code);
-    needs = std::move(compiler.fixes);
+    if (store) store->add(compiler, *code);
+    needs = {std::move(compiler.fixes), std::move(compiler.asked), std::move(compiler.refused), {}};
+    for (const Block* const block : compiler.blocks) {
+        for (Ins* ins = block->first; ins; ins = ins->after) {
+            if (ins->op != Op::Cmp) eachInput(ins, [&](const Ins* used) { if (used->op == Op::Sym && used->sym == SymKind::TypeObject && !used->imm) needs.held.push_back(static_cast<Class*>(used->ref)); });
+        }
+    }
     delete code;
     return true;
 }
@@ -226,8 +232,14 @@ void* compile(Method* method, std::string* why) {
     Compiler compiler;
     Code* code = takeStored(method, compiler.words, compiler.fixes);
     const bool stored = code;
-    if (!code) code = translate(compiler, method, why);
-    if (!code) return nullptr;
+    if (!code) {
+        code = translate(compiler, method, why);
+        if (!code) return nullptr;
+        // Until here they were the compiler's, and would go with it.
+        const Guard types(typeLock);
+        code->guarded = typeArena.copy(std::vector<Guarded>(code->guarded.begin(), code->guarded.end()));
+        code->lines = typeArena.copy(std::vector<Line>(code->lines.begin(), code->lines.end()));
+    }
     publish(code, compiler.words, compiler.fixes);
     code->wrapper = method->special == Special::Synthetic || method->isPInvoke();
     method->compiled = code;

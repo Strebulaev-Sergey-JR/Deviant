@@ -671,8 +671,8 @@ Type* readType(Image* image, Reader& reader, const Context& context) {
     }
 }
 
-Sig* readSignature(Image* image, Reader& reader, const Context& context) {
-    Sig* const sig = typeArena.make<Sig>();
+Sig* readSignature(Image* image, Reader& reader, const Context& context, Arena& into) {
+    Sig* const sig = into.make<Sig>();
     sig->convention = reader.byte();
     sig->hasThis = sig->convention & 0x20;
     sig->explicitThis = sig->convention & 0x40;
@@ -687,7 +687,7 @@ Sig* readSignature(Image* image, Reader& reader, const Context& context) {
         params.push_back(readType(image, reader, context));
         if (!params.back()) return nullptr;
     }
-    sig->params = typeArena.copy(params);
+    sig->params = into.copy(params);
     return sig;
 }
 
@@ -810,14 +810,14 @@ Type* inflate(Type* type, const Context& context) {
     return type->byref ? &made->byref : &made->type;
 }
 
-static Sig* inflate(Sig* sig, const Context& context) {
+static Sig* inflate(Sig* sig, const Context& context, Arena& into = typeArena) {
     bool open = sig->ret->cls->open;
     for (const Type* type : sig->params) open |= type->cls->open;
     if (!open || context.none()) return sig;
-    Sig* const made = typeArena.make<Sig>();
+    Sig* const made = into.make<Sig>();
     *made = *sig;
     made->ret = inflate(sig->ret, context);
-    made->params = {typeArena.array<Type*>(sig->params.count), sig->params.count};
+    made->params = {into.array<Type*>(sig->params.count), sig->params.count};
     for (u32 n = 0; n < sig->params.count; n++) made->params[n] = inflate(sig->params[n], context);
     return made;
 }
@@ -1261,12 +1261,13 @@ Method* methodFromToken(Image* image, u32 token, const Context& context) {
             const u32 parent = decode(Coded::MemberRefParent, image->get(MEMBER_REF, row, column::MEMBER_CLASS));
             const char* const name = image->text(MEMBER_REF, row, column::MEMBER_NAME);
             const Blob blob = image->blob(MEMBER_REF, row, column::MEMBER_SIGNATURE);
+            Arena once;                  // there is one for every call in the code
             if (parent >> 24 == METHOD_DEF) return methodFromToken(image, parent, context);
             Class* const cls = parent >> 24 == MODULE_REF ? classFromDefinition(image, 1) : classFromToken(image, parent, context);
             if (!cls) return nullptr;
             if (cls->isArray()) {
                 Reader reader{blob.data, blob.data + blob.size};
-                Sig* const sig = readSignature(image, reader, contextOf(cls));
+                Sig* const sig = readSignature(image, reader, contextOf(cls), once);
                 needMethods(cls);
                 for (Method* const method : cls->methods)
                     if (sig && same(method->name, name) && method->signature()->params.count == sig->params.count) return method;
@@ -1276,10 +1277,10 @@ Method* methodFromToken(Image* image, u32 token, const Context& context) {
             // Written in terms of the open type, so that is where it is looked for first.
             Class* const definition = cls->definition ? cls->definition : cls;
             Reader reader{blob.data, blob.data + blob.size};
-            Sig* const sig = readSignature(image, reader, contextOf(definition));
+            Sig* const sig = readSignature(image, reader, contextOf(definition), once);
             if (!sig) return nullptr;
             if (Method* const found = findBySignature(cls, name, sig, true)) return found;
-            Sig* const closed = inflate(sig, contextOf(cls));
+            Sig* const closed = inflate(sig, contextOf(cls), once);
             for (Class* at = cls->parent; at; at = at->parent) if (Method* const found = findBySignature(at, name, closed, false)) return found;
             return lose<Method>("the method %s::%s that %s needs is not there", nameOf(cls).c_str(), name, image->name.c_str());
         }
@@ -1421,6 +1422,12 @@ static Method* interfaceTarget(Class* cls, Method* asked) {
         return withArguments(found, asked);
     }
     return nullptr;
+}
+
+Method* findTarget(Class* cls, Method* method) {
+    if (!method->isVirtual() || !method->cls->isInterface()) return virtualTarget(cls, method);
+    const Guard guard(typeLock);
+    return interfaceTarget(cls, method);
 }
 
 Method* virtualTarget(Class* cls, Method* method) {

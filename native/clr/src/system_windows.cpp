@@ -16,7 +16,7 @@ namespace clr::sys {
 
 namespace {
 
-constexpr size_t CODE = 112ull << 20, NEAR_SIZE = 400ull << 20, HEAP = 3000ull << 20;
+constexpr size_t CODE = 112ull << 20, NEAR_SIZE = 400ull << 20, HEAP = 3000ull << 20, POOL = 512ull << 20;
 u8* base;
 bool (*faultHandler)(Registers&, Fault, u64);
 
@@ -62,7 +62,7 @@ struct Native {
 };
 
 bool reserveAll() {
-    if (!base) base = static_cast<u8*>(VirtualAlloc(nullptr, CODE + NEAR_SIZE + HEAP, MEM_RESERVE, PAGE_READWRITE));
+    if (!base) base = static_cast<u8*>(VirtualAlloc(nullptr, CODE + NEAR_SIZE + HEAP + POOL, MEM_RESERVE, PAGE_READWRITE));
     return base;
 }
 u8* codeStart() { return base; }
@@ -71,6 +71,8 @@ u8* nearStart() { return base + CODE; }
 u8* nearEnd() { return base + CODE + NEAR_SIZE; }
 u8* heapStart() { return base + CODE + NEAR_SIZE; }
 u8* heapEnd() { return base + CODE + NEAR_SIZE + HEAP; }
+u8* poolStart() { return heapEnd(); }
+u8* poolEnd() { return heapEnd() + POOL; }
 bool commit(u8* at, size_t size) {
     if (at >= codeEnd()) return VirtualAlloc(at, size, MEM_COMMIT, PAGE_READWRITE);
     // Windows wants to be told which code is not x64 code.
@@ -193,6 +195,11 @@ u64 mostMemory() {
     PROCESS_MEMORY_COUNTERS used{};
     return K32GetProcessMemoryInfo(GetCurrentProcess(), &used, sizeof(used)) ? used.PeakWorkingSetSize : 0;
 }
+u64 freeMemory() {
+    MEMORYSTATUSEX about{};
+    about.dwLength = sizeof(about);
+    return GlobalMemoryStatusEx(&about) ? about.ullAvailPhys : 0;
+}
 u64 ticks() {
     static const u64 each = [] { LARGE_INTEGER one; QueryPerformanceFrequency(&one); return u64(one.QuadPart); }();
     LARGE_INTEGER now;
@@ -204,6 +211,15 @@ u64 clock() {
     GetSystemTimePreciseAsFileTime(&now);
     return u64(now.dwHighDateTime) << 32 | now.dwLowDateTime;
 }
+std::string currentLocale() {
+    const auto ask = [](LCTYPE what) {
+        wchar_t text[16] = {};
+        GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, what, text, 16);
+        return narrow(text);
+    };
+    return ask(LOCALE_SISO639LANGNAME) + "-" + ask(LOCALE_SISO3166CTRYNAME);
+}
+u32 codePage() { return GetACP(); }
 i64 zoneOffset(u64 at) {
     const FILETIME when{DWORD(at), DWORD(at >> 32)};
     SYSTEMTIME utc, local;

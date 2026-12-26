@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# Compiles all methods of the reference's class library with our engine, to see which it cannot.
-# Usage: libraries.sh ENGINE
+# Compiles all methods of a class library with our engine, to see which it cannot.
+# Usage: libraries.sh ENGINE [CLASS_LIBRARY]
 set -uo pipefail
 engine=$(realpath "$1")
-folder=/usr/lib/mono/4.5
+folder=$(realpath "${2:-/usr/lib/mono/4.5}")
 log=$(mktemp)
 failed=0
 for library in mscorlib System System.Core System.Xml System.Numerics System.Runtime.Serialization System.Xml.Linq System.Data mcs.exe; do
   file=$library
   [ -e "$folder/$file" ] || file=$library.dll
-  [ -e "$folder/$file" ] || { echo "there is no $file"; failed=1; continue; }
+  # Games do not bring the compiler along.
+  [ -e "$folder/$file" ] || { echo "there is no $file"; [ $library = mcs.exe ] || failed=1; continue; }
   timeout 200 "$engine" --all "$folder" "$file" > "$log" 2>&1
   code=$?
   grep -a "methods compiled" "$log" || echo "$file: ended with $code"

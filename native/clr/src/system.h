@@ -20,6 +20,8 @@ u8* nearStart();
 u8* nearEnd();
 u8* heapStart();
 u8* heapEnd();
+u8* poolStart();                          // for the engine itself, see pool.cpp
+u8* poolEnd();
 bool commit(u8* at, size_t size);
 void giveBack(u8* at, size_t size);       // reads as zeroes afterwards
 u8* pages(size_t size);                   // zeroed memory anywhere; never asks the C library
@@ -81,9 +83,12 @@ Thread* current();
 void setCurrent(Thread* thread);
 
 u64 mostMemory();                          // the most this program has had at a time, in bytes
+u64 freeMemory();                          // what is left for all programs
 u64 ticks();                               // 100 ns steps that never go back
 u64 clock();                               // 100 ns since 1601
 i64 zoneOffset(u64 at);
+std::string currentLocale();              // the language of the player, "en-US"
+u32 codePage();                          // of texts in old programs, 0 when they are UTF-8
 
 // ---- Waiting. Handles are those of Windows, or imitated ones.
 

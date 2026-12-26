@@ -137,16 +137,12 @@ void Compiler::dominators() {
 
 namespace {
 
-using Bits = std::vector<u64>;
-bool has(const Bits& bits, size_t n) { return bits[n / 64] >> (n % 64) & 1; }
-void set(Bits& bits, size_t n) { bits[n / 64] |= 1ull << (n % 64); }
-
 struct Promoter {
     Compiler& c;
     i32 count = 0;
     std::vector<Leaf> leaf;                 // of each variable
     std::vector<Slot*> owner;
-    std::vector<Bits> liveIn;
+    Bits liveIn;
 
     static Slot* slotOf(const Ins* ins) { return ins && ins->op == Op::SlotAddr ? static_cast<Slot*>(ins->ref) : nullptr; }
     static bool open(const Slot* slot) { return slot && !slot->exposed; }
@@ -281,17 +277,18 @@ struct Promoter {
     static bool touches(const Ins* ins, Op op) { return ins->op == op && open(slotOf(ins->in[0])); }
 
     void liveness() {
-        const size_t words = size_t(count + 63) / 64;
-        std::vector<Bits> uses(c.blocks.size(), Bits(words)), kills(c.blocks.size(), Bits(words));
-        liveIn.assign(c.blocks.size(), Bits(words));
+        Bits uses(c.blocks.size(), size_t(count)), kills = uses, outs(1, size_t(count));
+        liveIn = uses;
+        const size_t words = uses.words;
+        u64* const out = outs[0];
         for (size_t b = 0; b < c.blocks.size(); b++) for (Ins* ins = c.blocks[b]->first; ins; ins = ins->after) {
-            if (touches(ins, Op::Load)) parts(ins, [&](i32 n, u32) { if (!has(kills[b], size_t(n))) set(uses[b], size_t(n)); });
-            if (touches(ins, Op::Store)) parts(ins, [&](i32 n, u32) { set(kills[b], size_t(n)); });
+            if (touches(ins, Op::Load)) parts(ins, [&](i32 n, u32) { if (!Bits::has(kills[b], size_t(n))) Bits::set(uses[b], size_t(n)); });
+            if (touches(ins, Op::Store)) parts(ins, [&](i32 n, u32) { Bits::set(kills[b], size_t(n)); });
         }
         for (bool changed = true; changed;) {
             changed = false;
             for (size_t b = c.blocks.size(); b-- > 0;) {
-                Bits out(words);
+                std::fill(out, out + words, 0);
                 for (const Block* const to : c.blocks[b]->after) for (size_t w = 0; w < words; w++) out[w] |= liveIn[size_t(to->order)][w];
                 for (size_t w = 0; w < words; w++) {
                     const u64 in = uses[b][w] | (out[w] & ~kills[b][w]);
@@ -321,11 +318,11 @@ struct Promoter {
             }
             for (const Block* const entry : {handler->entry, handler->filter}) {
                 if (!entry) continue;
-                const Bits& live = liveIn[size_t(entry->order)];
+                const u64* const live = liveIn[size_t(entry->order)];
                 for (Block* const block : c.blocks) {
                     if (!guarded[size_t(block->order)]) continue;
                     for (Ins* ins = block->first; ins; ins = ins->after)
-                        if (touches(ins, Op::Store)) parts(ins, [&](i32 n, u32) { if (has(live, size_t(n))) { owner[size_t(n)]->exposed = true; any = true; } });
+                        if (touches(ins, Op::Store)) parts(ins, [&](i32 n, u32) { if (Bits::has(live, size_t(n))) { owner[size_t(n)]->exposed = true; any = true; } });
                 }
             }
         }
@@ -469,7 +466,7 @@ struct Promoter {
                 Block* const block = work.back();
                 work.pop_back();
                 for (Block* const to : frontier[size_t(block->order)]) {
-                    if (placed[size_t(to->order)] || !has(liveIn[size_t(to->order)], size_t(n))) continue;
+                    if (placed[size_t(to->order)] || !Bits::has(liveIn[size_t(to->order)], size_t(n))) continue;
                     placed[size_t(to->order)] = true;
                     if (to->handler >= 0) c.failure = "a handler is reached with different values";
                     Ins* const phi = c.make(Op::Phi, kindOf(leaf[size_t(n)].mem));

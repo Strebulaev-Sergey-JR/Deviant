@@ -49,7 +49,6 @@ struct Domain { i32 id; } root{1}, child{2};
 Domain* current = &root;
 std::vector<std::string> fallbackFolders;
 bool legacyPolicy;
-bool gcIncremental;
 i64 slice = 3000000;
 int gcMode = 1;
 
@@ -69,7 +68,10 @@ using namespace clr;
 
 // ---- Before it begins
 
-API void mono_set_dirs(const char* library, const char*) { if (library && *library) fallbackFolders.push_back(library); }
+API void mono_set_dirs(const char* library, const char* settings) {
+    if (library && *library) fallbackFolders.push_back(library);
+    if (settings && *settings) settingsFolder = settings;
+}
 API void mono_set_assemblies_path_null_separated(const char* paths) {
     searchFolders.clear();
     for (const char* at = paths; at && *at; at += strlen(at) + 1) searchFolders.push_back(at);
@@ -637,8 +639,8 @@ API void mono_gc_collect(int) { if (gcMode) collect(true); }
 API int mono_gc_max_generation() { return 0; }
 API i64 mono_gc_get_used_size() { return i64(usedBytes()); }
 API i64 mono_gc_get_heap_size() { return i64(heapBytes()); }
-API void mono_gc_set_incremental(u8 on) { gcIncremental = on; setIncremental(on); }
-API u8 mono_gc_is_incremental() { return gcIncremental; }
+API void mono_gc_set_incremental(u8 on) { setIncremental(on); }
+API u8 mono_gc_is_incremental() { return isIncremental(); }
 API i64 mono_gc_get_max_time_slice_ns() { return slice; }
 API void mono_gc_set_max_time_slice_ns(i64 most) { slice = most; }
 API void mono_gc_start_incremental_collection() { if (gcMode) collect(false); }

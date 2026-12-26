@@ -86,6 +86,10 @@ void raiseAbsent(const char* name) {
     unserved(name);
     clr::raise("MissingMethodException", name);
 }
+void raiseRefused(const char* text) {
+    unserved(text);
+    clr::raise(makeException("System.Runtime.InteropServices", "MarshalDirectiveException", text));
+}
 
 void* virtualEntry(Object* object, Method* method) {
     if (!object) raiseNull();
