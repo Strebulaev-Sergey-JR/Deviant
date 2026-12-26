@@ -64,6 +64,8 @@ bool startBeats() {
 
 SRWLOCK lock = SRWLOCK_INIT;
 LONGLONG since = 0, last = 0, total = 0;
+LONGLONG sizedAt = 0;  // when the size of scenes last changed, and how
+std::string sizedWhy;
 uint32_t frames = 0, slow = 0;
 // What the ever growing figures were at the last frame, and what the frames that count added to them.
 uint64_t partsBefore[PARTS], partsOf[PARTS];
@@ -111,6 +113,13 @@ void sampled(std::string passes) {
 void sampledDraws(std::string draws) {
     AcquireSRWLockExclusive(&lock);
     drawsOf = std::move(draws);
+    ReleaseSRWLockExclusive(&lock);
+}
+
+void sized(uint32_t size, const char* why) {
+    AcquireSRWLockExclusive(&lock);
+    sizedAt = now();
+    sizedWhy = std::to_string(scene.exchange(size)) + ">" + std::to_string(size) + ":" + why;
     ReleaseSRWLockExclusive(&lock);
 }
 
@@ -165,6 +174,7 @@ void frame(uint32_t width, uint32_t height) {
     put("width", width);
     put("height", height);
     put("scene", scene);
+    if (sizedAt) text += "sized " + sizedWhy + ":" + std::to_string((t - sizedAt) / second()) + " ";
     put("together", together);
     put("rate", rate);
     put("aim", aim);

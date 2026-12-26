@@ -99,5 +99,7 @@ void frame(uint32_t width, uint32_t height);
 void sampled(std::string passes);
 // The same for the draws that took the chip most in the passes that did.
 void sampledDraws(std::string draws);
+// Scenes are drawn at another size from now on, in hundredths, and the word that says why.
+void sized(uint32_t size, const char* why);
 
 }  // namespace gd::meter

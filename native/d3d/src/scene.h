@@ -51,6 +51,8 @@ public:
     // Between two frames. [any]: something was drawn that could be smaller; [apart]: what the player reads
     // is no part of it. True when sizes change with it.
     bool next(bool any, bool apart);
+    // Why that was so.
+    const char* why() const { return without_ ? "noscene" : steps_.why(); }
 
     // What makes a picture large.
     struct Growing {

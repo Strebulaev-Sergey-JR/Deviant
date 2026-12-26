@@ -132,6 +132,23 @@ object Pace {
         }
     }
 
+    /** When the size of scenes last changed, and why, as native/d3d/src/level.h has it. */
+    private fun sized(values: Map<String, String>): String {
+        val (step, why, seconds) = values["sized"]?.split(':')?.takeIf { it.size == 3 } ?: return ""
+        val reason = when (why) {
+            "late" -> "frames were late"
+            "unreachable" -> "more frames cannot be had at any size"
+            "quicker" -> "more frames seem possible"
+            "others" -> "frames wait for something else"
+            "room" -> "the chip has time over"
+            "best" -> "it brings most frames"
+            "useless" -> "smaller brought nothing"
+            "limit" -> "text is part of them"
+            else -> "there was no scene"
+        }
+        return " (from ${step.replace(">", " to ")}% $seconds s before, as $reason)"
+    }
+
     private fun frames(values: Map<String, String>): String? {
         fun number(name: String) = values[name]?.toLongOrNull() ?: 0L
         val count = number("frames").takeIf { it > 0 } ?: return null
@@ -141,7 +158,7 @@ object Pace {
         val ours = time - number("idle") - number("screen") - number("chip") - number("made")
         val together = if (number("together") > 0) ", no smaller as text cannot be told from them" else ""
         val enough = if (number("aim") > 1) ", to be in time for ${number("rate") / number("aim")} a second" else ""
-        val scene = number("scene").let { if (it in 1..99) " with scenes drawn at $it% of each side$together$enough" else "" }
+        val scene = number("scene").let { if (it in 1..99) " with scenes drawn at $it% of each side$together$enough" else "" } + sized(values)
         val cuts = listOf("wished" to "by the game's wish", "questions" to "for what it asked", "roomless" to "for want of a picture of the screen")
             .filter { number(it.first) * 20 >= count }
             .joinToString { "%.1f ".format(java.util.Locale.US, number(it.first).toDouble() / count) + it.second }

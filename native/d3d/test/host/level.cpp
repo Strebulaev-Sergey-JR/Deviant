@@ -75,9 +75,18 @@ int main() {
     r = play({20000, 16667, 2}, [](uint32_t) { return std::pair(3000.f, 40000.f); });
     CHECK(r.last <= 2 && r.aim == 2);
     CHECK(r.late < 400);
-    // So slow that not even every second one can be had: as small as it goes, each frame counts.
-    r = play({6000, 16667}, [](uint32_t) { return std::pair(40000.f, 60000.f); });
-    CHECK(r.last == 5 && r.aim == 2 && r.steps == 0);
+    // So slow that not even every second one can be had. Each frame counts, but lines are not to fall apart for that.
+    for (auto work : {std::pair(40000.f, 60000.f), std::pair(22000.f, 69000.f), std::pair(5000.f, 200000.f)}) {
+        r = play({20000, 16667}, [&](uint32_t) { return work; });
+        CHECK(r.last == 3 && r.aim == 2 && r.steps == 0);
+        for (uint32_t l : r.levels) CHECK(l <= 3);
+    }
+    // And where a size hardly brings any it is not smaller for nothing.
+    r = play({20000, 16667}, [](uint32_t) { return std::pair(45000.f, 8000.f); });
+    CHECK(r.last <= 2);
+    // The smallest sizes are for what they win: here every second picture instead of every third.
+    r = play({20000, 16667}, [](uint32_t) { return std::pair(8000.f, 90000.f); });
+    CHECK(r.last == 4 && r.aim == 2 && r.late < 400);
     r = play({6000, 16667, 1}, [](uint32_t) { return std::pair(40000.f, 60000.f); });
     CHECK(r.last == 1 && r.steps == 0);
     // The game itself is slower than the chip: nothing would be gained.
@@ -121,7 +130,7 @@ int main() {
             if (r.steps > 16 || r.aims > 6) printf("with %.0f at %u there are %u steps and %u aims, the last at %u for %u\n", double(whole), period, r.steps, r.aims, r.last, r.aim);
             CHECK(r.steps <= 16);
             CHECK(r.aims <= 6);
-            CHECK(r.last == 5 || r.late < 2000);
+            CHECK(r.last == 3 || r.late < 2000);
         }
     printf("%d failed\n", failures);
     return failures != 0;
