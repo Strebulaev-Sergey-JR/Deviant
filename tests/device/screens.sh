@@ -187,14 +187,16 @@ P
     say "the settings"
     demo; sleep 4; tap tab_settings && shot g-settings
     window "$(word theme)" g-themes
-    window "$(word theme_background)" g-backgrounds
-    window "$(word theme_accent)" g-accents
+    press "$(word theme)" && tap "$(word theme_own)" && sleep 1 && shot g-own-theme && tap "$(word theme_background)" && sleep 1 && shot g-backgrounds && back
+    press "$(word theme)" && tap "$(word theme_own)" && sleep 1 && tap "$(word theme_accent)" && sleep 1 && shot g-accents && back
     flip "$(word steam_original)" g-original
     window "$(word language)" g-languages
     press "$(word version_label)" && shot g-version
     window "$(word phone_details)" g-phone
     drag up; shot g-settings-middle
-    press "$(word windows_test)" && sleep 3 && shot g-windows-test && drag up && shot g-windows-test-report
+    window "$(word free_space)" g-storage
+    # Where what runs Windows is not there yet, the test asks before it fetches it.
+    press "$(word windows_test)" && { sleep 1; look; shown "$(word download)" && tap "$(word download)"; sleep 3; } && shot g-windows-test && drag up && shot g-windows-test-report
     window "$(word sign_out)" g-sign-out
 
     say "Steam as it is sent"
