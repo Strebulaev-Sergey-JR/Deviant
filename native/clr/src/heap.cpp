@@ -199,7 +199,26 @@ void takeHanded() {
         one = next;
     }
 }
-void drain() { while (Object* const object = grey.pop()) look(object, grey); }
+// Looking is mostly waiting for memory, so the next few are asked for while others are looked at.
+struct Ahead {
+    Object* items[8];
+    u32 at = 0, count = 0;
+    Object* next(Stack& from) {
+        while (count < 8) {
+            Object* const object = from.pop();
+            if (!object) break;
+            __builtin_prefetch(object);
+            items[(at + count++) % 8] = object;
+        }
+        if (!count) return nullptr;
+        count--;
+        return items[at++ % 8];
+    }
+};
+void drain() {
+    Ahead ahead;
+    while (Object* const object = ahead.next(grey)) look(object, grey);
+}
 
 // ---- Several threads that look together, for when everything stands still until they are done. They
 // are woken before that: a thread that stands still may hold what the system needs to wake another.
@@ -234,8 +253,9 @@ bool take(Stack& own) {
 }
 // Who is counted as looking may still put something on the shelf, so all is found when nobody is.
 void lookTogether(Stack& own) {
+    Ahead ahead;
     for (;;) {
-        while (Object* const object = own.pop()) {
+        while (Object* const object = ahead.next(own)) {
             look(object, own);
             if (together.idle.load(std::memory_order_relaxed) && !together.onShelf.load(std::memory_order_relaxed)) give(own);
         }
