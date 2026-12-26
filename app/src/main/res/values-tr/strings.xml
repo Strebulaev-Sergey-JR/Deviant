@@ -423,8 +423,10 @@
     </string-array>
     <string name="key_space">Boşluk</string>
     <string name="control_settings">Kontrol ayarları</string>
+    <string name="stick_speed">Çubuk hassasiyeti</string>
+    <string name="stick_speed_note">Yükseldikçe daha kısa hareket yeter</string>
     <string name="camera_speed">Kamera hızı</string>
-    <string name="camera_speed_note">Sağ çubuğun hassasiyeti</string>
+    <string name="camera_speed_note">Sağ çubuğun kamerayı döndürme hızı</string>
     <string name="mouse_speed">Fare hızı</string>
     <string name="mouse_speed_note">Dokunmatik yüzey için de geçerli</string>
     <string name="tilting">Jiroskopla nişan</string>
