@@ -22,8 +22,17 @@ on svc power stayon true
 on settings put secure immersive_mode_confirmations confirmed
 device install -g "$apk" || exit 1
 
+picture() { # name
+    on "rm -f /data/local/tmp/shot.png; screencap -p /data/local/tmp/shot.png" &&
+        device pull /data/local/tmp/shot.png "$results/$1.png" >/dev/null && [ -s "$results/$1.png" ]
+}
+# The emulator can lose its graphics for good. Nothing after that says anything about the app, so the
+# set stops there, with what the system wrote about it.
 shot() { # name
-    on screencap -p /data/local/tmp/shot.png && device pull /data/local/tmp/shot.png "$results/$1.png" >/dev/null
+    picture "$1" || { sleep 5; picture "$1"; } && return
+    say "FAIL the phone takes no more pictures, at $1"
+    device logcat -d | tail -500 > "$results/device.txt"
+    exit 1
 }
 look() { on uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; on cat /data/local/tmp/ui.xml > "$results/ui.xml" 2>/dev/null; }
 tap() { # what to look for in a node: a resource name, or words
@@ -162,6 +171,10 @@ window() { # words of a row, picture name: what it opens, and the way back
     press "$1" && sleep 1 && shot "$2" && back
 }
 
+# The player's own mix is the last of a list that a low screen cuts off. It is opened afresh each
+# time, or a window that a failed step left open would cover everything that follows.
+own_theme() { demo; sleep 4; tap tab_settings && press "$(word theme)" && drag up && tap "$(word theme_own)" && sleep 1; }
+
 # Every control of the library, a game's page and the settings.
 controls() {
     demo; sleep 6; shot g-library
@@ -194,8 +207,9 @@ P
     say "the settings"
     demo; sleep 4; tap tab_settings && shot g-settings
     window "$(word theme)" g-themes
-    press "$(word theme)" && tap "$(word theme_own)" && sleep 1 && shot g-own-theme && tap "$(word theme_background)" && sleep 1 && shot g-backgrounds && back
-    press "$(word theme)" && tap "$(word theme_own)" && sleep 1 && tap "$(word theme_accent)" && sleep 1 && shot g-accents && back
+    own_theme && shot g-own-theme && tap "$(word theme_background)" && sleep 1 && shot g-backgrounds && back
+    own_theme && tap "$(word theme_accent)" && sleep 1 && shot g-accents && back
+    demo; sleep 4; tap tab_settings
     flip "$(word steam_original)" g-original
     window "$(word language)" g-languages
     press "$(word version_label)" && shot g-version
