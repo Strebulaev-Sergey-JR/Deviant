@@ -48,6 +48,10 @@ class PadEditor(
         addView(board, LayoutParams(-1, -1))
         addView(panel)
         panel.setOnTouchListener(Dragged())
+        // A window that was pushed down and has grown since would hang over the lower edge.
+        panel.addOnLayoutChangeListener { window, _, top, _, bottom, _, _, _, _ ->
+            window.translationY = window.translationY.coerceIn(-top.toFloat(), maxOf(-top.toFloat(), (height - bottom).toFloat()))
+        }
         size.setOnSeekBarChangeListener(
             Slid {
                 board.resize(it / size.max.toFloat())
