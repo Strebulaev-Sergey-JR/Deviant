@@ -154,7 +154,8 @@ jobs:
           path: input
       - run: |
           cd input/passes
-          ./passes.exe leave-steps 45 3 theirs
+          ./passes.exe leave-steps 40 3 theirs
+          cp /c/gamedeck-test.log ../../leave-windows.log
           grep -v '^ended' /c/gamedeck-test.log | cut -c1-6000 | tail -300
         shell: bash
       - uses: actions/upload-artifact@v7
@@ -162,7 +163,7 @@ jobs:
         with:
           name: passes-results-windows
           path: |
-            C:/gamedeck-test.log
+            leave-windows.log
             input/passes/dump-*
   passes:
     if: github.event_name == 'workflow_dispatch'
@@ -173,7 +174,7 @@ jobs:
       fail-fast: false
       matrix:
         # A fault may be rare, so that many machines look for it.
-        machine: [ours, ours-too, everywhere, everywhere-too, fex, fex-too]
+        machine: [ours-1, ours-2, ours-3, fex-1, fex-2, fex-3]
     steps:
       - uses: actions/checkout@v7
         with:

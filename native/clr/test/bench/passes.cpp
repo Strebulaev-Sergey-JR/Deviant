@@ -125,6 +125,9 @@ static void show(HANDLE process, DWORD id, const std::string& name) {
 }
 
 // Returns whether the program ended by itself in this time.
+// Another translator may not let go of a thread that is looked at.
+static bool looks = true;
+
 static bool runs(std::string line, const std::string& log, DWORD most, const std::string& name = "") {
     SECURITY_ATTRIBUTES shared{sizeof(shared), nullptr, TRUE};
     const HANDLE file = CreateFileA(log.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &shared, CREATE_ALWAYS, 0, nullptr);
@@ -138,7 +141,7 @@ static bool runs(std::string line, const std::string& log, DWORD most, const std
         over = WaitForSingleObject(made.hProcess, most) == WAIT_OBJECT_0;
         if (!over) {
             say("== what stands: " + name);
-            if (!name.empty()) show(made.hProcess, made.dwProcessId, name);
+            if (!name.empty() && looks) show(made.hProcess, made.dwProcessId, name);
             // One whose first thread is only stopped, with nobody left to let it go on, ends now.
             const DWORD held = ResumeThread(made.hThread);
             const bool then = WaitForSingleObject(made.hProcess, 5000) == WAIT_OBJECT_0;
@@ -167,6 +170,7 @@ static void pass(const std::string& name, const char* engine, const char* what, 
     const bool over = runs(std::string("run.exe ./") + engine + "/mono-2.0-bdwgc.dll managed managed/Bench.dll " + what + (steps ? " steps" : "") + (what == std::string("Leave") ? " leave" : ""), log, longest, name);
     const std::string text = contents(log);
     const bool done = text.find("\nover") != std::string::npos;
+    for (size_t at = 0; (at = text.find("lost ", at)) != text.npos; at++) say("== " + name + " " + text.substr(at, text.find_first_of("\r\n", at) - at));
     if (over && done) {
         InterlockedIncrement(&ended);
         say("ended " + name + " " + what + " in " + std::to_string((GetTickCount() - start) / 1000) + " s");
@@ -198,7 +202,8 @@ int main(int count, char** all) {
     if ((what == "endure" || what.compare(0, 5, "leave") == 0) && count > 4) {
         const DWORD from = GetTickCount(), most = DWORD(atoi(all[2])) * 60000;
         const char* const engine = all[4];
-        const bool leave = what != "endure", always = what == "leave-steps";
+        const bool leave = what != "endure", always = what != "leave" && leave;
+        looks = what != "leave-steps-blind";
         std::vector<std::thread> lanes;
         for (int n = 1; n <= atoi(all[3]); n++) lanes.emplace_back([=] {
             for (int round = 1; GetTickCount() - from < most; round++) pass(std::to_string(n) + "-" + std::to_string(round) + (round % 2 && !always ? "" : "-in-steps"), engine, leave ? "Leave" : "Bench", round % 2 == 0 || always, "lane" + std::to_string(n) + ".log", false, leave ? 30000 : LONGEST);

@@ -212,7 +212,20 @@ public static class Leave {
     static object[] kept = new object[50000];
     static void Make(int milliseconds) {
         Stopwatch watch = Stopwatch.StartNew();
-        for (int n = 0; milliseconds < 0 || watch.ElapsedMilliseconds < milliseconds; n++) kept[n % kept.Length] = new byte[200 + n % 1000];
+        // Only this thread's stack or registers lead to these two. Nothing may take them away.
+        long[] signed = new long[40];
+        for (int n = 0; n < signed.Length; n++) signed[n] = 0x5157000000000000 + n;
+        int began = Environment.TickCount;
+        for (int n = 0; milliseconds < 0 || watch.ElapsedMilliseconds < milliseconds; n++) {
+            kept[n % kept.Length] = new byte[200 + n % 1000];
+            if (n % 1000 != 0) continue;
+            int wrong = 0;
+            for (int at = 0; at < signed.Length; at++) if (signed[at] != 0x5157000000000000 + at) wrong++;
+            if (wrong == 0 && watch.IsRunning) continue;
+            Player.Say(string.Format("lost {0}: after {1} rounds and {2} ms, {3} of the array are wrong and the first is {4:x}, the watch runs: {5}, and says {6} ms",
+                milliseconds < 0 ? "beside" : "first", n, Environment.TickCount - began, wrong, signed[0], watch.IsRunning, watch.ElapsedMilliseconds));
+            return;
+        }
     }
     public static void Run() {
         Thread beside = new Thread(() => Make(-1));

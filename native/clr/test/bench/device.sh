@@ -2,12 +2,12 @@
 # Runs passes of the comparison in the app on a real Android system: there both engines have the Wine
 # and the translator that a player has. Usage: device.sh INPUT_FOLDER RESULTS_FOLDER compare|endure|endure-theirs|ending|leave|leave-theirs
 set -uo pipefail
-input=$1 results=$2 what=$3 way=$4
+input=$1 results=$2 what=$3 way=${4%-*}
 here=$(dirname "$(realpath "$0")")
 mkdir -p "$results"
 package=app.gamedeck
-launch=0 translator=OWN more=
-[ "$way" = fex ] && translator=READY
+launch=0 translator=OWN more= blind=
+[ "$way" = fex ] && translator=READY blind=-blind
 [ "$way" = everywhere ] && more=';GAMEDECK_TEST_EVERYWHERE=1'
 device() { timeout 180 adb -s localhost:5555 "$@"; }
 on() { device shell "$@"; }
@@ -67,7 +67,7 @@ elif [ "$what" = endure-theirs ]; then
 elif [ "$what" = leave ]; then
   for engine in ours theirs; do run "leave-$engine" "passes.exe|leave|25|3|$engine" 35; done
 elif [ "$what" = leave-theirs ]; then
-  run "leave-$way" "passes.exe|leave-steps|45|3|theirs" 55
+  run "leave-$way" "passes.exe|leave-steps$blind|40|3|theirs" 55
   for name in $(as_app "ls files/test" | tr -d "\r" | grep "^dump-"); do as_app "cat files/test/$name" > "$results/$way-$name"; done
 elif [ "$what" = ending ]; then
   run ending "ending.exe|40|4|C:\\gamedeck-test.log" 60
