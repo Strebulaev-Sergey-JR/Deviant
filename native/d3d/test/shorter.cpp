@@ -645,8 +645,24 @@ void settledRight(const char* name, const std::vector<uint32_t>& code, uint32_t 
     }
 }
 
+// The numbers with which games switch off parts of a few of the shaders below: nothing of it glows, and what
+// colours it is white.
+std::vector<gd::Settled> switchedOff(const std::string& name, const std::vector<uint32_t>& code) {
+    static const std::map<std::string, std::map<uint32_t, float>> known = {
+        {"ps_5_0 flat_lit", {{0, 1.f}, {1, 1.f}, {2, 1.f}, {3, 1.f}, {7, 0.f}, {8, 1.f}}},
+        {"ps_5_0 graded", {{4, 1.f}, {5, 1.f}, {8, 0.f}, {9, 0.f}}},
+    };
+    std::vector<gd::Settled> out;
+    auto at = known.find(name);
+    if (at == known.end()) return out;
+    const auto textures = texturesOf(code);
+    for (auto s : gd::numbersOf(code))
+        if (auto is = at->second.find(s.place); !textures[s.binding] && is != at->second.end()) out.push_back({s.binding, s.place, asBits(is->second)});
+    return out;
+}
+
 // Leaves a pixel shader where test/host/compiled.cpp shows what the phone's driver makes of it: as it was
-// translated, made shorter, and made shorter for targets that hold pictures.
+// translated, made shorter, made shorter for targets that hold pictures, and that with parts of it switched off.
 void leave(const char* name, const std::vector<uint32_t>& code, const std::vector<uint32_t>& shorter, const std::vector<uint32_t>& picture) {
     static const char* const folder = getenv("GAMEDECK_TEST_SHADERS");
     static std::map<std::string, int> times;
@@ -654,8 +670,15 @@ void leave(const char* name, const std::vector<uint32_t>& code, const std::vecto
     std::string path = name;
     std::replace(path.begin(), path.end(), ' ', '-');
     path = std::string(folder) + "/" + path + (times[path]++ ? "-" + std::to_string(times[path]) : "");
-    const std::vector<uint32_t>* const all[] = {&code, &shorter, &picture};
-    for (int way = 0; way < 3; way++)
+    std::vector<uint32_t> off;
+    if (const auto numbers = switchedOff(name, shorter); !numbers.empty()) {
+        gd::Cost cost;
+        gd::Wanted pictures;
+        for (auto& to : pictures.colours) to = gd::Colours::Picture;
+        off = gd::fitted(gd::settled(shorter, numbers, cost), pictures);
+    }
+    const std::vector<uint32_t>* const all[] = {&code, &shorter, &picture, &off};
+    for (int way = 0; way < (off.empty() ? 3 : 4); way++)
         if (FILE* f = fopen((path + "." + std::to_string(way) + ".spv").c_str(), "wb")) {
             fwrite(all[way]->data(), 4, all[way]->size(), f);
             fclose(f);
