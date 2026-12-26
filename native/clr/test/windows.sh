@@ -38,11 +38,14 @@ for source in "$here"/programs/*.cs; do
   right=$?
   WINEDLLPATH=$work/own WINEDLLOVERRIDES='mscoree,mshtml=;*mono-2.0-bdwgc=b' run > ours 2> ours.err
   ours=$?
+  # The distribution's engine ends lines as Linux does.
+  [[ $stuck = *" $name "* ]] && sed -i 's/\r$//' ours
   way=
   if [ $right = $ours ] && cmp -s right ours; then
     way=" in steps"
     WINEDLLPATH=$work/own WINEDLLOVERRIDES='mscoree,mshtml=;*mono-2.0-bdwgc=b' run steps > ours 2> ours.err
     ours=$?
+    [[ $stuck = *" $name "* ]] && sed -i 's/\r$//' ours
     if [ $right = $ours ] && cmp -s right ours; then
       echo "ok      $name: $(wc -l < ours) lines, ended with $ours"
       continue

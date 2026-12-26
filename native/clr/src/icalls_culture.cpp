@@ -35,9 +35,22 @@ struct RegionInfoNameEntry { u16 name; i16 at; };
 
 const char* word(u16 at) { return locale_strings + at; }
 
-template <class Entry, size_t count> const Entry* byName(const Entry (&all)[count], const std::string& name) {
-    const Entry* const found = std::lower_bound(all, all + count, name, [](const Entry& entry, const std::string& wanted) { return wanted.compare(word(entry.name)) > 0; });
-    return found != all + count && name == word(found->name) ? found : nullptr;
+// Cuts the rest in half until it is found. A few languages share a number, and which of them is taken
+// comes from where the cuts are: Unity's engine cuts at the same places.
+template <class Entry, size_t length, class Compare> const Entry* find(const Entry (&all)[length], Compare compare) {
+    const Entry* from = all;
+    for (size_t count = length; count; count /= 2) {
+        const Entry* const middle = from + count / 2;
+        const i32 way = compare(*middle);
+        if (!way) return middle;
+        if (way < 0) continue;
+        from = middle + 1;
+        count--;
+    }
+    return nullptr;
+}
+template <class Entry, size_t length> const Entry* byName(const Entry (&all)[length], const std::string& name) {
+    return find(all, [&](const Entry& entry) { return name.compare(word(entry.name)); });
 }
 const CultureInfoEntry* cultureOf(const std::string& name) {
     const CultureInfoNameEntry* const found = byName(culture_name_entries, name);
@@ -99,8 +112,7 @@ const Internal all[] = {
         return -1;
     }),
     INTERNAL("System.Globalization.CultureInfo::construct_internal_locale_from_lcid", (Object* culture, i32 number) -> bool {
-        const CultureInfoEntry* const found = std::lower_bound(std::begin(culture_entries), std::end(culture_entries), number, [](const CultureInfoEntry& entry, i32 wanted) { return entry.number < wanted; });
-        return found != std::end(culture_entries) && found->number == number && fillCulture(culture, found);
+        return fillCulture(culture, find(culture_entries, [&](const CultureInfoEntry& entry) { return number - entry.number; }));
     }),
     // The library gives names in small letters here, and those of regions in large ones.
     INTERNAL("System.Globalization.CultureInfo::construct_internal_locale_from_name", (Object* culture, String* name) -> bool { return fillCulture(culture, cultureOf(text(name))); }),

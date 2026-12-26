@@ -31,6 +31,7 @@ for turn in 1 2 3; do
   run theirs theirs timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Bench
   run theirs-in-steps theirs timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Bench steps
   run ours ours timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Bench
+  run ours-in-steps ours timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Bench steps
   CLR_STORE=store run ours-prepared ours timeout 200 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Bench.dll Bench
 done
 cat all.log
@@ -47,7 +48,7 @@ awk '
   END {
     printf "%-14s %10s %10s %10s   %10s %10s %8s\n", "best of 3, ms", "first", "ours", "prepared", "later", "ours", "times"
     for (n = 1; n <= count; n++) { name = order[n]; printf "%-14s %10.3f %10.3f %10.3f   %10.4f %10.4f %8.2f\n", name, best["theirs first " name], best["ours first " name], best["ours-prepared first " name], best["theirs later " name], best["ours-prepared later " name], best["ours-prepared later " name] ? best["theirs later " name] / best["ours-prepared later " name] : 0 }
-    split("theirs theirs-in-steps ours ours-prepared", all, " ")
+    split("theirs theirs-in-steps ours ours-in-steps ours-prepared", all, " ")
     printf "\n%-16s %8s %8s %8s %8s %8s %8s %8s %8s %8s\n", "frames, ms", "start", "median", "99%", "99.9%", "longest", "rounds", "all", "held MB", "most MB"
-    for (k = 1; k <= 4; k++) { printf "%-16s %8.1f", all[k], best[all[k] " start"]; for (n = 3; n <= 9; n++) printf " %8.3f", best[all[k] " frames " n]; printf " %8d\n", best[all[k] " memory"] }
+    for (k = 1; k <= 5; k++) { printf "%-16s %8.1f", all[k], best[all[k] " start"]; for (n = 3; n <= 9; n++) printf " %8.3f", best[all[k] " frames " n]; printf " %8d\n", best[all[k] " memory"] }
   }' all.log
