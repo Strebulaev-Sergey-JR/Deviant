@@ -677,6 +677,7 @@
     <string name="chat_attach">Додати</string>
     <string name="chat_react">Поставити реакцію</string>
     <string name="chat_copy">Копіювати</string>
+    <string name="chat_copy_link">Копіювати посилання</string>
     <string name="chat_discard">Видалити ненадіслане</string>
     <string name="chat_trade">Пропозиція обміну</string>
     <string name="chat_muted">Без звуку</string>

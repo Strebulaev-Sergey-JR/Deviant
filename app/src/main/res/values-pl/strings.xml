@@ -677,6 +677,7 @@
     <string name="chat_attach">Dołącz</string>
     <string name="chat_react">Dodaj reakcję</string>
     <string name="chat_copy">Kopiuj</string>
+    <string name="chat_copy_link">Kopiuj link</string>
     <string name="chat_discard">Usuń niewysłaną</string>
     <string name="chat_trade">Propozycja wymiany</string>
     <string name="chat_muted">Wyciszony</string>

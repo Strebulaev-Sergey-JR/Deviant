@@ -5,6 +5,8 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import app.gamedeck.Language
+import app.gamedeck.R
 import app.gamedeck.Session
 import app.gamedeck.SteamLink
 import app.gamedeck.WebSession
@@ -466,7 +468,12 @@ class Chat private constructor(private val context: Context, private val session
     }
 
     private fun preview(message: Message): String? =
-        if (message.invite != null) null else Rich.of(message.text).run { text.ifEmpty { name?.let { ":$it:" }.orEmpty() } }
+        if (message.invite != null) null else preview(Rich.of(message.text))
+
+    /** A message in the list of friends: what has no words is named. */
+    private fun preview(shown: Rich) = shown.text.ifEmpty {
+        shown.name?.let { ":$it:" } ?: shown.picture?.let { Language.wrap(context).getString(R.string.chat_photo) }.orEmpty()
+    }
 
     private fun readUnread(link: SteamLink) {
         val request = CFriendsMessages_GetActiveMessageSessions_Request.newBuilder()
@@ -501,7 +508,7 @@ class Chat private constructor(private val context: Context, private val session
                 summary.chatGroupName,
                 summary.avatarUgcUrl.takeIf { it.startsWith("https://") },
                 summary.chatRoomsList.sortedBy { it.sortOrder }.map { Room(it.chatId, it.chatName) },
-                last = latest?.lastMessage?.let { Rich.of(it).text }?.ifEmpty { null },
+                last = latest?.lastMessage?.let { preview(Rich.of(it)) }?.ifEmpty { null },
                 lastTime = latest?.timeLastMessage?.toLong() ?: 0,
             )
         }

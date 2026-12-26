@@ -677,6 +677,7 @@
     <string name="chat_attach">Adjuntar</string>
     <string name="chat_react">Reaccionar</string>
     <string name="chat_copy">Copiar</string>
+    <string name="chat_copy_link">Copiar enlace</string>
     <string name="chat_discard">Eliminar mensaje no enviado</string>
     <string name="chat_trade">Oferta de intercambio</string>
     <string name="chat_muted">Silenciado</string>

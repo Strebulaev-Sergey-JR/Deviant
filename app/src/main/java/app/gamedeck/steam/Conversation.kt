@@ -566,7 +566,7 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
     }
 
     /** What a long press on a message offers. */
-    private fun choices(message: Message, words: String) {
+    private fun choices(message: Message, words: String, link: String?) {
         val choices = mutableListOf<Choice>()
         when (message.delivery) {
             Delivery.SENT -> if (message.photo == null) {
@@ -583,6 +583,7 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
             }
             Delivery.SENDING -> Unit
         }
+        if (link != null) choices.add(0, Choice(R.drawable.ic_copy, R.string.chat_copy_link) { copy(link) })
         if (words.isNotEmpty()) choices.add(0, Choice(R.drawable.ic_copy, R.string.chat_copy) { copy(words) })
         if (choices.isNotEmpty()) activity.actions(null, choices)
     }
@@ -714,23 +715,30 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
         val shown = Rich.of(message.text)
         val widest = (list.width * 4 / 5).coerceIn(list.px(220), list.px(480))
         val failed = message.delivery == Delivery.FAILED
-        val own = message.photo?.let { Faces.photo(activity, it, view.px(160), redraw) }
+        val own = message.photo?.let { Faces.photo(activity, it, view.px(PICTURE_HIGHEST), redraw) }
         val words = if (message.photo == null) shown.body else ""
+        // The address of a picture is not written out: a long press copies it.
+        val link = shown.picture?.takeIf { shown.name == null }
         // A tap sends again what failed; a long press offers the rest.
         fun pressable(part: View) {
             part.setOnClickListener(if (failed) View.OnClickListener { talks.retry(peer, message) } else null)
             part.isClickable = failed
             part.setOnLongClickListener {
-                choices(message, words)
+                choices(message, words, link)
                 true
             }
         }
         pressable(bubble)
-        view.findViewById<ImageView>(R.id.message_picture).apply {
+        view.findViewById<ChatPicture>(R.id.message_picture).apply {
             visibility = if (shown.picture == null && own == null) View.GONE else View.VISIBLE
             contentDescription = if (message.photo != null) activity.getString(R.string.chat_photo) else shown.name
-            val across = px(if (shown.small) 48 else 160)
-            layoutParams = layoutParams.also { it.width = across; it.height = across }
+            arrived = null
+            // Faces and stickers keep to their squares; pictures are as large as there is room for.
+            side = if (own == null && shown.name != null) px(if (shown.small) 48 else 160) else 0
+            this.widest = widest
+            highest = px(PICTURE_HIGHEST)
+            requestLayout()
+            val across = if (side > 0) side else widest
             when {
                 own != null -> {
                     tag = null
@@ -740,14 +748,17 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
                     tag = null
                     setImageDrawable(null)
                 }
-                else -> host.images.plain(this, shown.picture, across)
+                else -> {
+                    host.images.plain(this, shown.picture, across)
+                    // What comes later makes the row taller: the newest stays in view.
+                    if (drawable == null && side == 0) arrived = { if (following) list.post(::toEnd) }
+                }
             }
             // Faces and stickers are no pictures to look into.
-            val large = shown.picture?.takeIf { shown.name == null }
-            setOnClickListener(large?.let { address -> View.OnClickListener { showLarge(activity, host.images, address) } })
-            isClickable = large != null
+            setOnClickListener(link?.let { address -> View.OnClickListener { showLarge(activity, host.images, address) } })
+            isClickable = link != null
             setOnLongClickListener {
-                choices(message, words)
+                choices(message, words, link)
                 true
             }
         }
@@ -836,6 +847,9 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
     private companion object {
         /** Messages of one person no further apart than this, in seconds, stand together. */
         const val TOGETHER = 180L
+
+        /** How high a picture in a message is at the most, in density points. */
+        const val PICTURE_HIGHEST = 320
 
         /** Between one page of a search and the next, in milliseconds. */
         const val SEARCH_PAUSE = 1_000L

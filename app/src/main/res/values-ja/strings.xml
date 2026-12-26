@@ -677,6 +677,7 @@
     <string name="chat_attach">追加</string>
     <string name="chat_react">リアクションする</string>
     <string name="chat_copy">コピー</string>
+    <string name="chat_copy_link">リンクをコピー</string>
     <string name="chat_discard">未送信メッセージを削除</string>
     <string name="chat_trade">トレードオファー</string>
     <string name="chat_muted">ミュート中</string>

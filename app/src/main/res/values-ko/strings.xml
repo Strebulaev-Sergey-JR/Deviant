@@ -677,6 +677,7 @@
     <string name="chat_attach">첨부</string>
     <string name="chat_react">반응 남기기</string>
     <string name="chat_copy">복사</string>
+    <string name="chat_copy_link">링크 복사</string>
     <string name="chat_discard">보내지 못한 메시지 삭제</string>
     <string name="chat_trade">거래 제안</string>
     <string name="chat_muted">음소거됨</string>

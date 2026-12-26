@@ -677,6 +677,7 @@
     <string name="chat_attach">添加</string>
     <string name="chat_react">添加回应</string>
     <string name="chat_copy">复制</string>
+    <string name="chat_copy_link">复制链接</string>
     <string name="chat_discard">删除未发送的消息</string>
     <string name="chat_trade">交易报价</string>
     <string name="chat_muted">已静音</string>

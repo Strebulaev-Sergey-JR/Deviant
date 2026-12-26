@@ -677,6 +677,7 @@
     <string name="chat_attach">Ekle</string>
     <string name="chat_react">Tepki ekle</string>
     <string name="chat_copy">Kopyala</string>
+    <string name="chat_copy_link">Bağlantıyı kopyala</string>
     <string name="chat_discard">Gönderilmeyeni sil</string>
     <string name="chat_trade">Takas teklifi</string>
     <string name="chat_muted">Sessize alındı</string>
