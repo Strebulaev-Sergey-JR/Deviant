@@ -14,6 +14,8 @@ namespace {
 // would have to wait for what the last step made of the one. The second part of the work has more rounds than the
 // first and is like it in all else, so that what remains when the one is taken from the other is multiplying alone.
 constexpr uint32_t THREADS = 128, GROUPS = 16, NUMBERS = 4, STEPS = 64, ROUNDS[2] = {4, 12};
+// How often it is tried while the figures of one time are gathered.
+constexpr uint32_t TRIES = 20;
 
 struct Numbers {
     float by = 0.9999f, more = 0.5f;
@@ -141,9 +143,13 @@ bool ChipClock::prepare() {
 
 void ChipClock::measure(VkCommandBuffer c) {
     // The first figures are of a game that only begins.
-    if (!meter::wanted() || !meter::period || period_ == meter::period || !runs_.empty()) return;
-    period_ = meter::period;
-    if (!prepare()) return;
+    if (!meter::wanted() || !meter::period || !runs_.empty()) return;
+    if (period_ != meter::period) {
+        period_ = meter::period;
+        tries_ = TRIES;
+    }
+    if (!tries_ || !prepare()) return;
+    tries_--;
     Run run = {gpu_.recording, {}};
     for (auto& s : run.stamps)
         if (!(s = pools_.take(QueryPools::Timestamp))) return;
@@ -162,12 +168,17 @@ void ChipClock::measure(VkCommandBuffer c) {
     };
     vk.CmdBindPipeline(c, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline_);
     vk.CmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_COMPUTE, layout_, 0, 1, &set_, 0, nullptr);
-    stamp(0);
-    for (uint32_t n = 0; n < 2; n++) {
+    const auto work = [&](uint32_t rounds) {
         Numbers numbers;
-        numbers.rounds = ROUNDS[n];
+        numbers.rounds = rounds;
         vk.CmdPushConstants(c, layout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof numbers, &numbers);
         vk.CmdDispatch(c, GROUPS, 1, 1);
+    };
+    // Once for nothing, as whatever was at rest has to wake up first.
+    work(1);
+    stamp(0);
+    for (uint32_t n = 0; n < 2; n++) {
+        work(ROUNDS[n]);
         stamp(n + 1);
     }
     runs_.push_back(std::move(run));
@@ -181,7 +192,12 @@ void ChipClock::read(uint64_t completed) {
             const auto& s = *runs_.front().stamps[n];
             known = gpu_.vk.GetQueryPoolResults(gpu_.device, s.pool, s.index, 1, sizeof at[n], &at[n], sizeof at[n], VK_QUERY_RESULT_64_BIT) == VK_SUCCESS;
         }
-        if (!known || at[1] < at[0] || at[2] - at[1] <= at[1] - at[0]) continue;
+        if (!known || at[1] <= at[0] || at[2] <= at[1]) continue;
+        // The second part has three times the rounds. When it did not take about that much longer something else
+        // came between, and what is left of it says nothing. Then it is measured again.
+        const double longer = double(at[2] - at[1]) / double(at[1] - at[0]);
+        if (longer < 2 || longer > 3.5) continue;
+        tries_ = 0;
         const double time = double(at[2] - at[1] - (at[1] - at[0])) * double(gpu_.caps.properties.limits.timestampPeriod);
         const double work = double(THREADS) * GROUPS * NUMBERS * STEPS * (ROUNDS[1] - ROUNDS[0]) / time;
         best_ = std::max(best_, work);
