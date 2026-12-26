@@ -1,6 +1,8 @@
 // Memory for objects. Nothing ever moves, because the player holds bare addresses. What is alive
 // is found while the program runs on: it only stands still twice for a moment, once to agree that
-// marking has begun and once to look at what the stacks hold.
+// marking has begun and once to look at what the stacks hold. A player that does not ask for steps
+// may store references without telling, so with that one it stands still until all is found, and
+// several threads look for it.
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
@@ -127,6 +129,15 @@ struct Stack {
         }
         return top ? top->items[--top->count] : nullptr;
     }
+    // Its oldest ones, behind which there is the most to be found.
+    u32 part(Object** to, u32 most) {
+        const u32 taken = top ? std::min(top->count / 2, most) : 0;
+        if (!taken) return 0;
+        memcpy(to, top->items, taken * sizeof(Object*));
+        top->count -= taken;
+        memmove(top->items, top->items + taken, top->count * sizeof(Object*));
+        return taken;
+    }
 };
 Stack grey;
 
@@ -154,29 +165,29 @@ bool marked(const Object* object) {
     const u32 granule = u32((reinterpret_cast<const u8*>(object) - base) % BLOCK) / 16;
     return blocks[number].marks[granule / 64] >> (granule % 64) & 1;
 }
-void reach(Object* object) { if (object && inside(object) && mark(object)) grey.push(object); }
+void reach(Object* object, Stack& to = grey) { if (object && inside(object) && mark(object)) to.push(object); }
 
-void look(Object* object) {
+void look(Object* object, Stack& to) {
     VTable* const table = object->table;
     if (!table) return;  // made this very moment
     const Class* const cls = table->cls;
     if (!cls->isArray()) {
         if (!cls->hasPointers) return;
         u64* const words = reinterpret_cast<u64*>(object);
-        eachPointer(cls->pointers, [&](u32 word) { reach(reinterpret_cast<Object*>(std::atomic_ref<u64>(words[word]).load(std::memory_order_acquire))); });
+        eachPointer(cls->pointers, [&](u32 word) { reach(reinterpret_cast<Object*>(std::atomic_ref<u64>(words[word]).load(std::memory_order_acquire)), to); });
         return;
     }
     const Class* const element = cls->element;
     Array* const array = static_cast<Array*>(object);
     if (isReference(&element->type)) {
         Object** const items = array->items<Object*>();
-        for (u64 n = 0; n < array->length; n++) reach(std::atomic_ref<Object*>(items[n]).load(std::memory_order_acquire));
+        for (u64 n = 0; n < array->length; n++) reach(std::atomic_ref<Object*>(items[n]).load(std::memory_order_acquire), to);
     } else if (element->hasPointers) {
         const u32 step = element->valueSize();
         u8* at = array->data;
         for (u64 n = 0; n < array->length; n++, at += step)
             // Told for the object, whose value comes after two words.
-            eachPointer(element->pointers, [&](u32 word) { reach(reinterpret_cast<Object*>(std::atomic_ref<u64>(reinterpret_cast<u64*>(at)[i64(word) - 2]).load(std::memory_order_acquire))); });
+            eachPointer(element->pointers, [&](u32 word) { reach(reinterpret_cast<Object*>(std::atomic_ref<u64>(reinterpret_cast<u64*>(at)[i64(word) - 2]).load(std::memory_order_acquire)), to); });
     }
 }
 
@@ -188,7 +199,93 @@ void takeHanded() {
         one = next;
     }
 }
-void drain() { while (Object* const object = grey.pop()) look(object); }
+void drain() { while (Object* const object = grey.pop()) look(object, grey); }
+
+// ---- Several threads that look together, for when everything stands still until they are done. They
+// are woken before that: a thread that stands still may hold what the system needs to wake another.
+
+struct Together {
+    static constexpr u32 MOST = 4, PIECE = 128;    // more than four of them wait for the memory anyway
+    std::mutex lock;
+    std::condition_variable asked;
+    u64 turn = 0;
+    int count = 0;                           // of the helpers there are
+    enum Stage : u32 { Over, Soon, Now };
+    std::atomic<u32> stage{Over}, looking{0}, idle{0}, here{0};
+    // What one has too much of, and whoever has nothing takes.
+    Spin shelfLock;
+    std::atomic<u32> onShelf{0};
+    Object* shelf[PIECE * MOST];
+};
+Together together;
+
+void give(Stack& own) {
+    const std::lock_guard guard(together.shelfLock);
+    const u32 there = together.onShelf.load(std::memory_order_relaxed);
+    if (there + Together::PIECE <= std::size(together.shelf)) together.onShelf = there + own.part(together.shelf + there, Together::PIECE);
+}
+bool take(Stack& own) {
+    const std::lock_guard guard(together.shelfLock);
+    u32 there = together.onShelf.load(std::memory_order_relaxed);
+    if (!there) return false;
+    for (u32 n = 0; n < Together::PIECE && there; n++) own.push(together.shelf[--there]);
+    together.onShelf = there;
+    return true;
+}
+// Who is counted as looking may still put something on the shelf, so all is found when nobody is.
+void lookTogether(Stack& own) {
+    for (;;) {
+        while (Object* const object = own.pop()) {
+            look(object, own);
+            if (together.idle.load(std::memory_order_relaxed) && !together.onShelf.load(std::memory_order_relaxed)) give(own);
+        }
+        if (take(own)) continue;
+        together.idle++;
+        together.looking--;
+        for (;;) {
+            if (!together.looking) { together.idle--; return; }
+            if (!together.onShelf) { sys::yield(); continue; }
+            together.looking++;
+            if (take(own)) break;
+            together.looking--;
+        }
+        together.idle--;
+    }
+}
+void help(void*) {
+    sys::nameThread("clr collector");
+    Stack own;
+    for (u64 seen = 0;;) {
+        {
+            std::unique_lock guard(together.lock);
+            together.asked.wait(guard, [&] { return together.turn != seen; });
+            seen = together.turn;
+        }
+        while (together.stage == Together::Soon) sys::yield();
+        // Too late is as good as not at all.
+        together.here++;
+        if (together.stage == Together::Now) {
+            together.looking++;
+            lookTogether(own);
+        }
+        together.here--;
+    }
+}
+void callHelpers() {
+    const std::lock_guard guard(together.lock);
+    const int wanted = std::min(int(Together::MOST), sys::cores()) - 1;
+    while (together.count < wanted && sys::start(help, nullptr, 256 << 10)) together.count++;
+    together.stage = Together::Soon;
+    together.turn++;
+    together.asked.notify_all();
+}
+void drainTogether() {
+    together.looking = 1;
+    together.stage = Together::Now;
+    lookTogether(grey);
+    together.stage = Together::Over;
+    while (together.here) sys::yield();
+}
 
 Object* find(const void* pointer) {
     if (!inside(pointer)) return nullptr;
@@ -456,7 +553,9 @@ void run() {
         for (u32 n = 0; n < highest; n++) sweep(n);
     }
     if (onCollection) onCollection(0);
-    if (incremental) {
+    const bool steps = incremental;
+    if (!steps) callHelpers();
+    if (steps) {
         {
             const Guard guard(threadLock);
             const std::lock_guard heap(heapLock);
@@ -480,8 +579,8 @@ void run() {
         searchThreads();
         for (Thread* thread = threads; thread; thread = thread->next) if (thread->shaded) thread->shaded->clear();
         takeHanded();
-        if (!incremental) searchRest();
-        drain();
+        if (steps) drain();
+        else { searchRest(); drainTogether(); }
         const bool toFinalize = finish();
         markingNow = false;
         tellThreads(0);
