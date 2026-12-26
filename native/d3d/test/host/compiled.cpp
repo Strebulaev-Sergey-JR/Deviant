@@ -1,7 +1,11 @@
 // What the phone's own driver makes of shaders: how much is worked out for each pixel, how much of that with
 // half the bits, and how long the chip waits. It asks Turnip, which takes this machine for an Adreno 610.
+// The work that measures how fast the chip runs has to be what is reckoned with: one step of the chip for each
+// number that is multiplied and added.
 // Usage: compiled FOLDER [NAME...]
 // The folder holds NAME.WAY.spv, as test.exe leaves them there; of each NAME it also shows the machine code.
+#include "../../src/ticks.h"
+
 #include <vulkan/vulkan.h>
 
 #include <algorithm>
@@ -11,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -56,8 +61,9 @@ static std::vector<VkDescriptorSetLayoutBinding> bindingsOf(const std::vector<ui
 
 using Numbers = std::map<std::string, double>;
 
-// Only the part with the pixels: what comes before it would decide which numbers it gets.
-static Numbers compiled(const std::vector<uint32_t>& code, bool show) {
+// Only the part with the pixels: what comes before it would decide which numbers it gets. Or, with [work], a
+// compute shader. The machine code goes to [show].
+static Numbers compiled(const std::vector<uint32_t>& code, std::string* show, bool work = false) {
     uint32_t set;
     const auto bindings = bindingsOf(code, set);
     std::vector<VkDescriptorSetLayout> sets(set + 1);
@@ -70,13 +76,16 @@ static Numbers compiled(const std::vector<uint32_t>& code, bool show) {
     VkPipelineLayoutCreateInfo places = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     places.setLayoutCount = uint32_t(sets.size());
     places.pSetLayouts = sets.data();
+    const VkPushConstantRange push = {VK_SHADER_STAGE_COMPUTE_BIT, 0, 128};
+    places.pushConstantRangeCount = work;
+    places.pPushConstantRanges = &push;
     VkPipelineLayout layout;
     MUST(vkCreatePipelineLayout(device, &places, nullptr, &layout));
     VkShaderModuleCreateInfo words = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
     words.codeSize = code.size() * 4;
     words.pCode = code.data();
     VkPipelineShaderStageCreateInfo stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
-    stage.stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    stage.stage = work ? VK_SHADER_STAGE_COMPUTE_BIT : VK_SHADER_STAGE_FRAGMENT_BIT;
     stage.pName = "main";
     MUST(vkCreateShaderModule(device, &words, nullptr, &stage.module));
     VkPipelineRenderingCreateInfo rendering = {VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
@@ -93,7 +102,15 @@ static Numbers compiled(const std::vector<uint32_t>& code, bool show) {
     info.pDepthStencilState = &depth;
     info.layout = layout;
     VkPipeline pipeline;
-    MUST(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline));
+    if (work) {
+        VkComputePipelineCreateInfo all = {VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
+        all.flags = info.flags & ~VK_PIPELINE_CREATE_LIBRARY_BIT_KHR;
+        all.stage = stage;
+        all.layout = layout;
+        MUST(vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &all, nullptr, &pipeline));
+    } else {
+        MUST(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline));
+    }
 
 #define GET(name) auto name = reinterpret_cast<PFN_vk##name##KHR>(vkGetDeviceProcAddr(device, "vk" #name "KHR"))
     GET(GetPipelineExecutableStatistics);
@@ -117,13 +134,36 @@ static Numbers compiled(const std::vector<uint32_t>& code, bool show) {
         for (uint32_t k = 0; k < n; k++) room[k].resize(texts[k].dataSize + 1), texts[k].pData = room[k].data();
         MUST(GetPipelineExecutableInternalRepresentations(device, &which, &n, texts.data()));
         // The last of these is what the chip runs.
-        if (n) printf("%s\n", room[n - 1].data());
+        if (n) *show = room[n - 1].data();
     }
     vkDestroyPipeline(device, pipeline, nullptr);
     vkDestroyShaderModule(device, stage.module, nullptr);
     vkDestroyPipelineLayout(device, layout, nullptr);
     for (auto s : sets) vkDestroyDescriptorSetLayout(device, s, nullptr);
     return out;
+}
+
+static bool ticksAsReckoned() {
+    std::string text;
+    Numbers n = compiled(gd::ticks(), &text, true);
+    // As "(sy)(rpt3)mad.f32 r0.x, ...": one for each number, and it is repeated without a wait.
+    uint32_t both = 0, apart = 0, waits = 0;
+    std::istringstream lines(text);
+    for (std::string line; std::getline(lines, line);) {
+        const auto times = [&](const char* mark) {
+            const size_t at = line.find(mark);
+            return at == std::string::npos ? 0u : uint32_t(atoi(line.c_str() + at + strlen(mark)));
+        };
+        const uint32_t each = times("(rpt") + 1;
+        if (line.find("mad.f32") != std::string::npos) both += each;
+        if (line.find("mul.f") != std::string::npos || line.find("add.f") != std::string::npos) apart += each;
+        waits += times("(nop");
+    }
+    const uint32_t wanted = gd::STEPS * gd::NUMBERS;
+    const bool good = both >= wanted && both < wanted + 8 && apart < 16 && n["NOPs Count"] < 32;
+    printf("the chip's clock: %u times both, %u times one alone, %u waits, %.0f in all\n", both, apart, waits, n["Instruction Count"]);
+    if (!good) printf("%s\nnot what is reckoned with, %u times both\n", text.c_str(), wanted);
+    return good;
 }
 
 int main(int argc, char** argv) {
@@ -175,10 +215,12 @@ int main(int argc, char** argv) {
     for (auto& f : files) {
         const std::string name = f.stem().string(), way = f.stem().extension().string();
         const bool show = std::find(argv + 2, argv + argc, f.stem().stem().string()) != argv + argc;
-        Numbers n = compiled(read(f), show);
+        std::string text;
+        Numbers n = compiled(read(f), show ? &text : nullptr);
+        if (show) printf("%s\n", text.c_str());
         line(name.c_str(), n);
         for (auto& [what, much] : n) sums[way][what] += much;
     }
     for (auto& [way, n] : sums) line(("all " + way).c_str(), n);
-    return files.empty();
+    return files.empty() || !ticksAsReckoned();
 }

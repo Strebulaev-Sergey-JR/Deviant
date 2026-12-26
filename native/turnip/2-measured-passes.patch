@@ -65,7 +65,7 @@ What is drawn stays the same. Other chips keep what they had.
           } else {
              mesa_logw("Unknown TU_AUTOTUNE_ALGO '%s', using default", algo_strv.data());
           }
-@@ -508,6 +517,19 @@ struct tu_autotune::rp_history_handle {
+@@ -508,6 +517,25 @@ struct tu_autotune::rp_history_handle {
     ~rp_history_handle();
  };
  
@@ -76,6 +76,12 @@ What is drawn stays the same. Other chips keep what they had.
 +   double fixed = 0.0;
 +   double per_sample = 0.0;
 +
++   /* Not where the mode was certain and the RP is only timed for what the whole chip is doing. */
++   bool is_known() const
++   {
++      return per_sample > 0.0;
++   }
++
 +   double of(double samples) const
 +   {
 +      return MAX2(fixed + per_sample * samples, 1.0);
@@ -85,7 +91,7 @@ What is drawn stays the same. Other chips keep what they had.
  /* An "entry" of renderpass autotune results, which is used to store the results of a renderpass autotune run for a
   * given command buffer. */
  struct tu_autotune::rp_entry {
-@@ -528,6 +550,7 @@ struct tu_autotune::rp_entry {
+@@ -528,6 +556,7 @@ struct tu_autotune::rp_entry {
     bool sysmem;
     uint32_t tile_count;
     uint32_t draw_count;
@@ -93,7 +99,7 @@ What is drawn stays the same. Other chips keep what they had.
  
     rp_entry(struct tu_device *device, rp_history_handle &&history, config_t config, uint32_t draw_count)
         : device(device), map(nullptr), history(std::move(history)), config(config), draw_count(draw_count)
-@@ -664,8 +687,34 @@ struct tu_autotune::rp_entry {
+@@ -664,8 +693,34 @@ struct tu_autotune::rp_entry {
        return max_duration;
     }
  
@@ -128,7 +134,7 @@ What is drawn stays the same. Other chips keep what they had.
        tu_cs_emit_pkt7(cs, CP_REG_TO_MEM, 3);
        tu_cs_emit(cs, CP_REG_TO_MEM_0_REG(TU_CALLX(device, __CP_ALWAYS_ON_COUNTER)({}).reg) | CP_REG_TO_MEM_0_CNT(2) |
                          CP_REG_TO_MEM_0_IS_64B);
-@@ -1214,6 +1263,123 @@ struct tu_autotune::rp_history {
+@@ -1214,6 +1269,122 @@ struct tu_autotune::rp_history {
        }
     } profiled;
  
@@ -180,9 +186,8 @@ What is drawn stays the same. Other chips keep what they had.
 +         mean_samples.add(samples);
 +
 +         uint64_t start, end;
-+         if (!entry.get_rp_span(&start, &end))
++         if (!entry.cost.is_known() || !entry.get_rp_span(&start, &end))
 +            return;
-+         at.load.add(start, end);
 +
 +         double ticks = end - start, cost = entry.cost.of(samples);
 +         /* There are few results from trials, so each of them counts for more. */
@@ -252,7 +257,7 @@ What is drawn stays the same. Other chips keep what they had.
     /** Preemption Latency Optimization Mode **/
     struct preempt_optimize_mode {
      private:
-@@ -1339,6 +1505,11 @@ struct tu_autotune::rp_history {
+@@ -1339,6 +1510,11 @@ struct tu_autotune::rp_history {
        config_t entry_config = entry.config;
        config_t at_config = at.active_config.load();
  
@@ -264,7 +269,7 @@ What is drawn stays the same. Other chips keep what they had.
        if (entry_config.test(metric_flag::SAMPLES) && at_config.is_enabled(algorithm::BANDWIDTH))
           bandwidth.update(entry.get_samples_passed());
        if (entry_config.test(metric_flag::TS)) {
-@@ -1360,6 +1531,71 @@ struct tu_autotune::rp_history {
+@@ -1360,6 +1536,71 @@ struct tu_autotune::rp_history {
     }
  };
  
@@ -287,7 +292,7 @@ What is drawn stays the same. Other chips keep what they had.
 +{
 +   /* Long enough to hold a few frames, short enough to notice a heavy scene at once. */
 +   constexpr uint64_t WINDOW_TICKS = ALWAYS_ON_FREQUENCY_HZ / 20; /* 50ms */
-+   constexpr uint32_t BEHIND_PERCENT = 90, EARLY_PERCENT = 70;
++   constexpr uint32_t BEHIND_PERCENT = 60, EARLY_PERCENT = 15;
 +   constexpr uint64_t MIN_HOLD_NS = 1'000'000'000, MAX_HOLD_NS = 8'000'000'000;
 +
 +   if (!window_start || start < window_start)
@@ -336,7 +341,29 @@ What is drawn stays the same. Other chips keep what they had.
  tu_autotune::rp_history_handle::~rp_history_handle()
  {
     if (!history)
-@@ -1771,9 +2007,12 @@ tu_autotune::rp_key
+@@ -1553,9 +1794,20 @@ tu_autotune::process_entries()
+ 
+       process_batch_preempt_data(*batch);
+ 
+-      for (auto &entry : batch->entries)
++      /* From the first RP of the CB to the end of its last one, as the chip works on whatever is between them too. */
++      uint64_t batch_start = 0, batch_end = 0;
++      for (auto &entry : batch->entries) {
+          entry->history->process(*entry, *this);
+ 
++         uint64_t start, end;
++         if (!entry->config.is_enabled(algorithm::MEASURED) || !entry->get_rp_span(&start, &end))
++            continue;
++         batch_start = batch_start ? MIN2(batch_start, start) : start;
++         batch_end = MAX2(batch_end, end);
++      }
++      if (batch_end)
++         load.add(batch_start, batch_end);
++
+       batch->mark_inactive();
+       active_batches.pop_front();
+    }
+@@ -1771,9 +2023,12 @@ tu_autotune::rp_key
  tu_autotune::cmd_buf_ctx::generate_rp_key(const struct tu_render_pass *pass,
                                            const struct tu_framebuffer *framebuffer,
                                            const struct tu_cmd_buffer *cmd,
@@ -350,7 +377,7 @@ What is drawn stays the same. Other chips keep what they had.
     /* When nearly identical renderpasses appear multiple times within the same command buffer, we need to generate a
      * unique hash for each instance to distinguish them. While this approach doesn't address identical renderpasses
      * across different command buffers, it is good enough in most cases.
-@@ -1859,7 +2098,9 @@ tu_autotune::get_optimal_mode(struct tu_cmd_buffer *cmd_buffer, rp_ctx_t *rp_ctx
+@@ -1859,7 +2114,9 @@ tu_autotune::get_optimal_mode(struct tu_cmd_buffer *cmd_buffer, rp_ctx_t *rp_ctx
      *
      * Note: If we detect a small RP to be latency sensitive, we enable the autotuner for it anyway.
      */
@@ -361,13 +388,14 @@ What is drawn stays the same. Other chips keep what they had.
                            (!latency_info || !latency_info->seen_latency_spike);
  
     if (!enabled)
-@@ -1869,6 +2110,57 @@ tu_autotune::get_optimal_mode(struct tu_cmd_buffer *cmd_buffer, rp_ctx_t *rp_ctx
+@@ -1869,6 +2126,59 @@ tu_autotune::get_optimal_mode(struct tu_cmd_buffer *cmd_buffer, rp_ctx_t *rp_ctx
     if (ignore_small_rp)
        return forced("Too few draws to tune", default_mode);
  
 +   pass_cost sysmem_cost, gmem_cost;
 +   double pixels = 0.0, full_samples = 0.0;
 +   uint32_t salt = 0;
++   bool certain = false;
 +   if (config.is_enabled(algorithm::MEASURED)) {
 +      /* Shading costs the same in both modes. It only keeps them from looking more different than they are. */
 +      constexpr double SHADING_BYTES = 4.0;
@@ -401,13 +429,14 @@ What is drawn stays the same. Other chips keep what they had.
 +
 +      if (small_rp) {
 +         /* Mostly full-screen effects, copies and blurs: where drawing over everything with every draw is still clearly
-+          * cheaper straight to memory, there is nothing to find out.
++          * cheaper straight to memory, there is nothing to find out. A single one of them can still take half of a frame,
++          * so its time counts for how much the chip has to do.
 +          */
 +         full_samples = pixels * draws;
 +         constexpr double MIN_PIXELS = 256.0 * 256.0;
-+         if (!rp_state->drawcall_count || pixels < MIN_PIXELS ||
-+             sysmem_cost.of(full_samples) < gmem_cost.of(full_samples) * 0.75)
-+            return forced("Few draws, cheap in sysmem", default_mode);
++         if (!rp_state->drawcall_count || pixels < MIN_PIXELS)
++            return forced("Few draws, few pixels", default_mode);
++         certain = sysmem_cost.of(full_samples) < gmem_cost.of(full_samples) * 0.75;
 +
 +         /* Without a name of their own they would take each other's place whenever one of them is left out. */
 +         salt = (draws << 24) ^ rp_state->drawcall_bandwidth_per_sample_sum;
@@ -419,7 +448,7 @@ What is drawn stays the same. Other chips keep what they had.
     /* We can return early with the decision based on the draw call count, instead of needing to hash the renderpass
      * instance and look up the history, which is far more expensive.
      *
-@@ -1904,7 +2196,7 @@ tu_autotune::get_optimal_mode(struct tu_cmd_buffer *cmd_buffer, rp_ctx_t *rp_ctx
+@@ -1904,7 +2214,7 @@ tu_autotune::get_optimal_mode(struct tu_cmd_buffer *cmd_buffer, rp_ctx_t *rp_ctx
     if (key_opt)
        key = *key_opt;
     else
@@ -428,10 +457,13 @@ What is drawn stays the same. Other chips keep what they had.
  
     rp_history_handle history_handle = find_or_create_rp_history(key);
     rp_history &history = *history_handle;
-@@ -1946,6 +2238,19 @@ tu_autotune::get_optimal_mode(struct tu_cmd_buffer *cmd_buffer, rp_ctx_t *rp_ctx
+@@ -1946,6 +2256,22 @@ tu_autotune::get_optimal_mode(struct tu_cmd_buffer *cmd_buffer, rp_ctx_t *rp_ctx
     if (config.is_enabled(algorithm::PROFILED) || config.is_enabled(algorithm::PROFILED_IMM))
        return history.profiled.get_optimal_mode(history);
  
++   if (certain)
++      return forced("Few draws, cheap in sysmem", default_mode);
++
 +   if (config.is_enabled(algorithm::MEASURED)) {
 +      double samples = history.measured.get_samples(full_samples);
 +      render_mode mode = history.measured.get_optimal_mode(history, *this, sysmem_cost, gmem_cost, samples);
@@ -508,11 +540,18 @@ What is drawn stays the same. Other chips keep what they had.
  
        void snapshot_preempt_data(struct tu_cs *cs);
  
-@@ -316,6 +351,12 @@ struct tu_autotune {
+@@ -316,6 +351,19 @@ struct tu_autotune {
     /* Note: For preemption latency tracking to work, key_opt from emit_preempt_latency_tracking_rp_hash() must be used. */
     render_mode get_optimal_mode(struct tu_cmd_buffer *cmd_buffer, rp_ctx_t *rp_ctx, rp_key_opt key_opt);
  
-+   /* Whether the chip has so much to draw that frames wait for it. Only ever true where the chip's work is measured. */
++   /* How much of the time the chip draws, in percent. Always 0 where its work is not measured. */
++   uint32_t get_chip_percent() const
++   {
++      return load.get_percent();
++   }
++   /* Whether it has so much to draw that frames may wait for it: it is not for a chip that runs at a fraction of its
++    * clock to say how much it could do. Ends only when so little is left that it would be little at the lowest clock too.
++    */
 +   bool is_chip_behind() const
 +   {
 +      return load.is_behind();

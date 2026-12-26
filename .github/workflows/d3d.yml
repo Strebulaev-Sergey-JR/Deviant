@@ -191,7 +191,7 @@ jobs:
       - name: Install Wine and what builds the driver
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -qq -y --no-install-recommends wine wine64 mesa-vulkan-drivers xvfb libvulkan-dev clang \
+          sudo apt-get install -qq -y --no-install-recommends wine wine64 mesa-vulkan-drivers xvfb libvulkan-dev spirv-headers clang \
             ninja-build glslang-tools bison flex python3-mako python3-yaml python3-packaging libdrm-dev libudev-dev zlib1g-dev libexpat1-dev
           sudo python3 -m pip install -q --break-system-packages meson==1.9.1
       - id: driver
@@ -226,7 +226,8 @@ jobs:
           cut -c 1-1000 out.log | head -n 100
           grep -qE '^[1-9][0-9]* tests, 0 failed' out.log
           LD_PRELOAD=$HOME/turnip/lib/libfreedreno_noop_drm_shim.so FD_GPU_ID=610 VK_DRIVER_FILES="$(ls ~/turnip/share/vulkan/icd.d/*.json)" \
-            ./compiled shaders ps_5_0-bumped ps_5_0-flat_lit ps_5_0-early | tee compiled.log
+            ./compiled shaders ps_5_0-bumped ps_5_0-flat_lit ps_5_0-early > compiled.log || { tail -n 400 compiled.log; exit 1; }
+          cat compiled.log
           grep -q '^all .2 ' compiled.log
 
   # The formats of phones: no released software driver has them yet, so it is built here.

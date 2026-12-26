@@ -13,7 +13,7 @@ static int failures = 0;
 // A frame, written down. A number is so many things, a small letter an effect that makes a new picture of the
 // last one, into which things are drawn from then on, and a capital one that lays something over the last. Behind
 // a letter * says that it ends light of any strength, _ that its picture keeps its size, and ~ that the picture
-// is only looked at later; behind a number ! says that these are drawn into an empty picture of their own.
+// is only looked at later, $ that it is dear; behind a number ! says that these are drawn into an empty picture of their own.
 //
 // Tells for each of these whether it was drawn as large as the game asked for (#) or may be smaller (.), and ?
 // for things of which only the latter are large.
@@ -38,7 +38,8 @@ static std::string draw(gd::Order& order, const std::string& frame) {
         gd::Order::Effect e;
         e.key = uint64_t(c);
         e.replaces = c >= 'a';
-        for (; i + 1 < frame.size() && (frame[i + 1] == '_' || frame[i + 1] == '*' || frame[i + 1] == '~'); i++) {
+        for (; i + 1 < frame.size() && (frame[i + 1] == '_' || frame[i + 1] == '*' || frame[i + 1] == '~' || frame[i + 1] == '$'); i++) {
+            e.dear |= frame[i + 1] == '$';
             e.fixed |= frame[i + 1] == '_';
             e.tones |= frame[i + 1] == '*';
             if (frame[i + 1] == '~') e.to = &pictures[2];
@@ -112,6 +113,18 @@ int main() {
     // What the player reads goes through an effect too, and a pointer over that. Even if it is a line or two of text.
     SIZES(settled("200 a b 20 c d 2"), "..#####");
     SIZES(settled("200 a b 10 c d 8"), "..#####");
+    // A dear effect at the end is drawn small, and only what comes upon it large.
+    SIZES(settled("200 a b$ 30 c"), "...##");
+    SIZES(settled("200 a b$ c$ 30 d"), "....##");
+    SIZES(settled("107 96 b c_ d e$ 16 f g"), "....#.###");
+    {
+        gd::Order order;
+        settled(order, "200 a b$ 30 c");
+        SIZES(draw(order, "200 a b$ c"), "...#");
+        SIZES(draw(order, "200 a b$ 30! c"), "...##");
+    }
+    // But not when what the player reads goes through it.
+    SIZES(settled("200 a b 20 c$ d 2"), "..#####");
     // Light of any strength until an effect ends that: before it there is nothing to read.
     SIZES(settled("150 a 60 b c* 40 d"), "....###");
     // Something drawn before is the background of the scene. It is no reason to have all of that large.
