@@ -383,6 +383,89 @@ bool looksAgain(cpu::Options options) {
     return good;
 }
 
+// Stores through the frame register need no order where that points to the stack, however the function
+// ends, and they do wherever it may be something else.
+bool findsFrames(cpu::Options options) {
+    options.strict = true;
+    options.loads = cpu::Loads::Acquire;
+    options.stores = cpu::Stores::Release;
+    options.room = 128 << 20;
+    options.care = nullptr;
+    options.often = -1;
+    auto* const base = reinterpret_cast<uint8_t*>(CODE);
+    constexpr size_t LEAF = 0x1000;
+    uint8_t* at = base;
+    const uint8_t* stored = nullptr;
+    const auto put = [&](std::initializer_list<int> bytes) { for (const int b : bytes) *at++ = uint8_t(b); };
+    const auto full = [&](std::initializer_list<int> bytes) {
+        if (options.wide) put({0x48});
+        put(bytes);
+    };
+    // What comes after a call is translated by itself.
+    const auto call = [&] {
+        const int32_t far = int32_t(base + LEAF - at) - 5;
+        put({0xE8, far & 0xFF, far >> 8 & 0xFF, far >> 16 & 0xFF, far >> 24});
+    };
+    const auto begin = [&] { put({0x55}), full({0x89, 0xE5}), put({0x53}), full({0x83, 0xEC, 0x20}); };  // push bp; mov bp, sp; push bx; sub sp, 32
+    const auto end = [&] { full({0x83, 0xC4, 0x20}), put({0x5B, 0x5D, 0xC3}); };                         // add sp, 32; pop bx; pop bp; ret
+    const auto store = [&] { stored = at, put({0x89, 0x45, 0xF0}); };                                    // mov [bp-16], eax
+    const auto other = [&] { put({0x55, 0x53}), full({0x89, 0xCD}), full({0x83, 0xEC, 0x20}), call(), store(), end(); };  // mov bp, cx
+    bool good = true;
+    const auto expect = [&](const char* what, bool free, auto write) {
+        memset(base, 0xCC, LEAF);
+        base[LEAF] = 0xC3;
+        at = base;
+        const uint8_t* const entry = write();
+        cpu::Machine runner(options);
+        cpu::State state;
+        prepare(state, 1, options.wide);
+        state.gpr[0] = 1;
+        state.gpr[1] = state.gpr[5] = DATA + 256;
+        state.pc = uint64_t(entry);
+        current = &runner;
+        const bool finished = runner.run(state, FINISH) == cpu::Stop::Finished;
+        const cpu::Counts counts = runner.counts();
+        bool seen = false, ordered = false;
+        for (uint64_t n = 0; n < counts.words + 1000; n++) {
+            cpu::Machine::Sight sight;
+            if (!runner.look(static_cast<const uint32_t*>(counts.code) + n, sight) || sight.pc != uint64_t(stored)) continue;
+            seen = true;
+            ordered |= sight.orders;
+        }
+        runner.forgetThread(state);
+        if (finished && seen && ordered != free) return;
+        printf("WRONG: %s: finished %d, seen %d, ordered %d\n", what, finished, seen, ordered);
+        good = false;
+    };
+    expect("a function with a frame", true, [&] { return begin(), call(), store(), end(), base; });
+    expect("one that uses the register for something else", false, [&] { return other(), base; });
+    expect("one of those behind one with a frame", false, [&] {
+        begin(), call(), end();
+        const uint8_t* const entry = at;
+        return other(), entry;
+    });
+    expect("a part behind the return, where a jump leads", true, [&] {
+        begin(), call(), put({0x85, 0xC0, 0x75, options.wide ? 7 : 6}), end();  // test eax, eax; jnz over the end
+        return call(), store(), end(), base;
+    });
+    expect("a part of something else behind the return", false, [&] {
+        begin(), call(), end();
+        const uint8_t* const entry = at;
+        return call(), store(), put({0xC3}), entry;
+    });
+    expect("a pointer to something on the stack, which may move on", false, [&] {
+        put({0x55, 0x53}), full({0x83, 0xEC, 0x20}), full({0x8D, 0x6C, 0x24, 0x10});  // lea bp, [sp+16]
+        return call(), store(), end(), base;
+    });
+    // mov rax, rsp; push rbp; push rbx; lea rbp, [rax-32]; sub rsp, 32
+    if (options.wide) expect("a frame below where the stack was", true, [&] {
+        full({0x8B, 0xC4}), put({0x55, 0x53}), full({0x8D, 0x68, 0xE0}), full({0x83, 0xEC, 0x20});
+        return call(), store(), end(), base;
+    });
+    printf("%s: frames on the stack are found\n", good ? "right" : "WRONG");
+    return good;
+}
+
 }  // namespace
 
 int main(int count, char** arguments) {
@@ -672,6 +755,7 @@ int main(int count, char** arguments) {
     options.care = watched;
     if (!changesRooms(options)) wrong++;
     if (!looksAgain(options)) wrong++;
+    if (!findsFrames(options)) wrong++;
     if (!changesLoops(options)) wrong++;
     // Those before wrote their own code there.
     if (!loadProgram(arguments[3]) || !remembers(options, expected)) wrong++;

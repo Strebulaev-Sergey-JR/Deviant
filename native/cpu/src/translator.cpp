@@ -1984,9 +1984,126 @@ void Translator::mark(uint64_t pc) {
     marks[cold].push_back(m);
 }
 
-// Whether the frame register points to the stack at `pc`, as it mostly does: it does if the code there
-// comes to put the stack back to where that register points, and does not change it before.
+// Whether an instruction puts anything into the frame register.
+static bool setsFrame(const Instruction& i) {
+    if (i.op == Op::Leave || i.op == Op::PopAll || i.op == Op::Enter) return true;
+    if ((i.op == Op::Exchange || i.op == Op::ExchangeAdd) && i.from.kind == Operand::Register && i.from.reg == 5) return true;
+    if (i.op == Op::Bits && i.first == 5) return true;
+    return i.to.kind == Operand::Register && i.to.reg == 5 && i.op != Op::Test && i.op != Op::Push &&
+        !(i.op == Op::Alu && i.kind == uint8_t(AluOp::Cmp)) && !(i.op == Op::BitTest && !i.kind);
+}
+
+// Whether a function lets the frame register point to the stack at `pc`: it kept that register and maybe
+// others there before, and nothing of its own lies there yet.
+bool Translator::beginsFrame(uint64_t pc) {
+    constexpr uint64_t BEFORE = 64;
+    for (uint64_t back = BEFORE; back; back--) {
+        size_t size;
+        const uint8_t* const first = read(pc - back, size, true);
+        if (!size) continue;
+        // It starts by keeping the register, or by noting in another one where the stack is.
+        const bool notes = options.wide && size >= 3 && ((first[0] == 0x48 && first[1] == 0x8B && first[2] == 0xC4) || (first[0] == 0x4C && first[1] == 0x8B && first[2] == 0xDC));
+        if (*first != 0x55 && !notes) continue;
+        uint32_t stack = 1u << 4;
+        bool kept = false;
+        for (uint64_t at = pc - back; at <= pc;) {
+            const uint8_t* const bytes = read(at, size, true);
+            const Instruction i = decode(bytes, size, at, options.wide);
+            const bool full = i.size == (options.wide ? 8 : 4), moves = i.op == Op::Mov && i.from.kind == Operand::Register;
+            if (at == pc) {
+                if (!kept || !full || i.to.kind != Operand::Register || i.to.reg != 5) break;
+                const Address& a = i.address;
+                if (moves && stack >> i.from.reg & 1) return true;
+                if (i.op == Op::Lea && a.base >= 0 && a.index < 0 && a.offset < 0 && a.wide == options.wide && stack >> a.base & 1) return true;
+                break;
+            }
+            if (i.op == Op::Push) kept |= i.from.kind == Operand::Register && i.from.reg == 5;
+            else if (moves && full && i.from.reg == 4 && i.to.kind == Operand::Register && i.to.reg != 5) stack |= 1u << i.to.reg;
+            else if (i.op != Op::Mov || i.to.kind != Operand::Memory) break;
+            at = i.next();
+        }
+    }
+    return false;
+}
+
+// Follows a function up to `pc`. It has its frame all the way there, but for its ends: behind one of
+// those it only goes on if something before jumps that far.
+bool Translator::reaches(Body& body, uint64_t pc) {
+    uint64_t before = body.to;
+    while (body.to < pc) {
+        before = body.to;
+        size_t size;
+        const uint8_t* const bytes = read(body.to, size, true);
+        const Instruction i = decode(bytes, size, body.to, options.wide);
+        const bool jumps = i.op == Op::Jump || i.op == Op::JumpIf || i.op == Op::Loop || i.op == Op::JumpIfZeroCount;
+        // Who has given the register back jumps to another function.
+        if (jumps && !body.left && i.target > body.reach) body.reach = i.target;
+        if (i.op == Op::Return || i.op == Op::Jump || i.op == Op::JumpTo || i.op == Op::Breakpoint) {
+            body.left = false;
+            body.open = i.next() <= body.reach;
+        } else if (i.op == Op::Unknown || (body.left && i.op != Op::Pop)) {
+            body.open = false;
+        } else if (i.op == Op::Leave || (i.op == Op::Pop && i.to.kind == Operand::Register && i.to.reg == 5)) {
+            body.left = true;
+        } else if (setsFrame(i)) {
+            body.open = false;
+        }
+        if (!body.open) return false;
+        body.to = i.next();
+    }
+    if (body.to > pc) {
+        // Something else than code lies in between.
+        body.to = before;
+        body.open = false;
+        return false;
+    }
+    return !body.left;
+}
+
+// Whether `pc` belongs to a function that has its frame on the stack, as is seen from how that begins.
+bool Translator::comesAfterFrame(uint64_t pc) {
+    constexpr uint64_t FAR = 0x2000;
+    constexpr size_t MOST_BODIES = 256;
+    for (Body& body : bodies) {
+        if (pc < body.from || pc - body.from > body.to - body.from + FAR) continue;
+        if (pc <= body.to || (body.open && reaches(body, pc))) return true;
+    }
+    uint8_t bytes[0x1000];
+    for (uint64_t end = pc; end && pc - end < 0x1000;) {
+        const uint64_t from = (end - 1) & ~0xFFFull;
+        const size_t size = size_t(end - from);
+        if (options.read(options.context, from, bytes, size, true) != size) return false;
+        for (size_t at = size - 1; at-- > 0;) {
+            const uint8_t* b = bytes + at;
+            if (options.wide) {
+                if ((*b != 0x48 && *b != 0x49) || at + 2 >= size) continue;
+                b++;
+            }
+            if (!(b[0] == 0x8B && b[1] == 0xEC) && !(b[0] == 0x89 && b[1] == 0xE5) && !(b[0] == 0x8D && ((b[1] & 0xF8) == 0x68 || (b[1] & 0xF8) == 0xA8))) continue;
+            const uint64_t begins = from + at;
+            // If that function was followed before, it ended on the way.
+            for (const Body& body : bodies) if (body.from == begins) return false;
+            if (!beginsFrame(begins)) continue;
+            Body body = {begins, begins, begins, true, false};
+            // The first one is what lets the register point there.
+            size_t length;
+            const uint8_t* const first = read(begins, length, true);
+            body.to = decode(first, length, begins, options.wide).next();
+            const bool has = reaches(body, pc);
+            if (bodies.size() < MOST_BODIES) bodies.push_back(body);
+            else bodies[nextBody++ % MOST_BODIES] = body;
+            return has;
+        }
+        end = from;
+    }
+    return false;
+}
+
+// Whether the frame register points to the stack at `pc`, as it mostly does. It does if the function began
+// that way, or if the code there comes to put the stack back to where that register points, and does not
+// change it before.
 bool Translator::hasFrame(uint64_t pc) {
+    if (comesAfterFrame(pc)) return true;
     for (const uint64_t place : framePlaces) if (place == pc) return framed;
     framePlaces.clear();
     framed = false;
@@ -2002,10 +2119,7 @@ bool Translator::hasFrame(uint64_t pc) {
             framed = true;
             break;
         }
-        const bool changes = i.to.kind == Operand::Register && i.to.reg == 5 && i.op != Op::Test && i.op != Op::Push &&
-            !(i.op == Op::Alu && i.kind == uint8_t(AluOp::Cmp)) && !(i.op == Op::BitTest && !i.kind);
-        if (changes || i.op == Op::Unknown || i.op == Op::Return || i.op == Op::JumpTo || i.op == Op::PopAll || i.op == Op::Enter) break;
-        if ((i.op == Op::Exchange || i.op == Op::ExchangeAdd) && i.from.kind == Operand::Register && i.from.reg == 5) break;
+        if (setsFrame(i) || i.op == Op::Unknown || i.op == Op::Return || i.op == Op::JumpTo) break;
         // Functions leave this register as it was.
         pc = i.op == Op::Jump ? i.target : i.next();
     }
