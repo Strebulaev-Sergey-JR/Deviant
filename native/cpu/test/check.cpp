@@ -463,6 +463,9 @@ bool findsFrames(cpu::Options options) {
         return call(), store(), end(), base;
     });
     printf("%s: frames on the stack are found\n", good ? "right" : "WRONG");
+    return good;
+}
+
 // A thread is stopped at any moment, as garbage collectors do it. Whatever it was at just then, one
 // register has a certain number, the stack is one of two places, and the program is in its own code.
 constexpr uint32_t HELD = 0x5EC0DE57;
