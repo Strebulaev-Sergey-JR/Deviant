@@ -312,7 +312,8 @@ class GameActivity : Activity(), Desktop.Events {
         }
         val start = Programs.choose(this, appId, settings)?.let {
             val fast = fastest()?.size ?: Runtime.getRuntime().availableProcessors()
-            Programs.Start(it.program, Unity.arguments(it.program, it.arguments, fast, quiet = !parts.cameToNothing), it.folder)
+            val arguments = "${it.arguments} ${intent.getStringExtra(EXTRA_JOIN).orEmpty()}".trim()
+            Programs.Start(it.program, Unity.arguments(it.program, arguments, fast, quiet = !parts.cameToNothing), it.folder)
         } ?: throw Explained(getString(R.string.no_program))
         light?.let { return it.start(wine, start.program, start.arguments, start.folder) to start.folder }
         if (besideSteam) {
@@ -971,6 +972,7 @@ class GameActivity : Activity(), Desktop.Events {
         private const val EXTRA_PROGRAM = "program"
         private const val EXTRA_VARIABLES = "variables"
         private const val EXTRA_LOOK = "look"
+        private const val EXTRA_JOIN = "join"
 
         /** Memory seen by other threads in any order: for FEX, and for Deviant's own translator. */
         private val FAST_TRANSLATION = mapOf("FEX_TSOENABLED" to "0", "GAMEDECK_CPU_STRICT" to "0")
@@ -1004,8 +1006,10 @@ class GameActivity : Activity(), Desktop.Events {
         fun running(context: Context) = context.getSystemService(android.app.ActivityManager::class.java)
             .runningAppProcesses.orEmpty().any { it.processName.endsWith(":game") }
 
-        fun play(context: Context, game: Game) = context.startActivity(
-            intent(context, game.name).putExtra(EXTRA_APP, game.appId).putExtra(EXTRA_ART, Images.splashAddress(game)),
+        /** [join] is what the game is also started with to get into a friend's. */
+        fun play(context: Context, game: Game, join: String = "") = context.startActivity(
+            intent(context, game.name).putExtra(EXTRA_APP, game.appId).putExtra(EXTRA_ART, Images.splashAddress(game))
+                .putExtra(EXTRA_JOIN, join),
         )
 
         fun openSteam(context: Context) =
