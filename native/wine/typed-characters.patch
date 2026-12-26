@@ -1,0 +1,42 @@
+Text typed on the phone is not all on a keyboard of the game's: Russian, Chinese and the like have no
+key here. Such a character goes to the game as the character itself, as Windows lets a program type it.
+
+--- a/dlls/wineandroid.drv/keyboard.c
++++ b/dlls/wineandroid.drv/keyboard.c
+@@ -709,6 +709,23 @@ jboolean keyboard_event( JNIEnv *env, jo
+ {
+     union event_data data;
+ 
++    /* A character that no key of the phone types comes as 0x10000 plus its UTF-16 code unit. */
++    if (keycode >= 0x10000 && keycode <= 0x1ffff)
++    {
++        data.type = KEYBOARD_EVENT;
++        data.kbd.hwnd = LongToHandle( win );
++        data.kbd.lock_state           = state;
++        data.kbd.input.type           = INPUT_KEYBOARD;
++        data.kbd.input.ki.wVk         = 0;
++        data.kbd.input.ki.wScan       = keycode & 0xffff;
++        data.kbd.input.ki.time        = 0;
++        data.kbd.input.ki.dwExtraInfo = 0;
++        data.kbd.input.ki.dwFlags     = KEYEVENTF_UNICODE;
++        if (action == AKEY_EVENT_ACTION_UP) data.kbd.input.ki.dwFlags |= KEYEVENTF_KEYUP;
++        send_event( &data );
++        return JNI_TRUE;
++    }
++
+     if ((unsigned int)keycode >= ARRAY_SIZE( keycode_to_vkey ) ||
+         !keycode_to_vkey[keycode])
+     {
+--- a/dlls/wineandroid.drv/window.c
++++ b/dlls/wineandroid.drv/window.c
+@@ -590,7 +590,9 @@ static int process_events( DWORD mask )
+                 TRACE("KEYDOWN hwnd %p vkey %x '%c' scancode %x\n", event->data.kbd.hwnd,
+                       event->data.kbd.input.ki.wVk, event->data.kbd.input.ki.wVk,
+                       event->data.kbd.input.ki.wScan );
+-            update_keyboard_lock_state( event->data.kbd.input.ki.wVk, event->data.kbd.lock_state );
++            /* A character is no key, and says nothing about the locks. */
++            if (event->data.kbd.input.ki.wVk)
++                update_keyboard_lock_state( event->data.kbd.input.ki.wVk, event->data.kbd.lock_state );
+             NtUserSendHardwareInput( 0, 0, &event->data.kbd.input, 0 );
+             break;
+ 
