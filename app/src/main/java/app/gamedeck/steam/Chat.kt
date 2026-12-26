@@ -29,6 +29,8 @@ import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesChatSteamclie
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesChatSteamclient.CChatRoom_SendChatMessage_Request
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesChatSteamclient.CChatRoom_SetSessionActiveChatRoomGroups_Request
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserver.CMsgClientInviteToGame
+import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserverFriends.CMsgClientEmoticonList
+import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserverFriends.CMsgClientGetEmoticonList
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesFriendmessagesSteamclient.CFriendMessages_AckMessage_Notification
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesFriendmessagesSteamclient.CFriendMessages_MessageReaction_Notification
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesFriendmessagesSteamclient.CFriendMessages_UpdateMessageReaction_Request
@@ -51,12 +53,9 @@ import `in`.dragonbra.javasteam.steam.handlers.steamuser.ChatMode
 import `in`.dragonbra.javasteam.steam.steamclient.callbacks.DisconnectedCallback
 import `in`.dragonbra.javasteam.types.AsyncJobSingle
 import `in`.dragonbra.javasteam.types.SteamID
-import org.json.JSONObject
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
 import java.util.EnumSet
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
@@ -123,6 +122,10 @@ class Chat private constructor(private val context: Context, private val session
     /** The account's emoticons and stickers, once asked for. */
     @Volatile
     private var inventory: Pair<List<String>, List<String>>? = null
+    private val inventoryLock = Any()
+    /** Done when Steam has answered what was asked of the emoticons. */
+    @Volatile
+    private var inventoryTold = CompletableFuture<Unit>()
 
     @Volatile
     private var groups = emptyList<Group>()
@@ -228,6 +231,7 @@ class Chat private constructor(private val context: Context, private val session
             // The friends are told of at once after signing on, so all of this is ready before.
             steam.addHandler(Invites(this@Chat::invited))
             steam.addHandler(Calls(this@Chat::called))
+            steam.addHandler(Emoticons(this@Chat::emoticonsTold))
             subscribe(PersonaStateCallback::class.java) { persona(it) }
             notified(FriendMessagesClient::class.java, CFriendMessages_IncomingMessage_Notification.Builder::class.java) { incoming(it) }
             notified(FriendMessagesClient::class.java, CFriendMessages_AckMessage_Notification.Builder::class.java) {
@@ -889,27 +893,31 @@ class Chat private constructor(private val context: Context, private val session
         Unit
     }, done)
 
-    /** Asked over the web: the library used for the rest knows nothing of stickers. */
-    private fun owned(): Pair<List<String>, List<String>> {
-        inventory?.let { return it }
-        val token = URLEncoder.encode(WebSession.get(context, session).accessToken, "UTF-8")
-        val connection = URL("https://api.steampowered.com/IPlayerService/GetEmoticonList/v1/?access_token=$token")
-            .openConnection() as HttpURLConnection
-        connection.connectTimeout = 15_000
-        connection.readTimeout = 20_000
-        if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
-        val reply = JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).getJSONObject("response")
-        fun list(name: String): List<JSONObject> {
-            val all = reply.optJSONArray(name) ?: return emptyList()
-            return (0 until all.length()).map { all.getJSONObject(it) }
+    /**
+     * Asked over the chat's own connection, as Steam's client asks: the web API has no such method,
+     * and the one of the services knows nothing of stickers.
+     */
+    private fun owned(link: SteamLink): Pair<List<String>, List<String>> {
+        synchronized(inventoryLock) {
+            inventory?.let { return it }
+            val told = CompletableFuture<Unit>().also { inventoryTold = it }
+            link.steam.send(
+                ClientMsgProtobuf<CMsgClientGetEmoticonList.Builder>(CMsgClientGetEmoticonList::class.java, EMsg.ClientGetEmoticonList),
+            )
+            told.get(20, TimeUnit.SECONDS)
+            return inventory!!
         }
-        val faces = list("emoticons").sortedByDescending { it.optLong("time_last_used") }.map { it.getString("name").trim(':') }
-        return (faces to list("stickers").map { it.getString("name") }).also { inventory = it }
     }
 
-    override fun stickers(done: (Result<List<String>>) -> Unit) = connected({ _ -> owned().second }, done)
+    private fun emoticonsTold(told: CMsgClientEmoticonList.Builder) {
+        val faces = told.emoticonsList.sortedByDescending { it.timeLastUsed }.map { it.name.trim(':') }
+        inventory = faces to told.stickersList.sortedByDescending { it.timeLastUsed }.map { it.name }
+        inventoryTold.complete(Unit)
+    }
 
-    override fun emoticons(done: (Result<List<String>>) -> Unit) = connected({ _ -> owned().first }, done)
+    override fun stickers(done: (Result<List<String>>) -> Unit) = connected({ owned(it).second }, done)
+
+    override fun emoticons(done: (Result<List<String>>) -> Unit) = connected({ owned(it).first }, done)
 
     private fun mutedSet() = prefs.getStringSet("muted", emptySet()).orEmpty()
 
@@ -926,6 +934,14 @@ class Chat private constructor(private val context: Context, private val session
             if (packetMsg.msgType != EMsg.ClientInviteToGame) return
             val told = ClientMsgProtobuf<CMsgClientInviteToGame.Builder>(CMsgClientInviteToGame::class.java, packetMsg).body
             heard(told.steamIdSrc, told.connectString)
+        }
+    }
+
+    /** The account's emoticons and stickers: a message that the library passes by too. */
+    private class Emoticons(private val heard: (CMsgClientEmoticonList.Builder) -> Unit) : ClientMsgHandler() {
+        override fun handleMsg(packetMsg: IPacketMsg) {
+            if (packetMsg.msgType != EMsg.ClientEmoticonList) return
+            heard(ClientMsgProtobuf<CMsgClientEmoticonList.Builder>(CMsgClientEmoticonList::class.java, packetMsg).body)
         }
     }
 
