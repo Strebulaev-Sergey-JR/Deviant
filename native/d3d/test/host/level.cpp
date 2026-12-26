@@ -123,6 +123,21 @@ int main() {
         CHECK(r.aim == 2 && r.last >= 1 && r.last <= 3);
         CHECK(r.aims <= 6);
     }
+    // However long the heavy one was, and whatever it learnt there, it takes some seconds and then stays.
+    for (uint32_t period : {8333u, 11111u, 16667u})
+        for (uint32_t heavy : {300u, 2000u, 9000u})
+            for (auto work : {std::pair(4000.f, 26000.f), std::pair(14000.f, 26000.f), std::pair(2500.f, 60000.f), std::pair(22000.f, 69000.f), std::pair(8000.f, 90000.f),
+                              std::pair(4000.f, 48000.f), std::pair(3000.f, 20000.f)}) {
+                r = play({heavy + 6000, period}, [&](uint32_t i) { return i < heavy ? work : std::pair(2500.f, 4000.f); });
+                uint32_t last = 0, ups = 0;
+                for (uint32_t i = heavy + 4; i < r.levels.size(); i++) {
+                    if (r.levels[i]) last = i - heavy;
+                    ups += r.levels[i] < r.levels[i - 1];
+                }
+                if (last > 700) printf("after %u of %.0f and %.0f at %u it took %u\n", heavy, double(work.first), double(work.second), period, last);
+                CHECK(last <= 700);
+                CHECK(ups <= 5);
+            }
     // Between two steps it does not go to and fro, nor between two aims.
     for (uint32_t period : {8333u, 11111u, 16667u})
         for (float whole = 9000; whole < 60000; whole += 500) {

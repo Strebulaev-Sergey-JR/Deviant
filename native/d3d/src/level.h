@@ -80,10 +80,19 @@ public:
         const bool room = next < time * (level_ > FINE ? 0.9f : 0.8f);
         // A chip with little to do runs slowly and so seems to have more to do than it has. Now and then it is worth a try.
         const bool perhaps = next < time * 1.1f && mean_ < time * 0.85f && float(f.interval) < time * 1.15f;
+        // How long to wait was learnt in a scene that may be over, after a fight or while something was loaded. When a
+        // frame takes clearly less than it did at this very size, or the last step up has held, that is forgotten.
+        if (wentUp_ && frames_ - wentUp_ == 1800) patience_ = PATIENCE;
+        if (seen_ >= 16) {
+            was_ = std::max(was_, mean_);
+            if (mean_ < was_ * 0.87f) patience_ = PATIENCE / 2, was_ = mean_;
+        }
         calm_ = room ? calm_ + 4 : perhaps ? calm_ + 1 : 0;
         if (calm_ >= patience_ * 4) {
             wentUp_ = frames_;
-            set(level_ - 1, "room");
+            // Where there is time for more than the next size it is not gone through one by one.
+            const bool two = level_ > 1 && next < time * 0.6f && expected(level_ - 2) < time * 0.6f;
+            set(level_ - (two ? 2 : 1), "room");
         }
     }
 
@@ -162,6 +171,7 @@ private:
         if (smaller == level_) return level_;
         // One that went up not long ago waits longer before it does so again.
         patience_ = wentUp_ && frames_ - wentUp_ < 1800 ? std::min(patience_ * 2, 7200u) : PATIENCE;
+        wentUp_ = 0;
         if (smaller != COUNT) return smaller;
         uint32_t to = level_ + 1;
         while (to < fine && to < level_ + 2 && expected(to) > time * 0.82f) to++;
@@ -198,7 +208,7 @@ private:
         from_ = level_;
         level_ = level;
         seen_ = skipped_ = over_ = calm_ = hope_ = vain_ = 0;
-        mean_ = every_ = 0;
+        mean_ = every_ = was_ = 0;
     }
 
     static constexpr uint32_t PATIENCE = 120;
@@ -214,6 +224,7 @@ private:
     uint32_t patience_ = PATIENCE, faith_ = PATIENCE, rest_ = 0, tired_ = 1800;
     float period_ = 16667, game_ = 0;
     float mean_ = 0, every_ = 0, before_ = 1, share_ = SHARE;
+    float was_ = 0;     // the most a frame has taken at this level
     float missed_ = 0;  // what the last aim that was given up would have taken
     bool known_ = false;
     const char* why_ = "none";
