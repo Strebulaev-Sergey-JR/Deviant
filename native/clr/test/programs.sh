@@ -6,7 +6,7 @@ engine=$(realpath "$1")
 library=$(realpath "${2:-/usr/lib/mono/4.5}")
 here=$(dirname "$(realpath "$0")")
 work=$(mktemp -d)
-export LC_ALL=C.UTF-8 TERM=dumb
+export LC_ALL=C.UTF-8 TERM=dumb OLDER_REFERENCE=1
 failed=0
 for source in "$here"/programs/*.cs; do
   name=$(basename "$source" .cs)

@@ -6,7 +6,7 @@ set -uo pipefail
 engine=$(realpath "$1")
 folder=$(realpath "${2:-/usr/lib/mono/4.5}")
 here=$(dirname "$(realpath "$0")")
-export LC_ALL=C.UTF-8 TERM=dumb
+export LC_ALL=C.UTF-8 TERM=dumb OLDER_REFERENCE=1
 failed=0
 prepare() { # a program, and where to
   mkdir "$2/game" "$2/store"
