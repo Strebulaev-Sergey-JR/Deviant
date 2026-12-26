@@ -767,6 +767,7 @@ void Renderer::needSampled(Resource& r, const StageState& s, const Binding& b, S
         return need(r, Want::Exact);
     }
     need(r, r.absent && !exact && !b.measured && stage != Stage::Compute && fleeting() ? Want::Something : Want::All);
+    if (r.absent && gpu.store) gpu.store->inPart(*i);
 }
 
 bool Renderer::fleeting() const {
