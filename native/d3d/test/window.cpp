@@ -676,7 +676,7 @@ TEST(shown_smaller) {
 // effects, text, some of which looks whether anything is in front of it, and at last all of it on the screen.
 TEST(shown_text_sharp) {
     Picture large;
-    for (const char* level : {"0", "1", "2", "3", "4", "5"}) {
+    for (const char* level : {"0", "1", "2"}) {
         Smaller s(level);
         auto world = target(320, 200), other = target(320, 200), grabbed = target(320, 200), middle = target(314, 196), glow = target(80, 50), glow2 = target(80, 50);
         P<ID3D11DepthStencilView> depth;

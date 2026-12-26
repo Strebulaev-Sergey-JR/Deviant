@@ -4,8 +4,8 @@
 // of them and not quick enough for each. A scene is drawn as large as is in time for each picture of the
 // screen; where that cannot be had however small it is, for every second, and so on.
 //
-// Lines as thin as those of drawn figures fall apart when a scene is very small. So the smallest sizes are only
-// for what they really win: frames that come for every picture and else would for every second one.
+// Figures and lines as thin as theirs turn into blocks when a scene is very small. So however late frames are,
+// a scene keeps a little over seven tenths of each side.
 //
 // The size goes in steps, and down quickly but up slowly: a step costs new images, and one that has to be
 // taken back at once is seen. What a step will bring is reckoned from what the last one brought, as a part
@@ -19,9 +19,9 @@ namespace gd {
 
 class Level {
 public:
-    static constexpr uint32_t COUNT = 6;
+    static constexpr uint32_t COUNT = 3;
     // Of each side.
-    static constexpr float SIDES[COUNT] = {1, 0.85f, 0.72f, 0.6f, 0.5f, 0.45f};
+    static constexpr float SIDES[COUNT] = {1, 0.85f, 0.72f};
 
     // A frame that is over, in microseconds.
     struct Frame {
@@ -78,7 +78,7 @@ public:
         const bool late = float(f.busy) > time * 0.92f && float(f.busy) > float(f.interval) * 0.85f;
         over_ = late ? over_ + 1 : over_ ? over_ - 1 : 0;
         if (over_ >= 20 && !rest_) {
-            const float room = level_ != lowest ? 0.95f : lowest <= FINE ? 1.08f : 1;
+            const float room = level_ != lowest ? 0.95f : 1.08f;
             if (least(lowest) > time * room) {
                 if (slower(most, lowest, "unreachable")) return;
                 aim_ = most;
@@ -95,7 +95,7 @@ public:
         const float next = expected(level_ - 1);
         // A chip with little to do lowers its clock until it is busy for most of the time again. What it could do is
         // seen by its speed. One that is late although it runs slowly is held back by something: it has no more to give.
-        const float spare = time * (level_ > FINE ? 0.9f : 0.8f);
+        const float spare = time * 0.8f;
         const bool easy = mean_ < time * 0.95f && float(f.interval) < time * 1.15f;
         const bool room = next < spare || (easy && next * speed_ < spare);
         // Where its speed is not known, now and then it is worth a try.
@@ -131,28 +131,20 @@ private:
         return game_ <= time ? time : game_ * 1.1f > even ? even : game_;
     }
 
-    // The largest there is time for. One of the smallest only where no other will do and that one will.
+    // The largest there is time for, or else the smallest there may be.
     uint32_t enough(float time, uint32_t lowest) const {
-        const uint32_t fine = std::min(lowest, FINE);
-        for (uint32_t level = 0; level <= fine; level++)
+        for (uint32_t level = 0; level < lowest; level++)
             if (expected(level) <= time * 0.85f) return level;
-        // Behind the last aim frames are not kept to whole pictures of the screen, so to miss it by a little costs a
-        // frame or two in a second. That is not worth lines that fall apart.
-        const bool last = float(aim_ + 1) * period_ > float(LONGEST);
-        if (expected(fine) > time * (last ? 1.1f : 0.97f))
-            for (uint32_t level = fine + 1; level <= lowest; level++)
-                if (expected(level) <= time * 0.95f) return level;
-        return fine;
+        return lowest;
     }
 
     // No aim can be had. Then each frame counts, but only where a size really brings more of them.
     void settle(uint32_t lowest) {
-        const uint32_t fine = std::min(lowest, FINE);
-        const float best = least(fine);
+        const float best = least(lowest);
         over_ = 0;
-        if (level_ > fine || best * 1.1f < mean_) {
+        if (best * 1.1f < mean_) {
             uint32_t to = 0;
-            while (to < fine && expected(to) > best * 1.08f) to++;
+            while (to < lowest && expected(to) > best * 1.08f) to++;
             set(known_ ? to : std::min(to, level_ + 2), "best");
         } else if (level_ && known_ && expected(level_ - 1) < best * 1.05f) {
             set(level_ - 1, "useless");
@@ -189,14 +181,11 @@ private:
     }
 
     uint32_t down(float time, uint32_t lowest) {
-        const uint32_t fine = std::min(lowest, FINE);
-        const uint32_t smaller = level_ < fine ? COUNT : mean_ > time * 0.97f ? std::max(level_, enough(time, lowest)) : level_;
-        if (smaller == level_) return level_;
+        if (level_ >= lowest) return level_;
         // One that went up not long ago waits longer before it does so again.
         patience_ = wentUp_ && frames_ - wentUp_ < 1800 ? std::min(patience_ * 2, 7200u) : PATIENCE;
-        if (smaller != COUNT) return smaller;
         uint32_t to = level_ + 1;
-        while (to < fine && to < level_ + 2 && expected(to) > time * 0.82f) to++;
+        while (to < lowest && to < level_ + 2 && expected(to) > time * 0.82f) to++;
         return to;
     }
 
@@ -234,8 +223,6 @@ private:
     }
 
     static constexpr uint32_t PATIENCE = 120;
-    // The last level at which thin lines still hold together.
-    static constexpr uint32_t FINE = 3;
     // Frames that come more seldom than thirty times a second are not made larger for being even: each counts.
     static constexpr uint32_t LONGEST = 34000;
     // How much of a frame's work goes with its size, as long as nothing is known, and what is believed at least.
