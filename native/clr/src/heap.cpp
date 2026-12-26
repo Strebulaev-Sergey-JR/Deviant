@@ -490,11 +490,13 @@ void consider() {
     constexpr u64 FAR = 256 << 20, PIECE = 1 << 20;
     const u64 now = allocated.load(std::memory_order_relaxed), limit = threshold.load(std::memory_order_relaxed) * 3;
     if (now <= limit) return;
-    if (now > limit + FAR) { collect(true); return; }
+    const bool far = now > limit + FAR;
     u64 next = nextWait.load(std::memory_order_relaxed);
-    if (now < next || !nextWait.compare_exchange_strong(next, now + PIECE)) return;
+    if (!far && (now < next || !nextWait.compare_exchange_strong(next, now + PIECE))) return;
     std::unique_lock guard(collectLock);
-    collectDone.wait_for(guard, std::chrono::milliseconds(1), [goal = begun.load()] { return finished.load() >= goal; });
+    const auto over = [goal = begun.load() + asked] { return finished.load() >= goal; };
+    if (far) collectDone.wait(guard, over);
+    else collectDone.wait_for(guard, std::chrono::milliseconds(1), over);
 }
 
 Object* takeLarge(u64 size) {
