@@ -18,11 +18,13 @@ file mono-2.0-bdwgc.dll own/x86_64-windows/mono-2.0-bdwgc.dll
 lscpu | grep -i 'model name' || true
 ours() { WINEDLLPATH=$work/own WINEDLLOVERRIDES='mscoree,mshtml=;*mono-2.0-bdwgc=b' "$@"; }
 theirs() { WINEDLLOVERRIDES='mscoree,mshtml=;*mono-2.0-bdwgc=n' "$@"; }
+begun=0 ended=0
 run() { # what to call it, and how
   local name=$1
   shift
+  begun=$((begun + 1))
   "$@" > out.log 2>&1 || echo "$name ended with $?"
-  grep -q '^over' out.log || { echo "== $name"; head -c 4000 out.log; }
+  if grep -q '^over' out.log; then ended=$((ended + 1)); else echo "== $name did not come to its end"; head -c 4000 out.log; fi
   sed -n "s/^\(start\|turn\|rounds\|frames\|large\|paced\|memory\) /$name &/p" out.log | tee -a all.log
 }
 ours timeout 300 wine clr-prepare.exe ./mono-2.0-bdwgc.dll managed run.exe store > prepare.log 2>&1 || head -c 3000 store/verdict
@@ -82,3 +84,6 @@ awk '
       for (k = 1; k <= 5; k++) { printf "%-16s %8.1f", all[k], best[all[k] " start"]; for (n = 3; n <= 9; n++) printf " %8.3f", best[all[k] " " kinds[j] " " n]; printf " %8d\n", best[all[k] " memory"] }
     }
   }' all.log
+# One that stands still or breaks off may be rare, and is worse than any number above.
+echo "passes begun $begun, ended $ended"
+[ $begun = $ended ]
