@@ -161,6 +161,44 @@ static void codeBesideWrites() {
     VirtualFree(code, 0, MEM_RELEASE);
 }
 
+// Methods that a program writes while it runs lie in small pieces between numbers that change all the
+// time, on pages where all of that is allowed. Some threads run what counts beside itself, and one
+// writes a method there that it runs at once.
+static void codeBesideNumbers() {
+    constexpr int TURNS = 20000;
+    const DWORD start = GetTickCount();
+    for (int count = 1; count <= 2; count++) {
+        auto* const page = static_cast<uint8_t*>(VirtualAlloc(nullptr, 8192, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+        std::atomic<int> wrong = 0;
+        std::vector<std::thread> all;
+        for (int t = 0; t < count; t++) all.emplace_back([&, t] {
+            // The last of them reaches into the next page, and so does its number.
+            uint8_t* const own = page + (t ? 4096 - 16 : 256);
+            // lock inc dword ptr [own + 32]; mov eax, [own + 32]; ret
+            uint8_t counts[] = {0xF0, 0xFF, 0x05, 0, 0, 0, 0, 0x8B, 0x05, 0, 0, 0, 0, 0xC3};
+            const auto place = [&](int end) { return sizeof(void*) == 8 ? uint32_t(32 - end) : uint32_t(uintptr_t(own + 32)); };
+            const uint32_t first = place(7), second = place(13);
+            memcpy(counts + 3, &first, 4);
+            memcpy(counts + 9, &second, 4);
+            memcpy(own, counts, sizeof(counts));
+            for (int n = 1; n <= TURNS; n++) wrong += Function(own)() != n;
+        });
+        all.emplace_back([&] {
+            for (int n = 0; n < TURNS; n++) {
+                uint8_t* const own = page + 1024 + n % 32 * 32;
+                const uint8_t gives[] = {0xB8, uint8_t(n), uint8_t(n >> 8), 0, 0, 0xC3};
+                memcpy(own, gives, sizeof(gives));
+                wrong += Function(own)() != n;
+            }
+        });
+        for (auto& t : all) t.join();
+        if (wrong) printf("       %d calls gave something else with %d threads\n", int(wrong), count);
+        check(count == 1 ? "code between numbers" : "code between numbers of two threads", !wrong);
+        VirtualFree(page, 0, MEM_RELEASE);
+    }
+    printf("       that took %lu ms\n", GetTickCount() - start);
+}
+
 static void threads() {
     std::atomic<int> sum = 0;
     long plain = 0;
@@ -358,6 +396,25 @@ static void codeBeforeNumbers() {
     check("code in two pages", good);
     VirtualFree(memory, 0, MEM_RELEASE);
 }
+
+#ifndef _WIN64
+// Below a 32-bit program there is a 64-bit Windows, which keeps places in each thread for libraries that
+// ask for one. Whoever uses one without that shares it with the next library that does.
+static void places() {
+    // This thread as that Windows sees it. All of this lies where a 32-bit program can read it too.
+    const auto* const thread = reinterpret_cast<const uint8_t*>(__readfsdword(0xF70));
+    const auto* const process = *reinterpret_cast<const uint8_t* const*>(thread + 0x60);
+    const auto* const given = reinterpret_cast<const uint32_t*>(process + 0x80);
+    const auto* const what = reinterpret_cast<const uint64_t*>(thread + 0x1480);
+    int wrong = 0;
+    for (int n = 0; n < 64; n++) {
+        if (!what[n] || given[n / 32] >> n % 32 & 1) continue;
+        printf("       place %d of the thread is in use, but was given to nobody\n", n);
+        wrong++;
+    }
+    check("places of the thread", !wrong);
+}
+#endif
 
 // The translator's rooms for code are its own. A page of one that is kept from being written would
 // stop everybody as soon as the room is filled up to there.
@@ -721,6 +778,17 @@ static void stoppedCounting() {
     }
     printf("       the stack and the place of a thread were right %d of %d times\n", right, TIMES);
     check("the stack of a stopped thread", right == TIMES);
+    // What a collector pays for each thread and round, whatever there is to collect.
+    LARGE_INTEGER each, begun, now;
+    QueryPerformanceFrequency(&each);
+    QueryPerformanceCounter(&begun);
+    for (int n = 0; n < 1000; n++) {
+        SuspendThread(thread);
+        GetThreadContext(thread, &context);
+        ResumeThread(thread);
+    }
+    QueryPerformanceCounter(&now);
+    printf("       to stop a thread, look at it and let it go on takes %.1f us\n", double(now.QuadPart - begun.QuadPart) * 1000 / double(each.QuadPart));
 
     SuspendThread(thread);
     context.ContextFlags = CONTEXT_FULL;
@@ -760,6 +828,7 @@ int main() {
     changingCode();
     codeForThreads();
     codeBesideWrites();
+    codeBesideNumbers();
     jumpNowhere();
     codeBeforeNumbers();
     threads();
@@ -817,6 +886,9 @@ int main() {
     HMODULE const library = LoadLibraryA("winmm.dll");
     check("a library", library && GetProcAddress(library, "timeGetTime"));
     rooms();
+#ifndef _WIN64
+    places();
+#endif
     // What ran is kept for the next time once the program is quiet for a moment.
     Sleep(2500);
     int about[4];

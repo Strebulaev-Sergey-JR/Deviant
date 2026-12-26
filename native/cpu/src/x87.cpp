@@ -150,7 +150,17 @@ void Translator::floating(const Instruction& i) {
                 carryAsAfter(Carry::Subtracted);
                 wholes = 0;
                 Label* const back = wayBack();
-                Label& odd = atEnd([this, where, back] {
+                const int to = 16 + ((top - 1) & 7);
+                Label& odd = atEnd([this, where, back, to] {
+                    Label other;
+                    ubfx(false, T2, T1, 0, 15);
+                    orr(true, T2, T2, T0);
+                    cbnz(true, T2, other);
+                    // Zero, with its sign.
+                    lsl(true, T1, T1, 48);
+                    toVector(to, T1);
+                    b(*back);
+                    bind(other);
                     str(3, where, STATE, FIELD(argument));
                     storeTop();
                     help(helpFloat, LOAD_EXTENDED);
@@ -180,12 +190,20 @@ void Translator::floating(const Instruction& i) {
                 wholes = 0;
                 Label* const back = wayBack();
                 Label& odd = atEnd([this, where, back] {
+                    Label other;
+                    lsl(true, T2, T0, 1);
+                    cbnz(true, T2, other);
+                    lsr(true, T1, T0, 48);
+                    str(3, ZR, where);
+                    str(1, T1, where, 8);
+                    b(*back);
+                    bind(other);
                     str(3, where, STATE, FIELD(argument));
                     storeTop();
                     help(helpFloat, SAVE_EXTENDED);
                     b(*back);
                 });
-                // Nothing, what is no number, and what is too small for all digits are for the helper.
+                // Zero goes a way of its own. What is no number or too small for all digits is for the helper.
                 fromVector64(T0, number(0));
                 ubfx(true, T1, T0, 52, 11);
                 addSubImm(false, false, false, T2, T1, 1);

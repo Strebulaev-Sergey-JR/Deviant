@@ -98,6 +98,13 @@ enum class Stores : uint8_t {
     Barred,  // the same with a fence for everything, which some do faster
 };
 
+// How long other ways than the usual one took for some kinds of work, in hundredths of what that takes.
+struct OrderCosts {
+    static constexpr int WAYS = 6, KINDS = 4;
+    static constexpr const char* NAMES[WAYS] = {"fenced loads", "with fenced stores", "with barred stores", "fenced stores", "barred stores", "linked loads"};
+    uint16_t of[WAYS][KINDS] = {};
+};
+
 // What a processor may have beyond the first ones of 64 bits. Nothing of it is needed.
 struct Extras {
     bool newer = false;     // Loads::Newer
@@ -122,7 +129,9 @@ struct Options {
     Stores stores = Stores::Release;
     Extras extras;
     bool avx = false;     // tells the program that there is AVX; without that it works, but is not told of
-    size_t room = 128u << 20;  // a direct jump reaches no further
+    // When the room for code is full all of it is translated anew, so it takes large games for long. Only
+    // what is used of it takes memory. A direct jump gets no further than `reach`.
+    size_t room = 384u << 20, reach = 128u << 20;
     // Code that ran so often, as a power of two, is translated again together with all that belongs to
     // it, on a thread of its own or by whoever comes there. Below zero this never happens.
     int often = 10;
@@ -138,6 +147,9 @@ struct Options {
     void (*free)(void* context, uint64_t from, uint64_t to, uint64_t* bits) = nullptr;
     // Whether what the program's code at `pc` finds at that address never changes.
     bool (*constant)(void* context, uint64_t pc, uint64_t address) = nullptr;
+    // Whether there is memory to spare for so much more code. Asked each time before a room is filled further
+    // than one jump reaches. If not, that much has to do, and what is in it is made anew sooner.
+    bool (*spare)(void* context, size_t size) = nullptr;
     // Whether code there is meant for the processor itself.
     bool (*foreign)(void* context, uint64_t pc) = nullptr;
     // Where translated code goes for that, straight, with everything still in the registers and the
@@ -163,9 +175,11 @@ struct Facts {
     bool strict = true;
     Loads loads = Loads::Acquire;
     Stores stores = Stores::Release;
+    OrderCosts order;
     uint32_t lists = 0;  // modules that came with a list of what needs order
     uint32_t wholes = 0;  // how often code that runs often was translated together with all that belongs to it
     uint32_t ahead = 0;   // stretches that were translated before the program came there
+    uint32_t writes = 0;  // writes that were kept back because of code on the same page
 };
 extern Facts facts;
 
@@ -186,6 +200,12 @@ struct Counts {
     uint64_t kept = 0;           // how often code was looked at again and had stayed the same
     uint64_t ahead = 0;          // stretches among them that were translated before the program came there
     uint64_t loose = 0;          // and those that compare the program's code with what it was each time they run
+    uint64_t anew = 0;           // and those that took the place of an earlier one
+    uint64_t rooms = 0;          // how many rooms were begun
+    uint64_t full = 0;           // hundredths of the latest that are taken, of what it may fill for now
+    uint64_t size = 0;           // and how many bytes that is
+    uint64_t distant = 0;        // jumps in all of them that lead too far to go straight
+    uint64_t spent = 0, waited = 0;  // for how long the program's threads translated, or waited to, in thousand millionths of a second
     const void* code = nullptr;  // where the latest of it starts
 };
 

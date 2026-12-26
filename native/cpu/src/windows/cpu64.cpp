@@ -478,8 +478,9 @@ EXPORT void WINAPI ResetToConsistentState(EXCEPTION_RECORD* record, CONTEXT* con
     }
     own->helping = 0;
     if (mended || changesCode) {
-        // The instruction runs again from its start.
-        own->once = changesCode && address >> 12 == own->pc >> 12;
+        // The instruction runs again from its start. If it is close to where it writes it does so alone, for
+        // what follows may be new already, and reading that before would keep the page from being written.
+        own->once = changesCode && (address >> 12) - (own->pc >> 12) <= 1;
         resumeProgram(own);
     }
     record->ExceptionAddress = reinterpret_cast<void*>(own->pc);

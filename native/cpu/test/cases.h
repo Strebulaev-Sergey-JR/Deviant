@@ -700,7 +700,7 @@ private:
         }
         static const uint8_t operations[] = {0, 1, 4, 5, 6, 7};
         const int operation = pick(operations) << 3;
-        switch (random.below(14)) {
+        switch (random.below(15)) {
             case 0: case 1: return put({0xD8, 0xC0 | operation | other});
             case 2: return put({0xDC, 0xC0 | operation | other});
             case 3: depth--; return put({0xDE, 0xC0 | operation | (other ? other : 1)});
@@ -745,6 +745,18 @@ private:
                 return control(0x27F);
             }
             case 12: put({0xD9, 0xE4}); return status();
+            case 14:
+                // With all digits to memory and back. Only what comes back is looked at.
+                put({0xDB, 0xBE});
+                putNumber(0x700, 4);
+                put({0xDB, 0xAE});
+                putNumber(0x700, 4);
+                for (int n = 0; n < 12; n += 4) {
+                    put({0xC7, 0x86});
+                    putNumber(0x700 + n, 4);
+                    putNumber(0, 4);
+                }
+                return;
             case 13:
                 if (random.one(2)) {
                     // Rounds the number by storing it and loading it again, and leaves a whole one there.

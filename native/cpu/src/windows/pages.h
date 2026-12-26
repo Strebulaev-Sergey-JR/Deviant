@@ -50,10 +50,14 @@ private:
     bool (*const foreign)(void*, uint64_t);
     system::Lock lock;
     std::map<uint64_t, Page> pages;
+    // Mostly it is about the same page as before.
+    uint64_t lastAsked = ~0ull;
+    Page* last = nullptr;
     struct Change { uint64_t from, to; };
     std::vector<Change> changes;
     Page changing = {Loose, false, 0, 0, 0, 0};
 
+    Page* known(uint64_t page);
     const Page* find(uint64_t page, bool guess = false);
 };
 

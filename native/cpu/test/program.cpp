@@ -19,6 +19,7 @@ void* memcpy(void* to, const void* from, __SIZE_TYPE__ count);
 void* memset(void* to, int value, __SIZE_TYPE__ count);
 #endif
 uint32_t run(uint32_t which);
+uint32_t scripts(uint32_t which);
 }
 
 namespace {
@@ -298,6 +299,6 @@ extern "C" __attribute__((section(".text.run"))) uint32_t run(uint32_t which) {
         case 8: return planets();
         case 9: return matrices();
         case 10: return picture();
-        default: return 0;
+        default: return scripts(which - 11);
     }
 }

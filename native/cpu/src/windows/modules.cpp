@@ -142,9 +142,10 @@ void Modules::free(uint64_t from, uint64_t to, uint64_t* bits) {
     const Module* const module = find(from, base);
     if (!module || module->covered.empty()) return;
     const uint32_t first = uint32_t(from - base), last = uint32_t(to - base);
-    for (const Range& range : module->covered) {
-        if (range.from >= last) break;
-        for (uint32_t at = range.from > first ? range.from : first; at < range.to && at < last; at++) bits[(at - first) / 64] |= 1ull << (at - first) % 64;
+    // Large modules have thousands of them.
+    auto range = std::partition_point(module->covered.begin(), module->covered.end(), [&](const Range& one) { return one.to <= first; });
+    for (; range != module->covered.end() && range->from < last; ++range) {
+        for (uint32_t at = range->from > first ? range->from : first; at < range->to && at < last; at++) bits[(at - first) / 64] |= 1ull << (at - first) % 64;
     }
     for (auto at = std::lower_bound(module->listed.begin(), module->listed.end(), first); at != module->listed.end() && *at < last; ++at) {
         bits[(*at - first) / 64] &= ~(1ull << (*at - first) % 64);

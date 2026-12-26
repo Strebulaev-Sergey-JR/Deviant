@@ -150,6 +150,14 @@ FastestCore::~FastestCore() {
 
 // At the end of a program all threads but one are over at once, whatever they were in the middle of. If that
 // was waiting, Windows' own list of who waits may stay locked for good, so nobody looks into it any more.
+uint64_t freeMemory() {
+    // Not every version has as much to tell, so there is room for more. Behind four numbers of 64 bits and
+    // three of 32 comes how many pages are free, for which Wine takes what Linux calls available.
+    alignas(8) uint32_t now[256];
+    if (NtQuerySystemInformation(SystemPerformanceInformation, now, sizeof(now), nullptr)) return 0;
+    return uint64_t(now[11]) * 4096;
+}
+
 void waitWhile(const uint32_t* value, uint32_t is, uint32_t longest) {
     LARGE_INTEGER time;
     time.QuadPart = -10000 * int64_t(longest);  // so long from now

@@ -23,6 +23,8 @@ void cleanWords(uint32_t* const* words, size_t count);
 uint64_t ticks();
 // Sleeps for as long as the value is the one given, or shorter: never longer than so many thousandths of a second.
 void waitWhile(const uint32_t* value, uint32_t is, uint32_t longest = 10);
+// What could still be had without anybody else losing theirs, in bytes, or 0 if nobody knows.
+uint64_t freeMemory();
 void wake(const uint32_t* value);
 void wakeAll(const uint32_t* value);
 
@@ -45,7 +47,8 @@ Extras extras();
 // Finds out how it keeps the order of memory at the least cost. No way is the best one on all of them,
 // so each is tried for a moment. `newer` tells whether it may use the loads of ARMv8.3, and
 // `extras.offsets` is taken back where those are slower with a distance.
-void fastestOrder(Options& options, bool newer);
+// What each way took is told as well.
+OrderCosts fastestOrder(Options& options, bool newer);
 
 double sine(double);
 double cosine(double);

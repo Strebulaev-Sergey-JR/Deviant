@@ -134,7 +134,10 @@ public:
     // For tests: whatever it is, it is worth it.
     bool always = false;
     // Some of the program's code changed.
-    void forget() { framePlaces.clear(); }
+    void forget() {
+        framePlaces.clear();
+        bodies.clear();
+    }
     // Whether the program's code is still what it was, and needs the same care.
     bool isSame(const Run& run) const;
 
@@ -220,6 +223,14 @@ private:
     // Where hasFrame has been, and what it found there.
     std::vector<uint64_t> framePlaces;
     bool framed = false;
+    // Part of a function with a frame on the stack, as far as it was followed from where that begins.
+    struct Body {
+        uint64_t from, to, reach;  // jumps so far lead up to there
+        bool open;                 // it may go on behind that
+        bool left;                 // the register has been given back, and only the return is missing
+    };
+    std::vector<Body> bodies;
+    size_t nextBody = 0;
 
     // The program's code is asked for in larger pieces, since asking takes longer than reading.
     struct Piece {
@@ -398,6 +409,9 @@ private:
     void compareExchangePair(const Instruction& i);
     void exchangeAdd(const Instruction& i);
     bool hasFrame(uint64_t pc);
+    bool comesAfterFrame(uint64_t pc);
+    bool reaches(Body& body, uint64_t pc);
+    bool beginsFrame(uint64_t pc);
     // The registers for the stack and for a frame on it, and those that functions need not leave as they were.
     static constexpr uint32_t THE_STACK = 1u << 4, THE_FRAME = 1u << 5, CALLED = 0xF07;
     uint32_t onStack = THE_STACK;  // registers that surely point there now
