@@ -50,7 +50,7 @@ run() { # name, program and arguments, the most minutes
   as_app "cat files/wine/wine.log" > "$results/$1.wine.txt" 2>&1
   device logcat -d > "$results/$1.logcat.txt"
   echo "== $1"
-  grep -v '^result\|^ended' "$results/$1.log" | head -300
+  grep -v '^result\|^ended' "$results/$1.log" | tail -300
   local ours fex
   ours=$(grep -c 'loaddll:.*gamedeckcpu64' "$results/$1.wine.txt") fex=$(grep -ci 'loaddll:.*\(libarm64ecfex\|xtajit\)' "$results/$1.wine.txt")
   echo "$1: our translator was loaded $ours times, another one $fex times"
