@@ -617,6 +617,23 @@ void settledRight(const char* name, const std::vector<uint32_t>& code, uint32_t 
     }
 }
 
+// Leaves a pixel shader where test/host/compiled.cpp shows what the phone's driver makes of it: as it was
+// translated, made shorter, and made shorter for targets that hold pictures.
+void leave(const char* name, const std::vector<uint32_t>& code, const std::vector<uint32_t>& shorter, const std::vector<uint32_t>& picture) {
+    static const char* const folder = getenv("GAMEDECK_TEST_SHADERS");
+    static std::map<std::string, int> times;
+    if (!folder) return;
+    std::string path = name;
+    std::replace(path.begin(), path.end(), ' ', '-');
+    path = std::string(folder) + "/" + path + (times[path]++ ? "-" + std::to_string(times[path]) : "");
+    const std::vector<uint32_t>* const all[] = {&code, &shorter, &picture};
+    for (int way = 0; way < 3; way++)
+        if (FILE* f = fopen((path + "." + std::to_string(way) + ".spv").c_str(), "wb")) {
+            fwrite(all[way]->data(), 4, all[way]->size(), f);
+            fclose(f);
+        }
+}
+
 // Runs [code] and what became of it over the same numbers.
 void compared(const char* name, const std::vector<uint32_t>& code, bool pixel, uint32_t colours) {
     uint32_t reads;
@@ -655,6 +672,7 @@ void compared(const char* name, const std::vector<uint32_t>& code, bool pixel, u
         }
     }
     looked++;
+    if (pixel) leave(name, code, shorter, made[3]);
     provedRight(name, shorter, pixel, colours);
     if (pixel) settledRight(name, shorter, colours);
 }
@@ -741,10 +759,47 @@ float4 table(In i) : SV_Target {
     return colors[whole.x & 3] * one.Sample(s, i.uv) * weights[whole.y & 3];
 }
 float4 tone(In i) : SV_Target { float3 c = one.Sample(s, i.uv).rgb * tint.rgb * 4; c = c * (c * 2.51 + 0.03) / (c * (c * 2.43 + 0.59) + 0.14); return float4(pow(c, 1 / 2.2), 1); }
+float4 flat_lit(In i) : SV_Target {
+    float4 c = one.Sample(s, i.uv) * i.color * tint;
+    c.rgb = lerp(c.rgb, other.rgb, other.a) * numbers.x;
+    c.rgb = c.rgb * i.more.rgb + c.rgb * rows[0].rgb;
+    c.rgb *= c.a;
+    return c;
+}
+float4 bumped(In i) : SV_Target {
+    float4 c = one.Sample(s, i.uv) * i.color;
+    float3 n; n.xy = two.Sample(s, i.uv).wy * 2 - 1; n.z = sqrt(1 - saturate(dot(n.xy, n.xy)));
+    float3 way = rows[0].xyz - i.more.xyz * rows[0].w;
+    float far = dot(way, way);
+    float light = max(0, dot(n, way * rsqrt(far))) / (1 + far * rows[1].w);
+    float3 all = c.rgb * rows[1].rgb * light + c.rgb * rows[2].rgb;
+    return float4(all * c.a, c.a);
+}
+float4 foggy(In i) : SV_Target {
+    float4 c = one.Sample(s, i.uv) * i.color;
+    c.rgb = lerp(tint.rgb, c.rgb, saturate(i.more.x * numbers.z + numbers.w));
+    c.a *= saturate(i.more.y);
+    return c;
+}
+float4 graded(In i) : SV_Target {
+    float3 c = one.Sample(s, i.uv).rgb + two.Sample(s, i.uv).rgb * numbers.x;
+    float2 off = (i.uv - 0.5) * numbers.y;
+    c *= lerp(tint.rgb, 1, pow(saturate(1 - dot(off, off)), numbers.z));
+    float grey = dot(c, float3(0.22, 0.707, 0.071));
+    c = lerp(grey.xxx, c, other.x);
+    c = (c - 0.5) * other.y + 0.5;
+    return float4(saturate(c), 1);
+}
+float4 spread(In i) : SV_Target {
+    float4 c = one.Sample(s, i.uv) * 0.2270270270;
+    c += (one.Sample(s, i.uv + numbers.xy) + one.Sample(s, i.uv - numbers.xy)) * 0.3162162162;
+    c += (one.Sample(s, i.uv + numbers.zw) + one.Sample(s, i.uv - numbers.zw)) * 0.0702702703;
+    return c * tint;
+}
 )";
 
 TEST(shorter_shaders) {
-    static const char* const names[] = {"sprite", "mixing", "blurred", "lit", "soft", "early", "left", "chosen", "kept", "back", "table", "tone"};
+    static const char* const names[] = {"sprite", "mixing", "blurred", "lit", "soft", "early", "left", "chosen", "kept", "back", "table", "tone", "flat_lit", "bumped", "foggy", "graded", "spread"};
     for (auto name : names) {
         size_t old[] = {before, after, fractions, halves};
         compile(COLOURS, name, "ps_5_0");

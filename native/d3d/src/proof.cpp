@@ -15,15 +15,29 @@ constexpr size_t MOST_WAYS = 8, MOST_FACTS = 24;
 
 Ways always() { return Ways(1); }
 
+bool has(const Way& way, Fact f, Fact::Ask ask) {
+    f.ask = ask;
+    return std::binary_search(way.begin(), way.end(), f);
+}
+
+// Whether all that [less] asks is so wherever [more] is. What is nothing or one is tame.
+bool includes(const Way& more, const Way& less) {
+    return std::all_of(less.begin(), less.end(), [&](const Fact& f) {
+        return has(more, f, f.ask) || (f.ask == Fact::Tame && (has(more, f, Fact::Zero) || has(more, f, Fact::One)));
+    });
+}
+
 void add(Ways& to, Way way) {
     if (way.size() > MOST_FACTS) return;
     // Another that asks for less will do in its place.
     for (auto& other : to)
-        if (std::includes(way.begin(), way.end(), other.begin(), other.end())) return;
-    std::erase_if(to, [&](const Way& other) { return std::includes(other.begin(), other.end(), way.begin(), way.end()); });
+        if (includes(way, other)) return;
+    std::erase_if(to, [&](const Way& other) { return includes(other, way); });
     to.push_back(std::move(way));
     if (to.size() <= MOST_WAYS) return;
-    to.erase(std::max_element(to.begin(), to.end(), [](const Way& a, const Way& b) { return a.size() < b.size(); }));
+    // Nearly all numbers are tame. The more of them have to be a certain one, the less likely all are.
+    auto unlikely = [](const Way& w) { return std::pair(std::count_if(w.begin(), w.end(), [](const Fact& f) { return f.ask != Fact::Tame; }), w.size()); };
+    to.erase(std::max_element(to.begin(), to.end(), [&](const Way& a, const Way& b) { return unlikely(a) < unlikely(b); }));
 }
 
 Ways either(Ways a, const Ways& b) {
@@ -37,15 +51,11 @@ Ways both(const Ways& a, const Ways& b) {
         for (auto& y : b) {
             Way all;
             std::set_union(x.begin(), x.end(), y.begin(), y.end(), std::back_inserter(all));
-            auto has = [&](Fact f, Fact::Ask ask) {
-                f.ask = ask;
-                return std::binary_search(all.begin(), all.end(), f);
-            };
             Way way;
             bool possible = true;
             for (auto& f : all) {
-                possible &= f.ask != Fact::Zero || !has(f, Fact::One);
-                if (f.ask != Fact::Tame || (!has(f, Fact::Zero) && !has(f, Fact::One))) way.push_back(f);
+                possible &= f.ask != Fact::Zero || !has(all, f, Fact::One);
+                if (f.ask != Fact::Tame || (!has(all, f, Fact::Zero) && !has(all, f, Fact::One))) way.push_back(f);
             }
             if (possible) add(out, std::move(way));
         }
