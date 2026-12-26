@@ -190,7 +190,7 @@ jobs:
           HODLL=libwow64fex.dll run test32.exe FEX || true
           GAMEDECK_TEST_WATCH=1 HODLL=gamedeckcpu32.dll run test32.exe own || result=1
           # What the translator tells the report of the app.
-          for words in 'translator: [1-9][0-9]* pieces' 'the busiest thread took .* of [1-9]' 'it was mostly at .*%'; do
+          for words in 'translator: [1-9][0-9]* pieces' 'the busiest thread took .* of [1-9]' 'it was in .*%' 'it was mostly at .*%'; do
             grep -q "^gamedeck: $words" wine.log || result=1
           done
           run test64.exe FEX || true
