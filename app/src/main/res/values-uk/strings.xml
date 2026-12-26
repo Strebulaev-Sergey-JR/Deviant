@@ -51,6 +51,10 @@
     <string name="steam_client_note">Потрібно рідко: ігри, яким потрібен Steam, запускають його самі</string>
     <string name="windows_test">Перевірити, чи запустяться ігри</string>
     <string name="windows_test_note">Коротка перевірка. Завантажить близько 80 МБ і займе 500 МБ пам’яті</string>
+    <string name="report_problem">Повідомити про проблему</string>
+    <string name="send_report">Надіслати звіт</string>
+    <string name="report_question">Звіт буде скопійовано, і відкриється нове завдання проєкту Deviant на GitHub. Встав звіт у текст і надішли. Потрібен акаунт GitHub, завдання бачать усі.</string>
+    <string name="open_github">Відкрити GitHub</string>
     <string name="windows_test_question">Спершу тест завантажить %1$s, на диску він займе близько 500 МБ.</string>
     <string name="windows_test_running">Перевіряємо…</string>
     <string name="windows_test_ok">Усе працює</string>
@@ -100,13 +104,15 @@
     <string name="error_not_available">Steam не дає цьому акаунту версію гри для Windows.</string>
     <string name="error_download">Не вдалося завантажити. Спробуй ще раз.</string>
     <string name="error_web_session">Steam більше не приймає збережений вхід. Вийди в налаштуваннях і увійди знову.</string>
-    <string name="anti_cheat_warning">Гру %1$s захищає %2$s. Він шукає все, що не схоже на звичайний ПК, а телефон саме такий. Гра може не запуститися, а за гру в мережі акаунт Steam можуть у ній заблокувати.</string>
+    <string name="anti_cheat_warning">За гру в мережі акаунт Steam можуть заблокувати в %1$s. Гру захищає %2$s: він може вважати телефон підміною ПК, і гра може не запуститися.</string>
     <string name="play_anyway">Усе одно грати</string>
     <string name="launch_settings">Налаштування запуску</string>
     <string name="group_picture">Зображення</string>
     <string name="group_controls">Керування</string>
-    <string name="group_speed">Швидкість і стабільність</string>
+    <string name="group_speed">Швидкодія</string>
     <string name="group_start">Запуск гри (для досвідчених)</string>
+    <string name="group_compat">Сумісність</string>
+    <string name="compat_warning">Змінюй, лише якщо гра не працює</string>
     <string name="option_screen">Роздільна здатність</string>
     <string name="option_screen_note">Що менш чітко, то швидше</string>
     <string name="option_frame_limit">Ліміт FPS</string>
@@ -137,11 +143,18 @@
     <string name="option_fast_sync_note">Вимкни, якщо гра зависає</string>
     <string name="option_program">Виконуваний файл</string>
     <string name="option_arguments">Аргументи запуску</string>
-    <string name="option_steam">Запускати Steam разом із грою</string>
-    <string name="option_steam_note">Увімкни, якщо гра пише, що Steam не запущено</string>
+    <string name="option_steam">Функції Steam у грі</string>
+    <string name="option_steam_note">Досягнення, хмара, гра в мережі</string>
     <string name="reset">Скинути</string>
     <string name="option_reset">Скинути налаштування</string>
     <string name="option_reset_question">Скинути всі налаштування запуску цієї гри?</string>
+    <string name="advanced">Додатково</string>
+    <string name="advanced_note">Усе інше: зображення, керування, сумісність, запуск</string>
+    <string name="auto_is">Авто (%1$s)</string>
+    <string name="switched_off">Після збою увімкнено інший варіант</string>
+    <string name="restore">Повернути</string>
+    <string name="valve_client">клієнт Steam</string>
+    <string name="arguments_hint">Наприклад: -windowed -novid</string>
     <string name="option_update">Перевірити нову версію</string>
     <string name="automatic">Автоматично</string>
     <string name="none">Немає</string>
@@ -166,16 +179,21 @@
     <string name="plays_elsewhere">З вашого облікового запису зараз грають на іншому пристрої. Спершу закрийте гру там.</string>
     <string name="closing">Закриваємо гру…</string>
     <string name="no_program">У цій грі не знайдено програми для Windows. Вибери її в налаштуваннях запуску.</string>
-    <string name="ended_early">Windows зупинилася, нічого не показавши (код %1$d).</string>
+    <string name="ended_early">Гра закрилася, нічого не показавши. Запусти її знову; якщо повториться, зміни налаштування запуску або надішли звіт.</string>
+    <string name="failed_space">На телефоні бракує місця. Звільни кілька гігабайтів і запусти знову.</string>
+    <string name="failed_network">Немає зв’язку із сервером. Перевір інтернет і запусти знову.</string>
+    <string name="failed_other">Не вдалося підготувати запуск. Запусти гру знову; якщо повториться, надішли звіт.</string>
     <string name="game_failed">Гра не запустилася</string>
     <string name="details">Подробиці</string>
     <string name="hide_details">Сховати подробиці</string>
     <string name="close">Закрити</string>
-    <string name="closed_early">Гра %1$s закрилася. Якщо вона закрилася сама, скопіюй звіт, щоб дізнатися чому.</string>
+    <string name="closed_early">Гра %1$s закрилася. Якщо вона закрилася сама, надішли звіт.</string>
+    <string name="play_again">Запустити знову</string>
     <string name="game_menu">Меню гри</string>
     <string name="resume_game">Повернутися до гри</string>
     <string name="keyboard">Клавіатура</string>
     <string name="quit_game">Вийти з гри</string>
+    <string name="quit_question">Вийти з гри? Незбережений поступ буде втрачено.</string>
     <string-array name="texture_sizes">
         <item>Автоматично</item>
         <item>Висока</item>
@@ -200,7 +218,7 @@
         <item>800×600</item>
     </string-array>
     <string-array name="frame_limits">
-        <item>Без обмеження</item>
+        <item>Як у грі</item>
         <item>Як у екрана</item>
         <item>60</item>
         <item>30</item>
@@ -292,7 +310,7 @@
         <item>Для старих ігор</item>
     </string-array>
     <string-array name="frame_limit_notes">
-        <item>Вирішує гра</item>
+        <item>Гра сама задає частоту кадрів</item>
         <item>Скільки показує екран</item>
         <item>Плавно</item>
         <item>Найкраще береже батарею</item>
@@ -400,6 +418,9 @@
     <string name="pad_button">Призначити</string>
     <string name="pad_add">Додати</string>
     <string name="pad_layouts_title">Розкладки</string>
+    <string name="pad_replace">Замінити</string>
+    <string name="pad_replace_question">Замінити твою розкладку готовою? Кнопки зміняться.</string>
+    <string name="pad_undo">Скасувати зміни</string>
     <string-array name="pad_layouts">
         <item>Стандартна</item>
         <item>Великі кнопки</item>
@@ -438,7 +459,6 @@
         <item>▼</item>
     </string-array>
     <string name="key_space">Пробіл</string>
-    <string name="control_settings">Налаштування керування</string>
     <string name="stick_speed">Чутливість стіків</string>
     <string name="stick_speed_note">Що вища, то коротший хід</string>
     <string name="camera_speed">Швидкість камери</string>
@@ -463,5 +483,8 @@
     <string name="controller_buttons_note">Перепризначення кнопок під’єднаного геймпада</string>
     <string name="usual">Стандартні</string>
     <string name="step_return">Повертаємося до гри…</string>
+    <string name="step_of">Крок %1$d з %2$d</string>
+    <string name="cancel_start">Скасувати запуск</string>
+    <string name="cancel_start_question">Скасувати запуск гри?</string>
     <string name="update_downloading">Завантажуємо оновлення…</string>
 </resources>

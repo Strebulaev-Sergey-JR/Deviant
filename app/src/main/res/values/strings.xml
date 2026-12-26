@@ -53,6 +53,10 @@
     <string name="steam_client_note">You rarely need this: games that require Steam start it themselves</string>
     <string name="windows_test">Game launch test</string>
     <string name="windows_test_note">Runs a short test. Downloads about 80 MB, takes 500 MB of storage</string>
+    <string name="report_problem">Report a problem</string>
+    <string name="send_report">Send report</string>
+    <string name="report_question">The report will be copied and a new issue of the Deviant project will open on GitHub. Paste the report into it and submit. You need a GitHub account, and everyone can see issues.</string>
+    <string name="open_github">Open GitHub</string>
     <string name="windows_test_question">The test first downloads %1$s and takes about 500 MB of storage.</string>
     <string name="windows_test_running">Checking…</string>
     <string name="windows_test_ok">Everything works</string>
@@ -102,13 +106,15 @@
     <string name="error_not_available">Steam offers no Windows download of this game to this account.</string>
     <string name="error_download">The download failed. Try again.</string>
     <string name="error_web_session">Steam no longer accepts the saved sign-in. Sign out in Settings and sign in again.</string>
-    <string name="anti_cheat_warning">%1$s is protected by %2$s. It looks for anything unlike an ordinary PC, and a phone is that. The game may not start, and playing online could get your Steam account banned from it.</string>
+    <string name="anti_cheat_warning">Your Steam account could be banned from %1$s for playing online. The game is protected by %2$s, which may take a phone for a tampered PC, and it may not start.</string>
     <string name="play_anyway">Play anyway</string>
     <string name="launch_settings">Launch settings</string>
     <string name="group_picture">Graphics</string>
     <string name="group_controls">Controls</string>
-    <string name="group_speed">Performance and compatibility</string>
+    <string name="group_speed">Performance</string>
     <string name="group_start">Launch</string>
+    <string name="group_compat">Compatibility</string>
+    <string name="compat_warning">Change only if the game does not work</string>
     <string name="option_screen">Resolution</string>
     <string name="option_screen_note">Lower resolution, higher FPS</string>
     <string name="option_frame_limit">FPS limit</string>
@@ -139,11 +145,18 @@
     <string name="option_fast_sync_note">Turn off if the game freezes</string>
     <string name="option_program">Executable</string>
     <string name="option_arguments">Launch arguments</string>
-    <string name="option_steam">Start the Steam client</string>
-    <string name="option_steam_note">For games that need Steam running</string>
+    <string name="option_steam">Steam features in game</string>
+    <string name="option_steam_note">Achievements, cloud saves, online play</string>
     <string name="reset">Reset</string>
     <string name="option_reset">Reset launch settings</string>
     <string name="option_reset_question">Reset all launch settings of this game?</string>
+    <string name="advanced">Advanced</string>
+    <string name="advanced_note">Everything else: picture, controls, compatibility, launch</string>
+    <string name="auto_is">Auto (%1$s)</string>
+    <string name="switched_off">Another option is on after a failure</string>
+    <string name="restore">Restore</string>
+    <string name="valve_client">Steam client</string>
+    <string name="arguments_hint">For example: -windowed -novid</string>
     <string name="option_update">Check for a game update</string>
     <string name="automatic">Automatic</string>
     <string name="none">None</string>
@@ -168,16 +181,21 @@
     <string name="plays_elsewhere">Your account is playing on another device. Close the game there first.</string>
     <string name="closing">Closing the game…</string>
     <string name="no_program">No Windows program was found in this game. Choose one in Launch settings.</string>
-    <string name="ended_early">Windows stopped before showing anything (code %1$d).</string>
+    <string name="ended_early">The game closed before showing anything. Start it again; if that repeats, change the launch settings or send a report.</string>
+    <string name="failed_space">Not enough space on the phone. Free a few gigabytes and start again.</string>
+    <string name="failed_network">No connection to the server. Check your internet and start again.</string>
+    <string name="failed_other">The game could not be prepared. Start it again; if that repeats, send a report.</string>
     <string name="game_failed">The game did not start</string>
     <string name="details">Show details</string>
     <string name="hide_details">Hide details</string>
     <string name="close">Close</string>
-    <string name="closed_early">%1$s has closed. If it closed by itself, copy the report to find out why.</string>
+    <string name="closed_early">%1$s has closed. If it closed by itself, send a report.</string>
+    <string name="play_again">Start again</string>
     <string name="game_menu">Game menu</string>
     <string name="resume_game">Back to the game</string>
     <string name="keyboard">Keyboard</string>
     <string name="quit_game">Quit game</string>
+    <string name="quit_question">Quit the game? Unsaved progress will be lost.</string>
     <string-array name="texture_sizes">
         <item>Automatic</item>
         <item>High</item>
@@ -202,7 +220,7 @@
         <item>800×600</item>
     </string-array>
     <string-array name="frame_limits">
-        <item>No limit</item>
+        <item>As in the game</item>
         <item>Screen refresh rate</item>
         <item>60 FPS</item>
         <item>30 FPS</item>
@@ -294,7 +312,7 @@
         <item>For old games, 4:3</item>
     </string-array>
     <string-array name="frame_limit_notes">
-        <item>The game decides</item>
+        <item>The game sets its own frame rate</item>
         <item>No more than the screen can show</item>
         <item>Smooth picture</item>
         <item>Lowest battery drain</item>
@@ -402,6 +420,9 @@
     <string name="pad_button">Assign</string>
     <string name="pad_add">Add</string>
     <string name="pad_layouts_title">Layouts</string>
+    <string name="pad_replace">Replace</string>
+    <string name="pad_replace_question">Replace your layout with a ready one? Your buttons will change.</string>
+    <string name="pad_undo">Undo changes</string>
     <string-array name="pad_layouts">
         <item>Standard</item>
         <item>Large buttons</item>
@@ -440,7 +461,6 @@
         <item>▼</item>
     </string-array>
     <string name="key_space">Space</string>
-    <string name="control_settings">Control settings</string>
     <string name="stick_speed">Stick sensitivity</string>
     <string name="stick_speed_note">The higher, the shorter the move</string>
     <string name="camera_speed">Camera speed</string>
@@ -465,5 +485,8 @@
     <string name="controller_buttons_note">Swap buttons of a connected controller</string>
     <string name="usual">Standard</string>
     <string name="step_return">Returning to the game…</string>
+    <string name="step_of">Step %1$d of %2$d</string>
+    <string name="cancel_start">Stop starting</string>
+    <string name="cancel_start_question">Stop starting the game?</string>
     <string name="update_downloading">Downloading the update…</string>
 </resources>

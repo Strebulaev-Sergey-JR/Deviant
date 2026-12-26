@@ -51,6 +51,10 @@
     <string name="steam_client_note">Nadiren gerekir: Steam isteyen oyunlar onu kendisi açar</string>
     <string name="windows_test">Oyunlar açılıyor mu, denetle</string>
     <string name="windows_test_note">Kısa bir test. Yaklaşık 80 MB indirir, 500 MB yer kaplar</string>
+    <string name="report_problem">Sorun bildir</string>
+    <string name="send_report">Rapor gönder</string>
+    <string name="report_question">Rapor kopyalanacak ve GitHub’da Deviant projesinin yeni bir kaydı açılacak. Raporu içine yapıştırıp gönder. GitHub hesabı gerekir; kayıtları herkes görür.</string>
+    <string name="open_github">GitHub’ı aç</string>
     <string name="windows_test_question">Test önce %1$s indirir ve yaklaşık 500 MB yer kaplar.</string>
     <string name="windows_test_running">Kontrol ediliyor…</string>
     <string name="windows_test_ok">Her şey çalışıyor</string>
@@ -100,13 +104,15 @@
     <string name="error_not_available">Steam bu oyunun Windows sürümünü bu hesaba sunmuyor.</string>
     <string name="error_download">İndirme başarısız oldu. Yeniden dene.</string>
     <string name="error_web_session">Steam kayıtlı girişi artık kabul etmiyor. Ayarlar’dan çıkış yapıp yeniden giriş yap.</string>
-    <string name="anti_cheat_warning">%1$s, %2$s ile korunuyor. Sıradan bir bilgisayara benzemeyen her şeyi arar; telefon da benzemez. Oyun başlamayabilir ve çevrimiçi oynamak Steam hesabının bu oyundan yasaklanmasına yol açabilir.</string>
+    <string name="anti_cheat_warning">Çevrimiçi oynamak Steam hesabının %1$s oyunundan yasaklanmasına yol açabilir. Oyun %2$s ile korunuyor; telefonu kurcalanmış bir bilgisayar sayabilir ve oyun başlamayabilir.</string>
     <string name="play_anyway">Yine de oyna</string>
     <string name="launch_settings">Başlatma ayarları</string>
     <string name="group_picture">Görüntü</string>
     <string name="group_controls">Kontroller</string>
-    <string name="group_speed">Hız ve kararlılık</string>
+    <string name="group_speed">Performans</string>
     <string name="group_start">Oyun başlatma (ileri düzey)</string>
+    <string name="group_compat">Uyumluluk</string>
+    <string name="compat_warning">Yalnızca oyun çalışmıyorsa değiştir</string>
     <string name="option_screen">Çözünürlük</string>
     <string name="option_screen_note">Daha az netlik daha hızlı çalışır</string>
     <string name="option_frame_limit">FPS sınırı</string>
@@ -137,11 +143,18 @@
     <string name="option_fast_sync_note">Oyun donuyorsa kapat</string>
     <string name="option_program">Çalıştırılabilir dosya</string>
     <string name="option_arguments">Başlatma seçenekleri</string>
-    <string name="option_steam">Oyunla birlikte Steam’i aç</string>
-    <string name="option_steam_note">Oyun Steam açık değil diyorsa aç</string>
+    <string name="option_steam">Oyunda Steam özellikleri</string>
+    <string name="option_steam_note">Başarımlar, bulut, çevrimiçi oyun</string>
     <string name="reset">Sıfırla</string>
     <string name="option_reset">Varsayılana dön</string>
     <string name="option_reset_question">Bu oyunun tüm başlatma ayarları sıfırlansın mı?</string>
+    <string name="advanced">Gelişmiş</string>
+    <string name="advanced_note">Geri kalan her şey: görüntü, kontroller, uyumluluk, başlatma</string>
+    <string name="auto_is">Otomatik (%1$s)</string>
+    <string name="switched_off">Bir hatadan sonra başka seçenek etkin</string>
+    <string name="restore">Geri al</string>
+    <string name="valve_client">Steam istemcisi</string>
+    <string name="arguments_hint">Örneğin: -windowed -novid</string>
     <string name="option_update">Yeni sürümü denetle</string>
     <string name="automatic">Otomatik</string>
     <string name="none">Yok</string>
@@ -166,16 +179,21 @@
     <string name="plays_elsewhere">Hesabınızla başka bir cihazda oynanıyor. Önce oyunu orada kapatın.</string>
     <string name="closing">Oyun kapatılıyor…</string>
     <string name="no_program">Bu oyunda Windows programı bulunamadı. Başlatma ayarlarından birini seç.</string>
-    <string name="ended_early">Windows bir şey göstermeden durdu (kod %1$d).</string>
+    <string name="ended_early">Oyun bir şey göstermeden kapandı. Yeniden başlat; tekrarlanırsa başlatma ayarlarını değiştir veya rapor gönder.</string>
+    <string name="failed_space">Telefonda yeterli yer yok. Birkaç gigabayt boşalt ve yeniden başlat.</string>
+    <string name="failed_network">Sunucuya bağlanılamıyor. İnterneti kontrol edip yeniden başlat.</string>
+    <string name="failed_other">Başlatma hazırlanamadı. Oyunu yeniden başlat; tekrarlanırsa rapor gönder.</string>
     <string name="game_failed">Oyun başlamadı</string>
     <string name="details">Ayrıntılar</string>
     <string name="hide_details">Ayrıntıları gizle</string>
     <string name="close">Kapat</string>
-    <string name="closed_early">%1$s kapandı. Kendiliğinden kapandıysa nedenini öğrenmek için raporu kopyala.</string>
+    <string name="closed_early">%1$s kapandı. Kendiliğinden kapandıysa rapor gönder.</string>
+    <string name="play_again">Yeniden başlat</string>
     <string name="game_menu">Oyun menüsü</string>
     <string name="resume_game">Oyuna dön</string>
     <string name="keyboard">Klavye</string>
     <string name="quit_game">Oyundan çık</string>
+    <string name="quit_question">Oyundan çıkılsın mı? Kaydedilmemiş ilerleme kaybolur.</string>
     <string-array name="texture_sizes">
         <item>Otomatik</item>
         <item>Yüksek</item>
@@ -200,7 +218,7 @@
         <item>800×600</item>
     </string-array>
     <string-array name="frame_limits">
-        <item>Sınırsız</item>
+        <item>Oyundaki gibi</item>
         <item>Ekran kadar</item>
         <item>60</item>
         <item>30</item>
@@ -292,7 +310,7 @@
         <item>Eski oyunlar için</item>
     </string-array>
     <string-array name="frame_limit_notes">
-        <item>Oyun karar verir</item>
+        <item>Kare hızını oyun kendisi belirler</item>
         <item>Ekranın gösterebildiği kadar</item>
         <item>Akıcı</item>
         <item>Pili en çok korur</item>
@@ -400,6 +418,9 @@
     <string name="pad_button">Ata</string>
     <string name="pad_add">Ekle</string>
     <string name="pad_layouts_title">Düzenler</string>
+    <string name="pad_replace">Değiştir</string>
+    <string name="pad_replace_question">Düzenin hazır bir düzenle değiştirilsin mi? Tuşların değişecek.</string>
+    <string name="pad_undo">Değişiklikleri geri al</string>
     <string-array name="pad_layouts">
         <item>Standart</item>
         <item>Büyük tuşlar</item>
@@ -438,7 +459,6 @@
         <item>▼</item>
     </string-array>
     <string name="key_space">Boşluk</string>
-    <string name="control_settings">Kontrol ayarları</string>
     <string name="stick_speed">Çubuk hassasiyeti</string>
     <string name="stick_speed_note">Yükseldikçe daha kısa hareket yeter</string>
     <string name="camera_speed">Kamera hızı</string>
@@ -463,5 +483,8 @@
     <string name="controller_buttons_note">Bağlı oyun kolunun tuşlarını değiştirin</string>
     <string name="usual">Standart</string>
     <string name="step_return">Oyuna dönülüyor…</string>
+    <string name="step_of">Adım %1$d / %2$d</string>
+    <string name="cancel_start">Başlatmayı iptal et</string>
+    <string name="cancel_start_question">Oyun başlatma iptal edilsin mi?</string>
     <string name="update_downloading">Güncelleme indiriliyor…</string>
 </resources>

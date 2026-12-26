@@ -74,7 +74,7 @@ object WindowsRuntime {
         val parts = PARTS.filter { it.needed() }
         val missing = missing(context)
         if (StatFs(context.filesDir.path).availableBytes < missing) {
-            throw IOException(context.getString(R.string.error_space, context.size(missing)))
+            throw Explained(context.getString(R.string.error_space, context.size(missing)))
         }
 
         // Older versions and half-unpacked folders go first.
@@ -126,12 +126,12 @@ object WindowsRuntime {
                 // Nothing wrong with the archive if it did not come through at all.
                 arrival.failure?.let { throw it }
                 archive.delete()
-                throw IOException(context.getString(R.string.error_download), e)
+                throw Explained(context.getString(R.string.error_download), e)
             }
         }
         if (digest.digest().joinToString("") { "%02x".format(it) } != part.sha256) {
             archive.delete()
-            throw IOException(context.getString(R.string.error_download))
+            throw Explained(context.getString(R.string.error_download))
         }
     }
 }
