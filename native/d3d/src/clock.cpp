@@ -74,11 +74,15 @@ bool ChipClock::prepare() {
     return pipeline_;
 }
 
-void ChipClock::measure(VkCommandBuffer c) {
+void ChipClock::measure(VkCommandBuffer c, bool often) {
+    if (!runs_.empty()) return;
     // The first figures are of a game that only begins.
-    if (!meter::wanted() || !meter::period || !runs_.empty()) return;
-    if (period_ != meter::period) {
+    if (meter::wanted() && period_ != meter::period) {
         period_ = meter::period;
+        tries_ = TRIES;
+    }
+    if (const ULONGLONG now = often ? GetTickCount64() : 0; now > next_) {
+        next_ = now + 1000;
         tries_ = TRIES;
     }
     if (!tries_ || !prepare()) return;
@@ -134,6 +138,8 @@ void ChipClock::read(uint64_t completed) {
         const double time = double(at[2] - at[1] - (at[1] - at[0])) * double(gpu_.caps.properties.limits.timestampPeriod);
         const double work = double(THREADS) * GROUPS * NUMBERS * STEPS * (ROUNDS[1] - ROUNDS[0]) / time;
         best_ = std::max(best_, work);
+        last_[1] = last_[0] > 0 ? last_[0] : work;
+        last_[0] = work;
         const uint32_t each = lanes(gpu_.caps.properties.deviceName);
         meter::clock = each ? uint32_t(work / each * 1000) : 0;
         meter::speed = uint32_t(work / best_ * 100 + 0.5);

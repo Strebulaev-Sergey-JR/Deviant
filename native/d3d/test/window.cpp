@@ -184,6 +184,8 @@ TEST(shown_in_time) {
 }
 
 // What the library writes down about this program, as the app reads it.
+// How long to wait for them: the storage they are written to may be busy for seconds.
+static constexpr ULONGLONG FIGURES = 30000;
 static std::string figures() {
     std::string text;
     const char* folder = getenv("GAMEDECK_PACE");
@@ -232,7 +234,7 @@ TEST(shown_and_measured) {
     const char* pass = "8-cleared-shown:none:7:";
     // And the draws of it one by one, a little later.
     std::string draws;
-    for (ULONGLONG until = GetTickCount64() + 10000; GetTickCount64() < until && (text.find(pass) == std::string::npos || draws.empty());) {
+    for (ULONGLONG until = GetTickCount64() + FIGURES; GetTickCount64() < until && (text.find(pass) == std::string::npos || draws.empty());) {
         for (int i = 0; i < 40; i++) frame();
         const std::string now = figures();
         if (now.find(pass) != std::string::npos) text = now;
@@ -329,10 +331,10 @@ TEST(shown_while_asking) {
     };
     if (getenv("GAMEDECK_PACE")) {
         std::string text = figures();
-        // The first figures may be of what was drawn before.
-        for (int part = 0; part < 2; part++) {
+        // The first figures may be of what was drawn before, and even those may be on their way to the storage yet.
+        for (int part = 0; part < 3; part++) {
             const std::string before = text;
-            for (ULONGLONG until = GetTickCount64() + 10000; GetTickCount64() < until && (text = figures()) == before;) frame();
+            for (ULONGLONG until = GetTickCount64() + FIGURES; GetTickCount64() < until && ((text = figures()).empty() || text == before);) frame();
         }
         printf("info: %s\n", text.c_str());
         CHECK(figure(text, "frames") > 0 && figure(text, "questions") == 0 && figure(text, "wished") == 0);
@@ -424,7 +426,7 @@ TEST(shown_in_few_passes) {
     std::string text;
     const char *first = "64x64x4:rgba8-cleared-dropped:", *deepToo = "s8-cleared-dropped!:1:", *second = "8-cleared-shown:none:2:";
     const bool read = getenv("GAMEDECK_PACE");
-    ULONGLONG until = GetTickCount64() + 10000;
+    ULONGLONG until = GetTickCount64() + FIGURES;
     for (int i = 0; i < 160 || (read && GetTickCount64() < until && text.find(second) == std::string::npos); i++) {
         frame();
         CHECK(SUCCEEDED(chain->Present(0, 0)));

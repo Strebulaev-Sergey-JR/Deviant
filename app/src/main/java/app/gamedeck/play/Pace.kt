@@ -90,7 +90,7 @@ object Pace {
             frames(values)
         }
         if (frames == null && busy.isEmpty()) return
-        val line = "  ${seconds}s: ${frames ?: "no word of frames"}\n    busy: $busy; ${speed()}${chip(state?.second.orEmpty())}${heat(context)}${touches()}"
+        val line = "  ${seconds}s: ${frames ?: "no word of frames"}\n    busy: $busy; ${speed()}${chip(state?.second.orEmpty())}${heat(context)}${written(state?.second.orEmpty())}${touches()}"
         keep(lines(context), line, LINES)
     }
 
@@ -220,6 +220,10 @@ object Pace {
         val busy = read(File(CHIP, "gpu_busy_percentage")).filter { it.isDigit() }.let { if (it.isEmpty()) "" else ", busy $it%" }
         return ", chip ${now / 1_000_000}$most MHz$busy"
     }
+
+    /** Whether the phone's storage is slow at times. The game itself does not wait for this. */
+    private fun written(values: Map<String, String>): String =
+        values["written"]?.toLongOrNull()?.takeIf { it > 0 }?.let { ", writing these figures took ${millis(it)} ms at most" }.orEmpty()
 
     private fun heat(context: Context) = ", heat ${context.getSystemService(PowerManager::class.java).currentThermalStatus}"
 
