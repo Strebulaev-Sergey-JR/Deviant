@@ -23,7 +23,7 @@ run() { # what to call it, and how
   shift
   "$@" > out.log 2>&1 || echo "$name ended with $?"
   grep -q '^over' out.log || { echo "== $name"; head -c 4000 out.log; }
-  sed -n "s/^\(start\|turn\|frames\|memory\) /$name &/p" out.log >> all.log
+  sed -n "s/^\(start\|turn\|frames\|large\|memory\) /$name &/p" out.log >> all.log
 }
 ours timeout 300 wine clr-prepare.exe ./mono-2.0-bdwgc.dll managed run.exe store > prepare.log 2>&1 || head -c 3000 store/verdict
 tail -1 store/verdict
@@ -44,11 +44,14 @@ awk '
     if ($3 in result && result[$3] != $6) print "the results of " $3 " differ: " result[$3] " and " $6
     result[$3] = $6 }
   $2 == "memory" { least($1 " memory", $3) }
-  $2 == "frames" { for (n = 3; n <= 9; n++) if (n == 6) most($1 " frames " n, $n); else least($1 " frames " n, $n) }   # of the longest the worst
+  $2 == "frames" || $2 == "large" { for (n = 3; n <= 9; n++) if (n == 6) most($1 " " $2 " " n, $n); else least($1 " " $2 " " n, $n) }   # of the longest the worst
   END {
     printf "%-14s %10s %10s %10s   %10s %10s %8s\n", "best of 3, ms", "first", "ours", "prepared", "later", "ours", "times"
     for (n = 1; n <= count; n++) { name = order[n]; printf "%-14s %10.3f %10.3f %10.3f   %10.4f %10.4f %8.2f\n", name, best["theirs first " name], best["ours first " name], best["ours-prepared first " name], best["theirs later " name], best["ours-prepared later " name], best["ours-prepared later " name] ? best["theirs later " name] / best["ours-prepared later " name] : 0 }
     split("theirs theirs-in-steps ours ours-in-steps ours-prepared", all, " ")
-    printf "\n%-16s %8s %8s %8s %8s %8s %8s %8s %8s %8s\n", "frames, ms", "start", "median", "99%", "99.9%", "longest", "rounds", "all", "held MB", "most MB"
-    for (k = 1; k <= 5; k++) { printf "%-16s %8.1f", all[k], best[all[k] " start"]; for (n = 3; n <= 9; n++) printf " %8.3f", best[all[k] " frames " n]; printf " %8d\n", best[all[k] " memory"] }
+    split("frames large", kinds, " ")
+    for (j = 1; j <= 2; j++) {
+      printf "\n%-16s %8s %8s %8s %8s %8s %8s %8s %8s %8s\n", kinds[j] ", ms", "start", "median", "99%", "99.9%", "longest", "rounds", "all", "held MB", "most MB"
+      for (k = 1; k <= 5; k++) { printf "%-16s %8.1f", all[k], best[all[k] " start"]; for (n = 3; n <= 9; n++) printf " %8.3f", best[all[k] " " kinds[j] " " n]; printf " %8d\n", best[all[k] " memory"] }
+    }
   }' all.log

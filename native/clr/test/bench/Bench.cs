@@ -154,10 +154,11 @@ public static class Bench {
         Player.Say(string.Format("turn {0} {1:F3} {2:F4} {3}", name, first, Median(turns), result));
     }
 
-    // A level in memory, and frames that each leave a few hundred KB behind and change some of it.
-    static void Frames() {
+    // A level in memory, and frames that each leave a few hundred KB behind and change some of it. The
+    // large one is what a big game holds: how long a pause gets depends on that.
+    static void Frames(string kind, int size) {
         var level = new List<Item>();
-        for (int n = 0; n < 6000; n++) { Item chain = null; for (int k = 0; k < 60; k++) chain = new Item { Next = chain, Number = k, Boxed = k % 4 == 0 ? new int[8] : null }; level.Add(chain); }
+        for (int n = 0; n < size; n++) { Item chain = null; for (int k = 0; k < 60; k++) chain = new Item { Next = chain, Number = k, Boxed = k % 4 == 0 ? new int[8] : null }; level.Add(chain); }
         var frames = new List<double>(4000);
         var random = new Random(3);
         int before = GC.CollectionCount(0);
@@ -175,7 +176,7 @@ public static class Bench {
         double usual = Median(frames);
         long held = GC.GetTotalMemory(false) >> 20;
         frames.Sort();
-        Player.Say(string.Format("frames {0:F3} {1:F3} {2:F3} {3:F3} {4} {5:F0} {6}", usual, frames[frames.Count * 99 / 100], frames[frames.Count * 999 / 1000], frames[frames.Count - 1], GC.CollectionCount(0) - before, whole, held));
+        Player.Say(string.Format(kind + " {0:F3} {1:F3} {2:F3} {3:F3} {4} {5:F0} {6}", usual, frames[frames.Count * 99 / 100], frames[frames.Count * 999 / 1000], frames[frames.Count - 1], GC.CollectionCount(0) - before, whole, held));
     }
 
     public static void Run() {
@@ -194,6 +195,7 @@ public static class Bench {
         Measure("failures", Failures);
         Measure("to-player", ToPlayer);
         Measure("from-player", FromPlayer);
-        Frames();
+        Frames("frames", 6000);
+        Frames("large", 60000);
     }
 }
