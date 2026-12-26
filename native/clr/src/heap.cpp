@@ -381,8 +381,11 @@ void letGo(u32 number, u32 length) {
     // As much as is used until the next collection, or it would go and come back every time.
     const bool keeps = length == 1 && freeKept < threshold / BLOCK;
     for (u32 n = number; n < number + length; n++) kinds[n] = keeps ? DIRTY : LEAVING;
-    if (keeps) lowestFree = std::min(lowestFree, number);
-    if (keeps) { freeKept++; return; }
+    if (keeps) {
+        lowestFree = std::min(lowestFree, number);
+        freeKept++;
+        return;
+    }
     if (!leaving.empty() && leaving.back().from + leaving.back().count == number) leaving.back().count += length;
     else leaving.push_back({number, length});
 }
