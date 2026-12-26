@@ -121,7 +121,7 @@ public static class Bench {
         return 0;
     }
     class Item { public Item Next; public int Number; public object Boxed; }
-    public static int Objects() {
+    static int Objects() {
         Item first = null;
         for (int n = 0; n < 20000; n++) first = new Item { Next = n % 100 == 0 ? null : first, Number = n, Boxed = n };
         int sum = 0;
@@ -145,7 +145,7 @@ public static class Bench {
     static double Median(List<double> all) { var sorted = all.ToArray(); Array.Sort(sorted); return sorted[sorted.Length / 2]; }
     static double Now() { return Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency; }
 
-    public static void Measure(string name, Func<int> run) {
+    static void Measure(string name, Func<int> run) {
         double begun = Now();
         int result = run();
         double first = Now() - begun;
@@ -206,14 +206,3 @@ public static class Bench {
 
 // Only the large level: the most memory that this takes is not hidden behind what the others took.
 public static class Level { public static void Run() { Bench.Frames("large", 60000, 3000, 0); Bench.Frames("paced", 60000, 1500, 11); } }
-
-// In the program with everything Unity's collector did not work here: Wine without our change shows it a
-// wrong stack of threads that run x86 code. So objects are also made in a program of their own, and that
-// says how often there was a collection: without any, the time says little.
-public static class Fresh {
-    public static void Run() {
-        int before = GC.CollectionCount(0);
-        Bench.Measure("objects-alone", Bench.Objects);
-        Player.Say("rounds " + (GC.CollectionCount(0) - before));
-    }
-}
