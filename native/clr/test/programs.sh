@@ -22,12 +22,18 @@ for source in "$here"/programs/*.cs; do
   fi
   timeout 60 "$engine" "$library" "$work/$name.exe" > "$work/ours" 2> "$work/ours.err"
   ours=$?
+  way=
   if [ $right = $ours ] && cmp -s "$work/right" "$work/ours"; then
-    echo "ok      $name"
-    continue
+    way=" in steps"
+    CLR_STEPS=1 timeout 60 "$engine" "$library" "$work/$name.exe" > "$work/ours" 2> "$work/ours.err"
+    ours=$?
+    if [ $right = $ours ] && cmp -s "$work/right" "$work/ours"; then
+      echo "ok      $name"
+      continue
+    fi
   fi
   failed=1
-  echo "failed  $name: ended with $ours instead of $right"
+  echo "failed  $name$way: ended with $ours instead of $right"
   diff -a "$work/right" "$work/ours" | head -40
   tail -30 "$work/ours.err"
   [ $ours -ge 128 ] && gdb -q -batch -ex run -ex 'info registers' -ex 'x/12i $pc-24' -ex 'bt 24' -ex 'thread apply all bt 8' --args "$engine" "$library" "$work/$name.exe" 2>&1 | grep -v "^\[\|^warning" | tail -90 | cut -c1-220

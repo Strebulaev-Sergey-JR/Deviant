@@ -15,7 +15,7 @@ cp "$built/run.exe" .
 cp "$theirs" mono-2.0-bdwgc.dll
 mcs -nologo -target:library -out:managed/Start.dll "$here/embed/Start.cs" || exit 1
 failed=0
-run() { PROGRAM=$name.exe timeout 100 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Start.dll Start; }
+run() { PROGRAM=$name.exe timeout 100 wine run.exe ./mono-2.0-bdwgc.dll managed managed/Start.dll Start "$@"; }
 for source in "$here"/programs/*.cs; do
   name=$(basename "$source" .cs)
   mcs -nologo -optimize -unsafe -r:System.Core.dll -r:System.dll -out:"$name.exe" "$source" > mcs.log 2>&1 || { cat mcs.log; failed=1; continue; }
@@ -23,12 +23,18 @@ for source in "$here"/programs/*.cs; do
   right=$?
   WINEDLLPATH=$work/own WINEDLLOVERRIDES='mscoree,mshtml=;*mono-2.0-bdwgc=b' run > ours 2> ours.err
   ours=$?
+  way=
   if [ $right = $ours ] && cmp -s right ours; then
-    echo "ok      $name: $(wc -l < ours) lines, ended with $ours"
-    continue
+    way=" in steps"
+    WINEDLLPATH=$work/own WINEDLLOVERRIDES='mscoree,mshtml=;*mono-2.0-bdwgc=b' run steps > ours 2> ours.err
+    ours=$?
+    if [ $right = $ours ] && cmp -s right ours; then
+      echo "ok      $name: $(wc -l < ours) lines, ended with $ours"
+      continue
+    fi
   fi
   failed=1
-  echo "failed  $name: ended with $ours instead of $right"
+  echo "failed  $name$way: ended with $ours instead of $right"
   diff -a right ours | head -${MOST:-60}
   tail -20 ours.err
 done
