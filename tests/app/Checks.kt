@@ -10,6 +10,7 @@ import app.gamedeck.play.Suspects
 import app.gamedeck.play.Unity
 import app.gamedeck.steam.Requirements
 import app.gamedeck.steam.Requirements.Line
+import app.gamedeck.steam.Rich
 import java.io.File
 import java.nio.file.Files
 import kotlin.math.abs
@@ -207,6 +208,24 @@ private fun presses() {
 }
 
 /** What the app decides by itself and needs no phone for. */
+/** A picture of a message is shown, and its address is not written beside it. */
+private fun pictures() {
+    val address = "https://images.steamusercontent.com/ugc/1/ABC/"
+    for (message in listOf(
+        address,
+        "[img src=$address][/img]",
+        "[img src=$address height=20 width=10]$address[/img]",
+        "[img src=\"$address\"][url=$address]$address[/url][/img]",
+        "[img src=$address][/img] $address",
+        "[url=$address][img src=$address]$address[/img][/url]",
+    )) {
+        val shown = Rich.of(message)
+        same("the picture of $message", shown.picture, address)
+        same("the words of $message", shown.body, "")
+    }
+    same("words beside a picture", Rich.of("look [img src=$address]$address[/img]").body, "look")
+}
+
 fun main() {
     suspects()
     requirements()
@@ -214,6 +233,7 @@ fun main() {
     csharp()
     pads()
     presses()
+    pictures()
     println(if (failed == 0) "all right" else "$failed wrong")
     exitProcess(if (failed == 0) 0 else 1)
 }
