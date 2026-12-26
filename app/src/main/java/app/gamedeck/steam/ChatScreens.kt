@@ -245,7 +245,7 @@ class Friends(page: SteamPage) : Screen(page) {
         val muted = page.chat.muted(friend.id)
         val choices = listOf<Pair<Int, () -> Unit>>(
             R.string.steam_profile to { page.site(Profile.address(friend.id.toString()), friend.name) },
-            R.string.steam_call to { page.chatPage(friend.id, call = true) },
+            R.string.steam_call to { page.call(friend.id, friend.name) },
             (if (muted) R.string.chat_unmute else R.string.chat_mute) to { page.chat.mute(friend.id, !muted) },
             R.string.chat_remove to { remove(friend) },
         )

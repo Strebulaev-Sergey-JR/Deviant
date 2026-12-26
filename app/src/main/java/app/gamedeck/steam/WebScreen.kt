@@ -53,10 +53,10 @@ open class WebScreen(
         compoundDrawablePadding = px(4)
         visibility = View.GONE
     }
+    private val body = FrameLayout(page.activity)
     override val view = LinearLayout(page.activity).apply {
         orientation = LinearLayout.VERTICAL
         addView(host, -1, -2)
-        val body = FrameLayout(context)
         body.addView(panel.view, -1, -1)
         body.addView(progress, FrameLayout.LayoutParams(-1, px(4)))
         addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -64,6 +64,9 @@ open class WebScreen(
 
     /** Puts [header] over the page. */
     protected fun above(header: View) = view.addView(header, 0, LinearLayout.LayoutParams(-1, -2))
+
+    /** Puts [cover] in the page's place, or over it. */
+    protected fun overlay(cover: View) = body.addView(cover, -1, -1)
 
     /** The page could not be fetched, and the app's own words stand in its place. */
     private var broken = false

@@ -43,6 +43,9 @@ interface ChatHost {
     /** A game's page in the store. */
     fun product(appId: Int)
 
+    /** False where choosing a photo would take the player out of what they are doing. */
+    val photos: Boolean get() = true
+
     /** Lets the player choose a photo. */
     fun pickPhoto(done: (Uri) -> Unit)
 
@@ -67,6 +70,7 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
     private val panel = Panel(activity, content, false, { !list.canScrollVertically(-1) && !talks.hasOlder(peer) }, ::load)
     val view get() = panel.view
     private var fetching = false
+    private var tight = false
 
     init {
         list.adapter = rows
@@ -104,6 +108,20 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
 
     fun changed() {
         if (panel.filled) show()
+    }
+
+    /** With a keyboard on a low screen, only what was said and the line are kept. */
+    fun compact(on: Boolean) {
+        if (tight == on) return
+        tight = on
+        if (panel.filled) strip()
+    }
+
+    /** Words that were spoken, for the player to look over and send. */
+    fun say(words: String) {
+        if (line.text.isNotEmpty() && !line.text.endsWith(" ")) line.append(" ")
+        line.append(words)
+        line.setSelection(line.length())
     }
 
     private fun load() {
@@ -150,7 +168,7 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
     private fun strip() {
         val friend = if (peer.group) null else talks.friend(peer.id)
         val game = friend?.game
-        content.findViewById<View>(R.id.talk_strip).visibility = if (game == null) View.GONE else View.VISIBLE
+        content.findViewById<View>(R.id.talk_strip).visibility = if (game == null || tight) View.GONE else View.VISIBLE
         if (game == null) return
         content.findViewById<TextView>(R.id.talk_playing).text = activity.getString(R.string.chat_playing, game)
         content.findViewById<View>(R.id.talk_join).apply {
@@ -169,7 +187,8 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
     }
 
     private fun attach() {
-        val choices = mutableListOf(R.string.chat_photo to ::photo, R.string.chat_sticker to ::sticker)
+        val choices = mutableListOf(R.string.chat_sticker to ::sticker)
+        if (host.photos) choices.add(0, R.string.chat_photo to ::photo)
         if (!peer.group) choices += R.string.chat_invite_play to ::invite
         AlertDialog.Builder(activity)
             .setItems(choices.map { activity.getString(it.first) }.toTypedArray()) { _, which -> choices[which].second() }

@@ -249,6 +249,10 @@
     <string name="play_again">Relancer</string>
     <string name="game_menu">Menu du jeu</string>
     <string name="resume_game">Retour au jeu</string>
+    <string name="game_chat">Amis et chat</string>
+    <string name="game_guides">Guides</string>
+    <string name="game_minimise">Réduire le jeu</string>
+    <string name="game_return">%1$s · Revenir au jeu</string>
     <string name="keyboard">Clavier</string>
     <string name="quit_game">Quitter le jeu</string>
     <string name="quit_question">Quitter le jeu ? La progression non sauvegardée sera perdue.</string>
@@ -480,6 +484,18 @@
     <string name="chat_status">Statut</string>
     <string name="chat_notify">Notifications de messages</string>
     <string name="chat_notify_note">Reste connecté et consomme un peu plus de batterie</string>
+    <string name="chat_popups">Messages par-dessus le jeu</string>
+    <string name="chat_voice_input">Dicter</string>
+    <string name="chat_listening">J’écoute…</string>
+    <string name="chat_no_speech">La saisie vocale n’a pas marché</string>
+    <string-array name="chat_quick">
+        <item>Oui</item>
+        <item>Non</item>
+        <item>OK</item>
+        <item>Je joue, plus tard</item>
+        <item>Une minute</item>
+        <item>On joue ?</item>
+    </string-array>
     <string name="chat_waiting">En attente de messages</string>
     <string name="chat_channel">Messages</string>
     <string name="chat_reply">Répondre</string>
@@ -515,9 +531,25 @@
     <string name="steam_mine">À moi</string>
     <string name="steam_voice">Chats vocaux et de groupe</string>
     <string name="steam_voice_on">Chat vocal en cours</string>
-    <string name="steam_voice_leave">Quitter</string>
     <string name="steam_no_microphone">Sans le micro, vous ne pouvez pas parler</string>
     <string name="steam_call">Appeler</string>
+    <string name="call_incoming">%1$s vous appelle</string>
+    <string name="call_accept">Accepter</string>
+    <string name="call_decline">Refuser</string>
+    <string name="call_ask">Appeler %1$s ?</string>
+    <string name="call_calling">Appel en cours…</string>
+    <string name="call_failed">Impossible de lancer l’appel</string>
+    <string name="call_mic">Micro</string>
+    <string name="call_mic_off">Micro coupé</string>
+    <string name="call_mute">Couper le micro</string>
+    <string name="call_unmute">Activer le micro</string>
+    <string name="call_speaker">Haut-parleur</string>
+    <string name="call_speaker_off">Couper le haut-parleur</string>
+    <string name="call_end">Raccrocher</string>
+    <string name="call_voice_volume">Voix de l’ami</string>
+    <string name="call_game_volume">Jeu</string>
+    <string name="call_page">Page Steam</string>
+    <string name="call_channel">Appels</string>
     <string name="steam_pictures">Images et stickers</string>
     <string name="steam_add_friend">Ajouter un ami</string>
     <string name="steam_requests">Invitations d’amis</string>

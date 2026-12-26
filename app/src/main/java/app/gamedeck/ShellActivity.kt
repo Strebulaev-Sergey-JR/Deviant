@@ -11,8 +11,12 @@ import android.os.Looper
 import android.os.Handler
 import android.os.Build
 import android.os.Bundle
+import android.text.format.DateUtils
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -21,10 +25,14 @@ import app.gamedeck.play.AntiCheat
 import app.gamedeck.play.GameActivity
 import app.gamedeck.play.LaunchOptions
 import app.gamedeck.play.Report
+import app.gamedeck.steam.CallView
 import app.gamedeck.steam.Chat
 import app.gamedeck.steam.ChatAlerts
 import app.gamedeck.steam.ChatWatch
+import app.gamedeck.steam.Ring
 import app.gamedeck.steam.SteamPage
+import app.gamedeck.steam.Voice
+import app.gamedeck.steam.VoiceScreen
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -42,6 +50,10 @@ class ShellActivity : Activity() {
     private var opened: Game? = null
     private var optionsOpen = false
     private val asks = WebAsks(this) { steam.heard() }
+
+    /** The question whether to take a call, and the call's own screen. */
+    private var ringing: AlertDialog? = null
+    private var talk: AlertDialog? = null
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(Language.wrap(base))
 
@@ -109,6 +121,8 @@ class ShellActivity : Activity() {
         }
         view<View>(R.id.game_back).setOnClickListener { closeGame() }
         view<View>(R.id.options_back).setOnClickListener { closeOptions() }
+        view<View>(R.id.call_bar).setOnClickListener { showTalk() }
+        view<View>(R.id.game_bar).setOnClickListener { returnToGame() }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
         }
@@ -120,6 +134,7 @@ class ShellActivity : Activity() {
         select(before?.getInt(TAB)?.takeIf { it in tabs } ?: R.id.tab_library)
         before = null
         openChat()
+        answerCall()
         view<View>(R.id.shell_root).visibility = View.VISIBLE
         refresh()
         SignIn.renewIfDue(this)
@@ -138,6 +153,7 @@ class ShellActivity : Activity() {
         if (::session.isInitialized) {
             arrive()
             openChat()
+            answerCall()
         }
     }
 
@@ -216,6 +232,96 @@ class ShellActivity : Activity() {
         showDownload()
         WindowsTest.listener = settings::showWindowsTest
         settings.showWindowsTest()
+        Ring.screen = ::ring
+        watchBars.run()
+    }
+
+    /** What the bars over the app tell of changes without the app being told: it is looked at each second. */
+    private val watchBars = object : Runnable {
+        override fun run() {
+            val bars = window.decorView
+            bars.removeCallbacks(this)
+            val call = Voice.current(this@ShellActivity)
+            view<TextView>(R.id.call_bar).run {
+                visibility = if (call == null) View.GONE else View.VISIBLE
+                if (call != null) {
+                    val time = if (call.since == 0L) {
+                        getString(R.string.call_calling)
+                    } else {
+                        DateUtils.formatElapsedTime((System.currentTimeMillis() - call.since) / 1000)
+                    }
+                    text = listOf(call.name ?: getString(R.string.steam_voice_on), time).joinToString(" · ")
+                }
+            }
+            val game = waitingGame()
+            view<TextView>(R.id.game_bar).run {
+                visibility = if (game == null) View.GONE else View.VISIBLE
+                if (game != null) text = getString(R.string.game_return, game.second)
+            }
+            bars.postDelayed(this, 1000)
+        }
+    }
+
+    /** The number and name of the game that runs behind the app, if one does. */
+    private fun waitingGame(): Pair<Int, String>? {
+        val ran = GameActivity.lastRun(this)
+        if (!ran.isFile || !GameActivity.running(this)) return null
+        val said = runCatching { ran.readText() }.getOrNull() ?: return null
+        return (said.substringBefore('\n').toIntOrNull() ?: return null) to said.substringAfter('\n')
+    }
+
+    private fun returnToGame() = startActivity(Intent(this, GameActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+
+    private fun showTalk() {
+        val frame = FrameLayout(this)
+        val dialog = AlertDialog.Builder(this).setView(frame).create()
+        // Steam's page of the call is there only for one that was begun on it.
+        val onSteam = if (Voice.line is VoiceScreen) {
+            {
+                dialog.dismiss()
+                select(R.id.tab_steam)
+                steam.chatPage()
+            }
+        } else {
+            null
+        }
+        frame.addView(CallView(frame, onSteam, over = { dialog.dismiss() }).view)
+        talk?.dismiss()
+        talk = dialog
+        dialog.show()
+        dialog.window?.run {
+            // The call's own card is the window that is seen.
+            setBackgroundDrawableResource(android.R.color.transparent)
+            insetsController?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            insetsController?.hide(WindowInsets.Type.systemBars())
+        }
+    }
+
+    /** A friend is calling while the app is on view. */
+    private fun ring(call: Ring.Call?) {
+        ringing?.dismiss()
+        ringing = null
+        if (call == null || isFinishing || !::session.isInitialized) return
+        ringing = AlertDialog.Builder(this)
+            .setMessage(getString(R.string.call_incoming, call.name))
+            .setPositiveButton(R.string.call_accept) { _, _ -> answer(call.friend, call.name) }
+            .setNegativeButton(R.string.call_decline) { _, _ -> call.decline(this) }
+            .setCancelable(false)
+            .showFullscreen()
+    }
+
+    private fun answer(friend: Long, name: String) {
+        Ring.stop(this)
+        select(R.id.tab_steam)
+        steam.chatPage(friend, call = true, name = name)
+    }
+
+    /** A call's notification was pressed to take it. */
+    private fun answerCall() {
+        val friend = intent.getLongExtra(Ring.EXTRA_FRIEND, 0)
+        if (friend == 0L) return
+        intent.removeExtra(Ring.EXTRA_FRIEND)
+        answer(friend, intent.getStringExtra(Ring.EXTRA_NAME).orEmpty())
     }
 
     override fun onResume() {
@@ -279,6 +385,9 @@ class ShellActivity : Activity() {
         Updater.unbind(view(R.id.update))
         Downloads.listener = null
         WindowsTest.listener = null
+        Ring.screen = null
+        ring(null)
+        window.decorView.removeCallbacks(watchBars)
         if (::steam.isInitialized) steam.pause()
         super.onStop()
         // A moment later it is clear whether the player left or only went on to another screen of ours.
@@ -400,6 +509,8 @@ class ShellActivity : Activity() {
     }
 
     private fun openSteam() {
+        // One game at a time: what runs is gone back to, or has to be closed first.
+        waitingGame()?.let { return if (it.first == 0) returnToGame() else toast(R.string.chat_game_running) }
         if (!Phone.canPlay) return toast(Phone.verdict)
         makeRoom()
         GameActivity.openSteam(this)
@@ -439,6 +550,7 @@ class ShellActivity : Activity() {
     }
 
     private fun launch(game: Game, join: String) {
+        waitingGame()?.let { return if (it.first == game.appId && join.isEmpty()) returnToGame() else toast(R.string.chat_game_running) }
         if (!Phone.canPlay) return toast(Phone.verdict)
         // Looks through the game's folders, which takes a moment for a large one.
         Thread {
@@ -483,6 +595,8 @@ class ShellActivity : Activity() {
         DownloadService.pause(this)
         Downloads.publish(null)
         heldDownload = null
+        Voice.leave(this)
+        Ring.stop(this)
         Outlook.clear()
         ChatWatch.stop(this)
         ChatAlerts.clearAll(this)

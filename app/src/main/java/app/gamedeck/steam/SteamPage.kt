@@ -17,6 +17,7 @@ import app.gamedeck.R
 import app.gamedeck.Session
 import app.gamedeck.SteamException
 import app.gamedeck.WebAsks
+import app.gamedeck.ask
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -90,7 +91,7 @@ class SteamPage(
         view<View>(R.id.steam_more).setOnClickListener { if (stacks[tab].lastOrNull() !is Menu) push(Menu(this)) }
         // A group's channel is talked in from the web chat's own list.
         view<View>(R.id.steam_call).setOnClickListener {
-            (stack.last() as? Talk)?.let { if (it.peer.group) chatPage() else chatPage(it.peer.id, call = true) }
+            (stack.last() as? Talk)?.let { if (it.peer.group) chatPage() else call(it.peer.id, it.title) }
         }
         // The friend's name leads to their profile.
         view<View>(R.id.steam_title).setOnClickListener {
@@ -258,13 +259,18 @@ class SteamPage(
      * Steam's own chat, for what the screens here do not do: talking by voice, group chats, sending
      * pictures. With a [friend], their conversation in it, and a [call] to them if asked for.
      */
-    fun chatPage(friend: Long = 0, call: Boolean = false) {
+    fun chatPage(friend: Long = 0, call: Boolean = false, name: String? = null) {
         val screen = voice ?: VoiceScreen(this).also { voice = it }
-        if (friend != 0L) screen.friend(friend, call)
+        if (friend != 0L) screen.friend(friend, call, name)
         stacks.forEach { it.remove(screen) }
         if (!original) tab = CHAT
         if (stack.isEmpty()) stack.add(start(tab))
         push(screen)
+    }
+
+    /** Calls a friend, after asking: a touch by mistake would ring them. */
+    fun call(friend: Long, name: String) = activity.ask(activity.getString(R.string.call_ask, name), R.string.steam_call) {
+        chatPage(friend, call = true, name = name)
     }
 
     /** The page was given the microphone. */
@@ -380,11 +386,7 @@ class SteamPage(
         }
     }
 
-    fun describe(error: Throwable): Int = when (error) {
-        is SteamException -> R.string.error_web_session
-        is UnknownHostException, is SocketTimeoutException, is ConnectException -> R.string.error_network
-        else -> R.string.error_steam
-    }
+    fun describe(error: Throwable): Int = steamError(error)
 
     /** Where the player is, for the app to come back to after it was closed to make room for a game. */
     fun save() = Bundle().apply {
@@ -474,4 +476,11 @@ class SteamPage(
             return if (path.getOrNull(0) == "app") path.getOrNull(1)?.toIntOrNull() else null
         }
     }
+}
+
+/** What to say when Steam could not be asked. */
+fun steamError(error: Throwable): Int = when (error) {
+    is SteamException -> R.string.error_web_session
+    is UnknownHostException, is SocketTimeoutException, is ConnectException -> R.string.error_network
+    else -> R.string.error_steam
 }

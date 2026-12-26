@@ -249,6 +249,10 @@
     <string name="play_again">Iniciar de novo</string>
     <string name="game_menu">Menu do jogo</string>
     <string name="resume_game">Voltar ao jogo</string>
+    <string name="game_chat">Amigos e chat</string>
+    <string name="game_guides">Guias</string>
+    <string name="game_minimise">Minimizar jogo</string>
+    <string name="game_return">%1$s · Voltar ao jogo</string>
     <string name="keyboard">Teclado</string>
     <string name="quit_game">Sair do jogo</string>
     <string name="quit_question">Sair do jogo? O progresso não salvo será perdido.</string>
@@ -480,6 +484,18 @@
     <string name="chat_status">Status</string>
     <string name="chat_notify">Notificações de mensagens</string>
     <string name="chat_notify_note">Fica conectado e gasta um pouco mais de bateria</string>
+    <string name="chat_popups">Mensagens sobre o jogo</string>
+    <string name="chat_voice_input">Ditar</string>
+    <string name="chat_listening">Ouvindo…</string>
+    <string name="chat_no_speech">A digitação por voz não funcionou</string>
+    <string-array name="chat_quick">
+        <item>Sim</item>
+        <item>Não</item>
+        <item>OK</item>
+        <item>Jogando, depois</item>
+        <item>Um minuto</item>
+        <item>Bora jogar?</item>
+    </string-array>
     <string name="chat_waiting">Aguardando mensagens</string>
     <string name="chat_channel">Mensagens</string>
     <string name="chat_reply">Responder</string>
@@ -515,9 +531,25 @@
     <string name="steam_mine">Meu</string>
     <string name="steam_voice">Chats de voz e em grupo</string>
     <string name="steam_voice_on">Chat de voz em andamento</string>
-    <string name="steam_voice_leave">Sair</string>
     <string name="steam_no_microphone">Sem o microfone não é possível falar</string>
     <string name="steam_call">Ligar</string>
+    <string name="call_incoming">%1$s está ligando</string>
+    <string name="call_accept">Atender</string>
+    <string name="call_decline">Recusar</string>
+    <string name="call_ask">Ligar para %1$s?</string>
+    <string name="call_calling">Ligando…</string>
+    <string name="call_failed">Não foi possível iniciar a chamada</string>
+    <string name="call_mic">Microfone</string>
+    <string name="call_mic_off">Microfone desligado</string>
+    <string name="call_mute">Desligar microfone</string>
+    <string name="call_unmute">Ligar microfone</string>
+    <string name="call_speaker">Alto-falante</string>
+    <string name="call_speaker_off">Desligar alto-falante</string>
+    <string name="call_end">Encerrar</string>
+    <string name="call_voice_volume">Voz do amigo</string>
+    <string name="call_game_volume">Jogo</string>
+    <string name="call_page">Página da Steam</string>
+    <string name="call_channel">Chamadas</string>
     <string name="steam_pictures">Imagens e figurinhas</string>
     <string name="steam_add_friend">Adicionar amigo</string>
     <string name="steam_requests">Pedidos de amizade</string>

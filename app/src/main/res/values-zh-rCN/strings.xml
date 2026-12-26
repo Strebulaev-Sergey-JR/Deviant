@@ -249,6 +249,10 @@
     <string name="play_again">重新启动</string>
     <string name="game_menu">游戏菜单</string>
     <string name="resume_game">返回游戏</string>
+    <string name="game_chat">好友与聊天</string>
+    <string name="game_guides">指南</string>
+    <string name="game_minimise">最小化游戏</string>
+    <string name="game_return">%1$s · 返回游戏</string>
     <string name="keyboard">键盘</string>
     <string name="quit_game">退出游戏</string>
     <string name="quit_question">要退出游戏吗？未保存的进度将丢失。</string>
@@ -480,6 +484,18 @@
     <string name="chat_status">状态</string>
     <string name="chat_notify">消息通知</string>
     <string name="chat_notify_note">保持连接，会稍微多耗一些电量</string>
+    <string name="chat_popups">在游戏上显示消息</string>
+    <string name="chat_voice_input">语音输入</string>
+    <string name="chat_listening">正在听…</string>
+    <string name="chat_no_speech">语音输入失败</string>
+    <string-array name="chat_quick">
+        <item>好的</item>
+        <item>不行</item>
+        <item>OK</item>
+        <item>在游戏中，稍后聊</item>
+        <item>等一分钟</item>
+        <item>一起玩？</item>
+    </string-array>
     <string name="chat_waiting">正在等待消息</string>
     <string name="chat_channel">消息</string>
     <string name="chat_reply">回复</string>
@@ -515,9 +531,25 @@
     <string name="steam_mine">我的</string>
     <string name="steam_voice">语音和群组聊天</string>
     <string name="steam_voice_on">语音聊天进行中</string>
-    <string name="steam_voice_leave">退出</string>
     <string name="steam_no_microphone">没有麦克风权限无法通话</string>
     <string name="steam_call">通话</string>
+    <string name="call_incoming">%1$s 来电</string>
+    <string name="call_accept">接听</string>
+    <string name="call_decline">拒绝</string>
+    <string name="call_ask">呼叫 %1$s？</string>
+    <string name="call_calling">正在呼叫…</string>
+    <string name="call_failed">无法发起通话</string>
+    <string name="call_mic">麦克风</string>
+    <string name="call_mic_off">麦克风已关</string>
+    <string name="call_mute">关闭麦克风</string>
+    <string name="call_unmute">打开麦克风</string>
+    <string name="call_speaker">扬声器</string>
+    <string name="call_speaker_off">关闭扬声器</string>
+    <string name="call_end">结束通话</string>
+    <string name="call_voice_volume">好友音量</string>
+    <string name="call_game_volume">游戏</string>
+    <string name="call_page">Steam 页面</string>
+    <string name="call_channel">通话</string>
     <string name="steam_pictures">图片和贴纸</string>
     <string name="steam_add_friend">添加好友</string>
     <string name="steam_requests">好友请求</string>

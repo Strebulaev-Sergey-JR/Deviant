@@ -249,6 +249,10 @@
     <string name="play_again">もう一度起動</string>
     <string name="game_menu">ゲームメニュー</string>
     <string name="resume_game">ゲームに戻る</string>
+    <string name="game_chat">フレンドとチャット</string>
+    <string name="game_guides">ガイド</string>
+    <string name="game_minimise">ゲームを最小化</string>
+    <string name="game_return">%1$s · ゲームに戻る</string>
     <string name="keyboard">キーボード</string>
     <string name="quit_game">ゲームを終了</string>
     <string name="quit_question">ゲームを終了しますか？保存していない進行状況は失われます。</string>
@@ -480,6 +484,18 @@
     <string name="chat_status">ステータス</string>
     <string name="chat_notify">メッセージの通知</string>
     <string name="chat_notify_note">接続を保つため、バッテリーを少し多く使います</string>
+    <string name="chat_popups">ゲーム上にメッセージを表示</string>
+    <string name="chat_voice_input">音声入力</string>
+    <string name="chat_listening">聞き取り中…</string>
+    <string name="chat_no_speech">音声入力に失敗しました</string>
+    <string-array name="chat_quick">
+        <item>はい</item>
+        <item>いいえ</item>
+        <item>OK</item>
+        <item>ゲーム中、後で</item>
+        <item>ちょっと待って</item>
+        <item>遊ぼう？</item>
+    </string-array>
     <string name="chat_waiting">メッセージを待っています</string>
     <string name="chat_channel">メッセージ</string>
     <string name="chat_reply">返信</string>
@@ -515,9 +531,25 @@
     <string name="steam_mine">マイページ</string>
     <string name="steam_voice">ボイスチャットとグループ</string>
     <string name="steam_voice_on">ボイスチャット中</string>
-    <string name="steam_voice_leave">退出</string>
     <string name="steam_no_microphone">マイクを許可しないと通話できません</string>
     <string name="steam_call">通話</string>
+    <string name="call_incoming">%1$sさんから着信</string>
+    <string name="call_accept">応答</string>
+    <string name="call_decline">拒否</string>
+    <string name="call_ask">%1$sさんに通話しますか？</string>
+    <string name="call_calling">呼び出し中…</string>
+    <string name="call_failed">通話を開始できませんでした</string>
+    <string name="call_mic">マイク</string>
+    <string name="call_mic_off">マイクオフ</string>
+    <string name="call_mute">マイクを切る</string>
+    <string name="call_unmute">マイクを入れる</string>
+    <string name="call_speaker">スピーカー</string>
+    <string name="call_speaker_off">スピーカーを切る</string>
+    <string name="call_end">終了</string>
+    <string name="call_voice_volume">フレンドの声</string>
+    <string name="call_game_volume">ゲーム</string>
+    <string name="call_page">Steamのページ</string>
+    <string name="call_channel">通話</string>
     <string name="steam_pictures">画像とステッカー</string>
     <string name="steam_add_friend">フレンドを追加</string>
     <string name="steam_requests">フレンド申請</string>
