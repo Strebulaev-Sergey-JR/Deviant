@@ -25,7 +25,7 @@ object Report {
     private const val STEAM_LINES = 20
     private const val FILES = 40
     private const val ENGINE_LINES = 30
-    private const val DRIVER_LINES = 6
+    private const val DRIVER_LINES = 10
     private const val TRANSLATOR_LINES = 8
     private const val LIMIT = 12_000
     private const val SAMPLES = 12
@@ -36,7 +36,7 @@ object Report {
     private val SIZES = setOf("taken", "saved", "disk", "textures", "targets", "buffers", "staging", "loose")
     private val SIGN_INS = Regex("eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_.-]+")
     private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck|Deviant")
-    private val DRIVERS = Regex("TU_AUTOTUNE: Algorithm|^gamedeck: video/.* is decoded by ")
+    private val DRIVERS = Regex("TU_AUTOTUNE: Algorithm|^gamedeck: (video/.* is decoded by |graphics chip: )")
     private val ERRORS = Regex(":err:|^err: |^wine: |Unhandled|Assertion")
 
     /** Lines that every start has by the hundred. */

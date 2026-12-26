@@ -287,7 +287,7 @@ What is drawn stays the same. Other chips keep what they had.
 +{
 +   /* Long enough to hold a few frames, short enough to notice a heavy scene at once. */
 +   constexpr uint64_t WINDOW_TICKS = ALWAYS_ON_FREQUENCY_HZ / 20; /* 50ms */
-+   constexpr uint32_t BEHIND_PERCENT = 90, EARLY_PERCENT = 70;
++   constexpr uint32_t BEHIND_PERCENT = 60, EARLY_PERCENT = 15;
 +   constexpr uint64_t MIN_HOLD_NS = 1'000'000'000, MAX_HOLD_NS = 8'000'000'000;
 +
 +   if (!window_start || start < window_start)
@@ -508,11 +508,18 @@ What is drawn stays the same. Other chips keep what they had.
  
        void snapshot_preempt_data(struct tu_cs *cs);
  
-@@ -316,6 +351,12 @@ struct tu_autotune {
+@@ -316,6 +351,19 @@ struct tu_autotune {
     /* Note: For preemption latency tracking to work, key_opt from emit_preempt_latency_tracking_rp_hash() must be used. */
     render_mode get_optimal_mode(struct tu_cmd_buffer *cmd_buffer, rp_ctx_t *rp_ctx, rp_key_opt key_opt);
  
-+   /* Whether the chip has so much to draw that frames wait for it. Only ever true where the chip's work is measured. */
++   /* How much of the time the chip draws, in percent. Always 0 where its work is not measured. */
++   uint32_t get_chip_percent() const
++   {
++      return load.get_percent();
++   }
++   /* Whether it has so much to draw that frames may wait for it: it is not for a chip that runs at a fraction of its
++    * clock to say how much it could do. Ends only when so little is left that it would be little at the lowest clock too.
++    */
 +   bool is_chip_behind() const
 +   {
 +      return load.is_behind();
