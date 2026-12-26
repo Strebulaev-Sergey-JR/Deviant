@@ -30,10 +30,14 @@ jobs:
           for bits in 32 64; do
             g++ -std=c++20 -O2 -Wall -Wextra -m$bits -static -no-pie -fno-pie -o right$bits \
               native/cpu/test/right.cpp native/cpu/src/x86.cpp
-            g++ -std=c++20 -O2 -m$bits -march=$([ $bits = 32 ] && echo i686 || echo x86-64) \
+            # Scripts are compiled with less care, and hold whole addresses of what they call.
+            as="-std=c++20 -m$bits -march=$([ $bits = 32 ] && echo i686 || echo x86-64) \
               -ffreestanding -fno-math-errno -fwrapv -fno-pic -fno-pie -fno-stack-protector -fno-exceptions -fno-asynchronous-unwind-tables \
-              -fno-tree-loop-distribute-patterns -fcf-protection=none -nostdlib -static -no-pie \
-              -Wl,--build-id=none -Wl,-T,native/cpu/test/program.ld -o program$bits.elf native/cpu/test/program.cpp -lgcc
+              -fno-tree-loop-distribute-patterns -fcf-protection=none"
+            g++ $as -O1 -fno-omit-frame-pointer $([ $bits = 32 ] || echo -mcmodel=large) -c -o scripts$bits.o native/cpu/test/scripts.cpp
+            g++ $as -O2 -nostdlib -static -no-pie -Wl,--build-id=none -Wl,-T,native/cpu/test/program.ld \
+              -o program$bits.elf native/cpu/test/program.cpp scripts$bits.o -lgcc
+            objdump -d program$bits.elf > out/program$bits.txt
             objcopy -O binary program$bits.elf out/program$bits.bin
             setarch -R ./right$bits "$CASES" out/program$bits.bin out/right$bits.bin
           done
@@ -60,7 +64,7 @@ jobs:
           path: right
       - run: |
           g++ -std=c++20 -O2 -Wall -Wextra -march=armv8-a -fwrapv -static -pthread -o check native/cpu/src/*.cpp \
-            native/cpu/test/check.cpp native/cpu/test/program.cpp
+            native/cpu/test/{check,program,scripts}.cpp
           setarch -R ./check ${{ matrix.bits }} "$CASES" right/program${{ matrix.bits }}.bin right/right${{ matrix.bits }}.bin
       - name: Show what was written
         if: always()
@@ -72,6 +76,7 @@ jobs:
           path: |
             written*.txt
             whole*.txt
+            times*.txt
 
   # The programs once more, through this translator and through that of the main branch in turns, since
   # one runner is not like another.
@@ -93,13 +98,14 @@ jobs:
         run: |
           git worktree add -q old origin/main
           for side in . old; do
+            # That of before may not know the scripts yet.
             (cd $side && g++ -std=c++20 -O2 -march=armv8-a -fwrapv -static -pthread -o check native/cpu/src/*.cpp \
-              native/cpu/test/check.cpp native/cpu/test/program.cpp)
+              native/cpu/test/{check,program}.cpp $(ls native/cpu/test/scripts.cpp || true))
           done
           lscpu | grep -i 'model name' || true
           for bits in 64 32; do
             # Only what comes after the pieces: what each program gives.
-            tail -c 44 right/right$bits.bin > end.bin
+            tail -c 60 right/right$bits.bin > end.bin
             for turn in 1 2 3 4 5; do
               for side in . old; do
                 GAMEDECK_TEST_TURN=$turn setarch -R $side/check $bits 0 right/program$bits.bin end.bin | sed "s/^/$side /" >> times$bits.txt || true
@@ -135,7 +141,7 @@ jobs:
           done
           for kind in i686:32 x86_64:64 aarch64:arm; do
             work/llvm-mingw-*/bin/${kind%:*}-w64-mingw32-clang++ -std=c++20 -O2 -static -s -Wall -o out/bench${kind#*:}.exe \
-              native/cpu/test/bench.cpp native/cpu/test/program.cpp
+              native/cpu/test/{bench,program,scripts}.cpp
           done
       - uses: actions/upload-artifact@v7
         with:

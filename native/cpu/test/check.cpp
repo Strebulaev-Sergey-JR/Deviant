@@ -95,12 +95,14 @@ bool alike(const Case& c, const uint8_t* a, const uint8_t* b) {
     return memcmp(a, b, 16) == 0;
 }
 
-uint32_t samples[8192];
+uint32_t samples[1 << 19];  // for each word of the first part of the room, and of the second
+uint32_t samplesElsewhere;
 uint64_t sampledFrom;
 
 void sample(int, siginfo_t*, void* context) {
     const uint64_t at = (static_cast<ucontext_t*>(context)->uc_mcontext.pc - sampledFrom) / 4;
     if (at < std::size(samples)) samples[at]++;
+    else samplesElsewhere++;
 }
 
 constexpr uint64_t FINISH = CODE - 16;
@@ -542,6 +544,7 @@ int main(int count, char** arguments) {
         // Where the time goes, for those with fractions.
         if (which >= WHOLE_PROGRAMS) {
             for (uint32_t& n : samples) n = 0;
+            samplesElsewhere = 0;
             sampledFrom = uint64_t(runner.counts().code);
             struct sigaction action = {};
             action.sa_sigaction = sample;
@@ -557,14 +560,20 @@ int main(int count, char** arguments) {
             }
             every = {};
             setitimer(ITIMER_PROF, &every, nullptr);
-            printf("program %u spends its time at", which);
-            for (int n = 0; n < 14; n++) {
-                uint32_t* const most = std::max_element(samples, std::end(samples));
-                if (!*most) break;
-                printf(" %x:%u", uint32_t(most - samples) * 4, *most);
-                *most = 0;
+            // Each place with how often it was there and with the instruction of the program.
+            const std::string times = "times" + std::to_string(which) + ".txt";
+            FILE* const out = fopen(times.c_str(), "w");
+            uint32_t all = samplesElsewhere, orders = 0;
+            for (uint32_t n = 0; n < std::size(samples); n++) {
+                if (!samples[n]) continue;
+                cpu::Machine::Sight sight = {};
+                runner.look(static_cast<const uint32_t*>(runner.counts().code) + n, sight);
+                all += samples[n];
+                if (sight.orders) orders += samples[n];
+                if (out) fprintf(out, "%x %u %llx\n", n * 4, samples[n], (unsigned long long)sight.pc);
             }
-            printf("\n");
+            if (out) fclose(out);
+            printf("program %u was looked at %u times: %u outside of its code, %u at what keeps the order of memory\n", which, all, samplesElsewhere, orders);
         }
         const std::string name = "written" + std::to_string(which) + ".bin";
         if (FILE* out = fopen(name.c_str(), "wb")) {
