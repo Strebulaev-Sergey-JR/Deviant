@@ -75,7 +75,7 @@ object Saves {
         val open = PendingIntent.getActivity(
             context, appId,
             Intent(context, ShellActivity::class.java).setAction(ShellActivity.SHOW).putExtra(ShellActivity.EXTRA_GAME, appId)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val said = words.getString(R.string.saves_notice)
