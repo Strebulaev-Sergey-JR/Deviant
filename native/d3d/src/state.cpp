@@ -2,6 +2,7 @@
 
 #include "device.h"
 #include "log.h"
+#include "variant.h"
 
 #include <algorithm>
 
@@ -90,7 +91,11 @@ DepthState::DepthState(Device* device, const D3D11_DEPTH_STENCIL_DESC& d) : Chil
 }
 
 SamplerState::~SamplerState() {
-    if (handle) gpu.later([gpu = &gpu, handle = handle] { gpu->vk.DestroySampler(gpu->device, handle, nullptr); });
+    if (handle)
+        gpu.later([gpu = &gpu, handle = handle, halving = halving] {
+            gpu->vk.DestroySampler(gpu->device, handle, nullptr);
+            if (halving) gpu->vk.DestroySampler(gpu->device, halving, nullptr);
+        });
 }
 
 bool SamplerState::create() {
@@ -146,10 +151,37 @@ bool SamplerState::create() {
                                : c[3] < 0.5f ? VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK : VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK;
         }
     }
-    return gpu.vk.CreateSampler(gpu.device, &info, nullptr, &handle) == VK_SUCCESS;
+    if (gpu.vk.CreateSampler(gpu.device, &info, nullptr, &handle) != VK_SUCCESS) return false;
+    if (info.minFilter == VK_FILTER_LINEAR && info.magFilter == VK_FILTER_LINEAR && !reduction && info.minLod <= 0) {
+        info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+        info.mipLodBias = -std::min(0.5f, bias);
+        info.minLod = 0;
+        info.maxLod = 1;
+        if (gpu.vk.CreateSampler(gpu.device, &info, nullptr, &halving) != VK_SUCCESS) halving = VK_NULL_HANDLE;
+    }
+    return true;
 }
 
 // ================ Shaders ================
+
+std::string wordsOf(const std::vector<VertexElement>& elements) {
+    std::string out;
+    for (auto& e : elements) {
+        uint32_t words[] = {e.reg, e.slot, e.offset, uint32_t(e.format), e.divisor, e.instanced};
+        out.append(reinterpret_cast<const char*>(words), sizeof words);
+    }
+    return out;
+}
+
+bool elementsFrom(std::string_view text, std::vector<VertexElement>& out) {
+    uint32_t words[6];
+    for (; text.size() >= sizeof words; text.remove_prefix(sizeof words)) {
+        memcpy(words, text.data(), sizeof words);
+        if (words[0] >= 32 || words[1] >= 32) return false;
+        out.push_back({words[0], words[1], words[2], VkFormat(words[3]), words[4], words[5] != 0});
+    }
+    return text.empty();
+}
 
 ShaderCode::ShaderCode(Gpu& gpu, Translated translated) : gpu(gpu), info(std::move(translated)) {}
 
@@ -157,15 +189,9 @@ ShaderCode::~ShaderCode() {
     for (auto p : libraries)
         if (p) gpu.vk.DestroyPipeline(gpu.device, p, nullptr);
     if (computeLayout) gpu.vk.DestroyPipelineLayout(gpu.device, computeLayout, nullptr);
-    if (module) gpu.vk.DestroyShaderModule(gpu.device, module, nullptr);
-    if (layout) gpu.vk.DestroyDescriptorSetLayout(gpu.device, layout, nullptr);
 }
 
 bool ShaderCode::create() {
-    VkShaderModuleCreateInfo code = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
-    code.codeSize = info.code.size() * 4;
-    code.pCode = info.code.data();
-    if (gpu.vk.CreateShaderModule(gpu.device, &code, nullptr, &module) != VK_SUCCESS) return false;
     static const VkShaderStageFlagBits stages[] = {
         VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_GEOMETRY_BIT,
         VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT, VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT, VK_SHADER_STAGE_COMPUTE_BIT,
@@ -175,14 +201,44 @@ bool ShaderCode::create() {
         VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
         VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
     };
-    std::vector<VkDescriptorSetLayoutBinding> bindings;
+    // A chip knows only so many places that move, for all shaders of a pipeline together. Those that draw
+    // most of what there is share them; the numbers a shader is given first are the ones that change.
+    const uint32_t most = std::min(gpu.caps.properties.limits.maxDescriptorSetUniformBuffersDynamic, 16u) / 2;
+    const bool moves = info.stage == Stage::Vertex || info.stage == Stage::Pixel || info.stage == Stage::Compute;
     for (auto& b : info.bindings) {
-        bindings.push_back({uint32_t(bindings.size()), types[int(b.kind)], 1, VkShaderStageFlags(stages[int(info.stage)]), nullptr});
+        kinds.push_back(types[int(b.kind)]);
+        opens |= b.kind >= Binding::Kind::RwTexture;
+        if (b.kind != Binding::Kind::Constants) continue;
+        constants.push_back(uint8_t(kinds.size() - 1));
+        if (moves && moving < most) kinds.back() = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, moving++;
     }
-    VkDescriptorSetLayoutCreateInfo set = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-    set.bindingCount = uint32_t(bindings.size());
-    set.pBindings = bindings.data();
-    return gpu.vk.CreateDescriptorSetLayout(gpu.device, &set, nullptr, &layout) == VK_SUCCESS;
+    layout = gpu.setLayout(VkShaderStageFlags(stages[int(info.stage)]), kinds);
+    return layout;
+}
+
+bool ShaderCode::begin(uint8_t library) {
+    Guard guard(libraryLock);
+    auto& state = libraryState[library];
+    while (state == Progress::Working) SleepConditionVariableSRW(&libraryReady, libraryLock.native(), INFINITE, 0);
+    if (state == Progress::Done) return false;
+    state = Progress::Working;
+    return true;
+}
+
+std::vector<uint32_t> ShaderCode::words(uint32_t* reads) {
+    Guard guard(wordsLock_);
+    if (!info.code.empty()) {
+        packed_ = packed(optimise(info.code, reads_));
+        info.code = {};
+    }
+    if (reads) *reads = reads_;
+    return unpacked(packed_);
+}
+
+const Terms& ShaderCode::terms() {
+    Guard guard(termsLock_);
+    if (!terms_) terms_ = std::make_unique<const Terms>(takenApart(words()));
+    return *terms_;
 }
 
 }  // namespace gd

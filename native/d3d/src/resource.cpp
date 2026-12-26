@@ -5,71 +5,59 @@
 #include "store.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace gd {
 
 // ================ Buffers ================
 
 Buffer::~Buffer() {
-    if (blocks_.empty()) return;
-    gpu.later([gpu = &gpu, blocks = std::move(blocks_)] {
-        for (auto& b : blocks) {
-            gpu->vk.DestroyBuffer(gpu->device, b.buffer, nullptr);
-            gpu->release(b.memory);
-        }
-    });
-}
-
-bool Buffer::grow(uint32_t count) {
-    Block block;
-    Use use = desc.Usage == D3D11_USAGE_STAGING && (desc.CPUAccessFlags & D3D11_CPU_ACCESS_READ) ? Use::Readback : Use::Upload;
-    VkBufferUsageFlags usage = ALL_BUFFER_USES;
-    if (gpu.caps.transformFeedback)
-        usage |= VK_BUFFER_USAGE_TRANSFORM_FEEDBACK_BUFFER_BIT_EXT | VK_BUFFER_USAGE_TRANSFORM_FEEDBACK_COUNTER_BUFFER_BIT_EXT;
-    if (!gpu.createBuffer(stride_ * count, usage, use, block.buffer, block.memory)) return false;
-    coherent = block.memory.coherent;
-    blocks_.push_back(block);
-    for (uint32_t i = count; i--;)
-        unused_.push_back({block.buffer, i * stride_, block.memory.mapped + i * stride_, block.memory.memory, block.memory.offset + i * stride_});
-    return true;
+    gpu.retire(slice, gpu.recording);
+    gpu.retire(aside_, gpu.recording);
 }
 
 bool Buffer::create(const D3D11_SUBRESOURCE_DATA* data) {
-    // Rounded up, so that a shader that reads a whole register at the end stays inside.
-    stride_ = alignUp<VkDeviceSize>(std::max(desc.ByteWidth, 16u), 256);
-    if (!grow(1)) return false;
-    slice = front = unused_.back();
-    unused_.pop_back();
+    use_ = desc.CPUAccessFlags & D3D11_CPU_ACCESS_READ ? Use::Readback : Use::Upload;
+    const VkDeviceSize size = std::max(desc.ByteWidth, 16u);
+    if (!gpu.place(size, use_, slice)) return false;
+    front = slice;
+    coherent = slice.slab->memory.coherent;
     if (data && data->pSysMem) memcpy(slice.mapped, data->pSysMem, desc.ByteWidth);
-    else memset(slice.mapped, 0, stride_);
+    // To the end of the place: a shader may read a whole register there.
+    else memset(slice.mapped, 0, size_t(slice.slab->memory.size));
+    tell(0, uint32_t(size));
     return true;
 }
 
-Slice Buffer::fresh() {
-    Guard guard(lock_);
-    if (unused_.empty() && !retired_.empty()) {
-        uint64_t done = gpu.completed();
-        while (!retired_.empty() && retired_.front().submission <= done) {
-            unused_.push_back(retired_.front().slice);
-            retired_.pop_front();
-        }
-    }
-    if (unused_.empty()) {
-        // Twice as many each time, up to a megabyte at once.
-        next_ = std::min<uint32_t>(next_ * 2, uint32_t(std::max<VkDeviceSize>(1, (1 << 20) / stride_)));
-        if (!grow(next_)) return front;
-    }
-    Slice s = unused_.back();
-    unused_.pop_back();
-    return s;
+void Buffer::tell(uint32_t start, uint32_t size) const {
+    if (coherent || !size) return;
+    const VkDeviceSize atom = gpu.caps.properties.limits.nonCoherentAtomSize, from = (front.offset + start) / atom * atom;
+    VkMappedMemoryRange range = {VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE, nullptr, front.memory, from, alignUp(front.offset + start + size - from, atom)};
+    gpu.vk.FlushMappedMemoryRanges(gpu.device, 1, &range);
 }
 
-void Buffer::rename(const Slice& to) {
+Slice Buffer::fresh() {
+    Shelf* shelf = shelf_;
+    if (!shelf) shelf_ = shelf = &gpu.shelf(std::max(desc.ByteWidth, 16u), use_);
+    Slice s;
+    return gpu.fresh(*shelf, s) ? s : front;
+}
+
+void Buffer::part(Slice& old) {
+    gpu.retire(old, lastUse || earlyUse ? gpu.recording.load() : 0);
+    old = {};
+}
+
+void Buffer::rename(const Slice& to, bool late) {
     if (to == slice) return;
     Slice old = std::exchange(slice, to);
+    if (late && !late_) aside_ = old;
+    else part(old);
+    if (!late) part(aside_);
+    // Out of a list it may be back where it was before, with what the chip wrote there.
+    if (!late && !late_) copied = false;
+    late_ = late;
     writtenIn = readIn = 0;
-    Guard guard(lock_);
-    retired_.push_back({old, lastUse || earlyUse ? gpu.recording.load() : 0});
 }
 
 HRESULT Buffer::QueryInterface(REFIID iid, void** out) { return answer<ID3D11Buffer, ID3D11Resource, ID3D11DeviceChild>(this, iid, out); }
@@ -81,6 +69,12 @@ Image::Image(Gpu& gpu, const ImageDesc& d) : Resource(gpu), desc(d) {
     depth = depthOnly(d.format) || (d.bind & D3D11_BIND_DEPTH_STENCIL);
     format = formatOf(d.format, depth);
     plain = d.usage == D3D11_USAGE_STAGING;
+    turned = d.turned && otherOrder(format.vk) != format.vk;
+    // What other devices see stays as it is, blocks are never compressed any further, nor is what shaders
+    // write to freely.
+    if (d.misc & (D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX)) ways = AllFormats | Stencil;
+    else if (format.block != 1 || format.planar || (d.bind & D3D11_BIND_UNORDERED_ACCESS)) ways = AllFormats;
+    waysAsked = ways.load();
 
     static const uint32_t asked = [] {
         char value[8] = {};
@@ -97,6 +91,7 @@ Image::Image(Gpu& gpu, const ImageDesc& d) : Resource(gpu), desc(d) {
 
 Image::~Image() {
     if (keep && gpu.store) gpu.store->remove(*this);
+    forgetLittle();
     if (borrowed || (!handle && !plainBuffer)) return;
     if (shared) {
         {
@@ -137,6 +132,50 @@ void Image::fill(uint8_t* to, const SubresourceLayout& layout, const Format& for
     }
 }
 
+void Image::look(uint32_t mip, const void* from, uint32_t rowPitch, bool whole) {
+    if (desc.bind != D3D11_BIND_SHADER_RESOURCE || desc.dimension != D3D11_RESOURCE_DIMENSION_TEXTURE2D || desc.layers > 1 || desc.samples > 1 ||
+        std::max(desc.width, desc.height) > 16 || format.block > 1 || format.bytes > 4) return;
+    if (same.version != version) same.mips = 0;
+    const VkExtent3D size = extent(mip);
+    uint32_t first = 0;
+    if (whole && from) memcpy(&first, from, format.bytes);
+    auto differs = [&](uint32_t x, uint32_t y) { return memcmp(static_cast<const uint8_t*>(from) + size_t(y) * rowPitch + x * format.bytes, &first, format.bytes) != 0; };
+    bool one = whole && from;
+    for (uint32_t y = 0; y < size.height && one; y++)
+        for (uint32_t x = 0; x < size.width && one; x++) one = !differs(x, y);
+    if (!one || (same.mips && same.texel != first)) same.mips = 0;
+    if (!one) return;
+    same.texel = first;
+    same.mips |= 1u << mip;
+}
+
+bool Image::oneColour(const Format& as, uint32_t colour[4]) const {
+    if (same.mips != (1u << desc.mips) - 1 || same.version != version || shares) return false;
+    int count = 4;
+    bool turnedRound = false, light = false;
+    switch (as.vk) {
+    case VK_FORMAT_R8_UNORM: count = 1; break;
+    case VK_FORMAT_R8G8_UNORM: count = 2; break;
+    case VK_FORMAT_R8G8B8A8_UNORM: break;
+    case VK_FORMAT_R8G8B8A8_SRGB: light = true; break;
+    case VK_FORMAT_B8G8R8A8_UNORM: turnedRound = true; break;
+    case VK_FORMAT_B8G8R8A8_SRGB: turnedRound = light = true; break;
+    default: return false;
+    }
+    float is[4] = {0, 0, 0, 1};
+    for (int l = 0; l < count; l++) {
+        const float v = float(same.texel >> 8 * (turnedRound && l < 3 ? 2 - l : l) & 255) / 255;
+        is[l] = !light || l == 3 ? v : v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f);
+    }
+    const VkComponentSwizzle order[4] = {as.swizzle.r, as.swizzle.g, as.swizzle.b, as.swizzle.a};
+    for (int l = 0; l < 4; l++) {
+        const VkComponentSwizzle o = order[l];
+        const float v = o == VK_COMPONENT_SWIZZLE_IDENTITY ? is[l] : o == VK_COMPONENT_SWIZZLE_ZERO ? 0 : o == VK_COMPONENT_SWIZZLE_ONE ? 1 : is[o - VK_COMPONENT_SWIZZLE_R];
+        memcpy(&colour[l], &v, 4);
+    }
+    return true;
+}
+
 HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
     if (!format) {
         GD_LOG_SOME("a texture of format %d", desc.format);
@@ -159,12 +198,13 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
         return S_OK;
     }
 
+    for (uint32_t i = 0; data && i < desc.mips; i++) look(i, data[i].pSysMem, data[i].SysMemPitch, true);
     // Known from an earlier run, or from another image: then it need not be made as it is given.
     if (data && gpu.store && gpu.store->recognize(*this, data)) {
         gpu.store->add(*this);
         return S_OK;
     }
-    if (HRESULT hr = make(format.vk, 0, handle, memory); FAILED(hr)) return hr;
+    if (HRESULT hr = make(keptAs(), 0, handle, memory); FAILED(hr)) return hr;
 
     // What other devices see must be there before they do anything with it.
     if (desc.misc & (D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX)) {
@@ -222,19 +262,19 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
     return failed ? E_OUTOFMEMORY : S_OK;
 }
 
-HRESULT Image::make(VkFormat as, uint32_t less, VkImage& image, Memory& into) const {
+HRESULT Image::make(VkFormat as, uint32_t less, VkImage& image, Memory& into, bool grow, const VkExtent2D* size) const {
     const uint32_t skipped = dropped + less;
     VkImageCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
     info.imageType = desc.dimension == D3D11_RESOURCE_DIMENSION_TEXTURE1D ? VK_IMAGE_TYPE_1D
                      : desc.dimension == D3D11_RESOURCE_DIMENSION_TEXTURE3D ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D;
     info.format = as;
-    info.extent = extent(skipped);
-    info.mipLevels = desc.mips - skipped;
+    info.extent = size ? VkExtent3D{size->width, size->height, 1} : extent(skipped);
+    info.mipLevels = desc.mips - skipped + (as != keptAs() && halves());
     info.arrayLayers = desc.layers;
     info.samples = VkSampleCountFlagBits(desc.samples);
     info.tiling = VK_IMAGE_TILING_OPTIMAL;
     info.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    if (desc.bind & D3D11_BIND_SHADER_RESOURCE) info.usage |= VK_IMAGE_USAGE_SAMPLED_BIT;
+    if ((desc.bind & D3D11_BIND_SHADER_RESOURCE) || size) info.usage |= VK_IMAGE_USAGE_SAMPLED_BIT;
     if (desc.bind & D3D11_BIND_RENDER_TARGET) info.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     if (desc.bind & D3D11_BIND_DEPTH_STENCIL) info.usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
     if (desc.bind & D3D11_BIND_UNORDERED_ACCESS) info.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
@@ -244,10 +284,11 @@ HRESULT Image::make(VkFormat as, uint32_t less, VkImage& image, Memory& into) co
         info.flags |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
     if (info.imageType == VK_IMAGE_TYPE_3D && (desc.bind & D3D11_BIND_RENDER_TARGET)) info.flags |= VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT;
 
-    VkFormat family[8];
+    VkFormat family[8] = {};
     VkImageFormatListCreateInfo list = {VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO};
+    VkImageStencilUsageCreateInfo stencil = {VK_STRUCTURE_TYPE_IMAGE_STENCIL_USAGE_CREATE_INFO, nullptr, info.usage & ~VkImageUsageFlags(VK_IMAGE_USAGE_SAMPLED_BIT)};
     // Views with another format are allowed of an image without one, and of what a swap chain shows.
-    if (as != format.vk) {
+    if (as != keptAs()) {
         // Of the smaller formats there are two: as it is, and with light the way eyes see it.
         list.viewFormatCount = format.typeless ? 2 : 1;
         family[0] = as;
@@ -258,17 +299,21 @@ HRESULT Image::make(VkFormat as, uint32_t less, VkImage& image, Memory& into) co
             info.pNext = &list;
         }
     } else if (!depth && (format.typeless || dxgiOwner)) {
-        list.viewFormatCount = formatFamily(desc.format, family);
+        list.viewFormatCount = formatFamily(desc.format, waysAsked & AllFormats, family);
         if (format.bytes == 4 && format.block == 1 && (desc.bind & D3D11_BIND_UNORDERED_ACCESS)) {
             for (VkFormat f : {VK_FORMAT_R32_UINT, VK_FORMAT_R32_SINT, VK_FORMAT_R32_SFLOAT})
                 if (list.viewFormatCount < 8 && std::find(family, family + list.viewFormatCount, f) == family + list.viewFormatCount)
                     family[list.viewFormatCount++] = f;
         }
+        if (turned)
+            for (auto& f : family) f = otherOrder(f);
         list.pViewFormats = family;
         if (list.viewFormatCount > 1) {
             info.flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_EXTENDED_USAGE_BIT;
             info.pNext = &list;
         }
+    } else if ((format.aspects & VK_IMAGE_ASPECT_STENCIL_BIT) && (info.usage & VK_IMAGE_USAGE_SAMPLED_BIT) && !(waysAsked & Stencil)) {
+        info.pNext = &stencil;
     }
 
     VkPhysicalDeviceImageFormatInfo2 ask = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2, info.pNext};
@@ -291,7 +336,7 @@ HRESULT Image::make(VkFormat as, uint32_t less, VkImage& image, Memory& into) co
     VkMemoryDedicatedRequirements alone = {VK_STRUCTURE_TYPE_MEMORY_DEDICATED_REQUIREMENTS};
     VkMemoryRequirements2 needs = {VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2, &alone};
     gpu.vk.GetImageMemoryRequirements2(gpu.device, &which, &needs);
-    if (!gpu.allocate(needs.memoryRequirements, Use::Image, alone.prefersDedicatedAllocation, image, into) ||
+    if (!gpu.allocate(needs.memoryRequirements, Use::Image, alone.prefersDedicatedAllocation, image, into, grow) ||
         gpu.vk.BindImageMemory(gpu.device, image, into.memory, into.offset) != VK_SUCCESS) {
         gpu.vk.DestroyImage(gpu.device, image, nullptr);
         gpu.release(into);
@@ -306,11 +351,24 @@ HRESULT Image::make(VkFormat as, uint32_t less, VkImage& image, Memory& into) co
     return S_OK;
 }
 
-void Image::become(VkImage image, const Memory& now, VkFormat as, uint32_t less) {
+// Whether nothing more has to be asked for before a view may have this format.
+bool Image::viewable(VkFormat as) const {
+    VkFormat family[8];
+    if (!format.typeless && !dxgiOwner) return true;
+    for (bool all : {false, true}) {
+        const uint32_t count = formatFamily(desc.format, all, family);
+        if (std::find(family, family + count, as) != family + count) return !all;
+    }
+    return true;
+}
+
+void Image::become(VkImage image, const Memory& now, VkFormat as, uint32_t less, uint8_t more) {
     Guard guard(gpu.viewsLock);
+    ways |= more;
     std::vector<VkImageView> old;
     for (View* v : views)
-        if (v->view) old.push_back(std::exchange(v->view, VK_NULL_HANDLE));
+        for (VkImageView* had : {&v->view, &v->more})
+            if (*had) old.push_back(std::exchange(*had, VK_NULL_HANDLE));
     gpu.later([gpu = &gpu, old = std::move(old), handle = handle, memory = memory] {
         for (auto v : old) gpu->vk.DestroyImageView(gpu->device, v, nullptr);
         if (handle) gpu->vk.DestroyImage(gpu->device, handle, nullptr);
@@ -323,6 +381,71 @@ void Image::become(VkImage image, const Memory& now, VkFormat as, uint32_t less)
     absent = gone || !handle;
     altered = absent || instead;
     for (View* v : views) v->lookAgain();
+}
+
+bool Image::lessen(VkExtent2D size) {
+    forgetLittle();
+    inFull = true;
+    if (FAILED(make(keptAs(), 0, little.handle, little.memory, true, &size))) return false;
+    little.size = size;
+    VkImageViewUsageCreateInfo use = {VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO, nullptr, VK_IMAGE_USAGE_SAMPLED_BIT};
+    VkImageViewCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, &use};
+    info.image = little.handle;
+    info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    info.format = keptAs();
+    info.subresourceRange = {VkImageAspectFlags(depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT), 0, 1, 0, 1};
+    if (gpu.vk.CreateImageView(gpu.device, &info, nullptr, &little.seen) != VK_SUCCESS) {
+        forgetLittle();
+        return false;
+    }
+    little.serial = gpu.serial();
+    // Nobody has used it before, so this may go ahead of everything.
+    gpu.early([&](VkCommandBuffer c) {
+        VkImageMemoryBarrier2 b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+        b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        b.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+        b.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+        b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        b.image = little.handle;
+        b.subresourceRange = {format.aspects, 0, 1, 0, 1};
+        VkDependencyInfo d = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        d.imageMemoryBarrierCount = 1;
+        d.pImageMemoryBarriers = &b;
+        gpu.vk.CmdPipelineBarrier2(c, &d);
+    });
+    return true;
+}
+
+void Image::forgetLittle() {
+    inLittle = false;
+    if (!little.handle) return;
+    std::vector<VkImageView> old = {little.seen, little.whole};
+    {
+        Guard guard(gpu.viewsLock);
+        for (View* v : views)
+            if (v->littleView) old.push_back(std::exchange(v->littleView, VK_NULL_HANDLE));
+    }
+    gpu.later([gpu = &gpu, old = std::move(old), handle = little.handle, memory = little.memory] {
+        for (auto v : old) gpu->vk.DestroyImageView(gpu->device, v, nullptr);
+        gpu->vk.DestroyImage(gpu->device, handle, nullptr);
+        gpu->release(memory);
+    });
+    little = {};
+}
+
+VkImageView Image::drawable() {
+    if (little.whole && little.wholeOf == handle) return little.whole;
+    if (little.whole) gpu.later([gpu = &gpu, old = little.whole] { gpu->vk.DestroyImageView(gpu->device, old, nullptr); });
+    little.whole = VK_NULL_HANDLE;
+    VkImageViewUsageCreateInfo use = {VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO, nullptr,
+                                      VkImageUsageFlags(depth ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)};
+    VkImageViewCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, &use};
+    info.image = little.wholeOf = handle;
+    info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    info.format = keptAs();
+    info.subresourceRange = {format.aspects, 0, 1, 0, 1};
+    if (gpu.vk.CreateImageView(gpu.device, &info, nullptr, &little.whole) != VK_SUCCESS) little.whole = VK_NULL_HANDLE;
+    return little.whole;
 }
 
 bool Image::renew() {
@@ -592,8 +715,8 @@ bool View::look(VkImageViewType type, VkImageAspectFlags aspects, VkImageUsageFl
     swizzle_ = swizzle;
     Image& i = *resource->image();
     Guard guard(gpu.viewsLock);
-    // The store may put another image in its place, as long as it has not been found unfit for that.
-    if (gpu.store && !i.shared) {
+    // Another image may be put in its place, but for one that other devices see.
+    if (!i.shared) {
         i.views.push_back(this);
         listed_ = true;
     }
@@ -602,12 +725,13 @@ bool View::look(VkImageViewType type, VkImageAspectFlags aspects, VkImageUsageFl
 
 bool View::lookAgain() {
     Image& i = *resource->image();
+    seenAs = i.turned ? otherOrder(format.vk) : format.vk;
     if (!i.handle) return i.absent;
     VkImageViewUsageCreateInfo use = {VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO, nullptr, usage_};
     VkImageViewCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, &use};
     info.image = i.handle;
     info.viewType = type_;
-    info.format = format.vk;
+    info.format = seenAs;
     if (i.instead) {
         if (!smallerKind(format.vk)) {
             // The smaller format has no such numbers: it has to become what it was, before it is used.
@@ -616,6 +740,11 @@ bool View::lookAgain() {
             return true;
         }
         info.format = isLight(format.vk) ? VkFormat(i.instead + 1) : i.instead;
+    } else if (!i.shared) {
+        const uint8_t needed = aspects_ == VK_IMAGE_ASPECT_STENCIL_BIT ? Image::Stencil : i.depth || i.viewable(format.vk) ? 0 : Image::AllFormats;
+        i.waysAsked |= needed;
+        // It is there once the recording thread has made the image anew, before anything is done with it.
+        if (needed & ~i.ways) return true;
     }
     if (swizzle_) info.components = format.swizzle;
     uint32_t from = mip, count = mips, skipped = i.dropped + i.gone;
@@ -627,7 +756,28 @@ bool View::lookAgain() {
     }
     info.subresourceRange = {aspects_, from, count, layer, layers};
     if (gpu.vk.CreateImageView(gpu.device, &info, nullptr, &view) != VK_SUCCESS) view = VK_NULL_HANDLE;
+    serial = gpu.serial();
+    if (i.instead && i.halves()) {
+        info.subresourceRange.levelCount = 2;
+        if (gpu.vk.CreateImageView(gpu.device, &info, nullptr, &more) != VK_SUCCESS) more = VK_NULL_HANDLE;
+        moreSerial = gpu.serial();
+    }
     return view;
+}
+
+VkImageView View::small() {
+    const Image& i = *resource->image();
+    if (littleView || !i.little.handle) return littleView;
+    VkImageViewUsageCreateInfo use = {VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO, nullptr, usage_};
+    VkImageViewCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, &use};
+    info.image = i.little.handle;
+    info.viewType = type_;
+    info.format = seenAs;
+    if (swizzle_) info.components = format.swizzle;
+    info.subresourceRange = {aspects_, 0, 1, 0, 1};
+    if (gpu.vk.CreateImageView(gpu.device, &info, nullptr, &littleView) != VK_SUCCESS) littleView = VK_NULL_HANDLE;
+    littleSerial = gpu.serial();
+    return littleView;
 }
 
 View::~View() {
@@ -635,16 +785,17 @@ View::~View() {
         Guard guard(gpu.viewsLock);
         std::erase(resource->image()->views, this);
     }
-    if (!view && texels_.empty()) return;
-    gpu.later([gpu = &gpu, view = view, texels = std::move(texels_)] {
-        if (view) gpu->vk.DestroyImageView(gpu->device, view, nullptr);
+    if (!view && !littleView && texels_.empty()) return;
+    gpu.later([gpu = &gpu, view = view, more = more, small = littleView, texels = std::move(texels_)] {
+        for (auto v : {view, more, small})
+            if (v) gpu->vk.DestroyImageView(gpu->device, v, nullptr);
         for (auto& t : texels) gpu->vk.DestroyBufferView(gpu->device, t.view, nullptr);
     });
 }
 
-VkBufferView View::texels(const Slice& slice) {
+const View::Texels* View::texels(const Slice& slice) {
     for (auto& t : texels_)
-        if (t.slice == slice) return t.view;
+        if (t.slice == slice) return &t;
     // Contents that keep moving would leave a view behind for each place.
     if (texels_.size() >= 32) {
         gpu.later([gpu = &gpu, old = std::move(texels_)] {
@@ -659,9 +810,9 @@ VkBufferView View::texels(const Slice& slice) {
     // One view can only cover so many texels.
     info.range = std::min<VkDeviceSize>(bytes / format.bytes, gpu.caps.properties.limits.maxTexelBufferElements) * format.bytes;
     VkBufferView made = VK_NULL_HANDLE;
-    if (gpu.vk.CreateBufferView(gpu.device, &info, nullptr, &made) != VK_SUCCESS) return VK_NULL_HANDLE;
-    texels_.push_back({slice, made});
-    return made;
+    if (gpu.vk.CreateBufferView(gpu.device, &info, nullptr, &made) != VK_SUCCESS) return nullptr;
+    texels_.push_back({slice, made, gpu.serial()});
+    return &texels_.back();
 }
 
 namespace {

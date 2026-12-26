@@ -7,6 +7,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -56,6 +57,51 @@ struct Chunk {
     bool alone = false;  // made for one resource, and gone with it
     bool leaving = false;  // about to be emptied: nothing new goes here
     ULONGLONG emptySince = 0;
+    // All of it as one buffer, once there are places for buffers in it.
+    VkBuffer buffer = VK_NULL_HANDLE;
+    uint64_t serial = 0;
+};
+
+struct Slab;
+struct Shelf;
+
+// Where the contents of a buffer are at present.
+struct Slice {
+    VkBuffer buffer = VK_NULL_HANDLE;
+    VkDeviceSize offset = 0;
+    uint8_t* mapped = nullptr;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    uint64_t serial = 0;  // of [buffer], whose handle another may have when it is gone
+    Slab* slab = nullptr;
+    uint32_t place = 0;
+    bool operator==(const Slice& o) const { return serial == o.serial && offset == o.offset; }
+};
+
+// Several places of one size next to each other.
+struct Slab {
+    Memory memory;
+    uint32_t count = 1, out = 0;   // of places, and of those that are not free
+    std::vector<uint32_t> free;
+    Shelf* shelf = nullptr;        // none for a place that stays with its buffer
+    size_t index = 0;
+    ULONGLONG idleSince = 0;
+};
+
+// All places of one size, for buffers that are written anew all the time. Every buffer of that size takes
+// from here and gives back to here: hardly ever are all of them written anew at once.
+struct Shelf {
+    Shelf(VkDeviceSize stride, Use use) : stride(stride), use(use) {}
+    const VkDeviceSize stride;
+    const Use use;
+    Mutex lock;
+    std::vector<std::unique_ptr<Slab>> slabs;
+    size_t first = 0;   // all before this one are full, so that the last ones empty
+    struct Retired {
+        Slab* slab;
+        uint32_t place;
+        uint64_t submission;
+    };
+    std::deque<Retired> retired;
 };
 
 struct StagingBlock {
@@ -107,6 +153,9 @@ struct Caps {
     bool pipelineLibrary = false, transformFeedback = false, customBorder = false, readsBlocks = false, depthClip = false, maintenance5 = false;
     bool drawParameters = false, stencilExport = false, robustness2 = false, attributeDivisor = false, layerFromVertex = false;
     bool samplerMinMax = false, mirrorClamp = false, pipelineCacheControl = false, conservative = false;
+    // Passes may lack what a pipeline was made to draw into, and pictures of the screen be seen in another format.
+    bool unusedAttachments = false, mutableScreen = false;
+    bool tellsWhenSeen = false;  // when a picture was first on the screen
 };
 
 // The way to the chip. All devices of a program go by the same one, so that a picture of one of
@@ -151,14 +200,28 @@ public:
     std::atomic<bool> shares = false;
 
     // ---- Memory ----
-    bool allocate(const VkMemoryRequirements& needs, Use use, bool alone, VkImage image, Memory& out);
+    // Unless it may [grow], only what is there already is given out.
+    bool allocate(const VkMemoryRequirements& needs, Use use, bool alone, VkImage image, Memory& out, bool grow = true);
     void release(const Memory& memory);
-    // A piece that is mostly empty and holds only what is [ours], by how much of each piece that is. It
-    // takes nothing new until this is asked again.
-    Chunk* sparsest(const std::map<Chunk*, VkDeviceSize>& ours);
+    // Has a piece emptied that is partly empty and holds only what is [ours], by how much of each piece
+    // that is: it takes nothing new until it is gone or told to [stay].
+    Chunk* clearOut(const std::map<Chunk*, VkDeviceSize>& ours);
+    Chunk* leaving();
+    void stay();
     bool createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, Use use, VkBuffer& buffer, Memory& memory);
     // Of all devices in the program.
     static inline std::atomic<uint64_t> taken = 0;
+
+    // ---- Places for buffers ----
+    // One that stays for as long as its buffer does.
+    bool place(VkDeviceSize size, Use use, Slice& out);
+    // One for contents that are written anew now and then. Any thread.
+    Shelf& shelf(VkDeviceSize size, Use use);
+    bool fresh(Shelf& shelf, Slice& out);
+    // Takes back either, for when the chip is done with [submission].
+    void retire(const Slice& slice, uint64_t submission);
+    // Tells apart what the driver may give the same handle to, one after the other.
+    uint64_t serial() { return serials_.fetch_add(1, std::memory_order_relaxed); }
 
     // Where textures go that nobody looks at. Null when they stay.
     std::unique_ptr<Store> store;
@@ -195,6 +258,9 @@ public:
     VkCommandBuffer takeEarly();
     Staging stage(VkDeviceSize size, VkDeviceSize alignment);
 
+    // Of sets alike there is one layout, so that what one shader looks at stays bound for the next.
+    VkDescriptorSetLayout setLayout(VkShaderStageFlags stages, const std::vector<VkDescriptorType>& types);
+
     // What the memory is taken for, for the app's report.
     struct Account {
         VkDeviceSize images = 0, targets = 0, buffers = 0, staging = 0, loose = 0;
@@ -210,17 +276,39 @@ public:
     // A command buffer that has begun; it is used again once its submission is over.
     VkCommandBuffer begin(std::deque<CommandPool>& pools);
 
-    void savePipelines(bool force);
+    // Keeps what the driver has made of shaders for the next run. Takes a while: not for a thread that draws.
+    void savePipelines();
     std::atomic<uint32_t> newPipelines = 0;
 
 private:
     void loadPipelines();
     VkCommandBuffer earlyCommands();
     int memoryType(uint32_t allowed, Use use) const;
-    VkDeviceSize pieceOf(uint32_t type, Use use) const;
+    void drop(const Chunk& c);
+    // Gives back what has been empty for a while.
+    void giveBack();
+    void closeMemory();
+    VkBuffer createWide(VkDeviceSize size) const;
+    void measureWide();
+    bool wide(VkDeviceSize size, Use use, Memory& out);
+    Slice sliceOf(Slab& s, uint32_t place, VkDeviceSize stride) const;
+    void takeBack(Shelf& shelf);
 
     Mutex memoryLock_;
     std::vector<std::unique_ptr<Chunk>> chunks_;
+    // What a buffer over a whole piece needs, and what it needs beyond its own length.
+    VkMemoryRequirements wide_ = {};
+    VkDeviceSize wideRest_ = 0;
+    std::atomic<uint64_t> serials_ = 1;
+
+    Mutex shelvesLock_;
+    std::map<std::pair<Use, VkDeviceSize>, std::unique_ptr<Shelf>> shelves_;
+    ULONGLONG shelvesAt_ = 0;
+    struct Parted {
+        uint64_t submission;
+        std::unique_ptr<Slab> slab;
+    };
+    std::deque<Parted> parted_;
 
     std::atomic<uint64_t> completed_ = 0;
 
@@ -235,13 +323,22 @@ private:
     std::deque<CommandPool> earlyPools_;
     VkCommandBuffer early_ = VK_NULL_HANDLE;
 
+    Mutex setLayoutsLock_;
+    std::map<std::pair<VkShaderStageFlags, std::vector<VkDescriptorType>>, VkDescriptorSetLayout> setLayouts_;
+
     Mutex stagingLock_;
     std::vector<std::unique_ptr<StagingBlock>> staging_;
     StagingBlock* filling_ = nullptr;
     static constexpr VkDeviceSize STAGING_BLOCK = 4 << 20;
 
-    ULONGLONG savedAt_ = 0;
+    size_t savedSize_ = 0;
 };
+
+// The file for this program in the folder for shaders, or nothing where there is no such folder.
+std::string keptPath(const char* ending);
+std::vector<char> readWhole(const std::string& path);
+// Written aside and then put in place: a game may be ended at any moment.
+bool writeWhole(const std::string& path, const std::vector<char>& data);
 
 constexpr VkBufferUsageFlags ALL_BUFFER_USES =
     VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT |

@@ -2,6 +2,8 @@
 // outside; without a place to keep them these tests only show that nothing changes.
 #include "check.h"
 
+#include "../src/blocks.h"
+
 namespace {
 
 constexpr UINT SIDE = 512;
@@ -127,25 +129,35 @@ namespace {
 
 // Squares in the largest mip, and nothing but grey in the others: whoever sees grey sees the wrong one.
 struct Squares {
+    int light = 200, dark = 40;
     P<ID3D11Texture2D> texture;
     P<ID3D11ShaderResourceView> view;
     P<ID3D11VertexShader> vs;
     P<ID3D11PixelShader> ps;
 
-    void make() {
+    void make(UINT mips = 5) {
         std::vector<uint32_t> texels[5];
         D3D11_SUBRESOURCE_DATA from[5] = {};
         for (UINT mip = 0; mip < 5; mip++) {
             UINT side = SIDE >> mip;
-            for (UINT i = 0; i < side * side; i++) texels[mip].push_back(0xFF000000 | 0x010101 * (mip ? 120 : (i % side / 8 + i / side / 8) % 2 ? 200 : 40));
+            for (UINT i = 0; i < side * side; i++) texels[mip].push_back(0xFF000000 | 0x010101 * (mip ? 120 : shade(i)));
             from[mip] = {texels[mip].data(), side * 4, 0};
         }
         D3D11_TEXTURE2D_DESC d = {SIDE, SIDE, 5, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_SHADER_RESOURCE, 0, 0};
+        d.MipLevels = mips;
         OK(device->CreateTexture2D(&d, from, &texture));
         OK(device->CreateShaderResourceView(texture, nullptr, &view));
         vs = vertexShader("float4 vs(uint i : SV_VertexID) : SV_Position { return float4(i == 2 ? 3 : -1, i == 1 ? 3 : -1, 0, 1); }");
         ps = pixelShader("Texture2D t : register(t0); SamplerState s : register(s0);"
                          "float4 ps(float4 p : SV_Position) : SV_Target { return t.SampleLevel(s, p.xy / 64, 0); }");
+    }
+    int shade(UINT i) const { return (i % SIDE / 8 + i / SIDE / 8) % 2 ? light : dark; }
+    // As a game does that puts another picture where the last one was.
+    void rewrite() {
+        std::swap(light, dark);
+        std::vector<uint32_t> texels;
+        for (UINT i = 0; i < SIDE * SIDE; i++) texels.push_back(0xFF000000 | 0x010101 * shade(i));
+        context->UpdateSubresource(texture, 0, nullptr, texels.data(), SIDE * 4, 0);
     }
     void draw(const Target& to, bool look) {
         context->ClearState();
@@ -162,10 +174,26 @@ struct Squares {
         auto p = look(t.texture);
         int worst = 0;
         for (UINT y = 0; y < 64; y++)
-            for (UINT x = 0; x < 64; x++) worst = std::max(worst, std::abs(int(p.at<uint32_t>(x, y) & 255) - ((x + y) % 2 ? 200 : 40)));
+            for (UINT x = 0; x < 64; x++) worst = std::max(worst, std::abs(int(p.at<uint32_t>(x, y) & 255) - ((x + y) % 2 ? light : dark)));
         if (worst > 10) FAIL("%s: off by %d", when, worst);
     }
 };
+
+// The files of the store, whose names begin with 32 digits.
+std::vector<std::string> kept() {
+    std::vector<std::string> all;
+    char folder[MAX_PATH];
+    const DWORD length = GetEnvironmentVariableA("GAMEDECK_TEXTURE_STORE", folder, sizeof folder);
+    if (!length || length >= sizeof folder) return all;
+    WIN32_FIND_DATAA found;
+    const HANDLE search = FindFirstFileA((std::string(folder) + "\\*").c_str(), &found);
+    if (search == INVALID_HANDLE_VALUE) return all;
+    do
+        if (strlen(found.cFileName) >= 32) all.push_back(std::string(folder) + "\\" + found.cFileName);
+    while (FindNextFileA(search, &found));
+    FindClose(search);
+    return all;
+}
 
 }  // namespace
 
@@ -356,6 +384,128 @@ TEST(kept_blocks) {
     }
 }
 
+TEST(kept_taken_apart) {
+    // Blocks of any kind there is, against what the chip makes of them.
+    constexpr UINT WIDE = 64, HIGH = 128;
+    uint32_t state = 77;
+    auto chance = [&] {
+        state ^= state << 13;
+        state ^= state >> 17;
+        return state ^= state << 5;
+    };
+    const struct {
+        DXGI_FORMAT format;
+        gd::Blocks kind;
+        int near;
+    } kinds[] = {{DXGI_FORMAT_BC2_UNORM, gd::Blocks::Bc2, 3}, {DXGI_FORMAT_BC3_UNORM, gd::Blocks::Bc3, 3}, {DXGI_FORMAT_BC7_UNORM, gd::Blocks::Bc7, 0}};
+    auto cs = computeShader("Texture2D<float4> t : register(t0); RWStructuredBuffer<uint> o : register(u0);"
+                            "[numthreads(8, 8, 1)] void cs(uint3 id : SV_DispatchThreadID) {"
+                            " uint4 c = uint4(t.Load(int3(id.xy, 0)) * 255 + 0.5); o[id.y * 64 + id.x] = c.r | c.g << 8 | c.b << 16 | c.a << 24; }");
+    for (auto& k : kinds) {
+        std::vector<uint32_t> blocks(WIDE / 4 * HIGH / 4 * 4);
+        for (auto& b : blocks) b = chance() ^ chance() << 7;
+        // The kind of a block is told by its lowest bit that is set.
+        if (k.kind == gd::Blocks::Bc7)
+            for (UINT i = 0; i < blocks.size(); i += 4) blocks[i] = (blocks[i] & ~255u) | ((blocks[i] | 1u) << (i / 4 % 8) & 255u);
+        std::vector<uint8_t> own(WIDE * HIGH * 4);
+        for (UINT y = 0; y < HIGH; y += 4) gd::plainOf(k.kind, reinterpret_cast<const uint8_t*>(&blocks[y / 4 * WIDE / 4 * 4]), WIDE, 4, &own[y * WIDE * 4], WIDE * 4);
+        D3D11_TEXTURE2D_DESC d = {WIDE, HIGH, 1, 1, k.format, {1, 0}, D3D11_USAGE_IMMUTABLE, D3D11_BIND_SHADER_RESOURCE, 0, 0};
+        D3D11_SUBRESOURCE_DATA from = {blocks.data(), WIDE * 4, 0};
+        P<ID3D11Texture2D> t;
+        OK(device->CreateTexture2D(&d, &from, &t));
+        P<ID3D11ShaderResourceView> view;
+        OK(device->CreateShaderResourceView(t, nullptr, &view));
+        auto out = buffer(nullptr, WIDE * HIGH * 4, D3D11_BIND_UNORDERED_ACCESS, D3D11_USAGE_DEFAULT, D3D11_RESOURCE_MISC_BUFFER_STRUCTURED, 4);
+        P<ID3D11UnorderedAccessView> uav;
+        OK(device->CreateUnorderedAccessView(out, nullptr, &uav));
+        ID3D11UnorderedAccessView* u = uav;
+        ID3D11ShaderResourceView* v = view;
+        context->ClearState();
+        context->CSSetShader(cs, nullptr, 0);
+        context->CSSetUnorderedAccessViews(0, 1, &u, nullptr);
+        context->CSSetShaderResources(0, 1, &v);
+        context->Dispatch(WIDE / 8, HIGH / 8, 1);
+        context->ClearState();
+        auto got = contents<uint8_t>(out);
+        int worst = 0;
+        size_t at = 0;
+        for (size_t i = 0; i < own.size(); i++)
+            if (int off = std::abs(int(got[i]) - int(own[i])); off > worst) worst = off, at = i;
+        if (worst > k.near) FAIL("format %d: off by %d at %u,%u", k.format, worst, UINT(at / 4 % WIDE), UINT(at / 4 / WIDE));
+    }
+}
+
+TEST(kept_halved) {
+    // Stripes two texels wide. Drawn at a quarter of its size, the chip looks between the two dark ones every
+    // time, though half of the picture is bright. With a mip of half the size it sees what is there.
+    constexpr UINT LARGE = 1024;
+    std::vector<uint32_t> stripes(LARGE * LARGE);
+    for (UINT i = 0; i < LARGE * LARGE; i++) stripes[i] = 0xFF000000 | 0x010101 * ((i + 1) / 2 % 2 ? 40 : 200);
+    D3D11_TEXTURE2D_DESC d = {LARGE, LARGE, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_SHADER_RESOURCE, 0, 0};
+    P<ID3D11Texture2D> t, layered;
+    OK(device->CreateTexture2D(&d, nullptr, &t));
+    context->UpdateSubresource(t, 0, nullptr, stripes.data(), LARGE * 4, 0);
+    // Another with mips of its own, each of its own brightness.
+    d.Width = d.Height = 64;
+    d.MipLevels = 4;
+    std::vector<uint32_t> even[4];
+    D3D11_SUBRESOURCE_DATA from[4] = {};
+    for (UINT mip = 0; mip < 4; mip++) {
+        even[mip].assign(64 * 64, 0xFF000000 | 0x010101 * (mip * 60));
+        from[mip] = {even[mip].data(), 256, 0};
+    }
+    OK(device->CreateTexture2D(&d, from, &layered));
+    P<ID3D11ShaderResourceView> view, other;
+    OK(device->CreateShaderResourceView(t, nullptr, &view));
+    OK(device->CreateShaderResourceView(layered, nullptr, &other));
+    D3D11_SAMPLER_DESC sd = {};
+    sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    sd.MaxLOD = D3D11_FLOAT32_MAX;
+    P<ID3D11SamplerState> sampler;
+    OK(device->CreateSamplerState(&sd, &sampler));
+    auto vs = vertexShader("float4 vs(uint i : SV_VertexID) : SV_Position { return float4(i == 2 ? 3 : -1, i == 1 ? 3 : -1, 0, 1); }");
+    const std::string head = "Texture2D a : register(t0); Texture2D b : register(t1); SamplerState s : register(s0); float4 ps(float4 p : SV_Position) : SV_Target { return ";
+    auto small = pixelShader((head + "a.Sample(s, p.xy / 256); }").c_str()), full = pixelShader((head + "a.Sample(s, p.xy / 1024); }").c_str());
+    auto level = pixelShader((head + "a.SampleLevel(s, p.xy / 256, 0); }").c_str());
+    auto both = pixelShader((head + "float4(a.Sample(s, p.xy / 256).r, b.Sample(s, p.xy / 16).r, 0, 1); }").c_str());
+    auto into = target(256, 256, DXGI_FORMAT_R8G8B8A8_UNORM, 1);
+    auto draw = [&](ID3D11PixelShader* ps) {
+        context->ClearState();
+        clear(into, 0, 0, 0, 0);
+        drawInto(into);
+        ID3D11ShaderResourceView* views[] = {view, other};
+        ID3D11SamplerState* s = sampler;
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context->VSSetShader(vs, nullptr, 0);
+        context->PSSetShader(ps, nullptr, 0);
+        context->PSSetShaderResources(0, 2, views);
+        context->PSSetSamplers(0, 1, &s);
+        context->Draw(3, 0);
+        return look(into.texture);
+    };
+    auto shown = [&](const char* when, int wanted, int instead) {
+        auto p = draw(small);
+        if (std::abs(int(p.at<uint32_t>(100, 100) & 255) - instead) > 6) PIXEL(p, 100, 100, wanted, wanted, wanted, 255, 6);
+        p = draw(full);
+        for (UINT x = 101; x < 105; x++) {
+            const int is = (x + 1) / 2 % 2 ? 40 : 200;
+            if (std::abs(int(p.at<uint32_t>(x, 100) & 255) - is) > 8) FAIL("%s: %u, not %d", when, p.at<uint32_t>(x, 100) & 255, is);
+        }
+        // Where the shader names the mip, and where the sampler is there for others too, all is as it was.
+        PIXEL(draw(level), 100, 100, 40, 40, 40, 255, 6);
+        PIXEL(draw(both), 100, 100, 40, 120, 0, 255, 6);
+    };
+    const char* smaller = getenv("GAMEDECK_TEXTURE_SMALL");
+    const int later = smaller && *smaller == '1' ? 120 : 40;
+    shown("at first", 40, later);  // if it is known from an earlier run it may be there already
+    for (int i = 0; i < 100; i++) {
+        draw(small);
+        frames(1);
+    }
+    shown("later", later, later);
+}
+
 TEST(kept_targets) {
     // Drawn into once, left alone, and then used in each of the ways there are.
     for (int way = 0; way < 4; way++) {
@@ -406,6 +556,115 @@ TEST(kept_many) {
         for (size_t i = 0; i < views.size(); i += 2) sampled(views[i], 0, 6, "one of many");
         all.pop_back();
         views.pop_back();
+    }
+}
+
+TEST(kept_reloaded) {
+    // As after the death of a character: what was put away is needed all at once, far more than one
+    // submission brings back, and some of it is written anew before it is back.
+    constexpr int COUNT = 8;
+    Squares all[COUNT];
+    Target seen[COUNT];
+    for (int i = 0; i < COUNT; i++) {
+        all[i].light -= i * 3;
+        all[i].dark += i * 3;
+        all[i].make();
+        if (!all[i].view) return;
+        seen[i] = target(64, 64);
+    }
+    for (int round = 0; round < 2; round++) {
+        // Drawn into all the time, for what is missing not to be waited for, but nobody looks at the textures.
+        for (int n = 0; n < 60; n++) {
+            for (int i = 0; i < COUNT; i++) all[i].draw(seen[i], false);
+            frames(1);
+        }
+        for (int n = 0; n < 30; n++) {
+            for (int i = 0; i < COUNT; i++) {
+                if (i % 4 == round && n == i / 4) all[i].rewrite();
+                all[i].draw(seen[i], true);
+            }
+            frames(1);
+        }
+        for (int i = 0; i < COUNT; i++) {
+            char when[64];
+            snprintf(when, sizeof when, "texture %d in round %d", i, round);
+            all[i].check(seen[i], when);
+        }
+    }
+}
+
+TEST(kept_long) {
+    // A long game: again and again textures are put away and needed at once, and now and then something goes
+    // wrong just then. The files cannot be opened, there is no memory, or no room on the disk for what is new.
+    // Whatever it was, once it is over each of them is whole again.
+    constexpr int COUNT = 8;
+    Squares all[COUNT];
+    Target seen[COUNT];
+    for (int i = 0; i < COUNT; i++) {
+        all[i].light -= i * 3 + 1;
+        all[i].dark += i * 3 + 1;
+        all[i].make(i % 2 ? 1 : 5);
+        if (!all[i].view) return;
+        seen[i] = target(64, 64);
+    }
+    const auto draw = [&](bool look, ULONGLONG time) {
+        for (const ULONGLONG from = GetTickCount64(); GetTickCount64() - from < time;) {
+            for (int i = 0; i < COUNT; i++) all[i].draw(seen[i], look);
+            frames(1);
+        }
+    };
+    static const char* const troubles[] = {"nothing", "files that cannot be opened", "no memory", "a full disk"};
+    for (int round = 0; round < 12; round++) {
+        draw(false, 700);
+        const int trouble = round % 4;
+        std::vector<HANDLE> held;
+        if (trouble == 1)
+            for (auto& path : kept()) held.push_back(CreateFileA(path.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr));
+        else if (trouble) SetEnvironmentVariableA("GAMEDECK_TEST_SHORT", trouble == 2 ? "1" : "2");
+        draw(true, 200);
+        // What the game writes has to go somewhere.
+        if (trouble != 2) all[round % COUNT].rewrite();
+        draw(true, 100);
+        for (HANDLE h : held)
+            if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+        SetEnvironmentVariableA("GAMEDECK_TEST_SHORT", nullptr);
+        draw(true, 700);
+        for (int i = 0; i < COUNT; i++) {
+            char when[96];
+            snprintf(when, sizeof when, "texture %d in round %d, after %s", i, round, troubles[trouble]);
+            all[i].check(seen[i], when);
+        }
+    }
+}
+
+TEST(kept_lost) {
+    // Somebody has deleted what lay on the disk: what is left of a texture is drawn, not a black one, and what the
+    // game writes from then on is there as ever.
+    const auto nameOf = [](const std::string& path) { return path.substr(path.find_last_of('\\') + 1, 32); };
+    std::vector<std::string> before;
+    for (auto& path : kept()) before.push_back(nameOf(path));
+    Squares squares[3];
+    Target seen = target(64, 64);
+    for (auto& s : squares) {
+        s.light -= int(&s - squares) * 5 + 2;
+        s.make();
+        if (!s.view) return;
+    }
+    frames(80);
+    for (auto& path : kept())
+        if (std::find(before.begin(), before.end(), nameOf(path)) == before.end()) DeleteFileA(path.c_str());
+    for (auto& s : squares) {
+        for (int n = 0; n < 10; n++) {
+            s.draw(seen, true);
+            frames(1);
+        }
+        context->ClearState();
+        const auto p = look(seen.texture);
+        const int middle = int(p.at<uint32_t>(32, 32) & 255);
+        if (middle < 30 || middle > 210) FAIL("a lost texture is drawn as %d", middle);
+        s.rewrite();
+        s.draw(seen, true);
+        s.check(seen, "written anew after it was lost");
     }
 }
 

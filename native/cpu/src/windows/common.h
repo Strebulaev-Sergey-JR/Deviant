@@ -1,13 +1,19 @@
 // What the libraries for 32-bit and for 64-bit programs share.
 #pragma once
 #include "../cpu.h"
+#include "modules.h"
 #include "nt.h"
 #include "pages.h"
+#include "places.h"
+#include "watch.h"
 
 namespace cpu {
 
 Machine& machine();
 Pages& pages();
+Modules& modules();
+Places& places();
+Watch& watch();
 bool begin(bool wide, bool (*foreign)(void*, uint64_t) = nullptr, const void* leave = nullptr);
 
 // What programs are told about the processor.

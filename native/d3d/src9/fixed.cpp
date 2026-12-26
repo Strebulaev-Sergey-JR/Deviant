@@ -201,8 +201,8 @@ public:
     std::optional<Translated> run() {
         begin();
         uint32_t places = fixedPlaces(k_);
-        Id diffuse = load(v4(), input(PLACE_COLOR0, pixel_.flat));
-        Id specular = places >> PLACE_COLOR1 & 1 ? load(v4(), input(PLACE_COLOR1, pixel_.flat)) : all(0);
+        Id diffuse = colourInput(PLACE_COLOR0, pixel_.flat);
+        Id specular = places >> PLACE_COLOR1 & 1 ? colourInput(PLACE_COLOR1, pixel_.flat) : all(0);
         Id current = diffuse, temp = all(0), bend = 0, dim = 0;
         for (uint32_t i = 0; i < 8; i++) {
             auto& t = k_.stages[i];
@@ -232,10 +232,10 @@ public:
                 case D3DTA_DIFFUSE: v = diffuse; break;
                 case D3DTA_CURRENT: v = current; break;
                 case D3DTA_TEXTURE: v = texture; break;
-                case D3DTA_TFACTOR: v = extra(offsetof(PixelExtra, factor)); break;
+                case D3DTA_TFACTOR: v = extraColour(offsetof(PixelExtra, factor)); break;
                 case D3DTA_SPECULAR: v = specular; break;
                 case D3DTA_TEMP: v = temp; break;
-                default: v = extra(offsetof(PixelExtra, constants) + i * 16); break;
+                default: v = extraColour(offsetof(PixelExtra, constants) + i * 16); break;
                 }
                 if (which & D3DTA_COMPLEMENT) v = sub(all(1), v);
                 if (which & D3DTA_ALPHAREPLICATE) v = splat(part(v, 3));
@@ -261,7 +261,7 @@ public:
                 }
                 case D3DTOP_BLENDDIFFUSEALPHA: return blend(diffuse);
                 case D3DTOP_BLENDTEXTUREALPHA: return blend(texture);
-                case D3DTOP_BLENDFACTORALPHA: return blend(extra(offsetof(PixelExtra, factor)));
+                case D3DTOP_BLENDFACTORALPHA: return blend(extraColour(offsetof(PixelExtra, factor)));
                 case D3DTOP_BLENDCURRENTALPHA: return blend(current);
                 case D3DTOP_BLENDTEXTUREALPHAPM: return add(one(), scale(two(), sub(f(1), part(texture, 3), 1)));
                 case D3DTOP_MODULATEALPHA_ADDCOLOR: {

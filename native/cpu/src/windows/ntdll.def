@@ -4,22 +4,32 @@ EXPORTS
     NtAllocateVirtualMemoryEx
     NtClose
     NtContinue
+    NtCreateFile
+    NtCreateThreadEx
     NtFreeVirtualMemory
     NtGetContextThread
+    NtGetNextThread
     NtOpenThread
     NtProtectVirtualMemory
     NtRaiseException
+    NtReadFile
     NtQueryInformationThread
+    NtQuerySystemInformation
     NtQueryVirtualMemory
     NtResumeThread
+    NtSetInformationThread
     NtSuspendThread
     NtTerminateProcess
+    NtTerminateThread
+    NtWriteFile
+    NtWaitForSingleObject
     NtYieldExecution
     RtlAllocateHeap
     RtlCreateHeap
     RtlFreeHeap
     RtlQueryEnvironmentVariable_U
     RtlInitUnicodeString
+    RtlDllShutdownInProgress
     RtlWaitOnAddress
     RtlWakeAddressAll
     RtlWakeAddressSingle

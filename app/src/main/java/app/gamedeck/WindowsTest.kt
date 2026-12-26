@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import app.gamedeck.play.GameActivity
+import app.gamedeck.play.Parts
 import java.util.concurrent.Executors
 
 /** A first check that Windows programs run on this phone, with a report that can be sent on. */
@@ -18,6 +20,9 @@ object WindowsTest {
         private set
     var listener: (() -> Unit)? = null
 
+    /** Whether the player has the page with the report before him. */
+    @Volatile var watched = false
+
     fun start(context: Context) {
         if (running) return
         running = true
@@ -26,6 +31,8 @@ object WindowsTest {
         val app = Language.wrap(context.applicationContext)
         worker.execute {
             val wine = Wine(app)
+            // One that waits in the background shares Windows with this, and must not end with it.
+            val playing = GameActivity.running(app)
             var last = ""
             val lines = mutableListOf(report)
 
@@ -42,26 +49,42 @@ object WindowsTest {
             }
 
             try {
-                WindowsRuntime.install(app, ::show)
-                show(app.getString(R.string.preparing_windows))
-                timed(::show, "Windows is set up") { wine.prepare() }
+                // By what the last game has left in Wine's log, which begins anew here.
+                if (!playing) Parts.judge(app, wine.log)
+                Ready.alone(app, ::show) {
+                    WindowsRuntime.install(app, ::show)
+                    show(app.getString(R.string.preparing_windows))
+                    timed(::show, "Windows is set up") { wine.prepare() }
+                }
                 timed(::show, "A 64-bit program ran") { show(wine.run(120, "cmd.exe", "/c", "ver")) }
                 // This one is made for a PC processor, so it only runs if translation works.
                 timed(::show, "A 32-bit PC program ran") {
                     show(wine.run(120, "C:\\windows\\syswow64\\cmd.exe", "/c", "ver"))
+                }
+                if (!playing) {
+                    Drivers.time(app, ::show)
+                    CSharp.check(app, { watched }, ::show)
                 }
                 show("Everything works")
             } catch (e: Exception) {
                 show("Failed: ${e.message}")
                 if (wine.log.isFile) show(wine.log.readText().takeLast(4000))
             } finally {
-                wine.stop()
-                main.post {
-                    running = false
-                    listener?.invoke()
+                try {
+                    end(app, wine)
+                } finally {
+                    main.post {
+                        running = false
+                        listener?.invoke()
+                    }
                 }
             }
         }
+    }
+
+    /** Ends what is left of Windows, but not under a game: one may have been started meanwhile. */
+    private fun end(context: Context, wine: Wine) {
+        if (!GameActivity.running(context)) Ready.alone(context, {}) { if (!GameActivity.running(context)) wine.stop() }
     }
 
     private fun timed(show: (String) -> Unit, done: String, work: () -> Unit) {

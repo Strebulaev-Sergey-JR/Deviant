@@ -4,6 +4,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "cpu.h"
+
 namespace cpu::system {
 
 uint32_t* takeCodeRoom(size_t size);
@@ -15,16 +17,38 @@ void giveRoom(void* room, size_t size);
 void emptyRoom(void* from, size_t size);
 // New code was written there: the processor may still know what it was before.
 void clean(uint32_t* from, uint32_t* to);
+// The same for single words here and there.
+void cleanWords(uint32_t* const* words, size_t count);
 // Counts up all the time.
 uint64_t ticks();
-// Sleeps for as long as the value is the one given, or shorter.
-void waitWhile(const uint32_t* value, uint32_t is);
+// Sleeps for as long as the value is the one given, or shorter: never longer than so many thousandths of a second.
+void waitWhile(const uint32_t* value, uint32_t is, uint32_t longest = 10);
+// What could still be had without anybody else losing theirs, in bytes, or 0 if nobody knows.
+uint64_t freeMemory();
 void wake(const uint32_t* value);
 void wakeAll(const uint32_t* value);
 
-// Whether plain loads with a fence behind them take less time here than loads that ask for order
-// themselves. Neither way is the better one on all processors, so both are tried for a moment.
-bool fencesAreFaster(bool newer);
+// Starts a thread for work that can wait. It leaves the fast cores to the program, where there are others.
+bool startThread(void (*work)(void*), void* with);
+
+// Moves this thread to the fastest core for as long as it exists, where that can be told.
+class FastestCore {
+public:
+    FastestCore();
+    ~FastestCore();
+    FastestCore(const FastestCore&) = delete;
+
+private:
+    uint64_t before = 0;  // the cores it could use, if that was changed
+};
+
+// What this processor has.
+Extras extras();
+// Finds out how it keeps the order of memory at the least cost. No way is the best one on all of them,
+// so each is tried for a moment. `newer` tells whether it may use the loads of ARMv8.3, and
+// `extras.offsets` is taken back where those are slower with a distance.
+// What each way took is told as well.
+OrderCosts fastestOrder(Options& options, bool newer);
 
 double sine(double);
 double cosine(double);
@@ -43,6 +67,8 @@ uint32_t self();
 // stands still.
 struct Seen { uint32_t owner = 0, turn = 0; uint64_t since = 0; };
 bool rescue(Lock& lock, Seen& seen);
+// The owner of a lock while a handler of signals has it. That is no thread to let go on.
+constexpr uint32_t PASSING = ~1u;
 
 // The lower half of the word is the thread that has it, so that this is known at any moment, and one
 // more where somebody waits. Numbers of threads are even. The upper half is who gets it next, if
@@ -54,6 +80,14 @@ public:
         uint64_t now = 0;
         if (!change(now, me)) wait(now, me);
         __atomic_store_n(&turn, turn + 1, __ATOMIC_RELAXED);
+    }
+    // Only if nobody has it.
+    bool tryLock() { return tryLock(self()); }
+    bool tryLock(uint32_t me) {
+        uint64_t now = 0;
+        if (!change(now, me)) return false;
+        __atomic_store_n(&turn, turn + 1, __ATOMIC_RELAXED);
+        return true;
     }
     void unlock() {
         uint64_t now = __atomic_load_n(&word, __ATOMIC_RELAXED);
@@ -70,12 +104,25 @@ public:
         }
     }
 
+    // Gives it back without asking anything of the system. Whoever fell asleep meanwhile looks again soon.
+    void drop() {
+        uint64_t now = __atomic_load_n(&word, __ATOMIC_RELAXED);
+        while (!change(now, 0)) {}
+    }
+
 private:
     friend bool rescue(Lock&, Seen&);
     bool change(uint64_t& now, uint64_t next) {
         return __atomic_compare_exchange_n(&word, &now, next, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
     }
     void wait(uint64_t now, uint32_t me) {
+        // Mostly the other is done before this thread would be asleep.
+        constexpr int TURNS = 200;
+        for (int n = 0; n < TURNS && !(now & 1) && !(now >> 32); n++) {
+            if (now == 0 && change(now, me)) return;
+            asm volatile("yield");
+            now = __atomic_load_n(&word, __ATOMIC_RELAXED);
+        }
         Seen seen;
         for (;;) {
             // Others may be waiting as well, so whoever waited wakes the next one.

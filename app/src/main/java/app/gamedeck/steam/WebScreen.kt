@@ -113,7 +113,7 @@ open class WebScreen(
     private fun load(into: WebView) {
         panel.busy()
         into.stopLoading()
-        page.ask({ if (page.signedOut) null else WebSession.get(page.session) }) { result ->
+        page.ask({ if (page.signedOut) null else WebSession.get(page.activity, page.session) }) { result ->
             if (into !== web) return@ask
             result.onSuccess {
                 if (it != null) SteamWeb.applyCookies(it)

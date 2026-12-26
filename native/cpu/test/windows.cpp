@@ -127,6 +127,78 @@ static void codeForThreads() {
     VirtualFree(code, 0, MEM_RELEASE);
 }
 
+// A function that runs a lot, in a page where others are still being written. Once that is over it has
+// to be as fast as before.
+static void codeBesideWrites() {
+    auto* const code = static_cast<uint8_t*>(VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    // mov ecx, 100000; xor eax, eax; again: add eax, ecx; dec ecx; jnz again; ret
+    const uint8_t adds[] = {0xB9, 0xA0, 0x86, 1, 0, 0x31, 0xC0, 0x01, 0xC8, 0xFF, 0xC9, 0x75, 0xFA, 0xC3};
+    memcpy(code, adds, sizeof(adds));
+    LARGE_INTEGER rate;
+    QueryPerformanceFrequency(&rate);
+    bool good = true;
+    const auto time = [&](int times) {
+        LARGE_INTEGER from, to;
+        QueryPerformanceCounter(&from);
+        for (int n = 0; n < times; n++) good &= Function(code)() == 705082704;
+        QueryPerformanceCounter(&to);
+        return double(to.QuadPart - from.QuadPart) * 1e6 / double(rate.QuadPart) / times;
+    };
+    const double alone = time(100);
+    double beside = 0;
+    for (int n = 0; n < 1000; n++) {
+        uint8_t* const at = code + 1024 + n % 64 * 16;
+        const uint8_t gives[] = {0xB8, uint8_t(n), uint8_t(n >> 8), 0, 0, 0xC3};
+        memcpy(at, gives, sizeof(gives));
+        good &= Function(at)() == n;
+        if (n % 100 == 99) beside += time(1) / 10;
+    }
+    Sleep(400);
+    time(10);
+    const double after = time(100);
+    printf("       a function took %.0f us alone, %.0f beside others being written, %.0f after that\n", alone, beside, after);
+    check("code beside code that is written", good);
+    VirtualFree(code, 0, MEM_RELEASE);
+}
+
+// Methods that a program writes while it runs lie in small pieces between numbers that change all the
+// time, on pages where all of that is allowed. Some threads run what counts beside itself, and one
+// writes a method there that it runs at once.
+static void codeBesideNumbers() {
+    constexpr int TURNS = 20000;
+    const DWORD start = GetTickCount();
+    for (int count = 1; count <= 2; count++) {
+        auto* const page = static_cast<uint8_t*>(VirtualAlloc(nullptr, 8192, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+        std::atomic<int> wrong = 0;
+        std::vector<std::thread> all;
+        for (int t = 0; t < count; t++) all.emplace_back([&, t] {
+            // The last of them reaches into the next page, and so does its number.
+            uint8_t* const own = page + (t ? 4096 - 16 : 256);
+            // lock inc dword ptr [own + 32]; mov eax, [own + 32]; ret
+            uint8_t counts[] = {0xF0, 0xFF, 0x05, 0, 0, 0, 0, 0x8B, 0x05, 0, 0, 0, 0, 0xC3};
+            const auto place = [&](int end) { return sizeof(void*) == 8 ? uint32_t(32 - end) : uint32_t(uintptr_t(own + 32)); };
+            const uint32_t first = place(7), second = place(13);
+            memcpy(counts + 3, &first, 4);
+            memcpy(counts + 9, &second, 4);
+            memcpy(own, counts, sizeof(counts));
+            for (int n = 1; n <= TURNS; n++) wrong += Function(own)() != n;
+        });
+        all.emplace_back([&] {
+            for (int n = 0; n < TURNS; n++) {
+                uint8_t* const own = page + 1024 + n % 32 * 32;
+                const uint8_t gives[] = {0xB8, uint8_t(n), uint8_t(n >> 8), 0, 0, 0xC3};
+                memcpy(own, gives, sizeof(gives));
+                wrong += Function(own)() != n;
+            }
+        });
+        for (auto& t : all) t.join();
+        if (wrong) printf("       %d calls gave something else with %d threads\n", int(wrong), count);
+        check(count == 1 ? "code between numbers" : "code between numbers of two threads", !wrong);
+        VirtualFree(page, 0, MEM_RELEASE);
+    }
+    printf("       that took %lu ms\n", GetTickCount() - start);
+}
+
 static void threads() {
     std::atomic<int> sum = 0;
     long plain = 0;
@@ -161,6 +233,209 @@ static void threads() {
     }
     giver.join();
     check("memory seen in order", good);
+}
+
+// Compilers may list the places where order matters. This program has such a list for the two functions
+// here: only what is done with the flag is on it.
+#ifdef _WIN64
+#define NAME(name) #name
+#define LIST ".long 320\n .zero 252\n .quad told_list\n .zero 56\n"
+__asm__(R"(
+    .text
+told_start:
+    .globl toldGive, toldTake
+toldGive:
+    movl %r8d, (%rcx)
+    movl %r8d, 128(%rcx)
+told_give:
+    movl %r8d, (%rdx)
+    ret
+toldTake:
+told_take:
+    movl (%rdx), %eax
+    movl (%rcx), %r8d
+    movl 128(%rcx), %r9d
+    subl %eax, %r8d
+    subl %eax, %r9d
+    orl %r9d, %r8d
+    movl %r8d, 256(%rcx)
+    ret
+told_end:
+)");
+#else
+#define NAME(name) "_" #name
+#define LIST ".long 192\n .zero 156\n .long told_list\n .zero 28\n"
+__asm__(R"(
+    .text
+told_start:
+    .globl _toldGive, _toldTake
+_toldGive:
+    movl 4(%esp), %ecx
+    movl 8(%esp), %edx
+    movl 12(%esp), %eax
+    movl %eax, (%ecx)
+    movl %eax, 128(%ecx)
+told_give:
+    movl %eax, (%edx)
+    ret
+_toldTake:
+    movl 4(%esp), %ecx
+    movl 8(%esp), %edx
+    pushl %esi
+told_take:
+    movl (%edx), %eax
+    movl (%ecx), %edx
+    movl 128(%ecx), %esi
+    subl %eax, %edx
+    subl %eax, %esi
+    orl %esi, %edx
+    movl %edx, 256(%ecx)
+    popl %esi
+    ret
+told_end:
+)");
+#endif
+__asm__(".section .rdata,\"dr\"\n .p2align 4\n .globl " NAME(_load_config_used) "\n" NAME(_load_config_used) ":\n" LIST R"(
+    .p2align 2
+told_list:
+    .long 24, 0x10000
+    .rva told_places
+    .long 8
+    .rva told_range
+    .long 8
+told_places:
+    .rva told_give, told_take
+told_range:
+    .rva told_start
+    .long told_end - told_start
+    .text
+)");
+extern "C" void toldGive(uint32_t* data, uint32_t* flag, uint32_t number);
+extern "C" uint32_t toldTake(uint32_t* data, uint32_t* flag);  // the flag; data[64] is below zero if the data is older
+
+static void told() {
+    constexpr uint32_t COUNT = 2000000;
+    alignas(64) static uint32_t data[96];
+    alignas(64) static uint32_t flag;
+    std::thread giver([] { for (uint32_t n = 1; n <= COUNT; n++) toldGive(data, &flag, n); });
+    uint32_t stale = 0;
+    for (uint32_t seen = 0; seen < COUNT;) {
+        seen = toldTake(data, &flag);
+        stale += data[64] >> 31;
+    }
+    giver.join();
+    if (stale) printf("       %u times the data was older than the flag\n", stale);
+    check("order where the program asks for it", !stale);
+    int about[4];
+    __cpuid(about, 0x40000000);
+    if (about[1] != 0x69766544) return;
+    __cpuid(about, 0x40000001);
+    printf("       order of memory: way %x, %d modules tell where it matters\n", about[0], about[1]);
+    check("a program that tells where order matters", about[1] >= 1);
+    printf("       %d parts ran often and were translated as a whole\n", about[2]);
+    check("code that runs often", about[2] >= 1);
+}
+
+// A jump that is never taken may lead anywhere, for example into numbers. Whoever reads ahead there
+// must leave them as they are.
+static void jumpNowhere() {
+    constexpr size_t PAGE = 0x1000;
+    auto* const memory = static_cast<uint8_t*>(VirtualAlloc(nullptr, 2 * PAGE, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
+    DWORD before;
+    VirtualProtect(memory + PAGE, PAGE, PAGE_READWRITE, &before);
+    static const uint8_t code[] = {
+        0x55,                           // push rbp
+#ifdef _WIN64
+        0x48,
+#endif
+        0x89, 0xE5,                     // mov rbp, rsp
+        0xEB, 0x00,                     // jmp to the next instruction, where new code starts
+        0x8B, 0x45, sizeof(void*),      // mov eax, [rbp + ...]: the return address, which is not zero
+        0x85, 0xC0,                     // test eax, eax
+        0x75, 0x05,                     // jnz over the next jump
+        0xE9, 0, 0, 0, 0,               // jmp into the numbers
+        0x5D, 0xC3};                    // pop rbp; ret
+    memcpy(memory, code, sizeof(code));
+    const int32_t distance = int32_t(PAGE + 64 - (sizeof(code) - 2));
+    memcpy(memory + sizeof(code) - 6, &distance, 4);
+    FlushInstructionCache(GetCurrentProcess(), memory, sizeof(code));
+    const uint32_t got = reinterpret_cast<uint32_t (*)()>(memory)();
+    MEMORY_BASIC_INFORMATION info = {};
+    VirtualQuery(memory + PAGE, &info, sizeof(info));
+    if (info.Protect != PAGE_READWRITE) printf("       the numbers were left with protection %lx\n", info.Protect);
+    check("a jump into numbers that is never taken", got && info.Protect == PAGE_READWRITE);
+    VirtualFree(memory, 0, MEM_RELEASE);
+}
+
+// The last function of a page, with numbers behind it, as runtimes have it: their methods fill whole
+// blocks, and whose memory comes next is anybody's guess. The translator's own may.
+static void codeBeforeNumbers() {
+    constexpr size_t PAGE = 0x1000;
+    auto* const memory = static_cast<uint8_t*>(VirtualAlloc(nullptr, 2 * PAGE, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
+    DWORD before;
+    VirtualProtect(memory + PAGE, PAGE, PAGE_READWRITE, &before);
+    const auto gives = [](uint8_t* at, int number) {
+        const uint8_t code[] = {0xB8, uint8_t(number), uint8_t(number >> 8), 0, 0, 0xC3};
+        memcpy(at, code, sizeof(code));
+        return reinterpret_cast<int (*)()>(at)() == number;
+    };
+    bool good = true;
+    for (int n = 0; n < 8; n++) good &= gives(memory + PAGE - 6 - n * 6, n + 1);
+    MEMORY_BASIC_INFORMATION info = {};
+    VirtualQuery(memory + PAGE, &info, sizeof(info));
+    if (info.Protect != PAGE_READWRITE) printf("       the numbers were left with protection %lx\n", info.Protect);
+    check("code right before numbers", good && info.Protect == PAGE_READWRITE);
+
+    // One that lies in both pages, of which only the part in the second one changes.
+    VirtualProtect(memory + PAGE, PAGE, PAGE_EXECUTE_READWRITE, &before);
+    good = gives(memory + PAGE - 2, 1);
+    for (int n = 0; n < 200; n++) {
+        memory[PAGE] = uint8_t(n);
+        good &= reinterpret_cast<int (*)()>(memory + PAGE - 2)() == (n << 8 | 1);
+    }
+    check("code in two pages", good);
+    VirtualFree(memory, 0, MEM_RELEASE);
+}
+
+#ifndef _WIN64
+// Below a 32-bit program there is a 64-bit Windows, which keeps places in each thread for libraries that
+// ask for one. Whoever uses one without that shares it with the next library that does.
+static void places() {
+    // This thread as that Windows sees it. All of this lies where a 32-bit program can read it too.
+    const auto* const thread = reinterpret_cast<const uint8_t*>(__readfsdword(0xF70));
+    const auto* const process = *reinterpret_cast<const uint8_t* const*>(thread + 0x60);
+    const auto* const given = reinterpret_cast<const uint32_t*>(process + 0x80);
+    const auto* const what = reinterpret_cast<const uint64_t*>(thread + 0x1480);
+    int wrong = 0;
+    for (int n = 0; n < 64; n++) {
+        if (!what[n] || given[n / 32] >> n % 32 & 1) continue;
+        printf("       place %d of the thread is in use, but was given to nobody\n", n);
+        wrong++;
+    }
+    check("places of the thread", !wrong);
+}
+#endif
+
+// The translator's rooms for code are its own. A page of one that is kept from being written would
+// stop everybody as soon as the room is filled up to there.
+static void rooms() {
+    constexpr size_t ROOM = 128 << 20;
+    int broken = 0, parts = 0;
+    size_t size = 0;
+    void* whole = nullptr;
+    MEMORY_BASIC_INFORMATION info;
+    for (uint8_t *at = nullptr, *next; VirtualQuery(at, &info, sizeof(info)); at = next) {
+        next = static_cast<uint8_t*>(info.BaseAddress) + info.RegionSize;
+        if (next <= at) break;
+        if (info.State == MEM_FREE || info.AllocationProtect != PAGE_EXECUTE_READWRITE) continue;
+        if (info.AllocationBase != whole) size = 0, parts = 0;
+        whole = info.AllocationBase;
+        size += info.RegionSize;
+        parts++;
+        if (size >= ROOM && parts > 1) broken++;
+    }
+    if (broken) printf("       %d rooms are in parts\n", broken);
+    check("rooms for code are whole", !broken);
 }
 
 // How engines such as Unity hand their drawing over to a thread of its own: commands go into a ring,
@@ -398,6 +673,139 @@ static bool hasLongRegisters() {
     return (low & 6) == 6 && a[1] >> 5 & 1;
 }
 
+#ifdef _WIN64
+// Garbage collectors stop a thread and look for what its registers lead to. Here one register alone has
+// a number, while the thread runs code that nobody translated yet nearly all the time.
+constexpr uint64_t HELD = 0x5EC0DE5AFE123457;
+constexpr int PIECES = 1 << 16;
+static uint8_t* pieces;
+
+static DWORD WINAPI holding(void*) {
+    while (!finish) {
+        FlushInstructionCache(GetCurrentProcess(), pieces, PIECES * 16);
+        const uint8_t *at = pieces, *const end = pieces + PIECES * 16;
+        register uint64_t held __asm__("r13") = ~HELD;
+        __asm__ volatile(R"(
+            notq %%r13
+        1:  callq *%%rsi
+            addq $16, %%rsi
+            cmpq %%rdi, %%rsi
+            jne 1b
+            notq %%r13
+        )" : "+S"(at), "+r"(held) : "D"(end) : "rax", "cc", "memory");
+        if (held != ~HELD) return 1;
+    }
+    return 0;
+}
+
+static void collecting() {
+    pieces = static_cast<uint8_t*>(VirtualAlloc(nullptr, PIECES * 16, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    for (int n = 0; n < PIECES; n++) {
+        const uint8_t gives[] = {0xB8, uint8_t(n), uint8_t(n >> 8), 0, 0, 0xC3};
+        memcpy(pieces + n * 16, gives, sizeof(gives));
+    }
+    DWORD old;
+    VirtualProtect(pieces, PIECES * 16, PAGE_EXECUTE_READ, &old);
+    finish = false;
+    const HANDLE thread = CreateThread(nullptr, 0, holding, nullptr, 0, nullptr);
+    Sleep(50);
+    constexpr int TIMES = 3000;
+    int seen = 0;
+    for (int n = 0; n < TIMES; n++) {
+        CONTEXT context;
+        context.ContextFlags = CONTEXT_FULL;
+        SuspendThread(thread);
+        GetThreadContext(thread, &context);
+        seen += context.R13 == HELD;
+        ResumeThread(thread);
+        // Not always at the same moment of its work.
+        for (int wait = 0; wait < n % 50 * 20; wait++) _mm_pause();
+    }
+    finish = true;
+    DWORD result = 1;
+    WaitForSingleObject(thread, 20000);
+    GetExitCodeThread(thread, &result);
+    CloseHandle(thread);
+    printf("       the number in the register was seen %d of %d times\n", seen, TIMES);
+    // Now and then it is between two rounds.
+    check("what a stopped thread holds", !result && seen > TIMES / 100 * 97);
+    VirtualFree(pieces, 0, MEM_RELEASE);
+}
+
+// They also reckon with how much of its stack a thread uses. Unity's thought that one was enormous whose
+// code only counted, and collected no more until the memory was gone.
+static char *volatile stackLow, *volatile stackHigh;
+static volatile LONG64 counted;
+static volatile bool arrived;
+
+static DWORD WINAPI counting(void*) {
+    const auto* const block = reinterpret_cast<const NT_TIB*>(NtCurrentTeb());
+    stackLow = static_cast<char*>(block->StackLimit);
+    stackHigh = static_cast<char*>(block->StackBase);
+    for (;;) counted = counted * 3 + 1;
+}
+
+static void elsewhere() {
+    arrived = true;
+    ExitThread(7);
+}
+
+static void stoppedCounting() {
+    stackHigh = nullptr;
+    arrived = false;
+    const HANDLE thread = CreateThread(nullptr, 0, counting, nullptr, 0, nullptr);
+    while (!stackHigh) Sleep(1);
+    const auto isThere = [&](const CONTEXT& c) {
+        MEMORY_BASIC_INFORMATION code;
+        const char* const stack = reinterpret_cast<const char*>(c.Rsp);
+        return stack >= stackLow - 65536 && stack < stackHigh && VirtualQuery(reinterpret_cast<const void*>(c.Rip), &code, sizeof(code)) &&
+            code.AllocationBase == GetModuleHandleW(nullptr);
+    };
+    int right = 0;
+    constexpr int TIMES = 200;
+    CONTEXT context, again;
+    for (int n = 0; n < TIMES; n++) {
+        context.ContextFlags = again.ContextFlags = CONTEXT_FULL;
+        SuspendThread(thread);
+        const bool first = GetThreadContext(thread, &context);
+        // Stopped twice it stays where it is.
+        SuspendThread(thread);
+        ResumeThread(thread);
+        const bool second = GetThreadContext(thread, &again);
+        right += first && second && isThere(context) && context.Rsp == again.Rsp && context.Rip == again.Rip && context.Rax == again.Rax;
+        ResumeThread(thread);
+        if (n % 8 == 0) Sleep(1);
+    }
+    printf("       the stack and the place of a thread were right %d of %d times\n", right, TIMES);
+    check("the stack of a stopped thread", right == TIMES);
+    // What a collector pays for each thread and round, whatever there is to collect.
+    LARGE_INTEGER each, begun, now;
+    QueryPerformanceFrequency(&each);
+    QueryPerformanceCounter(&begun);
+    for (int n = 0; n < 1000; n++) {
+        SuspendThread(thread);
+        GetThreadContext(thread, &context);
+        ResumeThread(thread);
+    }
+    QueryPerformanceCounter(&now);
+    printf("       to stop a thread, look at it and let it go on takes %.1f us\n", double(now.QuadPart - begun.QuadPart) * 1000 / double(each.QuadPart));
+
+    SuspendThread(thread);
+    context.ContextFlags = CONTEXT_FULL;
+    GetThreadContext(thread, &context);
+    context.Rip = reinterpret_cast<DWORD64>(elsewhere);
+    context.Rsp = ((context.Rsp - 256) & ~15ull) - 8;
+    const bool set = SetThreadContext(thread, &context);
+    ResumeThread(thread);
+    DWORD result = 0;
+    const bool over = WaitForSingleObject(thread, 10000) == WAIT_OBJECT_0;
+    GetExitCodeThread(thread, &result);
+    if (!over) TerminateThread(thread, 0);
+    CloseHandle(thread);
+    check("a stopped thread goes on elsewhere", set && over && arrived && result == 7);
+}
+#endif
+
 int main() {
     // On a phone nobody sees what is printed: the device test reads this file.
     if (getenv("GAMEDECK_TEST_FILE")) freopen(getenv("GAMEDECK_TEST_FILE"), "w", stdout);
@@ -419,13 +827,25 @@ int main() {
     faults();
     changingCode();
     codeForThreads();
+    codeBesideWrites();
+    codeBesideNumbers();
+    jumpNowhere();
+    codeBeforeNumbers();
     threads();
     ring();
+    told();
     unevenLocks();
     stopping();
     // Wine 11.16 itself crashes some of the 64-bit threads that are stopped. The one in the app does not.
     if (getenv("GAMEDECK_TEST_NO_LOOKING")) printf("       threads are not looked at here\n");
     else looking();
+#ifdef _WIN64
+    // This takes a Wine that asks the translator, as the one in the app does.
+    if (getenv("GAMEDECK_TEST_STOPPED")) {
+        collecting();
+        stoppedCounting();
+    }
+#endif
 
     WNDCLASSW kind = {};
     kind.lpfnWndProc = procedure;
@@ -465,6 +885,18 @@ int main() {
 
     HMODULE const library = LoadLibraryA("winmm.dll");
     check("a library", library && GetProcAddress(library, "timeGetTime"));
+    rooms();
+#ifndef _WIN64
+    places();
+#endif
+    // What ran is kept for the next time once the program is quiet for a moment.
+    Sleep(2500);
+    int about[4];
+    __cpuid(about, 0x40000000);
+    if (about[1] == 0x69766544) {
+        __cpuid(about, 0x40000001);
+        printf("       %d stretches were translated ahead\n", about[3]);
+    }
     printf("%d failed\n", failures);
     return failures != 0;
 }

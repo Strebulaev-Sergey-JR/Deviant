@@ -41,6 +41,7 @@ struct Address {
     bool wide = false;      // computed in 64 bits
     bool small = false;     // computed in 16 bits, which only old code does
     int64_t offset = 0;
+    bool operator==(const Address&) const = default;
 };
 
 struct Instruction {
@@ -60,7 +61,7 @@ struct Instruction {
     bool byCount = false;  // shifted by CL
     uint8_t reads = 0, writes = 0;
     uint8_t vague = 0;     // left in a state the manual does not define
-    bool onStack = false;  // the address is known to lie on the stack
+    bool free = false;     // other threads need not see its loads and stores in order
     // Of AVX: one more register that is read, or none, one that chooses, both halves of 128 bits,
     // and the bit that mostly tells 64 from 32 bits.
     int8_t first = -1, mask = 0;

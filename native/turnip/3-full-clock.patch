@@ -1,0 +1,108 @@
+The chip runs at its full clock while it has a fair amount to draw, on the smallest Adreno 6xx.
+
+The kernel raises the clock only after the chip has been busy for a while and lowers it in each gap
+between two frames. Frames that are held for the screen always leave such gaps, and a phone was seen
+drawing for nine tenths of the time at the lowest of its six clocks. From six tenths on the work
+itself now asks for the highest clock, through the kernel's own way to ask, and goes on until so
+little is left that it would be little at the lowest clock too. Heat still has the last word, in the
+kernel. One that says no is not asked again. What was asked and answered is told in Wine's log.
+
+--- a/src/freedreno/vulkan/tu_knl_kgsl.cc
++++ b/src/freedreno/vulkan/tu_knl_kgsl.cc
+@@ -8,6 +8,7 @@
+ #include <linux/dma-heap.h>
+ #include <poll.h>
+ #include <stdint.h>
++#include <stdio.h>
+ #include <sys/ioctl.h>
+ #include <sys/mman.h>
+ 
+@@ -1494,6 +1495,63 @@ kgsl_bind_finalize(struct tu_kgsl_queue_submit *submit)
+    }
+ }
+ 
++/* The kernel's governor may leave the chip at its lowest clock although that is
++ * busy nearly all of the time: it lowers the clock in every gap between two
++ * frames, and whoever draws waits for the next picture of the screen and so
++ * leaves gaps. While the chip has a fair amount to do the work itself asks for
++ * the highest clock. What heat allows is up to the kernel even then, and it
++ * lets go by itself soon after the last work that asked.
++ *
++ * Returns the flag to submit with: none while there is little to draw, and
++ * none ever again after the kernel said no.
++ */
++static uint64_t
++kgsl_full_clock_flag(struct tu_queue *queue)
++{
++   const bool wanted = queue->device->autotune->is_chip_behind();
++   bool tell = false;
++
++   if (wanted != queue->full_clock && !queue->full_clock_error) {
++      struct kgsl_device_constraint_pwrlevel level = {
++         .level = KGSL_CONSTRAINT_PWR_MAX,
++      };
++      struct kgsl_device_constraint constraint = {
++         .type = wanted ? KGSL_CONSTRAINT_PWRLEVEL : KGSL_CONSTRAINT_NONE,
++         .context_id = queue->msm_queue_id,
++         .data = wanted ? &level : NULL,
++         .size = wanted ? sizeof(level) : 0,
++      };
++      struct kgsl_device_getproperty property = {
++         .type = KGSL_PROP_PWR_CONSTRAINT,
++         .value = &constraint,
++         .sizebytes = sizeof(constraint),
++      };
++
++      if (safe_ioctl(queue->device->physical_device->local_fd,
++                     IOCTL_KGSL_SETPROPERTY, &property))
++         queue->full_clock_error = errno;
++      queue->full_clock = wanted;
++      tell = queue->full_clock_changes++ < 4;
++   }
++
++   /* Seldom enough not to matter, and often enough to be seen in any report. */
++   const uint32_t submits = ++queue->full_clock_submits;
++   if (tell || (submits >= 256 && util_is_power_of_two_nonzero(submits))) {
++      fprintf(stderr,
++              "gamedeck: graphics chip: busy %u%% after %u submissions, full clock %s, changed %u times, the kernel said %s\n",
++              queue->device->autotune->get_chip_percent(), submits,
++              queue->full_clock ? "asked for" : "not asked for",
++              queue->full_clock_changes,
++              queue->full_clock_error     ? strerror(queue->full_clock_error)
++              : queue->full_clock_changes ? "yes"
++                                          : "nothing yet");
++   }
++
++   return queue->full_clock && !queue->full_clock_error
++             ? KGSL_CMDBATCH_PWR_CONSTRAINT
++             : 0;
++}
++
+ static VkResult
+ kgsl_queue_submit(struct tu_queue *queue, void *_submit,
+                   struct vk_sync_wait *waits, uint32_t wait_count,
+@@ -1662,7 +1720,7 @@ kgsl_queue_submit(struct tu_queue *queue, void *_submit,
+ 
+    if (submit->bind_cmds.size == 0) {
+       struct kgsl_gpu_command req = {
+-         .flags = KGSL_CMDBATCH_SUBMIT_IB_LIST,
++         .flags = KGSL_CMDBATCH_SUBMIT_IB_LIST | kgsl_full_clock_flag(queue),
+          .cmdlist = reinterpret_cast<uintptr_t>(submit->commands.data),
+          .cmdsize = sizeof(struct kgsl_command_object),
+          .numcmds = util_dynarray_num_elements(&submit->commands,
+--- a/src/freedreno/vulkan/tu_queue.h
++++ b/src/freedreno/vulkan/tu_queue.h
+@@ -36,6 +36,13 @@ struct tu_queue
+    unsigned render_pass_idx;
+ 
+    int fence;           /* timestamp/fence of the last queue submission */
++
++   /* KGSL: whether this queue's work asks for the chip's full clock, and why
++    * the kernel would not hear of it.
++    */
++   bool full_clock;
++   int full_clock_error;
++   uint32_t full_clock_changes, full_clock_submits;
+ };
+ VK_DEFINE_HANDLE_CASTS(tu_queue, vk.base, VkQueue, VK_OBJECT_TYPE_QUEUE)
+ 

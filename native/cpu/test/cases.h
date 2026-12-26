@@ -134,6 +134,7 @@ public:
         const int count = 1 + int(random.below(6));
         for (int n = 0; n < count; n++) append(c, [this] { any(); });
         if (kind == 1) string(c);
+        if (kind == 2 || kind == 3) comparing(c);
         c.undefined = toHost(undefined);
         return c;
     }
@@ -294,6 +295,14 @@ private:
                     return putNumber(int64_t(random.value()), mod == 1 ? 1 : mod == 2 || low == 6 ? 2 : 0);
                 }
                 chooseSize(true);
+                if (random.one(4)) {
+                    // A check sum.
+                    prefixes.push_back(0xF2);
+                    put({0x0F, 0x38, 0xF0 | (size > 1)});
+                    const bool memory = random.one(3);
+                    const int reg = target(4);
+                    return modrm(reg, memory ? 0 : source(), memory);
+                }
                 if (random.one(2)) return toPlace({0x84 | (size > 1)});
                 toPlace({0xF6 | (size > 1)}, 0);
                 return putConstant();
@@ -460,6 +469,40 @@ private:
         }
     }
 
+    // Compares small numbers and asks for one thing about them. All flags are written anew then, so nobody
+    // wants the others, and they need not be right.
+    void comparing(Case& c) {
+        for (uint32_t times = 1 + random.below(3); times; times--) {
+            append(c, [this] {
+                size = 1 << random.below(2);
+                if (size == 2) prefixes.push_back(0x66);
+                const int large = size > 1;
+                const auto constant = [this] { putNumber(random.one(3) ? 0 : int64_t(random.value()), size); };
+                switch (random.below(6)) {
+                    case 0: toPlace({0x80 | large}, 7); return constant();
+                    case 1: toPlace({0xF6 | large}, 0); return constant();
+                    case 2: return toPlace({0x38 | large});
+                    case 3: return toRegister({0x3A | large});
+                    case 4: return toPlace({0x84 | large});
+                    default: {
+                        put({0x84 | large});
+                        const int reg = target(size);
+                        return modrm(reg, reg, false);
+                    }
+                }
+            });
+            append(c, [this] {
+                size = 1;
+                toPlace({0x0F, 0x90 | int(random.below(16))}, 0);
+            });
+            append(c, [this] {
+                hasRex = false;
+                put({0x81, 0xC0 | target(4)});
+                putNumber(int64_t(random.value()), 4);
+            });
+        }
+    }
+
     // The quotient has to fit, so what is divided is set up first.
     void division(Case& c) {
         append(c, [&] {
@@ -522,8 +565,8 @@ private:
         static const uint8_t either38[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0x1C, 0x1D, 0x1E};
         static const uint8_t only[] = {0x6C, 0x6D, 0x54, 0x55, 0x56, 0x57, 0x14, 0x15};
         static const uint8_t only38[] = {0x10, 0x14, 0x15, 0x17, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x28, 0x29, 0x2B, 0x30, 0x31, 0x32,
-            0x33, 0x34, 0x35, 0x37, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x40, 0x41};
-        static const uint8_t only3A[] = {0x0C, 0x0D, 0x0E, 0x0F, 0x21, 0x42, 0x60, 0x61, 0x62, 0x63};
+            0x33, 0x34, 0x35, 0x37, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x40, 0x41, 0xDB, 0xDC, 0xDD, 0xDE, 0xDF};
+        static const uint8_t only3A[] = {0x0C, 0x0D, 0x0E, 0x0F, 0x21, 0x42, 0x44, 0x60, 0x61, 0x62, 0x63, 0xDF};
         const bool memory = random.one(4);
         const int prefix = media ? 0 : 1;
         size = 4;
@@ -657,7 +700,7 @@ private:
         }
         static const uint8_t operations[] = {0, 1, 4, 5, 6, 7};
         const int operation = pick(operations) << 3;
-        switch (random.below(14)) {
+        switch (random.below(15)) {
             case 0: case 1: return put({0xD8, 0xC0 | operation | other});
             case 2: return put({0xDC, 0xC0 | operation | other});
             case 3: depth--; return put({0xDE, 0xC0 | operation | (other ? other : 1)});
@@ -691,14 +734,49 @@ private:
                 if (random.one(3)) {
                     put({0xD9, 0xFC});
                 } else {
+                    // To where no fractions are read from. A few bits written into a zero make a number so
+                    // small that what is divided by it fits into 80 bits, but not into a double.
                     static const uint8_t codes[] = {0xDB, 0xDF, 0xDF};
                     const uint32_t which = random.below(3);
-                    memory87(codes[which], which == 2 ? 7 : 3);
+                    put({codes[which], 0x86 | (which == 2 ? 7 : 3) << 3});
+                    putNumber(0x710 + 8 * int(random.below(16)), 4);
                     depth--;
                 }
                 return control(0x27F);
             }
             case 12: put({0xD9, 0xE4}); return status();
+            case 14:
+                // With all digits to memory and back. Only what comes back is looked at.
+                put({0xDB, 0xBE});
+                putNumber(0x700, 4);
+                put({0xDB, 0xAE});
+                putNumber(0x700, 4);
+                for (int n = 0; n < 12; n += 4) {
+                    put({0xC7, 0x86});
+                    putNumber(0x700 + n, 4);
+                    putNumber(0, 4);
+                }
+                return;
+            case 13:
+                if (random.one(2)) {
+                    // Rounds the number by storing it and loading it again, and leaves a whole one there.
+                    const int code = random.one(2) ? 0xD9 : 0xDD, base = random.one(2) ? 6 : 7;
+                    const int distance = int(random.below(32)) * 8 - 128;
+                    const auto at = [&](int first, int digit) {
+                        put({first, 0x80 | digit << 3 | base});
+                        putNumber(distance, 4);
+                    };
+                    at(code, random.one(2) ? 3 : 2);
+                    if (body[1] >> 3 & 1) {
+                        at(code, 0);
+                    } else {
+                        // It is there twice then.
+                        at(code, 0);
+                        put({0xDE, 0xC1});
+                    }
+                    return at(0xDD, 2);
+                }
+                [[fallthrough]];
             default: depth--; return memory87(0xDD, 3);
         }
     }
@@ -753,7 +831,7 @@ private:
             0xE9, 0xEA, 0xEB, 0xEC, 0xED, 0xEE, 0xEF, 0xF1, 0xF2, 0xF3, 0xF4, 0xF5, 0xF6, 0xF8, 0xF9, 0xFA, 0xFB, 0xFC, 0xFD, 0xFE,
             0x54, 0x55, 0x56, 0x57, 0x14, 0x15};
         static const uint8_t plain38[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0x0C, 0x0D, 0x28, 0x29, 0x2B, 0x37, 0x38, 0x39, 0x3A, 0x3B,
-            0x3C, 0x3D, 0x3E, 0x3F, 0x40, 0x45, 0x46, 0x47};
+            0x3C, 0x3D, 0x3E, 0x3F, 0x40, 0x45, 0x46, 0x47, 0xDC, 0xDD, 0xDE, 0xDF};
         static const uint8_t alone38[] = {0x1C, 0x1D, 0x1E, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x17,
             0x0E, 0x0F, 0x18, 0x58, 0x59, 0x78, 0x79};
         const bool both = random.one(2);
@@ -766,7 +844,7 @@ private:
             }
             case 4: case 5: case 6: {
                 const int code = pick(plain38);
-                return three({1, 0x38, code, (code == 0x45 || code == 0x47) && random.one(2), both, anyVector()});
+                return three({1, 0x38, code, (code == 0x45 || code == 0x47) && random.one(2), both && code < 0xDC, anyVector()});
             }
             case 7: case 8: return three({1, 0x38, pick(alone38), false, both, 0});
             case 9: {
@@ -840,9 +918,10 @@ private:
                 }
             }
             case 21: {
-                const int code = random.one(4) ? 0x41 : 0x60 + anyOf(4);
-                three({1, code == 0x41 ? 0x38 : 0x3A, code, false, false, 0});
-                return code == 0x41 ? void() : constant();
+                static const uint8_t codes[] = {0x41, 0xDB, 0x60, 0x61, 0x62, 0x63, 0xDF, 0x44};
+                const int code = pick(codes);
+                three({1, code == 0x41 || code == 0xDB ? 0x38 : 0x3A, code, false, false, code == 0x44 ? anyVector() : 0});
+                return code == 0x41 || code == 0xDB ? void() : constant();
             }
             case 22:
                 if (random.one(3)) {

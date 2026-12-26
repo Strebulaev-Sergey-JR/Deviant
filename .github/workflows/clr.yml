@@ -1,0 +1,296 @@
+# Tests Deviant's own engine for C# programs: what the distribution's Mono says is right.
+name: clr
+on:
+  pull_request:
+    paths: [native/clr/**, tools/clr.sh, .github/workflows/clr.yml]
+  push:
+    branches: [work/clr, feat/ninety]
+    paths: [native/clr/**, tools/clr.sh, .github/workflows/clr.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  library:
+    concurrency:
+      group: clr-library-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          path: work
+          key: clr-toolchain-20260721
+      - name: Build the library for games
+        run: CLR_WORK=$PWD/work tools/clr.sh windows out
+      # The code of a game goes through it.
+      - name: Build our translator
+        run: CPU_WORK=$PWD/work tools/cpu.sh out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: clr-windows
+          path: out
+  programs:
+    concurrency:
+      group: clr-programs-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build
+        run: tools/clr.sh linux out
+      - name: Install the reference
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends mono-mcs mono-runtime libmono-system-core4.0-cil libmono-system4.0-cil libmono-system-xml4.0-cil libmono-system-numerics4.0-cil libmono-system-runtime-serialization4.0-cil libmono-system-xml-linq4.0-cil libmono-system-data4.0-cil mono-utils mono-devel time gdb > install.log 2>&1 || { tail -30 install.log; exit 1; }
+      - name: Compare programs
+        run: native/clr/test/programs.sh out/clr
+      - name: Drive it like a player
+        if: '!cancelled()'
+        run: |
+          mcs -unsafe -target:library -out:out/Guest.dll native/clr/test/embed/Guest.cs
+          with() { timeout 100 gdb -q -batch -ex run -ex 'bt 30' -ex 'info registers' --args out/host out/libclr.so /usr/lib/mono/4.5 out/Guest.dll "$PWD/out/libnative.so" 2>&1 | tail -90; }
+          timeout 100 out/host out/libclr.so /usr/lib/mono/4.5 out/Guest.dll "$PWD/out/libnative.so" || { with; exit 1; }
+      - name: Prepare programs and run them from the disk
+        if: '!cancelled()'
+        run: native/clr/test/store.sh out/clr
+      - name: Compile the class library
+        if: '!cancelled()'
+        run: native/clr/test/libraries.sh out/clr
+      - name: Run a compiler
+        if: '!cancelled()'
+        run: native/clr/test/compiler.sh out/clr
+      - name: Check something large
+        if: '!cancelled()'
+        run: native/clr/test/large.sh out/large "$PWD/out/clr" --prepare
+  # The same with the class library that games bring along.
+  unity:
+    concurrency:
+      group: clr-unity-${{ github.ref }}
+      cancel-in-progress: true
+    needs: unity-library
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: clr-unity-library
+          path: library
+      - name: Build
+        run: tools/clr.sh linux out
+      - name: Install the reference
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends mono-devel mono-mcs time gdb > install.log 2>&1 || { tail -30 install.log; exit 1; }
+      - name: Compare programs
+        run: native/clr/test/programs.sh out/clr library/linux
+      - name: Prepare programs and run them from the disk
+        if: '!cancelled()'
+        run: native/clr/test/store.sh out/clr library/linux
+      - name: Compile the class library
+        if: '!cancelled()'
+        run: native/clr/test/libraries.sh out/clr library/linux
+  windows:
+    concurrency:
+      group: clr-windows-${{ github.ref }}
+      cancel-in-progress: true
+    needs: [library, unity-library, unity-engine]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: clr-windows
+          path: tests
+      - uses: actions/download-artifact@v8
+        with:
+          name: clr-unity-library
+          path: library
+      - uses: actions/download-artifact@v8
+        with:
+          name: clr-unity-engine
+          path: engine
+      - name: Install Wine for ARM
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o wine.tar \
+            https://github.com/AndreRH/hangover/releases/download/hangover-11.16/hangover_11.16_ubuntu2404_noble_arm64.tar
+          echo "94611dad2b23978d35825a018c81b3947caaec174aa04c052849d37bc6a39e72  wine.tar" | sha256sum -c -
+          tar -xf wine.tar
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends ./hangover-*.deb xvfb mono-devel mono-mcs libmono-system-core4.0-cil > install.log 2>&1 || { tail -50 install.log; exit 1; }
+          Xvfb :9 -screen 0 1280x720x24 &
+          sleep 1
+          DISPLAY=:9 HODLL=libwow64fex.dll WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml=' timeout 200 wineboot -i
+          timeout 60 wineserver -w || true
+      - name: Drive it from x64 code
+        env:
+          DISPLAY: ":9"
+          WINEDEBUG: "-all,err+all"
+        run: |
+          Xvfb :9 -screen 0 1280x720x24 2> /dev/null &
+          # As in a game: its own engine lies next to the player, and Wine puts ours in its place.
+          mkdir -p game/lib own/x86_64-windows
+          cp tests/{host.exe,native.dll} game/
+          mcs -unsafe -d:WINDOWS -target:library -out:game/Guest.dll native/clr/test/embed/Guest.cs
+          cp /usr/lib/mono/4.5/{mscorlib,System.Core,System,System.Configuration,System.Security,System.Xml,Mono.Security}.dll game/lib/
+          cp tests/native.dll game/mono-2.0-bdwgc.dll
+          cp tests/mono-2.0-bdwgc.dll own/x86_64-windows/
+          cd game
+          export WINEDLLPATH=$PWD/../own WINEDLLOVERRIDES='mscoree,mshtml=;*mono-2.0-bdwgc=b'
+          game() { timeout 120 wine host.exe ./mono-2.0-bdwgc.dll "$@" native.dll; }
+          if ! game lib Guest.dll > out.log 2> wine.log || ! grep -q '^all is well' out.log; then
+            head -c 12000 out.log
+            head -c 6000 wine.log
+            # Once more, with what Wine itself says about the first failures.
+            WINEDEBUG=err+all,+seh,+loaddll game lib Guest.dll 2>&1 | grep -a 'loaddll:.*\(mono\|native\|host\|ntdll\|arm64ec\)\|trace:seh\|ok \|FAILED' | head -c 30000
+            exit 1
+          fi
+          cat out.log
+          # A game that is not to have our engine gets its own: here that is one without any function.
+          (unset WINEDLLPATH; WINEDLLOVERRIDES='mscoree,mshtml=' game lib Guest.dll 2> /dev/null) | tee plain.log
+          grep -q '^FAILED there is no mono_set_dirs' plain.log
+          # A failure in x64 code below the game's C# code ends the game, instead of going round for ever.
+          (WINEDLLOVERRIDES="$WINEDLLOVERRIDES;winedbg.exe=" timeout 60 wine host.exe ./mono-2.0-bdwgc.dll lib Guest.dll native.dll fail; echo "ended with $?") > fail.log 2>&1 || true
+          sed -n '/it fails now/,$p' fail.log | head -12
+          grep -q 'it fails now' fail.log
+          ! grep -q 'it goes on\|ended with \(0\|124\)$' fail.log
+          # The check before the first start, and then the game with what that has compiled.
+          mkdir managed store
+          cp lib/*.dll Guest.dll managed/
+          printf 'x\0mono_jit_init_version\0mono_runtime_invoke\0' > player.dll
+          timeout 200 wine ../tests/clr-prepare.exe ./mono-2.0-bdwgc.dll managed player.dll store > prepare.log 2>&1 || echo "the check ended with $?"
+          tail -c 3000 prepare.log
+          head -c 6000 store/verdict
+          grep -q '^yes' store/verdict
+          CLR_STORE=store game managed managed/Guest.dll > again.log 2>&1 || echo "ended with $?"
+          grep '^all is well' again.log || { head -c 12000 again.log; exit 1; }
+      - name: Drive it with the class library of games
+        if: '!cancelled()'
+        env:
+          WINEDEBUG: "-all"
+          WINEDLLOVERRIDES: "mscoree,mshtml=;*mono-2.0-bdwgc=b"
+        run: |
+          export WINEDLLPATH=$PWD/own
+          cd game
+          mkdir -p unity/managed unity/store
+          cp ../library/win32/{mscorlib,System.Core,System,System.Configuration,System.Security,System.Xml,Mono.Security}.dll Guest.dll unity/managed/
+          timeout 120 wine host.exe ./mono-2.0-bdwgc.dll unity/managed Guest.dll native.dll 2> /dev/null | tee unity/out.log
+          grep -q '^all is well' unity/out.log
+          timeout 200 wine ../tests/clr-prepare.exe ./mono-2.0-bdwgc.dll unity/managed player.dll unity/store > prepare.log 2>&1 || echo "the check ended with $?"
+          head -c 6000 unity/store/verdict
+          grep -q '^yes' unity/store/verdict
+          CLR_STORE=unity/store timeout 120 wine host.exe ./mono-2.0-bdwgc.dll unity/managed unity/managed/Guest.dll native.dll > unity/again.log 2>&1 || echo "ended with $?"
+          grep '^all is well' unity/again.log || { head -c 12000 unity/again.log; exit 1; }
+      - name: Compare programs with Unity's own engine
+        if: '!cancelled()'
+        env:
+          DISPLAY: ":9"
+        run: native/clr/test/windows.sh tests library/win32 "$(find engine -name mono-2.0-bdwgc.dll | head -1)"
+      # That is how games run today, and what fails here is the translator, not the engine.
+      - name: Let Unity's own engine write methods in our translator
+        if: '!cancelled()'
+        continue-on-error: true
+        env:
+          DISPLAY: ":9"
+        run: native/clr/test/windows.sh tests library/win32 "$(find engine -name mono-2.0-bdwgc.dll | head -1)" i_written
+      - name: Check something large
+        if: '!cancelled()'
+        env:
+          WINEDEBUG: "-all"
+          WINEDLLOVERRIDES: "mscoree,mshtml=;*mono-2.0-bdwgc=b"
+        run: |
+          export WINEDLLPATH=$PWD/own
+          mkdir large
+          cp tests/native.dll large/mono-2.0-bdwgc.dll
+          native/clr/test/large.sh large wine "$PWD/tests/clr-prepare.exe" ./mono-2.0-bdwgc.dll
+  # What games bring along, from Unity's open source. Each takes long, so it is built once and kept.
+  unity-library:
+    concurrency:
+      group: clr-unity-library-${{ github.ref }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        id: kept
+        with:
+          path: unity-library
+          key: clr-unity-library-${{ hashFiles('native/clr/test/unity-library.sh') }}
+      - name: Build Unity's class library
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends mono-devel mono-mcs autoconf automake libtool libtool-bin gettext cmake build-essential python3 bc > install.log 2>&1 || { tail -30 install.log; exit 1; }
+          native/clr/test/unity-library.sh unity-library
+      - uses: actions/upload-artifact@v7
+        with:
+          name: clr-unity-library
+          path: unity-library
+  unity-engine:
+    concurrency:
+      group: clr-unity-engine-${{ github.ref }}
+      cancel-in-progress: false
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        id: kept
+        with:
+          path: unity-engine
+          key: clr-unity-engine-${{ hashFiles('native/clr/test/unity-engine.sh') }}
+      - name: Build Unity's engine as code for a PC
+        if: steps.kept.outputs.cache-hit != 'true'
+        shell: bash
+        run: native/clr/test/unity-engine.sh unity-engine
+      - uses: actions/upload-artifact@v7
+        with:
+          name: clr-unity-engine
+          path: unity-engine
+  # How fast it is next to what a game has today: Unity's own engine, which is x64 code, by way of
+  # our translator. The processor of the runner is not that of a phone.
+  speed:
+    if: github.event_name == 'workflow_dispatch'
+    needs: [library, unity-library, unity-engine]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: clr-*
+          path: made
+      - name: Install Wine for ARM
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o wine.tar \
+            https://github.com/AndreRH/hangover/releases/download/hangover-11.16/hangover_11.16_ubuntu2404_noble_arm64.tar
+          echo "94611dad2b23978d35825a018c81b3947caaec174aa04c052849d37bc6a39e72  wine.tar" | sha256sum -c -
+          tar -xf wine.tar
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends ./hangover-*.deb mono-mcs xvfb > install.log 2>&1 || { tail -50 install.log; exit 1; }
+          Xvfb :9 -screen 0 1280x720x24 2> /dev/null &
+          sleep 1
+          DISPLAY=:9 WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml=' timeout 200 wineboot -i
+          timeout 60 wineserver -w || true
+          cp made/clr-windows/gamedeckcpu*.dll ~/.wine/drive_c/windows/system32/
+      - name: Compare
+        run: native/clr/test/bench/compare.sh made

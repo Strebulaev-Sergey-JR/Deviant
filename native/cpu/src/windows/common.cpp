@@ -8,25 +8,51 @@ namespace {
 
 alignas(Machine) uint8_t machineRoom[sizeof(Machine)];
 alignas(Pages) uint8_t pagesRoom[sizeof(Pages)];
+alignas(Modules) uint8_t modulesRoom[sizeof(Modules)];
+alignas(Places) uint8_t placesRoom[sizeof(Places)];
+alignas(Watch) uint8_t watchRoom[sizeof(Watch)];
 bool tellsOfAvx = false;
 
 }  // namespace
 
 Machine& machine() { return *std::launder(reinterpret_cast<Machine*>(machineRoom)); }
 Pages& pages() { return *std::launder(reinterpret_cast<Pages*>(pagesRoom)); }
+Modules& modules() { return *std::launder(reinterpret_cast<Modules*>(modulesRoom)); }
+Places& places() { return *std::launder(reinterpret_cast<Places*>(placesRoom)); }
+Watch& watch() { return *std::launder(reinterpret_cast<Watch*>(watchRoom)); }
 
 bool begin(bool wide, bool (*foreign)(void*, uint64_t), const void* leave) {
-    new (pagesRoom) Pages;
+    new (pagesRoom) Pages(foreign);
+    new (modulesRoom) Modules;
+    new (placesRoom) Places;
+    new (watchRoom) Watch;
     Options options;
     options.wide = wide;
+    // The addresses of a 32-bit program are few, and it needs them itself.
+    if (!wide) options.room = options.reach;
+    options.spare = [](void*, size_t size) { return system::freeMemory() / 4 >= size; };
     options.strict = nt::isSet(L"GAMEDECK_CPU_STRICT", true);
-    options.newer = nt::hasNewerLoads();
-    options.fences = options.strict && system::fencesAreFaster(options.newer);
-    options.read = [](void*, uint64_t from, uint8_t* to, size_t count) { return pages().read(from, to, count); };
-    options.loose = [](void*, uint64_t pc) { return pages().isLoose(pc); };
+    options.extras = system::extras();
+    if (options.strict) facts.order = system::fastestOrder(options, options.extras.newer);
+    facts.extras = options.extras;
+    facts.strict = options.strict;
+    facts.loads = options.loads;
+    facts.stores = options.stores;
+    facts.processors = nt::processors();
+    options.read = [](void*, uint64_t from, uint8_t* to, size_t count, bool guess) { return pages().read(from, to, count, guess); };
+    options.care = [](void*, uint64_t pc) { return pages().care(pc); };
+    // Only a page that still is as it was in the file has the code that the list was made for.
+    options.free = [](void*, uint64_t from, uint64_t to, uint64_t* bits) {
+        if (pages().care(from) == Care::None && pages().care(to - 1) == Care::None) modules().free(from, to, bits);
+    };
+    options.constant = [](void*, uint64_t pc, uint64_t address) { return pages().care(pc) == Care::None && modules().isConstant(pc, address); };
     options.foreign = foreign;
     options.avx = tellsOfAvx = nt::isSet(L"GAMEDECK_CPU_AVX", false);
     options.leave = leave;
+    options.likely = [](void*, Ran* to, size_t most) { return places().likely(to, most); };
+    options.ran = [](void*, const Ran* from, size_t count) { places().ran(from, count); };
+    options.news = modules().news();
+    options.look = [](void*) { return watch().look(); };
     new (machineRoom) Machine(options);
     return machine().ready();
 }
@@ -53,7 +79,10 @@ void describe(void* information, uint16_t architecture) {
 
 void changed(const void* at, uint64_t size) {
     if (!size) size = Pages::SIZE;
-    machine().forget(uint64_t(at) & ~(Pages::SIZE - 1), size + Pages::SIZE, [&] { pages().drop(uint64_t(at), size); });
+    machine().forget(uint64_t(at) & ~(Pages::SIZE - 1), size + Pages::SIZE, [&] {
+        pages().drop(uint64_t(at), size);
+        modules().drop(uint64_t(at), size);
+    });
 }
 
 void protecting(const void* at, uint64_t size, bool after) {
@@ -66,6 +95,7 @@ void protecting(const void* at, uint64_t size, bool after) {
 
 bool release(uint64_t address) {
     bool released = false;
+    __atomic_fetch_add(&facts.writes, 1, __ATOMIC_RELAXED);
     machine().forget(address & ~(Pages::SIZE - 1), Pages::SIZE, [&] { released = pages().release(address); });
     return released;
 }

@@ -11,7 +11,7 @@ namespace test {
 
 constexpr uint64_t SEED = 20261225;
 constexpr uint64_t CODE_SIZE = 8u << 20, PROGRAM_STACK = CODE + CODE_SIZE - 0x1000;
-constexpr uint32_t PROGRAMS = 11, WHOLE_PROGRAMS = 7;  // the others work with fractions
+constexpr uint32_t PROGRAMS = 15, WHOLE_PROGRAMS = 7;  // the others work with fractions
 
 struct Result {
     uint64_t gpr[16];

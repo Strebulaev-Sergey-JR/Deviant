@@ -111,7 +111,7 @@ private:
     std::vector<uint32_t> immediate_;
     uint8_t usedInputs_[64] = {};
     uint64_t usedRegisters_ = 0; // the same for every kind
-    bool comparedTexture_[128] = {}, plainTexture_[128] = {}, exactTexture_[128] = {}, measuredTexture_[128] = {}, atomicUav_[64] = {}, loadedUav_[64] = {}, writtenUav_[64] = {}, countedUav_[64] = {};
+    bool comparedTexture_[128] = {}, plainTexture_[128] = {}, exactTexture_[128] = {}, measuredTexture_[128] = {}, leveledTexture_[128] = {}, atomicUav_[64] = {}, loadedUav_[64] = {}, writtenUav_[64] = {}, countedUav_[64] = {};
     uint16_t lookedAt_[128] = {};
     uint32_t inputPoints_ = 0, outputPoints_ = 0, geometryVertices_ = 0, geometryInstances_ = 1;
     float maxTess_ = 64;
@@ -252,6 +252,7 @@ private:
                 break;
             case OP_SAMPLE: case OP_SAMPLE_L: case OP_SAMPLE_D: case OP_SAMPLE_B: case OP_GATHER4:
                 plainTexture_[slotOf(2)] = true;
+                leveledTexture_[slotOf(2)] |= i.op == OP_SAMPLE_L || i.op == OP_SAMPLE_B;
                 lookedAt_[slotOf(2)] |= 1u << (slotOf(3) & 15);
                 break;
             case OP_LD: case OP_LD_MS:
@@ -396,7 +397,7 @@ private:
                 textures_[slot] = t;
                 list.push_back({.kind = t.dim == DIM_BUFFER ? Binding::Kind::TypedBuffer : Binding::Kind::Texture, .slot = uint8_t(slot),
                                 .dim = t.dim, .returnType = uint8_t(i.extra & 15), .exact = exactTexture_[slot], .measured = measuredTexture_[slot],
-                                .samplers = lookedAt_[slot]});
+                                .leveled = leveledTexture_[slot], .samplers = lookedAt_[slot]});
                 break;
             }
             case OP_DCL_RESOURCE_RAW: case OP_DCL_RESOURCE_STRUCTURED: {
@@ -460,10 +461,19 @@ private:
             default: break;
             }
         }
-        if (buffers) {
-            Id block = s.ownType(O::OpTypeStruct, {s.tU32(4)});
+        bool scaled = false;
+        if (in_.stage == Stage::Pixel) {
+            for (auto& e : pixelInputs_) scaled |= e.value == SV_POSITION;
+            for (uint32_t i = 0; i < SCALED_TEXTURES; i++) scaled |= exactTexture_[i] || measuredTexture_[i];
+        }
+        if (buffers || scaled) {
+            Id block = s.ownType(O::OpTypeStruct, scaled ? std::vector<uint32_t>{s.tU32(4), tVec4(), s.tU32()} : std::vector<uint32_t>{s.tU32(4)});
             s.decorate(block, Decoration::Block);
             s.decorateMember(block, 0, Decoration::Offset, {in_.stage == Stage::Compute ? 0 : uint32_t(in_.stage) * PUSH_BYTES_PER_STAGE});
+            if (scaled) {
+                s.decorateMember(block, 1, Decoration::Offset, {SCALES_AT});
+                s.decorateMember(block, 2, Decoration::Offset, {SCALES_AT + uint32_t(offsetof(Scales, small))});
+            }
             pushVar_ = s.variable(block, StorageClass::PushConstant);
         }
         for (auto& b : list) {
@@ -770,6 +780,7 @@ private:
             switch (e.value) {
             case SV_POSITION: {
                 Id coord = load(tVec4(), builtin(BuiltIn::FragCoord, tVec4()));
+                coord = s.op(O::OpFMul, tVec4(), {coord, s.op(O::OpVectorShuffle, tVec4(), {scales(), s.splat(s.tF32(), s.f32(1), 4), 0, 1, 4, 5})});
                 Id w = s.op(O::OpFDiv, s.tF32(), {s.f32(1), s.op(O::OpCompositeExtract, s.tF32(), {coord, 3})});
                 putInput(e.reg, e.mask, {s.op(O::OpCompositeInsert, tVec4(), {w, coord, 3}), F, 4});
                 continue;
@@ -800,8 +811,23 @@ private:
                     out.perSample = true;
                 }
             }
-            putInput(e.reg, e.mask, {load(tVec4(), variable), F, 4});
+            Id value = load(tVec4(), variable);
+            if (isColour(e.reg)) s.colour(value);
+            putInput(e.reg, e.mask, {value, F, 4});
         }
+    }
+    // Whether the game itself calls all that comes in this register a colour.
+    bool isColour(uint32_t reg) const {
+        bool any = false;
+        for (auto& e : in_.inputs) {
+            if (e.reg != reg) continue;
+            static constexpr std::string_view name = "color";
+            if (e.componentType != 3 || e.name.size() != name.size()) return false;
+            for (size_t i = 0; i < name.size(); i++)
+                if ((e.name[i] | 32) != name[i]) return false;
+            any = true;
+        }
+        return any;
     }
 
     const SystemInput* systemOutput(uint32_t reg, uint32_t value) const {
@@ -1743,6 +1769,13 @@ private:
         Texture* t = texture(a[2]);
         if (!t) return;
         std::vector<uint32_t> args{load(t->imageType, t->variable), read(a[1], first(coordinates(t->dim)), I).id}, more;
+        if (Id small = smaller(a[2])) {
+            // The middle of the texel the game means lies in the one that has it.
+            const Id f = s.tF32(2);
+            Id at = s.op(O::OpFAdd, f, {s.op(O::OpConvertSToF, f, {args[1]}), s.splat(s.tF32(), s.f32(0.5f), 2)});
+            at = s.math(GLSLstd450Floor, f, {s.op(O::OpFMul, f, {at, s.op(O::OpVectorShuffle, f, {scales(), scales(), 2, 3})})});
+            args[1] = s.op(O::OpSelect, s.tI32(2), {small, s.op(O::OpConvertFToS, s.tI32(2), {at}), args[1]});
+        }
         uint32_t mask = 0;
         if (t->dim != DIM_BUFFER && !multisampled(t->dim)) {
             mask |= uint32_t(spv::ImageOperandsMask::Lod);
@@ -1778,6 +1811,12 @@ private:
         Value size;
         Id lod = one(a[1], U);
         size = {levels ? s.op(O::OpImageQuerySizeLod, s.tU32(n), {image, lod}) : s.op(O::OpImageQuerySize, s.tU32(n), {image}), U, n};
+        if (Id small = smaller(a[2])) {
+            const Id f = s.tF32(2);
+            Id known = s.op(O::OpFMul, f, {s.op(O::OpConvertUToF, f, {size.id}), s.op(O::OpVectorShuffle, f, {scales(), scales(), 0, 1})});
+            known = s.op(O::OpConvertFToU, s.tU32(2), {s.op(O::OpFAdd, f, {known, s.splat(s.tF32(), s.f32(0.5f), 2)})});
+            size.id = s.op(O::OpSelect, s.tU32(2), {small, known, size.id});
+        }
         std::vector<Id> parts;
         for (int k = 0; k < 3; k++) {
             Id v = k < n ? part(size, k) : s.u32(0);
@@ -1844,6 +1883,18 @@ private:
         Id place = load(s.tF32(2), chain(StorageClass::Private, s.tF32(2), table, {at}));
         Value all = {s.op(O::OpCompositeConstruct, tVec4(), {place, s.f32(0), s.f32(0)}), F, 4};
         write(a[0], pick(all, swizzled(a[1], lanesOf(a[0].mask))));
+    }
+
+    // How much smaller things are than the game knows, see Scales.
+    Id scales() { return load(tVec4(), s.op(O::OpAccessChain, s.pointer(StorageClass::PushConstant, tVec4()), {pushVar_, s.u32(1)})); }
+    // Whether this texture is, or 0 for one that never is.
+    Id smaller(const Operand& o) {
+        const uint32_t slot = o.index[0].base;
+        const Texture& t = *texture(o);
+        if (in_.stage != Stage::Pixel || o.type != REG_RESOURCE || slot >= SCALED_TEXTURES || (t.dim != DIM_2D && t.dim != DIM_2DMS)) return 0;
+        Id which = load(s.tU32(), s.op(O::OpAccessChain, s.pointer(StorageClass::PushConstant, s.tU32()), {pushVar_, s.u32(2)}));
+        Id is = s.op(O::OpINotEqual, s.tBool(), {s.op(O::OpBitwiseAnd, s.tU32(), {which, s.u32(1u << slot)}), s.u32(0)});
+        return s.op(O::OpCompositeConstruct, s.tBool(2), {is, is});
     }
 
     Id startOf(const Texture& t) {

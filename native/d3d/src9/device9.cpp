@@ -49,6 +49,10 @@ HRESULT Device9::create(D3DPRESENT_PARAMETERS* parameters) {
     HRESULT hr = chain_->create(*parameters);
     if (FAILED(hr)) return hr;
     *parameters = chain_->parameters();
+    fixedVertices_ = new Program9(*engine_.get(), Diary::FixedVertices, {});
+    fixedPixels_ = new Program9(*engine_.get(), Diary::FixedPixels, {});
+    fixedVertices_->begin();
+    fixedPixels_->begin();
     hr = makeDepth(*parameters);
     resetState();
     return hr;
@@ -58,7 +62,8 @@ HRESULT Device9::makeDepth(const D3DPRESENT_PARAMETERS& p) {
     ownDepth_ = nullptr;
     if (!p.EnableAutoDepthStencil) return D3D_OK;
     IDirect3DSurface9* made = nullptr;
-    HRESULT hr = CreateDepthStencilSurface(p.BackBufferWidth, p.BackBufferHeight, p.AutoDepthStencilFormat, p.MultiSampleType, p.MultiSampleQuality, FALSE, &made, nullptr);
+    HRESULT hr = CreateDepthStencilSurface(p.BackBufferWidth, p.BackBufferHeight, p.AutoDepthStencilFormat, p.MultiSampleType, p.MultiSampleQuality,
+                                           (p.Flags & D3DPRESENTFLAG_DISCARD_DEPTHSTENCIL) != 0, &made, nullptr);
     if (FAILED(hr)) return hr;
     // It is the device's own, and must not keep the device alive.
     ownDepth_ = own(made);
@@ -69,6 +74,7 @@ HRESULT Device9::makeDepth(const D3DPRESENT_PARAMETERS& p) {
 void Device9::resetState() {
     recording_ = nullptr;
     recordingHeld_ = nullptr;
+    passing_.clear();
     covers_ = false;
     for (auto& t : targets_) t.set(nullptr);
     targets_[0].set(chain_->picture());
@@ -77,6 +83,7 @@ void Device9::resetState() {
     state_.defaults(ownDepth_.get() != nullptr, chain_->picture()->width(), chain_->picture()->height());
     dirty_ = ALL;
     samplersDirty_ = texturesDirty_ = ALL_SAMPLERS;
+    streamsDirty_ = ALL_STREAMS;
 }
 
 HRESULT Device9::QueryInterface(REFIID iid, void** out) {
@@ -341,8 +348,8 @@ HRESULT Device9::CreateRenderTarget(UINT width, UINT height, D3DFORMAT format, D
     d.lockable = lockable && d.samples == 1;
     return makeSurface(d, out);
 }
-HRESULT Device9::CreateDepthStencilSurface(UINT width, UINT height, D3DFORMAT format, D3DMULTISAMPLE_TYPE multisample, DWORD quality, WINBOOL, IDirect3DSurface9** out,
-                                           HANDLE*) {
+HRESULT Device9::CreateDepthStencilSurface(UINT width, UINT height, D3DFORMAT format, D3DMULTISAMPLE_TYPE multisample, DWORD quality, WINBOOL discard,
+                                           IDirect3DSurface9** out, HANDLE*) {
     if (format9(format).depth == DXGI_FORMAT_UNKNOWN) return D3DERR_INVALIDCALL;
     StorageDesc d = {};
     d.width = width;
@@ -354,6 +361,7 @@ HRESULT Device9::CreateDepthStencilSurface(UINT width, UINT height, D3DFORMAT fo
     d.quality = quality;
     d.texture = false;
     d.lockable = d.samples == 1 && (format == D3DFMT_D16_LOCKABLE || format == D3DFMT_D32F_LOCKABLE);
+    d.discards = discard && !d.lockable;
     return makeSurface(d, out);
 }
 HRESULT Device9::CreateOffscreenPlainSurface(UINT width, UINT height, D3DFORMAT format, D3DPOOL pool, IDirect3DSurface9** out, HANDLE*) {
@@ -534,10 +542,20 @@ HRESULT Device9::SetDepthStencilSurface(IDirect3DSurface9* given) {
     Surface9* s = given ? own(given) : nullptr;
     if (s && !s->storage->isDepth()) return D3DERR_INVALIDCALL;
     if (depth_.surface == s) return D3D_OK;
+    if (depth_.surface && depth_.surface->storage->desc.discards) {
+        // The game may yet come back to it, whatever it has said.
+        auto& mine = depth_.surface->storage;
+        if (std::find(passing_.begin(), passing_.end(), mine.get()) == passing_.end()) passing_.push_back(mine);
+    }
     if (s) s->storage->drawnInto(s->sub);
     depth_.set(s);
     dirty_ |= TARGETS;
     return D3D_OK;
+}
+void Device9::letGo() {
+    if (depth_.surface && depth_.surface->storage->desc.discards) passing_.push_back(depth_.surface->storage);
+    for (auto& s : passing_) context().DiscardResource(s->resource());
+    passing_.clear();
 }
 HRESULT Device9::GetDepthStencilSurface(IDirect3DSurface9** out) {
     if (!out) return D3DERR_INVALIDCALL;
@@ -703,50 +721,34 @@ HRESULT Device9::GetMaterial(D3DMATERIAL9* out) {
     return D3D_OK;
 }
 
-namespace {
-
-// A light that is only turned on is white and shines along the z axis.
-Light9& lightOf(std::map<DWORD, Light9>& lights, DWORD index) {
-    auto [at, fresh] = lights.try_emplace(index);
-    if (fresh) {
-        at->second.light = {};
-        at->second.light.Type = D3DLIGHT_DIRECTIONAL;
-        at->second.light.Diffuse = {1, 1, 1, 0};
-        at->second.light.Direction = {0, 0, 1};
-    }
-    return at->second;
-}
-
-}  // namespace
-
 HRESULT Device9::SetLight(DWORD index, const D3DLIGHT9* given) {
     if (!given || given->Type < D3DLIGHT_POINT || given->Type > D3DLIGHT_DIRECTIONAL) return D3DERR_INVALIDCALL;
     auto entered = enter();
     if (recording_) {
-        lightOf(recording_->values.lights, index).light = *given;
+        recording_->values.lights.at(index).light = *given;
         recording_->mask.lights.push_back(index);
         return D3D_OK;
     }
-    Light9& l = lightOf(state_.lights, index);
+    Light9& l = state_.lights.at(index);
     if (l.on) dirty_ |= FIXED_NUMBERS | (l.light.Type != given->Type ? PROGRAMS : 0);
     l.light = *given;
     return D3D_OK;
 }
 HRESULT Device9::GetLight(DWORD index, D3DLIGHT9* out) {
     if (!out) return D3DERR_INVALIDCALL;
-    auto at = state_.lights.find(index);
-    if (at == state_.lights.end()) return D3DERR_INVALIDCALL;
-    *out = at->second.light;
+    const Light9* known = state_.lights.find(index);
+    if (!known) return D3DERR_INVALIDCALL;
+    *out = known->light;
     return D3D_OK;
 }
 HRESULT Device9::LightEnable(DWORD index, WINBOOL on) {
     auto entered = enter();
     if (recording_) {
-        lightOf(recording_->values.lights, index).on = on;
+        recording_->values.lights.at(index).on = on;
         recording_->mask.lightsOn.push_back(index);
         return D3D_OK;
     }
-    Light9& l = lightOf(state_.lights, index);
+    Light9& l = state_.lights.at(index);
     if (l.on == (on != FALSE)) return D3D_OK;
     l.on = on;
     dirty_ |= FIXED_NUMBERS | PROGRAMS;
@@ -754,12 +756,12 @@ HRESULT Device9::LightEnable(DWORD index, WINBOOL on) {
 }
 HRESULT Device9::GetLightEnable(DWORD index, WINBOOL* out) {
     if (!out) return D3DERR_INVALIDCALL;
-    auto at = state_.lights.find(index);
-    if (at == state_.lights.end()) return D3DERR_INVALIDCALL;
-    *out = at->second.on ? 128 : 0;  // the number Windows gives
+    const Light9* known = state_.lights.find(index);
+    if (!known) return D3DERR_INVALIDCALL;
+    *out = known->on ? 128 : 0;  // the number Windows gives
     return D3D_OK;
 }
-void Device9::setLights(const std::map<DWORD, Light9>& lights) {
+void Device9::setLights(const Lights9& lights) {
     state_.lights = lights;
     dirty_ |= FIXED_NUMBERS | PROGRAMS;
 }
@@ -873,6 +875,15 @@ void Device9::setTexture(UINT slot, Texels* texture) {
     known = texture;
     texturesDirty_ |= 1u << slot;
 }
+void Device9::changed(const Storage9& storage) {
+    for (UINT i = 0; i < SAMPLERS; i++)
+        if (state_.textures[i] && state_.textures[i]->storage == &storage) texturesDirty_ |= 1u << i;
+}
+void Device9::changed(const Bytes9& bytes) {
+    for (UINT i = 0; i < 16; i++)
+        if (state_.streams[i].buffer.get() == &bytes) streamsDirty_ |= 1u << i;
+    if (state_.indices.get() == &bytes) dirty_ |= INDICES;
+}
 void Device9::textureChanged(Texels* texture) {
     for (UINT i = 0; i < SAMPLERS; i++)
         if (state_.textures[i] == texture) texturesDirty_ |= 1u << i;
@@ -978,9 +989,10 @@ HRESULT Device9::SetVertexDeclaration(IDirect3DVertexDeclaration9* given) {
         return D3D_OK;
     }
     if (state_.declaration == d) return D3D_OK;
-    state_.declaration = d;
     // Without a shader what comes in decides on the one that is made.
-    dirty_ |= LAYOUT | STREAMS | PROGRAMS;
+    if (!state_.vertexShader || !d || !state_.declaration || d->transformed != state_.declaration->transformed) dirty_ |= PROGRAMS;
+    state_.declaration = d;
+    dirty_ |= LAYOUT;
     return D3D_OK;
 }
 HRESULT Device9::GetVertexDeclaration(IDirect3DVertexDeclaration9** out) {
@@ -1025,7 +1037,7 @@ void Device9::setStream(UINT index, Vertices9* buffer, UINT offset, UINT stride)
         s.offset = offset;
         s.stride = stride;
     }
-    dirty_ |= STREAMS;
+    streamsDirty_ |= 1u << index;
 }
 HRESULT Device9::GetStreamSource(UINT index, IDirect3DVertexBuffer9** buffer, UINT* offset, UINT* stride) {
     if (index >= 16 || !buffer) return D3DERR_INVALIDCALL;
@@ -1082,19 +1094,17 @@ HRESULT Device9::makeShader(const DWORD* code, bool pixel, Interface** out) {
     Shader9 info;
     if (!info.parse(code) || info.pixel != pixel) return D3DERR_INVALIDCALL;
     auto entered = enter();
-    auto& known = known_[std::string(reinterpret_cast<const char*>(info.tokens.data()), info.tokens.size() * 4)];
+    auto& known = known_[hashBytes(info.tokens.data(), info.tokens.size() * 4)];
     if (!known) {
-        known = new Program9;
-        known->info = std::move(info);
-        // The way it is most likely to be drawn with, so that the driver can begin right away.
-        if (pixel) {
-            PixelVariant v;
-            v.outputs = uint16_t(known->info.outputs);
-            pixelCode(*known, v);
-        } else {
-            VertexVariant v;
-            v.places = known->info.writes;
-            vertexCode(*known, v);
+        known = new Program9(*engine_.get(), Diary::Variant, std::move(info));
+        // As it was drawn with the last times, or the way it is most likely to be.
+        if (!known->begin()) {
+            PixelVariant forPixels;
+            forPixels.outputs = uint16_t(known->info.outputs);
+            VertexVariant forVertices;
+            forVertices.places = known->info.writes;
+            if (pixel) known->expect(forPixels);
+            else known->expect(forVertices);
         }
     }
     auto made = new Coded9<Interface>(this, known);
@@ -1154,6 +1164,8 @@ HRESULT Device9::setNumbers(Numbers9& numbers, bool pixel, UINT start, const flo
         for (UINT i = start; i < start + count; i++) (pixel ? recording_->mask.pixelFloats : recording_->mask.vertexFloats).set(i);
         return D3D_OK;
     }
+    // Many games give all of them for each thing they draw, whether they are others or not.
+    if (!memcmp(numbers.floats[start], data, count * size_t(16))) return D3D_OK;
     memcpy(numbers.floats[start], data, count * size_t(16));
     // Those the shader does not look at are there for the next one.
     if (start < floatsUp_[pixel]) dirty_ |= pixel ? PIXEL_FLOATS : VERTEX_FLOATS;

@@ -116,6 +116,13 @@ int main(int argc, char** argv) {
         bool on = noise(uint32_t(int(x / 5) * 31 + int(y / 7) * 1009)) & 1;
         c[3] = on ? 255 - 90 * soft(x, y) : 0;
     }), {30, 26, 23}});
+    pictures.push_back({"slopes", paint([](float x, float y, float* c) {
+        // Which way a surface faces: two numbers that know nothing of each other, and one of both.
+        float a = soft(x / 40, y / 40) * 1.6f - 0.8f, b = soft(x / 40 + 77, y / 40 + 33) * 1.2f - 0.6f;
+        c[0] = 127.5f + a * 127.5f;
+        c[1] = 127.5f + b * 127.5f;
+        c[2] = 127.5f + std::sqrt(std::fmax(0, 1 - a * a - b * b)) * 127.5f;
+    }), {38, 35, 33}});
 
     int failed = 0;
     for (auto& p : pictures) {

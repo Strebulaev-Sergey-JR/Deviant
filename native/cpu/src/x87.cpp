@@ -88,7 +88,9 @@ void Translator::floating(const Instruction& i) {
     const auto save = [&](int size, int value) {
         const Place at = place(i, size);
         strV(logOf(size), value, at.base, at.offset);
+        if (!i.address.relative) stored87 = {i.next(), i.address, size, value};
     };
+    const auto isBack = [&](int size) { return stored87.next == i.pc && stored87.size == size && stored87.address == i.address; };
     const auto withAddress = [&](uint32_t what) {
         const Reg where = wholePlace(i);
         str(3, where, STATE, FIELD(argument));
@@ -119,6 +121,7 @@ void Translator::floating(const Instruction& i) {
         switch (group << 4 | row) {
             case 0x10:
                 push87();
+                if (isBack(4)) return toDouble(number(0), stored87.value);
                 load(4, number(0));
                 return toDouble(number(0), number(0));
             case 0x12: case 0x13:
@@ -147,7 +150,17 @@ void Translator::floating(const Instruction& i) {
                 carryAsAfter(Carry::Subtracted);
                 wholes = 0;
                 Label* const back = wayBack();
-                Label& odd = atEnd([this, where, back] {
+                const int to = 16 + ((top - 1) & 7);
+                Label& odd = atEnd([this, where, back, to] {
+                    Label other;
+                    ubfx(false, T2, T1, 0, 15);
+                    orr(true, T2, T2, T0);
+                    cbnz(true, T2, other);
+                    // Zero, with its sign.
+                    lsl(true, T1, T1, 48);
+                    toVector(to, T1);
+                    b(*back);
+                    bind(other);
                     str(3, where, STATE, FIELD(argument));
                     storeTop();
                     help(helpFloat, LOAD_EXTENDED);
@@ -159,7 +172,7 @@ void Translator::floating(const Instruction& i) {
                 constantAdd(false, true, false, T2, T2, 16383 - 512, BRIEF);
                 lsr(false, T3, T2, 10);
                 cbnz(false, T3, odd);
-                tbz(T0, 63, odd);
+                ifBit(false, T0, 63, odd);
                 push87();
                 wholeToFloatUnsigned(V0, T0);
                 constantAdd(false, false, false, T2, T2, 1023 - 512 - 63, BRIEF);
@@ -177,12 +190,20 @@ void Translator::floating(const Instruction& i) {
                 wholes = 0;
                 Label* const back = wayBack();
                 Label& odd = atEnd([this, where, back] {
+                    Label other;
+                    lsl(true, T2, T0, 1);
+                    cbnz(true, T2, other);
+                    lsr(true, T1, T0, 48);
+                    str(3, ZR, where);
+                    str(1, T1, where, 8);
+                    b(*back);
+                    bind(other);
                     str(3, where, STATE, FIELD(argument));
                     storeTop();
                     help(helpFloat, SAVE_EXTENDED);
                     b(*back);
                 });
-                // Nothing, what is no number, and what is too small for all digits are for the helper.
+                // Zero goes a way of its own. What is no number or too small for all digits is for the helper.
                 fromVector64(T0, number(0));
                 ubfx(true, T1, T0, 52, 11);
                 addSubImm(false, false, false, T2, T1, 1);
@@ -198,7 +219,10 @@ void Translator::floating(const Instruction& i) {
                 bind(*back);
                 return pop87();
             }
-            case 0x50: push87(); return load(8, number(0));
+            case 0x50:
+                push87();
+                if (!isBack(8)) return load(8, number(0));
+                return stored87.value == number(0) ? void() : vmov(number(0), stored87.value);
             case 0x51: storeWhole87(i, 8, true); return pop87();
             case 0x52: return save(8, number(0));
             case 0x53: save(8, number(0)); return pop87();

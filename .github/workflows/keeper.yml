@@ -1,11 +1,14 @@
-# Tests the part of Wine that puts away the memory a program does not use, without Wine.
+# Tests what goes into the runtime without building all of it, which takes most of an hour: the parts
+# of Wine that put away the memory a program does not use, play its sound and its videos and tell what
+# runs beside a game, the driver for the graphics chip, and the shaders that OpenGL keeps, and the program
+# that compares graphics drivers on a phone.
 name: keeper
 on:
   pull_request:
-    paths: [native/wine/**, .github/workflows/keeper.yml]
+    paths: [native/wine/**, native/turnip/**, native/opengl/**, native/passes/**, .github/workflows/keeper.yml]
   push:
     branches: [main]
-    paths: [native/wine/**, .github/workflows/keeper.yml]
+    paths: [native/wine/**, native/turnip/**, native/opengl/**, native/passes/**, .github/workflows/keeper.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,4 +36,197 @@ jobs:
           mkdir kept code
           gcc -std=gnu17 -O2 -Wall -Wextra -DKEEPER_TEST -D_GNU_SOURCE -rdynamic -o keeper \
             native/wine/keeper.c native/wine/test/keeper.c -pthread -ldl
-          GAMEDECK_KEEP=$PWD/kept GAMEDECK_KEEP_CODE=$PWD/code GAMEDECK_KEEP_PACE=50 ./keeper 40
+          GAMEDECK_KEEP=$PWD/kept GAMEDECK_KEEP_CODE=$PWD/code GAMEDECK_KEEP_PACE=50 timeout 300 ./keeper 40
+  pieces:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          # The checker of races does not get along with addresses that are as random as they are here,
+          # and the C library's own checks would call the real poll() in place of the test's.
+          sudo sysctl -q vm.mmap_rnd_bits=28
+          for checker in address,undefined thread; do
+            gcc -std=gnu17 -O2 -g -Wall -Wextra -fsanitize=$checker -fno-sanitize-recover=all -Inative/wine/test \
+              -U_FORTIFY_SOURCE -DSOUND_TEST -Dclock_gettime=test_clock_gettime -Dpoll=test_poll -c -o output.o native/wine/wineaaudio.drv/sound.c
+            gcc -std=gnu17 -O2 -g -Wall -Wextra -fsanitize=$checker -fno-sanitize-recover=all -Inative/wine/test \
+              -o sound native/wine/test/sound.c output.o -pthread -lm
+            timeout 200 ./sound
+          done
+      - run: |
+          gcc -std=gnu17 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -D_GNU_SOURCE \
+            -DBESIDE_TEST -o beside native/wine/server/beside.c native/wine/test/beside.c
+          ./beside
+      - run: |
+          gcc -std=gnu17 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -DPICTURE_TEST \
+            -o picture native/wine/winegstreamer/picture.c native/wine/test/picture.c -lm
+          ./picture > /dev/null
+          gcc -std=gnu17 -O2 -Wall -Wextra -DPICTURE_TEST -o picture native/wine/winegstreamer/picture.c native/wine/test/picture.c -lm
+          ./picture
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base \
+            gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav
+          gcc -std=gnu17 -O1 -g -Wall -fsanitize=address,undefined -fno-sanitize-recover=undefined \
+            -Inative/wine/test/winegstreamer -Inative/wine/winegstreamer -o video native/wine/test/video.c \
+            native/wine/winegstreamer/phone_elements.c native/wine/winegstreamer/picture.c \
+            $(pkg-config --cflags --libs gstreamer-1.0 gstreamer-video-1.0)
+          ASAN_OPTIONS=detect_leaks=0 ./video
+  # Wine's own changed files, compiled as in the runtime but alone.
+  wine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y autoconf bison flex gettext libfreetype-dev libgstreamer1.0-dev \
+            libgstreamer-plugins-base1.0-dev libgnutls28-dev
+          curl -fsSLo toolchain.tar.xz --retry 5 https://github.com/mstorsjo/llvm-mingw/releases/download/20260721/llvm-mingw-20260721-ucrt-ubuntu-22.04-x86_64.tar.xz
+          mkdir llvm-mingw && tar -xJf toolchain.tar.xz -C llvm-mingw --strip-components=1
+          commit=$(sed -n 's/^  ENGINE_COMMIT: //p' .github/workflows/runtime.yml)
+          source=$(curl -fsSL --retry 5 "https://raw.githubusercontent.com/amphora-dev/amphora-engine/$commit/elements/wine/wine.bst" | sed -n 's/^  ref: //p')
+          git init -q wine
+          git -C wine fetch -q --depth 1 https://github.com/amphora-dev/proton-wine "$source"
+          git -C wine checkout -q FETCH_HEAD
+      - run: |
+          cd wine
+          cp ../native/wine/*.[ch] dlls/ntdll/unix/
+          cp ../native/wine/server/*.[ch] server/
+          for folder in ../native/wine/*/; do
+            name=$(basename "$folder")
+            case $name in test|server) ;; *) cp "$folder"*.[ch] "dlls/$name/" ;; esac
+          done
+          for patch in ../native/wine/*.patch; do
+            echo "$patch"
+            patch -p1 --fuzz=0 < "$patch"
+          done
+          tools/make_requests
+          tools/make_specfiles
+          dlls/winevulkan/make_vulkan -x vk.xml -X video.xml
+          autoreconf -fi
+          mkdir tools-build target-build
+          cd tools-build
+          ../configure -q --enable-win64 --without-x --without-gstreamer --without-vulkan --without-wayland --disable-tests
+          make -s -j"$(nproc)" __tooldeps__ nls/all
+          cd ../target-build
+          ndk=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin
+          # Only the headers of the libraries: nothing here is linked with them.
+          mkdir headers
+          cp -r /usr/include/gstreamer-1.0 /usr/include/glib-2.0 /usr/include/freetype2 /usr/include/gnutls headers/
+          cp /usr/lib/x86_64-linux-gnu/glib-2.0/include/glibconfig.h headers/glib-2.0/
+          cp -r /usr/lib/x86_64-linux-gnu/gstreamer-1.0/include/. headers/gstreamer-1.0/
+          export ac_cv_lib_gstreamer_1_0_gst_pad_new=yes
+          export PATH=$GITHUB_WORKSPACE/llvm-mingw/bin:$PATH
+          CC="$ndk/aarch64-linux-android30-clang" CXX="$ndk/aarch64-linux-android30-clang++" AR="$ndk/llvm-ar" \
+            RANLIB="$ndk/llvm-ranlib" STRIP="$ndk/llvm-strip" PKG_CONFIG=false CFLAGS="-O2 -Wall -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES" \
+            GSTREAMER_CFLAGS="-I$PWD/headers/gstreamer-1.0 -I$PWD/headers/glib-2.0" GSTREAMER_LIBS="-llog" \
+            ../configure -q --host=aarch64-linux-android30 --enable-archs=aarch64 --with-mingw=clang --with-wine-tools=../tools-build \
+              --disable-tests --disable-win16 --disable-amd_ags_x64 --enable-wineandroid_drv --with-aaudio --without-freetype \
+              --without-gnutls --without-ffmpeg --without-x --without-wayland --without-udev --without-usb
+          files="server/wineserver dlls/ntdll/ntdll.so dlls/wineaaudio.drv/wineaaudio.so dlls/wineaaudio.drv/aarch64-windows/wineaaudio.drv"
+          files="$files $(cd .. && grep -l 'pragma makedep unix' dlls/winegstreamer/*.c | sed 's/c$/o/' | tr '\n' ' ')"
+          make -s -k -j"$(nproc)" $files
+  # The same source, patches and script as in the runtime, whose recipe is read here for all three.
+  driver:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y ninja-build glslang-tools bison flex python3-mako python3-yaml python3-packaging
+          sudo python3 -m pip install -q --break-system-packages meson==1.9.1
+          commit=$(sed -n 's/^  ENGINE_COMMIT: //p' .github/workflows/runtime.yml)
+          git init -q engine
+          git -C engine fetch -q --depth 1 https://github.com/amphora-dev/amphora-engine "$commit"
+          git -C engine checkout -q FETCH_HEAD
+          recipe=engine/elements/mesa/turnip.bst
+          version=$(sed -n 's/^  MESA_VERSION: //p' "$recipe")
+          curl -sSfLo mesa.tar.xz "https://archive.mesa3d.org/mesa-$version.tar.xz"
+          echo "$(sed -n 's/^  ref: //p' "$recipe")  mesa.tar.xz" | sha256sum -c
+          mkdir mesa && tar -xJf mesa.tar.xz -C mesa --strip-components=1
+          for patch in engine/elements/mesa/patches/*.patch native/turnip/*.patch; do
+            echo "$patch"
+            patch -d mesa -p1 --fuzz=0 < "$patch"
+          done
+          cd mesa
+          ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME TARGET_TRIPLE=aarch64-linux-android30 \
+            TURNIP_PREFIX=/opt/turnip MESA_VERSION=$version bash ../engine/scripts/turnip.sh build
+          ls -l _amphora/build/src/freedreno/vulkan/libvulkan_freedreno.so
+  # OpenGL for Windows' programs, one of its two kinds, and its cache on the disk of this machine.
+  opengl:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y ninja-build glslang-tools bison flex python3-mako python3-yaml python3-packaging
+          sudo python3 -m pip install -q --break-system-packages meson==1.9.1
+          curl -fsSLo toolchain.tar.xz --retry 5 https://github.com/mstorsjo/llvm-mingw/releases/download/20260721/llvm-mingw-20260721-ucrt-ubuntu-22.04-x86_64.tar.xz
+          mkdir llvm-mingw && tar -xJf toolchain.tar.xz -C llvm-mingw --strip-components=1
+          commit=$(sed -n 's/^  ENGINE_COMMIT: //p' .github/workflows/runtime.yml)
+          git init -q engine
+          git -C engine fetch -q --depth 1 https://github.com/amphora-dev/amphora-engine "$commit"
+          git -C engine checkout -q FETCH_HEAD
+          recipe=engine/elements/mesa/wgl.bst
+          version=$(sed -n 's/^  MESA_VERSION: //p' "$recipe")
+          curl -sSfLo mesa.tar.xz "https://archive.mesa3d.org/mesa-$version.tar.xz"
+          echo "$(sed -n 's/^  ref: //p' "$recipe")  mesa.tar.xz" | sha256sum -c
+          mkdir mesa && tar -xJf mesa.tar.xz -C mesa --strip-components=1
+          cp native/opengl/*.c mesa/src/util/
+          for patch in engine/elements/mesa/patches-wgl/*.patch native/opengl/*.patch; do
+            echo "$patch"
+            patch -d mesa -p1 --fuzz=0 < "$patch"
+          done
+      - run: |
+          for checks in address,undefined thread; do
+            gcc -std=gnu17 -g -O1 -Wall -fsanitize=$checks -D_GNU_SOURCE -DHAVE_PTHREAD -DHAVE_DLFCN_H -DHAVE_DLADDR -DHAVE_STRUCT_TIMESPEC \
+              -DENABLE_SHADER_CACHE -DDISK_CACHE_TEST \
+              -DBLAKE3_NO_SSE2 -DBLAKE3_NO_SSE41 -DBLAKE3_NO_AVX2 -DBLAKE3_NO_AVX512 -Imesa/include -Imesa/src -Imesa/src/util -o cache \
+              native/opengl/test/cache.c native/opengl/disk_cache_file.c mesa/src/util/mesa-blake3.c mesa/src/util/simple_mtx.c \
+              mesa/src/util/u_call_once.c mesa/src/util/blake3/blake3.c mesa/src/util/blake3/blake3_dispatch.c \
+              mesa/src/util/blake3/blake3_portable.c mesa/src/c11/impl/threads_posix.c mesa/src/c11/impl/time.c
+            setarch -R ./cache
+          done
+      - run: |
+          cd mesa
+          sed -i 's/-Dshader-cache=disabled/-Dshader-cache=enabled/; s/-march=armv8.2-a -mtune=cortex-x3/-march=armv8-a/' ../engine/scripts/mesa-wgl.sh
+          LLVM_MINGW_ROOT=$GITHUB_WORKSPACE/llvm-mingw WGL_PREFIX=/opt/mesa-wgl WGL_ARCHS=arm64ec \
+            MESA_VERSION=$(cat VERSION) bash ../engine/scripts/mesa-wgl.sh build
+          grep -aq MESA_SHADER_CACHE_DIR _amphora/arm64ec/src/gallium/targets/wgl/libgallium_wgl.dll
+  # On a driver that draws with the processor, so only for whether it is right, not for its times.
+  passes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y glslc libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers
+          cmake -S native/passes -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+      - env:
+          VK_INSTANCE_LAYERS: VK_LAYER_KHRONOS_validation
+          VK_LAYER_ENABLES: VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT
+        run: |
+          build/gamedeck_passes 256 144 | tee said
+          ! grep -i 'validation\|failed' said
+          [ "$(wc -l < said)" = 8 ]
+      - run: |
+          cmake -S native/bcn -B android -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-30 -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$PWD/libraries"
+          cmake --build android
+          file libraries/libgamedeck_passes.so

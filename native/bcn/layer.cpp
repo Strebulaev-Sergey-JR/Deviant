@@ -5,6 +5,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <string_view>
 #ifdef __ANDROID__
 #include <dlfcn.h>
@@ -34,17 +35,15 @@ struct ChainInfo {
     Link* link;
 };
 
-std::mutex tableLock;
-std::unordered_map<void*, std::unique_ptr<Instance>> instances;
-std::unordered_map<void*, std::unique_ptr<Device>> devices;
+Map<void*, Instance*, 16> instances;
+Map<void*, Device*, 16> devices;
 
 // Dispatchable handles of one instance or device begin with the same pointer.
 void* key(const void* dispatchable) { return *static_cast<void* const*>(dispatchable); }
 
 Instance* findInstance(const void* dispatchable) {
-    std::lock_guard<std::mutex> guard(tableLock);
-    auto it = instances.find(key(dispatchable));
-    return it == instances.end() ? nullptr : it->second.get();
+    Instance** found = instances.find(key(dispatchable));
+    return found ? *found : nullptr;
 }
 
 bool forced() {
@@ -52,10 +51,15 @@ bool forced() {
     return value && !std::strcmp(value, "1");
 }
 
-bool emulates(Instance* i, VkPhysicalDevice gpu) {
+Gpu look(Instance* i, VkPhysicalDevice gpu) {
+    if (Gpu* known = i->gpus.find(gpu)) return *known;
     VkPhysicalDeviceFeatures features;
     i->GetPhysicalDeviceFeatures(gpu, &features);
-    return !features.textureCompressionBC || forced();
+    Gpu found;
+    found.emulate = !features.textureCompressionBC || forced();
+    found.chip = {features.textureCompressionETC2 != 0, features.textureCompressionASTC_LDR != 0};
+    i->gpus.add(gpu, [&](Gpu& g) { g = found; });
+    return found;
 }
 
 template <class T>
@@ -77,11 +81,11 @@ ChainInfo<Link>* findLink(const void* chain, VkStructureType type) {
 // A format list in the chain with its BC formats replaced, for the length of one call.
 class FormatList {
 public:
-    explicit FormatList(const void* chain)
+    FormatList(const void* chain, Chip chip)
         : list(findStruct<VkImageFormatListCreateInfo>(chain, VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO)) {
         if (!list) return;
         original = list->pViewFormats;
-        for (uint32_t i = 0; i < list->viewFormatCount; i++) formats.push_back(storageFormat(original[i]));
+        for (uint32_t i = 0; i < list->viewFormatCount; i++) formats.push_back(storageFormat(original[i], chip));
         list->pViewFormats = formats.data();
     }
     ~FormatList() {
@@ -131,8 +135,7 @@ VKAPI_ATTR VkResult VKAPI_CALL CreateInstance(const VkInstanceCreateInfo* info, 
     if (!data->name) data->name = reinterpret_cast<PFN_vk##name>(data->gipa(*instance, "vk" #name "KHR"));
     INSTANCE_FUNCS(LOAD)
 #undef LOAD
-    std::lock_guard<std::mutex> guard(tableLock);
-    instances[key(*instance)] = std::move(data);
+    instances.add(key(*instance), [&](Instance*& i) { i = data.release(); });
     return res;
 }
 
@@ -141,10 +144,8 @@ VKAPI_ATTR void VKAPI_CALL DestroyInstance(VkInstance instance, const VkAllocati
     Instance* i = findInstance(instance);
     void* k = key(instance);
     auto destroy = i->DestroyInstance;
-    {
-        std::lock_guard<std::mutex> guard(tableLock);
-        instances.erase(k);
-    }
+    instances.remove(k);
+    delete i;
     destroy(instance, allocator);
 }
 
@@ -167,14 +168,14 @@ constexpr VkFormatFeatureFlags kFeatures =
     VK_FORMAT_FEATURE_TRANSFER_SRC_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
 
 // Says nothing of a buffer, so nobody else takes note of it. The app's own Direct3D knows by it that
-// the blocks were decoded and cannot be copied out again.
+// the blocks were turned into something else and cannot be copied out again.
 constexpr VkFormatFeatureFlags kDecoded = VK_FORMAT_FEATURE_DISJOINT_BIT;
 
 VKAPI_ATTR void VKAPI_CALL GetPhysicalDeviceFormatProperties(VkPhysicalDevice gpu, VkFormat format,
                                                              VkFormatProperties* properties) {
     Instance* i = findInstance(gpu);
-    if (!isBC(format) || !emulates(i, gpu)) return i->GetPhysicalDeviceFormatProperties(gpu, format, properties);
-    i->GetPhysicalDeviceFormatProperties(gpu, storageFormat(format), properties);
+    if (!isBC(format) || !look(i, gpu).emulate) return i->GetPhysicalDeviceFormatProperties(gpu, format, properties);
+    i->GetPhysicalDeviceFormatProperties(gpu, storageFormat(format, look(i, gpu).chip), properties);
     properties->linearTilingFeatures = 0;
     properties->optimalTilingFeatures &= kFeatures;
     properties->bufferFeatures = kDecoded;
@@ -183,8 +184,8 @@ VKAPI_ATTR void VKAPI_CALL GetPhysicalDeviceFormatProperties(VkPhysicalDevice gp
 VKAPI_ATTR void VKAPI_CALL GetPhysicalDeviceFormatProperties2(VkPhysicalDevice gpu, VkFormat format,
                                                               VkFormatProperties2* properties) {
     Instance* i = findInstance(gpu);
-    if (!isBC(format) || !emulates(i, gpu)) return i->GetPhysicalDeviceFormatProperties2(gpu, format, properties);
-    i->GetPhysicalDeviceFormatProperties2(gpu, storageFormat(format), properties);
+    if (!isBC(format) || !look(i, gpu).emulate) return i->GetPhysicalDeviceFormatProperties2(gpu, format, properties);
+    i->GetPhysicalDeviceFormatProperties2(gpu, storageFormat(format, look(i, gpu).chip), properties);
     VkFormatProperties& p = properties->formatProperties;
     p.linearTilingFeatures = 0;
     p.optimalTilingFeatures &= kFeatures;
@@ -218,11 +219,11 @@ VKAPI_ATTR VkResult VKAPI_CALL GetPhysicalDeviceImageFormatProperties(VkPhysical
                                                                       VkImageCreateFlags flags,
                                                                       VkImageFormatProperties* properties) {
     Instance* i = findInstance(gpu);
-    if (!isBC(format) || !emulates(i, gpu))
+    if (!isBC(format) || !look(i, gpu).emulate)
         return i->GetPhysicalDeviceImageFormatProperties(gpu, format, type, tiling, usage, flags, properties);
     if (!supported(type, tiling, usage, flags)) return VK_ERROR_FORMAT_NOT_SUPPORTED;
-    VkResult res = i->GetPhysicalDeviceImageFormatProperties(gpu, storageFormat(format), type, tiling, usage, flags,
-                                                             properties);
+    VkResult res = i->GetPhysicalDeviceImageFormatProperties(gpu, storageFormat(format, look(i, gpu).chip), type, tiling,
+                                                             usage, flags, properties);
     if (!res) properties->sampleCounts = VK_SAMPLE_COUNT_1_BIT;
     return res;
 }
@@ -230,12 +231,13 @@ VKAPI_ATTR VkResult VKAPI_CALL GetPhysicalDeviceImageFormatProperties(VkPhysical
 VKAPI_ATTR VkResult VKAPI_CALL GetPhysicalDeviceImageFormatProperties2(
     VkPhysicalDevice gpu, const VkPhysicalDeviceImageFormatInfo2* info, VkImageFormatProperties2* properties) {
     Instance* i = findInstance(gpu);
-    if (!isBC(info->format) || !emulates(i, gpu))
+    if (!isBC(info->format) || !look(i, gpu).emulate)
         return i->GetPhysicalDeviceImageFormatProperties2(gpu, info, properties);
     if (!supported(info->type, info->tiling, info->usage, info->flags)) return VK_ERROR_FORMAT_NOT_SUPPORTED;
-    FormatList list(info->pNext);
+    const Chip chip = look(i, gpu).chip;
+    FormatList list(info->pNext, chip);
     VkPhysicalDeviceImageFormatInfo2 next = *info;
-    next.format = storageFormat(info->format);
+    next.format = storageFormat(info->format, chip);
     VkResult res = i->GetPhysicalDeviceImageFormatProperties2(gpu, &next, properties);
     if (!res) properties->imageFormatProperties.sampleCounts = VK_SAMPLE_COUNT_1_BIT;
     return res;
@@ -245,7 +247,7 @@ VKAPI_ATTR void VKAPI_CALL GetPhysicalDeviceSparseImageFormatProperties(
     VkPhysicalDevice gpu, VkFormat format, VkImageType type, VkSampleCountFlagBits samples, VkImageUsageFlags usage,
     VkImageTiling tiling, uint32_t* count, VkSparseImageFormatProperties* properties) {
     Instance* i = findInstance(gpu);
-    if (isBC(format) && emulates(i, gpu)) {
+    if (isBC(format) && look(i, gpu).emulate) {
         *count = 0;
         return;
     }
@@ -256,7 +258,7 @@ VKAPI_ATTR void VKAPI_CALL GetPhysicalDeviceSparseImageFormatProperties2(
     VkPhysicalDevice gpu, const VkPhysicalDeviceSparseImageFormatInfo2* info, uint32_t* count,
     VkSparseImageFormatProperties2* properties) {
     Instance* i = findInstance(gpu);
-    if (isBC(info->format) && emulates(i, gpu)) {
+    if (isBC(info->format) && look(i, gpu).emulate) {
         *count = 0;
         return;
     }
@@ -274,7 +276,7 @@ VKAPI_ATTR void VKAPI_CALL GetPhysicalDeviceQueueFamilyProperties(VkPhysicalDevi
                                                                   VkQueueFamilyProperties* families) {
     Instance* i = findInstance(gpu);
     i->GetPhysicalDeviceQueueFamilyProperties(gpu, count, families);
-    if (!families || !emulates(i, gpu)) return;
+    if (!families || !look(i, gpu).emulate) return;
     for (uint32_t n = 0; n < *count; n++) hideTransferQueue(families[n]);
 }
 
@@ -282,7 +284,7 @@ VKAPI_ATTR void VKAPI_CALL GetPhysicalDeviceQueueFamilyProperties2(VkPhysicalDev
                                                                    VkQueueFamilyProperties2* families) {
     Instance* i = findInstance(gpu);
     i->GetPhysicalDeviceQueueFamilyProperties2(gpu, count, families);
-    if (!families || !emulates(i, gpu)) return;
+    if (!families || !look(i, gpu).emulate) return;
     for (uint32_t n = 0; n < *count; n++) hideTransferQueue(families[n].queueFamilyProperties);
 }
 
@@ -304,7 +306,7 @@ VKAPI_ATTR VkResult VKAPI_CALL EnumerateDeviceExtensionProperties(VkPhysicalDevi
         return VK_SUCCESS;
     }
     Instance* i = findInstance(gpu);
-    if (layer || !emulates(i, gpu)) return i->EnumerateDeviceExtensionProperties(gpu, layer, count, out);
+    if (layer || !look(i, gpu).emulate) return i->EnumerateDeviceExtensionProperties(gpu, layer, count, out);
     uint32_t total = 0;
     VkResult res = i->EnumerateDeviceExtensionProperties(gpu, nullptr, &total, nullptr);
     if (res) return res;
@@ -341,38 +343,42 @@ VKAPI_ATTR VkResult VKAPI_CALL CreateDevice(VkPhysicalDevice gpu, const VkDevice
     auto create = reinterpret_cast<PFN_vkCreateDevice>(gipa(i->handle, "vkCreateDevice"));
     if (!create || !gdpa) return VK_ERROR_INITIALIZATION_FAILED;
 
-    bool emulate = emulates(i, gpu);
-    // the driver must not be asked for the feature it lacks
-    VkPhysicalDeviceFeatures enabled;
+    const Gpu known = look(i, gpu);
+    // The driver must not be asked for the feature it lacks, but has to be for those that stand in for it.
+    auto instead = [&](VkPhysicalDeviceFeatures& features) {
+        features.textureCompressionBC = VK_FALSE;
+        if (known.chip.etc2) features.textureCompressionETC2 = VK_TRUE;
+        if (known.chip.astc) features.textureCompressionASTC_LDR = VK_TRUE;
+    };
+    VkPhysicalDeviceFeatures enabled{}, asked;
     VkPhysicalDeviceFeatures2* features2 = nullptr;
-    VkBool32 asked = VK_FALSE;
-    if (emulate) {
-        if (next.pEnabledFeatures) {
-            enabled = *next.pEnabledFeatures;
-            enabled.textureCompressionBC = VK_FALSE;
-            next.pEnabledFeatures = &enabled;
-        }
+    if (known.emulate) {
         features2 = findStruct<VkPhysicalDeviceFeatures2>(next.pNext, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2);
         if (features2) {
-            asked = features2->features.textureCompressionBC;
-            features2->features.textureCompressionBC = VK_FALSE;
+            asked = features2->features;
+            instead(features2->features);
+        } else {
+            if (next.pEnabledFeatures) enabled = *next.pEnabledFeatures;
+            instead(enabled);
+            next.pEnabledFeatures = &enabled;
         }
     }
     VkResult res = create(gpu, &next, allocator, device);
-    if (features2) features2->features.textureCompressionBC = asked;
+    if (features2) features2->features = asked;
     if (res) return res;
 
     auto data = std::make_unique<Device>();
     Device* d = data.get();
     d->handle = *device;
     d->gdpa = gdpa;
-    d->emulate = emulate;
+    d->emulate = known.emulate;
+    d->chip = known.chip;
 #define LOAD(name) \
     d->name = reinterpret_cast<PFN_vk##name>(gdpa(*device, "vk" #name)); \
     if (!d->name) d->name = reinterpret_cast<PFN_vk##name>(gdpa(*device, "vk" #name "KHR"));
     DEVICE_FUNCS(LOAD)
 #undef LOAD
-    if (emulate) {
+    if (known.emulate) {
         i->GetPhysicalDeviceMemoryProperties(gpu, &d->memory);
         res = createDecoder(d);
         if (res) {
@@ -381,8 +387,7 @@ VKAPI_ATTR VkResult VKAPI_CALL CreateDevice(VkPhysicalDevice gpu, const VkDevice
             return res;
         }
     }
-    std::lock_guard<std::mutex> guard(tableLock);
-    devices[key(*device)] = std::move(data);
+    devices.add(key(*device), [&](Device*& at) { at = data.release(); });
     return VK_SUCCESS;
 }
 
@@ -392,18 +397,16 @@ VKAPI_ATTR void VKAPI_CALL DestroyDevice(VkDevice device, const VkAllocationCall
     void* k = key(device);
     auto destroy = d->DestroyDevice;
     if (d->emulate) destroyDecoder(d);
-    {
-        std::lock_guard<std::mutex> guard(tableLock);
-        devices.erase(k);
-    }
+    devices.remove(k);
+    delete d;
     destroy(device, allocator);
 }
 
 // Resources
 
-VkImageCreateInfo stored(const VkImageCreateInfo& info) {
+VkImageCreateInfo stored(const VkImageCreateInfo& info, Chip chip) {
     VkImageCreateInfo next = info;
-    next.format = storageFormat(info.format);
+    next.format = storageFormat(info.format, chip);
     return next;
 }
 
@@ -412,33 +415,28 @@ VKAPI_ATTR VkResult VKAPI_CALL CreateImage(VkDevice device, const VkImageCreateI
     Device* d = findDevice(device);
     if (!d->emulate || !isBC(info->format)) return d->CreateImage(device, info, allocator, image);
     if (!supported(info->imageType, info->tiling, info->usage, info->flags)) return VK_ERROR_FORMAT_NOT_SUPPORTED;
-    FormatList list(info->pNext);
-    VkImageCreateInfo next = stored(*info);
+    FormatList list(info->pNext, d->chip);
+    VkImageCreateInfo next = stored(*info, d->chip);
     VkResult res = d->CreateImage(device, &next, allocator, image);
     if (res) return res;
-    std::lock_guard<std::mutex> guard(d->lock);
-    d->images[*image] = {info->format, info->imageType, info->extent, info->arrayLayers};
+    d->images.add(*image, [&](Image& i) { i = {info->format, info->imageType, info->extent, info->arrayLayers}; });
     return res;
 }
 
 VKAPI_ATTR void VKAPI_CALL DestroyImage(VkDevice device, VkImage image, const VkAllocationCallbacks* allocator) {
     Device* d = findDevice(device);
-    if (d->emulate) {
-        std::lock_guard<std::mutex> guard(d->lock);
-        d->images.erase(image);
-    }
+    if (d->emulate) d->images.remove(image);
     d->DestroyImage(device, image, allocator);
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL CreateImageView(VkDevice device, const VkImageViewCreateInfo* info,
                                                const VkAllocationCallbacks* allocator, VkImageView* view) {
     Device* d = findDevice(device);
-    Image image;
-    if (!d->emulate || !d->findImage(info->image, &image)) return d->CreateImageView(device, info, allocator, view);
+    if (!d->emulate || !d->images.find(info->image)) return d->CreateImageView(device, info, allocator, view);
     // a view of the blocks as numbers cannot be had: there are no blocks
     if (!isBC(info->format)) return VK_ERROR_FORMAT_NOT_SUPPORTED;
     VkImageViewCreateInfo next = *info;
-    next.format = storageFormat(info->format);
+    next.format = storageFormat(info->format, d->chip);
     return d->CreateImageView(device, &next, allocator, view);
 }
 
@@ -487,8 +485,8 @@ VKAPI_ATTR void VKAPI_CALL GetDeviceImageMemoryRequirements(VkDevice device,
     Device* d = findDevice(device);
     if (!d->emulate || !isBC(info->pCreateInfo->format))
         return d->GetDeviceImageMemoryRequirements(device, info, requirements);
-    FormatList list(info->pCreateInfo->pNext);
-    VkImageCreateInfo image = stored(*info->pCreateInfo);
+    FormatList list(info->pCreateInfo->pNext, d->chip);
+    VkImageCreateInfo image = stored(*info->pCreateInfo, d->chip);
     VkDeviceImageMemoryRequirements next = *info;
     next.pCreateInfo = &image;
     d->GetDeviceImageMemoryRequirements(device, &next, requirements);
@@ -511,8 +509,8 @@ VKAPI_ATTR void VKAPI_CALL GetDeviceImageSubresourceLayout(VkDevice device,
                                                            VkSubresourceLayout2KHR* layout) {
     Device* d = findDevice(device);
     if (!d->emulate || !isBC(info->pCreateInfo->format)) return d->GetDeviceImageSubresourceLayout(device, info, layout);
-    FormatList list(info->pCreateInfo->pNext);
-    VkImageCreateInfo image = stored(*info->pCreateInfo);
+    FormatList list(info->pCreateInfo->pNext, d->chip);
+    VkImageCreateInfo image = stored(*info->pCreateInfo, d->chip);
     VkDeviceImageSubresourceInfoKHR next = *info;
     next.pCreateInfo = &image;
     d->GetDeviceImageSubresourceLayout(device, &next, layout);
@@ -587,9 +585,8 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL GetDeviceProcAddr(VkDevice device, cons
 }  // namespace
 
 Device* findDevice(const void* dispatchable) {
-    std::lock_guard<std::mutex> guard(tableLock);
-    auto it = devices.find(key(dispatchable));
-    return it == devices.end() ? nullptr : it->second.get();
+    Device** found = devices.find(key(dispatchable));
+    return found ? *found : nullptr;
 }
 
 }  // namespace bcn

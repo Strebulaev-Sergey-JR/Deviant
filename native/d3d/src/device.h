@@ -158,8 +158,13 @@ public:
     void addFaces() { face_.reset(makeDeviceFace(this)); }
     HRESULT face(REFIID iid, void** out) { return face_ ? face_->ask(iid, out) : E_NOINTERFACE; }
 
-    // A shader that Direct3D 9 made by itself.
-    Ref<ShaderCode> adopt(Translated translated);
+    // A shader that Direct3D 9 made by itself. [key] is the same whenever the shader is.
+    Ref<ShaderCode> adopt(Translated translated, ShaderKey key);
+    Pipelines& pipelines() { return *pipelines_; }
+
+    // The one of its kind. They stay for as long as the device does.
+    BlendState* blendState(const D3D11_BLEND_DESC1& desc);
+    InputLayout* inputLayout(std::vector<VertexElement> elements);
 
     ContextLock lock;
 

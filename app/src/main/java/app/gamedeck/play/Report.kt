@@ -19,21 +19,24 @@ object Report {
     // Short enough to be pasted whole into a chat, with what tells most first.
     private const val ERROR_LINES = 15
     private const val CRASH_LINES = 32
-    private const val OWN_LINES = 12
+    private const val OWN_LINES = 24
     private const val LOG_LINES = 50
     private const val LOGCAT_LINES = 20
     private const val STEAM_LINES = 20
     private const val FILES = 40
     private const val ENGINE_LINES = 30
+    private const val DRIVER_LINES = 10
     private const val TRANSLATOR_LINES = 8
     private const val LIMIT = 12_000
     private const val SAMPLES = 12
     private const val EXITS = 2
     private const val PROGRAMS = 6
     private const val PACE_LINES = 12
+    private const val PRESS_LINES = 10
     private val SIZES = setOf("taken", "saved", "disk", "textures", "targets", "buffers", "staging", "loose")
     private val SIGN_INS = Regex("eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_.-]+")
     private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck|Deviant")
+    private val DRIVERS = Regex("TU_AUTOTUNE: Algorithm|^gamedeck: (video/.* is decoded by |graphics chip: )")
     private val ERRORS = Regex(":err:|^err: |^wine: |Unhandled|Assertion")
 
     /** Lines that every start has by the hundred. */
@@ -43,15 +46,22 @@ object Report {
     )
 
     /** Noted when the game's desktop starts, for a report made later or from the library. */
-    fun started(context: Context, appId: Int, command: List<String>, settings: GameSettings) {
-        val direct3d = if (settings.direct3d == Direct3D.OWN) "Deviant's own Direct3D" else "DXVK"
-        val translator = if (settings.translator == Translator.OWN) "Deviant's own translator" else "FEX"
+    fun started(context: Context, appId: Int, command: List<String>, settings: GameSettings, parts: Parts.Choice) {
+        val direct3d = if (parts.direct3d) "Deviant's own Direct3D" else "DXVK"
+        val translator = if (parts.translator) "Deviant's own translator" else "FEX"
+        val without = if (parts.without.isEmpty()) "" else "; does not get on with our ${parts.without.joinToString()}"
         // What the player typed stays with the player.
         val chosen = settings.copy(program = null, arguments = "").toString()
-        file(context).writeText("$appId\n${command.joinToString(" ")}\nWith: $direct3d, $translator\n$chosen\n${free(context)} MB of memory were free before it")
+        file(context).writeText("$appId\n${command.joinToString(" ")}\nWith: $direct3d, $translator$without\n$chosen\n${free(context)} MB of memory were free before it")
         samples(context).delete()
+        presses(context).delete()
         Pace.started(context)
     }
+
+    /** Notes how the buttons on the screen were pressed in this run, see [Presses]. */
+    fun pressed(context: Context, lines: List<String>) = presses(context).writeText(lines.joinToString("\n") { "  $it" })
+
+    private fun presses(context: Context) = File(context.filesDir, "presses")
 
     private fun samples(context: Context) = File(context.filesDir, "memory")
 
@@ -67,18 +77,16 @@ object Report {
      * Notes what memory is free and what the Windows programs hold. When Android ends a game for
      * want of memory, nothing else says so, and it can only be seen beforehand.
      */
-    fun sample(context: Context, seconds: Long) {
+    fun sample(context: Context, seconds: Long, running: List<WineProgram>) {
         val memory = ActivityManager.MemoryInfo()
         context.getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
         var compressed = 0L
         var disk = 0L
-        val programs = File("/proc").listFiles().orEmpty().mapNotNull { process ->
-            val name = read(File(process, "cmdline")).split('\u0000').firstOrNull { it.endsWith(".exe", ignoreCase = true) }
-                ?: return@mapNotNull null
-            val status = read(File(process, "status"))
+        val programs = running.map { program ->
+            val status = read(File("/proc/${program.pid}/status"))
             compressed += count(status, "VmSwap")
-            disk += Savings.of(context, process.name.toInt())["disk"] ?: 0L
-            name.substringAfterLast('\\').substringAfterLast('/') to count(status, "VmRSS")
+            disk += Savings.of(context, program.pid)["disk"] ?: 0L
+            program.name to count(status, "VmRSS")
         }
         val held = programs.sumOf { it.second }
         val largest = programs.sortedByDescending { it.second }.take(4)
@@ -126,18 +134,19 @@ object Report {
         section("Errors", log?.let { file -> tail(file, ERROR_LINES) { ERRORS.containsMatchIn(it) && wanted(it) } }.orEmpty())
         section("Crash", log?.let(::crash).orEmpty())
         section("Speed", Pace.told(context, PACE_LINES))
+        section("Buttons on the screen", presses(context).takeIf { it.isFile }?.readLines().orEmpty().take(PRESS_LINES))
         // What Deviant's own parts have to say, first of all what they cannot do.
-        section("Own parts", log?.let { file -> tail(file, OWN_LINES) { it.startsWith("gamedeck: ") && "put to rest" !in it } }.orEmpty())
+        section("Own parts", log?.let { file -> tail(file, OWN_LINES, 600) { it.startsWith("gamedeck: ") && "put to rest" !in it && !DRIVERS.containsMatchIn(it) } }.orEmpty())
         val appId = started.substringBefore('\n').toIntOrNull() ?: 0
         section("Memory", samples(context).takeIf { it.isFile }?.readLines().orEmpty().takeLast(8))
         section("Memory exactly", exactly(context, appId))
         section("Running", running())
         section("Steam for this game", steamState(context, appId))
         section("Ended", exits(context))
-        // Unity games keep their own account of how far they got, and why they stopped.
-        val engine = File(context.filesDir, "wine/prefix/drive_c/users/steamuser/AppData/LocalLow")
-            .walkTopDown().maxDepth(3).filter { it.name == "Player.log" }.maxByOrNull { it.lastModified() }
-        section("Game's own log", engine?.let { file -> tail(file, ENGINE_LINES) { it.isNotBlank() } }.orEmpty())
+        val system = android()
+        val drivers = log?.let { file -> tail(file, DRIVER_LINES) { DRIVERS.containsMatchIn(it) } }.orEmpty() + system.filter(DRIVERS::containsMatchIn)
+        section("Drivers", drivers.distinct().takeLast(DRIVER_LINES))
+        section("Game's own log", engineLog(context)?.let { file -> tail(file, ENGINE_LINES) { it.isNotBlank() } }.orEmpty())
         val translator = File(context.cacheDir, "wine/dxvk").listFiles().orEmpty().filter { it.extension == "log" }
         section(
             "Translator's logs",
@@ -155,8 +164,8 @@ object Report {
         // A run through Steam is about Steam: what it says must not be what the limit cuts off.
         val throughSteam = "gamedeck-wait.exe" in started || "steam.exe" in started
         if (throughSteam) steamLogs()
-        section("Android", android())
-        section("Log", log?.let { tail(it, LOG_LINES, ::wanted) }.orEmpty())
+        section("Android", system.filter(TELLING::containsMatchIn).takeLast(LOGCAT_LINES))
+        section("Log", log?.let { tail(it, LOG_LINES, wanted = ::wanted) }.orEmpty())
         if (appId > 0) {
             // The names tell what a game is built with.
             val folder = Games.folder(context, appId)
@@ -164,6 +173,16 @@ object Report {
         }
     // A report is sent to others: no sign-in may be in it, whatever printed one.
     }.replace(SIGN_INS, "<sign-in>").take(LIMIT)
+
+    /**
+     * Unity games keep their own account of how far they got, and why they stopped. After a start that
+     * went well they are told not to, see [Unity], and an account from before that would only mislead.
+     */
+    private fun engineLog(context: Context): File? {
+        val started = file(context).lastModified()
+        return File(context.filesDir, "wine/prefix/drive_c/users/steamuser/AppData/LocalLow").walkTopDown().maxDepth(3)
+            .filter { it.name == "Player.log" && it.lastModified() >= started }.maxByOrNull { it.lastModified() }
+    }
 
     /** Whether the game ran with a signed-in client, and what both sides said of each other. */
     private fun steamState(context: Context, appId: Int): List<String> {
@@ -175,10 +194,10 @@ object Report {
         } else {
             tail(connection, 8) { "Log" in it || "U:1:" in it }.map { it.take(160) }
         }
-        val game = File(prefix, "users/steamuser/AppData/LocalLow").walkTopDown().maxDepth(3)
-            .filter { it.name == "Player.log" && appId > 0 }.maxByOrNull { it.lastModified() }
+        val game = if (appId > 0) engineLog(context) else null
         val said = game?.let { log -> tail(log, 10) { "steam" in it.lowercase() && ":" in it && "(" !in it } }.orEmpty()
-        return listOf("  script: ${state.ifEmpty { "nothing yet" }}") + logon + said.map { "  game: ${it.trim().take(200)}" }
+        val why = SteamChoice.why(context, appId)
+        return listOf("  script: ${state.ifEmpty { "nothing yet" }}${if (why.isEmpty()) "" else ", Valve's client for: $why"}") + logon + said.map { "  game: ${it.trim().take(200)}" }
     }
 
     /**
@@ -231,7 +250,8 @@ object Report {
     private fun android(): List<String> = try {
         val logcat = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "brief", "-t", "3000"))
         logcat.inputStream.bufferedReader().useLines { all ->
-            all.filter { line -> !line.startsWith("V/") && "avc:" !in line && TELLING.containsMatchIn(line) }.toList().takeLast(LOGCAT_LINES).map { it.take(250) }
+            all.filter { line -> !line.startsWith("V/") && "avc:" !in line && (TELLING.containsMatchIn(line) || DRIVERS.containsMatchIn(line)) }
+                .map { it.take(250) }.toList()
         }
     } catch (e: IOException) {
         listOf(e.toString())
@@ -250,13 +270,13 @@ object Report {
         ""
     }
 
-    private fun tail(file: File, count: Int, wanted: (String) -> Boolean): List<String> {
+    private fun tail(file: File, count: Int, length: Int = 300, wanted: (String) -> Boolean): List<String> {
         val lines = ArrayDeque<String>()
         file.useLines { all ->
             for (line in all) {
                 if (!wanted(line)) continue
                 if (lines.size == count) lines.removeFirst()
-                lines.addLast(line.take(300))
+                lines.addLast(line.take(length))
             }
         }
         return lines

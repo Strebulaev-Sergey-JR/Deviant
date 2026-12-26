@@ -1,0 +1,193 @@
+import app.gamedeck.play.Control
+import app.gamedeck.play.Own
+import app.gamedeck.play.Own.DIRECT3D
+import app.gamedeck.play.Own.STEAM
+import app.gamedeck.play.Own.TRANSLATOR
+import app.gamedeck.play.Presses
+import app.gamedeck.play.ReadyPads
+import app.gamedeck.play.Scripts
+import app.gamedeck.play.Suspects
+import app.gamedeck.play.Unity
+import java.io.File
+import java.nio.file.Files
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.system.exitProcess
+
+private var failed = 0
+
+private fun <T> same(what: String, found: T, wanted: T) {
+    if (found == wanted) return
+    failed++
+    println("wrong: $what is $found, not $wanted")
+}
+
+/** Starts a game that cannot do with [bad] until nothing changes any more. Gives what was left out each time. */
+private fun starts(bad: Set<Own>, offered: Set<Own> = Own.entries.toSet(), together: Boolean = false): Pair<List<Set<Own>>, Suspects> {
+    var known = Suspects()
+    val all = ArrayList<Set<Own>>()
+    repeat(8) {
+        all += known.without
+        val took = offered - known.without
+        val fails = if (together) took.containsAll(bad) else took.any { it in bad }
+        if (known.suspected(took).isNotEmpty()) known = if (fails) known.failed(took) else known.good(took)
+    }
+    return all to known
+}
+
+private fun suspects() {
+    val none = emptySet<Own>()
+    same("a game that goes well", starts(none), List(8) { none } to Suspects(cleared = Own.entries.toSet()))
+    for ((turn, one) in Own.entries.withIndex()) {
+        val (all, known) = starts(setOf(one))
+        same("what is left out for $one", all, List(turn + 1) { if (it == 0) none else setOf(Own.entries[it - 1]) } + List(7 - turn) { setOf(one) })
+        same("who is at fault", known.guilty, setOf(one))
+        same("who is not", known.cleared, Own.entries.toSet() - one)
+    }
+    // Neither alone is all of it, so the game is started without any of them in the end.
+    val (two, _) = starts(setOf(DIRECT3D, STEAM))
+    same("two at fault", two.take(5), listOf(none, setOf(DIRECT3D), setOf(TRANSLATOR), setOf(STEAM), Own.entries.toSet()))
+    same("two at fault later", two.last(), Own.entries.toSet())
+    same("two that only fail together", starts(setOf(DIRECT3D, STEAM), together = true).first.last(), setOf(DIRECT3D))
+    // What the player has chosen or the phone does not have is not in the run, and not doubted.
+    same("without the first", starts(setOf(STEAM), setOf(TRANSLATOR, STEAM)).first.take(3), listOf(none, setOf(TRANSLATOR), setOf(STEAM)))
+    same("nothing of ours", Suspects().failed(none), Suspects(cameToNothing = true))
+
+    // The light Steam takes part only later: what is known of the others stays.
+    val before = Suspects().failed(setOf(DIRECT3D, TRANSLATOR)).good(setOf(TRANSLATOR))
+    same("known before", before.without, setOf(DIRECT3D))
+    same("the new one", before.failed(setOf(TRANSLATOR, STEAM)).without, setOf(DIRECT3D, STEAM))
+
+    val all = Own.entries.toSet()
+    same("one short run", Suspects().short(all).without, none)
+    same("two of them", Suspects().short(all).short(all), Suspects(out = setOf(DIRECT3D), cameToNothing = true))
+    same("a longer one between them", Suspects().short(all).calm().short(all).without, none)
+    same("the last run", listOf(Suspects().short(all), Suspects().short(all).calm(), Suspects().failed(all).good(none)).map { it.cameToNothing }, listOf(true, false, false))
+    // One start that came to nothing never takes two parts away.
+    same("one after a short one", Suspects().short(all).failed(all).without, setOf(DIRECT3D))
+}
+
+/** A game as the engine lays it out: [files] beside its program, by their names, and what is in them. */
+private fun unity(vararg files: Pair<String, String>, given: String = "", fast: Int = 4, quiet: Boolean = true): String {
+    val folder = Files.createTempDirectory("unity").toFile()
+    for ((name, text) in files) File(folder, name).apply { parentFile.mkdirs() }.writeText(text)
+    return Unity.arguments(File(folder, "My Game.exe"), given, fast, quiet).also { folder.deleteRecursively() }
+}
+
+private fun arguments() {
+    // As the engine writes it: some numbers, then the version and the system it is for.
+    fun made(version: String) = "my game_data/globalgamemanagers" to "\u0000\u0000\u0000\u0016\u0000\u0000$version\u0000\u0013"
+    val mono = "MonoBleedingEdge/x" to ""
+    same("a game of another engine", unity("Data/globalgamemanagers" to "2021.3.5f1", given = "-x"), "-x")
+    same("one that does not tell its version", unity(made("?"), mono), "")
+    same("an old one", unity(made("5.6.7f1"), mono), "-nolog")
+    same("before 2019.1", unity(made("2018.4.36f1"), mono), "-nolog")
+    same("2019.2", unity(made("2019.2.1f1"), mono), "-nolog -gc-max-time-slice 3")
+    same("2019.3", unity(made("2019.3.0f6"), mono), "-nolog -job-worker-count 3 -gc-max-time-slice 3")
+    same("Unity 6", unity(made("6000.0.23f1"), mono), "-nolog -job-worker-count 3 -gc-max-time-slice 3")
+    same("packed into one file", unity("My Game_Data/data.unity3d" to "UnityFS\u0000\u0000\u0000\u0000\u00085.x.x\u00002022.3.10f1\u0000", mono), "-nolog -job-worker-count 3 -gc-max-time-slice 3")
+    same("made into the processor's language", unity(made("2021.3.5f1"), "GameAssembly.dll" to ""), "-nolog -job-worker-count 3")
+    same("few fast cores", unity(made("2021.3.5f1"), fast = 2), "-nolog -job-worker-count 2")
+    same("many of them", unity(made("2021.3.5f1"), fast = 8), "-nolog -job-worker-count 4")
+    same("after a start that came to nothing", unity(made("2021.3.5f1"), quiet = false), "-job-worker-count 3")
+    same("what the makers have settled", unity(made("2021.3.5f1"), mono, "my game_data/boot.config" to "wait-for-native-debugger=0\ngc-max-time-slice=5\n"), "-nolog -job-worker-count 3")
+    same("what the player has written", unity(made("2021.3.5f1"), mono, given = "-screen-width 800 -Job-Worker-Count 1 -logFile x"), "-screen-width 800 -Job-Worker-Count 1 -logFile x -gc-max-time-slice 3")
+}
+
+/** How far two controls are from one another on a screen: all of them have round ends. */
+private fun between(one: Control, other: Control, across: Float, along: Float): Float {
+    fun middle(start: Float, size: Float) = start + size / 2
+    val aside = abs(middle(one.left(across), one.width) - middle(other.left(across), other.width))
+    val above = abs(middle(one.top(along), one.height) - middle(other.top(along), other.height))
+    val straight = (one.width - one.height + other.width - other.height) / 2
+    return hypot(maxOf(0f, aside - straight), above) - (one.height + other.height) / 2
+}
+
+private fun pads() {
+    val away = ReadyPads.AWAY
+    for ((name, layouts) in listOf("pad" to ReadyPads.PADS, "keys" to ReadyPads.KEYS)) for ((number, controls) in layouts.withIndex()) {
+        for ((across, along) in listOf(ReadyPads.WIDTH to ReadyPads.HEIGHT, 640f to 360f, 800f to 360f, 914f to 411f, 1280f to 800f)) {
+            val where = "$name $number on $across by $along"
+            for ((i, one) in controls.withIndex()) {
+                val nearest = minOf(one.left(across), across - one.left(across) - one.width, one.top(along), along - one.top(along) - one.height)
+                same("$where: whether ${one.does} is far from the edges", nearest >= away, true)
+                for (other in controls.drop(i + 1)) {
+                    val gap = between(one, other, across, along)
+                    same("$where: whether ${one.does} and ${other.does} are apart, by $gap", gap >= APART, true)
+                }
+            }
+        }
+        same("$name $number: something twice", controls.map { it.kind to it.does }.toSet().size, controls.size)
+    }
+}
+
+private const val APART = 6f
+
+/** A file for Windows as far as the word that says for which processor it is. */
+private fun library(machine: Int) = ByteArray(0x100).also {
+    it[0x3C] = 0x80.toByte()
+    it[0x80] = 'P'.code.toByte()
+    it[0x81] = 'E'.code.toByte()
+    it[0x84] = machine.toByte()
+    it[0x85] = (machine shr 8).toByte()
+}
+
+/** What of a game with these files goes to the check, as paths in it, or null. */
+private fun scripts(engine: Int, vararg files: String): List<String>? {
+    val folder = Files.createTempDirectory("game").toFile()
+    for (name in files) File(folder, name).apply { parentFile.mkdirs() }.writeBytes(library(engine))
+    val found = Scripts.of(File(folder, "Game.exe"))
+    return found?.let { game -> listOf(game.engine, game.code, game.player).map { it.relativeTo(folder).invariantSeparatorsPath } }
+        .also { folder.deleteRecursively() }
+}
+
+private fun csharp() {
+    val pc = 0x8664
+    val engine = "MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll"
+    val code = "Game_Data/Managed/Assembly-CSharp.dll"
+    same("C# of a game", scripts(pc, "Game.exe", "UnityPlayer.dll", engine, code), listOf(engine, "Game_Data/Managed", "UnityPlayer.dll"))
+    same("in other letters", scripts(pc, "Game.exe", "unityplayer.dll", engine.uppercase(), "game_data/managed/A.dll"), listOf(engine.uppercase(), "game_data/managed", "unityplayer.dll"))
+    same("without a player of its own", scripts(pc, "Game.exe", engine, code), listOf(engine, "Game_Data/Managed", "Game.exe"))
+    same("of 32 bits", scripts(0x14C, "Game.exe", "UnityPlayer.dll", engine, code), null)
+    same("made into the processor's language", scripts(pc, "Game.exe", "UnityPlayer.dll", "GameAssembly.dll", "Game_Data/globalgamemanagers"), null)
+    same("not made with Unity", scripts(pc, "Game.exe", engine), null)
+
+    fun told(ended: Int?, verdict: List<String>) = Scripts.told(ended, verdict, "try again")
+    val done = "9488 methods, 9449 kept in 7403 KB, 1.4 seconds, 60 MB at most"
+    same("a yes", told(0, listOf("yes", "not needed: A:B ()", done)), "yes\n  not needed: A:B ()\n  $done")
+    val absent = List(60) { "absent: mono_$it" }
+    same("a long no", told(1, listOf("no") + absent + done), (listOf("no") + absent.take(40) + "and 20 more" + done).joinToString("\n  "))
+    same("a no before anything was compiled", told(1, listOf("no", "absent: mono_a")), "no\n  absent: mono_a")
+    val much = "System.dll, as it took more than half of the free memory"
+    same("too large", told(1, listOf("no", "not finished: $much", "note: a")), "try again\n  stopped at $much\n  note: a")
+    val begun = listOf("no", "not finished: System.dll")
+    same("too long", told(5, begun), "try again\n  it took too long\n  stopped at System.dll")
+    same("stopped", told(null, begun), "try again\n  it did not come to an end\n  stopped at System.dll")
+    same("broken off", told(139, begun), "try again\n  it broke off with 139\n  stopped at System.dll")
+    same("the game's own engine", told(4, emptyList()), "no answer, the game's own engine was loaded")
+}
+
+private fun presses() {
+    val presses = Presses(listOf("A", "B", "X"))
+    same("nothing pressed", presses.news(), null)
+    for (time in listOf(90L, 14L, 101L, 95L, 400L)) presses.add(0, time, time < 50)
+    for (i in 1..7) presses.add(2, 2500, false)
+    val told = listOf("X 7 times, middle hold over 1000 ms, shortest 2500, 0 from near an edge", "A 5 times, middle hold 92 ms, shortest 14, 1 from near an edge")
+    same("what was pressed", presses.news(), told)
+    same("nothing new", presses.news(), null)
+    presses.add(1, 338, false)
+    same("pressed once", presses.news()?.last(), "B 1 times, middle hold 338 ms, shortest 338, 0 from near an edge")
+    presses.takenAway()
+    same("fingers taken away", presses.news(), listOf("Android took the fingers away 1 times") + told + "B 1 times, middle hold 338 ms, shortest 338, 0 from near an edge")
+}
+
+/** What the app decides by itself and needs no phone for. */
+fun main() {
+    suspects()
+    arguments()
+    csharp()
+    pads()
+    presses()
+    println(if (failed == 0) "all right" else "$failed wrong")
+    exitProcess(if (failed == 0) 0 else 1)
+}
