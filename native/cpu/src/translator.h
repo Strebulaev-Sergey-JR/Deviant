@@ -157,6 +157,7 @@ private:
         uint8_t size[16];
         uint8_t used[16];
         uint32_t cleared = 0;
+        uint32_t stack = 0;  // of the registers that addresses are made from, those that surely point to the stack
     };
     // Code that is written on the cold side.
     struct Late {
@@ -192,6 +193,10 @@ private:
     std::vector<Need> needs, outside;
     std::vector<uint64_t> todo;
     std::vector<uint64_t> told;
+    std::vector<uint8_t> frames;  // whether a frame begins there, or 0 where that was not asked yet
+    uint16_t singly = 0;          // vector registers that single numbers are put into, one bit each
+    uint32_t bases = 0;           // registers that addresses are made from, one bit each
+    bool usesFrame = false;
     std::vector<uint8_t> source;  // the program's code as it was read
     std::vector<uint16_t> slots;  // finds an instruction by its address
     Pool<Late> late;
@@ -214,12 +219,15 @@ private:
     bool framed = false;
 
     // The program's code is asked for in larger pieces, since asking takes longer than reading.
-    mutable uint8_t piece[512];
-    mutable uint64_t pieceFrom = 0;
-    mutable size_t pieceSize = 0, pieceAsked = 0;
+    struct Piece {
+        uint8_t bytes[512];
+        uint64_t from = 0;
+        size_t size = 0, asked = 0;
+    };
+    mutable Piece piece, guessed;
 
     // Up to 15 bytes, as many as an instruction can have.
-    const uint8_t* read(uint64_t pc, size_t& size) const;
+    const uint8_t* read(uint64_t pc, size_t& size, bool guess = false) const;
     Care careOf(uint64_t pc, size_t length) const;
     static uint64_t sumOf(const uint8_t* bytes, size_t size);
     bool isLoose() const { return runs.front().care == Care::Loose; }
@@ -244,7 +252,11 @@ private:
     void flowAs(const Flow& flow);
     Entry* entryFor(int index);
     Entry& arrive(int index);
-    bool fits(const Flow& flow) const;
+    static bool fits(const Flow& here, const Flow& there);
+    bool loses(const Flow& here, const Flow& there) const;
+    int loss(const Flow& here, const Flow& there) const;
+    static Entry& widen(Entry& e, const Flow& now);
+    Flow flowAt(int index);
     void conform(const Flow& flow);
     bool wantsCarryAt(uint64_t pc) const;
     Label& wayTo(uint64_t target);
@@ -335,6 +347,13 @@ private:
     // again for every other top it is entered with.
     int top = 0, startTop = 0;
     uint8_t wholes = 0;  // of these numbers the exact whole one is kept as well
+    // What was stored last, and the instruction after that. Compilers round a number by storing it and
+    // loading it again at once, and nobody has to wait for memory to get back what is still at hand.
+    struct {
+        uint64_t next = 0;
+        Address address;
+        int size = 0, value = 0;
+    } stored87;
     int place87(int n) const { return (top + n) & 7; }
     int number(int n) const { return 16 + place87(n); }
     void changed(int n) { wholes &= uint8_t(~(1 << place87(n))); }
@@ -353,7 +372,7 @@ private:
     int waiting[32], waitingSize[32] = {}, nextWaiter = 0;
 
     // Instructions that need more than a few lines.
-    void compute(AluOp op, int size, Reg a, Second b, Reg result, bool needed);
+    void compute(AluOp op, int size, Reg a, Second b, Reg result, bool needed, bool isAlone = false);
     void withCarryNarrow(bool sub, int size, Reg a, Second b, Reg result);
     void alu(const Instruction& i, AluOp op, Second b, bool keepCarry);
     template <typename F> void evenOrNot(int size, Reg at, const F& write, bool atOnce = false);
@@ -376,7 +395,13 @@ private:
     void compareExchangePair(const Instruction& i);
     void exchangeAdd(const Instruction& i);
     bool hasFrame(uint64_t pc);
-    void findFree(const Run& run);
+    // The registers for the stack and for a frame on it, and those that functions need not leave as they were.
+    static constexpr uint32_t THE_STACK = 1u << 4, THE_FRAME = 1u << 5, CALLED = 0xF07;
+    uint32_t onStack = THE_STACK;  // registers that surely point there now
+    bool isOnStack(const Instruction& i) const;
+    void follow(const Instruction& i);
+    uint32_t frameAt(int index);
+    void findFree();
     void push(int size, Reg value);
     void pop(int size, Reg to);
     void string(const Instruction& i);

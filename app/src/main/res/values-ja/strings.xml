@@ -423,8 +423,10 @@
     </string-array>
     <string name="key_space">スペース</string>
     <string name="control_settings">操作設定</string>
+    <string name="stick_speed">スティック感度</string>
+    <string name="stick_speed_note">高いほど小さな動きで反応</string>
     <string name="camera_speed">カメラ速度</string>
-    <string name="camera_speed_note">右スティックの感度</string>
+    <string name="camera_speed_note">右スティックでカメラが動く速さ</string>
     <string name="mouse_speed">マウス速度</string>
     <string name="mouse_speed_note">タッチパッドにも適用</string>
     <string name="tilting">ジャイロエイム</string>

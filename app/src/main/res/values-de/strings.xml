@@ -423,8 +423,10 @@
     </string-array>
     <string name="key_space">Leertaste</string>
     <string name="control_settings">Steuerung anpassen</string>
+    <string name="stick_speed">Stick-Empfindlichkeit</string>
+    <string name="stick_speed_note">Höher heißt kürzerer Weg</string>
     <string name="camera_speed">Kamerageschwindigkeit</string>
-    <string name="camera_speed_note">Empfindlichkeit des rechten Sticks</string>
+    <string name="camera_speed_note">Wie schnell der rechte Stick die Kamera dreht</string>
     <string name="mouse_speed">Mausgeschwindigkeit</string>
     <string name="mouse_speed_note">Auch für das Touchpad</string>
     <string name="tilting">Gyro-Zielen</string>

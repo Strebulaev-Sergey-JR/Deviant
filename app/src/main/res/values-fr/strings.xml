@@ -423,8 +423,10 @@
     </string-array>
     <string name="key_space">Espace</string>
     <string name="control_settings">Réglages des commandes</string>
+    <string name="stick_speed">Sensibilité des sticks</string>
+    <string name="stick_speed_note">Plus elle est haute, plus la course est courte</string>
     <string name="camera_speed">Vitesse de la caméra</string>
-    <string name="camera_speed_note">Sensibilité du stick droit</string>
+    <string name="camera_speed_note">Vitesse à laquelle le stick droit tourne la caméra</string>
     <string name="mouse_speed">Vitesse de la souris</string>
     <string name="mouse_speed_note">Aussi pour le pavé tactile</string>
     <string name="tilting">Visée gyroscopique</string>
