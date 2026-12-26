@@ -49,7 +49,11 @@ static bool runs(std::string line, const std::string& log, DWORD most) {
             const DWORD held = ResumeThread(made.hThread);
             const bool then = WaitForSingleObject(made.hProcess, 5000) == WAIT_OBJECT_0;
             say("its first thread was stopped " + std::to_string(int(held)) + " times, and once let go on it " + (then ? "ended" : "did not end"));
-            if (!then) TerminateProcess(made.hProcess, 9);
+            if (!then) {
+                TerminateProcess(made.hProcess, 9);
+                // As long as it is there it holds the file that the next pass of this lane writes to.
+                WaitForSingleObject(made.hProcess, 20000);
+            }
         }
         CloseHandle(made.hThread);
         CloseHandle(made.hProcess);
