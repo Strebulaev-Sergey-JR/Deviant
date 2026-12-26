@@ -3,6 +3,7 @@
 #include "astc.h"
 #include "blocks.h"
 #include "log.h"
+#include "meter.h"
 #include "renderer.h"
 #include "squeeze.h"
 
@@ -23,6 +24,9 @@ constexpr uint32_t ROWS = 60;                    // rows that are whole blocks o
 constexpr VkDeviceSize MOVED_AT_ONCE = 1 << 20;
 constexpr int64_t MOST_ASIDE = 48 << 20;         // of what the game has handed over, until it is on the disk
 constexpr size_t SUMMED = 1 << 20;
+constexpr ULONGLONG SHORT_FOR = 5000;            // for so long memory counts as short once there was none
+constexpr ULONGLONG NEVER = ~0ull;
+constexpr ULONGLONG AGAIN = 250;                 // until what could not be had is asked for again
 constexpr ULONGLONG SURE_AFTER = 60000;          // by then the system has written a file down by itself
 
 uint64_t setting(const char* name, uint64_t otherwise) {
@@ -108,6 +112,9 @@ void readable(Gpu& gpu, const Memory& memory) {
     VkMappedMemoryRange range = {VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE, nullptr, memory.memory, memory.offset, memory.size};
     gpu.vk.InvalidateMappedMemoryRanges(gpu.device, 1, &range);
 }
+
+// What the tests let run short for a while: 1 is memory, 2 is room on the disk.
+bool shortOf(uint64_t what) { return setting("GAMEDECK_TEST_SHORT", 0) & what; }
 
 // ---- Files ----
 
@@ -208,6 +215,7 @@ struct Store::Job {
     uint64_t submission = 0;
     uint32_t id = 0;
     bool loads = false, target = false, plainOnly = false;
+    bool failed = false;
     bool later = false;  // the rest of it is for another time
 
     // Contents: as the chip writes them down, a piece at a time,
@@ -549,6 +557,7 @@ bool Store::recognize(Image& i, const D3D11_SUBRESOURCE_DATA* data) {
 
 // An image and what is to be copied into it, with nothing written there yet.
 bool Store::ready(const Image& i, VkDeviceSize size, uint32_t block, Fresh& out) {
+    if (shortOf(1)) return false;
     std::vector<Place> places;
     if (block) laySmall(i, block, places);
     else layWhole(i, places);
@@ -607,7 +616,7 @@ Store::Outcome Store::load(const Image& i, const Digest& digest, bool whole, Fre
         if (!ready(i, size, 0, out)) return Outcome::NoRoom;
         return fetch(file, sizeof head, head.is[0], out.staging.mapped, size) ? Outcome::Good : Outcome::Gone;
     }
-    return Outcome::Gone;
+    return Outcome::Unread;
 }
 
 // Without [bytes] it is black.
@@ -636,6 +645,8 @@ void Store::put(Image& i, Fresh& f, Keep::State state) {
     i.become(f.handle, f.memory, f.block ? smallFormat(f.block, false) : VK_FORMAT_UNDEFINED, 0);
     auto& keep = *i.keep;
     if (keep.state == Keep::Away) back_++;
+    keep.retryAt = keep.partSince = 0;
+    keep.failed = false;
     keep.state = state;
     keep.bytes = nullptr;
     keep.parts.clear();
@@ -683,20 +694,36 @@ bool Store::bring(Image& i, Want want) {
     }
     bool whole = want == Want::Exact || keep.plainOnly;
     if (!whole && !i.absent) return false;
-    if (want == Want::Something && i.handle && !keep.plainOnly && (keep.job || loaded_ >= AT_ONCE)) {
+    ULONGLONG now = GetTickCount64();
+    if (want != Want::Exact && now < keep.retryAt) return false;
+    // What has failed once is tried here, where more can be done about it than on a thread that nobody waits for.
+    if (want == Want::Something && i.handle && !keep.plainOnly && !keep.failed && (keep.job || loaded_ >= AT_ONCE)) {
         if (!keep.job) startLoad(i);
         return false;
     }
-    ULONGLONG now = GetTickCount64();
-    if (want != Want::Exact && now < keep.retryAt) return false;
 
     Fresh made;
+    bool lost = false, unread = false;
     auto attempt = [&] {
         Outcome how = !keep.target ? load(i, keep.digest, whole, made) : keep.bytes ? fill(i, keep.bytes.get(), keep.squeezed, made) : Outcome::Gone;
-        if (how == Outcome::Gone) {
+        // Whoever writes to it cannot come back later, and for the others a bad piece may have been read badly.
+        for (int turn = 0; !keep.target && (how == Outcome::Gone ? turn < 1 : how == Outcome::Unread && want == Want::Exact && turn < 5); turn++) {
+            discard(made);
+            if (how == Outcome::Unread) Sleep(5);
+            how = load(i, keep.digest, whole, made);
+        }
+        // A file that cannot be opened now may be there in a moment: too many are open, or another program looks at it.
+        unread = how == Outcome::Unread && want != Want::Exact;
+        if (how == Outcome::Gone || (how == Outcome::Unread && !unread)) {
             discard(made);
             GD_LOG_SOME("a texture of %ux%u could not be brought back", i.desc.width, i.desc.height);
-            if (!keep.target) forget(keep.digest);
+            if (!keep.target && how == Outcome::Gone) forget(keep.digest);
+            // What is left of it is blurred, but better than nothing. The game may yet write it anew.
+            if (want != Want::Exact && i.handle && !keep.plainOnly) {
+                keep.retryAt = NEVER;
+                lost = true;
+                return false;
+            }
             // It is black rather than nothing at all.
             how = fill(i, nullptr, false, made);
             if (how == Outcome::Good) keep.onDisk = false;
@@ -705,18 +732,20 @@ bool Store::bring(Image& i, Want want) {
         return how == Outcome::Good;
     };
     bool good = attempt();
-    if (!good) {
+    if (!good && !lost && !unread) {
         // What was let go of may still wait for the chip to be done with it.
         gpu_.wait(gpu_.recording - 1);
         gpu_.collect();
         good = attempt();
     }
+    if (lost) return false;
     if (!good) {
-        GD_LOG_SOME("no memory to bring back a texture of %ux%u", i.desc.width, i.desc.height);
-        keep.retryAt = now + 500;
+        if (unread) GD_LOG_SOME("a texture of %ux%u cannot be read just now", i.desc.width, i.desc.height);
+        else GD_LOG_SOME("no memory to bring back a texture of %ux%u", i.desc.width, i.desc.height);
+        keep.retryAt = now + AGAIN;
+        if (!unread) shortAt_ = now;
         return false;
     }
-    keep.retryAt = 0;
     keep.usedAt = now;
     loaded_ += keep.size;
     if (want != Want::Exact) hurried_++;
@@ -724,6 +753,18 @@ bool Store::bring(Image& i, Want want) {
     // What was begun for it is of no use now.
     keep.job = 0;
     return true;
+}
+
+void Store::inPart(Image& i) {
+    auto& keep = *i.keep;
+    const ULONGLONG now = GetTickCount64();
+    if (!keep.partSince || now - keep.partAt > 1000) keep.partSince = now;
+    keep.partAt = now;
+    if (const uint32_t period = meter::period; keep.partIn != period) {
+        keep.partIn = period;
+        meter::count(meter::Partly);
+    }
+    if (const uint32_t time = uint32_t(now - keep.partSince); time > meter::partly) meter::partly = time;
 }
 
 // ================ What is to be done ================
@@ -761,6 +802,8 @@ void Store::look(Renderer& r, ULONGLONG now) {
         // The aim is a quarter of what all would take.
         bool above = gpu_.taken > (gpu_.taken + saved_) / 4;
         ULONGLONG idle = (above ? idle_ / 4 : idle_) * patience_;
+        // One that is needed goes before all that are not.
+        if (shortAt_ && now - shortAt_ < SHORT_FOR) idle = std::min<ULONGLONG>(idle, 1000);
         for (Image* i : images_) {
             Keep& k = *i->keep;
             whole += k.size;
@@ -859,6 +902,7 @@ void Store::startLoad(Image& i) {
         if (load(*it->image, it->digest, false, it->fresh) != Outcome::Good) {
             discard(it->fresh);
             it->phase = Job::Done;
+            it->failed = true;
         }
         it->working.store(false, std::memory_order_release);
     });
@@ -896,6 +940,7 @@ bool Store::advance(Renderer& r, Job& job) {
         }
         return end();
     }
+    keep.failed |= job.failed;
     if (job.phase == Job::Ready) {
         if (loaded_ >= AT_ONCE * 4) return false;
         loaded_ += keep.size;
@@ -1219,7 +1264,7 @@ bool Store::write(Job& job) {
     head.sum = head.summed();
     const uint64_t length = sizeof head + head.is[0].length;
     ULARGE_INTEGER free;
-    if (!makeRoom(length + job.size / 2) || !GetDiskFreeSpaceExA(folder_.c_str(), &free, nullptr, nullptr) || free.QuadPart < length * 2 + (2ull << 30)) return false;
+    if (shortOf(2) || !makeRoom(length + job.size / 2) || !GetDiskFreeSpaceExA(folder_.c_str(), &free, nullptr, nullptr) || free.QuadPart < length * 2 + (2ull << 30)) return false;
     {
         File file(pathOf(job.digest, false), true, CREATE_ALWAYS);
         if (!file || !file.write(0, &head, sizeof head) || !file.write(sizeof head, from, head.is[0].length)) return false;

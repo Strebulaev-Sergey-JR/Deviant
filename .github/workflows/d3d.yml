@@ -38,7 +38,7 @@ jobs:
           target=${{ matrix.architecture == 'i386' && 'i686' || 'x86_64' }}
           # What makes shaders shorter is tried out by itself too.
           work/llvm-mingw-*/bin/$target-w64-mingw32-clang++ -std=c++20 -O1 -static -Wall -msse4.1 -mfpmath=sse -isystem work/SPIRV-Headers/include -isystem work/Vulkan-Headers/include -o out/test.exe \
-            native/d3d/test/*.cpp native/d3d/src/{optimise,proof,translate,dxbc,blocks}.cpp native/d3d/src9/{shader9,fixed}.cpp -luser32 -ld3d11 -ldxguid
+            native/d3d/test/*.cpp native/d3d/src/{optimise,proof,translate,dxbc,blocks,cost}.cpp native/d3d/src9/{shader9,fixed}.cpp -luser32 -ld3d11 -ldxguid
       - name: Make a short video
         if: matrix.architecture != 'arm64ec'
         run: |
@@ -141,7 +141,7 @@ jobs:
             mkdir store
             export GAMEDECK_TEXTURE_STORE="$(winepath -w store 2> /dev/null)" GAMEDECK_TEXTURE_SETTLE=60 GAMEDECK_TEXTURE_IDLE=250 GAMEDECK_TEXTURE_LEAST=1
           fi
-          timeout 150 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe $TESTS > out.log 2> wine.log || true
+          timeout 240 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe $TESTS > out.log 2> wine.log || true
           grep -v '^info\|^    Objects\|^        \[' out.log | cut -c 1-1000 | head -n 400 || true
           grep '^info: a frame took\|^info: program' out.log || true
           grep -qE '^[1-9][0-9]* tests, 0 failed' out.log
@@ -226,7 +226,7 @@ jobs:
           cut -c 1-1000 out.log | head -n 100
           grep -qE '^[1-9][0-9]* tests, 0 failed' out.log
           LD_PRELOAD=$HOME/turnip/lib/libfreedreno_noop_drm_shim.so FD_GPU_ID=610 VK_DRIVER_FILES="$(ls ~/turnip/share/vulkan/icd.d/*.json)" \
-            ./compiled shaders ps_5_0-bumped ps_5_0-flat_lit ps_5_0-early > compiled.log || { tail -n 400 compiled.log; exit 1; }
+            ./compiled shaders ps_5_0-bumped ps_5_0-flat_lit ps_5_0-early ps_5_0-finished > compiled.log || { tail -n 400 compiled.log; exit 1; }
           cat compiled.log
           grep -q '^all .2 ' compiled.log
 
@@ -280,7 +280,7 @@ jobs:
           export VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation
           # The second time all of it is known from the first.
           for turn in 1 2; do
-            timeout 150 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe kept_whole kept_mips kept_drawn kept_exact kept_copied kept_views kept_blocks kept_taken_apart kept_halved kept_targets kept_many kept_end > out.log 2> wine.log || true
+            timeout 240 xvfb-run -a -s '-screen 0 1280x720x24' wine test.exe kept_whole kept_mips kept_drawn kept_exact kept_copied kept_views kept_blocks kept_taken_apart kept_halved kept_targets kept_many kept_reloaded kept_long kept_lost kept_end > out.log 2> wine.log || true
             grep -v '^info\|^    Objects\|^        \[' out.log | cut -c 1-1000 | head -n 200
             cat store/state
             grep -qE '^[1-9][0-9]* tests, 0 failed' out.log

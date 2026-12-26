@@ -326,7 +326,7 @@ void Renderer::beginAsk(uint32_t corners) {
     if (!slot) return;
     put([s = *slot](const Vk& vk, VkCommandBuffer c) { vk.CmdBeginQuery(c, s.pool, s.index, 0); });
     askOpen_ = true;
-    Asked a = {uint32_t(found - dear_.begin()), p.draws, corners, stages_[int(Stage::Vertex)].code, stages_[int(Stage::Pixel)].code, {}, depths_, {}, std::move(slot), statistics};
+    Asked a = {uint32_t(found - dear_.begin()), p.draws, corners, stages_[int(Stage::Vertex)].code, stages_[int(Stage::Pixel)].code, {}, depths_, {}, std::move(slot), statistics, foundNow()};
     VkPipelineColorBlendAttachmentState plain = {};
     plain.colorWriteMask = 15;
     a.blending = !colors_[0] || !a.pixel ? "nothing" : blendingOf(blend_ ? blend_->targets[0] : plain);
@@ -353,7 +353,8 @@ const ShaderCost& Renderer::costOf(ShaderCode& code) {
 
 // As "size:draws,nth:corners:pixels:instructions:looks:blending:depth:largest:shaders,...;...".
 void Renderer::tellDraws() {
-    std::string text;
+    std::string text, outline;
+    uint64_t dearest = 0;
     for (uint32_t pass = 0; pass < dear_.size(); pass++) {
         struct Weighed {
             const Asked* draw;
@@ -382,6 +383,10 @@ void Renderer::tellDraws() {
             if (code) snprintf(name, sizeof name, "%08x", uint32_t(code->key.lo));
             return std::string(name);
         };
+        if (all[0].weight > dearest && all[0].draw->pixel) {
+            dearest = all[0].weight;
+            outline = key(all[0].draw->pixel.get()) + "|" + outlineOf(all[0].draw->pixel->words()) + "|" + all[0].draw->found;
+        }
         if (!text.empty()) text += ";";
         text += sized(dear_[pass].size) + ":" + std::to_string(count);
         for (auto& w : all) {
@@ -391,7 +396,7 @@ void Renderer::tellDraws() {
             text += ":" + a.blending + ":" + (a.depths.write ? "written" : a.depths.act ? "tested" : "none") + ":" + sized(a.largest) + ":" + key(a.vertex.get()) + "/" + key(a.pixel.get());
         }
     }
-    if (!text.empty()) meter::sampledDraws(text);
+    if (!text.empty()) meter::sampledDraws(text + (outline.empty() ? "" : " outline " + outline));
     asked_.clear();
     dear_.clear();
 }
@@ -769,6 +774,7 @@ void Renderer::needSampled(Resource& r, const StageState& s, const Binding& b, S
         return need(r, Want::Exact);
     }
     need(r, r.absent && !exact && !b.measured && stage != Stage::Compute && fleeting() ? Want::Something : Want::All);
+    if (r.absent && gpu.store) gpu.store->inPart(*i);
 }
 
 bool Renderer::fleeting() const {

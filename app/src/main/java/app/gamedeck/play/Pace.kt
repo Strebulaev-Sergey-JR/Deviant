@@ -86,7 +86,7 @@ object Pace {
         val frames = state?.let { (file, values) ->
             seen = file.lastModified()
             values["sampled"]?.let { keep(passes(context), "  ${seconds}s, one frame pass by pass: ${measured(it)}", MEASURED) }
-            values["dearest"]?.let { keep(draws(context), "  ${seconds}s, ${dearest(it)}", 1) }
+            values["dearest"]?.let { keep(draws(context), "  ${seconds}s, ${dearest(it)}${outline(values["outline"])}", 1) }
             frames(values)
         }
         if (frames == null && busy.isEmpty()) return
@@ -117,6 +117,15 @@ object Pace {
                     "#${draw[0]} ${draw[1]} ${draw[2]} ${draw[3]}+${draw[4]} ${draw.drop(5).joinToString(" ")}"
                 }
             }
+
+    /** What the dearest draw of all does, as native/d3d/src/cost.h and Renderer::foundNow tell it. */
+    private fun outline(text: String?): String {
+        val (shader, kinds, looks, numbers, textures) = text?.split('|')?.takeIf { it.size == 5 } ?: return ""
+        val (all, nothing, one, unknown) = numbers.split('+').takeIf { it.size == 4 } ?: return ""
+        fun list(items: String) = items.split('+').joinToString(" ").ifEmpty { "none" }
+        return "\n    the dearest of them, $shader: ${list(kinds)}; looks, each with what its place is made of: ${list(looks)}; " +
+            "$all numbers, $nothing of them 0, $one of them 1, $unknown unknown; textures: ${list(textures)}"
+    }
 
     /** The longest frames, each with what was waited for in it. */
     private fun worst(values: Map<String, String>): String {
@@ -163,10 +172,12 @@ object Pace {
             .filter { number(it.first) * 20 >= count }
             .joinToString { "%.1f ".format(java.util.Locale.US, number(it.first).toDouble() / count) + it.second }
             .let { if (it.isEmpty()) "" else " ($it)" }
+        // Those that were only just needed again, and are blurred until all of them is there.
+        val partly = number("partly").let { if (it == 0L) "" else ", $it textures drawn before they were whole, for up to ${number("partlyFor")} ms" }
         return "${count * 1_000_000 / maxOf(time, 1)} frames a second, longest ${number("longest") / 1000} ms, ${number("slow")} of $count over 50. " +
             "Each: game ${each(game)} ms (waits ${each(number("behind"))}, held back ${each(number("held"))}, for data ${each(number("asked"))}, by its wish ${each(number("paced"))}), " +
             "our thread ${each(ours)} (waits for the screen ${each(number("screen"))}, for the chip ${each(number("chip"))}, makes pipelines ${each(number("made"))}), chip ${each(number("drawn"))}. Seen after ${each(number("answer"))}. " +
-            "${values["width"]}x${values["height"]}$scene on a screen of ${number("rate")} a second, ${number("draws") / count} draws, ${number("shorter") / count} of them with shorter shaders, and ${number("vain") / count} left out, ${number("passes") / count} passes, " +
+            "${values["width"]}x${values["height"]}$scene on a screen of ${number("rate")} a second, ${number("draws") / count} draws, ${number("shorter") / count} of them with shorter shaders, and ${number("vain") / count} left out$partly, ${number("passes") / count} passes, " +
             "${number("dispatches") / count} computations, ${number("submissions") / count} submissions$cuts, ${number("pipelines")} new pipelines${worst(values)}"
     }
 

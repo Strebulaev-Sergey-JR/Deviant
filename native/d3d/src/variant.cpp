@@ -67,6 +67,49 @@ static bool edged(const auto& s, const Binding& b) {
     return false;
 }
 
+// A number of the game's as a pixel shader finds it now, or false when it is not known.
+bool Renderer::valueOf(const StageState& s, const Binding& b, uint32_t at, uint32_t& bits) const {
+    if (b.kind == Binding::Kind::Texture) {
+        const Srv* view = s.views[b.slot].get();
+        uint32_t colour[4];
+        if (!view || !view->resource->image() || !view->resource->image()->oneColour(view->View::format, colour) || edged(s, b)) return false;
+        bits = colour[at / 4];
+        return true;
+    }
+    const Constants& c = s.constants[b.slot];
+    const uint8_t* from = c.buffer && at + 4 <= uint64_t(c.count) * 16 ? c.buffer->known(uint64_t(c.first) * 16 + at, 4) : nullptr;
+    if (from) memcpy(&bits, from, 4);
+    return from != nullptr;
+}
+
+// As "numbers read+nothing+one+not known|binding=size+...", of what the pixel shader finds now.
+std::string Renderer::foundNow() const {
+    const StageState& s = stages_[int(Stage::Pixel)];
+    const ShaderCode* code = s.code.get();
+    if (!code) return "0+0+0+0|";
+    uint32_t all = 0, nothing = 0, one = 0, unknown = 0;
+    if (const auto* places = code->variants ? code->variants->places() : nullptr)
+        for (const Settled& p : *places) {
+            const Binding& b = code->info.bindings[p.binding];
+            uint32_t bits;
+            if (b.kind != Binding::Kind::Constants) continue;
+            all++;
+            if (!valueOf(s, b, p.place * 4, bits)) unknown++;
+            else nothing += !(bits << 1), one += bits == 0x3F800000;
+        }
+    std::string text = std::to_string(all) + "+" + std::to_string(nothing) + "+" + std::to_string(one) + "+" + std::to_string(unknown) + "|";
+    const size_t begins = text.size();
+    for (size_t k = 0; k < code->info.bindings.size() && text.size() < begins + 140; k++) {
+        const Binding& b = code->info.bindings[k];
+        const View* v = b.kind == Binding::Kind::Texture ? s.views[b.slot].get() : nullptr;
+        const Image* i = v ? v->resource->image() : nullptr;
+        if (!i) continue;
+        text += (text.size() > begins ? "+" : "") + std::to_string(k) + "=" + std::to_string(i->desc.width) + "x" + std::to_string(i->desc.height);
+        if (i->desc.depth > 1) text += "x" + std::to_string(i->desc.depth);
+    }
+    return text;
+}
+
 // The pixel shader made for the numbers there are now, if there is one.
 ShaderCode* Renderer::chooseVariant() {
     const StageState& s = stages_[int(Stage::Pixel)];
@@ -74,19 +117,7 @@ ShaderCode* Renderer::chooseVariant() {
     if (!code) return nullptr;
     if (!code->variants) code->variants = std::make_unique<Variants>();
     Variants& v = *code->variants;
-    auto number = [&](const Binding& b, uint32_t at, uint32_t& bits) {
-        if (b.kind == Binding::Kind::Texture) {
-            const Srv* view = s.views[b.slot].get();
-            uint32_t colour[4];
-            if (!view || !view->resource->image() || !view->resource->image()->oneColour(view->View::format, colour) || edged(s, b)) return false;
-            bits = colour[at / 4];
-            return true;
-        }
-        const Constants& c = s.constants[b.slot];
-        const uint8_t* from = c.buffer && at + 4 <= uint64_t(c.count) * 16 ? c.buffer->known(uint64_t(c.first) * 16 + at, 4) : nullptr;
-        if (from) memcpy(&bits, from, 4);
-        return from != nullptr;
-    };
+    auto number = [&](const Binding& b, uint32_t at, uint32_t& bits) { return valueOf(s, b, at, bits); };
     const Variant* chosen = nullptr;
     for (uint32_t k = 0, n = v.made.load(std::memory_order_acquire); k < n; k++) {
         if (chosen && chosen->cost <= v.all[k].cost) continue;

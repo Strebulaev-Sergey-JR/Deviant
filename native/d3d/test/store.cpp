@@ -129,25 +129,35 @@ namespace {
 
 // Squares in the largest mip, and nothing but grey in the others: whoever sees grey sees the wrong one.
 struct Squares {
+    int light = 200, dark = 40;
     P<ID3D11Texture2D> texture;
     P<ID3D11ShaderResourceView> view;
     P<ID3D11VertexShader> vs;
     P<ID3D11PixelShader> ps;
 
-    void make() {
+    void make(UINT mips = 5) {
         std::vector<uint32_t> texels[5];
         D3D11_SUBRESOURCE_DATA from[5] = {};
         for (UINT mip = 0; mip < 5; mip++) {
             UINT side = SIDE >> mip;
-            for (UINT i = 0; i < side * side; i++) texels[mip].push_back(0xFF000000 | 0x010101 * (mip ? 120 : (i % side / 8 + i / side / 8) % 2 ? 200 : 40));
+            for (UINT i = 0; i < side * side; i++) texels[mip].push_back(0xFF000000 | 0x010101 * (mip ? 120 : shade(i)));
             from[mip] = {texels[mip].data(), side * 4, 0};
         }
         D3D11_TEXTURE2D_DESC d = {SIDE, SIDE, 5, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_SHADER_RESOURCE, 0, 0};
+        d.MipLevels = mips;
         OK(device->CreateTexture2D(&d, from, &texture));
         OK(device->CreateShaderResourceView(texture, nullptr, &view));
         vs = vertexShader("float4 vs(uint i : SV_VertexID) : SV_Position { return float4(i == 2 ? 3 : -1, i == 1 ? 3 : -1, 0, 1); }");
         ps = pixelShader("Texture2D t : register(t0); SamplerState s : register(s0);"
                          "float4 ps(float4 p : SV_Position) : SV_Target { return t.SampleLevel(s, p.xy / 64, 0); }");
+    }
+    int shade(UINT i) const { return (i % SIDE / 8 + i / SIDE / 8) % 2 ? light : dark; }
+    // As a game does that puts another picture where the last one was.
+    void rewrite() {
+        std::swap(light, dark);
+        std::vector<uint32_t> texels;
+        for (UINT i = 0; i < SIDE * SIDE; i++) texels.push_back(0xFF000000 | 0x010101 * shade(i));
+        context->UpdateSubresource(texture, 0, nullptr, texels.data(), SIDE * 4, 0);
     }
     void draw(const Target& to, bool look) {
         context->ClearState();
@@ -164,10 +174,26 @@ struct Squares {
         auto p = look(t.texture);
         int worst = 0;
         for (UINT y = 0; y < 64; y++)
-            for (UINT x = 0; x < 64; x++) worst = std::max(worst, std::abs(int(p.at<uint32_t>(x, y) & 255) - ((x + y) % 2 ? 200 : 40)));
+            for (UINT x = 0; x < 64; x++) worst = std::max(worst, std::abs(int(p.at<uint32_t>(x, y) & 255) - ((x + y) % 2 ? light : dark)));
         if (worst > 10) FAIL("%s: off by %d", when, worst);
     }
 };
+
+// The files of the store, whose names begin with 32 digits.
+std::vector<std::string> kept() {
+    std::vector<std::string> all;
+    char folder[MAX_PATH];
+    const DWORD length = GetEnvironmentVariableA("GAMEDECK_TEXTURE_STORE", folder, sizeof folder);
+    if (!length || length >= sizeof folder) return all;
+    WIN32_FIND_DATAA found;
+    const HANDLE search = FindFirstFileA((std::string(folder) + "\\*").c_str(), &found);
+    if (search == INVALID_HANDLE_VALUE) return all;
+    do
+        if (strlen(found.cFileName) >= 32) all.push_back(std::string(folder) + "\\" + found.cFileName);
+    while (FindNextFileA(search, &found));
+    FindClose(search);
+    return all;
+}
 
 }  // namespace
 
@@ -530,6 +556,115 @@ TEST(kept_many) {
         for (size_t i = 0; i < views.size(); i += 2) sampled(views[i], 0, 6, "one of many");
         all.pop_back();
         views.pop_back();
+    }
+}
+
+TEST(kept_reloaded) {
+    // As after the death of a character: what was put away is needed all at once, far more than one
+    // submission brings back, and some of it is written anew before it is back.
+    constexpr int COUNT = 8;
+    Squares all[COUNT];
+    Target seen[COUNT];
+    for (int i = 0; i < COUNT; i++) {
+        all[i].light -= i * 3;
+        all[i].dark += i * 3;
+        all[i].make();
+        if (!all[i].view) return;
+        seen[i] = target(64, 64);
+    }
+    for (int round = 0; round < 2; round++) {
+        // Drawn into all the time, for what is missing not to be waited for, but nobody looks at the textures.
+        for (int n = 0; n < 60; n++) {
+            for (int i = 0; i < COUNT; i++) all[i].draw(seen[i], false);
+            frames(1);
+        }
+        for (int n = 0; n < 30; n++) {
+            for (int i = 0; i < COUNT; i++) {
+                if (i % 4 == round && n == i / 4) all[i].rewrite();
+                all[i].draw(seen[i], true);
+            }
+            frames(1);
+        }
+        for (int i = 0; i < COUNT; i++) {
+            char when[64];
+            snprintf(when, sizeof when, "texture %d in round %d", i, round);
+            all[i].check(seen[i], when);
+        }
+    }
+}
+
+TEST(kept_long) {
+    // A long game: again and again textures are put away and needed at once, and now and then something goes
+    // wrong just then. The files cannot be opened, there is no memory, or no room on the disk for what is new.
+    // Whatever it was, once it is over each of them is whole again.
+    constexpr int COUNT = 8;
+    Squares all[COUNT];
+    Target seen[COUNT];
+    for (int i = 0; i < COUNT; i++) {
+        all[i].light -= i * 3 + 1;
+        all[i].dark += i * 3 + 1;
+        all[i].make(i % 2 ? 1 : 5);
+        if (!all[i].view) return;
+        seen[i] = target(64, 64);
+    }
+    const auto draw = [&](bool look, ULONGLONG time) {
+        for (const ULONGLONG from = GetTickCount64(); GetTickCount64() - from < time;) {
+            for (int i = 0; i < COUNT; i++) all[i].draw(seen[i], look);
+            frames(1);
+        }
+    };
+    static const char* const troubles[] = {"nothing", "files that cannot be opened", "no memory", "a full disk"};
+    for (int round = 0; round < 12; round++) {
+        draw(false, 700);
+        const int trouble = round % 4;
+        std::vector<HANDLE> held;
+        if (trouble == 1)
+            for (auto& path : kept()) held.push_back(CreateFileA(path.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr));
+        else if (trouble) SetEnvironmentVariableA("GAMEDECK_TEST_SHORT", trouble == 2 ? "1" : "2");
+        draw(true, 200);
+        // What the game writes has to go somewhere.
+        if (trouble != 2) all[round % COUNT].rewrite();
+        draw(true, 100);
+        for (HANDLE h : held)
+            if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+        SetEnvironmentVariableA("GAMEDECK_TEST_SHORT", nullptr);
+        draw(true, 700);
+        for (int i = 0; i < COUNT; i++) {
+            char when[96];
+            snprintf(when, sizeof when, "texture %d in round %d, after %s", i, round, troubles[trouble]);
+            all[i].check(seen[i], when);
+        }
+    }
+}
+
+TEST(kept_lost) {
+    // Somebody has deleted what lay on the disk: what is left of a texture is drawn, not a black one, and what the
+    // game writes from then on is there as ever.
+    const auto nameOf = [](const std::string& path) { return path.substr(path.find_last_of('\\') + 1, 32); };
+    std::vector<std::string> before;
+    for (auto& path : kept()) before.push_back(nameOf(path));
+    Squares squares[3];
+    Target seen = target(64, 64);
+    for (auto& s : squares) {
+        s.light -= int(&s - squares) * 5 + 2;
+        s.make();
+        if (!s.view) return;
+    }
+    frames(80);
+    for (auto& path : kept())
+        if (std::find(before.begin(), before.end(), nameOf(path)) == before.end()) DeleteFileA(path.c_str());
+    for (auto& s : squares) {
+        for (int n = 0; n < 10; n++) {
+            s.draw(seen, true);
+            frames(1);
+        }
+        context->ClearState();
+        const auto p = look(seen.texture);
+        const int middle = int(p.at<uint32_t>(32, 32) & 255);
+        if (middle < 30 || middle > 210) FAIL("a lost texture is drawn as %d", middle);
+        s.rewrite();
+        s.draw(seen, true);
+        s.check(seen, "written anew after it was lost");
     }
 }
 
