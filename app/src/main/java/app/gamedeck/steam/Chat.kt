@@ -160,6 +160,8 @@ class Chat private constructor(private val context: Context, private val session
         // Neither of these keeps the chat from working if Steam will not say.
         runCatching { readUnread(next) }
         runCatching { readGroups(next) }
+        // The conversation on screen is not asked for again by anyone else.
+        reading?.let { runCatching { fetch(next, it) } }
         tell()
         return next
     }
