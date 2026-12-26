@@ -114,7 +114,12 @@ private:
         std::vector<VkBufferImageCopy> copies;
         uint32_t block = 0;
     };
-    enum class Outcome : uint8_t { Good, NoRoom, Gone };
+    enum class Outcome : uint8_t {
+        Good,
+        NoRoom,
+        Unread,  // it could not be opened just now
+        Gone,    // it is not what was written there
+    };
     struct Job;
     struct Found {
         Digest name;

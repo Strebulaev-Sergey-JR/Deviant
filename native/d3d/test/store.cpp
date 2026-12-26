@@ -135,7 +135,7 @@ struct Squares {
     P<ID3D11VertexShader> vs;
     P<ID3D11PixelShader> ps;
 
-    void make() {
+    void make(UINT mips = 5) {
         std::vector<uint32_t> texels[5];
         D3D11_SUBRESOURCE_DATA from[5] = {};
         for (UINT mip = 0; mip < 5; mip++) {
@@ -144,6 +144,7 @@ struct Squares {
             from[mip] = {texels[mip].data(), side * 4, 0};
         }
         D3D11_TEXTURE2D_DESC d = {SIDE, SIDE, 5, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_SHADER_RESOURCE, 0, 0};
+        d.MipLevels = mips;
         OK(device->CreateTexture2D(&d, from, &texture));
         OK(device->CreateShaderResourceView(texture, nullptr, &view));
         vs = vertexShader("float4 vs(uint i : SV_VertexID) : SV_Position { return float4(i == 2 ? 3 : -1, i == 1 ? 3 : -1, 0, 1); }");
@@ -587,6 +588,50 @@ TEST(kept_reloaded) {
         for (int i = 0; i < COUNT; i++) {
             char when[64];
             snprintf(when, sizeof when, "texture %d in round %d", i, round);
+            all[i].check(seen[i], when);
+        }
+    }
+}
+
+TEST(kept_long) {
+    // A long game: again and again textures are put away and needed at once, and now and then something goes
+    // wrong just then. The files cannot be opened, there is no memory, or no room on the disk for what is new.
+    // Whatever it was, once it is over each of them is whole again.
+    constexpr int COUNT = 8;
+    Squares all[COUNT];
+    Target seen[COUNT];
+    for (int i = 0; i < COUNT; i++) {
+        all[i].light -= i * 3 + 1;
+        all[i].dark += i * 3 + 1;
+        all[i].make(i % 2 ? 1 : 5);
+        if (!all[i].view) return;
+        seen[i] = target(64, 64);
+    }
+    const auto draw = [&](bool look, ULONGLONG time) {
+        for (const ULONGLONG from = GetTickCount64(); GetTickCount64() - from < time;) {
+            for (int i = 0; i < COUNT; i++) all[i].draw(seen[i], look);
+            frames(1);
+        }
+    };
+    static const char* const troubles[] = {"nothing", "files that cannot be opened", "no memory", "a full disk"};
+    for (int round = 0; round < 12; round++) {
+        draw(false, 700);
+        const int trouble = round % 4;
+        std::vector<HANDLE> held;
+        if (trouble == 1)
+            for (auto& path : kept()) held.push_back(CreateFileA(path.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr));
+        else if (trouble) SetEnvironmentVariableA("GAMEDECK_TEST_SHORT", trouble == 2 ? "1" : "2");
+        draw(true, 200);
+        // What the game writes has to go somewhere.
+        if (trouble != 2) all[round % COUNT].rewrite();
+        draw(true, 100);
+        for (HANDLE h : held)
+            if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+        SetEnvironmentVariableA("GAMEDECK_TEST_SHORT", nullptr);
+        draw(true, 700);
+        for (int i = 0; i < COUNT; i++) {
+            char when[96];
+            snprintf(when, sizeof when, "texture %d in round %d, after %s", i, round, troubles[trouble]);
             all[i].check(seen[i], when);
         }
     }
