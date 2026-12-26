@@ -338,6 +338,9 @@
     <string name="up_to_date">已是最新版本</string>
     <string name="update_facts">版本 %1$s\n下载大小：%2$s</string>
     <string name="update_new">更新内容</string>
+    <!-- What is new in this build, and the file of the release that says it in this language. -->
+    <string name="release_notes">界面更整洁：页面适配手机屏幕，聊天和 Steam 页面更易用，按钮占用空间更小</string>
+    <string name="release_notes_file">notes-zh-CN.txt</string>
     <string name="install">安装</string>
     <string name="open_settings">打开设置</string>
     <string name="install_permission">安装 Deviant 的更新需要您在 Android 中授权。请在下一个界面开启权限，返回后再次点按更新按钮。</string>

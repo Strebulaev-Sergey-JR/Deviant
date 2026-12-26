@@ -121,7 +121,9 @@ object Updater {
         val version = "${own.versionName.orEmpty().substringBeforeLast('.')}.$latest"
         // Neither is worth losing the update over.
         val packed = runCatching { length("Deviant.apk.xz") }.getOrDefault(0L)
-        val notes = runCatching { download("notes.txt") { it.bufferedReader().readText().trim().take(MOST_NOTES) } }.getOrDefault("")
+        // In the app's language where the release has it so, or else as it was written.
+        fun said(file: String) = runCatching { download(file) { it.bufferedReader().readText().trim().take(MOST_NOTES) } }.getOrNull()
+        val notes = said(Language.wrap(app).getString(R.string.release_notes_file)) ?: said("notes.txt").orEmpty()
         fun update(ready: File?) = Update(ready, version, packed.takeIf { it > 0 } ?: ready?.length() ?: 0L, notes)
         if (!apk.exists()) {
             if (!bring) return update(null)

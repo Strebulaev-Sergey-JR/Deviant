@@ -338,6 +338,9 @@
     <string name="up_to_date">En son sürüm sende</string>
     <string name="update_facts">Sürüm %1$s\nİndirme boyutu: %2$s</string>
     <string name="update_new">Yenilikler</string>
+    <!-- What is new in this build, and the file of the release that says it in this language. -->
+    <string name="release_notes">Daha derli toplu arayüz: sayfalar telefona sığıyor, sohbet ve Steam sayfaları daha kullanışlı, düğmeler daha az yer kaplıyor</string>
+    <string name="release_notes_file">notes-tr.txt</string>
     <string name="install">Yükle</string>
     <string name="open_settings">Ayarları aç</string>
     <string name="install_permission">Android, Deviant üzerinden güncelleme yüklemek için izninizi istiyor. Sonraki ekranda izni açın, geri dönün ve güncelleme düğmesine tekrar dokunun.</string>

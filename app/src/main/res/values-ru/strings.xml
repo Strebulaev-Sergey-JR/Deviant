@@ -338,6 +338,9 @@
     <string name="up_to_date">Установлена последняя версия</string>
     <string name="update_facts">Версия %1$s\nРазмер загрузки: %2$s</string>
     <string name="update_new">Что нового</string>
+    <!-- What is new in this build, and the file of the release that says it in this language. -->
+    <string name="release_notes">Интерфейс стал аккуратнее: страницы помещаются на экране, чатом и страницами Steam удобнее пользоваться, кнопки занимают меньше места</string>
+    <string name="release_notes_file">notes-ru.txt</string>
     <string name="install">Установить</string>
     <string name="open_settings">Открыть настройки</string>
     <string name="install_permission">Android требует ваше разрешение на установку обновлений из Deviant. Включите его на следующем экране, вернитесь и снова нажмите кнопку обновления.</string>

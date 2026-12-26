@@ -338,6 +338,9 @@
     <string name="up_to_date">최신 버전입니다</string>
     <string name="update_facts">버전 %1$s\n다운로드 크기: %2$s</string>
     <string name="update_new">새로운 기능</string>
+    <!-- What is new in this build, and the file of the release that says it in this language. -->
+    <string name="release_notes">화면을 정리했습니다. 페이지가 휴대전화에 맞고, 채팅과 Steam 페이지가 더 편해졌으며, 버튼이 자리를 덜 차지합니다</string>
+    <string name="release_notes_file">notes-ko.txt</string>
     <string name="install">설치</string>
     <string name="open_settings">설정 열기</string>
     <string name="install_permission">Deviant에서 업데이트를 설치하려면 Android 권한이 필요합니다. 다음 화면에서 허용한 뒤 돌아와 업데이트 버튼을 다시 누르세요.</string>

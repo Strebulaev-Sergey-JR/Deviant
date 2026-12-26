@@ -338,6 +338,9 @@
     <string name="up_to_date">Vous avez la dernière version</string>
     <string name="update_facts">Version %1$s\nTaille du téléchargement : %2$s</string>
     <string name="update_new">Nouveautés</string>
+    <!-- What is new in this build, and the file of the release that says it in this language. -->
+    <string name="release_notes">Une interface plus nette : les pages tiennent sur le téléphone, le chat et les pages Steam sont plus faciles à utiliser, les boutons prennent moins de place</string>
+    <string name="release_notes_file">notes-fr.txt</string>
     <string name="install">Installer</string>
     <string name="open_settings">Ouvrir les paramètres</string>
     <string name="install_permission">Android demande votre autorisation pour installer les mises à jour depuis Deviant. Activez-la sur l’écran suivant, revenez et touchez à nouveau le bouton de mise à jour.</string>

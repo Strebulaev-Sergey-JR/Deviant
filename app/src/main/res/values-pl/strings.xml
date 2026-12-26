@@ -338,6 +338,9 @@
     <string name="up_to_date">Masz najnowszą wersję</string>
     <string name="update_facts">Wersja %1$s\nRozmiar pobierania: %2$s</string>
     <string name="update_new">Co nowego</string>
+    <!-- What is new in this build, and the file of the release that says it in this language. -->
+    <string name="release_notes">Porządniejszy interfejs: strony mieszczą się na telefonie, czat i strony Steam są wygodniejsze, a przyciski zajmują mniej miejsca</string>
+    <string name="release_notes_file">notes-pl.txt</string>
     <string name="install">Zainstaluj</string>
     <string name="open_settings">Otwórz ustawienia</string>
     <string name="install_permission">Android wymaga Państwa zgody na instalowanie aktualizacji z Deviant. Proszę włączyć ją na następnym ekranie, wrócić i ponownie dotknąć przycisku aktualizacji.</string>

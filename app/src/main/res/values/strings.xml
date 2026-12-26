@@ -342,6 +342,9 @@
     <string name="up_to_date">You have the latest version</string>
     <string name="update_facts">Version %1$s\nDownload size: %2$s</string>
     <string name="update_new">What’s new</string>
+    <!-- What is new in this build, and the file of the release that says it in this language. -->
+    <string name="release_notes">A tidier interface: pages fit the phone, chat and Steam pages are easier to use, buttons take less room</string>
+    <string name="release_notes_file">notes.txt</string>
     <string name="install">Install</string>
     <string name="open_settings">Open settings</string>
     <string name="install_permission">Android needs your permission to install updates from Deviant. Turn it on in the next screen, come back and tap the update button again.</string>
