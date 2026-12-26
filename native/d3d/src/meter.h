@@ -90,5 +90,7 @@ bool wanted();
 void frame(uint32_t width, uint32_t height);
 // What the passes of one frame took, in the words of the renderer, to go with the next figures.
 void sampled(std::string passes);
+// The same for the draws that took the chip most in the passes that did.
+void sampledDraws(std::string draws);
 
 }  // namespace gd::meter

@@ -96,6 +96,8 @@ Renderer::~Renderer() {
     work_.clear();
     workFrom_.reset();
     timed_.clear();
+    asked_.clear();
+    watched_.clear();
     passColors_ = {};
     passDepth_ = nullptr;
     straight_ = nullptr;
@@ -247,6 +249,7 @@ void Renderer::measureWork() {
         work_.pop_front();
     }
     if (!timing_ && !timed_.empty() && timedIn_ <= completed) tellPasses();
+    if (!asking_ && !asked_.empty() && askedIn_ <= completed) tellDraws();
 }
 
 QueryPools::Shared Renderer::stamp(VkCommandBuffer c) {
@@ -265,6 +268,14 @@ void Renderer::frameEnds() {
     }
     meter::together = !order_.apart();
     sceneSeen_ = false;
+    passNumber_ = 0;
+    if (asking_) {
+        asking_ = false;
+        askedIn_ = gpu.recording - 1;
+        if (asked_.empty()) dear_.clear();
+    } else if (!dear_.empty() && asked_.empty()) {
+        asking_ = true;
+    }
     if (timing_) {
         timing_ = false;
         timedIn_ = gpu.recording - 1;
@@ -279,6 +290,7 @@ void Renderer::tellPasses() {
     const double scale = double(gpu.caps.properties.limits.timestampPeriod) / 1000;
     std::string text;
     uint64_t first = 0, last = 0, inside = 0;
+    std::vector<std::pair<uint64_t, Dear>> all;
     bool known = true;
     for (auto& p : timed_) {
         uint64_t from = 0, to = 0;
@@ -288,9 +300,96 @@ void Renderer::tellPasses() {
         last = to;
         inside += to - from;
         text += "," + p.what + ":" + std::to_string(uint64_t(double(to - from) * scale));
+        if (p.number != ~0u) all.push_back({to - from, {p.number, p.size}});
     }
-    if (known) meter::sampled("outside:" + std::to_string(uint64_t(double(last - first - inside) * scale)) + text);
+    if (known) {
+        meter::sampled("outside:" + std::to_string(uint64_t(double(last - first - inside) * scale)) + text);
+        if (asked_.empty() && !asking_) {
+            std::stable_sort(all.begin(), all.end(), [](auto& a, auto& b) { return a.first > b.first; });
+            dear_.clear();
+            for (size_t i = 0; i < all.size() && i < DEAREST; i++) dear_.push_back(all[i].second);
+        }
+    }
     timed_.clear();
+}
+
+void Renderer::beginAsk(uint32_t corners) {
+    const Step& p = steps_[open_];
+    const auto found = std::find_if(dear_.begin(), dear_.end(), [&](auto& d) { return d.number == p.number && same(d.size, p.size); });
+    if (found == dear_.end() || asked_.size() >= 500) return;
+    const bool statistics = gpu.caps.features.pipelineStatisticsQuery;
+    const auto kind = statistics ? QueryPools::Statistics : QueryPools::Occlusion;
+    if ((!statistics && watching_) || std::any_of(counts_.begin(), counts_.end(), [&](auto& c) { return c.kind == kind; })) return;
+    auto slot = queryPools_.take(kind);
+    if (!slot) return;
+    put([s = *slot](const Vk& vk, VkCommandBuffer c) { vk.CmdBeginQuery(c, s.pool, s.index, 0); });
+    askOpen_ = true;
+    Asked a = {uint32_t(found - dear_.begin()), p.draws, corners, stages_[int(Stage::Vertex)].code, stages_[int(Stage::Pixel)].code, {}, depths_, {}, std::move(slot), statistics};
+    VkPipelineColorBlendAttachmentState plain = {};
+    plain.colorWriteMask = 15;
+    a.blending = !colors_[0] || !a.pixel ? "nothing" : blendingOf(blend_ ? blend_->targets[0] : plain);
+    if (a.pixel)
+        for (auto& b : a.pixel->info.bindings) {
+            const View* v = b.kind == Binding::Kind::Texture ? stages_[int(Stage::Pixel)].views[b.slot].get() : nullptr;
+            const Image* i = v ? v->resource->image() : nullptr;
+            if (i && uint64_t(i->desc.width) * i->desc.height > uint64_t(a.largest.width) * a.largest.height) a.largest = {i->desc.width, i->desc.height};
+        }
+    asked_.push_back(std::move(a));
+}
+
+void Renderer::drawn() {
+    endWatch();
+    if (!std::exchange(askOpen_, false)) return;
+    put([s = *asked_.back().slot](const Vk& vk, VkCommandBuffer c) { vk.CmdEndQuery(c, s.pool, s.index); });
+}
+
+// As "size:draws,nth:corners:pixels:instructions:looks:blending:depth:largest:shaders,...;...".
+void Renderer::tellDraws() {
+    std::string text;
+    for (uint32_t pass = 0; pass < dear_.size(); pass++) {
+        struct Weighed {
+            const Asked* draw;
+            uint64_t pixels, weight;
+            ShaderCost cost;
+        };
+        std::vector<Weighed> all;
+        for (auto& a : asked_) {
+            if (a.pass != pass) continue;
+            uint64_t numbers[11] = {};
+            if (gpu.lost || gpu.vk.GetQueryPoolResults(gpu.device, a.slot->pool, a.slot->index, 1, a.statistics ? sizeof numbers : sizeof numbers[0], numbers, sizeof numbers,
+                                                       VK_QUERY_RESULT_64_BIT) != VK_SUCCESS)
+                continue;
+            Weighed w = {&a, numbers[a.statistics ? 7 : 0], 0, {}};
+            if (ShaderCode* code = a.pixel.get()) {
+                const auto [at, fresh] = costs_.try_emplace(code->key.lo);
+                if (fresh) at->second = costOf(code->words());
+                w.cost = at->second;
+            }
+            w.weight = w.pixels * std::max<uint64_t>(w.cost.weight(), 1);
+            all.push_back(w);
+        }
+        if (all.empty()) continue;
+        const size_t count = all.size();
+        std::stable_sort(all.begin(), all.end(), [](auto& a, auto& b) { return a.weight > b.weight; });
+        all.resize(std::min<size_t>(count, DRAWS_TOLD));
+        const auto sized = [](VkExtent2D e) { return std::to_string(e.width) + "x" + std::to_string(e.height); };
+        const auto key = [](const ShaderCode* code) {
+            char name[12] = "0";
+            if (code) snprintf(name, sizeof name, "%08x", uint32_t(code->key.lo));
+            return std::string(name);
+        };
+        if (!text.empty()) text += ";";
+        text += sized(dear_[pass].size) + ":" + std::to_string(count);
+        for (auto& w : all) {
+            const Asked& a = *w.draw;
+            text += "," + std::to_string(a.nth);
+            for (uint64_t n : {uint64_t(a.corners), w.pixels, uint64_t(w.cost.instructions), uint64_t(w.cost.looks)}) text += ":" + std::to_string(n);
+            text += ":" + a.blending + ":" + (a.depths.write ? "written" : a.depths.act ? "tested" : "none") + ":" + sized(a.largest) + ":" + key(a.vertex.get()) + "/" + key(a.pixel.get());
+        }
+    }
+    if (!text.empty()) meter::sampledDraws(text);
+    asked_.clear();
+    dear_.clear();
 }
 
 // ================ The tape ================
@@ -451,6 +550,8 @@ void Renderer::playPass(Step& p, VkCommandBuffer c, bool over) {
     meter::count(meter::Passes);
     if (!p.timed) return;
     time.to = stamp(c);
+    time.number = p.number;
+    time.size = p.size;
     time.what = std::to_string(p.size.width) + "x" + std::to_string(p.size.height) + (p.samples > 1 ? "x" + std::to_string(p.samples) : "") + ":" + what + ":" +
                 std::to_string(p.draws);
     timed_.push_back(std::move(time));
@@ -1328,6 +1429,7 @@ void Renderer::beginPass() {
     const ULONGLONG now = GetTickCount64();
     Step& p = nextPass();
     p.timed = timing_;
+    p.number = passNumber_++;
     VkExtent2D size = {~0u, ~0u};
     uint32_t layers = ~0u;
     passSamples_ = 1;
@@ -1844,18 +1946,19 @@ bool Renderer::prepareDraw(bool indexed, uint32_t corners, uint32_t instances) {
     p.depth.written |= depths_.write;
     for (uint32_t left = colorWrites_; left; left &= left - 1) p.colors[__builtin_ctz(left)].written = true;
     if (watchNext_) beginWatch();
+    if (asking_) beginAsk(corners * instances);
     return true;
 }
 
 void Renderer::draw(uint32_t vertices, uint32_t instances, uint32_t firstVertex, uint32_t firstInstance) {
     if (!vertices || !instances || !prepareDraw(false, vertices, instances)) return;
     put([=](const Vk& vk, VkCommandBuffer c) { vk.CmdDraw(c, vertices, instances, firstVertex, firstInstance); });
-    endWatch();
+    drawn();
 }
 void Renderer::drawIndexed(uint32_t indices, uint32_t instances, uint32_t firstIndex, int32_t base, uint32_t firstInstance) {
     if (!indices || !instances || !prepareDraw(true, indices, instances)) return;
     put([=](const Vk& vk, VkCommandBuffer c) { vk.CmdDrawIndexed(c, indices, instances, firstIndex, base, firstInstance); });
-    endWatch();
+    drawn();
 }
 void Renderer::drawIndirect(Buffer& arguments, uint32_t offset, bool indexed) {
     if (clashes(arguments, false)) barrier();
@@ -1865,6 +1968,7 @@ void Renderer::drawIndirect(Buffer& arguments, uint32_t offset, bool indexed) {
         if (indexed) vk.CmdDrawIndexedIndirect(c, b, at, 1, 0);
         else vk.CmdDrawIndirect(c, b, at, 1, 0);
     });
+    drawn();
 }
 void Renderer::drawAuto() {
     auto& v = vertexBuffers_[0];
@@ -1876,6 +1980,7 @@ void Renderer::drawAuto() {
     put([b = counter->slice.buffer, at = counter->slice.offset, start = v.offset, stride = v.stride](const Vk& vk, VkCommandBuffer c) {
         vk.CmdDrawIndirectByteCountEXT(c, 1, 0, b, at, start, stride);
     });
+    drawn();
 }
 
 bool Renderer::prepareDispatch() {

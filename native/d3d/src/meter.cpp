@@ -74,7 +74,7 @@ struct Long {
     uint64_t parts[PARTS];
     uint32_t pipelines;
 } longest[3];
-std::string passesOf;
+std::string passesOf, drawsOf;
 
 void keep(const Long& frame) {
     for (Long& place : longest) {
@@ -105,6 +105,12 @@ bool stoppedSince(LONGLONG from) {
 void sampled(std::string passes) {
     AcquireSRWLockExclusive(&lock);
     passesOf = std::move(passes);
+    ReleaseSRWLockExclusive(&lock);
+}
+
+void sampledDraws(std::string draws) {
+    AcquireSRWLockExclusive(&lock);
+    drawsOf = std::move(draws);
     ReleaseSRWLockExclusive(&lock);
 }
 
@@ -174,6 +180,7 @@ void frame(uint32_t width, uint32_t height) {
         if (l.pipelines) text += ":pipelines=" + std::to_string(l.pipelines);
     }
     if (!passesOf.empty()) text += " sampled " + std::exchange(passesOf, {});
+    if (!drawsOf.empty()) text += " dearest " + std::exchange(drawsOf, {});
     since = t;
     total = 0;
     frames = slow = 0;

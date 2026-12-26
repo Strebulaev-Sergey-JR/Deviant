@@ -230,10 +230,18 @@ TEST(shown_and_measured) {
     // Once it is plain that every frame begins with a clear, all of it is drawn into the screen's own picture.
     std::string text;
     const char* pass = "8-cleared-shown:none:7:";
-    for (ULONGLONG until = GetTickCount64() + 10000; GetTickCount64() < until && text.find(pass) == std::string::npos;) {
+    // And the draws of it one by one, a little later.
+    std::string draws;
+    for (ULONGLONG until = GetTickCount64() + 10000; GetTickCount64() < until && (text.find(pass) == std::string::npos || draws.empty());) {
         for (int i = 0; i < 40; i++) frame();
-        text = figures();
+        const std::string now = figures();
+        if (now.find(pass) != std::string::npos) text = now;
+        if (const size_t at = now.find(" dearest "); at != std::string::npos) draws = now.substr(at + 9);
     }
+    printf("info: the dearest draws: %s\n", draws.c_str());
+    int nth = 0, corners = 0, pixels = 0, instructions = -1, looks = -1;
+    CHECK(sscanf(draws.c_str(), "320x200:7,%d:%d:%d:%d:%d:over:none:0x0:", &nth, &corners, &pixels, &instructions, &looks) == 5);
+    CHECK(nth == 1 && corners == 3 && pixels >= 64000 && pixels < 80000 && instructions == 0 && looks == 0);
     printf("info: %s\n", text.c_str());
     CHECK(text.find(" sampled outside:") != std::string::npos);
     CHECK(text.find(",320x200:") != std::string::npos);

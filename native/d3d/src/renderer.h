@@ -6,6 +6,7 @@
 // belong to, and copies that have nothing to do with the pass go ahead of it. What a pass must fetch
 // from memory and leave there is settled when the submission is put together from the tape.
 #pragma once
+#include "cost.h"
 #include "meter.h"
 #include "order.h"
 #include "pipeline.h"
@@ -226,7 +227,7 @@ private:
     void readWatched();
     // Whether depth or stencil have a part in what is drawn with what is set now, and whether that changes them.
     struct Depths {
-        bool act, write;
+        bool act = false, write = false;
     };
     Depths depths() const;
     void grow(Image& image);
@@ -319,6 +320,8 @@ private:
     struct PassTime {
         std::string what;
         QueryPools::Shared from, to;
+        uint32_t number = ~0u;  // among the game's passes, unless it is none
+        VkExtent2D size = {};
     };
     std::vector<PassTime> timed_;
     uint64_t timedIn_ = 0;
@@ -326,6 +329,33 @@ private:
     bool timing_ = false;
     QueryPools::Shared stamp(VkCommandBuffer c);
     void tellPasses();
+    // In the frame after that the draws of the two passes that took longest are looked at one by one, as far
+    // as these are there again. How long each took no chip can tell that draws tile by tile, but for how many
+    // pixels its shader ran, and what that has to do for each.
+    static constexpr uint32_t DEAREST = 2, DRAWS_TOLD = 8;
+    struct Dear {
+        uint32_t number;
+        VkExtent2D size;
+    };
+    std::vector<Dear> dear_;
+    struct Asked {
+        uint32_t pass, nth, corners;
+        Ref<ShaderCode> vertex, pixel;
+        std::string blending;
+        Depths depths;
+        VkExtent2D largest;    // of the textures it looks at
+        QueryPools::Shared slot;
+        bool statistics;       // or else only the pixels that were seen of it
+    };
+    std::vector<Asked> asked_;
+    std::unordered_map<uint64_t, ShaderCost> costs_;  // by the first half of a shader's key
+    uint64_t askedIn_ = 0;
+    bool asking_ = false, askOpen_ = false;
+    uint32_t passNumber_ = 0;
+    void beginAsk(uint32_t corners);
+    // What follows each draw.
+    void drawn();
+    void tellDraws();
 
     // ---- Recording ----
     std::deque<Gpu::CommandPool> pools_;
@@ -408,7 +438,7 @@ private:
     uint32_t dirty_ = ALL;
     bool look_ = true;             // whether resources have to be looked at again for conflicts
     bool inPass_ = false, streaming_ = false;
-    Depths depths_ = {};
+    Depths depths_;
     uint32_t colorWrites_ = 0;     // which colours are drawn into
     // What the pass draws into, which outlasts a game's setting other targets and these again.
     std::array<Ref<Rtv>, 8> passColors_;

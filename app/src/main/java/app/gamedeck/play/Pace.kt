@@ -33,6 +33,7 @@ object Pace {
     private fun folder(context: Context) = File(context.filesDir, "pace")
     private fun lines(context: Context) = File(folder(context), "lines")
     private fun passes(context: Context) = File(folder(context), "passes")
+    private fun draws(context: Context) = File(folder(context), "draws")
 
     fun variables(context: Context): Map<String, String> =
         mapOf("GAMEDECK_PACE" to Wine.windowsPath(folder(context).apply { mkdirs() }))
@@ -63,7 +64,8 @@ object Pace {
     }
 
     fun told(context: Context, count: Int): List<String> =
-        read(lines(context)).lines().filter { it.isNotBlank() }.takeLast(count) + read(passes(context)).lines().filter { it.isNotBlank() }
+        read(lines(context)).lines().filter { it.isNotBlank() }.takeLast(count) +
+            listOf(passes(context), draws(context)).flatMap { file -> read(file).lines().filter { it.isNotBlank() } }
 
     /** Called every few seconds while a game runs. */
     fun sample(context: Context, seconds: Long) {
@@ -84,6 +86,7 @@ object Pace {
         val frames = state?.let { (file, values) ->
             seen = file.lastModified()
             values["sampled"]?.let { keep(passes(context), "  ${seconds}s, one frame pass by pass: ${measured(it)}", MEASURED) }
+            values["dearest"]?.let { keep(draws(context), "  ${seconds}s, ${dearest(it)}", 1) }
             frames(values)
         }
         if (frames == null && busy.isEmpty()) return
@@ -104,6 +107,16 @@ object Pace {
         val used = if (depth.endsWith("!") || depth == "none") "" else " unused"
         "$size $colours, depth ${depth.trimEnd('!')}$used, $draws draws ${millis(time.toLongOrNull() ?: 0L)}"
     }
+
+    /** The draws that took most in the two passes that did, as the renderer tells them. */
+    private fun dearest(passes: String): String =
+        "the dearest draws, each with corners, pixels, instructions + looks at textures for a pixel, blending, depth, largest texture, shaders: " +
+            passes.split(';').joinToString("; ") { pass ->
+                val draws = pass.split(',').map { it.split(':') }
+                "${draws[0][0]}, ${draws[0].getOrNull(1)} draws: " + draws.drop(1).filter { it.size >= 9 }.joinToString { draw ->
+                    "#${draw[0]} ${draw[1]} ${draw[2]} ${draw[3]}+${draw[4]} ${draw.drop(5).joinToString(" ")}"
+                }
+            }
 
     /** The longest frames, each with what was waited for in it. */
     private fun worst(values: Map<String, String>): String {
