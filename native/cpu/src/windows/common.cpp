@@ -28,6 +28,8 @@ bool begin(bool wide, bool (*foreign)(void*, uint64_t), const void* leave) {
     new (watchRoom) Watch;
     Options options;
     options.wide = wide;
+    // The addresses of a 32-bit program are few, and it needs them itself.
+    if (!wide) options.room = options.reach;
     options.strict = nt::isSet(L"GAMEDECK_CPU_STRICT", true);
     options.extras = system::extras();
     if (options.strict) facts.order = system::fastestOrder(options, options.extras.newer);
@@ -92,6 +94,7 @@ void protecting(const void* at, uint64_t size, bool after) {
 
 bool release(uint64_t address) {
     bool released = false;
+    __atomic_fetch_add(&facts.writes, 1, __ATOMIC_RELAXED);
     machine().forget(address & ~(Pages::SIZE - 1), Pages::SIZE, [&] { released = pages().release(address); });
     return released;
 }

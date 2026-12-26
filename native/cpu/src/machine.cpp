@@ -52,7 +52,6 @@ void replace(uint32_t* at, uint32_t word) {
     __atomic_store_n(at, word, __ATOMIC_RELEASE);
     clean(at, at + 1);
 }
-void aim(uint32_t* site, const uint32_t* to) { replace(site, Assembler::jumpFrom(site, to)); }
 
 // A branch of any kind, or a call, so that it goes to one place, or to the other if it does not reach that far.
 uint32_t branchFrom(const uint32_t* branch, const uint32_t* to, const uint32_t* otherwise) {
@@ -173,37 +172,86 @@ struct Machine::Parts {
         Row<uint8_t> bytes;
     };
 
-    // A part of a room, no larger than a branch on a condition reaches. Mostly running code lies at its
+    // A piece of a room, no larger than a branch on a condition reaches. Mostly running code lies at its
     // start, and the rest behind a split, each filled from its start on. One thread fills it.
     struct Chunk {
         Row<Made> made[2];  // all that was ever translated, in the order it lies in memory
         Marks marks[2];
         Row<Jump> jumps;    // in the same order
     };
-    // Memory for code, as large as a direct jump reaches. When it is full, everything starts anew
-    // in another one, since threads may still be on their way through the old. They leave it before
-    // long, so it is given back when the one after it is full as well.
+    // Memory for code. It consists of parts within which direct jumps get everywhere, each with a copy of
+    // what all stretches share. When it is full, everything starts anew in another one, since threads may
+    // still be on their way through the old. They leave it before long, so it is given back when the one
+    // after it is full as well.
     struct Room {
         static constexpr size_t CHUNK = 1 << 20;
         static constexpr int NUMBERS = 18;  // bits for the number of a jump in its chunk
         static_assert(CHUNK / 12 < 1 << NUMBERS);
         uint32_t number = 0;
-        Shared shared;
         uint32_t* const start;
         const size_t size;
+        const uint32_t part;  // words
         const uint32_t each;  // words of a chunk
+        // Where there are several parts, so many chunks at the start of each are kept for the code that is
+        // shared, and behind that for ways into other parts and for code that has to be close by.
+        const uint32_t kept;
+        std::vector<Shared> shared;  // of each part
+        struct Kept { uint32_t *ways, *nextWay, *endOfWays, *next, *end; };
+        std::vector<Kept> keeps;
         std::vector<std::unique_ptr<Chunk>> chunks;
         std::vector<uint32_t> splits;
         uint32_t taken = 0;
 
-        explicit Room(size_t size) : start(system::takeCodeRoom(size)), size(size), each(uint32_t((size < CHUNK ? size : CHUNK) / 4)),
+        Room(size_t size, size_t reach) : start(system::takeCodeRoom(size)), size(size), part(uint32_t((size < reach ? size : reach) / 4)),
+            each(uint32_t(size <= reach ? size < CHUNK ? size : CHUNK : reach / 16 < CHUNK ? reach / 16 : CHUNK) / 4),
+            kept(size <= reach ? 0 : (part / 64 + each - 1) / each), shared(size / 4 / part), keeps(shared.size()),
             chunks(size / 4 / each), splits(chunks.size()) {}
         ~Room() { if (start) system::giveCodeRoom(start, size); }
         bool holds(const void* at) const { return at >= start && at < start + size / 4; }
+        size_t partOf(const uint32_t* at) const { return size_t(at - start) / part; }
+        const Shared& sharedAt(const uint32_t* at) const { return shared[partOf(at)]; }
+
+        // Divides what is kept in a part, from behind the shared code on.
+        void keep(size_t which, uint32_t* from) {
+            uint32_t *const first = start + which * part, *const end = first + size_t(kept) * each, *const split = end - each / 4;
+            for (uint32_t n = 0; n < kept; n++) splits[which * (part / each) + n] = n + 1 < kept ? each : uint32_t(split - (end - each));
+            from += (first - from) & 3;
+            keeps[which] = {from, from, split, split, end};
+        }
+        static constexpr int WAY = 4;       // words
+        static constexpr int RESERVE = 64;  // so many ways are left for those who cannot do without
+        bool isWorn() const {
+            for (const Kept& k : keeps) if (kept && k.endOfWays - k.nextWay < RESERVE * WAY) return true;
+            return false;
+        }
+        // Where a direct jump has to go to get to some place: right there, or by way of a few words in its
+        // own part. Nowhere if none are left.
+        const uint32_t* wayTo(const uint32_t* at, const uint32_t* to, bool needed) {
+            const ptrdiff_t distance = to - at, most = ptrdiff_t(part);
+            if (distance > -most && distance < most) return to;
+            Kept& k = keeps[partOf(at)];
+            // If it goes by such a way already, that only has to lead somewhere else.
+            const uint32_t now = __atomic_load_n(at, __ATOMIC_RELAXED);
+            const uint32_t* const old = at + (int32_t(now << 6) >> 6);
+            uint32_t* way = (now >> 26 & 31) == 5 && old >= k.ways && old < k.nextWay ? const_cast<uint32_t*>(old) : nullptr;
+            const bool isNew = !way;
+            if (isNew) {
+                if (k.endOfWays - k.nextWay < (needed ? 1 : RESERVE) * WAY) return nullptr;
+                way = k.nextWay;
+                k.nextWay += WAY;
+                way[0] = 0x58000040 | BRIEF;       // ldr x16, the address behind the next instruction
+                way[1] = 0xD61F0000 | BRIEF << 5;  // br x16
+            }
+            __atomic_store_n(reinterpret_cast<uint64_t*>(way + 2), uint64_t(to), __ATOMIC_RELEASE);
+            if (isNew) clean(way, way + 2);
+            return way;
+        }
+        void aim(uint32_t* site, const uint32_t* to) { replace(site, Assembler::jumpFrom(site, wayTo(site, to, true))); }
 
         // The next chunk, split the way the last one was used. Any thread may ask for one.
         bool take(Ground& ground) {
-            const uint32_t n = __atomic_fetch_add(&taken, 1, __ATOMIC_RELAXED);
+            uint32_t n;
+            do n = __atomic_fetch_add(&taken, 1, __ATOMIC_RELAXED); while (n < chunks.size() && n % (part / each) < kept);
             if (n >= chunks.size()) return false;
             uint64_t split = each / 2;
             if (ground.hot) {
@@ -273,8 +321,11 @@ struct Machine::Parts {
         }
 
         // Has a jump go straight to where it leads. Some code `runs` already, and some was only just written.
-        void join(const Jump& jump, const uint32_t* to, bool runs) const {
+        // False if there is no way.
+        bool join(const Jump& jump, const uint32_t* to, bool runs) {
             uint32_t *const at = start + jump.at, *const branch = start + jump.branch;
+            to = wayTo(at, to, false);
+            if (!to) return false;
             const uint32_t word = Assembler::jumpFrom(at, to);
             if (runs) {
                 replace(at, word);
@@ -283,11 +334,12 @@ struct Machine::Parts {
                 *at = word;
                 if (jump.branch) *branch = branchFrom(branch, to, at);
             }
+            return true;
         }
         // Has it ask for the way again.
         void part(const Jump& jump) const {
             uint32_t *const at = start + jump.at, *const branch = start + jump.branch;
-            replace(at, Assembler::callFrom(at, shared.link));
+            replace(at, Assembler::callFrom(at, sharedAt(at).link));
             if (jump.branch) replace(branch, branchFrom(branch, at, at));
         }
         // The number of the jump at a place, where there is one.
@@ -375,26 +427,31 @@ struct Machine::Parts {
     }
 
     bool newRoom() {
-        auto room = std::make_unique<Room>(options.room);
+        auto room = std::make_unique<Room>(options.room, options.reach);
         if (!room->start) return false;
         if (!rooms.empty()) empty(*rooms.back());
         room->number = ++roomsMade;
         translator.ground = {};
         room->take(translator.ground);
         Assembler& a = translator;
-        a.code = translator.ground.hot;
-        a.limit = translator.ground.hotEnd;
         a.full = false;  // it was the old room that had no place left
         // One to twelve bits next to each other above all addresses, so that one instruction can change them.
         do tags++; while (tags % 16 + tags / 16 % 16 >= 12);
-        Shared& shared = translator.shared;
-        shared.tag = ((2ull << tags / 16 % 16) - 1) << (48 + tags % 16);
-        shared.list = &listNow;
-        shared.counters = counters;
-        const Enter way = Translator::writeShared(a, shared, options.wide, options.often);
-        translator.ground.hot = a.code;
-        room->shared = shared;
-        clean(room->start, a.code);
+        Enter way = nullptr;
+        for (size_t n = 0; n < room->shared.size(); n++) {
+            Shared& shared = room->shared[n];
+            shared.tag = ((2ull << tags / 16 % 16) - 1) << (48 + tags % 16);
+            shared.list = &listNow;
+            shared.counters = counters;
+            uint32_t* const from = a.code = room->start + n * room->part;
+            a.limit = from + room->each;
+            const Enter one = Translator::writeShared(a, shared, options.wide, options.often);
+            if (!way) way = one;
+            clean(from, a.code);
+            if (room->kept) room->keep(n, a.code);
+            else translator.ground.hot = a.code;
+        }
+        translator.shared = room->sharedAt(translator.ground.hot);
         __atomic_store_n(&starts[newest ^= 1], room->start, __ATOMIC_RELEASE);
         // Threads go in through this without the lock, so not a moment earlier.
         __atomic_store_n(&enter, way, __ATOMIC_RELEASE);
@@ -423,7 +480,9 @@ struct Machine::Parts {
         }
         for (Unit& unit : units) if (unit.number && !unit.resting) close(unit);
         // Every loop comes by the first word of a stretch whose runs are counted. From now on one is enough.
-        if (room.shared.count) replace(const_cast<uint32_t*>(room.shared.count), Assembler::jumpFrom(room.shared.count, room.shared.enough));
+        for (const Shared& shared : room.shared) {
+            if (shared.count) replace(const_cast<uint32_t*>(shared.count), Assembler::jumpFrom(shared.count, shared.enough));
+        }
         for (size_t n = 0; n < blocks.size(); n++) {
             const Block& block = blocks[n];
             if (block.piece || !block.counted || block.resting) continue;
@@ -442,6 +501,13 @@ struct Machine::Parts {
     Room* roomOf(const void* at) const {
         for (const auto& room : rooms) if (room->holds(at)) return room.get();
         return nullptr;
+    }
+
+    // The next chunk of a room for a translator, with what is shared there.
+    static bool give(Room& room, Translator& to) {
+        if (!room.take(to.ground)) return false;
+        to.shared = room.sharedAt(to.ground.hot);
+        return true;
     }
 
     // Adds what is known of new code, and joins its jumps with what is there already.
@@ -463,13 +529,14 @@ struct Machine::Parts {
     }
 
     bool translate(uint64_t key, Translator::Kind kind) {
+        if (rooms.back()->isWorn() && !newRoom()) return false;
         for (const bool last : {false, true}) {
             if (translator.translate(key, kind)) {
                 enlist(translator);
                 counts.blocks++;
                 return true;
             }
-            if (last || (!rooms.back()->take(translator.ground) && !newRoom())) break;
+            if (last || (!give(*rooms.back(), translator) && !newRoom())) break;
         }
         return false;
     }
@@ -493,7 +560,7 @@ struct Machine::Parts {
                 clean(first, a.code);
                 return first;
             }
-            if (!rooms.back()->take(ground) && !newRoom()) return nullptr;
+            if (!give(*rooms.back(), translator) && !newRoom()) return nullptr;
         }
     }
 
@@ -632,7 +699,8 @@ struct Machine::Parts {
         if (!replaces) number = add(key, code);
         Block& block = blocks[number - 1];
         // Whoever still comes by the first word of the old code goes on in the new one.
-        if (replaces) aim(start + block.code, code);
+        if (replaces) rooms.back()->aim(start + block.code, code);
+        counts.anew += number && replaces;
         block.resting = block.worn = block.asked = 0;
         block.code = uint32_t(code - start);
         if (foreign) {
@@ -661,7 +729,8 @@ struct Machine::Parts {
         Room& room = *rooms.back();
         for (uint32_t which = block.from; which;) {
             const Jump& jump = room.jump(which - 1);
-            room.join(jump, code, true);
+            // The one that finds no way asks for it each time.
+            if (!room.join(jump, code, true)) room.part(jump);
             which = jump.next == LAST ? 0 : jump.next;
         }
     }
@@ -687,7 +756,7 @@ struct Machine::Parts {
     // Has the first word of a stretch that is counted lead to some place, or if to none, do nothing.
     void leadFirst(Block& block, const uint32_t* to) {
         uint32_t* const code = rooms.back()->start + block.code;
-        const uint32_t word = to ? Assembler::jumpFrom(code, to) : NOTHING;
+        const uint32_t word = to ? Assembler::jumpFrom(code, rooms.back()->wayTo(code, to, true)) : NOTHING;
         if (block.resting) *keptOf(block) = word;
         else replace(code, word);
     }
@@ -712,7 +781,7 @@ struct Machine::Parts {
     void lead(uint32_t which, uint32_t number, bool runs) {
         Room& room = *rooms.back();
         Jump& jump = room.jump(which);
-        room.join(jump, codeOf(number), runs);
+        if (!room.join(jump, codeOf(number), runs)) return;
         // Another thread may have come from the same jump just before.
         if (jump.next) return;
         uint32_t& from = blocks[number - 1].from;
@@ -819,7 +888,15 @@ struct Machine::Parts {
 
     // What the other thread does.
     void work() {
+        // Nobody can tell when a program ends: on a phone it is gone from one moment to the next. So what is
+        // new is told while there is more to do as well.
+        constexpr uint64_t OFTEN_ENOUGH = 2000000000;
+        uint64_t told = system::ticks();
         for (int idle = 0;;) {
+            if (const uint64_t now = system::ticks(); now - told >= OFTEN_ENOUGH) {
+                tell();
+                told = now;
+            }
             const uint32_t rang = __atomic_load_n(&bell, __ATOMIC_SEQ_CST);
             if (!__atomic_load_n(&leaving, __ATOMIC_SEQ_CST)) {
                 if (served != __atomic_load_n(&wished, __ATOMIC_ACQUIRE)) {
@@ -833,12 +910,12 @@ struct Machine::Parts {
                 }
                 // A program may end when its last thread does, so this one does not stay for nothing.
                 constexpr int SECOND = 10, LONGEST = 2 * SECOND;
-                if (idle % SECOND == SECOND - 1) tell();
                 const bool looks = options.look && options.look(options.context);
                 if (idle++ < LONGEST || looks) {
                     system::waitWhile(&bell, rang, 1000 / SECOND);
                     continue;
                 }
+                tell();
             }
             const Holding holding(lock);
             if ((served != wished || bell != rang) && !leaving) continue;
@@ -865,15 +942,14 @@ struct Machine::Parts {
     // Whether there is a part of that room to write to, which is taken if there was none yet.
     bool enterRoom(Room& room) {
         if (makersRoom == room.number) return true;
-        maker.shared = room.shared;
         maker.ground = {};
-        if (!room.take(maker.ground)) return false;
+        if (!give(room, maker)) return false;
         makersRoom = room.number;
         aheadWords = 0;
         return true;
     }
     bool makeIn(Room& room, uint64_t key, Translator::Kind kind) {
-        return maker.translate(key, kind) || (maker.full && room.take(maker.ground) && maker.translate(key, kind));
+        return maker.translate(key, kind) || (maker.full && give(room, maker) && maker.translate(key, kind));
     }
 
     void hand(const Room& room, bool ahead) {
@@ -887,7 +963,7 @@ struct Machine::Parts {
     // Translates one more place that is likely to be needed. False if there is none.
     bool ahead() {
         // The program itself needs most of a room.
-        if (!options.likely || aheadWords > options.room / 4 / 4) return false;
+        if (!options.likely || aheadWords > options.room / 4 / 6) return false;
         if (nextLikely == likelyCount) {
             nextLikely = 0;
             likelyCount = options.likely(options.context, likely, BATCH);
@@ -964,6 +1040,7 @@ struct Machine::Parts {
         Block& block = blocks[number - 1];
         if (!block.counted || block.unit || !block.asked) return;
         block.asked = 0;
+        if (rooms.back()->isWorn()) return countAgain(block);
         if (!w.first) {
             block.tries = TRIES;
             return leadFirst(block, nullptr);
@@ -1096,7 +1173,13 @@ Counts Machine::counts() const {
     const Holding holding(parts->lock);
     Counts result = parts->counts;
     result.instructions = parts->translator.instructions;
-    if (ready()) result.code = parts->rooms.back()->start;
+    if (ready()) {
+        const Parts::Room& room = *parts->rooms.back();
+        result.code = room.start;
+        result.rooms = parts->roomsMade;
+        for (const auto& kept : room.keeps) result.distant += uint64_t(kept.nextWay - kept.ways) / Parts::Room::WAY;
+        result.full = uint64_t(room.taken < room.chunks.size() ? room.taken : room.chunks.size()) * 100 / room.chunks.size();
+    }
     return result;
 }
 
@@ -1130,7 +1213,10 @@ Stop Machine::run(State& state, uint64_t finish, bool stopped) {
         } else if (p.options.foreign && (state.top || !p.options.leave) && p.options.foreign(p.options.context, state.pc)) {
             return state.stop = Stop::Foreign;
         } else if (!plain || !(code = p.note(known, key))) {
+            const uint64_t asked = system::ticks();
             const Holding holding(p.lock);
+            const uint64_t begun = system::ticks();
+            p.counts.waited += begun - asked;
             p.takeOver();
             p.lookAhead();
             if (why == Stop::Stale) p.wear(key);
@@ -1148,6 +1234,7 @@ Stop Machine::run(State& state, uint64_t finish, bool stopped) {
                 known.code = code;
                 known.pc = key;
             }
+            p.counts.spent += system::ticks() - begun;
         }
         if (!code) return Stop::Full;
         p.counts.entries++;
@@ -1247,24 +1334,26 @@ bool Machine::unaligned(void* at) {
     Mark mark;
     if ((!isLoad && !isStore) || !room->markOf(word, mark, pc)) return false;
     constexpr int LENGTH = 4;
-    Ground& ground = p.translator.ground;
+    // It has to be close, for on the way there no register may be used.
+    uint32_t *&next = room->kept ? room->keeps[room->partOf(word)].next : p.translator.ground.cold;
+    uint32_t* const& end = room->kept ? room->keeps[room->partOf(word)].end : p.translator.ground.coldEnd;
     const bool isNew = room == p.rooms.back().get();
-    if (!isNew || (ground.coldEnd - ground.cold < LENGTH && !room->take(ground))) {
+    if (!isNew || (end - next < LENGTH && (room->kept || !p.give(*room, p.translator)))) {
         // Nothing can be added to an old room, and soon nobody is there. The plain kind will do.
         replace(word, plain);
         return true;
     }
     Assembler& a = p.translator;
-    uint32_t* const aside = a.code = ground.cold;
-    a.limit = ground.coldEnd;
+    uint32_t* const aside = a.code = next;
+    a.limit = end;
     if (isStore) a.barrier();
     a.put(plain);
     if (isLoad) a.barrierAfterLoad();
     a.jump(word + 1);
-    ground.cold = a.code;
+    next = a.code;
     room->note(aside, mark, pc);
     clean(aside, a.code);
-    aim(word, aside);
+    room->aim(word, aside);
     return true;
 }
 

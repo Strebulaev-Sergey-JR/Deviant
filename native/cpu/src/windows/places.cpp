@@ -15,7 +15,7 @@ namespace {
 // highest bit for one that the program may come to again and again.
 constexpr uint32_t COUNTED = 1u << 31, DISTANCE = (1u << 28) - 1;
 constexpr uint32_t KIND = 0x31444D47;  // what each file starts with: it is of this form
-constexpr size_t MOST = 1 << 17;       // places of one module
+constexpr size_t MOST = 1 << 18;       // places of one module
 
 // There is no library to sort plain numbers, only what is written out for an order of our own.
 constexpr auto ASCENDING = [](uint32_t a, uint32_t b) { return a < b; };
@@ -96,8 +96,11 @@ void Places::ran(const Ran* places, size_t count) {
     for (auto& [identity, kept] : known) {
         if (kept.added.empty()) continue;
         nt::addToFile(Name(identity).text, KIND, kept.added.data(), kept.added.size() * 4);
+        // There may be a few new ones every other second, and all of them are many.
+        const auto before = ptrdiff_t(kept.sorted.size());
+        std::sort(kept.added.begin(), kept.added.end(), ASCENDING);
         kept.sorted.insert(kept.sorted.end(), kept.added.begin(), kept.added.end());
-        std::sort(kept.sorted.begin(), kept.sorted.end(), ASCENDING);
+        std::inplace_merge(kept.sorted.begin(), kept.sorted.begin() + before, kept.sorted.end(), ASCENDING);
         kept.added = {};
     }
 }

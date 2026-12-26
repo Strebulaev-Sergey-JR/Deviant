@@ -73,6 +73,57 @@ void name(Line& line, uint64_t module) {
     else line << file.text;
 }
 
+// The function of a module of the system that an address is in, as far as others are told of it.
+struct Function {
+    uint64_t at = 0;
+    const char* name = nullptr;
+};
+Function functionAt(uint64_t base, uint64_t address) {
+    const auto at = [&](uint64_t distance) { return reinterpret_cast<const uint8_t*>(base + distance); };
+    const auto number = [&](uint64_t distance) { return *reinterpret_cast<const uint32_t*>(at(distance)); };
+    const auto& headers = *reinterpret_cast<const IMAGE_NT_HEADERS64*>(at(reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew));
+    if (headers.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC) return {};
+    const auto& directories = headers.OptionalHeader.DataDirectory;
+    const uint32_t place = directories[IMAGE_DIRECTORY_ENTRY_EXPORT].VirtualAddress, config = directories[IMAGE_DIRECTORY_ENTRY_LOAD_CONFIG].VirtualAddress;
+    if (!place) return {};
+    const auto& all = *reinterpret_cast<const IMAGE_EXPORT_DIRECTORY*>(at(place));
+    // Where x64 code lives beside it, others are given the address of a piece of that, which leads to the
+    // function. A list tells which leads where.
+    struct Lead { uint32_t from, to; };
+    const Lead* leads = nullptr;
+    uint32_t count = 0;
+    constexpr uint32_t METADATA = 0xC8, LIST = 0x10, COUNT = 0x34;
+    if (config && number(config) >= METADATA + 8) {
+        const uint64_t metadata = *reinterpret_cast<const uint64_t*>(at(config + METADATA));
+        if (metadata > base && metadata - base < headers.OptionalHeader.SizeOfImage) {
+            leads = reinterpret_cast<const Lead*>(at(number(metadata - base + LIST)));
+            count = number(metadata - base + COUNT);
+        }
+    }
+    Function best;
+    const uint32_t wanted = uint32_t(address - base);
+    for (uint32_t n = 0; n < all.NumberOfNames; n++) {
+        uint32_t start = number(all.AddressOfFunctions + 4 * reinterpret_cast<const uint16_t*>(at(all.AddressOfNameOrdinals))[n]);
+        const Lead* const lead = std::lower_bound(leads, leads + count, start, [](const Lead& one, uint32_t what) { return one.from < what; });
+        if (lead != leads + count && lead->from == start) start = lead->to;
+        if (start > wanted || base + start <= best.at) continue;
+        best = {base + start, reinterpret_cast<const char*>(at(number(all.AddressOfNames + 4 * n)))};
+    }
+    return best;
+}
+
+// Whether a thread that is in there has nothing to do.
+bool waits(const char* function) {
+    const auto starts = [&](const char* with) {
+        const char* at = function;
+        while (*with && *at == *with) at++, with++;
+        return !*with;
+    };
+    return starts("NtWait") || starts("NtDelay") || starts("NtSignalAndWait") || starts("NtRemoveIo") || starts("NtUserMsgWait") || starts("NtUserGetMessage");
+}
+
+uint64_t inHundredths(uint64_t part, uint64_t all) { return all ? (part * 100 + all / 2) / all : 0; }
+
 }  // namespace
 
 Watch::Watch() {
@@ -126,49 +177,65 @@ void Watch::lookAt(One& one) {
     one.looks++;
     Machine::Sight sight;
     if (!machine().look(reinterpret_cast<const void*>(at), sight)) {
-        one.modules[moduleOf(at) | NOT_OURS]++;
-        one.places[(at & ~(PLACE - 1)) | NOT_OURS]++;
+        one.places[at | NOT_OURS]++;
         return;
     }
     one.inCode++;
     one.whole += sight.whole;
     one.loose += sight.loose;
     one.orders += sight.orders;
-    one.modules[moduleOf(sight.pc)]++;
     one.places[sight.pc & ~(PLACE - 1)]++;
 }
 
 // Names what the thread was found at most often, with how often that was.
-void Watch::tellMost(const char* words, const One& one, const std::map<uint64_t, uint32_t>& counts, size_t limit, bool places) {
+void Watch::tellMost(const char* words, uint32_t looks, const std::map<uint64_t, uint32_t>& counts, size_t limit, bool places) {
     std::vector<std::pair<uint32_t, uint64_t>> most;
     for (const auto& [what, count] : counts) most.push_back({count, what});
     std::sort(most.begin(), most.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
     if (most.size() > limit) most.resize(limit);
+    const uint64_t own = moduleOf(uint64_t(&facts));
     Line line;
     line << words;
     for (size_t n = 0; n < most.size(); n++) {
         const uint64_t what = most[n].second & ~NOT_OURS, module = places ? moduleOf(what) : what;
         const bool notOurs = most[n].second & NOT_OURS;
         line << (n ? ", " : " ");
-        if (module) name(line, module);
-        else line << (notOurs ? "the system" : "code made at run time");
-        if (places) (line << "+").hex(what - module);
-        if (module && notOurs) line << " itself";
-        line << " " << one.ofAll(most[n].first) << "%";
+        if (notOurs && module && module == own) {
+            line << "the translator";
+        } else {
+            if (module) name(line, module);
+            else line << (notOurs ? "the system" : "code made at run time");
+            const Function function = notOurs && module && places ? functionAt(module, what) : Function{};
+            if (function.name) line << " " << function.name;
+            else if (places && what) (line << "+").hex(what - module);
+            if (module && notOurs && !places) line << " itself";
+        }
+        line << " " << inHundredths(most[n].first, looks) << "%";
     }
 }
 
-void Watch::tell(uint64_t now) {
+void Watch::tellOfTranslator(uint64_t now) {
     const Counts counts = machine().counts();
+    constexpr const char* LOADS[] = {"acquiring", "newer", "fenced"};
+    constexpr const char* STORES[] = {"releasing", "fenced", "barred"};
     {
-        constexpr const char* LOADS[] = {"acquiring", "newer", "fenced"};
-        constexpr const char* STORES[] = {"releasing", "fenced", "barred"};
         Line line;
-        line << "translator: " << counts.blocks << " pieces, " << counts.ahead << " of them ahead, " << counts.loose << " that compare themselves, "
-            << counts.wholes << " parts as a whole and " << counts.closed << " of them over; ";
+        line << "translator: " << counts.blocks << " pieces, " << counts.ahead << " of them ahead, " << counts.anew << " anew, " << counts.loose
+            << " that compare themselves, " << counts.wholes << " parts as a whole and " << counts.closed << " of them over; ";
         if (facts.strict) line << LOADS[int(facts.loads)] << " loads and " << STORES[int(facts.stores)] << " stores, ";
         line << uint64_t(__atomic_load_n(&facts.lists, __ATOMIC_RELAXED)) << " modules tell which of them matter";
     }
+    constexpr uint64_t THOUSANDTH = 1000000;
+    Line() << "in the last " << (now - lastTime) / 1000 << "s " << counts.blocks - last.blocks << " of the pieces were made, which took the program's threads "
+        << (counts.spent - last.spent) / THOUSANDTH << " ms and " << (counts.waited - last.waited) / THOUSANDTH << " ms of waiting for each other; "
+        << uint64_t(__atomic_load_n(&facts.writes, __ATOMIC_RELAXED)) << " writes went to pages with code; room " << counts.rooms << " is " << counts.full
+        << "% full, with " << counts.distant << " far jumps";
+    last = counts;
+    lastTime = now;
+}
+
+void Watch::tell(uint64_t now) {
+    tellOfTranslator(now);
     if (facts.strict) {
         Line line;
         line << "order of memory, in % of the usual way for reading, both, writing, far away:";
@@ -180,19 +247,35 @@ void Watch::tell(uint64_t now) {
     for (One& one : ones) {
         if (!one.looks) continue;
         const uint64_t all = timeOf(one.thread), took = all > one.before ? all - one.before : 0;
-        // The rest of the time it waited, and was found in the system or in ntdll then.
+        // Of the system only the functions are of interest, and those where the thread does nothing are no work.
+        const uint64_t own = moduleOf(uint64_t(&facts));
+        std::map<uint64_t, uint32_t> modules, places;
+        uint32_t waited = 0;
+        for (const auto& [place, count] : one.places) {
+            const uint64_t at = place & ~NOT_OURS, kind = place & NOT_OURS, module = moduleOf(at);
+            const Function function = kind && module && module != own ? functionAt(module, at) : Function{};
+            if (function.name && waits(function.name)) {
+                waited += count;
+                continue;
+            }
+            modules[module | kind] += count;
+            // The rest of the system and we ourselves count as one place each.
+            places[function.name ? function.at | kind : !kind || (module && module != own) ? place : module | kind] += count;
+        }
+        const uint32_t worked = one.looks - waited;
         Line() << (&one == ones ? "the busiest thread took " : "the next one took ") << took / (100 * std::max<uint64_t>(now - round, 1)) << "% of a core; of " << uint64_t(one.looks)
-            << " looks at it " << one.ofAll(one.inCode) << "% were in the program's code: " << one.ofAll(one.whole) << "% as a whole, "
-            << one.ofAll(one.loose) << "% where it compares itself, " << one.ofAll(one.orders) << "% at what keeps the order of memory";
-        tellMost("it was in", one, one.modules, 8, false);
-        if (&one == ones) tellMost("it was mostly at", one, one.places, 6, true);
+            << " looks at it " << inHundredths(waited, one.looks) << "% found it waiting, and of the others " << inHundredths(one.inCode, worked) << "% were in the program's code: "
+            << inHundredths(one.whole, worked) << "% as a whole, " << inHundredths(one.loose, worked) << "% where it compares itself, "
+            << inHundredths(one.orders, worked) << "% at what keeps the order of memory";
+        tellMost("it was in", worked, modules, 8, false);
+        if (&one == ones) tellMost("it was mostly at", worked, places, 6, true);
     }
 }
 
 bool Watch::look() {
     if (told == TIMES) return false;
     const uint64_t now = system::ticks() / 1000000;
-    if (!begun) begun = now;
+    if (!begun) begun = lastTime = now;
     if (!round && (!chosen || now - chosen >= each)) choose(now);
     if (share < busy) return false;
     if (!round) {

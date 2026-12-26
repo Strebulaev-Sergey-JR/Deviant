@@ -47,10 +47,10 @@ uint64_t Translator::sumOf(const uint8_t* bytes, size_t size) {
 }
 
 bool Translator::isSame(const Run& run) const {
+    // Once all of it is watched no change to it goes unnoticed.
+    if (careOf(run.pc, run.length) != run.care) return false;
     std::vector<uint8_t> now(run.length);
-    if (options.read(options.context, run.pc, now.data(), run.length, false) != run.length) return false;
-    // Only what was read is watched from then on.
-    return careOf(run.pc, run.length) == run.care && sumOf(now.data(), run.length) == run.sum;
+    return options.read(options.context, run.pc, now.data(), run.length, false) == run.length && sumOf(now.data(), run.length) == run.sum;
 }
 
 // Nobody comes this way until the first word of the code leads here.
@@ -2248,8 +2248,16 @@ void Translator::gather() {
         while (code.size() < most && (!run.count || !all || indexOf(at) < 0)) {
             size_t size;
             // What runs only once needs nobody to watch its page. It may be about to write there.
-            const uint8_t* const bytes = read(at, size, kind == Kind::Once);
+            const bool guess = kind == Kind::Once;
+            const uint8_t* bytes = read(at, size, guess);
             Instruction i = decode(bytes, size, at, options.wide);
+            // The program is there, and the instruction goes on in a page that did not look like code.
+            uint8_t next;
+            if (i.op == Op::Unknown && code.empty() && size && size < 15 && options.read(options.context, at + size, &next, 1, false)) {
+                (guess ? guessed : piece).size = 0;
+                bytes = read(at, size, guess);
+                i = decode(bytes, size, at, options.wide);
+            }
             // What cannot be read stops the program only once it really gets there.
             if (i.op == Op::Unknown && !code.empty()) break;
             // Runtimes load the address of a function right before they call it.
@@ -2281,6 +2289,9 @@ void Translator::gather() {
         // What is done only once is not kept, and what cannot be read leaves nothing to look at.
         if (kind != Kind::Once && run.length) run.care = careOf(run.pc, run.length);
         run.sum = sumOf(source.data() + run.source, run.length);
+        // Of what lies in a second page nobody would have heard until now.
+        const bool twoPages = run.length && (run.pc ^ (run.pc + run.length - 1)) >> 12;
+        if (kind != Kind::Once && options.care && twoPages && !isSame(run)) run.care = Care::Loose;
         runs.push_back(run);
     }
 

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <map>
 
+#include "../cpu.h"
 #include "nt.h"
 
 namespace cpu {
@@ -20,8 +21,7 @@ private:
         HANDLE thread = nullptr;
         uint64_t before = 0;  // what it took until the round began
         uint32_t looks = 0, inCode = 0, whole = 0, loose = 0, orders = 0;
-        std::map<uint64_t, uint32_t> modules, places;
-        uint64_t ofAll(uint32_t part) const { return (part * 100 + looks / 2) / looks; }
+        std::map<uint64_t, uint32_t> places;
     };
     static constexpr int TIMES = 3, MOST = 2;
     uint32_t starts[TIMES] = {60, 130, 250};  // seconds
@@ -33,11 +33,14 @@ private:
     uint32_t share = 0;                  // of one core that the busiest took, in hundredths
     std::map<uint64_t, uint64_t> times;  // of each thread, what it took so far
     One ones[MOST];
+    Counts last;                         // what was told of the translator before
+    uint64_t lastTime = 0;
 
     void choose(uint64_t now);
     void lookAt(One& one);
     void tell(uint64_t now);
-    static void tellMost(const char* words, const One& one, const std::map<uint64_t, uint32_t>& counts, size_t limit, bool places);
+    void tellOfTranslator(uint64_t now);
+    static void tellMost(const char* words, uint32_t looks, const std::map<uint64_t, uint32_t>& counts, size_t limit, bool places);
 };
 
 }  // namespace cpu

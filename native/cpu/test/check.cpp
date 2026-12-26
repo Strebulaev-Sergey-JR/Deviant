@@ -678,7 +678,7 @@ int main(int count, char** arguments) {
     // differs by a quarter. So another program comes first in each turn of a comparison.
     const char* const turnText = getenv("GAMEDECK_TEST_TURN");
     const uint32_t before = turnText ? uint32_t(atoi(turnText)) : 0;
-    for (const std::string way : {"ordered", "newer", "distant", "fenced", "barred", "chosen", "older", "told", "loose", "first", "whole", "crowded", "suspicious"}) {
+    for (const std::string way : {"ordered", "newer", "distant", "fenced", "barred", "chosen", "older", "told", "loose", "first", "whole", "crowded", "far", "suspicious"}) {
         if (way == "newer" && !hasNewer) continue;
         if (way == "distant" && !extras.offsets) continue;
         options.strict = way != "loose";
@@ -702,7 +702,9 @@ int main(int count, char** arguments) {
         options.often = way == "first" ? -1 : way == "whole" ? 0 : 10;
         options.apart = way != "whole";
         // Here the room for code is too small for even one program at once.
-        options.room = way == "crowded" ? 8 << 10 : 128 << 20;
+        options.room = way == "crowded" ? 8 << 10 : way == "far" ? 8 << 20 : 128 << 20;
+        // And here a direct jump gets no further than to a small part of it.
+        options.reach = way == "far" ? 256 << 10 : 128 << 20;
         cpu::Machine runner(options);
         if (!runner.ready()) return 2;
         current = &runner;
@@ -725,6 +727,8 @@ int main(int count, char** arguments) {
                 cpu::State next;
                 prepare(next, which, wide);
                 next.table = state.table;
+                // What is translated anew comes to lie further and further from the rest.
+                if (way == "far") runner.forget(CODE + 4096 * uint64_t(turn % 4), 4096);
                 const uint64_t entries = runner.counts().entries;
                 const double startAgain = now();
                 runner.run(next, FINISH);
@@ -752,6 +756,9 @@ int main(int count, char** arguments) {
         printf("%llu stretches, %llu instructions became %llu and %llu that are seldom needed, %llu times whole parts, which took %.2f ms\n",
             (unsigned long long)counts.blocks, (unsigned long long)counts.instructions, (unsigned long long)counts.words,
             (unsigned long long)counts.coldWords, (unsigned long long)counts.wholes, learning);
+        if (way != "far") continue;
+        printf("%s: %llu jumps went by way of another\n", counts.distant ? "right" : "WRONG", (unsigned long long)counts.distant);
+        wrong += !counts.distant;
     }
     alarm(120);
     options.care = nullptr;

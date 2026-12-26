@@ -131,7 +131,9 @@ struct Options {
     Stores stores = Stores::Release;
     Extras extras;
     bool avx = false;     // tells the program that there is AVX; without that it works, but is not told of
-    size_t room = 128u << 20;  // a direct jump reaches no further
+    // When the room for code is full all of it is translated anew, so it takes large games for long. Only
+    // what is used of it takes memory. A direct jump gets no further than `reach`.
+    size_t room = 384u << 20, reach = 128u << 20;
     // Code that ran so often, as a power of two, is translated again together with all that belongs to
     // it, on a thread of its own or by whoever comes there. Below zero this never happens.
     int often = 10;
@@ -176,6 +178,7 @@ struct Facts {
     uint32_t lists = 0;  // modules that came with a list of what needs order
     uint32_t wholes = 0;  // how often code that runs often was translated together with all that belongs to it
     uint32_t ahead = 0;   // stretches that were translated before the program came there
+    uint32_t writes = 0;  // writes that were kept back because of code on the same page
 };
 extern Facts facts;
 
@@ -195,6 +198,11 @@ struct Counts {
     uint64_t kept = 0;           // how often code was looked at again and had stayed the same
     uint64_t ahead = 0;          // stretches among them that were translated before the program came there
     uint64_t loose = 0;          // and those that compare the program's code with what it was each time they run
+    uint64_t anew = 0;           // and those that took the place of an earlier one
+    uint64_t rooms = 0;          // how many rooms were begun
+    uint64_t full = 0;           // hundredths of the latest that are taken
+    uint64_t distant = 0;        // jumps in there that lead too far to go straight
+    uint64_t spent = 0, waited = 0;  // for how long the program's threads translated, or waited to, in thousand millionths of a second
     const void* code = nullptr;  // where the latest of it starts
 };
 
