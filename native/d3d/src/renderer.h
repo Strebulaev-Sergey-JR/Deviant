@@ -217,6 +217,9 @@ private:
     bool seesLittle(const Image& image, const StageState& s, const Binding& b, Stage stage) const;
     // Before each draw: finds out what it is in the order of the frame, and leaves the pass when the scene is over.
     void place(uint32_t corners, uint32_t instances);
+    // The same for one that is left out as nothing would be seen of it. It has its place all the same: a frame
+    // in which an effect fades to nothing is no other frame, and what comes after it is no part of the scene.
+    void placeLeftOut(uint32_t corners, uint32_t instances);
     // Of all of a picture into another one: the same as if it had been drawn.
     void placeCopy(Image& to, const Image& from);
     // Whether a picture is about as large as the screen.

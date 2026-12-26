@@ -145,6 +145,20 @@ int main() {
         SIZES(draw(order, "100 a 60 b 16 c"), "...###");
     }
     {
+        // The first layer over the scene and the last effect come and go, each for itself: all that is drawn
+        // after the scene stays large, and the scene and what it goes through stay as they are.
+        gd::Order order;
+        const char* const frames[] = {"107 96 b c_ d e 1 16 f", "107 96 b c_ d 1 16 f", "107 96 b c_ d e 16 f", "107 96 b c_ d 16 f"};
+        settled(order, frames[0]);
+        int others = 0;
+        for (int i = 0; i < 6000; i++) {
+            const std::string sizes = draw(order, frames[(i / 7 + i / 300) % 4]);
+            others += sizes.substr(0, 4) != "...." || sizes.find_first_not_of('#', 4) != std::string::npos;
+        }
+        CHECK(others == 0);
+        CHECK(order.apart());
+    }
+    {
         // Something that is now a part of the scene and now is not does not make sizes jump for long.
         gd::Order order;
         int jumps = 0;

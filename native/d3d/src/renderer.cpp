@@ -1041,8 +1041,14 @@ void Renderer::place(uint32_t corners, uint32_t instances) {
             begins = order_.effect({kind, &to, !mixes && (how.colorWriteMask & 7) == 7, !whole || to.dxgiOwner, holdsLight(from->format.vk) && !holdsLight(to.format.vk)});
         }
     }
-    if (!effect && whole) begins = order_.thing(std::max(triangles, 1u), &to, !inPass_ && anew(view), to.dxgiOwner);
+    if (!effect && whole) begins = order_.thing(std::max(triangles, 1u), &to, (!inPass_ || passColors_[0] != colors_[0].get()) && anew(view), to.dxgiOwner);
     if (begins && inPass_ && small_) endPass();
+}
+
+void Renderer::placeLeftOut(uint32_t corners, uint32_t instances) {
+    place(corners, instances);
+    replaces_ = false;
+    watchNext_ = 0;
 }
 
 void Renderer::placeCopy(Image& to, const Image& from) {
