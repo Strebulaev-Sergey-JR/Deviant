@@ -47,15 +47,15 @@ run() { # name, arguments, the most minutes
     [ "$n" -gt 60 ] && ! on pidof $package:game > /dev/null && break
   done
   said > "$results/$1.log"
-  as_app "cat files/wine/wine.log" > "$results/$1.wine.log" 2>&1
+  as_app "cat files/wine/wine.log" > "$results/$1.wine.txt" 2>&1
   device logcat -d > "$results/$1.logcat.txt"
   echo "== $1"
   grep -v '^result\|^ended' "$results/$1.log" | head -300
   local ours fex
-  ours=$(grep -c 'loaddll:.*gamedeckcpu64' "$results/$1.wine.log") fex=$(grep -ci 'loaddll:.*\(libarm64ecfex\|xtajit\)' "$results/$1.wine.log")
+  ours=$(grep -c 'loaddll:.*gamedeckcpu64' "$results/$1.wine.txt") fex=$(grep -ci 'loaddll:.*\(libarm64ecfex\|xtajit\)' "$results/$1.wine.txt")
   echo "$1: our translator was loaded $ours times, another one $fex times"
   [ "$ours" -gt 0 ] && [ "$fex" = 0 ] || failed=1
-  grep -q '^passes begun [1-9][0-9]*, ended [1-9][0-9]*, stood still 0, hung at their end 0, broken off 0$' "$results/$1.log" || { echo "$1: not every pass came to its end"; tail -30 "$results/$1.wine.log" | cut -c1-200; failed=1; }
+  grep -q '^passes begun [1-9][0-9]*, ended [1-9][0-9]*, stood still 0, hung at their end 0, broken off 0$' "$results/$1.log" || { echo "$1: not every pass came to its end"; tail -30 "$results/$1.wine.txt" | cut -c1-200; failed=1; }
 }
 
 if [ "$what" = endure ]; then

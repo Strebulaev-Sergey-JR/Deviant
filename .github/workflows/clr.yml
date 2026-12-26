@@ -303,7 +303,7 @@ jobs:
           CLR_WORK: ${{ github.workspace }}/work
       - name: Lay the programs out
         run: |
-          mkdir -p input/passes/{ours,theirs,managed,store}
+          mkdir -p input/passes/{ours,theirs,managed}
           cp app/build/outputs/apk/checked/app-checked.apk input/
           cp made/clr-windows/{passes,run,clr-prepare}.exe input/passes/
           cp made/clr-unity-library/win32/{mscorlib,System,System.Core,System.Configuration,System.Xml,System.Security,Mono.Security}.dll input/passes/managed/
