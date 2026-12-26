@@ -124,7 +124,8 @@ int main(int count, char** all) {
         char line[64] = "";
         const char* const there = getenv("CLR_GUEST");
         if (fgets(line, sizeof(line), stdin)) line[strcspn(line, "\r\n")] = 0;
-        printf("%s %s %s\n", all[2], line, there ? there : "nothing");
+        // The class library begins with a mark that this is UTF-8.
+        printf("%s %s %s\n", all[2], line + (strncmp(line, "\xEF\xBB\xBF", 3) ? 0 : 3), there ? there : "nothing");
         return 7;
     }
     if (count < 5) return 2;

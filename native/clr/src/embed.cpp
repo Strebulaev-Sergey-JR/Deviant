@@ -69,7 +69,10 @@ using namespace clr;
 
 // ---- Before it begins
 
-API void mono_set_dirs(const char* library, const char*) { if (library && *library) fallbackFolders.push_back(library); }
+API void mono_set_dirs(const char* library, const char* settings) {
+    if (library && *library) fallbackFolders.push_back(library);
+    if (settings && *settings) settingsFolder = settings;
+}
 API void mono_set_assemblies_path_null_separated(const char* paths) {
     searchFolders.clear();
     for (const char* at = paths; at && *at; at += strlen(at) + 1) searchFolders.push_back(at);

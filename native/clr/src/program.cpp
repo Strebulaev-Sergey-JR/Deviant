@@ -17,6 +17,7 @@ int exitCode;
 namespace {
 std::string folder, name;
 }
+std::string settingsFolder;
 const std::string& libraryFolder() { return searchFolders.empty() ? folder : searchFolders[0]; }
 const std::string& programFolder() { return folder; }
 const std::string& programName() { return name; }

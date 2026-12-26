@@ -85,6 +85,7 @@ class StoreWriter;
 struct Needs {
     std::vector<Fix> fixes;              // what its code names
     std::vector<Method*> asked;          // what it calls without knowing whose method that will be
+    std::vector<Class*> refused;         // what it hands to native code in a way we do not know
 };
 // The same, but it is only written down for later, or only looked at when there is no store. What it
 // needs is told, so that this can be prepared as well.

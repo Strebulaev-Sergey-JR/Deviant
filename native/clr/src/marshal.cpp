@@ -267,7 +267,7 @@ void toNative(const NativeType& type, void* to, const void* from) {
             if (object && type.count) memcpy(to, static_cast<String*>(object)->chars, std::min<size_t>(size_t(static_cast<String*>(object)->length), type.count - 1) * 2);
             return;
         }
-        case Way::Unsupported: raise(makeException("System.Runtime.InteropServices", "MarshalDirectiveException", kept("Cannot marshal " + nameOf(type.cls))));
+        case Way::Unsupported: help::raiseRefused(kept("Cannot marshal " + nameOf(type.cls)));
     }
 }
 
@@ -332,7 +332,7 @@ void toManaged(const NativeType& type, void* to, const void* from) {
         case Way::Reference: return;
         case Way::Fixed: { const char* const text = static_cast<const char*>(from); give(newString(std::string_view(text, strnlen(text, type.count)))); return; }
         case Way::WideFixed: { const auto* const text = static_cast<const char16*>(from); size_t n = 0; while (n < type.count && text[n]) n++; give(newString(text, n)); return; }
-        case Way::Unsupported: raise(makeException("System.Runtime.InteropServices", "MarshalDirectiveException", kept("Cannot marshal " + nameOf(type.cls))));
+        case Way::Unsupported: help::raiseRefused(kept("Cannot marshal " + nameOf(type.cls)));
     }
 }
 
@@ -634,8 +634,11 @@ void Importer::importNative(const Outside& outside, Sig* sig, std::vector<Value>
     std::vector<After> after;
     Type* const whole = &known.i->type;
     const auto refuse = [&](Class* cls) {
-        helper(help::raiseMissing, K::None, {symbol(SymKind::Words, const_cast<char*>("System.Runtime.InteropServices")), symbol(SymKind::Words, const_cast<char*>("MarshalDirectiveException")),
-            symbol(SymKind::Words, const_cast<char*>(kept("Cannot marshal " + nameOf(cls))))}, false);
+        c.refused.push_back(cls);
+        // The class library is ready for that in places. What a game does with it, nobody knows.
+        const char* const text = kept("Cannot marshal " + nameOf(cls));
+        if (!isLibrary(level->image)) helper(help::raiseRefused, K::None, {symbol(SymKind::Words, const_cast<char*>(text))}, false);
+        else helper(help::raiseMissing, K::None, {symbol(SymKind::Words, const_cast<char*>("System.Runtime.InteropServices")), symbol(SymKind::Words, const_cast<char*>("MarshalDirectiveException")), symbol(SymKind::Words, const_cast<char*>(text))}, false);
     };
     for (size_t n = 0; n < arguments.size(); n++) {
         const Passing& passing = outside.arguments[n];
@@ -1045,7 +1048,7 @@ void* functionFor(Object* delegate) {
             case Way::Flag4: return &known.i4->type;
             case Way::Flag2: return &known.i2->type;
             case Way::Flag1: case Way::Narrow: return &known.u1->type;
-            case Way::Unsupported: raise(makeException("System.Runtime.InteropServices", "MarshalDirectiveException", kept("Cannot marshal " + nameOf(passing.type.cls))));
+            case Way::Unsupported: help::raiseRefused(kept("Cannot marshal " + nameOf(passing.type.cls)));
             case Way::Struct: if (!passing.type.count) return type; [[fallthrough]];
             default: return &known.i->type;
         }

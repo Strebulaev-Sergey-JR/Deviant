@@ -88,6 +88,7 @@ int main(int count, char** all) {
         return 2;
     }
     clr::findPlugin = plugin;
+    clr::settingsFolder = "/etc";
     if (getenv("CLR_PRINT")) clr::whenCompiled = print;
     if (getenv("CLR_TELL")) clr::whenCompiled = tell;
     return clr::runProgram(all[1], all[2], count - 3, all + 3);

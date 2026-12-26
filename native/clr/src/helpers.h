@@ -23,6 +23,7 @@ void raiseDivide();
 void raiseOverflow();
 void raiseMissing(const char* space, const char* name, const char* text);
 void raiseAbsent(const char* name);                     // a function of the engine that is not there
+void raiseRefused(const char* text);                    // a value native code would want in a form we do not know
 void* virtualEntry(Object* object, Method* method);
 Object* makeDelegate(Class* cls, Object* target, Method* method);
 Object* makeDelegateFrom(Class* cls, Object* target, void* entry);

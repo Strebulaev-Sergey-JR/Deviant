@@ -167,6 +167,7 @@ struct Compiler {
     std::vector<u32> words;
     std::vector<Fix> fixes;
     std::vector<Method*> asked;  // called by way of an object's table
+    std::vector<Class*> refused;  // cannot be handed to native code
     Code* emit();
 };
 

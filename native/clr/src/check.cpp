@@ -56,6 +56,17 @@ bool leadsElsewhere(const Method* method) {
     return leadsElsewhere(method->cls);
 }
 
+// Functions of the class library for objects of COM, which come about by way of one of them, or of a
+// type a program declares to be such a one.
+bool isCom(const Method* method) {
+    if (method->cls->image != known.object->image) return false;
+    if (same(method->cls->name, "__ComObject") || same(method->cls->space, "Mono.Interop")) return true;
+    if (same(method->cls->name, "Type")) return startsWith(method->name, "GetTypeFromCLSID") || startsWith(method->name, "GetTypeFromProgID");
+    if (!same(method->cls->name, "Marshal") || same(method->name, "IsComObject")) return false;
+    for (const char* const part : {"IUnknown", "IDispatch", "ComObject", "ComInterface", "CCW", "NativeVariant", "AddRef", "Release", "QueryInterface", "BindToMoniker", "GetActiveObject"}) if (strstr(method->name, part)) return true;
+    return false;
+}
+
 // Types that are chosen for others, told apart only as far as compiled code differs by them: one
 // reference is like any other. What can be said of a method with one choice holds for all like it.
 class Shapes {
@@ -136,6 +147,7 @@ public:
 
     // A class of the game may only ever be made by its name, so that no code tells of it.
     void look(Class* cls) {
+        if (cls->flags & flag::IMPORT && com_.size() < 8) com_.push_back(nameOf(cls));
         for (const Class* one = cls->parent; one; one = one->parent) if (leadsElsewhere(one)) elsewhere(nameOf(one), cls->methods.count ? cls->methods[0] : nullptr);
     }
     // A function we lack does not count when what it works on cannot come about in this game. That is
@@ -150,17 +162,20 @@ public:
                 spared.push_back(name + ": types are put together in an assembly of their own, and nothing makes one");
             } else if (startsWith(method->cls->space, "System.Net.NetworkInformation") && (startsWith(method->cls->name, "MacOs") || startsWith(method->cls->name, "Aix"))) {
                 spared.push_back(name + ": is for another system, and the library asks on which it is before it gets there");
+            } else if (isCom(method) && com_.empty()) {
+                spared.push_back(name + ": is for objects of COM, and nothing in the game declares one or asks for one");
             } else {
                 absent.push_back(name + chain(causes_[method]));
             }
         }
+        if (!lacking_.empty()) for (const std::string& one : com_) absent.push_back("objects of COM, by " + one);
         if (!lacking_.empty()) for (const std::string& one : elsewhere_) absent.push_back("objects that live elsewhere, by " + one);
     }
 
 private:
     Shapes shapes_;
     std::vector<Method*> lacking_;
-    std::vector<std::string> elsewhere_;
+    std::vector<std::string> elsewhere_, com_;
     std::deque<Method*> first_, second_;
     std::unordered_set<Method*> reached_, looked_;
     std::unordered_map<Method*, Method*> causes_;
@@ -181,13 +196,16 @@ private:
     }
 
     void follow(Method* method, const Needs& needs, bool exact) {
-        const bool outside = method->cls->image != known.object->image;
+        const bool outside = method->cls->image != known.object->image, own = !isLibrary(method->cls->image);
+        // The library tries these two, and goes on without them.
+        if (!isCom(method) && !endsWith(method->name, "ErrorInfo")) for (Class* const refused : needs.refused) absent.push_back(nameOf(refused) + ", handed to native code" + chain(method));
         for (const Fix& fix : needs.fixes) {
             if (fix.how == Fix::Low) continue;                        // the other half of the same
             switch (fix.kind) {
                 case SymKind::Entry: case SymKind::MethodPtr: {
                     auto* const called = static_cast<Method*>(fix.of);
                     if (outside && leadsElsewhere(called)) elsewhere(nameOf(called), method);
+                    if (own && isCom(called) && com_.size() < 8) com_.push_back(nameOf(called) + chain(method));
                     if (exact) {
                         reach(called, method);
                         if (fix.kind == SymKind::MethodPtr && called->isVirtual()) ask(called, method);
@@ -253,7 +271,13 @@ private:
             for (Method* const asked : under.asked) answer(cls, above, asked, cause);
         };
         for (Class* const above : cls->supers) join(above);
-        for (Class* const above : cls->interfaces) join(above);
+        eachInterface(cls, join);
+    }
+    template <class F> static void eachInterface(Class* cls, F each) {
+        for (Class* const one : cls->interfaces) each(one);
+        if (cls->type.el != El::SzArray) return;
+        // Those an array has for the kind of its items are not written down with it.
+        for (const char* const name : {"IEnumerable`1", "ICollection`1", "IList`1", "IReadOnlyCollection`1", "IReadOnlyList`1"}) each(instantiate(findKnown("System.Collections.Generic", name), {&cls->element->type}));
     }
     static Class* kind(Class* above) { return above->isInterface() && above->definition ? above->definition : above; }
     void ask(Method* method, Method* cause) {
@@ -265,7 +289,7 @@ private:
         under.asked.push_back(asked);
         for (Class* const cls : under.objects) {
             if (!above->isInterface() || !above->definition) { answer(cls, above, asked, cause); continue; }
-            for (Class* const one : cls->interfaces) if (one->definition == above->definition) answer(cls, one, asked, cause);
+            eachInterface(cls, [&](Class* one) { if (one->definition == above->definition) answer(cls, one, asked, cause); });
         }
     }
     void answer(Class* cls, Class* above, Method* asked, Method* cause) { reach(virtualTarget(cls, asked->arguments ? asked : methodIn(above, asked)), cause); }

@@ -209,7 +209,7 @@ bool prepare(Method* method, StoreWriter* store, Needs& needs, std::string* why)
     Code* const code = translate(compiler, method, why);
     if (!code) return false;
     if (store) store->add(compiler, *code);
-    needs = {std::move(compiler.fixes), std::move(compiler.asked)};
+    needs = {std::move(compiler.fixes), std::move(compiler.asked), std::move(compiler.refused)};
     delete code;
     return true;
 }

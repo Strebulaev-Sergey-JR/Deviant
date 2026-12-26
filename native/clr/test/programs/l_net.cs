@@ -84,12 +84,12 @@ static class Program {
     static void Ends() {
         Socket one, other;
         Pair(out one, out other);
-        string how = "";
-        var waits = new Thread(() => { try { one.Receive(new byte[1]); how = "came back"; } catch (SocketException e) { how = e.SocketErrorCode.ToString(); } catch (ObjectDisposedException) { how = "disposed"; } });
+        // What the reader is told is not the same everywhere, only that it does not wait any longer.
+        var waits = new Thread(() => { try { one.Receive(new byte[1]); } catch (SocketException) { } catch (ObjectDisposedException) { } });
         waits.Start();
         Thread.Sleep(150);
         one.Close();
-        Console.WriteLine(waits.Join(5000) + " " + (how == "Interrupted" || how == "disposed"));
+        Console.WriteLine(waits.Join(5000));
         other.Close();
 
         var listener = new TcpListener(IPAddress.Loopback, 0);
