@@ -211,7 +211,7 @@ TEST(shown_and_measured) {
     P<ID3D11RenderTargetView> view;
     OK(chain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&back)));
     OK(device->CreateRenderTargetView(back, nullptr, &view));
-    auto vs = vertexShader("float4 vs(uint i : SV_VertexID) : SV_Position { return float4(i == 1 ? 3 : -1, i == 2 ? 3 : -1, 0, 1); }");
+    auto vs = vertexShader("float4 vs(uint i : SV_VertexID) : SV_Position { return float4(i == 2 ? 3 : -1, i == 1 ? 3 : -1, 0, 1); }");
     auto ps = pixelShader("float4 ps() : SV_Target { return float4(0, 1, 0, 1); }");
     auto frame = [&] {
         ID3D11RenderTargetView* views[] = {view};
@@ -241,8 +241,7 @@ TEST(shown_and_measured) {
     printf("info: the dearest draws: %s\n", draws.c_str());
     int nth = 0, corners = 0, pixels = 0, instructions = -1, looks = -1;
     CHECK(sscanf(draws.c_str(), "320x200:7,%d:%d:%d:%d:%d:over:none:0x0:", &nth, &corners, &pixels, &instructions, &looks) == 5);
-    // Which of them is a driver's to choose: one that draws at the end leaves out what is painted over.
-    CHECK(nth >= 1 && nth <= 7);
+    CHECK(nth == 1);
     CHECK(corners == 3);
     CHECK(pixels >= 64000 && pixels < 80000);
     CHECK(instructions == 0 && looks == 0);
@@ -720,7 +719,13 @@ TEST(shown_text_sharp) {
             effect(world, glow2, copied);
             context->OMSetBlendState(nullptr, nullptr, ~0u);
             effect(middle, world, copied);
-            effect(other, middle, copied);
+            // With a narrow border around it.
+            drawInto(other);
+            const D3D11_VIEWPORT within = {3, 2, 314, 196, 0, 1};
+            context->RSSetViewports(1, &within);
+            context->VSSetShader(wide, nullptr, 0);
+            s.draw(copied, {middle.read});
+            context->VSSetShader(s.vs, nullptr, 0);
             effect(world, other, copied);
             if (text) {
                 // Depth is there but has no part in it at first.

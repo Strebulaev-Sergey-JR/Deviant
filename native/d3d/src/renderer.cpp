@@ -984,7 +984,7 @@ bool Renderer::seesLittle(const Image& i, const StageState& s, const Binding& b,
     // Depth, and samples, would be made large by taking the nearest, which looking at them does as well.
     if (small_ || (aim_.width <= i.little.size.width && aim_.height <= i.little.size.height) || i.depth || i.desc.samples > 1) return true;
     // The texture unit makes it large on the way, for nothing, wherever it is asked for more than single texels.
-    bool smooth = !b.exact && b.samplers;
+    bool smooth = !i.inFull && !b.exact && b.samplers;
     for (uint32_t k = 0; k < 16; k++)
         if (b.samplers >> k & 1 && s.samplers[k]) smooth &= (s.samplers[k]->desc.Filter & SMOOTH) == SMOOTH;
     return smooth;
@@ -1036,7 +1036,7 @@ void Renderer::place(uint32_t corners, uint32_t instances) {
         if (frame_ >= cover.again) watchNext_ = kind;
         if (cover.all()) {
             effect = true;
-            replaces_ = !mixes && how.colorWriteMask == 15;
+            replaces_ = cover.every && !mixes && how.colorWriteMask == 15;
             begins = order_.effect({kind, &to, !mixes && (how.colorWriteMask & 7) == 7, !whole || to.dxgiOwner, holdsLight(from->format.vk) && !holdsLight(to.format.vk)});
         }
     }
@@ -1074,7 +1074,8 @@ void Renderer::readWatched() {
         uint64_t pixels = 0;
         if (!numberOf(watched_.front().slot, pixels)) continue;
         Cover& c = covers_[watched_.front().kind];
-        if (pixels == watched_.front().pixels) {
+        c.every = pixels == watched_.front().pixels;
+        if (pixels * 10 >= watched_.front().pixels * 9) {
             c.whole++;
             if (c.all()) c.again = frame_ + 16;
         } else {

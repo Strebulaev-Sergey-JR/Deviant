@@ -390,11 +390,13 @@ private:
     bool replaces_ = false;
     // The pass goes without the depth that is set, which has no part in it and would have to be made another size.
     bool depthOut_ = false;
-    // Whether a kind of draw goes over every pixel, as the chip counts them now and then: how often on end
-    // that was so, how often it has to be before it is believed, and from which frame on to count again.
+    // Whether a kind of draw goes over a whole picture, as the chip counts its pixels now and then: how often on
+    // end that was so, how often it has to be before it is believed, and from which frame on to count again.
+    // Some games leave a narrow border, which makes no other thing of it unless [every] pixel matters.
     struct Cover {
         uint32_t whole = 0, needed = 1;
         uint64_t again = 0;
+        bool every = false;
         bool all() const { return whole >= needed; }
     };
     std::unordered_map<uint64_t, Cover> covers_;
