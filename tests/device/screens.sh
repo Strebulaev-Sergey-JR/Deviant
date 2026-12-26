@@ -208,11 +208,11 @@ P
 options() {
     demo; sleep 4; tap resume && press "$(word launch_settings)" && sleep 2 && shot o-top
     window "$(word option_preset)" o-preset
-    for name in option_screen option_frame_limit option_direct3d option_translator; do window "$(word $name)" "o-$name"; done
+    for name in option_screen option_frame_limit controls; do window "$(word $name)" "o-$name"; done
+    press "$(word advanced)" && shot o-advanced
     flip "$(word picture_stretched)" o-stretched
     flip "$(word option_fps)" o-fps
     shot o-graphics
-    window "$(word controls)" o-controls
     window "$(word touch)" o-touch
     window "$(word stick_speed)" o-stick-speed
     window "$(word camera_speed)" o-camera
@@ -223,6 +223,7 @@ options() {
     flip "$(word option_short_queue)" o-queue
     flip "$(word option_fast_cores)" o-cores
     shot o-speed
+    for name in option_direct3d option_translator; do window "$(word $name)" "o-$name"; done
     flip "$(word option_fast_translation)" o-translation
     flip "$(word option_fast_sync)" o-sync
     window "$(word option_program)" o-program
@@ -272,16 +273,16 @@ playing() {
     hold $across $down p-button
     hold $((130 * density / 160)) $((height - 70 * density / 160)) p-stick
     menu && shot p-menu
+    tap "$(word group_controls)" && shot p-settings
     window "$(word controls)" p-controls
     window "$(word touch)" p-touch
-    tap "$(word control_settings)" && shot p-settings
     window "$(word stick_speed)" p-stick-speed
     window "$(word camera_speed)" p-camera
     window "$(word controller_buttons)" p-buttons
     back; shot p-menu-again
     look
     if shown "$(word edit_controls)"; then say "PASS the second page leads back to the first"; else say "FAIL the second page leads back to the first"; failed=1; fi
-    tap "$(word edit_controls)" && shot p-editor
+    tap "$(word group_controls)" && tap "$(word edit_controls)" && shot p-editor
     # The same A button, chosen and pulled up.
     on input swipe $across $down $across $((height - 120 * density / 160)) 600
     sleep 1; shot p-editor-moved
@@ -292,11 +293,11 @@ playing() {
     if on run-as $package cat files/pads/70-pad.json | grep -q '"does":"A"'; then say "PASS the moved buttons are kept"; else say "FAIL the moved buttons are kept"; failed=1; fi
     local layout
     for layout in 1 2; do
-        menu && tap "$(word edit_controls)" && tap "$(word pad_layouts_title)" && tap "$(words pad_layouts $layout)" && tap "$(word 'done')" && shot "p-pad-$layout"
+        menu && tap "$(word group_controls)" && tap "$(word edit_controls)" && tap "$(word pad_layouts_title)" && tap "$(words pad_layouts $layout)" && tap "$(word 'done')" && shot "p-pad-$layout"
     done
-    menu && tap "$(word controls)" && tap "$(words controls 1)" && back && sleep 1 && shot p-keys-0
+    menu && tap "$(word group_controls)" && tap "$(word controls)" && tap "$(words controls 1)" && back && back && sleep 1 && shot p-keys-0
     for layout in 1 2; do
-        menu && tap "$(word edit_controls)" && tap "$(word pad_layouts_title)" && tap "$(words key_layouts $layout)" && tap "$(word 'done')" && shot "p-keys-$layout"
+        menu && tap "$(word group_controls)" && tap "$(word edit_controls)" && tap "$(word pad_layouts_title)" && tap "$(words key_layouts $layout)" && tap "$(word 'done')" && shot "p-keys-$layout"
     done
 }
 playing_wide() { screen 2340x1080 420; playing; }
@@ -306,7 +307,7 @@ playing_languages() {
     local l
     for l in de uk fr es pt-BR pl tr zh-CN ja ko; do
         speak $l; lang=${l/-/-r}; play
-        menu && shot "$l-menu" && tap "$(word control_settings)" && shot "$l-settings" && back
+        menu && shot "$l-menu" && tap "$(word group_controls)" && shot "$l-settings"
         tap "$(word edit_controls)" && on input tap $((width - 109 * density / 160)) $((height - 71 * density / 160)) && sleep 1 && shot "$l-editor"
     done
 }

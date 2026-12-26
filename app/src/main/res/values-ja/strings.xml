@@ -48,6 +48,10 @@
     <string name="steam_client_note">通常は不要です。Steamが必要なゲームは自分で起動します</string>
     <string name="windows_test">ゲームが起動するか確認</string>
     <string name="windows_test_note">短いテストです。約80MBをダウンロードし500MBを使います</string>
+    <string name="report_problem">問題を報告</string>
+    <string name="send_report">レポートを送信</string>
+    <string name="report_question">レポートをコピーし、GitHub の Deviant プロジェクトに新しい Issue を開きます。本文に貼り付けて送信してください。GitHub アカウントが必要で、Issue は誰でも閲覧できます。</string>
+    <string name="open_github">GitHub を開く</string>
     <string name="copy_report">レポートをコピー</string>
     <string name="copied">コピーしました</string>
     <string name="screenshot">スクリーンショット</string>
@@ -93,13 +97,15 @@
     <string name="error_not_available">Steam はこのアカウントにこのゲームの Windows 版を提供していません。</string>
     <string name="error_download">ダウンロードに失敗しました。やり直してください。</string>
     <string name="error_web_session">保存したサインインを Steam が受け付けなくなりました。設定でサインアウトし、もう一度サインインしてください。</string>
-    <string name="anti_cheat_warning">%1$s は %2$s で保護されています。普通の PC と違うものを探す仕組みで、スマホはそれに当たります。ゲームが起動しないことがあり、オンラインで遊ぶと Steam アカウントがそのゲームから追放されるおそれがあります。</string>
+    <string name="anti_cheat_warning">オンラインで遊ぶと Steam アカウントが %1$s から追放されるおそれがあります。このゲームは %2$s で保護されていて、スマホを改変された PC とみなし、起動しないことがあります。</string>
     <string name="play_anyway">それでもプレイ</string>
     <string name="launch_settings">起動設定</string>
     <string name="group_picture">画面</string>
     <string name="group_controls">操作</string>
-    <string name="group_speed">速度と安定性</string>
+    <string name="group_speed">パフォーマンス</string>
     <string name="group_start">ゲームの起動（上級者向け）</string>
+    <string name="group_compat">互換性</string>
+    <string name="compat_warning">ゲームが動かない場合のみ変更してください</string>
     <string name="option_screen">解像度</string>
     <string name="option_screen_note">低いほど速く動きます</string>
     <string name="option_frame_limit">FPS上限</string>
@@ -130,11 +136,18 @@
     <string name="option_fast_sync_note">固まる場合はオフ</string>
     <string name="option_program">実行ファイル</string>
     <string name="option_arguments">起動オプション</string>
-    <string name="option_steam">ゲームと一緒にSteamを起動</string>
-    <string name="option_steam_note">Steam未起動と表示される場合にオン</string>
+    <string name="option_steam">ゲーム内の Steam 機能</string>
+    <string name="option_steam_note">実績、クラウド、オンラインプレイ</string>
     <string name="reset">リセット</string>
     <string name="option_reset">初期設定に戻す</string>
     <string name="option_reset_question">このゲームの起動設定をすべて初期設定に戻しますか？</string>
+    <string name="advanced">詳細設定</string>
+    <string name="advanced_note">その他すべて：画質、操作、互換性、起動</string>
+    <string name="auto_is">自動（%1$s）</string>
+    <string name="switched_off">エラーの後、別の方式が使われています</string>
+    <string name="restore">元に戻す</string>
+    <string name="valve_client">Steam クライアント</string>
+    <string name="arguments_hint">例：-windowed -novid</string>
     <string name="option_update">新しいバージョンを確認</string>
     <string name="automatic">自動</string>
     <string name="none">なし</string>
@@ -159,15 +172,20 @@
     <string name="plays_elsewhere">このアカウントは別の端末でプレイ中です。先にそちらのゲームを終了してください。</string>
     <string name="closing">ゲームを終了しています…</string>
     <string name="no_program">このゲームに Windows プログラムが見つかりません。起動設定で選んでください。</string>
-    <string name="ended_early">何も表示しないまま Windows が停止しました（コード %1$d）。</string>
+    <string name="ended_early">何も表示しないままゲームが終了しました。もう一度起動し、繰り返す場合は起動設定を変えるかレポートを送信してください。</string>
+    <string name="failed_space">スマホの空き容量が足りません。数 GB 空けてから起動し直してください。</string>
+    <string name="failed_network">サーバーに接続できません。インターネット接続を確認して起動し直してください。</string>
+    <string name="failed_other">起動の準備ができませんでした。もう一度起動し、繰り返す場合はレポートを送信してください。</string>
     <string name="game_failed">ゲームを起動できませんでした</string>
     <string name="details">詳細を表示</string>
     <string name="close">閉じる</string>
-    <string name="closed_early">%1$s が終了しました。勝手に終了した場合は、レポートをコピーして原因を調べてください。</string>
+    <string name="closed_early">%1$s が終了しました。勝手に終了した場合は、レポートを送信してください。</string>
+    <string name="play_again">もう一度起動</string>
     <string name="game_menu">ゲームメニュー</string>
     <string name="resume_game">ゲームに戻る</string>
     <string name="keyboard">キーボード</string>
     <string name="quit_game">ゲームを終了</string>
+    <string name="quit_question">ゲームを終了しますか？保存していない進行状況は失われます。</string>
     <string-array name="texture_sizes">
         <item>自動</item>
         <item>高</item>
@@ -192,7 +210,7 @@
         <item>800×600</item>
     </string-array>
     <string-array name="frame_limits">
-        <item>制限なし</item>
+        <item>ゲームに合わせる</item>
         <item>画面に合わせる</item>
         <item>60</item>
         <item>30</item>
@@ -279,7 +297,7 @@
         <item>古いゲーム向け</item>
     </string-array>
     <string-array name="frame_limit_notes">
-        <item>ゲーム任せ</item>
+        <item>フレームレートはゲームが決めます</item>
         <item>画面が表示できる分だけ</item>
         <item>滑らか</item>
         <item>最も省電力</item>
@@ -387,6 +405,9 @@
     <string name="pad_button">割り当て</string>
     <string name="pad_add">追加</string>
     <string name="pad_layouts_title">レイアウト</string>
+    <string name="pad_replace">置き換える</string>
+    <string name="pad_replace_question">今のレイアウトを用意されたものに置き換えますか？ボタンが変わります。</string>
+    <string name="pad_undo">変更を元に戻す</string>
     <string-array name="pad_layouts">
         <item>標準</item>
         <item>大きいボタン</item>
@@ -425,7 +446,6 @@
         <item>▼</item>
     </string-array>
     <string name="key_space">スペース</string>
-    <string name="control_settings">操作設定</string>
     <string name="stick_speed">スティック感度</string>
     <string name="stick_speed_note">高いほど小さな動きで反応</string>
     <string name="camera_speed">カメラ速度</string>
@@ -450,5 +470,8 @@
     <string name="controller_buttons_note">接続したコントローラーのボタンを入れ替え</string>
     <string name="usual">標準</string>
     <string name="step_return">ゲームに戻っています…</string>
+    <string name="step_of">ステップ %1$d／%2$d</string>
+    <string name="cancel_start">起動を中止</string>
+    <string name="cancel_start_question">ゲームの起動を中止しますか？</string>
     <string name="update_downloading">アップデートをダウンロードしています…</string>
 </resources>

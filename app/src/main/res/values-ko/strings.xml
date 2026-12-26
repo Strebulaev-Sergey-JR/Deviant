@@ -48,6 +48,10 @@
     <string name="steam_client_note">보통 필요 없음: Steam이 필요한 게임은 알아서 실행합니다</string>
     <string name="windows_test">게임이 실행되는지 확인</string>
     <string name="windows_test_note">짧은 테스트. 약 80MB를 받고 500MB를 사용합니다</string>
+    <string name="report_problem">문제 신고</string>
+    <string name="send_report">보고서 보내기</string>
+    <string name="report_question">보고서를 복사하고 GitHub의 Deviant 프로젝트에 새 이슈를 엽니다. 보고서를 붙여 넣어 제출하세요. GitHub 계정이 필요하며 이슈는 누구나 볼 수 있습니다.</string>
+    <string name="open_github">GitHub 열기</string>
     <string name="copy_report">보고서 복사</string>
     <string name="copied">복사됨</string>
     <string name="screenshot">스크린샷</string>
@@ -93,13 +97,15 @@
     <string name="error_not_available">Steam이 이 계정에 이 게임의 Windows 버전을 제공하지 않습니다.</string>
     <string name="error_download">다운로드하지 못했습니다. 다시 시도하세요.</string>
     <string name="error_web_session">Steam이 저장된 로그인을 더 이상 받지 않습니다. 설정에서 로그아웃한 뒤 다시 로그인하세요.</string>
-    <string name="anti_cheat_warning">%1$s은(는) %2$s(으)로 보호됩니다. 일반 PC와 다른 것을 찾아내는데, 휴대폰이 바로 그렇습니다. 게임이 시작되지 않을 수 있고, 온라인으로 플레이하면 Steam 계정이 이 게임에서 차단될 수 있습니다.</string>
+    <string name="anti_cheat_warning">온라인으로 플레이하면 Steam 계정이 %1$s에서 차단될 수 있습니다. 이 게임은 %2$s(으)로 보호되며, 휴대폰을 변조된 PC로 볼 수 있어 시작되지 않을 수 있습니다.</string>
     <string name="play_anyway">그래도 플레이</string>
     <string name="launch_settings">실행 설정</string>
     <string name="group_picture">화면</string>
     <string name="group_controls">조작</string>
-    <string name="group_speed">속도와 안정성</string>
+    <string name="group_speed">성능</string>
     <string name="group_start">게임 시작(고급)</string>
+    <string name="group_compat">호환성</string>
+    <string name="compat_warning">게임이 작동하지 않을 때만 바꾸세요</string>
     <string name="option_screen">해상도</string>
     <string name="option_screen_note">덜 선명할수록 빠릅니다</string>
     <string name="option_frame_limit">FPS 제한</string>
@@ -130,11 +136,18 @@
     <string name="option_fast_sync_note">게임이 멈추면 끄세요</string>
     <string name="option_program">실행 파일</string>
     <string name="option_arguments">실행 옵션</string>
-    <string name="option_steam">게임과 함께 Steam 실행</string>
-    <string name="option_steam_note">Steam이 꺼져 있다고 하면 켜세요</string>
+    <string name="option_steam">게임 내 Steam 기능</string>
+    <string name="option_steam_note">도전 과제, 클라우드, 온라인 플레이</string>
     <string name="reset">초기화</string>
     <string name="option_reset">기본값으로 재설정</string>
     <string name="option_reset_question">이 게임의 실행 설정을 모두 재설정할까요?</string>
+    <string name="advanced">고급</string>
+    <string name="advanced_note">나머지 모든 설정: 화면, 조작, 호환성, 시작</string>
+    <string name="auto_is">자동(%1$s)</string>
+    <string name="switched_off">오류 후 다른 옵션이 켜져 있습니다</string>
+    <string name="restore">되돌리기</string>
+    <string name="valve_client">Steam 클라이언트</string>
+    <string name="arguments_hint">예: -windowed -novid</string>
     <string name="option_update">새 버전 확인</string>
     <string name="automatic">자동</string>
     <string name="none">없음</string>
@@ -159,15 +172,20 @@
     <string name="plays_elsewhere">이 계정으로 다른 기기에서 게임 중입니다. 먼저 그 기기에서 게임을 종료하세요.</string>
     <string name="closing">게임을 닫는 중…</string>
     <string name="no_program">이 게임에서 Windows 프로그램을 찾지 못했습니다. 실행 설정에서 선택하세요.</string>
-    <string name="ended_early">아무것도 표시되기 전에 Windows가 중지되었습니다(코드 %1$d).</string>
+    <string name="ended_early">아무것도 표시되기 전에 게임이 종료되었습니다. 다시 시작하고, 반복되면 실행 설정을 바꾸거나 보고서를 보내 주세요.</string>
+    <string name="failed_space">휴대폰 저장 공간이 부족합니다. 몇 GB를 비우고 다시 시작하세요.</string>
+    <string name="failed_network">서버에 연결할 수 없습니다. 인터넷을 확인하고 다시 시작하세요.</string>
+    <string name="failed_other">시작을 준비하지 못했습니다. 게임을 다시 시작하고, 반복되면 보고서를 보내 주세요.</string>
     <string name="game_failed">게임이 시작되지 않았습니다</string>
     <string name="details">자세히 보기</string>
     <string name="close">닫기</string>
-    <string name="closed_early">%1$s이(가) 종료되었습니다. 저절로 종료되었다면 보고서를 복사해 원인을 확인하세요.</string>
+    <string name="closed_early">%1$s이(가) 종료되었습니다. 저절로 종료되었다면 보고서를 보내 주세요.</string>
+    <string name="play_again">다시 시작</string>
     <string name="game_menu">게임 메뉴</string>
     <string name="resume_game">게임으로 돌아가기</string>
     <string name="keyboard">키보드</string>
     <string name="quit_game">게임 종료</string>
+    <string name="quit_question">게임을 종료할까요? 저장하지 않은 진행 상황은 사라집니다.</string>
     <string-array name="texture_sizes">
         <item>자동</item>
         <item>높음</item>
@@ -192,7 +210,7 @@
         <item>800×600</item>
     </string-array>
     <string-array name="frame_limits">
-        <item>제한 없음</item>
+        <item>게임 설정대로</item>
         <item>화면에 맞춤</item>
         <item>60</item>
         <item>30</item>
@@ -279,7 +297,7 @@
         <item>옛날 게임용</item>
     </string-array>
     <string-array name="frame_limit_notes">
-        <item>게임이 결정</item>
+        <item>프레임 속도는 게임이 정합니다</item>
         <item>화면이 보여 줄 수 있는 만큼</item>
         <item>부드러움</item>
         <item>배터리를 가장 아낌</item>
@@ -387,6 +405,9 @@
     <string name="pad_button">키 지정</string>
     <string name="pad_add">추가</string>
     <string name="pad_layouts_title">배치</string>
+    <string name="pad_replace">바꾸기</string>
+    <string name="pad_replace_question">내 배치를 기본 배치로 바꿀까요? 버튼이 바뀝니다.</string>
+    <string name="pad_undo">변경 취소</string>
     <string-array name="pad_layouts">
         <item>기본</item>
         <item>큰 버튼</item>
@@ -425,7 +446,6 @@
         <item>▼</item>
     </string-array>
     <string name="key_space">스페이스</string>
-    <string name="control_settings">조작 설정</string>
     <string name="stick_speed">스틱 감도</string>
     <string name="stick_speed_note">높을수록 짧게 움직여도 반응</string>
     <string name="camera_speed">카메라 속도</string>
@@ -450,5 +470,8 @@
     <string name="controller_buttons_note">연결된 컨트롤러의 버튼 바꾸기</string>
     <string name="usual">기본</string>
     <string name="step_return">게임으로 돌아가는 중…</string>
+    <string name="step_of">%2$d단계 중 %1$d단계</string>
+    <string name="cancel_start">시작 취소</string>
+    <string name="cancel_start_question">게임 시작을 취소할까요?</string>
     <string name="update_downloading">업데이트를 다운로드하는 중…</string>
 </resources>

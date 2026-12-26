@@ -48,6 +48,10 @@
     <string name="steam_client_note">Rarement utile : les jeux qui ont besoin de Steam le lancent eux-mêmes</string>
     <string name="windows_test">Vérifier que les jeux démarrent</string>
     <string name="windows_test_note">Test rapide. Télécharge environ 80 Mo et occupe 500 Mo</string>
+    <string name="report_problem">Signaler un problème</string>
+    <string name="send_report">Envoyer le rapport</string>
+    <string name="report_question">Le rapport sera copié et un nouveau ticket du projet Deviant s’ouvrira sur GitHub. Colle le rapport dedans et envoie. Il faut un compte GitHub ; les tickets sont visibles par tous.</string>
+    <string name="open_github">Ouvrir GitHub</string>
     <string name="copy_report">Copier le rapport</string>
     <string name="copied">Copié</string>
     <string name="screenshot">Capture d’écran</string>
@@ -93,13 +97,15 @@
     <string name="error_not_available">Steam ne propose pas la version Windows de ce jeu à ce compte.</string>
     <string name="error_download">Le téléchargement a échoué. Réessaie.</string>
     <string name="error_web_session">Steam n’accepte plus la connexion enregistrée. Déconnecte-toi dans les réglages, puis reconnecte-toi.</string>
-    <string name="anti_cheat_warning">%1$s est protégé par %2$s. Il cherche tout ce qui diffère d’un PC ordinaire, et un téléphone en diffère. Le jeu peut ne pas démarrer, et jouer en ligne pourrait y faire bannir ton compte Steam.</string>
+    <string name="anti_cheat_warning">Jouer en ligne pourrait faire bannir ton compte Steam de %1$s. Le jeu est protégé par %2$s, qui peut prendre un téléphone pour un PC trafiqué, et il peut ne pas démarrer.</string>
     <string name="play_anyway">Jouer quand même</string>
     <string name="launch_settings">Réglages de lancement</string>
     <string name="group_picture">Image</string>
     <string name="group_controls">Commandes</string>
-    <string name="group_speed">Vitesse et stabilité</string>
+    <string name="group_speed">Performances</string>
     <string name="group_start">Démarrage du jeu (avancé)</string>
+    <string name="group_compat">Compatibilité</string>
+    <string name="compat_warning">À changer seulement si le jeu ne marche pas</string>
     <string name="option_screen">Résolution</string>
     <string name="option_screen_note">Moins net, c’est plus rapide</string>
     <string name="option_frame_limit">Limite de FPS</string>
@@ -130,11 +136,18 @@
     <string name="option_fast_sync_note">À désactiver si le jeu se fige</string>
     <string name="option_program">Fichier exécutable</string>
     <string name="option_arguments">Options de lancement</string>
-    <string name="option_steam">Lancer Steam avec le jeu</string>
-    <string name="option_steam_note">À activer si le jeu dit que Steam n’est pas lancé</string>
+    <string name="option_steam">Fonctions Steam en jeu</string>
+    <string name="option_steam_note">Succès, cloud, jeu en ligne</string>
     <string name="reset">Réinitialiser</string>
     <string name="option_reset">Rétablir les réglages</string>
     <string name="option_reset_question">Rétablir tous les réglages de lancement de ce jeu ?</string>
+    <string name="advanced">Avancé</string>
+    <string name="advanced_note">Tout le reste : image, commandes, compatibilité, lancement</string>
+    <string name="auto_is">Auto (%1$s)</string>
+    <string name="switched_off">Une autre option est active après un plantage</string>
+    <string name="restore">Rétablir</string>
+    <string name="valve_client">client Steam</string>
+    <string name="arguments_hint">Par exemple : -windowed -novid</string>
     <string name="option_update">Chercher une nouvelle version</string>
     <string name="automatic">Automatique</string>
     <string name="none">Aucun</string>
@@ -159,15 +172,20 @@
     <string name="plays_elsewhere">Votre compte joue sur un autre appareil. Fermez d’abord le jeu là-bas.</string>
     <string name="closing">Fermeture du jeu…</string>
     <string name="no_program">Aucun programme Windows trouvé dans ce jeu. Choisis-en un dans les réglages de lancement.</string>
-    <string name="ended_early">Windows s’est arrêté avant d’afficher quoi que ce soit (code %1$d).</string>
+    <string name="ended_early">Le jeu s’est fermé avant d’afficher quoi que ce soit. Relance-le ; si cela se répète, change les réglages de lancement ou envoie un rapport.</string>
+    <string name="failed_space">Pas assez de place sur le téléphone. Libère quelques gigaoctets et relance.</string>
+    <string name="failed_network">Pas de connexion au serveur. Vérifie internet et relance.</string>
+    <string name="failed_other">Le lancement n’a pas pu être préparé. Relance le jeu ; si cela se répète, envoie un rapport.</string>
     <string name="game_failed">Le jeu n’a pas démarré</string>
     <string name="details">Détails</string>
     <string name="close">Fermer</string>
-    <string name="closed_early">%1$s s’est fermé. S’il s’est fermé tout seul, copie le rapport pour savoir pourquoi.</string>
+    <string name="closed_early">%1$s s’est fermé. S’il s’est fermé tout seul, envoie un rapport.</string>
+    <string name="play_again">Relancer</string>
     <string name="game_menu">Menu du jeu</string>
     <string name="resume_game">Retour au jeu</string>
     <string name="keyboard">Clavier</string>
     <string name="quit_game">Quitter le jeu</string>
+    <string name="quit_question">Quitter le jeu ? La progression non sauvegardée sera perdue.</string>
     <string-array name="texture_sizes">
         <item>Automatique</item>
         <item>Élevé</item>
@@ -192,7 +210,7 @@
         <item>800×600</item>
     </string-array>
     <string-array name="frame_limits">
-        <item>Sans limite</item>
+        <item>Comme dans le jeu</item>
         <item>Comme l’écran</item>
         <item>60</item>
         <item>30</item>
@@ -279,7 +297,7 @@
         <item>Pour les vieux jeux</item>
     </string-array>
     <string-array name="frame_limit_notes">
-        <item>Le jeu décide</item>
+        <item>Le jeu fixe lui-même sa fréquence d’images</item>
         <item>Autant que l’écran peut afficher</item>
         <item>Fluide</item>
         <item>Économise le plus la batterie</item>
@@ -387,6 +405,9 @@
     <string name="pad_button">Attribuer</string>
     <string name="pad_add">Ajouter</string>
     <string name="pad_layouts_title">Dispositions</string>
+    <string name="pad_replace">Remplacer</string>
+    <string name="pad_replace_question">Remplacer ta disposition par une toute prête ? Tes boutons vont changer.</string>
+    <string name="pad_undo">Annuler les changements</string>
     <string-array name="pad_layouts">
         <item>Standard</item>
         <item>Grands boutons</item>
@@ -425,7 +446,6 @@
         <item>▼</item>
     </string-array>
     <string name="key_space">Espace</string>
-    <string name="control_settings">Réglages des commandes</string>
     <string name="stick_speed">Sensibilité des sticks</string>
     <string name="stick_speed_note">Plus elle est haute, plus la course est courte</string>
     <string name="camera_speed">Vitesse de la caméra</string>
@@ -450,5 +470,8 @@
     <string name="controller_buttons_note">Échanger les boutons d’une manette connectée</string>
     <string name="usual">Standard</string>
     <string name="step_return">Retour au jeu…</string>
+    <string name="step_of">Étape %1$d sur %2$d</string>
+    <string name="cancel_start">Annuler le lancement</string>
+    <string name="cancel_start_question">Annuler le lancement du jeu ?</string>
     <string name="update_downloading">Téléchargement de la mise à jour…</string>
 </resources>

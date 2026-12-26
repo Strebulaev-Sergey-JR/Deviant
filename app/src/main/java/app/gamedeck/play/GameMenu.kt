@@ -7,6 +7,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import app.gamedeck.R
 import app.gamedeck.Rows
+import app.gamedeck.ask
 import app.gamedeck.choose
 import app.gamedeck.px
 
@@ -58,6 +59,7 @@ class GameMenu(private val game: GameActivity, root: FrameLayout) {
     }
 
     private fun showFirst() {
+        // On the left what is done with the game as it goes on, on the right where it leads.
         val (rows, more) = page(false, game.title(), R.string.resume_game)
         rows.group()
         rows.action(R.drawable.ic_keyboard, R.string.keyboard, opens = false) {
@@ -72,55 +74,64 @@ class GameMenu(private val game: GameActivity, root: FrameLayout) {
             game.change(game.settings.copy(stretch = it))
             game.fit()
         }
-        rows.group()
-        rows.action(R.drawable.ic_copy, R.string.copy_report, opens = false) {
-            game.closeMenu()
-            game.copyReport()
-        }
-        rows.action(R.drawable.ic_exit, R.string.quit_game, danger = true) {
-            game.closeMenu()
-            game.quit()
-        }
 
         more.group()
-        pick(more, R.drawable.ic_gamepad, R.string.controls, words(R.array.controls), words(R.array.control_notes), { game.settings.controls.ordinal }) {
-            game.change(game.settings.copy(controls = Controls.entries[it]))
-        }
-        more.action(R.drawable.ic_layers, R.string.edit_controls, shown = { game.padShown }) { game.editControls() }
-        pick(more, R.drawable.ic_touch, R.string.touch, words(R.array.touch_modes), words(R.array.touch_notes), { game.settings.touch.ordinal }) {
-            game.change(game.settings.copy(touch = Touch.entries[it]))
-        }
-        more.action(R.drawable.ic_tune, R.string.control_settings) { showSecond() }
-    }
+        more.action(R.drawable.ic_gamepad, R.string.group_controls) { showControls() }
 
-    private fun showSecond() {
-        val (rows, more) = page(true, game.getString(R.string.control_settings), R.string.back)
-        rows.group()
-        speed(rows, R.drawable.ic_stick, R.string.stick_speed, { game.settings.stickSpeed }) { game.settings.copy(stickSpeed = it) }
-        speed(rows, R.drawable.ic_camera, R.string.camera_speed, { game.settings.cameraSpeed }) { game.settings.copy(cameraSpeed = it) }
-        speed(rows, R.drawable.ic_speed, R.string.mouse_speed, { game.settings.mouseSpeed }) { game.settings.copy(mouseSpeed = it) }
-        if (Tilt.possible(game)) {
-            pick(rows, R.drawable.ic_phone, R.string.tilting, words(R.array.tilt_modes), words(R.array.tilt_notes), { game.settings.tilting.ordinal }) {
-                game.change(game.settings.copy(tilting = Tilting.entries[it]))
+        more.group()
+        more.action(R.drawable.ic_exit, R.string.quit_game, danger = true) {
+            game.ask(game.getString(R.string.quit_question), R.string.quit_game) {
+                game.closeMenu()
+                game.quit()
             }
         }
-        more.group()
-        more.toggle(R.drawable.ic_bolt, R.string.vibration, on = { game.settings.vibration }) {
+        more.action(R.drawable.ic_copy, R.string.report_problem) {
+            game.closeMenu()
+            game.sendReport()
+        }
+    }
+
+    /** Everything about how the game is controlled. */
+    private fun showControls() {
+        val (rows, more) = page(true, game.getString(R.string.group_controls), R.string.back)
+        rows.group()
+        pick(rows, R.drawable.ic_gamepad, R.string.controls, words(R.array.controls), words(R.array.control_notes), { game.settings.controls.ordinal }) {
+            game.change(game.settings.copy(controls = Controls.entries[it]))
+        }
+        rows.action(R.drawable.ic_layers, R.string.edit_controls, shown = { game.padShown }) { game.editControls() }
+        pick(rows, R.drawable.ic_touch, R.string.touch, words(R.array.touch_modes), words(R.array.touch_notes), { game.settings.touch.ordinal }) {
+            game.change(game.settings.copy(touch = Touch.entries[it]))
+        }
+        rows.toggle(R.drawable.ic_bolt, R.string.vibration, on = { game.settings.vibration }) {
             game.change(game.settings.copy(vibration = it))
         }
-        more.action(R.drawable.ic_gamepad, R.string.controller_buttons, value = { padButtonWords(game, game.settings) }) {
+        rows.action(R.drawable.ic_gamepad, R.string.controller_buttons, value = { padButtonWords(game, game.settings) }) {
             choosePadButtons(game, { game.settings }) {
                 game.change(it)
-                more.refresh()
+                rows.refresh()
+            }
+        }
+
+        more.group()
+        speed(more, R.drawable.ic_stick, R.string.stick_speed, { game.settings.stickSpeed }) { game.settings.copy(stickSpeed = it) }
+        speed(more, R.drawable.ic_camera, R.string.camera_speed, { game.settings.cameraSpeed }) { game.settings.copy(cameraSpeed = it) }
+        speed(more, R.drawable.ic_speed, R.string.mouse_speed, { game.settings.mouseSpeed }) { game.settings.copy(mouseSpeed = it) }
+        if (Tilt.possible(game)) {
+            pick(more, R.drawable.ic_phone, R.string.tilting, words(R.array.tilt_modes), words(R.array.tilt_notes), { game.settings.tilting.ordinal }) {
+                game.change(game.settings.copy(tilting = Tilting.entries[it]))
             }
         }
         focus()
     }
 
-    private fun speed(rows: Rows, icon: Int, name: Int, now: () -> Int, changed: (Int) -> GameSettings) =
-        pick(rows, icon, name, SPEEDS.map { game.getString(R.string.percent, it) }, null, { SPEEDS.indexOf(now()) }) {
-            game.change(changed(SPEEDS[it]))
+    private fun speed(rows: Rows, icon: Int, name: Int, now: () -> Int, changed: (Int) -> GameSettings) {
+        rows.action(icon, name, value = { game.getString(R.string.percent, now()) }) {
+            chooseSpeed(game, game.getString(name), now()) {
+                game.change(changed(it))
+                rows.refresh()
+            }
         }
+    }
 
     private companion object {
         const val WIDTH = 640

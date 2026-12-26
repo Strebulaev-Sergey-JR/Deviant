@@ -48,6 +48,10 @@
     <string name="steam_client_note">Raramente necessário: jogos que precisam do Steam o abrem sozinhos</string>
     <string name="windows_test">Testar se os jogos iniciam</string>
     <string name="windows_test_note">Teste rápido. Baixa cerca de 80 MB e ocupa 500 MB</string>
+    <string name="report_problem">Relatar um problema</string>
+    <string name="send_report">Enviar relatório</string>
+    <string name="report_question">O relatório será copiado e uma nova issue do projeto Deviant será aberta no GitHub. Cole o relatório nela e envie. É preciso ter conta no GitHub, e as issues são públicas.</string>
+    <string name="open_github">Abrir o GitHub</string>
     <string name="copy_report">Copiar relatório</string>
     <string name="copied">Copiado</string>
     <string name="screenshot">Captura de tela</string>
@@ -93,13 +97,15 @@
     <string name="error_not_available">O Steam não oferece a versão para Windows deste jogo a esta conta.</string>
     <string name="error_download">O download falhou. Tente de novo.</string>
     <string name="error_web_session">O Steam não aceita mais a sessão salva. Saia da conta em Ajustes e entre de novo.</string>
-    <string name="anti_cheat_warning">%1$s é protegido por %2$s. Ele procura tudo o que não parece um PC comum, e um celular não parece. O jogo pode não abrir, e jogar online pode fazer sua conta Steam ser banida nele.</string>
+    <string name="anti_cheat_warning">Jogar online pode fazer sua conta Steam ser banida em %1$s. O jogo é protegido por %2$s, que pode tomar um celular por um PC adulterado, e ele pode não abrir.</string>
     <string name="play_anyway">Jogar mesmo assim</string>
     <string name="launch_settings">Ajustes de início</string>
     <string name="group_picture">Imagem</string>
     <string name="group_controls">Controles</string>
-    <string name="group_speed">Velocidade e estabilidade</string>
+    <string name="group_speed">Desempenho</string>
     <string name="group_start">Início do jogo (avançado)</string>
+    <string name="group_compat">Compatibilidade</string>
+    <string name="compat_warning">Mude só se o jogo não funcionar</string>
     <string name="option_screen">Resolução</string>
     <string name="option_screen_note">Menos nitidez roda mais rápido</string>
     <string name="option_frame_limit">Limite de FPS</string>
@@ -130,11 +136,18 @@
     <string name="option_fast_sync_note">Desligue se o jogo travar</string>
     <string name="option_program">Executável</string>
     <string name="option_arguments">Opções de inicialização</string>
-    <string name="option_steam">Abrir o Steam com o jogo</string>
-    <string name="option_steam_note">Ligue se o jogo disser que o Steam não está aberto</string>
+    <string name="option_steam">Recursos do Steam no jogo</string>
+    <string name="option_steam_note">Conquistas, nuvem, jogo online</string>
     <string name="reset">Reset</string>
     <string name="option_reset">Restaurar ajustes</string>
     <string name="option_reset_question">Restaurar todos os ajustes de início deste jogo?</string>
+    <string name="advanced">Avançado</string>
+    <string name="advanced_note">Todo o resto: imagem, controles, compatibilidade, início</string>
+    <string name="auto_is">Auto (%1$s)</string>
+    <string name="switched_off">Outra opção está ativa após uma falha</string>
+    <string name="restore">Restaurar</string>
+    <string name="valve_client">cliente Steam</string>
+    <string name="arguments_hint">Por exemplo: -windowed -novid</string>
     <string name="option_update">Procurar nova versão</string>
     <string name="automatic">Automático</string>
     <string name="none">Nenhum</string>
@@ -159,15 +172,20 @@
     <string name="plays_elsewhere">Sua conta está jogando em outro dispositivo. Feche o jogo lá primeiro.</string>
     <string name="closing">Fechando o jogo…</string>
     <string name="no_program">Nenhum programa do Windows foi encontrado neste jogo. Escolha um nos ajustes de início.</string>
-    <string name="ended_early">O Windows parou antes de mostrar algo (código %1$d).</string>
+    <string name="ended_early">O jogo fechou antes de mostrar algo. Inicie de novo; se repetir, mude os ajustes de início ou envie um relatório.</string>
+    <string name="failed_space">Falta espaço no celular. Libere alguns gigabytes e inicie de novo.</string>
+    <string name="failed_network">Sem conexão com o servidor. Verifique a internet e inicie de novo.</string>
+    <string name="failed_other">Não foi possível preparar o início. Inicie o jogo de novo; se repetir, envie um relatório.</string>
     <string name="game_failed">O jogo não abriu</string>
     <string name="details">Detalhes</string>
     <string name="close">Fechar</string>
-    <string name="closed_early">%1$s foi fechado. Se fechou sozinho, copie o relatório para saber o motivo.</string>
+    <string name="closed_early">%1$s foi fechado. Se fechou sozinho, envie um relatório.</string>
+    <string name="play_again">Iniciar de novo</string>
     <string name="game_menu">Menu do jogo</string>
     <string name="resume_game">Voltar ao jogo</string>
     <string name="keyboard">Teclado</string>
     <string name="quit_game">Sair do jogo</string>
+    <string name="quit_question">Sair do jogo? O progresso não salvo será perdido.</string>
     <string-array name="texture_sizes">
         <item>Automático</item>
         <item>Alto</item>
@@ -192,7 +210,7 @@
         <item>800×600</item>
     </string-array>
     <string-array name="frame_limits">
-        <item>Sem limite</item>
+        <item>Como no jogo</item>
         <item>Igual à tela</item>
         <item>60</item>
         <item>30</item>
@@ -279,7 +297,7 @@
         <item>Para jogos antigos</item>
     </string-array>
     <string-array name="frame_limit_notes">
-        <item>O jogo decide</item>
+        <item>O próprio jogo define os quadros por segundo</item>
         <item>Quantos a tela conseguir mostrar</item>
         <item>Fluido</item>
         <item>A que mais poupa bateria</item>
@@ -387,6 +405,9 @@
     <string name="pad_button">Atribuir</string>
     <string name="pad_add">Adicionar</string>
     <string name="pad_layouts_title">Layouts</string>
+    <string name="pad_replace">Substituir</string>
+    <string name="pad_replace_question">Substituir seu layout por um pronto? Seus botões vão mudar.</string>
+    <string name="pad_undo">Desfazer alterações</string>
     <string-array name="pad_layouts">
         <item>Padrão</item>
         <item>Botões grandes</item>
@@ -425,7 +446,6 @@
         <item>▼</item>
     </string-array>
     <string name="key_space">Espaço</string>
-    <string name="control_settings">Ajustes de controle</string>
     <string name="stick_speed">Sensibilidade dos analógicos</string>
     <string name="stick_speed_note">Quanto maior, menor o curso</string>
     <string name="camera_speed">Velocidade da câmera</string>
@@ -450,5 +470,8 @@
     <string name="controller_buttons_note">Troque os botões de um controle conectado</string>
     <string name="usual">Padrão</string>
     <string name="step_return">Voltando ao jogo…</string>
+    <string name="step_of">Etapa %1$d de %2$d</string>
+    <string name="cancel_start">Cancelar início</string>
+    <string name="cancel_start_question">Cancelar o início do jogo?</string>
     <string name="update_downloading">Baixando a atualização…</string>
 </resources>

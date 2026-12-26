@@ -48,6 +48,10 @@
     <string name="steam_client_note">Обычно не требуется: игры запускают его сами</string>
     <string name="windows_test">Тест запуска игр</string>
     <string name="windows_test_note">Проверяет среду Windows. Загрузка 80 МБ, на диске 500 МБ</string>
+    <string name="report_problem">Сообщить о проблеме</string>
+    <string name="send_report">Отправить отчёт</string>
+    <string name="report_question">Отчёт будет скопирован, и откроется новая задача проекта Deviant на GitHub. Вставьте отчёт в её текст и отправьте. Нужен аккаунт GitHub, задачи видны всем.</string>
+    <string name="open_github">Открыть GitHub</string>
     <string name="copy_report">Скопировать отчёт</string>
     <string name="copied">Скопировано</string>
     <string name="screenshot">Снимок экрана</string>
@@ -93,13 +97,15 @@
     <string name="error_not_available">Для этого аккаунта в Steam нет версии игры для Windows.</string>
     <string name="error_download">Ошибка загрузки. Повторите попытку.</string>
     <string name="error_web_session">Steam больше не принимает сохранённый вход. Выйдите из аккаунта в настройках и войдите снова.</string>
-    <string name="anti_cheat_warning">%1$s защищена античитом %2$s. Он может принять телефон за подмену ПК: игра может не запуститься, а за игру по сети аккаунт Steam могут заблокировать в этой игре.</string>
+    <string name="anti_cheat_warning">За игру по сети аккаунт Steam могут заблокировать в %1$s. Игра защищена античитом %2$s: он может принять телефон за подмену ПК, и игра может не запуститься.</string>
     <string name="play_anyway">Всё равно играть</string>
     <string name="launch_settings">Настройки запуска</string>
     <string name="group_picture">Графика</string>
     <string name="group_controls">Управление</string>
-    <string name="group_speed">Производительность и совместимость</string>
+    <string name="group_speed">Производительность</string>
     <string name="group_start">Запуск</string>
+    <string name="group_compat">Совместимость</string>
+    <string name="compat_warning">Меняйте, только если игра не работает</string>
     <string name="option_screen">Разрешение</string>
     <string name="option_screen_note">Ниже разрешение — выше FPS</string>
     <string name="option_frame_limit">Лимит FPS</string>
@@ -130,11 +136,18 @@
     <string name="option_fast_sync_note">Выключите, если игра зависает</string>
     <string name="option_program">Исполняемый файл</string>
     <string name="option_arguments">Аргументы запуска</string>
-    <string name="option_steam">Запускать клиент Steam</string>
-    <string name="option_steam_note">Для игр, которым нужен запущенный Steam</string>
+    <string name="option_steam">Функции Steam в игре</string>
+    <string name="option_steam_note">Достижения, облако, игра по сети</string>
     <string name="reset">Сбросить</string>
     <string name="option_reset">Сбросить настройки запуска</string>
     <string name="option_reset_question">Сбросить все настройки запуска этой игры?</string>
+    <string name="advanced">Дополнительно</string>
+    <string name="advanced_note">Всё остальное: картинка, управление, совместимость, запуск</string>
+    <string name="auto_is">Авто (%1$s)</string>
+    <string name="switched_off">После сбоя включён другой вариант</string>
+    <string name="restore">Вернуть</string>
+    <string name="valve_client">клиент Steam</string>
+    <string name="arguments_hint">Например: -windowed -novid</string>
     <string name="option_update">Проверить обновление игры</string>
     <string name="automatic">Автоматически</string>
     <string name="none">Нет</string>
@@ -159,15 +172,20 @@
     <string name="plays_elsewhere">С вашего аккаунта сейчас играют на другом устройстве. Сначала закройте игру там.</string>
     <string name="closing">Закрываем игру…</string>
     <string name="no_program">Не найден исполняемый файл Windows. Выберите его в настройках запуска.</string>
-    <string name="ended_early">Windows завершила работу до запуска игры (код %1$d).</string>
+    <string name="ended_early">Игра закрылась, ничего не показав. Запустите её снова; если повторится, смените настройки запуска или отправьте отчёт.</string>
+    <string name="failed_space">На телефоне не хватает места. Освободите несколько гигабайт и запустите снова.</string>
+    <string name="failed_network">Нет связи с сервером. Проверьте интернет и запустите снова.</string>
+    <string name="failed_other">Не удалось подготовить запуск. Запустите игру снова; если повторится, отправьте отчёт.</string>
     <string name="game_failed">Игра не запустилась</string>
     <string name="details">Подробности</string>
     <string name="close">Закрыть</string>
-    <string name="closed_early">%1$s закрылась. Если это произошло само, скопируйте отчёт.</string>
+    <string name="closed_early">%1$s закрылась. Если это произошло само, отправьте отчёт.</string>
+    <string name="play_again">Запустить снова</string>
     <string name="game_menu">Меню игры</string>
     <string name="resume_game">Вернуться в игру</string>
     <string name="keyboard">Клавиатура</string>
     <string name="quit_game">Выйти из игры</string>
+    <string name="quit_question">Выйти из игры? Несохранённый прогресс пропадёт.</string>
     <string-array name="texture_sizes">
         <item>Автоматически</item>
         <item>Высокая</item>
@@ -192,7 +210,7 @@
         <item>800×600</item>
     </string-array>
     <string-array name="frame_limits">
-        <item>Без лимита</item>
+        <item>Как в игре</item>
         <item>По частоте экрана</item>
         <item>60 FPS</item>
         <item>30 FPS</item>
@@ -279,7 +297,7 @@
         <item>Для старых игр, формат 4:3</item>
     </string-array>
     <string-array name="frame_limit_notes">
-        <item>Определяет игра</item>
+        <item>Игра сама задаёт частоту кадров</item>
         <item>Не выше частоты обновления экрана</item>
         <item>Плавная картинка</item>
         <item>Минимальный расход батареи</item>
@@ -387,6 +405,9 @@
     <string name="pad_button">Назначить</string>
     <string name="pad_add">Добавить</string>
     <string name="pad_layouts_title">Раскладки</string>
+    <string name="pad_replace">Заменить</string>
+    <string name="pad_replace_question">Заменить вашу раскладку готовой? Ваши кнопки изменятся.</string>
+    <string name="pad_undo">Отменить изменения</string>
     <string-array name="pad_layouts">
         <item>Стандартная</item>
         <item>Крупные кнопки</item>
@@ -425,7 +446,6 @@
         <item>▼</item>
     </string-array>
     <string name="key_space">Пробел</string>
-    <string name="control_settings">Настройки управления</string>
     <string name="stick_speed">Чувствительность стиков</string>
     <string name="stick_speed_note">Чем выше, тем короче ход</string>
     <string name="camera_speed">Скорость камеры</string>
@@ -450,5 +470,8 @@
     <string name="controller_buttons_note">Переназначение кнопок подключённого геймпада</string>
     <string name="usual">Стандартные</string>
     <string name="step_return">Возвращаемся в игру…</string>
+    <string name="step_of">Шаг %1$d из %2$d</string>
+    <string name="cancel_start">Отменить запуск</string>
+    <string name="cancel_start_question">Отменить запуск игры?</string>
     <string name="update_downloading">Скачиваем обновление…</string>
 </resources>

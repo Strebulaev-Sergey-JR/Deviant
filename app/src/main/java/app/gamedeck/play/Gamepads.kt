@@ -103,7 +103,7 @@ class PadButtons(words: String) {
     companion object {
         /** In the order of their bits, and the triggers after them. */
         val names: List<String> = Press.all.filter { it.kind == Press.Kind.PAD || it.name == "LT" || it.name == "RT" }.map { it.name }
-        val labels: List<String> = names.map { Press.of(it)!!.label }
+        val labels: List<String> = names.map { Press.of(it)!!.full }
         private val LEFT_TRIGGER = names.indexOf("LT")
         private val RIGHT_TRIGGER = names.indexOf("RT")
 

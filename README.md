@@ -53,7 +53,7 @@ The first start downloads Windows support and takes a few minutes.
 
 ## If a game does not work
 
-Use **Copy report** and paste it into a new [issue](https://github.com/Strebulaev-Sergey-JR/Deviant/issues)
+Use **Report a problem** (or **Send report**) and paste the copied report into the new [issue](https://github.com/Strebulaev-Sergey-JR/Deviant/issues)
 with the name of the game and your phone model. Read the report first and remove anything personal.
 
 ---

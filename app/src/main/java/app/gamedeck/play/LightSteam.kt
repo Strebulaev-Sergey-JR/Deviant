@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
+import app.gamedeck.Explained
 import app.gamedeck.Games
 import app.gamedeck.GameContent
 import app.gamedeck.Language
@@ -75,7 +76,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /** Steam does not let the account play the game now, for the reason in [message]. */
-class NotAllowedException(message: String) : IOException(message)
+class NotAllowedException(message: String) : Explained(message)
 
 /**
  * Deviant's own light Steam: answers a game in the player's name with what Steam's servers say, in

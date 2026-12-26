@@ -48,6 +48,10 @@
     <string name="steam_client_note">Rzadko potrzebne: gry wymagające Steam uruchamiają go same</string>
     <string name="windows_test">Sprawdź, czy gry się uruchomią</string>
     <string name="windows_test_note">Krótki test. Pobiera około 80 MB i zajmuje 500 MB</string>
+    <string name="report_problem">Zgłoś problem</string>
+    <string name="send_report">Wyślij raport</string>
+    <string name="report_question">Raport zostanie skopiowany, a na GitHubie otworzy się nowe zgłoszenie projektu Deviant. Wklej do niego raport i wyślij. Potrzebne jest konto GitHub, a zgłoszenia widzą wszyscy.</string>
+    <string name="open_github">Otwórz GitHub</string>
     <string name="copy_report">Kopiuj raport</string>
     <string name="copied">Skopiowano</string>
     <string name="screenshot">Zrzut ekranu</string>
@@ -93,13 +97,15 @@
     <string name="error_not_available">Steam nie udostępnia temu kontu wersji tej gry dla Windows.</string>
     <string name="error_download">Pobieranie nie powiodło się. Spróbuj ponownie.</string>
     <string name="error_web_session">Steam nie przyjmuje już zapisanego logowania. Wyloguj się w ustawieniach i zaloguj ponownie.</string>
-    <string name="anti_cheat_warning">Grę %1$s chroni %2$s. Szuka wszystkiego, co nie przypomina zwykłego PC, a telefon nim nie jest. Gra może się nie uruchomić, a za grę w sieci konto Steam może zostać w niej zablokowane.</string>
+    <string name="anti_cheat_warning">Za grę w sieci konto Steam może zostać zablokowane w grze %1$s. Chroni ją %2$s, który może uznać telefon za przerobiony PC, i gra może się nie uruchomić.</string>
     <string name="play_anyway">Graj mimo to</string>
     <string name="launch_settings">Ustawienia uruchamiania</string>
     <string name="group_picture">Obraz</string>
     <string name="group_controls">Sterowanie</string>
-    <string name="group_speed">Szybkość i stabilność</string>
+    <string name="group_speed">Wydajność</string>
     <string name="group_start">Uruchamianie gry (dla zaawansowanych)</string>
+    <string name="group_compat">Zgodność</string>
+    <string name="compat_warning">Zmieniaj tylko, gdy gra nie działa</string>
     <string name="option_screen">Rozdzielczość</string>
     <string name="option_screen_note">Mniejsza ostrość działa szybciej</string>
     <string name="option_frame_limit">Limit FPS</string>
@@ -130,11 +136,18 @@
     <string name="option_fast_sync_note">Wyłącz, jeśli gra się zawiesza</string>
     <string name="option_program">Plik wykonywalny</string>
     <string name="option_arguments">Parametry uruchamiania</string>
-    <string name="option_steam">Uruchamiaj Steam z grą</string>
-    <string name="option_steam_note">Włącz, gdy gra pisze, że Steam nie działa</string>
+    <string name="option_steam">Funkcje Steam w grze</string>
+    <string name="option_steam_note">Osiągnięcia, chmura, gra w sieci</string>
     <string name="reset">Resetuj</string>
     <string name="option_reset">Przywróć domyślne</string>
     <string name="option_reset_question">Przywrócić domyślne ustawienia uruchamiania tej gry?</string>
+    <string name="advanced">Zaawansowane</string>
+    <string name="advanced_note">Cała reszta: obraz, sterowanie, zgodność, uruchamianie</string>
+    <string name="auto_is">Auto (%1$s)</string>
+    <string name="switched_off">Po awarii włączona jest inna opcja</string>
+    <string name="restore">Przywróć</string>
+    <string name="valve_client">klient Steam</string>
+    <string name="arguments_hint">Na przykład: -windowed -novid</string>
     <string name="option_update">Sprawdź nową wersję</string>
     <string name="automatic">Automatycznie</string>
     <string name="none">Brak</string>
@@ -159,15 +172,20 @@
     <string name="plays_elsewhere">Na Twoim koncie trwa gra na innym urządzeniu. Najpierw zamknij ją tam.</string>
     <string name="closing">Zamykanie gry…</string>
     <string name="no_program">W tej grze nie znaleziono programu Windows. Wybierz go w ustawieniach uruchamiania.</string>
-    <string name="ended_early">Windows zatrzymał się, zanim cokolwiek pokazał (kod %1$d).</string>
+    <string name="ended_early">Gra zamknęła się, zanim cokolwiek pokazała. Uruchom ją ponownie; jeśli to się powtórzy, zmień ustawienia uruchamiania lub wyślij raport.</string>
+    <string name="failed_space">Za mało miejsca w telefonie. Zwolnij kilka gigabajtów i uruchom ponownie.</string>
+    <string name="failed_network">Brak połączenia z serwerem. Sprawdź internet i uruchom ponownie.</string>
+    <string name="failed_other">Nie udało się przygotować uruchomienia. Uruchom grę ponownie; jeśli to się powtórzy, wyślij raport.</string>
     <string name="game_failed">Gra się nie uruchomiła</string>
     <string name="details">Szczegóły</string>
     <string name="close">Zamknij</string>
-    <string name="closed_early">Gra %1$s została zamknięta. Jeśli zamknęła się sama, skopiuj raport, aby sprawdzić dlaczego.</string>
+    <string name="closed_early">Gra %1$s została zamknięta. Jeśli zamknęła się sama, wyślij raport.</string>
+    <string name="play_again">Uruchom ponownie</string>
     <string name="game_menu">Menu gry</string>
     <string name="resume_game">Wróć do gry</string>
     <string name="keyboard">Klawiatura</string>
     <string name="quit_game">Wyjdź z gry</string>
+    <string name="quit_question">Wyjść z gry? Niezapisany postęp przepadnie.</string>
     <string-array name="texture_sizes">
         <item>Automatycznie</item>
         <item>Wysoka</item>
@@ -192,7 +210,7 @@
         <item>800×600</item>
     </string-array>
     <string-array name="frame_limits">
-        <item>Bez limitu</item>
+        <item>Jak w grze</item>
         <item>Jak ekran</item>
         <item>60</item>
         <item>30</item>
@@ -279,7 +297,7 @@
         <item>Dla starych gier</item>
     </string-array>
     <string-array name="frame_limit_notes">
-        <item>Decyduje gra</item>
+        <item>Gra sama ustala liczbę klatek</item>
         <item>Tyle, ile pokaże ekran</item>
         <item>Płynnie</item>
         <item>Najbardziej oszczędza baterię</item>
@@ -387,6 +405,9 @@
     <string name="pad_button">Przypisz</string>
     <string name="pad_add">Dodaj</string>
     <string name="pad_layouts_title">Układy</string>
+    <string name="pad_replace">Zastąp</string>
+    <string name="pad_replace_question">Zastąpić twój układ gotowym? Twoje przyciski się zmienią.</string>
+    <string name="pad_undo">Cofnij zmiany</string>
     <string-array name="pad_layouts">
         <item>Standardowy</item>
         <item>Duże przyciski</item>
@@ -425,7 +446,6 @@
         <item>▼</item>
     </string-array>
     <string name="key_space">Spacja</string>
-    <string name="control_settings">Ustawienia sterowania</string>
     <string name="stick_speed">Czułość drążków</string>
     <string name="stick_speed_note">Im wyższa, tym krótszy ruch</string>
     <string name="camera_speed">Szybkość kamery</string>
@@ -450,5 +470,8 @@
     <string name="controller_buttons_note">Zamień przyciski podłączonego pada</string>
     <string name="usual">Standardowe</string>
     <string name="step_return">Powrót do gry…</string>
+    <string name="step_of">Krok %1$d z %2$d</string>
+    <string name="cancel_start">Przerwij uruchamianie</string>
+    <string name="cancel_start_question">Przerwać uruchamianie gry?</string>
     <string name="update_downloading">Pobieranie aktualizacji…</string>
 </resources>

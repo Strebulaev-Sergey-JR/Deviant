@@ -184,13 +184,20 @@ class ShellActivity : Activity() {
     private fun reportEndedGame() {
         val lastRun = GameActivity.lastRun(this)
         if (isFinishing || isDestroyed || !lastRun.isFile || GameActivity.running(this)) return
-        val name = lastRun.readText()
+        // The game's number, where the app still knows the game, and its name.
+        val ran = lastRun.readText()
+        val name = ran.substringAfter('\n')
         lastRun.delete()
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setMessage(getString(R.string.closed_early, name))
-            .setPositiveButton(R.string.copy_report) { _, _ -> Report.copy(this, name) }
+            .setNeutralButton(R.string.send_report) { _, _ -> Report.send(this, name) }
             .setNegativeButton(R.string.close, null)
-            .showFullscreen()
+        val appId = ran.substringBefore('\n').toIntOrNull()
+        val game = if (appId == null || !::session.isInitialized) null else Library.owned(this, session.steamId, appId)
+        // Number 0 is Steam's own window.
+        if (appId == 0) dialog.setPositiveButton(R.string.play_again) { _, _ -> openSteam() }
+        else if (game != null) dialog.setPositiveButton(R.string.play_again) { _, _ -> play(game) }
+        dialog.showFullscreen()
     }
 
     override fun onDestroy() {

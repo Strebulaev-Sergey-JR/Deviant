@@ -48,6 +48,10 @@
     <string name="steam_client_note">一般用不到：需要 Steam 的游戏会自己启动它</string>
     <string name="windows_test">检查游戏能否启动</string>
     <string name="windows_test_note">简短测试。下载约 80 MB，占用 500 MB</string>
+    <string name="report_problem">报告问题</string>
+    <string name="send_report">发送报告</string>
+    <string name="report_question">报告将被复制，并在 GitHub 上打开 Deviant 项目的新 issue。请将报告粘贴进去并提交。需要 GitHub 账户，issue 所有人可见。</string>
+    <string name="open_github">打开 GitHub</string>
     <string name="copy_report">复制报告</string>
     <string name="copied">已复制</string>
     <string name="screenshot">截图</string>
@@ -93,13 +97,15 @@
     <string name="error_not_available">Steam 未向此账户提供该游戏的 Windows 版本。</string>
     <string name="error_download">下载失败，请重试。</string>
     <string name="error_web_session">Steam 不再接受已保存的登录。请在设置中退出后重新登录。</string>
-    <string name="anti_cheat_warning">%1$s 受 %2$s 保护。它会查找任何不像普通电脑的东西，而手机正是如此。游戏可能无法启动，联机游玩可能导致你的 Steam 账户在该游戏中被封禁。</string>
+    <string name="anti_cheat_warning">联机游玩可能导致你的 Steam 账户在 %1$s 中被封禁。该游戏受 %2$s 保护，它可能把手机当作被篡改的电脑，游戏可能无法启动。</string>
     <string name="play_anyway">仍然开始</string>
     <string name="launch_settings">启动设置</string>
     <string name="group_picture">画面</string>
     <string name="group_controls">操作</string>
-    <string name="group_speed">速度与稳定</string>
+    <string name="group_speed">性能</string>
     <string name="group_start">游戏启动（高级）</string>
+    <string name="group_compat">兼容性</string>
+    <string name="compat_warning">仅当游戏无法运行时才更改</string>
     <string name="option_screen">分辨率</string>
     <string name="option_screen_note">越不清晰运行越快</string>
     <string name="option_frame_limit">帧率上限</string>
@@ -130,11 +136,18 @@
     <string name="option_fast_sync_note">游戏卡死时关闭</string>
     <string name="option_program">可执行文件</string>
     <string name="option_arguments">启动参数</string>
-    <string name="option_steam">随游戏启动 Steam</string>
-    <string name="option_steam_note">游戏提示 Steam 未运行时开启</string>
+    <string name="option_steam">游戏内 Steam 功能</string>
+    <string name="option_steam_note">成就、云存档、联机游玩</string>
     <string name="reset">Reset</string>
     <string name="option_reset">恢复默认</string>
     <string name="option_reset_question">要恢复此游戏的所有启动设置吗？</string>
+    <string name="advanced">高级</string>
+    <string name="advanced_note">其他全部：画面、操作、兼容性、启动</string>
+    <string name="auto_is">自动（%1$s）</string>
+    <string name="switched_off">出错后已改用另一个选项</string>
+    <string name="restore">恢复</string>
+    <string name="valve_client">Steam 客户端</string>
+    <string name="arguments_hint">例如：-windowed -novid</string>
     <string name="option_update">检查新版本</string>
     <string name="automatic">自动</string>
     <string name="none">无</string>
@@ -159,15 +172,20 @@
     <string name="plays_elsewhere">您的账户正在其他设备上玩游戏。请先在那里关闭游戏。</string>
     <string name="closing">正在关闭游戏…</string>
     <string name="no_program">在此游戏中没有找到 Windows 程序。请在启动设置中选择一个。</string>
-    <string name="ended_early">Windows 在显示任何内容之前就停止了（代码 %1$d）。</string>
+    <string name="ended_early">游戏还没显示任何内容就关闭了。请重新启动；如果再次发生，请更改启动设置或发送报告。</string>
+    <string name="failed_space">手机空间不足。请释放几 GB 后重新启动。</string>
+    <string name="failed_network">无法连接服务器。请检查网络后重新启动。</string>
+    <string name="failed_other">无法完成启动准备。请重新启动游戏；如果再次发生，请发送报告。</string>
     <string name="game_failed">游戏未能启动</string>
     <string name="details">详细信息</string>
     <string name="close">关闭</string>
-    <string name="closed_early">%1$s 已关闭。如果是它自己关闭的，请复制报告以了解原因。</string>
+    <string name="closed_early">%1$s 已关闭。如果是它自己关闭的，请发送报告。</string>
+    <string name="play_again">重新启动</string>
     <string name="game_menu">游戏菜单</string>
     <string name="resume_game">返回游戏</string>
     <string name="keyboard">键盘</string>
     <string name="quit_game">退出游戏</string>
+    <string name="quit_question">要退出游戏吗？未保存的进度将丢失。</string>
     <string-array name="texture_sizes">
         <item>自动</item>
         <item>高</item>
@@ -192,7 +210,7 @@
         <item>800×600</item>
     </string-array>
     <string-array name="frame_limits">
-        <item>不限</item>
+        <item>与游戏一致</item>
         <item>跟随屏幕</item>
         <item>60</item>
         <item>30</item>
@@ -279,7 +297,7 @@
         <item>适合老游戏</item>
     </string-array>
     <string-array name="frame_limit_notes">
-        <item>由游戏决定</item>
+        <item>帧率由游戏决定</item>
         <item>屏幕能显示多少就多少</item>
         <item>流畅</item>
         <item>最省电</item>
@@ -387,6 +405,9 @@
     <string name="pad_button">设置按键</string>
     <string name="pad_add">添加</string>
     <string name="pad_layouts_title">布局</string>
+    <string name="pad_replace">替换</string>
+    <string name="pad_replace_question">要用预设布局替换你的布局吗？按键将会改变。</string>
+    <string name="pad_undo">撤销更改</string>
     <string-array name="pad_layouts">
         <item>标准</item>
         <item>大按键</item>
@@ -425,7 +446,6 @@
         <item>▼</item>
     </string-array>
     <string name="key_space">空格</string>
-    <string name="control_settings">操作设置</string>
     <string name="stick_speed">摇杆灵敏度</string>
     <string name="stick_speed_note">越高，所需移动越短</string>
     <string name="camera_speed">视角速度</string>
@@ -450,5 +470,8 @@
     <string name="controller_buttons_note">更改已连接手柄的按键</string>
     <string name="usual">标准</string>
     <string name="step_return">正在返回游戏…</string>
+    <string name="step_of">第 %1$d 步，共 %2$d 步</string>
+    <string name="cancel_start">取消启动</string>
+    <string name="cancel_start_question">要取消启动游戏吗？</string>
     <string name="update_downloading">正在下载更新…</string>
 </resources>

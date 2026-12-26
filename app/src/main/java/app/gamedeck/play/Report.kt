@@ -1,14 +1,21 @@
 package app.gamedeck.play
 
+import android.app.Activity
 import android.app.ActivityManager
 import android.app.GameManager
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import app.gamedeck.Games
+import app.gamedeck.R
+import app.gamedeck.ask
 import app.gamedeck.Phone
 import app.gamedeck.Savings
+import app.gamedeck.toast
 import java.io.File
 import java.io.IOException
 import java.text.SimpleDateFormat
@@ -32,6 +39,7 @@ object Report {
     private const val DRIVER_LINES = 3
     private const val TRANSLATOR_LINES = 4
     private const val LIMIT = 20_000
+    private const val ISSUES = "https://github.com/Strebulaev-Sergey-JR/Deviant/issues/new"
     private const val SAMPLES = 12
     private const val EXITS = 2
     private const val PROGRAMS = 4
@@ -130,6 +138,21 @@ object Report {
                 val time = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(exit.timestamp))
                 "  $time reason ${exit.reason}, status ${exit.status}, ${exit.rss shr 10} MB, ${exit.description.orEmpty()}"
             }
+    }
+
+    /** Says where a report goes, and on agreement copies it and opens a new issue of the project for it. */
+    fun send(activity: Activity, title: String, note: String = "") {
+        activity.ask(activity.getString(R.string.report_question), R.string.open_github, activity.getString(R.string.send_report)) {
+            copy(activity, title, note)
+            // Newer Android shows by itself what was copied.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) activity.toast(R.string.copied)
+            try {
+                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ISSUES)))
+            } catch (e: ActivityNotFoundException) {
+                // The report is in the clipboard all the same.
+                activity.toast(R.string.copied)
+            }
+        }
     }
 
     fun copy(context: Context, title: String, note: String = "") {
