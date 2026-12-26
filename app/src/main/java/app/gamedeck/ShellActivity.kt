@@ -20,6 +20,9 @@ import app.gamedeck.play.AntiCheat
 import app.gamedeck.play.GameActivity
 import app.gamedeck.play.LaunchOptions
 import app.gamedeck.play.Report
+import app.gamedeck.steam.Chat
+import app.gamedeck.steam.ChatAlerts
+import app.gamedeck.steam.ChatWatch
 import app.gamedeck.steam.SteamPage
 import java.io.File
 import java.util.concurrent.Executors
@@ -77,6 +80,7 @@ class ShellActivity : Activity() {
             openGame = ::openGame,
             leave = ::select,
             asks = asks,
+            joinGame = ::join,
         )
         arrange(resources.configuration)
 
@@ -102,6 +106,7 @@ class ShellActivity : Activity() {
         games.firstOrNull { it.appId == open }?.let(::openGame)
         select(before?.getInt(TAB)?.takeIf { it in tabs } ?: R.id.tab_library)
         before = null
+        openChat()
         view<View>(R.id.shell_root).visibility = View.VISIBLE
         refresh()
         SignIn.renewIfDue(this)
@@ -117,6 +122,21 @@ class ShellActivity : Activity() {
             if (getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered) return@execute
             runOnUiThread { if (started) DownloadService.getReady(this) }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (::session.isInitialized) openChat()
+    }
+
+    /** A message's notification was pressed. */
+    private fun openChat() {
+        val friend = intent.getLongExtra(EXTRA_CHAT, 0)
+        if (friend == 0L) return
+        intent.removeExtra(EXTRA_CHAT)
+        select(R.id.tab_steam)
+        steam.openChat(friend)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -256,8 +276,9 @@ class ShellActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) = asks.chosen(requestCode, resultCode, data)
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) =
-        asks.permitted(requestCode, grantResults)
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        if (requestCode == ChatWatch.ASKED) ChatWatch.start(this) else asks.permitted(requestCode, grantResults)
+    }
 
     private fun select(id: Int) {
         mark(id)
@@ -342,7 +363,15 @@ class ShellActivity : Activity() {
         }
     }
 
-    private fun play(game: Game) {
+    private fun play(game: Game) = launch(game, "")
+
+    private fun join(game: Game, connect: String) {
+        // One that already runs would only come back to the front, without what takes it to the friend.
+        if (GameActivity.running(this)) return toast(R.string.chat_game_running)
+        launch(game, connect)
+    }
+
+    private fun launch(game: Game, join: String) {
         if (!Phone.canPlay) return toast(Phone.verdict)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 0)
@@ -353,16 +382,16 @@ class ShellActivity : Activity() {
             runOnUiThread {
                 when {
                     isFinishing || isDestroyed -> Unit
-                    guard == null -> start(game)
-                    else -> ask(getString(R.string.anti_cheat_warning, game.name, guard), R.string.play_anyway, guard) { start(game) }
+                    guard == null -> start(game, join)
+                    else -> ask(getString(R.string.anti_cheat_warning, game.name, guard), R.string.play_anyway, guard) { start(game, join) }
                 }
             }
         }.start()
     }
 
-    private fun start(game: Game) {
+    private fun start(game: Game, join: String) {
         makeRoom()
-        GameActivity.play(this, game)
+        GameActivity.play(this, game, join)
     }
 
     private fun closeGame() {
@@ -382,7 +411,10 @@ class ShellActivity : Activity() {
     private fun signOut() {
         DownloadService.pause(this)
         Downloads.publish(null)
+        ChatWatch.stop(this)
+        ChatAlerts.clearAll(this)
         steam.drop(everything = true)
+        Chat.forget()
         SteamWeb.clear()
         WebSession.clear(this)
         Library.clear(this)
@@ -405,8 +437,10 @@ class ShellActivity : Activity() {
 
     private fun <T : View> view(id: Int): T = findViewById(id)
 
-    private companion object {
-        const val TAB = "tab"
-        const val OPENED = "opened"
+    companion object {
+        /** The friend whose conversation to open. */
+        const val EXTRA_CHAT = "chat"
+        private const val TAB = "tab"
+        private const val OPENED = "opened"
     }
 }

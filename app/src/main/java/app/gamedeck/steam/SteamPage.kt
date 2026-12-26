@@ -9,8 +9,10 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.gamedeck.Game
+import app.gamedeck.Games
 import app.gamedeck.Images
 import app.gamedeck.Look
+import app.gamedeck.Profile
 import app.gamedeck.R
 import app.gamedeck.Session
 import app.gamedeck.SteamException
@@ -36,12 +38,14 @@ class SteamPage(
     private val leave: (Int) -> Unit,
     /** Answers Steam's pages when they want a file or the microphone. */
     val asks: WebAsks,
+    /** Starts an installed game so that it joins a friend's. */
+    private val joinGame: (Game, String) -> Unit,
 ) {
     private val original = Look.steamOriginal(activity)
     val api = StoreApi(activity.applicationContext, session)
 
     /** Test builds only: a chat that answers in Steam's place, and pages opened with no account. */
-    val chat: Talks = stand?.invoke() ?: Chat(activity.applicationContext, session)
+    val chat: Talks = stand?.invoke() ?: Chat.of(activity, session)
     val signedOut = stand != null
 
     /** Counts what was added to the wishlist or taken off it, so that the list knows to read anew. */
@@ -78,7 +82,14 @@ class SteamPage(
         view<View>(R.id.steam_search).setOnClickListener { search() }
         view<View>(R.id.steam_cart).setOnClickListener { site("$STORE/cart/", "", apart = true) }
         view<View>(R.id.steam_more).setOnClickListener { if (stacks[tab].lastOrNull() !is Menu) push(Menu(this)) }
-        view<View>(R.id.steam_call).setOnClickListener { (stack.last() as? Talk)?.let { chatPage(it.friend.id, call = true) } }
+        // A group's channel is talked in from the web chat's own list.
+        view<View>(R.id.steam_call).setOnClickListener {
+            (stack.last() as? Talk)?.let { if (it.peer.group) chatPage() else chatPage(it.peer.id, call = true) }
+        }
+        // The friend's name leads to their profile.
+        view<View>(R.id.steam_title).setOnClickListener {
+            (stack.lastOrNull() as? Talk)?.let { site(Profile.address(it.peer.id.toString()), it.title) }
+        }
         chat.changed = {
             when (val top = onView) {
                 is Friends -> top.changed()
@@ -123,6 +134,11 @@ class SteamPage(
 
     fun resume() {
         if (visible) render()
+        // Connected from the start, so that what is unread shows on the app's own tab.
+        if (!original) {
+            chat.start()
+            if (!signedOut) ChatWatch.start(activity)
+        }
     }
 
     private fun render() {
@@ -170,14 +186,18 @@ class SteamPage(
         view<TextView>(R.id.steam_title).apply {
             text = top.title ?: activity.getString(TITLES[tab])
             visibility = if (searching || inBar) View.GONE else View.VISIBLE
+            isClickable = top is Talk && !top.peer.group
+            isFocusable = isClickable
+            setBackgroundResource(if (isClickable) R.drawable.bg_row else 0)
         }
         segments.forEachIndexed { index, segment -> segment.isSelected = index == tab && !top.apart }
     }
 
     private fun badge() {
         val count = chat.unread()
-        val name = activity.getString(R.string.steam_chat)
-        segments[CHAT].text = if (count > 0) "$name · $count" else name
+        fun counted(words: Int) = activity.getString(words).let { if (count > 0) "$it · $count" else it }
+        segments[CHAT].text = counted(R.string.steam_chat)
+        view<TextView>(R.id.tab_steam).text = counted(R.string.tab_steam)
     }
 
     /** A screen whose name arrived after it was opened. */
@@ -280,7 +300,30 @@ class SteamPage(
         push(ProductPage(this, appId).also { it.cameFrom = from })
     }
 
-    fun talk(friend: Friend) = push(Talk(this, friend))
+    fun talk(peer: Peer, name: String) = push(Talk(this, peer, name))
+
+    /** The conversation with a friend, asked for from outside Steam's screens. */
+    fun openChat(friend: Long) {
+        if (original) return chatPage(friend)
+        tab = CHAT
+        if (stack.isEmpty()) stack.add(start(tab))
+        while (stack.size > 1) close(stack.removeAt(stack.lastIndex))
+        render()
+        chat.friends { result ->
+            val found = result.getOrNull()?.friends?.firstOrNull { it.id == friend }
+            if (found != null && tab == CHAT && stack.size == 1 && !activity.isDestroyed) talk(Peer(friend), found.name)
+        }
+    }
+
+    /** Into a friend's game: it starts if it is on the phone, and its page is opened to fetch it otherwise. */
+    fun join(appId: Int, connect: String) {
+        val game = owned(appId)
+        when {
+            game == null -> product(appId)
+            !Games.installed(activity, appId) -> openGame(game)
+            else -> joinGame(game, connect)
+        }
+    }
 
     /** One of Steam's web pages, on top of the screen it was asked from. */
     fun site(address: String, title: String? = null, from: Int = 0, apart: Boolean = false) {
@@ -338,8 +381,14 @@ class SteamPage(
      */
     fun drop(everything: Boolean = false) {
         pause()
+        // A game is about to take the memory; the app going away leaves notifications as they are.
+        if (!everything) ChatWatch.stop(activity)
         stacks.forEach { screens -> screens.filter { everything || !it.busy }.forEach { it.destroy() } }
-        if (everything) voice?.destroy()
+        if (everything) {
+            voice?.destroy()
+            // The chat outlives the screens.
+            chat.changed = {}
+        }
     }
 
     companion object {

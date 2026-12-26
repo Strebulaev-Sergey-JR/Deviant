@@ -242,6 +242,15 @@
             android:foregroundServiceType="dataSync" />
 
         <service
+            android:name=".steam.ChatWatch"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps Steam's chat connected to tell of friends' messages, while the player wants that" />
+        </service>
+
+        <service
             android:name=".steam.Voice"
             android:exported="false"
             android:foregroundServiceType="microphone" />
