@@ -29,16 +29,20 @@ bool protect(uint64_t page, uint32_t protection) {
 
 }  // namespace
 
-const Pages::Page* Pages::find(uint64_t page) {
+const Pages::Page* Pages::find(uint64_t page, bool guess) {
     const auto known = pages.find(page);
     if (known != pages.end()) {
         const Page& p = known->second;
-        if (p.kind == Fixed || p.kind == Watched) return &p;
+        if (guess || p.kind == Fixed || p.kind == Watched) return &p;
         if (p.kind == Loose && now() - p.since < LOOSE << p.tries) return &p;
     }
+    // That is none of the program's. If it were ours, we could not write there any more.
+    if (foreign && foreign(nullptr, page)) return nullptr;
     MEMORY_BASIC_INFORMATION info;
     if (NtQueryVirtualMemory(nt::PROCESS, reinterpret_cast<void*>(page), 0, &info, sizeof(info), nullptr)) return nullptr;
     if (info.State != MEM_COMMIT || info.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return nullptr;
+    // What a runtime may still be writing can be looked at, but is not watched before it runs. Numbers are no code.
+    if (guess && isWritable(info.Protect)) return info.Protect & (PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY) ? &changing : nullptr;
     for (const Change& c : changes) if (page >= c.from && page < c.to) return &changing;
     Page next = {Fixed, info.Type == MEM_IMAGE, WRITES, 0, info.Protect, now()};
     if (known != pages.end()) {
@@ -52,12 +56,12 @@ const Pages::Page* Pages::find(uint64_t page) {
     return &pages.insert_or_assign(page, next).first->second;
 }
 
-size_t Pages::read(uint64_t from, uint8_t* to, size_t count) {
+size_t Pages::read(uint64_t from, uint8_t* to, size_t count, bool guess) {
     const system::Holding holding(lock);
     size_t done = 0;
     while (done < count) {
         const uint64_t at = from + done, page = at & ~(SIZE - 1);
-        if (!find(page)) break;
+        if (!find(page, guess)) break;
         size_t part = size_t(page + SIZE - at);
         if (part > count - done) part = count - done;
         memcpy(to + done, reinterpret_cast<const void*>(at), part);

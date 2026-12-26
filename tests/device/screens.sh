@@ -214,6 +214,7 @@ options() {
     shot o-graphics
     window "$(word controls)" o-controls
     window "$(word touch)" o-touch
+    window "$(word stick_speed)" o-stick-speed
     window "$(word camera_speed)" o-camera
     window "$(word mouse_speed)" o-mouse
     flip "$(word vibration)" o-vibration
@@ -274,6 +275,7 @@ playing() {
     window "$(word controls)" p-controls
     window "$(word touch)" p-touch
     tap "$(word control_settings)" && shot p-settings
+    window "$(word stick_speed)" p-stick-speed
     window "$(word camera_speed)" p-camera
     window "$(word controller_buttons)" p-buttons
     back; shot p-menu-again

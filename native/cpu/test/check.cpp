@@ -29,7 +29,7 @@ using namespace test;
 
 namespace {
 
-size_t readCode(void*, uint64_t from, uint8_t* to, size_t count) {
+size_t readCode(void*, uint64_t from, uint8_t* to, size_t count, bool) {
     if (from < CODE || from >= CODE + CODE_SIZE) return 0;
     if (count > CODE + CODE_SIZE - from) count = size_t(CODE + CODE_SIZE - from);
     memcpy(to, reinterpret_cast<const void*>(from), count);
@@ -221,6 +221,81 @@ bool changesLoops(cpu::Options options) {
     const bool good = !wrong && wholes >= 20 && closed && kept;
     printf("%s: loops were translated as a whole %llu times, which was over %llu times, and code was kept %llu times, %u runs went wrong\n",
         good ? "right" : "WRONG", (unsigned long long)wholes, (unsigned long long)closed, (unsigned long long)kept, wrong.load());
+    return good;
+}
+
+// What one run of the programs told of is translated ahead in the next one.
+struct Remembered {
+    std::vector<cpu::Ran> places;
+    size_t next = 0;
+    uint32_t news = 1;
+    static size_t likely(void* context, cpu::Ran* to, size_t most) {
+        auto& all = *static_cast<Remembered*>(context);
+        size_t count = 0;
+        while (count < most && all.next < all.places.size()) to[count++] = all.places[all.next++];
+        return count;
+    }
+};
+std::vector<cpu::Ran> nowTold;
+bool remembers(cpu::Options options, const uint32_t* expected) {
+    options.strict = true;
+    options.loads = cpu::Loads::Acquire;
+    options.stores = cpu::Stores::Release;
+    options.room = 128 << 20;
+    options.care = nullptr;
+    options.often = 10;
+    options.likely = Remembered::likely;
+    options.ran = [](void*, const cpu::Ran* places, size_t count) { nowTold.insert(nowTold.end(), places, places + count); };
+    Remembered all;
+    options.context = &all;
+    options.news = &all.news;
+    uint32_t wrong = 0;
+    const auto runAll = [&](bool apart) {
+        options.apart = apart;
+        all.next = 0;
+        nowTold.clear();
+        cpu::Counts counts;
+        {
+            cpu::Machine runner(options);
+            if (!runner.ready()) return counts;
+            current = &runner;
+            // Two turns, for what is made by the other thread to come into use.
+            for (uint32_t turn = 0; turn < 2; turn++) {
+                for (uint32_t which = 0; which < PROGRAMS; which++) {
+                    cpu::State state;
+                    prepare(state, which, options.wide);
+                    if (runner.run(state, FINISH) != cpu::Stop::Finished || uint32_t(state.gpr[0]) != expected[which]) wrong++;
+                    runner.forgetThread(state);
+                }
+            }
+            counts = runner.counts();
+        }
+        return counts;
+    };
+    runAll(false);
+    // Some were found to be of the other kind only later.
+    for (const cpu::Ran& place : nowTold) {
+        const bool again = std::any_of(nowTold.begin(), nowTold.end(), [&](const cpu::Ran& other) { return other.pc == place.pc && other.top == place.top && other.counted; });
+        if (place.counted || !again) all.places.push_back(place);
+    }
+    const size_t first = all.places.size();
+    const uint64_t ahead = runAll(false).ahead;
+    const size_t second = nowTold.size();
+    const uint64_t beside = runAll(true).ahead;
+    // Places that are no longer right cost time and nothing else.
+    for (size_t n = 0; n < first; n++) {
+        cpu::Ran place = all.places[n];
+        place.pc += 1 + n % 5;
+        all.places.push_back(place);
+        place.pc = n * 0x100001;
+        all.places.push_back(place);
+    }
+    all.places.erase(all.places.begin(), all.places.begin() + ptrdiff_t(first));
+    runAll(false);
+    runAll(true);
+    const bool good = !wrong && first > 50 && ahead == first && second == 0 && beside > 0;
+    printf("%s: of %zu places %llu were translated ahead and %zu were new, beside the program %llu, %u runs went wrong\n",
+        good ? "right" : "WRONG", first, (unsigned long long)ahead, second, (unsigned long long)beside, wrong);
     return good;
 }
 
@@ -503,7 +578,11 @@ int main(int count, char** arguments) {
             fclose(out);
         }
     }
-    for (const std::string way : {"ordered", "newer", "distant", "fenced", "barred", "chosen", "older", "told", "loose", "first", "often", "whole", "crowded", "suspicious"}) {
+    // How fast the smallest programs are depends on where their code happens to lie: the very same code
+    // differs by a quarter. So another program comes first in each turn of a comparison.
+    const char* const turnText = getenv("GAMEDECK_TEST_TURN");
+    const uint32_t before = turnText ? uint32_t(atoi(turnText)) : 0;
+    for (const std::string way : {"ordered", "newer", "distant", "fenced", "barred", "chosen", "older", "told", "loose", "first", "whole", "crowded", "suspicious"}) {
         if (way == "newer" && !hasNewer) continue;
         if (way == "distant" && !extras.offsets) continue;
         options.strict = way != "loose";
@@ -523,9 +602,8 @@ int main(int count, char** arguments) {
             for (uint64_t at = from; at < to; at++) if (at * 2654435761u >> 29 & 7) bits[(at - from) / 64] |= 1ull << (at - from) % 64;
         };
         options.care = way == "suspicious" ? loose : nullptr;
-        // As it is for programs, or only stretches, or all that belongs together at once, or once it ran often.
-        const bool asForPrograms = way == "ordered" || way == "newer" || way == "chosen" || way == "older";
-        options.often = asForPrograms ? cpu::Options().often : way == "first" ? -1 : way == "whole" ? 0 : cpu::Options::OFTEN;
+        // Only stretches, or all that belongs together at once, or as it is for programs.
+        options.often = way == "first" ? -1 : way == "whole" ? 0 : 10;
         options.apart = way != "whole";
         // Here the room for code is too small for even one program at once.
         options.room = way == "crowded" ? 8 << 10 : 128 << 20;
@@ -533,28 +611,41 @@ int main(int count, char** arguments) {
         if (!runner.ready()) return 2;
         current = &runner;
         double learning = 0;
-        for (uint32_t which = 0; which < PROGRAMS; which++) {
+        for (uint32_t n = 0; n < PROGRAMS; n++) {
+            const uint32_t which = (n + before) % PROGRAMS;
             cpu::State state;
             prepare(state, which, wide);
             alarm(60);
             const double start = now();
             const cpu::Stop stop = runner.run(state, FINISH);
             const double first = now() - start;
-            cpu::State second;
-            prepare(second, which, wide);
-            second.table = state.table;
-            const double startAgain = now();
-            const uint64_t entries = runner.counts().entries;
-            runner.run(second, FINISH);
-            const double translated = now() - startAgain;
-            const uint64_t left = runner.counts().entries - entries;
+            // Some take less than a tenth of a millisecond, so one run would say little. What runs often is
+            // translated once more meanwhile, and the best run is one that has nothing left to do with that.
+            constexpr int AGAIN = 12;
+            double translated = first, native = 0;
+            uint64_t left = 0;
+            bool good = stop == cpu::Stop::Finished && uint32_t(state.gpr[0]) == expected[which];
+            for (int turn = 0; turn < AGAIN; turn++) {
+                cpu::State next;
+                prepare(next, which, wide);
+                next.table = state.table;
+                const uint64_t entries = runner.counts().entries;
+                const double startAgain = now();
+                runner.run(next, FINISH);
+                const double took = now() - startAgain;
+                left = runner.counts().entries - entries;
+                if (took < translated) translated = took;
+                good &= uint32_t(next.gpr[0]) == expected[which];
+            }
             learning += first - translated;
-            const double startNative = now();
-            const uint32_t own = run(which);
-            const double native = now() - startNative;
-            const bool good = stop == cpu::Stop::Finished && uint32_t(state.gpr[0]) == expected[which] && (which >= WHOLE_PROGRAMS || own == expected[which]) &&
-                uint32_t(second.gpr[0]) == expected[which];
-            printf("%s program %u, %s memory: %.2f ms, compiled for this processor %.2f ms, started %llu times\n", good ? "right" : "WRONG",
+            for (int turn = 0; turn < AGAIN; turn++) {
+                const double startNative = now();
+                const uint32_t own = run(which);
+                const double took = now() - startNative;
+                if (!turn || took < native) native = took;
+                good &= which >= WHOLE_PROGRAMS || own == expected[which];
+            }
+            printf("%s program %u, %s memory: %.4f ms, compiled for this processor %.4f ms, started %llu times\n", good ? "right" : "WRONG",
                 which, way.c_str(), translated, native, (unsigned long long)left);
             if (good) continue;
             wrong++;
@@ -573,5 +664,7 @@ int main(int count, char** arguments) {
     if (!changesRooms(options)) wrong++;
     if (!looksAgain(options)) wrong++;
     if (!changesLoops(options)) wrong++;
+    // Those before wrote their own code there.
+    if (!loadProgram(arguments[3]) || !remembers(options, expected)) wrong++;
     return wrong ? 1 : 0;
 }

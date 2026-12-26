@@ -211,7 +211,7 @@ TEST(shown_and_measured) {
     P<ID3D11RenderTargetView> view;
     OK(chain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&back)));
     OK(device->CreateRenderTargetView(back, nullptr, &view));
-    auto vs = vertexShader("float4 vs(uint i : SV_VertexID) : SV_Position { return float4(i == 1 ? 3 : -1, i == 2 ? 3 : -1, 0, 1); }");
+    auto vs = vertexShader("float4 vs(uint i : SV_VertexID) : SV_Position { return float4(i == 2 ? 3 : -1, i == 1 ? 3 : -1, 0, 1); }");
     auto ps = pixelShader("float4 ps() : SV_Target { return float4(0, 1, 0, 1); }");
     auto frame = [&] {
         ID3D11RenderTargetView* views[] = {view};
@@ -230,10 +230,21 @@ TEST(shown_and_measured) {
     // Once it is plain that every frame begins with a clear, all of it is drawn into the screen's own picture.
     std::string text;
     const char* pass = "8-cleared-shown:none:7:";
-    for (ULONGLONG until = GetTickCount64() + 10000; GetTickCount64() < until && text.find(pass) == std::string::npos;) {
+    // And the draws of it one by one, a little later.
+    std::string draws;
+    for (ULONGLONG until = GetTickCount64() + 10000; GetTickCount64() < until && (text.find(pass) == std::string::npos || draws.empty());) {
         for (int i = 0; i < 40; i++) frame();
-        text = figures();
+        const std::string now = figures();
+        if (now.find(pass) != std::string::npos) text = now;
+        if (const size_t at = now.find(" dearest "); at != std::string::npos) draws = now.substr(at + 9);
     }
+    printf("info: the dearest draws: %s\n", draws.c_str());
+    int nth = 0, corners = 0, pixels = 0, instructions = -1, looks = -1;
+    CHECK(sscanf(draws.c_str(), "320x200:7,%d:%d:%d:%d:%d:over:none:0x0:", &nth, &corners, &pixels, &instructions, &looks) == 5);
+    CHECK(nth == 1);
+    CHECK(corners == 3);
+    CHECK(pixels >= 64000 && pixels < 80000);
+    CHECK(instructions == 0 && looks == 0);
     printf("info: %s\n", text.c_str());
     CHECK(text.find(" sampled outside:") != std::string::npos);
     CHECK(text.find(",320x200:") != std::string::npos);
@@ -264,6 +275,8 @@ TEST(shown_and_measured) {
     text = figures();
     printf("info: stopped for %llu ms: %s\ninfo: then %s\n", static_cast<unsigned long long>(longest), before.c_str(), text.c_str());
     CHECK(longest >= 1200);
+    // By now the chip's speed was measured too.
+    CHECK(figure(text, "speed") > 0 && figure(text, "speed") <= 100);
     for (auto& t : {before, text}) CHECK(figure(t, "longest") >= 0 && figure(t, "longest") < 1.2e6);
     CloseHandle(other.hThread);
     CloseHandle(other.hProcess);
@@ -653,7 +666,142 @@ TEST(shown_smaller) {
     PIXEL(look(world.texture), 10, 10, 0, 255, 255, 255);
 }
 
-// The same with several samples, whose mean goes to a texture, or onto the screen.
+// What a game draws over its finished scene, as text is, stays as sharp as it was drawn, however small the
+// scene is: pixel for pixel what it is without any of this, and in every single frame. The frame is made as
+// games make them: a scene, its glow laid over it, a picture a little smaller than the screen, two more
+// effects, text, some of which looks whether anything is in front of it, and at last all of it on the screen.
+TEST(shown_text_sharp) {
+    Picture large;
+    for (const char* level : {"0", "1", "2", "3", "4", "5"}) {
+        Smaller s(level);
+        auto world = target(320, 200), other = target(320, 200), grabbed = target(320, 200), middle = target(314, 196), glow = target(80, 50), glow2 = target(80, 50);
+        P<ID3D11DepthStencilView> depth;
+        auto deep = depthOf(1, &depth);
+        D3D11_DEPTH_STENCIL_DESC on = {TRUE, D3D11_DEPTH_WRITE_MASK_ALL, D3D11_COMPARISON_LESS_EQUAL}, asks = {TRUE, D3D11_DEPTH_WRITE_MASK_ZERO, D3D11_COMPARISON_LESS_EQUAL}, off = {};
+        P<ID3D11DepthStencilState> tested, asked, flat;
+        OK(device->CreateDepthStencilState(&on, &tested));
+        OK(device->CreateDepthStencilState(&asks, &asked));
+        OK(device->CreateDepthStencilState(&off, &flat));
+        P<ID3D11SamplerState> smooth;
+        D3D11_SAMPLER_DESC how = {D3D11_FILTER_MIN_MAG_MIP_LINEAR, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE_ADDRESS_CLAMP};
+        how.MaxLOD = 100;
+        OK(device->CreateSamplerState(&how, &smooth));
+        P<ID3D11BlendState> added;
+        D3D11_BLEND_DESC add = {};
+        add.RenderTarget[0] = {TRUE, D3D11_BLEND_ONE, D3D11_BLEND_ONE, D3D11_BLEND_OP_ADD, D3D11_BLEND_ZERO, D3D11_BLEND_ONE, D3D11_BLEND_OP_ADD, 15};
+        OK(device->CreateBlendState(&add, &added));
+        auto wide = vertexShader(R"(void vs(uint i : SV_VertexID, out float4 p : SV_Position, out float2 at : TEXCOORD) {
+            at = float2(i == 1 ? 2 : 0, i == 2 ? 2 : 0);
+            p = float4(at.x * 2 - 1, 1 - at.y * 2, 0, 1); })");
+        auto copied = pixelShader("Texture2D t : register(t0); SamplerState s : register(s0); float4 ps(float4 p : SV_Position, float2 at : TEXCOORD) : SV_Target { return t.Sample(s, at); }");
+        auto dimmed = pixelShader("Texture2D t : register(t0); SamplerState s : register(s0); float4 ps(float4 p : SV_Position, float2 at : TEXCOORD) : SV_Target { return t.Sample(s, at) * 0.1; }");
+        auto lines = pixelShader("float4 ps(float4 p : SV_Position) : SV_Target { int2 i = p.xy; return (i.x + i.y) & 1 ? float4(1, 1, 1, 1) : float4(0, 0, 0, 1); }");
+        ID3D11SamplerState* samplers[] = {smooth};
+        context->PSSetSamplers(0, 1, samplers);
+        auto effect = [&](const Target& to, const Target& from, ID3D11PixelShader* ps) {
+            drawInto(to);
+            context->VSSetShader(wide, nullptr, 0);
+            s.draw(ps, {from.read});
+            context->VSSetShader(s.vs, nullptr, 0);
+        };
+        bool text = true, asking = true;
+        auto frame = [&] {
+            context->OMSetDepthStencilState(tested, 0);
+            clear(world, 0, 0, 0, 1);
+            context->ClearDepthStencilView(depth, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1, 0);
+            drawInto(world, depth);
+            s.draw(s.scene);
+            for (LONG i = 0; i < 12; i++) s.part(0, 0, 1, {200 + i * 8, 40, 204 + i * 8, 80});
+            context->CopyResource(grabbed.texture, world.texture);
+            effect(glow, world, dimmed);
+            effect(glow2, glow, copied);
+            context->OMSetBlendState(added, nullptr, ~0u);
+            effect(world, glow2, copied);
+            context->OMSetBlendState(nullptr, nullptr, ~0u);
+            effect(middle, world, copied);
+            // With a narrow border around it.
+            drawInto(other);
+            const D3D11_VIEWPORT within = {3, 2, 314, 196, 0, 1};
+            context->RSSetViewports(1, &within);
+            context->VSSetShader(wide, nullptr, 0);
+            s.draw(copied, {middle.read});
+            context->VSSetShader(s.vs, nullptr, 0);
+            effect(world, other, copied);
+            if (text) {
+                // Depth is there but has no part in it at first.
+                drawInto(world, depth);
+                context->OMSetDepthStencilState(flat, 0);
+                const D3D11_RECT box = {20, 140, 60, 190};
+                context->RSSetState(s.cut);
+                context->RSSetScissorRects(1, &box);
+                s.draw(lines);
+                context->RSSetState(nullptr);
+                for (LONG i = 0; i < 4; i++) s.part(1, 1, 1, {200 + i * 3, 150, 201 + i * 3, 190});
+                if (asking) {
+                    context->OMSetDepthStencilState(asked, 0);
+                    s.part(1, 0, 1, {240, 150, 241, 190});
+                    context->VSSetShader(s.behind, nullptr, 0);
+                    s.part(1, 1, 1, {100, 150, 120, 170});
+                    context->VSSetShader(s.vs, nullptr, 0);
+                }
+            }
+            context->OMSetDepthStencilState(flat, 0);
+            effect(s.back, world, copied);
+        };
+        int wrong = 0, frames = 0;
+        auto show = [&] {
+            const Picture p = look(s.back.texture);
+            if (!large.width) large = p;
+            if (text && asking) {
+                int others = 0;
+                auto same = [&](UINT left, UINT top, UINT right, UINT bottom) {
+                    for (UINT y = top; y < bottom; y++)
+                        for (UINT x = left; x < right; x++)
+                            for (UINT c = 0; c < 4; c++) others += std::abs(int(p.at<uint8_t>(x * 4 + c, y) - large.at<uint8_t>(x * 4 + c, y))) > 1;
+                };
+                same(20, 140, 60, 190);
+                same(196, 148, 250, 192);
+                same(100, 150, 120, 170);
+                if (others && !wrong++) printf("info: at level %s in frame %d %d numbers are others\n", level, frames, others);
+            }
+            CHECK(SUCCEEDED(s.chain->Present(0, 0)));
+            frames++;
+            Sleep(3);
+        };
+        bool small = false;
+        for (ULONGLONG end = GetTickCount64() + (*level == '0' ? 100 : 10000); GetTickCount64() < end && !small;) {
+            frame();
+            show();
+            frame();
+            small = !Smaller::sharp(look(grabbed.texture));
+            show();
+        }
+        CHECK(small == (*level != '0'));
+        // Text that was gone is sharp again at once.
+        for (int i = 0; i < 60; i++) {
+            text = i < 20 || i >= 40;
+            frame();
+            show();
+        }
+        PIXEL(look(grabbed.texture), 80, 60, 255, 0, 0, 255);
+        PIXEL(look(grabbed.texture), 180, 60, 0, 255, 0, 255);
+        CHECK(wrong == 0);
+        if (*level != '2' || !getenv("GAMEDECK_PACE")) continue;
+        // None of this has to be made large on the way: the texture unit does it where it is looked at.
+        asking = false;
+        bool without = false;
+        std::string told;
+        for (ULONGLONG end = GetTickCount64() + 10000; GetTickCount64() < end && !without;) {
+            for (int i = 0; i < 20; i++) frame(), show();
+            told = figures();
+            without = told.find(",230x144:") != std::string::npos && told.find(":larger:") == std::string::npos;
+        }
+        printf("info: %s\n", told.c_str());
+        CHECK(without);
+    }
+}
+
+// The same as the first of these with several samples, whose mean goes to a texture, or onto the screen.
 TEST(shown_smaller_of_samples) {
     Smaller s("3");
     auto many = target(320, 200, DXGI_FORMAT_R8G8B8A8_UNORM, 4), mean = target(320, 200);

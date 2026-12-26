@@ -425,8 +425,10 @@
     </string-array>
     <string name="key_space">Space</string>
     <string name="control_settings">Control settings</string>
+    <string name="stick_speed">Stick sensitivity</string>
+    <string name="stick_speed_note">The higher, the shorter the move</string>
     <string name="camera_speed">Camera speed</string>
-    <string name="camera_speed_note">Sensitivity of the right stick</string>
+    <string name="camera_speed_note">How fast the right stick turns the camera</string>
     <string name="mouse_speed">Mouse speed</string>
     <string name="mouse_speed_note">Also for the touchpad</string>
     <string name="tilting">Gyro aiming</string>

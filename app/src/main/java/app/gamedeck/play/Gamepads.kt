@@ -138,10 +138,12 @@ class Gamepads(context: Context) : InputManager.InputDeviceListener {
 
     // The player's own wishes, see [GameSettings].
     private var buttons: PadButtons? = null
+    private var stickSpeed = 1f
     private var cameraSpeed = 1f
 
     fun set(settings: GameSettings) {
         buttons = PadButtons(settings.padButtons).takeIf { it.changed }
+        stickSpeed = settings.stickSpeed / 100f
         cameraSpeed = settings.cameraSpeed / 100f
         rumble.on = settings.vibration
         if (!settings.vibration) rumble.stop()
@@ -231,12 +233,12 @@ class Gamepads(context: Context) : InputManager.InputDeviceListener {
         val state = device.real
         val leftX = event.getAxisValue(MotionEvent.AXIS_X)
         val leftY = event.getAxisValue(MotionEvent.AXIS_Y)
-        val left = pushed(leftX, leftY, device.leftDead, 1f)
+        val left = pushed(leftX, leftY, device.leftDead, stickSpeed)
         state.lx = PadState.stick(leftX * left)
         state.ly = PadState.stick(-leftY * left)
         val rightX = event.getAxisValue(device.rightX)
         val rightY = event.getAxisValue(device.rightY)
-        val right = pushed(rightX, rightY, device.rightDead, cameraSpeed)
+        val right = pushed(rightX, rightY, device.rightDead, stickSpeed * cameraSpeed)
         state.rx = PadState.stick(rightX * right)
         state.ry = PadState.stick(-rightY * right)
         if (device.leftTrigger >= 0) state.lt = PadState.stick(event.getAxisValue(device.leftTrigger).coerceAtLeast(0f))

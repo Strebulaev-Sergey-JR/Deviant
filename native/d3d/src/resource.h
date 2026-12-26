@@ -90,6 +90,7 @@ public:
     uint64_t lastCommand = 0;
     // Since when it is drawn into time and again, and when it last was.
     ULONGLONG drawnSince = 0, drawnAt = 0;
+    uint64_t paintedIn = 0;  // the frame in which it, or what was copied into it, was last drawn into
     uint32_t bind = 0;       // D3D11_BIND flags
     bool dxgiOwner = false;  // whether it is what a swap chain shows
     bool shares = false;     // whether other devices see it as well
@@ -271,6 +272,7 @@ public:
     bool unfit = false;
     uint32_t strange = 0;
     uint64_t strangeIn = 0;
+    uint64_t largeIn = 0;  // the frame in which it was last drawn into when the scene was over
     // Has a smaller one of this size, with nothing in it.
     bool lessen(VkExtent2D size);
     void forgetLittle();

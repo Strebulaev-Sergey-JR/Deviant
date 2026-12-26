@@ -96,6 +96,7 @@ class GameMenu(private val game: GameActivity, root: FrameLayout) {
     private fun showSecond() {
         val (rows, more) = page(true, game.getString(R.string.control_settings), R.string.back)
         rows.group()
+        speed(rows, R.drawable.ic_stick, R.string.stick_speed, { game.settings.stickSpeed }) { game.settings.copy(stickSpeed = it) }
         speed(rows, R.drawable.ic_camera, R.string.camera_speed, { game.settings.cameraSpeed }) { game.settings.copy(cameraSpeed = it) }
         speed(rows, R.drawable.ic_speed, R.string.mouse_speed, { game.settings.mouseSpeed }) { game.settings.copy(mouseSpeed = it) }
         if (Tilt.possible(game)) {
