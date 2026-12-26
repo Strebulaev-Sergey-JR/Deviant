@@ -23,7 +23,7 @@ run() { # what to call it, and how
   shift
   "$@" > out.log 2>&1 || echo "$name ended with $?"
   grep -q '^over' out.log || { echo "== $name"; head -c 4000 out.log; }
-  sed -n "s/^\(start\|turn\|frames\) /$name &/p" out.log >> all.log
+  sed -n "s/^\(start\|turn\|frames\|memory\) /$name &/p" out.log >> all.log
 }
 ours timeout 300 wine clr-prepare.exe ./mono-2.0-bdwgc.dll managed run.exe store > prepare.log 2>&1 || head -c 3000 store/verdict
 tail -1 store/verdict
@@ -37,15 +37,17 @@ cat all.log
 echo
 awk '
   function least(key, value) { if (!(key in best) || value < best[key]) best[key] = value }
+  function most(key, value) { if (!(key in best) || value > best[key]) best[key] = value }
   $2 == "start" { least($1 " start", $3) }
   $2 == "turn" { least($1 " first " $3, $4); least($1 " later " $3, $5); if (!($3 in seen)) { seen[$3] = 1; order[++count] = $3 }
     if ($3 in result && result[$3] != $6) print "the results of " $3 " differ: " result[$3] " and " $6
     result[$3] = $6 }
-  $2 == "frames" { for (n = 3; n <= 8; n++) least($1 " frames " n, $n) }
+  $2 == "memory" { least($1 " memory", $3) }
+  $2 == "frames" { for (n = 3; n <= 9; n++) if (n == 6) most($1 " frames " n, $n); else least($1 " frames " n, $n) }   # of the longest the worst
   END {
     printf "%-14s %10s %10s %10s   %10s %10s %8s\n", "best of 3, ms", "first", "ours", "prepared", "later", "ours", "times"
-    for (n = 1; n <= count; n++) { name = order[n]; printf "%-14s %10.3f %10.3f %10.3f   %10.4f %10.4f %8.2f\n", name, best["theirs first " name], best["ours first " name], best["ours-prepared first " name], best["theirs later " name], best["ours-prepared later " name], best["theirs later " name] / best["ours-prepared later " name] }
+    for (n = 1; n <= count; n++) { name = order[n]; printf "%-14s %10.3f %10.3f %10.3f   %10.4f %10.4f %8.2f\n", name, best["theirs first " name], best["ours first " name], best["ours-prepared first " name], best["theirs later " name], best["ours-prepared later " name], best["ours-prepared later " name] ? best["theirs later " name] / best["ours-prepared later " name] : 0 }
     split("theirs theirs-in-steps ours ours-prepared", all, " ")
-    printf "\n%-16s %8s %8s %8s %8s %8s %8s %8s\n", "frames, ms", "start", "median", "99%", "99.9%", "longest", "rounds", "all"
-    for (k = 1; k <= 4; k++) { printf "%-16s %8.1f", all[k], best[all[k] " start"]; for (n = 3; n <= 8; n++) printf " %8.3f", best[all[k] " frames " n]; print "" }
+    printf "\n%-16s %8s %8s %8s %8s %8s %8s %8s %8s %8s\n", "frames, ms", "start", "median", "99%", "99.9%", "longest", "rounds", "all", "held MB", "most MB"
+    for (k = 1; k <= 4; k++) { printf "%-16s %8.1f", all[k], best[all[k] " start"]; for (n = 3; n <= 9; n++) printf " %8.3f", best[all[k] " frames " n]; printf " %8d\n", best[all[k] " memory"] }
   }' all.log

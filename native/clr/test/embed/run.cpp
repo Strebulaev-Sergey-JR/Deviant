@@ -2,6 +2,7 @@
 // the method Run of a class. Usage: run ENGINE.dll LIBRARIES PROGRAM.dll CLASS [steps]
 // With the last one garbage is collected in steps, as a game's player can ask for.
 #include <windows.h>
+#include <psapi.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -76,6 +77,9 @@ int main(int count, char** all) {
     Object* thrown = nullptr;
     mono_runtime_invoke(mono_class_get_method_from_name(mono_class_from_name(image, "", all[4]), "Run", 0), nullptr, nullptr, &thrown);
     if (thrown) { printf("it threw %s\n", mono_class_get_name(mono_object_get_class(thrown))); return 1; }
+    PROCESS_MEMORY_COUNTERS memory{};
+    memory.cb = sizeof(memory);
+    if (K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory))) printf("memory %llu\n", static_cast<unsigned long long>(memory.PeakPagefileUsage >> 20));
     printf("over\n");
     fflush(stdout);
     TerminateProcess(GetCurrentProcess(), 0);

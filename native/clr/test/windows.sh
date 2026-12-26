@@ -26,6 +26,13 @@ for source in "$here"/programs/*.cs "$here"/windows/*.cs; do
   right=$?
   WINEDLLPATH=$work/own WINEDLLOVERRIDES='mscoree,mshtml=;*mono-2.0-bdwgc=b' run > ours 2> ours.err
   ours=$?
+  if [ $right = 124 ]; then
+    # It came to a standstill in the translator. That is no reason to know less about ours: the
+    # distribution's engine has to say the same as well.
+    echo "        Unity's own engine did not get through $name"
+    TERM=dumb timeout 60 mono "$name.exe" > right 2> right.err
+    right=$?
+  fi
   way=
   if [ $right = $ours ] && cmp -s right ours; then
     way=" in steps"
@@ -38,7 +45,7 @@ for source in "$here"/programs/*.cs "$here"/windows/*.cs; do
   fi
   failed=1
   echo "failed  $name$way: ended with $ours instead of $right"
-  diff -a right ours | head -${MOST:-60} | cut -c1-700
+  diff -a right ours | head -${MOST:-200} | cut -c1-700
   tail -20 ours.err
 done
 exit $failed
