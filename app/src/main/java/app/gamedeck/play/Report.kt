@@ -144,7 +144,7 @@ object Report {
         section("Steam for this game", steamState(context, appId))
         section("Ended", exits(context))
         val system = android()
-        val drivers = log?.let { file -> tail(file, DRIVER_LINES, DRIVERS::containsMatchIn) }.orEmpty() + system.filter(DRIVERS::containsMatchIn)
+        val drivers = log?.let { file -> tail(file, DRIVER_LINES) { DRIVERS.containsMatchIn(it) } }.orEmpty() + system.filter(DRIVERS::containsMatchIn)
         section("Drivers", drivers.distinct().takeLast(DRIVER_LINES))
         section("Game's own log", engineLog(context)?.let { file -> tail(file, ENGINE_LINES) { it.isNotBlank() } }.orEmpty())
         val translator = File(context.cacheDir, "wine/dxvk").listFiles().orEmpty().filter { it.extension == "log" }
@@ -165,7 +165,7 @@ object Report {
         val throughSteam = "gamedeck-wait.exe" in started || "steam.exe" in started
         if (throughSteam) steamLogs()
         section("Android", system.filter(TELLING::containsMatchIn).takeLast(LOGCAT_LINES))
-        section("Log", log?.let { tail(it, LOG_LINES, ::wanted) }.orEmpty())
+        section("Log", log?.let { tail(it, LOG_LINES, wanted = ::wanted) }.orEmpty())
         if (appId > 0) {
             // The names tell what a game is built with.
             val folder = Games.folder(context, appId)
