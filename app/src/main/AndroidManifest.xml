@@ -26,6 +26,8 @@
         android:theme="@style/Theme.GameDeck"
         tools:targetApi="33">
 
+        <meta-data android:name="android.game_mode_config" android:resource="@xml/game_mode_config" />
+
         <activity
             android:name=".SignInActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"

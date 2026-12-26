@@ -1,6 +1,7 @@
 package app.gamedeck.play
 
 import android.app.ActivityManager
+import android.app.GameManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -20,6 +21,9 @@ object Report {
     private const val ERROR_LINES = 15
     private const val CRASH_LINES = 32
     private const val OWN_LINES = 24
+    /** Of lines that differ only in their numbers these many of the last are told. */
+    private const val ALIKE = 2
+    private const val CHIP_LINES = 3
     private const val LOG_LINES = 50
     private const val LOGCAT_LINES = 20
     private const val STEAM_LINES = 20
@@ -31,12 +35,14 @@ object Report {
     private const val SAMPLES = 12
     private const val EXITS = 2
     private const val PROGRAMS = 6
-    private const val PACE_LINES = 12
+    private const val PACE_LINES = 8
     private const val PRESS_LINES = 10
     private val SIZES = setOf("taken", "saved", "disk", "textures", "targets", "buffers", "staging", "loose")
     private val SIGN_INS = Regex("eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_.-]+")
     private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck|Deviant")
-    private val DRIVERS = Regex("TU_AUTOTUNE: Algorithm|^gamedeck: (video/.* is decoded by |graphics chip: )")
+    private val DRIVERS = Regex("TU_AUTOTUNE: Algorithm|^gamedeck: video/.* is decoded by ")
+    private val CHIP = Regex("^gamedeck: graphics chip: ")
+    private val NUMBERS = Regex("\\d+")
     private val ERRORS = Regex(":err:|^err: |^wine: |Unhandled|Assertion")
 
     /** Lines that every start has by the hundred. */
@@ -120,7 +126,7 @@ object Report {
     private fun text(context: Context, title: String, note: String) = buildString {
         appendLine(title)
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        appendLine("Deviant $version, ${Phone.chip}, Android API ${Build.VERSION.SDK_INT}")
+        appendLine("Deviant $version, ${Phone.name}, ${Phone.chip}, Android API ${Build.VERSION.SDK_INT}${gameMode(context)}")
         appendLine("Storage: ${context.filesDir.usableSpace shr 20} MB free")
         if (note.isNotEmpty()) appendLine(note)
         val started = file(context).takeIf { it.isFile }?.readText().orEmpty()
@@ -133,10 +139,12 @@ object Report {
         }
         section("Errors", log?.let { file -> tail(file, ERROR_LINES) { ERRORS.containsMatchIn(it) && wanted(it) } }.orEmpty())
         section("Crash", log?.let(::crash).orEmpty())
+        // Whether the chip runs as fast as it can comes before the figures, which mean little without it.
+        section("Graphics chip", log?.let { file -> tail(file, CHIP_LINES) { CHIP.containsMatchIn(it) }.ifEmpty { listOf("  the driver said nothing of its clock") } }.orEmpty())
         section("Speed", Pace.told(context, PACE_LINES))
         section("Buttons on the screen", presses(context).takeIf { it.isFile }?.readLines().orEmpty().take(PRESS_LINES))
         // What Deviant's own parts have to say, first of all what they cannot do.
-        section("Own parts", log?.let { file -> tail(file, OWN_LINES, 600) { it.startsWith("gamedeck: ") && "put to rest" !in it && !DRIVERS.containsMatchIn(it) } }.orEmpty())
+        section("Own parts", log?.let { file -> tail(file, OWN_LINES, 600, ALIKE) { it.startsWith("gamedeck: ") && "put to rest" !in it && !DRIVERS.containsMatchIn(it) && !CHIP.containsMatchIn(it) } }.orEmpty())
         val appId = started.substringBefore('\n').toIntOrNull() ?: 0
         section("Memory", samples(context).takeIf { it.isFile }?.readLines().orEmpty().takeLast(8))
         section("Memory exactly", exactly(context, appId))
@@ -270,16 +278,30 @@ object Report {
         ""
     }
 
-    private fun tail(file: File, count: Int, length: Int = 300, wanted: (String) -> Boolean): List<String> {
-        val lines = ArrayDeque<String>()
+    /** The last [count] lines that are [wanted], and only the last [alike] of those that differ in nothing but numbers. */
+    private fun tail(file: File, count: Int, length: Int = 300, alike: Int = count, wanted: (String) -> Boolean): List<String> {
+        val lines = ArrayDeque<Pair<String, String>>()
         file.useLines { all ->
             for (line in all) {
                 if (!wanted(line)) continue
+                val kind = if (alike < count) line.replace(NUMBERS, "0") else ""
+                if (alike < count && lines.count { it.first == kind } >= alike) lines.remove(lines.first { it.first == kind })
                 if (lines.size == count) lines.removeFirst()
-                lines.addLast(line.take(length))
+                lines.addLast(kind to line.take(length))
             }
         }
-        return lines
+        return lines.map { it.second }
+    }
+
+    /** What Android's own game settings are set to: some phones run at full speed only in one of them. */
+    private fun gameMode(context: Context): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return ""
+        return when (context.getSystemService(GameManager::class.java)?.gameMode) {
+            GameManager.GAME_MODE_STANDARD -> ", game mode standard"
+            GameManager.GAME_MODE_PERFORMANCE -> ", game mode performance"
+            GameManager.GAME_MODE_BATTERY -> ", game mode battery"
+            else -> ", no game mode"
+        }
     }
 
     private fun file(context: Context) = File(context.filesDir, "last-command")

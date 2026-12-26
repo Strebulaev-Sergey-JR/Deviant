@@ -17,7 +17,9 @@ object Pace {
     private const val LINES = 48
     private const val WITHOUT_FRAMES = 15L
     private const val THREADS = 5
-    private const val MEASURED = 3
+    private const val MEASURED = 2
+    /** Two lines a time, and more than one time: the last may be a menu, while it is the game that is slow. */
+    private const val DEAREST = 4
     /** What the kernel tells of a Qualcomm chip, where an app may read it. */
     private const val CHIP = "/sys/class/kgsl/kgsl-3d0"
     /** The kernel counts the time of threads in hundredths of a second. */
@@ -86,7 +88,7 @@ object Pace {
         val frames = state?.let { (file, values) ->
             seen = file.lastModified()
             values["sampled"]?.let { keep(passes(context), "  ${seconds}s, one frame pass by pass: ${measured(it)}", MEASURED) }
-            values["dearest"]?.let { keep(draws(context), "  ${seconds}s, ${dearest(it)}${outline(values["outline"])}", 1) }
+            values["dearest"]?.let { keep(draws(context), "  ${seconds}s, ${dearest(it)}${outline(values["outline"])}", DEAREST) }
             frames(values)
         }
         if (frames == null && busy.isEmpty()) return
