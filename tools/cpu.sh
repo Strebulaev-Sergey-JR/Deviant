@@ -35,7 +35,7 @@ build() {
   for source in "$here"/*.cpp "$here"/windows/{common,modules,pages,places,system,watch,"cpu$bits"}.cpp; do
     object="$folder/$(basename "$source" .cpp).o"
     [ "$(basename "$source")" = system_linux.cpp ] && continue
-    "$triple-clang++" -std=c++20 -O3 -march=armv8-a -fno-exceptions -fno-rtti -fno-math-errno -fno-builtin-pow -fno-threadsafe-statics \
+    "$triple-clang++" -std=c++20 -O2 -march=armv8-a -fno-exceptions -fno-rtti -fno-math-errno -fno-builtin-pow -fno-threadsafe-statics \
       -fno-stack-protector -mno-outline-atomics -ffunction-sections -fdata-sections -DUNICODE -D_WIN32_WINNT=0x0A00 -Wall -Wextra \
       -Wno-unused-parameter -Wno-missing-field-initializers -c -o "$object" "$source" || failed=1
   done
