@@ -1844,6 +1844,9 @@ void Module::weigh() {
     for (Id id : touched) {
         balance[first(id)] -= 2 * (output[id] ? leaving(id) : turned(id));
         if (half(id)) balance[first(id)] += saves(id);
+        // Where two ways meet the driver has all in full, and turns there and back what is not, on each of them.
+        const bool meets = def(id).op == O::OpPhi || std::any_of(uses[id].begin(), uses[id].end(), [&](const Use& u) { return u.of && def(u.of).op == O::OpPhi; });
+        if (meets) balance[first(id)] -= int(def_.size()) * 4;
     }
     for (Id id : halves)
         if (half(id) && balance[first(id)] <= 0) flags_[id] &= uint8_t(~HALF);
