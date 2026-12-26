@@ -48,6 +48,11 @@ object SteamAuthApi {
     fun poll(clientId: String, requestId: String): JSONObject =
         post("PollAuthSessionStatus", JSONObject().put("client_id", clientId).put("request_id", requestId))
 
+    /** Throws [SteamException] where Steam no longer takes the sign-in. Changes nothing. */
+    fun check(refreshToken: String, steamId: String) {
+        post("GenerateAccessTokenForApp", JSONObject().put("refresh_token", refreshToken).put("steamid", steamId))
+    }
+
     fun renew(refreshToken: String, steamId: String): JSONObject = post(
         "GenerateAccessTokenForApp",
         JSONObject().put("refresh_token", refreshToken).put("steamid", steamId).put("renewal_type", 1),

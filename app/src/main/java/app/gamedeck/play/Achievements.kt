@@ -4,26 +4,37 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.res.ColorStateList
+import android.net.ConnectivityManager
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
+import android.widget.Button
 import android.widget.ImageView
 import android.widget.ListView
+import android.widget.ProgressBar
 import android.widget.TextView
 import app.gamedeck.Images
 import app.gamedeck.Language
 import app.gamedeck.R
 import app.gamedeck.SessionStore
+import app.gamedeck.SteamException
 import app.gamedeck.SteamLink
 import app.gamedeck.day
 import app.gamedeck.light.StatsBook
 import app.gamedeck.light.Tree
 import app.gamedeck.px
+import app.gamedeck.refused
 import app.gamedeck.showFullscreen
 import app.gamedeck.themed
 import `in`.dragonbra.javasteam.enums.EResult
+import org.json.JSONObject
 import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.NumberFormat
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeoutException
 import kotlin.concurrent.thread
 
 /**
@@ -33,6 +44,8 @@ import kotlin.concurrent.thread
 object Achievements {
     /** [time] is 0 where Steam names none; [progress] and [whole] are 0 where there is nothing to count. */
     class One(
+        /** Steam's own name for it, which it also tells the shares of all players by. */
+        val name: String,
         val title: String,
         val words: String,
         val got: Boolean,
@@ -88,6 +101,7 @@ object Achievements {
             val number = limits?.let { l -> book.numbers.firstOrNull { it.name == l.number } }
             fun plain(bits: Int) = if (limits?.real == true) Float.fromBits(bits).toDouble() else bits.toDouble()
             One(
+                one.name,
                 words(one.titles, one.title).ifEmpty { one.name },
                 words(one.words, one.description),
                 got,
@@ -98,6 +112,30 @@ object Achievements {
                 if (number != null) plain(limits?.most ?: 0) else 0.0,
             )
         }.sortedWith(compareByDescending<One> { it.got }.thenByDescending { it.time }.thenBy { !it.got && it.hidden })
+    }
+
+    /**
+     * How many of all players have each, in percent, as Steam tells anybody. What it said before
+     * where it cannot be asked, and nothing where it never did. Not for the main thread.
+     */
+    fun shares(context: Context, appId: Int): Map<String, Float> {
+        val kept = File(context.cacheDir, "achievements/shares-$appId")
+        fun parse(text: String): Map<String, Float> {
+            val all = JSONObject(text).getJSONObject("achievementpercentages").getJSONArray("achievements")
+            return (0 until all.length()).map { all.getJSONObject(it) }.associate { it.getString("name") to it.optDouble("percent", 0.0).toFloat() }
+        }
+        return runCatching {
+            val connection = URL("https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/?gameid=$appId")
+                .openConnection() as HttpURLConnection
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 15_000
+            if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
+            val text = connection.inputStream.bufferedReader().use { it.readText() }
+            parse(text).also {
+                kept.parentFile?.mkdirs()
+                kept.writeText(text)
+            }
+        }.getOrElse { runCatching { parse(kept.readText()) }.getOrDefault(emptyMap()) }
     }
 
     /** "12 of 40" from what the phone knows, or null. Not for the main thread. */
@@ -128,8 +166,12 @@ fun Activity.showAchievements(appId: Int, game: String, closed: () -> Unit = {})
     val user = SessionStore(this).load()?.steamId?.toLongOrNull() ?: return
     val content = layoutInflater.inflate(R.layout.achievements, null)
     val note = content.findViewById<TextView>(R.id.achievements_note)
+    val bar = content.findViewById<ProgressBar>(R.id.achievements_bar)
+    val retry = content.findViewById<Button>(R.id.achievements_retry)
     val images = Images(File(cacheDir, "art"))
     var all = emptyList<Achievements.One>()
+    var shares = emptyMap<String, Float>()
+    val numbers = NumberFormat.getNumberInstance(resources.configuration.locales[0]).apply { maximumFractionDigits = 1 }
     val rows = object : BaseAdapter() {
         override fun getCount() = all.size
         override fun getItem(position: Int) = all[position]
@@ -137,26 +179,32 @@ fun Activity.showAchievements(appId: Int, game: String, closed: () -> Unit = {})
         override fun getView(position: Int, recycled: View?, parent: ViewGroup): View {
             val row = recycled ?: layoutInflater.inflate(R.layout.item_achievement, parent, false)
             val one = all[position]
-            // Steam keeps the hidden ones to itself until they are reached.
-            val secret = one.hidden && !one.got
-            row.findViewById<TextView>(R.id.achievement_name).text = if (secret) getString(R.string.achievement_hidden) else one.title
+            row.findViewById<TextView>(R.id.achievement_name).text = one.title
             row.findViewById<TextView>(R.id.achievement_words).run {
                 text = one.words
-                visibility = if (secret || one.words.isEmpty()) View.GONE else View.VISIBLE
+                visibility = if (one.words.isEmpty()) View.GONE else View.VISIBLE
             }
+            val counting = !one.got && one.whole > 0
             row.findViewById<TextView>(R.id.achievement_state).run {
                 text = when {
                     one.got && one.time > 0 -> getString(R.string.achievement_got, day(one.time.toLong()))
                     one.got -> getString(R.string.achievement_done)
-                    one.whole > 0 && !secret -> NumberFormat.getNumberInstance(resources.configuration.locales[0])
-                        .apply { maximumFractionDigits = 1 }
-                        .let { "${it.format(one.progress)} / ${it.format(one.whole)}" }
+                    counting -> "${numbers.format(one.progress)} / ${numbers.format(one.whole)}"
                     else -> null
                 }
                 visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
             }
+            row.findViewById<ProgressBar>(R.id.achievement_bar).run {
+                visibility = if (counting) View.VISIBLE else View.GONE
+                if (counting) progress = (one.progress / one.whole * max).toInt()
+            }
+            row.findViewById<TextView>(R.id.achievement_share).run {
+                val share = shares[one.name]
+                visibility = if (share == null) View.GONE else View.VISIBLE
+                if (share != null) text = getString(R.string.achievement_share, numbers.format(share.toDouble()))
+            }
             val picture = row.findViewById<ImageView>(R.id.achievement_icon)
-            if (secret || one.icon.isEmpty()) {
+            if (one.icon.isEmpty()) {
                 picture.tag = null
                 picture.imageTintList = ColorStateList.valueOf(themed(R.attr.textMuted))
                 picture.setImageResource(R.drawable.ic_lock)
@@ -180,26 +228,54 @@ fun Activity.showAchievements(appId: Int, game: String, closed: () -> Unit = {})
 
     /** Shows what the phone knows, with [instead] where that is nothing. */
     fun show(found: List<Achievements.One>?, instead: Int) {
-        all = found.orEmpty()
+        // Steam keeps the hidden ones to itself until they are reached: they are only counted.
+        val secret = found.orEmpty().count { it.hidden && !it.got }
+        all = found.orEmpty().filterNot { it.hidden && !it.got }
         rows.notifyDataSetChanged()
+        val got = found.orEmpty().count { it.got }
+        val whole = found.orEmpty().size
+        bar.visibility = if (whole > 0) View.VISIBLE else View.GONE
+        if (whole > 0) bar.progress = got * bar.max / whole
         note.text = when {
-            all.isNotEmpty() -> getString(R.string.achievements_count, all.count { it.got }, all.size)
+            whole > 0 -> listOfNotNull(
+                getString(R.string.achievements_count, got, whole),
+                if (secret > 0) getString(R.string.achievements_hidden_more, secret) else null,
+            ).joinToString(" · ")
             found != null -> getString(R.string.achievements_none)
             else -> getString(instead)
         }
     }
-    show(null, R.string.achievements_loading)
     val app = applicationContext
-    thread(name = "achievements") {
-        fun look() = runCatching { Achievements.read(app, user, appId) }.getOrNull()
-        val before = look()
-        if (before != null) runOnUiThread { if (dialog.isShowing) show(before, R.string.achievements_loading) }
-        val answered = runCatching { Achievements.fetch(app, appId) }.getOrDefault(false)
-        val now = look()
-        runOnUiThread {
-            if (!dialog.isShowing) return@runOnUiThread
-            // An answer with nothing in it says that there are none.
-            show(now ?: if (answered) emptyList() else null, R.string.achievements_offline)
+    fun ask() {
+        retry.visibility = View.GONE
+        show(null, R.string.achievements_loading)
+        thread(name = "achievements") {
+            fun look() = runCatching { Achievements.read(app, user, appId) }.getOrNull()
+            val before = look()
+            if (before != null) runOnUiThread { if (dialog.isShowing) show(before, R.string.achievements_loading) }
+            val answer = runCatching { Achievements.fetch(app, appId) }
+            val answered = answer.getOrDefault(false)
+            val why = when (val error = answer.exceptionOrNull()) {
+                is SteamException -> if (error.refused) R.string.session_refused else R.string.error_steam_busy
+                is TimeoutException, is ExecutionException -> R.string.error_steam_busy
+                is IOException ->
+                    if (app.getSystemService(ConnectivityManager::class.java).activeNetwork == null) R.string.error_network
+                    else R.string.error_steam_busy
+                else -> R.string.achievements_offline
+            }
+            val found = look()
+            val told = Achievements.shares(app, appId)
+            runOnUiThread {
+                if (!dialog.isShowing) return@runOnUiThread
+                shares = told
+                // An answer with nothing in it says that there are none.
+                show(found ?: if (answered) emptyList() else null, why)
+                retry.visibility = if (answered) View.GONE else View.VISIBLE
+                // What was there before is shown still, and why it is not newer is said over it.
+                if (!answered && found != null) note.text = "${note.text}\n${getString(why)}"
+            }
         }
     }
+    retry.setOnClickListener { ask() }
+    ask()
 }

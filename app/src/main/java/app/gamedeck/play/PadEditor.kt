@@ -72,7 +72,16 @@ class PadEditor(
             showOpacity()
         }
         click(R.id.pad_ready) { ready() }
+        click(R.id.pad_all) { everywhere() }
         show()
+    }
+
+    /** This game's controller for every game, after saying what that replaces. */
+    private fun everywhere() {
+        activity.ask(activity.getString(R.string.pad_apply_all_question), R.string.pad_apply_all) {
+            save()
+            layout.saveForAll(activity, asKeys)
+        }
     }
 
     private fun click(id: Int, does: () -> Unit) = panel.findViewById<View>(id).setOnClickListener { does() }
@@ -129,7 +138,7 @@ class PadEditor(
             resources.getStringArray(R.array.mouse_buttons)[press.index - Press.of("MOUSE_LEFT")!!.index]
         press.name == "KEYCODE_SPACE" -> activity.getString(R.string.key_space)
         press.kind == Press.Kind.PAD && press.code >= PadState.UP -> "${steers[Steer.DPAD.ordinal]} ${press.label}"
-        else -> press.full
+        else -> press.label
     }
 
     private fun choosePress(now: String?, chosen: (String) -> Unit) {
@@ -238,10 +247,13 @@ class PadEditor(
                     val part = chosen ?: return true
                     if (abs(event.x - downX) > slop || abs(event.y - downY) > slop) moving = true
                     if (moving) {
+                        // Out of the way while a control is carried: it may be going under the window.
+                        panel.visibility = View.INVISIBLE
                         put(part, grid(fromLeft + (event.x - downX) / scale), grid(fromTop + (event.y - downY) / scale))
                         offer()
                     }
                 }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> panel.visibility = View.VISIBLE
             }
             return true
         }

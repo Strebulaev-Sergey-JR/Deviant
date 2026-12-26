@@ -11,7 +11,9 @@ import android.provider.Settings
 import android.view.View
 import android.widget.Button
 import java.io.File
+import java.io.FilterInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
@@ -37,6 +39,9 @@ object Updater {
     private var newer: Update? = null
     private var fetching = false
 
+    /** How much of the newer build has come in, in percent, or null while none is being downloaded. */
+    private var percent: Int? = null
+
     /**
      * A build newer than this one; [apk] is null until it has been downloaded. [size] is that of the
      * download, and [notes] is what the release says is new, or nothing if it does not say.
@@ -53,24 +58,24 @@ object Updater {
             val metered = app.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
             val found = runCatching { look(app, bring = !metered) }
             main.post {
-                found.onSuccess {
-                    newer = it
-                    show()
-                }
+                found.onSuccess { newer = it }
+                show()
             }
         }
     }
 
-    /** Looks for a newer build when asked to, and shows it or says what came of it. */
+    /**
+     * Looks for a newer build when asked to, and shows it or says what came of it. On data that costs
+     * nothing is downloaded before the player has seen the size.
+     */
     fun check(activity: Activity) {
         val app = activity.applicationContext
         worker.execute {
-            val found = runCatching { look(app, bring = true) }
+            val metered = app.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
+            val found = runCatching { look(app, bring = !metered) }
             main.post {
-                found.onSuccess {
-                    newer = it
-                    show()
-                }
+                found.onSuccess { newer = it }
+                show()
                 if (activity.isDestroyed) return@post
                 when {
                     found.isFailure -> activity.toast(R.string.error_network)
@@ -86,7 +91,20 @@ object Updater {
     }
 
     private fun show() {
-        button?.visibility = if (newer == null) View.GONE else View.VISIBLE
+        val button = button ?: return
+        val done = percent
+        val offered = newer != null || done != null
+        button.visibility = if (offered) View.VISIBLE else View.GONE
+        button.text = if (done == null) {
+            button.context.getString(R.string.update)
+        } else {
+            button.context.getString(R.string.update_progress, done)
+        }
+    }
+
+    private fun progress(done: Int?) = main.post {
+        percent = done
+        show()
     }
 
     private fun look(app: Context, bring: Boolean): Update? {
@@ -109,7 +127,15 @@ object Updater {
             if (!bring) return update(null)
             val part = File(app.cacheDir, "update-$latest.part")
             // Packed it is half as large. It carries a sum of its own, so one that was cut short is noticed.
-            download("Deviant.apk.xz") { input -> part.outputStream().use { XZInputStream(input.buffered(1 shl 16)).copyTo(it, 1 shl 16) } }
+            progress(0)
+            try {
+                download("Deviant.apk.xz") { input ->
+                    val counted = Counted(input, packed) { progress(it) }
+                    part.outputStream().use { XZInputStream(counted.buffered(1 shl 16)).copyTo(it, 1 shl 16) }
+                }
+            } finally {
+                progress(null)
+            }
             if (!part.renameTo(apk)) throw IOException("No room for the update")
         }
         return update(apk)
@@ -130,16 +156,13 @@ object Updater {
     private fun fetch(activity: Activity) {
         if (fetching) return
         fetching = true
-        activity.toast(R.string.update_downloading)
         val app = activity.applicationContext
         worker.execute {
             val found = runCatching { look(app, bring = true) }
             main.post {
                 fetching = false
-                found.onSuccess {
-                    newer = it
-                    show()
-                }
+                found.onSuccess { newer = it }
+                show()
                 if (activity.isDestroyed) return@post
                 if (found.isFailure) activity.toast(R.string.error_network) else install(activity)
             }
@@ -163,6 +186,27 @@ object Updater {
         activity.startActivity(open)
     }
 
+    /** Tells [told] how many percent of [all] bytes have been read, each percent once. */
+    private class Counted(input: InputStream, private val all: Long, private val told: (Int) -> Unit) : FilterInputStream(input) {
+        private var read = 0L
+        private var last = 0
+
+        override fun read(): Int = super.read().also { if (it >= 0) count(1) }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+            super.read(buffer, offset, length).also { if (it > 0) count(it) }
+
+        private fun count(bytes: Int) {
+            read += bytes
+            // A release that does not say how large it is shows no progress rather than a false one.
+            if (all <= 0) return
+            val percent = (read * 100 / all).toInt().coerceAtMost(100)
+            if (percent == last) return
+            last = percent
+            told(percent)
+        }
+    }
+
     /** How large a file of the release is, without fetching it. */
     private fun length(name: String): Long {
         val connection = URL(BASE + name).openConnection() as HttpURLConnection
@@ -180,7 +224,7 @@ object Updater {
         }
     }
 
-    private fun <T> download(name: String, read: (java.io.InputStream) -> T): T {
+    private fun <T> download(name: String, read: (InputStream) -> T): T {
         val connection = URL(BASE + name).openConnection() as HttpURLConnection
         connection.connectTimeout = 15_000
         connection.readTimeout = 30_000

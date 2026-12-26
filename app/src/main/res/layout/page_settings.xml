@@ -74,7 +74,10 @@
                             android:maxLines="1"
                             android:textSize="17sp" />
 
-                        <TextView style="@style/Note" android:text="@string/signed_in" />
+                        <TextView
+                            android:id="@+id/account_state"
+                            style="@style/Note"
+                            android:accessibilityLiveRegion="polite" />
                     </LinearLayout>
 
                     <ImageView

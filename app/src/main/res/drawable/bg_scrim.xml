@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A flat veil over a picture that words stand on. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <solid android:color="#A6000000" />
+    <gradient android:angle="270" android:startColor="#00090C12" android:centerColor="#A6090C12" android:endColor="#F2090C12" />
 </shape>

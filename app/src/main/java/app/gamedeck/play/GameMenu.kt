@@ -1,5 +1,7 @@
 package app.gamedeck.play
 
+import android.os.BatteryManager
+import android.text.format.DateFormat
 import android.text.format.DateUtils
 import android.view.View
 import android.widget.Button
@@ -13,6 +15,7 @@ import app.gamedeck.choose
 import app.gamedeck.px
 import app.gamedeck.steam.Ring
 import app.gamedeck.steam.Voice
+import java.util.Date
 
 /** The menu over a running game: what is needed at once, and a second page for how it is controlled. */
 class GameMenu(private val game: GameActivity, root: FrameLayout, private val social: GameChat) {
@@ -21,6 +24,7 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
     private val back: Button = view.findViewById(R.id.menu_back)
     private val left: LinearLayout = view.findViewById(R.id.menu_left)
     private val right: LinearLayout = view.findViewById(R.id.menu_right)
+    private val clock: TextView = view.findViewById(R.id.menu_clock)
     private var second = false
 
     /** The talk and the incoming call the first page was made for, and its rows about them. */
@@ -31,6 +35,7 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
     /** A talk goes on by itself: its time and buttons are kept up, and the rows come and go with it. */
     private val tick = object : Runnable {
         override fun run() {
+            showClock()
             if (!second) {
                 val now = Voice.current(game)
                 if ((now == null) != (talk == null) || Ring.current !== caller) {
@@ -54,6 +59,7 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
             for (column in listOf(left, right)) column.layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
         view.findViewById<View>(R.id.menu_panel).layoutParams.width = minOf(root.width - root.px(20), root.px(WIDTH))
+        showClock()
         showFirst()
         view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
@@ -64,6 +70,13 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
                 view.removeCallbacks(tick)
             }
         })
+    }
+
+    /** The time and what is left of the battery. */
+    private fun showClock() {
+        val time = DateFormat.getTimeFormat(game).format(Date())
+        val charge = game.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        clock.text = "$time · ${game.getString(R.string.percent, charge)}"
     }
 
     /** A call that rings or goes on comes before all else. */
@@ -119,8 +132,17 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
 
     private fun words(array: Int) = game.resources.getStringArray(array).asList()
 
-    private fun pick(rows: Rows, icon: Int, name: Int, words: List<String>, notes: List<String>?, now: () -> Int, chosen: (Int) -> Unit) {
-        rows.action(icon, name, value = { words.getOrNull(now()) }) {
+    private fun pick(
+        rows: Rows,
+        icon: Int,
+        name: Int,
+        words: List<String>,
+        notes: List<String>?,
+        now: () -> Int,
+        detail: () -> String? = { null },
+        chosen: (Int) -> Unit,
+    ) {
+        rows.action(icon, name, detail = detail, value = { words.getOrNull(now()) }) {
             game.choose(game.getString(name), words, now(), notes) {
                 chosen(it)
                 rows.refresh()
@@ -141,16 +163,17 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
             game.closeMenu()
             game.takeScreenshot()
         }
-        rows.toggle(R.drawable.ic_ratio, R.string.picture_stretched, on = { game.settings.stretch }) {
+        rows.toggle(R.drawable.ic_ratio, R.string.picture_stretched, R.string.stretch_distorts, on = { game.settings.stretch }) {
             game.change(game.settings.copy(stretch = it))
             game.fit()
         }
-
-        more.group()
-        more.action(R.drawable.ic_people, R.string.game_chat, value = { social.unread.takeIf { it > 0 }?.toString() }) {
+        // Here rather than on the right, so that the two columns are as long as each other.
+        rows.action(R.drawable.ic_people, R.string.game_chat, value = { social.unread.takeIf { it > 0 }?.toString() }) {
             social.openFriends()
         }
-        more.action(R.drawable.ic_help, R.string.game_guides, shown = { game.appId > 0 }) { social.openGuides() }
+        rows.action(R.drawable.ic_help, R.string.game_guides, shown = { game.appId > 0 }) { social.openGuides() }
+
+        more.group()
         more.action(R.drawable.ic_gamepad, R.string.group_controls) { showControls() }
         // Steam's own window and the programs of the tests are no game with achievements.
         more.action(R.drawable.ic_badge, R.string.achievements, shown = { game.appId > 0 }) {
@@ -165,7 +188,7 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
                 game.quit()
             }
         }
-        more.action(R.drawable.ic_copy, R.string.report_problem) {
+        more.action(R.drawable.ic_report, R.string.report_problem) {
             game.closeMenu()
             game.sendReport()
         }
@@ -175,7 +198,9 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
     private fun showControls() {
         val (rows, more) = page(true, game.getString(R.string.group_controls), R.string.back)
         rows.group()
-        pick(rows, R.drawable.ic_gamepad, R.string.controls, words(R.array.controls), words(R.array.control_notes), { game.settings.controls.ordinal }) {
+        // With a controller nothing is drawn over the game, whatever is chosen here, and that is said.
+        val connected = { game.getString(R.string.controller_connected).takeIf { game.controllerConnected } }
+        pick(rows, R.drawable.ic_gamepad, R.string.controls, words(R.array.controls), words(R.array.control_notes), { game.settings.controls.ordinal }, connected) {
             game.change(game.settings.copy(controls = Controls.entries[it]))
         }
         rows.action(R.drawable.ic_layers, R.string.edit_controls, shown = { game.padShown }) { game.editControls() }
@@ -185,7 +210,10 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
         rows.toggle(R.drawable.ic_bolt, R.string.vibration, on = { game.settings.vibration }) {
             game.change(game.settings.copy(vibration = it))
         }
-        rows.action(R.drawable.ic_gamepad, R.string.controller_buttons, value = { padButtonWords(game, game.settings) }) {
+        rows.action(
+            R.drawable.ic_gamepad, R.string.controller_buttons, shown = { game.controllerConnected },
+            value = { padButtonWords(game, game.settings) },
+        ) {
             choosePadButtons(game, { game.settings }) {
                 game.change(it)
                 rows.refresh()
@@ -193,9 +221,15 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
         }
 
         more.group()
-        speed(more, R.drawable.ic_stick, R.string.stick_speed, { game.settings.stickSpeed }) { game.settings.copy(stickSpeed = it) }
-        speed(more, R.drawable.ic_camera, R.string.camera_speed, { game.settings.cameraSpeed }) { game.settings.copy(cameraSpeed = it) }
-        speed(more, R.drawable.ic_speed, R.string.mouse_speed, { game.settings.mouseSpeed }) { game.settings.copy(mouseSpeed = it) }
+        speed(more, R.drawable.ic_stick, R.string.stick_speed, R.string.stick_speed_note, { game.settings.stickSpeed }) {
+            game.settings.copy(stickSpeed = it)
+        }
+        speed(more, R.drawable.ic_camera, R.string.camera_speed, R.string.camera_speed_note, { game.settings.cameraSpeed }) {
+            game.settings.copy(cameraSpeed = it)
+        }
+        speed(more, R.drawable.ic_speed, R.string.mouse_speed, R.string.mouse_speed_note, { game.settings.mouseSpeed }) {
+            game.settings.copy(mouseSpeed = it)
+        }
         if (Tilt.possible(game)) {
             pick(more, R.drawable.ic_phone, R.string.tilting, words(R.array.tilt_modes), words(R.array.tilt_notes), { game.settings.tilting.ordinal }) {
                 game.change(game.settings.copy(tilting = Tilting.entries[it]))
@@ -204,8 +238,8 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
         focus()
     }
 
-    private fun speed(rows: Rows, icon: Int, name: Int, now: () -> Int, changed: (Int) -> GameSettings) {
-        rows.action(icon, name, value = { game.getString(R.string.percent, now()) }) {
+    private fun speed(rows: Rows, icon: Int, name: Int, note: Int, now: () -> Int, changed: (Int) -> GameSettings) {
+        rows.action(icon, name, note, value = { game.getString(R.string.percent, now()) }) {
             chooseSpeed(game, game.getString(name), now()) {
                 game.change(changed(it))
                 rows.refresh()

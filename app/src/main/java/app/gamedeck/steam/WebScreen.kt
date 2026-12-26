@@ -33,7 +33,24 @@ open class WebScreen(
     private val learns: Boolean = false,
 ) : Screen(page) {
     private var name = title
-    override val title: String? get() = name
+
+    /** What the page followed to says it is, while there is a way back from it. */
+    private var here: String? = null
+    override val title: String? get() = here ?: name
+
+    /** Where this screen started. */
+    private val home = address
+
+    /** Whether something was followed here that can be gone back from. */
+    val inside get() = web?.canGoBack() == true
+
+    val atCart get() = isCart(web?.url ?: address)
+
+    private var last: String? = null
+    private var header: View? = null
+
+    /** What stands over the page is put away while it is read further down. */
+    private var folded = false
     private val frame = FrameLayout(page.activity)
     protected var web: WebView? = null
         private set
@@ -63,7 +80,10 @@ open class WebScreen(
     }
 
     /** Puts [header] over the page. */
-    protected fun above(header: View) = view.addView(header, 0, LinearLayout.LayoutParams(-1, -2))
+    protected fun above(header: View) {
+        this.header = header
+        view.addView(header, 0, LinearLayout.LayoutParams(-1, -2))
+    }
 
     /** Puts [cover] in the page's place, or over it. */
     protected fun overlay(cover: View) = body.addView(cover, -1, -1)
@@ -92,8 +112,15 @@ open class WebScreen(
         return true
     }
 
+    /** Back to the page the screen started with, and then to its top. */
     override fun top() {
-        web?.scrollTo(0, 0)
+        val shown = web ?: return
+        val followed = shown.copyBackForwardList().currentIndex
+        when {
+            followed > 0 -> shown.goBackOrForward(-followed)
+            address != home -> go(home)
+            else -> shown.scrollTo(0, 0)
+        }
     }
 
     override fun keep(): Bundle? = if (voice) null else Bundle().apply {
@@ -128,7 +155,7 @@ open class WebScreen(
                     show(view)
                     restore(view)
                     learn(view)
-                    page.visited(view.url)
+                    moved(view)
                     loaded(view)
                 }
             },
@@ -136,6 +163,7 @@ open class WebScreen(
             onGone = {
                 destroy()
                 panel.failed(R.string.error_steam)
+                broke()
             },
             onShown = ::show,
             onLink = ::link,
@@ -147,10 +175,13 @@ open class WebScreen(
                     view.url?.takeIf { it.startsWith("https://") }?.let { address = it }
                     panel.reset()
                     panel.failed(if (code in OFFLINE) R.string.error_network else R.string.error_steam)
+                    broke()
                 }
             },
             onSteam = ::command,
+            onMoved = ::moved,
         )
+        next.setOnScrollChangeListener { _, _, y, _, _ -> fold(y) }
         web = next
         frame.addView(next, -1, -1)
         load(next)
@@ -158,6 +189,33 @@ open class WebScreen(
 
     /** The page has finished loading. */
     protected open fun loaded(view: WebView) {}
+
+    /** The page could not be had. */
+    protected open fun broke() {}
+
+    private fun moved(view: WebView) {
+        if (view !== web) return
+        val at = view.url
+        here = if (!voice && view.canGoBack()) said(view) else null
+        page.retitled(this)
+        page.visited(at)
+        // The cart's "continue shopping" changes the address without loading anything.
+        if (isCart(last) && at != null && isShop(Uri.parse(at))) view.post { page.shop() }
+        last = at
+    }
+
+    private fun fold(y: Int) {
+        // Two thresholds, so that the page growing as this goes away does not bring it straight back.
+        val next = when {
+            y > view.px(96) -> true
+            y < view.px(8) -> false
+            else -> return
+        }
+        if (next == folded) return
+        folded = next
+        header?.visibility = if (next) View.GONE else View.VISIBLE
+        web?.let(::whose)
+    }
 
     private fun show(view: WebView) {
         whose(view)
@@ -168,14 +226,17 @@ open class WebScreen(
         // The chat is never where a password is typed, and it needs the room.
         val at = view.url?.takeIf { it.startsWith("https://") && !voice }?.let { Uri.parse(it).host }
         if (at != null) host.text = at
-        host.visibility = if (at == null) View.GONE else View.VISIBLE
+        // Signing in and paying always say whose page it is.
+        val guarded = at != null && (at.startsWith("login.") || at.startsWith("checkout."))
+        host.visibility = if (at == null || folded && !guarded) View.GONE else View.VISIBLE
     }
+
+    private fun said(view: WebView) = view.title?.replace(SITE_NAMES, "")?.trim()
+        ?.takeUnless { it.isEmpty() || it.startsWith("http") || it.contains(".com/") }
 
     private fun learn(view: WebView) {
         if (!learns || view !== web) return
-        val said = view.title?.replace(SITE_NAMES, "")?.trim()
-        if (said.isNullOrEmpty() || said.startsWith("http") || said.contains(".com/")) return
-        name = said
+        name = said(view) ?: return
         page.retitled(this)
     }
 
@@ -205,6 +266,10 @@ open class WebScreen(
         if (to.path.orEmpty().startsWith("/chat")) {
             if (voice) return false
             page.chatPage()
+            return true
+        }
+        if (isCart(web?.url) && isShop(to)) {
+            web?.post { page.shop() }
             return true
         }
         val app = SteamPage.appOf(to) ?: return false
@@ -251,6 +316,7 @@ open class WebScreen(
             }.onFailure {
                 destroy()
                 panel.failed(page.describe(it))
+                broke()
             }
         }
     }
@@ -261,6 +327,8 @@ open class WebScreen(
         gone.url?.takeIf { it.startsWith("https://") }?.let { address = it }
         returning = true
         web = null
+        folded = false
+        header?.visibility = View.VISIBLE
         frame.removeView(gone)
         // Not at once: the page may still be telling where it was left.
         gone.webViewClient = WebViewClient()
@@ -276,6 +344,14 @@ open class WebScreen(
 
         /** What Steam's websites add to the name of a page. */
         private val SITE_NAMES = Regex("^Steam Community :: |^Steam :: | on Steam$| :: Steam Community$")
+
+        private fun isCart(address: String?): Boolean {
+            val at = address?.let(Uri::parse) ?: return false
+            return at.host == "store.steampowered.com" && at.path.orEmpty().startsWith("/cart")
+        }
+
+        /** The store's own front page. */
+        private fun isShop(at: Uri) = at.host == "store.steampowered.com" && at.pathSegments.isEmpty()
 
         private val OFFLINE = setOf(
             WebViewClient.ERROR_HOST_LOOKUP, WebViewClient.ERROR_CONNECT, WebViewClient.ERROR_TIMEOUT,

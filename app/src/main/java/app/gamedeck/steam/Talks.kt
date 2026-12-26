@@ -16,6 +16,9 @@ enum class Delivery { SENT, SENDING, FAILED }
 /** What the others see the player as, while the chat is connected. */
 enum class Status { ONLINE, AWAY, INVISIBLE }
 
+/** What was put under a message: an emoticon or a sticker, by how many, and whether by the player too. */
+data class Reaction(val name: String, val sticker: Boolean, val count: Int, val mine: Boolean)
+
 data class Message(
     val mine: Boolean,
     val text: String,
@@ -28,6 +31,7 @@ data class Message(
     val invite: Invite? = null,
     /** A picture of the player's that is on its way. */
     val photo: Uri? = null,
+    val reactions: List<Reaction> = emptyList(),
 )
 
 data class Friend(
@@ -102,6 +106,24 @@ interface Talks {
     fun stickers(done: (Result<List<String>>) -> Unit)
     fun muted(friend: Long): Boolean
     fun mute(friend: Long, on: Boolean)
+
+    /** False while the connection is lost and being made anew. */
+    val linked: Boolean get() = true
+
+    /** How many messages of one conversation have not been read. */
+    fun unread(peer: Peer): Int = 0
+
+    /** How much of a photo on its way has been sent, in percent. */
+    fun progress(message: Message): Int? = null
+
+    /** The names of the account's emoticons, those lately used first. */
+    fun emoticons(done: (Result<List<String>>) -> Unit) = done(Result.success(emptyList()))
+
+    /** Puts a reaction under a message, or with [on] false takes the player's own away. */
+    fun react(peer: Peer, message: Message, name: String, sticker: Boolean, on: Boolean, done: (Result<Unit>) -> Unit) {}
+
+    /** Gives up a message that failed to go. */
+    fun discard(peer: Peer, message: Message) {}
 }
 
 /** A sticker as Steam's own chat sends it. */

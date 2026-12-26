@@ -1,11 +1,16 @@
 package app.gamedeck
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.animation.LinearInterpolator
 import android.widget.ArrayAdapter
 import android.widget.BaseAdapter
 import android.widget.Button
@@ -20,8 +25,8 @@ import android.widget.Switch
 import android.widget.TextView
 
 /**
- * The player's games: the last one played on top, then all of them as rows of covers. Everything
- * scrolls as one, so a phone held sideways is not left with a strip of games.
+ * The player's games: the last one played and what is downloading on top, then all of them as rows
+ * of covers. Everything scrolls as one, so a phone held sideways is not left with a strip of games.
  */
 class LibraryPage(
     private val activity: Activity,
@@ -48,6 +53,12 @@ class LibraryPage(
     private val search: EditText = activity.findViewById(R.id.search)
     private val top: View = inflater.inflate(R.layout.library_top, list, false)
     private val gap = list.px(8)
+    private val refresh: ImageButton = activity.findViewById(R.id.refresh)
+    private val spin = ObjectAnimator.ofFloat(refresh, View.ROTATION, 0f, 360f).apply {
+        duration = 900
+        repeatCount = ValueAnimator.INFINITE
+        interpolator = LinearInterpolator()
+    }
 
     private var games = emptyList<Game>()
     private var shown = emptyList<Game>()
@@ -58,6 +69,15 @@ class LibraryPage(
     private var columns = LEAST_COLUMNS
     private var loading = false
     private var problem: Int? = null
+
+    /** Whether the player asked for the list anew and has not heard how it ended. */
+    private var asked = false
+    private var searching = false
+
+    /** How the page was last laid out for the search and the way the phone is held. */
+    private var laidOut: List<Boolean>? = null
+
+    private var line: List<Pair<Int, String>> = emptyList()
 
     /** One item is a row of covers, or the one thing said when there are none. */
     private val rows = object : BaseAdapter() {
@@ -77,16 +97,26 @@ class LibraryPage(
     }
 
     init {
+        SignIn.session?.let { DownloadQueue.belongsTo(activity, it.steamId) }
         list.itemsCanFocus = true
         list.addHeaderView(top, null, false)
         list.adapter = rows
-        list.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> list.post(::fitColumns) }
+        list.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> list.post(::relayout) }
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = filter()
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                showClear()
+                filter()
+            }
             override fun afterTextChanged(s: Editable?) = Unit
         })
-        activity.findViewById<View>(R.id.refresh).setOnClickListener { reload() }
+        // The cross at the field's end empties it.
+        search.setOnTouchListener { _, event ->
+            val cross = search.text.isNotEmpty() && event.x >= search.width - search.px(48)
+            if (cross && event.action == MotionEvent.ACTION_UP) search.text.clear()
+            cross
+        }
+        refresh.setOnClickListener { askAnew() }
         inTop<View>(R.id.filter).setOnClickListener { anchor ->
             val offered = Show.entries.filter { offered(it) }
             dropDown(anchor, offered.map(::counted), offered.indexOf(showing)) { limit(offered[it]) }
@@ -103,16 +133,64 @@ class LibraryPage(
             games.firstOrNull { it.appId == Downloads.current?.appId }?.let(open)
         }
         inTop<View>(R.id.downloading_pause).setOnClickListener {
-            val download = Downloads.current ?: return@setOnClickListener
-            if (download.running) {
-                DownloadService.pause(activity)
-            } else {
-                activity.download(download.appId, download.name, (download.total - download.done).coerceAtLeast(0))
+            val download = Downloads.current
+            when {
+                download == null -> DownloadQueue.all(activity).firstOrNull()?.let { activity.download(it.first, it.second) }
+                download.running -> DownloadService.pause(activity)
+                else -> activity.download(download.appId, download.name, (download.total - download.done).coerceAtLeast(0))
             }
         }
+        inTop<View>(R.id.downloading_cancel).setOnClickListener { DownloadService.cancel(activity) }
         inTop<Switch>(R.id.downloading_during_games).setOnCheckedChangeListener { _, on -> DownloadQueue.setDuringGames(activity, on) }
         inTop<View>(R.id.sign_in_again).setOnClickListener { signInAgain() }
+        inTop<View>(R.id.library_retry).setOnClickListener { askAnew() }
         filter()
+        // What the end of the app's process cut off goes on.
+        DownloadService.resume(activity)
+    }
+
+    private fun askAnew() {
+        asked = true
+        reload()
+    }
+
+    /** "Back" empties the search before it leaves the page. */
+    fun back(): Boolean {
+        if (search.text.isEmpty()) return false
+        search.text.clear()
+        search.clearFocus()
+        return true
+    }
+
+    private fun showClear() = search.setCompoundDrawablesRelativeWithIntrinsicBounds(
+        R.drawable.ic_search, 0, if (search.text.isEmpty()) 0 else R.drawable.ic_close, 0,
+    )
+
+    /** While something is typed or looked for, only the field and what it finds are on the page. */
+    private fun searchingNow() =
+        search.text.isNotBlank() || search.hasFocus() && list.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true
+
+    private fun relayout() {
+        fitColumns()
+        val header = activity.findViewById<View>(R.id.header)
+        val now = listOf(searchingNow(), search.parent === header, activity.resources.configuration.isPortrait)
+        if (now != laidOut) {
+            laidOut = now
+            arrangeCards(now[2])
+            showTop()
+        }
+    }
+
+    /** Sideways the banner and the download stand side by side, which leaves the covers in view. */
+    private fun arrangeCards(portrait: Boolean) {
+        val cards = inTop<LinearLayout>(R.id.library_cards)
+        cards.orientation = if (portrait) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        for (i in 0 until cards.childCount) {
+            cards.getChildAt(i).layoutParams = LinearLayout.LayoutParams(if (portrait) -1 else 0, -2, if (portrait) 0f else 1f).apply {
+                bottomMargin = cards.px(10)
+                if (!portrait && i > 0) marginStart = cards.px(10)
+            }
+        }
     }
 
     private fun <T : View> inTop(id: Int): T = top.findViewById(id)
@@ -123,7 +201,16 @@ class LibraryPage(
     fun show(found: List<Game>?, loading: Boolean, problem: Int? = null) {
         this.loading = loading
         this.problem = problem
-        activity.findViewById<View>(R.id.refresh).isEnabled = !loading
+        refresh.isEnabled = !loading
+        if (loading) {
+            if (!spin.isStarted) spin.start()
+        } else {
+            spin.cancel()
+            refresh.rotation = 0f
+            // With the saved list still on screen, a failure would otherwise pass unnoticed.
+            if (asked) problem?.let { activity.toast(if (it == R.string.error_web_session) R.string.session_refused else it) }
+            asked = false
+        }
         if (found != null) games = found
         filter()
     }
@@ -192,24 +279,31 @@ class LibraryPage(
         }
         // Favorites lead in every order; the rest keep it.
         shown = shown.sortedByDescending { it.appId in favorites }
-        showTop(searching = query.isNotEmpty())
+        showTop()
         rows.notifyDataSetChanged()
     }
 
-    private fun showTop(searching: Boolean) {
+    private fun showTop() {
+        searching = searchingNow()
+        val header = activity.findViewById<ViewGroup>(R.id.header)
+        // Upright the field has a row of its own, and the whole header can go.
+        header.visibility = if (searching && search.parent !== header) View.GONE else View.VISIBLE
+        header.getChildAt(0).visibility = if (searching) View.GONE else View.VISIBLE
+        refresh.visibility = if (searching) View.GONE else View.VISIBLE
         inTop<TextView>(R.id.library_problem).apply {
             // Without any games the same is said in their place.
-            visibility = if (problem != null && games.isNotEmpty()) View.VISIBLE else View.GONE
+            visibility = if (!searching && problem != null && games.isNotEmpty()) View.VISIBLE else View.GONE
             // With a button under it, the warning need not say what to do.
             problem?.let { setText(if (it == R.string.error_web_session) R.string.session_refused else it) }
         }
-        inTop<View>(R.id.sign_in_again).visibility =
-            if (problem == R.string.error_web_session && games.isNotEmpty()) View.VISIBLE else View.GONE
-        inTop<View>(R.id.filters).visibility = if (games.isEmpty()) View.GONE else View.VISIBLE
+        inTop<View>(R.id.library_retry).visibility =
+            if (!searching && !loading && problem != null && problem != R.string.error_web_session && games.isNotEmpty()) View.VISIBLE else View.GONE
+        inTop<View>(R.id.filters).visibility = if (searching || games.isEmpty()) View.GONE else View.VISIBLE
+        inTop<View>(R.id.library_cards).visibility = if (searching) View.GONE else View.VISIBLE
         inTop<TextView>(R.id.filter_words).text = counted(showing)
         inTop<TextView>(R.id.sort_words).setText(sort.label)
 
-        val last = last()?.takeIf { !searching && showing == Show.ALL }
+        val last = last()?.takeIf { showing == Show.ALL }
         inTop<View>(R.id.resume).visibility = if (last != null) View.VISIBLE else View.GONE
         if (last != null) {
             inTop<TextView>(R.id.resume_name).text = last.name
@@ -221,39 +315,87 @@ class LibraryPage(
         showDownload()
     }
 
-    /** The download that goes on, waits or has stopped short, with what can be done about it. */
+    /** The download that goes on, waits or has stopped short, and the line behind it. */
     private fun showDownload() {
         val download = Downloads.current
-        inTop<View>(R.id.downloading).visibility = if (download != null) View.VISIBLE else View.GONE
-        if (download == null) return
-        inTop<TextView>(R.id.downloading_state).setText(
-            when {
-                download.running -> R.string.downloading
-                download.waiting -> R.string.download_waiting
-                else -> R.string.download_paused
-            },
-        )
-        inTop<TextView>(R.id.downloading_name).text = download.name
+        val waiting = DownloadQueue.all(activity)
+        inTop<View>(R.id.sign_in_again).visibility = if (
+            !searching && games.isNotEmpty() && (problem == R.string.error_web_session || download?.error == R.string.error_web_session)
+        ) View.VISIBLE else View.GONE
+        inTop<View>(R.id.downloading).visibility = if (download != null || waiting.isNotEmpty()) View.VISIBLE else View.GONE
+        showLine(waiting)
+        inTop<TextView>(R.id.downloading_state).apply {
+            visibility = if (download == null) View.GONE else View.VISIBLE
+            if (download != null) {
+                setText(
+                    when {
+                        download.running -> R.string.downloading
+                        download.waiting -> R.string.download_waiting
+                        else -> R.string.download_paused
+                    },
+                )
+            }
+        }
+        inTop<TextView>(R.id.downloading_name).text = download?.name
         inTop<ImageButton>(R.id.downloading_pause).apply {
-            setImageResource(if (download.running) R.drawable.ic_pause else R.drawable.ic_download)
-            contentDescription = activity.getString(if (download.running) R.string.pause else R.string.resume)
+            val (icon, words) = when {
+                download?.running == true -> R.drawable.ic_pause to R.string.pause
+                download?.error != null -> R.drawable.ic_refresh to R.string.try_again
+                else -> R.drawable.ic_download to R.string.resume
+            }
+            setImageResource(icon)
+            contentDescription = activity.getString(words)
         }
-        inTop<ProgressBar>(R.id.downloading_bar).progress = download.permille
-        val error = download.error
-        inTop<TextView>(R.id.downloading_done).text = when {
-            error == R.string.error_space -> activity.getString(error, activity.size(download.missingSpace))
-            error == R.string.error_web_session -> activity.getString(R.string.session_refused)
-            error != null -> activity.getString(error)
-            download.total > 0 -> "${activity.progressWords(download)} · ${activity.percent(download)}"
-            download.running -> activity.getString(R.string.download_preparing)
-            else -> ""
+        inTop<ProgressBar>(R.id.downloading_bar).apply {
+            visibility = if (download == null) View.GONE else View.VISIBLE
+            progress = download?.permille ?: 0
         }
+        inTop<TextView>(R.id.downloading_done).apply {
+            val error = download?.error
+            text = when {
+                download == null -> ""
+                error == R.string.error_space -> activity.getString(error, activity.size(download.missingSpace))
+                error == R.string.error_web_session -> activity.getString(R.string.session_refused)
+                error != null -> activity.getString(error)
+                download.total > 0 -> "${activity.progressWords(download)} · ${activity.percent(download)}"
+                download.running -> activity.getString(R.string.download_preparing)
+                else -> ""
+            }
+            visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+        }
+        inTop<View>(R.id.downloading_cancel).visibility = if (download != null && !download.running) View.VISIBLE else View.GONE
+        inTop<Switch>(R.id.downloading_during_games).apply {
+            visibility = if (download?.running == true) View.VISIBLE else View.GONE
+            isChecked = DownloadQueue.duringGames(activity)
+        }
+    }
+
+    /** Made anew only when the line changes, so that a gamepad's focus stays in it while the bar moves. */
+    private fun showLine(waiting: List<Pair<Int, String>>) {
         inTop<TextView>(R.id.downloading_queue).apply {
-            val waiting = DownloadQueue.all(activity).size
-            visibility = if (waiting > 0) View.VISIBLE else View.GONE
-            text = activity.getString(R.string.queue_more, waiting)
+            visibility = if (waiting.isNotEmpty()) View.VISIBLE else View.GONE
+            text = activity.getString(R.string.queue_more, waiting.size)
         }
-        inTop<Switch>(R.id.downloading_during_games).isChecked = DownloadQueue.duringGames(activity)
+        if (waiting == line) return
+        line = waiting
+        val column = inTop<LinearLayout>(R.id.downloading_line)
+        column.removeAllViews()
+        waiting.forEachIndexed { place, (appId, name) ->
+            val row = inflater.inflate(R.layout.item_queue, column, false)
+            row.findViewById<TextView>(R.id.queue_name).text = "${place + 1}. $name"
+            row.findViewById<View>(R.id.queue_up).apply {
+                visibility = if (place == 0) View.INVISIBLE else View.VISIBLE
+                setOnClickListener {
+                    DownloadQueue.up(activity, appId)
+                    Downloads.listener?.invoke()
+                }
+            }
+            row.findViewById<View>(R.id.queue_drop).setOnClickListener {
+                DownloadQueue.remove(activity, appId)
+                Downloads.listener?.invoke()
+            }
+            column.addView(row)
+        }
     }
 
     /** Follows what has been downloaded or deleted, without disturbing the list. */
@@ -276,10 +418,13 @@ class LibraryPage(
 
     private fun showState(tile: View, game: Game) {
         val download = Downloads.current?.takeIf { it.appId == game.appId }
+        val queued = download == null && line.any { it.first == game.appId }
         tile.findViewById<TextView>(R.id.badge).apply {
             text = when {
                 download != null -> activity.getString(R.string.percent, download.permille / 10)
+                queued -> activity.getString(R.string.queued)
                 game.appId in onPhone.complete -> activity.getString(R.string.download_done)
+                game.appId in onPhone.partial -> activity.getString(R.string.not_finished)
                 else -> null
             }
             visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
@@ -305,7 +450,9 @@ class LibraryPage(
             download?.running == true -> activity.getString(R.string.downloading)
             download?.waiting == true -> activity.getString(R.string.download_waiting)
             download != null -> activity.getString(R.string.download_paused)
+            queued -> activity.getString(R.string.queued)
             game.appId in onPhone.complete -> activity.getString(R.string.download_done)
+            game.appId in onPhone.partial -> activity.getString(R.string.not_finished)
             else -> null
         }
     }

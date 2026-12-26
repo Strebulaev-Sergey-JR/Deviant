@@ -3,8 +3,10 @@ package app.gamedeck.steam
 import android.content.Context
 import android.webkit.CookieManager
 import app.gamedeck.Session
+import app.gamedeck.SteamLink
 import app.gamedeck.SteamWeb
 import app.gamedeck.WebSession
+import `in`.dragonbra.javasteam.enums.EResult
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -14,6 +16,7 @@ import java.net.URLEncoder
 import java.text.NumberFormat
 import java.util.Currency
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 /** A game as a list shows it. Prices are written the way they are read; null where Steam names none. */
 data class Item(
@@ -31,7 +34,18 @@ data class Item(
     val device: Boolean = false,
     /** What goes into the cart; 0 where Steam names nothing to buy. */
     val packageId: Int = 0,
+    /** Extra content of another game, which the lists would otherwise show as a game. */
+    val addon: Boolean = false,
 )
+
+/** One of the ways a game is sold: an edition or a set, a [bundle] to Steam's cart where it is one. */
+class Edition(val id: Int, val bundle: Boolean, val name: String, val price: String, val original: String?, val discount: Int)
+
+/** The store has no page to give for this game, in this country at least. */
+class NoStorePage : IOException("The store has no page for this game")
+
+/** The store answered with something else than what was asked for. */
+class StoreStatus(val code: Int) : IOException("HTTP $code")
 
 /** A shelf of the front page; [all] is the list of the store it is the top of. */
 class Shelf(val name: String, val items: List<Item>, val all: Filter)
@@ -80,6 +94,12 @@ class Product(
     val languages: String,
     val trailers: List<Trailer>,
     val needs: Needs,
+    /** The long description, without its pictures. */
+    val details: String,
+    val comingSoon: Boolean,
+    /** The game's demo, where it has one. */
+    val demo: Int?,
+    val addons: List<Int>,
 )
 
 /**
@@ -122,11 +142,12 @@ class StoreApi(private val context: Context, private val session: Session) {
             marks != null && (0 until marks.length()).any { marks.optInt(it) == 3 || marks.optInt(it) == 4 }
         }.map { it.optInt("appid") }.toSet()
         val devices = known.filter(::hardware).map { it.optInt("appid") }.toSet()
+        val addons = known.filter { it.optInt("type") == ADDON }.map { it.optInt("appid") }.toSet()
         return shelves.mapNotNull { (key, all) ->
             val shelf = reply.optJSONObject(key) ?: return@mapNotNull null
             val items = shelf.optJSONArray("items").objects().mapNotNull(::featured).distinctBy { it.appId }
                 .filterNot { it.appId in adult }
-                .map { if (it.appId in devices) it.copy(device = true) else it }
+                .map { it.copy(device = it.device || it.appId in devices, addon = it.appId in addons) }
             if (items.isEmpty()) null else Shelf(shelf.optString("name"), items, all)
         }
     }
@@ -219,7 +240,39 @@ class StoreApi(private val context: Context, private val session: Session) {
             cents = buy?.optLong("final_price_in_cents") ?: 0,
             device = hardware(game),
             packageId = buy?.optInt("packageid") ?: 0,
+            addon = game.optInt("type") == ADDON,
         )
+    }
+
+    /** Every edition and set the store sells the game in. */
+    fun editions(appId: Int): List<Edition> {
+        val input = JSONObject()
+            .put("ids", JSONArray().put(JSONObject().put("appid", appId)))
+            .put("context", query())
+            .put("data_request", JSONObject().put("include_all_purchase_options", true))
+        val reply = JSONObject(read("$API/IStoreBrowseService/GetItems/v1/?input_json=${encode(input.toString())}"))
+        val game = reply.getJSONObject("response").optJSONArray("store_items").objects().firstOrNull()
+        return game?.optJSONArray("purchase_options").objects().mapNotNull {
+            val bundle = it.optInt("bundleid")
+            val id = if (bundle != 0) bundle else it.optInt("packageid")
+            val name = it.optString("purchase_option_name")
+            val price = it.optString("formatted_final_price")
+            if (id == 0 || name.isEmpty() || price.isEmpty()) null else Edition(
+                id, bundle != 0, name, price,
+                it.optString("formatted_original_price").ifEmpty { null }, it.optInt("discount_pct"),
+            )
+        }
+    }
+
+    /**
+     * Adds a free game or a demo to the account, which the store's own buttons do on the website.
+     * One that is the account's already is no failure.
+     */
+    fun claim(appId: Int) {
+        SteamLink(session, SteamLink.loginId(context) xor CLAIM).use { link ->
+            val reply = link.apps.requestFreeLicense(appId).toFuture().get(30, TimeUnit.SECONDS)
+            if (reply.result != EResult.OK) throw IOException("Steam result ${reply.result}")
+        }
     }
 
     /**
@@ -285,11 +338,12 @@ class StoreApi(private val context: Context, private val session: Session) {
     /** What is in the account's cart: the numbers of the packages and bundles, one for each thing in it. */
     fun cart(): List<Int> = lines(JSONObject(read(cartAddress("GetCart") + "&input_json=${encode(wantedCart().toString())}")))
 
-    /** Puts a package into the cart, and returns what is in it then. */
-    fun addToCart(packageId: Int): List<Int> {
-        val input = wantedCart().put("items", JSONArray().put(JSONObject().put("packageid", packageId)))
+    /** Puts a package, or a [bundle], into the cart, and returns what is in it then. */
+    fun addToCart(id: Int, bundle: Boolean = false): List<Int> {
+        val line = JSONObject().put(if (bundle) "bundleid" else "packageid", id)
+        val input = wantedCart().put("items", JSONArray().put(line))
         val reply = JSONObject(read(cartAddress("AddItemsToCart"), "input_json=${encode(input.toString())}"))
-        return lines(reply).also { if (packageId !in it) throw IOException("The store did not take it") }
+        return lines(reply).also { if (id !in it) throw IOException("The store did not take it") }
     }
 
     private fun wantedCart() = JSONObject().put("user_country", country())
@@ -304,7 +358,7 @@ class StoreApi(private val context: Context, private val session: Session) {
     fun product(appId: Int): Product {
         val reply = JSONObject(read("$STORE/api/appdetails?appids=$appId&l=$language&cc=${country()}"))
         val data = reply.optJSONObject(appId.toString())?.optJSONObject("data")
-            ?: throw IOException("The store has no page for this game")
+            ?: throw NoStorePage()
         val price = data.optJSONObject("price_overview")
         val discount = price?.optInt("discount_percent") ?: 0
         val brief = runCatching { items(listOf(appId)).firstOrNull() }.getOrNull()
@@ -318,6 +372,7 @@ class StoreApi(private val context: Context, private val session: Session) {
             free = data.optBoolean("is_free"),
             review = brief?.review,
             device = data.optString("type") == "hardware",
+            addon = data.optString("type") == "dlc",
             // What the store's page offers first, and what its list of games says where the page is silent.
             packageId = data.optJSONArray("package_groups").objects().firstOrNull { it.optString("name") == "default" }
                 ?.optJSONArray("subs").objects().firstOrNull()?.optInt("packageid") ?: brief?.packageId ?: 0,
@@ -345,6 +400,12 @@ class StoreApi(private val context: Context, private val session: Session) {
                 )
             },
             needs = needs(appId, data),
+            details = data.optString("about_the_game").replace(PICTURES, ""),
+            comingSoon = data.optJSONObject("release_date")?.optBoolean("coming_soon") == true,
+            demo = data.optJSONArray("demos").objects().firstOrNull()?.optInt("appid")?.takeIf { it != 0 },
+            addons = data.optJSONArray("dlc").let { list ->
+                if (list == null) emptyList() else (0 until list.length()).map { list.optInt(it) }
+            },
         )
     }
 
@@ -405,7 +466,9 @@ class StoreApi(private val context: Context, private val session: Session) {
                 connection.setRequestProperty("Origin", STORE)
                 connection.outputStream.use { it.write(form.toByteArray()) }
             }
-            if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
+            // Steam may take a token back before its time. The next try gets a new one.
+            if (connection.responseCode == 401) WebSession.clear(context)
+            if (connection.responseCode != 200) throw StoreStatus(connection.responseCode)
             val text = connection.inputStream.bufferedReader().use { it.readText() }
             done = true
             return text
@@ -429,6 +492,14 @@ class StoreApi(private val context: Context, private val session: Session) {
         private const val REVIEWS = 4
         private const val VAC = 8
         private const val VR_ONLY = 54
+
+        /** What Steam files extra content under. */
+        private const val ADDON = 4
+
+        /** Sets this short sign-on apart from the ones that may be going on. */
+        private const val CLAIM = 0x2F4EE
+
+        private val PICTURES = Regex("<(img|video|source)[^>]*>|</video>")
 
         /** Steam Deck and Steam Machine. */
         private val MACHINES = setOf(1675200, 4165910)

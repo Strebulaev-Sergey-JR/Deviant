@@ -14,7 +14,7 @@
     <FrameLayout
         android:layout_width="44dp"
         android:layout_height="44dp"
-        android:background="@drawable/bg_panel"
+        android:background="@drawable/bg_avatar"
         android:clipToOutline="true">
 
         <ImageView
@@ -44,6 +44,16 @@
                 android:ellipsize="end"
                 android:maxLines="1" />
 
+            <ImageView
+                android:id="@+id/friend_muted"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginStart="8dp"
+                android:contentDescription="@string/chat_muted"
+                android:src="@drawable/ic_muted"
+                android:tint="?attr/textMuted"
+                android:visibility="gone" />
+
             <TextView
                 android:id="@+id/friend_time"
                 style="@style/Note"
@@ -68,6 +78,7 @@
     <TextView
         android:id="@+id/friend_unread"
         style="@style/Note"
+        android:layout_height="24dp"
         android:layout_marginStart="8dp"
         android:background="@drawable/bg_discount"
         android:gravity="center"

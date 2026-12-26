@@ -82,8 +82,9 @@ class Voice : Service() {
     /** Calls a friend with no screen of Steam's on view, over a game that goes on. */
     private fun dial(friend: Long, who: String?) {
         drop()
+        getSystemService(NotificationManager::class.java).cancel(FAILED_ID)
         begin(who, 0)
-        if (!foreground()) return toast(R.string.call_failed)
+        if (!foreground()) return failed(friend, who)
         val page = CallPage(
             this, friend,
             heard = {
@@ -91,7 +92,7 @@ class Voice : Service() {
                 tell()
             },
             ended = { reached ->
-                if (!reached) toast(R.string.call_failed)
+                if (!reached) failed(friend, who)
                 drop()
                 stopSelf()
             },
@@ -100,7 +101,29 @@ class Voice : Service() {
         line = page
     }
 
-    private fun toast(words: Int) = Toast.makeText(this, words, Toast.LENGTH_LONG).show()
+    /** A call that did not come about is said, with a way to try again that needs no screen. */
+    private fun failed(friend: Long, who: String?) {
+        Toast.makeText(this, R.string.call_failed, Toast.LENGTH_LONG).show()
+        val again = PendingIntent.getForegroundService(
+            this, 0,
+            Intent(this, Voice::class.java).setAction(DIAL).putExtra(EXTRA_FRIEND, friend).putExtra(EXTRA_NAME, who),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL, getString(R.string.steam_voice_on), NotificationManager.IMPORTANCE_LOW),
+        )
+        manager.notify(
+            FAILED_ID,
+            Notification.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.ic_call)
+                .setContentTitle(getString(R.string.call_failed))
+                .setContentText(who)
+                .setAutoCancel(true)
+                .addAction(Notification.Action.Builder(null, getString(R.string.try_again), again).build())
+                .build(),
+        )
+    }
 
     /** Ends whatever talk there is. */
     private fun drop() {
@@ -197,6 +220,7 @@ class Voice : Service() {
     companion object {
         private const val CHANNEL = "voice"
         private const val ID = 3
+        private const val FAILED_ID = 4
         private const val FILE = "talk"
         private const val MUTE = "mute"
         private const val SPEAKER = "speaker"

@@ -3,14 +3,19 @@ package app.gamedeck.play
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
+import app.gamedeck.Language
 import app.gamedeck.R
+import app.gamedeck.notice
 import app.gamedeck.showFullscreen
+import app.gamedeck.themed
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -22,8 +27,11 @@ import kotlin.concurrent.thread
  * account of any kind is needed; or through whatever the player picks, when that cannot be done.
  */
 object ReportDialog {
-    /** Kept until it is sent: a window closed by mistake must not cost what was typed. */
-    private var draft = ""
+    /**
+     * What has been typed, by what it is about. Kept until it is sent: a window closed by mistake must
+     * not cost it, and what was written about one game has no place in another's report.
+     */
+    private val drafts = HashMap<String, String>()
 
     fun show(activity: Activity, title: String, note: String) {
         val address = activity.getString(R.string.report_address)
@@ -33,7 +41,7 @@ object ReportDialog {
         val show = view.findViewById<Button>(R.id.report_show)
         val whole = view.findViewById<TextView>(R.id.report_text)
         view.findViewById<TextView>(R.id.report_intro).setText(if (address.isEmpty()) R.string.report_share_intro else R.string.report_intro)
-        message.setText(draft)
+        message.setText(drafts[title])
         val builder = AlertDialog.Builder(activity)
             .setTitle(R.string.send_report)
             .setView(view)
@@ -43,7 +51,7 @@ object ReportDialog {
         val dialog = builder.showFullscreen()
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         dialog.setCanceledOnTouchOutside(false)
-        dialog.setOnDismissListener { draft = message.text.toString() }
+        dialog.setOnDismissListener { drafts[title] = message.text.toString() }
         // Set after showing, so that a press does not close the window by itself.
         val send = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
         val other = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
@@ -52,6 +60,7 @@ object ReportDialog {
 
         // Reading the logs takes a moment.
         val app = activity.applicationContext
+        val spoken = Language.wrap(app)
         thread {
             val report = Report.text(app, title, note)
             activity.runOnUiThread {
@@ -68,21 +77,32 @@ object ReportDialog {
                 send.setOnClickListener {
                     if (address.isEmpty()) return@setOnClickListener elsewhere()
                     send.isEnabled = false
-                    status.visibility = View.GONE
+                    fun say(said: Int, colour: Int) {
+                        status.setText(said)
+                        status.setTextColor(colour)
+                        status.visibility = View.VISIBLE
+                    }
+                    say(R.string.report_sending, activity.themed(R.attr.textMuted))
                     val words = message.text.toString()
                     thread {
                         val number = post(address, title, words, report)
-                        activity.runOnUiThread {
-                            if (activity.isDestroyed) return@runOnUiThread
-                            if (number == null) {
+                        // Not the screen's own queue: the outcome is told also when the screen is gone.
+                        Handler(Looper.getMainLooper()).post {
+                            val open = dialog.isShowing && !activity.isDestroyed
+                            if (number != null) {
+                                if (open) {
+                                    message.setText("")
+                                    dialog.dismiss()
+                                }
+                                drafts.remove(title)
+                                Toast.makeText(app, spoken.getString(R.string.report_sent, number), Toast.LENGTH_LONG).show()
+                            } else if (open) {
                                 send.isEnabled = true
-                                status.setText(R.string.report_failed)
-                                status.visibility = View.VISIBLE
+                                say(R.string.report_failed, activity.getColor(R.color.caution))
+                            } else if (!activity.isDestroyed) {
+                                activity.notice(activity.getString(R.string.report_failed))
                             } else {
-                                message.setText("")
-                                dialog.dismiss()
-                                draft = ""
-                                Toast.makeText(activity, activity.getString(R.string.report_sent, number), Toast.LENGTH_LONG).show()
+                                Toast.makeText(app, spoken.getString(R.string.report_failed), Toast.LENGTH_LONG).show()
                             }
                         }
                     }

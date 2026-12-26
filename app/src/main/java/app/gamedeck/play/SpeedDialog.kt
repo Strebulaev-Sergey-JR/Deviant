@@ -40,12 +40,18 @@ fun chooseSpeed(activity: Activity, title: String, now: Int, done: (Int) -> Unit
         orientation = LinearLayout.VERTICAL
         setPadding(px(20), px(12), px(20), 0)
         addView(said, LinearLayout.LayoutParams(-1, -2))
-        addView(bar, LinearLayout.LayoutParams(-1, px(40)))
+        addView(bar, LinearLayout.LayoutParams(-1, px(44)))
+        val usual = TextView(activity).apply {
+            setTextAppearance(R.style.Note)
+            setText(R.string.speed_usual)
+            gravity = Gravity.CENTER
+        }
+        addView(usual, LinearLayout.LayoutParams(-1, -2))
     }
     AlertDialog.Builder(activity)
         .setTitle(title)
         .setView(frame)
-        .setPositiveButton(R.string.confirm) { _, _ -> done(chosen()) }
+        .setPositiveButton(R.string.done) { _, _ -> done(chosen()) }
         .setNegativeButton(android.R.string.cancel, null)
         .showFullscreen()
 }

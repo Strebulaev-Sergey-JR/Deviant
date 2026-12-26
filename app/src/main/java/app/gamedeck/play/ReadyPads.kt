@@ -46,7 +46,7 @@ object ReadyPads {
             button("A", -132, -94), button("B", -94, -140), button("X", -170, -140), button("Y", -132, -186),
             button("LB", 48, 92, 68, 36), button("LT", 48, 48, 68, 36), button("RB", -116, 92, 68, 36), button("RT", -116, 48, 68, 36),
             button("BACK", 132, 48, 46, 30), button("START", -178, 48, 46, 30),
-            button("L3", 190, -196, 40, 34), button("R3", -336, -82, 40, 34),
+            button("L3", 190, -196, 40), button("R3", -336, -88, 40),
         ),
         // Large buttons, for games that need no camera.
         listOf(
@@ -61,7 +61,7 @@ object ReadyPads {
             button("A", -244, -141), button("X", -222, -205), button("Y", -164, -241), button("B", -94, -233),
             button("LB", 142, 48, 84, 40), button("LT", 48, 48, 84, 40), button("RB", -226, 48, 84, 40), button("RT", -132, 48, 84, 40),
             button("BACK", 240, 48, 46, 30), button("START", -286, 48, 46, 30),
-            button("L3", 190, -196, 40, 34), button("R3", -236, -82, 40, 34),
+            button("L3", 190, -196, 40), button("R3", -236, -88, 40),
         ),
     )
 
@@ -90,8 +90,8 @@ object ReadyPads {
             button("KEYCODE_CTRL_LEFT", 126, 48, 68, 36), button("KEYCODE_SHIFT_LEFT", 48, 48, 68, 36),
             button("KEYCODE_R", -194, 48, 68, 36), button("KEYCODE_F", -116, 48, 68, 36),
             button("KEYCODE_ESCAPE", 204, 48, 46, 30), button("KEYCODE_TAB", -250, 48, 46, 30),
-            button("KEYCODE_1", 190, -86, 40, 38), button("KEYCODE_2", 236, -86, 40, 38),
-            button("KEYCODE_3", 282, -86, 40, 38), button("KEYCODE_4", 328, -86, 40, 38),
+            button("KEYCODE_1", 190, -88, 40), button("KEYCODE_2", 236, -88, 40),
+            button("KEYCODE_3", 282, -88, 40), button("KEYCODE_4", 328, -88, 40),
         ),
     )
 }

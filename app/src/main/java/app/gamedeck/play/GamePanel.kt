@@ -1,9 +1,7 @@
 package app.gamedeck.play
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognitionListener
@@ -15,32 +13,26 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.webkit.WebView
-import android.widget.BaseAdapter
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ListView
 import android.widget.ProgressBar
 import android.widget.TextView
 import app.gamedeck.Images
 import app.gamedeck.Library
 import app.gamedeck.R
 import app.gamedeck.Rows
+import app.gamedeck.ShellActivity
 import app.gamedeck.SteamWeb
 import app.gamedeck.px
-import app.gamedeck.showFullscreen
 import app.gamedeck.steam.ChatHost
 import app.gamedeck.steam.Conversation
-import app.gamedeck.steam.Friend
-import app.gamedeck.steam.Group
+import app.gamedeck.steam.FriendList
+import app.gamedeck.steam.FriendsHost
 import app.gamedeck.steam.Panel
 import app.gamedeck.steam.Peer
-import app.gamedeck.steam.Roster
 import app.gamedeck.steam.SteamPage
 import app.gamedeck.steam.Talks
-import app.gamedeck.steam.showPicture
 import app.gamedeck.steam.steamError
-import app.gamedeck.themed
 import app.gamedeck.toast
 import java.io.File
 
@@ -68,31 +60,27 @@ class GamePanel(
     /** A page of Steam that is on view: the guides, or what was linked to. */
     private var web: WebView? = null
     private var guides = false
-    private var roster = Roster(emptyList(), emptyList(), 0)
-    private var asking = false
-    private var again = false
-    private val later = Runnable { load() }
     private var listening: SpeechRecognizer? = null
 
     /** A keyboard on a low screen leaves room only for what is written and what was said. */
     private var tight = false
 
-    private val list = ListView(game).apply { divider = null }
-    private val friends = Panel(game, list, false, { !list.canScrollList(-1) }, ::load)
-
-    private val entries = ArrayList<Any>()
-    private val adapter = object : BaseAdapter() {
-        override fun getCount() = entries.size
-        override fun getItem(position: Int) = entries[position]
-        override fun getItemId(position: Int) = position.toLong()
-
-        override fun getView(position: Int, recycled: View?, parent: ViewGroup): View {
-            val row = recycled ?: game.layoutInflater.inflate(R.layout.item_friend, parent, false)
-            when (val entry = entries[position]) {
-                is Friend -> show(row, entry)
-                is Group -> show(row, entry)
-            }
-            return row
+    /** The same list of friends as in the app; none where nobody is signed in. */
+    private val friends: FriendList? by lazy {
+        chat?.let {
+            FriendList(object : FriendsHost {
+                override val activity: Activity get() = game
+                override val images: Images get() = this@GamePanel.images
+                override val voicePage = false
+                override fun talk(peer: Peer, name: String) = showTalk(peer, name)
+                override fun site(address: String, title: String) = page(address)
+                override fun call(friend: Long, name: String) {
+                    social.call(friend, name)
+                }
+                override fun settings(rows: Rows) {
+                    rows.toggle(R.drawable.ic_window, R.string.chat_popups, on = { social.popups }) { social.popups = it }
+                }
+            }, it)
         }
     }
 
@@ -119,22 +107,6 @@ class GamePanel(
         view.findViewById<View>(R.id.panel_guides).apply {
             visibility = if (game.appId > 0) View.VISIBLE else View.GONE
             setOnClickListener { showGuides() }
-        }
-        val header = LinearLayout(game).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(px(12), px(4), px(12), px(4))
-        }
-        Rows(header, compact = true).apply {
-            group()
-            toggle(R.drawable.ic_bell, R.string.chat_popups, on = { social.popups }) { social.popups = it }
-        }
-        list.addHeaderView(header, null, false)
-        list.adapter = adapter
-        list.setOnItemClickListener { _, _, position, _ ->
-            when (val entry = entries.getOrNull(position - list.headerViewsCount)) {
-                is Friend -> showTalk(Peer(entry.id), entry.name)
-                is Group -> open(entry)
-            }
         }
         chips()
         chat?.start()
@@ -173,8 +145,13 @@ class GamePanel(
         closeWeb()
         guides = false
         hideKeyboard()
-        put(friends.view)
-        if (chat == null) friends.empty(R.string.chat_empty, R.drawable.ic_people) else load()
+        val list = friends
+        if (list == null) {
+            put(Panel(game, FrameLayout(game), false, { false }) {}.apply { empty(R.string.chat_empty, R.drawable.ic_people) }.view)
+        } else {
+            put(list.view)
+            list.shown()
+        }
         view.findViewById<View>(R.id.panel_friends).requestFocus()
     }
 
@@ -187,6 +164,10 @@ class GamePanel(
         this.name = name
         val opened = Conversation(host, chat, peer, name)
         talk = opened
+        opened.named = {
+            this.name = opened.name
+            chrome()
+        }
         put(opened.view)
         opened.shown()
     }
@@ -280,110 +261,20 @@ class GamePanel(
 
     fun changed() {
         talk?.changed()
-        if (talk == null && !guides) {
-            view.removeCallbacks(later)
-            view.postDelayed(later, 600)
-        }
-    }
-
-    private fun load() {
-        val chat = chat ?: return
-        if (asking) {
-            again = true
-            return
-        }
-        asking = true
-        if (!friends.filled) friends.busy()
-        chat.friends { result ->
-            asking = false
-            result.onSuccess {
-                roster = it
-                friends.ready()
-                entries.clear()
-                // Who wrote comes first, then who is about.
-                entries.addAll(it.friends.sortedWith(compareByDescending<Friend> { friend -> friend.unread > 0 }.thenByDescending { friend -> friend.online }))
-                entries.addAll(it.groups)
-                adapter.notifyDataSetChanged()
-            }.onFailure { error -> friends.failed(steamError(error)) }
-            if (again) {
-                again = false
-                changed()
-            }
-        }
-    }
-
-    private fun show(row: View, friend: Friend) {
-        val doing = friend.game?.let { game.getString(R.string.chat_playing, it) }
-        val state = when {
-            friend.away -> R.string.chat_away
-            friend.online -> R.string.chat_online
-            else -> R.string.chat_offline
-        }
-        line(row, friend.name, doing ?: friend.last?.ifEmpty { null } ?: game.getString(state), friend.unread, doing != null)
-        val avatar = row.findViewById<ImageView>(R.id.friend_avatar)
-        avatar.imageTintList = null
-        avatar.scaleType = ImageView.ScaleType.FIT_CENTER
-        showPicture(avatar, friend.avatar, images, row.px(44))
-    }
-
-    private fun show(row: View, group: Group) {
-        line(row, group.name, group.last, group.unread, false)
-        val avatar = row.findViewById<ImageView>(R.id.friend_avatar)
-        if (group.avatar == null) {
-            avatar.tag = null
-            avatar.scaleType = ImageView.ScaleType.CENTER
-            avatar.imageTintList = ColorStateList.valueOf(row.context.themed(R.attr.textMuted))
-            avatar.setImageResource(R.drawable.ic_people)
-        } else {
-            avatar.imageTintList = null
-            avatar.scaleType = ImageView.ScaleType.FIT_CENTER
-            showPicture(avatar, group.avatar, images, row.px(44))
-        }
-    }
-
-    private fun line(row: View, name: String, said: String?, unread: Int, playing: Boolean) {
-        row.findViewById<TextView>(R.id.friend_name).text = name
-        row.findViewById<TextView>(R.id.friend_status).apply {
-            text = said
-            visibility = if (said == null) View.GONE else View.VISIBLE
-            setTextColor(context.themed(if (playing) R.attr.accent else R.attr.textMuted))
-        }
-        row.findViewById<View>(R.id.friend_time).visibility = View.GONE
-        row.findViewById<TextView>(R.id.friend_unread).apply {
-            text = unread.toString()
-            visibility = if (unread > 0) View.VISIBLE else View.GONE
-        }
-    }
-
-    private fun open(group: Group) {
-        val rooms = group.rooms
-        fun enter(index: Int) {
-            val room = rooms[index]
-            showTalk(Peer(group.id, room.id), if (room.name.isEmpty()) group.name else "${group.name} · ${room.name}")
-        }
-        if (rooms.size == 1) return enter(0)
-        if (rooms.isEmpty()) return
-        AlertDialog.Builder(game)
-            .setTitle(group.name)
-            .setItems(rooms.map { it.name.ifEmpty { group.name } }.toTypedArray()) { _, which -> enter(which) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .showFullscreen()
+        if (talk == null && !guides) friends?.changed()
     }
 
     private val host = object : ChatHost {
         override val activity: Activity get() = game
         override val images: Images get() = this@GamePanel.images
-
-        /** Choosing a photo would take the player out of the game, which then stops. */
-        override val photos = false
         override fun open(address: String) = page(address)
         override fun product(appId: Int) = page("${SteamPage.STORE}/app/$appId/")
-        override fun pickPhoto(done: (Uri) -> Unit) {}
+        override fun pickPhoto(done: (Uri) -> Unit) = social.pickPhoto(done)
         override fun gameName(appId: Int) = Library.cached(game, steamId).firstOrNull { it.appId == appId }?.name
 
-        /** One game at a time. */
+        /** The app's side asks before it quits one game to join another. */
         override fun join(appId: Int, connect: String) {
-            game.toast(R.string.chat_game_running)
+            game.startActivity(ShellActivity.joining(game, appId, connect))
         }
 
         override fun games() = Library.cached(game, steamId)
@@ -406,7 +297,7 @@ class GamePanel(
         }
         dictate.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_mic, 0, 0, 0)
         for (words in game.resources.getStringArray(R.array.chat_quick)) {
-            chip(words) { peer?.let { chat?.send(it, words) } }
+            chip(words) { talk?.say(words) }
         }
     }
 
@@ -470,7 +361,7 @@ class GamePanel(
     }
 
     fun close() {
-        view.removeCallbacks(later)
+        friends?.hidden()
         leaveTalk()
         closeWeb()
         hideKeyboard()

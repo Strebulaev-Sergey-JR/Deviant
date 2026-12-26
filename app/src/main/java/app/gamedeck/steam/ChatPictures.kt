@@ -76,13 +76,24 @@ private fun save(activity: Activity, address: String) {
 }
 
 /** The account's stickers, to choose one from. */
-fun pickSticker(activity: Activity, images: Images, names: List<String>, chosen: (String) -> Unit) {
+fun pickSticker(activity: Activity, images: Images, names: List<String>, chosen: (String) -> Unit) =
+    pick(activity, images, names, 88, { Rich.of(stickerMessage(it)).picture }, chosen)
+
+/** The account's emoticons, to choose one from. */
+fun pickFace(activity: Activity, images: Images, names: List<String>, chosen: (String) -> Unit) =
+    pick(activity, images, names, 48, Rich.Companion::face, chosen)
+
+/** A grid of pictures, [cell] density points each, to choose one of [names] from. */
+private fun pick(activity: Activity, images: Images, names: List<String>, cell: Int, address: (String) -> String?, chosen: (String) -> Unit) {
     val grid = GridView(activity).apply {
         numColumns = GridView.AUTO_FIT
-        columnWidth = px(88)
+        columnWidth = px(cell)
         stretchMode = GridView.STRETCH_COLUMN_WIDTH
         verticalSpacing = px(8)
+        clipToPadding = false
         setPadding(px(12), px(12), px(12), px(12))
+        // The system's own mark of where a gamepad stands is a sharp box.
+        setSelector(R.drawable.bg_row)
     }
     grid.adapter = object : BaseAdapter() {
         override fun getCount() = names.size
@@ -91,10 +102,11 @@ fun pickSticker(activity: Activity, images: Images, names: List<String>, chosen:
         override fun getView(position: Int, recycled: View?, parent: ViewGroup): View {
             val view = recycled as ImageView? ?: ImageView(activity).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                layoutParams = android.widget.AbsListView.LayoutParams(-1, px(88))
+                setPadding(px(6), px(6), px(6), px(6))
+                layoutParams = android.widget.AbsListView.LayoutParams(-1, px(cell))
             }
             view.contentDescription = names[position]
-            Rich.of(stickerMessage(names[position])).picture?.let { images.plain(view, it, view.px(88)) }
+            address(names[position])?.let { images.plain(view, it, view.px(cell)) }
             return view
         }
     }

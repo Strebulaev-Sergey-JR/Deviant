@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.text.TextPaint
+import android.util.TypedValue
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -18,6 +20,7 @@ import app.gamedeck.Session
 import app.gamedeck.SteamException
 import app.gamedeck.WebAsks
 import app.gamedeck.ask
+import app.gamedeck.refused
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -42,6 +45,8 @@ class SteamPage(
     val asks: WebAsks,
     /** Starts an installed game so that it joins a friend's. */
     private val joinGame: (Game, String) -> Unit,
+    /** Something may have been paid for: the library is to be read anew. */
+    private val bought: () -> Unit,
 ) {
     private val original = Look.steamOriginal(activity)
     val api = StoreApi(activity.applicationContext, session)
@@ -88,14 +93,24 @@ class SteamPage(
         view<View>(R.id.steam_back).setOnClickListener { back() }
         view<View>(R.id.steam_search).setOnClickListener { search() }
         view<View>(R.id.steam_cart).setOnClickListener { cartPage() }
-        view<View>(R.id.steam_more).setOnClickListener { if (stacks[tab].lastOrNull() !is Menu) push(Menu(this)) }
+        view<View>(R.id.steam_more).setOnClickListener {
+            // Over a conversation the button is that conversation's own.
+            val top = stacks[tab].lastOrNull()
+            if (top is Talk) top.menu() else if (top !is Menu) push(Menu(this))
+        }
         // A group's channel is talked in from the web chat's own list.
         view<View>(R.id.steam_call).setOnClickListener {
-            (stack.last() as? Talk)?.let { if (it.peer.group) chatPage() else call(it.peer.id, it.title) }
+            (stack.last() as? Talk)?.let {
+                // A group's name comes before that of the channel.
+                if (it.peer.group) chatPage(group = it.title.substringBefore(" · ")) else call(it.peer.id, it.title)
+            }
         }
         // The friend's name leads to their profile.
         view<View>(R.id.steam_title).setOnClickListener {
             (stack.lastOrNull() as? Talk)?.let { site(Profile.address(it.peer.id.toString()), it.title) }
+        }
+        tabs.addOnLayoutChangeListener { view, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft) view.post(::fitTabs)
         }
         chat.changed = {
             when (val top = onView) {
@@ -128,8 +143,17 @@ class SteamPage(
     fun hide() {
         visible = false
         root.visibility = View.GONE
-        onView?.hidden()
+        leaving()
         onView = null
+    }
+
+    /** The screen on view goes out of sight: one that money was paid on may have changed things. */
+    private fun leaving() {
+        if (paying && onView is WebScreen) {
+            countCart()
+            bought()
+        }
+        onView?.hidden()
     }
 
     /** The app is out of sight, or a game is about to start: nothing keeps running for Steam. */
@@ -141,6 +165,11 @@ class SteamPage(
 
     fun resume() {
         if (visible) render()
+        // Back from the bank's own app, perhaps.
+        if (paying) {
+            countCart()
+            bought()
+        }
         // Connected from the start, so that what is unread shows on the app's own tab.
         if (!original) {
             chat.start()
@@ -151,7 +180,7 @@ class SteamPage(
     private fun render() {
         val top = stack.last()
         if (onView !== top) {
-            onView?.hidden()
+            leaving()
             onView = null
         }
         if (frame.getChildAt(0) !== top.view) {
@@ -169,16 +198,20 @@ class SteamPage(
     /** One row: the tabs where a tab starts, and deeper the way back and where one is. */
     private fun chrome() {
         val top = stack.last()
-        val deeper = stack.size > 1 || top.cameFrom != 0
+        // A page that was followed somewhere from where a tab starts has a way back too.
+        val deeper = stack.size > 1 || top.cameFrom != 0 || (top as? WebScreen)?.inside == true
         val searching = top is Search
         bar.visibility = if (original) View.GONE else View.VISIBLE
         view<View>(R.id.steam_back).visibility = if (deeper) View.VISIBLE else View.GONE
         view<View>(R.id.steam_query).visibility = if (searching) View.VISIBLE else View.GONE
         // A conversation has the call in the place of what belongs to the store.
         val conversation = top is Talk
-        view<View>(R.id.steam_search).visibility = if (searching || conversation) View.GONE else View.VISIBLE
-        view<View>(R.id.steam_cart_box).visibility = if (conversation) View.GONE else View.VISIBLE
+        val shop = !conversation && (tab == STORE_TAB || top is ProductPage)
+        view<View>(R.id.steam_search).visibility = if (searching || !shop) View.GONE else View.VISIBLE
+        view<View>(R.id.steam_cart_box).visibility = if (shop) View.VISIBLE else View.GONE
         view<View>(R.id.steam_call).visibility = if (conversation) View.VISIBLE else View.GONE
+        // Its own list is what the button would open.
+        view<View>(R.id.steam_more).visibility = if (top is Menu) View.GONE else View.VISIBLE
         tabs.visibility = if (deeper || searching) View.GONE else View.VISIBLE
         view<TextView>(R.id.steam_title).apply {
             text = top.title ?: activity.getString(TITLES[tab])
@@ -188,6 +221,44 @@ class SteamPage(
             setBackgroundResource(if (isClickable) R.drawable.bg_row else 0)
         }
         segments.forEachIndexed { index, segment -> segment.isSelected = index == tab }
+        notice()
+    }
+
+    /** Over the friends: why word of new messages may not arrive, and the way to put it right. */
+    private fun notice() {
+        val wanted = !original && !signedOut && tab == CHAT && stack.size == 1
+        val trouble = if (wanted) ChatAlerts.trouble(activity) else null
+        val card = view<View>(R.id.steam_notice)
+        if (trouble == null) {
+            card.visibility = View.GONE
+            return
+        }
+        val blocked = trouble == ChatAlerts.Trouble.BLOCKED
+        view<TextView>(R.id.steam_notice_words).setText(if (blocked) R.string.notify_blocked else R.string.notify_stopped)
+        view<TextView>(R.id.steam_notice_fix).apply {
+            setText(if (blocked) R.string.notify_open_settings else R.string.notify_allow_battery)
+            setOnClickListener { ChatAlerts.fix(activity, trouble) }
+        }
+        view<View>(R.id.steam_notice_close).setOnClickListener {
+            ChatAlerts.dismiss(activity, trouble)
+            card.visibility = View.GONE
+        }
+        card.visibility = View.VISIBLE
+    }
+
+    /** The three tabs are written in one size: the largest at which the longest words still fit. */
+    private fun fitTabs() {
+        val room = tabs.width
+        if (room == 0) return
+        val metrics = activity.resources.displayMetrics
+        val paint = TextPaint(segments[0].paint)
+        var size = LARGEST_TAB
+        while (size > SMALLEST_TAB) {
+            paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size.toFloat(), metrics)
+            if (segments.sumOf { paint.measureText(it.text.toString()).toInt() + it.paddingStart + it.paddingEnd } <= room) break
+            size--
+        }
+        segments.forEach { it.setTextSize(TypedValue.COMPLEX_UNIT_SP, size.toFloat()) }
     }
 
     private fun badge() {
@@ -195,6 +266,7 @@ class SteamPage(
         fun counted(words: Int) = activity.getString(words).let { if (count > 0) "$it · $count" else it }
         segments[CHAT].text = counted(R.string.steam_chat)
         view<TextView>(R.id.tab_steam).text = counted(R.string.tab_steam)
+        tabs.post(::fitTabs)
     }
 
     /** A screen whose name arrived after it was opened. */
@@ -234,7 +306,16 @@ class SteamPage(
     /** False when there is nowhere left to go back to inside Steam. */
     fun back(): Boolean {
         val top = stack.lastOrNull() ?: return false
-        if (top.back()) return true
+        return top.back() || leaveTop()
+    }
+
+    /** For a screen that could tell only later that it had nowhere of its own to go back to. */
+    fun pop(screen: Screen) {
+        if (stack.lastOrNull() === screen) leaveTop()
+    }
+
+    private fun leaveTop(): Boolean {
+        val top = stack.lastOrNull() ?: return false
         val from = top.cameFrom
         if (stack.size > 1) {
             close(stack.removeAt(stack.lastIndex))
@@ -250,6 +331,7 @@ class SteamPage(
     }
 
     private fun close(screen: Screen) {
+        if (paying && screen is WebScreen) settle()
         screen.hidden()
         if (onView === screen) onView = null
         if (!screen.busy) screen.destroy()
@@ -257,11 +339,13 @@ class SteamPage(
 
     /**
      * Steam's own chat, for what the screens here do not do: talking by voice, group chats, sending
-     * pictures. With a [friend], their conversation in it, and a [call] to them if asked for.
+     * pictures. With a [friend], their conversation in it, and a [call] to them if asked for; with a
+     * [group]'s name, that group's.
      */
-    fun chatPage(friend: Long = 0, call: Boolean = false, name: String? = null) {
+    fun chatPage(friend: Long = 0, call: Boolean = false, name: String? = null, group: String? = null) {
         val screen = voice ?: VoiceScreen(this).also { voice = it }
         if (friend != 0L) screen.friend(friend, call, name)
+        if (group != null) screen.group(group)
         stacks.forEach { it.remove(screen) }
         if (!original) tab = CHAT
         if (stack.isEmpty()) stack.add(start(tab))
@@ -278,6 +362,11 @@ class SteamPage(
         voice?.heard()
     }
 
+    /** The page asked for the microphone and was not given it. */
+    fun unheard() {
+        voice?.refused()
+    }
+
     /** The talk was ended from outside its screen, which goes with it. */
     fun voiceEnded() {
         val screen = voice ?: return
@@ -287,10 +376,7 @@ class SteamPage(
     }
 
     private fun search() {
-        if (tab != STORE_TAB) {
-            tab = STORE_TAB
-            if (stack.isEmpty()) stack.add(start(tab))
-        }
+        // On top of where it was asked from, so that back returns there.
         val open = stack.indexOfLast { it is Search }
         if (open < 0) return push(Search(this))
         while (stack.lastIndex > open) close(stack.removeAt(stack.lastIndex))
@@ -302,7 +388,24 @@ class SteamPage(
     /** The store's games under [title], narrowed by [filter]. */
     fun browse(title: String, filter: Filter) = push(Browse(this, title, filter))
 
-    fun cartPage() = site("$STORE/cart/", activity.getString(R.string.steam_cart))
+    fun cartPage() {
+        // A cart that is open already is fetched anew, not covered by another.
+        val open = stack.indexOfLast { (it as? WebScreen)?.atCart == true }
+        if (open < 0) return site("$STORE/cart/", activity.getString(R.string.steam_cart))
+        while (stack.lastIndex > open) close(stack.removeAt(stack.lastIndex))
+        render()
+        (stack[open] as WebScreen).go("$STORE/cart/")
+    }
+
+    /** From the cart on to more shopping: the store's own tab, where it starts. */
+    fun shop() {
+        if (original) return
+        if (stack.size > 1 && stack.last() is WebScreen) close(stack.removeAt(stack.lastIndex))
+        tab = STORE_TAB
+        if (stack.isEmpty()) stack.add(start(tab))
+        while (stack.size > 1) close(stack.removeAt(stack.lastIndex))
+        render()
+    }
 
     private fun countCart() {
         if (signedOut || original) return
@@ -310,10 +413,27 @@ class SteamPage(
         ask({ api.cart() }) { result -> result.onSuccess { cart = it } }
     }
 
+    /** Set from the first page of paying until the player is elsewhere. */
+    private var paying = false
+
     /** A page of Steam has been shown: the cart may have changed on it. */
     fun visited(address: String?) {
-        val path = address?.takeIf { it.startsWith(STORE) }?.let { Uri.parse(it).path }.orEmpty()
-        if (path.startsWith("/cart") || path.startsWith("/checkout")) countCart()
+        val at = address?.let(Uri::parse) ?: return
+        val path = at.path.orEmpty()
+        val store = at.host == "store.steampowered.com"
+        if (at.host == "checkout.steampowered.com" || store && path.startsWith("/checkout")) {
+            paying = true
+            countCart()
+        } else {
+            if (paying) settle()
+            if (store && path.startsWith("/cart")) countCart()
+        }
+    }
+
+    private fun settle() {
+        paying = false
+        countCart()
+        bought()
     }
 
     fun product(appId: Int, from: Int = 0) {
@@ -323,16 +443,21 @@ class SteamPage(
 
     fun talk(peer: Peer, name: String) = push(Talk(this, peer, name))
 
-    /** The conversation with a friend, asked for from outside Steam's screens. */
-    fun openChat(friend: Long) {
-        if (original) return chatPage(friend)
+    /**
+     * A conversation asked for from outside Steam's screens. With its [name] known it opens at once,
+     * without waiting for the list of friends.
+     */
+    fun openChat(peer: Peer, name: String) {
+        if (original) return chatPage(if (peer.group) 0 else peer.id, group = name.takeIf { peer.group })
         tab = CHAT
         if (stack.isEmpty()) stack.add(start(tab))
         while (stack.size > 1) close(stack.removeAt(stack.lastIndex))
         render()
+        val known = name.ifEmpty { if (peer.group) "" else chat.friend(peer.id)?.name.orEmpty() }
+        if (known.isNotEmpty()) return talk(peer, known)
         chat.friends { result ->
-            val found = result.getOrNull()?.friends?.firstOrNull { it.id == friend }
-            if (found != null && tab == CHAT && stack.size == 1 && !activity.isDestroyed) talk(Peer(friend), found.name)
+            val found = result.getOrNull()?.friends?.firstOrNull { it.id == peer.id }
+            if (found != null && tab == CHAT && stack.size == 1 && !activity.isDestroyed) talk(peer, found.name)
         }
     }
 
@@ -465,6 +590,8 @@ class SteamPage(
         private const val SCREENS = "screens"
         private const val BASE = "base"
         private const val FROM = "from"
+        private const val LARGEST_TAB = 13
+        private const val SMALLEST_TAB = 9
 
         /** Test builds set this; see [chat]. */
         var stand: (() -> Talks)? = null
@@ -480,7 +607,7 @@ class SteamPage(
 
 /** What to say when Steam could not be asked. */
 fun steamError(error: Throwable): Int = when (error) {
-    is SteamException -> R.string.error_web_session
+    is SteamException -> if (error.refused) R.string.error_web_session else R.string.error_steam_busy
     is UnknownHostException, is SocketTimeoutException, is ConnectException -> R.string.error_network
     else -> R.string.error_steam
 }

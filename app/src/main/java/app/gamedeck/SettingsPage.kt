@@ -3,6 +3,7 @@ package app.gamedeck
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.AlertDialog
+import android.app.NotificationManager
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -13,12 +14,12 @@ import android.content.ClipboardManager
 import android.content.res.ColorStateList
 import android.graphics.Rect
 import android.view.View
-import android.view.ViewGroup
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
+import app.gamedeck.play.Report
 import java.io.File
 import java.util.concurrent.Executor
 
@@ -38,6 +39,8 @@ class SettingsPage(
     /** Whether the games' sizes are being added up, or the report of the launch test is open. */
     private var counting = false
     private var detailsShown = false
+
+    private var checkingSignIn = false
 
     init {
         fun showAccount() {
@@ -69,6 +72,15 @@ class SettingsPage(
         rows.group(R.string.settings_app)
         rows.action(R.drawable.ic_language, R.string.language, value = { Language.current(activity) }) { Language.choose(activity) }
         val version = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName
+        // Asked for once, and a player who said no has to be able to change his mind.
+        rows.action(
+            R.drawable.ic_bell, R.string.notifications_row, R.string.notifications_row_note,
+            value = { activity.getString(if (notifications()) R.string.on else R.string.off) },
+        ) {
+            activity.startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName),
+            )
+        }
         rows.action(R.drawable.ic_update, R.string.version_label, R.string.version_note, value = { version }) {
             activity.toast(R.string.checking_updates)
             Updater.check(activity)
@@ -91,6 +103,9 @@ class SettingsPage(
         rows.group(R.string.settings_diagnostics)
         rows.action(R.drawable.ic_window, R.string.steam_client, R.string.steam_client_note, done = openSteam)
         rows.action(R.drawable.ic_test, R.string.windows_test, R.string.windows_test_note) { askTest() }
+        rows.action(R.drawable.ic_warning, R.string.report_problem, R.string.report_problem_note) {
+            Report.send(activity, activity.getString(R.string.app_name))
+        }
 
         val account = Rows(view(R.id.settings_account))
         account.group()
@@ -106,6 +121,39 @@ class SettingsPage(
             activity.getSystemService(ClipboardManager::class.java)
                 .setPrimaryClip(ClipData.newPlainText(activity.getString(R.string.windows_test), WindowsTest.report))
         }
+        // Back from Android's settings the row says what was chosen there.
+        view<View>(R.id.settings_page).viewTreeObserver.addOnWindowFocusChangeListener { if (it) rows.refresh() }
+    }
+
+    private fun notifications() = activity.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+
+    /** Says under the account's name whether Steam takes the sign-in, as Steam itself answers now. */
+    private fun checkSignIn() {
+        if (checkingSignIn) return
+        val now = SignIn.session ?: session
+        if (now.expiresAt in 1..System.currentTimeMillis() / 1000) return showSignIn(R.string.sign_in_refused, R.color.caution)
+        checkingSignIn = true
+        showSignIn(R.string.sign_in_checking)
+        worker.execute {
+            val answer = runCatching { SteamAuthApi.check(now.refreshToken, now.steamId) }
+            activity.runOnUiThread {
+                checkingSignIn = false
+                if (activity.isDestroyed) return@runOnUiThread
+                val failure = answer.exceptionOrNull()
+                when {
+                    failure == null -> showSignIn(R.string.signed_in)
+                    failure is SteamException && failure.refused -> showSignIn(R.string.sign_in_refused, R.color.caution)
+                    // Without an answer nothing is claimed either way.
+                    else -> showSignIn(R.string.sign_in_unchecked)
+                }
+            }
+        }
+    }
+
+    private fun showSignIn(words: Int, colour: Int? = null) {
+        val state = view<TextView>(R.id.account_state)
+        state.setText(words)
+        state.setTextColor(colour?.let(activity::getColor) ?: activity.themed(R.attr.textMuted))
     }
 
     private fun theme() {
@@ -191,46 +239,55 @@ class SettingsPage(
     }
 
     private fun showStorage(games: List<Stored>) {
+        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val dialog = AlertDialog.Builder(activity)
             .setTitle(freeSpace())
             .setPositiveButton(R.string.close, null)
             .setNeutralButton(R.string.storage_android) { _, _ ->
                 runCatching { activity.startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) }
             }
+            .setNegativeButton(R.string.kept_saves) { _, _ ->
+                val app = activity.applicationContext
+                activity.showKeptSaves(worker) { Library.owned(app, session.steamId, it)?.name ?: it.toString() }
+            }
         if (games.isEmpty()) {
             dialog.setMessage(R.string.none_on_phone)
         } else {
-            val names = games.map { it.game?.name ?: it.appId.toString() }
-            val list = object : ArrayAdapter<String>(activity, R.layout.choice, R.id.choice_name, names) {
-                // One the account does not list has no page to open.
-                override fun areAllItemsEnabled() = false
-                override fun isEnabled(position: Int) = games[position].game != null
-
-                override fun getView(position: Int, recycled: View?, parent: ViewGroup): View =
-                    super.getView(position, recycled, parent).apply {
-                        findViewById<View>(R.id.choice_mark).visibility = View.GONE
-                        findViewById<View>(R.id.choice_swatch).visibility = View.GONE
-                        val stored = games[position]
-                        val size = activity.size(stored.bytes)
-                        findViewById<TextView>(R.id.choice_note).text =
-                            if (stored.partly) "$size · ${activity.getString(R.string.filter_unfinished)}" else size
-                    }
-            }
-            dialog.setAdapter(list) { _, which -> games[which].game?.let(openGame) }
+            dialog.setView(ScrollView(activity).apply { addView(list) })
         }
-        dialog.showFullscreen()
+        val shown = dialog.showFullscreen()
+        for (stored in games) {
+            val row = activity.layoutInflater.inflate(R.layout.item_stored, list, false)
+            val name = stored.game?.name ?: stored.appId.toString()
+            row.findViewById<TextView>(R.id.stored_name).text = name
+            val size = activity.size(stored.bytes)
+            row.findViewById<TextView>(R.id.stored_size).text =
+                if (stored.partly) "$size · ${activity.getString(R.string.filter_unfinished)}" else size
+            // One the account does not list has no page to open.
+            stored.game?.let { game ->
+                row.findViewById<View>(R.id.stored_game).setOnClickListener {
+                    shown.dismiss()
+                    openGame(game)
+                }
+            }
+            row.findViewById<View>(R.id.stored_delete).setOnClickListener {
+                shown.dismiss()
+                // The list is made anew without it.
+                activity.askToDeleteGame(stored.appId, name, worker, done = ::countGames)
+            }
+            list.addView(row)
+        }
     }
 
     /** The first run downloads what runs Windows, which is asked about before it starts. */
     private fun askTest() {
-        if (!Phone.canPlay) return activity.toast(Phone.verdict)
+        if (!Phone.canPlay) return activity.notice(activity.getString(Phone.verdict))
         val download = if (WindowsTest.running) 0L else WindowsRuntime.toDownload(activity)
         if (download == 0L) return startTest()
         // Said here, as the report that would say it is closed.
         val missing = WindowsRuntime.missing(activity)
         if (activity.filesDir.usableSpace < missing) {
-            val words = activity.getString(R.string.error_space, activity.size(missing))
-            return Toast.makeText(activity, words, Toast.LENGTH_LONG).show()
+            return activity.notice(activity.getString(R.string.error_space, activity.size(missing)))
         }
         activity.ask(
             activity.getString(R.string.windows_test_question, activity.size(download)),
@@ -262,7 +319,11 @@ class SettingsPage(
 
     private fun <T : View> view(id: Int): T = activity.findViewById(id)
 
-    fun refresh() = rows.refresh()
+    /** The page has come into view. */
+    fun refresh() {
+        rows.refresh()
+        checkSignIn()
+    }
 
     /** The player is told whether it works; what the programs said stays closed until he asks. */
     fun showWindowsTest() {

@@ -2,8 +2,15 @@ package app.gamedeck.play
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
+import android.content.pm.ActivityInfo
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.text.InputType
 import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -55,7 +62,12 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         ) {
             activity.choose(
                 activity.getString(R.string.option_preset), presets.asList(), Preset.of(settings)?.ordinal ?: -1, told.asList(),
-            ) { save(Preset.entries[it].apply(settings)) }
+            ) {
+                fun take() = save(Preset.entries[it].apply(settings))
+                // Settings changed by hand are not thrown away without a word.
+                if (Preset.of(settings) != null) take()
+                else activity.ask(activity.getString(R.string.preset_replace_question), R.string.pad_replace) { take() }
+            }
         }
 
         rows.group()
@@ -79,6 +91,10 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         pick(rows, R.drawable.ic_gamepad, R.string.controls, R.string.controls_note, R.array.controls, { it.controls.ordinal }) {
             settings.copy(controls = Controls.entries[it])
         }
+        rows.action(
+            R.drawable.ic_touch, R.string.edit_controls, R.string.edit_controls_before,
+            shown = { settings.controls != Controls.HIDDEN },
+        ) { editControls() }
 
         rows.group()
         var fold: View? = null
@@ -105,7 +121,10 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
             settings.copy(tilting = Tilting.entries[it])
         }
         switch(R.drawable.ic_bolt, R.string.vibration, R.string.vibration_note, { it.vibration }) { settings.copy(vibration = it) }
-        advanced.action(R.drawable.ic_gamepad, R.string.controller_buttons, R.string.controller_buttons_note, value = { padButtonWords(activity, settings) }) {
+        advanced.action(
+            R.drawable.ic_gamepad, R.string.controller_buttons, R.string.controller_buttons_note,
+            shown = { Gamepads.present() }, value = { padButtonWords(activity, settings) },
+        ) {
             choosePadButtons(activity, { settings }, ::save)
         }
 
@@ -247,12 +266,41 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         ) { save(settings.copy(program = programs.getOrNull(it - 1))) }
     }
 
+    /** The editor of the buttons over the game, without the game: sideways, as they will be seen. */
+    private fun editControls() {
+        val screen = Dialog(activity, android.R.style.Theme_Material_NoActionBar_Fullscreen)
+        val editor = PadEditor(activity, appId, settings.controls == Controls.KEYS) { screen.dismiss() }
+        val turned = activity.requestedOrientation
+        screen.setContentView(editor)
+        screen.setOnDismissListener {
+            // "Back" closes the window without the editor's own button, and what was moved stays moved.
+            editor.save()
+            activity.requestedOrientation = turned
+        }
+        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        screen.show()
+        screen.window?.run {
+            setBackgroundDrawable(ColorDrawable(Color.BLACK))
+            setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+            // The game reaches under the camera, so the buttons are placed on as much.
+            attributes = attributes.also {
+                it.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            setDecorFitsSystemWindows(false)
+            insetsController?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            insetsController?.hide(WindowInsets.Type.systemBars())
+        }
+    }
+
     private fun editArguments() {
         val field = EditText(activity).apply {
             setText(settings.arguments)
             setHint(R.string.arguments_hint)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            setBackgroundResource(R.drawable.bg_input)
+            minHeight = px(52)
+            setPadding(px(20), px(12), px(20), px(12))
         }
         // In line with the title above it.
         val frame = FrameLayout(activity).apply {
@@ -262,7 +310,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         AlertDialog.Builder(activity)
             .setTitle(R.string.option_arguments)
             .setView(frame)
-            .setPositiveButton(R.string.confirm) { _, _ -> save(settings.copy(arguments = field.text.toString().trim())) }
+            .setPositiveButton(R.string.save_typed) { _, _ -> save(settings.copy(arguments = field.text.toString().trim())) }
             .setNegativeButton(android.R.string.cancel, null)
             .showFullscreen()
     }

@@ -20,8 +20,9 @@ import java.util.UUID
 object ChatUpload {
     private const val CHAT = "https://steamcommunity.com/chat"
     private const val LARGEST = 2048
+    private const val PIECE = 32 * 1024
 
-    fun send(context: Context, web: WebSession, picture: Uri, peer: Peer) {
+    fun send(context: Context, web: WebSession, picture: Uri, peer: Peer, progress: (percent: Int) -> Unit) {
         val source = ImageDecoder.createSource(context.contentResolver, picture)
         val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             val wide = info.size.width
@@ -59,7 +60,17 @@ object ChatUpload {
             val one = headers.getJSONObject(i)
             put.setRequestProperty(one.getString("name"), one.getString("value"))
         }
-        put.outputStream.use { it.write(data) }
+        // Sent piece by piece and unbuffered, so that how far it is can be told.
+        put.setFixedLengthStreamingMode(data.size)
+        put.outputStream.use { out ->
+            var from = 0
+            while (from < data.size) {
+                val length = minOf(PIECE, data.size - from)
+                out.write(data, from, length)
+                from += length
+                progress((from * 100L / data.size).toInt())
+            }
+        }
         if (put.responseCode !in 200..299) throw IOException("HTTP ${put.responseCode}")
 
         val to = if (peer.group) {

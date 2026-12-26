@@ -19,7 +19,9 @@ class HeroLayout(context: Context, attrs: AttributeSet?) : FrameLayout(context, 
         val available = MeasureSpec.getSize(widthMeasureSpec)
         // The library's banner leaves room for the games below it.
         val percent = if (id == R.id.resume) 36 else 50
-        val height = min(available * 215 / 460, resources.displayMetrics.heightPixels * percent / 100)
+        var height = min(available * 215 / 460, resources.displayMetrics.heightPixels * percent / 100)
+        // Sideways it is low, so that covers are in view under it.
+        if (id == R.id.resume && !resources.configuration.isPortrait) height = min(height, (112 * resources.displayMetrics.density).toInt())
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
     }
 }

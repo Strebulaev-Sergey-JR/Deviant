@@ -13,9 +13,11 @@ import app.gamedeck.R
 /**
  * The app's own screen of a talk: who with and for how long, the microphone, the speaker, the end,
  * and how loud the friend and the game are, each by Android's own volume for it. [page] shows
- * Steam's page of the talk where there is one; [over] is told once the talk has ended.
+ * Steam's page of the talk where there is one; [over] is told once the talk has ended, or a call
+ * that never came about is closed. With [calling], the name of who is being called, it waits for the
+ * talk to begin and says so.
  */
-class CallView(parent: ViewGroup, page: (() -> Unit)? = null, private val over: () -> Unit) {
+class CallView(parent: ViewGroup, page: (() -> Unit)? = null, private val calling: String? = null, private val over: () -> Unit) {
     private val context: Context = parent.context
     val view: View = LayoutInflater.from(context).inflate(R.layout.view_call, parent, false)
     private val audio = context.getSystemService(AudioManager::class.java)
@@ -23,6 +25,8 @@ class CallView(parent: ViewGroup, page: (() -> Unit)? = null, private val over: 
     private val time: TextView = view.findViewById(R.id.call_time)
     private val microphone: TextView = view.findViewById(R.id.call_microphone)
     private val speaker: TextView = view.findViewById(R.id.call_speaker)
+    private val end: TextView = view.findViewById(R.id.call_end)
+    private var lost = false
     private val voice: SeekBar = view.findViewById(R.id.call_voice_volume)
     private val game: SeekBar = view.findViewById(R.id.call_game_volume)
 
@@ -40,7 +44,9 @@ class CallView(parent: ViewGroup, page: (() -> Unit)? = null, private val over: 
     init {
         microphone.setOnClickListener { Voice.toggleMicrophone(context) }
         speaker.setOnClickListener { Voice.toggleSpeaker(context) }
-        view.findViewById<View>(R.id.call_end).setOnClickListener { Voice.leave(context) }
+        end.setOnClickListener {
+            if (calling != null && Voice.current(context) == null) over() else Voice.leave(context)
+        }
         view.findViewById<View>(R.id.call_page).apply {
             visibility = if (page == null) View.GONE else View.VISIBLE
             setOnClickListener { page?.invoke() }
@@ -49,13 +55,29 @@ class CallView(parent: ViewGroup, page: (() -> Unit)? = null, private val over: 
         slider(game, AudioManager.STREAM_MUSIC)
         view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
-                tick.run()
+                if (!lost) tick.run()
             }
 
             override fun onViewDetachedFromWindow(v: View) {
                 view.removeCallbacks(tick)
             }
         })
+    }
+
+    /** The call did not come about: said here, with [again] to try once more. */
+    fun fail(again: () -> Unit) {
+        lost = true
+        view.removeCallbacks(tick)
+        name.text = calling?.ifEmpty { null } ?: context.getString(R.string.steam_voice_title)
+        time.setText(R.string.call_failed)
+        time.setTextColor(context.getColor(R.color.danger))
+        microphone.visibility = View.GONE
+        speaker.visibility = View.GONE
+        end.setText(R.string.close)
+        view.findViewById<View>(R.id.call_retry).apply {
+            visibility = View.VISIBLE
+            setOnClickListener { again() }
+        }
     }
 
     private fun slider(bar: SeekBar, stream: Int) {
@@ -78,6 +100,15 @@ class CallView(parent: ViewGroup, page: (() -> Unit)? = null, private val over: 
         if (!voice.isPressed) voice.progress = audio.getStreamVolume(AudioManager.STREAM_VOICE_CALL)
         if (!game.isPressed) game.progress = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
         val talk = Voice.current(context)
+        // Nothing to turn down or off before there is a talk.
+        val waiting = talk == null && calling != null && !seen
+        microphone.visibility = if (waiting) View.GONE else View.VISIBLE
+        speaker.visibility = microphone.visibility
+        if (waiting) {
+            name.text = calling?.ifEmpty { null } ?: context.getString(R.string.steam_voice_title)
+            time.setText(R.string.call_calling)
+            return
+        }
         if (talk == null) {
             // A call just made takes a moment to be there.
             if (seen || ++waited > PATIENCE) {

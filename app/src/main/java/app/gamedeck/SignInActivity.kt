@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.drawable.BitmapDrawable
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -13,9 +14,15 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 
 class SignInActivity : Activity() {
     private var shownUrl: String? = null
+
+    /** Whether the password or the Steam Guard code is asked for, from where "back" leads to the code. */
+    private var awayFromQr = false
+    private var backToQr: OnBackInvokedCallback? = null
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(Language.wrap(base))
 
@@ -58,6 +65,24 @@ class SignInActivity : Activity() {
         view<LinearLayout>(R.id.sign_in_root), view(R.id.qr_card), view(R.id.form), config.isPortrait,
     )
 
+    private fun holdBack(on: Boolean) {
+        awayFromQr = on
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || on == (backToQr != null)) return
+        backToQr = if (on) {
+            OnBackInvokedCallback { SignIn.showQr() }.also {
+                onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, it)
+            }
+        } else {
+            backToQr?.let(onBackInvokedDispatcher::unregisterOnBackInvokedCallback)
+            null
+        }
+    }
+
+    @Deprecated("Only called below Android 13")
+    override fun onBackPressed() {
+        if (awayFromQr) SignIn.showQr() else super.onBackPressed()
+    }
+
     override fun onStart() {
         super.onStart()
         SignIn.attach(this, ::render)
@@ -83,6 +108,7 @@ class SignInActivity : Activity() {
             return
         }
         if (!built) build()
+        holdBack(state is SignInState.Password || state is SignInState.Guard)
         show(R.id.qr_card, state is SignInState.Qr || state is SignInState.Loading)
         show(R.id.intro, state is SignInState.Qr || state is SignInState.Loading)
         show(R.id.password_panel, state is SignInState.Password)

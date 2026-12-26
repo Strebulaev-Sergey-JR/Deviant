@@ -4,32 +4,48 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.InsetDrawable
 import android.net.Uri
 import android.text.Editable
-import android.text.SpannableString
+import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.TextPaint
 import android.text.TextWatcher
 import android.text.format.DateUtils
 import android.text.method.LinkMovementMethod
 import android.text.style.ClickableSpan
+import android.text.style.DynamicDrawableSpan
+import android.text.style.ForegroundColorSpan
+import android.text.style.ImageSpan
+import android.text.style.StrikethroughSpan
+import android.text.style.StyleSpan
+import android.text.style.TypefaceSpan
 import android.text.style.URLSpan
+import android.text.style.UnderlineSpan
 import android.text.util.Linkify
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.AbsListView
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import app.gamedeck.Images
+import app.gamedeck.Profile
 import app.gamedeck.R
 import app.gamedeck.SteamWeb
 import app.gamedeck.ask
 import app.gamedeck.px
 import app.gamedeck.showFullscreen
+import app.gamedeck.themed
 import app.gamedeck.toast
 
 /** What a conversation needs of whoever shows it: the app, or a game. */
@@ -58,46 +74,121 @@ interface ChatHost {
     /** The games lately played, to invite a friend to one of them. */
     fun games(): List<Pair<Int, String>>
     fun describe(error: Throwable): Int
+
+    /** The friend is no friend any more: there is nothing to stay for. */
+    fun left() {}
 }
 
 /** What was written with one friend or in one group, and the line to write in. */
-class Conversation(private val host: ChatHost, private val talks: Talks, val peer: Peer, private val name: String) {
+class Conversation(private val host: ChatHost, private val talks: Talks, val peer: Peer, name: String) {
     private val activity = host.activity
     private val content = activity.layoutInflater.inflate(R.layout.page_talk, null)
     private val list: ListView = content.findViewById(R.id.talk_messages)
     private val line: EditText = content.findViewById(R.id.talk_line)
+    private val search: EditText = content.findViewById(R.id.talk_search)
+    private val older: TextView = content.findViewById(R.id.talk_older)
+    private val down: TextView = content.findViewById(R.id.talk_down)
     private val rows = Listed<Message>(R.layout.item_message, ::row)
-    private val panel = Panel(activity, content, false, { !list.canScrollVertically(-1) && !talks.hasOlder(peer) }, ::load)
-    val view get() = panel.view
+    private val panel: Panel
+    val view get() = content
+
+    /** The friend's name, or the group's, as it is known by now. */
+    var name = name
+        private set
+
+    /** Hears of a name that was learnt after the conversation was opened. */
+    var named: () -> Unit = {}
+
     private var fetching = false
+    private var olderFailed = false
+    private var unreachable = false
     private var tight = false
+    private var query = ""
+
+    /** The player is at the newest message, and stays there whatever comes or changes size. */
+    private var following = true
+    private var touching = false
+    private var height = 0
+
+    /** Whether what was there has been read, so that what comes now is new. */
+    private var settled = false
+    private var unreadAtOpen = 0
+
+    /** The message the new ones begin with. */
+    private var divider: Any? = null
+    private var unseen = 0
+
+    /** The hidden stretches the player has looked into. */
+    private val revealed = HashSet<Any>()
+    private val redraw: () -> Unit = { rows.notifyDataSetChanged() }
+
+    private val drafts = ChatAlerts.settings(activity)
+    private val draft = "${Chat.DRAFT}${peer.id}_${peer.room}"
 
     init {
+        // The pull, the skeleton and the words of a failure stand in the place of the messages only:
+        // the line to write in is there all along.
+        val box = content.findViewById<View>(R.id.talk_box)
+        val holder = box.parent as ViewGroup
+        holder.removeView(box)
+        panel = Panel(activity, box, false, { !list.canScrollVertically(-1) }, ::load)
+        holder.addView(panel.view, 0, FrameLayout.LayoutParams(-1, -1))
+
         list.adapter = rows
         list.setOnScrollListener(object : AbsListView.OnScrollListener {
-            override fun onScrollStateChanged(view: AbsListView, state: Int) {}
+            override fun onScrollStateChanged(view: AbsListView, state: Int) {
+                touching = state != AbsListView.OnScrollListener.SCROLL_STATE_IDLE
+                if (!touching) follow(atEnd())
+            }
 
             override fun onScroll(view: AbsListView, first: Int, visible: Int, total: Int) {
-                if (first == 0 && total > 0) view.post(::earlier)
+                // A list made smaller by the keyboard has not been scrolled by anyone.
+                if (view.height == height && (touching || !view.isInTouchMode)) follow(atEnd())
+                if (first == 0 && total > 0 && !olderFailed && query.isEmpty()) view.post { earlier(asked = false) }
             }
         })
+        list.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            if (bottom - top == height) return@addOnLayoutChangeListener
+            height = bottom - top
+            if (following) list.post(::toEnd)
+        }
         content.findViewById<View>(R.id.talk_attach).setOnClickListener { attach() }
+        content.findViewById<View>(R.id.talk_faces).setOnClickListener { faces() }
         content.findViewById<View>(R.id.talk_send).setOnClickListener { write() }
         content.findViewById<View>(R.id.talk_invite).setOnClickListener { invite() }
+        content.findViewById<View>(R.id.talk_link).setOnClickListener { load() }
+        content.findViewById<View>(R.id.talk_search_close).setOnClickListener { closeSearch() }
+        older.setOnClickListener { earlier(asked = true) }
+        down.setOnClickListener { toEnd() }
+        search.addTextChangedListener(watcher { text ->
+            query = text.trim()
+            if (panel.filled) show()
+        })
         line.setOnEditorActionListener { _, action, _ -> (action == EditorInfo.IME_ACTION_SEND).also { if (it) write() } }
-        line.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(text: CharSequence, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(text: CharSequence, start: Int, before: Int, count: Int) {
-                if (text.isNotBlank()) talks.typing(peer)
+        // What was not sent last time is where it was left.
+        line.setText(drafts.getString(draft, ""))
+        line.setSelection(line.length())
+        line.addTextChangedListener(watcher { text ->
+            if (text.isBlank()) drafts.edit().remove(draft).apply()
+            else {
+                drafts.edit().putString(draft, text).apply()
+                talks.typing(peer)
             }
-
-            override fun afterTextChanged(text: Editable) {}
         })
     }
 
+    private fun watcher(changed: (String) -> Unit) = object : TextWatcher {
+        override fun beforeTextChanged(text: CharSequence, start: Int, count: Int, after: Int) {}
+        override fun onTextChanged(text: CharSequence, start: Int, before: Int, count: Int) = changed(text.toString())
+        override fun afterTextChanged(text: Editable) {}
+    }
+
     fun shown() {
+        // Asked before the reading says there is nothing unread.
+        unreadAtOpen = talks.unread(peer)
         talks.reading = peer
         talks.read(peer)
+        who()
         load()
     }
 
@@ -107,6 +198,8 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
     }
 
     fun changed() {
+        who()
+        banner()
         if (panel.filled) show()
     }
 
@@ -114,63 +207,228 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
     fun compact(on: Boolean) {
         if (tight == on) return
         tight = on
-        if (panel.filled) strip()
+        who()
+        strip()
     }
 
-    /** Words that were spoken, for the player to look over and send. */
+    /** Words that were spoken or picked, for the player to look over and send. */
     fun say(words: String) {
         if (line.text.isNotEmpty() && !line.text.endsWith(" ")) line.append(" ")
         line.append(words)
         line.setSelection(line.length())
     }
 
+    /** True if there was a search to leave. */
+    fun back(): Boolean {
+        if (content.findViewById<View>(R.id.talk_search_row).visibility != View.VISIBLE) return false
+        closeSearch()
+        return true
+    }
+
+    /** What can be done with the friend or the group this is. */
+    fun menu() {
+        val choices = mutableListOf(Choice(R.drawable.ic_search, R.string.chat_search_here, done = ::openSearch))
+        if (!peer.group) {
+            choices.add(0, Choice(R.drawable.ic_person, R.string.steam_profile) { host.open(Profile.address(peer.id.toString())) })
+            choices.add(1, Choice(R.drawable.ic_bell, R.string.chat_notifications) { ChatAlerts.muting(activity, talks, peer.id, name) {} })
+            choices += Choice(R.drawable.ic_delete, R.string.chat_remove, danger = true, done = ::remove)
+        }
+        activity.actions(name, choices)
+    }
+
+    private fun remove() = activity.ask(activity.getString(R.string.chat_remove_ask, name), R.string.chat_remove) {
+        talks.remove(peer.id) { result ->
+            if (activity.isDestroyed) return@remove
+            result.onSuccess { host.left() }.onFailure { activity.toast(host.describe(it)) }
+        }
+    }
+
+    private fun openSearch() {
+        content.findViewById<View>(R.id.talk_search_row).visibility = View.VISIBLE
+        search.requestFocus()
+        activity.getSystemService(InputMethodManager::class.java).showSoftInput(search, 0)
+    }
+
+    private fun closeSearch() {
+        content.findViewById<View>(R.id.talk_search_row).visibility = View.GONE
+        activity.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(search.windowToken, 0)
+        following = true
+        search.setText("")
+    }
+
     private fun load() {
+        // What is held already is shown while it is read anew.
+        if (!panel.filled && talks.talk(peer).isNotEmpty()) {
+            panel.ready()
+            show()
+        }
         if (!panel.filled) panel.busy()
         talks.history(peer) { result ->
             result.onSuccess {
+                unreachable = false
                 panel.ready()
+                if (unreadAtOpen > 0) {
+                    divider = talks.talk(peer).filter { !it.mine }.takeLast(unreadAtOpen).firstOrNull()?.let(::key)
+                    unreadAtOpen = 0
+                    rows.notifyDataSetChanged()
+                }
                 show()
-            }.onFailure { panel.failed(host.describe(it)) }
+                settled = true
+            }.onFailure {
+                // Old messages left standing would pass for all there is.
+                unreachable = panel.filled
+                panel.failed(host.describe(it))
+            }
+            banner()
         }
     }
 
-    /** Scrolled to the top: what was said before is fetched. */
-    private fun earlier() {
-        if (fetching || !panel.filled || list.firstVisiblePosition != 0 || !talks.hasOlder(peer)) return
+    /** Scrolled to the top, or asked to: what was said before is fetched. */
+    private fun earlier(asked: Boolean) {
+        if (fetching || !panel.filled || !talks.hasOlder(peer)) return
+        if (!asked && list.firstVisiblePosition != 0) return
         fetching = true
+        olderFailed = false
+        olderPill()
         talks.older(peer) { result ->
             fetching = false
-            // After a failure nothing changes, and the next scroll tries again.
-            if (result.isSuccess) show()
+            olderFailed = result.isFailure
+            show()
         }
     }
+
+    private fun key(message: Message): Any = Triple(message.time, message.ordinal, message.mine)
 
     private fun show() {
         val before = rows.items
-        val messages = talks.talk(peer)
-        val atEnd = before.isEmpty() || list.lastVisiblePosition >= before.size - 1
-        // Where the player was reading stays put when earlier messages arrive above it.
-        val added = before.firstOrNull()?.let { first -> messages.indexOfFirst { it === first } } ?: -1
-        val position = list.firstVisiblePosition
-        val top = list.getChildAt(0)?.top ?: 0
-        rows.items = messages
-        val sent = messages.lastOrNull()?.let { it.mine && it.delivery == Delivery.SENDING } == true
-        if (atEnd || sent) list.setSelection(messages.lastIndex)
-        else if (added > 0) list.setSelectionFromTop(position + added, top - list.paddingTop)
-        content.findViewById<View>(R.id.talk_none).visibility = if (messages.isEmpty()) View.VISIBLE else View.GONE
-        content.findViewById<TextView>(R.id.talk_writing).apply {
-            visibility = if (talks.writing(peer)) View.VISIBLE else View.GONE
-            text = activity.getString(R.string.chat_typing, name)
+        val all = talks.talk(peer)
+        val messages = if (query.isEmpty()) all else all.filter { Rich.of(it.text).body.contains(query, ignoreCase = true) }
+        val grown = messages.size - before.size
+        val tail = before.lastOrNull()
+        // What has come below, not what was fetched above or has changed where it stands.
+        val added = if (!settled || query.isNotEmpty() || grown <= 0) emptyList() else {
+            val had = before.mapTo(HashSet()) { key(it) }
+            messages.takeLast(grown).filter { (tail == null || it.time >= tail.time) && key(it) !in had }
+        }
+        val own = added.any { it.mine }
+        val others = added.filter { !it.mine }
+        if (!following && !own && others.isNotEmpty()) {
+            unseen += others.size
+            if (divider == null) divider = key(others.first())
+        }
+        if (following || own) {
+            if (messages != before) {
+                rows.items = messages
+                toEnd()
+            }
+        } else if (messages != before) {
+            // Where the player is reading stays put.
+            val first = list.firstVisiblePosition
+            val anchor = before.getOrNull(first)?.let(::key)
+            val top = list.getChildAt(0)?.top ?: 0
+            rows.items = messages
+            val at = messages.indexOfFirst { key(it) == anchor }
+            if (at >= 0) list.setSelectionFromTop(at, top - list.paddingTop)
+        }
+        // How far a photo has got is not part of the message.
+        if (messages.any { it.photo != null }) rows.notifyDataSetChanged()
+        content.findViewById<TextView>(R.id.talk_none).apply {
+            visibility = if (messages.isEmpty()) View.VISIBLE else View.GONE
+            setText(if (query.isEmpty()) R.string.chat_no_messages else R.string.chat_not_found)
         }
         strip()
+        olderPill()
+        downPill()
+    }
+
+    private fun atEnd(): Boolean {
+        if (list.count == 0) return true
+        val bottom = list.getChildAt(list.childCount - 1)?.bottom ?: return true
+        return list.lastVisiblePosition >= list.count - 1 && bottom <= list.height - list.paddingBottom + list.px(24)
+    }
+
+    private fun follow(on: Boolean) {
+        following = on
+        if (on) unseen = 0
+        downPill()
+    }
+
+    private fun toEnd() {
+        follow(true)
+        val last = rows.items.lastIndex
+        if (last < 0) return
+        list.setSelection(last)
+        // The last message may be taller than the list.
+        list.post { list.scrollListBy(list.height) }
+    }
+
+    private fun downPill() {
+        down.visibility = if (following || rows.items.isEmpty()) View.GONE else View.VISIBLE
+        down.text = if (unseen > 0) unseen.toString() else null
+    }
+
+    private fun olderPill() {
+        val words = when {
+            !panel.filled -> null
+            fetching -> R.string.chat_loading_older
+            olderFailed -> R.string.try_again
+            query.isNotEmpty() && talks.hasOlder(peer) -> R.string.chat_search_older
+            else -> null
+        }
+        older.visibility = if (words == null) View.GONE else View.VISIBLE
+        if (words != null) older.setText(words)
+    }
+
+    private fun banner() {
+        val words = when {
+            unreachable -> R.string.chat_no_link
+            !talks.linked -> R.string.chat_connecting
+            else -> null
+        }
+        content.findViewById<TextView>(R.id.talk_link).apply {
+            visibility = if (words == null) View.GONE else View.VISIBLE
+            if (words != null) setText(words)
+        }
+    }
+
+    /** The friend's picture and what they are doing, under their name. */
+    private fun who() {
+        val friend = if (peer.group) null else talks.friend(peer.id)
+        content.findViewById<View>(R.id.talk_who).visibility = if (friend == null || tight) View.GONE else View.VISIBLE
+        if (friend == null) return
+        if (friend.name != name) {
+            name = friend.name
+            named()
+        }
+        val avatar = content.findViewById<ImageView>(R.id.talk_avatar)
+        if (friend.avatar == null) {
+            avatar.tag = null
+            avatar.scaleType = ImageView.ScaleType.CENTER
+            avatar.imageTintList = ColorStateList.valueOf(activity.themed(R.attr.textMuted))
+            avatar.setImageResource(R.drawable.ic_person)
+        } else {
+            avatar.scaleType = ImageView.ScaleType.FIT_CENTER
+            avatar.imageTintList = null
+            showPicture(avatar, friend.avatar, host.images, avatar.px(36))
+        }
+        val writing = talks.writing(peer)
+        content.findViewById<TextView>(R.id.talk_status).apply {
+            text = when {
+                writing -> activity.getString(R.string.chat_writing)
+                friend.game != null -> activity.getString(R.string.chat_playing, friend.game)
+                friend.away -> activity.getString(R.string.chat_away)
+                friend.online -> activity.getString(R.string.chat_online)
+                else -> activity.getString(R.string.chat_offline)
+            }
+            setTextColor(activity.themed(if (writing || friend.game != null) R.attr.accent else R.attr.textMuted))
+        }
     }
 
     private fun strip() {
         val friend = if (peer.group) null else talks.friend(peer.id)
-        val game = friend?.game
-        content.findViewById<View>(R.id.talk_strip).visibility = if (game == null || tight) View.GONE else View.VISIBLE
-        if (game == null) return
-        content.findViewById<TextView>(R.id.talk_playing).text = activity.getString(R.string.chat_playing, game)
+        val playing = friend?.game != null
+        content.findViewById<View>(R.id.talk_strip).visibility = if (!playing || tight) View.GONE else View.VISIBLE
+        if (friend == null || !playing) return
         content.findViewById<View>(R.id.talk_join).apply {
             val connect = friend.join
             visibility = if (connect == null || friend.appId == 0) View.GONE else View.VISIBLE
@@ -181,18 +439,22 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
     private fun write() {
         val text = line.text.toString().trim()
         if (text.isEmpty()) return
+        closeSearchIfOpen()
+        following = true
         // It stands in the conversation from now on, with how it is doing.
         line.text.clear()
         talks.send(peer, text)
     }
 
+    private fun closeSearchIfOpen() {
+        if (query.isNotEmpty()) closeSearch()
+    }
+
     private fun attach() {
-        val choices = mutableListOf(R.string.chat_sticker to ::sticker)
-        if (host.photos) choices.add(0, R.string.chat_photo to ::photo)
-        if (!peer.group) choices += R.string.chat_invite_play to ::invite
-        AlertDialog.Builder(activity)
-            .setItems(choices.map { activity.getString(it.first) }.toTypedArray()) { _, which -> choices[which].second() }
-            .showFullscreen()
+        val choices = mutableListOf(Choice(R.drawable.ic_layers, R.string.chat_sticker, done = ::sticker))
+        if (host.photos) choices.add(0, Choice(R.drawable.ic_picture, R.string.chat_photo, done = ::photo))
+        if (!peer.group) choices += Choice(R.drawable.ic_gamepad, R.string.chat_invite_play, done = ::invite)
+        activity.actions(null, choices)
     }
 
     private fun photo() = host.pickPhoto { talks.photo(peer, it) }
@@ -202,6 +464,16 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
         result.onSuccess { names ->
             if (names.isEmpty()) activity.toast(R.string.chat_no_stickers)
             else pickSticker(activity, host.images, names) { talks.send(peer, stickerMessage(it)) }
+        }.onFailure { activity.toast(host.describe(it)) }
+    }
+
+    private fun faces() = pickOwnFace { say(":$it:") }
+
+    private fun pickOwnFace(chosen: (String) -> Unit) = talks.emoticons { result ->
+        if (activity.isDestroyed) return@emoticons
+        result.onSuccess { names ->
+            if (names.isEmpty()) activity.toast(R.string.chat_no_emoticons)
+            else pickFace(activity, host.images, names, chosen)
         }.onFailure { activity.toast(host.describe(it)) }
     }
 
@@ -223,8 +495,30 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
         }.onFailure { activity.toast(host.describe(it)) }
     }
 
+    /** What a long press on a message offers. */
+    private fun choices(message: Message, words: String) {
+        val choices = mutableListOf<Choice>()
+        when (message.delivery) {
+            Delivery.SENT -> if (message.photo == null) choices += Choice(R.drawable.ic_smile, R.string.chat_react) {
+                pickOwnFace { react(message, ":$it:", sticker = false, on = true) }
+            }
+            Delivery.FAILED -> {
+                choices += Choice(R.drawable.ic_send, R.string.try_again) { talks.retry(peer, message) }
+                choices += Choice(R.drawable.ic_delete, R.string.chat_discard, danger = true) { talks.discard(peer, message) }
+            }
+            Delivery.SENDING -> Unit
+        }
+        if (words.isNotEmpty()) choices.add(0, Choice(R.drawable.ic_copy, R.string.chat_copy) { copy(words) })
+        if (choices.isNotEmpty()) activity.actions(null, choices)
+    }
+
+    private fun react(message: Message, name: String, sticker: Boolean, on: Boolean) =
+        talks.react(peer, message, name, sticker, on) { result ->
+            if (!activity.isDestroyed) result.onFailure { activity.toast(host.describe(it)) }
+        }
+
     /** The words with their addresses made pressable: Steam's open here, the rest in the browser. */
-    private fun linked(words: String) = SpannableString(words).also { text ->
+    private fun linked(text: SpannableStringBuilder) {
         Linkify.addLinks(text, Linkify.WEB_URLS)
         for (link in text.getSpans(0, text.length, URLSpan::class.java)) {
             val address = Uri.parse(link.url.replaceFirst("http://", "https://"))
@@ -243,6 +537,58 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
         }
     }
 
+    /** The words of a message as they are written: hidden, slanted, with faces among them. */
+    private fun styled(message: Message, shown: Rich): SpannableStringBuilder {
+        val text = SpannableStringBuilder(shown.body)
+        linked(text)
+        val muted = activity.themed(R.attr.textMuted)
+        fun mark(span: Any, from: Int, to: Int) = text.setSpan(span, from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        for (part in shown.marks) {
+            when (part.style) {
+                Style.BOLD -> mark(StyleSpan(Typeface.BOLD), part.start, part.end)
+                Style.ITALIC -> mark(StyleSpan(Typeface.ITALIC), part.start, part.end)
+                Style.UNDERLINE -> mark(UnderlineSpan(), part.start, part.end)
+                Style.STRIKE -> mark(StrikethroughSpan(), part.start, part.end)
+                Style.CODE -> mark(TypefaceSpan("monospace"), part.start, part.end)
+                Style.MENTION -> mark(ForegroundColorSpan(activity.themed(R.attr.accent)), part.start, part.end)
+                Style.QUOTE -> {
+                    mark(ForegroundColorSpan(muted), part.start, part.end)
+                    mark(StyleSpan(Typeface.ITALIC), part.start, part.end)
+                }
+                Style.SPOILER -> {
+                    val id = key(message) to part.start
+                    if (id in revealed) continue
+                    // Written in its own colour until it is pressed.
+                    val hidden = object : ClickableSpan() {
+                        override fun onClick(widget: View) {
+                            revealed += id
+                            rows.notifyDataSetChanged()
+                        }
+
+                        override fun updateDrawState(paint: TextPaint) {
+                            paint.color = muted
+                            paint.bgColor = muted
+                        }
+                    }
+                    mark(hidden, part.start, part.end)
+                }
+            }
+        }
+        for (name in shown.faces) {
+            val picture = Faces.face(name, redraw) ?: continue
+            val word = ":$name:"
+            var at = text.indexOf(word)
+            while (at >= 0) {
+                val side = list.px(20)
+                val face = BitmapDrawable(activity.resources, picture).apply { setBounds(0, 0, side, side) }
+                mark(ImageSpan(face, DynamicDrawableSpan.ALIGN_CENTER), at, at + word.length)
+                at = text.indexOf(word, at + word.length)
+            }
+        }
+        if (shown.trade) text.insert(0, activity.getString(R.string.chat_trade) + "\n")
+        return text
+    }
+
     private fun day(time: Long): String {
         val at = time * 1000
         return when {
@@ -252,52 +598,94 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
         }
     }
 
-    private fun copy(text: String): Boolean {
+    private fun copy(text: String) {
         activity.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(name, text))
         activity.toast(R.string.chat_copied)
-        return true
     }
+
+    /** Whether [next] goes on from [one]: one person, one breath. */
+    private fun together(one: Message, next: Message) =
+        one.mine == next.mine && one.from == next.from && next.time - one.time <= TOGETHER && day(one.time) == day(next.time)
 
     private fun row(view: View, message: Message) {
         val position = rows.items.indexOfFirst { it === message }
+        val previous = rows.items.getOrNull(position - 1)
+        val next = rows.items.getOrNull(position + 1)
+        val id = key(message)
+        // Found by a search, neighbours are not what was said one after another.
+        val first = previous == null || query.isNotEmpty() || divider == id || !together(previous, message)
+        val last = next == null || query.isNotEmpty() || divider == key(next) || !together(message, next)
+        // Messages of one breath stand closer than the rest.
+        view.setPadding(view.paddingLeft, view.px(if (first) 3 else 1), view.paddingRight, view.px(if (last) 3 else 1))
+
         view.findViewById<TextView>(R.id.message_day).apply {
             val day = day(message.time)
-            visibility = if (position == 0 || position > 0 && day(rows.items[position - 1].time) != day) View.VISIBLE else View.GONE
+            visibility = if (position == 0 || previous != null && day(previous.time) != day) View.VISIBLE else View.GONE
             text = day
         }
-        val bubble: LinearLayout = view.findViewById(R.id.bubble)
-        (bubble.layoutParams as LinearLayout.LayoutParams).gravity = if (message.mine) Gravity.END else Gravity.START
-        bubble.setBackgroundResource(if (message.mine) R.drawable.bg_bubble_mine else R.drawable.bg_bubble)
-        bubble.requestLayout()
+        view.findViewById<View>(R.id.message_new).visibility = if (divider == id) View.VISIBLE else View.GONE
         view.findViewById<TextView>(R.id.message_from).apply {
-            visibility = if (message.from.isNullOrEmpty()) View.GONE else View.VISIBLE
+            visibility = if (!first || message.from.isNullOrEmpty()) View.GONE else View.VISIBLE
             text = message.from
         }
+        val side = if (message.mine) Gravity.END else Gravity.START
+        val bubble: LinearLayout = view.findViewById(R.id.bubble)
+        for (part in listOf<View>(bubble, view.findViewById(R.id.message_reactions_scroll))) {
+            (part.layoutParams as LinearLayout.LayoutParams).gravity = side
+        }
+        bubble.setBackgroundResource(if (message.mine) R.drawable.bg_bubble_mine else R.drawable.bg_bubble)
+        bubble.requestLayout()
+
         val shown = Rich.of(message.text)
-        val words = if (message.photo != null) activity.getString(R.string.chat_photo) else shown.text
+        val widest = (list.width * 4 / 5).coerceIn(list.px(220), list.px(480))
         val failed = message.delivery == Delivery.FAILED
-        // A tap sends again what failed; a long press copies.
+        val own = message.photo?.let { Faces.photo(activity, it, view.px(160), redraw) }
+        val words = if (message.photo == null) shown.body else ""
+        // A tap sends again what failed; a long press offers the rest.
         fun pressable(part: View) {
             part.setOnClickListener(if (failed) View.OnClickListener { talks.retry(peer, message) } else null)
             part.isClickable = failed
-            part.setOnLongClickListener(if (words.isEmpty()) null else View.OnLongClickListener { copy(words) })
-            part.isLongClickable = words.isNotEmpty()
+            part.setOnLongClickListener {
+                choices(message, words)
+                true
+            }
         }
         pressable(bubble)
         view.findViewById<ImageView>(R.id.message_picture).apply {
-            visibility = if (shown.picture == null) View.GONE else View.VISIBLE
-            contentDescription = shown.name
-            val side = px(if (shown.small) 48 else 160)
-            layoutParams = layoutParams.also { it.width = side; it.height = side }
-            if (shown.picture == null) setImageDrawable(null) else host.images.plain(this, shown.picture, side)
+            visibility = if (shown.picture == null && own == null) View.GONE else View.VISIBLE
+            contentDescription = if (message.photo != null) activity.getString(R.string.chat_photo) else shown.name
+            val across = px(if (shown.small) 48 else 160)
+            layoutParams = layoutParams.also { it.width = across; it.height = across }
+            when {
+                own != null -> {
+                    tag = null
+                    setImageBitmap(own)
+                }
+                shown.picture == null -> {
+                    tag = null
+                    setImageDrawable(null)
+                }
+                else -> host.images.plain(this, shown.picture, across)
+            }
             // Faces and stickers are no pictures to look into.
             val large = shown.picture?.takeIf { shown.name == null }
             setOnClickListener(large?.let { address -> View.OnClickListener { showLarge(activity, host.images, address) } })
             isClickable = large != null
+            setOnLongClickListener {
+                choices(message, words)
+                true
+            }
         }
         view.findViewById<TextView>(R.id.message_text).apply {
-            visibility = if (words.isEmpty()) View.GONE else View.VISIBLE
-            text = linked(words)
+            val written = when {
+                message.photo == null -> styled(message, shown)
+                // Until its own picture is read, the word for it.
+                own == null -> SpannableStringBuilder(activity.getString(R.string.chat_photo))
+                else -> SpannableStringBuilder()
+            }
+            visibility = if (written.isEmpty()) View.GONE else View.VISIBLE
+            maxWidth = widest
+            text = written
             movementMethod = LinkMovementMethod.getInstance()
             pressable(this)
         }
@@ -306,8 +694,10 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
         if (invite != null) {
             val game = invite.appId.takeIf { it != 0 }?.let(host::gameName)
                 ?: talks.friend(peer.id)?.takeIf { it.appId == invite.appId }?.game
-            view.findViewById<TextView>(R.id.message_invite_words).text =
-                if (game == null) activity.getString(R.string.chat_invitation) else activity.getString(R.string.chat_invitation_to, game)
+            view.findViewById<TextView>(R.id.message_invite_words).apply {
+                maxWidth = widest
+                text = if (game == null) activity.getString(R.string.chat_invitation) else activity.getString(R.string.chat_invitation_to, game)
+            }
             view.findViewById<View>(R.id.message_join).apply {
                 visibility = if (message.mine || invite.appId == 0) View.GONE else View.VISIBLE
                 setOnClickListener {
@@ -318,13 +708,56 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
                 }
             }
         }
+        reactions(view, message)
         view.findViewById<TextView>(R.id.message_time).apply {
+            visibility = if (last || message.delivery != Delivery.SENT) View.VISIBLE else View.GONE
             text = when (message.delivery) {
-                Delivery.SENDING -> activity.getString(R.string.chat_sending)
+                Delivery.SENDING -> talks.progress(message)?.let { activity.getString(R.string.chat_uploading, it) }
+                    ?: activity.getString(R.string.chat_sending)
                 Delivery.FAILED -> activity.getString(R.string.chat_retry)
                 Delivery.SENT -> DateUtils.formatDateTime(activity, message.time * 1000, DateUtils.FORMAT_SHOW_TIME)
             }
+            setTextColor(if (failed) activity.getColor(R.color.danger) else activity.themed(R.attr.textMuted))
             pressable(this)
         }
+    }
+
+    /** What was put under a message, each a chip that puts the player's own there or takes it away. */
+    private fun reactions(view: View, message: Message) {
+        view.findViewById<View>(R.id.message_reactions_scroll).visibility =
+            if (message.reactions.isEmpty()) View.GONE else View.VISIBLE
+        val line = view.findViewById<LinearLayout>(R.id.message_reactions)
+        line.removeAllViews()
+        for (reaction in message.reactions) {
+            val bare = reaction.name.trim(':')
+            val chip = LinearLayout(activity).apply {
+                gravity = Gravity.CENTER
+                // Drawn lower than it is pressed.
+                background = InsetDrawable(activity.getDrawable(R.drawable.bg_chip), 0, px(6), 0, px(6))
+                setPadding(px(12), 0, px(12), 0)
+                minimumWidth = px(56)
+                isSelected = reaction.mine
+                isFocusable = true
+                contentDescription = "$bare ${reaction.count}"
+                setOnClickListener { react(message, reaction.name, reaction.sticker, !reaction.mine) }
+            }
+            val picture = ImageView(activity)
+            val address = if (reaction.sticker) Rich.of(stickerMessage(bare)).picture else Rich.face(bare)
+            if (address != null) host.images.plain(picture, address, view.px(20))
+            chip.addView(picture, LinearLayout.LayoutParams(view.px(20), view.px(20)))
+            chip.addView(
+                TextView(activity, null, 0, R.style.Note).apply {
+                    text = reaction.count.toString()
+                    fontFeatureSettings = "tnum"
+                },
+                LinearLayout.LayoutParams(-2, -2).apply { marginStart = view.px(6) },
+            )
+            line.addView(chip, LinearLayout.LayoutParams(-2, view.px(44)).apply { marginEnd = view.px(4) })
+        }
+    }
+
+    private companion object {
+        /** Messages of one person no further apart than this, in seconds, stand together. */
+        const val TOGETHER = 180L
     }
 }

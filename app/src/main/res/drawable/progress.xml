@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:id="@android:id/background"><shape><solid android:color="?attr/cardHigh" /><corners android:radius="100dp" /></shape></item>
+    <item android:id="@android:id/background"><shape><solid android:color="?attr/cardEdge" /><corners android:radius="100dp" /></shape></item>
     <item android:id="@android:id/progress"><scale android:scaleWidth="100%"><shape><solid android:color="?attr/accent" /><corners android:radius="100dp" /></shape></scale></item>
 </layer-list>

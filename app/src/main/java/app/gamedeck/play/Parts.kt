@@ -157,7 +157,8 @@ object Parts {
         }
     }
 
-    private fun broke(log: File) = try {
+    /** Whether Wine has written into [log] that a program crashed. */
+    internal fun broke(log: File) = try {
         log.useLines { lines -> lines.any { "Unhandled exception" in it || "Unhandled page fault" in it } }
     } catch (e: IOException) {
         false

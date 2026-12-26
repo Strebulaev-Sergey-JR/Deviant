@@ -31,5 +31,14 @@
             style="@style/Note"
             android:layout_marginTop="4dp"
             android:textColor="?attr/accent" />
+
+        <ProgressBar
+            android:id="@+id/achievement_bar"
+            style="@style/Bar"
+            android:layout_height="6dp"
+            android:layout_marginTop="4dp"
+            android:importantForAccessibility="no" />
+
+        <TextView android:id="@+id/achievement_share" style="@style/Note" android:layout_marginTop="4dp" />
     </LinearLayout>
 </LinearLayout>

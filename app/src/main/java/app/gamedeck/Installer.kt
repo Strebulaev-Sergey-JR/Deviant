@@ -149,6 +149,18 @@ object Games {
         kept(context, appId).deleteRecursively()
     }
 
+    /** The games that are deleted and whose saves stayed, with the room these take. Not for the main thread. */
+    fun keptSaves(context: Context): List<Pair<Int, Long>> =
+        File(context.filesDir, "kept").listFiles().orEmpty().mapNotNull { folder ->
+            val appId = folder.name.toIntOrNull() ?: return@mapNotNull null
+            val bytes = File(folder, "files").walkTopDown().filter { it.isFile }.sumOf { it.length() }
+            if (bytes > 0) appId to bytes else null
+        }.sortedByDescending { it.second }
+
+    fun dropKept(context: Context, appId: Int) {
+        kept(context, appId).deleteRecursively()
+    }
+
     /** With [keep], what the game saved in its own folder stays on the phone and comes back with the next download. */
     fun delete(context: Context, appId: Int, keep: Boolean = true) {
         if (keep) putBy(context, appId) else kept(context, appId).deleteRecursively()

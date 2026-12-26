@@ -43,6 +43,7 @@ class Menu(page: SteamPage) : Screen(page) {
         web(R.string.steam_news, R.drawable.ic_news, "$store/news/")
         web(R.string.steam_broadcasts, R.drawable.ic_broadcast, "$community/?subsection=broadcasts")
         section(R.string.steam_store)
+        row(R.string.steam_wishlist, R.drawable.ic_star) { page.wishlist() }
         web(R.string.steam_points, R.drawable.ic_star, "$store/points/shop")
         web(R.string.steam_recommended, R.drawable.ic_check, "$store/recommended/")
         web(R.string.steam_queue, R.drawable.ic_layers, "$store/explore/")

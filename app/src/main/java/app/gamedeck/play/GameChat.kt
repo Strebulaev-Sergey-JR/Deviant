@@ -1,9 +1,11 @@
 package app.gamedeck.play
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -113,7 +115,28 @@ class GameChat(private val game: GameActivity, private val root: FrameLayout) {
     private fun top(width: Int) = FrameLayout.LayoutParams(width, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
         // Under the way into the menu, and clear of the camera.
         val cut = root.rootWindowInsets?.getInsets(WindowInsets.Type.displayCutout())
-        topMargin = root.px(36) + (cut?.top ?: 0)
+        topMargin = root.px(48) + (cut?.top ?: 0)
+    }
+
+    private var picking: ((Uri) -> Unit)? = null
+
+    /** Lets the player choose a photo to send, for [done] to hear of once they are back. */
+    fun pickPhoto(done: (Uri) -> Unit) {
+        picking = done
+        try {
+            game.startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), PHOTO)
+        } catch (e: ActivityNotFoundException) {
+            picking = null
+            game.toast(R.string.web_no_app)
+        }
+    }
+
+    /** The answer of the activity to what [pickPhoto] asked. */
+    fun picked(code: Int, data: Intent?) {
+        if (code != PHOTO) return
+        val done = picking
+        picking = null
+        data?.data?.let { done?.invoke(it) }
     }
 
     /** A message said over the game for a few seconds; a touch answers it. */
@@ -277,6 +300,7 @@ class GameChat(private val game: GameActivity, private val root: FrameLayout) {
 
     private companion object {
         const val MICROPHONE = 7
+        const val PHOTO = 8
         const val POPUP = 6_000L
         const val EVERY = 60_000L
     }

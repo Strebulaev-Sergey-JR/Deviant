@@ -8,6 +8,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
 import app.gamedeck.Games
 import app.gamedeck.Language
 import app.gamedeck.Library
@@ -16,6 +17,7 @@ import app.gamedeck.SessionStore
 import app.gamedeck.ShellActivity
 import app.gamedeck.light.Clash
 import app.gamedeck.showFullscreen
+import app.gamedeck.size
 import java.io.IOException
 import java.text.DateFormat
 import java.util.Calendar
@@ -27,19 +29,28 @@ object Saves {
     /**
      * [sent] is when Steam last said that it has what was sent, or 0; [waiting]: there are saves it has
      * not been given; [previous]: when the choice was made whose losing side can be brought back.
+     * [client]: Valve's client brings the saves itself, and nothing else is known of them.
      */
-    class State(val sent: Long, val waiting: Boolean, val clash: Clash?, val previous: Long?)
+    class State(val sent: Long, val waiting: Boolean, val clash: Clash?, val previous: Long?, val client: Boolean = false)
 
-    /** Null where nothing can be told: Valve's client brings the saves itself. Not for the main thread. */
-    fun look(context: Context, user: Long, appId: Int): State? {
+    /** Not for the main thread. */
+    fun look(context: Context, user: Long, appId: Int): State {
         val account = SteamAccount(context, user, appId)
         // Of a deleted game only what was noted down is left to go by.
         if (!Games.installed(context, appId)) return State(account.lastSent, account.together && account.waiting, null, null)
-        if (!SteamChoice.light(context, appId)) return null
+        if (!SteamChoice.light(context, appId)) return State(0, false, null, null, client = true)
         val clash = account.clash
         val unsent = SteamFacts.load(context, appId)?.let(account::look)?.unsent().orEmpty()
         val previous = account.previous.takeIf { clash == null && !GameActivity.running(context) }
         return State(account.lastSent, unsent.isNotEmpty(), clash, previous)
+    }
+
+    /** Sends what waits at once. Null when it has gone, else why not. Not for the main thread. */
+    fun send(context: Context, appId: Int): Int? {
+        if (context.getSystemService(ConnectivityManager::class.java).activeNetwork == null) return R.string.error_network
+        val lock = SteamAccount.lock(context) ?: return R.string.saves_game_running
+        lock.channel().close()
+        return if (SteamLater.now(context, appId)) null else R.string.error_steam_busy
     }
 
     /** The player keeps the phone's saves with [mine], the cloud's without. Not for the main thread. */
@@ -111,9 +122,19 @@ fun Context.moment(seconds: Long): String {
 
 /** Asks which saves stay. [later] is told when the player would rather not say now. */
 fun Activity.chooseSaves(game: String, clash: Clash, later: () -> Unit = {}, chosen: (mine: Boolean) -> Unit) {
+    fun side(time: Long, bytes: Long, newer: Boolean) = listOfNotNull(
+        moment(time),
+        if (bytes > 0) size(bytes) else null,
+        if (newer) getString(R.string.saves_newer) else null,
+    ).joinToString(" · ")
+    val question = getString(
+        R.string.saves_question,
+        side(clash.mineTime, clash.mineSize, clash.mineTime > clash.theirTime),
+        side(clash.theirTime, clash.theirSize, clash.theirTime > clash.mineTime),
+    )
     AlertDialog.Builder(this)
         .setTitle(game)
-        .setMessage(getString(R.string.saves_question, moment(clash.mineTime), moment(clash.theirTime)))
+        .setMessage(question + "\n\n" + getString(R.string.saves_files, clash.differ.size))
         .setPositiveButton(R.string.saves_phone) { _, _ -> chosen(true) }
         .setNegativeButton(R.string.saves_cloud) { _, _ -> chosen(false) }
         .setNeutralButton(R.string.saves_later) { _, _ -> later() }

@@ -102,6 +102,12 @@
                     android:drawableTint="?attr/textMuted"
                     android:gravity="center_vertical"
                     android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/game_send"
+                    style="@style/Secondary"
+                    android:layout_marginTop="10dp"
+                    android:visibility="gone" />
             </LinearLayout>
 
             <LinearLayout
@@ -130,6 +136,13 @@
                     android:paddingTop="10dp"
                     android:paddingBottom="10dp"
                     android:textColor="@color/caution"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/game_sign_in"
+                    style="@style/Secondary"
+                    android:layout_marginBottom="12dp"
+                    android:text="@string/sign_in_again"
                     android:visibility="gone" />
 
                 <!-- Two views, so that the picture and the words are each centred in the button. -->
@@ -161,6 +174,19 @@
                         android:textColor="?attr/onAccent"
                         android:textSize="17sp" />
                 </LinearLayout>
+
+                <Button
+                    android:id="@+id/game_update"
+                    style="@style/Secondary"
+                    android:layout_marginTop="10dp"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/game_cancel"
+                    style="@style/Secondary"
+                    android:layout_marginTop="10dp"
+                    android:text="@string/cancel_download"
+                    android:visibility="gone" />
 
                 <ProgressBar
                     android:id="@+id/game_progress"

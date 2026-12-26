@@ -32,10 +32,11 @@ object Library {
     private fun file(context: Context) = File(context.filesDir, "library.json")
 
     /** Read from the disk the first time, which is not for the main thread. */
-    fun cached(context: Context, steamId: String): List<Game> = shown(context, steamId).games
+    fun cached(context: Context, steamId: String): List<Game> = Claimed.merge(context, steamId, shown(context, steamId).games)
 
     /** The game with this number, if the account has it. */
-    fun owned(context: Context, steamId: String, appId: Int): Game? = shown(context, steamId).byNumber[appId]
+    fun owned(context: Context, steamId: String, appId: Int): Game? =
+        shown(context, steamId).byNumber[appId] ?: Claimed.find(context, steamId, appId)
 
     @Synchronized
     private fun shown(context: Context, steamId: String): Shown {
@@ -78,7 +79,7 @@ object Library {
         val art = saved(context)?.takeIf { it.optString("steamid") == session.steamId }?.optJSONObject("art") ?: JSONObject()
         addArt(games, art)
         write(context, session.steamId, games, art)
-        return parse(games, art).also { show(session.steamId, it) }
+        return Claimed.merge(context, session.steamId, parse(games, art).also { show(session.steamId, it) })
     }
 
     /** Raised when more or better pictures are asked for, so that saved addresses are replaced. */

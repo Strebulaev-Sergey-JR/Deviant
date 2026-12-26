@@ -29,6 +29,7 @@ import app.gamedeck.steam.CallView
 import app.gamedeck.steam.Chat
 import app.gamedeck.steam.ChatAlerts
 import app.gamedeck.steam.ChatWatch
+import app.gamedeck.steam.Peer
 import app.gamedeck.steam.Ring
 import app.gamedeck.steam.SteamPage
 import app.gamedeck.steam.Voice
@@ -49,7 +50,7 @@ class ShellActivity : Activity() {
     private var tab = R.id.tab_library
     private var opened: Game? = null
     private var optionsOpen = false
-    private val asks = WebAsks(this) { steam.heard() }
+    private val asks = WebAsks(this, heard = { steam.heard() }, refused = { steam.unheard() })
 
     /** The question whether to take a call, and the call's own screen. */
     private var ringing: AlertDialog? = null
@@ -71,6 +72,7 @@ class ShellActivity : Activity() {
         } else {
             intent.removeExtra(EXTRA_CHAT)
             intent.removeExtra(Ring.EXTRA_FRIEND)
+            intent.removeExtra(EXTRA_JOIN_GAME)
         }
         // The sign-in and the games are read while the screen is being put together.
         worker.execute {
@@ -91,8 +93,10 @@ class ShellActivity : Activity() {
     private fun begin(saved: Session, games: List<Game>) {
         SignIn.adopt(saved)
         session = saved
-        library = LibraryPage(this, images, ::openGame, ::play, ::refresh, ::signOut)
+        library = LibraryPage(this, images, ::openGame, ::play, ::refresh, ::signInAgain)
         page = GamePage(this, images, worker, session, ::play, ::openOptions, ::browse)
+        page.signInAgain = ::signInAgain
+        app.gamedeck.steam.signInAgain = ::signInAgain
         settings = SettingsPage(
             this, session, images, worker, ::openSteam,
             openGame = {
@@ -110,6 +114,7 @@ class ShellActivity : Activity() {
             leave = ::select,
             asks = asks,
             joinGame = ::join,
+            bought = ::refresh,
         )
         before?.getBundle(STEAM)?.let(steam::restore)
         arrange(resources.configuration)
@@ -140,6 +145,7 @@ class ShellActivity : Activity() {
         before = null
         openChat()
         answerCall()
+        joinAsked()
         view<View>(R.id.shell_root).visibility = View.VISIBLE
         refresh()
         SignIn.renewIfDue(this)
@@ -159,6 +165,7 @@ class ShellActivity : Activity() {
             arrive()
             openChat()
             answerCall()
+            joinAsked()
         }
     }
 
@@ -171,7 +178,11 @@ class ShellActivity : Activity() {
         val game = Library.owned(this, session.steamId, appId) ?: return
         optionsOpen = false
         openGame(game)
-        if (intent.action == PLAY && Games.installed(this, appId) && !GameActivity.running(this)) play(game)
+        if (intent.action == OPTIONS) openOptions(game)
+        if (intent.action != PLAY || !Games.installed(this, appId)) return
+        if (!GameActivity.running(this)) return play(game)
+        // A game that failed asks to be started again while its process is still on the way out.
+        window.decorView.postDelayed({ if (!isDestroyed && !GameActivity.running(this)) play(game) }, 1000)
     }
 
     /** An update of the app may bring another runtime. It is fetched now and not when a game is to start. */
@@ -190,7 +201,17 @@ class ShellActivity : Activity() {
         if (friend == 0L) return
         intent.removeExtra(EXTRA_CHAT)
         select(R.id.tab_steam)
-        steam.openChat(friend)
+        steam.openChat(Peer(friend, intent.getLongExtra(EXTRA_ROOM, 0)), intent.getStringExtra(EXTRA_CHAT_NAME).orEmpty())
+    }
+
+    /** An invitation taken in a game, which only this side of the app can act on. */
+    private fun joinAsked() {
+        val appId = intent.getIntExtra(EXTRA_JOIN_GAME, 0)
+        if (appId == 0) return
+        intent.removeExtra(EXTRA_JOIN_GAME)
+        // The game's page in the store is where one that is not owned leads.
+        if (Library.owned(this, session.steamId, appId) == null) select(R.id.tab_steam)
+        steam.join(appId, intent.getStringExtra(EXTRA_JOIN_CONNECT).orEmpty())
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -357,7 +378,11 @@ class ShellActivity : Activity() {
         // The game's number, where the app still knows the game, and its name.
         val ran = lastRun.readText()
         val name = ran.substringAfter('\n')
+        // Read from the file's time, so before it goes.
+        val broke = GameActivity.endedBadly(this)
         lastRun.delete()
+        // A game the player left by its own menu is nothing to report.
+        if (!broke) return
         val dialog = AlertDialog.Builder(this)
             .setMessage(getString(R.string.closed_early, name))
             .setNeutralButton(R.string.send_report) { _, _ -> Report.send(this, name) }
@@ -371,6 +396,7 @@ class ShellActivity : Activity() {
     }
 
     override fun onDestroy() {
+        app.gamedeck.steam.signInAgain = null
         talk?.dismiss()
         worker.shutdownNow()
         if (::steam.isInitialized) steam.drop(everything = true)
@@ -428,6 +454,8 @@ class ShellActivity : Activity() {
             tab == R.id.tab_steam && steam.back() -> Unit
             optionsOpen && tab == R.id.tab_library -> closeOptions()
             opened != null && tab == R.id.tab_library -> closeGame()
+            // A search in the library is cleared before the app is left.
+            tab == R.id.tab_library && opened == null && library.back() -> Unit
             tab != R.id.tab_library -> select(R.id.tab_library)
             // Leaving in the middle of a talk puts the app aside, so that the talk goes on.
             steam.talking -> moveTaskToBack(true)
@@ -517,7 +545,10 @@ class ShellActivity : Activity() {
     private fun openSteam() {
         // One game at a time: what runs is gone back to, or has to be closed first.
         waitingGame()?.let { return if (it.first == 0) returnToGame() else toast(R.string.chat_game_running) }
-        if (!Phone.canPlay) return toast(Phone.verdict)
+        if (!Phone.canPlay) {
+            notice(getString(Phone.verdict))
+            return
+        }
         makeRoom()
         GameActivity.openSteam(this)
     }
@@ -551,13 +582,43 @@ class ShellActivity : Activity() {
 
     private fun join(game: Game, connect: String) {
         // One that already runs would only come back to the front, without what takes it to the friend.
-        if (GameActivity.running(this)) return toast(R.string.chat_game_running)
-        launch(game, connect)
+        if (!GameActivity.running(this)) return launch(game, connect)
+        val running = waitingGame() ?: return toast(R.string.chat_game_running)
+        val same = running.first == game.appId
+        val dialog = AlertDialog.Builder(this)
+            .setMessage(
+                if (same) getString(R.string.join_running, game.name)
+                else getString(R.string.join_other, running.second, game.name),
+            )
+            .setPositiveButton(if (same) R.string.join_restart else R.string.join_quit) { _, _ -> quitThen { launch(game, connect) } }
+            .setNegativeButton(android.R.string.cancel, null)
+        if (same) dialog.setNeutralButton(R.string.join_back) { _, _ -> returnToGame() }
+        dialog.showFullscreen()
+    }
+
+    /** Has the running game close itself, saves and all, and runs [done] once its process is gone. */
+    private fun quitThen(done: () -> Unit) {
+        startActivity(
+            Intent(this, GameActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT).putExtra(EXTRA_QUIT, true),
+        )
+        fun look(left: Int) {
+            window.decorView.postDelayed({
+                when {
+                    isDestroyed -> Unit
+                    !GameActivity.running(this) -> done()
+                    left > 0 -> look(left - 1)
+                }
+            }, 1000)
+        }
+        look(QUIT_PATIENCE)
     }
 
     private fun launch(game: Game, join: String) {
         waitingGame()?.let { return if (it.first == game.appId && join.isEmpty()) returnToGame() else toast(R.string.chat_game_running) }
-        if (!Phone.canPlay) return toast(Phone.verdict)
+        if (!Phone.canPlay) {
+            notice(getString(Phone.verdict))
+            return
+        }
         // Looks through the game's folders, which takes a moment for a large one.
         Thread {
             val guard = AntiCheat.found(applicationContext, game.appId)
@@ -624,6 +685,24 @@ class ShellActivity : Activity() {
         SignIn.signOut(this) { leave() }
     }
 
+    /** A new sign-in where Steam refuses the saved one: unlike signing out, the queue and the library stay. */
+    private fun signInAgain() {
+        if (GameActivity.running(this)) return toast(R.string.chat_game_running)
+        DownloadService.pause(this, forget = true, resumable = true)
+        heldDownload = null
+        Voice.leave(this)
+        Ring.stop(this)
+        Outlook.clear()
+        ChatWatch.stop(this)
+        ChatAlerts.clearAll(this)
+        steam.drop(everything = true)
+        steam.forget()
+        Chat.forget()
+        SteamWeb.clear()
+        WebSession.clear(this)
+        SignIn.signOut(this) { leave() }
+    }
+
     private fun leave() {
         startActivity(Intent(this, SignInActivity::class.java))
         finish()
@@ -638,8 +717,16 @@ class ShellActivity : Activity() {
     private fun <T : View> view(id: Int): T = findViewById(id)
 
     companion object {
-        /** The friend whose conversation to open. */
+        /** The friend or group whose conversation to open, its channel for a group, and its name. */
         const val EXTRA_CHAT = "chat"
+        const val EXTRA_ROOM = "room"
+        const val EXTRA_CHAT_NAME = "chat_name"
+
+        /** Told to the game's screen: close the game. */
+        const val EXTRA_QUIT = "quit"
+        private const val EXTRA_JOIN_GAME = "join_game"
+        private const val EXTRA_JOIN_CONNECT = "join_connect"
+        private const val QUIT_PATIENCE = 60
         private const val TAB = "tab"
         private const val OPENED = "opened"
         private const val STEAM = "steam"
@@ -648,5 +735,12 @@ class ShellActivity : Activity() {
         const val EXTRA_GAME = "game"
         const val SHOW = "show"
         const val PLAY = "play"
+        const val OPTIONS = "options"
+
+        /** Opens the app to take a friend's invitation into [appId] from inside a game. */
+        fun joining(context: Context, appId: Int, connect: String): Intent = Intent(context, ShellActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(EXTRA_JOIN_GAME, appId)
+            .putExtra(EXTRA_JOIN_CONNECT, connect)
     }
 }

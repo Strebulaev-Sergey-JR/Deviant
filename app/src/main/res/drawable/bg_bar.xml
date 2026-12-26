@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- The tabs float: a pill along the bottom, a card at the side. -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <solid android:color="?attr/card" />
-    <corners android:radius="32dp" />
-</shape>

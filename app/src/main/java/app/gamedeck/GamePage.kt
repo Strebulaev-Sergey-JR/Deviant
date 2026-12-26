@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.os.StatFs
+import android.os.SystemClock
 import android.view.View
 import android.widget.Button
 import android.widget.ImageView
@@ -14,7 +15,9 @@ import app.gamedeck.play.Saves
 import app.gamedeck.play.chooseSaves
 import app.gamedeck.play.moment
 import app.gamedeck.play.showAchievements
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executor
+import java.util.concurrent.TimeoutException
 import kotlin.concurrent.thread
 
 /** One game: its picture, what it is doing on this phone, and everything that can be done with it. */
@@ -42,9 +45,28 @@ class GamePage(
     private var awards: String? = null
     private val user = session.steamId.toLongOrNull() ?: 0L
 
+    /** The game whose saves are being sent, and why the last try did not get them there. */
+    private var sending = 0
+    private var sendProblem: Int? = null
+
+    /** What an update of a game would fetch, as Steam said at [asked], of the files completed at [files]. */
+    private class Update(val bytes: Long, val files: Long, val asked: Long)
+
+    private val updates = HashMap<Int, Update>()
+
+    /** Set where the app can sign in anew without signing out: the button for that is then offered. */
+    var signInAgain: (() -> Unit)? = null
+
     init {
         view<View>(R.id.game_action).setOnClickListener { game?.let(::act) }
         view<View>(R.id.game_clash).setOnClickListener { game?.let(::settle) }
+        view<View>(R.id.game_send).setOnClickListener { game?.let(::send) }
+        view<View>(R.id.game_cancel).setOnClickListener { DownloadService.cancel(activity) }
+        view<View>(R.id.game_sign_in).setOnClickListener { signInAgain?.invoke() }
+        view<View>(R.id.game_update).setOnClickListener {
+            val game = game ?: return@setOnClickListener
+            updates[game.appId]?.let { activity.download(game.appId, game.name, it.bytes) }
+        }
         val installed = { game?.let { onPhone(it) } == true }
         rows.group()
         rows.action(R.drawable.ic_tune, R.string.launch_settings, shown = installed) { game?.let(options) }
@@ -62,7 +84,7 @@ class GamePage(
             game?.let { activity.showAchievements(it.appId, it.name, ::look) }
         }
         rows.action(
-            R.drawable.ic_refresh,
+            R.drawable.ic_restore,
             R.string.saves_previous,
             detail = { saves?.previous?.let { activity.getString(R.string.saves_previous_note, activity.moment(it)) } },
             opens = false,
@@ -94,6 +116,7 @@ class GamePage(
         if (game?.appId != next.appId) {
             saves = null
             awards = null
+            sendProblem = null
         }
         game = next
         view<TextView>(R.id.game_name).text = next.name
@@ -105,6 +128,7 @@ class GamePage(
         if (!Games.installed(activity, next.appId)) Outlook.ask(activity, session, next.appId, ::refresh)
         refresh()
         look()
+        lookForUpdateQuietly(next)
         view<View>(R.id.game_action).requestFocus()
     }
 
@@ -127,6 +151,24 @@ class GamePage(
     private fun settle(game: Game) {
         val clash = saves?.clash ?: return
         activity.chooseSaves(game.name, clash) { mine -> move(game) { Saves.choose(it, user, game.appId, mine) } }
+    }
+
+    private fun send(game: Game) {
+        if (sending != 0) return
+        sending = game.appId
+        sendProblem = null
+        refresh()
+        val app = activity.applicationContext
+        thread(name = "game-send") {
+            val why = runCatching { Saves.send(app, game.appId) }.getOrDefault(R.string.error_steam_busy)
+            activity.runOnUiThread {
+                sending = 0
+                if (activity.isDestroyed) return@runOnUiThread
+                if (this.game?.appId == game.appId) sendProblem = why
+                refresh()
+                look()
+            }
+        }
     }
 
     private fun askToBringBack(game: Game) {
@@ -191,21 +233,30 @@ class GamePage(
             }
             val label = activity.getString(words).let {
                 // How much it is, where it is still a question whether to get it.
-                if (words == R.string.download && outlook != null) "$it · ${activity.size(outlook.download)}" else it
+                val open = words == R.string.download || words == R.string.queue_add && !partial
+                if (open && outlook != null) "$it · ${activity.size(outlook.download)}" else it
             }
             view<ImageView>(R.id.game_action_icon).setImageResource(icon)
             view<TextView>(R.id.game_action_words).text = label
             contentDescription = label
             isEnabled = moving == 0 && deleting != game.appId
         }
+        val state = saves
         view<TextView>(R.id.game_cloud).apply {
-            val sent = saves?.sent ?: 0L
+            val sent = state?.sent ?: 0L
             text = when {
-                saves?.waiting == true -> activity.getString(R.string.cloud_waiting)
+                state == null -> null
+                state.client -> if (installed) activity.getString(R.string.saves_client) else null
+                state.waiting -> listOfNotNull(R.string.cloud_waiting, sendProblem).joinToString("\n") { activity.getString(it) }
                 sent > 0 -> activity.getString(R.string.cloud_sent, activity.moment(sent))
                 else -> null
             }
-            visibility = if (text.isNullOrEmpty() || saves?.clash != null) View.GONE else View.VISIBLE
+            visibility = if (text.isNullOrEmpty() || state?.clash != null) View.GONE else View.VISIBLE
+        }
+        view<Button>(R.id.game_send).apply {
+            visibility = if (state != null && state.waiting && state.clash == null) View.VISIBLE else View.GONE
+            setText(if (sending == game.appId) R.string.saves_sending else R.string.saves_send)
+            isEnabled = sending == 0
         }
         view<Button>(R.id.game_clash).apply {
             val clash = saves?.clash
@@ -223,9 +274,18 @@ class GamePage(
             visibility = if (mine != null && mine.total > 0) View.VISIBLE else View.GONE
             progress = mine?.permille ?: 0
         }
+        view<View>(R.id.game_cancel).visibility = if (mine != null && !mine.running) View.VISIBLE else View.GONE
+        view<View>(R.id.game_sign_in).visibility =
+            if (mine?.error == R.string.error_web_session && signInAgain != null) View.VISIBLE else View.GONE
+        view<Button>(R.id.game_update).apply {
+            val bytes = updates[game.appId]?.bytes ?: 0
+            visibility = if (bytes > 0 && installed && mine?.busy != true && !queued) View.VISIBLE else View.GONE
+            text = activity.getString(R.string.game_update, activity.size(bytes))
+        }
         val status = when {
             queued -> activity.getString(R.string.queued)
             mine?.error == R.string.error_space -> activity.getString(R.string.error_space, activity.size(mine.missingSpace))
+            mine?.error == R.string.error_web_session -> activity.getString(R.string.session_refused)
             mine?.error != null -> activity.getString(mine.error)
             mine != null && mine.total > 0 -> {
                 val text = "${activity.progressWords(mine)} · ${activity.percent(mine)}"
@@ -237,7 +297,11 @@ class GamePage(
             }
             mine?.running == true -> activity.getString(R.string.download_preparing)
             mine?.waiting == true -> activity.getString(R.string.download_waiting)
-            other != null && !installed -> activity.getString(R.string.download_busy, other.name)
+            other != null && !installed -> listOfNotNull(
+                activity.getString(R.string.download_busy, other.name),
+                // Its size is still the question, whatever else is downloading.
+                outlook?.let { activity.getString(R.string.size_note, activity.size(it.size), activity.size(StatFs(activity.filesDir.path).availableBytes)) },
+            ).joinToString("\n")
             installed -> null
             partial -> activity.getString(R.string.download_paused)
             Outlook.asking(game.appId) -> activity.getString(R.string.size_checking)
@@ -270,9 +334,33 @@ class GamePage(
         )
     }
 
+    /** Looks by itself whether there is something newer, at most once an hour for the same files. */
+    private fun lookForUpdateQuietly(game: Game) {
+        val files = Games.completed(activity, game.appId)
+        if (files == 0L) return
+        val known = updates[game.appId]
+        if (known != null && known.files == files && SystemClock.elapsedRealtime() - known.asked < FRESH_FOR) return
+        val app = activity.applicationContext
+        worker.execute {
+            val found = runCatching { Outlook.update(app, session, game.appId) }
+            activity.runOnUiThread {
+                if (activity.isDestroyed) return@runOnUiThread
+                found.onSuccess {
+                    noteUpdate(game, it)
+                    refresh()
+                }
+            }
+        }
+    }
+
+    private fun noteUpdate(game: Game, bytes: Long?) {
+        updates[game.appId] = Update(bytes?.coerceAtLeast(0) ?: 0, Games.completed(activity, game.appId), SystemClock.elapsedRealtime())
+    }
+
     /** Asks Steam whether there is something newer, and says what it answers before anything is fetched. */
     private fun lookForUpdate(game: Game) {
-        if (checking != 0 || mine(game)?.busy == true || queued(game)) return
+        if (checking != 0) return activity.toast(R.string.update_checking)
+        if (mine(game)?.busy == true || queued(game)) return activity.toast(R.string.update_busy)
         checking = game.appId
         rows.refresh()
         val app = activity.applicationContext
@@ -281,10 +369,19 @@ class GamePage(
             activity.runOnUiThread {
                 checking = 0
                 if (activity.isDestroyed) return@runOnUiThread
+                found.onFailure { activity.toast(why(it)) }.onSuccess { bytes ->
+                    noteUpdate(game, bytes)
+                    answer(game, bytes)
+                }
                 refresh()
-                found.onFailure { activity.toast(R.string.error_network) }.onSuccess { bytes -> answer(game, bytes) }
             }
         }
+    }
+
+    private fun why(error: Throwable) = when (error) {
+        is SteamException -> if (error.refused) R.string.session_refused else R.string.error_steam_busy
+        is TimeoutException, is ExecutionException -> R.string.error_steam_busy
+        else -> R.string.error_network
     }
 
     private fun answer(game: Game, bytes: Long?) {
@@ -304,46 +401,29 @@ class GamePage(
     }
 
     private fun askToDelete(game: Game) {
-        val app = activity.applicationContext
-        worker.execute {
-            val removal = Games.weigh(app, game.appId)
-            activity.runOnUiThread {
-                if (activity.isDestroyed) return@runOnUiThread
-                var words = activity.getString(R.string.delete_game_question, game.name) + "\n\n" +
-                    activity.getString(R.string.delete_frees, activity.size(removal.freed))
-                if (removal.own > 0) words += "\n\n" + activity.getString(R.string.delete_keeps, activity.size(removal.own))
-                val dialog = AlertDialog.Builder(activity)
-                    .setMessage(words)
-                    .setPositiveButton(R.string.delete) { _, _ -> delete(game, keep = true) }
-                    .setNegativeButton(android.R.string.cancel, null)
-                if (removal.own > 0) dialog.setNeutralButton(R.string.delete_all) { _, _ -> delete(game, keep = false) }
-                dialog.showFullscreen()
-            }
-        }
-    }
-
-    private fun delete(game: Game, keep: Boolean) {
-        deleting = game.appId
-        view<View>(R.id.game_action).isEnabled = false
-        DownloadQueue.remove(activity, game.appId)
-        // One that waits for Wi-Fi must not come back by itself.
-        if (mine(game)?.busy == true) DownloadService.pause(activity)
-        val app = activity.applicationContext
-        worker.execute {
-            Games.delete(app, game.appId, keep)
-            activity.runOnUiThread {
-                deleting = 0
-                view<View>(R.id.game_action).isEnabled = moving == 0
-                if (this.game?.appId == game.appId) look()
+        activity.askToDeleteGame(
+            game.appId,
+            game.name,
+            worker,
+            started = {
+                deleting = game.appId
+                view<View>(R.id.game_action).isEnabled = false
+            },
+        ) {
+            deleting = 0
+            view<View>(R.id.game_action).isEnabled = moving == 0
+            if (this.game?.appId == game.appId) {
+                look()
                 // It can be downloaded again, so how large it is matters again.
-                if (this.game?.appId == game.appId) Outlook.ask(activity, session, game.appId, ::refresh)
-                if (Downloads.current?.appId == game.appId) Downloads.publish(null) else Downloads.listener?.invoke()
+                Outlook.ask(activity, session, game.appId, ::refresh)
             }
+            Downloads.listener?.invoke()
         }
     }
 
     companion object {
         const val STORE = "https://store.steampowered.com"
         const val COMMUNITY = "https://steamcommunity.com"
+        private const val FRESH_FOR = 3600_000L
     }
 }

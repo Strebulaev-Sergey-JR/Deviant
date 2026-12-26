@@ -160,7 +160,6 @@ object SteamWeb {
         val config = JSONObject()
             .put("colors", colors)
             .put("css", asset(context, "skin.css"))
-            .put("back", context.getString(R.string.back))
             // The app has a bar and tabs of its own, so Steam's header goes.
             .put("shell", true)
         return "${asset(context, "skin.js")}($config);"
@@ -214,6 +213,8 @@ object SteamWeb {
         onError: (WebView, Int) -> Unit = { _, _ -> },
         /** A link only the Steam program on a computer takes, which the app may still act on. */
         onSteam: (Uri) -> Unit = {},
+        /** The address changed, also within a page that did not load anew. */
+        onMoved: (WebView) -> Unit = {},
     ) = WebView(context).apply {
         setBackgroundColor(Color.parseColor("#1B2838"))
         settings.javaScriptEnabled = true
@@ -270,6 +271,10 @@ object SteamWeb {
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame) onError(view, error.errorCode)
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                onMoved(view)
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {

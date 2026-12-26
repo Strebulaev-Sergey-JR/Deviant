@@ -16,7 +16,7 @@ import android.webkit.WebView
  * What Steam's pages ask the phone for: a file to send, and the microphone to talk into. The answers
  * come back to the activity, which passes them on here.
  */
-class WebAsks(private val activity: Activity, private val heard: () -> Unit) {
+class WebAsks(private val activity: Activity, private val heard: () -> Unit, private val refused: () -> Unit) {
     private var file: ValueCallback<Array<Uri>>? = null
     private var microphone: PermissionRequest? = null
 
@@ -89,6 +89,7 @@ class WebAsks(private val activity: Activity, private val heard: () -> Unit) {
         } else {
             request.deny()
             activity.toast(R.string.steam_no_microphone)
+            refused()
         }
     }
 

@@ -25,8 +25,17 @@ interface Cloud {
  * Saves that have changed both on the phone and in Steam's cloud, so that only the player can say
  * which stay. Nothing of the game is brought together until then. [mineTime] and [theirTime] are when
  * the newest of them were written, in Unix seconds. [chosen] is when the player answered, or 0.
+ * [mineSize] and [theirSize] are how many bytes of each side differ, or 0 where that was not noted.
  */
-class Clash(val mineTime: Long, val theirTime: Long, val differ: List<Differ>, val chosen: Long = 0, val mine: Boolean = false) {
+class Clash(
+    val mineTime: Long,
+    val theirTime: Long,
+    val differ: List<Differ>,
+    val chosen: Long = 0,
+    val mine: Boolean = false,
+    val mineSize: Long = 0,
+    val theirSize: Long = 0,
+) {
     class Differ(val key: String, val mine: String, val theirs: String)
 
     /**
@@ -37,26 +46,31 @@ class Clash(val mineTime: Long, val theirTime: Long, val differ: List<Differ>, v
         differ.any { it.key == one.key && it.theirs == one.theirs && (mine || it.mine == one.mine) }
     }
 
-    fun answered(mine: Boolean, time: Long) = Clash(mineTime, theirTime, differ, time, mine)
+    fun answered(mine: Boolean, time: Long) = Clash(mineTime, theirTime, differ, time, mine, mineSize, theirSize)
 
     fun write(file: File) = StatsBook.replace(
         file,
         Packed().int(FORMAT).long(mineTime).long(theirTime).long(chosen).flag(mine)
-            .list(differ) { text(it.key).text(it.mine).text(it.theirs) }.done(),
+            .list(differ) { text(it.key).text(it.mine).text(it.theirs) }.long(mineSize).long(theirSize).done(),
     )
 
     companion object {
-        private const val FORMAT = 1
+        /** 2 added the sizes. What was written without them is still read. */
+        private const val FORMAT = 2
 
         fun read(file: File): Clash? {
             if (!file.isFile) return null
             val from = Unpacked(file.readBytes())
-            if (from.int() != FORMAT) return null
+            val format = from.int()
+            if (format !in 1..FORMAT) return null
             val mineTime = from.long()
             val theirTime = from.long()
             val chosen = from.long()
             val mine = from.flag()
-            return Clash(mineTime, theirTime, from.list { Differ(text(), text(), text()) }, chosen, mine)
+            val differ = from.list { Differ(text(), text(), text()) }
+            val mineSize = if (format < 2) 0L else from.long()
+            val theirSize = if (format < 2) 0L else from.long()
+            return Clash(mineTime, theirTime, differ, chosen, mine, mineSize, theirSize)
         }
     }
 }
@@ -140,6 +154,8 @@ class SaveSync(
                     differ.maxOf { near.getValue(it.key).file.lastModified() / 1000 },
                     differ.maxOf { far.getValue(it.key).time },
                     differ,
+                    mineSize = differ.sumOf { near.getValue(it.key).file.length() },
+                    theirSize = differ.sumOf { far.getValue(it.key).size },
                 ).write(asked)
                 return false
             }

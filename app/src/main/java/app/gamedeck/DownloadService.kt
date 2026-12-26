@@ -39,6 +39,8 @@ import kotlinx.coroutines.runInterruptible
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeoutException
 
 /**
  * What the one running or last stopped download is doing. [waiting] is one that goes on by itself
@@ -91,7 +93,48 @@ object DownloadQueue {
 
     fun remove(context: Context, appId: Int) = save(context, all(context).filter { it.first != appId })
 
-    fun clear(context: Context) = save(context, emptyList())
+    /** Moves one a place forward in the line. */
+    fun up(context: Context, appId: Int) {
+        val games = all(context).toMutableList()
+        val at = games.indexOfFirst { it.first == appId }
+        if (at <= 0) return
+        games.add(at - 1, games.removeAt(at))
+        save(context, games)
+    }
+
+    fun clear(context: Context) {
+        save(context, emptyList())
+        stopped(context)
+    }
+
+    /** The download that goes on or waits, kept so that it goes on after the app's process has ended. */
+    class Going(val appId: Int, val name: String, val mobile: Boolean)
+
+    fun going(context: Context): Going? {
+        val kept = prefs(context)
+        val name = kept.getString("going_name", null) ?: return null
+        return Going(kept.getInt("going_app", 0), name, kept.getBoolean("going_mobile", false))
+    }
+
+    fun setGoing(context: Context, appId: Int, name: String, mobile: Boolean) =
+        prefs(context).edit().putInt("going_app", appId).putString("going_name", name).putBoolean("going_mobile", mobile).apply()
+
+    fun stopped(context: Context) = prefs(context).edit().remove("going_app").remove("going_name").remove("going_mobile").apply()
+
+    /** The download of [appId] is over: the next in line is what goes on now. */
+    fun over(context: Context, appId: Int) {
+        if (going(context)?.appId != appId) return
+        val next = all(context).firstOrNull()
+        if (next == null) stopped(context) else setGoing(context, next.first, next.second, mobile = false)
+    }
+
+    /** The line was asked for by one account and is not for another to go on with. */
+    fun belongsTo(context: Context, account: String) {
+        val before = prefs(context).getString("account", null)
+        if (before == account) return
+        if (before != null) clear(context)
+        prefs(context).edit().putString("account", account).apply()
+    }
 
     private fun save(context: Context, games: List<Pair<Int, String>>) {
         val array = JSONArray(games.map { JSONObject().put("app", it.first).put("name", it.second) })
@@ -123,6 +166,9 @@ class DownloadService : Service() {
     /** Whether the next in line may start once [job] is over. */
     @Volatile private var onward = false
 
+    /** The last start asked of the service: stopping must not take a later one with it. */
+    private var lastStart = 0
+
     /** Gets the phone ready for its first game meanwhile, and is not held up by a pause. */
     private var ready: Job? = null
     private lateinit var wake: PowerManager.WakeLock
@@ -149,37 +195,77 @@ class DownloadService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val appId = intent?.getIntExtra(EXTRA_APP, 0) ?: 0
-        val name = intent?.getStringExtra(EXTRA_NAME).orEmpty()
+        lastStart = startId
+        // Without an intent Android has started the service again, after it ended the app.
+        val restarted = if (intent == null) DownloadQueue.going(this) else null
+        if (intent == null && (restarted == null || GameActivity.running(this) && !DownloadQueue.duringGames(this))) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        val appId = intent?.getIntExtra(EXTRA_APP, 0) ?: restarted?.appId ?: 0
+        val name = intent?.getStringExtra(EXTRA_NAME) ?: restarted?.name.orEmpty()
+        val anyNetwork = intent?.getBooleanExtra(EXTRA_MOBILE, false) ?: (restarted?.mobile == true)
         val session = session()
         if (intent?.action == ACTION_PAUSE) {
-            // At a sign-out nothing is left to be seen or gone on with.
-            if (intent.getBooleanExtra(EXTRA_FORGET, false)) {
-                held = null
-                current = null
-                onward = false
-                job?.cancel()
-                Downloads.publish(null)
-            }
-            held?.let {
-                held = null
-                Downloads.publish(Downloads.current?.copy(running = false, waiting = false))
-            }
-            job?.cancel()
-            stopIfDone()
+            pauseAll(intent)
             return START_NOT_STICKY
         }
         val fetches = intent?.action != ACTION_READY && appId != 0 && session != null
         val going = current?.takeIf { job?.isActive == true }
         val title = going?.second ?: if (fetches) name else getString(R.string.preparing_windows)
-        startForeground(ID, progress(title, going?.first ?: appId, Downloads.current?.takeIf { going != null }), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        try {
+            startForeground(ID, progress(title, going?.first ?: appId, Downloads.current?.takeIf { going != null }), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } catch (e: IllegalStateException) {
+            // Android does not let every restart work behind the player's back: the next opening does it.
+            Log.w("Deviant", "not allowed to go on in the background", e)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         hold()
         if (ready?.isActive != true && Phone.canPlay) {
             ready = scope.launch { getReady() }.also { started -> started.invokeOnCompletion { main.post { ended(started) } } }
         }
-        if (fetches && session != null) request(session, appId, name, intent?.getBooleanExtra(EXTRA_MOBILE, false) == true)
+        if (fetches && session != null) request(session, appId, name, anyNetwork)
         stopIfDone()
-        return START_NOT_STICKY
+        // Sticky while a download is in hand, so that Android starts it again if it ends the app.
+        return if (job != null || held != null) START_STICKY else START_NOT_STICKY
+    }
+
+    private fun pauseAll(intent: Intent) {
+        // At a sign-out, or a cancel, nothing is left to be seen or gone on with.
+        val forget = intent.getBooleanExtra(EXTRA_FORGET, false)
+        val paused = held ?: current?.takeIf { job?.isActive == true }
+        if (!intent.getBooleanExtra(EXTRA_RESUMABLE, false)) DownloadQueue.stopped(this)
+        if (forget) {
+            held = null
+            current = null
+            onward = false
+            job?.cancel()
+            Downloads.publish(null)
+        }
+        held?.let {
+            held = null
+            Downloads.publish(Downloads.current?.copy(running = false, waiting = false))
+        }
+        job?.cancel()
+        // Pressed in the notification, which would otherwise just be gone.
+        if (intent.getBooleanExtra(EXTRA_SAY, false) && paused != null) sayStopped(paused.first, paused.second)
+        stopIfDone()
+    }
+
+    private fun sayStopped(appId: Int, name: String) {
+        getSystemService(NotificationManager::class.java).notify(
+            TAG_END,
+            appId,
+            Notification.Builder(this, CHANNEL)
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle(name)
+                .setContentText(getString(R.string.download_paused))
+                .setContentIntent(open(this, appId, ShellActivity.SHOW))
+                .addAction(action(R.string.resume_short, again(appId, name, mobile)))
+                .setAutoCancel(true)
+                .build(),
+        )
     }
 
     private fun session() = SignIn.session ?: SessionStore(this).load()
@@ -216,6 +302,7 @@ class DownloadService : Service() {
         current = appId to name
         mobile = anyNetwork
         onward = false
+        DownloadQueue.setGoing(this, appId, name, anyNetwork)
         hold()
         val was = Downloads.current?.takeIf { it.appId == appId }
         Downloads.publish(Download(appId, name, was?.done ?: 0, was?.total ?: 0))
@@ -229,6 +316,7 @@ class DownloadService : Service() {
     /** Puts it by until there is Wi-Fi. */
     private fun await(appId: Int, name: String) {
         held = appId to name
+        DownloadQueue.setGoing(this, appId, name, mobile = false)
         val was = Downloads.current?.takeIf { it.appId == appId }
         Downloads.publish(Download(appId, name, was?.done ?: 0, was?.total ?: 0, running = false, waiting = true))
     }
@@ -282,7 +370,7 @@ class DownloadService : Service() {
         }
         release()
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopSelf(lastStart)
     }
 
     private suspend fun getReady() {
@@ -346,6 +434,7 @@ class DownloadService : Service() {
             SteamChoice.scan(this, appId)
             Downloads.publish(null)
             onward = true
+            DownloadQueue.over(this, appId)
             tell(appId, name, null)
         } catch (e: CancellationException) {
             // One that has made way for its own next run says nothing more.
@@ -356,7 +445,8 @@ class DownloadService : Service() {
             val message = when (e) {
                 is NoSpaceException -> R.string.error_space
                 is NotAvailableException -> R.string.error_not_available
-                is SteamException -> R.string.error_web_session
+                is SteamException -> if (e.refused) R.string.error_web_session else R.string.error_steam_busy
+                is TimeoutException, is ExecutionException -> R.string.error_steam_busy
                 is IOException -> R.string.error_network
                 else -> R.string.error_download
             }
@@ -370,8 +460,17 @@ class DownloadService : Service() {
             val missing = (e as? NoSpaceException)?.missing ?: 0
             Downloads.publish(state.copy(running = false, error = message, missingSpace = missing))
             // The next in line would fail in the same way without a network, room or a sign-in.
-            onward = e is NotAvailableException || e !is IOException
-            tell(appId, name, if (message == R.string.error_space) getString(message, size(missing)) else getString(message))
+            onward = e is NotAvailableException || e !is IOException && message != R.string.error_steam_busy
+            // What passes by itself, or with a new sign-in, is taken up again when the app is next opened.
+            if (message != R.string.error_network && message != R.string.error_steam_busy && message != R.string.error_web_session) {
+                DownloadQueue.over(this, appId)
+            }
+            val said = when (message) {
+                R.string.error_space -> getString(message, size(missing))
+                R.string.error_web_session -> getString(R.string.session_refused)
+                else -> getString(message)
+            }
+            tell(appId, name, said)
         }
     }
 
@@ -429,7 +528,12 @@ class DownloadService : Service() {
 
     private fun pausing() = action(
         R.string.pause,
-        PendingIntent.getService(this, 0, Intent(this, DownloadService::class.java).setAction(ACTION_PAUSE), PendingIntent.FLAG_IMMUTABLE),
+        PendingIntent.getService(
+            this,
+            0,
+            Intent(this, DownloadService::class.java).setAction(ACTION_PAUSE).putExtra(EXTRA_SAY, true),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        ),
     )
 
     private fun ongoing(title: String, appId: Int) = Notification.Builder(this, CHANNEL)
@@ -466,6 +570,8 @@ class DownloadService : Service() {
         private const val EXTRA_NAME = "name"
         private const val EXTRA_MOBILE = "mobile"
         private const val EXTRA_FORGET = "forget"
+        private const val EXTRA_RESUMABLE = "resumable"
+        private const val EXTRA_SAY = "say"
         private const val MAX_HOLD = 6L * 3600 * 1000
 
         /** How long the speed is watched before it says how long the rest takes. */
@@ -499,11 +605,36 @@ class DownloadService : Service() {
             context.startForegroundService(Intent(context, DownloadService::class.java).setAction(ACTION_READY))
         }
 
-        /** With [forget], what was downloading is no longer shown either. */
-        fun pause(context: Context, forget: Boolean = false) {
+        /**
+         * With [forget], what was downloading is no longer shown either. With [resumable] it is still
+         * taken up again when the app is next opened.
+         */
+        fun pause(context: Context, forget: Boolean = false, resumable: Boolean = false) {
             context.startService(
-                Intent(context, DownloadService::class.java).setAction(ACTION_PAUSE).putExtra(EXTRA_FORGET, forget),
+                Intent(context, DownloadService::class.java).setAction(ACTION_PAUSE).putExtra(EXTRA_FORGET, forget)
+                    .putExtra(EXTRA_RESUMABLE, resumable),
             )
+        }
+
+        /** Gives up the download that is shown, and goes on with the next in line. */
+        fun cancel(context: Context) {
+            val appId = Downloads.current?.appId ?: DownloadQueue.going(context)?.appId ?: return
+            pause(context, forget = true)
+            context.getSystemService(NotificationManager::class.java).cancel(TAG_END, appId)
+            DownloadQueue.remove(context, appId)
+            DownloadQueue.all(context).firstOrNull()?.let { start(context, it.first, it.second) }
+        }
+
+        /** Goes on with a download that was cut off by the end of the app's process or of the phone. */
+        fun resume(context: Context) {
+            if (GameActivity.running(context) && !DownloadQueue.duringGames(context)) return
+            val going = DownloadQueue.going(context) ?: return
+            try {
+                start(context, going.appId, going.name, going.mobile)
+            } catch (e: IllegalStateException) {
+                // The app is no longer looked at: the next opening does it.
+                Log.w("Deviant", "not allowed to go on in the background", e)
+            }
         }
 
         /** Says that a download stands still while a game is played. Its next start takes this back. */

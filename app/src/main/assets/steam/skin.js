@@ -48,22 +48,18 @@
         new MutationObserver(function () {
             if (!style.isConnected) dress();
         }).observe(document.documentElement, { childList: true, subtree: true });
-        if (chat) messenger(config.back);
+        if (chat) messenger();
     });
 
-    // The chat as phones know it: the list of friends, and a conversation over the whole screen.
-    function messenger(label) {
+    // The chat as phones know it: the list of friends, and a conversation over the whole screen. The
+    // app's own "back" leads from one to the other.
+    function messenger() {
         var page = document.documentElement;
-        var back = document.createElement('button');
-        back.id = 'dv-back';
-        back.type = 'button';
-        back.textContent = '‹';
-        back.setAttribute('aria-label', label || 'Back');
-        back.addEventListener('click', function () { page.classList.remove('dv-talking'); });
-        document.body.appendChild(back);
-        new MutationObserver(function () {
-            if (!back.isConnected) document.body.appendChild(back);
-        }).observe(document.body, { childList: true });
+        window.__dvBack = function () {
+            if (!page.classList.contains('dv-talking')) return false;
+            page.classList.remove('dv-talking');
+            return true;
+        };
         document.addEventListener('click', function (event) {
             var target = event.target;
             if (!target.closest || !target.closest('.friendsListContainer')) return;

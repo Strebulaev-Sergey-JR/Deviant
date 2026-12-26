@@ -20,6 +20,9 @@ import `in`.dragonbra.javasteam.enums.EMsg
 import `in`.dragonbra.javasteam.enums.EPersonaState
 import `in`.dragonbra.javasteam.enums.EResult
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesChatSteamclient.CChatRoom_AckChatMessage_Notification
+import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesChatSteamclient.CChatRoom_MessageReaction_Notification
+import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesChatSteamclient.CChatRoom_UpdateMessageReaction_Request
+import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesChatSteamclient.EChatRoomMessageReactionType
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesChatSteamclient.CChatRoom_GetMessageHistory_Request
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesChatSteamclient.CChatRoom_GetMyChatRoomGroups_Request
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesChatSteamclient.CChatRoom_IncomingChatMessage_Notification
@@ -27,6 +30,9 @@ import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesChatSteamclie
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesChatSteamclient.CChatRoom_SetSessionActiveChatRoomGroups_Request
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserver.CMsgClientInviteToGame
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesFriendmessagesSteamclient.CFriendMessages_AckMessage_Notification
+import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesFriendmessagesSteamclient.CFriendMessages_MessageReaction_Notification
+import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesFriendmessagesSteamclient.CFriendMessages_UpdateMessageReaction_Request
+import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesFriendmessagesSteamclient.EMessageReactionType
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesFriendmessagesSteamclient.CFriendMessages_GetRecentMessages_Request
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesFriendmessagesSteamclient.CFriendMessages_IncomingMessage_Notification
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesFriendmessagesSteamclient.CFriendMessages_SendMessage_Request
@@ -42,6 +48,7 @@ import `in`.dragonbra.javasteam.steam.handlers.steamunifiedmessages.SteamUnified
 import `in`.dragonbra.javasteam.steam.handlers.steamunifiedmessages.UnifiedService
 import `in`.dragonbra.javasteam.steam.handlers.steamunifiedmessages.callback.ServiceMethodResponse
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.ChatMode
+import `in`.dragonbra.javasteam.steam.steamclient.callbacks.DisconnectedCallback
 import `in`.dragonbra.javasteam.types.AsyncJobSingle
 import `in`.dragonbra.javasteam.types.SteamID
 import org.json.JSONObject
@@ -54,6 +61,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 /**
  * The account's friends and groups and what is written there, over a connection of its own that is
@@ -95,6 +103,27 @@ class Chat private constructor(private val context: Context, private val session
     private val asked = ConcurrentHashMap<Long, Int>()
     private val groupsLock = Any()
 
+    /** Messages and photos go out one after another, in the order they were written. */
+    private val outbox = ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue<Runnable>()).apply {
+        allowCoreThreadTimeOut(true)
+    }
+    /** How far each photo on its way has got. */
+    private val sent = ConcurrentHashMap<Uri, Int>()
+
+    @Volatile
+    private var down = false
+    override val linked get() = !down
+
+    /** The conversation on screen is to be read anew, as the connection was lost meanwhile. */
+    @Volatile
+    private var stale = false
+    private var attempts = 0
+    private val reconnection = Runnable { reconnect() }
+
+    /** The account's emoticons and stickers, once asked for. */
+    @Volatile
+    private var inventory: Pair<List<String>, List<String>>? = null
+
     @Volatile
     private var groups = emptyList<Group>()
 
@@ -124,11 +153,46 @@ class Chat private constructor(private val context: Context, private val session
     private fun tell() = main.post { changed() }
 
     /** Signs on if need be, then runs [work] away from the main thread; [done] hears how it went. */
-    private fun <T> connected(work: (SteamLink) -> T, done: (Result<T>) -> Unit = {}) {
-        if (worker.isShutdown) return
-        worker.execute {
+    private fun <T> connected(work: (SteamLink) -> T, done: (Result<T>) -> Unit = {}) = submit(worker, work, done)
+
+    /** As [connected], after all that was queued before has been done. */
+    private fun <T> queued(work: (SteamLink) -> T, done: (Result<T>) -> Unit = {}) = submit(outbox, work, done)
+
+    private fun <T> submit(on: ThreadPoolExecutor, work: (SteamLink) -> T, done: (Result<T>) -> Unit) {
+        if (on.isShutdown) return
+        on.execute {
             val result = runCatching { work(open()) }
             main.post { done(result) }
+        }
+    }
+
+    /** The connection broke off: it is made anew at once, and what was missed is read again. */
+    private fun lost(gone: SteamLink) {
+        main.post {
+            if (link !== gone || !ui && !watching) return@post
+            down = true
+            stale = true
+            changed()
+            reconnect()
+        }
+    }
+
+    private fun reconnect() {
+        main.removeCallbacks(reconnection)
+        if (!ui && !watching) return
+        connected({ link ->
+            if (stale) {
+                reading?.let { fetch(link, it) }
+                stale = false
+            }
+        }) { result ->
+            if (result.isSuccess) {
+                attempts = 0
+            } else {
+                attempts++
+                main.postDelayed(reconnection, minOf(attempts, 6) * RETRY_STEP)
+            }
+            changed()
         }
     }
 
@@ -137,13 +201,30 @@ class Chat private constructor(private val context: Context, private val session
         link?.takeIf { it.steam.isConnected }?.let { return it }
         link?.close()
         link = null
-        // What was said while there was no connection is only at Steam.
-        older.clear()
-        for (peer in talks.keys) talks.computeIfPresent(peer) { _, so -> so.filter { it.delivery != Delivery.SENT } }
         // Not the id that downloads sign on with, so that neither pushes the other out; and the game's
         // process has a chat of its own, which must not push out the app's.
         val process = if (Application.getProcessName().endsWith(":game")) GAME else APP
-        val next = SteamLink(session, SteamLink.loginId(context) xor process, chatMode = ChatMode.NEW_STEAM_CHAT, before = {
+        val next = try {
+            signOn(process)
+        } catch (e: Exception) {
+            down = true
+            tell()
+            throw e
+        }
+        link = next
+        down = false
+        appear(next)
+        // Neither of these keeps the chat from working if Steam will not say.
+        runCatching { readUnread(next) }
+        runCatching { readGroups(next) }
+        tell()
+        return next
+    }
+
+    private fun signOn(process: Int) =
+        SteamLink(session, SteamLink.loginId(context) xor process, chatMode = ChatMode.NEW_STEAM_CHAT, before = {
+            val made = this
+            subscribe(DisconnectedCallback::class.java) { if (!it.isUserInitiated) lost(made) }
             // The friends are told of at once after signing on, so all of this is ready before.
             steam.addHandler(Invites(this@Chat::invited))
             steam.addHandler(Calls(this@Chat::called))
@@ -155,17 +236,16 @@ class Chat private constructor(private val context: Context, private val session
                 tell()
             }
             notified(ChatRoomClient::class.java, CChatRoom_IncomingChatMessage_Notification.Builder::class.java) { incoming(it) }
+            notified(FriendMessagesClient::class.java, CFriendMessages_MessageReaction_Notification.Builder::class.java) {
+                val sticker = it.reactionType == EMessageReactionType.k_EMessageReactionType_Sticker
+                reacted(Peer(it.steamidFriend), it.serverTimestamp.toLong(), it.ordinal, it.reaction, sticker, it.getIsAdd(), it.reactor == me)
+            }
+            notified(ChatRoomClient::class.java, CChatRoom_MessageReaction_Notification.Builder::class.java) {
+                val sticker = it.reactionType == EChatRoomMessageReactionType.k_EChatRoomMessageReactionType_Sticker
+                val peer = Peer(it.chatGroupId, it.chatId)
+                reacted(peer, it.serverTimestamp.toLong(), it.ordinal, it.reaction, sticker, it.getIsAdd(), it.reactor == me)
+            }
         })
-        link = next
-        appear(next)
-        // Neither of these keeps the chat from working if Steam will not say.
-        runCatching { readUnread(next) }
-        runCatching { readGroups(next) }
-        // The conversation on screen is not asked for again by anyone else.
-        reading?.let { runCatching { fetch(next, it) } }
-        tell()
-        return next
-    }
 
     private fun appear(link: SteamLink) {
         // Steam tells who is about, and passes messages on, only to one who has said how they appear.
@@ -257,7 +337,19 @@ class Chat private constructor(private val context: Context, private val session
         val peer = Peer(told.chatGroupId, told.chatId)
         val sender = told.steamidSender
         val mine = sender == me
-        arrived(peer, Message(mine, told.message, told.timestamp.toLong(), told.ordinal, if (mine) null else name(sender)))
+        val message = Message(mine, told.message, told.timestamp.toLong(), told.ordinal, if (mine) null else name(sender))
+        arrived(peer, message)
+        val named = !mine && told.hasMentions() && told.mentions.let {
+            it.mentionAll || it.mentionHere || (me - FIRST_ACCOUNT).toInt() in it.mentionAccountidsList
+        }
+        if (named) main.post {
+            // Only while the app waits for messages out of sight, or another screen is on view.
+            if (alerts == null || reading == peer && ui) return@post
+            val group = groups.firstOrNull { it.id == peer.id }
+            val room = group?.rooms?.firstOrNull { it.id == peer.room }?.name.orEmpty()
+            val title = listOfNotNull(group?.name, room.ifEmpty { null }).joinToString(" · ")
+            ChatAlerts.mention(context, peer, title, message.from.orEmpty(), message)
+        }
     }
 
     /** An invitation that came by itself, not as a line of the conversation. */
@@ -270,7 +362,7 @@ class Chat private constructor(private val context: Context, private val session
         val friend = said.asMap().values.flatMap { it.fixed64List + it.varintList }
             .firstOrNull { it != me && it - FIRST_ACCOUNT in 0..0xFFFFFFFFL } ?: return
         main.post {
-            if (muted(friend)) return@post
+            if (ChatAlerts.callsMuted(context, friend)) return@post
             Ring.incoming(context, friend, name(friend)) { refuse(said) }
         }
     }
@@ -300,11 +392,14 @@ class Chat private constructor(private val context: Context, private val session
             writingUntil.remove(peer.id)
             last[peer.id] = preview(message) to message.time
         }
-        // A conversation not yet opened is read from Steam whole when it is.
-        talks.computeIfPresent(peer) { _, so ->
+        // Kept for a conversation that has not been read yet too: its history may be on the way, and
+        // is joined with this when it comes.
+        talks.compute(peer) { _, so ->
+            val held = so.orEmpty()
             // Steam may tell of one invitation both ways.
-            if (message.invite != null && so.takeLast(3).any { it.invite == message.invite && message.time - it.time < 5 }) so
-            else so + message
+            val told = held.takeLast(3).any { sameInvitation(it, message) } ||
+                held.any { it.delivery == Delivery.SENT && key(it) == key(message) }
+            if (told) held else held + message
         }
         if (peer.group) {
             synchronized(groupsLock) {
@@ -324,6 +419,46 @@ class Chat private constructor(private val context: Context, private val session
             }
             changed()
         }
+    }
+
+    private fun key(message: Message) = Triple(message.time, message.ordinal, message.mine)
+
+    private fun sameInvitation(one: Message, other: Message) =
+        one.invite != null && one.invite.appId == other.invite?.appId && one.mine == other.mine && abs(one.time - other.time) < 5
+
+    /**
+     * What Steam has just told of a conversation, joined with what was [held]: nothing twice, what is
+     * still on its way out at the end.
+     */
+    private fun merge(read: List<Message>, held: List<Message>, more: Boolean): List<Message> {
+        val told = read.mapTo(HashSet()) { key(it) }
+        // With nothing in common and more before what was read, older pages lie beyond a gap.
+        val joined = !more || held.any { it.delivery == Delivery.SENT && key(it) in told }
+        val rest = held.filter { message ->
+            when {
+                message.delivery != Delivery.SENT -> true
+                key(message) in told || read.any { sameInvitation(it, message) } -> false
+                else -> joined || read.isEmpty() || ORDER.compare(message, read.last()) > 0
+            }
+        }
+        val (done, waiting) = (read + rest).partition { it.delivery == Delivery.SENT }
+        return done.sortedWith(ORDER) + waiting
+    }
+
+    private fun reacted(peer: Peer, time: Long, ordinal: Int, name: String, sticker: Boolean, on: Boolean, mine: Boolean) {
+        talks.computeIfPresent(peer) { _, so ->
+            so.map { message ->
+                if (message.time != time || message.ordinal != ordinal) return@map message
+                val old = message.reactions.firstOrNull { it.name == name && it.sticker == sticker }
+                // The player's own is told of twice: by the answer to the asking and by the notice.
+                if (mine && (old?.mine == true) == on) return@map message
+                val count = (old?.count ?: 0) + if (on) 1 else -1
+                val new = Reaction(name, sticker, count, if (mine) on else old?.mine == true)
+                val all = if (old == null) message.reactions + new else message.reactions.map { if (it === old) new else it }
+                message.copy(reactions = all.filter { it.count > 0 })
+            }
+        }
+        tell()
     }
 
     private fun preview(message: Message): String? =
@@ -392,7 +527,7 @@ class Chat private constructor(private val context: Context, private val session
     }
 
     /** Connects again if the connection was lost. */
-    fun keep() = connected({})
+    fun keep() = reconnect()
 
     private fun disconnect() {
         if (worker.isShutdown) return
@@ -402,8 +537,7 @@ class Chat private constructor(private val context: Context, private val session
                 if (ui || watching) return@synchronized
                 link?.close()
                 link = null
-                older.clear()
-                talks.clear()
+                down = false
             }
         }
     }
@@ -502,7 +636,17 @@ class Chat private constructor(private val context: Context, private val session
             val own = it.accountid.toLong() and 0xFFFFFFFFL == mine
             val time = it.timestamp.toLong()
             val invite = Rich.of(it.message).invite
-            if (invite != null) invitation(friend, own, invite, time, it.ordinal) else Message(own, it.message, time, it.ordinal)
+            val message = if (invite != null) invitation(friend, own, invite, time, it.ordinal) else Message(own, it.message, time, it.ordinal)
+            message.copy(
+                reactions = it.reactionsList.map { reaction ->
+                    Reaction(
+                        reaction.reaction,
+                        reaction.reactionType == EMessageReactionType.k_EMessageReactionType_Sticker,
+                        reaction.reactorsCount,
+                        reaction.reactorsList.any { who -> (who.toLong() and 0xFFFFFFFFL) == mine },
+                    )
+                },
+            )
         }.sortedWith(ORDER)
         return read to reply.moreAvailable
     }
@@ -525,20 +669,32 @@ class Chat private constructor(private val context: Context, private val session
         val read = said.map {
             val sender = whole(it.sender)
             val own = sender == me
-            Message(own, it.message, it.serverTimestamp.toLong(), it.ordinal, if (own) null else name(sender))
+            val reactions = it.reactionsList.map { reaction ->
+                Reaction(
+                    reaction.reaction,
+                    reaction.reactionType == EChatRoomMessageReactionType.k_EChatRoomMessageReactionType_Sticker,
+                    reaction.numReactors,
+                    reaction.getHasUserReacted(),
+                )
+            }
+            Message(own, it.message, it.serverTimestamp.toLong(), it.ordinal, if (own) null else name(sender), reactions = reactions)
         }.sortedWith(ORDER)
         return read to reply.moreAvailable
     }
 
-    override fun history(peer: Peer, done: (Result<Unit>) -> Unit) = connected({ link ->
-        if (!older.containsKey(peer)) fetch(link, peer)
-    }, done)
+    // Read anew at every asking: what was said while nobody listened is only at Steam.
+    override fun history(peer: Peer, done: (Result<Unit>) -> Unit) = connected({ link -> fetch(link, peer) }, done)
 
     private fun fetch(link: SteamLink, peer: Peer) {
         val (read, more) = recent(link, peer, null)
-        // What is still on its way out stays at the end.
-        talks.compute(peer) { _, so -> read + so.orEmpty().filter { it.delivery != Delivery.SENT } }
-        older[peer] = more
+        var earlier = false
+        talks.compute(peer) { _, so ->
+            val joined = merge(read, so.orEmpty(), more)
+            earlier = read.isNotEmpty() && ORDER.compare(joined.first(), read.first()) < 0
+            joined
+        }
+        // Where older pages are still held, what Steam said of the oldest of them stands.
+        if (!earlier || !older.containsKey(peer)) older[peer] = more
     }
 
     override fun older(peer: Peer, done: (Result<Unit>) -> Unit) = connected({ link ->
@@ -580,6 +736,8 @@ class Chat private constructor(private val context: Context, private val session
 
     override fun unread() = unread.entries.sumOf { it.value }
 
+    override fun unread(peer: Peer) = unread[peer] ?: 0
+
     override fun send(peer: Peer, text: String) {
         val waiting = Message(true, text, now(), delivery = Delivery.SENDING)
         talks.compute(peer) { _, so -> so.orEmpty() + waiting }
@@ -587,12 +745,13 @@ class Chat private constructor(private val context: Context, private val session
         deliver(peer, waiting)
     }
 
-    private fun deliver(peer: Peer, waiting: Message) = connected({ link ->
+    private fun deliver(peer: Peer, waiting: Message) = queued({ link ->
         val bbcode = waiting.text.startsWith("[sticker ")
-        val (time, ordinal) = if (peer.group) {
+        // Steam says how it wrote the message down, emoticons marked as such.
+        val (time, ordinal, written) = if (peer.group) {
             val request = CChatRoom_SendChatMessage_Request.newBuilder()
                 .setChatGroupId(peer.id).setChatId(peer.room).setMessage(waiting.text).build()
-            answer(service<ChatRoom>(link).sendChatMessage(request)).let { it.serverTimestamp to it.ordinal }
+            answer(service<ChatRoom>(link).sendChatMessage(request)).let { Triple(it.serverTimestamp, it.ordinal, it.modifiedMessage) }
         } else {
             val request = CFriendMessages_SendMessage_Request.newBuilder()
                 .setSteamid(peer.id)
@@ -600,9 +759,10 @@ class Chat private constructor(private val context: Context, private val session
                 .setMessage(waiting.text)
                 .setContainsBbcode(bbcode)
                 .build()
-            answer(service<FriendMessages>(link).sendMessage(request)).let { it.serverTimestamp to it.ordinal }
+            answer(service<FriendMessages>(link).sendMessage(request)).let { Triple(it.serverTimestamp, it.ordinal, it.modifiedMessage) }
         }
-        waiting.copy(time = time.toLong(), ordinal = ordinal, delivery = Delivery.SENT)
+        val text = written.ifEmpty { waiting.text }
+        waiting.copy(text = text, time = time.toLong(), ordinal = ordinal, delivery = Delivery.SENT)
     }) { result ->
         val now = result.getOrNull() ?: waiting.copy(delivery = Delivery.FAILED)
         if (result.isSuccess && !peer.group) last[peer.id] = preview(now) to now.time
@@ -611,7 +771,12 @@ class Chat private constructor(private val context: Context, private val session
 
     /** [with] null takes [message] away. */
     private fun replace(peer: Peer, message: Message, with: Message?) {
-        talks.computeIfPresent(peer) { _, so -> so.mapNotNull { if (it === message) with else it } }
+        talks.computeIfPresent(peer) { _, so ->
+            // Steam may have told of the message already, by itself or in a history read meanwhile.
+            val rest = if (with?.delivery != Delivery.SENT) so
+            else so.filter { it === message || it.delivery != Delivery.SENT || key(it) != key(with) }
+            rest.mapNotNull { if (it === message) with else it }
+        }
         changed()
     }
 
@@ -622,11 +787,25 @@ class Chat private constructor(private val context: Context, private val session
         upload(peer, waiting)
     }
 
-    private fun upload(peer: Peer, waiting: Message) = connected({ link ->
-        ChatUpload.send(context, WebSession.get(context, session), waiting.photo!!, peer)
-        // Steam writes the message itself, so the conversation is read anew.
+    private fun upload(peer: Peer, waiting: Message) = queued({ link ->
+        val picture = waiting.photo!!
+        try {
+            var told = 0
+            ChatUpload.send(context, WebSession.get(context, session), picture, peer) {
+                sent[picture] = it
+                // Not at every piece: the whole conversation is drawn again for it.
+                if (it - told >= 10) {
+                    told = it
+                    tell()
+                }
+            }
+        } finally {
+            sent.remove(picture)
+        }
+        // Steam writes the message itself, so the conversation is read anew. The photo has gone even
+        // where that fails, and must not be offered for sending again.
         talks.computeIfPresent(peer) { _, so -> so.filter { it !== waiting } }
-        fetch(link, peer)
+        runCatching { fetch(link, peer) }
     }) { result ->
         if (result.isSuccess) changed() else replace(peer, waiting, waiting.copy(delivery = Delivery.FAILED))
     }
@@ -637,6 +816,34 @@ class Chat private constructor(private val context: Context, private val session
         replace(peer, message, again)
         if (again.photo != null) upload(peer, again) else deliver(peer, again)
     }
+
+    override fun progress(message: Message) = message.photo?.let { sent[it] }
+
+    override fun discard(peer: Peer, message: Message) {
+        if (message.delivery == Delivery.FAILED) replace(peer, message, null)
+    }
+
+    override fun react(peer: Peer, message: Message, name: String, sticker: Boolean, on: Boolean, done: (Result<Unit>) -> Unit) =
+        connected({ link ->
+            if (peer.group) {
+                val type = if (sticker) EChatRoomMessageReactionType.k_EChatRoomMessageReactionType_Sticker
+                else EChatRoomMessageReactionType.k_EChatRoomMessageReactionType_Emoticon
+                val request = CChatRoom_UpdateMessageReaction_Request.newBuilder()
+                    .setChatGroupId(peer.id).setChatId(peer.room)
+                    .setServerTimestamp(message.time.toInt()).setOrdinal(message.ordinal)
+                    .setReactionType(type).setReaction(name).setIsAdd(on).build()
+                answer(service<ChatRoom>(link).updateMessageReaction(request))
+            } else {
+                val type = if (sticker) EMessageReactionType.k_EMessageReactionType_Sticker
+                else EMessageReactionType.k_EMessageReactionType_Emoticon
+                val request = CFriendMessages_UpdateMessageReaction_Request.newBuilder()
+                    .setSteamid(peer.id)
+                    .setServerTimestamp(message.time.toInt()).setOrdinal(message.ordinal)
+                    .setReactionType(type).setReaction(name).setIsAdd(on).build()
+                answer(service<FriendMessages>(link).updateMessageReaction(request))
+            }
+            reacted(peer, message.time, message.ordinal, name, sticker, on, mine = true)
+        }, done)
 
     private var typed = 0L
 
@@ -673,8 +880,9 @@ class Chat private constructor(private val context: Context, private val session
         Unit
     }, done)
 
-    override fun stickers(done: (Result<List<String>>) -> Unit) = connected({ _ ->
-        // Asked over the web: the library used for the rest knows only of the faces.
+    /** Asked over the web: the library used for the rest knows nothing of stickers. */
+    private fun owned(): Pair<List<String>, List<String>> {
+        inventory?.let { return it }
         val token = URLEncoder.encode(WebSession.get(context, session).accessToken, "UTF-8")
         val connection = URL("https://api.steampowered.com/IPlayerService/GetEmoticonList/v1/?access_token=$token")
             .openConnection() as HttpURLConnection
@@ -682,9 +890,17 @@ class Chat private constructor(private val context: Context, private val session
         connection.readTimeout = 20_000
         if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
         val reply = JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).getJSONObject("response")
-        val list = reply.optJSONArray("stickers")
-        (0 until (list?.length() ?: 0)).map { list!!.getJSONObject(it).getString("name") }
-    }, done)
+        fun list(name: String): List<JSONObject> {
+            val all = reply.optJSONArray(name) ?: return emptyList()
+            return (0 until all.length()).map { all.getJSONObject(it) }
+        }
+        val faces = list("emoticons").sortedByDescending { it.optLong("time_last_used") }.map { it.getString("name").trim(':') }
+        return (faces to list("stickers").map { it.getString("name") }).also { inventory = it }
+    }
+
+    override fun stickers(done: (Result<List<String>>) -> Unit) = connected({ _ -> owned().second }, done)
+
+    override fun emoticons(done: (Result<List<String>>) -> Unit) = connected({ _ -> owned().first }, done)
 
     private fun mutedSet() = prefs.getStringSet("muted", emptySet()).orEmpty()
 
@@ -723,8 +939,12 @@ class Chat private constructor(private val context: Context, private val session
         private const val PREVIEWS = 30
         private const val WRITING = 12_000L
         private const val TYPED_EVERY = 5_000L
+        private const val RETRY_STEP = 5_000L
         private val HARMLESS = Regex("[A-Za-z0-9 _+=:.,/@#?-]{1,255}")
         private val ORDER = compareBy<Message>({ it.time }, { it.ordinal })
+
+        /** Under this begin the names unfinished messages are kept by, in [ChatAlerts.settings]. */
+        const val DRAFT = "draft_"
 
         private var shared: Chat? = null
 
@@ -746,6 +966,11 @@ class Chat private constructor(private val context: Context, private val session
             gone.alerts = null
             gone.disconnect()
             gone.worker.shutdown()
+            gone.outbox.shutdown()
+            // What was begun to be written is the account's, and goes with it.
+            val prefs = ChatAlerts.settings(gone.context)
+            val drafts = prefs.all.keys.filter { it.startsWith(DRAFT) }
+            prefs.edit().apply { drafts.forEach { remove(it) } }.apply()
         }
     }
 }

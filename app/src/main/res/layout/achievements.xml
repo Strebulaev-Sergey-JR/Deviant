@@ -12,6 +12,23 @@
         android:paddingEnd="24dp"
         android:paddingBottom="8dp" />
 
+    <ProgressBar
+        android:id="@+id/achievements_bar"
+        style="@style/Bar"
+        android:layout_marginStart="24dp"
+        android:layout_marginEnd="24dp"
+        android:layout_marginBottom="8dp"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/achievements_retry"
+        style="@style/Secondary"
+        android:layout_width="wrap_content"
+        android:layout_marginStart="24dp"
+        android:layout_marginBottom="8dp"
+        android:text="@string/try_again"
+        android:visibility="gone" />
+
     <!-- Nothing in it does anything when touched, so a touch lights nothing up. -->
     <ListView
         android:id="@+id/achievements_list"
