@@ -8,7 +8,9 @@ import android.os.Looper
 import app.gamedeck.Session
 import app.gamedeck.SteamLink
 import app.gamedeck.WebSession
+import com.google.protobuf.Empty
 import com.google.protobuf.GeneratedMessage
+import com.google.protobuf.UnknownFieldSet
 import `in`.dragonbra.javasteam.base.ClientMsgProtobuf
 import `in`.dragonbra.javasteam.base.IPacketMsg
 import `in`.dragonbra.javasteam.enums.EChatEntryType
@@ -143,6 +145,7 @@ class Chat private constructor(private val context: Context, private val session
         val next = SteamLink(session, SteamLink.loginId(context) xor process, chatMode = ChatMode.NEW_STEAM_CHAT, before = {
             // The friends are told of at once after signing on, so all of this is ready before.
             steam.addHandler(Invites(this@Chat::invited))
+            steam.addHandler(Calls(this@Chat::called))
             subscribe(PersonaStateCallback::class.java) { persona(it) }
             notified(FriendMessagesClient::class.java, CFriendMessages_IncomingMessage_Notification.Builder::class.java) { incoming(it) }
             notified(FriendMessagesClient::class.java, CFriendMessages_AckMessage_Notification.Builder::class.java) {
@@ -257,6 +260,30 @@ class Chat private constructor(private val context: Context, private val session
     /** An invitation that came by itself, not as a line of the conversation. */
     private fun invited(friend: Long, connect: String) =
         arrived(Peer(friend), invitation(friend, false, Invite(0, connect), now(), 0))
+
+    /** A friend is calling. What Steam said of the call is kept, to be answered with. */
+    private fun called(said: UnknownFieldSet) {
+        // Of the numbers told, the friend's is the one that is a person's.
+        val friend = said.asMap().values.flatMap { it.fixed64List + it.varintList }
+            .firstOrNull { it != me && it - FIRST_ACCOUNT in 0..0xFFFFFFFFL } ?: return
+        main.post {
+            if (muted(friend)) return@post
+            Ring.incoming(context, friend, name(friend)) { refuse(said) }
+        }
+    }
+
+    /**
+     * Tells Steam the call is not taken: what it said of the call, and "no". The library has no
+     * message for this, so it is put together by the fields' numbers.
+     */
+    private fun refuse(said: UnknownFieldSet) = connected({ link ->
+        val answer = ClientMsgProtobuf<Empty.Builder>(Empty::class.java, EMsg.ServiceMethodCallFromClient)
+        answer.sourceJobID = link.steam.getNextJobID()
+        answer.protoHeader.targetJobName = "VoiceChat.AnswerOneOnOneChat#1"
+        val no = UnknownFieldSet.Field.newBuilder().addVarint(0).build()
+        answer.body.setUnknownFields(UnknownFieldSet.newBuilder(said).addField(ACCEPTED, no).build())
+        link.steam.send(answer)
+    })
 
     private fun invitation(friend: Long, mine: Boolean, told: Invite?, time: Long, ordinal: Int): Message {
         val their = playing[friend]
@@ -674,7 +701,18 @@ class Chat private constructor(private val context: Context, private val session
         }
     }
 
+    /** Calls arrive as a notice of a service that the library does not have. */
+    private class Calls(private val heard: (UnknownFieldSet) -> Unit) : ClientMsgHandler() {
+        override fun handleMsg(packetMsg: IPacketMsg) {
+            if (packetMsg.msgType != EMsg.ServiceMethod) return
+            val told = ClientMsgProtobuf<Empty.Builder>(Empty::class.java, packetMsg)
+            if (told.protoHeader.targetJobName == "VoiceChatClient.NotifyOneOnOneChatRequested#1") heard(told.body.unknownFields)
+        }
+    }
+
     companion object {
+        /** Where the answer to a call says whether it is taken. */
+        private const val ACCEPTED = 3
         private const val APP = 0x43484154
         private const val GAME = 0x43484147
         private const val FIRST_ACCOUNT = 76561197960265728L

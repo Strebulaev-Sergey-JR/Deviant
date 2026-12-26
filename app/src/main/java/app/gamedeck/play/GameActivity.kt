@@ -46,6 +46,7 @@ import app.gamedeck.R
 import app.gamedeck.Ready
 import app.gamedeck.Savings
 import app.gamedeck.Session
+import app.gamedeck.ShellActivity
 import app.gamedeck.WindowsRuntime
 import app.gamedeck.Wine
 import app.gamedeck.ask
@@ -72,7 +73,9 @@ class GameActivity : Activity(), Desktop.Events {
     private lateinit var wine: Wine
     lateinit var settings: GameSettings
         private set
-    private var appId = 0
+    var appId = 0
+        private set
+    private var social: GameChat? = null
     private lateinit var parts: Parts.Choice
     @Volatile private var trial: Trial? = null
     private var putAway: PutAway? = null
@@ -121,6 +124,7 @@ class GameActivity : Activity(), Desktop.Events {
         }
         root.addView(status)
         setContentView(root)
+        social = GameChat(this, root).also { it.take(intent) }
         goFullscreen(underCamera = true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::goBack)
@@ -594,6 +598,8 @@ class GameActivity : Activity(), Desktop.Events {
         if (shown || steamStarts) return
         shown = true
         status.visibility = View.GONE
+        // Once the game is up, so that connecting takes nothing from its start.
+        root.postDelayed({ if (!isFinishing) social?.listen() }, LISTEN_AFTER)
         // Later waits of this screen are no start: nothing to count, and nothing to call off.
         hideProgress()
         // The game gets the memory of the picture shown while it was starting.
@@ -650,13 +656,32 @@ class GameActivity : Activity(), Desktop.Events {
 
     /** The drawn buttons would only show from behind the menu, and nothing on them stays held. */
     private fun coverControls() {
-        val covered = menu != null || editor != null
         screenPad?.let {
             if (covered) it.release()
             it.visibility = if (covered) View.INVISIBLE else View.VISIBLE
         }
         if (visible && !covered) tilt?.start() else tilt?.stop()
-        if (!covered) takeMovesAtOnce()
+        if (covered) {
+            // What was held is let go of, and a mouse the game had taken is the player's again.
+            gamepads?.release()
+            pointer?.fingersCancelled()
+            pointer?.releasePointerCapture()
+        } else {
+            takeMovesAtOnce()
+            takeMouse()
+        }
+    }
+
+    /** Whether something is over the game that has all that is pressed. */
+    private val covered get() = menu != null || editor != null || social?.covering == true
+
+    /** The panel or the call's screen has come or gone. */
+    fun cover() = coverControls()
+
+    private fun takeMouse() {
+        val pointer = pointer?.takeIf { it.captured } ?: return
+        pointer.requestFocus()
+        pointer.requestPointerCapture()
     }
 
     private fun addMenuButton() {
@@ -675,8 +700,8 @@ class GameActivity : Activity(), Desktop.Events {
     }
 
     private fun openMenu() {
-        if (desktop == null || menu != null || editor != null) return
-        val opened = GameMenu(this, root)
+        if (desktop == null || covered) return
+        val opened = GameMenu(this, root, social ?: return)
         menu = opened
         root.addView(opened.view)
         opened.focus()
@@ -698,6 +723,7 @@ class GameActivity : Activity(), Desktop.Events {
             failed -> leave()
             editor != null -> editor.close()
             menu != null -> menu.back()
+            social?.covering == true -> social?.back()
             // Nothing runs yet that a menu could be over. Asked first: a swipe for back comes easily.
             desktop == null && !cancelled -> ask(getString(R.string.cancel_start_question), R.string.cancel_start) { cancelStart() }
             else -> openMenu()
@@ -726,6 +752,12 @@ class GameActivity : Activity(), Desktop.Events {
         next.save(this, appId)
         gamepads?.set(next)
         showControls()
+    }
+
+    /** Over to the app, with the game waiting where it is, to be come back to. */
+    fun minimise() {
+        closeMenu()
+        startActivity(Intent(this, ShellActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
     }
 
     fun showKeyboard() {
@@ -784,6 +816,8 @@ class GameActivity : Activity(), Desktop.Events {
         lastRun(this).delete()
         tilt?.stop()
         tilt = null
+        social?.close()
+        social = null
         root.removeAllViews()
         menu = null
         editor = null
@@ -811,7 +845,7 @@ class GameActivity : Activity(), Desktop.Events {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (menu != null || editor != null) return super.dispatchKeyEvent(event)
+        if (covered) return super.dispatchKeyEvent(event)
         if (gamepads?.key(event) == true) {
             // Both middle buttons together open the menu, for playing without touching the screen.
             if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE && event.action == KeyEvent.ACTION_UP) openMenu()
@@ -824,7 +858,7 @@ class GameActivity : Activity(), Desktop.Events {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
-        (menu == null && editor == null && gamepads?.motion(event) == true) || super.dispatchGenericMotionEvent(event)
+        (!covered && gamepads?.motion(event) == true) || super.dispatchGenericMotionEvent(event)
 
     @Deprecated("Only called below Android 13")
     override fun onBackPressed() = goBack()
@@ -833,7 +867,7 @@ class GameActivity : Activity(), Desktop.Events {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             goFullscreen(underCamera = true)
-            if (pointer?.captured == true) pointer?.requestPointerCapture()
+            if (!covered && pointer?.captured == true) pointer?.requestPointerCapture()
             takeMovesAtOnce()
         }
     }
@@ -855,11 +889,28 @@ class GameActivity : Activity(), Desktop.Events {
         resumeGame()
         // A controller may have been plugged in or taken away meanwhile.
         showControls()
+        social?.shown()
+        // The app may have been looked at meanwhile: its memory is taken back for the game.
+        if (shown) {
+            root.removeCallbacks(closeLibrary)
+            root.postDelayed(closeLibrary, CLOSE_LIBRARY_AFTER)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        social?.take(intent)
+        if (visible) social?.shown()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        social?.permitted(requestCode, grantResults)
     }
 
     /** A game nobody is looking at is stopped where it is, so it neither plays sound nor drains the battery. */
     override fun onStop() {
         visible = false
+        social?.hidden()
         screenPad?.release()
         tilt?.stop()
         gamepads?.quiet()
@@ -953,6 +1004,7 @@ class GameActivity : Activity(), Desktop.Events {
     }
 
     override fun onDestroy() {
+        social?.close()
         audio?.let { getSystemService(AudioManager::class.java).abandonAudioFocusRequest(it) }
         super.onDestroy()
     }
@@ -983,6 +1035,7 @@ class GameActivity : Activity(), Desktop.Events {
         private const val SETTLED_AFTER = 30L
         private const val CLOSE_LIBRARY_AFTER = 10_000L
         private const val CLOSE_LIBRARY_AGAIN = 60_000L
+        private const val LISTEN_AFTER = 5_000L
         private val LIBRARY_SERVICES = setOf(DownloadService::class.java.name, Voice::class.java.name)
         private const val REST_TIME = 2_000L
         private const val LONGEST_REST = 20_000L

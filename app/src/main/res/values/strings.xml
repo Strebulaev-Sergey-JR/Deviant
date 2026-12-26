@@ -226,6 +226,10 @@
     <string name="play_again">Start again</string>
     <string name="game_menu">Game menu</string>
     <string name="resume_game">Back to the game</string>
+    <string name="game_chat">Friends and chat</string>
+    <string name="game_guides">Guides</string>
+    <string name="game_minimise">Minimise game</string>
+    <string name="game_return">%1$s · Back to the game</string>
     <string name="keyboard">Keyboard</string>
     <string name="quit_game">Quit game</string>
     <string name="quit_question">Quit the game? Unsaved progress will be lost.</string>
@@ -457,6 +461,18 @@
     <string name="chat_status">Status</string>
     <string name="chat_notify">Message notifications</string>
     <string name="chat_notify_note">Stays connected and uses a little more battery</string>
+    <string name="chat_popups">Messages over the game</string>
+    <string name="chat_voice_input">Dictate</string>
+    <string name="chat_listening">Listening…</string>
+    <string name="chat_no_speech">Voice input did not work</string>
+    <string-array name="chat_quick">
+        <item>Yes</item>
+        <item>No</item>
+        <item>OK</item>
+        <item>In a game, later</item>
+        <item>One minute</item>
+        <item>Let’s play</item>
+    </string-array>
     <string name="chat_waiting">Waiting for messages</string>
     <string name="chat_channel">Messages</string>
     <string name="chat_reply">Reply</string>
@@ -492,9 +508,25 @@
     <string name="steam_mine">Mine</string>
     <string name="steam_voice">Voice and group chats</string>
     <string name="steam_voice_on">Voice chat is on</string>
-    <string name="steam_voice_leave">Leave</string>
     <string name="steam_no_microphone">Without the microphone you cannot talk</string>
     <string name="steam_call">Call</string>
+    <string name="call_incoming">%1$s is calling</string>
+    <string name="call_accept">Accept</string>
+    <string name="call_decline">Decline</string>
+    <string name="call_ask">Call %1$s?</string>
+    <string name="call_calling">Calling…</string>
+    <string name="call_failed">Could not start the call</string>
+    <string name="call_mic">Microphone</string>
+    <string name="call_mic_off">Microphone off</string>
+    <string name="call_mute">Mic off</string>
+    <string name="call_unmute">Mic on</string>
+    <string name="call_speaker">Speaker</string>
+    <string name="call_speaker_off">Speaker off</string>
+    <string name="call_end">End call</string>
+    <string name="call_voice_volume">Friend’s voice</string>
+    <string name="call_game_volume">Game</string>
+    <string name="call_page">Steam’s page</string>
+    <string name="call_channel">Calls</string>
     <string name="steam_pictures">Pictures and stickers</string>
     <string name="steam_add_friend">Add a friend</string>
     <string name="steam_requests">Friend requests</string>

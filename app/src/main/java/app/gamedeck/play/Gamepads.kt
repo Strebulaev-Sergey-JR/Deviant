@@ -208,6 +208,23 @@ class Gamepads(context: Context) : InputManager.InputDeviceListener {
         }
     }
 
+    /** Lets go of all that is held, for when the game is not to hear the controllers for a while. */
+    fun release() {
+        for ((id, device) in devices) {
+            device.real.run {
+                buttons = 0
+                lx = 0
+                ly = 0
+                rx = 0
+                ry = 0
+                lt = 0
+                rt = 0
+            }
+            device.hatMask = 0
+            send(id, device)
+        }
+    }
+
     /** True when the key was a controller's. */
     fun key(event: KeyEvent): Boolean {
         val device = devices[event.deviceId] ?: return false

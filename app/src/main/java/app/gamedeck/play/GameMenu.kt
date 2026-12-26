@@ -1,5 +1,6 @@
 package app.gamedeck.play
 
+import android.text.format.DateUtils
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
@@ -10,15 +11,38 @@ import app.gamedeck.Rows
 import app.gamedeck.ask
 import app.gamedeck.choose
 import app.gamedeck.px
+import app.gamedeck.steam.Ring
+import app.gamedeck.steam.Voice
 
 /** The menu over a running game: what is needed at once, and a second page for how it is controlled. */
-class GameMenu(private val game: GameActivity, root: FrameLayout) {
+class GameMenu(private val game: GameActivity, root: FrameLayout, private val social: GameChat) {
     val view: View = game.layoutInflater.inflate(R.layout.game_menu, root, false)
     private val name: TextView = view.findViewById(R.id.menu_name)
     private val back: Button = view.findViewById(R.id.menu_back)
     private val left: LinearLayout = view.findViewById(R.id.menu_left)
     private val right: LinearLayout = view.findViewById(R.id.menu_right)
     private var second = false
+
+    /** The talk and the incoming call the first page was made for, and its rows about them. */
+    private var talk: Voice.Talking? = null
+    private var caller: Ring.Call? = null
+    private var talkRows: Rows? = null
+
+    /** A talk goes on by itself: its time and buttons are kept up, and the rows come and go with it. */
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!second) {
+                val now = Voice.current(game)
+                if ((now == null) != (talk == null) || Ring.current !== caller) {
+                    showFirst()
+                } else {
+                    talk = now
+                    talkRows?.refresh()
+                }
+            }
+            view.postDelayed(this, 1000)
+        }
+    }
 
     init {
         view.setOnClickListener { game.closeMenu() }
@@ -31,6 +55,52 @@ class GameMenu(private val game: GameActivity, root: FrameLayout) {
         }
         view.findViewById<View>(R.id.menu_panel).layoutParams.width = minOf(root.width - root.px(20), root.px(WIDTH))
         showFirst()
+        view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                view.postDelayed(tick, 1000)
+            }
+
+            override fun onViewDetachedFromWindow(v: View) {
+                view.removeCallbacks(tick)
+            }
+        })
+    }
+
+    /** A call that rings or goes on comes before all else. */
+    private fun talking() {
+        talk = Voice.current(game)
+        caller = Ring.current
+        talkRows = null
+        if (talk == null && caller == null) return
+        val rows = Rows(left, compact = true)
+        talkRows = rows
+        rows.group()
+        caller?.let { ringing ->
+            rows.action(R.drawable.ic_call, R.string.call_accept, detail = { game.getString(R.string.call_incoming, ringing.name) }, opens = false) {
+                game.closeMenu()
+                social.answer(ringing.friend, ringing.name)
+            }
+            rows.action(R.drawable.ic_close, R.string.call_decline, danger = true) {
+                ringing.decline(game)
+                showFirst()
+            }
+        }
+        if (talk == null) return
+        rows.action(R.drawable.ic_call, R.string.steam_voice_title, value = ::said) { social.showCall() }
+        rows.toggle(R.drawable.ic_mic, R.string.call_mic, on = { talk?.muted == false }) { Voice.toggleMicrophone(game) }
+        rows.toggle(R.drawable.ic_speaker, R.string.call_speaker, on = { Voice.speaker(game) }) { Voice.toggleSpeaker(game) }
+        rows.action(R.drawable.ic_close, R.string.call_end, danger = true) { Voice.leave(game) }
+    }
+
+    /** Who the talk is with and for how long. */
+    private fun said(): String? {
+        val now = talk ?: return null
+        val time = if (now.since == 0L) {
+            game.getString(R.string.call_calling)
+        } else {
+            DateUtils.formatElapsedTime((System.currentTimeMillis() - now.since) / 1000)
+        }
+        return listOfNotNull(now.name, time).joinToString(" · ")
     }
 
     /** From the second page to the first one, and from that to the game. */
@@ -61,6 +131,7 @@ class GameMenu(private val game: GameActivity, root: FrameLayout) {
     private fun showFirst() {
         // On the left what is done with the game as it goes on, on the right where it leads.
         val (rows, more) = page(false, game.title(), R.string.resume_game)
+        talking()
         rows.group()
         rows.action(R.drawable.ic_keyboard, R.string.keyboard, opens = false) {
             game.closeMenu()
@@ -76,9 +147,14 @@ class GameMenu(private val game: GameActivity, root: FrameLayout) {
         }
 
         more.group()
+        more.action(R.drawable.ic_people, R.string.game_chat, value = { social.unread.takeIf { it > 0 }?.toString() }) {
+            social.openFriends()
+        }
+        more.action(R.drawable.ic_help, R.string.game_guides, shown = { game.appId > 0 }) { social.openGuides() }
         more.action(R.drawable.ic_gamepad, R.string.group_controls) { showControls() }
 
         more.group()
+        more.action(R.drawable.ic_library, R.string.game_minimise, opens = false) { game.minimise() }
         more.action(R.drawable.ic_exit, R.string.quit_game, danger = true) {
             game.ask(game.getString(R.string.quit_question), R.string.quit_game) {
                 game.closeMenu()

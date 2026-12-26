@@ -1,5 +1,6 @@
 package app.gamedeck.steam
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -86,7 +87,8 @@ object ChatAlerts {
             context, friend.hashCode(),
             Intent(context, ShellActivity::class.java)
                 .putExtra(ShellActivity.EXTRA_CHAT, friend)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                // Brought up over a game that is put away, which clearing what is above the app would end.
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         // Android writes the reply into the intent, so this one has to be open to that.
@@ -214,6 +216,13 @@ class ChatWatch : Service() {
             } catch (e: IllegalStateException) {
                 // The app is no longer in sight; it is started the next time it is.
             }
+        }
+
+        /** Whether this waits for messages, in the app's process. Asked from either process of the app. */
+        fun running(context: Context): Boolean {
+            @Suppress("DEPRECATION")
+            return context.getSystemService(ActivityManager::class.java).getRunningServices(Int.MAX_VALUE)
+                .any { it.service.className == ChatWatch::class.java.name }
         }
 
         fun stop(context: Context) {

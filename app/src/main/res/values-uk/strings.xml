@@ -224,6 +224,10 @@
     <string name="play_again">Запустити знову</string>
     <string name="game_menu">Меню гри</string>
     <string name="resume_game">Повернутися до гри</string>
+    <string name="game_chat">Друзі та чат</string>
+    <string name="game_guides">Посібники</string>
+    <string name="game_minimise">Згорнути гру</string>
+    <string name="game_return">%1$s · Повернутися до гри</string>
     <string name="keyboard">Клавіатура</string>
     <string name="quit_game">Вийти з гри</string>
     <string name="quit_question">Вийти з гри? Незбережений поступ буде втрачено.</string>
@@ -455,6 +459,18 @@
     <string name="chat_status">Статус</string>
     <string name="chat_notify">Сповіщення про повідомлення</string>
     <string name="chat_notify_note">Залишається на зв’язку й трохи більше витрачає батарею</string>
+    <string name="chat_popups">Повідомлення поверх гри</string>
+    <string name="chat_voice_input">Диктувати</string>
+    <string name="chat_listening">Слухаю…</string>
+    <string name="chat_no_speech">Голосове введення не спрацювало</string>
+    <string-array name="chat_quick">
+        <item>Так</item>
+        <item>Ні</item>
+        <item>Добре</item>
+        <item>Я в грі, пізніше</item>
+        <item>Хвилинку</item>
+        <item>Зіграємо?</item>
+    </string-array>
     <string name="chat_waiting">Чекаємо на повідомлення</string>
     <string name="chat_channel">Повідомлення</string>
     <string name="chat_reply">Відповісти</string>
@@ -490,9 +506,25 @@
     <string name="steam_mine">Моє</string>
     <string name="steam_voice">Голосові та групові чати</string>
     <string name="steam_voice_on">Триває голосовий чат</string>
-    <string name="steam_voice_leave">Вийти</string>
     <string name="steam_no_microphone">Без доступу до мікрофона говорити не вийде</string>
     <string name="steam_call">Подзвонити</string>
+    <string name="call_incoming">%1$s телефонує</string>
+    <string name="call_accept">Прийняти</string>
+    <string name="call_decline">Відхилити</string>
+    <string name="call_ask">Зателефонувати %1$s?</string>
+    <string name="call_calling">Виклик…</string>
+    <string name="call_failed">Не вдалося почати дзвінок</string>
+    <string name="call_mic">Мікрофон</string>
+    <string name="call_mic_off">Мікрофон вимк.</string>
+    <string name="call_mute">Вимк. мікрофон</string>
+    <string name="call_unmute">Увімк. мікрофон</string>
+    <string name="call_speaker">Динамік</string>
+    <string name="call_speaker_off">Вимк. динамік</string>
+    <string name="call_end">Завершити</string>
+    <string name="call_voice_volume">Голос друга</string>
+    <string name="call_game_volume">Гра</string>
+    <string name="call_page">Сторінка Steam</string>
+    <string name="call_channel">Дзвінки</string>
     <string name="steam_pictures">Зображення та стікери</string>
     <string name="steam_add_friend">Додати друга</string>
     <string name="steam_requests">Запити в друзі</string>
