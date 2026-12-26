@@ -41,8 +41,12 @@ const Pages::Page* Pages::find(uint64_t page, bool guess) {
     MEMORY_BASIC_INFORMATION info;
     if (NtQueryVirtualMemory(nt::PROCESS, reinterpret_cast<void*>(page), 0, &info, sizeof(info), nullptr)) return nullptr;
     if (info.State != MEM_COMMIT || info.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return nullptr;
-    // What a runtime may still be writing can be looked at, but is not watched before it runs. Numbers are no code.
-    if (guess && isWritable(info.Protect)) return info.Protect & (PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY) ? &changing : nullptr;
+    // What a runtime may still be writing can be looked at, but is not watched before it runs. Numbers are no
+    // code, and in 64 bits no program can run them. Our own lie among those of the program: a write of ours that
+    // was kept back would wait for a lock that this very thread has.
+    const bool isCode = !isWritable(info.Protect) || info.Protect & (PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY);
+    if (!isCode && (guess || foreign)) return nullptr;
+    if (guess && isWritable(info.Protect)) return &changing;
     for (const Change& c : changes) if (page >= c.from && page < c.to) return &changing;
     Page next = {Fixed, info.Type == MEM_IMAGE, WRITES, 0, info.Protect, now()};
     if (known != pages.end()) {
@@ -61,7 +65,8 @@ size_t Pages::read(uint64_t from, uint8_t* to, size_t count, bool guess) {
     size_t done = 0;
     while (done < count) {
         const uint64_t at = from + done, page = at & ~(SIZE - 1);
-        if (!find(page, guess)) break;
+        // The end of an instruction may lie in the next page, or none of it.
+        if (!find(page, guess || done)) break;
         size_t part = size_t(page + SIZE - at);
         if (part > count - done) part = count - done;
         memcpy(to + done, reinterpret_cast<const void*>(at), part);
