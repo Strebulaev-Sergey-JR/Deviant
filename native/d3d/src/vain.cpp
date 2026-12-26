@@ -96,8 +96,7 @@ void Vain::find(ShaderCode& vertex, ShaderCode& pixel, const InputLayout* layout
         if (looksFor(way, vertex, pixel, layout, looks)) ways.push_back(std::move(looks));
     }
     // The game's few numbers are looked at sooner than its vertices.
-    auto far = [](const std::vector<Look>& looks) { return !looks.empty() && looks.back().of == Fact::Input; };
-    std::stable_partition(ways.begin(), ways.end(), [&](const std::vector<Look>& looks) { return !far(looks); });
+    std::stable_partition(ways.begin(), ways.end(), [](const std::vector<Look>& looks) { return looks.empty() || looks.back().of != Fact::Input; });
     if (!ways.empty()) known.store(true, std::memory_order_release);
 }
 
