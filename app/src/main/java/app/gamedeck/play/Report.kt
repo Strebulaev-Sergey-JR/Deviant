@@ -19,13 +19,13 @@ object Report {
     // Short enough to be pasted whole into a chat, with what tells most first.
     private const val ERROR_LINES = 15
     private const val CRASH_LINES = 32
-    private const val OWN_LINES = 12
+    private const val OWN_LINES = 24
     private const val LOG_LINES = 50
     private const val LOGCAT_LINES = 20
     private const val STEAM_LINES = 20
     private const val FILES = 40
     private const val ENGINE_LINES = 30
-    private const val DRIVER_LINES = 6
+    private const val DRIVER_LINES = 10
     private const val TRANSLATOR_LINES = 8
     private const val LIMIT = 12_000
     private const val SAMPLES = 12
@@ -36,7 +36,7 @@ object Report {
     private val SIZES = setOf("taken", "saved", "disk", "textures", "targets", "buffers", "staging", "loose")
     private val SIGN_INS = Regex("eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_.-]+")
     private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck|Deviant")
-    private val DRIVERS = Regex("TU_AUTOTUNE: Algorithm|^gamedeck: video/.* is decoded by ")
+    private val DRIVERS = Regex("TU_AUTOTUNE: Algorithm|^gamedeck: (video/.* is decoded by |graphics chip: )")
     private val ERRORS = Regex(":err:|^err: |^wine: |Unhandled|Assertion")
 
     /** Lines that every start has by the hundred. */
@@ -136,7 +136,7 @@ object Report {
         section("Speed", Pace.told(context, PACE_LINES))
         section("Buttons on the screen", presses(context).takeIf { it.isFile }?.readLines().orEmpty().take(PRESS_LINES))
         // What Deviant's own parts have to say, first of all what they cannot do.
-        section("Own parts", log?.let { file -> tail(file, OWN_LINES) { it.startsWith("gamedeck: ") && "put to rest" !in it } }.orEmpty())
+        section("Own parts", log?.let { file -> tail(file, OWN_LINES, 600) { it.startsWith("gamedeck: ") && "put to rest" !in it && !DRIVERS.containsMatchIn(it) } }.orEmpty())
         val appId = started.substringBefore('\n').toIntOrNull() ?: 0
         section("Memory", samples(context).takeIf { it.isFile }?.readLines().orEmpty().takeLast(8))
         section("Memory exactly", exactly(context, appId))
@@ -144,7 +144,7 @@ object Report {
         section("Steam for this game", steamState(context, appId))
         section("Ended", exits(context))
         val system = android()
-        val drivers = log?.let { file -> tail(file, DRIVER_LINES, DRIVERS::containsMatchIn) }.orEmpty() + system.filter(DRIVERS::containsMatchIn)
+        val drivers = log?.let { file -> tail(file, DRIVER_LINES) { DRIVERS.containsMatchIn(it) } }.orEmpty() + system.filter(DRIVERS::containsMatchIn)
         section("Drivers", drivers.distinct().takeLast(DRIVER_LINES))
         section("Game's own log", engineLog(context)?.let { file -> tail(file, ENGINE_LINES) { it.isNotBlank() } }.orEmpty())
         val translator = File(context.cacheDir, "wine/dxvk").listFiles().orEmpty().filter { it.extension == "log" }
@@ -165,7 +165,7 @@ object Report {
         val throughSteam = "gamedeck-wait.exe" in started || "steam.exe" in started
         if (throughSteam) steamLogs()
         section("Android", system.filter(TELLING::containsMatchIn).takeLast(LOGCAT_LINES))
-        section("Log", log?.let { tail(it, LOG_LINES, ::wanted) }.orEmpty())
+        section("Log", log?.let { tail(it, LOG_LINES, wanted = ::wanted) }.orEmpty())
         if (appId > 0) {
             // The names tell what a game is built with.
             val folder = Games.folder(context, appId)
@@ -270,13 +270,13 @@ object Report {
         ""
     }
 
-    private fun tail(file: File, count: Int, wanted: (String) -> Boolean): List<String> {
+    private fun tail(file: File, count: Int, length: Int = 300, wanted: (String) -> Boolean): List<String> {
         val lines = ArrayDeque<String>()
         file.useLines { all ->
             for (line in all) {
                 if (!wanted(line)) continue
                 if (lines.size == count) lines.removeFirst()
-                lines.addLast(line.take(300))
+                lines.addLast(line.take(length))
             }
         }
         return lines

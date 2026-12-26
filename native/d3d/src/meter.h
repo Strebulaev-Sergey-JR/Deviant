@@ -35,6 +35,7 @@ enum Number : uint32_t {
     Roomless,
     Vain,       // draws left out because nothing would have come of them
     Shorter,    // draws with a shader made for the numbers they have
+    Partly,     // textures that were drawn while only a part of them was there
     NUMBERS
 };
 
@@ -46,6 +47,8 @@ inline std::atomic<bool> unseen = false;
 inline std::atomic<uint32_t> scene = 100;
 // Whether what the player reads cannot be told from the scene, which is then not made as small as it might be.
 inline std::atomic<bool> together = false;
+// For how long at most one was drawn like that without a pause, in milliseconds.
+inline std::atomic<uint32_t> partly = 0;
 // For how many pictures of the screen a frame may take, which the size of the scenes is chosen for.
 inline std::atomic<uint32_t> aim = 1;
 // How fast the chip runs: in millions of steps a second, 0 where that cannot be told, and in hundredths of the
@@ -99,5 +102,7 @@ void frame(uint32_t width, uint32_t height);
 void sampled(std::string passes);
 // The same for the draws that took the chip most in the passes that did.
 void sampledDraws(std::string draws);
+// Scenes are drawn at another size from now on, in hundredths, and the word that says why.
+void sized(uint32_t size, const char* why);
 
 }  // namespace gd::meter

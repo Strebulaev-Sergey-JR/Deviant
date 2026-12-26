@@ -45,12 +45,14 @@ public:
     float down() const { return float(size_.height) / float(screen_.height); }
 
     // For each frame the chip is done with, see Level.
-    void measured(uint32_t busy, uint32_t interval, uint32_t drawnAt) { steps_.frame({busy, interval, period_, game_, drawnAt}, lowest_); }
+    void measured(uint32_t busy, uint32_t interval, uint32_t drawnAt, float speed) { steps_.frame({busy, interval, period_, game_, drawnAt, speed}, lowest_); }
     // For how many pictures of the screen a frame may take.
     uint32_t aim() const { return steps_.aim(); }
     // Between two frames. [any]: something was drawn that could be smaller; [apart]: what the player reads
     // is no part of it. True when sizes change with it.
     bool next(bool any, bool apart);
+    // Why that was so.
+    const char* why() const { return without_ ? "noscene" : steps_.why(); }
 
     // What makes a picture large.
     struct Growing {

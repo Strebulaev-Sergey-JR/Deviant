@@ -86,11 +86,11 @@ object Pace {
         val frames = state?.let { (file, values) ->
             seen = file.lastModified()
             values["sampled"]?.let { keep(passes(context), "  ${seconds}s, one frame pass by pass: ${measured(it)}", MEASURED) }
-            values["dearest"]?.let { keep(draws(context), "  ${seconds}s, ${dearest(it)}", 1) }
+            values["dearest"]?.let { keep(draws(context), "  ${seconds}s, ${dearest(it)}${outline(values["outline"])}", 1) }
             frames(values)
         }
         if (frames == null && busy.isEmpty()) return
-        val line = "  ${seconds}s: ${frames ?: "no word of frames"}\n    busy: $busy; ${speed()}${chip(state?.second.orEmpty())}${heat(context)}${touches()}"
+        val line = "  ${seconds}s: ${frames ?: "no word of frames"}\n    busy: $busy; ${speed()}${chip(state?.second.orEmpty())}${heat(context)}${written(state?.second.orEmpty())}${touches()}"
         keep(lines(context), line, LINES)
     }
 
@@ -118,6 +118,15 @@ object Pace {
                 }
             }
 
+    /** What the dearest draw of all does, as native/d3d/src/cost.h and Renderer::foundNow tell it. */
+    private fun outline(text: String?): String {
+        val (shader, kinds, looks, numbers, textures) = text?.split('|')?.takeIf { it.size == 5 } ?: return ""
+        val (all, nothing, one, unknown) = numbers.split('+').takeIf { it.size == 4 } ?: return ""
+        fun list(items: String) = items.split('+').joinToString(" ").ifEmpty { "none" }
+        return "\n    the dearest of them, $shader: ${list(kinds)}; looks, each with what its place is made of: ${list(looks)}; " +
+            "$all numbers, $nothing of them 0, $one of them 1, $unknown unknown; textures: ${list(textures)}"
+    }
+
     /** The longest frames, each with what was waited for in it. */
     private fun worst(values: Map<String, String>): String {
         val frames = values["worst"]?.split(',').orEmpty().map { it.split(':') }
@@ -132,6 +141,23 @@ object Pace {
         }
     }
 
+    /** When the size of scenes last changed, and why, as native/d3d/src/level.h has it. */
+    private fun sized(values: Map<String, String>): String {
+        val (step, why, seconds) = values["sized"]?.split(':')?.takeIf { it.size == 3 } ?: return ""
+        val reason = when (why) {
+            "late" -> "frames were late"
+            "unreachable" -> "more frames cannot be had at any size"
+            "quicker" -> "more frames seem possible"
+            "others" -> "frames wait for something else"
+            "room" -> "the chip has time over"
+            "best" -> "it brings most frames"
+            "useless" -> "smaller brought nothing"
+            "limit" -> "text is part of them"
+            else -> "there was no scene"
+        }
+        return " (from ${step.replace(">", " to ")}% $seconds s before, as $reason)"
+    }
+
     private fun frames(values: Map<String, String>): String? {
         fun number(name: String) = values[name]?.toLongOrNull() ?: 0L
         val count = number("frames").takeIf { it > 0 } ?: return null
@@ -141,15 +167,17 @@ object Pace {
         val ours = time - number("idle") - number("screen") - number("chip") - number("made")
         val together = if (number("together") > 0) ", no smaller as text cannot be told from them" else ""
         val enough = if (number("aim") > 1) ", to be in time for ${number("rate") / number("aim")} a second" else ""
-        val scene = number("scene").let { if (it in 1..99) " with scenes drawn at $it% of each side$together$enough" else "" }
+        val scene = number("scene").let { if (it in 1..99) " with scenes drawn at $it% of each side$together$enough" else "" } + sized(values)
         val cuts = listOf("wished" to "by the game's wish", "questions" to "for what it asked", "roomless" to "for want of a picture of the screen")
             .filter { number(it.first) * 20 >= count }
             .joinToString { "%.1f ".format(java.util.Locale.US, number(it.first).toDouble() / count) + it.second }
             .let { if (it.isEmpty()) "" else " ($it)" }
+        // Those that were only just needed again, and are blurred until all of them is there.
+        val partly = number("partly").let { if (it == 0L) "" else ", $it textures drawn before they were whole, for up to ${number("partlyFor")} ms" }
         return "${count * 1_000_000 / maxOf(time, 1)} frames a second, longest ${number("longest") / 1000} ms, ${number("slow")} of $count over 50. " +
             "Each: game ${each(game)} ms (waits ${each(number("behind"))}, held back ${each(number("held"))}, for data ${each(number("asked"))}, by its wish ${each(number("paced"))}), " +
             "our thread ${each(ours)} (waits for the screen ${each(number("screen"))}, for the chip ${each(number("chip"))}, makes pipelines ${each(number("made"))}), chip ${each(number("drawn"))}. Seen after ${each(number("answer"))}. " +
-            "${values["width"]}x${values["height"]}$scene on a screen of ${number("rate")} a second, ${number("draws") / count} draws, ${number("shorter") / count} of them with shorter shaders, and ${number("vain") / count} left out, ${number("passes") / count} passes, " +
+            "${values["width"]}x${values["height"]}$scene on a screen of ${number("rate")} a second, ${number("draws") / count} draws, ${number("shorter") / count} of them with shorter shaders, and ${number("vain") / count} left out$partly, ${number("passes") / count} passes, " +
             "${number("dispatches") / count} computations, ${number("submissions") / count} submissions$cuts, ${number("pipelines")} new pipelines${worst(values)}"
     }
 
@@ -192,6 +220,10 @@ object Pace {
         val busy = read(File(CHIP, "gpu_busy_percentage")).filter { it.isDigit() }.let { if (it.isEmpty()) "" else ", busy $it%" }
         return ", chip ${now / 1_000_000}$most MHz$busy"
     }
+
+    /** Whether the phone's storage is slow at times. The game itself does not wait for this. */
+    private fun written(values: Map<String, String>): String =
+        values["written"]?.toLongOrNull()?.takeIf { it > 0 }?.let { ", writing these figures took ${millis(it)} ms at most" }.orEmpty()
 
     private fun heat(context: Context) = ", heat ${context.getSystemService(PowerManager::class.java).currentThermalStatus}"
 

@@ -29,10 +29,20 @@ bool protect(uint64_t page, uint32_t protection) {
 
 }  // namespace
 
+Pages::Page* Pages::known(uint64_t page) {
+    if (page != lastAsked) {
+        const auto found = pages.find(page);
+        if (found == pages.end()) return nullptr;
+        lastAsked = page;
+        last = &found->second;
+    }
+    return last;
+}
+
 const Pages::Page* Pages::find(uint64_t page, bool guess) {
-    const auto known = pages.find(page);
-    if (known != pages.end()) {
-        const Page& p = known->second;
+    const Page* const known = this->known(page);
+    if (known) {
+        const Page& p = *known;
         if (guess || p.kind == Fixed || p.kind == Watched) return &p;
         if (p.kind == Loose && now() - p.since < LOOSE << p.tries) return &p;
     }
@@ -49,8 +59,8 @@ const Pages::Page* Pages::find(uint64_t page, bool guess) {
     if (guess && isWritable(info.Protect)) return &changing;
     for (const Change& c : changes) if (page >= c.from && page < c.to) return &changing;
     Page next = {Fixed, info.Type == MEM_IMAGE, WRITES, 0, info.Protect, now()};
-    if (known != pages.end()) {
-        const Page& p = known->second;
+    if (known) {
+        const Page& p = *known;
         next.tries = p.tries;
         // One that was loose has to show that this is over.
         next.left = p.kind == Loose ? WRITES / 4 : p.left;
@@ -78,9 +88,9 @@ size_t Pages::read(uint64_t from, uint8_t* to, size_t count, bool guess) {
 bool Pages::release(uint64_t address) {
     const uint64_t at = address & ~(SIZE - 1);
     const system::Holding holding(lock);
-    const auto known = pages.find(at);
-    if (known != pages.end() && known->second.kind == Watched) {
-        Page& page = known->second;
+    Page* const known = this->known(at);
+    if (known && known->kind == Watched) {
+        Page& page = *known;
         if (!protect(at, page.protection)) return false;
         const uint32_t time = now(), more = (time - page.since) / EACH;
         if (more) {
@@ -111,6 +121,7 @@ bool Pages::release(uint64_t address) {
 
 void Pages::drop(uint64_t from, uint64_t size) {
     const system::Holding holding(lock);
+    lastAsked = ~0ull;
     auto at = pages.lower_bound(from & ~(SIZE - 1));
     while (at != pages.end() && at->first < from + size) {
         if (at->second.kind == Watched) protect(at->first, at->second.protection);

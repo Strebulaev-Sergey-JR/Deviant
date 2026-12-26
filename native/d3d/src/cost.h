@@ -17,6 +17,12 @@ struct ShaderCost {
 };
 ShaderCost costOf(const std::vector<uint32_t>& words);
 
+// What a shader does, short enough for a report: "kind=how often+...|look+look+...", the commonest kinds first.
+// A look is "binding<what its place is made of": "in" what comes from the corners, "in~" the same after something
+// was worked out of it, "c" the game's numbers, "#2" what the third look has brought. Alike ones are counted, "*4",
+// and "@" stands behind one that is done in every round of a loop, however many these are.
+std::string outlineOf(const std::vector<uint32_t>& words);
+
 // How what is drawn goes together with what is there, as "source/destination"; "over" when it is simply put there.
 std::string blendingOf(const VkPipelineColorBlendAttachmentState& blend);
 

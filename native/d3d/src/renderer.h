@@ -283,6 +283,8 @@ private:
     bool attached(const View& view) const;
     Pipeline* choosePipeline();
     ShaderCode* chooseVariant();
+    bool valueOf(const StageState& s, const Binding& b, uint32_t at, uint32_t& bits) const;
+    std::string foundNow() const;
     // What was known of the numbers in it is not any more.
     void chipWrites(Buffer& buffer) {
         buffer.copied = true;
@@ -362,9 +364,11 @@ private:
         VkExtent2D largest;    // of the textures it looks at
         QueryPools::Shared slot;
         bool statistics;       // or else only the pixels that were seen of it
+        std::string found;     // the numbers and textures it was given
     };
     std::vector<Asked> asked_;
     std::unordered_map<uint64_t, ShaderCost> costs_;  // by the first half of a shader's key
+    const ShaderCost& costOf(ShaderCode& code);
     uint64_t askedIn_ = 0;
     bool asking_ = false, askOpen_ = false;
     uint32_t passNumber_ = 0;
@@ -411,6 +415,9 @@ private:
         uint32_t whole = 0, needed = 1;
         uint64_t again = 0;
         bool every = false;
+        // A shader that weighs more than this is dearer than making a picture large, even when little is saved.
+        static constexpr uint64_t DEAR = 100;
+        uint64_t weight = ~0ull;  // of its pixel shader, unknown at first
         bool all() const { return whole >= needed; }
     };
     std::unordered_map<uint64_t, Cover> covers_;

@@ -55,6 +55,10 @@ struct Keep {
     uint32_t version = 0, changes = 0;
     ULONGLONG changedAt = 0, usedAt = 0;
     ULONGLONG retryAt = 0;  // there was no memory for it
+    bool failed = false;    // to come back while nobody waited: the next to need it sees to it
+    // Drawn while only a part of it was there: since when without a pause, last, and in which period it was counted.
+    ULONGLONG partSince = 0, partAt = 0;
+    uint32_t partIn = ~0u;
     uint64_t seenUse = 0;
     VkDeviceSize size = 0;  // when whole
     Digest digest;
@@ -96,6 +100,8 @@ public:
     // The image is about to be used, and it is not all there. True when its views have changed. If it is
     // still marked as altered after it was wanted exactly, there is no memory for it.
     bool bring(Image& image, Want want);
+    // The image is drawn, and not all of it is there: for the report.
+    void inPart(Image& image);
     // What was taken is in the image now, which was at version [before] until then.
     void handed(Image& image, uint32_t mip, uint32_t layer, std::shared_ptr<const Handed> part, uint32_t before);
 
@@ -108,7 +114,12 @@ private:
         std::vector<VkBufferImageCopy> copies;
         uint32_t block = 0;
     };
-    enum class Outcome : uint8_t { Good, NoRoom, Gone };
+    enum class Outcome : uint8_t {
+        Good,
+        NoRoom,
+        Unread,  // it could not be opened just now
+        Gone,    // it is not what was written there
+    };
     struct Job;
     struct Found {
         Digest name;
@@ -169,6 +180,7 @@ private:
     std::deque<std::pair<ULONGLONG, Digest>> unsure_;  // files that may not be on the disk in full yet
     Mutex unsureLock_;
     ULONGLONG lookedAt_ = 0, reportedAt_ = 0, tidyAt_ = 0, hurriedAt_ = 0;
+    ULONGLONG shortAt_ = 0;  // when there was last no memory for one that was needed
     uint32_t hurried_ = 0, patience_ = 1;
     VkDeviceSize loaded_ = 0;  // in this submission
     VkDeviceSize saved_ = 0;   // what the images would take beyond what they do

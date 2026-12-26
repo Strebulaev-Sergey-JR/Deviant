@@ -9,6 +9,9 @@
 // When it is not sure things are drawn as large as the game asked for, and at once; to have them smaller
 // it takes several frames that agree, and more of them each time that was wrong.
 //
+// The last effect itself may be drawn small or large, as nothing that is read has come yet. Large is better,
+// but not where it is dear: then only what it has made is made large, before the first thing is drawn upon it.
+//
 // Nothing here knows of a graphics chip, so that it can be tried out with frames that are made up.
 #pragma once
 #include <algorithm>
@@ -27,6 +30,7 @@ public:
         bool replaces = false;    // what was there before is gone; else it only lays something over it
         bool fixed = false;       // that picture is about as large as the screen, but of a size that stays
         bool tones = false;       // out of light of any strength it makes what a screen can show
+        bool dear = false;        // it takes far longer than making a picture large does
     };
 
     // Each of these is told before it is drawn. True when this very draw is the first after the scene.
@@ -40,25 +44,34 @@ public:
         now.place = (e.key ^ (nth + 1) * 0x9E3779B97F4A7C15ull) * 0xD6E8FEB86659FD93ull;
         // What is drawn there from now on comes after it.
         since(e.to) = events_.size();
-        return !over_ && known_[now.place].starts && (over_ = true);
+        const bool starts = known_[now.place].starts;
+        if (e.dear && (late_ || (over_ ? !upon_ : starts))) {
+            late_ = true;
+            over_ = false;
+            return false;
+        }
+        return !over_ && (starts || late_) && (over_ = true);
     }
     // The same for what is drawn into something as large as the screen, or onto [screen]. [anew]: nothing of
     // what was there before is left.
     bool thing(uint32_t triangles, const void* to, bool anew, bool screen) {
         triangles = std::min(triangles, 1000u);
         if (screen) screenThings_++, screenTriangles_ += triangles;
+        const bool begins = late_ && !over_;
+        over_ |= begins;
+        upon_ |= over_;
         // A picture of the scene may be made on the way, for water to look at. What is drawn into the scene
         // itself then has nothing to do with that.
         size_t& after = since(to);
         if (anew) after = events_.size();
         if (!after) {
             first_++;
-            return false;
+            return begins;
         }
         Event& e = events_[after - 1];
         e.things++;
         e.triangles += triangles;
-        return !over_ && !known_[e.place].small && (over_ = true);
+        return begins || (!over_ && !known_[e.place].small && (over_ = upon_ = true));
     }
 
     // Whether the scene of this frame is over.
@@ -83,7 +96,7 @@ public:
         events_.clear();
         pictures_.clear();
         first_ = screenThings_ = screenTriangles_ = 0;
-        over_ = false;
+        over_ = late_ = upon_ = false;
     }
 
 private:
@@ -190,6 +203,8 @@ private:
     uint32_t screenThings_ = 0, screenTriangles_ = 0;
     uint32_t with_ = 0, without_ = 0;  // frames in which something lay upon the scene, and since the last of them
     bool over_ = false, apart_ = false;
+    bool late_ = false;  // the scene is over but for dear effects, and whatever else comes is large
+    bool upon_ = false;  // something was drawn upon it
 };
 
 }  // namespace gd

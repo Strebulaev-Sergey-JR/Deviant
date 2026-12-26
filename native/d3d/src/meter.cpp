@@ -21,7 +21,7 @@ const std::string& place() {
 }
 
 const char* const names[PARTS] = {"behind", "held", "asked", "paced", "idle", "screen", "chip", "made", "drawn"};
-const char* const counted[NUMBERS] = {"submissions", "passes", "draws", "dispatches", "pipelines", "answer", "wished", "questions", "roomless", "vain", "shorter"};
+const char* const counted[NUMBERS] = {"submissions", "passes", "draws", "dispatches", "pipelines", "answer", "wished", "questions", "roomless", "vain", "shorter", "partly"};
 
 uint64_t microsOf(uint32_t part, uint64_t value) { return part == Drawn ? value / 1000 : value * 1000000 / uint64_t(second()); }
 
@@ -50,20 +50,25 @@ DWORD WINAPI beats(void*) {
         Sleep(BEAT);
     }
 }
-bool startBeats() {
+bool start(LPTHREAD_START_ROUTINE what) {
     // The library has to stay for as long as the thread does.
     HMODULE self;
     if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<const char*>(&beats), &self)) return false;
-    beat();
-    const HANDLE thread = CreateThread(nullptr, 64 << 10, beats, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
+    const HANDLE thread = CreateThread(nullptr, 64 << 10, what, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
     if (thread) CloseHandle(thread);
     return thread;
+}
+bool startBeats() {
+    beat();
+    return start(beats);
 }
 
 // ---- The figures ----
 
 SRWLOCK lock = SRWLOCK_INIT;
 LONGLONG since = 0, last = 0, total = 0;
+LONGLONG sizedAt = 0;  // when the size of scenes last changed, and how
+std::string sizedWhy;
 uint32_t frames = 0, slow = 0;
 // What the ever growing figures were at the last frame, and what the frames that count added to them.
 uint64_t partsBefore[PARTS], partsOf[PARTS];
@@ -75,6 +80,30 @@ struct Long {
     uint32_t pipelines;
 } longest[3];
 std::string passesOf, drawsOf;
+
+// ---- Writing them down ----
+// The storage may take seconds for a few words while it is busy with something else. No frame waits for that.
+
+SRWLOCK toWriteLock = SRWLOCK_INIT;
+CONDITION_VARIABLE somethingToWrite = CONDITION_VARIABLE_INIT;
+std::string toWrite;
+std::atomic<uint64_t> longestWrite = 0;  // in microseconds, of all so far
+
+DWORD WINAPI writes(void*) {
+    while (true) {
+        AcquireSRWLockExclusive(&toWriteLock);
+        while (toWrite.empty()) SleepConditionVariableSRW(&somethingToWrite, &toWriteLock, INFINITE, 0);
+        const std::string text = std::exchange(toWrite, {});
+        ReleaseSRWLockExclusive(&toWriteLock);
+        const LONGLONG from = now();
+        const HANDLE file = CreateFileA(place().c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file == INVALID_HANDLE_VALUE) continue;
+        DWORD written;
+        WriteFile(file, text.data(), DWORD(text.size()), &written, nullptr);
+        CloseHandle(file);
+        longestWrite = std::max(longestWrite.load(), uint64_t(micros(now() - from)));
+    }
+}
 
 void keep(const Long& frame) {
     for (Long& place : longest) {
@@ -111,6 +140,13 @@ void sampled(std::string passes) {
 void sampledDraws(std::string draws) {
     AcquireSRWLockExclusive(&lock);
     drawsOf = std::move(draws);
+    ReleaseSRWLockExclusive(&lock);
+}
+
+void sized(uint32_t size, const char* why) {
+    AcquireSRWLockExclusive(&lock);
+    sizedAt = now();
+    sizedWhy = std::to_string(scene.exchange(size)) + ">" + std::to_string(size) + ":" + why;
     ReleaseSRWLockExclusive(&lock);
 }
 
@@ -165,11 +201,14 @@ void frame(uint32_t width, uint32_t height) {
     put("width", width);
     put("height", height);
     put("scene", scene);
+    if (sizedAt) text += "sized " + sizedWhy + ":" + std::to_string((t - sizedAt) / second()) + " ";
     put("together", together);
     put("rate", rate);
     put("aim", aim);
     put("clock", clock);
     put("speed", speed);
+    put("partlyFor", partly.exchange(0, std::memory_order_relaxed));
+    put("written", longestWrite);
     for (uint32_t n = 0; n < PARTS; n++) put(names[n], microsOf(n, partsOf[n]));
     for (uint32_t n = 0; n < NUMBERS; n++) put(counted[n], numbersOf[n]);
     // As "time:part=time:part=time,...", of the parts only those that matter.
@@ -192,11 +231,12 @@ void frame(uint32_t width, uint32_t height) {
     std::fill(std::begin(numbersOf), std::end(numbersOf), 0);
     period++;
     ReleaseSRWLockExclusive(&lock);
-    const HANDLE file = CreateFileA(place().c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE) return;
-    DWORD written;
-    WriteFile(file, text.data(), DWORD(text.size()), &written, nullptr);
-    CloseHandle(file);
+    static const bool writing = start(writes);
+    if (!writing) return;
+    AcquireSRWLockExclusive(&toWriteLock);
+    toWrite = std::move(text);
+    ReleaseSRWLockExclusive(&toWriteLock);
+    WakeConditionVariable(&somethingToWrite);
 }
 
 }  // namespace gd::meter

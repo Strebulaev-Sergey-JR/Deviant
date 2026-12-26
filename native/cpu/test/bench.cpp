@@ -17,8 +17,8 @@ extern "C" uint32_t run(uint32_t which);
 
 namespace {
 
-constexpr uint32_t PROGRAMS = 11, ALL = PROGRAMS + 2;
-const char* const NAMES[ALL] = {"hash", "sort", "primes", "calls", "machine", "pointers", "pack", "spread", "planets", "matrices", "picture", "copy", "locks"};
+constexpr uint32_t PROGRAMS = 15, ALL = PROGRAMS + 2;
+const char* const NAMES[ALL] = {"hash", "sort", "primes", "calls", "machine", "pointers", "pack", "spread", "planets", "matrices", "picture", "objects", "tables", "spaces", "borders", "copy", "locks"};
 #if defined(__x86_64__)
 const char* const KIND = "x64";
 #elif defined(__i386__)

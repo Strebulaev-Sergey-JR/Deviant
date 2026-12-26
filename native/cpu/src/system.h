@@ -23,6 +23,8 @@ void cleanWords(uint32_t* const* words, size_t count);
 uint64_t ticks();
 // Sleeps for as long as the value is the one given, or shorter: never longer than so many thousandths of a second.
 void waitWhile(const uint32_t* value, uint32_t is, uint32_t longest = 10);
+// What could still be had without anybody else losing theirs, in bytes, or 0 if nobody knows.
+uint64_t freeMemory();
 void wake(const uint32_t* value);
 void wakeAll(const uint32_t* value);
 
@@ -45,7 +47,8 @@ Extras extras();
 // Finds out how it keeps the order of memory at the least cost. No way is the best one on all of them,
 // so each is tried for a moment. `newer` tells whether it may use the loads of ARMv8.3, and
 // `extras.offsets` is taken back where those are slower with a distance.
-void fastestOrder(Options& options, bool newer);
+// What each way took is told as well.
+OrderCosts fastestOrder(Options& options, bool newer);
 
 double sine(double);
 double cosine(double);
@@ -64,6 +67,8 @@ uint32_t self();
 // stands still.
 struct Seen { uint32_t owner = 0, turn = 0; uint64_t since = 0; };
 bool rescue(Lock& lock, Seen& seen);
+// The owner of a lock while a handler of signals has it. That is no thread to let go on.
+constexpr uint32_t PASSING = ~1u;
 
 // The lower half of the word is the thread that has it, so that this is known at any moment, and one
 // more where somebody waits. Numbers of threads are even. The upper half is who gets it next, if
@@ -77,9 +82,10 @@ public:
         __atomic_store_n(&turn, turn + 1, __ATOMIC_RELAXED);
     }
     // Only if nobody has it.
-    bool tryLock() {
+    bool tryLock() { return tryLock(self()); }
+    bool tryLock(uint32_t me) {
         uint64_t now = 0;
-        if (!change(now, self())) return false;
+        if (!change(now, me)) return false;
         __atomic_store_n(&turn, turn + 1, __ATOMIC_RELAXED);
         return true;
     }
@@ -96,6 +102,12 @@ public:
         } else if (now & 1) {
             wake(half());
         }
+    }
+
+    // Gives it back without asking anything of the system. Whoever fell asleep meanwhile looks again soon.
+    void drop() {
+        uint64_t now = __atomic_load_n(&word, __ATOMIC_RELAXED);
+        while (!change(now, 0)) {}
     }
 
 private:

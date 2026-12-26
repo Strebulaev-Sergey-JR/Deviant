@@ -95,12 +95,14 @@ bool alike(const Case& c, const uint8_t* a, const uint8_t* b) {
     return memcmp(a, b, 16) == 0;
 }
 
-uint32_t samples[8192];
+uint32_t samples[1 << 19];  // for each word of the first part of the room, and of the second
+uint32_t samplesElsewhere;
 uint64_t sampledFrom;
 
 void sample(int, siginfo_t*, void* context) {
     const uint64_t at = (static_cast<ucontext_t*>(context)->uc_mcontext.pc - sampledFrom) / 4;
     if (at < std::size(samples)) samples[at]++;
+    else samplesElsewhere++;
 }
 
 constexpr uint64_t FINISH = CODE - 16;
@@ -381,6 +383,300 @@ bool looksAgain(cpu::Options options) {
     return good;
 }
 
+// Stores through the frame register need no order where that points to the stack, however the function
+// ends, and they do wherever it may be something else.
+bool findsFrames(cpu::Options options) {
+    options.strict = true;
+    options.loads = cpu::Loads::Acquire;
+    options.stores = cpu::Stores::Release;
+    options.room = 128 << 20;
+    options.care = nullptr;
+    options.often = -1;
+    auto* const base = reinterpret_cast<uint8_t*>(CODE);
+    constexpr size_t LEAF = 0x1000;
+    uint8_t* at = base;
+    const uint8_t* stored = nullptr;
+    const auto put = [&](std::initializer_list<int> bytes) { for (const int b : bytes) *at++ = uint8_t(b); };
+    const auto full = [&](std::initializer_list<int> bytes) {
+        if (options.wide) put({0x48});
+        put(bytes);
+    };
+    // What comes after a call is translated by itself.
+    const auto call = [&] {
+        const int32_t far = int32_t(base + LEAF - at) - 5;
+        put({0xE8, far & 0xFF, far >> 8 & 0xFF, far >> 16 & 0xFF, far >> 24});
+    };
+    const auto begin = [&] { put({0x55}), full({0x89, 0xE5}), put({0x53}), full({0x83, 0xEC, 0x20}); };  // push bp; mov bp, sp; push bx; sub sp, 32
+    const auto end = [&] { full({0x83, 0xC4, 0x20}), put({0x5B, 0x5D, 0xC3}); };                         // add sp, 32; pop bx; pop bp; ret
+    const auto store = [&] { stored = at, put({0x89, 0x45, 0xF0}); };                                    // mov [bp-16], eax
+    const auto other = [&] { put({0x55, 0x53}), full({0x89, 0xCD}), full({0x83, 0xEC, 0x20}), call(), store(), end(); };  // mov bp, cx
+    bool good = true;
+    const auto expect = [&](const char* what, bool free, auto write) {
+        memset(base, 0xCC, LEAF);
+        base[LEAF] = 0xC3;
+        at = base;
+        const uint8_t* const entry = write();
+        cpu::Machine runner(options);
+        cpu::State state;
+        prepare(state, 1, options.wide);
+        state.gpr[0] = 1;
+        state.gpr[1] = state.gpr[5] = DATA + 256;
+        state.pc = uint64_t(entry);
+        current = &runner;
+        const bool finished = runner.run(state, FINISH) == cpu::Stop::Finished;
+        const cpu::Counts counts = runner.counts();
+        bool seen = false, ordered = false;
+        for (uint64_t n = 0; n < counts.words + 1000; n++) {
+            cpu::Machine::Sight sight;
+            if (!runner.look(static_cast<const uint32_t*>(counts.code) + n, sight) || sight.pc != uint64_t(stored)) continue;
+            seen = true;
+            ordered |= sight.orders;
+        }
+        runner.forgetThread(state);
+        if (finished && seen && ordered != free) return;
+        printf("WRONG: %s: finished %d, seen %d, ordered %d\n", what, finished, seen, ordered);
+        good = false;
+    };
+    expect("a function with a frame", true, [&] { return begin(), call(), store(), end(), base; });
+    expect("one that uses the register for something else", false, [&] { return other(), base; });
+    expect("one of those behind one with a frame", false, [&] {
+        begin(), call(), end();
+        const uint8_t* const entry = at;
+        return other(), entry;
+    });
+    expect("a part behind the return, where a jump leads", true, [&] {
+        begin(), call(), put({0x85, 0xC0, 0x75, options.wide ? 7 : 6}), end();  // test eax, eax; jnz over the end
+        return call(), store(), end(), base;
+    });
+    expect("a part of something else behind the return", false, [&] {
+        begin(), call(), end();
+        const uint8_t* const entry = at;
+        return call(), store(), put({0xC3}), entry;
+    });
+    expect("a pointer to something on the stack, which may move on", false, [&] {
+        put({0x55, 0x53}), full({0x83, 0xEC, 0x20}), full({0x8D, 0x6C, 0x24, 0x10});  // lea bp, [sp+16]
+        return call(), store(), end(), base;
+    });
+    // mov rax, rsp; push rbp; push rbx; lea rbp, [rax-32]; sub rsp, 32
+    if (options.wide) expect("a frame below where the stack was", true, [&] {
+        full({0x8B, 0xC4}), put({0x55, 0x53}), full({0x8D, 0x68, 0xE0}), full({0x83, 0xEC, 0x20});
+        return call(), store(), end(), base;
+    });
+    printf("%s: frames on the stack are found\n", good ? "right" : "WRONG");
+    return good;
+}
+
+// More code in one circle than a jump gets across, so some of its jumps have to go by way of another.
+bool goesFar(cpu::Options options, int often) {
+    options.room = 8 << 20;
+    options.reach = 64 << 10;
+    options.often = often;
+    options.care = nullptr;
+    constexpr uint32_t PIECES = 3000, STEP = 128, ADDS = 20, ROUNDS = 5;
+    auto* const base = reinterpret_cast<uint8_t*>(CODE);
+    memset(base, 0xCC, PIECES * STEP + 16);
+    const auto put = [](uint8_t*& at, std::initializer_list<uint8_t> bytes, uint32_t number) {
+        for (const uint8_t byte : bytes) *at++ = byte;
+        memcpy(at, &number, 4);
+        at += 4;
+    };
+    uint32_t sum = 0;
+    for (uint32_t n = 0; n < PIECES; n++) {
+        uint8_t* at = base + n * STEP;
+        for (uint32_t k = 0; k < ADDS; k++) {
+            put(at, {0x05}, n * k + 0x12345);  // add eax, number
+            sum += n * k + 0x12345;
+        }
+        // jmp to the next one. After the last: sub ecx, 1; jnz to the first; int3
+        if (n + 1 < PIECES) put(at, {0xE9}, uint32_t(base + (n + 1) * STEP - at - 5));
+        else put(at, {0x83, 0xE9, 1, 0x0F, 0x85}, uint32_t(base - at - 9));
+    }
+    cpu::Machine runner(options);
+    if (!runner.ready()) return false;
+    current = &runner;
+    cpu::State state;
+    state.gpr[1] = ROUNDS;
+    state.pc = CODE;
+    const cpu::Stop stop = runner.run(state, FINISH);
+    const uint64_t distant = runner.counts().distant;
+    runner.forgetThread(state);
+    const bool good = stop == cpu::Stop::Breakpoint && uint32_t(state.gpr[0]) == sum * ROUNDS && distant;
+    printf("%s: %llu jumps went by way of another\n", good ? "right" : "WRONG", (unsigned long long)distant);
+    return good;
+}
+
+// A room is filled further than one jump reaches only while there is memory to spare. This tells what both
+// ways take, with a room of a sixteenth of the usual size.
+struct Filled { uint64_t pieces, most; };
+Filled fillsRooms(cpu::Options options, bool spare) {
+    options.room = 24 << 20;
+    options.reach = 8 << 20;
+    options.care = nullptr;
+    options.often = -1;
+    options.spare = spare ? +[](void*, size_t) { return true; } : +[](void*, size_t) { return false; };
+    const auto held = [] {
+        unsigned long all = 0, now = 0;
+        if (FILE* in = fopen("/proc/self/statm", "r")) {
+            if (fscanf(in, "%lu %lu", &all, &now) != 2) now = 0;
+            fclose(in);
+        }
+        return uint64_t(now) * uint64_t(sysconf(_SC_PAGESIZE));
+    };
+    const uint64_t before = held();
+    cpu::Machine runner(options);
+    if (!runner.ready()) return {};
+    current = &runner;
+    cpu::State state;
+    Filled filled = {};
+    // Until the third room begins two were full at once.
+    for (uint32_t n = 0; runner.counts().rooms < 3; n++) {
+        if (n) runner.forget(CODE, 6);
+        uint8_t code[6] = {0xB8, 0, 0, 0, 0, 0xCC};  // mov eax, n; int3
+        memcpy(code + 1, &n, 4);
+        memcpy(reinterpret_cast<void*>(CODE), code, sizeof(code));
+        state.pc = CODE;
+        if (runner.run(state, FINISH) != cpu::Stop::Breakpoint || uint32_t(state.gpr[0]) != n) return {};
+        filled.pieces++;
+        if (n % 1024) continue;
+        const uint64_t now = held();
+        if (now > before && now - before > filled.most) filled.most = now - before;
+    }
+    runner.forgetThread(state);
+    return filled;
+}
+
+bool sparesMemory(cpu::Options options) {
+    const Filled little = fillsRooms(options, false), much = fillsRooms(options, true);
+    const bool good = little.pieces && much.pieces > little.pieces * 2 && little.most < much.most;
+    printf("%s: two rooms held %llu pieces in at most %.1f MB with little memory to spare, and %llu in %.1f MB with enough\n", good ? "right" : "WRONG",
+        (unsigned long long)little.pieces, double(little.most) / (1 << 20), (unsigned long long)much.pieces, double(much.most) / (1 << 20));
+    return good;
+}
+
+// A thread is stopped at any moment, as garbage collectors do it. Whatever it was at just then, one
+// register has a certain number, the stack is one of two places, and the program is in its own code.
+constexpr uint32_t HELD = 0x5EC0DE57;
+constexpr uint32_t PIECE = 64, OTHER = 128;
+
+struct {
+    cpu::Machine* machine;
+    cpu::State* state;
+    cpu::Registers place;
+    std::atomic<uint32_t> times, wrong, live, sent, changed;
+    std::atomic<bool> runs;
+} looked;
+
+void look(int, siginfo_t*, void* given) {
+    if (!looked.runs) return;
+    auto& context = *static_cast<ucontext_t*>(given);
+    auto& machine = context.uc_mcontext;
+    auto* const vectors = reinterpret_cast<fpsimd_context*>(machine.__reserved);
+    cpu::Registers from, seen;
+    memcpy(from.x, machine.regs, sizeof(from.x));
+    from.sp = machine.sp;
+    from.pc = machine.pc;
+    from.nzcv = uint32_t(machine.pstate) & 0xF0000000;
+    memcpy(from.v, vectors->vregs, sizeof(from.v));
+    looked.machine->see(*looked.state, from, seen);
+    const uint32_t n = looked.times++;
+    looked.live += looked.machine->holds(reinterpret_cast<void*>(from.pc));
+    const bool good = uint32_t(seen.x[27]) == HELD && (seen.sp == PROGRAM_STACK || seen.sp == PROGRAM_STACK - 4 || seen.sp == PROGRAM_STACK - 8) &&
+        ((seen.pc >= CODE && seen.pc < CODE + 256) || seen.pc == FINISH);
+    if (!good && looked.wrong++ < 5) {
+        printf("    at %llx the program has %llx, its stack at %llx, and is at %llx\n", (unsigned long long)from.pc, (unsigned long long)seen.x[27],
+            (unsigned long long)seen.sp, (unsigned long long)seen.pc);
+    }
+    if (n % 16 || !good || seen.sp != PROGRAM_STACK || seen.pc == FINISH) return;
+    // It is sent elsewhere, or gets another number in a register that nobody uses.
+    cpu::Registers wanted = seen;
+    const bool elsewhere = n % 32;
+    if (elsewhere) wanted.pc = CODE + OTHER;
+    else wanted.x[25] = n;
+    switch (looked.machine->change(*looked.state, from, seen, wanted, looked.place)) {
+        case cpu::Machine::Going::On: break;
+        case cpu::Machine::Going::Changed:
+            memcpy(machine.regs, from.x, sizeof(from.x));
+            break;
+        case cpu::Machine::Going::Anew: {
+            // As if it had just come back from translated code, with that to do. On the last steps of the way
+            // there and back this test has nothing to go back to.
+            auto& state = *looked.state;
+            if (from.x[28] != uint64_t(&state) || from.sp != state.frame) return;
+            looked.place = wanted;
+            state.wanted = &looked.place;
+            looked.machine->leave(state, from);
+            memcpy(machine.regs, from.x, sizeof(from.x));
+            memcpy(vectors->vregs, from.v, sizeof(from.v));
+            machine.sp = from.sp;
+            machine.pc = from.pc;
+            break;
+        }
+    }
+    (elsewhere ? looked.sent : looked.changed)++;
+}
+
+bool isSeen(cpu::Options options) {
+    options.often = 6;
+    options.care = watched;
+    // At 0: inc eax; call PIECE; fldpi; fsin; fstp st0; test al, 15; jnz 0; int3
+    const uint8_t first[] = {0xFF, 0xC0, 0xE8, PIECE - 7, 0, 0, 0, 0xD9, 0xEB, 0xD9, 0xFE, 0xDD, 0xD8, 0xA8, 15, 0x75, uint8_t(-17), 0xCC};
+    // add edx, eax; ret
+    const uint8_t second[] = {0x01, 0xC2, 0xC3};
+    // inc ebp; int3
+    const uint8_t other[] = {0x83, 0xC5, 1, 0xCC};
+    auto* const at = reinterpret_cast<uint8_t*>(CODE);
+    memset(at, 0xCC, 256);
+    memcpy(at, first, sizeof(first));
+    memcpy(at + PIECE, second, sizeof(second));
+    memcpy(at + OTHER, other, sizeof(other));
+    cpu::Machine runner(options);
+    if (!runner.ready()) return false;
+    cpu::State state;
+    state.gpr[3] = HELD;
+    state.gpr[4] = PROGRAM_STACK;
+    state.pc = CODE;
+    current = looked.machine = &runner;
+    looked.state = &state;
+    struct sigaction action = {};
+    action.sa_sigaction = look;
+    action.sa_flags = SA_SIGINFO | SA_RESTART;
+    sigaction(SIGUSR1, &action, nullptr);
+    const pthread_t self = pthread_self();
+    std::atomic<bool> over = false;
+    // What is translated is forgotten all the time, by the other thread as well as by this one.
+    std::thread asks([&] {
+        for (uint32_t n = 0; !over; n++) {
+            pthread_kill(self, SIGUSR1);
+            if (n % 64 == 0) runner.forget(CODE, 256);
+            for (uint32_t wait = 0; wait < n % 97 * 8; wait++) asm volatile("yield");
+        }
+    });
+    uint32_t odd = 0, went = 0;
+    runner.run(state, FINISH);
+    looked.runs = true;
+    for (const double until = now() + 3000; now() < until;) {
+        const uint64_t before = state.gpr[5];
+        const cpu::Stop stop = runner.run(state, FINISH);
+        odd += stop != cpu::Stop::Breakpoint;
+        went += uint32_t(state.gpr[5] - before);
+        if (state.gpr[4] != PROGRAM_STACK || uint32_t(state.gpr[3]) != HELD) {
+            odd++;
+            break;
+        }
+        state.pc = CODE;
+        state.top = 0;
+    }
+    looked.runs = false;
+    over = true;
+    asks.join();
+    runner.forgetThread(state);
+    current = nullptr;
+    const bool good = !odd && !looked.wrong && looked.times > 1000 && looked.live && looked.live < looked.times && went;
+    printf("%s: a thread was stopped %u times, %u of them in translated code, %u seen wrong; sent elsewhere %u times, was there %u, %u registers changed, %u odd ends\n",
+        good ? "right" : "WRONG", looked.times.load(), looked.live.load(), looked.wrong.load(), looked.sent.load(), went, looked.changed.load(), odd);
+    return good;
+}
+
 }  // namespace
 
 int main(int count, char** arguments) {
@@ -520,8 +816,12 @@ int main(int count, char** arguments) {
     for (const bool newer : {true, false}) {
         cpu::Options& best = chosen[!newer];
         best.extras = newer ? extras : cpu::Extras{};
-        cpu::system::fastestOrder(best, newer && hasNewer);
+        const cpu::OrderCosts costs = cpu::system::fastestOrder(best, newer && hasNewer);
         if (newer && !hasNewer) continue;
+        for (int way = 0; way < cpu::OrderCosts::WAYS; way++) {
+            const uint16_t* const of = costs.of[way];
+            printf("%s: %u %u %u %u %% of the usual way for reading, both, writing, far away\n", cpu::OrderCosts::NAMES[way], of[0], of[1], of[2], of[3]);
+        }
         printf("the fastest order %s: %s loads%s, %s stores\n", newer ? "with all there is" : "of old processors",
             best.loads == cpu::Loads::Fenced ? "fenced" : best.loads == cpu::Loads::Newer ? "newer" : "acquiring",
             newer && best.extras.offsets ? " also with a distance" : "", best.stores == cpu::Stores::Fenced ? "fenced" : best.stores == cpu::Stores::Barred ? "barred" : "releasing");
@@ -542,6 +842,7 @@ int main(int count, char** arguments) {
         // Where the time goes, for those with fractions.
         if (which >= WHOLE_PROGRAMS) {
             for (uint32_t& n : samples) n = 0;
+            samplesElsewhere = 0;
             sampledFrom = uint64_t(runner.counts().code);
             struct sigaction action = {};
             action.sa_sigaction = sample;
@@ -557,14 +858,20 @@ int main(int count, char** arguments) {
             }
             every = {};
             setitimer(ITIMER_PROF, &every, nullptr);
-            printf("program %u spends its time at", which);
-            for (int n = 0; n < 14; n++) {
-                uint32_t* const most = std::max_element(samples, std::end(samples));
-                if (!*most) break;
-                printf(" %x:%u", uint32_t(most - samples) * 4, *most);
-                *most = 0;
+            // Each place with how often it was there and with the instruction of the program.
+            const std::string times = "times" + std::to_string(which) + ".txt";
+            FILE* const out = fopen(times.c_str(), "w");
+            uint32_t all = samplesElsewhere, orders = 0;
+            for (uint32_t n = 0; n < std::size(samples); n++) {
+                if (!samples[n]) continue;
+                cpu::Machine::Sight sight = {};
+                runner.look(static_cast<const uint32_t*>(runner.counts().code) + n, sight);
+                all += samples[n];
+                if (sight.orders) orders += samples[n];
+                if (out) fprintf(out, "%x %u %llx\n", n * 4, samples[n], (unsigned long long)sight.pc);
             }
-            printf("\n");
+            if (out) fclose(out);
+            printf("program %u was looked at %u times: %u outside of its code, %u at what keeps the order of memory\n", which, all, samplesElsewhere, orders);
         }
         const std::string name = "written" + std::to_string(which) + ".bin";
         if (FILE* out = fopen(name.c_str(), "wb")) {
@@ -582,7 +889,7 @@ int main(int count, char** arguments) {
     // differs by a quarter. So another program comes first in each turn of a comparison.
     const char* const turnText = getenv("GAMEDECK_TEST_TURN");
     const uint32_t before = turnText ? uint32_t(atoi(turnText)) : 0;
-    for (const std::string way : {"ordered", "newer", "distant", "fenced", "barred", "chosen", "older", "told", "loose", "first", "whole", "crowded", "suspicious"}) {
+    for (const std::string way : {"ordered", "newer", "distant", "fenced", "barred", "chosen", "older", "told", "loose", "first", "whole", "crowded", "far", "suspicious"}) {
         if (way == "newer" && !hasNewer) continue;
         if (way == "distant" && !extras.offsets) continue;
         options.strict = way != "loose";
@@ -606,7 +913,9 @@ int main(int count, char** arguments) {
         options.often = way == "first" ? -1 : way == "whole" ? 0 : 10;
         options.apart = way != "whole";
         // Here the room for code is too small for even one program at once.
-        options.room = way == "crowded" ? 8 << 10 : 128 << 20;
+        options.room = way == "crowded" ? 8 << 10 : way == "far" ? 8 << 20 : 128 << 20;
+        // And here a direct jump gets no further than to a small part of it.
+        options.reach = way == "far" ? (wide ? 64 : 128) << 10 : 128 << 20;
         cpu::Machine runner(options);
         if (!runner.ready()) return 2;
         current = &runner;
@@ -629,6 +938,8 @@ int main(int count, char** arguments) {
                 cpu::State next;
                 prepare(next, which, wide);
                 next.table = state.table;
+                // What is translated anew comes to lie further and further from the rest.
+                if (way == "far") runner.forget(CODE + 4096 * uint64_t(turn % 4), 4096);
                 const uint64_t entries = runner.counts().entries;
                 const double startAgain = now();
                 runner.run(next, FINISH);
@@ -663,7 +974,11 @@ int main(int count, char** arguments) {
     options.care = watched;
     if (!changesRooms(options)) wrong++;
     if (!looksAgain(options)) wrong++;
+    if (!findsFrames(options)) wrong++;
+    for (const int often : {-1, 2}) if (!goesFar(options, often)) wrong++;
     if (!changesLoops(options)) wrong++;
+    if (!sparesMemory(options)) wrong++;
+    if (!isSeen(options)) wrong++;
     // Those before wrote their own code there.
     if (!loadProgram(arguments[3]) || !remembers(options, expected)) wrong++;
     return wrong ? 1 : 0;

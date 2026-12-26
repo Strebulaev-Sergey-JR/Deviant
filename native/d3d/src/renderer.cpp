@@ -236,7 +236,7 @@ void Renderer::measureWork() {
                 uint64_t since = frameEnd_ && workEnd_ ? uint64_t(double(workEnd_ - frameEnd_) * double(gpu.caps.properties.limits.timestampPeriod) / 1000) : ~0ull;
                 // When the game has to wait for its frames to be taken it is the chip or the screen that takes the time.
                 if (waited_ > 1500) since = busy;
-                if (busyScene_) scene_.measured(busy, uint32_t(std::min<uint64_t>(since, 10'000'000)), busyLevel_);
+                if (busyScene_) scene_.measured(busy, uint32_t(std::min<uint64_t>(since, 10'000'000)), busyLevel_, clock_.speed());
                 frameEnd_ = workEnd_;
                 busyFrame_ = work_.front().frame;
                 busy_ = 0;
@@ -265,7 +265,7 @@ void Renderer::frameEnds() {
     order_.frameEnds();
     if (scene_.next(sceneSeen_, order_.apart())) {
         sizedIn_ = frame_;
-        meter::scene = uint32_t(Level::SIDES[scene_.level()] * 100 + 0.5f);
+        meter::sized(uint32_t(Level::SIDES[scene_.level()] * 100 + 0.5f), scene_.why());
     }
     meter::together = !order_.apart();
     meter::aim = scene_.aim();
@@ -326,7 +326,7 @@ void Renderer::beginAsk(uint32_t corners) {
     if (!slot) return;
     put([s = *slot](const Vk& vk, VkCommandBuffer c) { vk.CmdBeginQuery(c, s.pool, s.index, 0); });
     askOpen_ = true;
-    Asked a = {uint32_t(found - dear_.begin()), p.draws, corners, stages_[int(Stage::Vertex)].code, stages_[int(Stage::Pixel)].code, {}, depths_, {}, std::move(slot), statistics};
+    Asked a = {uint32_t(found - dear_.begin()), p.draws, corners, stages_[int(Stage::Vertex)].code, stages_[int(Stage::Pixel)].code, {}, depths_, {}, std::move(slot), statistics, foundNow()};
     VkPipelineColorBlendAttachmentState plain = {};
     plain.colorWriteMask = 15;
     a.blending = !colors_[0] || !a.pixel ? "nothing" : blendingOf(blend_ ? blend_->targets[0] : plain);
@@ -345,9 +345,16 @@ void Renderer::drawn() {
     put([s = *asked_.back().slot](const Vk& vk, VkCommandBuffer c) { vk.CmdEndQuery(c, s.pool, s.index); });
 }
 
+const ShaderCost& Renderer::costOf(ShaderCode& code) {
+    const auto [at, fresh] = costs_.try_emplace(code.key.lo);
+    if (fresh) at->second = gd::costOf(code.words());
+    return at->second;
+}
+
 // As "size:draws,nth:corners:pixels:instructions:looks:blending:depth:largest:shaders,...;...".
 void Renderer::tellDraws() {
-    std::string text;
+    std::string text, outline;
+    uint64_t dearest = 0;
     for (uint32_t pass = 0; pass < dear_.size(); pass++) {
         struct Weighed {
             const Asked* draw;
@@ -362,11 +369,7 @@ void Renderer::tellDraws() {
                                                        VK_QUERY_RESULT_64_BIT) != VK_SUCCESS)
                 continue;
             Weighed w = {&a, numbers[a.statistics ? 7 : 0], 0, {}};
-            if (ShaderCode* code = a.pixel.get()) {
-                const auto [at, fresh] = costs_.try_emplace(code->key.lo);
-                if (fresh) at->second = costOf(code->words());
-                w.cost = at->second;
-            }
+            if (a.pixel) w.cost = costOf(*a.pixel);
             w.weight = w.pixels * std::max<uint64_t>(w.cost.weight(), 1);
             all.push_back(w);
         }
@@ -380,6 +383,10 @@ void Renderer::tellDraws() {
             if (code) snprintf(name, sizeof name, "%08x", uint32_t(code->key.lo));
             return std::string(name);
         };
+        if (all[0].weight > dearest && all[0].draw->pixel) {
+            dearest = all[0].weight;
+            outline = key(all[0].draw->pixel.get()) + "|" + outlineOf(all[0].draw->pixel->words()) + "|" + all[0].draw->found;
+        }
         if (!text.empty()) text += ";";
         text += sized(dear_[pass].size) + ":" + std::to_string(count);
         for (auto& w : all) {
@@ -389,7 +396,7 @@ void Renderer::tellDraws() {
             text += ":" + a.blending + ":" + (a.depths.write ? "written" : a.depths.act ? "tested" : "none") + ":" + sized(a.largest) + ":" + key(a.vertex.get()) + "/" + key(a.pixel.get());
         }
     }
-    if (!text.empty()) meter::sampledDraws(text);
+    if (!text.empty()) meter::sampledDraws(text + (outline.empty() ? "" : " outline " + outline));
     asked_.clear();
     dear_.clear();
 }
@@ -410,7 +417,7 @@ void Renderer::play(bool over) {
     auto& vk = gpu.vk;
     if (!commands_) {
         commands_ = gpu.begin(pools_);
-        clock_.measure(commands_);
+        clock_.measure(commands_, scene_.level() || scene_.aim() > 1);
         // The chip may be so far behind that its answers would pile up.
         if (work_.size() < 32) workFrom_ = queryPools_.take(QueryPools::Timestamp);
         if (workFrom_) vk.CmdWriteTimestamp2(commands_, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, workFrom_->pool, workFrom_->index);
@@ -767,6 +774,7 @@ void Renderer::needSampled(Resource& r, const StageState& s, const Binding& b, S
         return need(r, Want::Exact);
     }
     need(r, r.absent && !exact && !b.measured && stage != Stage::Compute && fleeting() ? Want::Something : Want::All);
+    if (r.absent && gpu.store) gpu.store->inPart(*i);
 }
 
 bool Renderer::fleeting() const {
@@ -1033,12 +1041,15 @@ void Renderer::place(uint32_t corners, uint32_t instances) {
         const uint64_t kind = kindOf({uintptr_t(stages_[int(Stage::Vertex)].code.get()), uintptr_t(stages_[int(Stage::Pixel)].code.get()),
                                       uint64_t(from->desc.width) << 32 | from->desc.height, uint64_t(colors_[0]->size.width) << 32 | colors_[0]->size.height,
                                       uint64_t(from->format.vk) << 32 | to.format.vk, uint64_t(corners) << 8 | uint64_t(cut) << 5 | uint64_t(mixes) << 4 | how.colorWriteMask});
-        const Cover& cover = covers_[kind];
+        Cover& cover = covers_[kind];
         if (frame_ >= cover.again) watchNext_ = kind;
         if (cover.all()) {
             effect = true;
             replaces_ = cover.every && !mixes && how.colorWriteMask == 15;
-            begins = order_.effect({kind, &to, !mixes && (how.colorWriteMask & 7) == 7, !whole || to.dxgiOwner, holdsLight(from->format.vk) && !holdsLight(to.format.vk)});
+            if (cover.weight == ~0ull) cover.weight = costOf(*stages_[int(Stage::Pixel)].code).weight();
+            // One that is to be drawn small needs a picture that can be, and nothing of what was in it.
+            const bool dear = cover.weight > Cover::DEAR && replaces_ && whole && scene_.fits(to);
+            begins = order_.effect({kind, &to, !mixes && (how.colorWriteMask & 7) == 7, !whole || to.dxgiOwner, holdsLight(from->format.vk) && !holdsLight(to.format.vk), dear});
         }
     }
     if (!effect && whole) begins = order_.thing(std::max(triangles, 1u), &to, (!inPass_ || passColors_[0] != colors_[0].get()) && anew(view), to.dxgiOwner);
