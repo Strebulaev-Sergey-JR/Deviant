@@ -579,7 +579,11 @@ class ShellActivity : Activity() {
     /** A game asked for on its page in the store: the game's own screen shows how it goes. */
     private fun download(game: Game) {
         openGame(game)
-        download(game.appId, game.name)
+        fun start() = download(game.appId, game.name, Outlook.of(game.appId)?.download ?: 0)
+        // On data that costs, the question names the size, so that is found out first.
+        val metered = getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
+        if (!metered || Outlook.of(game.appId) != null) return start()
+        Outlook.ask(this, session, game.appId) { if (!isFinishing && !isDestroyed) start() }
     }
 
     private fun closeGame() {
@@ -597,6 +601,8 @@ class ShellActivity : Activity() {
     }
 
     private fun signOut() {
+        // A game set aside still plays under this account.
+        if (GameActivity.running(this)) return toast(R.string.chat_game_running)
         DownloadQueue.clear(this)
         DownloadService.pause(this, forget = true)
         Downloads.publish(null)

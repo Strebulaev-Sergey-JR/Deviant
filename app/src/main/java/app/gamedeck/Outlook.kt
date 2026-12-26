@@ -26,8 +26,8 @@ class Outlook(val size: Long, val download: Long, val antiCheat: String?, val di
 
         private val known = ConcurrentHashMap<Int, Outlook>()
 
-        /** Those that are being asked about. Main thread only. */
-        private val asked = HashSet<Int>()
+        /** Those that are being asked about, and who waits to hear. Main thread only. */
+        private val asked = HashMap<Int, MutableList<() -> Unit>>()
         private val worker = Executors.newSingleThreadExecutor()
         private val main = Handler(Looper.getMainLooper())
 
@@ -40,14 +40,18 @@ class Outlook(val size: Long, val download: Long, val antiCheat: String?, val di
 
         /** Finds it out, if it is not known yet, and calls [done] on the main thread, also when Steam did not say. */
         fun ask(context: Context, session: Session, appId: Int, done: () -> Unit) {
-            if (known.containsKey(appId) || !asked.add(appId)) return
+            if (known.containsKey(appId)) return
+            asked[appId]?.let {
+                it += done
+                return
+            }
+            asked[appId] = mutableListOf(done)
             val app = context.applicationContext
             worker.execute {
                 val found = runCatching { look(app, session, appId) }.getOrNull()
                 main.post {
-                    asked.remove(appId)
                     found?.let { known[appId] = it }
-                    done()
+                    asked.remove(appId)?.forEach { it() }
                 }
             }
         }
