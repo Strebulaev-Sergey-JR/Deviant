@@ -274,6 +274,8 @@ private:
     // ---- The game's numbers ----
     // Whether what is loaded is of these, from a place that is always the same: the first of them is at [place].
     bool ofGame(const Ins& load, uint32_t& binding, uint32_t& place) const;
+    // Whether it samples a texture, which gives the same wherever that is of a single colour.
+    bool ofTexture(const Ins& i, uint32_t& binding) const;
     Id looser(uint32_t index);
 
     // ---- What a number is made of ----
@@ -1793,12 +1795,22 @@ bool Module::ofGame(const Ins& load, uint32_t& binding, uint32_t& place) const {
     return row < 4096 && lane < 4;
 }
 
+bool Module::ofTexture(const Ins& i, uint32_t& binding) const {
+    if ((i.op != O::OpImageSampleImplicitLod && i.op != O::OpImageSampleExplicitLod) || shape(i.type).kind != Kind::Float) return false;
+    const Ins& given = def(w(i)[0]);
+    const Ins& image = given.op == O::OpSampledImage ? def(w(given)[0]) : given;
+    auto at = image.op == O::OpLoad ? bindings_.find(w(image)[0]) : bindings_.end();
+    if (at == bindings_.end()) return false;
+    binding = at->second;
+    return true;
+}
+
 std::vector<Settled> Module::numbers() const {
     std::vector<Settled> out;
     for (auto& b : blocks_)
         for (uint32_t index : b.code) {
-            uint32_t binding, place;
-            if (all_[index].op != O::OpLoad || !ofGame(all_[index], binding, place)) continue;
+            uint32_t binding, place = 0;
+            if (!ofTexture(all_[index], binding) && (all_[index].op != O::OpLoad || !ofGame(all_[index], binding, place))) continue;
             for (uint32_t l = 0; l < uint32_t(shape(all_[index].type).n); l++) out.push_back({uint16_t(binding), place + l, 0});
         }
     auto order = [](const Settled& s) { return uint64_t(s.binding) << 32 | s.place; };
@@ -1814,8 +1826,15 @@ void Module::settle(const std::vector<Settled>& numbers) {
         for (uint32_t index : b.code) {
             code.push_back(index);
             uint32_t binding, place;
-            if (all_[index].op != O::OpLoad || !ofGame(all_[index], binding, place)) continue;
             const Id type = all_[index].type, id = all_[index].id;
+            if (ofTexture(all_[index], binding)) {
+                uint32_t bits[4] = {}, found = 0;
+                for (auto& s : numbers)
+                    if (s.binding == binding && s.place < 4) bits[s.place] = s.bits, found |= 1u << s.place;
+                if (found == 15) alias_[id] = constant(type, bits);
+                continue;
+            }
+            if (all_[index].op != O::OpLoad || !ofGame(all_[index], binding, place)) continue;
             const uint32_t n = uint32_t(shape(type).n);
             std::vector<std::pair<uint32_t, Id>> known;
             for (auto& s : numbers)

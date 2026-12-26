@@ -255,7 +255,8 @@ struct Numbers {
     float tint[4], glow, other, unused, more;
     uint32_t ways[4];
 };
-const int ONE[4] = {100, 50, 20, 255}, TWO[4] = {30, 60, 90, 255};
+const int ONE[4] = {100, 50, 20, 255};
+int two[4] = {30, 60, 90, 255};
 
 Numbers numbersOf(int n) {
     const float steps[4] = {0, 1, 0.5f, 0};
@@ -265,7 +266,7 @@ Numbers numbersOf(int n) {
 std::array<int, 4> lookOf(const Numbers& n) {
     float c[4];
     for (int k = 0; k < 3; k++) {
-        c[k] = float(n.other > 0.5f ? TWO[k] : ONE[k]) + n.glow * float(TWO[k]);
+        c[k] = float(n.other > 0.5f ? two[k] : ONE[k]) + n.glow * float(two[k]);
         c[k] += (n.tint[k] * 255 - c[k]) * n.tint[3];
     }
     if (n.ways[0] == 2) std::swap(c[0], c[1]);
@@ -287,11 +288,19 @@ public:
         for (auto& at : AT) corners.push_back({{at[0], at[1]}, {1, 1, 1, 1}});
         corners_ = buffer(corners, D3D11_BIND_VERTEX_BUFFER);
         changing = buffer(nullptr, sizeof(Numbers), D3D11_BIND_CONSTANT_BUFFER, D3D11_USAGE_DYNAMIC);
-        for (int k = 0; k < 2; k++) {
-            uint8_t bytes[4];
-            for (int l = 0; l < 4; l++) bytes[l] = uint8_t((k ? TWO : ONE)[l]);
-            textures_[k] = texel(DXGI_FORMAT_R8G8B8A8_UNORM, bytes);
-        }
+        const uint8_t first[4] = {uint8_t(ONE[0]), uint8_t(ONE[1]), uint8_t(ONE[2]), 255};
+        textures_[0] = texel(DXGI_FORMAT_R8G8B8A8_UNORM, first);
+        const D3D11_TEXTURE2D_DESC d = {2, 2, 2, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_SHADER_RESOURCE, 0, 0};
+        if (FAILED(device->CreateTexture2D(&d, nullptr, &second_)) || FAILED(device->CreateShaderResourceView(second_, nullptr, &textures_[1]))) FAIL("no texture");
+        paint(30, 60, 90, 2);
+    }
+    // Gives the second texture another colour, or only its first mip.
+    void paint(int r, int g, int b, UINT mips) {
+        two[0] = r, two[1] = g, two[2] = b;
+        const uint8_t t[4] = {uint8_t(r), uint8_t(g), uint8_t(b), 255};
+        uint8_t all[4][4];
+        for (auto& to : all) memcpy(to, t, 4);
+        for (UINT mip = 0; mip < mips; mip++) context->UpdateSubresource(second_, mip, nullptr, all, 8, 16);
     }
     void set(ID3D11Buffer* numbers) const {
         ID3D11Buffer* corners = corners_;
@@ -328,6 +337,7 @@ private:
     P<ID3D11PixelShader> pixel_;
     P<ID3D11InputLayout> layout_;
     P<ID3D11Buffer> corners_;
+    P<ID3D11Texture2D> second_;
     P<ID3D11ShaderResourceView> textures_[2];
 };
 
@@ -459,6 +469,9 @@ TEST(looks_of_one_shader) {
     Looks looks;
     auto t = target();
     for (int round = 0; round < 90; round++) {
+        // It was of a single colour, then of two, then of one again.
+        if (round == 50) looks.paint(90, 0, 45, 1);
+        if (round == 70) looks.paint(0, 81, 9, 2);
         begin(t);
         looks.all();
         if (round % 5) continue;

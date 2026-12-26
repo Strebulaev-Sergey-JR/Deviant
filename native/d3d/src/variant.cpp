@@ -8,7 +8,12 @@ namespace gd {
 
 void Variants::find(ShaderCode& of) {
     places_ = numbersOf(of.words());
-    std::erase_if(places_, [&](const Settled& s) { return s.binding >= of.info.bindings.size() || of.info.bindings[s.binding].kind != Binding::Kind::Constants; });
+    std::erase_if(places_, [&](const Settled& s) {
+        if (s.binding >= of.info.bindings.size()) return true;
+        const Binding& b = of.info.bindings[s.binding];
+        // Beyond the edge of a texture single texels are nothing, whatever colour it has.
+        return b.kind != Binding::Kind::Constants && (b.kind != Binding::Kind::Texture || b.exact);
+    });
     busy_.store(false, std::memory_order_release);
 }
 
@@ -33,16 +38,26 @@ void Variants::make(ShaderCode& of, std::vector<Settled> numbers) {
             if (tried == best) numbers = std::move(fewer);
             else at += step;
         }
-    if (numbers.size() > MOST_NUMBERS) return;
+    // The game's own lie where the processor is slow to read.
+    if (std::count_if(numbers.begin(), numbers.end(), [&](const Settled& s) { return of.info.bindings[s.binding].kind == Binding::Kind::Constants; }) > MOST_NUMBERS) return;
     // Its own is kept packed by now.
     Translated info = of.info;
     info.code = settled(words, numbers, tried);
     Ref<ShaderCode> code = new ShaderCode(of.gpu, std::move(info));
     if (!code->create()) return;
     const uint32_t n = made.load(std::memory_order_relaxed);
-    for (auto& s : numbers) all[n].numbers.push_back({of.info.bindings[s.binding].slot, s.place * 4, s.bits});
+    for (auto& s : numbers) all[n].numbers.push_back({&of.info.bindings[s.binding], s.place * 4, s.bits});
     all[n].code = std::move(code);
     made.store(n + 1, std::memory_order_release);
+}
+
+// Whether there is anything but its own texels around a texture.
+static bool edged(const auto& s, const Binding& b) {
+    for (uint32_t left = b.samplers; left; left &= left - 1)
+        if (const SamplerState* sampler = s.samplers[__builtin_ctz(left)].get())
+            for (auto mode : {sampler->desc.AddressU, sampler->desc.AddressV, sampler->desc.AddressW})
+                if (mode == D3D11_TEXTURE_ADDRESS_BORDER) return true;
+    return false;
 }
 
 // The pixel shader made for the numbers there are now, if there is one.
@@ -52,8 +67,15 @@ ShaderCode* Renderer::chooseVariant() {
     if (!code) return nullptr;
     if (!code->variants) code->variants = std::make_unique<Variants>();
     Variants& v = *code->variants;
-    auto number = [&](uint8_t slot, uint32_t at, uint32_t& bits) {
-        const Constants& c = s.constants[slot];
+    auto number = [&](const Binding& b, uint32_t at, uint32_t& bits) {
+        if (b.kind == Binding::Kind::Texture) {
+            const Srv* view = s.views[b.slot].get();
+            uint32_t colour[4];
+            if (!view || !view->resource->image() || !view->resource->image()->oneColour(view->View::format, colour) || edged(s, b)) return false;
+            bits = colour[at / 4];
+            return true;
+        }
+        const Constants& c = s.constants[b.slot];
         const uint8_t* from = c.buffer && at + 4 <= uint64_t(c.count) * 16 ? c.buffer->known(uint64_t(c.first) * 16 + at, 4) : nullptr;
         if (from) memcpy(&bits, from, 4);
         return from != nullptr;
@@ -61,11 +83,11 @@ ShaderCode* Renderer::chooseVariant() {
     for (uint32_t k = 0, n = v.made.load(std::memory_order_acquire); k < n; k++) {
         auto same = [&](const Variant::Number& is) {
             uint32_t bits;
-            return number(is.slot, is.at, bits) && bits == is.bits;
+            return number(*is.of, is.at, bits) && bits == is.bits;
         };
         if (std::all_of(v.all[k].numbers.begin(), v.all[k].numbers.end(), same)) return v.all[k].code.get();
     }
-    if (++v.draws >= v.next) v.study(*code, pipelines_, [&](const Binding& b, uint32_t at, uint32_t& bits) { return number(b.slot, at, bits); });
+    if (++v.draws >= v.next) v.study(*code, pipelines_, number);
     return nullptr;
 }
 

@@ -192,6 +192,11 @@ public:
     Image(Gpu& gpu, const ImageDesc& desc);
     ~Image() override;
     HRESULT create(const D3D11_SUBRESOURCE_DATA* data);
+    // Games have small textures of a single colour for where a shader wants one and they have none. Looks at what
+    // is written to [mip] whether this is such a one: the first time while it is made, then on the recording thread.
+    void look(uint32_t mip, const void* from, uint32_t rowPitch, bool whole);
+    // What such a one gives wherever it is sampled, as the bits of fractions. False when it is none.
+    bool oneColour(const Format& as, uint32_t colour[4]) const;
     // Becomes the same image as that of another device.
     void adopt(std::shared_ptr<SharedImage> of);
     // Becomes the colours in the plain memory of [whole], behind its brightness.
@@ -226,6 +231,9 @@ public:
 
     ImageDesc desc;
     Format format;
+    struct {
+        uint32_t texel, mips = 0, version = 0;   // which mips are nothing but this, and as of when
+    } same;
     bool depth;                 // whether it is one with depth
     // On a phone with little memory: how many of the largest mips are not kept. The game is not
     // told, and all numbers but those given to Vulkan are the game's.

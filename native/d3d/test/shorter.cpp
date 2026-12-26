@@ -286,6 +286,12 @@ private:
     void look(const uint32_t* a, uint32_t coordinates, Value& out, bool whole, bool compared = false) {
         uint32_t hash = mixed(seed_, place(images_[a[0]]));
         uint32_t size = types_[typeOf_[a[1]]].size;
+        if (settled_ && !whole && !compared) {
+            uint32_t found = 0;
+            for (auto& s : *settled_)
+                if (s.binding + 2000u == place(images_[a[0]]) && s.place < 4) out.w[s.place] = s.bits, found++;
+            if (found == 4) return;
+        }
         for (uint32_t k = 0; k < coordinates && k < size; k++) hash = mixed(hash, values_[a[1]].w[k] << 1 ? values_[a[1]].w[k] : 0);
         for (uint32_t k = 0; k < 4; k++) {
             uint32_t bits = mixed(hash, k) & 255;
@@ -582,15 +588,37 @@ void provedRight(const char* name, const std::vector<uint32_t>& code, bool pixel
             }
 }
 
+// What of a shader's numbers are texels: all of them of the same colour, for those with a single one.
+std::vector<bool> texturesOf(const std::vector<uint32_t>& code) {
+    std::vector<bool> out;
+    std::map<uint32_t, uint32_t> at;
+    for (size_t i = 5; i < code.size(); i += code[i] >> 16) {
+        const O op = O(code[i] & 0xFFFF);
+        if (op == O::OpDecorate && code[i + 2] == uint32_t(spv::Decoration::Binding)) at[code[i + 1]] = code[i + 3];
+        if (op != O::OpVariable || !at.count(code[i + 2])) continue;
+        const uint32_t binding = at[code[i + 2]];
+        if (out.size() <= binding) out.resize(binding + 1);
+        out[binding] = spv::StorageClass(code[i + 3]) == spv::StorageClass::UniformConstant;
+    }
+    return out;
+}
+
 // With some of its numbers written into it a shader gives what it gave with these numbers.
 void settledRight(const char* name, const std::vector<uint32_t>& code, uint32_t colours) {
     const auto numbers = gd::numbersOf(code);
     if (numbers.empty()) return;
+    const auto textures = texturesOf(code);
     Machine first(code);
     gd::Cost cost;
     for (uint32_t seed = 1; seed <= 12; seed++) {
         std::vector<gd::Settled> some;
         for (auto s : numbers) {
+            if (textures[s.binding]) {
+                const uint32_t colour = mixed(mixed(seed, s.binding), 77);
+                s.bits = colour % 3 == 0 ? asBits(1) : asBits(float(mixed(colour, s.place) & 3) / 3);
+                if (colour % 3 < 2) some.push_back(s);
+                continue;
+            }
             const uint32_t kind = mixed(mixed(seed, s.binding), s.place) & 7;
             if (kind > 5) continue;
             s.bits = kind < 3 ? 0 : kind < 5 ? asBits(1) : 2;
