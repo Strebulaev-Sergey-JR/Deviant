@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs passes of the comparison in the app on a real Android system: there both engines have the Wine
-# and the translator that a player has. Usage: device.sh INPUT_FOLDER RESULTS_FOLDER compare|endure|endure-theirs|ending
+# and the translator that a player has. Usage: device.sh INPUT_FOLDER RESULTS_FOLDER compare|endure|endure-theirs|ending|leave
 set -uo pipefail
 input=$1 results=$2 what=$3
 here=$(dirname "$(realpath "$0")")
@@ -62,6 +62,8 @@ if [ "$what" = endure ]; then
   run endure "passes.exe|endure|45|3|ours" 65
 elif [ "$what" = endure-theirs ]; then
   run endure-theirs "passes.exe|endure|45|3|theirs" 65
+elif [ "$what" = leave ]; then
+  for engine in ours theirs; do run "leave-$engine" "passes.exe|leave|25|3|$engine" 35; done
 elif [ "$what" = ending ]; then
   run ending "ending.exe|40|4|C:\\gamedeck-test.log" 60
 else

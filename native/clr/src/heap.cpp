@@ -50,6 +50,7 @@ u32 freeKept;                               // free blocks that still have their
 
 std::mutex collectLock;
 std::condition_variable collectAsked, collectDone;
+bool noMore;                                               // the program ends, under collectLock
 bool asked;
 std::atomic<u64> finished, begun;
 bool incremental, ready;
@@ -840,6 +841,7 @@ void removeRoot(void* at) {
 void collect(bool wait) {
     if (!ready) return;
     std::unique_lock guard(collectLock);
+    if (noMore) return;
     if (!wait && (asked || begun.load() != finished.load())) return;
     const u64 goal = begun.load() + 1;
     asked = true;
@@ -912,8 +914,9 @@ void stopForGood() {
         }
     }
 }
-void waitForRound() {
+void collectNoMore() {
     std::unique_lock guard(collectLock);
+    noMore = true;
     collectDone.wait(guard, [] { return !asked && begun.load() == finished.load(); });
 }
 void endAtOnce(int code) {

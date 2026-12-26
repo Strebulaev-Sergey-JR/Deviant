@@ -168,7 +168,7 @@ static void endIt() {
     shuttingDown = true;
     setCollecting(false);
     // The player ends the program next, and nobody may be about to stop a thread then.
-    waitForRound();
+    collectNoMore();
 }
 API void mono_runtime_cleanup(Domain*) { endIt(); }
 API void mono_unity_jit_cleanup(Domain*) { endIt(); }

@@ -1,7 +1,7 @@
 // Runs the passes of the comparison inside the app, where a player's Wine and translator are, and
 // writes down what they say. One that does not come to its end is worse than any number, so these are
 // counted, and what they said last is told.
-// Usage: passes compare | passes level | passes endure MINUTES AT_ONCE ours|theirs
+// Usage: passes compare | passes level | passes endure|leave MINUTES AT_ONCE ours|theirs
 #include <windows.h>
 
 #include <cstdio>
@@ -63,10 +63,10 @@ static bool runs(std::string line, const std::string& log, DWORD most) {
 // Several at once share the processor, and a phone's would be slower still.
 constexpr DWORD LONGEST = 200000;
 
-static void pass(const std::string& name, const char* engine, const char* what, bool steps, const std::string& log, bool numbers) {
+static void pass(const std::string& name, const char* engine, const char* what, bool steps, const std::string& log, bool numbers, DWORD longest = LONGEST) {
     InterlockedIncrement(&begun);
     const DWORD start = GetTickCount();
-    const bool over = runs(std::string("run.exe ./") + engine + "/mono-2.0-bdwgc.dll managed managed/Bench.dll " + what + (steps ? " steps" : ""), log, LONGEST);
+    const bool over = runs(std::string("run.exe ./") + engine + "/mono-2.0-bdwgc.dll managed managed/Bench.dll " + what + (steps ? " steps" : "") + (what == std::string("Leave") ? " leave" : ""), log, longest);
     const std::string text = contents(log);
     const bool done = text.find("\nover") != std::string::npos;
     if (over && done) {
@@ -97,12 +97,13 @@ int main(int count, char** all) {
     if (count < 2 || !out) return 2;
     const std::string what = all[1];
     say("it begins: " + what);
-    if (what == "endure" && count > 4) {
+    if ((what == "endure" || what == "leave") && count > 4) {
         const DWORD from = GetTickCount(), most = DWORD(atoi(all[2])) * 60000;
         const char* const engine = all[4];
+        const bool leave = what == "leave";
         std::vector<std::thread> lanes;
         for (int n = 1; n <= atoi(all[3]); n++) lanes.emplace_back([=] {
-            for (int round = 1; GetTickCount() - from < most; round++) pass(std::to_string(n) + "-" + std::to_string(round) + (round % 2 ? "" : "-in-steps"), engine, "Bench", round % 2 == 0, "lane" + std::to_string(n) + ".log", false);
+            for (int round = 1; GetTickCount() - from < most; round++) pass(std::to_string(n) + "-" + std::to_string(round) + (round % 2 ? "" : "-in-steps"), engine, leave ? "Leave" : "Bench", round % 2 == 0, "lane" + std::to_string(n) + ".log", false, leave ? 30000 : LONGEST);
         });
         for (std::thread& one : lanes) one.join();
     } else {

@@ -11,7 +11,7 @@ on:
     inputs:
       what:
         type: choice
-        options: [compare, endure, endure-theirs, ending]
+        options: [compare, endure, endure-theirs, ending, leave]
 permissions:
   contents: read
 jobs:

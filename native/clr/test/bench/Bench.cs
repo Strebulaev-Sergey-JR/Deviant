@@ -206,3 +206,18 @@ public static class Bench {
 
 // Only the large level: the most memory that this takes is not hidden behind what the others took.
 public static class Level { public static void Run() { Bench.Frames("large", 60000, 3000, 0); Bench.Frames("paced", 60000, 1500, 11); } }
+
+// The program ends in the middle of making garbage, on two threads. How long it goes on differs.
+public static class Leave {
+    static object[] kept = new object[50000];
+    static void Make(int milliseconds) {
+        Stopwatch watch = Stopwatch.StartNew();
+        for (int n = 0; milliseconds < 0 || watch.ElapsedMilliseconds < milliseconds; n++) kept[n % kept.Length] = new byte[200 + n % 1000];
+    }
+    public static void Run() {
+        Thread beside = new Thread(() => Make(-1));
+        beside.IsBackground = true;
+        beside.Start();
+        Make(300 + (Environment.TickCount & 511));
+    }
+}
