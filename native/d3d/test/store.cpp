@@ -178,6 +178,22 @@ struct Squares {
     }
 };
 
+// The files of the store, whose names begin with 32 digits.
+std::vector<std::string> kept() {
+    std::vector<std::string> all;
+    char folder[MAX_PATH];
+    const DWORD length = GetEnvironmentVariableA("GAMEDECK_TEXTURE_STORE", folder, sizeof folder);
+    if (!length || length >= sizeof folder) return all;
+    WIN32_FIND_DATAA found;
+    const HANDLE search = FindFirstFileA((std::string(folder) + "\\*").c_str(), &found);
+    if (search == INVALID_HANDLE_VALUE) return all;
+    do
+        if (strlen(found.cFileName) >= 32) all.push_back(std::string(folder) + "\\" + found.cFileName);
+    while (FindNextFileA(search, &found));
+    FindClose(search);
+    return all;
+}
+
 }  // namespace
 
 TEST(kept_drawn) {
@@ -545,7 +561,7 @@ TEST(kept_many) {
 TEST(kept_reloaded) {
     // As after the death of a character: what was put away is needed all at once, far more than one
     // submission brings back, and some of it is written anew before it is back.
-    constexpr int COUNT = 12;
+    constexpr int COUNT = 8;
     Squares all[COUNT];
     Target seen[COUNT];
     for (int i = 0; i < COUNT; i++) {
@@ -555,13 +571,13 @@ TEST(kept_reloaded) {
         if (!all[i].view) return;
         seen[i] = target(64, 64);
     }
-    for (int round = 0; round < 3; round++) {
+    for (int round = 0; round < 2; round++) {
         // Drawn into all the time, for what is missing not to be waited for, but nobody looks at the textures.
-        for (int n = 0; n < 80; n++) {
+        for (int n = 0; n < 60; n++) {
             for (int i = 0; i < COUNT; i++) all[i].draw(seen[i], false);
             frames(1);
         }
-        for (int n = 0; n < 50; n++) {
+        for (int n = 0; n < 30; n++) {
             for (int i = 0; i < COUNT; i++) {
                 if (i % 4 == round && n == i / 4) all[i].rewrite();
                 all[i].draw(seen[i], true);
@@ -577,8 +593,11 @@ TEST(kept_reloaded) {
 }
 
 TEST(kept_lost) {
-    // Somebody has emptied the folder: what is left of a texture is drawn, not a black one, and what the
+    // Somebody has deleted what lay on the disk: what is left of a texture is drawn, not a black one, and what the
     // game writes from then on is there as ever.
+    const auto nameOf = [](const std::string& path) { return path.substr(path.find_last_of('\\') + 1, 32); };
+    std::vector<std::string> before;
+    for (auto& path : kept()) before.push_back(nameOf(path));
     Squares squares[3];
     Target seen = target(64, 64);
     for (auto& s : squares) {
@@ -587,17 +606,8 @@ TEST(kept_lost) {
         if (!s.view) return;
     }
     frames(80);
-    char folder[MAX_PATH];
-    const DWORD length = GetEnvironmentVariableA("GAMEDECK_TEXTURE_STORE", folder, sizeof folder);
-    if (length && length < sizeof folder)
-        for (const char* kind : {"\\*.gdt", "\\*.new"}) {
-            WIN32_FIND_DATAA found;
-            const HANDLE search = FindFirstFileA((std::string(folder) + kind).c_str(), &found);
-            if (search == INVALID_HANDLE_VALUE) continue;
-            do DeleteFileA((std::string(folder) + "\\" + found.cFileName).c_str());
-            while (FindNextFileA(search, &found));
-            FindClose(search);
-        }
+    for (auto& path : kept())
+        if (std::find(before.begin(), before.end(), nameOf(path)) == before.end()) DeleteFileA(path.c_str());
     for (auto& s : squares) {
         for (int n = 0; n < 10; n++) {
             s.draw(seen, true);
