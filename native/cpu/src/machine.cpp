@@ -544,7 +544,7 @@ struct Machine::Parts {
     }
 
     // The next chunk of a room for a translator, with what is shared there.
-    static bool give(Room& room, Translator& to) {
+    bool give(Room& room, Translator& to) const {
         if (!room.take(to.ground, options)) return false;
         to.shared = room.sharedAt(to.ground.hot);
         return true;
