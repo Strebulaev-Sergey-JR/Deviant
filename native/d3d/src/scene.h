@@ -21,9 +21,9 @@ public:
     ~Scene();
     Scene(const Scene&) = delete;
 
-    // The game's picture on the screen, by whose size a scene is known, and how long the screen shows one,
-    // in microseconds.
-    void shows(VkExtent2D screen, uint32_t period);
+    // The game's picture on the screen, by whose size a scene is known, how long the screen shows one, and how
+    // long the game itself takes for a frame, in microseconds.
+    void shows(VkExtent2D screen, uint32_t period, uint32_t game);
 
     // Whether an image can be drawn smaller and made large again.
     bool fits(const Image& image);
@@ -45,7 +45,9 @@ public:
     float down() const { return float(size_.height) / float(screen_.height); }
 
     // For each frame the chip is done with, see Level.
-    void measured(uint32_t busy, uint32_t interval, uint32_t drawnAt) { steps_.frame(busy, interval, period_, drawnAt, lowest_); }
+    void measured(uint32_t busy, uint32_t interval, uint32_t drawnAt) { steps_.frame({busy, interval, period_, game_, drawnAt}, lowest_); }
+    // For how many pictures of the screen a frame may take.
+    uint32_t aim() const { return steps_.aim(); }
     // Between two frames. [any]: something was drawn that could be smaller; [apart]: what the player reads
     // is no part of it. True when sizes change with it.
     bool next(bool any, bool apart);
@@ -76,7 +78,7 @@ private:
 
     Gpu& gpu_;
     VkExtent2D screen_ = {}, size_ = {};
-    uint32_t period_ = 16667;
+    uint32_t period_ = 16667, game_ = 0;
     Level steps_;
     uint32_t level_ = 0, lowest_ = 0;
     uint32_t without_ = 0;               // for how many frames on end there was no scene

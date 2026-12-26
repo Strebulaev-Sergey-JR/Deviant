@@ -125,10 +125,10 @@ public:
     void remake(Image& image, bool turned = false);
     // How long the chip is busy with a frame, in microseconds.
     uint32_t chipTime() const { return chipTime_; }
-    // The size of the game's picture, how long the screen shows one, and for how long the last frames at
-    // least lay finished before anybody took them, in microseconds.
-    void shows(VkExtent2D screen, uint32_t period, uint32_t waited) {
-        scene_.shows(screen, period);
+    // The size of the game's picture, how long the screen shows one, for how long the last frames at least
+    // lay finished before anybody took them, and how long the game itself takes for one, in microseconds.
+    void shows(VkExtent2D screen, uint32_t period, uint32_t waited, uint32_t game) {
+        scene_.shows(screen, period, game);
         waited_ = waited;
     }
     // Sees to it that an image has in it all that was drawn, in the size the game knows.

@@ -268,6 +268,7 @@ void Renderer::frameEnds() {
         meter::scene = uint32_t(Level::SIDES[scene_.level()] * 100 + 0.5f);
     }
     meter::together = !order_.apart();
+    meter::aim = scene_.aim();
     sceneSeen_ = false;
     passNumber_ = 0;
     if (asking_) {

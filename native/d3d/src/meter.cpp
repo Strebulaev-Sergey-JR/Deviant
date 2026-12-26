@@ -167,6 +167,7 @@ void frame(uint32_t width, uint32_t height) {
     put("scene", scene);
     put("together", together);
     put("rate", rate);
+    put("aim", aim);
     put("clock", clock);
     put("speed", speed);
     for (uint32_t n = 0; n < PARTS; n++) put(names[n], microsOf(n, partsOf[n]));

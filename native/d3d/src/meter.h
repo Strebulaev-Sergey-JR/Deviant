@@ -44,6 +44,8 @@ inline std::atomic<bool> unseen = false;
 inline std::atomic<uint32_t> scene = 100;
 // Whether what the player reads cannot be told from the scene, which is then not made as small as it might be.
 inline std::atomic<bool> together = false;
+// For how many pictures of the screen a frame may take, which the size of the scenes is chosen for.
+inline std::atomic<uint32_t> aim = 1;
 // How fast the chip runs: in millions of steps a second, 0 where that cannot be told, and in hundredths of the
 // fastest it was yet.
 inline std::atomic<uint32_t> clock = 0, speed = 0;
