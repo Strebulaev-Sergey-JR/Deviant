@@ -24,6 +24,10 @@ public:
     // The game's picture on the screen, by whose size a scene is known, how long the screen shows one, and how
     // long the game itself takes for a frame, in microseconds.
     void shows(VkExtent2D screen, uint32_t period, uint32_t game);
+    // The picture that was last laid over the whole screen. A game may draw all it shows smaller than the screen,
+    // as its own settings say; then its scene is as small as its player wants it, and only effects that are
+    // dear are drawn smaller still.
+    void laid(VkExtent2D picture);
 
     // Whether an image can be drawn smaller and made large again.
     bool fits(const Image& image);
@@ -40,9 +44,12 @@ public:
     uint32_t level() const { return level_; }
     VkExtent2D size() const { return size_; }
     VkExtent2D screen() const { return screen_; }
+    // The size of the game's own pictures, and whether that is less than the screen's.
+    VkExtent2D whole() const { return whole_; }
+    bool partly() const { return !same(whole_, screen_); }
     // How much smaller each side is.
-    float across() const { return float(size_.width) / float(screen_.width); }
-    float down() const { return float(size_.height) / float(screen_.height); }
+    float across() const { return float(size_.width) / float(whole_.width); }
+    float down() const { return float(size_.height) / float(whole_.height); }
 
     // For each frame the chip is done with, see Level.
     void measured(uint32_t busy, uint32_t interval, uint32_t drawnAt, float speed) { steps_.frame({busy, interval, period_, game_, drawnAt, speed}, lowest_); }
@@ -79,7 +86,7 @@ private:
     void resize();
 
     Gpu& gpu_;
-    VkExtent2D screen_ = {}, size_ = {};
+    VkExtent2D screen_ = {}, whole_ = {}, size_ = {};
     uint32_t period_ = 16667, game_ = 0;
     Level steps_;
     uint32_t level_ = 0, lowest_ = 0;

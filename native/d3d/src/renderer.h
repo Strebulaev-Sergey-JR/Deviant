@@ -412,6 +412,9 @@ private:
     Order order_;
     // What is drawn next leaves nothing of what was there before.
     bool replaces_ = false;
+    // What is drawn next is an effect that is dear and leaves nothing of what was there, see Order.
+    bool dear_now_ = false;
+    void laidBy(const Image& screen);
     // The pass goes without the depth that is set, which has no part in it and would have to be made another size.
     bool depthOut_ = false;
     // Whether a kind of draw goes over a whole picture, as the chip counts its pixels now and then: how often on

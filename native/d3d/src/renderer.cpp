@@ -947,6 +947,8 @@ bool Renderer::fitsPass() {
         // What was put in several samples stays there.
         all = all && scene_.fits(i) && steady(i, now) && (i.desc.samples == 1 || scene_.holds(i) || anew(v));
     });
+    // Where the game's pictures are smaller than the screen already, only dear effects are made smaller still.
+    all = all && (!scene_.partly() || dear_now_);
     // Of what shaders write elsewhere it is not known where it belongs.
     for (uint32_t i = 0; i < GRAPHICS; i++) all &= !stages_[i].code || !stages_[i].code->opens;
     // How large a point is was said in pixels.
@@ -982,7 +984,8 @@ void Renderer::sizePass(bool draws) {
             return;
         }
         // A picture that is a part of the scene first and has text upon it later is made large and small in each frame.
-        if (small ? i.largeIn + 1 < frame_ : !order_.over() && scene_.fits(i)) strange(i);
+        // A dear effect alone is made large in every frame, which is what it is drawn small for.
+        if (small ? i.largeIn + 1 < frame_ : !order_.over() && !scene_.partly() && scene_.fits(i)) strange(i);
         if (small) shrink(i);
         else grow(i, "drawn-on");
     });
@@ -1008,9 +1011,9 @@ bool Renderer::seesLittle(const Image& i, const StageState& s, const Binding& b,
 }
 
 bool Renderer::aboutScreen(VkExtent2D size) const {
-    const VkExtent2D screen = scene_.screen();
     const auto close = [](uint64_t a, uint64_t b) { return a * 10 >= b * 9 && a * 10 <= b * 11; };
-    return screen.width && close(size.width, screen.width) && close(size.height, screen.height);
+    const auto like = [&](VkExtent2D other) { return other.width && close(size.width, other.width) && close(size.height, other.height); };
+    return like(scene_.screen()) || like(scene_.whole());
 }
 
 const Image* Renderer::source(const Image& to) const {
@@ -1028,17 +1031,32 @@ const Image* Renderer::source(const Image& to) const {
     return found;
 }
 
+// The largest picture of this frame that a draw onto the screen looks at is what the game's pictures measure.
+void Renderer::laidBy(const Image& screen) {
+    const auto& s = stages_[int(Stage::Pixel)];
+    if (!s.code) return;
+    VkExtent2D found = {};
+    for (auto& b : s.code->info.bindings) {
+        const Image* i = b.kind == Binding::Kind::Texture && s.views[b.slot] ? s.views[b.slot]->View::resource->image() : nullptr;
+        if (!i || i == &screen || i->depth || i->paintedIn != frame_ || !(i->bind & D3D11_BIND_RENDER_TARGET)) continue;
+        if (i->desc.width > found.width) found = {i->desc.width, i->desc.height};
+    }
+    if (found.width) scene_.laid(found);
+}
+
 void Renderer::place(uint32_t corners, uint32_t instances) {
-    replaces_ = false;
+    replaces_ = dear_now_ = false;
     watchNext_ = 0;
     if (!colors_[0] || !aboutScreen(colors_[0]->size)) return;
     View& view = *colors_[0];
     const Image& to = *view.resource->image();
-    const bool whole = same(colors_[0]->size, scene_.screen());
+    const bool whole = same(colors_[0]->size, scene_.whole()) || (to.dxgiOwner && same(colors_[0]->size, scene_.screen()));
     const uint32_t triangles = trianglesOf(topology_, corners) * instances;
     const Image* from = triangles && triangles <= 2 && to.desc.samples == 1 ? source(to) : nullptr;
     for (uint32_t i = 1; i < 8; i++)
         if (colors_[i]) from = nullptr;
+    // What goes onto the screen may be stretched to its shape on the way, so here the shapes need not agree.
+    if (to.dxgiOwner && triangles && triangles <= 2) laidBy(to);
     bool begins = false, effect = false;
     if (from) {
         const VkPipelineColorBlendAttachmentState plain = {VK_FALSE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD,
@@ -1057,6 +1075,7 @@ void Renderer::place(uint32_t corners, uint32_t instances) {
             if (cover.weight == ~0ull) cover.weight = costOf(*stages_[int(Stage::Pixel)].code).weight();
             // One that is to be drawn small needs a picture that can be, and nothing of what was in it.
             const bool dear = cover.weight > Cover::DEAR && replaces_ && whole && scene_.fits(to);
+            dear_now_ = dear;
             begins = order_.effect({kind, &to, !mixes && (how.colorWriteMask & 7) == 7, !whole || to.dxgiOwner, holdsLight(from->format.vk) && !holdsLight(to.format.vk), dear});
         }
     }
@@ -1066,7 +1085,7 @@ void Renderer::place(uint32_t corners, uint32_t instances) {
 
 void Renderer::placeLeftOut(uint32_t corners, uint32_t instances) {
     place(corners, instances);
-    replaces_ = false;
+    replaces_ = dear_now_ = false;
     watchNext_ = 0;
 }
 
@@ -1076,7 +1095,8 @@ void Renderer::placeCopy(Image& to, const Image& from) {
     if (from.paintedIn != frame_ || to.plain || to.depth || !aboutScreen(size)) return;
     const uint64_t kind = kindOf({uint64_t(from.desc.width) << 32 | from.desc.height, uint64_t(size.width) << 32 | size.height,
                                   uint64_t(from.format.vk) << 32 | to.format.vk, uint64_t(from.desc.samples) << 1 | to.dxgiOwner});
-    const bool begins = order_.effect({kind, &to, true, !same(size, scene_.screen()) || to.dxgiOwner, holdsLight(from.format.vk) && !holdsLight(to.format.vk)});
+    if (to.dxgiOwner && (from.bind & D3D11_BIND_RENDER_TARGET)) scene_.laid({from.desc.width, from.desc.height});
+    const bool begins = order_.effect({kind, &to, true, !same(size, scene_.whole()) || to.dxgiOwner, holdsLight(from.format.vk) && !holdsLight(to.format.vk)});
     if (begins && inPass_ && small_) endPass(false);
 }
 
@@ -1547,7 +1567,7 @@ void Renderer::clearAlone(const PendingClear& c) {
     // As small as that will be which is drawn over it.
     bool small = !i.inFull || scene_.holds(i);
     if (c.aspects == view.format.aspects)
-        small = scene_.level() && !order_.over() && scene_.fits(i) && steady(i, GetTickCount64()) && (same(i.little.size, scene_.size()) || i.lessen(scene_.size()));
+        small = scene_.level() && !scene_.partly() && !order_.over() && scene_.fits(i) && steady(i, GetTickCount64()) && (same(i.little.size, scene_.size()) || i.lessen(scene_.size()));
     if (conflicts(i, true)) barrier();
     Step& p = nextPass();
     const bool color = view.format.aspects & VK_IMAGE_ASPECT_COLOR_BIT;
@@ -1871,6 +1891,8 @@ bool Renderer::prepareDraw(bool indexed, uint32_t corners, uint32_t instances) {
     if (indexed && !indexBuffer_) return false;
     place(corners, instances);
     if (inPass_ && depthOut_ && depths().act) endPass();
+    // A dear effect alone has a pass of its own, which begins with it and is over with the next draw.
+    if (inPass_ && scene_.partly() && small_ != (dear_now_ && scene_.level() != 0)) endPass();
     // Looked at only when something could have changed; else every draw would go through all of it.
     if (look_ || !inPass_) {
         if (!clears_.empty()) {
