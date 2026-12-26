@@ -66,7 +66,12 @@ class ShellActivity : Activity() {
         images = Images(File(cacheDir, "art"))
         before = savedInstanceState
         // Recreated screens have done what the notification that opened them asked for.
-        if (savedInstanceState == null) asked = intent
+        if (savedInstanceState == null) {
+            asked = intent
+        } else {
+            intent.removeExtra(EXTRA_CHAT)
+            intent.removeExtra(Ring.EXTRA_FRIEND)
+        }
         // The sign-in and the games are read while the screen is being put together.
         worker.execute {
             val saved = SignIn.session ?: SessionStore(this).load()
@@ -366,6 +371,7 @@ class ShellActivity : Activity() {
     }
 
     override fun onDestroy() {
+        talk?.dismiss()
         worker.shutdownNow()
         if (::steam.isInitialized) steam.drop(everything = true)
         images.close()
@@ -592,7 +598,7 @@ class ShellActivity : Activity() {
 
     private fun signOut() {
         DownloadQueue.clear(this)
-        DownloadService.pause(this)
+        DownloadService.pause(this, forget = true)
         Downloads.publish(null)
         heldDownload = null
         Voice.leave(this)
