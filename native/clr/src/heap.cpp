@@ -18,7 +18,7 @@ void (*onCollection)(int stage);
 namespace {
 
 constexpr u32 BLOCK = 16 << 10, GRANULES = BLOCK / 16;
-enum Kind : u8 { FREE, SMALL, LARGE, REST, DIRTY };  // DIRTY: free, with what was in it
+enum Kind : u8 { FREE, SMALL, LARGE, REST, DIRTY, LEAVING };  // DIRTY: free, with what was in it. LEAVING: free soon
 bool isFree(u8 kind) { return kind == FREE || kind == DIRTY; }
 
 struct Block {
@@ -375,19 +375,35 @@ u32 takeBlocks(u32 wanted) {
     }
     return ~0u;
 }
+struct Stretch { u32 from, count; };
+std::vector<Stretch> leaving;               // only the collector's thread has to do with it
 void letGo(u32 number, u32 length) {
     // As much as is used until the next collection, or it would go and come back every time.
     const bool keeps = length == 1 && freeKept < threshold / BLOCK;
-    for (u32 n = number; n < number + length; n++) kinds[n] = keeps ? DIRTY : FREE;
-    lowestFree = std::min(lowestFree, number);
-    if (keeps) freeKept++;
-    else sys::giveBack(base + size_t(number) * BLOCK, size_t(length) * BLOCK);
+    for (u32 n = number; n < number + length; n++) kinds[n] = keeps ? DIRTY : LEAVING;
+    if (keeps) lowestFree = std::min(lowestFree, number);
+    if (keeps) { freeKept++; return; }
+    if (!leaving.empty() && leaving.back().from + leaving.back().count == number) leaving.back().count += length;
+    else leaving.push_back({number, length});
+}
+// Giving back takes the system long, and the more often it is asked the longer. So whole stretches go
+// at a time, and nobody has to wait for that: it is done without the lock.
+void giveBack(bool all) {
+    constexpr u32 MANY = 1024;
+    while (!leaving.empty() && (all || leaving.size() > 1 || leaving[0].count >= MANY)) {
+        const Stretch one = leaving.front();
+        leaving.erase(leaving.begin());
+        sys::giveBack(base + size_t(one.from) * BLOCK, size_t(one.count) * BLOCK);
+        const std::lock_guard guard(heapLock);
+        memset(kinds + one.from, FREE, one.count);
+        lowestFree = std::min(lowestFree, one.from);
+    }
 }
 
 // After a collection what has a mark is what there is.
 void sweep(u32 number) {
     Block& block = blocks[number];
-    if (block.epoch == epoch || isFree(kinds[number]) || kinds[number] == REST) return;
+    if (block.epoch == epoch || isFree(kinds[number]) || kinds[number] == REST || kinds[number] == LEAVING) return;
     block.epoch = epoch;
     if (kinds[number] == LARGE) {
         const bool alive = block.marks[0];
@@ -489,7 +505,9 @@ void setLimits() {
     const u64 left = sys::freeMemory();
     const auto within = [](u64 wanted, u64 least, u64 most) { return std::max(least, std::min(wanted, most)); };
     const u64 first = within(used / 2, 16 << 20, left / 8);
-    const u64 second = first + within(first * 2, 8 << 20, left / 16);
+    // What was made while the last round came to its end is there already. The program is not to be stopped
+    // for that at once: how far it may go is counted from here.
+    const u64 second = std::max(first, allocated.load()) + within(first * 2, 8 << 20, left / 16);
     held = second + within(std::max<u64>(32 << 20, used / 2), 8 << 20, left / 16);
     slowed = second;
     threshold = first;
@@ -672,9 +690,13 @@ void run() {
     }
     for (u32 n = 0; n < highest; n++) {
         while (wanting) sys::yield();
-        const std::lock_guard guard(heapLock);
-        sweep(n);
+        {
+            const std::lock_guard guard(heapLock);
+            sweep(n);
+        }
+        giveBack(false);
     }
+    giveBack(true);
     setLimits();
     count++;
     if (onCollection) onCollection(2);
