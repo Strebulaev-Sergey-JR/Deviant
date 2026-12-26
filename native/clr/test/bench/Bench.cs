@@ -174,9 +174,10 @@ public static class Bench {
         }
         double whole = Now() - begun;
         double usual = Median(frames);
+        int worst = frames.IndexOf(frames.Max());
         long held = GC.GetTotalMemory(false) >> 20;
         frames.Sort();
-        Player.Say(string.Format(kind + " {0:F3} {1:F3} {2:F3} {3:F3} {4} {5:F0} {6}", usual, frames[frames.Count * 99 / 100], frames[frames.Count * 999 / 1000], frames[frames.Count - 1], GC.CollectionCount(0) - before, whole, held));
+        Player.Say(string.Format(kind + " {0:F3} {1:F3} {2:F3} {3:F3} {4} {5:F0} {6} {7}", usual, frames[frames.Count * 99 / 100], frames[frames.Count * 999 / 1000], frames[frames.Count - 1], GC.CollectionCount(0) - before, whole, held, worst));
     }
 
     public static void Run() {

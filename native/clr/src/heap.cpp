@@ -42,6 +42,7 @@ std::atomic<u32> wanting;                   // threads of the program that wait 
 std::vector<u32> partly[2][SIZE_CLASSES];  // blocks with room that nobody uses
 std::atomic<u64> used, allocated;          // bytes: after the last collection, and since then
 std::atomic<u64> threshold{16 << 20};
+std::atomic<u64> nextWait;                  // when that much was allocated, whoever allocates waits a moment
 std::atomic<int> count;
 u32 freeKept;                               // free blocks that still have their memory
 
@@ -483,8 +484,17 @@ bool refill(Thread* thread, int references, int number) {
 void consider() {
     if (allocated.load(std::memory_order_relaxed) < threshold.load(std::memory_order_relaxed) || paused.load(std::memory_order_relaxed) || !ready) return;
     collect(false);
-    // Whoever makes garbage faster than it is found has to wait for it once.
-    if (allocated.load(std::memory_order_relaxed) > threshold.load(std::memory_order_relaxed) * 3) collect(true);
+    // Whoever makes objects faster than they are looked at, as while a level is loaded, is slowed down
+    // in small pieces: to wait for all of it would be one very long frame. Only when it still gets far
+    // too much is there no other way.
+    constexpr u64 FAR = 256 << 20, PIECE = 1 << 20;
+    const u64 now = allocated.load(std::memory_order_relaxed), limit = threshold.load(std::memory_order_relaxed) * 3;
+    if (now <= limit) return;
+    if (now > limit + FAR) { collect(true); return; }
+    u64 next = nextWait.load(std::memory_order_relaxed);
+    if (now < next || !nextWait.compare_exchange_strong(next, now + PIECE)) return;
+    std::unique_lock guard(collectLock);
+    collectDone.wait_for(guard, std::chrono::milliseconds(1), [goal = begun.load()] { return finished.load() >= goal; });
 }
 
 Object* takeLarge(u64 size) {
@@ -639,6 +649,7 @@ void run() {
         epoch++;
         used = 0;
         allocated = 0;
+        nextWait = 0;
         for (auto& kind : partly) for (auto& some : kind) some.clear();
         goOn();
         if (toFinalize) finalizeAsked.notify_all();
