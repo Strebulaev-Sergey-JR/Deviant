@@ -1,10 +1,10 @@
 package app.gamedeck.steam
 
 import android.app.Activity
+import android.content.Context
 import android.net.Uri
+import android.os.Bundle
 import android.view.View
-import android.view.ViewGroup
-import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -15,7 +15,6 @@ import app.gamedeck.R
 import app.gamedeck.Session
 import app.gamedeck.SteamException
 import app.gamedeck.WebAsks
-import app.gamedeck.px
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -32,6 +31,8 @@ class SteamPage(
     private val worker: ExecutorService,
     val owned: (Int) -> Game?,
     val openGame: (Game) -> Unit,
+    val play: (Game) -> Unit,
+    val download: (Game) -> Unit,
     /** A screen that another tab of the app asked for has been left. */
     private val leave: (Int) -> Unit,
     /** Answers Steam's pages when they want a file or the microphone. */
@@ -47,7 +48,17 @@ class SteamPage(
     /** Counts what was added to the wishlist or taken off it, so that the list knows to read anew. */
     var wishes = 0
 
-    private val stacks = List(4) { mutableListOf<Screen>() }
+    /** What is in the cart, as far as Steam has said. */
+    var cart: List<Int> = emptyList()
+        set(value) {
+            field = value
+            view<TextView>(R.id.steam_cart_count).apply {
+                text = value.size.toString()
+                visibility = if (value.isEmpty()) View.GONE else View.VISIBLE
+            }
+        }
+
+    private val stacks = List(3) { mutableListOf<Screen>() }
     private var tab = STORE_TAB
     private var visible = false
 
@@ -64,19 +75,14 @@ class SteamPage(
     private val frame: FrameLayout = view(R.id.steam_frame)
     private val bar: LinearLayout = view(R.id.steam_bar)
     private val tabs: LinearLayout = view(R.id.steam_tabs)
-    private val segments = listOf(R.id.steam_tab_store, R.id.steam_tab_wishlist, R.id.steam_tab_community, R.id.steam_tab_chat)
+    private val segments = listOf(R.id.steam_tab_store, R.id.steam_tab_community, R.id.steam_tab_chat)
         .map { view<TextView>(it) }
 
     init {
         segments.forEachIndexed { index, segment -> segment.setOnClickListener { select(index) } }
-        // The keyboard comes and goes without the screen being told otherwise.
-        root.setOnApplyWindowInsetsListener { view, insets ->
-            view.post(::arrange)
-            insets
-        }
         view<View>(R.id.steam_back).setOnClickListener { back() }
         view<View>(R.id.steam_search).setOnClickListener { search() }
-        view<View>(R.id.steam_cart).setOnClickListener { site("$STORE/cart/", "", apart = true) }
+        view<View>(R.id.steam_cart).setOnClickListener { cartPage() }
         view<View>(R.id.steam_more).setOnClickListener { if (stacks[tab].lastOrNull() !is Menu) push(Menu(this)) }
         view<View>(R.id.steam_call).setOnClickListener { (stack.last() as? Talk)?.let { chatPage(it.friend.id, call = true) } }
         chat.changed = {
@@ -94,8 +100,7 @@ class SteamPage(
 
     private fun start(index: Int): Screen = when {
         original -> WebScreen(this, "$STORE/", null)
-        index == WISHLIST -> Wishlist(this)
-        index == COMMUNITY_TAB -> WebScreen(this, "$COMMUNITY/", null)
+        index == COMMUNITY_TAB -> CommunityHome(this)
         index == CHAT -> Friends(this)
         else -> StoreHome(this)
     }
@@ -105,6 +110,7 @@ class SteamPage(
         root.visibility = View.VISIBLE
         if (stack.isEmpty()) stack.add(start(tab))
         render()
+        countCart()
     }
 
     fun hide() {
@@ -143,6 +149,7 @@ class SteamPage(
         badge()
     }
 
+    /** One row: the tabs where a tab starts, and deeper the way back and where one is. */
     private fun chrome() {
         val top = stack.last()
         val deeper = stack.size > 1 || top.cameFrom != 0
@@ -153,25 +160,14 @@ class SteamPage(
         // A conversation has the call in the place of what belongs to the store.
         val conversation = top is Talk
         view<View>(R.id.steam_search).visibility = if (searching || conversation) View.GONE else View.VISIBLE
-        view<View>(R.id.steam_cart).visibility = if (conversation) View.GONE else View.VISIBLE
+        view<View>(R.id.steam_cart_box).visibility = if (conversation) View.GONE else View.VISIBLE
         view<View>(R.id.steam_call).visibility = if (conversation) View.VISIBLE else View.GONE
-        // Sideways there is no height for two rows: at the start of a tab the tabs take the title's place.
-        val across = activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        val inBar = across && !deeper && !searching
-        val home: ViewGroup = if (inBar) bar else root as ViewGroup
-        if (tabs.parent !== home) {
-            (tabs.parent as ViewGroup).removeView(tabs)
-            if (inBar) bar.addView(tabs, 1, LinearLayout.LayoutParams(0, -1, 1f))
-            else home.addView(tabs, 1, LinearLayout.LayoutParams(-1, tabs.px(40)))
-        }
-        // Sideways with the keyboard up there is room for what is typed and found, and for nothing else.
-        val typing = root.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true
-        tabs.visibility = if (original || across && typing) View.GONE else View.VISIBLE
+        tabs.visibility = if (deeper || searching) View.GONE else View.VISIBLE
         view<TextView>(R.id.steam_title).apply {
             text = top.title ?: activity.getString(TITLES[tab])
-            visibility = if (searching || inBar) View.GONE else View.VISIBLE
+            visibility = if (deeper && !searching) View.VISIBLE else View.GONE
         }
-        segments.forEachIndexed { index, segment -> segment.isSelected = index == tab && !top.apart }
+        segments.forEachIndexed { index, segment -> segment.isSelected = index == tab }
     }
 
     private fun badge() {
@@ -275,6 +271,25 @@ class SteamPage(
         render()
     }
 
+    fun wishlist() = push(Wishlist(this))
+
+    /** The store's games under [title], narrowed by [filter]. */
+    fun browse(title: String, filter: Filter) = push(Browse(this, title, filter))
+
+    fun cartPage() = site("$STORE/cart/", activity.getString(R.string.steam_cart))
+
+    private fun countCart() {
+        if (signedOut || original) return
+        // A count that cannot be had leaves the one there is.
+        ask({ api.cart() }) { result -> result.onSuccess { cart = it } }
+    }
+
+    /** A page of Steam has been shown: the cart may have changed on it. */
+    fun visited(address: String?) {
+        val path = address?.takeIf { it.startsWith(STORE) }?.let { Uri.parse(it).path }.orEmpty()
+        if (path.startsWith("/cart") || path.startsWith("/checkout")) countCart()
+    }
+
     fun product(appId: Int, from: Int = 0) {
         if (original) return site("$STORE/app/$appId/", from = from)
         push(ProductPage(this, appId).also { it.cameFrom = from })
@@ -283,7 +298,7 @@ class SteamPage(
     fun talk(friend: Friend) = push(Talk(this, friend))
 
     /** One of Steam's web pages, on top of the screen it was asked from. */
-    fun site(address: String, title: String? = null, from: Int = 0, apart: Boolean = false) {
+    fun site(address: String, title: String? = null, from: Int = 0) {
         if (stack.isEmpty()) stack.add(start(tab))
         val top = stack.last()
         if (original) {
@@ -291,7 +306,11 @@ class SteamPage(
             top.go(address)
             return render()
         }
-        push(WebScreen(this, address, title ?: "Steam", apart = apart || top.apart).also { it.cameFrom = from })
+        // A game's own pages are named after it, where the app knows it; others after what they say.
+        val name = title ?: Uri.parse(address).pathSegments.let { path ->
+            path.getOrNull(1)?.toIntOrNull()?.takeIf { path[0] == "app" }?.let(owned)?.name
+        }
+        push(WebScreen(this, address, name, learns = name == null).also { it.cameFrom = from })
     }
 
     /** [address] asked for by another tab of the app, [from]; back returns there. */
@@ -324,9 +343,46 @@ class SteamPage(
         else -> R.string.error_steam
     }
 
-    /** The phone turned. */
-    fun arrange() {
-        if (visible && stack.isNotEmpty()) chrome()
+    /** Where the player is, for the app to come back to after it was closed to make room for a game. */
+    fun save() = Bundle().apply {
+        putInt(TAB, tab)
+        stacks.forEachIndexed { index, screens ->
+            val kept = screens.mapIndexedNotNull { depth, screen ->
+                screen.keep()?.apply {
+                    putBoolean(BASE, depth == 0)
+                    putInt(FROM, screen.cameFrom)
+                }
+            }
+            putParcelableArrayList("$SCREENS$index", ArrayList(kept))
+        }
+    }
+
+    fun restore(state: Bundle) {
+        tab = state.getInt(TAB).coerceIn(stacks.indices)
+        stacks.forEachIndexed { index, screens ->
+            if (screens.isNotEmpty()) return@forEachIndexed
+            @Suppress("DEPRECATION")
+            val kept = state.getParcelableArrayList<Bundle>("$SCREENS$index").orEmpty()
+            for (one in kept) {
+                val address = one.getString(ADDRESS)
+                if (one.getBoolean(BASE)) {
+                    screens.add(start(index).also { if (address != null) (it as? WebScreen)?.returnTo(address) })
+                    continue
+                }
+                if (screens.isEmpty()) screens.add(start(index))
+                val title = one.getString(TITLE)
+                val screen = if (address == null) ProductPage(this, one.getInt(APP))
+                else WebScreen(this, address, title, learns = title == null).also { it.returnTo(address) }
+                screens.add(screen.also { it.cameFrom = one.getInt(FROM) })
+            }
+        }
+    }
+
+    /** What is kept of the account that is being signed out. */
+    fun forget() {
+        for (name in listOf(WebScreen.PLACES, Search.RECENT)) {
+            activity.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().apply()
+        }
     }
 
     /** Web pages cost far more memory than the rest, so those out of sight give theirs up. */
@@ -346,10 +402,18 @@ class SteamPage(
         const val STORE = "https://store.steampowered.com"
         const val COMMUNITY = "https://steamcommunity.com"
         const val STORE_TAB = 0
-        const val WISHLIST = 1
-        const val COMMUNITY_TAB = 2
-        const val CHAT = 3
-        private val TITLES = listOf(R.string.steam_store, R.string.steam_wishlist, R.string.steam_community, R.string.steam_chat)
+        const val COMMUNITY_TAB = 1
+        const val CHAT = 2
+        private val TITLES = listOf(R.string.steam_store, R.string.steam_community, R.string.steam_chat)
+
+        /** What a screen that can be opened again keeps of itself, see [Screen.keep]. */
+        const val APP = "app"
+        const val ADDRESS = "address"
+        const val TITLE = "title"
+        private const val TAB = "tab"
+        private const val SCREENS = "screens"
+        private const val BASE = "base"
+        private const val FROM = "from"
 
         /** Test builds set this; see [chat]. */
         var stand: (() -> Talks)? = null

@@ -339,11 +339,13 @@ steam() {
     drag up; sleep 3; shot f-game-scrolled
     drag up; sleep 3; shot f-game-end
     tap steam_back && sleep 2 && shot f-back
-    tap steam_tab_wishlist && sleep 10 && shot f-wishlist
+    tap steam_back && sleep 2
+    tap "$(word steam_wishlist)" && sleep 10 && shot f-wishlist
+    tap steam_back && sleep 2
     tap steam_tab_community && sleep 30 && shot f-community
     drag up; sleep 5; shot f-community-scrolled
     tap steam_cart && sleep 30 && shot f-cart
-    expect 'id/steam_tab_store' "the tabs are within reach in the cart"
+    expect 'id/steam_back' "the cart can be left"
     tap steam_back && sleep 2
     tap steam_more && shot f-more
     expect 'id/steam_back' "everything else of Steam has its screen"
