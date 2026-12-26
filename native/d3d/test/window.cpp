@@ -424,7 +424,8 @@ TEST(shown_in_few_passes) {
     frame();
     right(look(back));
     std::string text;
-    const char *first = "64x64x4:rgba8-cleared-dropped:", *deepToo = "s8-cleared-dropped!:1:", *second = "8-cleared-shown:none:2:";
+    // A pass of so few draws is told with what they were, in braces after their number.
+    const char *first = "64x64x4:rgba8-cleared-dropped:", *deepToo = "s8-cleared-dropped!:1{", *second = "8-cleared-shown:none:2{";
     const bool read = getenv("GAMEDECK_PACE");
     ULONGLONG until = GetTickCount64() + FIGURES;
     for (int i = 0; i < 160 || (read && GetTickCount64() < until && text.find(second) == std::string::npos); i++) {
