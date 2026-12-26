@@ -2,6 +2,7 @@
 
 #include "device.h"
 #include "log.h"
+#include "variant.h"
 
 #include <algorithm>
 
@@ -232,6 +233,12 @@ std::vector<uint32_t> ShaderCode::words(uint32_t* reads) {
     }
     if (reads) *reads = reads_;
     return unpacked(packed_);
+}
+
+const Terms& ShaderCode::terms() {
+    Guard guard(termsLock_);
+    if (!terms_) terms_ = std::make_unique<const Terms>(takenApart(words()));
+    return *terms_;
 }
 
 }  // namespace gd

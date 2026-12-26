@@ -53,8 +53,8 @@ jobs:
           cd "$RUNNER_TEMP/programs"
           for target in x86_64:direct3d i686:direct3d32; do
             "$GITHUB_WORKSPACE"/work/llvm-mingw-*/bin/${target%:*}-w64-mingw32-clang++ -std=c++20 -O1 -static -msse4.1 -mfpmath=sse \
-              -isystem "$GITHUB_WORKSPACE"/work/SPIRV-Headers/include -o "${target#*:}.exe" "$GITHUB_WORKSPACE"/native/d3d/test/*.cpp \
-              "$GITHUB_WORKSPACE"/native/d3d/src/{optimise,translate,dxbc,blocks}.cpp "$GITHUB_WORKSPACE"/native/d3d/src9/{shader9,fixed}.cpp \
+              -isystem "$GITHUB_WORKSPACE"/work/SPIRV-Headers/include -isystem "$GITHUB_WORKSPACE"/work/Vulkan-Headers/include -o "${target#*:}.exe" "$GITHUB_WORKSPACE"/native/d3d/test/*.cpp \
+              "$GITHUB_WORKSPACE"/native/d3d/src/{optimise,proof,translate,dxbc,blocks}.cpp "$GITHUB_WORKSPACE"/native/d3d/src9/{shader9,fixed}.cpp \
               -luser32 -ld3d11 -ldxguid
           done
           for target in x86_64:cpu64 i686:cpu32; do

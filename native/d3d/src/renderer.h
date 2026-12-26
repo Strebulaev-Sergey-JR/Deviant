@@ -16,6 +16,7 @@
 #include "sets.h"
 #include "store.h"
 #include "tape.h"
+#include "vain.h"
 
 #include <deque>
 #include <unordered_map>
@@ -278,6 +279,16 @@ private:
     void clearAlone(const PendingClear& clear);
     bool attached(const View& view) const;
     Pipeline* choosePipeline();
+    ShaderCode* chooseVariant();
+    // What was known of the numbers in it is not any more.
+    void chipWrites(Buffer& buffer) {
+        buffer.copied = true;
+        for (uint32_t i = 0; i < STAGES; i++) stages_[i].moved |= buffer.stages >> i & 1;
+    }
+    // Whether nothing at all would come of a draw, see Vain.
+    bool inVain(const Corners& corners);
+    const Vain* chooseVain();
+    bool holds(const Look& look, const Corners& corners) const;
     // Finds the set for what a stage looks at now. True when that is another one, or its numbers lie elsewhere.
     bool chooseSet(Stage stage);
     uint32_t numbers(const StageState& s, const Binding& b, bool moves, Told& told) const;
@@ -449,6 +460,10 @@ private:
     Ref<Dsv> passDepth_;
     uint32_t passSamples_ = 1;
     Pipeline* pipeline_ = nullptr;
+    ShaderCode* variant_ = nullptr;   // of the pixel shader, for the numbers there are now, see Variants
+    bool shorter_ = false;            // whether that is what is drawn with
+    std::unordered_map<VainKey, std::shared_ptr<Vain>, VainHash> vains_;
+    const Vain* vain_ = nullptr;   // of what is set now
     VkPipeline bound_ = VK_NULL_HANDLE;
     const PipelineLayout* boundLayout_ = nullptr;
     VkDescriptorSetLayout boundCompute_ = VK_NULL_HANDLE;

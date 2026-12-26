@@ -53,6 +53,8 @@ void Buffer::rename(const Slice& to, bool late) {
     if (late && !late_) aside_ = old;
     else part(old);
     if (!late) part(aside_);
+    // Out of a list it may be back where it was before, with what the chip wrote there.
+    if (!late && !late_) copied = false;
     late_ = late;
     writtenIn = readIn = 0;
 }
