@@ -20,6 +20,9 @@ struct Shared {
     const uint32_t* missed = nullptr;  // returns to PLACE, which is not the return address noted down last
     const uint32_t* count = nullptr;   // counts one more run of the stretch whose key lies behind the call
     const uint32_t* enough = nullptr;  // leaves since that ran often enough
+    // The program's registers are in their places, but for three parts of this: the way in from the start to
+    // `stop`, from `saved` to `left`, and from `helped` to the end. There the state has them.
+    const uint32_t *saved = nullptr, *left = nullptr, *helped = nullptr, *end = nullptr;
     // Changes some of the highest bits of the return addresses that are noted down, in each room for
     // code others. So nobody goes from one room back to another, which may be gone by then.
     uint64_t tag = 0;

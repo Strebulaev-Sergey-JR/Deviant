@@ -27,6 +27,8 @@ enum class Stop : uint32_t {
     Foreign,             // came to code that is not x86
 };
 
+struct Registers;
+
 // A thread of the program while none of its code runs.
 struct alignas(16) State {
     uint64_t gpr[16] = {};  // in the order x86 numbers them
@@ -65,6 +67,9 @@ struct alignas(16) State {
     // so the program's returns are made to be some as well, if they find there what they expect.
     // Whatever is in the list may be used at any time, so nobody has to keep it in order.
     uint64_t returns = 0;
+    // Where the thread goes on instead, if somebody said so while it was stopped among our own code.
+    // That is over first, as it may have a lock.
+    const Registers* wanted = nullptr;
 
     uint32_t flags() const;  // as x86 keeps them
     void setFlags(uint32_t flags);
@@ -164,7 +169,8 @@ struct Facts {
 };
 extern Facts facts;
 
-// The processor's own registers at some moment.
+// The processor's own registers at some moment. Or those of the program, in the same places but for the
+// stack, which is in `sp`, and with the carry as x86 has it.
 struct Registers {
     uint64_t x[31], sp, pc;
     uint32_t nzcv;
@@ -214,6 +220,27 @@ public:
     // Fills the state from the registers of a thread that stopped inside translated code, or inside
     // a helper called from there. False if it was neither.
     bool capture(State& state, const Registers& registers);
+    // Code of the caller's between that of the program and ours, if the thread was stopped there.
+    enum class Glue {
+        None,
+        Live,  // the program's registers are in their places
+        Idle,  // the state has them
+    };
+    // What the program's registers are for others, wherever the thread was stopped in translated code or
+    // among our own. This is for handlers of signals: it asks nothing of the system. `to` is where the
+    // program goes on after `glue`. Only if another thread has our lock all the time, the place in the
+    // program's code is the one where this thread last went into translated code.
+    void see(const State& state, const Registers& from, Registers& program, Glue glue = Glue::None, uint64_t to = 0) const;
+    // Somebody changed what `see` told, from `given` to `program`.
+    enum class Going {
+        On,       // the thread goes on as if nothing was
+        Changed,  // it does so with the registers in `from`, which are others now
+        Anew,     // whatever it was at is given up, and the program goes on from what was asked for
+    };
+    // `place` is for this thread alone, and has to stay.
+    Going change(State& state, Registers& from, const Registers& given, const Registers& program, Registers& place, Glue glue = Glue::None) const;
+    // Something went wrong in translated code. Until `capture` is asked, the state has to be what `see` needs.
+    void note(State& state, const Registers& from) const;
     // Makes the registers look as if the thread had just come back to `run`, which then goes on
     // with whatever the state says.
     void leave(State& state, Registers& registers);
