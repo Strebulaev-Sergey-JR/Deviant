@@ -900,13 +900,14 @@ TEST(shorter_shaders) {
         uint32_t reads;
         return made ? gd::outlineOf(gd::optimise(made->code, reads)) : std::string();
     };
-    for (auto name : {"back", "graded", "spread", "finished"}) {
+    for (auto name : {"back", "graded", "spread", "finished", "chosen"}) {
         const std::string text = outline(name);
         printf("    %s: %s\n", name, text.c_str());
         CHECK(text.size() <= 440 && text.find(' ') == std::string::npos);
     }
     CHECK(outline("back").find("<in+") != std::string::npos);
     CHECK(outline("back").find("<#0") != std::string::npos);
+    CHECK(outline("chosen").find("loop=1") != std::string::npos);
     CHECK(outline("spread").find("<in~,c*4") != std::string::npos);
 
     // The plainest thing of all: nothing of it needs every bit, and nothing of it is asked for but once.

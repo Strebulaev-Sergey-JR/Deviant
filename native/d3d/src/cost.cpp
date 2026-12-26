@@ -98,6 +98,7 @@ std::string outlineOf(const std::vector<uint32_t>& words) {
     std::unordered_map<uint32_t, uint64_t> made;
     std::unordered_map<std::string, uint32_t> kinds;
     std::vector<std::pair<std::string, uint32_t>> looks;
+    std::vector<uint32_t> after;   // where the loops end that this is in
     size_t count = 0;
     bool inside = false;
     for (size_t at = 5; at < words.size();) {
@@ -126,8 +127,15 @@ std::string outlineOf(const std::vector<uint32_t>& words) {
             kinds[kind] += vector == lanes.end() ? 1 : vector->second;
         };
         switch (op) {
-        case O::OpFunction: case O::OpFunctionParameter: case O::OpFunctionEnd: case O::OpVariable: case O::OpLabel: case O::OpUndef: case O::OpSelectionMerge:
-        case O::OpLoopMerge: case O::OpBranch: case O::OpReturn: case O::OpUnreachable: case O::OpLine: case O::OpNoLine: case O::OpImageWrite:
+        case O::OpFunction: case O::OpFunctionParameter: case O::OpFunctionEnd: case O::OpVariable: case O::OpUndef: case O::OpSelectionMerge:
+        case O::OpBranch: case O::OpReturn: case O::OpUnreachable: case O::OpLine: case O::OpNoLine: case O::OpImageWrite:
+            continue;
+        case O::OpLoopMerge:
+            kinds["loop"]++;
+            after.push_back(a[0]);
+            continue;
+        case O::OpLabel:
+            if (!after.empty() && after.back() == a[0]) after.pop_back();
             continue;
         case O::OpStore:
             // One that is written in several ways is made of all of them.
@@ -160,6 +168,7 @@ std::string outlineOf(const std::vector<uint32_t>& words) {
             for (size_t k = 0; k < LOOKS; k++)
                 if (of >> k & 1) add("#" + std::to_string(k));
             if (look.size() == begins) add("fixed");
+            if (!after.empty()) look += "@";
             if (!looks.empty() && looks.back().first == look) looks.back().second++;
             else looks.push_back({look, 1});
             // What it brings is a beginning of its own.
