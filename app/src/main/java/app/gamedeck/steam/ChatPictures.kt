@@ -3,10 +3,7 @@ package app.gamedeck.steam
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
-import android.content.ActivityNotFoundException
 import android.content.ContentValues
-import android.content.Intent
-import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.view.Gravity
@@ -25,15 +22,6 @@ import app.gamedeck.toast
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
-
-/** An address that is not the app's to show: the browser opens it. */
-fun openOutside(activity: Activity, address: Uri) {
-    try {
-        activity.startActivity(Intent(Intent.ACTION_VIEW, address))
-    } catch (e: ActivityNotFoundException) {
-        activity.toast(R.string.error_steam)
-    }
-}
 
 /** A picture of a conversation over the whole screen; a tap closes it. */
 fun showLarge(activity: Activity, images: Images, address: String) {
