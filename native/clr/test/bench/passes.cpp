@@ -1,7 +1,7 @@
 // Runs the passes of the comparison inside the app, where a player's Wine and translator are, and
 // writes down what they say. One that does not come to its end is worse than any number, so these are
 // counted, and what they said last is told.
-// Usage: passes compare | passes level | passes endure MINUTES AT_ONCE
+// Usage: passes compare | passes level | passes endure MINUTES AT_ONCE ours|theirs
 #include <windows.h>
 
 #include <cstdio>
@@ -44,7 +44,13 @@ static bool runs(std::string line, const std::string& log, DWORD most) {
     bool over = false;
     if (CreateProcessA(nullptr, line.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr, &how, &made)) {
         over = WaitForSingleObject(made.hProcess, most) == WAIT_OBJECT_0;
-        if (!over) TerminateProcess(made.hProcess, 9);
+        if (!over) {
+            // One whose first thread is only stopped, with nobody left to let it go on, ends now.
+            const DWORD held = ResumeThread(made.hThread);
+            const bool then = WaitForSingleObject(made.hProcess, 5000) == WAIT_OBJECT_0;
+            say("its first thread was stopped " + std::to_string(int(held)) + " times, and once let go on it " + (then ? "ended" : "did not end"));
+            if (!then) TerminateProcess(made.hProcess, 9);
+        }
         CloseHandle(made.hThread);
         CloseHandle(made.hProcess);
     } else {
@@ -91,11 +97,12 @@ int main(int count, char** all) {
     if (count < 2 || !out) return 2;
     const std::string what = all[1];
     say("it begins: " + what);
-    if (what == "endure" && count > 3) {
+    if (what == "endure" && count > 4) {
         const DWORD from = GetTickCount(), most = DWORD(atoi(all[2])) * 60000;
+        const char* const engine = all[4];
         std::vector<std::thread> lanes;
         for (int n = 1; n <= atoi(all[3]); n++) lanes.emplace_back([=] {
-            for (int round = 1; GetTickCount() - from < most; round++) pass(std::to_string(n) + "-" + std::to_string(round) + (round % 2 ? "" : "-in-steps"), "ours", "Bench", round % 2 == 0, "lane" + std::to_string(n) + ".log", false);
+            for (int round = 1; GetTickCount() - from < most; round++) pass(std::to_string(n) + "-" + std::to_string(round) + (round % 2 ? "" : "-in-steps"), engine, "Bench", round % 2 == 0, "lane" + std::to_string(n) + ".log", false);
         });
         for (std::thread& one : lanes) one.join();
     } else {

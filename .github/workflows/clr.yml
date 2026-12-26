@@ -11,7 +11,7 @@ on:
     inputs:
       what:
         type: choice
-        options: [compare, endure]
+        options: [compare, endure, endure-theirs, ending]
 permissions:
   contents: read
 jobs:
@@ -305,7 +305,7 @@ jobs:
         run: |
           mkdir -p input/passes/{ours,theirs,managed}
           cp app/build/outputs/apk/checked/app-checked.apk input/
-          cp made/clr-windows/{passes,run,clr-prepare}.exe input/passes/
+          cp made/clr-windows/{passes,ending,run,clr-prepare}.exe input/passes/
           cp made/clr-unity-library/win32/{mscorlib,System,System.Core,System.Configuration,System.Xml,System.Security,Mono.Security}.dll input/passes/managed/
           cd input/passes
           mcs -nologo -optimize -nostdlib -target:library -r:managed/mscorlib.dll -r:managed/System.dll -r:managed/System.Core.dll -out:managed/Bench.dll ../../native/clr/test/bench/Bench.cs
@@ -319,6 +319,19 @@ jobs:
           name: passes-input
           path: input
           if-no-files-found: error
+  # What Windows itself does with a program that ends while one of its threads is stopped.
+  ending:
+    if: inputs.what == 'ending'
+    needs: library
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: clr-windows
+          path: made
+      - run: ./made/ending.exe 20 4
+        shell: bash
   passes:
     if: github.event_name == 'workflow_dispatch'
     needs: app
@@ -328,7 +341,7 @@ jobs:
       fail-fast: false
       matrix:
         # A fault may be rare, so that many machines look for it.
-        machine: ${{ fromJSON(inputs.what == 'endure' && '[1, 2, 3, 4, 5]' || '[1]') }}
+        machine: ${{ fromJSON(startsWith(inputs.what, 'endure') && '[1, 2, 3, 4, 5]' || '[1]') }}
     steps:
       - uses: actions/checkout@v7
         with:

@@ -912,6 +912,15 @@ void stopForGood() {
         }
     }
 }
+void waitForRound() {
+    std::unique_lock guard(collectLock);
+    collectDone.wait(guard, [] { return !asked && begun.load() == finished.load(); });
+}
+void endAtOnce(int code) {
+    // Whoever holds this lock may have stopped this thread, and would be gone before letting it go on.
+    threadLock.lock();
+    sys::endProcess(code);
+}
 void eachHeld(const std::function<void(Object*)>& each) { handles.each([&](const HandleSlot& slot) { if (slot.taken && slot.object && slot.hold >= u8(Hold::Strong)) each(slot.object); }); }
 void eachStatics(const std::function<void(u8*, Class*)>& each) { statics.each([&](const Statics& one) { each(one.at, one.cls); }); }
 

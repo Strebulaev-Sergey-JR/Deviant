@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs passes of the comparison in the app on a real Android system: there both engines have the Wine
-# and the translator that a player has. Usage: device.sh INPUT_FOLDER RESULTS_FOLDER compare|endure
+# and the translator that a player has. Usage: device.sh INPUT_FOLDER RESULTS_FOLDER compare|endure|endure-theirs|ending
 set -uo pipefail
 input=$1 results=$2 what=$3
 here=$(dirname "$(realpath "$0")")
@@ -35,11 +35,11 @@ device push "$results/0.json" /data/local/tmp/0.json > /dev/null
 as_app "cp /data/local/tmp/0.json files/settings/0.json"
 
 failed=0
-run() { # name, arguments, the most minutes
+run() { # name, program and arguments, the most minutes
   launch=$((launch + 1))
   on am force-stop $package
   as_app "rm -f files/wine/prefix/drive_c/gamedeck-test.log"
-  on "am start -n $package/.play.GameActivity --el launch $launch --es program 'Z:\\data\\user\\0\\$package\\files\\test\\passes.exe|$2' --es variables 'WINEDEBUG=err+all,+loaddll'"
+  on "am start -n $package/.play.GameActivity --el launch $launch --es program 'Z:\\data\\user\\0\\$package\\files\\test\\$2' --es variables 'WINEDEBUG=err+all,+loaddll'"
   for n in $(seq $(($3 * 6))); do
     sleep 10
     said | grep -q '^passes begun' && break
@@ -59,9 +59,13 @@ run() { # name, arguments, the most minutes
 }
 
 if [ "$what" = endure ]; then
-  run endure "endure|45|3" 65
+  run endure "passes.exe|endure|45|3|ours" 65
+elif [ "$what" = endure-theirs ]; then
+  run endure-theirs "passes.exe|endure|45|3|theirs" 65
+elif [ "$what" = ending ]; then
+  run ending "ending.exe|40|4|C:\\gamedeck-test.log" 60
 else
-  run compare "compare" 45
+  run compare "passes.exe|compare" 45
   # A phone has far less memory left than this computer, so something else takes the rest of it.
   sudo swapoff -a
   for left in 1574 800; do
@@ -75,7 +79,7 @@ time.sleep(3600)' $left > taken &
     holder=$!
     until grep -qs taken taken || ! kill -0 $holder; do sleep 1; done
     echo "$left MB are to be left: $(grep MemAvailable /proc/meminfo)"
-    run "level-$left" "level" 12
+    run "level-$left" "passes.exe|level" 12
     kill $holder; wait $holder 2> /dev/null
   done
   python3 "$here/table.py" "$results"/compare.log "$results"/level-*.log
