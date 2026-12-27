@@ -1,7 +1,7 @@
 package app.gamedeck
 
 import android.os.Process
-import java.io.Closeable
+import app.gamedeck.stores.Bringer
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -32,7 +32,7 @@ class Source(val host: String, val name: String) {
  * that is not too busy, and a few threads that unpack what they bring. Both work in memory that is
  * used over and over, and whoever is faster waits for the other.
  */
-class Fetcher(private val sources: List<Source>, private val pass: (Source, Depot) -> String?) : Closeable {
+class Fetcher(private val sources: List<Source>, private val pass: (Source, Depot) -> String?) : Bringer {
     private class Packed(val wanted: Wanted, val bytes: ByteArray)
 
     private val workers = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
@@ -47,7 +47,7 @@ class Fetcher(private val sources: List<Source>, private val pass: (Source, Depo
     @Volatile private var failure: Exception? = null
 
     /** How many bytes have come over the net. */
-    val fetched = AtomicLong()
+    override val fetched = AtomicLong()
 
     private val threads = List(CONNECTIONS) { thread(name = "fetch-$it", isDaemon = true) { guarded(::fetch) } } +
         List(workers) {
@@ -63,13 +63,13 @@ class Fetcher(private val sources: List<Source>, private val pass: (Source, Depo
     }
 
     /** Waits while enough is on its way already. */
-    fun want(wanted: Wanted) {
+    override fun want(wanted: Wanted) {
         left.incrementAndGet()
         do check() while (!waiting.offer(wanted, 200, TimeUnit.MILLISECONDS))
     }
 
     /** Waits until everything has arrived. */
-    fun finish() {
+    override fun finish() {
         while (left.get() > 0) {
             check()
             Thread.sleep(20)

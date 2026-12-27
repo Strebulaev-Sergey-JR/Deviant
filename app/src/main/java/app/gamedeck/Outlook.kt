@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import app.gamedeck.play.AntiCheat
+import app.gamedeck.stores.StoreContent
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import java.io.IOException
@@ -39,8 +40,8 @@ class Outlook(val size: Long, val download: Long, val antiCheat: String?, val di
         fun clear() = known.clear()
 
         /** Finds it out, if it is not known yet, and calls [done] on the main thread, also when Steam did not say. */
-        fun ask(context: Context, session: Session, appId: Int, done: () -> Unit) {
-            if (known.containsKey(appId)) return
+        fun ask(context: Context, session: Session?, appId: Int, done: () -> Unit) {
+            if (known.containsKey(appId) || appId > 0 && session == null) return
             asked[appId]?.let {
                 it += done
                 return
@@ -56,10 +57,10 @@ class Outlook(val size: Long, val download: Long, val antiCheat: String?, val di
             }
         }
 
-        private fun look(context: Context, session: Session, appId: Int): Outlook {
+        private fun look(context: Context, session: Session?, appId: Int): Outlook {
             val (files, valve) = contents(context, session, appId)
             // The store's page is in the player's language or not at all, so it is asked in one that can be read here.
-            val asks = runCatching { requirements(appId) }.getOrDefault("")
+            val asks = if (appId < 0) "" else runCatching { requirements(appId) }.getOrDefault("")
             return Outlook(
                 files.sumOf { it.size },
                 files.sumOf { file -> file.pieces.sumOf { it.packed.toLong() } },
@@ -70,12 +71,15 @@ class Outlook(val size: Long, val download: Long, val antiCheat: String?, val di
         }
 
         /** The files Steam has of the game now, and whether Valve's anti-cheat guards it. Not for the main thread. */
-        private fun contents(context: Context, session: Session, appId: Int): Pair<List<ContentFile>, Boolean> =
-            SteamLink(session, SteamLink.loginId(context) xor APART).use { link ->
+        private fun contents(context: Context, session: Session?, appId: Int): Pair<List<ContentFile>, Boolean> {
+            if (appId < 0) return StoreContent.of(context, appId).files to false
+            checkNotNull(session)
+            return SteamLink(session, SteamLink.loginId(context) xor APART).use { link ->
                 runBlocking {
                     GameContent(link, this).use { content -> content.files(appId) to content.valveAntiCheat(appId) }
                 }
             }
+        }
 
         /** The least that the game's makers ask of a PC, as the store writes it. */
         private fun requirements(appId: Int): String {
@@ -102,7 +106,7 @@ class Outlook(val size: Long, val download: Long, val antiCheat: String?, val di
          * How many bytes an update of a downloaded game would fetch, or null when it is up to date.
          * Not for the main thread; it fails when Steam cannot be asked.
          */
-        fun update(context: Context, session: Session, appId: Int): Long? {
+        fun update(context: Context, session: Session?, appId: Int): Long? {
             val have = Listing.read(Games.list(context, appId)) ?: return UNKNOWN
             val files = contents(context, session, appId).first
             val old = have.files.associateBy { it.path.lowercase() }

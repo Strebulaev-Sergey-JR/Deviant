@@ -1,6 +1,7 @@
 package app.gamedeck
 
 import app.gamedeck.play.LaunchOption
+import app.gamedeck.stores.ContentSource
 import `in`.dragonbra.javasteam.enums.EResult
 import `in`.dragonbra.javasteam.steam.cdn.Client
 import `in`.dragonbra.javasteam.steam.cdn.Server
@@ -25,7 +26,7 @@ class Depot(val id: Int, val appId: Int, val key: ByteArray)
 class NotAvailableException : IOException("No downloadable content")
 
 /** What Steam knows of the Windows version of a game: its files, and where their pieces are. */
-class GameContent(private val link: SteamLink, private val scope: CoroutineScope) : Closeable {
+class GameContent(private val link: SteamLink, private val scope: CoroutineScope) : Closeable, ContentSource {
     private val cdn = Client(link.steam)
 
     /** The servers to fetch from, the least busy first. Known once [files] are. */
@@ -98,6 +99,10 @@ class GameContent(private val link: SteamLink, private val scope: CoroutineScope
                 node["description"].value.orEmpty(),
             )
         }
+
+    override fun bringer() = Fetcher(sources, ::pass)
+
+    override fun holds(piece: Piece, data: ByteArray) = Unpacker.checksum(data, piece.size) == piece.checksum
 
     /** What [source] wants to see before it hands out [depot], or null if Steam gives none. */
     fun pass(source: Source, depot: Depot): String? = runBlocking { askPass(source, depot) }
