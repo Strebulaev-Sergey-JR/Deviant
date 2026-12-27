@@ -164,7 +164,6 @@
     <string name="sign_in_again">重新登录</string>
     <string name="anti_cheat_warning">联机游玩可能导致你的 %3$s 账户在 %1$s 中被封禁。该游戏受 %2$s 保护，它可能把手机当作被篡改的电脑，游戏可能无法启动。</string>
     <string name="warn_memory">电脑上需要 %1$d GB 内存。本机有 %2$d GB，其中一部分被 Android 占用。游戏可能会闪退。</string>
-    <string name="warn_direct3d12">使用 Direct3D 12。这类游戏在手机上经常无法启动。</string>
     <string name="play_anyway">仍然开始</string>
     <string name="launch_settings">启动设置</string>
     <string name="group_picture">画面</string>

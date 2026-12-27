@@ -164,7 +164,6 @@
     <string name="sign_in_again">Увійти знову</string>
     <string name="anti_cheat_warning">За гру в мережі акаунт %3$s можуть заблокувати в %1$s. Гру захищає %2$s: він може вважати телефон підміною ПК, і гра може не запуститися.</string>
     <string name="warn_memory">На ПК грі потрібно %1$d ГБ пам’яті. У телефоні %2$d ГБ, і частину займає Android. Гра може закритися.</string>
-    <string name="warn_direct3d12">Використовує Direct3D 12. Такі ігри на телефоні часто не запускаються.</string>
     <string name="play_anyway">Усе одно грати</string>
     <string name="launch_settings">Налаштування запуску</string>
     <string name="group_picture">Зображення</string>

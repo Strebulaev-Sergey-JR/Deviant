@@ -20,6 +20,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import app.gamedeck.cameraRoom
 import app.gamedeck.Images
 import app.gamedeck.Library
 import app.gamedeck.R
@@ -95,7 +96,7 @@ class GamePanel(
         view.setOnApplyWindowInsetsListener { v, insets ->
             val cut = insets.getInsets(WindowInsets.Type.displayCutout())
             val keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom
-            v.setPadding(cut.left, cut.top, cut.right, keyboard)
+            v.setPadding(cut.left, v.cameraRoom(cut.top), cut.right, keyboard)
             tight = keyboard > 0 && root.height - keyboard < root.px(360)
             chrome()
             insets

@@ -164,7 +164,6 @@
     <string name="sign_in_again">Neu anmelden</string>
     <string name="anti_cheat_warning">Beim Onlinespielen könnte dein %3$s-Account in %1$s gesperrt werden. Das Spiel wird von %2$s geschützt, das ein Handy für einen manipulierten PC halten kann; dann startet es nicht.</string>
     <string name="warn_memory">Am PC verlangt das Spiel %1$d GB RAM. Dieses Handy hat %2$d GB, einen Teil braucht Android. Das Spiel kann abstürzen.</string>
-    <string name="warn_direct3d12">Nutzt Direct3D 12. Solche Spiele starten auf Handys oft nicht.</string>
     <string name="play_anyway">Trotzdem spielen</string>
     <string name="launch_settings">Starteinstellungen</string>
     <string name="group_picture">Bild</string>

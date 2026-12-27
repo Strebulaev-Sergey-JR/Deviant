@@ -164,7 +164,6 @@
     <string name="sign_in_again">Entrar de novo</string>
     <string name="anti_cheat_warning">Jogar online pode fazer sua conta %3$s ser banida em %1$s. O jogo é protegido por %2$s, que pode tomar um celular por um PC adulterado, e ele pode não abrir.</string>
     <string name="warn_memory">No PC o jogo pede %1$d GB de RAM. Este telefone tem %2$d GB, e o Android usa uma parte. O jogo pode fechar.</string>
-    <string name="warn_direct3d12">Usa Direct3D 12. Esses jogos muitas vezes não abrem no telefone.</string>
     <string name="play_anyway">Jogar mesmo assim</string>
     <string name="launch_settings">Ajustes de início</string>
     <string name="group_picture">Imagem</string>

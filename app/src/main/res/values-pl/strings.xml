@@ -164,7 +164,6 @@
     <string name="sign_in_again">Zaloguj ponownie</string>
     <string name="anti_cheat_warning">Za grę w sieci konto %3$s może zostać zablokowane w grze %1$s. Chroni ją %2$s, który może uznać telefon za przerobiony PC, i gra może się nie uruchomić.</string>
     <string name="warn_memory">Na PC gra wymaga %1$d GB RAM. Ten telefon ma %2$d GB, a część zajmuje Android. Gra może się zamknąć.</string>
-    <string name="warn_direct3d12">Używa Direct3D 12. Takie gry często nie uruchamiają się na telefonie.</string>
     <string name="play_anyway">Graj mimo to</string>
     <string name="launch_settings">Ustawienia uruchamiania</string>
     <string name="group_picture">Obraz</string>

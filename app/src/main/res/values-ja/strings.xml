@@ -164,7 +164,6 @@
     <string name="sign_in_again">もう一度ログイン</string>
     <string name="anti_cheat_warning">オンラインで遊ぶと %3$s アカウントが %1$s から追放されるおそれがあります。このゲームは %2$s で保護されていて、スマホを改変された PC とみなし、起動しないことがあります。</string>
     <string name="warn_memory">PC では %1$d GB のメモリが必要です。この端末は %2$d GB で、一部は Android が使います。ゲームが落ちることがあります。</string>
-    <string name="warn_direct3d12">Direct3D 12 を使います。この種のゲームはスマホで起動しないことがよくあります。</string>
     <string name="play_anyway">それでもプレイ</string>
     <string name="launch_settings">起動設定</string>
     <string name="group_picture">画面</string>

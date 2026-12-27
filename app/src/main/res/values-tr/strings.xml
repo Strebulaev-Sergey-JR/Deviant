@@ -164,7 +164,6 @@
     <string name="sign_in_again">Yeniden giriş yap</string>
     <string name="anti_cheat_warning">Çevrimiçi oynamak %3$s hesabının %1$s oyunundan yasaklanmasına yol açabilir. Oyun %2$s ile korunuyor; telefonu kurcalanmış bir bilgisayar sayabilir ve oyun başlamayabilir.</string>
     <string name="warn_memory">Bilgisayarda %1$d GB RAM istiyor. Bu telefonda %2$d GB var ve bir kısmını Android kullanıyor. Oyun kapanabilir.</string>
-    <string name="warn_direct3d12">Direct3D 12 kullanıyor. Bu tür oyunlar telefonda çoğu zaman açılmaz.</string>
     <string name="play_anyway">Yine de oyna</string>
     <string name="launch_settings">Başlatma ayarları</string>
     <string name="group_picture">Görüntü</string>

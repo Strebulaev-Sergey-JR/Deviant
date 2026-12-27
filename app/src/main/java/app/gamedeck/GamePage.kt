@@ -380,7 +380,6 @@ class GamePage(
         return listOfNotNull(
             outlook.antiCheat?.let { activity.getString(R.string.anti_cheat_warning, game.name, it, StoreIds.store(game.appId).label) },
             if (fit == null && outlook.memory >= memory) activity.getString(R.string.warn_memory, outlook.memory, memory) else null,
-            if (outlook.direct3D12) activity.getString(R.string.warn_direct3d12) else null,
         )
     }
 
