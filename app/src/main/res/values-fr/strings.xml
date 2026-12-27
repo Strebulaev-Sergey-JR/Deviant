@@ -339,7 +339,7 @@
     <string name="update_facts">Version %1$s\nTaille du téléchargement : %2$s</string>
     <string name="update_new">Nouveautés</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">Une interface plus nette : les pages tiennent sur le téléphone, le chat et les pages Steam sont plus faciles à utiliser, les boutons prennent moins de place</string>
+    <string name="release_notes">Epic Games Store et GOG : connectez-vous, tous vos jeux dans une bibliothèque, téléchargez et jouez</string>
     <string name="release_notes_file">notes-fr.txt</string>
     <string name="install">Installer</string>
     <string name="open_settings">Ouvrir les paramètres</string>
@@ -782,4 +782,28 @@
     <string name="report_files_failed">Les fichiers n\'ont pas été envoyés. Votre message est conservé. Réessayez, ou retirez les fichiers et envoyez le texte seul.</string>
     <string name="open_scanner">Ouvrir le scanner de Steam</string>
     <string name="open_scanner_note">Il ne peut pas scanner l’écran de ce téléphone. Steam affichera un avertissement, car le scanner est ouvert depuis une autre appli.</string>
+    <string name="tab_stores">Boutiques</string>
+    <string name="stores">Boutiques</string>
+    <string name="stat_store">Boutique</string>
+    <string name="store_connect">Connecter</string>
+    <string name="store_choose_title">Choisissez une boutique</string>
+    <string name="store_choose_note">Connectez-vous à l’une d’elles. Les autres s’ajoutent plus tard dans les réglages.</string>
+    <string name="store_sign_out_question">Se déconnecter de %1$s sur ce téléphone ? Les jeux téléchargés restent.</string>
+    <string name="store_sign_in_title">Connexion à %1$s</string>
+    <string name="store_signing_in">Connexion en cours…</string>
+    <string name="store_sign_in_failed">La connexion n’a pas abouti. Réessayez.</string>
+    <string name="store_needs_pc">Il faut pour cela le programme de la boutique sur un ordinateur</string>
+    <string name="epic_agreement">Epic vous demande d’accepter ses nouvelles conditions avant de vous connecter.</string>
+    <string name="epic_agreement_accept">Accepter</string>
+    <string name="epic_agreement_read">Lire les conditions</string>
+    <string name="sort_store">Par boutique</string>
+    <string name="error_store_library">Impossible d’obtenir vos jeux de %1$s.</string>
+    <string name="error_store_library_refused">%1$s n’accepte plus la connexion. Reconnectez-la dans les réglages.</string>
+    <string name="error_store_refused">La boutique n’accepte plus la connexion. Reconnectez-la dans les réglages.</string>
+    <string name="error_store_busy">La boutique ne répond pas.</string>
+    <string name="error_store_not_available">La boutique ne propose pas à ce compte le téléchargement Windows de ce jeu.</string>
+    <string name="error_gog_old">GOG n’a pour ce jeu qu’un ancien type de téléchargement, que l’application ne gère pas encore.</string>
+    <string name="error_epic_encrypted">Epic garde les fichiers de ce jeu chiffrés, l’application ne sait pas encore les lire.</string>
+    <string name="error_epic_launcher">Ce jeu ne se lance que par le programme d’une autre société et ne fonctionne pas ici.</string>
+    <string name="error_epic_online">Ce jeu a besoin d’une connexion à Epic pour démarrer.</string>
 </resources>

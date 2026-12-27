@@ -339,7 +339,7 @@
     <string name="update_facts">Wersja %1$s\nRozmiar pobierania: %2$s</string>
     <string name="update_new">Co nowego</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">Porządniejszy interfejs: strony mieszczą się na telefonie, czat i strony Steam są wygodniejsze, a przyciski zajmują mniej miejsca</string>
+    <string name="release_notes">Epic Games Store i GOG: logowanie, wszystkie gry w jednej bibliotece, pobieranie i granie</string>
     <string name="release_notes_file">notes-pl.txt</string>
     <string name="install">Zainstaluj</string>
     <string name="open_settings">Otwórz ustawienia</string>
@@ -782,4 +782,28 @@
     <string name="report_files_failed">Pliki nie zostały przesłane. Twoja wiadomość jest zachowana. Spróbuj ponownie lub usuń pliki i wyślij sam tekst.</string>
     <string name="open_scanner">Otwórz skaner Steam</string>
     <string name="open_scanner_note">Nie zeskanuje ekranu tego telefonu. Steam pokaże ostrzeżenie, bo skaner otwiera inna aplikacja.</string>
+    <string name="tab_stores">Sklepy</string>
+    <string name="stores">Sklepy</string>
+    <string name="stat_store">Sklep</string>
+    <string name="store_connect">Połącz</string>
+    <string name="store_choose_title">Wybierz sklep</string>
+    <string name="store_choose_note">Zaloguj się w jednym. Pozostałe można dodać później w ustawieniach.</string>
+    <string name="store_sign_out_question">Wylogować się z %1$s na tym telefonie? Pobrane gry zostaną.</string>
+    <string name="store_sign_in_title">Logowanie do %1$s</string>
+    <string name="store_signing_in">Trwa logowanie…</string>
+    <string name="store_sign_in_failed">Nie udało się zalogować. Spróbuj ponownie.</string>
+    <string name="store_needs_pc">Do tego potrzebny jest program sklepu na komputerze</string>
+    <string name="epic_agreement">Epic prosi o zaakceptowanie nowych warunków przed zalogowaniem.</string>
+    <string name="epic_agreement_accept">Akceptuję</string>
+    <string name="epic_agreement_read">Czytaj warunki</string>
+    <string name="sort_store">Według sklepu</string>
+    <string name="error_store_library">Nie udało się pobrać gier z %1$s.</string>
+    <string name="error_store_library_refused">%1$s nie przyjmuje już logowania. Połącz ponownie w ustawieniach.</string>
+    <string name="error_store_refused">Sklep nie przyjmuje już logowania. Połącz go ponownie w ustawieniach.</string>
+    <string name="error_store_busy">Sklep nie odpowiada.</string>
+    <string name="error_store_not_available">Sklep nie udostępnia temu kontu wersji tej gry dla Windows.</string>
+    <string name="error_gog_old">GOG ma dla tej gry tylko stary rodzaj pobierania, którego aplikacja jeszcze nie obsługuje.</string>
+    <string name="error_epic_encrypted">Epic trzyma pliki tej gry zaszyfrowane, aplikacja jeszcze ich nie odczyta.</string>
+    <string name="error_epic_launcher">Ta gra uruchamia się tylko przez program innej firmy i tutaj nie działa.</string>
+    <string name="error_epic_online">Ta gra potrzebuje do startu połączenia z Epic.</string>
 </resources>

@@ -339,7 +339,7 @@
     <string name="update_facts">バージョン %1$s\nダウンロードサイズ：%2$s</string>
     <string name="update_new">新機能</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">画面を整理しました。ページがスマホに収まり、チャットと Steam のページが使いやすくなり、ボタンも小さくなりました</string>
+    <string name="release_notes">Epic Games StoreとGOG：サインインして、すべてのゲームを一つのライブラリに。ダウンロードして遊べます</string>
     <string name="release_notes_file">notes-ja.txt</string>
     <string name="install">インストール</string>
     <string name="open_settings">設定を開く</string>
@@ -782,4 +782,28 @@
     <string name="report_files_failed">ファイルをアップロードできませんでした。メッセージは保存されています。もう一度試すか、ファイルを削除して本文だけを送信してください。</string>
     <string name="open_scanner">Steam のスキャナーを開く</string>
     <string name="open_scanner_note">この端末自身の画面は読み取れません。別のアプリから開くため、Steam に警告が表示されます。</string>
+    <string name="tab_stores">ストア</string>
+    <string name="stores">ストア</string>
+    <string name="stat_store">ストア</string>
+    <string name="store_connect">接続する</string>
+    <string name="store_choose_title">ストアを選ぶ</string>
+    <string name="store_choose_note">どれか一つにサインインしてください。ほかは後で設定から追加できます。</string>
+    <string name="store_sign_out_question">このスマートフォンで%1$sからサインアウトしますか？ダウンロードしたゲームは残ります。</string>
+    <string name="store_sign_in_title">%1$sにサインイン</string>
+    <string name="store_signing_in">サインイン中…</string>
+    <string name="store_sign_in_failed">サインインできませんでした。もう一度お試しください。</string>
+    <string name="store_needs_pc">これにはパソコン版のストアのプログラムが必要です</string>
+    <string name="epic_agreement">サインインするには、Epicの新しい利用規約への同意が必要です。</string>
+    <string name="epic_agreement_accept">同意する</string>
+    <string name="epic_agreement_read">規約を読む</string>
+    <string name="sort_store">ストア順</string>
+    <string name="error_store_library">%1$sからゲームを取得できませんでした。</string>
+    <string name="error_store_library_refused">%1$sがサインインを受け付けなくなりました。設定で接続し直してください。</string>
+    <string name="error_store_refused">ストアがサインインを受け付けなくなりました。設定で接続し直してください。</string>
+    <string name="error_store_busy">ストアが応答していません。</string>
+    <string name="error_store_not_available">このアカウントには、このゲームのWindows版が提供されていません。</string>
+    <string name="error_gog_old">このゲームはGOGに古い形式のダウンロードしかなく、アプリはまだ対応していません。</string>
+    <string name="error_epic_encrypted">このゲームのファイルはEpicで暗号化されていて、アプリはまだ読めません。</string>
+    <string name="error_epic_launcher">このゲームは他社のランチャーからしか起動できず、ここでは動きません。</string>
+    <string name="error_epic_online">このゲームの起動にはEpicへの接続が必要です。</string>
 </resources>

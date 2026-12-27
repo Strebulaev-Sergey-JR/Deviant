@@ -274,7 +274,7 @@ class SteamPage(
         val count = chat.unread()
         fun counted(words: Int) = activity.getString(words).let { if (count > 0) "$it · $count" else it }
         segments[CHAT].text = counted(R.string.steam_chat)
-        view<TextView>(R.id.tab_steam).text = counted(R.string.tab_steam)
+        view<TextView>(R.id.tab_steam).text = counted(R.string.tab_stores)
         tabs.post(::fitTabs)
     }
 

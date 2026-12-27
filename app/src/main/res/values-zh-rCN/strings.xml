@@ -339,7 +339,7 @@
     <string name="update_facts">版本 %1$s\n下载大小：%2$s</string>
     <string name="update_new">更新内容</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">界面更整洁：页面适配手机屏幕，聊天和 Steam 页面更易用，按钮占用空间更小</string>
+    <string name="release_notes">Epic Games Store 和 GOG：登录后在同一个游戏库查看全部游戏，下载并游玩</string>
     <string name="release_notes_file">notes-zh-CN.txt</string>
     <string name="install">安装</string>
     <string name="open_settings">打开设置</string>
@@ -782,4 +782,28 @@
     <string name="report_files_failed">文件未能上传。您的留言已保留。请重试，或移除文件后只发送文字。</string>
     <string name="open_scanner">打开 Steam 扫码器</string>
     <string name="open_scanner_note">它无法扫描本机屏幕。由于是从其他应用打开扫码器，Steam 会显示警告。</string>
+    <string name="tab_stores">商店</string>
+    <string name="stores">商店</string>
+    <string name="stat_store">商店</string>
+    <string name="store_connect">连接</string>
+    <string name="store_choose_title">选择商店</string>
+    <string name="store_choose_note">先登录其中一个，其他的可以稍后在设置中添加。</string>
+    <string name="store_sign_out_question">要在这部手机上退出 %1$s 吗？已下载的游戏会保留。</string>
+    <string name="store_sign_in_title">登录 %1$s</string>
+    <string name="store_signing_in">正在登录…</string>
+    <string name="store_sign_in_failed">登录失败，请重试。</string>
+    <string name="store_needs_pc">这需要在电脑上使用商店的程序</string>
+    <string name="epic_agreement">登录前，Epic 要求你接受新的条款。</string>
+    <string name="epic_agreement_accept">接受</string>
+    <string name="epic_agreement_read">阅读条款</string>
+    <string name="sort_store">按商店</string>
+    <string name="error_store_library">无法从 %1$s 获取你的游戏。</string>
+    <string name="error_store_library_refused">%1$s 不再接受此登录。请在设置中重新连接。</string>
+    <string name="error_store_refused">商店不再接受此登录。请在设置中重新连接。</string>
+    <string name="error_store_busy">商店没有响应。</string>
+    <string name="error_store_not_available">商店没有向此账户提供该游戏的 Windows 版下载。</string>
+    <string name="error_gog_old">GOG 上这款游戏只有旧式下载，应用暂不支持。</string>
+    <string name="error_epic_encrypted">Epic 将这款游戏的文件加密保存，应用暂时无法读取。</string>
+    <string name="error_epic_launcher">这款游戏只能通过其他公司的启动器启动，无法在此运行。</string>
+    <string name="error_epic_online">启动这款游戏需要连接 Epic。</string>
 </resources>

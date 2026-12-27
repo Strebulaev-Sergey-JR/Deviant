@@ -23,6 +23,10 @@ import android.widget.ListView
 import android.widget.ProgressBar
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
+import app.gamedeck.stores.PlayLog
+import app.gamedeck.stores.Store
+import app.gamedeck.stores.StoreIds
 
 /**
  * The player's games: the last one played and what is downloading on top, then all of them as rows
@@ -36,7 +40,9 @@ class LibraryPage(
     private val reload: () -> Unit,
     private val signInAgain: () -> Unit,
 ) {
-    private enum class Sort(val label: Int) { RECENT(R.string.sort_recent), NAME(R.string.sort_name), TIME(R.string.sort_time) }
+    private enum class Sort(val label: Int) {
+        RECENT(R.string.sort_recent), NAME(R.string.sort_name), TIME(R.string.sort_time), STORE(R.string.sort_store)
+    }
 
     /** Which games are listed. One with nothing behind it is not offered, but for the first two. */
     private enum class Show(val label: Int) {
@@ -73,6 +79,15 @@ class LibraryPage(
     /** Whether the player asked for the list anew and has not heard how it ended. */
     private var asked = false
     private var searching = false
+
+    /** What a store other than Steam could not be asked, in words. */
+    private var storeProblem: String? = null
+
+    /** The one store whose games are listed, or null for all. */
+    private var only: Store? = null
+
+    /** The stores that the listed games are from. */
+    private var stores = emptyList<Store>()
 
     /** How the page was last laid out for the search and the way the phone is held. */
     private var laidOut: List<Boolean>? = null
@@ -122,8 +137,10 @@ class LibraryPage(
             dropDown(anchor, offered.map(::counted), offered.indexOf(showing)) { limit(offered[it]) }
         }
         inTop<View>(R.id.sort).setOnClickListener { anchor ->
-            dropDown(anchor, Sort.entries.map { activity.getString(it.label) }, sort.ordinal) {
-                sort = Sort.entries[it]
+            // By store only where there is more than one.
+            val sorts = Sort.entries.filter { it != Sort.STORE || stores.size > 1 }
+            dropDown(anchor, sorts.map { activity.getString(it.label) }, sorts.indexOf(sort)) {
+                sort = sorts[it]
                 filter()
             }
         }
@@ -198,9 +215,10 @@ class LibraryPage(
     private fun last() = games.maxByOrNull { it.lastPlayed }?.takeIf { it.lastPlayed > 0 }
 
     /** [found] is null while the list is being asked for. */
-    fun show(found: List<Game>?, loading: Boolean, problem: Int? = null) {
+    fun show(found: List<Game>?, loading: Boolean, problem: Int? = null, storeProblem: String? = null) {
         this.loading = loading
         this.problem = problem
+        if (!loading || storeProblem != null) this.storeProblem = storeProblem
         refresh.isEnabled = !loading
         if (loading) {
             if (!spin.isStarted) spin.start()
@@ -209,11 +227,40 @@ class LibraryPage(
             refresh.rotation = 0f
             // With the saved list still on screen, a failure would otherwise pass unnoticed.
             if (asked) problem?.let { activity.toast(if (it == R.string.error_web_session) R.string.session_refused else it) }
+            if (asked && problem == null) storeProblem?.let { Toast.makeText(activity, it, Toast.LENGTH_LONG).show() }
             asked = false
         }
-        if (found != null) games = found
+        if (found != null) {
+            games = found
+            stores = found.map { StoreIds.store(it.appId) }.distinct().sorted()
+            if (only !in stores) only = null
+            if (stores.size < 2 && sort == Sort.STORE) sort = Sort.RECENT
+            showStores()
+        }
         filter()
     }
+
+    /** "All" and each store, where there is more than one. */
+    private fun showStores() {
+        val row = inTop<LinearLayout>(R.id.store_filter)
+        row.removeAllViews()
+        if (stores.size < 2) return
+        for (one in listOf(null) + stores) {
+            val segment = TextView(activity, null, 0, R.style.Segment)
+            segment.text = one?.label ?: activity.getString(R.string.filter_all)
+            segment.isSelected = one == only
+            segment.isClickable = true
+            segment.isFocusable = true
+            segment.setOnClickListener {
+                only = one
+                for (i in 0 until row.childCount) row.getChildAt(i).isSelected = row.getChildAt(i) === it
+                filter()
+            }
+            row.addView(segment, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+    }
+
+    private fun here(game: Game) = only == null || StoreIds.store(game.appId) == only
 
     private fun limit(to: Show) {
         showing = to
@@ -229,7 +276,7 @@ class LibraryPage(
         Show.NEW -> game.minutes == 0
     }
 
-    private fun count(show: Show) = games.count { matches(it, show) }
+    private fun count(show: Show) = games.count { here(it) && matches(it, show) }
 
     private fun counted(show: Show) = "${activity.getString(show.label)}  ${count(show)}"
 
@@ -265,17 +312,22 @@ class LibraryPage(
     fun reread() {
         favorites = Favorites.all(activity)
         onPhone = Games.onPhone(activity)
+        // A game of a store that keeps no times may have been played meanwhile.
+        games = games.map {
+            if (it.appId > 0) it else PlayLog.read(activity, it.appId).let { played -> it.copy(minutes = played.minutes, lastPlayed = played.last) }
+        }
         filter()
     }
 
     private fun filter() {
         val query = search.text.toString().trim()
-        val matching = games.filter { matches(it, showing) && it.name.contains(query, ignoreCase = true) }
+        val matching = games.filter { here(it) && matches(it, showing) && it.name.contains(query, ignoreCase = true) }
         val byName = compareBy(String.CASE_INSENSITIVE_ORDER, Game::name)
         shown = when (sort) {
             Sort.RECENT -> matching.sortedWith(compareByDescending(Game::lastPlayed).then(byName))
             Sort.NAME -> matching.sortedWith(byName)
             Sort.TIME -> matching.sortedWith(compareByDescending(Game::minutes).then(byName))
+            Sort.STORE -> matching.sortedWith(compareBy<Game> { StoreIds.store(it.appId) }.then(byName))
         }
         // Favorites lead in every order; the rest keep it.
         shown = shown.sortedByDescending { it.appId in favorites }
@@ -292,13 +344,16 @@ class LibraryPage(
         refresh.visibility = if (searching) View.GONE else View.VISIBLE
         inTop<TextView>(R.id.library_problem).apply {
             // Without any games the same is said in their place.
-            visibility = if (!searching && problem != null && games.isNotEmpty()) View.VISIBLE else View.GONE
+            visibility = if (!searching && (problem != null || storeProblem != null) && games.isNotEmpty()) View.VISIBLE else View.GONE
             // With a button under it, the warning need not say what to do.
-            problem?.let { setText(if (it == R.string.error_web_session) R.string.session_refused else it) }
+            val steam = problem
+            if (steam != null) setText(if (steam == R.string.error_web_session) R.string.session_refused else steam)
+            else text = storeProblem
         }
         inTop<View>(R.id.library_retry).visibility =
             if (!searching && !loading && problem != null && problem != R.string.error_web_session && games.isNotEmpty()) View.VISIBLE else View.GONE
         inTop<View>(R.id.filters).visibility = if (searching || games.isEmpty()) View.GONE else View.VISIBLE
+        inTop<View>(R.id.store_filter).visibility = if (searching || stores.size < 2) View.GONE else View.VISIBLE
         inTop<View>(R.id.library_cards).visibility = if (searching) View.GONE else View.VISIBLE
         inTop<TextView>(R.id.filter_words).text = counted(showing)
         inTop<TextView>(R.id.sort_words).setText(sort.label)
@@ -307,7 +362,9 @@ class LibraryPage(
         inTop<View>(R.id.resume).visibility = if (last != null) View.VISIBLE else View.GONE
         if (last != null) {
             inTop<TextView>(R.id.resume_name).text = last.name
-            inTop<TextView>(R.id.resume_info).text = activity.playedAndWhen(last)
+            inTop<TextView>(R.id.resume_info).text = activity.playedAndWhen(last).let {
+                if (stores.size < 2) it else "${StoreIds.store(last.appId).label} · $it"
+            }
             inTop<View>(R.id.resume).contentDescription = "${activity.getString(R.string.jump_back_in)}: ${last.name}"
             inTop<View>(R.id.resume_play).visibility = if (last.appId in onPhone.complete) View.VISIBLE else View.GONE
             images.header(inTop(R.id.resume_art), last)
@@ -485,9 +542,16 @@ class LibraryPage(
             tile.visibility = if (game == null) View.INVISIBLE else View.VISIBLE
             if (game == null) continue
             tile.findViewById<TextView>(R.id.name).text = game.name
+            val from = StoreIds.store(game.appId).label
+            tile.findViewById<TextView>(R.id.store).run {
+                text = from
+                visibility = if (stores.size < 2) View.GONE else View.VISIBLE
+            }
             val favorite = game.appId in favorites
             tile.findViewById<View>(R.id.star).visibility = if (favorite) View.VISIBLE else View.GONE
-            tile.contentDescription = if (favorite) "${game.name}, ${activity.getString(R.string.favorite)}" else game.name
+            tile.contentDescription = listOfNotNull(
+                game.name, activity.getString(R.string.favorite).takeIf { favorite }, from.takeIf { stores.size > 1 },
+            ).joinToString()
             tile.setOnClickListener { open(game) }
             images.cover(tile.findViewById(R.id.art), game)
             showState(tile, game)

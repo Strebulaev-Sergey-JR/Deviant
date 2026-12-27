@@ -20,19 +20,23 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import app.gamedeck.play.Report
+import app.gamedeck.stores.Shelf
+import app.gamedeck.stores.Store
 import java.io.File
 import java.util.concurrent.Executor
 
 /** The account, how the app looks, and the phone it runs on. */
 class SettingsPage(
     private val activity: Activity,
-    private val session: Session,
+    private val session: Session?,
     images: Images,
     private val worker: Executor,
     openSteam: () -> Unit,
     private val openGame: (Game) -> Unit,
     browse: (String) -> Unit,
     signOut: () -> Unit,
+    connect: (Store) -> Unit,
+    disconnect: (Store) -> Unit,
 ) {
     private val rows = Rows(view(R.id.settings_rows))
 
@@ -44,6 +48,7 @@ class SettingsPage(
 
     init {
         fun showAccount() {
+            val session = session ?: return
             val name = Profile.name(activity, session.steamId) ?: session.account
             view<TextView>(R.id.account_name_label).text = name
             view<TextView>(R.id.avatar).text = name.take(1).uppercase()
@@ -55,15 +60,37 @@ class SettingsPage(
         }
         showAccount()
         val app = activity.applicationContext
-        worker.execute {
-            runCatching { Profile.fetch(app, session.steamId) }
-            activity.runOnUiThread { if (!activity.isDestroyed) showAccount() }
+        if (session != null) {
+            worker.execute {
+                runCatching { Profile.fetch(app, session.steamId) }
+                activity.runOnUiThread { if (!activity.isDestroyed) showAccount() }
+            }
+            view<View>(R.id.account).setOnClickListener { browse(Profile.address(session.steamId)) }
+        } else {
+            // The card is Steam's account.
+            (view<View>(R.id.account).parent as View).visibility = View.GONE
         }
-        view<View>(R.id.account).setOnClickListener { browse(Profile.address(session.steamId)) }
+
+        rows.group(R.string.stores)
+        for (store in Store.entries) {
+            rows.action(
+                R.drawable.ic_store, activity.storeName(store), opens = false,
+                value = { activity.accountName(store, session) ?: activity.getString(R.string.store_connect) },
+            ) {
+                if (activity.accountName(store, session) == null) {
+                    connect(store)
+                } else {
+                    activity.ask(activity.getString(R.string.store_sign_out_question, store.fullName), R.string.sign_out) { disconnect(store) }
+                }
+            }
+        }
 
         rows.group(R.string.settings_look)
         theme()
-        rows.toggle(R.drawable.ic_store, R.string.steam_original, R.string.steam_original_note, on = { Look.steamOriginal(activity) }) {
+        rows.toggle(
+            R.drawable.ic_store, R.string.steam_original, R.string.steam_original_note,
+            on = { Look.steamOriginal(activity) }, shown = { session != null },
+        ) {
             Look.setSteamOriginal(activity, it)
             // The pages already open are made anew.
             activity.recreate()
@@ -101,16 +128,18 @@ class SettingsPage(
 
         // Last, as they are of use only when something is wrong. The report of the test follows them.
         rows.group(R.string.settings_diagnostics)
-        rows.action(R.drawable.ic_window, R.string.steam_client, R.string.steam_client_note, done = openSteam)
+        rows.action(R.drawable.ic_window, R.string.steam_client, R.string.steam_client_note, shown = { session != null }, done = openSteam)
         rows.action(R.drawable.ic_test, R.string.windows_test, R.string.windows_test_note) { askTest() }
         rows.action(R.drawable.ic_warning, R.string.report_problem, R.string.report_problem_note) {
             Report.send(activity, activity.getString(R.string.app_name))
         }
 
         val account = Rows(view(R.id.settings_account))
-        account.group()
-        account.action(R.drawable.ic_exit, R.string.sign_out, danger = true) {
-            activity.ask(activity.getString(R.string.sign_out_question), R.string.sign_out, done = signOut)
+        if (session != null) {
+            account.group()
+            account.action(R.drawable.ic_exit, R.string.sign_out, danger = true) {
+                activity.ask(activity.getString(R.string.sign_out_question), R.string.sign_out, done = signOut)
+            }
         }
 
         view<View>(R.id.windows_details).setOnClickListener {
@@ -135,7 +164,7 @@ class SettingsPage(
     /** Says under the account's name whether Steam takes the sign-in, as Steam itself answers now. */
     private fun checkSignIn() {
         if (checkingSignIn) return
-        val now = SignIn.session ?: session
+        val now = SignIn.session ?: session ?: return
         if (now.expiresAt in 1..System.currentTimeMillis() / 1000) return showSignIn(R.string.sign_in_refused, R.color.caution)
         checkingSignIn = true
         showSignIn(R.string.sign_in_checking)
@@ -228,7 +257,7 @@ class SettingsPage(
             val games = (onPhone.complete + onPhone.partial).map { appId ->
                 // With what was made for it here, which goes when the game is deleted.
                 val folders = listOf(Games.folder(app, appId), File(app.filesDir, "shaders/$appId"), File(app.filesDir, "csharp/$appId"))
-                Stored(appId, Library.owned(app, session.steamId, appId), folders.sumOf(::room), appId in onPhone.partial)
+                Stored(appId, Shelf.owned(app, session?.steamId, appId), folders.sumOf(::room), appId in onPhone.partial)
             }.sortedByDescending { it.bytes }
             activity.runOnUiThread {
                 counting = false
@@ -256,7 +285,7 @@ class SettingsPage(
             }
             .setNegativeButton(R.string.kept_saves) { _, _ ->
                 val app = activity.applicationContext
-                activity.showKeptSaves(worker) { Library.owned(app, session.steamId, it)?.name ?: it.toString() }
+                activity.showKeptSaves(worker) { Shelf.owned(app, session?.steamId, it)?.name ?: it.toString() }
             }
         if (games.isEmpty()) {
             dialog.setMessage(R.string.none_on_phone)

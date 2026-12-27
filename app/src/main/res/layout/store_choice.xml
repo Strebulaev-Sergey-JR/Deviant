@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The first screen where nobody is signed in anywhere: which store to begin with. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/store_choice"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <app.gamedeck.ColumnLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:orientation="vertical"
+                    android:paddingStart="24dp"
+                    android:paddingTop="76dp"
+                    android:paddingEnd="24dp"
+                    android:paddingBottom="24dp">
+
+                    <TextView style="@style/PageTitle" android:text="@string/store_choose_title" />
+
+                    <TextView
+                        style="@style/Body"
+                        android:layout_marginTop="6dp"
+                        android:layout_marginBottom="16dp"
+                        android:text="@string/store_choose_note"
+                        android:textColor="?attr/textMuted" />
+
+                    <LinearLayout
+                        android:id="@+id/choice_rows"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </app.gamedeck.ColumnLayout>
+            </FrameLayout>
+        </ScrollView>
+
+        <Button
+            android:id="@+id/update"
+            style="@style/Chip"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginBottom="8dp"
+            android:drawableStart="@drawable/ic_update"
+            android:stateListAnimator="@null"
+            android:text="@string/update"
+            android:textAllCaps="false"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/language"
+        style="@style/Chip"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="20dp"
+        android:layout_marginEnd="24dp"
+        android:layout_height="44dp"
+        android:drawableStart="@drawable/ic_language" />
+</FrameLayout>

@@ -18,6 +18,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import app.gamedeck.stores.Store
+import app.gamedeck.stores.StoreAccounts
+import app.gamedeck.stores.StoreSignInActivity
 
 class SignInActivity : Activity() {
     private var shownUrl: String? = null
@@ -31,8 +34,56 @@ class SignInActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Look.apply(this)
+        steam = savedInstanceState?.getBoolean(STEAM) ?: intent.getBooleanExtra(STEAM, false)
         // It was here before, and what was typed into it is about to be put back.
-        if (savedInstanceState != null) build()
+        if (savedInstanceState != null && (steam || SessionStore(this).saved())) build()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STEAM, steam)
+    }
+
+    /** Whether Steam's sign-in has been chosen, among the stores'. */
+    private var steam = false
+
+    /** The first screen: which store to begin with. */
+    private fun choose() {
+        if (findViewById<View>(R.id.store_choice) != null) return Updater.bind(this, view(R.id.update))
+        setContentView(R.layout.store_choice)
+        holdBack(false)
+        view<TextView>(R.id.language).apply {
+            text = Language.spoken(context)
+            contentDescription = "${getString(R.string.language)}: $text"
+            setOnClickListener { Language.choose(this@SignInActivity) }
+        }
+        val rows = Rows(view(R.id.choice_rows))
+        rows.group()
+        rows.action(R.drawable.ic_store, R.string.store_name_steam) {
+            steam = true
+            SignIn.attach(this, ::render)
+        }
+        for ((store, name) in listOf(Store.EPIC to R.string.store_name_epic, Store.GOG to R.string.store_name_gog)) {
+            rows.action(R.drawable.ic_store, name) { startActivityForResult(StoreSignInActivity.intent(this, store), STORE_SIGN_IN) }
+        }
+        Updater.bind(this, view(R.id.update))
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == STORE_SIGN_IN && resultCode == RESULT_OK) shell()
+    }
+
+    private fun shell() {
+        SignIn.detach()
+        startActivity(Intent(this, ShellActivity::class.java))
+        finish()
+    }
+
+    /** Away from Steam's sign-in: back to the app of the other stores, or to the choice of one. */
+    private fun leaveSteam() {
+        SignIn.detach()
+        steam = false
+        if (StoreAccounts.any(this)) shell() else choose()
     }
 
     /** Built only once it is known that nobody is signed in: until then the screen is as empty as the one it makes way for. */
@@ -70,9 +121,11 @@ class SignInActivity : Activity() {
 
     private fun holdBack(on: Boolean) {
         awayFromQr = on
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || on == (backToQr != null)) return
-        backToQr = if (on) {
-            OnBackInvokedCallback { SignIn.showQr() }.also {
+        // Back from the code leads to the choice of stores, where that is where one came from.
+        val held = on || steam
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || held == (backToQr != null)) return
+        backToQr = if (held) {
+            OnBackInvokedCallback { back() }.also {
                 onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, it)
             }
         } else {
@@ -81,19 +134,27 @@ class SignInActivity : Activity() {
         }
     }
 
+    private fun back() = if (awayFromQr) SignIn.showQr() else leaveSteam()
+
     @Deprecated("Only called below Android 13")
     override fun onBackPressed() {
-        if (awayFromQr) SignIn.showQr() else super.onBackPressed()
+        if (awayFromQr || steam) back() else super.onBackPressed()
     }
 
     override fun onStart() {
         super.onStart()
-        SignIn.attach(this, ::render)
-        if (built) Updater.bind(this, view(R.id.update))
+        when {
+            steam || SignIn.session != null || SessionStore(this).saved() -> {
+                SignIn.attach(this, ::render)
+                if (built) Updater.bind(this, view(R.id.update))
+            }
+            StoreAccounts.any(this) -> shell()
+            else -> choose()
+        }
     }
 
     override fun onStop() {
-        if (built) Updater.unbind(view(R.id.update))
+        findViewById<View>(R.id.update)?.let { Updater.unbind(view(R.id.update)) }
         SignIn.detach()
         super.onStop()
     }
@@ -208,10 +269,14 @@ class SignInActivity : Activity() {
 
     private fun <T : View> view(id: Int): T = findViewById(id)
 
-    private companion object {
-        const val STEAM_APP = "com.valvesoftware.android.steam.community"
+    companion object {
+        /** Opens at Steam's sign-in, without the choice of stores. */
+        const val STEAM = "steam"
+        private const val STORE_SIGN_IN = 7
+
+        private const val STEAM_APP = "com.valvesoftware.android.steam.community"
 
         /** Of the shape Steam takes for a challenge, for while there is no code to show yet. */
-        const val ANY_CHALLENGE = "https://s.team/q/1/0"
+        private const val ANY_CHALLENGE = "https://s.team/q/1/0"
     }
 }

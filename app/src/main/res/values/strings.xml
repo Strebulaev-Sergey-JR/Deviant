@@ -343,7 +343,7 @@
     <string name="update_facts">Version %1$s\nDownload size: %2$s</string>
     <string name="update_new">What’s new</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">A tidier interface: pages fit the phone, chat and Steam pages are easier to use, buttons take less room</string>
+    <string name="release_notes">Epic Games Store and GOG: sign in, see all your games in one library, download and play them</string>
     <string name="release_notes_file">notes.txt</string>
     <string name="install">Install</string>
     <string name="open_settings">Open settings</string>
@@ -786,4 +786,31 @@
     <string name="report_files_failed">The files were not uploaded. Your message is kept. Try again, or remove the files and send the text alone.</string>
     <string name="open_scanner">Open Steam’s scanner</string>
     <string name="open_scanner_note">It cannot scan this phone’s own screen. Steam will show a warning, as the scanner is opened from another app.</string>
+    <string name="tab_stores">Stores</string>
+    <string name="stores">Stores</string>
+    <string name="stat_store">Store</string>
+    <string name="store_connect">Connect</string>
+    <string name="store_choose_title">Choose a store</string>
+    <string name="store_choose_note">Sign in to one. The others can be added later in Settings.</string>
+    <string name="store_sign_out_question">Sign out of %1$s on this phone? Downloaded games stay on it.</string>
+    <string name="store_sign_in_title">Sign in to %1$s</string>
+    <string name="store_signing_in">Signing in…</string>
+    <string name="store_sign_in_failed">Signing in did not work. Try again.</string>
+    <string name="store_needs_pc">This needs the store’s program on a computer</string>
+    <string name="epic_agreement">Epic asks you to accept its new terms before you can sign in.</string>
+    <string name="epic_agreement_accept">Accept</string>
+    <string name="epic_agreement_read">Read the terms</string>
+    <string name="sort_store">By store</string>
+    <string name="error_store_library">Could not get your games from %1$s.</string>
+    <string name="error_store_library_refused">%1$s no longer accepts the sign-in. Connect it again in Settings.</string>
+    <string name="error_store_refused">The store no longer accepts the sign-in. Connect it again in Settings.</string>
+    <string name="error_store_busy">The store is not responding.</string>
+    <string name="error_store_not_available">The store offers no Windows download of this game to this account.</string>
+    <string name="error_gog_old">GOG has only an old kind of download for this game, which the app cannot do yet.</string>
+    <string name="error_epic_encrypted">Epic keeps this game’s files encrypted, which the app cannot read yet.</string>
+    <string name="error_epic_launcher">This game starts only through another company’s launcher and cannot run here.</string>
+    <string name="error_epic_online">This game needs a connection to Epic to start.</string>
+    <string name="store_name_steam" translatable="false">Steam</string>
+    <string name="store_name_epic" translatable="false">Epic Games Store</string>
+    <string name="store_name_gog" translatable="false">GOG</string>
 </resources>

@@ -179,6 +179,15 @@
     </LinearLayout>
     </LinearLayout>
 
+    <!-- Of which store, where there is more than one: see LibraryPage. -->
+    <LinearLayout
+        android:id="@+id/store_filter"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:layout_marginBottom="8dp"
+        android:orientation="horizontal"
+        android:visibility="gone" />
+
     <!-- Which games and in what order: one line at any width, each opens its list. -->
     <LinearLayout
         android:id="@+id/filters"

@@ -339,7 +339,7 @@
     <string name="update_facts">Версия %1$s\nРазмер загрузки: %2$s</string>
     <string name="update_new">Что нового</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">Интерфейс стал аккуратнее: страницы помещаются на экране, чатом и страницами Steam удобнее пользоваться, кнопки занимают меньше места</string>
+    <string name="release_notes">Epic Games Store и GOG: вход, все игры в одной библиотеке, скачивание и запуск</string>
     <string name="release_notes_file">notes-ru.txt</string>
     <string name="install">Установить</string>
     <string name="open_settings">Открыть настройки</string>
@@ -782,4 +782,28 @@
     <string name="report_files_failed">Файлы не загрузились. Ваше сообщение сохранено. Попробуйте ещё раз или уберите файлы и отправьте только текст.</string>
     <string name="open_scanner">Открыть сканер Steam</string>
     <string name="open_scanner_note">Свой же экран он не отсканирует. Steam покажет предупреждение, потому что сканер открыт из другого приложения.</string>
+    <string name="tab_stores">Магазины</string>
+    <string name="stores">Магазины</string>
+    <string name="stat_store">Магазин</string>
+    <string name="store_connect">Подключить</string>
+    <string name="store_choose_title">Выберите магазин</string>
+    <string name="store_choose_note">Войдите в один. Остальные можно добавить позже в настройках.</string>
+    <string name="store_sign_out_question">Выйти из %1$s на этом телефоне? Скачанные игры останутся.</string>
+    <string name="store_sign_in_title">Вход в %1$s</string>
+    <string name="store_signing_in">Выполняется вход…</string>
+    <string name="store_sign_in_failed">Войти не получилось. Попробуйте ещё раз.</string>
+    <string name="store_needs_pc">Для этого нужна программа магазина на компьютере</string>
+    <string name="epic_agreement">Epic просит принять новые условия, прежде чем впустить.</string>
+    <string name="epic_agreement_accept">Принять</string>
+    <string name="epic_agreement_read">Читать условия</string>
+    <string name="sort_store">По магазину</string>
+    <string name="error_store_library">Не удалось получить игры из %1$s.</string>
+    <string name="error_store_library_refused">%1$s больше не принимает вход. Подключите заново в настройках.</string>
+    <string name="error_store_refused">Магазин больше не принимает вход. Подключите его заново в настройках.</string>
+    <string name="error_store_busy">Магазин не отвечает.</string>
+    <string name="error_store_not_available">Магазин не даёт этому аккаунту скачать Windows-версию игры.</string>
+    <string name="error_gog_old">У GOG для этой игры только старый вид загрузки, приложение его пока не умеет.</string>
+    <string name="error_epic_encrypted">Epic хранит файлы этой игры зашифрованными, приложение пока не умеет их читать.</string>
+    <string name="error_epic_launcher">Эта игра запускается только через программу другой компании и здесь не работает.</string>
+    <string name="error_epic_online">Этой игре для запуска нужна связь с Epic.</string>
 </resources>

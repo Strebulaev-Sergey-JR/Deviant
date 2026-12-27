@@ -339,7 +339,7 @@
     <string name="update_facts">Versión %1$s\nTamaño de descarga: %2$s</string>
     <string name="update_new">Novedades</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">Una interfaz más ordenada: las páginas caben en el teléfono, el chat y las páginas de Steam son más fáciles de usar y los botones ocupan menos</string>
+    <string name="release_notes">Epic Games Store y GOG: inicia sesión, ve todos tus juegos en una biblioteca, descárgalos y juega</string>
     <string name="release_notes_file">notes-es.txt</string>
     <string name="install">Instalar</string>
     <string name="open_settings">Abrir ajustes</string>
@@ -782,4 +782,28 @@
     <string name="report_files_failed">Los archivos no se subieron. Tu mensaje se conserva. Inténtalo de nuevo o quita los archivos y envía solo el texto.</string>
     <string name="open_scanner">Abrir el escáner de Steam</string>
     <string name="open_scanner_note">No puede escanear la pantalla de este mismo teléfono. Steam mostrará un aviso porque el escáner se abre desde otra app.</string>
+    <string name="tab_stores">Tiendas</string>
+    <string name="stores">Tiendas</string>
+    <string name="stat_store">Tienda</string>
+    <string name="store_connect">Conectar</string>
+    <string name="store_choose_title">Elige una tienda</string>
+    <string name="store_choose_note">Inicia sesión en una. Las demás se pueden añadir después en Ajustes.</string>
+    <string name="store_sign_out_question">¿Cerrar la sesión de %1$s en este teléfono? Los juegos descargados se quedan.</string>
+    <string name="store_sign_in_title">Iniciar sesión en %1$s</string>
+    <string name="store_signing_in">Iniciando sesión…</string>
+    <string name="store_sign_in_failed">No se pudo iniciar sesión. Inténtalo de nuevo.</string>
+    <string name="store_needs_pc">Para esto hace falta el programa de la tienda en un ordenador</string>
+    <string name="epic_agreement">Epic pide que aceptes sus nuevas condiciones antes de entrar.</string>
+    <string name="epic_agreement_accept">Aceptar</string>
+    <string name="epic_agreement_read">Leer las condiciones</string>
+    <string name="sort_store">Por tienda</string>
+    <string name="error_store_library">No se pudieron obtener tus juegos de %1$s.</string>
+    <string name="error_store_library_refused">%1$s ya no acepta el inicio de sesión. Vuelve a conectarla en Ajustes.</string>
+    <string name="error_store_refused">La tienda ya no acepta el inicio de sesión. Vuelve a conectarla en Ajustes.</string>
+    <string name="error_store_busy">La tienda no responde.</string>
+    <string name="error_store_not_available">La tienda no ofrece a esta cuenta la descarga para Windows de este juego.</string>
+    <string name="error_gog_old">GOG solo tiene para este juego un tipo antiguo de descarga, que la app aún no admite.</string>
+    <string name="error_epic_encrypted">Epic guarda cifrados los archivos de este juego y la app aún no puede leerlos.</string>
+    <string name="error_epic_launcher">Este juego solo se inicia con el programa de otra empresa y aquí no funciona.</string>
+    <string name="error_epic_online">Este juego necesita conexión con Epic para iniciarse.</string>
 </resources>

@@ -339,7 +339,7 @@
     <string name="update_facts">Sürüm %1$s\nİndirme boyutu: %2$s</string>
     <string name="update_new">Yenilikler</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">Daha derli toplu arayüz: sayfalar telefona sığıyor, sohbet ve Steam sayfaları daha kullanışlı, düğmeler daha az yer kaplıyor</string>
+    <string name="release_notes">Epic Games Store ve GOG: oturum açın, tüm oyunlar tek kitaplıkta, indirin ve oynayın</string>
     <string name="release_notes_file">notes-tr.txt</string>
     <string name="install">Yükle</string>
     <string name="open_settings">Ayarları aç</string>
@@ -782,4 +782,28 @@
     <string name="report_files_failed">Dosyalar yüklenmedi. Mesajınız saklandı. Tekrar deneyin veya dosyaları kaldırıp yalnızca metni gönderin.</string>
     <string name="open_scanner">Steam tarayıcısını aç</string>
     <string name="open_scanner_note">Bu telefonun kendi ekranını tarayamaz. Tarayıcı başka bir uygulamadan açıldığı için Steam bir uyarı gösterir.</string>
+    <string name="tab_stores">Mağazalar</string>
+    <string name="stores">Mağazalar</string>
+    <string name="stat_store">Mağaza</string>
+    <string name="store_connect">Bağlan</string>
+    <string name="store_choose_title">Bir mağaza seçin</string>
+    <string name="store_choose_note">Birinde oturum açın. Diğerlerini sonra Ayarlar’dan ekleyebilirsiniz.</string>
+    <string name="store_sign_out_question">Bu telefonda %1$s oturumu kapatılsın mı? İndirilen oyunlar kalır.</string>
+    <string name="store_sign_in_title">%1$s oturumu aç</string>
+    <string name="store_signing_in">Oturum açılıyor…</string>
+    <string name="store_sign_in_failed">Oturum açılamadı. Tekrar deneyin.</string>
+    <string name="store_needs_pc">Bunun için mağazanın bilgisayardaki programı gerekir</string>
+    <string name="epic_agreement">Epic, oturum açmadan önce yeni koşullarını kabul etmenizi istiyor.</string>
+    <string name="epic_agreement_accept">Kabul et</string>
+    <string name="epic_agreement_read">Koşulları oku</string>
+    <string name="sort_store">Mağazaya göre</string>
+    <string name="error_store_library">Oyunlarınız %1$s üzerinden alınamadı.</string>
+    <string name="error_store_library_refused">%1$s artık oturumu kabul etmiyor. Ayarlar’dan yeniden bağlayın.</string>
+    <string name="error_store_refused">Mağaza artık oturumu kabul etmiyor. Ayarlar’dan yeniden bağlayın.</string>
+    <string name="error_store_busy">Mağaza yanıt vermiyor.</string>
+    <string name="error_store_not_available">Mağaza bu hesaba oyunun Windows indirmesini sunmuyor.</string>
+    <string name="error_gog_old">GOG’da bu oyun için yalnızca eski tür bir indirme var, uygulama bunu henüz yapamıyor.</string>
+    <string name="error_epic_encrypted">Epic bu oyunun dosyalarını şifreli tutuyor, uygulama henüz okuyamıyor.</string>
+    <string name="error_epic_launcher">Bu oyun yalnızca başka bir şirketin programıyla açılır ve burada çalışmaz.</string>
+    <string name="error_epic_online">Bu oyunun açılması için Epic bağlantısı gerekiyor.</string>
 </resources>

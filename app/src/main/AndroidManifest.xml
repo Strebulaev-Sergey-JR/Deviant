@@ -213,6 +213,14 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- The sign-in page of Epic or of GOG. -->
+        <activity
+            android:name=".stores.StoreSignInActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+            android:exported="false"
+            android:screenOrientation="fullUser"
+            android:windowSoftInputMode="adjustResize" />
+
         <activity
             android:name=".ShellActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"

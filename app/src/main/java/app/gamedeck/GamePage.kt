@@ -15,6 +15,12 @@ import app.gamedeck.play.Saves
 import app.gamedeck.play.chooseSaves
 import app.gamedeck.play.moment
 import app.gamedeck.play.showAchievements
+import app.gamedeck.stores.StoreAccounts
+import app.gamedeck.stores.StoreBusy
+import app.gamedeck.stores.StoreIds
+import app.gamedeck.stores.StoreLibrary
+import app.gamedeck.stores.StoreRefused
+import app.gamedeck.stores.StoreUnsupported
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeoutException
@@ -25,7 +31,7 @@ class GamePage(
     private val activity: Activity,
     private val images: Images,
     private val worker: Executor,
-    private val session: Session,
+    private val session: Session?,
     private val play: (Game) -> Unit,
     private val options: (Game) -> Unit,
     private val browse: (String) -> Unit,
@@ -43,7 +49,10 @@ class GamePage(
     /** What the phone knows of the game's saves and achievements, once it has been looked up. */
     private var saves: Saves.State? = null
     private var awards: String? = null
-    private val user = session.steamId.toLongOrNull() ?: 0L
+    private val user = session?.steamId?.toLongOrNull() ?: 0L
+
+    /** Whether the game on view is Steam's, whose pages, saves and achievements others have not. */
+    private fun steam() = (game?.appId ?: 0) > 0
 
     /** The game whose saves are being sent, and why the last try did not get them there. */
     private var sending = 0
@@ -80,7 +89,7 @@ class GamePage(
             opens = false,
             shown = installed,
         ) { game?.let(::lookForUpdate) }
-        rows.action(R.drawable.ic_badge, R.string.achievements, value = { awards }) {
+        rows.action(R.drawable.ic_badge, R.string.achievements, value = { awards }, shown = ::steam) {
             game?.let { activity.showAchievements(it.appId, it.name, ::look) }
         }
         rows.action(
@@ -90,8 +99,8 @@ class GamePage(
             opens = false,
             shown = { saves?.previous != null },
         ) { game?.let(::askToBringBack) }
-        rows.action(R.drawable.ic_store, R.string.store_page) { game?.let { browse("$STORE/app/${it.appId}") } }
-        rows.action(R.drawable.ic_people, R.string.community_hub) { game?.let { browse("$COMMUNITY/app/${it.appId}") } }
+        rows.action(R.drawable.ic_store, R.string.store_page, shown = ::steam) { game?.let { browse("$STORE/app/${it.appId}") } }
+        rows.action(R.drawable.ic_people, R.string.community_hub, shown = ::steam) { game?.let { browse("$COMMUNITY/app/${it.appId}") } }
         rows.action(R.drawable.ic_delete, R.string.delete_game, danger = true, shown = ::canDelete) { game?.let(::askToDelete) }
     }
 
@@ -124,6 +133,9 @@ class GamePage(
         view<TextView>(R.id.game_last).text =
             if (next.lastPlayed > 0) activity.day(next.lastPlayed) else activity.getString(R.string.never)
         images.header(view(R.id.game_art), next)
+        // Said where there is more than one store to mean.
+        view<View>(R.id.game_store_line).visibility = if (next.appId < 0 || StoreAccounts.any(activity)) View.VISIBLE else View.GONE
+        view<TextView>(R.id.game_store).text = StoreIds.store(next.appId).fullName
         view<View>(R.id.game_scroll).scrollTo(0, 0)
         if (!Games.installed(activity, next.appId)) Outlook.ask(activity, session, next.appId, ::refresh)
         refresh()
@@ -135,6 +147,7 @@ class GamePage(
     /** Reads anew what the phone knows of the saves and achievements: after a game, and after a change. */
     fun look() {
         val appId = game?.appId ?: return
+        if (appId < 0) return
         val app = activity.applicationContext
         thread(name = "game-look") {
             val found = runCatching { Saves.look(app, user, appId) }.getOrNull()
@@ -239,7 +252,7 @@ class GamePage(
             view<ImageView>(R.id.game_action_icon).setImageResource(icon)
             view<TextView>(R.id.game_action_words).text = label
             contentDescription = label
-            isEnabled = moving == 0 && deleting != game.appId
+            isEnabled = moving == 0 && deleting != game.appId && (installed || !needsLauncher(game))
         }
         val state = saves
         view<TextView>(R.id.game_cloud).apply {
@@ -316,13 +329,21 @@ class GamePage(
             text = status
             visibility = if (status == null) View.GONE else View.VISIBLE
         }
-        val warnings = if (installed || outlook == null) emptyList() else warnings(game, outlook)
+        val warnings = when {
+            needsLauncher(game) -> listOf(activity.getString(R.string.error_epic_launcher))
+            installed || outlook == null -> emptyList()
+            else -> warnings(game, outlook)
+        }
         view<TextView>(R.id.game_warning).apply {
             text = warnings.joinToString("\n\n")
             visibility = if (warnings.isEmpty()) View.GONE else View.VISIBLE
         }
         rows.refresh()
     }
+
+    /** A game of Epic that only EA's or Ubisoft's launcher starts. */
+    private fun needsLauncher(game: Game) =
+        game.appId < 0 && StoreLibrary.about(activity, game.appId)?.extra?.optBoolean("launcher") == true
 
     /** What may keep the game from running here, said before gigabytes are fetched. */
     private fun warnings(game: Game, outlook: Outlook): List<String> {
@@ -380,6 +401,9 @@ class GamePage(
 
     private fun why(error: Throwable) = when (error) {
         is SteamException -> if (error.refused) R.string.session_refused else R.string.error_steam_busy
+        is StoreRefused -> R.string.error_store_refused
+        is StoreBusy -> R.string.error_store_busy
+        is StoreUnsupported -> error.words
         is TimeoutException, is ExecutionException -> R.string.error_steam_busy
         else -> R.string.error_network
     }
