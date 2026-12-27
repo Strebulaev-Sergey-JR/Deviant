@@ -15,6 +15,8 @@ Deviant needs a 64-bit ARM phone with Android 11 or newer. Snapdragon works best
 The first screen offers **Steam**, **GOG** and **Epic Games Store**. One is enough; the others can be
 connected later in **Settings**. GOG and Epic are signed in to on their own pages.
 
+<img src="../screenshots/stores.png" width="260" alt="Choosing a store">
+
 ## Sign in to Steam
 
 - **With a second device:** open the Steam app there, open Steam Guard and scan the QR code.
@@ -45,12 +47,16 @@ guides, screenshot, minimise and quit. Screenshots go to `Pictures/Deviant`.
   to open the menu.
 - **Gyro aiming:** turn the phone to move the camera.
 
+<img src="../screenshots/gamepad.png" width="400" alt="On-screen gamepad"> <img src="../screenshots/button-editor.png" width="400" alt="Button editor">
+
 ## Launch settings
 
 Each game has its own **Launch settings**. Start with a preset: **Recommended**, **Performance**,
 **Quality**, **Battery saver** or **Compatibility**. The resolution and the FPS limit change speed,
 heat and battery drain the most. Change the compatibility options only if a game does not work; see
 [troubleshooting](troubleshooting.md).
+
+<img src="../screenshots/presets.png" width="260" alt="Settings presets">
 
 ## Saves
 

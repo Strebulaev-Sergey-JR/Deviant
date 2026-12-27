@@ -12,11 +12,31 @@ Epic are new: they have had little testing.
 > **Early version.** Many games will not start or will run slowly yet. Tell us what happened on your
 > phone in [Issues](https://github.com/Strebulaev-Sergey-JR/Deviant/issues).
 
-![Deviant: a PC game library on an Android phone](screenshots/library.png)
+## Screenshots
 
-| Game page | Launch settings |
-|---|---|
-| ![Page of a Steam game in Deviant](screenshots/game.png) | ![Launch settings of a Windows game: preset, resolution, FPS limit, controls](screenshots/launch-settings.png) |
+<table>
+  <tr>
+    <td align="center"><img src="screenshots/library.png" width="260" alt="Deviant library of PC games on an Android phone"><br>Library</td>
+    <td align="center"><img src="screenshots/game.png" width="260" alt="Page of a Steam game: play time, Play button, launch settings"><br>Game page</td>
+    <td align="center"><img src="screenshots/stores.png" width="260" alt="Choosing Steam, Epic Games Store or GOG"><br>Stores</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="screenshots/presets.png" width="260" alt="Settings presets for a Windows game: performance, quality, battery saver"><br>Presets</td>
+    <td align="center"><img src="screenshots/launch-settings.png" width="260" alt="On-screen controls, FPS counter and touch input settings"><br>Launch settings</td>
+    <td align="center"><img src="screenshots/languages.png" width="260" alt="Choosing the language of the app"><br>Languages</td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td align="center"><img src="screenshots/gamepad.png" width="400" alt="On-screen gamepad over a PC game"><br>On-screen gamepad</td>
+    <td align="center"><img src="screenshots/keyboard-mouse.png" width="400" alt="WASD and mouse buttons over a game"><br>Keyboard and mouse layout</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="screenshots/button-editor.png" width="400" alt="Editing the on-screen buttons"><br>Button editor</td>
+    <td align="center"><img src="screenshots/landscape.png" width="400" alt="Launch settings in landscape"><br>Held sideways</td>
+  </tr>
+</table>
 
 ## What you get
 
