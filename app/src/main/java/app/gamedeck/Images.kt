@@ -42,6 +42,11 @@ class Images(private val folder: File) {
 
     fun header(view: ImageView, game: Game) = header(view, game.appId, headerAddress(game))
 
+    /** The game's cover for a small round frame, which shows its middle. */
+    fun round(view: ImageView, game: Game) = plain(
+        view, game.poster?.takeUnless { it.substringBefore('?').endsWith("/portrait.png") } ?: headerAddress(game), view.px(80),
+    )
+
     fun header(view: ImageView, appId: Int, address: String) = load(view, appId, address, Int.MAX_VALUE)
 
     fun picture(view: ImageView, address: String, width: Int = Int.MAX_VALUE) = load(view, 0, address, width)

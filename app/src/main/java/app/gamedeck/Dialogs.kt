@@ -40,7 +40,7 @@ private fun AlertDialog.layOutButtons() {
     val panel = bar.parent as ViewGroup
     val pills = PillRows(context).apply {
         mainLast = true
-        setPadding(px(20), px(8), px(20), px(14))
+        setPadding(px(20), px(12), px(20), px(14))
     }
     for ((which, button) in shown) {
         val main = which == AlertDialog.BUTTON_POSITIVE
@@ -54,11 +54,12 @@ private fun AlertDialog.layOutButtons() {
                 intArrayOf(colour and 0x00FFFFFF or 0x66000000, colour),
             ),
         )
-        button.minHeight = button.px(36)
-        button.minimumHeight = button.px(36)
+        button.minHeight = button.px(40)
+        button.minimumHeight = button.px(40)
         button.textSize = 13f
         button.gravity = Gravity.CENTER
-        if (main && shown.size > 2) button.tag = PillRows.ALONE
+        // One by itself is wider, to be hit without aiming.
+        if (shown.size == 1 || main && shown.size > 2) button.tag = PillRows.ALONE
         pills.addView(button, ViewGroup.MarginLayoutParams(-2, -2))
     }
     panel.removeView(bar)

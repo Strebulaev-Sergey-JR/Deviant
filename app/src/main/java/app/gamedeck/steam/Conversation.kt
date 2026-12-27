@@ -524,15 +524,13 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
     }
 
     private fun attach() {
-        val choices = mutableListOf(Choice(R.drawable.ic_layers, R.string.chat_sticker, done = ::sticker))
-        if (host.photos) choices.add(0, Choice(R.drawable.ic_picture, R.string.chat_photo, done = ::photo))
+        val choices = mutableListOf<Choice>()
+        if (host.photos) choices += Choice(R.drawable.ic_picture, R.string.chat_photo, done = ::photo)
         if (!peer.group) choices += Choice(R.drawable.ic_gamepad, R.string.chat_invite_play, done = ::invite)
-        activity.actions(null, choices)
+        if (choices.isNotEmpty()) activity.actions(null, choices)
     }
 
     private fun photo() = host.pickPhoto { talks.photo(peer, it) }
-
-    private fun sticker() = pickOwnSticker { talks.send(peer, stickerMessage(it)) }
 
     private fun pickOwnSticker(chosen: (String) -> Unit) = talks.stickers { result ->
         if (activity.isDestroyed) return@stickers

@@ -120,7 +120,6 @@ class SettingsPage(
         view<View>(R.id.account).setOnClickListener {
             if (steamId != null) browse(Profile.address(steamId)) else chooseAvatar()
         }
-        view<View>(R.id.account_more).visibility = if (steamId != null) View.VISIBLE else View.GONE
 
         rows.group(R.string.stores)
         for (store in Store.entries) {

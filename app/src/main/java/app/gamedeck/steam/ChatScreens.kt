@@ -52,7 +52,7 @@ class Talk(page: SteamPage, val peer: Peer, title: String) : Screen(page) {
             override fun games() = Library.cached(page.activity, page.session.steamId)
                 .sortedByDescending { it.lastPlayed }.map { it.appId to it.name }
             override fun gamePicture(view: ImageView, appId: Int) {
-                page.owned(appId)?.let { page.images.header(view, it) }
+                page.owned(appId)?.let { page.images.round(view, it) }
             }
             override fun describe(error: Throwable) = page.describe(error)
             override fun left() {

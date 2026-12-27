@@ -15,7 +15,7 @@
             android:layout_gravity="center_horizontal"
             android:orientation="vertical"
             android:paddingStart="16dp"
-            android:paddingTop="11dp"
+            android:paddingTop="6dp"
             android:paddingEnd="16dp"
             android:paddingBottom="16dp">
 
@@ -97,14 +97,6 @@
                             android:visibility="gone"
                             android:accessibilityLiveRegion="polite" />
                     </LinearLayout>
-
-                    <ImageView
-                        android:id="@+id/account_more"
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:importantForAccessibility="no"
-                        android:src="@drawable/ic_chevron"
-                        android:tint="?attr/textMuted" />
                 </LinearLayout>
             </LinearLayout>
 
