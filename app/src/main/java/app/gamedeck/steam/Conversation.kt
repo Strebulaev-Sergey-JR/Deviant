@@ -751,7 +751,7 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
                 else -> {
                     host.images.plain(this, shown.picture, across)
                     // What comes later makes the row taller: the newest stays in view.
-                    if (drawable == null && side == 0) arrived = { if (following) list.post(::toEnd) }
+                    if ((drawable?.intrinsicWidth ?: 0) <= 0 && side == 0) arrived = { if (following) list.post(::toEnd) }
                 }
             }
             // Faces and stickers are no pictures to look into.

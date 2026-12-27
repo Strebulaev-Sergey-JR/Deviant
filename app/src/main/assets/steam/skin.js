@@ -52,13 +52,14 @@
             if (!style.isConnected) dress();
         }).observe(document.documentElement, { childList: true, subtree: true });
         if (chat) return messenger();
-        watched(tidy);
+        watched(tidy, true);
         if (/^\/discussions\b/.test(path)) welcome();
         if (/^\/app\/\d/.test(path)) queue();
     });
 
     // Runs [work] now, when the page has its sheets, and again after the page has built more of itself.
-    function watched(work) {
+    // With [states], also after Steam has changed the class of something already dressed.
+    function watched(work, states) {
         var waiting = 0;
         function later() {
             if (!waiting) waiting = setTimeout(function () { waiting = 0; work(); }, 300);
@@ -67,13 +68,20 @@
         window.addEventListener('load', later);
         setTimeout(later, 2000);
         setTimeout(later, 5000);
-        new MutationObserver(later).observe(document.body, { childList: true, subtree: true });
+        new MutationObserver(function (changes) {
+            // Only a change to what was dressed counts, so that nothing keeps calling itself.
+            var news = changes.some(function (change) {
+                return change.type === 'childList' || seen.has(change.target) && seen.get(change.target) !== change.target.getAttribute('class');
+            });
+            if (news) later();
+        }).observe(document.body, { childList: true, subtree: true, attributes: !!states, attributeFilter: states ? ['class'] : undefined });
     }
 
     // ------------------------------------------------------------------ one look on every page
     // Most of Steam's pages are only the signed-in player's, and dressed by many sheets of Steam's.
     // So besides what skin.css names, things are dressed by how they look.
-    var seen = new WeakSet();
+    // What has been dressed, with the class it had then.
+    var seen = new WeakMap();
     var ours = {};
 
     function rgb(words) {
@@ -130,6 +138,12 @@
         element.classList.add('dv-pill');
         if (own(fill) || fill.a < 0.5 && !(element.tagName === 'BUTTON' || /btn|Button/.test(element.className))) return true;
         element.classList.add(fill.g > fill.r * 1.15 && fill.g > fill.b * 1.15 ? 'dv-go' : 'dv-paint');
+        // What is painted inside gives way to the button's own paint; a drawn icon stays.
+        Array.prototype.forEach.call(element.querySelectorAll('*'), function (part) {
+            var painted = getComputedStyle(part);
+            var color = rgb(painted.backgroundColor);
+            if (painted.backgroundImage.indexOf('url(') < 0 && (gradient(painted.backgroundImage) || color && color.a > 0.1)) part.classList.add('dv-clear');
+        });
         return true;
     }
 
@@ -313,16 +327,22 @@
         }
         // Buttons first: what words stand on is known only after their ground is painted.
         var fresh = [];
-        for (var i = 0; i < all.length && i < 6000; i++) {
+        // So many at a time; what is left over is taken up by the next pass.
+        for (var i = 0; i < all.length && fresh.length < 6000; i++) {
             var element = all[i];
-            if (seen.has(element) || element === style) continue;
+            if (element === style) continue;
+            if (seen.has(element)) {
+                if (seen.get(element) === element.getAttribute('class')) continue;
+                // Steam has changed its state: dressed anew.
+                element.classList.remove('dv-pill', 'dv-paint', 'dv-go', 'dv-light', 'dv-dark');
+            }
             var done = true;
             if (element.matches(FIELDS)) done = field(element);
             else if (element.matches(BUTTONS)) done = button(element);
             if (done) fresh.push(element);
         }
         fresh.forEach(function (element) {
-            if (readable(element)) seen.add(element);
+            if (readable(element)) seen.set(element, element.getAttribute('class'));
         });
         Array.prototype.forEach.call(document.querySelectorAll('textarea'), composer);
         if (/^\/account\/?$|^\/account\//.test(path)) sections();

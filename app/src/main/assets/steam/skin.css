@@ -420,9 +420,10 @@ html.dv .apphub_CardContentAuthorName a, html.dv .hours { color: var(--dv-muted)
    dressed too: buttons of Steam's, words lost on their own ground, fields framed twice. */
 html.dv .dv-pill { border-radius: 999px !important; box-shadow: none !important; text-shadow: none !important; }
 html.dv .dv-paint { background: var(--dv-high) !important; border-color: transparent !important; color: var(--dv-text) !important; }
-html.dv .dv-paint * { background-color: transparent !important; background-image: none !important; color: var(--dv-text) !important; text-shadow: none !important; box-shadow: none !important; }
+html.dv .dv-paint .dv-clear, html.dv .dv-go .dv-clear { background-color: transparent !important; background-image: none !important; }
+html.dv .dv-paint * { color: var(--dv-text) !important; text-shadow: none !important; box-shadow: none !important; }
 html.dv .dv-go { background: var(--dv-accent) !important; border-color: transparent !important; color: var(--dv-on-accent) !important; }
-html.dv .dv-go * { background-color: transparent !important; background-image: none !important; color: var(--dv-on-accent) !important; text-shadow: none !important; }
+html.dv .dv-go * { color: var(--dv-on-accent) !important; text-shadow: none !important; }
 html.dv .dv-light { color: var(--dv-text) !important; text-shadow: none !important; }
 html.dv .dv-dark { color: var(--dv-on-accent) !important; text-shadow: none !important; }
 /* The frame round a field is the field: one pill, with nothing drawn inside it. */
@@ -448,7 +449,7 @@ html.dv .dv-wrap { flex-wrap: wrap !important; height: auto !important; row-gap:
 html.dv .dv-wrap > .dv-wide { flex: 1 0 100% !important; max-width: 100% !important; width: auto !important; }
 /* A field with a smiley and buttons under it: the field across, the rest in one row. */
 html.dv .dv-composer { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 8px !important; height: auto !important; }
-html.dv .dv-composer .dv-flat { display: contents !important; }
+html.dv .dv-composer .dv-flat:not([style*="display: none"]):not([style*="display:none"]) { display: contents !important; }
 html.dv .dv-composer .dv-wide { flex: 1 0 100% !important; width: auto !important; margin: 0 !important; float: none !important; }
 html.dv .dv-composer .dv-control { flex: 0 1 auto !important; float: none !important; position: relative !important; margin: 0 !important; }
 html.dv .dv-composer .dv-control:not(.emoticon_button) { border-radius: 999px !important; min-height: 36px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; padding: 0 14px !important; }
@@ -629,8 +630,8 @@ html.dv .filter_ctn.inventory_filters .filter_control_ctn { flex: 1 0 100%; widt
 html.dv input.filter_search_box { width: 100% !important; height: 42px !important; box-sizing: border-box !important; }
 html.dv .filter_tag_button { float: none !important; margin: 0 !important; min-height: 40px; }
 /* The two sorts of offers, side by side in one shape. */
-html.dv div:has(> a[href*="/tradeoffers/sent"]) { display: flex !important; flex-wrap: nowrap !important; gap: 8px !important; height: auto !important; }
-html.dv div:has(> a[href*="/tradeoffers/sent"]) > a[href*="/tradeoffers"] {
+html.dv.dv-trades div:has(> a[href*="/tradeoffers/sent"]) { display: flex !important; flex-wrap: nowrap !important; gap: 8px !important; height: auto !important; }
+html.dv.dv-trades div:has(> a[href*="/tradeoffers/sent"]) > a[href*="/tradeoffers"] {
     flex: 1 1 0 !important;
     min-width: 0 !important;
     width: auto !important;
@@ -653,7 +654,7 @@ html.dv-trades .profile_small_header_bg, html.dv-trades .profile_small_header_te
 /* ---------------------------------------------------------------- the account */
 /* The sections of the account: a list of rows, not words strewn about. The script marks it. */
 html.dv .dv-menu { display: flex !important; flex-direction: column !important; gap: 4px !important; height: auto !important; width: auto !important; float: none !important; margin: 0 0 12px !important; }
-html.dv .dv-menu .dv-flat { display: contents !important; }
+html.dv .dv-menu .dv-flat:not([style*="display: none"]):not([style*="display:none"]) { display: contents !important; }
 html.dv .dv-menu a {
     display: flex !important;
     align-items: center !important;

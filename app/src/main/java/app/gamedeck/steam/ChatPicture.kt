@@ -34,6 +34,7 @@ class ChatPicture(context: Context, attributes: AttributeSet?) : ImageView(conte
 
     override fun setImageDrawable(drawable: Drawable?) {
         super.setImageDrawable(drawable)
-        if (drawable != null) arrived?.also { arrived = null }?.invoke()
+        // An empty bitmap stands in while the picture is read.
+        if (drawable != null && drawable.intrinsicWidth > 0) arrived?.also { arrived = null }?.invoke()
     }
 }
