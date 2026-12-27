@@ -258,7 +258,7 @@
     <string name="game_chat">好友与聊天</string>
     <string name="game_guides">指南</string>
     <string name="game_minimise">最小化游戏</string>
-    <string name="game_return">%1$s · 返回游戏</string>
+    <string name="game_return_action">返回游戏</string>
     <string name="keyboard">键盘</string>
     <string name="quit_game">退出游戏</string>
     <string name="quit_question">要退出游戏吗？未保存的进度将丢失。</string>
@@ -338,6 +338,9 @@
     <string name="up_to_date">已是最新版本</string>
     <string name="update_facts">版本 %1$s\n下载大小：%2$s</string>
     <string name="update_new">更新内容</string>
+    <!-- What is new in this build, and the file of the release that says it in this language. -->
+    <string name="release_notes">界面更整洁：页面适配手机屏幕，聊天和 Steam 页面更易用，按钮占用空间更小</string>
+    <string name="release_notes_file">notes-zh-CN.txt</string>
     <string name="install">安装</string>
     <string name="open_settings">打开设置</string>
     <string name="install_permission">安装 Deviant 的更新需要您在 Android 中授权。请在下一个界面开启权限，返回后再次点按更新按钮。</string>
@@ -464,6 +467,8 @@
     <string name="game_released">发行日期</string>
     <string name="game_genres">类型</string>
     <string name="game_requirements">系统需求</string>
+    <string name="game_requirements_min">最低配置</string>
+    <string name="game_requirements_rec">推荐配置</string>
     <string name="game_languages">语言</string>
     <string name="game_reviews">评测</string>
     <string name="game_all_reviews">全部评测</string>
@@ -494,6 +499,7 @@
     <string name="chat_voice_input">语音输入</string>
     <string name="chat_listening">正在听…</string>
     <string name="chat_no_speech">语音输入失败</string>
+    <string name="chat_heard_nothing">没有听到声音</string>
     <string-array name="chat_quick">
         <item>好的</item>
         <item>不行</item>
@@ -671,6 +677,7 @@
     <string name="chat_attach">添加</string>
     <string name="chat_react">添加回应</string>
     <string name="chat_copy">复制</string>
+    <string name="chat_copy_link">复制链接</string>
     <string name="chat_discard">删除未发送的消息</string>
     <string name="chat_trade">交易报价</string>
     <string name="chat_muted">已静音</string>

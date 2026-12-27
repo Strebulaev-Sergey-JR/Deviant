@@ -88,6 +88,9 @@
             return;
         }
         apply();
+        // The points shop is laid out for phones already. Its long rows stick out by a little, and a
+        // wider page only makes its carousels stick out further, until nothing can be read.
+        if (page.classList.contains('dv-points')) return;
         var need = Math.min(needed(), MOST);
         // A few steps at most: a page that grows with its viewport would otherwise never stop.
         if (need > width + 1 && steps < 5) {

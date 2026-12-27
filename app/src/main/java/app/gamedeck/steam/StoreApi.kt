@@ -90,7 +90,8 @@ class Product(
     val publishers: String,
     val released: String,
     val genres: String,
-    val requirements: String,
+    val minimum: String,
+    val recommended: String,
     val languages: String,
     val trailers: List<Trailer>,
     val needs: Needs,
@@ -389,9 +390,8 @@ class StoreApi(private val context: Context, private val session: Session) {
             publishers = words("publishers"),
             released = data.optJSONObject("release_date")?.optString("date").orEmpty(),
             genres = data.optJSONArray("genres").objects().joinToString(", ") { it.optString("description") },
-            requirements = data.optJSONObject("pc_requirements")?.let {
-                it.optString("minimum") + it.optString("recommended")
-            }.orEmpty(),
+            minimum = data.optJSONObject("pc_requirements")?.optString("minimum").orEmpty(),
+            recommended = data.optJSONObject("pc_requirements")?.optString("recommended").orEmpty(),
             languages = data.optString("supported_languages"),
             trailers = data.optJSONArray("movies").objects().mapNotNull {
                 val stream = it.optString("hls_h264").ifEmpty { it.optJSONObject("mp4")?.optString("max").orEmpty() }

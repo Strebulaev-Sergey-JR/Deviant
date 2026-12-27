@@ -258,7 +258,7 @@
     <string name="game_chat">Друзі та чат</string>
     <string name="game_guides">Посібники</string>
     <string name="game_minimise">Згорнути гру</string>
-    <string name="game_return">%1$s · Повернутися до гри</string>
+    <string name="game_return_action">Повернутися в гру</string>
     <string name="keyboard">Клавіатура</string>
     <string name="quit_game">Вийти з гри</string>
     <string name="quit_question">Вийти з гри? Незбережений поступ буде втрачено.</string>
@@ -338,6 +338,9 @@
     <string name="up_to_date">У тебе остання версія</string>
     <string name="update_facts">Версія %1$s\nРозмір завантаження: %2$s</string>
     <string name="update_new">Що нового</string>
+    <!-- What is new in this build, and the file of the release that says it in this language. -->
+    <string name="release_notes">Охайніший інтерфейс: сторінки вміщуються на екрані, чатом і сторінками Steam зручніше користуватися, кнопки займають менше місця</string>
+    <string name="release_notes_file">notes-uk.txt</string>
     <string name="install">Установити</string>
     <string name="open_settings">Відкрити налаштування</string>
     <string name="install_permission">Android потребує вашого дозволу на встановлення оновлень із Deviant. Увімкніть його на наступному екрані, поверніться та знову натисніть кнопку оновлення.</string>
@@ -464,6 +467,8 @@
     <string name="game_released">Дата виходу</string>
     <string name="game_genres">Жанр</string>
     <string name="game_requirements">Системні вимоги</string>
+    <string name="game_requirements_min">Мінімальні</string>
+    <string name="game_requirements_rec">Рекомендовані</string>
     <string name="game_languages">Мови</string>
     <string name="game_reviews">Відгуки</string>
     <string name="game_all_reviews">Усі відгуки</string>
@@ -494,6 +499,7 @@
     <string name="chat_voice_input">Диктувати</string>
     <string name="chat_listening">Слухаю…</string>
     <string name="chat_no_speech">Голосове введення не спрацювало</string>
+    <string name="chat_heard_nothing">Нічого не чути</string>
     <string-array name="chat_quick">
         <item>Так</item>
         <item>Ні</item>
@@ -671,6 +677,7 @@
     <string name="chat_attach">Додати</string>
     <string name="chat_react">Поставити реакцію</string>
     <string name="chat_copy">Копіювати</string>
+    <string name="chat_copy_link">Копіювати посилання</string>
     <string name="chat_discard">Видалити ненадіслане</string>
     <string name="chat_trade">Пропозиція обміну</string>
     <string name="chat_muted">Без звуку</string>

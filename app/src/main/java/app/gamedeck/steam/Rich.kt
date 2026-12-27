@@ -38,7 +38,8 @@ class Rich(
         // Sent live, a sticker comes as a command.
         private val STICKER = Regex("""\[sticker\s+type="([^"]+)"[^\]]*\](?:\[/sticker\])?|^/sticker (.+)$""")
         private val FACE = Regex("""\[emoticon\]([A-Za-z0-9_]+)\[/emoticon\]|\u02D0([A-Za-z0-9_]+)\u02D0""")
-        private val IMAGE = Regex("""\[img\s+src=([^\]\s]+)[^\]]*\](?:\[/img\])?|\[img\]([^\[]+)\[/img\]""")
+        // What stands between the marks of a picture is its address once more, and is taken with them.
+        private val IMAGE = Regex("""\[img\s+src="?([^\]\s"]+)"?[^\]]*\](?:[^\[]*\[/img\])?|\[img\]([^\[]+)\[/img\]""")
         private val UPLOAD = Regex("""https://(?:images\.steamusercontent\.com|steamuserimages-a\.akamaihd\.net)/ugc/[^\s\[\]]+""")
         private val ADDRESS = Regex("""\[url=([^\]]+)\]([^\[]*)\[/url\]""")
         private val STEAMS = Regex("""https://[^/]*(?:steamusercontent\.com|steamstatic\.com|steamuserimages-a\.akamaihd\.net)/.*""")
@@ -115,7 +116,10 @@ class Rich(
             val upload = if (picture == null) UPLOAD.find(words) else null
             if (upload != null) picture = upload.value
             if (picture != null && STEAMS.matches(picture)) {
-                words = words.removeRange(marked?.range ?: upload!!.range).trim()
+                words = words.removeRange(marked?.range ?: upload!!.range)
+                // Nor is its address left where it was written beside the picture.
+                val file = picture.substringBefore('?')
+                words = UPLOAD.replace(words) { if (it.value.substringBefore('?') == file) "" else it.value }.trim()
             } else {
                 picture = null
             }

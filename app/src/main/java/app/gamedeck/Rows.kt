@@ -12,9 +12,10 @@ import android.widget.TextView
  * Fills a column with titled groups of rows. The settings, a game's page and the menu inside a game
  * are all made of these, so they look and behave alike. What a row shows is asked for again by
  * [refresh], which leaves the rows, the place on the page and a gamepad's focus where they are.
- * [compact] rows are lower, for a menu that has to fit on a phone held sideways.
+ * [compact] rows are lower, for a menu that has to fit on a phone held sideways; [low] ones are lower
+ * still and in smaller letters, for the menu that is opened over a running game.
  */
-class Rows(private val column: LinearLayout, private val compact: Boolean = false) {
+class Rows(private val column: LinearLayout, private val compact: Boolean = false, private val low: Boolean = false) {
     private val context = column.context
     private val inflater = LayoutInflater.from(context)
     private val updates = ArrayList<() -> Unit>()
@@ -40,7 +41,7 @@ class Rows(private val column: LinearLayout, private val compact: Boolean = fals
         group = inflater.inflate(R.layout.row_group, column, false) as LinearLayout
         group.clipToOutline = true
         if (title == null && column.childCount > 0) {
-            (group.layoutParams as LinearLayout.LayoutParams).topMargin = column.px(if (compact) 8 else 12)
+            (group.layoutParams as LinearLayout.LayoutParams).topMargin = column.px(if (low) 6 else if (compact) 8 else 12)
         }
         column.addView(group)
     }
@@ -114,6 +115,19 @@ class Rows(private val column: LinearLayout, private val compact: Boolean = fals
             row.minimumHeight = row.px(42)
             row.setPadding(row.paddingLeft, row.px(4), row.paddingRight, row.px(4))
             (row.findViewById<View>(R.id.row_value).layoutParams as LinearLayout.LayoutParams).topMargin = 0
+        }
+        if (low) {
+            row.minimumHeight = row.px(36)
+            row.setPadding(row.paddingLeft, row.px(2), row.paddingRight, row.px(2))
+            row.findViewById<View>(R.id.row_icon).layoutParams.run {
+                width = row.px(20)
+                height = row.px(20)
+            }
+            row.findViewById<TextView>(R.id.row_name).textSize = 14f
+            row.findViewById<TextView>(R.id.row_note).run {
+                textSize = 12f
+                (layoutParams as LinearLayout.LayoutParams).topMargin = 0
+            }
         }
         group.addView(row)
         return row

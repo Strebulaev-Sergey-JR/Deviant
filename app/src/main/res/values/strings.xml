@@ -262,7 +262,7 @@
     <string name="game_chat">Friends and chat</string>
     <string name="game_guides">Guides</string>
     <string name="game_minimise">Minimise game</string>
-    <string name="game_return">%1$s · Back to the game</string>
+    <string name="game_return_action">Back to the game</string>
     <string name="keyboard">Keyboard</string>
     <string name="quit_game">Quit game</string>
     <string name="quit_question">Quit the game? Unsaved progress will be lost.</string>
@@ -342,6 +342,9 @@
     <string name="up_to_date">You have the latest version</string>
     <string name="update_facts">Version %1$s\nDownload size: %2$s</string>
     <string name="update_new">What’s new</string>
+    <!-- What is new in this build, and the file of the release that says it in this language. -->
+    <string name="release_notes">A tidier interface: pages fit the phone, chat and Steam pages are easier to use, buttons take less room</string>
+    <string name="release_notes_file">notes.txt</string>
     <string name="install">Install</string>
     <string name="open_settings">Open settings</string>
     <string name="install_permission">Android needs your permission to install updates from Deviant. Turn it on in the next screen, come back and tap the update button again.</string>
@@ -468,6 +471,8 @@
     <string name="game_released">Release date</string>
     <string name="game_genres">Genre</string>
     <string name="game_requirements">System requirements</string>
+    <string name="game_requirements_min">Minimum</string>
+    <string name="game_requirements_rec">Recommended</string>
     <string name="game_languages">Languages</string>
     <string name="game_reviews">Reviews</string>
     <string name="game_all_reviews">All reviews</string>
@@ -498,6 +503,7 @@
     <string name="chat_voice_input">Dictate</string>
     <string name="chat_listening">Listening…</string>
     <string name="chat_no_speech">Voice input did not work</string>
+    <string name="chat_heard_nothing">Nothing was heard</string>
     <string-array name="chat_quick">
         <item>Yes</item>
         <item>No</item>
@@ -675,6 +681,7 @@
     <string name="chat_attach">Attach</string>
     <string name="chat_react">Add a reaction</string>
     <string name="chat_copy">Copy</string>
+    <string name="chat_copy_link">Copy link</string>
     <string name="chat_discard">Delete unsent message</string>
     <string name="chat_trade">Trade offer</string>
     <string name="chat_muted">Muted</string>

@@ -258,7 +258,7 @@
     <string name="game_chat">친구 및 채팅</string>
     <string name="game_guides">가이드</string>
     <string name="game_minimise">게임 최소화</string>
-    <string name="game_return">%1$s · 게임으로 돌아가기</string>
+    <string name="game_return_action">게임으로 돌아가기</string>
     <string name="keyboard">키보드</string>
     <string name="quit_game">게임 종료</string>
     <string name="quit_question">게임을 종료할까요? 저장하지 않은 진행 상황은 사라집니다.</string>
@@ -338,6 +338,9 @@
     <string name="up_to_date">최신 버전입니다</string>
     <string name="update_facts">버전 %1$s\n다운로드 크기: %2$s</string>
     <string name="update_new">새로운 기능</string>
+    <!-- What is new in this build, and the file of the release that says it in this language. -->
+    <string name="release_notes">화면을 정리했습니다. 페이지가 휴대전화에 맞고, 채팅과 Steam 페이지가 더 편해졌으며, 버튼이 자리를 덜 차지합니다</string>
+    <string name="release_notes_file">notes-ko.txt</string>
     <string name="install">설치</string>
     <string name="open_settings">설정 열기</string>
     <string name="install_permission">Deviant에서 업데이트를 설치하려면 Android 권한이 필요합니다. 다음 화면에서 허용한 뒤 돌아와 업데이트 버튼을 다시 누르세요.</string>
@@ -464,6 +467,8 @@
     <string name="game_released">출시일</string>
     <string name="game_genres">장르</string>
     <string name="game_requirements">시스템 요구 사항</string>
+    <string name="game_requirements_min">최소</string>
+    <string name="game_requirements_rec">권장</string>
     <string name="game_languages">언어</string>
     <string name="game_reviews">평가</string>
     <string name="game_all_reviews">모든 평가</string>
@@ -494,6 +499,7 @@
     <string name="chat_voice_input">음성 입력</string>
     <string name="chat_listening">듣는 중…</string>
     <string name="chat_no_speech">음성 입력에 실패했습니다</string>
+    <string name="chat_heard_nothing">아무 소리도 듣지 못했습니다</string>
     <string-array name="chat_quick">
         <item>네</item>
         <item>아니요</item>
@@ -671,6 +677,7 @@
     <string name="chat_attach">첨부</string>
     <string name="chat_react">반응 남기기</string>
     <string name="chat_copy">복사</string>
+    <string name="chat_copy_link">링크 복사</string>
     <string name="chat_discard">보내지 못한 메시지 삭제</string>
     <string name="chat_trade">거래 제안</string>
     <string name="chat_muted">음소거됨</string>

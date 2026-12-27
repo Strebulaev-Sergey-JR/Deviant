@@ -3,7 +3,6 @@ package app.gamedeck.play
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
-import android.content.res.ColorStateList
 import android.net.ConnectivityManager
 import android.view.View
 import android.view.ViewGroup
@@ -25,7 +24,6 @@ import app.gamedeck.light.Tree
 import app.gamedeck.px
 import app.gamedeck.refused
 import app.gamedeck.showFullscreen
-import app.gamedeck.themed
 import `in`.dragonbra.javasteam.enums.EResult
 import org.json.JSONObject
 import java.io.File
@@ -204,13 +202,12 @@ fun Activity.showAchievements(appId: Int, game: String, closed: () -> Unit = {})
                 if (share != null) text = getString(R.string.achievement_share, numbers.format(share.toDouble()))
             }
             val picture = row.findViewById<ImageView>(R.id.achievement_icon)
+            // Behind the picture is a lock, which stays where there is none to be had.
             if (one.icon.isEmpty()) {
                 picture.tag = null
-                picture.imageTintList = ColorStateList.valueOf(themed(R.attr.textMuted))
-                picture.setImageResource(R.drawable.ic_lock)
+                picture.setImageDrawable(null)
             } else {
-                picture.imageTintList = null
-                images.plain(picture, "https://cdn.steamstatic.com/steamcommunity/public/images/apps/$appId/${one.icon}", parent.px(48))
+                images.plain(picture, "https://cdn.steamstatic.com/steamcommunity/public/images/apps/$appId/${one.icon}", parent.px(40))
             }
             return row
         }

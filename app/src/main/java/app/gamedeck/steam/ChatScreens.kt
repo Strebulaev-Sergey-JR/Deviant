@@ -3,6 +3,7 @@ package app.gamedeck.steam
 import android.app.Activity
 import android.net.Uri
 import android.view.View
+import android.widget.ImageView
 import app.gamedeck.Images
 import app.gamedeck.Library
 import app.gamedeck.px
@@ -49,7 +50,10 @@ class Talk(page: SteamPage, val peer: Peer, title: String) : Screen(page) {
             override fun gameName(appId: Int) = page.owned(appId)?.name
             override fun join(appId: Int, connect: String) = page.join(appId, connect)
             override fun games() = Library.cached(page.activity, page.session.steamId)
-                .filter { it.lastPlayed > 0 }.sortedByDescending { it.lastPlayed }.take(20).map { it.appId to it.name }
+                .sortedByDescending { it.lastPlayed }.map { it.appId to it.name }
+            override fun gamePicture(view: ImageView, appId: Int) {
+                page.owned(appId)?.let { page.images.header(view, it) }
+            }
             override fun describe(error: Throwable) = page.describe(error)
             override fun left() {
                 page.back()
@@ -58,6 +62,9 @@ class Talk(page: SteamPage, val peer: Peer, title: String) : Screen(page) {
         page.chat, peer, title,
     )
     override val view: View get() = conversation.view
+
+    /** Who this is with, for the bar. */
+    val header: View = conversation.header()
 
     /** The friend's name may be learnt only after the conversation is opened. */
     override val title: String get() = conversation.name

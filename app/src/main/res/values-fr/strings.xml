@@ -258,7 +258,7 @@
     <string name="game_chat">Amis et chat</string>
     <string name="game_guides">Guides</string>
     <string name="game_minimise">Réduire le jeu</string>
-    <string name="game_return">%1$s · Revenir au jeu</string>
+    <string name="game_return_action">Revenir au jeu</string>
     <string name="keyboard">Clavier</string>
     <string name="quit_game">Quitter le jeu</string>
     <string name="quit_question">Quitter le jeu ? La progression non sauvegardée sera perdue.</string>
@@ -338,6 +338,9 @@
     <string name="up_to_date">Vous avez la dernière version</string>
     <string name="update_facts">Version %1$s\nTaille du téléchargement : %2$s</string>
     <string name="update_new">Nouveautés</string>
+    <!-- What is new in this build, and the file of the release that says it in this language. -->
+    <string name="release_notes">Une interface plus nette : les pages tiennent sur le téléphone, le chat et les pages Steam sont plus faciles à utiliser, les boutons prennent moins de place</string>
+    <string name="release_notes_file">notes-fr.txt</string>
     <string name="install">Installer</string>
     <string name="open_settings">Ouvrir les paramètres</string>
     <string name="install_permission">Android demande votre autorisation pour installer les mises à jour depuis Deviant. Activez-la sur l’écran suivant, revenez et touchez à nouveau le bouton de mise à jour.</string>
@@ -464,6 +467,8 @@
     <string name="game_released">Date de sortie</string>
     <string name="game_genres">Genre</string>
     <string name="game_requirements">Configuration requise</string>
+    <string name="game_requirements_min">Minimale</string>
+    <string name="game_requirements_rec">Recommandée</string>
     <string name="game_languages">Langues</string>
     <string name="game_reviews">Évaluations</string>
     <string name="game_all_reviews">Toutes les évaluations</string>
@@ -494,6 +499,7 @@
     <string name="chat_voice_input">Dicter</string>
     <string name="chat_listening">J’écoute…</string>
     <string name="chat_no_speech">La saisie vocale n’a pas marché</string>
+    <string name="chat_heard_nothing">Rien n’a été entendu</string>
     <string-array name="chat_quick">
         <item>Oui</item>
         <item>Non</item>
@@ -671,6 +677,7 @@
     <string name="chat_attach">Joindre</string>
     <string name="chat_react">Réagir</string>
     <string name="chat_copy">Copier</string>
+    <string name="chat_copy_link">Copier le lien</string>
     <string name="chat_discard">Supprimer le message non envoyé</string>
     <string name="chat_trade">Offre d\'échange</string>
     <string name="chat_muted">En sourdine</string>

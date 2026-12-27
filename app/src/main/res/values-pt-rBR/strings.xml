@@ -258,7 +258,7 @@
     <string name="game_chat">Amigos e chat</string>
     <string name="game_guides">Guias</string>
     <string name="game_minimise">Minimizar jogo</string>
-    <string name="game_return">%1$s · Voltar ao jogo</string>
+    <string name="game_return_action">Voltar ao jogo</string>
     <string name="keyboard">Teclado</string>
     <string name="quit_game">Sair do jogo</string>
     <string name="quit_question">Sair do jogo? O progresso não salvo será perdido.</string>
@@ -338,6 +338,9 @@
     <string name="up_to_date">Você tem a versão mais recente</string>
     <string name="update_facts">Versão %1$s\nTamanho do download: %2$s</string>
     <string name="update_new">Novidades</string>
+    <!-- What is new in this build, and the file of the release that says it in this language. -->
+    <string name="release_notes">Interface mais organizada: as páginas cabem no celular, o chat e as páginas do Steam ficaram mais fáceis de usar e os botões ocupam menos espaço</string>
+    <string name="release_notes_file">notes-pt-BR.txt</string>
     <string name="install">Instalar</string>
     <string name="open_settings">Abrir configurações</string>
     <string name="install_permission">O Android precisa da sua permissão para instalar atualizações pelo Deviant. Ative-a na próxima tela, volte e toque novamente no botão de atualizar.</string>
@@ -464,6 +467,8 @@
     <string name="game_released">Data de lançamento</string>
     <string name="game_genres">Gênero</string>
     <string name="game_requirements">Requisitos de sistema</string>
+    <string name="game_requirements_min">Mínimos</string>
+    <string name="game_requirements_rec">Recomendados</string>
     <string name="game_languages">Idiomas</string>
     <string name="game_reviews">Análises</string>
     <string name="game_all_reviews">Todas as análises</string>
@@ -494,6 +499,7 @@
     <string name="chat_voice_input">Ditar</string>
     <string name="chat_listening">Ouvindo…</string>
     <string name="chat_no_speech">A digitação por voz não funcionou</string>
+    <string name="chat_heard_nothing">Nada foi ouvido</string>
     <string-array name="chat_quick">
         <item>Sim</item>
         <item>Não</item>
@@ -671,6 +677,7 @@
     <string name="chat_attach">Anexar</string>
     <string name="chat_react">Reagir</string>
     <string name="chat_copy">Copiar</string>
+    <string name="chat_copy_link">Copiar link</string>
     <string name="chat_discard">Excluir mensagem não enviada</string>
     <string name="chat_trade">Proposta de troca</string>
     <string name="chat_muted">Silenciado</string>

@@ -258,7 +258,7 @@
     <string name="game_chat">フレンドとチャット</string>
     <string name="game_guides">ガイド</string>
     <string name="game_minimise">ゲームを最小化</string>
-    <string name="game_return">%1$s · ゲームに戻る</string>
+    <string name="game_return_action">ゲームに戻る</string>
     <string name="keyboard">キーボード</string>
     <string name="quit_game">ゲームを終了</string>
     <string name="quit_question">ゲームを終了しますか？保存していない進行状況は失われます。</string>
@@ -338,6 +338,9 @@
     <string name="up_to_date">最新版です</string>
     <string name="update_facts">バージョン %1$s\nダウンロードサイズ：%2$s</string>
     <string name="update_new">新機能</string>
+    <!-- What is new in this build, and the file of the release that says it in this language. -->
+    <string name="release_notes">画面を整理しました。ページがスマホに収まり、チャットと Steam のページが使いやすくなり、ボタンも小さくなりました</string>
+    <string name="release_notes_file">notes-ja.txt</string>
     <string name="install">インストール</string>
     <string name="open_settings">設定を開く</string>
     <string name="install_permission">Deviant からアップデートをインストールするには、Android で許可が必要です。次の画面で許可し、戻ってからもう一度更新ボタンをタップしてください。</string>
@@ -464,6 +467,8 @@
     <string name="game_released">リリース日</string>
     <string name="game_genres">ジャンル</string>
     <string name="game_requirements">システム要件</string>
+    <string name="game_requirements_min">最低</string>
+    <string name="game_requirements_rec">推奨</string>
     <string name="game_languages">対応言語</string>
     <string name="game_reviews">レビュー</string>
     <string name="game_all_reviews">すべてのレビュー</string>
@@ -494,6 +499,7 @@
     <string name="chat_voice_input">音声入力</string>
     <string name="chat_listening">聞き取り中…</string>
     <string name="chat_no_speech">音声入力に失敗しました</string>
+    <string name="chat_heard_nothing">声が聞き取れませんでした</string>
     <string-array name="chat_quick">
         <item>はい</item>
         <item>いいえ</item>
@@ -671,6 +677,7 @@
     <string name="chat_attach">追加</string>
     <string name="chat_react">リアクションする</string>
     <string name="chat_copy">コピー</string>
+    <string name="chat_copy_link">リンクをコピー</string>
     <string name="chat_discard">未送信メッセージを削除</string>
     <string name="chat_trade">トレードオファー</string>
     <string name="chat_muted">ミュート中</string>

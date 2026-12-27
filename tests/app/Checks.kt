@@ -8,6 +8,9 @@ import app.gamedeck.play.ReadyPads
 import app.gamedeck.play.Scripts
 import app.gamedeck.play.Suspects
 import app.gamedeck.play.Unity
+import app.gamedeck.steam.Requirements
+import app.gamedeck.steam.Requirements.Line
+import app.gamedeck.steam.Rich
 import java.io.File
 import java.nio.file.Files
 import kotlin.math.abs
@@ -33,6 +36,19 @@ private fun starts(bad: Set<Own>, offered: Set<Own> = Own.entries.toSet(), toget
         if (known.suspected(took).isNotEmpty()) known = if (fails) known.failed(took) else known.good(took)
     }
     return all to known
+}
+
+private fun requirements() {
+    same(
+        "what the store says of a computer",
+        Requirements.lines(
+            "<strong>Minimum:</strong><br><ul class=\"bb_ul\"><li>Requires a 64-bit system<br></li>" +
+                "<li><strong>OS *:</strong> Windows 10<br></li><li><strong>Memory</strong>: 12&nbsp;GB<br></li></ul>",
+        ),
+        listOf(Line(null, "Requires a 64-bit system"), Line("OS", "Windows 10"), Line("Memory", "12 GB")),
+    )
+    same("a label apart from its words", Requirements.lines("<strong>Notes:</strong><br><strong>Sound:</strong><br>Any &amp; all"), listOf(Line("Sound", "Any & all")))
+    same("nothing at all", Requirements.lines(""), emptyList<Line>())
 }
 
 private fun suspects() {
@@ -117,11 +133,21 @@ private fun pads() {
                 }
             }
         }
+        // A stick is pushed hard and past its ring: what is pressed for itself stands well clear of it.
+        if (name == "pad") {
+            val sticks = controls.filter { it.kind == Control.Kind.STICK }
+            val others = controls.filter { it.kind == Control.Kind.CROSS || it.does == "L3" || it.does == "R3" }
+            for (stick in sticks) for (other in others) {
+                val gap = between(stick, other, ReadyPads.WIDTH, ReadyPads.HEIGHT)
+                same("$name $number: whether ${other.does} is clear of ${stick.does}, by $gap", gap >= CLEAR, true)
+            }
+        }
         same("$name $number: something twice", controls.map { it.kind to it.does }.toSet().size, controls.size)
     }
 }
 
 private const val APART = 6f
+private const val CLEAR = 24f
 
 /** A file for Windows as far as the word that says for which processor it is. */
 private fun library(machine: Int) = ByteArray(0x100).also {
@@ -182,12 +208,32 @@ private fun presses() {
 }
 
 /** What the app decides by itself and needs no phone for. */
+/** A picture of a message is shown, and its address is not written beside it. */
+private fun pictures() {
+    val address = "https://images.steamusercontent.com/ugc/1/ABC/"
+    for (message in listOf(
+        address,
+        "[img src=$address][/img]",
+        "[img src=$address height=20 width=10]$address[/img]",
+        "[img src=\"$address\"][url=$address]$address[/url][/img]",
+        "[img src=$address][/img] $address",
+        "[url=$address][img src=$address]$address[/img][/url]",
+    )) {
+        val shown = Rich.of(message)
+        same("the picture of $message", shown.picture, address)
+        same("the words of $message", shown.body, "")
+    }
+    same("words beside a picture", Rich.of("look [img src=$address]$address[/img]").body, "look")
+}
+
 fun main() {
     suspects()
+    requirements()
     arguments()
     csharp()
     pads()
     presses()
+    pictures()
     println(if (failed == 0) "all right" else "$failed wrong")
     exitProcess(if (failed == 0) 0 else 1)
 }

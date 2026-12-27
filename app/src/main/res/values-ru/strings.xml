@@ -258,7 +258,7 @@
     <string name="game_chat">Друзья и чат</string>
     <string name="game_guides">Руководства</string>
     <string name="game_minimise">Свернуть игру</string>
-    <string name="game_return">%1$s · Вернуться в игру</string>
+    <string name="game_return_action">Вернуться в игру</string>
     <string name="keyboard">Клавиатура</string>
     <string name="quit_game">Выйти из игры</string>
     <string name="quit_question">Выйти из игры? Несохранённый прогресс пропадёт.</string>
@@ -338,6 +338,9 @@
     <string name="up_to_date">Установлена последняя версия</string>
     <string name="update_facts">Версия %1$s\nРазмер загрузки: %2$s</string>
     <string name="update_new">Что нового</string>
+    <!-- What is new in this build, and the file of the release that says it in this language. -->
+    <string name="release_notes">Интерфейс стал аккуратнее: страницы помещаются на экране, чатом и страницами Steam удобнее пользоваться, кнопки занимают меньше места</string>
+    <string name="release_notes_file">notes-ru.txt</string>
     <string name="install">Установить</string>
     <string name="open_settings">Открыть настройки</string>
     <string name="install_permission">Android требует ваше разрешение на установку обновлений из Deviant. Включите его на следующем экране, вернитесь и снова нажмите кнопку обновления.</string>
@@ -464,6 +467,8 @@
     <string name="game_released">Дата выхода</string>
     <string name="game_genres">Жанр</string>
     <string name="game_requirements">Системные требования</string>
+    <string name="game_requirements_min">Минимальные</string>
+    <string name="game_requirements_rec">Рекомендованные</string>
     <string name="game_languages">Языки</string>
     <string name="game_reviews">Отзывы</string>
     <string name="game_all_reviews">Все отзывы</string>
@@ -494,6 +499,7 @@
     <string name="chat_voice_input">Диктовать</string>
     <string name="chat_listening">Слушаю…</string>
     <string name="chat_no_speech">Голосовой ввод не сработал</string>
+    <string name="chat_heard_nothing">Ничего не слышно</string>
     <string-array name="chat_quick">
         <item>Да</item>
         <item>Нет</item>
@@ -671,6 +677,7 @@
     <string name="chat_attach">Добавить</string>
     <string name="chat_react">Поставить реакцию</string>
     <string name="chat_copy">Копировать</string>
+    <string name="chat_copy_link">Копировать ссылку</string>
     <string name="chat_discard">Удалить неотправленное</string>
     <string name="chat_trade">Предложение обмена</string>
     <string name="chat_muted">Без звука</string>

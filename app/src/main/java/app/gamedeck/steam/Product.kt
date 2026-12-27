@@ -1,9 +1,12 @@
 package app.gamedeck.steam
 
 import android.content.Intent
+import android.graphics.Typeface
 import android.os.Bundle
 import android.text.Html
+import android.text.SpannableStringBuilder
 import android.text.TextUtils
+import android.text.style.RelativeSizeSpan
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
@@ -39,6 +42,19 @@ class ProductPage(page: SteamPage, private val appId: Int) : Screen(page) {
     private val editionButtons = ArrayList<Pair<Button, Edition>>()
 
     private fun <T : View> part(id: Int): T = content.findViewById(id)
+
+    init {
+        content.setOnScrollChangeListener { _, _, _, _, _ -> head() }
+    }
+
+    /** The name stands under the picture; the bar says it only once that has scrolled out of sight. */
+    private fun head() {
+        val name = part<View>(R.id.product_name)
+        val next = product?.item?.name?.takeIf { name.bottom > 0 && content.scrollY >= name.bottom }.orEmpty()
+        if (next == title) return
+        title = next
+        page.retitled(this)
+    }
 
     override fun shown() {
         if (!asked) load() else buttons()
@@ -77,8 +93,7 @@ class ProductPage(page: SteamPage, private val appId: Int) : Screen(page) {
     private fun show(game: Product) {
         product = game
         val item = game.item
-        title = item.name
-        page.retitled(this)
+        head()
         showPicture(part(R.id.product_art), item.image, page.images, Int.MAX_VALUE)
         part<TextView>(R.id.product_name).text = item.name
         part<View>(R.id.product_kind).visibility = if (item.addon) View.VISIBLE else View.GONE
@@ -127,32 +142,70 @@ class ProductPage(page: SteamPage, private val appId: Int) : Screen(page) {
     private fun about(game: Product) {
         val words = part<TextView>(R.id.product_about)
         val brief = Html.fromHtml(game.about, Html.FROM_HTML_MODE_COMPACT).trim()
-        val whole = Html.fromHtml(game.details, Html.FROM_HTML_MODE_COMPACT).trim()
+        // Steam's headings are written much larger than the rest, which here they are not.
+        val rich = SpannableStringBuilder(Html.fromHtml(game.details, Html.FROM_HTML_MODE_COMPACT))
+        rich.getSpans(0, rich.length, RelativeSizeSpan::class.java).forEach(rich::removeSpan)
+        val whole = rich.trim()
         var open = false
-        words.text = brief
+        fun say() {
+            words.text = if (open) whole else brief
+            // Opened it is a block of its own, apart from what follows.
+            words.setBackgroundResource(if (open) R.drawable.bg_group else 0)
+            val edge = if (open) words.px(14) else 0
+            words.setPadding(edge, edge, edge, edge)
+        }
+        say()
         part<Button>(R.id.product_more).apply {
             visibility = if (whole.isEmpty()) View.GONE else View.VISIBLE
             setText(R.string.store_more_about)
             setOnClickListener {
                 open = !open
-                words.text = if (open) whole else brief
+                say()
                 setText(if (open) R.string.store_less else R.string.store_more_about)
             }
         }
     }
 
+    /** A card for the least a computer needs and one for what is advised, a labelled line each. */
     private fun requirements(game: Product) {
-        val needs = Html.fromHtml(game.requirements, Html.FROM_HTML_MODE_COMPACT).toString().trim()
-        val words = part<TextView>(R.id.product_requirements)
-        words.text = needs
+        val cards = part<LinearLayout>(R.id.product_requirements)
+        cards.removeAllViews()
+        val activity = page.activity
+        val sets = listOf(R.string.game_requirements_min to game.minimum, R.string.game_requirements_rec to game.recommended)
+        for ((name, html) in sets) {
+            val lines = Requirements.lines(html)
+            if (lines.isEmpty()) continue
+            val card = LinearLayout(activity, null, 0, R.style.Group)
+            val heading = TextView(activity, null, 0, R.style.Body).apply {
+                setText(name)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                isAccessibilityHeading = true
+                setPadding(px(16), px(10), px(16), px(10))
+            }
+            card.addView(heading)
+            for (line in lines) {
+                val row = activity.layoutInflater.inflate(R.layout.item_fact, card, false)
+                row.setPadding(row.paddingLeft, row.px(6), row.paddingRight, row.px(6))
+                row.findViewById<TextView>(R.id.fact_name).apply {
+                    text = line.label
+                    visibility = if (line.label == null) View.GONE else View.VISIBLE
+                }
+                row.findViewById<TextView>(R.id.fact_value).apply {
+                    text = line.value
+                    visibility = if (line.value.isEmpty()) View.GONE else View.VISIBLE
+                }
+                card.addView(row)
+            }
+            cards.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = cards.px(8) })
+        }
         part<Button>(R.id.product_requirements_title).apply {
-            visibility = if (needs.isEmpty()) View.GONE else View.VISIBLE
+            visibility = if (cards.childCount == 0) View.GONE else View.VISIBLE
             fun arrow() = setCompoundDrawablesRelativeWithIntrinsicBounds(
-                0, 0, if (words.visibility == View.VISIBLE) R.drawable.ic_up else R.drawable.ic_expand, 0,
+                0, 0, if (cards.visibility == View.VISIBLE) R.drawable.ic_up else R.drawable.ic_expand, 0,
             )
             arrow()
             setOnClickListener {
-                words.visibility = if (words.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                cards.visibility = if (cards.visibility == View.VISIBLE) View.GONE else View.VISIBLE
                 arrow()
             }
         }
@@ -348,11 +401,11 @@ class ProductPage(page: SteamPage, private val appId: Int) : Screen(page) {
     private fun shares(item: Item) {
         val activity = page.activity
         val link = "${SteamPage.STORE}/app/$appId/"
-        part<Button>(R.id.product_share).setOnClickListener {
+        part<View>(R.id.product_share).setOnClickListener {
             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
             activity.startActivity(Intent.createChooser(send, item.name))
         }
-        part<Button>(R.id.product_send).setOnClickListener {
+        part<View>(R.id.product_send).setOnClickListener {
             page.chat.friends { result ->
                 if (activity.isDestroyed) return@friends
                 result.onSuccess { roster ->

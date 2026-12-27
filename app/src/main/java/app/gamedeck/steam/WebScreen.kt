@@ -34,6 +34,9 @@ open class WebScreen(
 ) : Screen(page) {
     private var name = title
 
+    /** Whether whose page this is gets said over it; signing in and paying always say it. */
+    protected open val named: Boolean get() = true
+
     /** What the page followed to says it is, while there is a way back from it. */
     private var here: String? = null
     override val title: String? get() = here ?: name
@@ -47,6 +50,9 @@ open class WebScreen(
     val atCart get() = isCart(web?.url ?: address)
 
     private var last: String? = null
+
+    /** From the queue of recommendations until the page is no longer a game's or the queue's. */
+    private var queued = false
     private var header: View? = null
 
     /** What stands over the page is put away while it is read further down. */
@@ -196,6 +202,8 @@ open class WebScreen(
     private fun moved(view: WebView) {
         if (view !== web) return
         val at = view.url
+        val path = at?.let { Uri.parse(it).path }.orEmpty()
+        if (!path.startsWith("/explore") && !path.startsWith("/app/") && !path.startsWith("/agecheck")) queued = false
         here = if (!voice && view.canGoBack()) said(view) else null
         page.retitled(this)
         page.visited(at)
@@ -228,7 +236,7 @@ open class WebScreen(
         if (at != null) host.text = at
         // Signing in and paying always say whose page it is.
         val guarded = at != null && (at.startsWith("login.") || at.startsWith("checkout."))
-        host.visibility = if (at == null || folded && !guarded) View.GONE else View.VISIBLE
+        host.visibility = if (at == null || (folded || !named) && !guarded) View.GONE else View.VISIBLE
     }
 
     private fun said(view: WebView) = view.title?.replace(SITE_NAMES, "")?.trim()
@@ -274,6 +282,10 @@ open class WebScreen(
         }
         val app = SteamPage.appOf(to) ?: return false
         val from = web?.url?.let(Uri::parse)
+        // The queue of recommendations goes from game to game by Steam's own "next" button, which the
+        // app's screen of a game does not have: what the queue opens stays the website's page.
+        if (from != null && from.path.orEmpty().startsWith("/explore")) queued = true
+        if (queued) return false
         // The age check sends on to the game it was asked about.
         if (from != null && (SteamPage.appOf(from) == app || from.path.orEmpty().contains("agecheck"))) return false
         page.product(app)

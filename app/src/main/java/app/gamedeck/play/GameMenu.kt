@@ -88,7 +88,7 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
         caller = Ring.current
         talkRows = null
         if (talk == null && caller == null) return
-        val rows = Rows(left, compact = true)
+        val rows = Rows(left, compact = true, low = true)
         talkRows = rows
         rows.group()
         caller?.let { ringing ->
@@ -130,7 +130,7 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
         back.setText(wayBack)
         left.removeAllViews()
         right.removeAllViews()
-        return Rows(left, compact = true) to Rows(right, compact = true)
+        return Rows(left, compact = true, low = true) to Rows(right, compact = true, low = true)
     }
 
     private fun words(array: Int) = game.resources.getStringArray(array).asList()

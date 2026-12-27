@@ -5,7 +5,8 @@
     android:layout_height="match_parent"
     android:orientation="vertical">
 
-    <!-- Under the friend's name: their picture, whether they are about and whether they are writing. -->
+    <!-- Who this is with: their picture, whether they are about and whether they are writing. It
+         stands here until whoever shows the conversation takes it into a bar of its own. -->
     <LinearLayout
         android:id="@+id/talk_who"
         android:layout_width="match_parent"
@@ -18,8 +19,10 @@
         android:paddingBottom="4dp">
 
         <FrameLayout
+            android:id="@+id/talk_face"
             android:layout_width="36dp"
-            android:layout_height="36dp">
+            android:layout_height="36dp"
+            android:layout_marginEnd="10dp">
 
             <FrameLayout
                 android:layout_width="match_parent"
@@ -35,13 +38,28 @@
             </FrameLayout>
         </FrameLayout>
 
-        <TextView
-            android:id="@+id/talk_status"
-            style="@style/Note"
+        <LinearLayout
             android:layout_width="0dp"
-            android:layout_marginStart="12dp"
+            android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:maxLines="2" />
+            android:orientation="vertical">
+
+            <!-- Said here only in a bar; a name too long for it runs along. -->
+            <TextView
+                android:id="@+id/talk_name"
+                style="@style/PageTitle"
+                android:layout_width="match_parent"
+                android:ellipsize="marquee"
+                android:singleLine="true"
+                android:textSize="17sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/talk_status"
+                style="@style/Note"
+                android:layout_width="match_parent"
+                android:maxLines="2" />
+        </LinearLayout>
     </LinearLayout>
 
     <LinearLayout

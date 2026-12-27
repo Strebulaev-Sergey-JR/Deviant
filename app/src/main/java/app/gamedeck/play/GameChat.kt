@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.speech.RecognizerIntent
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -131,8 +132,21 @@ class GameChat(private val game: GameActivity, private val root: FrameLayout) {
         }
     }
 
-    /** The answer of the activity to what [pickPhoto] asked. */
+    private var dictating: ((String) -> Unit)? = null
+
+    /** Opens the phone's window for speaking; [done] hears what was said. Throws where there is none. */
+    fun dictate(ask: Intent, done: (String) -> Unit) {
+        dictating = done
+        game.startActivityForResult(ask, SPEECH)
+    }
+
+    /** The answer of the activity to what [pickPhoto] or [dictate] asked. */
     fun picked(code: Int, data: Intent?) {
+        if (code == SPEECH) {
+            val heard = dictating
+            dictating = null
+            data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { heard?.invoke(it) }
+        }
         if (code != PHOTO) return
         val done = picking
         picking = null
@@ -301,6 +315,7 @@ class GameChat(private val game: GameActivity, private val root: FrameLayout) {
     private companion object {
         const val MICROPHONE = 7
         const val PHOTO = 8
+        const val SPEECH = 9
         const val POPUP = 6_000L
         const val EVERY = 60_000L
     }
