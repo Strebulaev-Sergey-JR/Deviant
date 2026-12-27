@@ -202,6 +202,35 @@
         }
     }
 
+    // Under a status or a comment Steam strews a smiley, "Post" and a game to link: one row of them.
+    function composer(area) {
+        var home = null;
+        for (var up = area.parentElement, depth = 0; up && up !== document.body && depth < 5; up = up.parentElement, depth++) {
+            if (up.querySelectorAll('textarea').length > 1) return;
+            if (up.querySelector('.emoticon_button')) { home = up; break; }
+        }
+        if (!home || home.classList.contains('dv-composer')) return;
+        var found = Array.prototype.filter.call(home.querySelectorAll('.emoticon_button, button, select, input[type="submit"], a[class*="btn"], a.dv-pill, div.dv-pill'), function (element) {
+            return element.getBoundingClientRect().width > 0;
+        });
+        var controls = found.filter(function (element) {
+            return !found.some(function (other) { return other !== element && other.contains(element); });
+        });
+        if (controls.length < 2) return;
+        function flatten(element) {
+            for (var up = element.parentElement; up && up !== home; up = up.parentElement) up.classList.add('dv-flat');
+        }
+        var wide = area;
+        while (wide.parentElement !== home && !controls.some(function (c) { return wide.parentElement.contains(c); })) wide = wide.parentElement;
+        wide.classList.add('dv-wide');
+        flatten(wide);
+        controls.forEach(function (control) {
+            control.classList.add('dv-control');
+            flatten(control);
+        });
+        home.classList.add('dv-composer');
+    }
+
     // The news keep their bar as far down as the header the app does not show is high.
     function newsbar() {
         Array.prototype.forEach.call(document.querySelectorAll('div[style*="translateY("]'), function (bar) {
@@ -255,6 +284,7 @@
         fresh.forEach(function (element) {
             if (readable(element)) seen.add(element);
         });
+        Array.prototype.forEach.call(document.querySelectorAll('textarea'), composer);
         if (/^\/news\b/.test(path)) newsbar();
         searches();
     }

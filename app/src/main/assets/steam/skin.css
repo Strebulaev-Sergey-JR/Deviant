@@ -446,6 +446,14 @@ html.dv input.dv-bare, html.dv textarea.dv-bare {
 /* A field too narrow for its hint takes a line of its own. */
 html.dv .dv-wrap { flex-wrap: wrap !important; height: auto !important; row-gap: 8px; }
 html.dv .dv-wrap > .dv-wide { flex: 1 0 100% !important; max-width: 100% !important; width: auto !important; }
+/* A field with a smiley and buttons under it: the field across, the rest in one row. */
+html.dv .dv-composer { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 8px !important; height: auto !important; }
+html.dv .dv-composer .dv-flat { display: contents !important; }
+html.dv .dv-composer .dv-wide { flex: 1 0 100% !important; width: auto !important; margin: 0 !important; float: none !important; }
+html.dv .dv-composer .dv-control { flex: 0 1 auto !important; float: none !important; position: relative !important; margin: 0 !important; }
+html.dv .dv-composer .dv-control:not(.emoticon_button) { border-radius: 999px !important; min-height: 36px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; padding: 0 14px !important; }
+html.dv .dv-composer .emoticon_button.dv-control { width: 36px !important; height: 36px !important; flex: none !important; }
+html.dv .dv-composer .dv-control:not(.emoticon_button) > * { line-height: 18px !important; padding: 0 !important; }
 
 /* ---------------------------------------------------------------- what stands over a page */
 /* Steam leaves room for its own header and pictures under the app's bar. */
@@ -462,6 +470,20 @@ html.dv-shell .account_preferences .breadcrumbs { padding-top: 6px !important; }
 html.dv-shell h2.pageheader { margin: 2px 0 8px !important; padding: 0 !important; font-size: 18px !important; line-height: 24px !important; }
 html.dv-shell h2.pageheader::after { display: none !important; }
 html.dv-shell .page_title_area { margin-bottom: 8px !important; }
+
+/* ---------------------------------------------------------------- comments and statuses */
+html.dv .commentthread_area { background: transparent !important; border-radius: 0 !important; }
+html.dv .commentthread_entry { background: transparent !important; min-height: 0 !important; padding: 6px 8px !important; }
+html.dv .commentthread_entry_quotebox, html.dv .profile_comment_area .commentthread_entry_quotebox {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+}
+html.dv textarea.commentthread_textarea { min-height: 42px !important; box-sizing: border-box !important; width: 100% !important; }
+html.dv .commentthread_entry_submitlink { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+html.dv .commentthread_entry_submitlink .emoticon_button { margin: 0 !important; }
+html.dv .emoticon_button { border-radius: 50% !important; }
 
 /* ---------------------------------------------------------------- the community's front page */
 /* The app's tabs and chips say where one is, and each field says what it finds. */
