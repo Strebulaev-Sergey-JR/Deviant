@@ -40,13 +40,17 @@
                     android:paddingBottom="14dp">
 
                     <FrameLayout
-                        android:layout_width="52dp"
-                        android:layout_height="52dp">
+                        android:id="@+id/avatar_box"
+                        android:layout_width="58dp"
+                        android:layout_height="58dp"
+                        android:clickable="true"
+                        android:contentDescription="@string/avatar_title"
+                        android:focusable="true">
 
                         <TextView
                             android:id="@+id/avatar"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
+                            android:layout_width="52dp"
+                            android:layout_height="52dp"
                             android:background="@drawable/bg_step"
                             android:fontFamily="sans-serif-medium"
                             android:gravity="center"
@@ -56,16 +60,26 @@
 
                         <ImageView
                             android:id="@+id/avatar_picture"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
+                            android:layout_width="52dp"
+                            android:layout_height="52dp"
                             android:background="@drawable/bg_step"
                             android:importantForAccessibility="no" />
+                        <!-- Where the picture is chosen from. -->
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_gravity="bottom|end"
+                            android:background="@drawable/bg_circle"
+                            android:importantForAccessibility="no"
+                            android:padding="3dp"
+                            android:src="@drawable/ic_expand"
+                            android:tint="?attr/text" />
                     </FrameLayout>
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
+                        android:layout_marginStart="10dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -80,10 +94,12 @@
                         <TextView
                             android:id="@+id/account_state"
                             style="@style/Note"
+                            android:visibility="gone"
                             android:accessibilityLiveRegion="polite" />
                     </LinearLayout>
 
                     <ImageView
+                        android:id="@+id/account_more"
                         android:layout_width="20dp"
                         android:layout_height="20dp"
                         android:importantForAccessibility="no"

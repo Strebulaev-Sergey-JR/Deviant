@@ -763,7 +763,7 @@
     <string name="chat_react_sticker">Реакція стікером</string>
     <string name="chat_search_progress">Шукаємо… %1$s · Стоп</string>
     <string name="download_after_restart">Завантаження перервано перезавантаженням телефона.</string>
-    <string name="report_attach">Додати фото або відео</string>
+    <string name="report_attach">Фото або відео</string>
     <string name="report_attach_note">До %1$d фото або відео, кожен файл до %2$s. Вони надсилаються лише кнопкою «Надіслати».</string>
     <string name="report_attach_remove">Прибрати %1$s</string>
     <string name="report_attach_large">%1$s більший за %2$s.</string>
@@ -799,4 +799,6 @@
     <string name="error_epic_encrypted">Epic зберігає файли цієї гри зашифрованими, застосунок ще не вміє їх читати.</string>
     <string name="error_epic_launcher">Ця гра запускається лише через програму іншої компанії і тут не працює.</string>
     <string name="error_epic_online">Цій грі для запуску потрібен зв’язок з Epic.</string>
+    <string name="avatar_title">Аватарка</string>
+    <string name="avatar_own">Своє фото</string>
 </resources>

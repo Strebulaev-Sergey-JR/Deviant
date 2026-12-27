@@ -763,7 +763,7 @@
     <string name="chat_react_sticker">ステッカーでリアクション</string>
     <string name="chat_search_progress">検索中… %1$s · 停止</string>
     <string name="download_after_restart">再起動でダウンロードが中断されました。</string>
-    <string name="report_attach">画像や動画を添付</string>
+    <string name="report_attach">画像・動画</string>
     <string name="report_attach_note">画像や動画は%1$d件まで、1件%2$sまで。「送信」でのみ送られます。</string>
     <string name="report_attach_remove">%1$sを削除</string>
     <string name="report_attach_large">%1$sは%2$sを超えています。</string>
@@ -799,4 +799,6 @@
     <string name="error_epic_encrypted">このゲームのファイルはEpicで暗号化されていて、アプリはまだ読めません。</string>
     <string name="error_epic_launcher">このゲームは他社のランチャーからしか起動できず、ここでは動きません。</string>
     <string name="error_epic_online">このゲームの起動にはEpicへの接続が必要です。</string>
+    <string name="avatar_title">アイコン</string>
+    <string name="avatar_own">自分の画像</string>
 </resources>

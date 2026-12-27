@@ -48,7 +48,7 @@ fun showLarge(activity: Activity, images: Images, address: String) {
             addView(picture, -1, -1)
             addView(
                 save,
-                FrameLayout.LayoutParams(-2, px(48), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = px(24) },
+                FrameLayout.LayoutParams(-2, px(40), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = px(24) },
             )
         },
     )

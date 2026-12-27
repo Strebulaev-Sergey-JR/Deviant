@@ -54,9 +54,9 @@ private fun AlertDialog.layOutButtons() {
                 intArrayOf(colour and 0x00FFFFFF or 0x66000000, colour),
             ),
         )
-        button.minHeight = button.px(40)
-        button.minimumHeight = button.px(40)
-        button.textSize = 14f
+        button.minHeight = button.px(36)
+        button.minimumHeight = button.px(36)
+        button.textSize = 13f
         button.gravity = Gravity.CENTER
         if (main && shown.size > 2) button.tag = PillRows.ALONE
         pills.addView(button, ViewGroup.MarginLayoutParams(-2, -2))

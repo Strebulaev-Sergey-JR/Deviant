@@ -763,7 +763,7 @@
     <string name="chat_react_sticker">Çıkartmayla tepki ver</string>
     <string name="chat_search_progress">Aranıyor… %1$s · Durdur</string>
     <string name="download_after_restart">Yeniden başlatma bu indirmeyi yarıda kesti.</string>
-    <string name="report_attach">Resim veya video ekle</string>
+    <string name="report_attach">Foto veya video</string>
     <string name="report_attach_note">En fazla %1$d resim veya video, her biri %2$s. Yalnızca “Gönder” ile gider.</string>
     <string name="report_attach_remove">%1$s dosyasını kaldır</string>
     <string name="report_attach_large">%1$s, %2$s sınırından büyük.</string>
@@ -799,4 +799,6 @@
     <string name="error_epic_encrypted">Epic bu oyunun dosyalarını şifreli tutuyor, uygulama henüz okuyamıyor.</string>
     <string name="error_epic_launcher">Bu oyun yalnızca başka bir şirketin programıyla açılır ve burada çalışmaz.</string>
     <string name="error_epic_online">Bu oyunun açılması için Epic bağlantısı gerekiyor.</string>
+    <string name="avatar_title">Profil resmi</string>
+    <string name="avatar_own">Kendi resmim</string>
 </resources>

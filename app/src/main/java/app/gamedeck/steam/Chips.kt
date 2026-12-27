@@ -29,7 +29,7 @@ class Chips(private val activity: Activity) {
         chip.text = words
         chip.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
         chip.setOnClickListener { open(chip) }
-        row.addView(chip, LinearLayout.LayoutParams(-2, chip.px(40)).apply { marginEnd = chip.px(8) })
+        row.addView(chip, LinearLayout.LayoutParams(-2, chip.px(36)).apply { marginEnd = chip.px(8) })
         return chip
     }
 }

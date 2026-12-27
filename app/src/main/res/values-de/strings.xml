@@ -763,7 +763,7 @@
     <string name="chat_react_sticker">Mit Sticker reagieren</string>
     <string name="chat_search_progress">Suche… %1$s · Stopp</string>
     <string name="download_after_restart">Der Neustart hat diesen Download unterbrochen.</string>
-    <string name="report_attach">Bilder oder Videos anhängen</string>
+    <string name="report_attach">Foto oder Video</string>
     <string name="report_attach_note">Bis zu %1$d Bilder oder Videos, je höchstens %2$s. Sie werden nur mit „Senden“ übertragen.</string>
     <string name="report_attach_remove">%1$s entfernen</string>
     <string name="report_attach_large">%1$s ist größer als %2$s.</string>
@@ -799,4 +799,6 @@
     <string name="error_epic_encrypted">Epic hält die Dateien dieses Spiels verschlüsselt, die App kann sie noch nicht lesen.</string>
     <string name="error_epic_launcher">Dieses Spiel startet nur über das Programm einer anderen Firma und läuft hier nicht.</string>
     <string name="error_epic_online">Dieses Spiel braucht zum Start eine Verbindung zu Epic.</string>
+    <string name="avatar_title">Profilbild</string>
+    <string name="avatar_own">Eigenes Bild</string>
 </resources>

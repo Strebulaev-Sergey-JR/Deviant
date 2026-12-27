@@ -763,7 +763,7 @@
     <string name="chat_react_sticker">用贴纸回应</string>
     <string name="chat_search_progress">正在搜索… %1$s · 停止</string>
     <string name="download_after_restart">手机重启中断了此下载。</string>
-    <string name="report_attach">添加图片或视频</string>
+    <string name="report_attach">图片或视频</string>
     <string name="report_attach_note">最多 %1$d 个图片或视频，每个不超过 %2$s。仅通过“发送”上传。</string>
     <string name="report_attach_remove">移除 %1$s</string>
     <string name="report_attach_large">%1$s 超过 %2$s。</string>
@@ -799,4 +799,6 @@
     <string name="error_epic_encrypted">Epic 将这款游戏的文件加密保存，应用暂时无法读取。</string>
     <string name="error_epic_launcher">这款游戏只能通过其他公司的启动器启动，无法在此运行。</string>
     <string name="error_epic_online">启动这款游戏需要连接 Epic。</string>
+    <string name="avatar_title">头像</string>
+    <string name="avatar_own">自己的图片</string>
 </resources>

@@ -763,7 +763,7 @@
     <string name="chat_react_sticker">Reaccionar con un sticker</string>
     <string name="chat_search_progress">Buscando… %1$s · Parar</string>
     <string name="download_after_restart">El reinicio ha interrumpido esta descarga.</string>
-    <string name="report_attach">Adjuntar imágenes o vídeos</string>
+    <string name="report_attach">Foto o vídeo</string>
     <string name="report_attach_note">Hasta %1$d imágenes o vídeos, %2$s cada uno. Solo se envían con «Enviar».</string>
     <string name="report_attach_remove">Quitar %1$s</string>
     <string name="report_attach_large">%1$s supera %2$s.</string>
@@ -799,4 +799,6 @@
     <string name="error_epic_encrypted">Epic guarda cifrados los archivos de este juego y la app aún no puede leerlos.</string>
     <string name="error_epic_launcher">Este juego solo se inicia con el programa de otra empresa y aquí no funciona.</string>
     <string name="error_epic_online">Este juego necesita conexión con Epic para iniciarse.</string>
+    <string name="avatar_title">Avatar</string>
+    <string name="avatar_own">Mi propia imagen</string>
 </resources>

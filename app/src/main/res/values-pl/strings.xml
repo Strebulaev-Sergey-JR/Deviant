@@ -763,7 +763,7 @@
     <string name="chat_react_sticker">Zareaguj naklejką</string>
     <string name="chat_search_progress">Szukanie… %1$s · Zatrzymaj</string>
     <string name="download_after_restart">Ponowne uruchomienie przerwało to pobieranie.</string>
-    <string name="report_attach">Dołącz zdjęcia lub filmy</string>
+    <string name="report_attach">Zdjęcie lub film</string>
     <string name="report_attach_note">Do %1$d zdjęć lub filmów, każdy do %2$s. Są wysyłane tylko przyciskiem „Wyślij”.</string>
     <string name="report_attach_remove">Usuń %1$s</string>
     <string name="report_attach_large">%1$s jest większy niż %2$s.</string>
@@ -799,4 +799,6 @@
     <string name="error_epic_encrypted">Epic trzyma pliki tej gry zaszyfrowane, aplikacja jeszcze ich nie odczyta.</string>
     <string name="error_epic_launcher">Ta gra uruchamia się tylko przez program innej firmy i tutaj nie działa.</string>
     <string name="error_epic_online">Ta gra potrzebuje do startu połączenia z Epic.</string>
+    <string name="avatar_title">Awatar</string>
+    <string name="avatar_own">Własny obraz</string>
 </resources>

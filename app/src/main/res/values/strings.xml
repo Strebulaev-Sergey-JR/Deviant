@@ -767,7 +767,7 @@
     <string name="chat_react_sticker">React with a sticker</string>
     <string name="chat_search_progress">Searching… %1$s · Stop</string>
     <string name="download_after_restart">The restart cut this download off.</string>
-    <string name="report_attach">Attach pictures or videos</string>
+    <string name="report_attach">Photo or video</string>
     <string name="report_attach_note">Up to %1$d pictures or videos, %2$s each. They go only with “Send”.</string>
     <string name="report_attach_remove">Remove %1$s</string>
     <string name="report_attach_large">%1$s is larger than %2$s.</string>
@@ -806,4 +806,6 @@
     <string name="store_name_steam" translatable="false">Steam</string>
     <string name="store_name_epic" translatable="false">Epic Games Store</string>
     <string name="store_name_gog" translatable="false">GOG</string>
+    <string name="avatar_title">Picture</string>
+    <string name="avatar_own">My own picture</string>
 </resources>

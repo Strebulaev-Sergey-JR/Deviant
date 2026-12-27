@@ -19,6 +19,9 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import android.graphics.BitmapFactory
+import android.net.Uri
 import app.gamedeck.play.Report
 import app.gamedeck.stores.Shelf
 import app.gamedeck.stores.Store
@@ -37,6 +40,8 @@ class SettingsPage(
     signOut: () -> Unit,
     connect: (Store) -> Unit,
     disconnect: (Store) -> Unit,
+    /** Lets the player choose a picture of the phone. */
+    pick: ((Uri) -> Unit) -> Unit,
 ) {
     private val rows = Rows(view(R.id.settings_rows))
 
@@ -46,31 +51,76 @@ class SettingsPage(
 
     private var checkingSignIn = false
 
+    /** Draws the card at the top anew. */
+    private var showAccount: () -> Unit = {}
+
     init {
-        fun showAccount() {
-            val session = session ?: return
-            val name = Profile.name(activity, session.steamId) ?: session.account
+        val app = activity.applicationContext
+        fun draw() {
+            val name = listOfNotNull(Store.STEAM, Store.EPIC, Store.GOG).firstNotNullOfOrNull { activity.accountName(it, session) }.orEmpty()
             view<TextView>(R.id.account_name_label).text = name
             view<TextView>(R.id.avatar).text = name.take(1).uppercase()
-            Profile.picture(activity, session.steamId)?.let {
-                val picture = view<ImageView>(R.id.avatar_picture)
-                picture.clipToOutline = true
-                images.picture(picture, it)
+            val picture = view<ImageView>(R.id.avatar_picture)
+            picture.clipToOutline = true
+            // What an earlier choice still has on the way must not arrive here.
+            picture.tag = null
+            picture.setImageDrawable(null)
+            when (Avatar.source(activity, session)) {
+                Avatar.Source.STEAM -> session?.let { Profile.picture(activity, it.steamId) }?.let { images.picture(picture, it) }
+                Avatar.Source.GOG -> Avatar.gog(activity)?.let { images.picture(picture, it) }
+                Avatar.Source.OWN -> picture.setImageBitmap(BitmapFactory.decodeFile(Avatar.file(activity).path))
+                null -> Unit
             }
         }
-        showAccount()
-        val app = activity.applicationContext
+        fun chosen(source: Avatar.Source) {
+            Avatar.choose(activity, source)
+            draw()
+            if (source == Avatar.Source.GOG) worker.execute {
+                runCatching { Avatar.fetchGog(app) }
+                activity.runOnUiThread { if (!activity.isDestroyed) draw() }
+            }
+        }
+        fun chooseAvatar() {
+            val offered = Avatar.offered(activity, session)
+            val words = offered.map {
+                activity.getString(
+                    when (it) {
+                        Avatar.Source.STEAM -> R.string.store_name_steam
+                        Avatar.Source.GOG -> R.string.store_name_gog
+                        Avatar.Source.OWN -> R.string.avatar_own
+                    },
+                )
+            }
+            val own = offered.indexOf(Avatar.Source.OWN)
+            activity.choose(activity.getString(R.string.avatar_title), words, offered.indexOf(Avatar.source(activity, session)), again = own) {
+                if (offered[it] != Avatar.Source.OWN) return@choose chosen(offered[it])
+                pick { picked ->
+                    worker.execute {
+                        val kept = runCatching { Avatar.keep(app, picked) }
+                        activity.runOnUiThread {
+                            if (activity.isDestroyed) return@runOnUiThread
+                            if (kept.isSuccess) return@runOnUiThread chosen(Avatar.Source.OWN)
+                            val why = activity.getString(R.string.report_attach_unread, activity.getString(R.string.avatar_own))
+                            Toast.makeText(activity, why, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+        }
+        showAccount = ::draw
+        draw()
         val steamId = session?.steamId
-        if (steamId != null) {
-            worker.execute {
-                runCatching { Profile.fetch(app, steamId) }
-                activity.runOnUiThread { if (!activity.isDestroyed) showAccount() }
-            }
-            view<View>(R.id.account).setOnClickListener { browse(Profile.address(steamId)) }
-        } else {
-            // The card is Steam's account.
-            (view<View>(R.id.account).parent as View).visibility = View.GONE
+        worker.execute {
+            if (steamId != null) runCatching { Profile.fetch(app, steamId) }
+            if (Avatar.source(app, session) == Avatar.Source.GOG) runCatching { Avatar.fetchGog(app) }
+            activity.runOnUiThread { if (!activity.isDestroyed) draw() }
         }
+        view<View>(R.id.avatar_box).setOnClickListener { chooseAvatar() }
+        // Steam's account has a page to go to; without it a press is about the picture.
+        view<View>(R.id.account).setOnClickListener {
+            if (steamId != null) browse(Profile.address(steamId)) else chooseAvatar()
+        }
+        view<View>(R.id.account_more).visibility = if (steamId != null) View.VISIBLE else View.GONE
 
         rows.group(R.string.stores)
         for (store in Store.entries) {
@@ -190,6 +240,8 @@ class SettingsPage(
 
     private fun showSignIn(words: Int, colour: Int? = null) {
         val state = view<TextView>(R.id.account_state)
+        // While all is well there is nothing to say under the name.
+        state.visibility = if (words == R.string.sign_in_refused) View.VISIBLE else View.GONE
         state.setText(words)
         state.setTextColor(colour?.let(activity::getColor) ?: activity.themed(R.attr.textMuted))
     }
@@ -359,6 +411,7 @@ class SettingsPage(
 
     /** The page has come into view. */
     fun refresh() {
+        showAccount()
         rows.refresh()
         checkSignIn()
     }

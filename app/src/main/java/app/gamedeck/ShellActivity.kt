@@ -123,7 +123,7 @@ class ShellActivity : Activity() {
                 optionsOpen = false
                 openGame(it)
             },
-            browse = ::browse, signOut = ::signOut, connect = ::connect, disconnect = ::disconnect,
+            browse = ::browse, signOut = ::signOut, connect = ::connect, disconnect = ::disconnect, pick = asks::pick,
         )
         steam = saved?.let { account ->
             SteamPage(
@@ -801,6 +801,7 @@ class ShellActivity : Activity() {
         dropDownloads(gone)
         StoreAccounts.clear(this, gone)
         StoreLibrary.clear(this, gone)
+        if (gone == Store.GOG) Avatar.forgetGog(this)
         Cookies.forget(gone)
         Outlook.clear()
         if (opened?.let { StoreIds.store(it.appId) } == gone) {
