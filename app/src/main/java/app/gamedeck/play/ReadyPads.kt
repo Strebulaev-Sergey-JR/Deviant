@@ -46,7 +46,7 @@ object ReadyPads {
             button("A", -132, -94), button("B", -94, -140), button("X", -170, -140), button("Y", -132, -186),
             button("LB", 48, 92, 68, 36), button("LT", 48, 48, 68, 36), button("RB", -116, 92, 68, 36), button("RT", -116, 48, 68, 36),
             button("BACK", 132, 48, 46, 30), button("START", -178, 48, 46, 30),
-            button("L3", 190, -240, 40), button("R3", -324, -248, 40),
+            button("L3", 190, -240, 40), button("R3", -164, -248, 40),
         ),
         // Large buttons, for games that need no camera.
         listOf(
@@ -61,7 +61,7 @@ object ReadyPads {
             button("A", -244, -141), button("X", -222, -205), button("Y", -164, -241), button("B", -94, -233),
             button("LB", 142, 48, 84, 40), button("LT", 48, 48, 84, 40), button("RB", -226, 48, 84, 40), button("RT", -132, 48, 84, 40),
             button("BACK", 240, 48, 46, 30), button("START", -286, 48, 46, 30),
-            button("L3", 190, -240, 40), button("R3", -318, -248, 40),
+            button("L3", 190, -240, 40), button("R3", -280, -260, 40),
         ),
     )
 
