@@ -523,7 +523,6 @@
     <string name="chat_lets_play">%1$s spielen? %2$s</string>
     <string name="chat_photo">Foto</string>
     <string name="chat_sticker">Sticker</string>
-    <string name="chat_no_stickers">Du hast keine Sticker</string>
     <string name="chat_save">Speichern</string>
     <string name="chat_saved">In deinen Bildern gespeichert</string>
     <string name="chat_not_saved">Speichern fehlgeschlagen</string>
@@ -760,7 +759,6 @@
     <string name="notify_stopped">Android hatte die Nachrichten-Benachrichtigungen gestoppt. Damit sie bleiben, hebe die Akkubeschränkung für Deviant auf.</string>
     <string name="notify_open_settings">Einstellungen öffnen</string>
     <string name="notify_allow_battery">Akku-Einstellungen</string>
-    <string name="chat_react_sticker">Mit Sticker reagieren</string>
     <string name="chat_search_progress">Suche… %1$s · Stopp</string>
     <string name="download_after_restart">Der Neustart hat diesen Download unterbrochen.</string>
     <string name="report_attach">Foto oder Video</string>

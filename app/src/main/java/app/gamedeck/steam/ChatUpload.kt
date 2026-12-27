@@ -22,7 +22,15 @@ object ChatUpload {
     private const val LARGEST = 2048
     private const val PIECE = 32 * 1024
 
-    fun send(context: Context, web: WebSession, picture: Uri, peer: Peer, progress: (percent: Int) -> Unit) {
+    /** The picture as it is sent: read once, so that every try has it. */
+    class Photo(val data: ByteArray, val width: Int, val height: Int) {
+        val sha = MessageDigest.getInstance("SHA-1").digest(data).joinToString("") { "%02x".format(it) }
+    }
+
+    /** Steam answered, and the answer was no. */
+    class Refused(message: String) : IOException(message)
+
+    fun read(context: Context, picture: Uri): Photo {
         val source = ImageDecoder.createSource(context.contentResolver, picture)
         val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             val wide = info.size.width
@@ -32,19 +40,25 @@ object ChatUpload {
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         }
         val data = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+        return Photo(data, bitmap.width, bitmap.height)
+    }
+
+    /** [committing] hears the file's number before Steam is told to write the message. */
+    fun send(web: WebSession, photo: Photo, peer: Peer, committing: (ugc: String) -> Unit, progress: (percent: Int) -> Unit) {
+        val data = photo.data
 
         val cookies = web.cookies.filter { it.first == "https://steamcommunity.com" }
             .associate { it.second.substringBefore(';').let { pair -> pair.substringBefore('=') to pair.substringAfter('=') } }
-        val session = cookies["sessionid"] ?: throw IOException("No session with the community")
+        val session = cookies["sessionid"] ?: throw Refused("No session with the community")
         val header = cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
         val file = mapOf(
             "sessionid" to session,
             "l" to "english",
             "file_name" to "photo.jpg",
-            "file_sha" to MessageDigest.getInstance("SHA-1").digest(data).joinToString("") { "%02x".format(it) },
+            "file_sha" to photo.sha,
             "file_type" to "image/jpeg",
-            "file_image_width" to bitmap.width.toString(),
-            "file_image_height" to bitmap.height.toString(),
+            "file_image_width" to photo.width.toString(),
+            "file_image_height" to photo.height.toString(),
         )
 
         val begun = post("$CHAT/beginfileupload/?l=english", file + ("file_size" to data.size.toString()), header)
@@ -71,13 +85,14 @@ object ChatUpload {
                 progress((from * 100L / data.size).toInt())
             }
         }
-        if (put.responseCode !in 200..299) throw IOException("HTTP ${put.responseCode}")
+        if (put.responseCode !in 200..299) throw Refused("HTTP ${put.responseCode}")
 
         val to = if (peer.group) {
             mapOf("chat_group_id" to peer.id.toString(), "chat_id" to peer.room.toString())
         } else {
             mapOf("friend_steamid" to peer.id.toString())
         }
+        committing(place.getString("ugcid"))
         post(
             "$CHAT/commitfileupload/",
             file + to + mapOf(
@@ -111,9 +126,9 @@ object ChatUpload {
             connection.setRequestProperty("Origin", "https://steamcommunity.com")
             connection.setRequestProperty("Referer", "$CHAT/")
             connection.outputStream.use { it.write(body.toByteArray()) }
-            if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
+            if (connection.responseCode != 200) throw Refused("HTTP ${connection.responseCode}")
             val reply = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-            if (reply.optInt("success") != 1) throw IOException("Steam refused the file")
+            if (reply.optInt("success") != 1) throw Refused("Steam refused the file")
             return reply
         } finally {
             connection.disconnect()

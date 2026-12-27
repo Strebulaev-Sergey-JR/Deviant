@@ -523,7 +523,6 @@
     <string name="chat_lets_play">¿Jugamos a %1$s? %2$s</string>
     <string name="chat_photo">Foto</string>
     <string name="chat_sticker">Sticker</string>
-    <string name="chat_no_stickers">No tienes stickers</string>
     <string name="chat_save">Guardar</string>
     <string name="chat_saved">Guardado en tus imágenes</string>
     <string name="chat_not_saved">No se ha podido guardar</string>
@@ -760,7 +759,6 @@
     <string name="notify_stopped">Android había detenido las notificaciones de mensajes. Para mantenerlas, quita el límite de batería a Deviant.</string>
     <string name="notify_open_settings">Abrir ajustes</string>
     <string name="notify_allow_battery">Ajustes de batería</string>
-    <string name="chat_react_sticker">Reaccionar con un sticker</string>
     <string name="chat_search_progress">Buscando… %1$s · Parar</string>
     <string name="download_after_restart">El reinicio ha interrumpido esta descarga.</string>
     <string name="report_attach">Foto o vídeo</string>

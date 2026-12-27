@@ -82,10 +82,6 @@ private fun save(activity: Activity, address: String) {
     }
 }
 
-/** The account's stickers, to choose one from. */
-fun pickSticker(activity: Activity, images: Images, names: List<String>, chosen: (String) -> Unit) =
-    pick(activity, images, names, 88, { Rich.of(stickerMessage(it)).picture }, chosen)
-
 /** The account's emoticons, to choose one from. */
 fun pickFace(activity: Activity, images: Images, names: List<String>, chosen: (String) -> Unit) =
     pick(activity, images, names, 48, Rich.Companion::face, chosen)

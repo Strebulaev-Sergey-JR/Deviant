@@ -523,7 +523,6 @@
     <string name="chat_lets_play">一起玩 %1$s 吗？%2$s</string>
     <string name="chat_photo">照片</string>
     <string name="chat_sticker">贴纸</string>
-    <string name="chat_no_stickers">您没有贴纸</string>
     <string name="chat_save">保存</string>
     <string name="chat_saved">已保存到您的图片</string>
     <string name="chat_not_saved">无法保存</string>
@@ -760,7 +759,6 @@
     <string name="notify_stopped">Android 曾停止消息通知。要保持通知，请取消对 Deviant 的电池限制。</string>
     <string name="notify_open_settings">打开设置</string>
     <string name="notify_allow_battery">电池设置</string>
-    <string name="chat_react_sticker">用贴纸回应</string>
     <string name="chat_search_progress">正在搜索… %1$s · 停止</string>
     <string name="download_after_restart">手机重启中断了此下载。</string>
     <string name="report_attach">图片或视频</string>

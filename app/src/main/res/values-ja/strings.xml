@@ -523,7 +523,6 @@
     <string name="chat_lets_play">%1$s を一緒に遊びませんか？ %2$s</string>
     <string name="chat_photo">写真</string>
     <string name="chat_sticker">ステッカー</string>
-    <string name="chat_no_stickers">ステッカーがありません</string>
     <string name="chat_save">保存</string>
     <string name="chat_saved">画像に保存しました</string>
     <string name="chat_not_saved">保存できませんでした</string>
@@ -760,7 +759,6 @@
     <string name="notify_stopped">Android がメッセージ通知を停止していました。継続するには Deviant の電池制限を解除してください。</string>
     <string name="notify_open_settings">設定を開く</string>
     <string name="notify_allow_battery">電池の設定</string>
-    <string name="chat_react_sticker">ステッカーでリアクション</string>
     <string name="chat_search_progress">検索中… %1$s · 停止</string>
     <string name="download_after_restart">再起動でダウンロードが中断されました。</string>
     <string name="report_attach">画像・動画</string>

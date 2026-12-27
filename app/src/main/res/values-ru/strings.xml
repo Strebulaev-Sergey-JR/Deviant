@@ -523,7 +523,6 @@
     <string name="chat_lets_play">Сыграем в %1$s? %2$s</string>
     <string name="chat_photo">Фото</string>
     <string name="chat_sticker">Стикер</string>
-    <string name="chat_no_stickers">У вас нет стикеров</string>
     <string name="chat_save">Сохранить</string>
     <string name="chat_saved">Сохранено в ваши изображения</string>
     <string name="chat_not_saved">Не удалось сохранить</string>
@@ -760,7 +759,6 @@
     <string name="notify_stopped">Android останавливал уведомления о сообщениях. Чтобы они не пропадали, снимите для Deviant ограничения батареи.</string>
     <string name="notify_open_settings">Открыть настройки</string>
     <string name="notify_allow_battery">Настройки батареи</string>
-    <string name="chat_react_sticker">Реакция стикером</string>
     <string name="chat_search_progress">Ищем… %1$s · Стоп</string>
     <string name="download_after_restart">Загрузка прервана перезагрузкой телефона.</string>
     <string name="report_attach">Фото или видео</string>
