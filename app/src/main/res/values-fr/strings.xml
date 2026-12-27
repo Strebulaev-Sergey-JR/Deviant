@@ -135,7 +135,7 @@
     <string name="notify_allow">Continuer</string>
     <string name="downloads">Téléchargements</string>
     <string name="downloading">Téléchargement</string>
-    <string name="download_preparing">Demande de la liste des fichiers à Steam…</string>
+    <string name="download_preparing">Demande de la liste des fichiers à %1$s…</string>
     <string name="size_checking">Calcul de la taille…</string>
     <string name="size_note">Occupe %1$s · %2$s libres</string>
     <string name="warn_room">L’espace libre est insuffisant.</string>
@@ -162,7 +162,7 @@
     <string name="error_web_session">Steam n’accepte plus la connexion enregistrée. Déconnecte-toi dans les réglages, puis reconnecte-toi.</string>
     <string name="session_refused">Steam n’accepte plus la connexion enregistrée.</string>
     <string name="sign_in_again">Se reconnecter</string>
-    <string name="anti_cheat_warning">Jouer en ligne pourrait faire bannir ton compte Steam de %1$s. Le jeu est protégé par %2$s, qui peut prendre un téléphone pour un PC trafiqué, et il peut ne pas démarrer.</string>
+    <string name="anti_cheat_warning">Jouer en ligne pourrait faire bannir ton compte %3$s de %1$s. Le jeu est protégé par %2$s, qui peut prendre un téléphone pour un PC trafiqué, et il peut ne pas démarrer.</string>
     <string name="warn_memory">Sur PC, il demande %1$d Go de RAM. Ce téléphone en a %2$d Go, dont une partie pour Android. Le jeu peut se fermer.</string>
     <string name="warn_direct3d12">Utilise Direct3D 12. Ces jeux ne démarrent souvent pas sur un téléphone.</string>
     <string name="play_anyway">Jouer quand même</string>

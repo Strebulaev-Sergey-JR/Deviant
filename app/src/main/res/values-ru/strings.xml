@@ -162,7 +162,7 @@
     <string name="error_web_session">Steam больше не принимает сохранённый вход. Выйдите из аккаунта в настройках и войдите снова.</string>
     <string name="session_refused">Steam больше не принимает сохранённый вход.</string>
     <string name="sign_in_again">Войти снова</string>
-    <string name="anti_cheat_warning">За игру по сети аккаунт Steam могут заблокировать в %1$s. Игра защищена античитом %2$s: он может принять телефон за подмену ПК, и игра может не запуститься.</string>
+    <string name="anti_cheat_warning">За игру по сети аккаунт %3$s могут заблокировать в %1$s. Игра защищена античитом %2$s: он может принять телефон за подмену ПК, и игра может не запуститься.</string>
     <string name="warn_memory">На ПК игре нужно %1$d ГБ памяти. В телефоне %2$d ГБ, и часть занимает Android. Игра может закрыться.</string>
     <string name="warn_direct3d12">Использует Direct3D 12. Такие игры на телефоне часто не запускаются.</string>
     <string name="play_anyway">Всё равно играть</string>

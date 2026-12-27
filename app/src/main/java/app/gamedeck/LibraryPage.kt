@@ -419,7 +419,7 @@ class LibraryPage(
                 error == R.string.error_web_session -> activity.getString(R.string.session_refused)
                 error != null -> activity.getString(error)
                 download.total > 0 -> "${activity.progressWords(download)} · ${activity.percent(download)}"
-                download.running -> activity.getString(R.string.download_preparing)
+                download.running -> activity.getString(R.string.download_preparing, StoreIds.store(download.appId).label)
                 else -> ""
             }
             visibility = if (text.isEmpty()) View.GONE else View.VISIBLE

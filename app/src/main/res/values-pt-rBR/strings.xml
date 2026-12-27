@@ -135,7 +135,7 @@
     <string name="notify_allow">Continuar</string>
     <string name="downloads">Downloads</string>
     <string name="downloading">Baixando</string>
-    <string name="download_preparing">Pedindo ao Steam a lista de arquivos…</string>
+    <string name="download_preparing">Pedindo ao %1$s a lista de arquivos…</string>
     <string name="size_checking">Verificando o tamanho…</string>
     <string name="size_note">Ocupa %1$s · %2$s livres</string>
     <string name="warn_room">Não há espaço livre suficiente.</string>
@@ -162,7 +162,7 @@
     <string name="error_web_session">O Steam não aceita mais a sessão salva. Saia da conta em Ajustes e entre de novo.</string>
     <string name="session_refused">A Steam não aceita mais o login salvo.</string>
     <string name="sign_in_again">Entrar de novo</string>
-    <string name="anti_cheat_warning">Jogar online pode fazer sua conta Steam ser banida em %1$s. O jogo é protegido por %2$s, que pode tomar um celular por um PC adulterado, e ele pode não abrir.</string>
+    <string name="anti_cheat_warning">Jogar online pode fazer sua conta %3$s ser banida em %1$s. O jogo é protegido por %2$s, que pode tomar um celular por um PC adulterado, e ele pode não abrir.</string>
     <string name="warn_memory">No PC o jogo pede %1$d GB de RAM. Este telefone tem %2$d GB, e o Android usa uma parte. O jogo pode fechar.</string>
     <string name="warn_direct3d12">Usa Direct3D 12. Esses jogos muitas vezes não abrem no telefone.</string>
     <string name="play_anyway">Jogar mesmo assim</string>

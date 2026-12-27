@@ -328,7 +328,7 @@ class GamePage(
                     else -> "${activity.getString(R.string.download_paused)} · $text"
                 }
             }
-            mine?.running == true -> activity.getString(R.string.download_preparing)
+            mine?.running == true -> activity.getString(R.string.download_preparing, StoreIds.store(game.appId).label)
             mine?.waiting == true -> activity.getString(R.string.download_waiting)
             other != null && !installed -> listOfNotNull(
                 activity.getString(R.string.download_busy, other.name),
@@ -378,7 +378,7 @@ class GamePage(
     private fun warnings(game: Game, outlook: Outlook): List<String> {
         val memory = Memory.gigabytes(activity)
         return listOfNotNull(
-            outlook.antiCheat?.let { activity.getString(R.string.anti_cheat_warning, game.name, it) },
+            outlook.antiCheat?.let { activity.getString(R.string.anti_cheat_warning, game.name, it, StoreIds.store(game.appId).label) },
             if (fit == null && outlook.memory >= memory) activity.getString(R.string.warn_memory, outlook.memory, memory) else null,
             if (outlook.direct3D12) activity.getString(R.string.warn_direct3d12) else null,
         )

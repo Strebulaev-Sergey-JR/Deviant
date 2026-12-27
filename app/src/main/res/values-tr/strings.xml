@@ -135,7 +135,7 @@
     <string name="notify_allow">Devam</string>
     <string name="downloads">İndirilenler</string>
     <string name="downloading">İndiriliyor</string>
-    <string name="download_preparing">Steam’den dosya listesi isteniyor…</string>
+    <string name="download_preparing">%1$s’den dosya listesi isteniyor…</string>
     <string name="size_checking">Boyut öğreniliyor…</string>
     <string name="size_note">%1$s yer kaplar · %2$s boş</string>
     <string name="warn_room">Yeterli boş yer yok.</string>
@@ -162,7 +162,7 @@
     <string name="error_web_session">Steam kayıtlı girişi artık kabul etmiyor. Ayarlar’dan çıkış yapıp yeniden giriş yap.</string>
     <string name="session_refused">Steam kayıtlı girişi artık kabul etmiyor.</string>
     <string name="sign_in_again">Yeniden giriş yap</string>
-    <string name="anti_cheat_warning">Çevrimiçi oynamak Steam hesabının %1$s oyunundan yasaklanmasına yol açabilir. Oyun %2$s ile korunuyor; telefonu kurcalanmış bir bilgisayar sayabilir ve oyun başlamayabilir.</string>
+    <string name="anti_cheat_warning">Çevrimiçi oynamak %3$s hesabının %1$s oyunundan yasaklanmasına yol açabilir. Oyun %2$s ile korunuyor; telefonu kurcalanmış bir bilgisayar sayabilir ve oyun başlamayabilir.</string>
     <string name="warn_memory">Bilgisayarda %1$d GB RAM istiyor. Bu telefonda %2$d GB var ve bir kısmını Android kullanıyor. Oyun kapanabilir.</string>
     <string name="warn_direct3d12">Direct3D 12 kullanıyor. Bu tür oyunlar telefonda çoğu zaman açılmaz.</string>
     <string name="play_anyway">Yine de oyna</string>

@@ -135,7 +135,7 @@
     <string name="notify_allow">Продовжити</string>
     <string name="downloads">Завантаження</string>
     <string name="downloading">Завантажується</string>
-    <string name="download_preparing">Запитуємо в Steam список файлів…</string>
+    <string name="download_preparing">Запитуємо в %1$s список файлів…</string>
     <string name="size_checking">Дізнаємося розмір…</string>
     <string name="size_note">Займе %1$s · вільно %2$s</string>
     <string name="warn_room">Вільного місця не вистачає.</string>
@@ -162,7 +162,7 @@
     <string name="error_web_session">Steam більше не приймає збережений вхід. Вийди в налаштуваннях і увійди знову.</string>
     <string name="session_refused">Steam більше не приймає збережений вхід.</string>
     <string name="sign_in_again">Увійти знову</string>
-    <string name="anti_cheat_warning">За гру в мережі акаунт Steam можуть заблокувати в %1$s. Гру захищає %2$s: він може вважати телефон підміною ПК, і гра може не запуститися.</string>
+    <string name="anti_cheat_warning">За гру в мережі акаунт %3$s можуть заблокувати в %1$s. Гру захищає %2$s: він може вважати телефон підміною ПК, і гра може не запуститися.</string>
     <string name="warn_memory">На ПК грі потрібно %1$d ГБ пам’яті. У телефоні %2$d ГБ, і частину займає Android. Гра може закритися.</string>
     <string name="warn_direct3d12">Використовує Direct3D 12. Такі ігри на телефоні часто не запускаються.</string>
     <string name="play_anyway">Усе одно грати</string>

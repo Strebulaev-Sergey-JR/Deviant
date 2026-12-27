@@ -135,7 +135,7 @@
     <string name="notify_allow">Continuar</string>
     <string name="downloads">Descargas</string>
     <string name="downloading">Descargando</string>
-    <string name="download_preparing">Pidiendo a Steam la lista de archivos…</string>
+    <string name="download_preparing">Pidiendo a %1$s la lista de archivos…</string>
     <string name="size_checking">Consultando el tamaño…</string>
     <string name="size_note">Ocupa %1$s · %2$s libres</string>
     <string name="warn_room">No hay espacio libre suficiente.</string>
@@ -162,7 +162,7 @@
     <string name="error_web_session">Steam ya no acepta la sesión guardada. Cierra sesión en Ajustes y vuelve a entrar.</string>
     <string name="session_refused">Steam ya no acepta la sesión guardada.</string>
     <string name="sign_in_again">Iniciar sesión de nuevo</string>
-    <string name="anti_cheat_warning">Jugar en línea podría hacer que veten tu cuenta de Steam en %1$s. El juego está protegido por %2$s, que puede tomar un teléfono por un PC manipulado, y puede que no arranque.</string>
+    <string name="anti_cheat_warning">Jugar en línea podría hacer que veten tu cuenta de %3$s en %1$s. El juego está protegido por %2$s, que puede tomar un teléfono por un PC manipulado, y puede que no arranque.</string>
     <string name="warn_memory">En PC pide %1$d GB de RAM. Este teléfono tiene %2$d GB y Android usa una parte. El juego puede cerrarse.</string>
     <string name="warn_direct3d12">Usa Direct3D 12. Estos juegos a menudo no arrancan en un teléfono.</string>
     <string name="play_anyway">Jugar de todos modos</string>

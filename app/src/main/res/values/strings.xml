@@ -139,7 +139,7 @@
     <string name="notify_allow">Continue</string>
     <string name="downloads">Downloads</string>
     <string name="downloading">Downloading</string>
-    <string name="download_preparing">Asking Steam for the file list…</string>
+    <string name="download_preparing">Asking %1$s for the file list…</string>
     <string name="size_checking">Checking the size…</string>
     <string name="size_note">Takes %1$s · %2$s free</string>
     <string name="warn_room">There is not enough free space.</string>
@@ -166,7 +166,7 @@
     <string name="error_web_session">Steam no longer accepts the saved sign-in. Sign out in Settings and sign in again.</string>
     <string name="session_refused">Steam no longer accepts the saved sign-in.</string>
     <string name="sign_in_again">Sign in again</string>
-    <string name="anti_cheat_warning">Your Steam account could be banned from %1$s for playing online. The game is protected by %2$s, which may take a phone for a tampered PC, and it may not start.</string>
+    <string name="anti_cheat_warning">Your %3$s account could be banned from %1$s for playing online. The game is protected by %2$s, which may take a phone for a tampered PC, and it may not start.</string>
     <string name="warn_memory">On a PC it asks for %1$d GB of RAM. This phone has %2$d GB, and Android needs part of it. The game may close.</string>
     <string name="warn_direct3d12">Uses Direct3D 12. Such games often do not start on a phone.</string>
     <string name="play_anyway">Play anyway</string>

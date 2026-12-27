@@ -708,7 +708,7 @@ class ShellActivity : Activity() {
                 when {
                     isFinishing || isDestroyed -> Unit
                     guard == null -> start(game, join)
-                    else -> ask(getString(R.string.anti_cheat_warning, game.name, guard), R.string.play_anyway, guard) { start(game, join) }
+                    else -> ask(getString(R.string.anti_cheat_warning, game.name, guard, StoreIds.store(game.appId).label), R.string.play_anyway, guard) { start(game, join) }
                 }
             }
         }.start()
