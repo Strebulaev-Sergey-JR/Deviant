@@ -25,6 +25,7 @@
         if (!page) return false;
         page.classList.add('dv', kind);
         if (/^\/points\b/.test(path)) page.classList.add('dv-points');
+        if (/\/tradeoffers\b/.test(path)) page.classList.add('dv-trades');
         if (/^\/market\b/.test(path)) page.classList.add('dv-market');
         if (config.shell) page.classList.add('dv-shell');
         if (careful) page.classList.add('dv-careful');

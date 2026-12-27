@@ -619,5 +619,38 @@ html.dv a[href*="/market/listings/"] img[src*="economy/image"] { max-height: 84p
 html.dv .market_listing_row, html.dv .market_content_block, html.dv .my_listing_section { border-radius: 20px !important; }
 html.dv .market_listing_item_name { white-space: normal !important; }
 
+/* ---------------------------------------------------------------- the inventory and trades */
+html.dv .inventory_links { display: flex !important; flex-wrap: wrap !important; justify-content: flex-end; gap: 8px; height: auto !important; }
+html.dv .inventory_links > * { float: none !important; margin: 0 !important; }
+/* "More": the menu stays on the screen. */
+html.dv .popup_block, html.dv .popup_block_new { max-width: calc(100vw - 16px) !important; }
+html.dv [id*="inventory"][id*="dropdown"], html.dv .inventory_links .popup_block_new { left: auto !important; right: 8px !important; }
+html.dv .filter_ctn.inventory_filters { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 8px !important; height: auto !important; }
+html.dv .filter_ctn.inventory_filters .filter_label { flex: 1 0 100%; margin: 0 !important; }
+html.dv .filter_ctn.inventory_filters .filter_control_ctn { flex: 1 0 100%; width: auto !important; margin: 0 !important; float: none !important; }
+html.dv input.filter_search_box { width: 100% !important; height: 42px !important; box-sizing: border-box !important; }
+html.dv .filter_tag_button { float: none !important; margin: 0 !important; min-height: 40px; }
+/* The two sorts of offers, side by side in one shape. */
+html.dv div:has(> a[href*="/tradeoffers/sent"]) { display: flex !important; flex-wrap: nowrap !important; gap: 8px !important; height: auto !important; }
+html.dv div:has(> a[href*="/tradeoffers/sent"]) > a[href*="/tradeoffers"] {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    width: auto !important;
+    min-height: 40px !important;
+    margin: 0 !important;
+    float: none !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    text-align: center !important;
+    white-space: normal !important;
+    font-size: 13px !important;
+    line-height: 16px !important;
+    border: 0 !important;
+    border-radius: 999px !important;
+}
+html.dv-trades .profile_content_inner, html.dv-trades .profile_content_inner :is(div, h1, h2, h3, h4, p) { font-size: 14px !important; line-height: 20px !important; }
+html.dv-trades .profile_small_header_bg, html.dv-trades .profile_small_header_texture { height: auto !important; min-height: 0 !important; }
+
 /* ---------------------------------------------------------------- the queue of recommendations */
 html.dv .btn_next_in_queue, html.dv .btn_next_in_queue_trigger { min-height: 44px; border-radius: 999px !important; }
