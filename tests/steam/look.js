@@ -43,6 +43,8 @@ const PAGES = {
     screenshots: `${COMMUNITY}/id/robinwalker/screenshots/`,
     groups: `${COMMUNITY}/groups/steamuniverse`,
     support: 'https://help.steampowered.com/en/',
+    grouplist: `${COMMUNITY}/id/robinwalker/groups/`,
+    inventory: `${COMMUNITY}/id/robinwalker/inventory/`,
 };
 
 const CHAT = `<!doctype html><meta name="viewport" content="width=device-width"><style>
@@ -53,6 +55,41 @@ body { margin: 0; color: #ccc } .chat_main_flex { display: flex; height: 100vh }
 <div class="singleWindowDivider"></div><div class="chat_area"><div class="chatDialogs"><div class="chatWindow">
 <div class="chatBody">A conversation</div><div class="chatEntry"><form><textarea>Message</textarea></form></div></div></div></div>
 </div></div></div>`;
+
+// The pages only a signed-in player sees: stand-ins of the same parts, with Steam's own sheets.
+const SHEET = 'https://community.akamai.steamstatic.com/public';
+const SHOP_SHEET = 'https://store.akamai.steamstatic.com/public';
+const stand = (sheets, body) => `<!doctype html><html class="responsive"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width">${sheets.map((s) => `<link rel="stylesheet" href="${s}">`).join('')}
+<style>div.page_content { width: auto } body { margin: 0 }</style></head>
+<body>${body}</body></html>`;
+const STANDS = {
+    history: [`${STORE}/account/history/`, stand([`${SHOP_SHEET}/shared/css/shared_global.css`, `${SHOP_SHEET}/css/v6/account.css`],
+        `<div class="page_content"><table class="wallet_history_table"><thead><tr><th>Date</th><th>Items</th><th>Type</th><th>Total</th></tr></thead>
+        <tbody><tr class="wallet_table_row"><td class="wht_date">20 Dec, 2026</td><td class="wht_items">A game with a rather long name indeed</td>
+        <td class="wht_type">Purchase<div>Wallet</div></td><td class="wht_total"><div class="wht_base_price_discounted">
+        <div class="wht_discount_pct">-25%</div><div>710 USD<br>532 USD</div></div></td></tr></tbody></table></div>`)],
+    account: [`${STORE}/account/`, stand([`${SHOP_SHEET}/shared/css/shared_global.css`],
+        `<div class="page_content"><h2 class="pageheader">Account</h2><div style="overflow:hidden">${['', 'preferences', 'familymanagement',
+            'languagepreferences', 'cookiepreferences', 'notificationsettings'].map((to) =>
+            `<div style="float:left"><a href="${STORE}/account/${to}" style="padding:12px;display:block">Section ${to || 'about'}</a></div>`).join('')}</div></div>`)],
+    activity: [`${COMMUNITY}/id/someone/home/`, stand([`${SHEET}/shared/css/shared_global.css`, `${SHEET}/css/globalv2.css`],
+        `<form style="padding:8px"><div style="border:1px solid #000;padding:8px;background:#111"><textarea placeholder="Post a status"></textarea></div>
+        <div style="text-align:right"><span class="emoticon_button" style="display:inline-block;width:24px;height:24px"></span></div>
+        <div style="text-align:right"><button type="submit" class="btn_grey_white_innerfade btn_medium"><span>Post status</span></button></div>
+        <div style="margin-left:80px"><a class="btn_blue_white_innerfade btn_medium" href="#" style="display:inline-block;background:linear-gradient(#69c,#468)"><span>Link to a game</span></a></div></form>
+        <a id="quiet" class="btn_medium" href="#" style="display:inline-block;height:32px;background:#222;color:#111">Dark words</a>`)],
+    recommended: [`${STORE}/recommended/`, stand([`${SHOP_SHEET}/shared/css/shared_global.css`, `${SHOP_SHEET}/css/v6/recommended.css`],
+        `<div class="recommendation_highlight"><div class="header_image"><img width="460" height="215" alt=""></div>
+        <div class="highlight_description"><h4>Like what you play</h4><p>Some words about why this one is here.</p></div></div>`)],
+    webchat: [`${COMMUNITY}/chat/room`, stand([`${SHEET}/shared/css/shared_global.css`],
+        `<div id="top"><a href="${STORE}/">Store</a> <a href="${COMMUNITY}/">Community</a></div>
+        <div class="friendsui-container"><div class="chat_main singlewindow"><div class="chat_main_flex"><div class="friendsListContainer">
+        <div class="quickAccessFriends emptyQuickAccess"><div class="quickAccessFriendsMessage">Drag friends here</div></div></div><div>
+        <div class="chatEntry"><form class="chatEntryChild"><textarea></textarea><button type="submit">&gt;</button></form>
+        <div class="compactableHeight"><div><button type="button">:)</button><button type="button">+</button></div></div></div></div></div></div></div>
+        <div style="position:absolute;left:260px;top:200px;width:230px"><div><div class="contextMenuItem">Send a message</div><div class="contextMenuItem">Open profile</div></div></div>`)],
+};
 
 // Words, pictures and controls that stick out past the right edge, outside anything that is
 // scrolled sideways on purpose.
@@ -169,6 +206,48 @@ function wide() {
     const back = () => page.evaluate(() => window.__dvBack());
     check('the way back shows the friends', await back() && await page.isVisible('.friendsListContainer') && !(await page.isVisible('.chat_area')));
     check('from the friends the way back is the app\'s', !(await back()));
+    // The pages of a signed-in player, in the stand-ins.
+    for (const [name, [address, body]] of Object.entries(STANDS)) {
+        const own = await browser.newContext(phone);
+        await own.addInitScript(script);
+        await own.route(address, (route) => route.fulfill({ contentType: 'text/html', body }));
+        const shown = await own.newPage();
+        await shown.goto(address);
+        // The chat shows its conversation, not the friends.
+        if (name === 'webchat') await shown.evaluate(() => document.documentElement.classList.add('dv-talking'));
+        await shown.waitForTimeout(3000);
+        await shown.screenshot({ path: `${results}/stand-${name}.png` });
+        const got = await shown.evaluate(() => {
+            const box = (s) => document.querySelector(s).getBoundingClientRect();
+            const all = (s) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect());
+            const screen = document.documentElement.clientWidth;
+            return {
+                screen,
+                price: document.querySelector('.wht_total') && box('.wht_total').right,
+                rows: all('.dv-menu a').map((r) => [Math.round(r.left), Math.round(r.width)].join()),
+                post: document.querySelector('form button[type="submit"] span') && [box('button[type="submit"]').top, box('.emoticon_button').top, box('textarea').bottom],
+                quiet: document.querySelector('#quiet') && getComputedStyle(document.querySelector('#quiet')).color,
+                picture: document.querySelector('.header_image') && box('.header_image').right,
+                entry: document.querySelector('.chatEntry') && all('.chatEntry textarea, .chatEntry button').map((r) => [r.left, r.right]),
+                menu: document.querySelector('.contextMenuItem') && box('.contextMenuItem').right,
+                top: document.querySelector('#top') && box('#top').height,
+            };
+        });
+        if (name === 'history') check('the price of a purchase is on the screen', got.price <= got.screen);
+        if (name === 'account') check('the sections of the account are rows', got.rows.length === 6 && new Set(got.rows).size === 1);
+        if (name === 'activity') {
+            check('the smiley and the post button stand in one row under the field', Math.abs(got.post[0] - got.post[1]) < 12 && got.post[1] >= got.post[2]);
+            check('dark words on a dark button are made light', got.quiet === 'rgb(244, 247, 251)');
+        }
+        if (name === 'recommended') check('the recommended game\'s picture fits', got.picture <= got.screen);
+        if (name === 'webchat') {
+            check('nothing of the chat\'s entry overlaps', got.entry.every((r, i) => i === 0 || r[0] >= got.entry[i - 1][1]) && got.entry[got.entry.length - 1][1] <= got.screen);
+            check('a friend\'s menu is within the screen', got.menu <= got.screen);
+            check('the website\'s header is not over the chat', got.top === 0);
+        }
+        await own.close();
+    }
+
     await browser.close();
     process.exit(failed ? 1 : 0);
 })();
