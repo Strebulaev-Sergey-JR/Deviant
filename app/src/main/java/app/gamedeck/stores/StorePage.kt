@@ -17,6 +17,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import app.gamedeck.R
 import app.gamedeck.SteamWeb
+import app.gamedeck.stores.gog.GogAccount
 import app.gamedeck.toast
 
 /**
@@ -149,9 +150,18 @@ class StorePage(
             override fun onPageFinished(view: WebView, url: String?) {
                 if (signingIn) {
                     val at = url?.let { Uri.parse(it).host }
+                    // Its sign-in page may still go on by itself. Where it stays, it asks for the password:
+                    // then the store is shown, and its own button signs in.
+                    if (at == "login.gog.com") {
+                        view.postDelayed({
+                            if (signingIn && web === view) {
+                                signingIn = false
+                                view.loadUrl(GOG)
+                            }
+                        }, ANSWER)
+                        return
+                    }
                     signingIn = false
-                    // It asks for the password after all: the store is shown, and its own button signs in.
-                    if (at == "login.gog.com") return view.loadUrl(GOG)
                     view.clearHistory()
                 }
                 progress.visibility = View.GONE
@@ -173,14 +183,13 @@ class StorePage(
             .also { view.webChromeClient = it }
         // GOG's website has a sign-in of its own, which the one made in the app answers without asking.
         signingIn = store == Store.GOG && StoreAccounts.connected(activity, store)
-        view.loadUrl(if (signingIn) GOG_SIGN_IN else if (store == Store.GOG) GOG else "https://store.epicgames.com/")
+        view.loadUrl(if (signingIn) GogAccount.SITE_SIGN_IN else if (store == Store.GOG) GOG else "https://store.epicgames.com/")
     }
 
     private companion object {
         const val GOG = "https://www.gog.com/"
 
-        /** As the site's own "Sign in" asks: its number at GOG's sign-in, and where to come back to. */
-        const val GOG_SIGN_IN = "https://login.gog.com/auth?client_id=46755278331571209&response_type=code" +
-            "&redirect_uri=https%3A%2F%2Fwww.gog.com%2Fon_login_success%3FreturnTo%3D%2F"
+        /** How long GOG's sign-in page is given to go on by itself. */
+        const val ANSWER = 5000L
     }
 }

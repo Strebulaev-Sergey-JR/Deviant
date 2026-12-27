@@ -23,6 +23,13 @@ object GogAccount {
         mapOf("client_id" to CLIENT, "redirect_uri" to REDIRECT, "response_type" to "code", "layout" to "client2"),
     )
 
+    /**
+     * GOG's website has a sign-in of its own: this is what its "Sign in" asks, with the site's number.
+     * Whoever signs in here is signed in on the site, and is then not asked again by [loginAddress].
+     */
+    const val SITE_SIGN_IN = "https://login.gog.com/auth?client_id=46755278331571209&response_type=code" +
+        "&redirect_uri=https%3A%2F%2Fwww.gog.com%2Fon_login_success%3FreturnTo%3D%2F"
+
     /** Turns the code of the sign-in page into the account, and keeps it. Not for the main thread. */
     fun signIn(context: Context, code: String) {
         val reply = token(mapOf("grant_type" to "authorization_code", "code" to code, "redirect_uri" to REDIRECT))

@@ -42,6 +42,9 @@ class StoreSignInActivity : Activity() {
     /** Whether a code is being turned into an account. */
     private var working = false
 
+    /** Whether GOG's website has been signed in, after which the app asks for its own code. */
+    private var siteDone = false
+
     override fun attachBaseContext(base: Context) = super.attachBaseContext(Language.wrap(base))
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -88,6 +91,7 @@ class StoreSignInActivity : Activity() {
 
     private fun open() {
         working = false
+        siteDone = false
         say(null)
         popups?.clear()
         val view = web ?: WebView(this).also { view ->
@@ -100,7 +104,8 @@ class StoreSignInActivity : Activity() {
             }.also { view.webChromeClient = it }
             web = view
         }
-        view.loadUrl(if (store == Store.GOG) GogAccount.loginAddress else EpicAccount.loginAddress)
+        // GOG: the website first, so that the store's tab is signed in as well, with one password.
+        view.loadUrl(if (store == Store.GOG) GogAccount.SITE_SIGN_IN else EpicAccount.loginAddress)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -137,10 +142,22 @@ class StoreSignInActivity : Activity() {
             // Whose page a password is typed into.
             findViewById<TextView>(R.id.store_sign_in_host).text = at.host
             if (gogCode(at)) view.stopLoading()
+            else if (store == Store.GOG && !siteDone && at.host == SITE) say(R.string.store_signing_in)
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
             val at = url?.let(Uri::parse) ?: return
+            if (store == Store.GOG) {
+                if (!siteDone && at.host == SITE) {
+                    siteDone = true
+                    CookieManager.getInstance().flush()
+                    view.loadUrl(GogAccount.loginAddress)
+                } else if (siteDone && at.host == "login.gog.com" && !working) {
+                    // It asks for the password once more: the page is the player's to fill in.
+                    say(null)
+                }
+                return
+            }
             if (store != Store.EPIC || at.host != "www.epicgames.com" || at.path != "/id/api/redirect") return
             view.evaluateJavascript("document.body.innerText") { epicCode(it) }
         }
@@ -233,6 +250,7 @@ class StoreSignInActivity : Activity() {
 
     companion object {
         const val STORE = "store"
+        private const val SITE = "www.gog.com"
 
         /** The result says which store was signed in to under [STORE]. */
         fun intent(context: Context, store: Store): Intent =
