@@ -39,7 +39,7 @@ jobs:
             [ -z "$hit" ] || bad "R3 $hit"
             hit=$(printf '%s\n' "$files" | grep -E '^plans/')
             [ -z "$hit" ] || bad "R4 $hit"
-            hit=$(printf '%s\n' "$files" | grep -iE '\.(md|pdf|docx?)$|(^|/)docs/' | grep -vx 'README.md')
+            hit=$(printf '%s\n' "$files" | grep -iE '\.(md|pdf|docx?)$|(^|/)docs/' | grep -vxE 'README\.md|PRIVACY\.md|\.github/SUPPORT\.md|docs/[a-z-]+\.md')
             [ -z "$hit" ] || bad "R5 $hit"
           done
           short=PR

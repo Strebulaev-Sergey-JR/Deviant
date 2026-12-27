@@ -1,0 +1,40 @@
+# Privacy
+
+[Main page](README.md)
+
+## What stays on the phone
+
+- Your sign-ins: account names and the sign-in keys of Steam, GOG and Epic, encrypted with keys kept
+  in the phone's Keystore. Your password is not saved.
+- Downloaded games, saves, settings and logs.
+
+When a game needs the Steam client for Windows, the app signs that client in with the same sign-in,
+which it keeps encrypted by Windows in the app's own files.
+
+Signing out removes the saved sign-ins. Uninstalling the app removes everything it keeps, except files
+saved to your pictures or downloads.
+
+## What the app connects to
+
+- **Steam:** sign-in, library, downloads, cloud saves, achievements, store, community and chat. Your
+  password is encrypted and sent only to Steam.
+- **GOG and Epic:** sign-in, library, downloads and their websites, if you connect them.
+- **GitHub:** checking for and downloading new versions of Deviant and the Windows support.
+- **The report service:** only when you send a report.
+
+The stores and the games you play have their own privacy rules. A game may connect to its own servers.
+
+## Problem reports
+
+Nothing is reported unless you send it. A report has your message, the phone's model, chip, Android
+version and free space, the game's name and changed settings, parts of the logs of the game, Steam and
+Android, and names of files in the game's folder. Before it is sent, the app removes sign-in keys,
+Steam IDs and account names from the text. **What is in the report** shows it in full.
+
+Pictures and videos you attach are sent as they are: check that they show nothing you would not share.
+
+A report goes through a relay on Cloudflare, which uses your IP address to limit how often reports can
+be sent, into a private GitHub repository that only the developers see. **Send another way** hands it
+to the app you choose instead.
+
+To ask for a report to be removed, [open an issue](https://github.com/Strebulaev-Sergey-JR/Deviant/issues) with its number only.
