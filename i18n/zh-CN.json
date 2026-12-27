@@ -56,5 +56,12 @@
  "source": "源代码",
  "docs": "文档",
  "privacy": "隐私",
- "trademarks": "Steam、GOG 和 Epic 游戏商城是其各自所有者的商标。Deviant 与 Valve、GOG、Epic Games 无关联。游戏图像归其所有者所有。"
+ "trademarks": "Steam、GOG 和 Epic 游戏商城是其各自所有者的商标。Deviant 与 Valve、GOG、Epic Games 无关联。游戏图像归其所有者所有。",
+ "menu": "菜单",
+ "nav_home": "首页",
+ "language": "语言",
+ "close": "关闭",
+ "skip": "跳到正文",
+ "foot_pages": "页面",
+ "foot_project": "项目"
 }

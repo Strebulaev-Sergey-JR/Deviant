@@ -56,5 +56,12 @@
  "source": "Вихідний код",
  "docs": "Документація",
  "privacy": "Конфіденційність",
- "trademarks": "Steam, GOG та Epic Games Store — торговельні марки їхніх власників. Deviant не пов’язаний із Valve, GOG та Epic Games. Зображення з ігор належать їхнім правовласникам."
+ "trademarks": "Steam, GOG та Epic Games Store — торговельні марки їхніх власників. Deviant не пов’язаний із Valve, GOG та Epic Games. Зображення з ігор належать їхнім правовласникам.",
+ "menu": "Меню",
+ "nav_home": "Головна",
+ "language": "Мова",
+ "close": "Закрити",
+ "skip": "До вмісту",
+ "foot_pages": "Сторінки",
+ "foot_project": "Проєкт"
 }

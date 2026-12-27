@@ -56,5 +56,12 @@
  "source": "ソースコード",
  "docs": "ドキュメント",
  "privacy": "プライバシー",
- "trademarks": "Steam、GOG、Epic Games Storeは各社の商標です。DeviantはValve、GOG、Epic Gamesと関係ありません。ゲームの画像は権利者に帰属します。"
+ "trademarks": "Steam、GOG、Epic Games Storeは各社の商標です。DeviantはValve、GOG、Epic Gamesと関係ありません。ゲームの画像は権利者に帰属します。",
+ "menu": "メニュー",
+ "nav_home": "ホーム",
+ "language": "言語",
+ "close": "閉じる",
+ "skip": "本文へ",
+ "foot_pages": "ページ",
+ "foot_project": "プロジェクト"
 }

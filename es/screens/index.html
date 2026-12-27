@@ -1,8 +1,9 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" class="no-js">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script>document.documentElement.className='js'</script>
 <title>Capturas · Deviant</title>
 <meta name="description" content="App gratuita y de código abierto para Android: descarga tus juegos de PC de Steam, GOG o Epic Games Store y ejecuta sus versiones de Windows en el teléfono. Sin PC ni streaming. Versión temprana.">
 <link rel="canonical" href="https://strebulaev-sergey-jr.github.io/Deviant/es/screens/">
@@ -20,8 +21,12 @@
 <link rel="alternate" hreflang="ko" href="https://strebulaev-sergey-jr.github.io/Deviant/ko/screens/">
 <link rel="alternate" hreflang="x-default" href="https://strebulaev-sergey-jr.github.io/Deviant/screens/">
 <link rel="icon" href="../../icon.svg" type="image/svg+xml">
-<meta name="theme-color" content="#10151f">
+<link rel="apple-touch-icon" href="../../icon-180.png">
+<link rel="preload" href="../../fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#0f131b">
+<meta name="color-scheme" content="dark">
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="Deviant">
 <meta property="og:title" content="Capturas · Deviant">
 <meta property="og:description" content="App gratuita y de código abierto para Android: descarga tus juegos de PC de Steam, GOG o Epic Games Store y ejecuta sus versiones de Windows en el teléfono. Sin PC ni streaming. Versión temprana.">
 <meta property="og:url" content="https://strebulaev-sergey-jr.github.io/Deviant/es/screens/">
@@ -30,24 +35,37 @@
 <link rel="stylesheet" href="../../style.css">
 </head>
 <body>
-<header class="wrap">
-  <a class="brand" href="../../es/"><img src="../../icon.svg" alt="" width="20" height="26">Deviant</a>
-  <nav><a href="../../es/screens/" aria-current=page>Capturas</a><a href="../../es/guide/">Cómo funciona</a><a href="../../es/faq/">Preguntas</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant">GitHub</a></nav>
-  <details class="lang"><summary>Español</summary><div><a href="../../screens/" hreflang="en" lang="en" data-lang="en">English</a><a href="../../ru/screens/" hreflang="ru" lang="ru" data-lang="ru">Русский</a><a href="../../uk/screens/" hreflang="uk" lang="uk" data-lang="uk">Українська</a><a href="../../de/screens/" hreflang="de" lang="de" data-lang="de">Deutsch</a><a href="../../es/screens/" hreflang="es" lang="es" data-lang="es" aria-current=true>Español</a><a href="../../fr/screens/" hreflang="fr" lang="fr" data-lang="fr">Français</a><a href="../../pt-BR/screens/" hreflang="pt-BR" lang="pt-BR" data-lang="pt-BR">Português</a><a href="../../pl/screens/" hreflang="pl" lang="pl" data-lang="pl">Polski</a><a href="../../tr/screens/" hreflang="tr" lang="tr" data-lang="tr">Türkçe</a><a href="../../zh-CN/screens/" hreflang="zh-CN" lang="zh-CN" data-lang="zh-CN">中文</a><a href="../../ja/screens/" hreflang="ja" lang="ja" data-lang="ja">日本語</a><a href="../../ko/screens/" hreflang="ko" lang="ko" data-lang="ko">한국어</a></div></details>
+<a class="skip" href="#main">Ir al contenido</a>
+<header>
+  <div class="wrap">
+    <a class="brand" href="../../es/"><img src="../../icon.svg" alt="" width="20" height="26">Deviant</a>
+    <nav class="bar" aria-label="Páginas"><a href="../../es/screens/" aria-current=page>Capturas</a><a href="../../es/guide/">Cómo funciona</a><a href="../../es/faq/">Preguntas</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant">GitHub</a></nav>
+    <details class="lang"><summary aria-label="Idioma: Español"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.500 2.700 3.800 5.700 3.800 9s-1.300 6.300-3.800 9c-2.500-2.700-3.800-5.700-3.800-9S9.500 5.700 12 3Z"/></svg><span>Español</span></summary><div><a href="../../screens/" hreflang="en" lang="en" data-lang="en">English</a><a href="../../ru/screens/" hreflang="ru" lang="ru" data-lang="ru">Русский</a><a href="../../uk/screens/" hreflang="uk" lang="uk" data-lang="uk">Українська</a><a href="../../de/screens/" hreflang="de" lang="de" data-lang="de">Deutsch</a><a href="../../es/screens/" hreflang="es" lang="es" data-lang="es" aria-current=true>Español</a><a href="../../fr/screens/" hreflang="fr" lang="fr" data-lang="fr">Français</a><a href="../../pt-BR/screens/" hreflang="pt-BR" lang="pt-BR" data-lang="pt-BR">Português</a><a href="../../pl/screens/" hreflang="pl" lang="pl" data-lang="pl">Polski</a><a href="../../tr/screens/" hreflang="tr" lang="tr" data-lang="tr">Türkçe</a><a href="../../zh-CN/screens/" hreflang="zh-CN" lang="zh-CN" data-lang="zh-CN">中文</a><a href="../../ja/screens/" hreflang="ja" lang="ja" data-lang="ja">日本語</a><a href="../../ko/screens/" hreflang="ko" lang="ko" data-lang="ko">한국어</a></div></details>
+    <a class="button primary small-button" href="https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg><span>APK</span></a>
+    <button type="button" class="burger" aria-expanded="false" aria-controls="drawer" aria-label="Menú"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="open" d="M4 7h16M4 12h16M4 17h16"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="shut" d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
 </header>
-<main class="wrap">
-<h1>Capturas</h1>
-<p class="small">Las imágenes del juego son de un teléfono; las pantallas de la app usan datos de ejemplo.</p>
-<div class="landscape"><figure><div class="phone wide"><img src="../../shots/gameplay.jpg" width="1280" height="576" alt="Hollow Knight: Silksong en un teléfono Android con el mando en pantalla" loading="lazy"></div><figcaption>Hollow Knight: Silksong en un teléfono Android con el mando en pantalla</figcaption></figure><figure><div class="phone wide"><img src="../../shots/starting.jpg" width="1280" height="576" alt="Un juego arrancando" loading="lazy"></div><figcaption>Un juego arrancando</figcaption></figure></div>
-<div class="grid"><figure><div class="phone tall"><img src="../../shots/library.png" width="1080" height="2340" alt="Biblioteca" loading="lazy"></div><figcaption>Biblioteca</figcaption></figure><figure><div class="phone tall"><img src="../../shots/game.png" width="1080" height="2340" alt="Página del juego" loading="lazy"></div><figcaption>Página del juego</figcaption></figure><figure><div class="phone tall"><img src="../../shots/launch-settings.png" width="1080" height="2340" alt="Ajustes de inicio" loading="lazy"></div><figcaption>Ajustes de inicio</figcaption></figure><figure><div class="phone tall"><img src="../../shots/presets.png" width="1080" height="2340" alt="Perfiles" loading="lazy"></div><figcaption>Perfiles</figcaption></figure><figure><div class="phone tall"><img src="../../shots/stores.png" width="1080" height="2340" alt="Elección de tienda" loading="lazy"></div><figcaption>Elección de tienda</figcaption></figure><figure><div class="phone tall"><img src="../../shots/languages.png" width="1080" height="2340" alt="Idiomas" loading="lazy"></div><figcaption>Idiomas</figcaption></figure></div>
+<div class="drawer" id="drawer">
+  <nav aria-label="Menú"><a href="../../es/">Inicio</a><a href="../../es/screens/" aria-current=page>Capturas</a><a href="../../es/guide/">Cómo funciona</a><a href="../../es/faq/">Preguntas</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant">GitHub</a></nav>
+  <p class="label">Idioma</p>
+  <div class="tongues"><a href="../../screens/" hreflang="en" lang="en" data-lang="en">English</a><a href="../../ru/screens/" hreflang="ru" lang="ru" data-lang="ru">Русский</a><a href="../../uk/screens/" hreflang="uk" lang="uk" data-lang="uk">Українська</a><a href="../../de/screens/" hreflang="de" lang="de" data-lang="de">Deutsch</a><a href="../../es/screens/" hreflang="es" lang="es" data-lang="es" aria-current=true>Español</a><a href="../../fr/screens/" hreflang="fr" lang="fr" data-lang="fr">Français</a><a href="../../pt-BR/screens/" hreflang="pt-BR" lang="pt-BR" data-lang="pt-BR">Português</a><a href="../../pl/screens/" hreflang="pl" lang="pl" data-lang="pl">Polski</a><a href="../../tr/screens/" hreflang="tr" lang="tr" data-lang="tr">Türkçe</a><a href="../../zh-CN/screens/" hreflang="zh-CN" lang="zh-CN" data-lang="zh-CN">中文</a><a href="../../ja/screens/" hreflang="ja" lang="ja" data-lang="ja">日本語</a><a href="../../ko/screens/" hreflang="ko" lang="ko" data-lang="ko">한국어</a></div>
+  <a class="button primary" href="https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg><span>Descargar APK</span></a>
+</div>
+<main class="wrap" id="main">
+<div class="title"><h1>Capturas</h1><p>Las imágenes del juego son de un teléfono; las pantallas de la app usan datos de ejemplo.</p></div>
+<div class="landscape"><figure><a class="phone wide" href="../../shots/gameplay.jpg" data-zoom><img src="../../shots/gameplay.jpg" width="1280" height="576" alt="Hollow Knight: Silksong en un teléfono Android con el mando en pantalla" loading="lazy" decoding="async"></a><figcaption>Hollow Knight: Silksong en un teléfono Android con el mando en pantalla</figcaption></figure><figure><a class="phone wide" href="../../shots/starting.jpg" data-zoom><img src="../../shots/starting.jpg" width="1280" height="576" alt="Un juego arrancando" loading="lazy" decoding="async"></a><figcaption>Un juego arrancando</figcaption></figure></div>
+<div class="grid"><figure><a class="phone tall" href="../../shots/library.png" data-zoom><img src="../../shots/library.png" width="1080" height="2340" alt="Biblioteca" loading="lazy" decoding="async"></a><figcaption>Biblioteca</figcaption></figure><figure><a class="phone tall" href="../../shots/game.png" data-zoom><img src="../../shots/game.png" width="1080" height="2340" alt="Página del juego" loading="lazy" decoding="async"></a><figcaption>Página del juego</figcaption></figure><figure><a class="phone tall" href="../../shots/launch-settings.png" data-zoom><img src="../../shots/launch-settings.png" width="1080" height="2340" alt="Ajustes de inicio" loading="lazy" decoding="async"></a><figcaption>Ajustes de inicio</figcaption></figure><figure><a class="phone tall" href="../../shots/presets.png" data-zoom><img src="../../shots/presets.png" width="1080" height="2340" alt="Perfiles" loading="lazy" decoding="async"></a><figcaption>Perfiles</figcaption></figure><figure><a class="phone tall" href="../../shots/stores.png" data-zoom><img src="../../shots/stores.png" width="1080" height="2340" alt="Elección de tienda" loading="lazy" decoding="async"></a><figcaption>Elección de tienda</figcaption></figure><figure><a class="phone tall" href="../../shots/languages.png" data-zoom><img src="../../shots/languages.png" width="1080" height="2340" alt="Idiomas" loading="lazy" decoding="async"></a><figcaption>Idiomas</figcaption></figure></div>
+<dialog class="viewer" aria-label="Capturas"><button type="button" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="shut" d="M6 6l12 12M18 6 6 18"/></svg></button><img alt=""></dialog>
 </main>
-<footer class="wrap">
-  <p><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk">Descargar APK</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant">Código fuente</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/PRIVACY.md">Privacidad</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/LICENSE">GNU GPL 3.0</a></p>
-  <p class="small">Steam, GOG y Epic Games Store son marcas de sus propietarios. Deviant no está afiliado a Valve, GOG ni Epic Games. Las imágenes de los juegos pertenecen a sus propietarios.</p>
+<footer>
+  <div class="wrap">
+    <div class="columns">
+      <div><a class="brand" href="../../es/"><img src="../../icon.svg" alt="" width="20" height="26">Deviant</a><p class="small">Steam, GOG y Epic Games Store son marcas de sus propietarios. Deviant no está afiliado a Valve, GOG ni Epic Games. Las imágenes de los juegos pertenecen a sus propietarios.</p></div>
+      <nav aria-label="Páginas"><p class="label">Páginas</p><a href="../../es/">Inicio</a><a href="../../es/screens/" aria-current=page>Capturas</a><a href="../../es/guide/">Cómo funciona</a><a href="../../es/faq/">Preguntas</a></nav>
+      <nav aria-label="Proyecto"><p class="label">Proyecto</p><a href="https://github.com/Strebulaev-Sergey-JR/Deviant">Código fuente</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/docs/faq.md">Documentación</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/issues">Informar de un problema</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/PRIVACY.md">Privacidad</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/LICENSE">GNU GPL 3.0</a></nav>
+    </div>
+  </div>
 </footer>
-<script>
-document.querySelectorAll('[data-lang]').forEach(function(a){a.addEventListener('click',function(){try{localStorage.setItem('lang',a.dataset.lang)}catch(e){}})});
-document.addEventListener('click',function(e){var m=document.querySelector('.lang');if(m.open&&!m.contains(e.target))m.open=false});
-</script>
+<script src="../../site.js" defer></script>
 </body>
 </html>

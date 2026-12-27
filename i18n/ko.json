@@ -56,5 +56,12 @@
  "source": "소스 코드",
  "docs": "문서",
  "privacy": "개인정보",
- "trademarks": "Steam, GOG, Epic Games Store는 각 소유자의 상표입니다. Deviant는 Valve, GOG, Epic Games와 관련이 없습니다. 게임 이미지는 권리자의 것입니다."
+ "trademarks": "Steam, GOG, Epic Games Store는 각 소유자의 상표입니다. Deviant는 Valve, GOG, Epic Games와 관련이 없습니다. 게임 이미지는 권리자의 것입니다.",
+ "menu": "메뉴",
+ "nav_home": "홈",
+ "language": "언어",
+ "close": "닫기",
+ "skip": "본문으로",
+ "foot_pages": "페이지",
+ "foot_project": "프로젝트"
 }

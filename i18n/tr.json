@@ -56,5 +56,12 @@
  "source": "Kaynak kodu",
  "docs": "Belgeler",
  "privacy": "Gizlilik",
- "trademarks": "Steam, GOG ve Epic Games Store sahiplerinin ticari markalarıdır. Deviant’ın Valve, GOG veya Epic Games ile bağlantısı yoktur. Oyun görselleri sahiplerine aittir."
+ "trademarks": "Steam, GOG ve Epic Games Store sahiplerinin ticari markalarıdır. Deviant’ın Valve, GOG veya Epic Games ile bağlantısı yoktur. Oyun görselleri sahiplerine aittir.",
+ "menu": "Menü",
+ "nav_home": "Ana sayfa",
+ "language": "Dil",
+ "close": "Kapat",
+ "skip": "İçeriğe geç",
+ "foot_pages": "Sayfalar",
+ "foot_project": "Proje"
 }

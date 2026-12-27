@@ -56,5 +56,12 @@
  "source": "Código-fonte",
  "docs": "Documentação",
  "privacy": "Privacidade",
- "trademarks": "Steam, GOG e Epic Games Store são marcas de seus donos. O Deviant não é afiliado à Valve, GOG ou Epic Games. As artes dos jogos pertencem a seus donos."
+ "trademarks": "Steam, GOG e Epic Games Store são marcas de seus donos. O Deviant não é afiliado à Valve, GOG ou Epic Games. As artes dos jogos pertencem a seus donos.",
+ "menu": "Menu",
+ "nav_home": "Início",
+ "language": "Idioma",
+ "close": "Fechar",
+ "skip": "Ir para o conteúdo",
+ "foot_pages": "Páginas",
+ "foot_project": "Projeto"
 }

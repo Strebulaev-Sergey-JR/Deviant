@@ -1,8 +1,9 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="no-js">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script>document.documentElement.className='js'</script>
 <title>Perguntas · Deviant</title>
 <meta name="description" content="App gratuito e de código aberto para Android: baixa seus jogos de PC da Steam, GOG ou Epic Games Store e roda as versões de Windows no celular. Sem PC e sem streaming. Versão inicial.">
 <link rel="canonical" href="https://strebulaev-sergey-jr.github.io/Deviant/pt-BR/faq/">
@@ -20,8 +21,12 @@
 <link rel="alternate" hreflang="ko" href="https://strebulaev-sergey-jr.github.io/Deviant/ko/faq/">
 <link rel="alternate" hreflang="x-default" href="https://strebulaev-sergey-jr.github.io/Deviant/faq/">
 <link rel="icon" href="../../icon.svg" type="image/svg+xml">
-<meta name="theme-color" content="#10151f">
+<link rel="apple-touch-icon" href="../../icon-180.png">
+<link rel="preload" href="../../fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#0f131b">
+<meta name="color-scheme" content="dark">
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="Deviant">
 <meta property="og:title" content="Perguntas · Deviant">
 <meta property="og:description" content="App gratuito e de código aberto para Android: baixa seus jogos de PC da Steam, GOG ou Epic Games Store e roda as versões de Windows no celular. Sem PC e sem streaming. Versão inicial.">
 <meta property="og:url" content="https://strebulaev-sergey-jr.github.io/Deviant/pt-BR/faq/">
@@ -31,24 +36,37 @@
 <link rel="stylesheet" href="../../style.css">
 </head>
 <body>
-<header class="wrap">
-  <a class="brand" href="../../pt-BR/"><img src="../../icon.svg" alt="" width="20" height="26">Deviant</a>
-  <nav><a href="../../pt-BR/screens/">Capturas</a><a href="../../pt-BR/guide/">Como funciona</a><a href="../../pt-BR/faq/" aria-current=page>Perguntas</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant">GitHub</a></nav>
-  <details class="lang"><summary>Português</summary><div><a href="../../faq/" hreflang="en" lang="en" data-lang="en">English</a><a href="../../ru/faq/" hreflang="ru" lang="ru" data-lang="ru">Русский</a><a href="../../uk/faq/" hreflang="uk" lang="uk" data-lang="uk">Українська</a><a href="../../de/faq/" hreflang="de" lang="de" data-lang="de">Deutsch</a><a href="../../es/faq/" hreflang="es" lang="es" data-lang="es">Español</a><a href="../../fr/faq/" hreflang="fr" lang="fr" data-lang="fr">Français</a><a href="../../pt-BR/faq/" hreflang="pt-BR" lang="pt-BR" data-lang="pt-BR" aria-current=true>Português</a><a href="../../pl/faq/" hreflang="pl" lang="pl" data-lang="pl">Polski</a><a href="../../tr/faq/" hreflang="tr" lang="tr" data-lang="tr">Türkçe</a><a href="../../zh-CN/faq/" hreflang="zh-CN" lang="zh-CN" data-lang="zh-CN">中文</a><a href="../../ja/faq/" hreflang="ja" lang="ja" data-lang="ja">日本語</a><a href="../../ko/faq/" hreflang="ko" lang="ko" data-lang="ko">한국어</a></div></details>
+<a class="skip" href="#main">Ir para o conteúdo</a>
+<header>
+  <div class="wrap">
+    <a class="brand" href="../../pt-BR/"><img src="../../icon.svg" alt="" width="20" height="26">Deviant</a>
+    <nav class="bar" aria-label="Páginas"><a href="../../pt-BR/screens/">Capturas</a><a href="../../pt-BR/guide/">Como funciona</a><a href="../../pt-BR/faq/" aria-current=page>Perguntas</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant">GitHub</a></nav>
+    <details class="lang"><summary aria-label="Idioma: Português"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.500 2.700 3.800 5.700 3.800 9s-1.300 6.300-3.800 9c-2.500-2.700-3.800-5.700-3.800-9S9.500 5.700 12 3Z"/></svg><span>Português</span></summary><div><a href="../../faq/" hreflang="en" lang="en" data-lang="en">English</a><a href="../../ru/faq/" hreflang="ru" lang="ru" data-lang="ru">Русский</a><a href="../../uk/faq/" hreflang="uk" lang="uk" data-lang="uk">Українська</a><a href="../../de/faq/" hreflang="de" lang="de" data-lang="de">Deutsch</a><a href="../../es/faq/" hreflang="es" lang="es" data-lang="es">Español</a><a href="../../fr/faq/" hreflang="fr" lang="fr" data-lang="fr">Français</a><a href="../../pt-BR/faq/" hreflang="pt-BR" lang="pt-BR" data-lang="pt-BR" aria-current=true>Português</a><a href="../../pl/faq/" hreflang="pl" lang="pl" data-lang="pl">Polski</a><a href="../../tr/faq/" hreflang="tr" lang="tr" data-lang="tr">Türkçe</a><a href="../../zh-CN/faq/" hreflang="zh-CN" lang="zh-CN" data-lang="zh-CN">中文</a><a href="../../ja/faq/" hreflang="ja" lang="ja" data-lang="ja">日本語</a><a href="../../ko/faq/" hreflang="ko" lang="ko" data-lang="ko">한국어</a></div></details>
+    <a class="button primary small-button" href="https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg><span>APK</span></a>
+    <button type="button" class="burger" aria-expanded="false" aria-controls="drawer" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="open" d="M4 7h16M4 12h16M4 17h16"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="shut" d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
 </header>
-<main class="wrap">
-<h1>Perguntas</h1>
-<div class="text"><h2>Dá para jogar jogos da Steam no Android sem PC?</h2><p>Sim. O Deviant baixa o jogo para o celular e roda ali. Nenhum computador precisa estar ligado.</p><h2>É Steam Link ou jogo em nuvem?</h2><p>Não. Esses mostram um jogo que roda em outra máquina. Com o Deviant ele roda no próprio celular.</p><h2>Quais jogos funcionam?</h2><p>Nem todos: muitos ainda não abrem ou rodam devagar. Jogos com anti-cheat podem não abrir.</p><h2>É grátis?</h2><p>Sim. O Deviant é software livre sob a GNU GPL 3.0. Você joga o que já comprou.</p><h2>Que celular preciso?</h2><p>Um ARM de 64 bits com Android 11 ou mais novo. Snapdragon funciona melhor; outros chips são experimentais.</p><h2>Roda qualquer .exe?</h2><p>Não. Ele baixa e inicia os jogos das suas contas Steam, GOG e Epic.</p><h2>O que faz os jogos de Windows rodarem?</h2><p>O Wine executa o programa do Windows, o FEX traduz o código x86 para o processador ARM e o DXVK transforma Direct3D em Vulkan.</p>
+<div class="drawer" id="drawer">
+  <nav aria-label="Menu"><a href="../../pt-BR/">Início</a><a href="../../pt-BR/screens/">Capturas</a><a href="../../pt-BR/guide/">Como funciona</a><a href="../../pt-BR/faq/" aria-current=page>Perguntas</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant">GitHub</a></nav>
+  <p class="label">Idioma</p>
+  <div class="tongues"><a href="../../faq/" hreflang="en" lang="en" data-lang="en">English</a><a href="../../ru/faq/" hreflang="ru" lang="ru" data-lang="ru">Русский</a><a href="../../uk/faq/" hreflang="uk" lang="uk" data-lang="uk">Українська</a><a href="../../de/faq/" hreflang="de" lang="de" data-lang="de">Deutsch</a><a href="../../es/faq/" hreflang="es" lang="es" data-lang="es">Español</a><a href="../../fr/faq/" hreflang="fr" lang="fr" data-lang="fr">Français</a><a href="../../pt-BR/faq/" hreflang="pt-BR" lang="pt-BR" data-lang="pt-BR" aria-current=true>Português</a><a href="../../pl/faq/" hreflang="pl" lang="pl" data-lang="pl">Polski</a><a href="../../tr/faq/" hreflang="tr" lang="tr" data-lang="tr">Türkçe</a><a href="../../zh-CN/faq/" hreflang="zh-CN" lang="zh-CN" data-lang="zh-CN">中文</a><a href="../../ja/faq/" hreflang="ja" lang="ja" data-lang="ja">日本語</a><a href="../../ko/faq/" hreflang="ko" lang="ko" data-lang="ko">한국어</a></div>
+  <a class="button primary" href="https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg><span>Baixar APK</span></a>
+</div>
+<main class="wrap" id="main">
+<div class="title"><h1>Perguntas</h1></div>
+<div class="answers"><section><h2>Dá para jogar jogos da Steam no Android sem PC?</h2><p>Sim. O Deviant baixa o jogo para o celular e roda ali. Nenhum computador precisa estar ligado.</p></section><section><h2>É Steam Link ou jogo em nuvem?</h2><p>Não. Esses mostram um jogo que roda em outra máquina. Com o Deviant ele roda no próprio celular.</p></section><section><h2>Quais jogos funcionam?</h2><p>Nem todos: muitos ainda não abrem ou rodam devagar. Jogos com anti-cheat podem não abrir.</p></section><section><h2>É grátis?</h2><p>Sim. O Deviant é software livre sob a GNU GPL 3.0. Você joga o que já comprou.</p></section><section><h2>Que celular preciso?</h2><p>Um ARM de 64 bits com Android 11 ou mais novo. Snapdragon funciona melhor; outros chips são experimentais.</p></section><section><h2>Roda qualquer .exe?</h2><p>Não. Ele baixa e inicia os jogos das suas contas Steam, GOG e Epic.</p></section><section><h2>O que faz os jogos de Windows rodarem?</h2><p>O Wine executa o programa do Windows, o FEX traduz o código x86 para o processador ARM e o DXVK transforma Direct3D em Vulkan.</p></section></div>
 <aside><h2>Antes de entrar</h2><p>O Deviant não é oficial: nenhuma loja o aprovou e usá-lo pode trazer risco à sua conta. Jogar online jogos com anti-cheat pode causar banimento neles. GOG e Epic são novos e pouco testados.</p></aside>
-<p><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/issues">Relatar um problema →</a></p></div>
+<p><a class="button secondary" href="https://github.com/Strebulaev-Sergey-JR/Deviant/issues"><span>Relatar um problema</span></a></p>
 </main>
-<footer class="wrap">
-  <p><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk">Baixar APK</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant">Código-fonte</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/PRIVACY.md">Privacidade</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/LICENSE">GNU GPL 3.0</a></p>
-  <p class="small">Steam, GOG e Epic Games Store são marcas de seus donos. O Deviant não é afiliado à Valve, GOG ou Epic Games. As artes dos jogos pertencem a seus donos.</p>
+<footer>
+  <div class="wrap">
+    <div class="columns">
+      <div><a class="brand" href="../../pt-BR/"><img src="../../icon.svg" alt="" width="20" height="26">Deviant</a><p class="small">Steam, GOG e Epic Games Store são marcas de seus donos. O Deviant não é afiliado à Valve, GOG ou Epic Games. As artes dos jogos pertencem a seus donos.</p></div>
+      <nav aria-label="Páginas"><p class="label">Páginas</p><a href="../../pt-BR/">Início</a><a href="../../pt-BR/screens/">Capturas</a><a href="../../pt-BR/guide/">Como funciona</a><a href="../../pt-BR/faq/" aria-current=page>Perguntas</a></nav>
+      <nav aria-label="Projeto"><p class="label">Projeto</p><a href="https://github.com/Strebulaev-Sergey-JR/Deviant">Código-fonte</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/docs/faq.md">Documentação</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/issues">Relatar um problema</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/PRIVACY.md">Privacidade</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/LICENSE">GNU GPL 3.0</a></nav>
+    </div>
+  </div>
 </footer>
-<script>
-document.querySelectorAll('[data-lang]').forEach(function(a){a.addEventListener('click',function(){try{localStorage.setItem('lang',a.dataset.lang)}catch(e){}})});
-document.addEventListener('click',function(e){var m=document.querySelector('.lang');if(m.open&&!m.contains(e.target))m.open=false});
-</script>
+<script src="../../site.js" defer></script>
 </body>
 </html>
