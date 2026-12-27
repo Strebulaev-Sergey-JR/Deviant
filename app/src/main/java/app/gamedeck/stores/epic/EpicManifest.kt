@@ -8,6 +8,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Base64
+import java.util.Locale
 
 /**
  * What Epic's manifest says of one build of a game: its files, the chunks they are cut from, and how
@@ -39,7 +40,7 @@ class EpicManifest(
             val number = ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN)
             part.name.chunked(8).forEach { number.putInt(it.toLong(16).toInt()) }
             val safe = Base64.getUrlEncoder().withoutPadding()
-            return "ChunksV5/plain/%02d/%s_%s.chunk".format(part.group, safe.encodeToString(hash), safe.encodeToString(number.array()))
+            return "ChunksV5/plain/%02d/%s_%s.chunk".format(Locale.ROOT, part.group, safe.encodeToString(hash), safe.encodeToString(number.array()))
         }
         val folder = when {
             level >= 15 -> "ChunksV4"
@@ -47,7 +48,7 @@ class EpicManifest(
             level >= 3 -> "ChunksV2"
             else -> "Chunks"
         }
-        return "%s/%02d/%016X_%s.chunk".format(folder, part.group, part.hash, part.name)
+        return "%s/%02d/%016X_%s.chunk".format(Locale.ROOT, folder, part.group, part.hash, part.name)
     }
 
     companion object {
@@ -72,7 +73,7 @@ class EpicManifest(
             else String(bytes(-length * 2), 0, -length * 2 - 2, Charsets.UTF_16LE)
         }
 
-        private fun ByteBuffer.number() = "%08X%08X%08X%08X".format(int, int, int, int)
+        private fun ByteBuffer.number() = "%08X%08X%08X%08X".format(Locale.ROOT, int, int, int, int)
 
         private fun <T> ByteBuffer.list(one: () -> T): List<T> {
             val count = int
