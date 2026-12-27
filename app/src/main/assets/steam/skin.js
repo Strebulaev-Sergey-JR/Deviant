@@ -217,6 +217,20 @@
         });
     }
 
+    // The community's front page: the fields say what they find, in place of a line over each.
+    function searches() {
+        Array.prototype.forEach.call(document.querySelectorAll('.community_home_search_content'), function (side) {
+            var words = side.querySelector('.community_home_search_title');
+            var input = side.querySelector('input[type="text"]');
+            if (!words || !input || input.placeholder) return;
+            input.placeholder = words.textContent.trim();
+            input.removeAttribute('onfocus');
+            input.removeAttribute('onblur');
+            input.onfocus = input.onblur = null;
+            input.value = '';
+        });
+    }
+
     function tidy() {
         var all = document.body.getElementsByTagName('*');
         if (!ours.bg) {
@@ -242,6 +256,7 @@
             if (readable(element)) seen.add(element);
         });
         if (/^\/news\b/.test(path)) newsbar();
+        searches();
     }
 
     // The chat as phones know it: the list of friends, and a conversation over the whole screen. The

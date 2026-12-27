@@ -34,6 +34,9 @@ open class WebScreen(
 ) : Screen(page) {
     private var name = title
 
+    /** Whether whose page this is gets said over it; signing in and paying always say it. */
+    protected open val named: Boolean get() = true
+
     /** What the page followed to says it is, while there is a way back from it. */
     private var here: String? = null
     override val title: String? get() = here ?: name
@@ -228,7 +231,7 @@ open class WebScreen(
         if (at != null) host.text = at
         // Signing in and paying always say whose page it is.
         val guarded = at != null && (at.startsWith("login.") || at.startsWith("checkout."))
-        host.visibility = if (at == null || folded && !guarded) View.GONE else View.VISIBLE
+        host.visibility = if (at == null || (folded || !named) && !guarded) View.GONE else View.VISIBLE
     }
 
     private fun said(view: WebView) = view.title?.replace(SITE_NAMES, "")?.trim()
