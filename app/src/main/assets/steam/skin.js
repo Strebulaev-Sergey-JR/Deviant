@@ -202,6 +202,21 @@
         }
     }
 
+    // The news keep their bar as far down as the header the app does not show is high.
+    function newsbar() {
+        Array.prototype.forEach.call(document.querySelectorAll('div[style*="translateY("]'), function (bar) {
+            var parts = bar.parentElement.children;
+            var at = /translateY\((-?[\d.]+)px\)/.exec(bar.getAttribute('style'));
+            if (!at || getComputedStyle(bar).position !== 'fixed' || bar.offsetHeight > 56 || bar.offsetWidth < window.innerWidth) return;
+            var room = Math.max(0, Math.min(parseFloat(at[1]), 61));
+            Array.prototype.forEach.call(parts, function (part) {
+                if ((part.getAttribute('style') || '').indexOf('translateY') < 0) return;
+                var move = room ? '0px -' + room + 'px' : '';
+                if (part.style.translate !== move) part.style.translate = move;
+            });
+        });
+    }
+
     function tidy() {
         var all = document.body.getElementsByTagName('*');
         if (!ours.bg) {
@@ -226,6 +241,7 @@
         fresh.forEach(function (element) {
             if (readable(element)) seen.add(element);
         });
+        if (/^\/news\b/.test(path)) newsbar();
     }
 
     // The chat as phones know it: the list of friends, and a conversation over the whole screen. The
