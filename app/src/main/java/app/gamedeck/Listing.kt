@@ -10,7 +10,7 @@ import java.io.IOException
 import java.util.BitSet
 
 /** A piece of a file, as Steam cuts it up. [id] names it on the servers, where it takes [packed] bytes. */
-class Piece(val id: ByteArray, val offset: Long, val packed: Int, val size: Int, val checksum: Int) {
+open class Piece(val id: ByteArray, val offset: Long, val packed: Int, val size: Int, val checksum: Int) {
     fun same(other: Piece) = size == other.size && id.contentEquals(other.id)
 }
 

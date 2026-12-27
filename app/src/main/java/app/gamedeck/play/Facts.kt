@@ -27,7 +27,7 @@ class Facts(
     val programs: List<String>,
 ) {
     companion object {
-        private fun file(context: Context, appId: Int) = File(context.filesDir, "games/$appId.facts")
+        private fun file(context: Context, appId: Int) = File(context.filesDir, "games/$appId.look")
 
         /** Not for the main thread. A game that is not complete is looked through each time. */
         fun of(context: Context, appId: Int): Facts {

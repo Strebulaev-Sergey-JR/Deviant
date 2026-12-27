@@ -103,7 +103,7 @@ class FriendList(private val host: FriendsHost, private val chat: Talks) {
             addView(settings, LinearLayout.LayoutParams(px(44), px(44)))
         }
         addView(top, LinearLayout.LayoutParams(-1, -2).apply { setMargins(px(12), px(8), px(12), px(4)) })
-        addView(link, LinearLayout.LayoutParams(-2, px(44)).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL })
+        addView(link, LinearLayout.LayoutParams(-2, px(36)).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL })
         addView(panel.view, LinearLayout.LayoutParams(-1, 0, 1f))
     }
 
@@ -133,7 +133,7 @@ class FriendList(private val host: FriendsHost, private val chat: Talks) {
                 REQUESTS -> {
                     val frame = recycled as FrameLayout? ?: FrameLayout(activity).apply {
                         setPadding(px(16), px(4), px(16), px(4))
-                        addView(Button(activity, null, 0, R.style.Secondary), FrameLayout.LayoutParams(-1, px(48)))
+                        addView(Button(activity, null, 0, R.style.Secondary), FrameLayout.LayoutParams(-2, px(36), android.view.Gravity.CENTER_HORIZONTAL))
                     }
                     (frame.getChildAt(0) as Button).apply {
                         text = "${activity.getString(R.string.steam_requests)} · ${entry.requests}"

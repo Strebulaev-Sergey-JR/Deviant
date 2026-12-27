@@ -19,20 +19,29 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import android.graphics.BitmapFactory
+import android.net.Uri
 import app.gamedeck.play.Report
+import app.gamedeck.stores.Shelf
+import app.gamedeck.stores.Store
 import java.io.File
 import java.util.concurrent.Executor
 
 /** The account, how the app looks, and the phone it runs on. */
 class SettingsPage(
     private val activity: Activity,
-    private val session: Session,
+    private val session: Session?,
     images: Images,
     private val worker: Executor,
     openSteam: () -> Unit,
     private val openGame: (Game) -> Unit,
     browse: (String) -> Unit,
     signOut: () -> Unit,
+    connect: (Store) -> Unit,
+    disconnect: (Store) -> Unit,
+    /** Lets the player choose a picture of the phone. */
+    pick: ((Uri) -> Unit) -> Unit,
 ) {
     private val rows = Rows(view(R.id.settings_rows))
 
@@ -42,28 +51,96 @@ class SettingsPage(
 
     private var checkingSignIn = false
 
+    /** Draws the card at the top anew. */
+    private var showAccount: () -> Unit = {}
+
     init {
-        fun showAccount() {
-            val name = Profile.name(activity, session.steamId) ?: session.account
+        val app = activity.applicationContext
+        fun draw() {
+            val name = listOfNotNull(Store.STEAM, Store.EPIC, Store.GOG).firstNotNullOfOrNull { activity.accountName(it, session) }.orEmpty()
             view<TextView>(R.id.account_name_label).text = name
             view<TextView>(R.id.avatar).text = name.take(1).uppercase()
-            Profile.picture(activity, session.steamId)?.let {
-                val picture = view<ImageView>(R.id.avatar_picture)
-                picture.clipToOutline = true
-                images.picture(picture, it)
+            val picture = view<ImageView>(R.id.avatar_picture)
+            picture.clipToOutline = true
+            // What an earlier choice still has on the way must not arrive here.
+            picture.tag = null
+            picture.setImageDrawable(null)
+            when (Avatar.source(activity, session)) {
+                Avatar.Source.STEAM -> session?.let { Profile.picture(activity, it.steamId) }?.let { images.picture(picture, it) }
+                Avatar.Source.GOG -> Avatar.gog(activity)?.let { images.picture(picture, it) }
+                Avatar.Source.OWN -> picture.setImageBitmap(BitmapFactory.decodeFile(Avatar.file(activity).path))
+                null -> Unit
             }
         }
-        showAccount()
-        val app = activity.applicationContext
-        worker.execute {
-            runCatching { Profile.fetch(app, session.steamId) }
-            activity.runOnUiThread { if (!activity.isDestroyed) showAccount() }
+        fun chosen(source: Avatar.Source) {
+            Avatar.choose(activity, source)
+            draw()
+            if (source == Avatar.Source.GOG) worker.execute {
+                runCatching { Avatar.fetchGog(app) }
+                activity.runOnUiThread { if (!activity.isDestroyed) draw() }
+            }
         }
-        view<View>(R.id.account).setOnClickListener { browse(Profile.address(session.steamId)) }
+        fun chooseAvatar() {
+            val offered = Avatar.offered(activity, session)
+            val words = offered.map {
+                activity.getString(
+                    when (it) {
+                        Avatar.Source.STEAM -> R.string.store_name_steam
+                        Avatar.Source.GOG -> R.string.store_name_gog
+                        Avatar.Source.OWN -> R.string.avatar_own
+                    },
+                )
+            }
+            val own = offered.indexOf(Avatar.Source.OWN)
+            activity.choose(activity.getString(R.string.avatar_title), words, offered.indexOf(Avatar.source(activity, session)), again = own) {
+                if (offered[it] != Avatar.Source.OWN) return@choose chosen(offered[it])
+                pick { picked ->
+                    worker.execute {
+                        val kept = runCatching { Avatar.keep(app, picked) }
+                        activity.runOnUiThread {
+                            if (activity.isDestroyed) return@runOnUiThread
+                            if (kept.isSuccess) return@runOnUiThread chosen(Avatar.Source.OWN)
+                            val why = activity.getString(R.string.report_attach_unread, activity.getString(R.string.avatar_own))
+                            Toast.makeText(activity, why, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+        }
+        showAccount = ::draw
+        draw()
+        val steamId = session?.steamId
+        worker.execute {
+            if (steamId != null) runCatching { Profile.fetch(app, steamId) }
+            if (Avatar.source(app, session) == Avatar.Source.GOG) runCatching { Avatar.fetchGog(app) }
+            activity.runOnUiThread { if (!activity.isDestroyed) draw() }
+        }
+        view<View>(R.id.avatar_box).setOnClickListener { chooseAvatar() }
+        // Steam's account has a page to go to; without it a press is about the picture.
+        view<View>(R.id.account).setOnClickListener {
+            if (steamId != null) browse(Profile.address(steamId)) else chooseAvatar()
+        }
+
+        rows.group(R.string.stores)
+        for (store in Store.entries) {
+            rows.action(
+                R.drawable.ic_store, activity.storeName(store), opens = false,
+                value = { activity.accountName(store, session) ?: activity.getString(R.string.store_connect) },
+            ) {
+                if (activity.accountName(store, session) == null) {
+                    connect(store)
+                } else {
+                    activity.ask(activity.getString(R.string.store_sign_out_question, store.fullName), R.string.sign_out) { disconnect(store) }
+                }
+            }
+        }
 
         rows.group(R.string.settings_look)
         theme()
-        rows.toggle(R.drawable.ic_store, R.string.steam_original, R.string.steam_original_note, on = { Look.steamOriginal(activity) }) {
+        rows.toggle(
+            R.drawable.ic_store, R.string.steam_original, R.string.steam_original_note,
+            on = { Look.steamOriginal(activity) }, shown = { session != null },
+        ) {
             Look.setSteamOriginal(activity, it)
             // The pages already open are made anew.
             activity.recreate()
@@ -101,16 +178,18 @@ class SettingsPage(
 
         // Last, as they are of use only when something is wrong. The report of the test follows them.
         rows.group(R.string.settings_diagnostics)
-        rows.action(R.drawable.ic_window, R.string.steam_client, R.string.steam_client_note, done = openSteam)
+        rows.action(R.drawable.ic_window, R.string.steam_client, R.string.steam_client_note, shown = { session != null }, done = openSteam)
         rows.action(R.drawable.ic_test, R.string.windows_test, R.string.windows_test_note) { askTest() }
         rows.action(R.drawable.ic_warning, R.string.report_problem, R.string.report_problem_note) {
             Report.send(activity, activity.getString(R.string.app_name))
         }
 
         val account = Rows(view(R.id.settings_account))
-        account.group()
-        account.action(R.drawable.ic_exit, R.string.sign_out, danger = true) {
-            activity.ask(activity.getString(R.string.sign_out_question), R.string.sign_out, done = signOut)
+        if (session != null) {
+            account.group()
+            account.action(R.drawable.ic_exit, R.string.sign_out, danger = true) {
+                activity.ask(activity.getString(R.string.sign_out_question), R.string.sign_out, done = signOut)
+            }
         }
 
         view<View>(R.id.windows_details).setOnClickListener {
@@ -135,7 +214,7 @@ class SettingsPage(
     /** Says under the account's name whether Steam takes the sign-in, as Steam itself answers now. */
     private fun checkSignIn() {
         if (checkingSignIn) return
-        val now = SignIn.session ?: session
+        val now = SignIn.session ?: session ?: return
         if (now.expiresAt in 1..System.currentTimeMillis() / 1000) return showSignIn(R.string.sign_in_refused, R.color.caution)
         checkingSignIn = true
         showSignIn(R.string.sign_in_checking)
@@ -160,20 +239,22 @@ class SettingsPage(
 
     private fun showSignIn(words: Int, colour: Int? = null) {
         val state = view<TextView>(R.id.account_state)
+        // While all is well there is nothing to say under the name.
+        state.visibility = if (words == R.string.sign_in_refused) View.VISIBLE else View.GONE
         state.setText(words)
         state.setTextColor(colour?.let(activity::getColor) ?: activity.themed(R.attr.textMuted))
     }
 
     private fun theme() {
         rows.action(R.drawable.ic_picture, R.string.theme, value = {
-            activity.getString(Look.theme(activity)?.name ?: R.string.theme_own)
+            Look.theme(activity)?.let { Look.name(activity, it) } ?: activity.getString(R.string.theme_own)
         }) {
             val themes = Look.themes
             // After the ready ones comes the player's own mix, which opens also when it is on already.
             val own = themes.size
             activity.choose(
                 activity.getString(R.string.theme),
-                themes.map { activity.getString(it.name) } + activity.getString(R.string.theme_own),
+                themes.map { Look.name(activity, it) } + activity.getString(R.string.theme_own),
                 Look.theme(activity)?.let(themes::indexOf) ?: own,
                 swatches = themes.map { theme -> Look.accents.first { it.key == theme.accent }.swatch } +
                     Look.accent(activity).swatch,
@@ -228,7 +309,7 @@ class SettingsPage(
             val games = (onPhone.complete + onPhone.partial).map { appId ->
                 // With what was made for it here, which goes when the game is deleted.
                 val folders = listOf(Games.folder(app, appId), File(app.filesDir, "shaders/$appId"), File(app.filesDir, "csharp/$appId"))
-                Stored(appId, Library.owned(app, session.steamId, appId), folders.sumOf(::room), appId in onPhone.partial)
+                Stored(appId, Shelf.owned(app, session?.steamId, appId), folders.sumOf(::room), appId in onPhone.partial)
             }.sortedByDescending { it.bytes }
             activity.runOnUiThread {
                 counting = false
@@ -256,7 +337,7 @@ class SettingsPage(
             }
             .setNegativeButton(R.string.kept_saves) { _, _ ->
                 val app = activity.applicationContext
-                activity.showKeptSaves(worker) { Library.owned(app, session.steamId, it)?.name ?: it.toString() }
+                activity.showKeptSaves(worker) { Shelf.owned(app, session?.steamId, it)?.name ?: it.toString() }
             }
         if (games.isEmpty()) {
             dialog.setMessage(R.string.none_on_phone)
@@ -329,6 +410,7 @@ class SettingsPage(
 
     /** The page has come into view. */
     fun refresh() {
+        showAccount()
         rows.refresh()
         checkSignIn()
     }

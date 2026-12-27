@@ -1,4 +1,4 @@
-# FAQ: Steam and Windows games on an Android phone
+# FAQ: Steam, GOG, Epic and Windows games on an Android phone
 
 [Main page](../README.md) · [User guide](guide.md)
 
@@ -6,13 +6,17 @@
 
 Install [Deviant](https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk), sign in to Steam, download a game you own and tap **Play**.
 
+### Does it work with GOG and Epic Games Store?
+
+Yes, though this is new and little tested. Cloud saves and achievements are Steam only for now.
+
 ### Does the game run on the phone or is it streamed?
 
 It runs on the phone. It is not Steam Link, remote play or cloud gaming.
 
-### Can it run PC (.exe) games that are not from Steam?
+### Can it run any PC (.exe) game?
 
-No. Deviant downloads and starts the games of your Steam account. It is not a general Windows emulator.
+No. Deviant downloads and starts the games of your Steam, GOG and Epic accounts. It is not a general Windows emulator.
 
 ### Do I have to buy the games again?
 

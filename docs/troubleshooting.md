@@ -18,6 +18,7 @@ time in the game's **Launch settings**, under **Advanced**.
 | Files may be damaged or old | **Check for a game update**, then **Check files** |
 | The download fails | Check free space and the connection, then try again |
 | Steam no longer accepts the sign-in | Sign out in **Settings** and sign in again |
+| GOG or Epic no longer accepts the sign-in | Connect the store again in **Settings** |
 | "Your account is playing on another device" | Close the game on the other device |
 
 **Reset launch settings** brings a game back to how it was.
@@ -28,6 +29,8 @@ time in the game's **Launch settings**, under **Advanced**.
 - Games that need Direct3D 12 often do not start.
 - Games that have no Windows version, and VR games, do not run here.
 - Chips other than Snapdragon are experimental.
+- Old GOG games with only the earlier kind of download, encrypted Epic games and Epic games that need
+  another company's launcher cannot be downloaded or started.
 
 ## Send a report
 

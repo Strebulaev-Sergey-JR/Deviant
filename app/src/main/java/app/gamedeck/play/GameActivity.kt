@@ -57,6 +57,9 @@ import app.gamedeck.notice
 import app.gamedeck.px
 import app.gamedeck.showFullscreen
 import app.gamedeck.steam.Voice
+import app.gamedeck.stores.PlayLog
+import app.gamedeck.stores.Secrets
+import app.gamedeck.stores.StoreLaunch
 import java.io.File
 import java.io.IOException
 import java.net.SocketException
@@ -280,6 +283,9 @@ class GameActivity : Activity(), Desktop.Events {
             writeNameServers()
             if (appId > 0) Games.dropInstallers(this, appId)
             if (cancelled) return
+            // What a store other than Steam needs done, and what it gives the program.
+            if (appId < 0) storeArguments = StoreLaunch.prepare(this, wine, appId)
+            if (cancelled) return
             reached(if (opensSteam || besideSteam) Stage.CLIENT else Stage.GAME)
             val command = command()
             runOnUiThread { if (!isDestroyed && !cancelled) start(command.first, command.second) }
@@ -361,8 +367,11 @@ class GameActivity : Activity(), Desktop.Events {
             browser = SteamBrowser(applicationContext, start.program.name, appId)
             return SteamClient.play(this, wine, start.program, gameVariables(), start.arguments, start.folder, signIn) to start.folder
         }
-        return listOf(Wine.windowsPath(start.program)) + split(start.arguments) to start.folder
+        return listOf(Wine.windowsPath(start.program)) + split(start.arguments) + storeArguments to start.folder
     }
+
+    /** It can carry a sign-in: never logged, and hidden from reports. */
+    private var storeArguments = emptyList<String>()
 
     /** Gives the client the sign-in made in the app. Without that it still asks for one itself. */
     private fun signIn(): List<String> {
@@ -477,9 +486,9 @@ class GameActivity : Activity(), Desktop.Events {
         // The player may have left while everything was getting ready.
         if (!visible) pause()
 
-        Report.started(this, appId, command, settings, parts)
+        Report.started(this, appId, command.map(Secrets::hide), settings, parts)
         // Steam's own window and the programs of the tests are no game to judge the parts by.
-        if (appId > 0 && !(debuggable && intent.hasExtra(EXTRA_PROGRAM))) {
+        if (appId != 0 && !(debuggable && intent.hasExtra(EXTRA_PROGRAM))) {
             trial = Parts.begin(this, appId, settings, parts, light != null, steamStarts)
             if (!visible) trial?.left()
         }
@@ -572,6 +581,7 @@ class GameActivity : Activity(), Desktop.Events {
         val began = SystemClock.elapsedRealtime()
         while (true) {
             val seconds = (SystemClock.elapsedRealtime() - began) / 1000
+            count()
             if (paused) {
                 // Android does not say so to a game that it keeps running in the background.
                 if (!visible && !rested && Memory.runningOut(this)) runOnUiThread(::rest)
@@ -590,6 +600,20 @@ class GameActivity : Activity(), Desktop.Events {
             val settled = seconds > SETTLED_AFTER && browser?.settled != false
             Thread.sleep(if (settled) SELDOM else OFTEN)
         }
+    }
+
+    /** From when the time on screen has not been counted yet, or 0 while the game is not on it. */
+    private var countedFrom = 0L
+
+    /** Adds the time on screen to what the phone knows of a game whose store knows none. */
+    @Synchronized
+    private fun count() {
+        if (appId >= 0 || !shown) return
+        val now = SystemClock.elapsedRealtime()
+        val from = countedFrom
+        countedFrom = if (visible) now else 0L
+        if (from != 0L && now - from >= 1000) PlayLog.add(this, appId, (now - from) / 1000)
+        else if (from != 0L && visible) countedFrom = from
     }
 
     /** Scales the desktop into the screen and tells the input layer where it went. */
@@ -662,6 +686,8 @@ class GameActivity : Activity(), Desktop.Events {
         shown = true
         status.visibility = View.GONE
         windowMark(this).createNewFile()
+        if (appId < 0) PlayLog.add(this, appId, 0)
+        count()
         // Once the game is up, so that connecting takes nothing from its start.
         root.postDelayed({ if (!isFinishing) social?.listen() }, LISTEN_AFTER)
         // Later waits of this screen are no start: nothing to count, and nothing to call off.
@@ -907,7 +933,7 @@ class GameActivity : Activity(), Desktop.Events {
         // A start that was called off fails as it is torn down, which is nothing to tell.
         if (cancelled) return@runOnUiThread
         failed = true
-        val log = if (::wine.isInitialized && wine.log.isFile) wine.log.readText().takeLast(3000) else ""
+        val log = if (::wine.isInitialized && wine.log.isFile) Secrets.hide(wine.log.readText()).takeLast(3000) else ""
         Log.e(TAG, "failed: $raw\n$log")
         // This screen says what happened, so the library does not have to.
         lastRun(this).delete()
@@ -926,11 +952,11 @@ class GameActivity : Activity(), Desktop.Events {
         view.findViewById<View>(R.id.failed_close).setOnClickListener { leave() }
         // Steam's own window is no game of the library's, with a page and settings of its own.
         view.findViewById<View>(R.id.failed_again).run {
-            visibility = if (appId > 0) View.VISIBLE else View.GONE
+            visibility = if (appId != 0) View.VISIBLE else View.GONE
             setOnClickListener { backToApp(ShellActivity.PLAY) }
         }
         view.findViewById<View>(R.id.failed_settings).run {
-            visibility = if (appId > 0) View.VISIBLE else View.GONE
+            visibility = if (appId != 0) View.VISIBLE else View.GONE
             setOnClickListener { backToApp(ShellActivity.OPTIONS) }
         }
         view.findViewById<View>(R.id.failed_details).apply {
@@ -942,7 +968,7 @@ class GameActivity : Activity(), Desktop.Events {
             }
         }
         root.addView(view)
-        view.findViewById<View>(if (appId > 0) R.id.failed_again else R.id.failed_close).requestFocus()
+        view.findViewById<View>(if (appId != 0) R.id.failed_again else R.id.failed_close).requestFocus()
     }
 
     /**
@@ -1018,6 +1044,7 @@ class GameActivity : Activity(), Desktop.Events {
     override fun onStart() {
         super.onStart()
         visible = true
+        count()
         val returned = paused && shown
         trial?.back()
         // A game that is come back to waits in the menu. One that was putting its memory away stops at once.
@@ -1061,6 +1088,7 @@ class GameActivity : Activity(), Desktop.Events {
     /** A game nobody is looking at is stopped where it is, so it neither plays sound nor drains the battery. */
     override fun onStop() {
         visible = false
+        count()
         social?.hidden()
         screenPad?.release()
         tilt?.stop()

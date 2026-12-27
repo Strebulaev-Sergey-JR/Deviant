@@ -79,7 +79,6 @@ class DemoTalks : Talks {
 
     override fun remove(friend: Long, done: (Result<Unit>) -> Unit) = done(Result.success(Unit))
 
-    override fun stickers(done: (Result<List<String>>) -> Unit) = done(Result.success(emptyList()))
 
     override fun muted(friend: Long) = false
 

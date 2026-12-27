@@ -444,6 +444,8 @@ class Chat private constructor(private val context: Context, private val session
             when {
                 message.delivery != Delivery.SENT -> true
                 key(message) in told || read.any { sameInvitation(it, message) } -> false
+                // A photo kept on screen gives way to Steam's own message of it.
+                message.photo != null && read.any { it.mine && message.text in it.text } -> false
                 else -> joined || read.isEmpty() || ORDER.compare(message, read.last()) > 0
             }
         }
@@ -807,27 +809,66 @@ class Chat private constructor(private val context: Context, private val session
         upload(peer, waiting)
     }
 
-    private fun upload(peer: Peer, waiting: Message) = queued({ link ->
+    private fun upload(peer: Peer, waiting: Message) {
+        if (outbox.isShutdown) return
+        outbox.execute {
+            val result = runCatching { sendPhoto(peer, waiting) }
+            main.post {
+                if (result.isSuccess) changed() else replace(peer, waiting, waiting.copy(delivery = Delivery.FAILED))
+            }
+        }
+    }
+
+    /** Tries again and again for about a minute: a connection or a sign-in that went bad is made anew. */
+    private fun sendPhoto(peer: Peer, waiting: Message) {
         val picture = waiting.photo!!
+        val photo = ChatUpload.read(context, picture)
+        val started = now()
+        val committed = mutableListOf<String>()
+        var tried = 0
         try {
-            var told = 0
-            ChatUpload.send(context, WebSession.get(context, session), picture, peer) {
-                sent[picture] = it
-                // Not at every piece: the whole conversation is drawn again for it.
-                if (it - told >= 10) {
-                    told = it
-                    tell()
+            while (true) {
+                try {
+                    // A send whose answer was lost may have arrived: it must not go twice.
+                    if (committed.isNotEmpty() && written(peer, committed, photo.sha, started)) break
+                    var told = 0
+                    ChatUpload.send(WebSession.get(context, session), photo, peer, { committed += it }) {
+                        sent[picture] = it
+                        // Not at every piece: the whole conversation is drawn again for it.
+                        if (it - told >= 10) {
+                            told = it
+                            tell()
+                        }
+                    }
+                    break
+                } catch (e: Exception) {
+                    val wait = TRIES.getOrNull(tried++) ?: throw e
+                    if (e is ChatUpload.Refused) WebSession.clear(context)
+                    Thread.sleep(wait)
                 }
             }
         } finally {
             sent.remove(picture)
         }
-        // Steam writes the message itself, so the conversation is read anew. The photo has gone even
-        // where that fails, and must not be offered for sending again.
-        talks.computeIfPresent(peer) { _, so -> so.filter { it !== waiting } }
-        runCatching { fetch(link, peer) }
-    }) { result ->
-        if (result.isSuccess) changed() else replace(peer, waiting, waiting.copy(delivery = Delivery.FAILED))
+        // Steam writes the message itself, and not always at once: until it is read, ours stays.
+        val there = LOOKS.any { wait ->
+            Thread.sleep(wait)
+            runCatching { written(peer, committed, photo.sha, started) }.getOrDefault(false)
+        }
+        val kept = waiting.copy(delivery = Delivery.SENT, time = now(), text = "/ugc/${committed.last()}/")
+        talks.computeIfPresent(peer) { _, so ->
+            so.mapNotNull { if (it !== waiting) it else kept.takeUnless { there } }
+        }
+    }
+
+    /** Reads the conversation anew and says whether the picture stands in it. */
+    private fun written(peer: Peer, committed: List<String>, sha: String, since: Long): Boolean {
+        fetch(open(), peer)
+        return talks[peer].orEmpty().any { message ->
+            message.mine && message.photo == null && message.delivery == Delivery.SENT &&
+                (committed.any { "/ugc/$it/" in message.text } ||
+                    message.text.contains(sha, ignoreCase = true) && message.time >= since - 120)
+        }
     }
 
     override fun retry(peer: Peer, message: Message) {
@@ -922,8 +963,6 @@ class Chat private constructor(private val context: Context, private val session
         inventoryTold.complete(Unit)
     }
 
-    override fun stickers(done: (Result<List<String>>) -> Unit) = connected({ owned(it).second }, done)
-
     override fun emoticons(done: (Result<List<String>>) -> Unit) = connected({ owned(it).first }, done)
 
     private fun mutedSet() = prefs.getStringSet("muted", emptySet()).orEmpty()
@@ -974,6 +1013,9 @@ class Chat private constructor(private val context: Context, private val session
         private const val WRITING = 12_000L
         private const val TYPED_EVERY = 5_000L
         private const val RETRY_STEP = 5_000L
+        /** The waits before a photo is sent again, and before it is looked for in the conversation. */
+        private val TRIES = longArrayOf(1_000, 3_000, 6_000, 12_000, 20_000, 30_000)
+        private val LOOKS = longArrayOf(0, 1_000, 2_000, 4_000)
         private val HARMLESS = Regex("[A-Za-z0-9 _+=:.,/@#?-]{1,255}")
         private val ORDER = compareBy<Message>({ it.time }, { it.ordinal })
 

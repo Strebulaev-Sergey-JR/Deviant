@@ -67,7 +67,10 @@ class SteamFacts private constructor(private val saved: JSONObject) {
         private fun paper(context: Context, appId: Int) = File(context.filesDir, "games/$appId.licence")
 
         fun load(context: Context, appId: Int): SteamFacts? = try {
-            file(context, appId).takeIf { it.isFile }?.let { SteamFacts(JSONObject(it.readText())) }
+            // Earlier versions kept what was seen in the game's files under this name too. Such a file
+            // says nothing of Steam, so Steam is asked again.
+            file(context, appId).takeIf { it.isFile }?.let { JSONObject(it.readText()) }
+                ?.takeIf { it.has("build") && it.has("extras") }?.let(::SteamFacts)
         } catch (e: Exception) {
             null
         }

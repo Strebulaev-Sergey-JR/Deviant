@@ -85,7 +85,7 @@
 
             <TextView android:id="@+id/tab_library" style="@style/Tab" android:drawableTop="@drawable/ic_library" android:text="@string/tab_library" />
 
-            <TextView android:id="@+id/tab_steam" style="@style/Tab" android:drawableTop="@drawable/ic_store" android:text="@string/tab_steam" />
+            <TextView android:id="@+id/tab_steam" style="@style/Tab" android:drawableTop="@drawable/ic_store" android:text="@string/tab_stores" />
 
             <TextView android:id="@+id/tab_settings" style="@style/Tab" android:drawableTop="@drawable/ic_settings" android:text="@string/tab_settings" />
         </LinearLayout>
@@ -105,6 +105,10 @@
             <include layout="@layout/page_settings" />
 
             <include layout="@layout/page_steam" />
+
+            <include layout="@layout/page_stores" />
+
+            <include layout="@layout/page_store" />
         </FrameLayout>
     </LinearLayout>
 </LinearLayout>

@@ -409,25 +409,13 @@ class StoreApi(private val context: Context, private val session: Session) {
         )
     }
 
-    /** Read from the store's English words, whose shape is known; [shown] is the game in the app's language. */
+    /** [shown] is the game in the app's language; the words are read from the store's English ones. */
     private fun needs(appId: Int, shown: JSONObject): Needs {
         val data = if (language == "english") shown else runCatching {
             JSONObject(read("$STORE/api/appdetails?appids=$appId&l=english&filters=basic,platforms,categories"))
                 .getJSONObject(appId.toString()).getJSONObject("data")
         }.getOrDefault(JSONObject())
-        val marks = shown.optJSONArray("categories").objects().map { it.optInt("id") }
-        val notices = shown.optString("drm_notice") + " " + shown.optString("ext_user_account_notice")
-        val least = data.optJSONObject("pc_requirements")?.optString("minimum").orEmpty().replace(Regex("<[^>]+>"), " ")
-        val memory = Regex("Memory:\\s*(\\d+(?:\\.\\d+)?)\\s*(GB|MB)").find(least)?.destructured?.let { (number, unit) ->
-            if (unit == "GB") number.toDouble() else number.toDouble() / 1024
-        }
-        return Needs(
-            windows = shown.optJSONObject("platforms")?.optBoolean("windows", true) ?: true,
-            virtualReality = VR_ONLY in marks,
-            guard = GUARDS.firstOrNull { notices.contains(it, ignoreCase = true) } ?: "Valve Anti-Cheat".takeIf { VAC in marks },
-            memory = memory,
-            directX = Regex("DirectX:\\s*Version\\s*(\\d+)").find(least)?.groupValues?.get(1)?.toInt(),
-        )
+        return Companion.needs(shown, data)
     }
 
     /** The games the account wishes for, the most wished first. */
@@ -483,6 +471,24 @@ class StoreApi(private val context: Context, private val session: Session) {
         if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
 
     companion object {
+        /** Read from the store's English words in [data], whose shape is known. */
+        fun needs(shown: JSONObject, data: JSONObject): Needs {
+            val categories = shown.optJSONArray("categories")
+            val marks = if (categories == null) emptyList() else (0 until categories.length()).mapNotNull { categories.optJSONObject(it)?.optInt("id") }
+            val notices = shown.optString("drm_notice") + " " + shown.optString("ext_user_account_notice")
+            val least = data.optJSONObject("pc_requirements")?.optString("minimum").orEmpty().replace(Regex("<[^>]+>"), " ")
+            val memory = Regex("Memory:\\s*(\\d+(?:\\.\\d+)?)\\s*(GB|MB)").find(least)?.destructured?.let { (number, unit) ->
+                if (unit == "GB") number.toDouble() else number.toDouble() / 1024
+            }
+            return Needs(
+                windows = shown.optJSONObject("platforms")?.optBoolean("windows", true) ?: true,
+                virtualReality = VR_ONLY in marks,
+                guard = GUARDS.firstOrNull { notices.contains(it, ignoreCase = true) } ?: "Valve Anti-Cheat".takeIf { VAC in marks },
+                memory = memory,
+                directX = Regex("DirectX:\\s*Version\\s*(\\d+)").find(least)?.groupValues?.get(1)?.toInt(),
+            )
+        }
+
         /** How many games one page of [browse] has. */
         const val PAGE = 40
 

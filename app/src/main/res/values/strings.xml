@@ -139,7 +139,7 @@
     <string name="notify_allow">Continue</string>
     <string name="downloads">Downloads</string>
     <string name="downloading">Downloading</string>
-    <string name="download_preparing">Asking Steam for the file list…</string>
+    <string name="download_preparing">Asking %1$s for the file list…</string>
     <string name="size_checking">Checking the size…</string>
     <string name="size_note">Takes %1$s · %2$s free</string>
     <string name="warn_room">There is not enough free space.</string>
@@ -166,7 +166,7 @@
     <string name="error_web_session">Steam no longer accepts the saved sign-in. Sign out in Settings and sign in again.</string>
     <string name="session_refused">Steam no longer accepts the saved sign-in.</string>
     <string name="sign_in_again">Sign in again</string>
-    <string name="anti_cheat_warning">Your Steam account could be banned from %1$s for playing online. The game is protected by %2$s, which may take a phone for a tampered PC, and it may not start.</string>
+    <string name="anti_cheat_warning">Your %3$s account could be banned from %1$s for playing online. The game is protected by %2$s, which may take a phone for a tampered PC, and it may not start.</string>
     <string name="warn_memory">On a PC it asks for %1$d GB of RAM. This phone has %2$d GB, and Android needs part of it. The game may close.</string>
     <string name="warn_direct3d12">Uses Direct3D 12. Such games often do not start on a phone.</string>
     <string name="play_anyway">Play anyway</string>
@@ -318,7 +318,7 @@
     <string name="back_midnight">Dark blue</string>
     <string name="back_black">Black</string>
     <string name="back_graphite">Gray</string>
-    <string name="back_ocean">Sea</string>
+    <string name="back_ocean">Dark teal</string>
     <string name="back_plum">Purple</string>
     <string name="back_forest">Green</string>
     <string name="back_wine">Burgundy</string>
@@ -330,20 +330,13 @@
     <string name="colour_red">Red</string>
     <string name="colour_orange">Orange</string>
     <string name="colour_yellow">Yellow</string>
-    <string name="theme_midnight">Midnight</string>
-    <string name="theme_oled">Pure black</string>
-    <string name="theme_graphite">Graphite</string>
-    <string name="theme_ocean">Ocean</string>
-    <string name="theme_plum">Plum</string>
-    <string name="theme_forest">Forest</string>
-    <string name="theme_crimson">Crimson</string>
     <string name="version_note">Tap to check for an update</string>
     <string name="checking_updates">Checking for updates…</string>
     <string name="up_to_date">You have the latest version</string>
     <string name="update_facts">Version %1$s\nDownload size: %2$s</string>
     <string name="update_new">What’s new</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">A tidier interface: pages fit the phone, chat and Steam pages are easier to use, buttons take less room</string>
+    <string name="release_notes">Epic Games Store and GOG: sign in, see all your games in one library, download and play them</string>
     <string name="release_notes_file">notes.txt</string>
     <string name="install">Install</string>
     <string name="open_settings">Open settings</string>
@@ -534,7 +527,6 @@
     <string name="chat_lets_play">Let’s play %1$s? %2$s</string>
     <string name="chat_photo">Photo</string>
     <string name="chat_sticker">Sticker</string>
-    <string name="chat_no_stickers">You have no stickers</string>
     <string name="chat_save">Save</string>
     <string name="chat_saved">Saved to your pictures</string>
     <string name="chat_not_saved">Could not save</string>
@@ -771,10 +763,9 @@
     <string name="notify_stopped">Android had stopped message notifications. To keep them on, let Deviant run without battery limits.</string>
     <string name="notify_open_settings">Open settings</string>
     <string name="notify_allow_battery">Battery settings</string>
-    <string name="chat_react_sticker">React with a sticker</string>
     <string name="chat_search_progress">Searching… %1$s · Stop</string>
     <string name="download_after_restart">The restart cut this download off.</string>
-    <string name="report_attach">Attach pictures or videos</string>
+    <string name="report_attach">Photo or video</string>
     <string name="report_attach_note">Up to %1$d pictures or videos, %2$s each. They go only with “Send”.</string>
     <string name="report_attach_remove">Remove %1$s</string>
     <string name="report_attach_large">%1$s is larger than %2$s.</string>
@@ -786,4 +777,33 @@
     <string name="report_files_failed">The files were not uploaded. Your message is kept. Try again, or remove the files and send the text alone.</string>
     <string name="open_scanner">Open Steam’s scanner</string>
     <string name="open_scanner_note">It cannot scan this phone’s own screen. Steam will show a warning, as the scanner is opened from another app.</string>
+    <string name="tab_stores">Stores</string>
+    <string name="stores">Stores</string>
+    <string name="stat_store">Store</string>
+    <string name="store_connect">Connect</string>
+    <string name="store_choose_title">Choose a store</string>
+    <string name="store_choose_note">Sign in to one. The others can be added later in Settings.</string>
+    <string name="store_sign_out_question">Sign out of %1$s on this phone? Downloaded games stay on it.</string>
+    <string name="store_sign_in_title">Sign in to %1$s</string>
+    <string name="store_signing_in">Signing in…</string>
+    <string name="store_sign_in_failed">Signing in did not work. Try again.</string>
+    <string name="store_needs_pc">This needs the store’s program on a computer</string>
+    <string name="epic_agreement">Epic asks you to accept its new terms before you can sign in.</string>
+    <string name="epic_agreement_accept">Accept</string>
+    <string name="epic_agreement_read">Read the terms</string>
+    <string name="sort_store">By store</string>
+    <string name="error_store_library">Could not get your games from %1$s.</string>
+    <string name="error_store_library_refused">%1$s no longer accepts the sign-in. Connect it again in Settings.</string>
+    <string name="error_store_refused">The store no longer accepts the sign-in. Connect it again in Settings.</string>
+    <string name="error_store_busy">The store is not responding.</string>
+    <string name="error_store_not_available">The store offers no Windows download of this game to this account.</string>
+    <string name="error_gog_old">GOG has only an old kind of download for this game, which the app cannot do yet.</string>
+    <string name="error_epic_encrypted">Epic keeps this game’s files encrypted, which the app cannot read yet.</string>
+    <string name="error_epic_launcher">This game starts only through another company’s launcher and cannot run here.</string>
+    <string name="error_epic_online">This game needs a connection to Epic to start.</string>
+    <string name="store_name_steam" translatable="false">Steam</string>
+    <string name="store_name_epic" translatable="false">Epic Games Store</string>
+    <string name="store_name_gog" translatable="false">GOG</string>
+    <string name="avatar_title">Picture</string>
+    <string name="avatar_own">My own picture</string>
 </resources>

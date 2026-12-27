@@ -4,8 +4,8 @@
 
 ## What stays on the phone
 
-- Your sign-in: the account name and Steam's sign-in key, encrypted with a key kept in the phone's
-  Keystore. Your password is not saved.
+- Your sign-ins: account names and the sign-in keys of Steam, GOG and Epic, encrypted with keys kept
+  in the phone's Keystore. Your password is not saved.
 - Downloaded games, saves, settings and logs.
 
 When a game needs the Steam client for Windows, the app signs that client in with the same sign-in,
@@ -18,10 +18,11 @@ saved to your pictures or downloads.
 
 - **Steam:** sign-in, library, downloads, cloud saves, achievements, store, community and chat. Your
   password is encrypted and sent only to Steam.
+- **GOG and Epic:** sign-in, library, downloads and their websites, if you connect them.
 - **GitHub:** checking for and downloading new versions of Deviant and the Windows support.
 - **The report service:** only when you send a report.
 
-Steam and the games you play have their own privacy rules. A game may connect to its own servers.
+The stores and the games you play have their own privacy rules. A game may connect to its own servers.
 
 ## Problem reports
 

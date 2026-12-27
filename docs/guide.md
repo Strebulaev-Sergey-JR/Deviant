@@ -1,4 +1,4 @@
-# Deviant user guide: playing Steam games on Android
+# Deviant user guide: playing Steam, GOG and Epic games on Android
 
 [Back to the main page](../README.md)
 
@@ -9,6 +9,11 @@
    install.
 
 Deviant needs a 64-bit ARM phone with Android 11 or newer. Snapdragon works best.
+
+## Choose a store
+
+The first screen offers **Steam**, **GOG** and **Epic Games Store**. One is enough; the others can be
+connected later in **Settings**. GOG and Epic are signed in to on their own pages.
 
 ## Sign in to Steam
 
@@ -49,15 +54,15 @@ heat and battery drain the most. Change the compatibility options only if a game
 
 ## Saves
 
-Games that use Steam Cloud keep their saves in step with it. If the saves on the phone and in the
+Steam games that use Steam Cloud keep their saves in step with it. If the saves on the phone and in the
 cloud have both changed, Deviant asks which to keep and sets the other ones aside.
 
-Saves of games **without** Steam Cloud exist only on the phone. Uninstalling Deviant removes them
+Saves of games **without** Steam Cloud, including all GOG and Epic games, exist only on the phone. Uninstalling Deviant removes them
 together with the downloaded games. Deleting one game keeps its saves unless you choose to erase them.
 
-## Store, friends and chat
+## Stores, friends and chat
 
-The **Steam** tab has the store, wishlist, community, friends chat and voice calls. Message
+The **Stores** tab leads to the three stores. GOG and Epic are their websites. Steam has the store, wishlist, community, friends chat and voice calls. Message
 notifications can be turned on in the chat settings; they use a little more battery. Some things, like
 paying, happen on Steam's own pages.
 

@@ -36,12 +36,28 @@
             android:layout_height="wrap_content"
             android:orientation="vertical" />
 
-        <Button
-            android:id="@+id/report_attach"
-            style="@style/Secondary"
+        <app.gamedeck.PillRows
             android:layout_width="match_parent"
-            android:layout_marginTop="12dp"
-            android:text="@string/report_attach" />
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp">
+
+            <Button
+                android:id="@+id/report_attach"
+                style="@style/Secondary"
+                android:layout_width="wrap_content"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="@string/report_attach" />
+
+            <Button
+                android:id="@+id/report_show"
+                style="@style/Secondary"
+                android:layout_width="wrap_content"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:enabled="false"
+                android:text="@string/report_show" />
+        </app.gamedeck.PillRows>
 
         <TextView
             android:id="@+id/report_limits"
@@ -66,14 +82,6 @@
             android:layout_marginTop="8dp"
             android:accessibilityLiveRegion="polite"
             android:visibility="gone" />
-
-        <Button
-            android:id="@+id/report_show"
-            style="@style/Secondary"
-            android:layout_width="match_parent"
-            android:layout_marginTop="12dp"
-            android:enabled="false"
-            android:text="@string/report_show" />
 
         <TextView
             android:id="@+id/report_text"

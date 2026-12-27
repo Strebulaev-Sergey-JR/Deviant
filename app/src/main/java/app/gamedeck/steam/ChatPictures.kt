@@ -48,7 +48,7 @@ fun showLarge(activity: Activity, images: Images, address: String) {
             addView(picture, -1, -1)
             addView(
                 save,
-                FrameLayout.LayoutParams(-2, px(48), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = px(24) },
+                FrameLayout.LayoutParams(-2, px(40), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = px(24) },
             )
         },
     )
@@ -81,10 +81,6 @@ private fun save(activity: Activity, address: String) {
         activity.runOnUiThread { activity.toast(if (saved.isSuccess) R.string.chat_saved else R.string.chat_not_saved) }
     }
 }
-
-/** The account's stickers, to choose one from. */
-fun pickSticker(activity: Activity, images: Images, names: List<String>, chosen: (String) -> Unit) =
-    pick(activity, images, names, 88, { Rich.of(stickerMessage(it)).picture }, chosen)
 
 /** The account's emoticons, to choose one from. */
 fun pickFace(activity: Activity, images: Images, names: List<String>, chosen: (String) -> Unit) =

@@ -266,7 +266,7 @@ class ProductPage(page: SteamPage, private val appId: Int) : Screen(page) {
                 setBackgroundResource(R.drawable.bg_group)
                 setPadding(px(14), px(10), px(10), px(10))
                 addView(words, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(button, LinearLayout.LayoutParams(-2, px(44)).apply { marginStart = px(10) })
+                addView(button, LinearLayout.LayoutParams(-2, px(36)).apply { marginStart = px(10) })
             }
             group.addView(block, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = group.px(8) })
             editionButtons += button to option
@@ -295,7 +295,7 @@ class ProductPage(page: SteamPage, private val appId: Int) : Screen(page) {
                 setText(R.string.store_all_addons)
                 setOnClickListener { page.site("${SteamPage.STORE}/dlc/$appId/", game.item.name) }
             }
-            group.addView(all, LinearLayout.LayoutParams(-1, group.px(48)))
+            group.addView(all, LinearLayout.LayoutParams(-2, group.px(36)).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL })
         }
     }
 
@@ -354,7 +354,7 @@ class ProductPage(page: SteamPage, private val appId: Int) : Screen(page) {
             setText(R.string.game_all_reviews)
             setOnClickListener { page.site("${SteamPage.COMMUNITY}/app/$appId/reviews/") }
         }
-        group.addView(all, LinearLayout.LayoutParams(-1, group.px(48)))
+        group.addView(all, LinearLayout.LayoutParams(-2, group.px(36)).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL })
     }
 
     private fun facts(game: Product) {
@@ -384,7 +384,10 @@ class ProductPage(page: SteamPage, private val appId: Int) : Screen(page) {
             setText(R.string.game_discuss)
             setOnClickListener { page.site("${SteamPage.COMMUNITY}/app/$appId/", product?.item?.name) }
         }
-        links.addView(discuss, LinearLayout.LayoutParams(-1, links.px(48)).apply { topMargin = links.px(10) })
+        links.addView(discuss, LinearLayout.LayoutParams(-2, links.px(36)).apply {
+            topMargin = links.px(10)
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+        })
         // All of the above is the page already, so the website's is a small link at the very end.
         val site = TextView(page.activity, null, 0, R.style.Note).apply {
             setText(R.string.game_full_page)

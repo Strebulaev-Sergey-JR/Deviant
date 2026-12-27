@@ -102,8 +102,6 @@ interface Talks {
     fun invite(friend: Long, done: (Result<Boolean>) -> Unit)
     fun remove(friend: Long, done: (Result<Unit>) -> Unit)
 
-    /** The names of the account's stickers. */
-    fun stickers(done: (Result<List<String>>) -> Unit)
     fun muted(friend: Long): Boolean
     fun mute(friend: Long, on: Boolean)
 

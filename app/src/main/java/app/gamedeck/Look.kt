@@ -8,7 +8,7 @@ import android.util.TypedValue
 object Look {
     class Colour(val key: String, val name: Int, val style: Int, val swatch: Int)
 
-    class Theme(val name: Int, val back: String, val accent: String)
+    class Theme(val back: String, val accent: String)
 
     val backs = listOf(
         Colour("Midnight", R.string.back_midnight, R.style.Back_Midnight, 0xFF253046.toInt()),
@@ -32,14 +32,21 @@ object Look {
     )
 
     val themes = listOf(
-        Theme(R.string.theme_midnight, "Midnight", "Green"),
-        Theme(R.string.theme_oled, "Black", "Cyan"),
-        Theme(R.string.theme_graphite, "Graphite", "Orange"),
-        Theme(R.string.theme_ocean, "Ocean", "Blue"),
-        Theme(R.string.theme_plum, "Plum", "Pink"),
-        Theme(R.string.theme_forest, "Forest", "Yellow"),
-        Theme(R.string.theme_crimson, "Wine", "Red"),
+        Theme("Midnight", "Green"),
+        Theme("Black", "Cyan"),
+        Theme("Graphite", "Orange"),
+        Theme("Ocean", "Blue"),
+        Theme("Plum", "Pink"),
+        Theme("Forest", "Yellow"),
+        Theme("Wine", "Red"),
     )
+
+    /** A ready theme is named by its two colours: the background's and the accent's. */
+    fun name(context: Context, theme: Theme): String {
+        val back = backs.first { it.key == theme.back }
+        val accent = accents.first { it.key == theme.accent }
+        return "${context.getString(back.name)} · ${context.getString(accent.name).lowercase()}"
+    }
 
     private fun prefs(context: Context) = context.getSharedPreferences("look", Context.MODE_PRIVATE)
 

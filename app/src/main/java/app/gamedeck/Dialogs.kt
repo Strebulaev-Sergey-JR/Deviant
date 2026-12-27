@@ -3,7 +3,6 @@ package app.gamedeck
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.res.ColorStateList
-import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -11,7 +10,6 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.widget.ArrayAdapter
-import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.TextView
 import android.widget.Toast
@@ -29,28 +27,20 @@ fun AlertDialog.Builder.showFullscreen(): AlertDialog {
 }
 
 /**
- * Android's own row of worded buttons goes crooked once they do not fit. Here they are pills of one
- * width: one under another on a phone held upright, side by side when it is held sideways.
+ * Android's own row of worded buttons goes crooked once they do not fit. Here they are pills, side by
+ * side as far as their words allow: see [PillRows]. Of three, the one that is asked for has a row of
+ * its own above the other two.
  */
 private fun AlertDialog.layOutButtons() {
-    val upright = context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
-    // What is asked for comes first in a column and last in a row.
-    val order = listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEUTRAL, AlertDialog.BUTTON_NEGATIVE)
-        .let { if (upright) it else listOf(it[2], it[1], it[0]) }
-    val shown = order.mapNotNull { which -> getButton(which)?.takeIf { it.visibility == View.VISIBLE }?.let { which to it } }
+    // What is asked for comes first.
+    val shown = listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)
+        .mapNotNull { which -> getButton(which)?.takeIf { it.visibility == View.VISIBLE }?.let { which to it } }
     if (shown.isEmpty()) return
     val bar = shown[0].second.parent as ViewGroup
     val panel = bar.parent as ViewGroup
-    // The window keeps for its buttons only the least height they say they can do with, and gives the
-    // rest to a long list first: all of theirs is that least, or they are cut off.
-    val pills = object : LinearLayout(context) {
-        override fun onMeasure(width: Int, height: Int) {
-            super.onMeasure(width, height)
-            if (minimumHeight != measuredHeight) minimumHeight = measuredHeight
-        }
-    }.apply {
-        orientation = if (upright) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-        setPadding(px(20), px(4), px(20), px(12))
+    val pills = PillRows(context).apply {
+        mainLast = true
+        setPadding(px(20), px(12), px(20), px(14))
     }
     for ((which, button) in shown) {
         val main = which == AlertDialog.BUTTON_POSITIVE
@@ -64,14 +54,13 @@ private fun AlertDialog.layOutButtons() {
                 intArrayOf(colour and 0x00FFFFFF or 0x66000000, colour),
             ),
         )
-        button.minHeight = button.px(48)
+        button.minHeight = button.px(40)
+        button.minimumHeight = button.px(40)
+        button.textSize = 13f
         button.gravity = Gravity.CENTER
-        pills.addView(
-            button,
-            LinearLayout.LayoutParams(if (upright) -1 else 0, -2, if (upright) 0f else 1f).apply {
-                setMargins(button.px(4), button.px(4), button.px(4), button.px(4))
-            },
-        )
+        // One by itself is wider, to be hit without aiming.
+        if (shown.size == 1 || main && shown.size > 2) button.tag = PillRows.ALONE
+        pills.addView(button, ViewGroup.MarginLayoutParams(-2, -2))
     }
     panel.removeView(bar)
     panel.addView(pills)

@@ -33,25 +33,42 @@ import app.gamedeck.steam.ChatWatch
 import app.gamedeck.steam.Peer
 import app.gamedeck.steam.Ring
 import app.gamedeck.steam.SteamPage
+import app.gamedeck.steam.steamError
+import app.gamedeck.stores.Cookies
+import app.gamedeck.stores.Shelf
+import app.gamedeck.stores.Store
+import app.gamedeck.stores.StoreAccounts
+import app.gamedeck.stores.StoreIds
+import app.gamedeck.stores.StoreLibrary
+import app.gamedeck.stores.StorePage
+import app.gamedeck.stores.StoreRefused
+import app.gamedeck.stores.StoreSignInActivity
 import app.gamedeck.steam.Voice
 import app.gamedeck.steam.VoiceScreen
 import java.io.File
 import java.util.concurrent.Executors
 
-/** The signed-in app: a side rail, the library, Steam and the settings. */
+/** The signed-in app: a side rail, the library, the stores and the settings. */
 class ShellActivity : Activity() {
     private val tabs = listOf(R.id.tab_library, R.id.tab_steam, R.id.tab_settings)
     private val worker = Executors.newFixedThreadPool(3)
-    private lateinit var session: Session
+    /** Steam's sign-in, or null where only other stores are connected. */
+    private var session: Session? = null
+    private var begun = false
     private lateinit var images: Images
     private lateinit var library: LibraryPage
     private lateinit var page: GamePage
     private lateinit var settings: SettingsPage
-    private lateinit var steam: SteamPage
+    private var steam: SteamPage? = null
+    private lateinit var stores: StoresPage
+    private lateinit var storeSite: StorePage
+
+    /** The store that is open in the middle tab, or null for the choice of them. */
+    private var store: Store? = null
     private var tab = R.id.tab_library
     private var opened: Game? = null
     private var optionsOpen = false
-    private val asks = WebAsks(this, heard = { steam.heard() }, refused = { steam.unheard() })
+    private val asks = WebAsks(this, heard = { steam?.heard() }, refused = { steam?.unheard() })
 
     /** The question whether to take a call, and the call's own screen. */
     private var ringing: AlertDialog? = null
@@ -78,11 +95,12 @@ class ShellActivity : Activity() {
         // The sign-in and the games are read while the screen is being put together.
         worker.execute {
             val saved = SignIn.session ?: SessionStore(this).load()
-            val games = saved?.let { Library.cached(this, it.steamId) }.orEmpty()
+            val games = Shelf.cached(this, saved?.steamId)
+            val others = StoreAccounts.any(this)
             runOnUiThread {
                 when {
                     isFinishing || isDestroyed -> Unit
-                    saved == null -> leave()
+                    saved == null && !others -> leave()
                     else -> begin(saved, games)
                 }
             }
@@ -91,9 +109,10 @@ class ShellActivity : Activity() {
         view<View>(R.id.shell_root).visibility = View.INVISIBLE
     }
 
-    private fun begin(saved: Session, games: List<Game>) {
-        SignIn.adopt(saved)
+    private fun begin(saved: Session?, games: List<Game>) {
+        saved?.let(SignIn::adopt)
         session = saved
+        begun = true
         library = LibraryPage(this, images, ::openGame, ::play, ::refresh, ::signInAgain)
         page = GamePage(this, images, worker, session, ::play, ::openOptions, ::browse)
         page.signInAgain = ::signInAgain
@@ -104,20 +123,28 @@ class ShellActivity : Activity() {
                 optionsOpen = false
                 openGame(it)
             },
-            browse = ::browse, signOut = ::signOut,
+            browse = ::browse, signOut = ::signOut, connect = ::connect, disconnect = ::disconnect, pick = asks::pick,
         )
-        steam = SteamPage(
-            this, session, images, worker,
-            owned = { appId -> Library.owned(this, session.steamId, appId) },
-            openGame = ::openGame,
-            play = ::play,
-            download = ::download,
-            leave = ::select,
-            asks = asks,
-            joinGame = ::join,
-            bought = ::refresh,
-        )
-        before?.getBundle(STEAM)?.let(steam::restore)
+        steam = saved?.let { account ->
+            SteamPage(
+                this, account, images, worker,
+                owned = { appId -> Shelf.owned(this, account.steamId, appId) },
+                openGame = ::openGame,
+                play = ::play,
+                download = ::download,
+                leave = ::select,
+                asks = asks,
+                joinGame = ::join,
+                bought = ::refresh,
+            )
+        }
+        before?.getBundle(STEAM)?.let { steam?.restore(it) }
+        stores = StoresPage(this, view(R.id.stores_rows), { session }) { chosen ->
+            if (StoreAccounts.connected(this, chosen)) open(chosen) else connect(chosen)
+        }
+        storeSite = StorePage(this) { refresh() }
+        store = before?.getString(STORE)?.let { key -> Store.entries.firstOrNull { it.key == key } }
+            ?.takeIf { StoreAccounts.connected(this, it) }
         arrange(resources.configuration)
 
         tabs.forEach { id ->
@@ -127,7 +154,9 @@ class ShellActivity : Activity() {
                     opened = null
                     optionsOpen = false
                 }
-                if (id == tab && id == R.id.tab_steam) steam.again() else select(id)
+                // The middle tab always begins with the choice of a store.
+                if (id == R.id.tab_steam) store = null
+                select(id)
             }
         }
         view<View>(R.id.game_back).setOnClickListener { closeGame() }
@@ -162,7 +191,7 @@ class ShellActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         asked = intent
-        if (::session.isInitialized) {
+        if (begun) {
             arrive()
             openChat()
             answerCall()
@@ -176,7 +205,7 @@ class ShellActivity : Activity() {
         asked = null
         val appId = intent.getIntExtra(EXTRA_GAME, 0)
         if (appId == 0) return
-        val game = Library.owned(this, session.steamId, appId) ?: return
+        val game = Shelf.owned(this, session?.steamId, appId) ?: return
         optionsOpen = false
         openGame(game)
         if (intent.action == OPTIONS) openOptions(game)
@@ -201,8 +230,14 @@ class ShellActivity : Activity() {
         val friend = intent.getLongExtra(EXTRA_CHAT, 0)
         if (friend == 0L) return
         intent.removeExtra(EXTRA_CHAT)
-        select(R.id.tab_steam)
+        val steam = steam ?: return
+        open(Store.STEAM)
         steam.openChat(Peer(friend, intent.getLongExtra(EXTRA_ROOM, 0)), intent.getStringExtra(EXTRA_CHAT_NAME).orEmpty())
+    }
+
+    private fun open(chosen: Store) {
+        store = chosen
+        select(R.id.tab_steam)
     }
 
     /** An invitation taken in a game, which only this side of the app can act on. */
@@ -211,13 +246,14 @@ class ShellActivity : Activity() {
         if (appId == 0) return
         intent.removeExtra(EXTRA_JOIN_GAME)
         // The game's page in the store is where one that is not owned leads.
-        if (Library.owned(this, session.steamId, appId) == null) select(R.id.tab_steam)
+        val steam = steam ?: return
+        if (Shelf.owned(this, session?.steamId, appId) == null) open(Store.STEAM)
         steam.join(appId, intent.getStringExtra(EXTRA_JOIN_CONNECT).orEmpty())
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (::session.isInitialized) arrange(newConfig)
+        if (begun) arrange(newConfig)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -225,7 +261,8 @@ class ShellActivity : Activity() {
         before?.let { return outState.putAll(it) }
         outState.putInt(TAB, tab)
         outState.putInt(OPENED, opened?.appId ?: 0)
-        if (::steam.isInitialized) outState.putBundle(STEAM, steam.save())
+        steam?.let { outState.putBundle(STEAM, it.save()) }
+        outState.putString(STORE, store?.key)
     }
 
     private fun arrange(config: Configuration) {
@@ -243,7 +280,7 @@ class ShellActivity : Activity() {
         super.onStart()
         started = true
         watchTest()
-        if (::session.isInitialized) follow()
+        if (begun) follow()
     }
 
     /** The last part of the launch test goes on only as long as somebody looks at it. */
@@ -253,7 +290,7 @@ class ShellActivity : Activity() {
 
     /** Keeps what is on view up to date, for as long as it is. */
     private fun follow() {
-        steam.resume()
+        steam?.resume()
         Updater.bind(this, view(R.id.update))
         Downloads.listener = ::showDownload
         showDownload()
@@ -304,8 +341,9 @@ class ShellActivity : Activity() {
         val onSteam = if (Voice.line is VoiceScreen) {
             {
                 dialog.dismiss()
-                select(R.id.tab_steam)
-                steam.chatPage()
+                open(Store.STEAM)
+                steam?.chatPage()
+                Unit
             }
         } else {
             null
@@ -326,7 +364,7 @@ class ShellActivity : Activity() {
     private fun ring(call: Ring.Call?) {
         ringing?.dismiss()
         ringing = null
-        if (call == null || isFinishing || !::session.isInitialized) return
+        if (call == null || isFinishing || !begun) return
         ringing = AlertDialog.Builder(this)
             .setMessage(getString(R.string.call_incoming, call.name))
             .setPositiveButton(R.string.call_accept) { _, _ -> answer(call.friend, call.name) }
@@ -337,7 +375,8 @@ class ShellActivity : Activity() {
 
     private fun answer(friend: Long, name: String) {
         Ring.stop(this)
-        select(R.id.tab_steam)
+        val steam = steam ?: return
+        open(Store.STEAM)
         steam.chatPage(friend, call = true, name = name)
     }
 
@@ -387,7 +426,7 @@ class ShellActivity : Activity() {
             .setNeutralButton(R.string.send_report) { _, _ -> Report.send(this, name) }
             .setNegativeButton(R.string.close, null)
         val appId = ran.substringBefore('\n').toIntOrNull()
-        val game = if (appId == null || !::session.isInitialized) null else Library.owned(this, session.steamId, appId)
+        val game = if (appId == null || !begun) null else Shelf.owned(this, session?.steamId, appId)
         // Number 0 is Steam's own window.
         if (appId == 0) dialog.setPositiveButton(R.string.play_again) { _, _ -> openSteam() }
         else if (game != null) dialog.setPositiveButton(R.string.play_again) { _, _ -> play(game) }
@@ -398,7 +437,8 @@ class ShellActivity : Activity() {
         app.gamedeck.steam.signInAgain = null
         talk?.dismiss()
         worker.shutdownNow()
-        if (::steam.isInitialized) steam.drop(everything = true)
+        steam?.drop(everything = true)
+        if (::storeSite.isInitialized) storeSite.drop()
         images.close()
         super.onDestroy()
     }
@@ -407,7 +447,8 @@ class ShellActivity : Activity() {
         super.onTrimMemory(level)
         if (level < ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) return
         images.trim()
-        if (::steam.isInitialized) steam.trim()
+        steam?.trim()
+        if (::storeSite.isInitialized && (tab != R.id.tab_steam || store == Store.STEAM)) storeSite.drop()
     }
 
     override fun onStop() {
@@ -419,7 +460,7 @@ class ShellActivity : Activity() {
         Ring.screen = null
         ring(null)
         window.decorView.removeCallbacks(watchBars)
-        if (::steam.isInitialized) steam.pause()
+        steam?.pause()
         super.onStop()
         // A moment later it is clear whether the app was closed or only left.
         val app = applicationContext
@@ -436,32 +477,49 @@ class ShellActivity : Activity() {
 
     /** Shoulder buttons of a gamepad move between tabs. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (!::session.isInitialized) return super.onKeyDown(keyCode, event)
+        if (!begun) return super.onKeyDown(keyCode, event)
         val step = when (keyCode) {
             KeyEvent.KEYCODE_BUTTON_L1 -> -1
             KeyEvent.KEYCODE_BUTTON_R1 -> 1
             else -> return super.onKeyDown(keyCode, event)
         }
-        select(tabs[(tabs.indexOf(tab) + step + tabs.size) % tabs.size])
+        val next = tabs[(tabs.indexOf(tab) + step + tabs.size) % tabs.size]
+        if (next == R.id.tab_steam) store = null
+        select(next)
         return true
     }
 
     private fun back() {
         when {
-            !::session.isInitialized -> finish()
-            tab == R.id.tab_steam && steam.back() -> Unit
+            !begun -> finish()
+            tab == R.id.tab_steam && store == Store.STEAM && steam?.back() == true -> Unit
+            tab == R.id.tab_steam && (store == Store.EPIC || store == Store.GOG) && storeSite.back() -> Unit
+            // From a store back to the choice of one.
+            tab == R.id.tab_steam && store != null -> {
+                store = null
+                select(R.id.tab_steam)
+            }
             optionsOpen && tab == R.id.tab_library -> closeOptions()
             opened != null && tab == R.id.tab_library -> closeGame()
             // A search in the library is cleared before the app is left.
             tab == R.id.tab_library && opened == null && library.back() -> Unit
             tab != R.id.tab_library -> select(R.id.tab_library)
             // Leaving in the middle of a talk puts the app aside, so that the talk goes on.
-            steam.talking -> moveTaskToBack(true)
+            steam?.talking == true -> moveTaskToBack(true)
             else -> finish()
         }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == STORE_SIGN_IN) {
+            if (resultCode == RESULT_OK && begun) {
+                settings.refresh()
+                stores.refresh()
+                library.show(Shelf.cached(this, session?.steamId), loading = true)
+                refresh()
+            }
+            return
+        }
         asks.chosen(requestCode, resultCode, data)
         ReportDialog.picked(this, requestCode, resultCode, data)
     }
@@ -478,7 +536,12 @@ class ShellActivity : Activity() {
         visible(R.id.settings_page, id == R.id.tab_settings)
         if (id == R.id.tab_settings) settings.refresh()
         if (id == R.id.tab_library && opened == null) library.reread()
-        if (id == R.id.tab_steam) steam.show() else steam.hide()
+        val middle = id == R.id.tab_steam
+        visible(R.id.stores_page, middle && store == null)
+        if (middle && store == null) stores.refresh()
+        if (middle && store == Store.STEAM) steam?.show() else steam?.hide()
+        val site = store?.takeIf { middle && it != Store.STEAM }
+        if (site != null) storeSite.show(site) else storeSite.hide()
     }
 
     private fun mark(id: Int) {
@@ -491,13 +554,30 @@ class ShellActivity : Activity() {
         // With a saved list on screen the update happens quietly.
         library.show(null, loading = true)
         val app = applicationContext
+        val account = session
+        val others = listOf(Store.EPIC, Store.GOG).filter { StoreAccounts.connected(this, it) }
         worker.execute {
-            val result = runCatching { Library.fetch(app, session) }
-            runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                result.onSuccess { library.show(it, loading = false) }
-                    .onFailure { library.show(null, loading = false, problem = describe(it)) }
+            var problem: Int? = null
+            var words: String? = null
+            fun tell(loading: Boolean) {
+                val games = Shelf.cached(app, account?.steamId)
+                val steamProblem = problem
+                val storeWords = words
+                runOnUiThread {
+                    if (!isDestroyed) library.show(games, loading, steamProblem, storeWords)
+                }
             }
+            if (account != null) {
+                runCatching { Library.fetch(app, account) }.onFailure { problem = steamError(it) }
+                tell(loading = others.isNotEmpty())
+            }
+            for (other in others) {
+                runCatching { StoreLibrary.fetch(app, other) }.onFailure {
+                    val why = if (it is StoreRefused) R.string.error_store_library_refused else R.string.error_store_library
+                    words = getString(why, other.label)
+                }
+            }
+            if (others.isNotEmpty() || account == null) tell(loading = false)
         }
     }
 
@@ -568,7 +648,8 @@ class ShellActivity : Activity() {
 
     /** A game gets all the memory, the processor and the network. */
     private fun makeRoom(playing: Int = 0) {
-        steam.drop()
+        steam?.drop()
+        if (::storeSite.isInitialized) storeSite.drop()
         images.trim()
         // The player may want it to go on, but never under the feet of the game being updated.
         Downloads.current?.takeIf { it.busy && (it.appId == playing || !DownloadQueue.duringGames(this)) }?.let {
@@ -627,7 +708,7 @@ class ShellActivity : Activity() {
                 when {
                     isFinishing || isDestroyed -> Unit
                     guard == null -> start(game, join)
-                    else -> ask(getString(R.string.anti_cheat_warning, game.name, guard), R.string.play_anyway, guard) { start(game, join) }
+                    else -> ask(getString(R.string.anti_cheat_warning, game.name, guard, StoreIds.store(game.appId).label), R.string.play_anyway, guard) { start(game, join) }
                 }
             }
         }.start()
@@ -654,36 +735,87 @@ class ShellActivity : Activity() {
     }
 
     private fun browse(address: String) {
+        val steam = steam ?: return
         val from = tab
         mark(R.id.tab_steam)
+        store = Store.STEAM
+        visible(R.id.library_page, false)
+        visible(R.id.stores_page, false)
+        storeSite.hide()
         visible(R.id.game_page, false)
         visible(R.id.options_page, false)
         visible(R.id.settings_page, false)
         steam.open(address, from)
     }
 
+    /** Signs out of Steam. What the other stores have stays. */
     private fun signOut() {
         // A game set aside still plays under this account.
         if (GameActivity.running(this)) return toast(R.string.chat_game_running)
-        DownloadQueue.clear(this)
-        DownloadService.pause(this, forget = true)
-        Downloads.publish(null)
-        heldDownload = null
+        val others = StoreAccounts.any(this)
+        dropDownloads(Store.STEAM)
         Voice.leave(this)
         Ring.stop(this)
         Outlook.clear()
         ChatWatch.stop(this)
         ChatAlerts.clearAll(this)
-        steam.drop(everything = true)
-        steam.forget()
+        steam?.drop(everything = true)
+        steam?.forget()
         Chat.forget()
-        SteamWeb.clear()
+        clearSteamWeb(others)
         WebSession.clear(this)
         Library.clear(this)
         Profile.clear(this)
         images.close()
         File(cacheDir, "art").deleteRecursively()
+        // With another store connected this comes back as the app without Steam.
         SignIn.signOut(this) { leave() }
+    }
+
+    private fun clearSteamWeb(others: Boolean) = if (others) Cookies.forget(Store.STEAM) else SteamWeb.clear()
+
+    /** Takes the downloads of one store's games out of the way, and goes on with the others. */
+    private fun dropDownloads(gone: Store) {
+        val going = Downloads.current?.appId ?: DownloadQueue.going(this)?.appId
+        DownloadQueue.drop(this, gone)
+        heldDownload?.takeIf { StoreIds.store(it.first) == gone }?.let { heldDownload = null }
+        if (going == null || StoreIds.store(going) != gone) return
+        DownloadService.pause(this, forget = true)
+        Downloads.publish(null)
+        DownloadQueue.all(this).firstOrNull()?.let { DownloadService.start(this, it.first, it.second) }
+    }
+
+    private fun connect(chosen: Store) {
+        if (chosen == Store.STEAM) {
+            startActivity(Intent(this, SignInActivity::class.java).putExtra(SignInActivity.STEAM, true))
+            finish()
+        } else {
+            startActivityForResult(StoreSignInActivity.intent(this, chosen), STORE_SIGN_IN)
+        }
+    }
+
+    /** Signs out of one store: only its games and its line go. */
+    private fun disconnect(gone: Store) {
+        if (gone == Store.STEAM) return signOut()
+        if (GameActivity.running(this)) return toast(R.string.chat_game_running)
+        dropDownloads(gone)
+        StoreAccounts.clear(this, gone)
+        StoreLibrary.clear(this, gone)
+        if (gone == Store.GOG) Avatar.forgetGog(this)
+        Cookies.forget(gone)
+        Outlook.clear()
+        if (opened?.let { StoreIds.store(it.appId) } == gone) {
+            opened = null
+            optionsOpen = false
+        }
+        if (store == gone) {
+            store = null
+            storeSite.drop()
+        }
+        // From the last one, to the choice of stores.
+        if (session == null && !StoreAccounts.any(this)) return leave()
+        settings.refresh()
+        library.show(Shelf.cached(this, session?.steamId), loading = false)
     }
 
     /** A new sign-in where Steam refuses the saved one: unlike signing out, the queue and the library stay. */
@@ -696,20 +828,21 @@ class ShellActivity : Activity() {
         Outlook.clear()
         ChatWatch.stop(this)
         ChatAlerts.clearAll(this)
-        steam.drop(everything = true)
-        steam.forget()
+        steam?.drop(everything = true)
+        steam?.forget()
         Chat.forget()
-        SteamWeb.clear()
+        clearSteamWeb(StoreAccounts.any(this))
         WebSession.clear(this)
-        SignIn.signOut(this) { leave() }
+        SignIn.signOut(this) {
+            startActivity(Intent(this, SignInActivity::class.java).putExtra(SignInActivity.STEAM, true))
+            finish()
+        }
     }
 
     private fun leave() {
         startActivity(Intent(this, SignInActivity::class.java))
         finish()
     }
-
-    private fun describe(error: Throwable): Int = steam.describe(error)
 
     private fun visible(id: Int, on: Boolean) {
         view<View>(id).visibility = if (on) View.VISIBLE else View.GONE
@@ -731,6 +864,8 @@ class ShellActivity : Activity() {
         private const val TAB = "tab"
         private const val OPENED = "opened"
         private const val STEAM = "steam"
+        private const val STORE = "store"
+        private const val STORE_SIGN_IN = 44
 
         /** What a notification opens the app with: a game's number, and to see it or to play it. */
         const val EXTRA_GAME = "game"

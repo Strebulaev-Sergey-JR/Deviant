@@ -170,7 +170,9 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         advanced.action(R.drawable.ic_text, R.string.option_arguments, R.string.option_arguments_note, value = {
             settings.arguments.ifEmpty { activity.getString(R.string.none) }
         }) { editArguments() }
-        switch(R.drawable.ic_window, R.string.option_steam, R.string.option_steam_note, { it.steam }) { settings.copy(steam = it) }
+        switch(R.drawable.ic_window, R.string.option_steam, R.string.option_steam_note, { it.steam }, shown = { appId > 0 }) {
+            settings.copy(steam = it)
+        }
 
         advanced.group()
         advanced.action(R.drawable.ic_refresh, R.string.option_reset, opens = false) {

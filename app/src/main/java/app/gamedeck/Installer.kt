@@ -10,6 +10,8 @@ import app.gamedeck.light.SaveSync
 import app.gamedeck.play.Parts
 import app.gamedeck.play.SteamAccount
 import app.gamedeck.play.SteamChoice
+import app.gamedeck.stores.Bringer
+import app.gamedeck.stores.ContentSource
 import java.io.File
 import java.io.FileDescriptor
 import java.io.IOException
@@ -187,7 +189,7 @@ object Games {
  */
 class Installer(
     private val context: Context,
-    private val content: GameContent,
+    private val content: ContentSource,
     private val appId: Int,
     private val progress: (done: Long, total: Long) -> Unit,
 ) {
@@ -293,7 +295,7 @@ class Installer(
         val stamp = Random.nextLong()
         Listing(stamp, files.map { Listed(it.path, it.size, 0, it.pieces) }).write(nextList)
         journal(stamp, works).use { journal ->
-            Fetcher(content.sources, content::pass).use { fetcher ->
+            content.bringer().use { fetcher ->
                 for (work in works) bring(work, journal, fetcher)
                 fetcher.finish()
                 fetched = fetcher.fetched.get()
@@ -403,9 +405,20 @@ class Installer(
     }
 
     /** Has everything done that a file still needs. */
-    private fun bring(work: Work, journal: Journal, fetcher: Fetcher) {
+    private fun bring(work: Work, journal: Journal, fetcher: Bringer) {
         if (Thread.interrupted()) throw InterruptedException()
         if (work.perhaps.isEmpty && work.finished) return advance(work.file.size)
+        // Some stores can tell only of a whole file that it is there.
+        if (!work.perhaps.isEmpty && work.place == work.target && work.target.length() == work.file.size && content.whole(work.file, work.target)) {
+            var all = work.perhaps.nextSetBit(0)
+            while (all >= 0) {
+                work.here.set(all)
+                journal.here(work.first + all)
+                all = work.perhaps.nextSetBit(all + 1)
+            }
+            journal.look(work.number)
+            work.perhaps.clear()
+        }
         work.open()
         val pieces = work.file.pieces
         var i = work.perhaps.nextSetBit(0)
@@ -459,7 +472,7 @@ class Installer(
         } catch (e: ErrnoException) {
             throw IOException(e)
         }
-        return Unpacker.checksum(buffer, piece.size) == piece.checksum
+        return content.holds(piece, buffer)
     }
 
     /** At its place in the file, which several threads can do at once. */

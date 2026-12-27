@@ -32,13 +32,20 @@ class Images(private val folder: File) {
         // For games without library art Steam makes "portrait.png": the header near the top of a
         // blurred page. The header itself, centred, looks better.
         val poster = game.poster?.takeUnless { it.substringBefore('?').endsWith("/portrait.png") }
-        val url = poster ?: game.header ?: game.poster ?: classic(game.appId, "library_600x900_2x.jpg")
+        // Steam has a picture under a game's number; another store's numbers mean nothing to it.
+        val url = poster ?: game.header ?: game.poster
+            ?: if (game.appId < 0) "" else classic(game.appId, "library_600x900_2x.jpg")
         // Three covers share a phone's width. On wider screens there are more of them, and none is larger than this.
         val width = view.resources.displayMetrics.run { minOf(minOf(widthPixels, heightPixels) / 3, view.px(WIDEST_COVER)) }
         load(view, game.appId, url, width, shape = 1.5f)
     }
 
     fun header(view: ImageView, game: Game) = header(view, game.appId, headerAddress(game))
+
+    /** The game's cover for a small round frame, which shows its middle. */
+    fun round(view: ImageView, game: Game) = plain(
+        view, game.poster?.takeUnless { it.substringBefore('?').endsWith("/portrait.png") } ?: headerAddress(game), view.px(80),
+    )
 
     fun header(view: ImageView, appId: Int, address: String) = load(view, appId, address, Int.MAX_VALUE)
 
@@ -146,7 +153,8 @@ class Images(private val folder: File) {
 
         private fun classic(appId: Int, name: String) = "https://cdn.cloudflare.steamstatic.com/steam/apps/$appId/$name"
 
-        fun headerAddress(game: Game) = game.header ?: classic(game.appId, "header.jpg")
+        fun headerAddress(game: Game) =
+            game.header ?: if (game.appId < 0) game.poster.orEmpty() else classic(game.appId, "header.jpg")
 
         fun splashAddress(game: Game) = game.splash ?: headerAddress(game)
     }

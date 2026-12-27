@@ -385,7 +385,7 @@ open class Browse(page: SteamPage, name: String?, private var filter: Filter) : 
     init {
         val footer = FrameLayout(page.activity).apply {
             setPadding(px(12), px(4), px(12), px(4))
-            addView(more, FrameLayout.LayoutParams(-1, px(48)))
+            addView(more, FrameLayout.LayoutParams(-2, px(36), android.view.Gravity.CENTER_HORIZONTAL))
         }
         list.addFooterView(footer, null, false)
         list.adapter = rows

@@ -1,6 +1,7 @@
 package app.gamedeck
 
 import android.app.Activity
+import android.graphics.Rect
 import android.os.Build
 import android.view.View
 import android.view.WindowInsets
@@ -34,14 +35,37 @@ fun Activity.goFullscreen(underCamera: Boolean = false) {
 private fun Activity.keepClearOfCamera() {
     val content = findViewById<View>(android.R.id.content)
     content.setOnApplyWindowInsetsListener { view, insets ->
-        val cutout = insets.displayCutout
-        val top = cutout?.safeInsetTop ?: 0
-        // The window is drawn edge to edge, so it is not shrunk for the keyboard: the content is.
-        val keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom
-        view.setPadding(cutout?.safeInsetLeft ?: 0, top, cutout?.safeInsetRight ?: 0, keyboard)
-        // While typing, the menu would only take what room is left.
-        view.findViewById<View>(R.id.rail)?.visibility = if (keyboard > 0) View.GONE else View.VISIBLE
+        view.fit(insets)
         insets
+    }
+    // Some phones raise the keyboard without telling the listener, so every layout looks as well.
+    if (content.tag != WATCHED) {
+        content.tag = WATCHED
+        content.viewTreeObserver.addOnGlobalLayoutListener { content.rootWindowInsets?.let { content.fit(it) } }
     }
     content.requestApplyInsets()
 }
+
+private fun View.fit(insets: WindowInsets) {
+    val cutout = insets.displayCutout
+    val left = cutout?.safeInsetLeft ?: 0
+    val top = cutout?.safeInsetTop ?: 0
+    val right = cutout?.safeInsetRight ?: 0
+    // The window is drawn edge to edge, so it is not shrunk for the keyboard: the content is.
+    val keyboard = maxOf(insets.getInsets(WindowInsets.Type.ime()).bottom, covered())
+    if (left != paddingLeft || top != paddingTop || right != paddingRight || keyboard != paddingBottom) {
+        setPadding(left, top, right, keyboard)
+    }
+    // While typing, the menu would only take what room is left.
+    findViewById<View>(R.id.rail)?.visibility = if (keyboard > 0) View.GONE else View.VISIBLE
+}
+
+/** How much of the view's foot is out of sight, where that is too much to be anything but a keyboard. */
+private fun View.covered(): Int {
+    val seen = Rect().also(::getWindowVisibleDisplayFrame)
+    val at = IntArray(2).also(::getLocationOnScreen)
+    val under = at[1] + height - seen.bottom
+    return if (under > height / 4) under else 0
+}
+
+private const val WATCHED = "watched"

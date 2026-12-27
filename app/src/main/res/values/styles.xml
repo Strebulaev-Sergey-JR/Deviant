@@ -92,7 +92,7 @@
     <!-- What is pressed -->
     <style name="Primary">
         <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">52dp</item>
+        <item name="android:layout_height">40dp</item>
         <item name="android:background">@drawable/bg_button</item>
         <item name="android:ellipsize">end</item>
         <item name="android:fontFamily">sans-serif-medium</item>
@@ -103,14 +103,17 @@
         <item name="android:stateListAnimator">@null</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:textColor">?attr/onAccent</item>
-        <item name="android:textSize">16sp</item>
+        <item name="android:textSize">14sp</item>
     </style>
 
     <style name="Secondary" parent="Primary">
-        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_height">36dp</item>
         <item name="android:background">@drawable/bg_button_second</item>
         <item name="android:textColor">?attr/text</item>
-        <item name="android:textSize">15sp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_gravity">center_horizontal</item>
+        <item name="android:minWidth">120dp</item>
     </style>
 
     <!-- The buttons of the layout editor, two in a line. -->
@@ -126,7 +129,7 @@
 
     <style name="Chip">
         <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">40dp</item>
+        <item name="android:layout_height">36dp</item>
         <item name="android:background">@drawable/bg_chip</item>
         <item name="android:clickable">true</item>
         <item name="android:drawablePadding">6dp</item>
@@ -137,7 +140,7 @@
         <item name="android:paddingStart">14dp</item>
         <item name="android:paddingEnd">14dp</item>
         <item name="android:textColor">@color/chip_text</item>
-        <item name="android:textSize">14sp</item>
+        <item name="android:textSize">13sp</item>
     </style>
 
     <!-- A chip that opens a list, sharing its line evenly with its neighbours. Its picture, words and
@@ -149,7 +152,7 @@
         <item name="android:background">@drawable/bg_chip</item>
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
-        <item name="android:minHeight">40dp</item>
+        <item name="android:minHeight">36dp</item>
         <item name="android:paddingStart">4dp</item>
         <item name="android:paddingTop">4dp</item>
         <item name="android:paddingEnd">2dp</item>
@@ -167,7 +170,7 @@
         <item name="android:gravity">center</item>
         <item name="android:maxLines">2</item>
         <item name="android:textColor">@color/chip_text</item>
-        <item name="android:textSize">14sp</item>
+        <item name="android:textSize">13sp</item>
     </style>
 
     <style name="Tab">
@@ -220,10 +223,10 @@
     </style>
 
     <style name="Round">
-        <item name="android:layout_width">44dp</item>
-        <item name="android:layout_height">44dp</item>
+        <item name="android:layout_width">40dp</item>
+        <item name="android:layout_height">40dp</item>
         <item name="android:background">@drawable/bg_chip</item>
-        <item name="android:padding">11dp</item>
+        <item name="android:padding">10dp</item>
         <item name="android:scaleType">fitCenter</item>
         <item name="android:tint">?attr/text</item>
     </style>

@@ -26,6 +26,15 @@ import app.gamedeck.play.Facts
 import app.gamedeck.play.GameActivity
 import app.gamedeck.play.Programs
 import app.gamedeck.play.SteamChoice
+import app.gamedeck.stores.ContentSource
+import app.gamedeck.stores.Store
+import app.gamedeck.stores.StoreAccounts
+import app.gamedeck.stores.StoreBusy
+import app.gamedeck.stores.StoreContent
+import app.gamedeck.stores.StoreIds
+import app.gamedeck.stores.StoreLaunch
+import app.gamedeck.stores.StoreRefused
+import app.gamedeck.stores.StoreUnsupported
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -133,8 +142,14 @@ object DownloadQueue {
     fun belongsTo(context: Context, account: String) {
         val before = prefs(context).getString("account", null)
         if (before == account) return
-        if (before != null) clear(context)
+        if (before != null) drop(context, Store.STEAM)
         prefs(context).edit().putString("account", account).apply()
+    }
+
+    /** Takes the games of one store out of the line, and stops waiting for one of them. */
+    fun drop(context: Context, store: Store) {
+        save(context, all(context).filter { StoreIds.store(it.first) != store })
+        if (going(context)?.let { StoreIds.store(it.appId) == store } == true) stopped(context)
     }
 
     private fun save(context: Context, games: List<Pair<Int, String>>) {
@@ -211,7 +226,7 @@ class DownloadService : Service() {
             pauseAll(intent)
             return START_NOT_STICKY
         }
-        val fetches = intent?.action != ACTION_READY && appId != 0 && session != null
+        val fetches = intent?.action != ACTION_READY && canFetch(appId, session)
         val going = current?.takeIf { job?.isActive == true }
         val title = going?.second ?: if (fetches) name else getString(R.string.preparing_windows)
         try {
@@ -226,7 +241,7 @@ class DownloadService : Service() {
         if (ready?.isActive != true && Phone.canPlay) {
             ready = scope.launch { getReady() }.also { started -> started.invokeOnCompletion { main.post { ended(started) } } }
         }
-        if (fetches && session != null) request(session, appId, name, anyNetwork)
+        if (fetches) request(session, appId, name, anyNetwork)
         stopIfDone()
         // Sticky while a download is in hand, so that Android starts it again if it ends the app.
         return if (job != null || held != null) START_STICKY else START_NOT_STICKY
@@ -271,8 +286,15 @@ class DownloadService : Service() {
 
     private fun session() = SignIn.session ?: SessionStore(this).load()
 
+    /** Steam's games need its sign-in, the others that of their own store. */
+    private fun canFetch(appId: Int, session: Session?) = when {
+        appId > 0 -> session != null
+        appId < 0 -> StoreAccounts.connected(this, StoreIds.store(appId))
+        else -> false
+    }
+
     /** Starts it, puts it in line, or has it wait for Wi-Fi. */
-    private fun request(session: Session, appId: Int, name: String, anyNetwork: Boolean) {
+    private fun request(session: Session?, appId: Int, name: String, anyNetwork: Boolean) {
         // What was said of it before is over.
         getSystemService(NotificationManager::class.java).cancel(TAG_END, appId)
         if (job?.isActive == true) {
@@ -297,7 +319,7 @@ class DownloadService : Service() {
         Downloads.listener?.invoke()
     }
 
-    private fun begin(session: Session, appId: Int, name: String, anyNetwork: Boolean) {
+    private fun begin(session: Session?, appId: Int, name: String, anyNetwork: Boolean) {
         // One that is still ending after a pause has the same files in its hands.
         val before = job
         current = appId to name
@@ -332,7 +354,8 @@ class DownloadService : Service() {
             }
         } else {
             val waiting = held ?: return
-            val session = session() ?: return
+            val session = session()
+            if (!canFetch(waiting.first, session)) return
             held = null
             begin(session, waiting.first, waiting.second, anyNetwork = false)
         }
@@ -348,10 +371,11 @@ class DownloadService : Service() {
     }
 
     private fun next() {
-        val session = session() ?: return
+        val session = session()
         // A game that is being played is not updated under its feet.
         val running = GameActivity.running(this)
-        val next = DownloadQueue.all(this).firstOrNull { !(running && Games.installed(this, it.first)) } ?: return
+        val next = DownloadQueue.all(this)
+            .firstOrNull { canFetch(it.first, session) && !(running && Games.installed(this, it.first)) } ?: return
         request(session, next.first, next.second, anyNetwork = false)
     }
 
@@ -385,54 +409,65 @@ class DownloadService : Service() {
         }
     }
 
-    private suspend fun download(session: Session, appId: Int, name: String) {
+    private suspend fun download(session: Session?, appId: Int, name: String) {
         val own = currentCoroutineContext().job
         var state = Download(appId, name)
         var shown = 0L
         var since = 0L
         var sinceArrived = 0L
+        suspend fun install(content: ContentSource, files: List<ContentFile>) {
+            lateinit var installer: Installer
+            installer = Installer(this@DownloadService, content, appId) { done, total ->
+                synchronized(this@DownloadService) {
+                    val now = System.currentTimeMillis()
+                    // Told by what comes over the net: what is only checked goes much faster.
+                    val arrived = installer.arrived.get()
+                    if (since == 0L && arrived > 0) {
+                        since = now
+                        sinceArrived = arrived
+                    }
+                    val left = if (since != 0L && now - since >= SETTLED && arrived > sinceArrived) {
+                        (total - done) * (now - since) / (arrived - sinceArrived) / 1000
+                    } else {
+                        0L
+                    }
+                    state = state.copy(done = done, total = total, left = left)
+                    if (now - shown >= 500 && job === own && held == null && current != null) {
+                        shown = now
+                        Downloads.publish(state)
+                        getSystemService(NotificationManager::class.java).notify(ID, progress(name, appId, state))
+                    }
+                }
+            }
+            runInterruptible { installer.install(files) }
+        }
         try {
             // A game that was complete is not while it is being updated.
             Games.recheck(this, appId)
-            runInterruptible { SteamLink(session, SteamLink.loginId(this@DownloadService)) }.use { link ->
-                coroutineScope {
-                    GameContent(link, this).use { content ->
-                        val files = content.files(appId)
-                        Programs.save(this@DownloadService, appId, content.launchOptions(appId))
-                        AntiCheat.save(this@DownloadService, appId, content.valveAntiCheat(appId))
-                        SteamChoice.learn(this@DownloadService, link, content, appId, session, files)
-                        lateinit var installer: Installer
-                        installer = Installer(this@DownloadService, content, appId) { done, total ->
-                            synchronized(this@DownloadService) {
-                                val now = System.currentTimeMillis()
-                                // Told by what comes over the net: what is only checked goes much faster.
-                                val arrived = installer.arrived.get()
-                                if (since == 0L && arrived > 0) {
-                                    since = now
-                                    sinceArrived = arrived
-                                }
-                                val left = if (since != 0L && now - since >= SETTLED && arrived > sinceArrived) {
-                                    (total - done) * (now - since) / (arrived - sinceArrived) / 1000
-                                } else {
-                                    0L
-                                }
-                                state = state.copy(done = done, total = total, left = left)
-                                if (now - shown >= 500 && job === own && held == null && current != null) {
-                                    shown = now
-                                    Downloads.publish(state)
-                                    getSystemService(NotificationManager::class.java).notify(ID, progress(name, appId, state))
-                                }
-                            }
+            if (appId < 0) {
+                val content = runInterruptible { StoreContent.of(this@DownloadService, appId) }
+                content.note(this, appId)
+                install(content, content.files)
+            } else {
+                val signedIn = session ?: return
+                runInterruptible { SteamLink(signedIn, SteamLink.loginId(this@DownloadService)) }.use { link ->
+                    coroutineScope {
+                        GameContent(link, this).use { content ->
+                            val files = content.files(appId)
+                            Programs.save(this@DownloadService, appId, content.launchOptions(appId))
+                            AntiCheat.save(this@DownloadService, appId, content.valveAntiCheat(appId))
+                            SteamChoice.learn(this@DownloadService, link, content, appId, signedIn, files)
+                            install(content, files)
                         }
-                        runInterruptible { installer.install(files) }
                     }
                 }
             }
             Games.restore(this, appId)
+            if (appId < 0) StoreLaunch.installed(this, appId)
             Games.complete(this, appId)
             // Looked up now, so that no start of the game has to.
             Facts.of(this, appId)
-            SteamChoice.scan(this, appId)
+            if (appId > 0) SteamChoice.scan(this, appId)
             Downloads.publish(null)
             onward = true
             DownloadQueue.over(this, appId)
@@ -445,7 +480,10 @@ class DownloadService : Service() {
             // Steam's errors can carry addresses with tokens, so only the kind of error is kept.
             val message = when (e) {
                 is NoSpaceException -> R.string.error_space
-                is NotAvailableException -> R.string.error_not_available
+                is NotAvailableException -> if (appId < 0) R.string.error_store_not_available else R.string.error_not_available
+                is StoreUnsupported -> e.words
+                is StoreRefused -> R.string.error_store_refused
+                is StoreBusy -> R.string.error_store_busy
                 is SteamException -> if (e.refused) R.string.error_web_session else R.string.error_steam_busy
                 is TimeoutException, is ExecutionException -> R.string.error_steam_busy
                 is IOException -> R.string.error_network
@@ -461,9 +499,10 @@ class DownloadService : Service() {
             val missing = (e as? NoSpaceException)?.missing ?: 0
             Downloads.publish(state.copy(running = false, error = message, missingSpace = missing))
             // The next in line would fail in the same way without a network, room or a sign-in.
-            onward = e is NotAvailableException || e !is IOException && message != R.string.error_steam_busy
+            onward = e is NotAvailableException || e is StoreUnsupported || e is StoreRefused ||
+                e !is IOException && message != R.string.error_steam_busy
             // What passes by itself, or with a new sign-in, is taken up again when the app is next opened.
-            if (message != R.string.error_network && message != R.string.error_steam_busy && message != R.string.error_web_session) {
+            if (message !in PASSING) {
                 DownloadQueue.over(this, appId)
             }
             val said = when (message) {
@@ -565,6 +604,12 @@ class DownloadService : Service() {
         private const val EXTRA_RESUMABLE = "resumable"
         private const val EXTRA_SAY = "say"
         private const val MAX_HOLD = 6L * 3600 * 1000
+
+        /** What passes by itself or with a new sign-in, after which a download is taken up again. */
+        private val PASSING = setOf(
+            R.string.error_network, R.string.error_steam_busy, R.string.error_web_session,
+            R.string.error_store_busy, R.string.error_store_refused,
+        )
 
         /** How long the speed is watched before it says how long the rest takes. */
         private const val SETTLED = 5000L
