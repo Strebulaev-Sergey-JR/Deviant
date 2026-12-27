@@ -61,7 +61,7 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
             // As high as each other, for [level].
             for (column in listOf(left, right)) column.layoutParams.height = LinearLayout.LayoutParams.MATCH_PARENT
         }
-        view.findViewById<View>(R.id.menu_panel).layoutParams.width = minOf(root.width - root.px(20), root.px(WIDTH))
+        view.findViewById<View>(R.id.menu_panel).layoutParams.width = minOf(root.width - root.px(48), root.px(WIDTH))
         showClock()
         showFirst()
         view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
