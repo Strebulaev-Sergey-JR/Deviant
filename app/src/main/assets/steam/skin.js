@@ -7,7 +7,7 @@
 
     var host = location.hostname, path = location.pathname;
     // Where a password or money is typed, or things change hands (the market, trades, the inventory),
-    // only colours change: nothing there is hidden or moved.
+    // nothing that does anything is hidden: only the look and the layout change.
     var careful = /^(login|checkout)\./.test(host) || /^\/(login|join|cart|checkout|account|steamaccount|digitalgiftcards|phone|twofactor|market|tradeoffer)\b/.test(path)
         || /\/(tradeoffers|inventory)\b/.test(path);
     var chat = host === 'steam-chat.com' || /^\/chat\b/.test(path);
@@ -48,8 +48,185 @@
         new MutationObserver(function () {
             if (!style.isConnected) dress();
         }).observe(document.documentElement, { childList: true, subtree: true });
-        if (chat) messenger();
+        if (chat) return messenger();
+        watched(tidy);
     });
+
+    // Runs [work] now, when the page has its sheets, and again after the page has built more of itself.
+    function watched(work) {
+        var waiting = 0;
+        function later() {
+            if (!waiting) waiting = setTimeout(function () { waiting = 0; work(); }, 300);
+        }
+        later();
+        window.addEventListener('load', later);
+        setTimeout(later, 2000);
+        setTimeout(later, 5000);
+        new MutationObserver(later).observe(document.body, { childList: true, subtree: true });
+    }
+
+    // ------------------------------------------------------------------ one look on every page
+    // Most of Steam's pages are only the signed-in player's, and dressed by many sheets of Steam's.
+    // So besides what skin.css names, things are dressed by how they look.
+    var seen = new WeakSet();
+    var ours = {};
+
+    function rgb(words) {
+        var parts = /^rgba?\(([^)]*)\)/.exec(words);
+        if (!parts) return null;
+        var n = parts[1].split(/[ ,\/]+/).map(parseFloat);
+        return { r: n[0], g: n[1], b: n[2], a: n.length > 3 ? n[3] : 1 };
+    }
+
+    function light(c) {
+        function channel(v) {
+            v /= 255;
+            return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
+    }
+
+    function near(a, b) {
+        return !!a && !!b && Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b) < 12;
+    }
+
+    function own(c) {
+        return Object.keys(ours).some(function (name) { return near(c, ours[name]); });
+    }
+
+    // The colour a background picture drawn by the sheet starts with, or nothing for a real picture.
+    function gradient(image) {
+        if (image.indexOf('gradient') < 0 || image.indexOf('url(') >= 0) return null;
+        var first = /rgba?\([^)]*\)/.exec(image);
+        return first ? rgb(first[0]) : null;
+    }
+
+    var BUTTONS = 'a, button, input[type="button"], input[type="submit"], [role="button"], [class*="btn"], [class*="Button"]';
+
+    function button(element) {
+        // The profile's tiles are dressed by the sheet, all alike.
+        if (element.closest('.profile_count_link, .profile_item_links, .community_home_sort_buttons, .chatEntry')) return true;
+        var box = element.getBoundingClientRect();
+        if (box.height < 18 || box.height > 64 || box.width < 24 || box.width > window.innerWidth) return false;
+        // A card that leads somewhere holds a picture or blocks of its own.
+        if (element.querySelector('div div, img[width="100%"], table, input, textarea')) return false;
+        var style = getComputedStyle(element);
+        var fill = gradient(style.backgroundImage);
+        if (!fill && style.backgroundImage !== 'none') return true;
+        fill = fill || rgb(style.backgroundColor);
+        // Some of Steam's buttons are painted on the span inside.
+        var inner = element.firstElementChild;
+        if ((!fill || fill.a < 0.1) && inner && inner.tagName === 'SPAN') {
+            var painted = getComputedStyle(inner);
+            fill = gradient(painted.backgroundImage) || rgb(painted.backgroundColor);
+        }
+        if (!fill || fill.a < 0.1) return true;
+        // A picture's own place is not a button.
+        element.classList.add('dv-pill');
+        if (own(fill) || fill.a < 0.5 && !(element.tagName === 'BUTTON' || /btn|Button/.test(element.className))) return true;
+        element.classList.add(fill.g > fill.r * 1.15 && fill.g > fill.b * 1.15 ? 'dv-go' : 'dv-paint');
+        return true;
+    }
+
+    // Words that cannot be told from what they are written on.
+    function readable(element) {
+        var words = Array.prototype.some.call(element.childNodes, function (node) { return node.nodeType === 3 && node.nodeValue.trim(); });
+        if (!words) return true;
+        var box = element.getBoundingClientRect();
+        if (!box.width || !box.height) return false;
+        var color = rgb(getComputedStyle(element).color);
+        var ground = null;
+        for (var up = element; up && up !== document.documentElement; up = up.parentElement) {
+            var style = getComputedStyle(up);
+            var fill = gradient(style.backgroundImage);
+            if (!fill && style.backgroundImage !== 'none') return true;
+            fill = fill || rgb(style.backgroundColor);
+            if (fill && fill.a > 0.5) { ground = fill; break; }
+        }
+        ground = ground || ours.bg;
+        if (!color || !ground) return true;
+        var a = light(color), b = light(ground);
+        var contrast = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        if (near(ground, ours.accent)) {
+            if (contrast < 3.5) element.classList.add('dv-dark');
+        } else if (contrast < 2.6 && b < 0.2 && a < 0.2) {
+            element.classList.add('dv-light');
+        }
+        return true;
+    }
+
+    var FIELDS = 'textarea, input[type="text"], input[type="search"], input[type="email"], input[type="number"], input[type="password"]';
+
+    // A field inside one frame or two: the outer of them is made the field's one shape.
+    function field(element) {
+        if (element.closest('.responsive_header, header, .community_home_search_content')) return true;
+        var height = element.getBoundingClientRect().height;
+        if (!height) return false;
+        var frames = [];
+        for (var up = element.parentElement; up && up !== document.body; up = up.parentElement) {
+            // A block that has words or other fields in it is more than the field's frame.
+            if (up.innerText.trim() || up.querySelectorAll(FIELDS + ', select, button').length > 1) break;
+            if (up.getBoundingClientRect().height > height + 40) break;
+            var style = getComputedStyle(up);
+            var fill = rgb(style.backgroundColor);
+            if (parseFloat(style.borderTopWidth) > 0 || fill && fill.a > 0.1 || style.boxShadow !== 'none' || gradient(style.backgroundImage)) frames.push(up);
+        }
+        roomy(element);
+        if (!frames.length) return true;
+        var box = frames.pop();
+        box.classList.add('dv-box');
+        if (element.tagName === 'TEXTAREA') box.classList.add('dv-tall');
+        frames.forEach(function (frame) { frame.classList.add('dv-open'); });
+        element.classList.add('dv-bare');
+        return true;
+    }
+
+    // A field squeezed beside something so that its hint is cut gets a line of its own.
+    function roomy(element) {
+        if (!element.placeholder) return;
+        var style = getComputedStyle(element);
+        var ruler = document.createElement('canvas').getContext('2d');
+        ruler.font = style.fontStyle + ' ' + style.fontSize + ' ' + style.fontFamily;
+        var room = element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        if (ruler.measureText(element.placeholder).width <= room) return;
+        for (var part = element, depth = 0; part.parentElement && part.parentElement !== document.body && depth < 6; part = part.parentElement, depth++) {
+            var row = getComputedStyle(part.parentElement);
+            if (row.display !== 'flex' || row.flexDirection !== 'row') continue;
+            var beside = Array.prototype.filter.call(part.parentElement.children, function (child) {
+                return child !== part && child.offsetWidth > 0;
+            });
+            if (!beside.length) continue;
+            part.parentElement.classList.add('dv-wrap');
+            part.classList.add('dv-wide');
+            return;
+        }
+    }
+
+    function tidy() {
+        var all = document.body.getElementsByTagName('*');
+        if (!ours.bg) {
+            var probe = document.createElement('i');
+            document.body.appendChild(probe);
+            ['bg', 'card', 'high', 'edge', 'text', 'accent', 'soft'].forEach(function (name) {
+                probe.style.color = 'var(--dv-' + name + ')';
+                ours[name] = rgb(getComputedStyle(probe).color);
+            });
+            probe.remove();
+        }
+        // Buttons first: what words stand on is known only after their ground is painted.
+        var fresh = [];
+        for (var i = 0; i < all.length && i < 6000; i++) {
+            var element = all[i];
+            if (seen.has(element) || element === style) continue;
+            var done = true;
+            if (element.matches(FIELDS)) done = field(element);
+            else if (element.matches(BUTTONS)) done = button(element);
+            if (done) fresh.push(element);
+        }
+        fresh.forEach(function (element) {
+            if (readable(element)) seen.add(element);
+        });
+    }
 
     // The chat as phones know it: the list of friends, and a conversation over the whole screen. The
     // app's own "back" leads from one to the other.
@@ -66,4 +243,6 @@
             if (target.closest('.friend, .ChatRoomListGroupItem, .chatRoomVoiceChannel')) page.classList.add('dv-talking');
         }, true);
     }
+
+
 })
