@@ -281,6 +281,25 @@
         });
     }
 
+    // The points shop's carousels start in from the edge and are as wide as the screen all the same.
+    function shelves() {
+        var wide = document.documentElement.clientWidth;
+        Array.prototype.forEach.call(document.querySelectorAll('.responsive_page_template_content div'), function (row) {
+            if (row.scrollWidth <= row.clientWidth) return;
+            var box = row.getBoundingClientRect();
+            if (box.right <= wide || box.left < 0 || box.left > wide / 2 || !/auto|scroll/.test(getComputedStyle(row).overflowX)) return;
+            row.style.maxWidth = Math.floor(wide - box.left) + 'px';
+        });
+        // "View all" beside a long title keeps its size, and goes under the title.
+        Array.prototype.forEach.call(document.querySelectorAll('a > button.Focusable'), function (button) {
+            var box = button.getBoundingClientRect();
+            var holder = button.parentElement.parentElement;
+            if (box.right <= wide || box.left >= wide || !holder || !holder.parentElement) return;
+            holder.style.flex = 'none';
+            holder.parentElement.style.flexWrap = 'wrap';
+        });
+    }
+
     function tidy() {
         var all = document.body.getElementsByTagName('*');
         if (!ours.bg) {
@@ -309,6 +328,7 @@
         if (/^\/account\/?$|^\/account\//.test(path)) sections();
         if (/^\/news\b/.test(path)) newsbar();
         searches();
+        if (/^\/points\b/.test(path)) shelves();
     }
 
     // The long welcome over the discussions opens from its title.

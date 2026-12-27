@@ -552,8 +552,6 @@ html.dv .groups_list_ctn .search_results_none, html.dv .friends_content .search_
 html.dv .friends_nav a.icon_item { border-radius: 20px !important; }
 
 /* ---------------------------------------------------------------- the points shop */
-html.dv-points div:has(> button.Focusable) { flex-wrap: wrap !important; }
-html.dv-points .responsive_page_template_content { overflow-x: clip !important; }
 
 /* ---------------------------------------------------------------- news */
 html.dv .dv-newsbar, html.dv .dv-newsbar > div { background: var(--dv-bg) !important; box-shadow: none !important; }
