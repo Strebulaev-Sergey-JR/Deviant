@@ -1,4 +1,5 @@
-"""Writes the pages of the website from i18n/*.json: English at the root, the rest under /<language>/.
+"""Writes the pages of the website from i18n/*.json: four pages, English at the root
+and the rest under /<language>/.
 
 Run it in this branch after changing a text or the layout: python3 build.py
 """
@@ -15,8 +16,12 @@ ROOT = pathlib.Path(__file__).parent
 LANGUAGES = list(json.loads((ROOT / "i18n" / "languages.json").read_text(encoding="utf-8")).items())
 
 
-def address(code):
-    return SITE if code == "en" else f"{SITE}{code}/"
+# The pages: folder, the words of its link and of its heading.
+PAGES = {"": None, "screens": "nav_screens", "guide": "how", "faq": "nav_faq"}
+
+
+def address(code, name=""):
+    return SITE + ("" if code == "en" else f"{code}/") + (f"{name}/" if name else "")
 
 
 def size(path):
@@ -32,128 +37,119 @@ def size(path):
         at += 2 + length
 
 
-def page(code, t):
-    up = "" if code == "en" else "../"
+def page(code, name, t):
+    depth = (code != "en") + bool(name)
+    up = "../" * depth
+    home = up + ("" if code == "en" else f"{code}/")
 
-    def img(name, alt, eager=False):
-        wide, high = size(name)
+    def shot(file, alt, eager=False):
+        wide, high = size(file)
+        kind = "wide" if wide > high else "tall"
         lazy = "" if eager else ' loading="lazy"'
-        return f'<img src="{up}shots/{name}" width="{wide}" height="{high}" alt="{alt}"{lazy}>'
+        return f'<div class="phone {kind}"><img src="{up}shots/{file}" width="{wide}" height="{high}" alt="{alt}"{lazy}></div>'
 
-    def tall(name, alt):
-        return f'<div class="phone tall">{img(name, alt)}</div>'
-
-    def wide(name, alt, eager=False):
-        return f'<div class="phone wide">{img(name, alt, eager)}</div>'
+    def figure(file, key):
+        return f'<figure>{shot(file, t[key])}<figcaption>{t[key]}</figcaption></figure>'
 
     faq = [(t[f"q{i}"], t[f"a{i}"]) for i in range(1, 8)]
-    data = [
-        {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Deviant", "operatingSystem": "Android 11+",
-         "applicationCategory": "GameApplication", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
-         "downloadUrl": APK, "url": address(code), "description": t["desc"], "inLanguage": code,
-         "license": "https://www.gnu.org/licenses/gpl-3.0.html"},
-        {"@context": "https://schema.org", "@type": "FAQPage", "inLanguage": code,
-         "mainEntity": [{"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faq]},
-    ]
-    alternates = "".join(f'<link rel="alternate" hreflang="{c}" href="{address(c)}">\n' for c, _ in LANGUAGES)
-    menu = "".join(
-        f'<a href="{up}{"" if c == "en" else c + "/"}" hreflang="{c}" lang="{c}" data-lang="{c}"'
-        f'{" aria-current=page" if c == code else ""}>{name}</a>' for c, name in LANGUAGES)
+    title = f'{t[PAGES[name]]} · Deviant' if name else t["title"]
+    data = []
+    if not name:
+        data = [{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Deviant", "operatingSystem": "Android 11+",
+                 "applicationCategory": "GameApplication", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+                 "downloadUrl": APK, "url": address(code), "description": t["desc"], "inLanguage": code,
+                 "license": "https://www.gnu.org/licenses/gpl-3.0.html"}]
+    elif name == "faq":
+        data = [{"@context": "https://schema.org", "@type": "FAQPage", "inLanguage": code,
+                 "mainEntity": [{"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faq]}]
+    ld = "".join(f'<script type="application/ld+json">{json.dumps(one, ensure_ascii=False)}</script>\n' for one in data)
+    alternates = "".join(f'<link rel="alternate" hreflang="{c}" href="{address(c, name)}">\n' for c, _ in LANGUAGES)
+    languages = "".join(
+        f'<a href="{up}{"" if c == "en" else c + "/"}{name + "/" if name else ""}" hreflang="{c}" lang="{c}" data-lang="{c}"'
+        f'{" aria-current=true" if c == code else ""}>{own}</a>' for c, own in LANGUAGES)
+    links = "".join(
+        f'<a href="{home}{folder}/"{" aria-current=page" if folder == name else ""}>{t[key]}</a>'
+        for folder, key in PAGES.items() if folder)
 
     # The first visit to the front address goes to the reader's own language; a choice made by hand stays.
-    redirect = "" if code != "en" else """<script>
+    redirect = "" if code != "en" or name else """<script>
 (function(){var all=%s,want;try{want=localStorage.getItem('lang')}catch(e){}
 if(!want){(navigator.languages||[]).some(function(l){var two=l.slice(0,2).toLowerCase();
 return want=all.filter(function(c){return c.slice(0,2)===two})[0]})}
 if(want&&want!=='en'&&all.indexOf(want)>=0)location.replace(want+'/'+location.hash)})();
-</script>""" % json.dumps([c for c, _ in LANGUAGES])
+</script>
+""" % json.dumps([c for c, _ in LANGUAGES])
 
-    def feature(n, shots, flip=False):
-        return (f'<article class="feature{" flip" if flip else ""}"><div class="words"><span class="num">0{n}</span>'
-                f'<h2>{t[f"f{n}_t"]}</h2><p>{t[f"f{n}_p"]}</p></div><div class="art">{shots}</div></article>')
-
-    features = "".join([
-        feature(1, tall("library.png", t["cap_library"]) + tall("game.png", t["cap_game"])),
-        feature(2, wide("gameplay.jpg", t["alt_game"]), True),
-        feature(3, tall("presets.png", t["cap_presets"]) + tall("launch-settings.png", t["cap_settings"])),
-        feature(4, tall("stores.png", t["cap_store"]), True),
-        feature(5, tall("languages.png", t["cap_lang"])),
-    ])
-    gallery = "".join(
-        f'<figure class="{kind}">{(tall if kind == "t" else wide)(name, t[cap])}<figcaption>{t[cap]}</figcaption></figure>'
-        for name, cap, kind in [("starting.jpg", "cap_start", "w"), ("library.png", "cap_library", "t"),
-                                ("game.png", "cap_game", "t"), ("landscape.png", "cap_wide", "w"),
-                                ("stores.png", "cap_store", "t"), ("presets.png", "cap_presets", "t")])
-    marquee = "".join(f"<span>{word}</span>" for word in
-                      ["Steam", "GOG", "Epic Games Store", t["no_pc"], t["no_stream"], t["open"]])
-    steps = "".join(f'<li><b>{i}</b><h3>{t[f"s{i}_t"]}</h3><p>{t[f"s{i}_p"]}</p></li>' for i in (1, 2, 3))
-    questions = "".join(f"<details><summary>{q}</summary><p>{a}</p></details>" for q, a in faq)
+    download = f'<a class="button" href="{APK}">{t["download"]}</a>'
+    if not name:
+        points = "".join(f'<div><h2>{t[f"f{i}_t"]}</h2><p>{t[f"f{i}_p"]}</p></div>' for i in range(1, 6))
+        main = f"""<div class="intro">
+  <h1>{t["h1a"]} {t["h1b"]}</h1>
+  <p class="lead">{t["lead"]}</p>
+  <p class="actions">{download}<a href="{home}guide/">{t["how"]} →</a></p>
+  <p class="small">{t["note_early"]}</p>
+</div>
+<figure class="main-shot">{shot("gameplay.jpg", t["alt_game"], True)}<figcaption>{t["alt_game"]}</figcaption></figure>
+<div class="points">{points}</div>"""
+    elif name == "screens":
+        phones = "".join(figure(file, key) for file, key in [
+            ("library.png", "cap_library"), ("game.png", "cap_game"), ("launch-settings.png", "cap_settings"),
+            ("presets.png", "cap_presets"), ("stores.png", "cap_store"), ("languages.png", "cap_lang")])
+        main = f"""<h1>{t["nav_screens"]}</h1>
+<p class="small">{t["gallery_note"]}</p>
+<div class="landscape">{figure("gameplay.jpg", "alt_game")}{figure("starting.jpg", "cap_start")}</div>
+<div class="grid">{phones}</div>"""
+    elif name == "guide":
+        steps = "".join(
+            f'<li><div><h2>{t[f"s{i}_t"]}</h2><p>{t[f"s{i}_p"]}</p>{extra}</div>{art}</li>' for i, extra, art in [
+                (1, f"<p>{download}</p>", ""),
+                (2, "", shot("stores.png", t["cap_store"])),
+                (3, "", shot("game.png", t["cap_game"]))])
+        main = f"""<h1>{t["steps_t"]}</h1>
+<ol class="steps">{steps}</ol>
+<p><a href="{REPO}/blob/main/docs/guide.md">{t["docs"]} →</a></p>"""
+    else:
+        answers = "".join(f"<h2>{q}</h2><p>{a}</p>" for q, a in faq)
+        main = f"""<h1>{t["nav_faq"]}</h1>
+<div class="text">{answers}
+<aside><h2>{t["warn_t"]}</h2><p>{t["warn_p"]}</p></aside>
+<p><a href="{REPO}/issues">{t["report"]} →</a></p></div>"""
 
     return f"""<!doctype html>
 <html lang="{code}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-{redirect}
-<title>{t["title"]}</title>
+{redirect}<title>{title}</title>
 <meta name="description" content="{t["desc"]}">
-<link rel="canonical" href="{address(code)}">
-{alternates}<link rel="alternate" hreflang="x-default" href="{SITE}">
+<link rel="canonical" href="{address(code, name)}">
+{alternates}<link rel="alternate" hreflang="x-default" href="{address("en", name)}">
 <link rel="icon" href="{up}icon.svg" type="image/svg+xml">
-<meta name="theme-color" content="#07090d">
+<meta name="theme-color" content="#10151f">
 <meta property="og:type" content="website">
-<meta property="og:title" content="{t["title"]}">
+<meta property="og:title" content="{title}">
 <meta property="og:description" content="{t["desc"]}">
-<meta property="og:url" content="{address(code)}">
+<meta property="og:url" content="{address(code, name)}">
 <meta property="og:image" content="{SITE}shots/gameplay.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{json.dumps(data, ensure_ascii=False)}</script>
-<link rel="stylesheet" href="{up}style.css">
+{ld}<link rel="stylesheet" href="{up}style.css">
 </head>
 <body>
-<header>
-  <nav class="wrap">
-    <a class="brand" href="#top"><img src="{up}icon.svg" alt="" width="22" height="28">DEVIANT</a>
-    <div class="links"><a href="#features">{t["nav_features"]}</a><a href="#screens">{t["nav_screens"]}</a><a href="#faq">{t["nav_faq"]}</a><a href="{REPO}">GitHub</a></div>
-    <details class="lang"><summary>{dict(LANGUAGES)[code]}</summary><div>{menu}</div></details>
-    <a class="button small" href="{APK}">APK</a>
-  </nav>
+<header class="wrap">
+  <a class="brand" href="{home or './'}"><img src="{up}icon.svg" alt="" width="20" height="26">Deviant</a>
+  <nav>{links}<a href="{REPO}">GitHub</a></nav>
+  <details class="lang"><summary>{dict(LANGUAGES)[code]}</summary><div>{languages}</div></details>
 </header>
-<main id="top">
-<section class="hero">
-  <div class="wrap">
-    <p class="eyebrow">{t["eyebrow"]}</p>
-    <h1>{t["h1a"]} <em>{t["h1b"]}</em></h1>
-    <p class="lead">{t["lead"]}</p>
-    <p class="actions"><a class="button" href="{APK}">{t["download"]}</a><a class="button ghost" href="{REPO}/blob/main/docs/guide.md">{t["how"]}</a></p>
-    <p class="note">{t["note_early"]}</p>
-    {wide("gameplay.jpg", t["alt_game"], True)}
-  </div>
-</section>
-<div class="marquee" aria-hidden="true"><div>{marquee}{marquee}</div></div>
-<section class="wrap" id="features">{features}</section>
-<section class="gallery" id="screens">
-  <div class="wrap"><h2 class="big">{t["gallery_t"]}</h2><p class="note">{t["gallery_note"]}</p></div>
-  <div class="strip" tabindex="0">{gallery}</div>
-</section>
-<section class="paper">
-  <div class="wrap"><h2 class="big">{t["steps_t"]}</h2><ol class="steps">{steps}</ol></div>
-</section>
-<section class="wrap faq" id="faq">
-  <h2 class="big">{t["faq_t"]}</h2>
-  <div>{questions}<aside><h3>{t["warn_t"]}</h3><p>{t["warn_p"]}</p></aside></div>
-</section>
-<section class="end">
-  <div class="wrap"><h2>{t["end_t"]}</h2>
-  <p class="actions"><a class="button dark" href="{APK}">{t["download"]}</a><a class="button line" href="{REPO}/issues">{t["report"]}</a></p></div>
-</section>
+<main class="wrap">
+{main}
 </main>
 <footer class="wrap">
-  <p><a href="{REPO}">{t["source"]}</a><a href="{REPO}/blob/main/docs/faq.md">{t["docs"]}</a><a href="{REPO}/blob/main/PRIVACY.md">{t["privacy"]}</a><a href="{REPO}/blob/main/LICENSE">GNU GPL 3.0</a></p>
-  <p class="note">{t["trademarks"]}</p>
+  <p><a href="{APK}">{t["download"]}</a><a href="{REPO}">{t["source"]}</a><a href="{REPO}/blob/main/PRIVACY.md">{t["privacy"]}</a><a href="{REPO}/blob/main/LICENSE">GNU GPL 3.0</a></p>
+  <p class="small">{t["trademarks"]}</p>
 </footer>
 <script>
 document.querySelectorAll('[data-lang]').forEach(function(a){{a.addEventListener('click',function(){{try{{localStorage.setItem('lang',a.dataset.lang)}}catch(e){{}}}})}});
+document.addEventListener('click',function(e){{var m=document.querySelector('.lang');if(m.open&&!m.contains(e.target))m.open=false}});
 </script>
 </body>
 </html>
@@ -164,10 +160,11 @@ english = json.loads((ROOT / "i18n" / "en.json").read_text(encoding="utf-8"))
 for code, _ in LANGUAGES:
     words = json.loads((ROOT / "i18n" / f"{code}.json").read_text(encoding="utf-8"))
     assert words.keys() == english.keys(), (code, words.keys() ^ english.keys())
-    folder = ROOT if code == "en" else ROOT / code
-    folder.mkdir(exist_ok=True)
-    (folder / "index.html").write_text(page(code, words), encoding="utf-8")
+    for name in PAGES:
+        folder = ROOT / ("" if code == "en" else code) / name
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "index.html").write_text(page(code, name, words), encoding="utf-8")
 
-urls = "".join(f"<url><loc>{address(c)}</loc></url>" for c, _ in LANGUAGES)
+urls = "".join(f"<url><loc>{address(c, n)}</loc></url>" for c, _ in LANGUAGES for n in PAGES)
 (ROOT / "sitemap.xml").write_text(
-    f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>\n')
+    f'<?xml version="1.0" encoding="UTF-8"?>\\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>\\n')

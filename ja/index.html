@@ -3,7 +3,6 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-
 <title>Deviant — PCなしでAndroidでSteam・GOG・Epicのゲーム</title>
 <meta name="description" content="無料・オープンソースのAndroidアプリ。Steam、GOG、Epic Games Storeで持っているPCゲームをダウンロードし、Windows版をスマホで実行します。PC不要、ストリーミング不要。初期バージョン。">
 <link rel="canonical" href="https://strebulaev-sergey-jr.github.io/Deviant/ja/">
@@ -21,60 +20,39 @@
 <link rel="alternate" hreflang="ko" href="https://strebulaev-sergey-jr.github.io/Deviant/ko/">
 <link rel="alternate" hreflang="x-default" href="https://strebulaev-sergey-jr.github.io/Deviant/">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
-<meta name="theme-color" content="#07090d">
+<meta name="theme-color" content="#10151f">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Deviant — PCなしでAndroidでSteam・GOG・Epicのゲーム">
 <meta property="og:description" content="無料・オープンソースのAndroidアプリ。Steam、GOG、Epic Games Storeで持っているPCゲームをダウンロードし、Windows版をスマホで実行します。PC不要、ストリーミング不要。初期バージョン。">
 <meta property="og:url" content="https://strebulaev-sergey-jr.github.io/Deviant/ja/">
 <meta property="og:image" content="https://strebulaev-sergey-jr.github.io/Deviant/shots/gameplay.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Deviant", "operatingSystem": "Android 11+", "applicationCategory": "GameApplication", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk", "url": "https://strebulaev-sergey-jr.github.io/Deviant/ja/", "description": "無料・オープンソースのAndroidアプリ。Steam、GOG、Epic Games Storeで持っているPCゲームをダウンロードし、Windows版をスマホで実行します。PC不要、ストリーミング不要。初期バージョン。", "inLanguage": "ja", "license": "https://www.gnu.org/licenses/gpl-3.0.html"}, {"@context": "https://schema.org", "@type": "FAQPage", "inLanguage": "ja", "mainEntity": [{"@type": "Question", "name": "PCなしでAndroidでSteamのゲームを遊べますか？", "acceptedAnswer": {"@type": "Answer", "text": "はい。ゲームをスマホにダウンロードし、そこで実行します。PCの電源は不要です。"}}, {"@type": "Question", "name": "Steam Linkやクラウドゲームですか？", "acceptedAnswer": {"@type": "Answer", "text": "いいえ。それらは別の機械で動くゲームを映します。Deviantではスマホ自体で動きます。"}}, {"@type": "Question", "name": "どのゲームが動きますか？", "acceptedAnswer": {"@type": "Answer", "text": "すべてではありません。まだ起動しないものや遅いものが多くあります。アンチチートのあるゲームは起動しないことがあります。"}}, {"@type": "Question", "name": "無料ですか？", "acceptedAnswer": {"@type": "Answer", "text": "はい。GNU GPL 3.0の自由ソフトウェアです。すでに持っているゲームを遊びます。"}}, {"@type": "Question", "name": "必要な端末は？", "acceptedAnswer": {"@type": "Answer", "text": "Android 11以降の64ビットARM端末。Snapdragonが最適で、他のチップは実験的です。"}}, {"@type": "Question", "name": "どんな.exeでも動きますか？", "acceptedAnswer": {"@type": "Answer", "text": "いいえ。Steam、GOG、Epicのアカウントのゲームをダウンロードして起動します。"}}, {"@type": "Question", "name": "Windowsゲームは何で動くのですか？", "acceptedAnswer": {"@type": "Answer", "text": "WineがWindowsプログラムを実行し、FEXがx86コードをARM向けに変換し、DXVKがDirect3DをVulkanに変換します。"}}]}]</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Deviant", "operatingSystem": "Android 11+", "applicationCategory": "GameApplication", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk", "url": "https://strebulaev-sergey-jr.github.io/Deviant/ja/", "description": "無料・オープンソースのAndroidアプリ。Steam、GOG、Epic Games Storeで持っているPCゲームをダウンロードし、Windows版をスマホで実行します。PC不要、ストリーミング不要。初期バージョン。", "inLanguage": "ja", "license": "https://www.gnu.org/licenses/gpl-3.0.html"}</script>
 <link rel="stylesheet" href="../style.css">
 </head>
 <body>
-<header>
-  <nav class="wrap">
-    <a class="brand" href="#top"><img src="../icon.svg" alt="" width="22" height="28">DEVIANT</a>
-    <div class="links"><a href="#features">機能</a><a href="#screens">スクリーンショット</a><a href="#faq">よくある質問</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant">GitHub</a></div>
-    <details class="lang"><summary>日本語</summary><div><a href="../" hreflang="en" lang="en" data-lang="en">English</a><a href="../ru/" hreflang="ru" lang="ru" data-lang="ru">Русский</a><a href="../uk/" hreflang="uk" lang="uk" data-lang="uk">Українська</a><a href="../de/" hreflang="de" lang="de" data-lang="de">Deutsch</a><a href="../es/" hreflang="es" lang="es" data-lang="es">Español</a><a href="../fr/" hreflang="fr" lang="fr" data-lang="fr">Français</a><a href="../pt-BR/" hreflang="pt-BR" lang="pt-BR" data-lang="pt-BR">Português</a><a href="../pl/" hreflang="pl" lang="pl" data-lang="pl">Polski</a><a href="../tr/" hreflang="tr" lang="tr" data-lang="tr">Türkçe</a><a href="../zh-CN/" hreflang="zh-CN" lang="zh-CN" data-lang="zh-CN">中文</a><a href="../ja/" hreflang="ja" lang="ja" data-lang="ja" aria-current=page>日本語</a><a href="../ko/" hreflang="ko" lang="ko" data-lang="ko">한국어</a></div></details>
-    <a class="button small" href="https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk">APK</a>
-  </nav>
+<header class="wrap">
+  <a class="brand" href="../ja/"><img src="../icon.svg" alt="" width="20" height="26">Deviant</a>
+  <nav><a href="../ja/screens/">スクリーンショット</a><a href="../ja/guide/">使い方</a><a href="../ja/faq/">よくある質問</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant">GitHub</a></nav>
+  <details class="lang"><summary>日本語</summary><div><a href="../" hreflang="en" lang="en" data-lang="en">English</a><a href="../ru/" hreflang="ru" lang="ru" data-lang="ru">Русский</a><a href="../uk/" hreflang="uk" lang="uk" data-lang="uk">Українська</a><a href="../de/" hreflang="de" lang="de" data-lang="de">Deutsch</a><a href="../es/" hreflang="es" lang="es" data-lang="es">Español</a><a href="../fr/" hreflang="fr" lang="fr" data-lang="fr">Français</a><a href="../pt-BR/" hreflang="pt-BR" lang="pt-BR" data-lang="pt-BR">Português</a><a href="../pl/" hreflang="pl" lang="pl" data-lang="pl">Polski</a><a href="../tr/" hreflang="tr" lang="tr" data-lang="tr">Türkçe</a><a href="../zh-CN/" hreflang="zh-CN" lang="zh-CN" data-lang="zh-CN">中文</a><a href="../ja/" hreflang="ja" lang="ja" data-lang="ja" aria-current=true>日本語</a><a href="../ko/" hreflang="ko" lang="ko" data-lang="ko">한국어</a></div></details>
 </header>
-<main id="top">
-<section class="hero">
-  <div class="wrap">
-    <p class="eyebrow">無料 · オープンソース · Android</p>
-    <h1>PCゲームを、 <em>スマホで。</em></h1>
-    <p class="lead">Deviantは、Steam・GOG・Epic Games Storeで持っているゲームをダウンロードし、Windows版をAndroidスマホ上でそのまま動かします。</p>
-    <p class="actions"><a class="button" href="https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk">APKをダウンロード</a><a class="button ghost" href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/docs/guide.md">使い方</a></p>
-    <p class="note">初期バージョンのため、多くのゲームはまだ起動しないか動作が遅くなります。Android 11以降の64ビットARM端末が必要です。</p>
-    <div class="phone wide"><img src="../shots/gameplay.jpg" width="1280" height="576" alt="画面ゲームパッドでAndroidスマホ上で動くHollow Knight: Silksong"></div>
-  </div>
-</section>
-<div class="marquee" aria-hidden="true"><div><span>Steam</span><span>GOG</span><span>Epic Games Store</span><span>PC不要</span><span>ストリーミングなし</span><span>オープンソース</span><span>Steam</span><span>GOG</span><span>Epic Games Store</span><span>PC不要</span><span>ストリーミングなし</span><span>オープンソース</span></div></div>
-<section class="wrap" id="features"><article class="feature"><div class="words"><span class="num">01</span><h2>3つのストアを1つのライブラリに</h2><p>Steam、GOG、Epicのゲームが並び、それぞれの出どころが分かります。ダウンロードは一時停止、再開、順番待ちができます。</p></div><div class="art"><div class="phone tall"><img src="../shots/library.png" width="1080" height="2340" alt="ライブラリ" loading="lazy"></div><div class="phone tall"><img src="../shots/game.png" width="1080" height="2340" alt="ゲームページ" loading="lazy"></div></div></article><article class="feature flip"><div class="words"><span class="num">02</span><h2>スマホ向けの操作</h2><p>画面上のゲームパッドやキーボードとマウス。すべてのボタンを移動できます。実機のゲームパッドやジャイロ照準にも対応。</p></div><div class="art"><div class="phone wide"><img src="../shots/gameplay.jpg" width="1280" height="576" alt="画面ゲームパッドでAndroidスマホ上で動くHollow Knight: Silksong" loading="lazy"></div></div></article><article class="feature"><div class="words"><span class="num">03</span><h2>ゲームごとの設定</h2><p>解像度、FPS上限、テクスチャ品質。プリセット付きで、各項目はやさしい言葉で説明されています。</p></div><div class="art"><div class="phone tall"><img src="../shots/presets.png" width="1080" height="2340" alt="プリセット" loading="lazy"></div><div class="phone tall"><img src="../shots/launch-settings.png" width="1080" height="2340" alt="起動設定" loading="lazy"></div></div></article><article class="feature flip"><div class="words"><span class="num">04</span><h2>ストアを内蔵</h2><p>Steamストア、コミュニティ、フレンドチャットと音声チャット、GOGとEpicのサイト。Steamのゲームはクラウドセーブと実績に対応。</p></div><div class="art"><div class="phone tall"><img src="../shots/stores.png" width="1080" height="2340" alt="ストアの選択" loading="lazy"></div></div></article><article class="feature"><div class="words"><span class="num">05</span><h2>あなたの言葉と色で</h2><p>12の言語、7つのテーマ、または自分だけの配色。</p></div><div class="art"><div class="phone tall"><img src="../shots/languages.png" width="1080" height="2340" alt="言語" loading="lazy"></div></div></article></section>
-<section class="gallery" id="screens">
-  <div class="wrap"><h2 class="big">中を見る</h2><p class="note">ゲーム画面は実機のもの、アプリ画面はサンプルデータです。</p></div>
-  <div class="strip" tabindex="0"><figure class="w"><div class="phone wide"><img src="../shots/starting.jpg" width="1280" height="576" alt="ゲームの起動中" loading="lazy"></div><figcaption>ゲームの起動中</figcaption></figure><figure class="t"><div class="phone tall"><img src="../shots/library.png" width="1080" height="2340" alt="ライブラリ" loading="lazy"></div><figcaption>ライブラリ</figcaption></figure><figure class="t"><div class="phone tall"><img src="../shots/game.png" width="1080" height="2340" alt="ゲームページ" loading="lazy"></div><figcaption>ゲームページ</figcaption></figure><figure class="w"><div class="phone wide"><img src="../shots/landscape.png" width="2340" height="1080" alt="横向き" loading="lazy"></div><figcaption>横向き</figcaption></figure><figure class="t"><div class="phone tall"><img src="../shots/stores.png" width="1080" height="2340" alt="ストアの選択" loading="lazy"></div><figcaption>ストアの選択</figcaption></figure><figure class="t"><div class="phone tall"><img src="../shots/presets.png" width="1080" height="2340" alt="プリセット" loading="lazy"></div><figcaption>プリセット</figcaption></figure></div>
-</section>
-<section class="paper">
-  <div class="wrap"><h2 class="big">3ステップで遊ぶ</h2><ol class="steps"><li><b>1</b><h3>インストール</h3><p>APKをダウンロードして開き、インストールを許可します。</p></li><li><b>2</b><h3>サインイン</h3><p>Steam、GOG、Epicを選びます。端末が1台だけならSteamにはパスワードでサインインします。</p></li><li><b>3</b><h3>プレイ</h3><p>ゲームを開き、ダウンロード、次にプレイをタップ。初回起動時はWindowsサポートもダウンロードします。</p></li></ol></div>
-</section>
-<section class="wrap faq" id="faq">
-  <h2 class="big">よくある質問</h2>
-  <div><details><summary>PCなしでAndroidでSteamのゲームを遊べますか？</summary><p>はい。ゲームをスマホにダウンロードし、そこで実行します。PCの電源は不要です。</p></details><details><summary>Steam Linkやクラウドゲームですか？</summary><p>いいえ。それらは別の機械で動くゲームを映します。Deviantではスマホ自体で動きます。</p></details><details><summary>どのゲームが動きますか？</summary><p>すべてではありません。まだ起動しないものや遅いものが多くあります。アンチチートのあるゲームは起動しないことがあります。</p></details><details><summary>無料ですか？</summary><p>はい。GNU GPL 3.0の自由ソフトウェアです。すでに持っているゲームを遊びます。</p></details><details><summary>必要な端末は？</summary><p>Android 11以降の64ビットARM端末。Snapdragonが最適で、他のチップは実験的です。</p></details><details><summary>どんな.exeでも動きますか？</summary><p>いいえ。Steam、GOG、Epicのアカウントのゲームをダウンロードして起動します。</p></details><details><summary>Windowsゲームは何で動くのですか？</summary><p>WineがWindowsプログラムを実行し、FEXがx86コードをARM向けに変換し、DXVKがDirect3DをVulkanに変換します。</p></details><aside><h3>サインインの前に</h3><p>Deviantは非公式です。どのストアも承認しておらず、利用はアカウントにリスクとなる可能性があります。アンチチートのあるゲームをオンラインで遊ぶと、そのゲームで利用停止になることがあります。GOGとEpicの対応は新しく、検証が不十分です。</p></aside></div>
-</section>
-<section class="end">
-  <div class="wrap"><h2>ライブラリが待っています。</h2>
-  <p class="actions"><a class="button dark" href="https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk">APKをダウンロード</a><a class="button line" href="https://github.com/Strebulaev-Sergey-JR/Deviant/issues">問題を報告</a></p></div>
-</section>
+<main class="wrap">
+<div class="intro">
+  <h1>PCゲームを、 スマホで。</h1>
+  <p class="lead">Deviantは、Steam・GOG・Epic Games Storeで持っているゲームをダウンロードし、Windows版をAndroidスマホ上でそのまま動かします。</p>
+  <p class="actions"><a class="button" href="https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk">APKをダウンロード</a><a href="../ja/guide/">使い方 →</a></p>
+  <p class="small">初期バージョンのため、多くのゲームはまだ起動しないか動作が遅くなります。Android 11以降の64ビットARM端末が必要です。</p>
+</div>
+<figure class="main-shot"><div class="phone wide"><img src="../shots/gameplay.jpg" width="1280" height="576" alt="画面ゲームパッドでAndroidスマホ上で動くHollow Knight: Silksong"></div><figcaption>画面ゲームパッドでAndroidスマホ上で動くHollow Knight: Silksong</figcaption></figure>
+<div class="points"><div><h2>3つのストアを1つのライブラリに</h2><p>Steam、GOG、Epicのゲームが並び、それぞれの出どころが分かります。ダウンロードは一時停止、再開、順番待ちができます。</p></div><div><h2>スマホ向けの操作</h2><p>画面上のゲームパッドやキーボードとマウス。すべてのボタンを移動できます。実機のゲームパッドやジャイロ照準にも対応。</p></div><div><h2>ゲームごとの設定</h2><p>解像度、FPS上限、テクスチャ品質。プリセット付きで、各項目はやさしい言葉で説明されています。</p></div><div><h2>ストアを内蔵</h2><p>Steamストア、コミュニティ、フレンドチャットと音声チャット、GOGとEpicのサイト。Steamのゲームはクラウドセーブと実績に対応。</p></div><div><h2>あなたの言葉と色で</h2><p>12の言語、7つのテーマ、または自分だけの配色。</p></div></div>
 </main>
 <footer class="wrap">
-  <p><a href="https://github.com/Strebulaev-Sergey-JR/Deviant">ソースコード</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/docs/faq.md">ドキュメント</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/PRIVACY.md">プライバシー</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/LICENSE">GNU GPL 3.0</a></p>
-  <p class="note">Steam、GOG、Epic Games Storeは各社の商標です。DeviantはValve、GOG、Epic Gamesと関係ありません。ゲームの画像は権利者に帰属します。</p>
+  <p><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk">APKをダウンロード</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant">ソースコード</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/PRIVACY.md">プライバシー</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/LICENSE">GNU GPL 3.0</a></p>
+  <p class="small">Steam、GOG、Epic Games Storeは各社の商標です。DeviantはValve、GOG、Epic Gamesと関係ありません。ゲームの画像は権利者に帰属します。</p>
 </footer>
 <script>
 document.querySelectorAll('[data-lang]').forEach(function(a){a.addEventListener('click',function(){try{localStorage.setItem('lang',a.dataset.lang)}catch(e){}})});
+document.addEventListener('click',function(e){var m=document.querySelector('.lang');if(m.open&&!m.contains(e.target))m.open=false});
 </script>
 </body>
 </html>
