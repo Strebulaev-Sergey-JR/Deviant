@@ -187,7 +187,7 @@
                     android:id="@+id/game_action"
                     style="@style/Primary"
                     android:layout_height="wrap_content"
-                    android:minHeight="56dp"
+                    android:minHeight="48dp"
                     android:clickable="true"
                     android:focusable="true"
                     android:orientation="horizontal">

@@ -318,7 +318,7 @@
     <string name="back_midnight">Dark blue</string>
     <string name="back_black">Black</string>
     <string name="back_graphite">Gray</string>
-    <string name="back_ocean">Sea</string>
+    <string name="back_ocean">Dark teal</string>
     <string name="back_plum">Purple</string>
     <string name="back_forest">Green</string>
     <string name="back_wine">Burgundy</string>
@@ -330,13 +330,6 @@
     <string name="colour_red">Red</string>
     <string name="colour_orange">Orange</string>
     <string name="colour_yellow">Yellow</string>
-    <string name="theme_midnight">Midnight</string>
-    <string name="theme_oled">Pure black</string>
-    <string name="theme_graphite">Graphite</string>
-    <string name="theme_ocean">Ocean</string>
-    <string name="theme_plum">Plum</string>
-    <string name="theme_forest">Forest</string>
-    <string name="theme_crimson">Crimson</string>
     <string name="version_note">Tap to check for an update</string>
     <string name="checking_updates">Checking for updates…</string>
     <string name="up_to_date">You have the latest version</string>

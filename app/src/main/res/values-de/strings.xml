@@ -326,13 +326,6 @@
     <string name="colour_red">Rot</string>
     <string name="colour_orange">Orange</string>
     <string name="colour_yellow">Gelb</string>
-    <string name="theme_midnight">Mitternacht</string>
-    <string name="theme_oled">Tiefschwarz</string>
-    <string name="theme_graphite">Graphit</string>
-    <string name="theme_ocean">Ozean</string>
-    <string name="theme_plum">Pflaume</string>
-    <string name="theme_forest">Wald</string>
-    <string name="theme_crimson">Karmesin</string>
     <string name="version_note">Tippen, um nach Updates zu suchen</string>
     <string name="checking_updates">Suche nach Updates…</string>
     <string name="up_to_date">Du hast die neueste Version</string>

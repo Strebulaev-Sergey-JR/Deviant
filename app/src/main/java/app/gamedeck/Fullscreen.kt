@@ -1,6 +1,7 @@
 package app.gamedeck
 
 import android.app.Activity
+import android.content.res.Configuration
 import android.os.Build
 import android.view.View
 import android.view.WindowInsets
@@ -35,7 +36,9 @@ private fun Activity.keepClearOfCamera() {
     val content = findViewById<View>(android.R.id.content)
     content.setOnApplyWindowInsetsListener { view, insets ->
         val cutout = insets.displayCutout
-        val top = cutout?.safeInsetTop ?: 0
+        // Upright the camera is at the top, and what is right under it looks crowded by it.
+        val upright = view.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        val top = (cutout?.safeInsetTop ?: 0) + if (upright) view.px(UNDER_CAMERA) else 0
         // The window is drawn edge to edge, so it is not shrunk for the keyboard: the content is.
         val keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom
         view.setPadding(cutout?.safeInsetLeft ?: 0, top, cutout?.safeInsetRight ?: 0, keyboard)
@@ -45,3 +48,5 @@ private fun Activity.keepClearOfCamera() {
     }
     content.requestApplyInsets()
 }
+
+private const val UNDER_CAMERA = 10

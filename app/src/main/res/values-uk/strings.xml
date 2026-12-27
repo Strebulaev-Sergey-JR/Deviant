@@ -326,13 +326,6 @@
     <string name="colour_red">Червоний</string>
     <string name="colour_orange">Помаранчевий</string>
     <string name="colour_yellow">Жовтий</string>
-    <string name="theme_midnight">Північ</string>
-    <string name="theme_oled">Чистий чорний</string>
-    <string name="theme_graphite">Графіт</string>
-    <string name="theme_ocean">Океан</string>
-    <string name="theme_plum">Слива</string>
-    <string name="theme_forest">Ліс</string>
-    <string name="theme_crimson">Багряна</string>
     <string name="version_note">Натисни, щоб перевірити оновлення</string>
     <string name="checking_updates">Перевіряємо оновлення…</string>
     <string name="up_to_date">У тебе остання версія</string>

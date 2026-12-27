@@ -64,7 +64,9 @@ private fun AlertDialog.layOutButtons() {
                 intArrayOf(colour and 0x00FFFFFF or 0x66000000, colour),
             ),
         )
-        button.minHeight = button.px(48)
+        button.minHeight = button.px(40)
+        button.minimumHeight = button.px(40)
+        button.textSize = 14f
         button.gravity = Gravity.CENTER
         pills.addView(
             button,

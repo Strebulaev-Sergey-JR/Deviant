@@ -14,7 +14,10 @@
             android:layout_height="wrap_content"
             android:layout_gravity="center_horizontal"
             android:orientation="vertical"
-            android:padding="16dp">
+            android:paddingStart="16dp"
+            android:paddingTop="11dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="16dp">
 
             <TextView style="@style/PageTitle" android:text="@string/tab_stores" />
 

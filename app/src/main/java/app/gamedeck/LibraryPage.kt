@@ -545,7 +545,7 @@ class LibraryPage(
             val from = StoreIds.store(game.appId).label
             tile.findViewById<TextView>(R.id.store).run {
                 text = from
-                visibility = if (stores.size < 2) View.GONE else View.VISIBLE
+                visibility = if (stores.size < 2 || only != null) View.GONE else View.VISIBLE
             }
             val favorite = game.appId in favorites
             tile.findViewById<View>(R.id.star).visibility = if (favorite) View.VISIBLE else View.GONE

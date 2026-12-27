@@ -326,13 +326,6 @@
     <string name="colour_red">빨강</string>
     <string name="colour_orange">주황</string>
     <string name="colour_yellow">노랑</string>
-    <string name="theme_midnight">한밤</string>
-    <string name="theme_oled">완전한 검정</string>
-    <string name="theme_graphite">흑연</string>
-    <string name="theme_ocean">바다</string>
-    <string name="theme_plum">자두</string>
-    <string name="theme_forest">숲</string>
-    <string name="theme_crimson">진홍</string>
     <string name="version_note">눌러서 업데이트 확인</string>
     <string name="checking_updates">업데이트 확인 중…</string>
     <string name="up_to_date">최신 버전입니다</string>

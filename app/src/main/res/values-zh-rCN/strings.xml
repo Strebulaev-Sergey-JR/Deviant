@@ -326,13 +326,6 @@
     <string name="colour_red">红色</string>
     <string name="colour_orange">橙色</string>
     <string name="colour_yellow">黄色</string>
-    <string name="theme_midnight">午夜</string>
-    <string name="theme_oled">纯黑</string>
-    <string name="theme_graphite">石墨</string>
-    <string name="theme_ocean">海洋</string>
-    <string name="theme_plum">梅紫</string>
-    <string name="theme_forest">森林</string>
-    <string name="theme_crimson">绯红</string>
     <string name="version_note">点按检查更新</string>
     <string name="checking_updates">正在检查更新…</string>
     <string name="up_to_date">已是最新版本</string>

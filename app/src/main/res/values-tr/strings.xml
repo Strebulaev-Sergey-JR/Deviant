@@ -326,13 +326,6 @@
     <string name="colour_red">Kırmızı</string>
     <string name="colour_orange">Turuncu</string>
     <string name="colour_yellow">Sarı</string>
-    <string name="theme_midnight">Gece yarısı</string>
-    <string name="theme_oled">Saf siyah</string>
-    <string name="theme_graphite">Grafit</string>
-    <string name="theme_ocean">Okyanus</string>
-    <string name="theme_plum">Erik</string>
-    <string name="theme_forest">Orman</string>
-    <string name="theme_crimson">Kızıl</string>
     <string name="version_note">Güncelleme aramak için dokun</string>
     <string name="checking_updates">Güncellemeler aranıyor…</string>
     <string name="up_to_date">En son sürüm sende</string>

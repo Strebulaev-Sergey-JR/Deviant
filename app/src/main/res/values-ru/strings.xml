@@ -314,7 +314,7 @@
     <string name="back_midnight">Тёмно-синий</string>
     <string name="back_black">Чёрный</string>
     <string name="back_graphite">Серый</string>
-    <string name="back_ocean">Морской</string>
+    <string name="back_ocean">Сине-зелёный</string>
     <string name="back_plum">Фиолетовый</string>
     <string name="back_forest">Зелёный</string>
     <string name="back_wine">Бордовый</string>
@@ -326,13 +326,6 @@
     <string name="colour_red">Красный</string>
     <string name="colour_orange">Оранжевый</string>
     <string name="colour_yellow">Жёлтый</string>
-    <string name="theme_midnight">Полночь</string>
-    <string name="theme_oled">Чистый чёрный</string>
-    <string name="theme_graphite">Графит</string>
-    <string name="theme_ocean">Океан</string>
-    <string name="theme_plum">Слива</string>
-    <string name="theme_forest">Лес</string>
-    <string name="theme_crimson">Багрянец</string>
     <string name="version_note">Проверить обновление</string>
     <string name="checking_updates">Проверяем обновления…</string>
     <string name="up_to_date">Установлена последняя версия</string>

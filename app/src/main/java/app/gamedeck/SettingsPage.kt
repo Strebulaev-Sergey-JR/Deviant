@@ -196,14 +196,14 @@ class SettingsPage(
 
     private fun theme() {
         rows.action(R.drawable.ic_picture, R.string.theme, value = {
-            activity.getString(Look.theme(activity)?.name ?: R.string.theme_own)
+            Look.theme(activity)?.let { Look.name(activity, it) } ?: activity.getString(R.string.theme_own)
         }) {
             val themes = Look.themes
             // After the ready ones comes the player's own mix, which opens also when it is on already.
             val own = themes.size
             activity.choose(
                 activity.getString(R.string.theme),
-                themes.map { activity.getString(it.name) } + activity.getString(R.string.theme_own),
+                themes.map { Look.name(activity, it) } + activity.getString(R.string.theme_own),
                 Look.theme(activity)?.let(themes::indexOf) ?: own,
                 swatches = themes.map { theme -> Look.accents.first { it.key == theme.accent }.swatch } +
                     Look.accent(activity).swatch,

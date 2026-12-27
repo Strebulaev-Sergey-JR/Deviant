@@ -326,13 +326,6 @@
     <string name="colour_red">赤</string>
     <string name="colour_orange">オレンジ</string>
     <string name="colour_yellow">黄色</string>
-    <string name="theme_midnight">ミッドナイト</string>
-    <string name="theme_oled">真っ黒</string>
-    <string name="theme_graphite">グラファイト</string>
-    <string name="theme_ocean">オーシャン</string>
-    <string name="theme_plum">プラム</string>
-    <string name="theme_forest">フォレスト</string>
-    <string name="theme_crimson">クリムゾン</string>
     <string name="version_note">タップして更新を確認</string>
     <string name="checking_updates">更新を確認中…</string>
     <string name="up_to_date">最新版です</string>

@@ -92,7 +92,7 @@
     <!-- What is pressed -->
     <style name="Primary">
         <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">52dp</item>
+        <item name="android:layout_height">46dp</item>
         <item name="android:background">@drawable/bg_button</item>
         <item name="android:ellipsize">end</item>
         <item name="android:fontFamily">sans-serif-medium</item>
@@ -107,7 +107,7 @@
     </style>
 
     <style name="Secondary" parent="Primary">
-        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_height">42dp</item>
         <item name="android:background">@drawable/bg_button_second</item>
         <item name="android:textColor">?attr/text</item>
         <item name="android:textSize">15sp</item>
