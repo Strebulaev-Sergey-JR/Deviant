@@ -485,6 +485,8 @@ site() {
     for l in $all; do
         speak $l; lang=; [ $l = en ] || lang=${l/-/-r}
         screen 1080x2340 380
+        # The game started for the last language must not be spoken of over the library.
+        on am force-stop $package; on "run-as $package rm -f files/last-run files/last-run-window"
         demo; sleep 9; shot "$l-library"
         tap resume && sleep 2 && shot "$l-game"
         demo; sleep 3; tap tab_settings && sleep 3 && shot "$l-settings"
