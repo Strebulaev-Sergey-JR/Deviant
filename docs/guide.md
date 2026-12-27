@@ -47,7 +47,7 @@ guides, screenshot, minimise and quit. Screenshots go to `Pictures/Deviant`.
   to open the menu.
 - **Gyro aiming:** turn the phone to move the camera.
 
-<img src="../screenshots/gamepad.png" width="400" alt="On-screen gamepad"> <img src="../screenshots/button-editor.png" width="400" alt="Button editor">
+<img src="../screenshots/gameplay.jpg" width="600" alt="On-screen gamepad over a running game">
 
 ## Launch settings
 
