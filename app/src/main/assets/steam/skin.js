@@ -51,6 +51,7 @@
         if (chat) return messenger();
         watched(tidy);
         if (/^\/discussions\b/.test(path)) welcome();
+        if (/^\/app\/\d/.test(path)) queue();
     });
 
     // Runs [work] now, when the page has its sheets, and again after the page has built more of itself.
@@ -297,6 +298,34 @@
                 document.documentElement.classList.toggle('dv-welcome');
             }
         });
+    }
+
+    // In the queue of recommendations, a swipe to the left goes on to the next game, as Steam's own
+    // button under the game does.
+    function queue() {
+        var from = null;
+        function sideways(element) {
+            for (; element && element !== document.body; element = element.parentElement) {
+                if (element.scrollWidth > element.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(element).overflowX)) return true;
+                if (/highlight|carousel|slider/i.test(element.id + ' ' + element.className)) return true;
+            }
+            return false;
+        }
+        document.addEventListener('touchstart', function (event) {
+            var touch = event.touches[0];
+            from = event.touches.length === 1 && !sideways(event.target) ? { x: touch.clientX, y: touch.clientY, at: Date.now() } : null;
+        }, { passive: true });
+        document.addEventListener('touchend', function (event) {
+            var form = document.querySelector('#next_in_queue_form');
+            if (!from || !form) return;
+            var touch = event.changedTouches[0];
+            var dx = touch.clientX - from.x, dy = touch.clientY - from.y;
+            if (dx > -90 || Math.abs(dy) > -dx / 2 || Date.now() - from.at > 700) return;
+            from = null;
+            var next = document.querySelector('.btn_next_in_queue');
+            if (next) next.click();
+            else form.submit();
+        }, { passive: true });
     }
 
     // The chat as phones know it: the list of friends, and a conversation over the whole screen. The

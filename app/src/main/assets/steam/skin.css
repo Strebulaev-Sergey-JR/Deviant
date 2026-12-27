@@ -555,3 +555,5 @@ html.dv .friends_nav a.icon_item { border-radius: 20px !important; }
 html.dv .dv-newsbar, html.dv .dv-newsbar > div { background: var(--dv-bg) !important; box-shadow: none !important; }
 html.dv .dv-newsbar { transform: none !important; }
 
+/* ---------------------------------------------------------------- the queue of recommendations */
+html.dv .btn_next_in_queue, html.dv .btn_next_in_queue_trigger { min-height: 44px; border-radius: 999px !important; }
