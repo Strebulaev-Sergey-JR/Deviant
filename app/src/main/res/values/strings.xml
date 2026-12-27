@@ -336,7 +336,7 @@
     <string name="update_facts">Version %1$s\nDownload size: %2$s</string>
     <string name="update_new">What’s new</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">Epic Games Store and GOG: sign in, see all your games in one library, download and play them</string>
+    <string name="release_notes">Game menu: full height, FPS and memory counters that switch at once, launch settings from inside the game</string>
     <string name="release_notes_file">notes.txt</string>
     <string name="install">Install</string>
     <string name="open_settings">Open settings</string>
@@ -352,6 +352,10 @@
     <string name="preset_own_note">Settings changed by hand</string>
     <string name="option_frame_limit_note">A limit reduces heat and battery drain</string>
     <string name="option_fps_note">Frames per second in the corner</string>
+    <string name="option_memory">Memory counter</string>
+    <string name="option_memory_note">Memory of the phone in use, in the corner</string>
+    <string name="menu_next_start">Takes effect at the next start of the game</string>
+    <string name="meter_fps" translatable="false">FPS %1$d</string>
     <string name="controls_note">Buttons over the game</string>
     <string name="touch_note">How touches move the cursor</string>
     <string name="option_program_note">Switch if a launcher or nothing opens</string>

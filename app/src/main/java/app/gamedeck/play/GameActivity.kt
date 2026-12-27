@@ -93,6 +93,7 @@ class GameActivity : Activity(), Desktop.Events {
     private var gamepads: Gamepads? = null
     private var tilt: Tilt? = null
     private var menu: GameMenu? = null
+    private var meter: Meter? = null
     private var editor: PadEditor? = null
     private var shown = false
     /** How far the game is moved up, so that what is typed into can be seen over the keyboard. */
@@ -315,10 +316,6 @@ class GameActivity : Activity(), Desktop.Events {
         settings.textures.skipped?.let { variables["GAMEDECK_TEXTURE_SKIP"] = it }
         settings.frameLimit.value?.let { variables["WINE_ANDROID_FRAME_RATE"] = it }
         variables["WINE_ANDROID_SCREEN_RATE"] = rate.forWindows.toString()
-        if (settings.showFps) {
-            variables["DXVK_HUD"] = "fps,memory"
-            variables["GAMEDECK_SHOW_RATE"] = "1"
-        }
         if (appId > 0) {
             // What Steam itself sets for a game it starts.
             variables["SteamAppId"] = appId.toString()
@@ -686,6 +683,13 @@ class GameActivity : Activity(), Desktop.Events {
         shown = true
         status.visibility = View.GONE
         windowMark(this).createNewFile()
+        // In from the corner, which phones round off, and above the buttons drawn over the game.
+        meter = Meter(this) { settings }.also {
+            root.addView(it, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
+                leftMargin = root.px(40)
+                topMargin = root.px(4)
+            })
+        }
         if (appId < 0) PlayLog.add(this, appId, 0)
         count()
         // Once the game is up, so that connecting takes nothing from its start.
@@ -865,6 +869,7 @@ class GameActivity : Activity(), Desktop.Events {
         next.save(this, appId)
         gamepads?.set(next)
         showControls()
+        meter?.show()
     }
 
     /** Over to the app, with the game waiting where it is, to be come back to. */

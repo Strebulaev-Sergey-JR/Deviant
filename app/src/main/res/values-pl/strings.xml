@@ -332,7 +332,7 @@
     <string name="update_facts">Wersja %1$s\nRozmiar pobierania: %2$s</string>
     <string name="update_new">Co nowego</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">Epic Games Store i GOG: logowanie, wszystkie gry w jednej bibliotece, pobieranie i granie</string>
+    <string name="release_notes">Menu gry: na pełną wysokość, liczniki FPS i pamięci włączane od razu, ustawienia uruchamiania z gry</string>
     <string name="release_notes_file">notes-pl.txt</string>
     <string name="install">Zainstaluj</string>
     <string name="open_settings">Otwórz ustawienia</string>
@@ -348,6 +348,9 @@
     <string name="preset_own_note">Ustawienia zmienione ręcznie</string>
     <string name="option_frame_limit_note">Niższy limit oszczędza baterię i mniej grzeje</string>
     <string name="option_fps_note">Liczba w rogu: im większa, tym płynniej</string>
+    <string name="option_memory">Licznik pamięci</string>
+    <string name="option_memory_note">Zajęta pamięć telefonu w rogu</string>
+    <string name="menu_next_start">Zadziała przy następnym uruchomieniu gry</string>
     <string name="controls_note">Co widać na tle gry</string>
     <string name="touch_note">Co robi palec na ekranie</string>
     <string name="option_program_note">Zmień, gdy otwiera się launcher lub nic</string>

@@ -108,6 +108,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         advanced.group(R.string.group_picture)
         switch(R.drawable.ic_ratio, R.string.picture_stretched, R.string.picture_stretched_note, { it.stretch }) { settings.copy(stretch = it) }
         switch(R.drawable.ic_bars, R.string.option_fps, R.string.option_fps_note, { it.showFps }) { settings.copy(showFps = it) }
+        switch(R.drawable.ic_chip, R.string.option_memory, R.string.option_memory_note, { it.showMemory }) { settings.copy(showMemory = it) }
 
         advanced.group(R.string.group_controls)
         pick(advanced, R.drawable.ic_touch, R.string.touch, R.string.touch_note, R.array.touch_modes, { it.touch.ordinal }) {

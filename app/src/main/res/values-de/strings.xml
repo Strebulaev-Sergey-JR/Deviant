@@ -332,7 +332,7 @@
     <string name="update_facts">Version %1$s\nDownloadgröße: %2$s</string>
     <string name="update_new">Neuigkeiten</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">Epic Games Store und GOG: anmelden, alle Spiele in einer Bibliothek, herunterladen und spielen</string>
+    <string name="release_notes">Spielmenü: volle Höhe, FPS- und Speicheranzeige sofort schaltbar, Starteinstellungen direkt im Spiel</string>
     <string name="release_notes_file">notes-de.txt</string>
     <string name="install">Installieren</string>
     <string name="open_settings">Einstellungen öffnen</string>
@@ -348,6 +348,9 @@
     <string name="preset_own_note">Du hast Einstellungen selbst geändert</string>
     <string name="option_frame_limit_note">Weniger Bilder schonen Akku und Temperatur</string>
     <string name="option_fps_note">Zahl in der Ecke: je höher, desto flüssiger</string>
+    <string name="option_memory">Speicheranzeige</string>
+    <string name="option_memory_note">Belegter Speicher des Handys in der Ecke</string>
+    <string name="menu_next_start">Gilt ab dem nächsten Start des Spiels</string>
     <string name="controls_note">Was über dem Spiel eingeblendet wird</string>
     <string name="touch_note">Was ein Finger auf dem Bildschirm tut</string>
     <string name="option_program_note">Ändern, wenn ein Launcher oder nichts erscheint</string>

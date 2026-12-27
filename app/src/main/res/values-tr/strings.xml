@@ -332,7 +332,7 @@
     <string name="update_facts">Sürüm %1$s\nİndirme boyutu: %2$s</string>
     <string name="update_new">Yenilikler</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">Epic Games Store ve GOG: oturum açın, tüm oyunlar tek kitaplıkta, indirin ve oynayın</string>
+    <string name="release_notes">Oyun menüsü: tam yükseklik, FPS ve bellek göstergesi anında açılıp kapanır, başlatma ayarları oyunun içinden</string>
     <string name="release_notes_file">notes-tr.txt</string>
     <string name="install">Yükle</string>
     <string name="open_settings">Ayarları aç</string>
@@ -348,6 +348,9 @@
     <string name="preset_own_note">Ayarları elle değiştirdin</string>
     <string name="option_frame_limit_note">Düşük sınır pili korur ve daha az ısıtır</string>
     <string name="option_fps_note">Köşedeki sayı: ne kadar büyükse o kadar akıcı</string>
+    <string name="option_memory">Bellek göstergesi</string>
+    <string name="option_memory_note">Kullanılan telefon belleği köşede</string>
+    <string name="menu_next_start">Oyun bir sonraki açılışında geçerli olur</string>
     <string name="controls_note">Oyunun üstünde ne çizileceği</string>
     <string name="touch_note">Ekrandaki parmağın ne yapacağı</string>
     <string name="option_program_note">Başlatıcı açılıyor veya hiçbir şey olmuyorsa değiştir</string>

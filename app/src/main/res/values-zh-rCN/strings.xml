@@ -332,7 +332,7 @@
     <string name="update_facts">版本 %1$s\n下载大小：%2$s</string>
     <string name="update_new">更新内容</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">Epic Games Store 和 GOG：登录后在同一个游戏库查看全部游戏，下载并游玩</string>
+    <string name="release_notes">游戏菜单：占满高度，FPS 和内存显示即时开关，游戏内即可修改启动设置</string>
     <string name="release_notes_file">notes-zh-CN.txt</string>
     <string name="install">安装</string>
     <string name="open_settings">打开设置</string>
@@ -348,6 +348,9 @@
     <string name="preset_own_note">你手动改过设置</string>
     <string name="option_frame_limit_note">上限越低越省电、发热越少</string>
     <string name="option_fps_note">角落的数字，越大越流畅</string>
+    <string name="option_memory">内存计数器</string>
+    <string name="option_memory_note">在角落显示手机已用内存</string>
+    <string name="menu_next_start">下次启动游戏时生效</string>
     <string name="controls_note">游戏画面上显示什么</string>
     <string name="touch_note">手指在屏幕上的作用</string>
     <string name="option_program_note">弹出启动器或没反应时更换</string>

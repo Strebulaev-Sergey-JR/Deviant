@@ -332,7 +332,7 @@
     <string name="update_facts">Versão %1$s\nTamanho do download: %2$s</string>
     <string name="update_new">Novidades</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">Epic Games Store e GOG: entre, veja todos os jogos em uma biblioteca, baixe e jogue</string>
+    <string name="release_notes">Menu do jogo: altura total, contadores de FPS e memória na hora, opções de início dentro do jogo</string>
     <string name="release_notes_file">notes-pt-BR.txt</string>
     <string name="install">Instalar</string>
     <string name="open_settings">Abrir configurações</string>
@@ -348,6 +348,9 @@
     <string name="preset_own_note">Você mudou ajustes manualmente</string>
     <string name="option_frame_limit_note">Um limite menor gasta menos bateria e esquenta menos</string>
     <string name="option_fps_note">Um número no canto: quanto maior, mais fluido</string>
+    <string name="option_memory">Contador de memória</string>
+    <string name="option_memory_note">Memória do celular em uso, no canto</string>
+    <string name="menu_next_start">Vale a partir da próxima vez que o jogo abrir</string>
     <string name="controls_note">O que aparece sobre o jogo</string>
     <string name="touch_note">O que o dedo faz na tela</string>
     <string name="option_program_note">Troque se abrir um launcher ou nada</string>
