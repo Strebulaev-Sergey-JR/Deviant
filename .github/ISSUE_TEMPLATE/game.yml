@@ -1,0 +1,31 @@
+name: A game does not work
+description: A game does not start, crashes, looks wrong or runs slowly.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public, so leave out account names and other personal things.
+  - type: input
+    id: game
+    attributes:
+      label: Game
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Deviant version (Settings)
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+    validations:
+      required: true
