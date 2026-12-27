@@ -15,6 +15,8 @@ import app.gamedeck.play.Saves
 import app.gamedeck.play.chooseSaves
 import app.gamedeck.play.moment
 import app.gamedeck.play.showAchievements
+import app.gamedeck.steam.Verdict
+import app.gamedeck.stores.DeviceNeeds
 import app.gamedeck.stores.StoreAccounts
 import app.gamedeck.stores.StoreBusy
 import app.gamedeck.stores.StoreIds
@@ -47,6 +49,8 @@ class GamePage(
     private var moving = 0
 
     /** What the phone knows of the game's saves and achievements, once it has been looked up. */
+    /** Whether the game will run on this phone, once that has been looked up. */
+    private var fit: Verdict? = null
     private var saves: Saves.State? = null
     private var awards: String? = null
     private val user = session?.steamId?.toLongOrNull() ?: 0L
@@ -123,6 +127,7 @@ class GamePage(
 
     fun show(next: Game) {
         if (game?.appId != next.appId) {
+            fit = null
             saves = null
             awards = null
             sendProblem = null
@@ -140,8 +145,23 @@ class GamePage(
         if (!Games.installed(activity, next.appId)) Outlook.ask(activity, session, next.appId, ::refresh)
         refresh()
         look()
+        judge(next)
         lookForUpdateQuietly(next)
         view<View>(R.id.game_action).requestFocus()
+    }
+
+    /** Says of every game, of any store, whether this phone will run it. */
+    private fun judge(game: Game) {
+        val app = activity.applicationContext
+        // By itself: the store may take a while to answer, and nothing is to wait for it.
+        thread(name = "game-fit") {
+            val found = runCatching { Verdict.of(activity, game.appId, DeviceNeeds.of(app, game.appId)) }.getOrNull()
+            activity.runOnUiThread {
+                if (activity.isDestroyed || this.game?.appId != game.appId) return@runOnUiThread
+                fit = found
+                refresh()
+            }
+        }
     }
 
     /** Reads anew what the phone knows of the saves and achievements: after a game, and after a change. */
@@ -334,6 +354,15 @@ class GamePage(
             installed || outlook == null -> emptyList()
             else -> warnings(game, outlook)
         }
+        val verdict = fit.takeUnless { needsLauncher(game) }
+        view<View>(R.id.game_fit).visibility = if (verdict == null) View.GONE else View.VISIBLE
+        if (verdict != null) {
+            view<TextView>(R.id.game_fit_words).apply {
+                setText(verdict.words)
+                setTextColor(verdict.colour)
+            }
+            view<TextView>(R.id.game_fit_why).text = verdict.reasons.joinToString("\n")
+        }
         view<TextView>(R.id.game_warning).apply {
             text = warnings.joinToString("\n\n")
             visibility = if (warnings.isEmpty()) View.GONE else View.VISIBLE
@@ -350,7 +379,7 @@ class GamePage(
         val memory = Memory.gigabytes(activity)
         return listOfNotNull(
             outlook.antiCheat?.let { activity.getString(R.string.anti_cheat_warning, game.name, it) },
-            if (outlook.memory >= memory) activity.getString(R.string.warn_memory, outlook.memory, memory) else null,
+            if (fit == null && outlook.memory >= memory) activity.getString(R.string.warn_memory, outlook.memory, memory) else null,
             if (outlook.direct3D12) activity.getString(R.string.warn_direct3d12) else null,
         )
     }

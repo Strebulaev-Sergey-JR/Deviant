@@ -34,6 +34,7 @@ class StorePage(
     private val progress: ProgressBar = activity.findViewById(R.id.store_progress)
     private val failed: View = activity.findViewById(R.id.store_failed)
     private var web: WebView? = null
+    private var popups: Popups? = null
     private var store: Store? = null
 
     /** Whether the site has been on view since the library was last read. */
@@ -65,6 +66,7 @@ class StorePage(
 
     /** False when the site has nowhere of its own to go back to. */
     fun back(): Boolean {
+        if (popups?.back() == true) return true
         val web = web?.takeIf { it.canGoBack() } ?: return false
         web.goBack()
         return true
@@ -73,6 +75,8 @@ class StorePage(
     fun drop() {
         val gone = web ?: return
         web = null
+        popups?.clear()
+        popups = null
         frame.removeView(gone)
         gone.destroy()
         progress.visibility = View.GONE
@@ -86,8 +90,7 @@ class StorePage(
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun open(store: Store) {
-        val view = WebView(activity)
+    private fun prepare(view: WebView) {
         view.settings.javaScriptEnabled = true
         view.settings.domStorageEnabled = true
         view.settings.allowFileAccess = false
@@ -98,6 +101,24 @@ class StorePage(
         view.settings.textZoom = 100
         view.settings.builtInZoomControls = true
         view.settings.displayZoomControls = false
+        Popups.allow(view)
+    }
+
+    /** A window the site opened: a sign-in or a payment elsewhere, which has to stay inside to answer. */
+    private fun preparePopup(view: WebView) {
+        prepare(view)
+        view.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = request.url.scheme != "https"
+
+            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                host.text = url?.let { Uri.parse(it).host }
+            }
+        }
+    }
+
+    private fun open(store: Store) {
+        val view = WebView(activity)
+        prepare(view)
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val to = request.url
@@ -138,6 +159,8 @@ class StorePage(
         }
         web = view
         frame.addView(view, 0, FrameLayout.LayoutParams(-1, -1))
+        popups = Popups(frame, ::preparePopup) { top -> host.text = (top ?: view).url?.let { Uri.parse(it).host } }
+            .also { view.webChromeClient = it }
         view.loadUrl(if (store == Store.GOG) "https://www.gog.com/" else "https://store.epicgames.com/")
     }
 }

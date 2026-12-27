@@ -36,6 +36,7 @@ import kotlin.concurrent.thread
 class StoreSignInActivity : Activity() {
     private lateinit var store: Store
     private var web: WebView? = null
+    private var popups: Popups? = null
 
     /** Whether a code is being turned into an account. */
     private var working = false
@@ -57,6 +58,7 @@ class StoreSignInActivity : Activity() {
     }
 
     private fun back() {
+        if (!working && popups?.back() == true) return
         val web = web
         if (web != null && !working && web.canGoBack()) web.goBack() else finish()
     }
@@ -70,6 +72,7 @@ class StoreSignInActivity : Activity() {
     }
 
     override fun onDestroy() {
+        popups?.clear()
         web?.destroy()
         web = null
         super.onDestroy()
@@ -82,23 +85,34 @@ class StoreSignInActivity : Activity() {
         findViewById<View>(R.id.store_sign_in_busy).visibility = if (words != null && !retry) View.VISIBLE else View.GONE
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
     private fun open() {
         working = false
         say(null)
+        popups?.clear()
         val view = web ?: WebView(this).also { view ->
-            view.settings.javaScriptEnabled = true
-            view.settings.domStorageEnabled = true
-            view.settings.allowFileAccess = false
-            view.settings.allowContentAccess = false
-            view.settings.useWideViewPort = true
-            view.settings.loadWithOverviewMode = true
-            view.settings.textZoom = 100
-            view.webViewClient = client
-            findViewById<FrameLayout>(R.id.store_sign_in_frame).addView(view, 0, FrameLayout.LayoutParams(-1, -1))
+            prepare(view)
+            val frame = findViewById<FrameLayout>(R.id.store_sign_in_frame)
+            frame.addView(view, 0, FrameLayout.LayoutParams(-1, -1))
+            // Signing in with another account opens a window that answers to this page.
+            popups = Popups(frame, ::prepare) { top ->
+                findViewById<TextView>(R.id.store_sign_in_host).text = (top ?: view).url?.let { Uri.parse(it).host }
+            }.also { view.webChromeClient = it }
             web = view
         }
         view.loadUrl(if (store == Store.GOG) GogAccount.loginAddress else EpicAccount.loginAddress)
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun prepare(view: WebView) {
+        view.settings.javaScriptEnabled = true
+        view.settings.domStorageEnabled = true
+        view.settings.allowFileAccess = false
+        view.settings.allowContentAccess = false
+        view.settings.useWideViewPort = true
+        view.settings.loadWithOverviewMode = true
+        view.settings.textZoom = 100
+        view.webViewClient = client
+        Popups.allow(view)
     }
 
     private val client = object : WebViewClient() {
