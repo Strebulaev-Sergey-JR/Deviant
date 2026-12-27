@@ -13,6 +13,10 @@ import app.gamedeck.Phone
 import app.gamedeck.Savings
 import app.gamedeck.SessionStore
 import app.gamedeck.SteamException
+import app.gamedeck.stores.Secrets
+import app.gamedeck.stores.Store
+import app.gamedeck.stores.StoreAccounts
+import app.gamedeck.stores.StoreIds
 import java.io.File
 import java.io.IOException
 import java.text.SimpleDateFormat
@@ -151,6 +155,9 @@ object Report {
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
         appendLine("Deviant $version, ${Phone.name}, ${Phone.chip}, Android API ${Build.VERSION.SDK_INT}${gameMode(context)}")
         appendLine("Storage: ${context.filesDir.usableSpace shr 20} MB free")
+        val number = file(context).takeIf { it.isFile }?.useLines { it.firstOrNull() }?.toIntOrNull() ?: 0
+        // Which store the game that ran last is from.
+        if (number != 0) appendLine("Store: ${StoreIds.store(number).fullName}")
         if (note.isNotEmpty()) appendLine(note)
         val started = file(context).takeIf { it.isFile }?.readText().orEmpty()
         appendLine("Started: ${started.substringAfter('\n')}")
@@ -200,20 +207,23 @@ object Report {
         if (throughSteam) steamLogs()
         section("Android", system.filter(TELLING::containsMatchIn).takeLast(LOGCAT_LINES))
         section("Log", log?.let { file -> tail(file, LOG_LINES, 160, ALIKE) { wanted(it) && !ERRORS.containsMatchIn(it) && !it.startsWith("gamedeck: ") } }.orEmpty())
-        if (appId > 0) {
+        if (appId != 0) {
             // The names tell what a game is built with.
             val folder = Games.folder(context, appId)
             val names = folder.listFiles().orEmpty().sorted().take(FILES).joinToString { if (it.isDirectory) "${it.name}/" else it.name }
             if (names.isNotEmpty()) section("Files", listOf("  $names"))
         }
     // A report is sent to others: no sign-in may be in it, whatever printed one.
-    }.replace(SIGN_INS, "<sign-in>").replace(STEAM_IDS, "<steam-id>").let { nameless(context, it) }.take(LIMIT)
+    }.replace(SIGN_INS, "<sign-in>").replace(STEAM_IDS, "<steam-id>").let(Secrets::hide).let { nameless(context, it) }.take(LIMIT)
 
     /** Neither may it say who the player is: Steam's logs name the account. */
     private fun nameless(context: Context, report: String): String {
-        val account = SessionStore(context).load()?.account.orEmpty()
+        val stores = listOf(Store.EPIC, Store.GOG).mapNotNull { StoreAccounts.load(context, it) }
+        val names = listOfNotNull(SessionStore(context).load()?.account) + stores.flatMap { listOf(it.name, it.userId) }
         // A very short name is also part of ordinary words.
-        return if (account.length < 3) report else report.replace(Regex("\\b${Regex.escape(account)}\\b", RegexOption.IGNORE_CASE), "<account>")
+        return names.filter { it.length >= 3 }.fold(report) { said, name ->
+            said.replace(Regex("\\b${Regex.escape(name)}\\b", RegexOption.IGNORE_CASE), "<account>")
+        }
     }
 
     /**
