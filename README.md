@@ -14,6 +14,10 @@ Epic are new: they have had little testing.
 
 ## Screenshots
 
+<img src="screenshots/gameplay.jpg" width="820" alt="Hollow Knight: Silksong running on an Android phone with the on-screen gamepad">
+
+<img src="screenshots/starting.jpg" width="820" alt="A PC game starting on an Android phone">
+
 <table>
   <tr>
     <td align="center"><img src="screenshots/library.png" width="260" alt="Deviant library of PC games on an Android phone"><br>Library</td>
@@ -27,16 +31,7 @@ Epic are new: they have had little testing.
   </tr>
 </table>
 
-<table>
-  <tr>
-    <td align="center"><img src="screenshots/gamepad.png" width="400" alt="On-screen gamepad over a PC game"><br>On-screen gamepad</td>
-    <td align="center"><img src="screenshots/keyboard-mouse.png" width="400" alt="WASD and mouse buttons over a game"><br>Keyboard and mouse layout</td>
-  </tr>
-  <tr>
-    <td align="center"><img src="screenshots/button-editor.png" width="400" alt="Editing the on-screen buttons"><br>Button editor</td>
-    <td align="center"><img src="screenshots/landscape.png" width="400" alt="Launch settings in landscape"><br>Held sideways</td>
-  </tr>
-</table>
+<img src="screenshots/landscape.png" width="820" alt="Launch settings with the phone held sideways">
 
 ## What you get
 
