@@ -40,6 +40,9 @@ class StorePage(
     /** Whether the site has been on view since the library was last read. */
     private var seen = false
 
+    /** While GOG's website is being signed in without a word to the player. */
+    private var signingIn = false
+
     init {
         activity.findViewById<View>(R.id.store_retry).setOnClickListener {
             failed.visibility = View.GONE
@@ -144,6 +147,13 @@ class StorePage(
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
+                if (signingIn) {
+                    val at = url?.let { Uri.parse(it).host }
+                    signingIn = false
+                    // It asks for the password after all: the store is shown, and its own button signs in.
+                    if (at == "login.gog.com") return view.loadUrl(GOG)
+                    view.clearHistory()
+                }
                 progress.visibility = View.GONE
             }
 
@@ -161,6 +171,16 @@ class StorePage(
         frame.addView(view, 0, FrameLayout.LayoutParams(-1, -1))
         popups = Popups(frame, ::preparePopup) { top -> host.text = (top ?: view).url?.let { Uri.parse(it).host } }
             .also { view.webChromeClient = it }
-        view.loadUrl(if (store == Store.GOG) "https://www.gog.com/" else "https://store.epicgames.com/")
+        // GOG's website has a sign-in of its own, which the one made in the app answers without asking.
+        signingIn = store == Store.GOG && StoreAccounts.connected(activity, store)
+        view.loadUrl(if (signingIn) GOG_SIGN_IN else if (store == Store.GOG) GOG else "https://store.epicgames.com/")
+    }
+
+    private companion object {
+        const val GOG = "https://www.gog.com/"
+
+        /** As the site's own "Sign in" asks: its number at GOG's sign-in, and where to come back to. */
+        const val GOG_SIGN_IN = "https://login.gog.com/auth?client_id=46755278331571209&response_type=code" +
+            "&redirect_uri=https%3A%2F%2Fwww.gog.com%2Fon_login_success%3FreturnTo%3D%2F"
     }
 }

@@ -26,6 +26,7 @@ import android.widget.TextView
 import android.widget.Toast
 import app.gamedeck.stores.PlayLog
 import app.gamedeck.stores.Store
+import app.gamedeck.stores.StoreAccounts
 import app.gamedeck.stores.StoreIds
 
 /**
@@ -232,7 +233,10 @@ class LibraryPage(
         }
         if (found != null) {
             games = found
-            stores = found.map { StoreIds.store(it.appId) }.distinct().sorted()
+            // Every connected store has its tab, also one that has no game to show.
+            val connected = listOfNotNull(Store.STEAM.takeIf { SignIn.session != null }) +
+                listOf(Store.EPIC, Store.GOG).filter { StoreAccounts.connected(activity, it) }
+            stores = (connected + found.map { StoreIds.store(it.appId) }).distinct().sorted()
             if (only !in stores) only = null
             if (stores.size < 2 && sort == Sort.STORE) sort = Sort.RECENT
             showStores()
@@ -572,7 +576,7 @@ class LibraryPage(
             when {
                 waiting -> R.string.library_loading
                 failed -> if (problem == R.string.error_web_session) R.string.session_refused else problem!!
-                games.isEmpty() -> R.string.library_empty
+                games.none(::here) -> R.string.library_empty
                 showing == Show.DOWNLOADED && onPhone.complete.isEmpty() -> R.string.none_on_phone
                 else -> R.string.nothing_found
             },

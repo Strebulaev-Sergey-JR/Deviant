@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.webkit.CookieManager
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -181,6 +182,8 @@ class StoreSignInActivity : Activity() {
                 val why = done.exceptionOrNull()
                 when (why) {
                     null -> {
+                        // The store's website goes on from this sign-in, also after the app has been closed.
+                        CookieManager.getInstance().flush()
                         setResult(RESULT_OK, Intent().putExtra(STORE, store.key))
                         finish()
                     }
