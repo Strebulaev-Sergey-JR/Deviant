@@ -734,11 +734,11 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
             contentDescription = if (message.photo != null) activity.getString(R.string.chat_photo) else shown.name
             arrived = null
             // Faces and stickers keep to their squares; pictures are as large as there is room for.
-            side = if (own == null && shown.name != null) px(if (shown.small) 48 else 160) else 0
+            this.side = if (own == null && shown.name != null) px(if (shown.small) 48 else 160) else 0
             this.widest = widest
             highest = px(PICTURE_HIGHEST)
             requestLayout()
-            val across = if (side > 0) side else widest
+            val across = if (this.side > 0) this.side else widest
             when {
                 own != null -> {
                     tag = null
@@ -751,7 +751,7 @@ class Conversation(private val host: ChatHost, private val talks: Talks, val pee
                 else -> {
                     host.images.plain(this, shown.picture, across)
                     // What comes later makes the row taller: the newest stays in view.
-                    if ((drawable?.intrinsicWidth ?: 0) <= 0 && side == 0) arrived = { if (following) list.post(::toEnd) }
+                    if ((drawable?.intrinsicWidth ?: 0) <= 0 && this.side == 0) arrived = { if (following) list.post(::toEnd) }
                 }
             }
             // Faces and stickers are no pictures to look into.

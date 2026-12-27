@@ -561,6 +561,9 @@ html.dv .dv-newsbar { transform: none !important; }
 /* ---------------------------------------------------------------- recommendations */
 /* Laid out for a wide window by Steam: one under another here, in words that can be read. */
 html.dv .recommendation_highlight, html.dv .recommendation_highlight.recommendation_highlightv2 {
+    box-sizing: border-box !important;
+    width: auto !important;
+    max-width: 100% !important;
     display: flex !important;
     flex-direction: column !important;
     min-height: 0 !important;
