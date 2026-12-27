@@ -8,7 +8,7 @@
 2. Open it. Android asks you to allow installing from your browser or file manager; allow it and
    install.
 
-Deviant needs a 64-bit ARM phone with Android 11 or newer. Snapdragon works best.
+Deviant needs a phone with Android 11 or newer. It works best with a Snapdragon processor.
 
 ## Choose a store
 
@@ -27,7 +27,7 @@ connected later in **Settings**. GOG and Epic are signed in to on their own page
 
 1. Open a game in **Library** and tap **Download**. Downloads can be paused, resumed and queued. On a
    metered connection Deviant asks first.
-2. Tap **Play**. The first start of the first game also downloads Windows support and takes a few
+2. Tap **Play**. The first start of the first game also downloads some extra files and takes a few
    minutes.
 
 The game's page warns you before the start if the game has anti-cheat, asks for more memory than the
