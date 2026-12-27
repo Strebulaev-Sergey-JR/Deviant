@@ -739,5 +739,76 @@ html.dv button.DialogButton.Primary, html.dv button.DialogButton._Primary { back
 /* The quick invite's "copy". */
 html.dv [class*="copy_button"], html.dv [class*="CopyButton"] { background: var(--dv-accent) !important; border-radius: 999px !important; color: var(--dv-on-accent) !important; }
 
+/* ---------------------------------------------------------------- Steam's own chat on the web */
+/* Inside the app, its bar is the header. */
+html.dv-shell.dv-chat .dv-gone, html.dv-shell.dv-chat [class*="SteamPageHeader"] { display: none !important; }
+/* The hint about favourites, with its frame and "Got it". */
+html.dv.dv-chat .quickAccessFriends.emptyQuickAccess { display: none !important; }
+/* The field and round buttons in one even row. */
+html.dv.dv-chat .chatEntry { display: flex !important; flex-direction: row !important; align-items: flex-end !important; gap: 6px !important; padding: 8px !important; height: auto !important; }
+html.dv.dv-chat .chatEntry form.chatEntryChild {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    align-items: flex-end !important;
+    gap: 6px !important;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    height: auto !important;
+}
+html.dv.dv-chat .chatEntry form textarea { flex: 1 1 auto !important; min-width: 0 !important; width: auto !important; min-height: 40px !important; box-sizing: border-box !important; margin: 0 !important; }
+html.dv.dv-chat .chatEntry .compactableHeight:not(.disconnectBlocker), html.dv.dv-chat .chatEntry .compactableHeight:not(.disconnectBlocker) > div {
+    display: flex !important;
+    flex: none !important;
+    align-items: center !important;
+    gap: 6px !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    border: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    height: auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+}
+html.dv.dv-chat .chatEntry button, html.dv.dv-chat .chatEntry .ChatMessageEntryVoice button {
+    position: relative !important;
+    inset: auto !important;
+    flex: none !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 40px !important;
+    height: 40px !important;
+    min-width: 40px !important;
+    max-width: 40px !important;
+    min-height: 40px !important;
+    max-height: 40px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 50% !important;
+    background: var(--dv-high) !important;
+    box-shadow: none !important;
+}
+html.dv.dv-chat .chatEntry button[type="submit"] { background: var(--dv-accent) !important; }
+html.dv.dv-chat .chatEntry button svg { width: 20px !important; height: 20px !important; position: static !important; }
+html.dv.dv-chat .chatEntry button .SVGIcon_Shadow { display: none !important; }
+html.dv.dv-chat .ChatMessageEntryVoice .buttonsContainer { background: transparent !important; border: 0 !important; padding: 0 !important; height: auto !important; width: auto !important; }
+/* A friend's menu, in the app's look and within the screen. */
+html.dv.dv-chat .dv-popup, html.dv.dv-chat .dv-popup > div {
+    background: var(--dv-high) !important;
+    border-color: var(--dv-edge) !important;
+    box-shadow: none !important;
+}
+html.dv.dv-chat .dv-popup { border: 1px solid var(--dv-edge) !important; border-radius: 20px !important; overflow-x: hidden !important; max-width: calc(100vw - 16px) !important; box-sizing: border-box !important; }
+html.dv.dv-chat .dv-popup .contextMenuItem { min-height: 40px; display: flex !important; align-items: center; padding: 0 14px !important; border: 0 !important; color: var(--dv-text) !important; white-space: normal !important; }
+html.dv.dv-chat .contextMenuItem { color: var(--dv-text) !important; background-color: transparent !important; }
+
 /* ---------------------------------------------------------------- the queue of recommendations */
 html.dv .btn_next_in_queue, html.dv .btn_next_in_queue_trigger { min-height: 44px; border-radius: 999px !important; }

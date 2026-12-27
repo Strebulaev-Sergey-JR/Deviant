@@ -362,7 +362,47 @@
             if (!target.closest || !target.closest('.friendsListContainer')) return;
             if (target.closest('.friend, .ChatRoomListGroupItem, .chatRoomVoiceChannel')) page.classList.add('dv-talking');
         }, true);
+        watched(function () {
+            unhead();
+            menus();
+        });
     }
 
+    // The website's header over the chat leads to the store and the community: whatever it is made
+    // of, it is the biggest part of the page with such a link and no chat in it.
+    function unhead() {
+        var chatting = '.friendsui-container, .chat_main';
+        if (!document.querySelector(chatting)) return;
+        Array.prototype.forEach.call(document.querySelectorAll('a[href*="store.steampowered.com"]'), function (link) {
+            if (link.closest(chatting + ', .dv-gone, .contextMenuItem, [role="menu"], [role="dialog"]')) return;
+            var part = link;
+            while (part.parentElement && part.parentElement !== document.body && !part.parentElement.querySelector(chatting)) part = part.parentElement;
+            // A header, not a menu that floats over the chat.
+            if (part !== link && part.getBoundingClientRect().top < 16 && part.offsetHeight < 140) part.classList.add('dv-gone');
+        });
+    }
 
+    // Steam's menus open where the finger was, and past the edge of a narrow screen: brought back in.
+    function menus() {
+        Array.prototype.forEach.call(document.querySelectorAll('.contextMenuItem'), function (item) {
+            var menu = null;
+            for (var up = item.parentElement; up && up !== document.body; up = up.parentElement) {
+                var where = getComputedStyle(up).position;
+                if (where === 'absolute' || where === 'fixed') { menu = up; break; }
+            }
+            // The width of the screen, whatever a menu past its edge has made of the window's.
+            var wide = Math.min(window.innerWidth, document.documentElement.clientWidth);
+            if (!menu || menu.offsetWidth >= wide) return;
+            menu.classList.add('dv-popup');
+            var box = menu.getBoundingClientRect();
+            var x = Math.max(8, Math.min(box.left, wide - box.width - 8));
+            var y = Math.max(8, Math.min(box.top, window.innerHeight - box.height - 8));
+            if (Math.abs(x - box.left) < 1 && Math.abs(y - box.top) < 1) return;
+            menu.style.translate = (x - box.left + shift(menu, 0)) + 'px ' + (y - box.top + shift(menu, 1)) + 'px';
+        });
+    }
+
+    function shift(menu, axis) {
+        return parseFloat((menu.style.translate || '0 0').split(' ')[axis]) || 0;
+    }
 })
