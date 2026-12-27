@@ -50,6 +50,7 @@
         }).observe(document.documentElement, { childList: true, subtree: true });
         if (chat) return messenger();
         watched(tidy);
+        if (/^\/discussions\b/.test(path)) welcome();
     });
 
     // Runs [work] now, when the page has its sheets, and again after the page has built more of itself.
@@ -287,6 +288,15 @@
         Array.prototype.forEach.call(document.querySelectorAll('textarea'), composer);
         if (/^\/news\b/.test(path)) newsbar();
         searches();
+    }
+
+    // The long welcome over the discussions opens from its title.
+    function welcome() {
+        document.addEventListener('click', function (event) {
+            if (event.target.closest && event.target.closest('.discussions_page .large_title')) {
+                document.documentElement.classList.toggle('dv-welcome');
+            }
+        });
     }
 
     // The chat as phones know it: the list of friends, and a conversation over the whole screen. The

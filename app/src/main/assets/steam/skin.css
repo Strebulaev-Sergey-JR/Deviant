@@ -498,6 +498,59 @@ html.dv .community_home_search_content form { height: 40px !important; }
 html.dv .community_home_search_content form input[type="text"] { height: 38px !important; padding: 0 4px 0 14px !important; font-size: 13px !important; text-overflow: ellipsis; }
 html.dv .community_home_search_content form input[type="image"] { margin: 0 10px 0 4px !important; width: 16px !important; height: 16px !important; }
 
+/* ---------------------------------------------------------------- discussions */
+html.dv .discussions_page .maincontent, html.dv .discussions_page .leftcol, html.dv .discussions_page .rightcol,
+html.dv .discussions_page .group_content, html.dv .discussions_page .rightbox, html.dv .discussions_page .forum_list {
+    float: none !important;
+    width: auto !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    box-sizing: border-box !important;
+}
+html.dv .discussions_page .leftcol, html.dv .discussions_page .rightcol { padding-left: 10px !important; padding-right: 10px !important; }
+html.dv .discussions_page .group_content { padding: 0 !important; background: transparent !important; min-height: 0 !important; }
+html.dv .discussions_page .large_title { font-size: 16px !important; line-height: 22px !important; margin: 8px 0 !important; }
+/* The long welcome opens from its title. */
+html.dv .discussions_page .large_title::after { content: " \25BE"; color: var(--dv-muted); }
+html.dv:not(.dv-welcome) .steam_discussions_intro { display: none !important; }
+html.dv .global_discussion_search_ctn, html.dv .discussionSearchTextContainer {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    width: auto !important;
+    height: auto !important;
+    padding: 0 !important;
+    margin: 0 0 10px !important;
+    position: relative;
+}
+html.dv input.discussionSearchText { position: static !important; display: block; width: 100% !important; height: 42px !important; box-sizing: border-box !important; padding-right: 48px !important; margin: 0 !important; }
+html.dv .discussionSearchTextSubmitImg { position: absolute !important; right: 14px !important; top: 12px !important; left: auto !important; }
+
+/* ---------------------------------------------------------------- groups */
+/* The app's bar says "Groups": the player's own picture and name over the list say nothing more. */
+html.dv-shell .friends:has(.groups_list_ctn) .friends_header_bg { display: none !important; }
+html.dv .groups_list_ctn .profile_groups.title_bar { display: flex !important; flex-direction: column; gap: 8px; height: auto !important; background: transparent !important; padding: 8px 0 !important; }
+html.dv .groups_list_ctn .profile_groups.title { display: none !important; }
+html.dv .groups_list_ctn input.groups_search_text_box { width: 100% !important; height: 42px !important; box-sizing: border-box !important; margin: 0 !important; }
+html.dv .groups_list_ctn .group_block {
+    background: var(--dv-card) !important;
+    border: 0 !important;
+    border-radius: 20px !important;
+    margin: 0 0 8px !important;
+    padding: 10px !important;
+    height: auto !important;
+}
+html.dv .groups_list_ctn .invite_row_content { display: flex !important; align-items: center !important; gap: 12px; width: auto !important; height: auto !important; }
+html.dv .groups_list_ctn .group_block_medium, html.dv .groups_list_ctn .group_block_details { float: none !important; margin: 0 !important; }
+html.dv .groups_list_ctn .group_block_medium { flex: none; }
+html.dv .groups_list_ctn .group_block_details { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; }
+html.dv .groups_list_ctn .avatarMedium, html.dv .groups_list_ctn .avatarMedium img { border-radius: 50% !important; overflow: hidden; }
+html.dv .groups_list_ctn .memberRow { display: flex; flex-wrap: wrap; column-gap: 10px; height: auto !important; white-space: normal !important; }
+html.dv .groups_list_ctn .infoBreak { display: none !important; }
+html.dv .groups_list_ctn #primaryGroupBreak { display: none !important; }
+html.dv .groups_list_ctn .search_results_none, html.dv .friends_content .search_results_none { background: transparent !important; color: var(--dv-muted) !important; }
+html.dv .friends_nav a.icon_item { border-radius: 20px !important; }
+
 /* ---------------------------------------------------------------- news */
 html.dv .dv-newsbar, html.dv .dv-newsbar > div { background: var(--dv-bg) !important; box-shadow: none !important; }
 html.dv .dv-newsbar { transform: none !important; }
