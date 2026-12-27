@@ -1,0 +1,9 @@
+name: Something else
+description: A problem of the app or an idea.
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened or what you would like
+    validations:
+      required: true
