@@ -34,6 +34,9 @@ data class Session(val account: String, val steamId: String, val refreshToken: S
 class SessionStore(context: Context) {
     private val prefs = context.getSharedPreferences("session", Context.MODE_PRIVATE)
 
+    /** Whether a sign-in is saved, without reading it. */
+    fun saved() = prefs.contains(ENTRY)
+
     fun load(): Session? = read(ENTRY) { Session(it.getString("account"), it.getString("steamid"), it.getString("refresh_token")) }
 
     fun save(session: Session): Boolean = write(
