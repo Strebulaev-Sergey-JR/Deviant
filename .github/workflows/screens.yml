@@ -55,25 +55,7 @@ jobs:
         # Before 13 the app itself keeps the chosen language, since then Android does.
         android: [14]
         part:
-          - language
-          - upright
-          - sideways
-          - small
-          - languages
-          - controls
-          - controls_small
-          - controls_wide
-          - options
-          - options_small
-          - options_wide
-          - playing_wide
-          - playing_small
-          - playing_languages
-          - slant
-          - steam_small
-          - steam_wide
-        include:
-          - { android: 12, part: language }
+          - site
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:

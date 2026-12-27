@@ -567,7 +567,7 @@ class ShellActivity : Activity() {
                     if (!isDestroyed) library.show(games, loading, steamProblem, storeWords)
                 }
             }
-            if (account != null) {
+            if (account != null && account.refreshToken != "none") {
                 runCatching { Library.fetch(app, account) }.onFailure { problem = steamError(it) }
                 tell(loading = others.isNotEmpty())
             }

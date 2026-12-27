@@ -213,6 +213,7 @@ class SettingsPage(
 
     /** Says under the account's name whether Steam takes the sign-in, as Steam itself answers now. */
     private fun checkSignIn() {
+        if (session?.refreshToken == "none") return
         if (checkingSignIn) return
         val now = SignIn.session ?: session ?: return
         if (now.expiresAt in 1..System.currentTimeMillis() / 1000) return showSignIn(R.string.sign_in_refused, R.color.caution)

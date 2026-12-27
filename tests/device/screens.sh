@@ -474,6 +474,28 @@ languages() {
     done
 }
 
+# The pictures of the website: the same screens in each language of the app.
+site() {
+    local all="en ru uk de es fr pt-BR pl tr zh-CN ja ko" l
+    screen 1080x2340 380
+    # Before the stand-in signs in, while the app still asks which store.
+    for l in $all; do
+        speak $l; on am force-stop $package; on am start -W -n $package/.SignInActivity >/dev/null; sleep 5; shot "$l-stores"
+    done
+    for l in $all; do
+        speak $l; lang=; [ $l = en ] || lang=${l/-/-r}
+        screen 1080x2340 380
+        demo; sleep 9; shot "$l-library"
+        tap resume && sleep 2 && shot "$l-game"
+        demo; sleep 3; tap tab_settings && sleep 3 && shot "$l-settings"
+        screen 2340x1080 420
+        play; menu && tap "$(word group_controls)" && tap "$(word edit_controls)" && sleep 1 && shot "$l-editor"
+        on am force-stop $package
+        on "am start -n $package/.play.GameActivity --el launch $(date +%s) --ei app 620 --es title 'Portal 2' --es art https://cdn.cloudflare.steamstatic.com/steam/apps/620/capsule_616x353.jpg" >/dev/null
+        sleep 6; shot "$l-start"
+    done
+}
+
 $part
 
 look
