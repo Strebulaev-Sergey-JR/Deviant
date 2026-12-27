@@ -236,6 +236,22 @@
         home.classList.add('dv-composer');
     }
 
+    // The sections of the account, known by where they lead.
+    function sections() {
+        var links = ['/account/preferences', '/account/languagepreferences', '/account/cookiepreferences'].map(function (to) {
+            return document.querySelector('.page_content a[href*="' + to + '"]');
+        }).filter(Boolean);
+        if (links.length < 2) return;
+        var home = links[0].parentElement;
+        while (home && !links.every(function (link) { return home.contains(link); })) home = home.parentElement;
+        // A block with far more in it than the sections is not their list.
+        if (!home || home.classList.contains('dv-menu') || home.innerText.length > 400) return;
+        home.classList.add('dv-menu');
+        Array.prototype.forEach.call(home.querySelectorAll('a'), function (link) {
+            for (var up = link.parentElement; up !== home; up = up.parentElement) up.classList.add('dv-flat');
+        });
+    }
+
     // The news keep their bar as far down as the header the app does not show is high.
     function newsbar() {
         Array.prototype.forEach.call(document.querySelectorAll('div[style*="translateY("]'), function (bar) {
@@ -290,6 +306,7 @@
             if (readable(element)) seen.add(element);
         });
         Array.prototype.forEach.call(document.querySelectorAll('textarea'), composer);
+        if (/^\/account\/?$|^\/account\//.test(path)) sections();
         if (/^\/news\b/.test(path)) newsbar();
         searches();
     }

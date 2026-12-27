@@ -652,5 +652,67 @@ html.dv div:has(> a[href*="/tradeoffers/sent"]) > a[href*="/tradeoffers"] {
 html.dv-trades .profile_content_inner, html.dv-trades .profile_content_inner :is(div, h1, h2, h3, h4, p) { font-size: 14px !important; line-height: 20px !important; }
 html.dv-trades .profile_small_header_bg, html.dv-trades .profile_small_header_texture { height: auto !important; min-height: 0 !important; }
 
+/* ---------------------------------------------------------------- the account */
+/* The sections of the account: a list of rows, not words strewn about. The script marks it. */
+html.dv .dv-menu { display: flex !important; flex-direction: column !important; gap: 4px !important; height: auto !important; width: auto !important; float: none !important; margin: 0 0 12px !important; }
+html.dv .dv-menu .dv-flat { display: contents !important; }
+html.dv .dv-menu a {
+    display: flex !important;
+    align-items: center !important;
+    float: none !important;
+    width: auto !important;
+    min-height: 44px !important;
+    margin: 0 !important;
+    padding: 0 16px !important;
+    box-sizing: border-box !important;
+    background: var(--dv-card) !important;
+    border-radius: 999px !important;
+    color: var(--dv-text) !important;
+    text-transform: none !important;
+    font-size: 14px !important;
+}
+html.dv .dv-menu a.active, html.dv .dv-menu .active > a { background: var(--dv-soft) !important; color: var(--dv-accent) !important; }
+html.dv .account_header_line { background: transparent !important; border-bottom: 1px solid var(--dv-edge) !important; line-height: 24px !important; padding: 6px 4px !important; }
+html.dv .account_setting_block, html.dv .account_setting_block_short { background: var(--dv-card) !important; border-radius: 20px !important; min-height: 0 !important; margin-bottom: 12px !important; }
+html.dv .account_manage_link { background: var(--dv-high) !important; border-radius: 999px !important; padding: 7px 14px !important; }
+html.dv .help_tooltip, html.dv .account_setting_block img[src*="help"], html.dv img[src*="icon_questionmark"] { border-radius: 50% !important; }
+html.dv input[type="checkbox"] { accent-color: var(--dv-accent); width: 18px; height: 18px; }
+html.dv input[type="radio"] { accent-color: var(--dv-accent); width: 18px; height: 18px; }
+
+/* The history of purchases: a card for each, so that the price is not past the edge. */
+html.dv .wallet_history_table, html.dv .wallet_history_table tbody { display: block !important; width: auto !important; border: 0 !important; }
+html.dv .wallet_history_table thead, html.dv .wallet_history_table tr:has(> th) { display: none !important; }
+html.dv .wallet_history_table tr.wallet_table_row, html.dv .wallet_history_table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 10px;
+    background: var(--dv-card) !important;
+    border-radius: 20px !important;
+    margin-bottom: 8px !important;
+    padding: 10px 14px !important;
+}
+html.dv .wallet_history_table td { display: block !important; width: auto !important; min-width: 0 !important; padding: 0 !important; border: 0 !important; text-align: start !important; }
+html.dv .wallet_history_table td.wht_date { grid-column: 1; grid-row: 1; font-size: 12px !important; }
+html.dv .wallet_history_table td.wht_total { grid-column: 2; grid-row: 1 / span 2; justify-self: end; text-align: end !important; }
+html.dv .wallet_history_table td.wht_items { grid-column: 1; grid-row: 2; }
+html.dv .wallet_history_table td.wht_type { grid-column: 1 / -1; grid-row: 3; }
+html.dv .wallet_history_table td.wht_wallet_change, html.dv .wallet_history_table td.wht_wallet_balance { grid-row: 4; font-size: 12px !important; }
+html.dv .wallet_history_table td.wht_wallet_change { grid-column: 1; }
+html.dv .wallet_history_table td.wht_wallet_balance { grid-column: 2; justify-self: end; }
+html.dv .wallet_history_table .wht_base_price_discounted { justify-content: flex-end; }
+
+/* ---------------------------------------------------------------- support */
+html.dv a.help_wizard_button {
+    background-color: var(--dv-card) !important;
+    border-radius: 20px !important;
+    margin: 0 0 6px !important;
+    color: var(--dv-text) !important;
+    box-shadow: none !important;
+}
+html.dv a.help_wizard_button img { border-radius: 50% !important; }
+/* The long hint of the search fits. */
+html.dv input#help_search_support_input { font-size: 13px !important; font-style: normal !important; height: 44px !important; box-sizing: border-box !important; width: 100% !important; text-overflow: ellipsis; }
+html.dv #help_search_support_form { margin: 12px 0 !important; padding: 0 !important; height: auto !important; }
+
 /* ---------------------------------------------------------------- the queue of recommendations */
 html.dv .btn_next_in_queue, html.dv .btn_next_in_queue_trigger { min-height: 44px; border-radius: 999px !important; }
