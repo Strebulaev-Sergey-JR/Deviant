@@ -61,7 +61,7 @@ object ReadyPads {
             button("A", -244, -141), button("X", -222, -205), button("Y", -164, -241), button("B", -94, -233),
             button("LB", 142, 48, 84, 40), button("LT", 48, 48, 84, 40), button("RB", -226, 48, 84, 40), button("RT", -132, 48, 84, 40),
             button("BACK", 240, 48, 46, 30), button("START", -286, 48, 46, 30),
-            button("L3", 190, -240, 40), button("R3", -280, -260, 40),
+            button("L3", 190, -240, 40), button("R3", -280, -252, 40),
         ),
     )
 
