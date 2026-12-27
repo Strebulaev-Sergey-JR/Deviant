@@ -551,9 +551,60 @@ html.dv .groups_list_ctn #primaryGroupBreak { display: none !important; }
 html.dv .groups_list_ctn .search_results_none, html.dv .friends_content .search_results_none { background: transparent !important; color: var(--dv-muted) !important; }
 html.dv .friends_nav a.icon_item { border-radius: 20px !important; }
 
+/* ---------------------------------------------------------------- the points shop */
+html.dv-points div:has(> button.Focusable) { flex-wrap: wrap !important; }
+html.dv-points .responsive_page_template_content { overflow-x: clip !important; }
+
 /* ---------------------------------------------------------------- news */
 html.dv .dv-newsbar, html.dv .dv-newsbar > div { background: var(--dv-bg) !important; box-shadow: none !important; }
 html.dv .dv-newsbar { transform: none !important; }
+
+/* ---------------------------------------------------------------- recommendations */
+/* Laid out for a wide window by Steam: one under another here, in words that can be read. */
+html.dv .recommendation_highlight, html.dv .recommendation_highlight.recommendation_highlightv2 {
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 12px !important;
+    margin-top: 8px !important;
+}
+html.dv .recommendation_highlight .header_image, html.dv .recommendation_highlight .header_image img,
+html.dv .recommendation_highlight .recommendation_ignored {
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+}
+html.dv .recommendation_highlight .highlight_description { padding: 10px 0 0 !important; min-height: 0 !important; height: auto !important; font-size: 13px !important; }
+html.dv .recommendation_highlight .highlight_description .buttons { position: static !important; margin-top: 8px; }
+html.dv .recommendation_carousel { height: auto !important; padding: 0 !important; }
+html.dv .recommendation_carousel .scroll_btn { display: none !important; }
+html.dv .recommendation_carousel_view { width: auto !important; margin: 0 !important; overflow-x: auto !important; }
+html.dv .recommendation_carousel_scroll { width: max-content !important; display: flex !important; left: 0 !important; }
+html.dv .recommendation_carousel_item { float: none !important; height: auto !important; }
+html.dv .friend_reviews .review_box, html.dv .friend_reviews .review_box > div,
+html.dv .friend_reviews .review_box .review_leftcol, html.dv .friend_reviews .review_box .review_rightcol {
+    float: none !important;
+    width: auto !important;
+    max-width: 100% !important;
+}
+html.dv .recommendation_detail, html.dv .recommendation_detail .recommendation_area_content,
+html.dv .recommendation_area_content, html.dv .recommendation_makeyourown .quote, html.dv .recommendation_row .quote,
+html.dv .recommend_game textarea.recommendation_entry, html.dv .game_recommendation textarea.recommendation_entry {
+    width: auto !important;
+    max-width: 100% !important;
+    height: auto;
+    box-sizing: border-box !important;
+}
+html.dv .recommendation_detail .recommendation_area_content { padding-inline-start: 0 !important; }
+html.dv .recommendation_area .recommendation_author { position: static !important; }
+html.dv .recommendation_makeyourown, html.dv .recommendation_makeyourown .quote { float: none !important; display: flex !important; flex-direction: column; gap: 8px; min-height: 0 !important; }
+html.dv .recommendation_makeyourown .playerAvatar, html.dv .recommendation_makeyourown .avatar { position: static !important; float: none !important; align-self: flex-start; }
+html.dv .recommendation_makeyourown .quote .buttons { float: none !important; }
+html.dv .friendplaytime_game { float: none !important; width: 100% !important; margin: 0 0 8px !important; }
+html.dv .friendplaytime_appheader, html.dv .friendplaytime_appheader img { width: 100% !important; height: auto !important; }
+html.dv .friend_blocks_row { width: auto !important; max-width: 100% !important; }
 
 /* ---------------------------------------------------------------- the queue of recommendations */
 html.dv .btn_next_in_queue, html.dv .btn_next_in_queue_trigger { min-height: 44px; border-radius: 999px !important; }
