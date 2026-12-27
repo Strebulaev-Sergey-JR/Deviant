@@ -3,87 +3,83 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Deviant — play your Steam, GOG and Epic games on Android, without a PC</title>
+<script>
+(function(){var all=["en", "ru", "uk", "de", "es", "fr", "pt-BR", "pl", "tr", "zh-CN", "ja", "ko"],want;try{want=localStorage.getItem('lang')}catch(e){}
+if(!want){(navigator.languages||[]).some(function(l){var two=l.slice(0,2).toLowerCase();
+return want=all.filter(function(c){return c.slice(0,2)===two})[0]})}
+if(want&&want!=='en'&&all.indexOf(want)>=0)location.replace(want+'/'+location.hash)})();
+</script>
+<title>Deviant — play Steam, GOG and Epic games on Android without a PC</title>
 <meta name="description" content="Free, open-source Android app that downloads the PC games you own on Steam, GOG or Epic Games Store and runs their Windows versions on the phone. No PC, no streaming. Early version.">
 <link rel="canonical" href="https://strebulaev-sergey-jr.github.io/Deviant/">
+<link rel="alternate" hreflang="en" href="https://strebulaev-sergey-jr.github.io/Deviant/">
+<link rel="alternate" hreflang="ru" href="https://strebulaev-sergey-jr.github.io/Deviant/ru/">
+<link rel="alternate" hreflang="uk" href="https://strebulaev-sergey-jr.github.io/Deviant/uk/">
+<link rel="alternate" hreflang="de" href="https://strebulaev-sergey-jr.github.io/Deviant/de/">
+<link rel="alternate" hreflang="es" href="https://strebulaev-sergey-jr.github.io/Deviant/es/">
+<link rel="alternate" hreflang="fr" href="https://strebulaev-sergey-jr.github.io/Deviant/fr/">
+<link rel="alternate" hreflang="pt-BR" href="https://strebulaev-sergey-jr.github.io/Deviant/pt-BR/">
+<link rel="alternate" hreflang="pl" href="https://strebulaev-sergey-jr.github.io/Deviant/pl/">
+<link rel="alternate" hreflang="tr" href="https://strebulaev-sergey-jr.github.io/Deviant/tr/">
+<link rel="alternate" hreflang="zh-CN" href="https://strebulaev-sergey-jr.github.io/Deviant/zh-CN/">
+<link rel="alternate" hreflang="ja" href="https://strebulaev-sergey-jr.github.io/Deviant/ja/">
+<link rel="alternate" hreflang="ko" href="https://strebulaev-sergey-jr.github.io/Deviant/ko/">
+<link rel="alternate" hreflang="x-default" href="https://strebulaev-sergey-jr.github.io/Deviant/">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<meta name="theme-color" content="#131B2B">
+<meta name="theme-color" content="#07090d">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Deviant — play your Steam, GOG and Epic games on Android, without a PC">
+<meta property="og:title" content="Deviant — play Steam, GOG and Epic games on Android without a PC">
 <meta property="og:description" content="Free, open-source Android app that downloads the PC games you own on Steam, GOG or Epic Games Store and runs their Windows versions on the phone. No PC, no streaming. Early version.">
 <meta property="og:url" content="https://strebulaev-sergey-jr.github.io/Deviant/">
 <meta property="og:image" content="https://strebulaev-sergey-jr.github.io/Deviant/shots/gameplay.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Deviant", "operatingSystem": "Android 11+", "applicationCategory": "GameApplication", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk", "url": "https://strebulaev-sergey-jr.github.io/Deviant/", "description": "Free, open-source Android app that downloads the PC games you own on Steam, GOG or Epic Games Store and runs their Windows versions on the phone. No PC, no streaming. Early version.", "license": "https://www.gnu.org/licenses/gpl-3.0.html"}, {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Can I play Steam games on Android without a PC?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Deviant downloads a game to the phone and runs it there. No computer has to be switched on."}}, {"@type": "Question", "name": "Is this Steam Link or cloud gaming?", "acceptedAnswer": {"@type": "Answer", "text": "No. Those show on your phone a game that runs on another machine. With Deviant the game runs on the phone itself."}}, {"@type": "Question", "name": "Which games work?", "acceptedAnswer": {"@type": "Answer", "text": "Not all of them: many will not start or will run slowly yet. Games with anti-cheat may not start."}}, {"@type": "Question", "name": "Is it free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Deviant is free software under the GNU GPL 3.0. You play the games you already own."}}, {"@type": "Question", "name": "Which phone do I need?", "acceptedAnswer": {"@type": "Answer", "text": "A 64-bit ARM phone with Android 11 or newer. Snapdragon works best; other chips are experimental."}}, {"@type": "Question", "name": "Can it run any .exe file?", "acceptedAnswer": {"@type": "Answer", "text": "No. It downloads and starts the games of your Steam, GOG and Epic accounts."}}, {"@type": "Question", "name": "What runs the Windows games?", "acceptedAnswer": {"@type": "Answer", "text": "Wine runs the Windows program, FEX translates its x86 code for the ARM processor, and DXVK turns Direct3D into Vulkan."}}]}]</script>
+<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Deviant", "operatingSystem": "Android 11+", "applicationCategory": "GameApplication", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk", "url": "https://strebulaev-sergey-jr.github.io/Deviant/", "description": "Free, open-source Android app that downloads the PC games you own on Steam, GOG or Epic Games Store and runs their Windows versions on the phone. No PC, no streaming. Early version.", "inLanguage": "en", "license": "https://www.gnu.org/licenses/gpl-3.0.html"}, {"@context": "https://schema.org", "@type": "FAQPage", "inLanguage": "en", "mainEntity": [{"@type": "Question", "name": "Can I play Steam games on Android without a PC?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Deviant downloads a game to the phone and runs it there. No computer has to be switched on."}}, {"@type": "Question", "name": "Is this Steam Link or cloud gaming?", "acceptedAnswer": {"@type": "Answer", "text": "No. Those show a game that runs on another machine. With Deviant the game runs on the phone itself."}}, {"@type": "Question", "name": "Which games work?", "acceptedAnswer": {"@type": "Answer", "text": "Not all of them: many will not start or will run slowly yet. Games with anti-cheat may not start."}}, {"@type": "Question", "name": "Is it free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Deviant is free software under the GNU GPL 3.0. You play the games you already own."}}, {"@type": "Question", "name": "Which phone do I need?", "acceptedAnswer": {"@type": "Answer", "text": "A 64-bit ARM phone with Android 11 or newer. Snapdragon works best; other chips are experimental."}}, {"@type": "Question", "name": "Can it run any .exe file?", "acceptedAnswer": {"@type": "Answer", "text": "No. It downloads and starts the games of your Steam, GOG and Epic accounts."}}, {"@type": "Question", "name": "What runs the Windows games?", "acceptedAnswer": {"@type": "Answer", "text": "Wine runs the Windows program, FEX translates its x86 code for the ARM processor, and DXVK turns Direct3D into Vulkan."}}]}]</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <nav class="wrap">
-    <a class="brand" href="#top"><img src="icon.svg" alt="" width="24" height="30">Deviant</a>
-    <span><a href="#screens">Screenshots</a><a href="#faq">FAQ</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant">GitHub</a></span>
+    <a class="brand" href="#top"><img src="icon.svg" alt="" width="22" height="28">DEVIANT</a>
+    <div class="links"><a href="#features">Features</a><a href="#screens">Screenshots</a><a href="#faq">Questions</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant">GitHub</a></div>
+    <details class="lang"><summary>English</summary><div><a href="" hreflang="en" lang="en" data-lang="en" aria-current=page>English</a><a href="ru/" hreflang="ru" lang="ru" data-lang="ru">Русский</a><a href="uk/" hreflang="uk" lang="uk" data-lang="uk">Українська</a><a href="de/" hreflang="de" lang="de" data-lang="de">Deutsch</a><a href="es/" hreflang="es" lang="es" data-lang="es">Español</a><a href="fr/" hreflang="fr" lang="fr" data-lang="fr">Français</a><a href="pt-BR/" hreflang="pt-BR" lang="pt-BR" data-lang="pt-BR">Português</a><a href="pl/" hreflang="pl" lang="pl" data-lang="pl">Polski</a><a href="tr/" hreflang="tr" lang="tr" data-lang="tr">Türkçe</a><a href="zh-CN/" hreflang="zh-CN" lang="zh-CN" data-lang="zh-CN">中文</a><a href="ja/" hreflang="ja" lang="ja" data-lang="ja">日本語</a><a href="ko/" hreflang="ko" lang="ko" data-lang="ko">한국어</a></div></details>
+    <a class="button small" href="https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk">APK</a>
   </nav>
 </header>
 <main id="top">
-<section class="hero wrap">
-  <div>
-    <p class="tag">Free · Open source · Android</p>
-    <h1>Your PC games,<br><em>on your phone.</em></h1>
-    <p class="lead">Deviant downloads the games you own on Steam, GOG or Epic Games Store and runs their Windows versions right on your Android phone. No PC, no streaming.</p>
-    <p class="actions"><a class="button" href="https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk">Download APK</a><a class="button quiet" href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/docs/guide.md">How it works</a></p>
+<section class="hero">
+  <div class="wrap">
+    <p class="eyebrow">Free · Open source · Android</p>
+    <h1>Your PC games, <em>on your phone.</em></h1>
+    <p class="lead">Deviant downloads the games you own on Steam, GOG or Epic Games Store and runs their Windows versions right on your Android phone.</p>
+    <p class="actions"><a class="button" href="https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk">Download APK</a><a class="button ghost" href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/docs/guide.md">How it works</a></p>
     <p class="note">Early version: many games will not start or will run slowly yet. Needs a 64-bit ARM phone with Android 11 or newer.</p>
-  </div>
-  <div class="pair">
-    <figure><div class="frame"><img class="" src="shots/library.png" width="1080" height="2340" alt="Deviant library of PC games on an Android phone"></div><figcaption></figcaption></figure>
-    <figure><div class="frame"><img class="" src="shots/game.png" width="1080" height="2340" alt="Page of a game with the Play button"></div><figcaption></figcaption></figure>
+    <div class="phone wide"><img src="shots/gameplay.jpg" width="1280" height="576" alt="Hollow Knight: Silksong running on an Android phone with the on-screen gamepad"></div>
   </div>
 </section>
-<section class="wrap">
-  <h2>What you get</h2>
-  <ul class="features"><li><h3>One library</h3><p>Steam, GOG and Epic Games Store games together, each marked by where it is from.</p></li><li><h3>Runs on the phone</h3><p>Windows versions of your games, started right on the device. Nothing is streamed.</p></li><li><h3>Your controls</h3><p>On-screen gamepad or keyboard and mouse, a button editor, physical gamepads and gyro aiming.</p></li><li><h3>Settings per game</h3><p>Resolution, FPS limit, texture quality and ready-made presets, in plain words.</p></li><li><h3>Steam inside</h3><p>Store, community, friends chat and voice chat. Cloud saves and achievements for Steam games.</p></li><li><h3>Made yours</h3><p>Seven themes or your own colors, and twelve languages.</p></li></ul>
+<div class="marquee" aria-hidden="true"><div><span>Steam</span><span>GOG</span><span>Epic Games Store</span><span>No PC</span><span>No streaming</span><span>Open source</span><span>Steam</span><span>GOG</span><span>Epic Games Store</span><span>No PC</span><span>No streaming</span><span>Open source</span></div></div>
+<section class="wrap" id="features"><article class="feature"><div class="words"><span class="num">01</span><h2>One library for three stores</h2><p>Steam, GOG and Epic Games Store games stand side by side, each marked by where it is from. Downloads can be paused, resumed and queued.</p></div><div class="art"><div class="phone tall"><img src="shots/library.png" width="1080" height="2340" alt="Library" loading="lazy"></div><div class="phone tall"><img src="shots/game.png" width="1080" height="2340" alt="Game page" loading="lazy"></div></div></article><article class="feature flip"><div class="words"><span class="num">02</span><h2>Controls made for the phone</h2><p>An on-screen gamepad or keyboard and mouse, with every button movable. Physical gamepads and gyro aiming work too.</p></div><div class="art"><div class="phone wide"><img src="shots/gameplay.jpg" width="1280" height="576" alt="Hollow Knight: Silksong running on an Android phone with the on-screen gamepad" loading="lazy"></div></div></article><article class="feature"><div class="words"><span class="num">03</span><h2>Settings for every game</h2><p>Resolution, FPS limit and texture quality, with ready-made presets and each setting explained in plain words.</p></div><div class="art"><div class="phone tall"><img src="shots/presets.png" width="1080" height="2340" alt="Presets" loading="lazy"></div><div class="phone tall"><img src="shots/launch-settings.png" width="1080" height="2340" alt="Launch settings" loading="lazy"></div></div></article><article class="feature flip"><div class="words"><span class="num">04</span><h2>The stores are inside</h2><p>The Steam store, community, friends chat and voice chat, and the GOG and Epic websites. Cloud saves and achievements for Steam games.</p></div><div class="art"><div class="phone tall"><img src="shots/stores.png" width="1080" height="2340" alt="Choice of a store" loading="lazy"></div></div></article><article class="feature"><div class="words"><span class="num">05</span><h2>In your language, in your colors</h2><p>Twelve languages, seven themes, or a mix of colors of your own.</p></div><div class="art"><div class="phone tall"><img src="shots/languages.png" width="1080" height="2340" alt="Languages" loading="lazy"></div></div></article></section>
+<section class="gallery" id="screens">
+  <div class="wrap"><h2 class="big">Look inside</h2><p class="note">The game shots are from a phone; the app screens use stand-in data.</p></div>
+  <div class="strip" tabindex="0"><figure class="w"><div class="phone wide"><img src="shots/starting.jpg" width="1280" height="576" alt="A game starting" loading="lazy"></div><figcaption>A game starting</figcaption></figure><figure class="t"><div class="phone tall"><img src="shots/library.png" width="1080" height="2340" alt="Library" loading="lazy"></div><figcaption>Library</figcaption></figure><figure class="t"><div class="phone tall"><img src="shots/game.png" width="1080" height="2340" alt="Game page" loading="lazy"></div><figcaption>Game page</figcaption></figure><figure class="w"><div class="phone wide"><img src="shots/landscape.png" width="2340" height="1080" alt="Held sideways" loading="lazy"></div><figcaption>Held sideways</figcaption></figure><figure class="t"><div class="phone tall"><img src="shots/stores.png" width="1080" height="2340" alt="Choice of a store" loading="lazy"></div><figcaption>Choice of a store</figcaption></figure><figure class="t"><div class="phone tall"><img src="shots/presets.png" width="1080" height="2340" alt="Presets" loading="lazy"></div><figcaption>Presets</figcaption></figure></div>
 </section>
-<section class="wrap" id="screens">
-  <h2>Screenshots</h2>
-  <p class="note">The first two are from a phone; the app screens use stand-in data.</p>
-  <div class="phones">
-    <figure><div class="frame"><img class="" src="shots/stores.png" width="1080" height="2340" alt="Choosing Steam, Epic Games Store or GOG" loading="lazy"></div><figcaption>Choose a store</figcaption></figure>
-    <figure><div class="frame"><img class="" src="shots/presets.png" width="1080" height="2340" alt="Settings presets of a Windows game" loading="lazy"></div><figcaption>Presets</figcaption></figure>
-    <figure><div class="frame"><img class="" src="shots/launch-settings.png" width="1080" height="2340" alt="Controls and FPS counter settings" loading="lazy"></div><figcaption>Launch settings</figcaption></figure>
-    <figure><div class="frame"><img class="" src="shots/languages.png" width="1080" height="2340" alt="Choosing the language" loading="lazy"></div><figcaption>Twelve languages</figcaption></figure>
-  </div>
-  <div class="wide">
-    <figure><div class="frame"><img class="" src="shots/gameplay.jpg" width="1280" height="576" alt="Hollow Knight: Silksong running on an Android phone with the on-screen gamepad" loading="lazy"></div><figcaption>Hollow Knight: Silksong, with the on-screen gamepad</figcaption></figure>
-    <figure><div class="frame"><img class="" src="shots/starting.jpg" width="1280" height="576" alt="A PC game starting on an Android phone" loading="lazy"></div><figcaption>A game starting</figcaption></figure>
-    
-    
-    
-    <figure><div class="frame"><img class="" src="shots/landscape.png" width="2340" height="1080" alt="Launch settings with the phone held sideways" loading="lazy"></div><figcaption>Held sideways</figcaption></figure>
-  </div>
+<section class="paper">
+  <div class="wrap"><h2 class="big">Three steps to play</h2><ol class="steps"><li><b>1</b><h3>Install</h3><p>Download the APK, open it and allow the installation.</p></li><li><b>2</b><h3>Sign in</h3><p>Choose Steam, GOG or Epic. With only one phone, sign in to Steam with a password.</p></li><li><b>3</b><h3>Play</h3><p>Open a game, tap Download, then Play. The first start also downloads Windows support.</p></li></ol></div>
 </section>
-<section class="wrap">
-  <h2>Start in three steps</h2>
-  <ol class="steps">
-    <li><h3>Install</h3><p>Download the APK, open it and allow the installation.</p></li>
-    <li><h3>Sign in</h3><p>Choose Steam, GOG or Epic. With only one phone, use a password for Steam.</p></li>
-    <li><h3>Play</h3><p>Open a game, tap Download, then Play. The first start also downloads Windows support.</p></li>
-  </ol>
+<section class="wrap faq" id="faq">
+  <h2 class="big">Questions</h2>
+  <div><details><summary>Can I play Steam games on Android without a PC?</summary><p>Yes. Deviant downloads a game to the phone and runs it there. No computer has to be switched on.</p></details><details><summary>Is this Steam Link or cloud gaming?</summary><p>No. Those show a game that runs on another machine. With Deviant the game runs on the phone itself.</p></details><details><summary>Which games work?</summary><p>Not all of them: many will not start or will run slowly yet. Games with anti-cheat may not start.</p></details><details><summary>Is it free?</summary><p>Yes. Deviant is free software under the GNU GPL 3.0. You play the games you already own.</p></details><details><summary>Which phone do I need?</summary><p>A 64-bit ARM phone with Android 11 or newer. Snapdragon works best; other chips are experimental.</p></details><details><summary>Can it run any .exe file?</summary><p>No. It downloads and starts the games of your Steam, GOG and Epic accounts.</p></details><details><summary>What runs the Windows games?</summary><p>Wine runs the Windows program, FEX translates its x86 code for the ARM processor, and DXVK turns Direct3D into Vulkan.</p></details><aside><h3>Before you sign in</h3><p>Deviant is unofficial: no store has approved it, and using it may carry a risk for your account. Playing games with anti-cheat online could get your account banned from them. GOG and Epic support is new and little tested.</p></aside></div>
 </section>
-<section class="wrap" id="faq">
-  <h2>Questions</h2>
-  <details><summary>Can I play Steam games on Android without a PC?</summary><p>Yes. Deviant downloads a game to the phone and runs it there. No computer has to be switched on.</p></details><details><summary>Is this Steam Link or cloud gaming?</summary><p>No. Those show on your phone a game that runs on another machine. With Deviant the game runs on the phone itself.</p></details><details><summary>Which games work?</summary><p>Not all of them: many will not start or will run slowly yet. Games with anti-cheat may not start.</p></details><details><summary>Is it free?</summary><p>Yes. Deviant is free software under the GNU GPL 3.0. You play the games you already own.</p></details><details><summary>Which phone do I need?</summary><p>A 64-bit ARM phone with Android 11 or newer. Snapdragon works best; other chips are experimental.</p></details><details><summary>Can it run any .exe file?</summary><p>No. It downloads and starts the games of your Steam, GOG and Epic accounts.</p></details><details><summary>What runs the Windows games?</summary><p>Wine runs the Windows program, FEX translates its x86 code for the ARM processor, and DXVK turns Direct3D into Vulkan.</p></details>
-</section>
-<section class="wrap warn">
-  <h2>Before you sign in</h2>
-  <p>Deviant is unofficial: no store has approved it, and using it may carry a risk for your account. Playing games with anti-cheat online could get your account banned from them. GOG and Epic support is new and little tested.</p>
-</section>
-<section class="wrap end">
-  <h2>Try it</h2>
-  <p class="actions"><a class="button" href="https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk">Download APK</a><a class="button quiet" href="https://github.com/Strebulaev-Sergey-JR/Deviant/issues">Report a problem</a></p>
+<section class="end">
+  <div class="wrap"><h2>Your library is waiting.</h2>
+  <p class="actions"><a class="button dark" href="https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk">Download APK</a><a class="button line" href="https://github.com/Strebulaev-Sergey-JR/Deviant/issues">Report a problem</a></p></div>
 </section>
 </main>
 <footer class="wrap">
-  <p><a href="https://github.com/Strebulaev-Sergey-JR/Deviant">Source code</a> · <a href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/docs/faq.md">Documentation</a> · <a href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/PRIVACY.md">Privacy</a> · <a href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/LICENSE">GNU GPL 3.0</a></p>
-  <p class="note">Steam, GOG and Epic Games Store are trademarks of their owners. Deviant is not affiliated with Valve, GOG or Epic Games. Game artwork in screenshots belongs to its owners.</p>
+  <p><a href="https://github.com/Strebulaev-Sergey-JR/Deviant">Source code</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/docs/faq.md">Documentation</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/PRIVACY.md">Privacy</a><a href="https://github.com/Strebulaev-Sergey-JR/Deviant/blob/main/LICENSE">GNU GPL 3.0</a></p>
+  <p class="note">Steam, GOG and Epic Games Store are trademarks of their owners. Deviant is not affiliated with Valve, GOG or Epic Games. Game artwork belongs to its owners.</p>
 </footer>
+<script>
+document.querySelectorAll('[data-lang]').forEach(function(a){a.addEventListener('click',function(){try{localStorage.setItem('lang',a.dataset.lang)}catch(e){}})});
+</script>
 </body>
 </html>
