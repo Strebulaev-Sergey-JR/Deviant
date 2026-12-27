@@ -6,7 +6,7 @@ Deviant is a free, open-source Android app that signs in to your Steam, GOG or E
 account, downloads the PC games you own and runs their Windows versions right on the phone. GOG and
 Epic are new: they have had little testing.
 
-**[Download the APK](https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk)** · [Website](https://strebulaev-sergey-jr.github.io/Deviant/) · [User guide](docs/guide.md) · [FAQ](docs/faq.md) ·
+**[Download the APK](https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk)** · [Website](https://deviantas.github.io/) · [User guide](docs/guide.md) · [FAQ](docs/faq.md) ·
 [If a game does not work](docs/troubleshooting.md) · [Privacy](PRIVACY.md)
 
 > **Early version.** Many games will not start or will run slowly yet. Tell us what happened on your
