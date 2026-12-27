@@ -343,6 +343,7 @@ class ShellActivity : Activity() {
                 dialog.dismiss()
                 open(Store.STEAM)
                 steam?.chatPage()
+                Unit
             }
         } else {
             null

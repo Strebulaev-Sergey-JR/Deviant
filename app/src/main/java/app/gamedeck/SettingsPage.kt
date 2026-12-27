@@ -60,12 +60,13 @@ class SettingsPage(
         }
         showAccount()
         val app = activity.applicationContext
-        if (session != null) {
+        val steamId = session?.steamId
+        if (steamId != null) {
             worker.execute {
-                runCatching { Profile.fetch(app, session.steamId) }
+                runCatching { Profile.fetch(app, steamId) }
                 activity.runOnUiThread { if (!activity.isDestroyed) showAccount() }
             }
-            view<View>(R.id.account).setOnClickListener { browse(Profile.address(session.steamId)) }
+            view<View>(R.id.account).setOnClickListener { browse(Profile.address(steamId)) }
         } else {
             // The card is Steam's account.
             (view<View>(R.id.account).parent as View).visibility = View.GONE
