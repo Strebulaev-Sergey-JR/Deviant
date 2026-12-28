@@ -171,6 +171,7 @@ object Games {
         marker(context, appId).delete()
         // The list of its files, what is known of them, and how they are started.
         File(context.filesDir, "games").listFiles().orEmpty().filter { it.isFile && it.name.startsWith("$appId.") }.forEach { it.delete() }
+        DownloadQueue.setCheck(context, appId, false)
         Parts.forget(context, appId)
         SteamChoice.forget(context, appId)
         Wine.forget(context, appId)
@@ -193,6 +194,8 @@ class Installer(
     private val appId: Int,
     /** Told once, right before the first file is touched: whatever fails earlier leaves the game as it was. */
     private val changing: () -> Unit = {},
+    /** Read every file through, and fetch again what is not as the store has it. */
+    private val verify: Boolean = false,
     private val progress: (done: Long, total: Long) -> Unit,
 ) {
     private val folder = Games.folder(context, appId)
@@ -330,7 +333,7 @@ class Installer(
             first += file.pieces.size
             val name = file.path.lowercase()
             // As it was when it was finished, or nothing to go by.
-            val whole = installed[name]?.takeIf { it.size == work.target.length() && it.changed == work.target.lastModified() }
+            val whole = installed[name]?.takeIf { !verify && it.size == work.target.length() && it.changed == work.target.lastModified() }
             val mine = begun[name]
             when {
                 mine != null && (whole == null || work.fresh.isFile) -> {

@@ -390,6 +390,7 @@ class LibraryPage(
             if (download != null) {
                 setText(
                     when {
+                        download.running && download.checking -> R.string.verifying
                         download.running -> R.string.downloading
                         download.waiting -> R.string.download_waiting
                         else -> R.string.download_paused
@@ -453,6 +454,7 @@ class LibraryPage(
             }
             row.findViewById<View>(R.id.queue_drop).setOnClickListener {
                 DownloadQueue.remove(activity, appId)
+                DownloadQueue.setCheck(activity, appId, false)
                 Downloads.listener?.invoke()
             }
             column.addView(row)
@@ -508,6 +510,7 @@ class LibraryPage(
             progress = download?.permille ?: 0
         }
         tile.stateDescription = when {
+            download?.running == true && download.checking -> activity.getString(R.string.verifying)
             download?.running == true -> activity.getString(R.string.downloading)
             download?.waiting == true -> activity.getString(R.string.download_waiting)
             download != null -> activity.getString(R.string.download_paused)

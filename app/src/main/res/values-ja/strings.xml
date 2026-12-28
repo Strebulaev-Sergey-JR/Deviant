@@ -219,6 +219,7 @@
     <string name="update_checking">確認中…</string>
     <string name="update_none">アップデートはありません。</string>
     <string name="update_repair">ファイルを確認</string>
+    <string name="verifying">確認中</string>
     <string name="update_size">アップデート：%1$s</string>
     <string name="automatic">自動</string>
     <string name="none">なし</string>

@@ -458,7 +458,7 @@ class GamePage(
                 .setTitle(game.name)
                 .setMessage(R.string.update_none)
                 .setPositiveButton(R.string.close, null)
-                .setNeutralButton(R.string.update_repair) { _, _ -> fetch() }
+                .setNeutralButton(R.string.update_repair) { _, _ -> activity.download(game.appId, game.name, check = true) }
                 .showFullscreen()
             // Nothing to compare with: only fetching tells.
             Outlook.UNKNOWN -> fetch()

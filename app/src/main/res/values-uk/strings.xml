@@ -219,6 +219,7 @@
     <string name="update_checking">Перевіряємо…</string>
     <string name="update_none">Оновлень немає.</string>
     <string name="update_repair">Перевірити файли</string>
+    <string name="verifying">Перевірка</string>
     <string name="update_size">Оновлення %1$s</string>
     <string name="automatic">Автоматично</string>
     <string name="none">Немає</string>

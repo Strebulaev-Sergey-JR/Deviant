@@ -219,6 +219,7 @@
     <string name="update_checking">Denetleniyor…</string>
     <string name="update_none">Güncelleme yok.</string>
     <string name="update_repair">Dosyaları denetle</string>
+    <string name="verifying">Denetleniyor</string>
     <string name="update_size">Güncelleme: %1$s</string>
     <string name="automatic">Otomatik</string>
     <string name="none">Yok</string>
