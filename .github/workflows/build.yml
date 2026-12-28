@@ -17,7 +17,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      # A change keeps what it has built for its next push, not only what main has built.
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
       - uses: actions/cache@v6
         with:
           path: |
@@ -35,7 +38,8 @@ jobs:
           else
             echo "::warning::No signing key: this APK cannot update an installed one"
           fi
-      - run: ./gradlew --no-daemon --configuration-cache assembleRelease
+      # Kotlin and R8 run beside each other here, and the runner has room for both.
+      - run: ./gradlew --no-daemon --configuration-cache -Dorg.gradle.jvmargs=-Xmx6g assembleRelease
         env:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
           RELEASE: ${{ github.ref == 'refs/heads/main' }}
