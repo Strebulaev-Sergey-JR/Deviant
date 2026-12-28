@@ -238,6 +238,7 @@ u64 freeMemory() {
     }
     return free << 10;
 }
+void report(const char*) {}                 // no games run here
 u64 ticks() {
     timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);

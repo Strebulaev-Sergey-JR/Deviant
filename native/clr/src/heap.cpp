@@ -556,12 +556,31 @@ Object* takeLarge(u64 size) {
 
 // ---- A collection
 
+u64 stoppedAt;
+u64 longestStop, longestRound, toldAt;  // of the collections since the last line for a report
+u32 rounds;
 void stopAll() {
+    stoppedAt = sys::ticks();
     for (Thread* thread = threads; thread; thread = thread->next) {
         thread->isStopped = thread != self() && sys::suspend(thread->native, &thread->stopped);
     }
 }
-void goOn() { for (Thread* thread = threads; thread; thread = thread->next) if (thread->isStopped) { thread->isStopped = false; sys::resume(thread->native); } }
+void goOn() {
+    for (Thread* thread = threads; thread; thread = thread->next) if (thread->isStopped) { thread->isStopped = false; sys::resume(thread->native); }
+    longestStop = std::max(longestStop, sys::ticks() - stoppedAt);
+}
+// At most twice a minute, and only by the collector while nothing stands still.
+void tellReport(u64 began) {
+    const u64 now = sys::ticks();
+    rounds++;
+    longestRound = std::max(longestRound, now - began);
+    if (toldAt && now - toldAt < 30 * 10000000ull) return;
+    sys::report(format("%u collections, longest stop %.1f ms, longest collection %.0f ms, %llu MB in use of %llu MB", rounds, double(longestStop) / 1e4,
+        double(longestRound) / 1e4, static_cast<unsigned long long>(usedBytes() >> 20), static_cast<unsigned long long>(heapBytes() >> 20)).c_str());
+    toldAt = now;
+    rounds = 0;
+    longestStop = longestRound = 0;
+}
 
 void searchThreads() {
     for (Thread* thread = threads; thread; thread = thread->next) {
@@ -648,6 +667,7 @@ void tellThreads(u32 marking) { for (Thread* thread = threads; thread; thread = 
 
 void run() {
     if (onCollection) onCollection(0);
+    const u64 began = sys::ticks();
     const bool steps = incremental;
     // What is made while others are looked at has to be found as well. So the stacks are looked at a few
     // times, until little is new: the rest is for the last time, when nothing goes on.
@@ -703,6 +723,7 @@ void run() {
     giveBack(true);
     setLimits();
     count++;
+    tellReport(began);
     if (onCollection) onCollection(2);
 }
 

@@ -200,6 +200,14 @@ u64 freeMemory() {
     about.dwLength = sizeof(about);
     return GlobalMemoryStatusEx(&about) ? about.ullAvailPhys : 0;
 }
+void report(const char* line) {
+    using Output = int(__cdecl*)(const char*);
+    static const Output output = [] {
+        std::string asked;
+        return variable("CLR_REPORT", asked) ? reinterpret_cast<Output>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleA("ntdll.dll"), "__wine_dbg_output"))) : nullptr;
+    }();
+    if (output) output(format("gamedeck: C#: %s\n", line).c_str());
+}
 u64 ticks() {
     static const u64 each = [] { LARGE_INTEGER one; QueryPerformanceFrequency(&one); return u64(one.QuadPart); }();
     LARGE_INTEGER now;

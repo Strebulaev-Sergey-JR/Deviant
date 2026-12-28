@@ -81,6 +81,7 @@ void note(const char* pattern, ...) {
 }
 
 void (*beforeEnd)();
+void (*onFatal)(const char* why);
 void fatal(const char* pattern, ...) {
     va_list all;
     va_start(all, pattern);
@@ -89,6 +90,7 @@ void fatal(const char* pattern, ...) {
     if (noteSink) noteSink(text.c_str());
     fprintf(stderr, "clr: %s\n", text.c_str());
     fflush(stderr);
+    if (onFatal) std::exchange(onFatal, nullptr)(text.c_str());
     if (beforeEnd) std::exchange(beforeEnd, nullptr)();
     abort();
 }
