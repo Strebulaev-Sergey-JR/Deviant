@@ -38,8 +38,10 @@ data class ImportJob(
     val error: ImportError? = null,
     /** With [ImportError.SPACE], how much room is missing. */
     val missing: Long = 0,
-    /** Stopped, until the player lets it go on. */
+    /** Of a torrent: stopped by the player, allowed over mobile data, and the size of what was chosen. */
     val paused: Boolean = false,
+    val mobile: Boolean = false,
+    val size: Long = 0,
     /** Where what an installer made has been taken from, under drive C, or nothing. */
     val from: String = "",
     /**
@@ -83,6 +85,13 @@ data class ImportJob(
         const val ARCHIVE = "archive"
         /** A setup program or an .msi, with the files that lie beside it. */
         const val INSTALLER = "installer"
+        /** A torrent: its job's folder holds what it is made of and which files are wanted. */
+        const val TORRENT = "torrent"
+
+        /** The names of those in the job's folder, and of what notes how far the loading is. */
+        const val CONTENT = "content"
+        const val CHOSEN = "chosen"
+        const val RESUME = "resume"
 
         /** A file in the job's folder that says the installer was called off. */
         const val CALLED_OFF = "called-off"
@@ -104,7 +113,7 @@ data class ImportJob(
                     List(sources.length()) { Uri.parse(sources.getString(it)) }, saved.getString("name"),
                     Stage.valueOf(saved.getString("stage")),
                     saved.optString("error").ifEmpty { null }?.let(ImportError::valueOf), saved.optLong("missing"),
-                    saved.optBoolean("paused"),
+                    saved.optBoolean("paused"), saved.optBoolean("mobile"), saved.optLong("size"),
                     saved.optString("from"), saved.optInt("number"), saved.optString("id"),
                     List(programs.length()) { programs.getJSONObject(it).let { one -> one.getString("path") to one.getLong("size") } },
                     saved.optString("mark").split(',').mapNotNull(String::toLongOrNull),
@@ -119,7 +128,8 @@ data class ImportJob(
             val saved = JSONObject().put("key", job.key).put("kind", job.kind)
                 .put("sources", JSONArray(job.sources.map(Uri::toString))).put("name", job.name)
                 .put("stage", job.stage.name).put("error", job.error?.name.orEmpty()).put("missing", job.missing)
-                .put("number", job.appId).put("id", job.id).put("from", job.from).put("mark", job.mark.joinToString(",")).put("paused", job.paused)
+                .put("number", job.appId).put("id", job.id).put("from", job.from).put("mark", job.mark.joinToString(","))
+                .put("paused", job.paused).put("mobile", job.mobile).put("size", job.size)
                 .put("programs", JSONArray(job.programs.map { JSONObject().put("path", it.first).put("size", it.second) }))
             val file = file(context)
             file.parentFile?.mkdirs()

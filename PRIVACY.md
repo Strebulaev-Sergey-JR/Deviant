@@ -14,6 +14,18 @@ which it keeps encrypted by Windows in the app's own files.
 Signing out removes the saved sign-ins. Uninstalling the app removes everything it keeps, except files
 saved to your pictures or downloads.
 
+## Your own games
+
+Games you add are copied into the app's own storage. Your files are only read, never changed or
+deleted. A program you add runs with the app's rights: it can reach what the app keeps, sign-ins
+included, so add only what you trust.
+
+**Torrents.** Deviant loads only a torrent you give it, and only after you say so. While it loads, the
+phone connects to the torrent's trackers, to the DHT network and to other people's computers, and
+sends them pieces of what it has. They see your IP address. Once loading ends, all connections close
+and nothing more is sent. Without your permission it does not use mobile data. Links and file names
+of your torrents are not put into reports or logs by the app.
+
 ## What the app connects to
 
 - **Steam:** sign-in, library, downloads, cloud saves, achievements, store, community and chat. Your
