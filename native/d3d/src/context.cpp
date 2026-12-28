@@ -103,6 +103,31 @@ bool Context::settle(Resource& r, bool wait) {
     return gpu_.wait(r.lastUse);
 }
 
+// Without memory for another place the old one is written again, once the chip is done with all it was given.
+Slice Context::place(Buffer& buffer) {
+    Slice s = buffer.fresh();
+    if (s.mapped) return s;
+    GD_LOG_SOME("no memory for new contents of a buffer: waiting for the chip");
+    emit([](Renderer& to) { to.flush(meter::Questions); });
+    device_.queue().wait(send());
+    gpu_.wait(gpu_.recording - 1);
+    s = buffer.fresh();
+    return s.mapped ? s : buffer.front;
+}
+
+// What a list brings for a buffer, as it is carried out.
+static void renameTo(Renderer& to, Buffer& buffer, const std::vector<uint8_t>& bytes) {
+    Slice s = buffer.fresh();
+    if (!s.mapped) {
+        GD_LOG_SOME("no memory for new contents of a buffer: waiting for the chip");
+        to.flush(meter::Questions);
+        to.gpu.wait(to.gpu.recording - 1);
+        s = buffer.slice;
+    }
+    memcpy(s.mapped, bytes.data(), bytes.size());
+    to.rename(buffer, s, true);
+}
+
 // ================ Shaders and what they read ================
 
 void Context::setConstants(Stage stage, UINT start, UINT count, ID3D11Buffer* const* buffers, const UINT* first, const UINT* size) {
@@ -507,18 +532,14 @@ HRESULT Context::Map(ID3D11Resource* resource, UINT subresource, D3D11_MAP type,
                 auto bytes = std::make_shared<std::vector<uint8_t>>(b->desc.ByteWidth);
                 if (known == mappings_.end()) known = mappings_.insert(mappings_.end(), Mapping{r, 0, {}, {}});
                 known->bytes = bytes;
-                emit([b = Ref<Buffer>(b), bytes](Renderer& to) {
-                    Slice s = b->fresh();
-                    memcpy(s.mapped, bytes->data(), bytes->size());
-                    to.rename(*b, s, true);
-                });
+                emit([b = Ref<Buffer>(b), bytes](Renderer& to) { renameTo(to, *b, *bytes); });
             } else if (known == mappings_.end()) {
                 return D3D11_ERROR_DEFERRED_CONTEXT_MAP_WITHOUT_INITIAL_DISCARD;
             }
             data = known->bytes->data();
         } else if (type == D3D11_MAP_WRITE_DISCARD) {
             if (b->desc.Usage != D3D11_USAGE_DYNAMIC) return E_INVALIDARG;
-            Slice s = b->fresh();
+            Slice s = place(*b);
             b->front = s;
             emit([b = Ref<Buffer>(b), s](Renderer& to) { to.rename(*b, s); });
             data = s.mapped;
@@ -585,14 +606,10 @@ void Context::replaceBuffer(Buffer& buffer, const void* data) {
     uint32_t size = buffer.desc.ByteWidth;
     if (deferred_) {
         auto bytes = std::make_shared<std::vector<uint8_t>>(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + size);
-        emit([b = Ref<Buffer>(&buffer), bytes](Renderer& r) {
-            Slice s = b->fresh();
-            memcpy(s.mapped, bytes->data(), bytes->size());
-            r.rename(*b, s, true);
-        });
+        emit([b = Ref<Buffer>(&buffer), bytes](Renderer& r) { renameTo(r, *b, *bytes); });
         return;
     }
-    Slice s = buffer.fresh();
+    Slice s = place(buffer);
     memcpy(s.mapped, data, size);
     buffer.front = s;
     buffer.tell(0, size);
