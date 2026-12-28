@@ -80,7 +80,7 @@ public:
         const float time = target(aim_);
         // A chip that works for longer than there is, and it is the chip that the game waits for.
         // One that runs slower than it can may still speed up, so only a chip at its full speed is held to the margin.
-        const bool late = float(f.busy) > time * (speed_ > 0.9f ? LATE : 0.92f) && float(f.busy) > float(f.interval) * 0.85f;
+        const bool late = float(f.busy) > time * (speed_ > 0.95f ? LATE : 0.92f) && float(f.busy) > float(f.interval) * 0.85f;
         over_ = late ? over_ + 1 : over_ ? over_ - 1 : 0;
         if (over_ >= 20 && !rest_) {
             const float room = level_ != lowest ? 0.95f : 1.08f;
