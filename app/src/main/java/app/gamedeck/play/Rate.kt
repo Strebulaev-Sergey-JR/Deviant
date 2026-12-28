@@ -12,7 +12,7 @@ import kotlin.math.roundToInt
  * go, because a slower one holds back a game that could do more, and shows late what it draws. But a
  * game that keeps a pace of its own, 60 or 30 with most, is smoother and spends less on a screen of the
  * same pace, so the screen is slowed down for it, and sped up again now and then to see whether the
- * game still wants no more.
+ * game still wants no more. While the phone is hot, see [Heat], the screen is held at about 60.
  */
 class Rate(context: Context, private val limit: FrameLimit) {
     private val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
@@ -24,9 +24,15 @@ class Rate(context: Context, private val limit: FrameLimit) {
 
     private val fastest = modes.maxOf { it.refreshRate }
 
+    /** What the game's pace asks for. */
+    @Volatile private var wanted = limit.value?.toFloatOrNull()?.let(::fitting) ?: fastest
+
+    private val heat = Heat(context)
+    @Volatile private var hot = false
+    private val calmed = fitting(60f)
+
     /** What the screen is asked for now. */
-    @Volatile var now = limit.value?.toFloatOrNull()?.let(::fitting) ?: fastest
-        private set
+    val now get() = if (hot) minOf(wanted, calmed) else wanted
 
     /** The same as a mode of the screen, for phones that listen to a window more than to a surface. */
     val mode get() = modes.minByOrNull { abs(it.refreshRate - now) }?.modeId ?: 0
@@ -54,29 +60,41 @@ class Rate(context: Context, private val limit: FrameLimit) {
 
     /** To be called every few seconds. True when the screen is to be asked for something else, see [now]. */
     fun look(): Boolean {
-        if (limit != FrameLimit.GAME || fastest < SLOWEST * 1.1f) return false
+        val before = now
+        hot = heat.look()
+        if (hot) {
+            // A game held back shows no pace of its own, and these frames are not for later either.
+            frames()
+            steady = 0
+        } else {
+            follow()
+        }
+        return now != before
+    }
+
+    private fun follow() {
+        if (limit != FrameLimit.GAME || fastest < SLOWEST * 1.1f) return
         val frames = frames()
-        if (frames == 0f) return false
+        if (frames == 0f) return
         val kept = PACES.firstOrNull { abs(frames - it) < it * 0.025f } ?: 0f
-        if (now == fastest) {
+        if (wanted == fastest) {
             steady = if (kept > 0 && kept == pace) steady + 1 else 0
             pace = kept
-            if (steady < STEADY) return false
+            if (steady < STEADY) return
             val next = fitting(pace)
-            if (next == fastest) return false
-            now = next
+            if (next == fastest) return
+            wanted = next
             uneven = 0
             asksAt = SystemClock.elapsedRealtime() + patience
-            return true
+            return
         }
         uneven = if (kept > 0) 0 else uneven + 1
         // Uneven, it is no pace of the game's own any more.
         if (uneven > 1) patience = FIRST_ASK
-        else if (SystemClock.elapsedRealtime() < asksAt) return false
+        else if (SystemClock.elapsedRealtime() < asksAt) return
         else patience = minOf(patience * 2, LONGEST_ASK)
-        now = fastest
+        wanted = fastest
         steady = 0
-        return true
     }
 
     private companion object {
