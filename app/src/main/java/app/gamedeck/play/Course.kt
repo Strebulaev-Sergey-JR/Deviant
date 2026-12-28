@@ -81,7 +81,7 @@ object Course {
             val between = all.subList(FIRST, all.size - LAST).filterIndexed { n, _ -> n % 2 == 0 }
             all.take(FIRST) + between + all.takeLast(LAST)
         }
-        file(context).writeText(kept.joinToString("\n"))
+        file(context).writeLasting(kept.joinToString("\n"))
     }
 
     /** What Deviant's own Direct3D holds, and how that is made up. */

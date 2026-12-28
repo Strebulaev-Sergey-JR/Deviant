@@ -8,6 +8,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import app.gamedeck.Games
 import app.gamedeck.R
 import app.gamedeck.Phone
@@ -84,9 +85,11 @@ object Report {
         val usual = fields(GameSettings()).toSet()
         val chosen = fields(settings.copy(program = null, arguments = "")).filterNot(usual::contains)
             .joinToString().ifEmpty { "as they come" }
-        file(context).writeText("$appId\n${command.joinToString(" ")}$without$scripts\nSettings: $chosen\n${if (Pace.detailed(context)) "Detailed data was collected\n" else ""}${free(context)} MB of memory were free before it")
+        file(context).writeLasting("$appId\n${command.joinToString(" ")}$without$scripts\nSettings: $chosen\n${if (Pace.detailed(context)) "Detailed data was collected\n" else ""}${free(context)} MB of memory were free before it")
         samples(context).delete()
         presses(context).delete()
+        // What the last run's Direct3D said of itself is not this run's.
+        File(Savings.textures(context, appId), "state").delete()
         Course.started(context)
         Pace.started(context)
     }
@@ -94,7 +97,7 @@ object Report {
     private fun fields(settings: GameSettings) = settings.toString().substringAfter('(').removeSuffix(")").split(", ")
 
     /** Notes how the buttons on the screen were pressed in this run, see [Presses]. */
-    fun pressed(context: Context, lines: List<String>) = presses(context).writeText(lines.joinToString("\n") { "  $it" })
+    fun pressed(context: Context, lines: List<String>) = presses(context).writeLasting(lines.joinToString("\n") { "  $it" })
 
     private fun presses(context: Context) = File(context.filesDir, "presses")
 
@@ -137,7 +140,7 @@ object Report {
             }
         val file = samples(context)
         val before = if (file.isFile) file.readLines() else emptyList()
-        file.writeText((before + line).takeLast(SAMPLES).joinToString("\n"))
+        file.writeLasting((before + line).takeLast(SAMPLES).joinToString("\n"))
     }
 
     /** Why Android says this app's game processes ended, newest first. */
@@ -154,6 +157,19 @@ object Report {
             }
     }
 
+    /** What Android notes of why the phone last started, "" where it does not tell an app. */
+    private fun restarted(): String {
+        val why = listOf("sys.boot.reason.last", "sys.boot.reason", "ro.boot.bootreason").mapNotNull { name ->
+            try {
+                Runtime.getRuntime().exec(arrayOf("getprop", name)).inputStream.bufferedReader().use { it.readText().trim() }
+                    .takeIf { it.isNotEmpty() }?.let { "$name $it" }
+            } catch (e: IOException) {
+                null
+            }
+        }
+        return if (why.isEmpty()) "" else ", started as: ${why.joinToString()}"
+    }
+
     /** Asks for the player's own words and sends them with the report. */
     fun send(activity: Activity, title: String, note: String = "") = ReportDialog.show(activity, title, note)
 
@@ -168,6 +184,8 @@ object Report {
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
         appendLine("Deviant $version, ${Phone.name}, ${Phone.chip}, Android API ${Build.VERSION.SDK_INT}${gameMode(context)}")
         appendLine("Storage: ${context.filesDir.usableSpace shr 20} MB free")
+        // A phone that went off in a game says here that it did, and often why.
+        appendLine("Phone on for ${SystemClock.elapsedRealtime() / 60_000} min${restarted()}")
         val number = file(context).takeIf { it.isFile }?.useLines { it.firstOrNull() }?.toIntOrNull() ?: 0
         // Which store the game that ran last is from.
         if (number != 0) appendLine("Store: ${StoreIds.store(number).fullName}")
