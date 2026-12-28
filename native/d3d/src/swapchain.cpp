@@ -202,12 +202,6 @@ void wall(const Vk& vk, VkCommandBuffer c, VkPipelineStageFlags2 stage, VkAccess
     vk.CmdPipelineBarrier2(c, &d);
 }
 
-// In microseconds, from when it was first asked.
-int64_t sinceStart() {
-    static const LONGLONG start = meter::now();
-    return meter::micros(meter::now() - start) + 1;
-}
-
 }  // namespace
 
 std::vector<Pace::Frame> Presenter::taken() {
@@ -428,13 +422,10 @@ bool Presenter::drawRate(VkBuffer& from, VkBufferImageCopy& copy) {
 // ================ What the game holds ================
 
 SwapChain::SwapChain(Device& device, IDXGIFactory* factory, HWND window, const DXGI_SWAP_CHAIN_DESC1& desc, const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fullscreen)
-    : device_(&device), factory_(factory), window_(window), desc_(desc) {
-    if (fullscreen) fullscreen_ = *fullscreen;
-    else fullscreen_.Windowed = TRUE;
-}
+    : Chain(factory, window, desc, fullscreen), device_(&device) {}
 
 SwapChain::~SwapChain() {
-    if (filling_) fillScreen(false);
+    fillScreen(false);
     if (!presenter_) return;
     // The window is free for another swap chain only once this one has let go of it.
     auto& context = device_->immediate();
@@ -462,27 +453,12 @@ HRESULT SwapChain::create() {
     return S_OK;
 }
 
-namespace {
-
-DWORD screenRate() {
-    DEVMODEW mode = {};
-    mode.dmSize = sizeof mode;
-    return EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &mode) && mode.dmDisplayFrequency > 1 ? mode.dmDisplayFrequency : 60;
-}
-
-}  // namespace
-
 HRESULT SwapChain::createPicture() {
     const uint32_t said = 1'000'000 / screenRate();
     // What was found out about the screen still holds for a picture of another size.
     if (presenter_->said.exchange(said) != said) presenter_->period = said;
     if (!meter::rate) meter::rate = (1'000'000 + said / 2) / said;
-    if (!desc_.Width || !desc_.Height) {
-        RECT r = {};
-        GetClientRect(window_, &r);
-        if (!desc_.Width) desc_.Width = UINT(std::max<LONG>(r.right, 1));
-        if (!desc_.Height) desc_.Height = UINT(std::max<LONG>(r.bottom, 1));
-    }
+    sizeFromWindow(desc_);
     ImageDesc d = {D3D11_RESOURCE_DIMENSION_TEXTURE2D, desc_.Width, desc_.Height, 1, 1, 1, desc_.Format, desc_.SampleDesc.Count, D3D11_USAGE_DEFAULT,
                    D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE, 0, 0};
     if (desc_.BufferUsage & DXGI_USAGE_UNORDERED_ACCESS) d.bind |= D3D11_BIND_UNORDERED_ACCESS;
@@ -502,16 +478,6 @@ HRESULT SwapChain::createPicture() {
     if (SUCCEEDED(hr)) picture_->shownOnce = desc_.SwapEffect == DXGI_SWAP_EFFECT_FLIP_DISCARD;
     if (resolved_) resolved_->shownOnce = true;
     return hr;
-}
-
-// To the microsecond, which Sleep() is not made for.
-static void rest(int64_t micros) {
-    using Delay = LONG(NTAPI*)(BOOLEAN, const LARGE_INTEGER*);
-    static const auto delay = reinterpret_cast<Delay>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtDelayExecution")));
-    LARGE_INTEGER time;
-    time.QuadPart = -micros * 10;
-    if (delay) delay(FALSE, &time);
-    else Sleep(DWORD(micros / 1000));
 }
 
 HRESULT SwapChain::Present(UINT interval, UINT flags) {
@@ -542,11 +508,7 @@ HRESULT SwapChain::Present(UINT interval, UINT flags) {
     // to the player than with the three frames in between that Windows would allow.
     UINT asked = latency_;
     if (!asked) device_->GetMaximumFrameLatency(&asked);
-    static const bool shortest = [] {
-        char value[4];
-        return GetEnvironmentVariableA("GAMEDECK_SHORT_QUEUE", value, sizeof value) && value[0] == '1';
-    }();
-    size_t ahead = shortest ? 0 : std::min(asked, 2u) - 1;
+    size_t ahead = shortQueue() ? 0 : std::min(asked, 2u) - 1;
     {
         const meter::Span span(meter::Behind);
         while (tickets_.size() > ahead) {
@@ -575,79 +537,6 @@ HRESULT SwapChain::ResizeBuffers(UINT count, UINT width, UINT height, DXGI_FORMA
     desc_.Height = height;
     desc_.Flags = flags;
     return createPicture();
-}
-
-// ---- The window ----
-// The screen keeps its size; a picture of another size is stretched over it.
-
-void SwapChain::fillScreen(bool fill) {
-    if (fill == filling_) return;
-    filling_ = fill;
-    if (fill) {
-        MONITORINFO monitor = {};
-        monitor.cbSize = sizeof monitor;
-        if (!GetMonitorInfoW(MonitorFromWindow(window_, MONITOR_DEFAULTTOPRIMARY), &monitor)) return;
-        style_ = GetWindowLongW(window_, GWL_STYLE);
-        exStyle_ = GetWindowLongW(window_, GWL_EXSTYLE);
-        GetWindowRect(window_, &place_);
-        SetWindowLongW(window_, GWL_STYLE, style_ & ~LONG(WS_OVERLAPPEDWINDOW));
-        SetWindowLongW(window_, GWL_EXSTYLE, exStyle_ & ~LONG(WS_EX_OVERLAPPEDWINDOW));
-        auto& r = monitor.rcMonitor;
-        SetWindowPos(window_, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW | SWP_NOACTIVATE);
-    } else if (IsWindow(window_)) {
-        SetWindowLongW(window_, GWL_STYLE, style_);
-        SetWindowLongW(window_, GWL_EXSTYLE, exStyle_);
-        SetWindowPos(window_, nullptr, place_.left, place_.top, place_.right - place_.left, place_.bottom - place_.top, SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE);
-    }
-}
-
-HRESULT SwapChain::SetFullscreenState(WINBOOL fullscreen, IDXGIOutput*) {
-    fullscreen_.Windowed = !fullscreen;
-    fillScreen(fullscreen);
-    return S_OK;
-}
-
-HRESULT SwapChain::GetFullscreenState(WINBOOL* fullscreen, IDXGIOutput** target) {
-    if (fullscreen) *fullscreen = !fullscreen_.Windowed;
-    if (target) {
-        *target = nullptr;
-        if (!fullscreen_.Windowed) GetContainingOutput(target);
-    }
-    return S_OK;
-}
-
-HRESULT SwapChain::ResizeTarget(const DXGI_MODE_DESC* mode) {
-    if (!mode) return DXGI_ERROR_INVALID_CALL;
-    if (filling_ || !mode->Width || !mode->Height) return S_OK;
-    RECT r = {0, 0, LONG(mode->Width), LONG(mode->Height)};
-    AdjustWindowRectEx(&r, DWORD(GetWindowLongW(window_, GWL_STYLE)), GetMenu(window_) != nullptr, DWORD(GetWindowLongW(window_, GWL_EXSTYLE)));
-    SetWindowPos(window_, nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
-    return S_OK;
-}
-
-HRESULT SwapChain::GetContainingOutput(IDXGIOutput** out) {
-    Com<IDXGIAdapter> adapter;
-    HRESULT hr = device_->GetAdapter(adapter.put());
-    return FAILED(hr) ? hr : adapter->EnumOutputs(0, out);
-}
-
-HRESULT SwapChain::GetDesc(DXGI_SWAP_CHAIN_DESC* out) {
-    if (!out) return E_INVALIDARG;
-    *out = {};
-    out->BufferDesc.Width = desc_.Width;
-    out->BufferDesc.Height = desc_.Height;
-    out->BufferDesc.RefreshRate = fullscreen_.RefreshRate;
-    out->BufferDesc.Format = desc_.Format;
-    out->BufferDesc.ScanlineOrdering = fullscreen_.ScanlineOrdering;
-    out->BufferDesc.Scaling = fullscreen_.Scaling;
-    out->SampleDesc = desc_.SampleDesc;
-    out->BufferUsage = desc_.BufferUsage;
-    out->BufferCount = desc_.BufferCount;
-    out->OutputWindow = window_;
-    out->Windowed = fullscreen_.Windowed;
-    out->SwapEffect = desc_.SwapEffect;
-    out->Flags = desc_.Flags;
-    return S_OK;
 }
 
 HRESULT SwapChain::GetFrameStatistics(DXGI_FRAME_STATISTICS* out) {

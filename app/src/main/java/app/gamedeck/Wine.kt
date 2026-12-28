@@ -82,10 +82,7 @@ class Wine(
         for ((_, system) in SYSTEM_FOLDERS) File(prefix, "drive_c/windows/$system/tabtip.exe").delete()
     }
 
-    /**
-     * Deviant's own Direct3D goes where games look for it. Beside it lies the one ready-made part it
-     * still needs: what puts the pictures of Direct3D 12 on the screen.
-     */
+    /** Deviant's own Direct3D goes where games look for it. */
     private fun addDirect3D() {
         val app = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
         val done = File(prefix, ".direct3d")
@@ -93,11 +90,8 @@ class Wine(
         done.writeText("unfinished")
         for ((architecture, system) in SYSTEM_FOLDERS) {
             val folder = File(prefix, "drive_c/windows/$system")
-            val beside = File(folder, "ready")
-            beside.deleteRecursively()
-            beside.mkdirs()
-            val dxgi = File(runtime, "lib/wine/dxvk/$architecture/dxgi.dll")
-            if (dxgi.isFile) link(dxgi, File(beside, dxgi.name))
+            // Where earlier versions kept a ready-made DXGI for Direct3D 12.
+            File(folder, "ready").deleteRecursively()
             for (name in OWN_LIBRARIES) {
                 val target = File(folder, name)
                 // May be a link into the runtime, which must not be written through.

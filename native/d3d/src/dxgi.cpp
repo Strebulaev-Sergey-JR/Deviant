@@ -1,8 +1,8 @@
 // dxgi.dll: which graphics chip and which screens there are.
+#include "chain12.h"
 #include "chip.h"
 #include "com.h"
 #include "log.h"
-#include "ready.h"
 #include "swapmaker.h"
 
 #include <algorithm>
@@ -343,13 +343,9 @@ public:
         if (!device || !desc || !out) return DXGI_ERROR_INVALID_CALL;
         *out = nullptr;
         Com<ISwapChainMaker> maker;
-        if (FAILED(device->QueryInterface(IID_SwapChainMaker, reinterpret_cast<void**>(maker.put())))) {
-            // Direct3D 12 is still a ready-made one, which shows pictures by itself.
-            auto make = reinterpret_cast<HRESULT(WINAPI*)(REFIID, void**)>(ready("dxgi.dll", "CreateDXGIFactory1"));
-            Com<IDXGIFactory2> other;
-            if (!make || FAILED(make(__uuidof(IDXGIFactory2), reinterpret_cast<void**>(other.put())))) return DXGI_ERROR_UNSUPPORTED;
-            return other->CreateSwapChainForHwnd(device, window, desc, fullscreen, nullptr, out);
-        }
+        // Direct3D 11 and older are ours and make their own. What else there is is a queue of Direct3D 12.
+        if (FAILED(device->QueryInterface(IID_SwapChainMaker, reinterpret_cast<void**>(maker.put()))))
+            return makeSwapChain12(device, this, window, *desc, fullscreen, out);
         return maker->MakeSwapChain(this, window, desc, fullscreen, output, out);
     }
     HRESULT STDMETHODCALLTYPE CreateSwapChainForCoreWindow(IUnknown*, IUnknown*, const DXGI_SWAP_CHAIN_DESC1*, IDXGIOutput*, IDXGISwapChain1**) override { return DXGI_ERROR_UNSUPPORTED; }
