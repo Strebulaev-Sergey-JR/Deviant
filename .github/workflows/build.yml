@@ -50,10 +50,24 @@ jobs:
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
+  # A release of main waits for these. The test channel of a pull request does not: the two run
+  # beside it there, on their own.
+  screens:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/screens.yml
+
+  device:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/device.yml
+
   publish:
-    needs: apk
-    # Forks have no signing key and no write access.
-    if: github.ref == 'refs/heads/main' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: [apk, screens, device]
+    # Forks have no signing key and no write access. Without !cancelled() a pull request, where the
+    # tests above are skipped, would publish nothing.
+    if: >-
+      !cancelled() && needs.apk.result == 'success' &&
+      (github.ref == 'refs/heads/main' && needs.screens.result == 'success' && needs.device.result == 'success' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     permissions:
       contents: write

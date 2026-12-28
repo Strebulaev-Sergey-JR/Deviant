@@ -223,6 +223,7 @@
     <string name="update_checking">Checking…</string>
     <string name="update_none">No updates.</string>
     <string name="update_repair">Check files</string>
+    <string name="verifying">Checking</string>
     <string name="update_size">Update: %1$s</string>
     <string name="automatic">Automatic</string>
     <string name="none">None</string>

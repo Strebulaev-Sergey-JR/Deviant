@@ -63,15 +63,15 @@ build() {
     done
   done
   local link=("$triple-clang++" "$@" -shared -static -s -Wl,--gc-sections,--enable-stdcall-fixup,--kill-at)
-  "${link[@]}" -o "$out/$folder/dxgi.dll" "$here/src/dxgi.def" "$objects"/{dxgi,chip,com,vk,log,ready}.o -luser32
+  "${link[@]}" -o "$out/$folder/dxgi.dll" "$here/src/dxgi.def" "$objects"/{dxgi,chain,chain12,chip,com,meter,vk,log}.o -luser32
   "$triple-clang++" "${common[@]}" "$@" -shared -static -s -Wl,--enable-stdcall-fixup,--kill-at -o "$out/$folder/d3d10core.dll" "$here"/src10/d3d10core.{def,cpp}
   "${link[@]}" -o "$out/$folder/d3d11.dll" "$here/src/d3d11.def" \
-    $(ls "$objects"/*.o | grep -v '/dxgi\.o$') -luser32
+    $(ls "$objects"/*.o | grep -v '/dxgi\.o$\|/chain12\.o$') -luser32
   # The same engine draws for Direct3D 9, inside a library of its own, and for 8 by way of 9.
   "${link[@]}" -o "$out/$folder/d3d9.dll" "$here/src9/d3d9.def" "$objects"/9/*.o \
-    $(ls "$objects"/*.o | grep -v '/dxgi\.o$') -luser32 -lgdi32
+    $(ls "$objects"/*.o | grep -v '/dxgi\.o$\|/chain12\.o$') -luser32 -lgdi32
   "${link[@]}" -o "$out/$folder/d3d8.dll" "$here/src8/d3d8.def" \
-    $(ls "$objects"/*.o "$objects"/[89]/*.o | grep -v '/dxgi\.o$\|/d3d9\.o$') -luser32 -lgdi32
+    $(ls "$objects"/*.o "$objects"/[89]/*.o | grep -v '/dxgi\.o$\|/chain12\.o$\|/d3d9\.o$') -luser32 -lgdi32
 }
 
 for architecture in "$@"; do

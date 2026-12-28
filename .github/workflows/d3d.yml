@@ -39,6 +39,11 @@ jobs:
           # What makes shaders shorter is tried out by itself too.
           work/llvm-mingw-*/bin/$target-w64-mingw32-clang++ -std=c++20 -O1 -static -Wall -msse4.1 -mfpmath=sse -isystem work/SPIRV-Headers/include -isystem work/Vulkan-Headers/include -o out/test.exe \
             native/d3d/test/*.cpp native/d3d/src/{optimise,proof,translate,dxbc,blocks,cost}.cpp native/d3d/src9/{shader9,fixed}.cpp -luser32 -ld3d11 -ldxguid
+      - name: Build the test of Direct3D 12
+        if: matrix.architecture == 'x86_64'
+        run: |
+          work/llvm-mingw-*/bin/x86_64-w64-mingw32-clang++ -std=c++20 -O2 -static -Wall -o out/test12.exe native/d3d/test/d3d12/main.cpp \
+            -ld3d12 -ldxgi -luser32 -ldxguid
       - name: Make a short video
         if: matrix.architecture != 'arm64ec'
         run: |
@@ -172,6 +177,83 @@ jobs:
       - name: What was written on the way
         if: always()
         run: "[ ! -e tests/wine.log ] || grep -v '^$' tests/wine.log | sort | uniq -c | sort -rn | head -n 60"
+
+  # Direct3D 12 is VKD3D-Proton's, and its pictures are shown through our dxgi.dll. The same test runs with
+  # DXVK's in its place, for its figures to stand beside ours.
+  draw-twelve:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    timeout-minutes: 30
+    env:
+      HOME: /root
+      # The commit that runtime.yml builds.
+      VKD3D: 30b0eb9bc12dc9f40e1a33a2be8c87cf0846447b
+      WINEDEBUG: -all
+      WINEDLLOVERRIDES: d3d12,d3d12core,dxgi=n;mscoree,mshtml=
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: d3d-x86_64
+          path: out
+      - name: Install Wine, the software driver and what builds VKD3D-Proton
+        run: |
+          pacman -Syu --noconfirm --needed wine vulkan-swrast vulkan-validation-layers xorg-server-xvfb git meson ninja glslang \
+            mingw-w64-gcc mingw-w64-tools
+      - id: vkd3d
+        uses: actions/cache@v6
+        with:
+          path: /opt/vkd3d
+          key: vkd3d-proton-x64-${{ env.VKD3D }}
+      - name: Build VKD3D-Proton
+        if: steps.vkd3d.outputs.cache-hit != 'true'
+        run: |
+          git init -q vkd3d && cd vkd3d
+          git fetch -q --depth 1 https://github.com/HansKristian-Work/vkd3d-proton "$VKD3D" && git checkout -q FETCH_HEAD
+          git submodule update -q --init --recursive --depth 1
+          meson setup build --cross-file build-win64.txt --buildtype release > setup.log || { tail -n 40 setup.log; exit 1; }
+          ninja -C build > build.log || { grep -A 20 FAILED build.log | head -n 60; exit 1; }
+          mkdir -p /opt/vkd3d
+          cp build/libs/d3d12/d3d12.dll build/libs/d3d12core/d3d12core.dll /opt/vkd3d/
+      - name: Draw
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o dxvk.tar.gz https://github.com/doitsujin/dxvk/releases/download/v2.7.1/dxvk-2.7.1.tar.gz
+          echo "d85ce7c79f57ecd765aaa1b9e7007cb875e6fde9f6d331df799bce73d513ce87  dxvk.tar.gz" | sha256sum -c -
+          tar -xzf dxvk.tar.gz
+          timeout 120 xvfb-run -a wineboot -i
+          failed=0
+          for part in short usual dxvk; do
+            mkdir -p $part/pace
+            cp out/test12.exe /opt/vkd3d/*.dll $part/
+            (
+              cd $part
+              export VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation
+              export GAMEDECK_PACE="$(winepath -w pace 2> /dev/null)" GAMEDECK_PACE_EVERY=1
+              if [ $part = dxvk ]; then
+                cp ../dxvk-2.7.1/x64/dxgi.dll .
+                export VKD3D_SWAPCHAIN_PRESENT_MODE=FIFO VKD3D_SWAPCHAIN_LATENCY_FRAMES=2
+              else
+                cp ../out/x86_64-windows/dxgi.dll .
+              fi
+              # How many frames may wait to be shown once Present has come back.
+              if [ $part = short ]; then export GAMEDECK_SHORT_QUEUE=1 GAMEDECK_TEST_QUEUE=1; fi
+              if [ $part = usual ]; then export GAMEDECK_TEST_QUEUE=2; fi
+              timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' wine test12.exe > out.log 2> wine.log || echo "exit $?" >> out.log
+            )
+            echo "== $part"
+            cut -c 1-600 $part/out.log | head -n 200
+            grep -v '^$' $part/wine.log | sort | uniq -c | sort -rn | head -n 20 || true
+            [ $part = dxvk ] && continue
+            grep -qE '^0 failed' $part/out.log || failed=1
+            if grep -E 'VUID|SYNC-HAZARD|Validation Error' $part/out.log $part/wine.log | head -n 20 | grep .; then failed=1; fi
+            cat $part/pace/*
+            grep -qE 'frames [1-9]' $part/pace/* && grep -qE ' answer [1-9]' $part/pace/* || failed=1
+          done
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          for part in short usual dxvk; do grep '^measured' $part/out.log | sed "s/^measured/$part,/" | tee -a "$GITHUB_STEP_SUMMARY"; done
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          exit $failed
 
   # What the phone's own driver makes of the tests' shaders. It is asked on this machine, where a library
   # answers in place of the chip: nothing is drawn, but what would run on an Adreno 610 is known to the last step.

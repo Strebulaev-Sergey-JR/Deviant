@@ -219,6 +219,7 @@
     <string name="update_checking">正在检查…</string>
     <string name="update_none">没有更新。</string>
     <string name="update_repair">校验文件</string>
+    <string name="verifying">正在校验</string>
     <string name="update_size">更新：%1$s</string>
     <string name="automatic">自动</string>
     <string name="none">无</string>

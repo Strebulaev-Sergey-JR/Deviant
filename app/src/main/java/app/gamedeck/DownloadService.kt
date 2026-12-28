@@ -66,6 +66,8 @@ data class Download(
     val missingSpace: Long = 0,
     val waiting: Boolean = false,
     val left: Long = 0,
+    /** The files that are there are being read through, at the player's asking. */
+    val checking: Boolean = false,
 ) {
     /** Another one has to wait its turn behind it. */
     val busy get() = running || waiting
@@ -99,6 +101,14 @@ object DownloadQueue {
 
     fun add(context: Context, appId: Int, name: String) {
         if (!has(context, appId)) save(context, all(context) + (appId to name))
+    }
+
+    /** Whether the files of a game are to be read through. Kept until that has been done. */
+    fun checks(context: Context, appId: Int) = appId.toString() in prefs(context).getStringSet("check", null).orEmpty()
+
+    fun setCheck(context: Context, appId: Int, on: Boolean) {
+        val all = prefs(context).getStringSet("check", null).orEmpty()
+        prefs(context).edit().putStringSet("check", if (on) all + appId.toString() else all - appId.toString()).apply()
     }
 
     fun remove(context: Context, appId: Int) = save(context, all(context).filter { it.first != appId })
@@ -328,7 +338,7 @@ class DownloadService : Service() {
         DownloadQueue.setGoing(this, appId, name, anyNetwork)
         hold()
         val was = Downloads.current?.takeIf { it.appId == appId }
-        Downloads.publish(Download(appId, name, was?.done ?: 0, was?.total ?: 0))
+        Downloads.publish(Download(appId, name, was?.done ?: 0, was?.total ?: 0, checking = DownloadQueue.checks(this, appId)))
         getSystemService(NotificationManager::class.java).notify(ID, progress(name, appId, null))
         job = scope.launch {
             before?.join()
@@ -341,7 +351,8 @@ class DownloadService : Service() {
         held = appId to name
         DownloadQueue.setGoing(this, appId, name, mobile = false)
         val was = Downloads.current?.takeIf { it.appId == appId }
-        Downloads.publish(Download(appId, name, was?.done ?: 0, was?.total ?: 0, running = false, waiting = true))
+        val checking = DownloadQueue.checks(this, appId)
+        Downloads.publish(Download(appId, name, was?.done ?: 0, was?.total ?: 0, running = false, waiting = true, checking = checking))
     }
 
     private fun changed(metered: Boolean) {
@@ -411,7 +422,8 @@ class DownloadService : Service() {
 
     private suspend fun download(session: Session?, appId: Int, name: String) {
         val own = currentCoroutineContext().job
-        var state = Download(appId, name)
+        val check = DownloadQueue.checks(this, appId)
+        var state = Download(appId, name, checking = check)
         var shown = 0L
         var since = 0L
         var sinceArrived = 0L
@@ -422,7 +434,7 @@ class DownloadService : Service() {
                 Games.recheck(this@DownloadService, appId)
                 note()
             }
-            installer = Installer(this@DownloadService, content, appId, changing) { done, total ->
+            installer = Installer(this@DownloadService, content, appId, changing, verify = check) { done, total ->
                 synchronized(this@DownloadService) {
                     val now = System.currentTimeMillis()
                     // Told by what comes over the net: what is only checked goes much faster.
@@ -467,6 +479,7 @@ class DownloadService : Service() {
             Games.restore(this, appId)
             if (appId < 0) StoreLaunch.installed(this, appId)
             Games.complete(this, appId)
+            DownloadQueue.setCheck(this, appId, false)
             // Looked up now, so that no start of the game has to.
             Facts.of(this, appId)
             if (appId > 0) SteamChoice.scan(this, appId)
@@ -581,6 +594,7 @@ class DownloadService : Service() {
         val percent = state?.permille?.div(10) ?: 0
         val builder = ongoing(title, appId).setProgress(100, percent, percent == 0)
         if (state != null && state.total > 0) builder.setContentText(progressWords(state))
+        if (state?.checking == true) builder.setSubText(getString(R.string.verifying))
         if (appId != 0) builder.addAction(pausing())
         return builder.build()
     }
@@ -672,6 +686,7 @@ class DownloadService : Service() {
             pause(context, forget = true)
             context.getSystemService(NotificationManager::class.java).cancel(TAG_END, appId)
             DownloadQueue.remove(context, appId)
+            DownloadQueue.setCheck(context, appId, false)
             DownloadQueue.all(context).firstOrNull()?.let { start(context, it.first, it.second) }
         }
 
@@ -748,17 +763,20 @@ fun Context.playingGame(): Int? {
 
 /**
  * Downloads a game, or puts it in line behind the one that goes on, asking first what has to be
- * asked. [bytes] is what is still to come over the net, or 0 while that is not known.
+ * asked. [bytes] is what is still to come over the net, or 0 while that is not known. With [check]
+ * the files that are there are read through.
  */
-fun Activity.download(appId: Int, name: String, bytes: Long = 0) {
+fun Activity.download(appId: Int, name: String, bytes: Long = 0, check: Boolean = false) {
     // A game is not updated under its own feet.
     if (playingGame() == appId) return toast(R.string.chat_game_running)
     if (Downloads.current?.let { it.busy && it.appId != appId } == true) {
+        if (check) DownloadQueue.setCheck(this, appId, true)
         DownloadQueue.add(this, appId, name)
         Downloads.listener?.invoke()
         return askToNotify()
     }
     fun start(mobile: Boolean) {
+        if (check) DownloadQueue.setCheck(this, appId, true)
         DownloadService.start(this, appId, name, mobile)
         askToNotify()
     }

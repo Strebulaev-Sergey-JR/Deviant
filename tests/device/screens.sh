@@ -66,6 +66,9 @@ demo() { on am force-stop $package; on am start -W -n $package/.DemoActivity "$@
 # Whether the app has the phone's web engine loaded, which takes a moment and much memory.
 engine() { on "run-as $package sh -c 'grep -qi \"webview.*[.]apk\" /proc/\$(pidof $package)/maps'"; }
 
+# The middle tab begins with the choice of a store.
+steam_front() { tap tab_steam && tap Steam; }
+
 pages() { # prefix
     demo; sleep "${PATIENCE:-6}"; shot "$1-library"
     on input swipe 500 900 500 300 200; sleep 1.5; shot "$1-scrolled"
@@ -76,7 +79,7 @@ pages() { # prefix
     on input swipe 500 900 500 200 200; sleep 1; shot "$1-options-end"
     tap tab_settings && shot "$1-settings"
     on input swipe 500 900 500 200 200; sleep 1; shot "$1-settings-end"
-    tap tab_steam && sleep 12 && shot "$1-steam"
+    steam_front && sleep 12 && shot "$1-steam"
     tap steam_tab_chat && shot "$1-chat" && press Alex && shot "$1-talk"
 }
 
@@ -223,9 +226,9 @@ P
 
     say "Steam as it is sent"
     demo; sleep 4; tap tab_settings && press "$(word steam_original)" && sleep 3 && shot g-original-on
-    tap tab_steam && sleep 20 && shot g-original-store && drag up && shot g-original-store-scrolled
+    steam_front && sleep 20 && shot g-original-store && drag up && shot g-original-store-scrolled
     tap tab_settings && press "$(word steam_original)" && sleep 3 && shot g-original-off
-    tap tab_steam && sleep 10 && shot g-original-off-store
+    steam_front && sleep 10 && shot g-original-off-store
 }
 
 # Every row of a game's launch settings.
@@ -260,7 +263,7 @@ options() {
 
 # A row of games must follow a finger that does not move quite level.
 slant() {
-    demo; sleep 4; tap tab_steam; sleep 15
+    demo; sleep 4; steam_front; sleep 15
     local y before after down
     look
     y=$(python3 - "$results/ui.xml" <<'P'
@@ -352,7 +355,7 @@ expect() {
 }
 
 steam() {
-    demo; sleep 4; tap tab_steam; sleep 15; shot f-store
+    demo; sleep 4; steam_front; sleep 15; shot f-store
     expect 'id/item_name' "the store's shelves are filled"
     drag up; sleep 3; shot f-store-scrolled
     tap steam_search && sleep 2 && on input text portal && sleep 10 && shot f-search
@@ -393,10 +396,11 @@ steam() {
 
 language() {
     say "signing in"
-    on am start -W -n $package/.SignInActivity >/dev/null; sleep 6; shot a-signin
+    on am start -W -n $package/.SignInActivity >/dev/null; sleep 6; shot a-stores
+    tap Steam && sleep 6 && shot a-signin
     tap use_password && shot b-password
     screen 2340x1080 420; shot x-password-sideways
-    on am force-stop $package; on am start -W -n $package/.SignInActivity >/dev/null; sleep 5; shot x-signin-sideways
+    on am force-stop $package; on am start -W -n $package/.SignInActivity >/dev/null; sleep 5; tap Steam && sleep 5 && shot x-signin-sideways
 
     say "choosing a language in the app"
     screen 1080x2340 420
@@ -469,7 +473,7 @@ small() {
 languages() {
     for l in ru uk de fr es pt-BR pl tr zh-CN ja ko; do
         speak $l; demo; sleep 3; tap resume && shot "$l-a"; tap row_name && shot "$l-b"; tap tab_settings && shot "$l-c"
-        tap tab_steam && sleep 8 && shot "$l-d"
+        steam_front && sleep 8 && shot "$l-d"
     done
 }
 

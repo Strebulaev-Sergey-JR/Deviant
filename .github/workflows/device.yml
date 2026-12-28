@@ -2,8 +2,8 @@ name: device
 # Plays through the app on a real Android system (64-bit ARM, software graphics).
 on:
   pull_request:
-  push:
-    branches: [main]
+  # On main build.yml runs this, and releases nothing unless it passes.
+  workflow_call:
   # For a branch that is to be tried before its pull request.
   workflow_dispatch:
 permissions:

@@ -219,6 +219,7 @@
     <string name="update_checking">확인 중…</string>
     <string name="update_none">업데이트가 없습니다.</string>
     <string name="update_repair">파일 검사</string>
+    <string name="verifying">검사 중</string>
     <string name="update_size">업데이트: %1$s</string>
     <string name="automatic">자동</string>
     <string name="none">없음</string>

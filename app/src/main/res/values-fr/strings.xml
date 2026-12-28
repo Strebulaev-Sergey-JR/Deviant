@@ -219,6 +219,7 @@
     <string name="update_checking">Vérification…</string>
     <string name="update_none">Aucune mise à jour.</string>
     <string name="update_repair">Vérifier les fichiers</string>
+    <string name="verifying">Vérification</string>
     <string name="update_size">Mise à jour : %1$s</string>
     <string name="automatic">Automatique</string>
     <string name="none">Aucun</string>
