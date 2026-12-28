@@ -11,11 +11,6 @@ import android.provider.Settings
 import android.view.View
 import android.widget.Button
 import java.io.File
-import java.io.FilterInputStream
-import java.io.IOException
-import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.Executors
 import org.tukaani.xz.XZInputStream
 
@@ -26,7 +21,7 @@ import org.tukaani.xz.XZInputStream
  * the same key.
  */
 object Updater {
-    private const val BASE = BuildConfig.UPDATES
+    private val releases = Releases(BuildConfig.UPDATES)
 
     /** Characters, as many as a window shows without much scrolling. */
     private const val MOST_NOTES = 600
@@ -110,35 +105,20 @@ object Updater {
     private fun look(app: Context, bring: Boolean): Update? {
         val own = app.packageManager.getPackageInfo(app.packageName, 0)
         val installed = own.longVersionCode
-        val latest = download("version.txt") { it.bufferedReader().readText().trim().toLong() }
-        val apk = File(app.cacheDir, "update-$latest.apk")
-        app.cacheDir.listFiles { file -> file.name.startsWith("update-") && file != apk }?.forEach { it.delete() }
-        if (latest <= installed) {
-            apk.delete()
-            return null
-        }
+        val latest = releases.latest()
+        val apk = releases.place(app.cacheDir, latest, installed) ?: return null
         // The same numbering as the installed one has, see app/build.gradle.kts.
         val version = "${own.versionName.orEmpty().substringBeforeLast('.')}.$latest"
         // Neither is worth losing the update over.
-        val packed = runCatching { length("Deviant.apk.xz") }.getOrDefault(0L)
+        val packed = runCatching { releases.length("Deviant.apk.xz") }.getOrDefault(0L)
         // In the app's language where the release has it so, or else as it was written.
-        fun said(file: String) = runCatching { download(file) { it.bufferedReader().readText().trim().take(MOST_NOTES) } }.getOrNull()
+        fun said(file: String) = runCatching { releases.download(file) { it.bufferedReader().readText().trim().take(MOST_NOTES) } }.getOrNull()
         val notes = said(Language.wrap(app).getString(R.string.release_notes_file)) ?: said("notes.txt").orEmpty()
         fun update(ready: File?) = Update(ready, version, packed.takeIf { it > 0 } ?: ready?.length() ?: 0L, notes)
         if (!apk.exists()) {
             if (!bring) return update(null)
-            val part = File(app.cacheDir, "update-$latest.part")
             // Packed it is half as large. It carries a sum of its own, so one that was cut short is noticed.
-            progress(0)
-            try {
-                download("Deviant.apk.xz") { input ->
-                    val counted = Counted(input, packed) { progress(it) }
-                    part.outputStream().use { XZInputStream(counted.buffered(1 shl 16)).copyTo(it, 1 shl 16) }
-                }
-            } finally {
-                progress(null)
-            }
-            if (!part.renameTo(apk)) throw IOException("No room for the update")
+            releases.fetch("Deviant.apk.xz", apk, packed, ::XZInputStream) { progress(it) }
         }
         return update(apk)
     }
@@ -186,57 +166,5 @@ object Updater {
             .setDataAndType(UpdateProvider.address(activity, apk), UpdateProvider.TYPE)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         activity.startActivity(open)
-    }
-
-    /** Tells [told] how many percent of [all] bytes have been read, each percent once. */
-    private class Counted(input: InputStream, private val all: Long, private val told: (Int) -> Unit) : FilterInputStream(input) {
-        private var read = 0L
-        private var last = 0
-
-        override fun read(): Int = super.read().also { if (it >= 0) count(1) }
-
-        override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
-            super.read(buffer, offset, length).also { if (it > 0) count(it) }
-
-        private fun count(bytes: Int) {
-            read += bytes
-            // A release that does not say how large it is shows no progress rather than a false one.
-            if (all <= 0) return
-            val percent = (read * 100 / all).toInt().coerceAtMost(100)
-            if (percent == last) return
-            last = percent
-            told(percent)
-        }
-    }
-
-    /** How large a file of the release is, without fetching it. */
-    private fun length(name: String): Long {
-        val connection = URL(BASE + name).openConnection() as HttpURLConnection
-        connection.connectTimeout = 15_000
-        connection.readTimeout = 30_000
-        connection.useCaches = false
-        connection.requestMethod = "HEAD"
-        // Or the answer could be of a packed copy, whose length is not the file's.
-        connection.setRequestProperty("Accept-Encoding", "identity")
-        try {
-            if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
-            return connection.contentLengthLong
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    private fun <T> download(name: String, read: (InputStream) -> T): T {
-        val connection = URL(BASE + name).openConnection() as HttpURLConnection
-        connection.connectTimeout = 15_000
-        connection.readTimeout = 30_000
-        connection.useCaches = false
-        var done = false
-        try {
-            if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
-            return connection.inputStream.use(read).also { done = true }
-        } finally {
-            if (!done) connection.disconnect()
-        }
     }
 }

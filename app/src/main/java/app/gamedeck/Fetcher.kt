@@ -13,11 +13,6 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
-/** A piece to be fetched for [depot]. [arrived] gets it unpacked and is right to write it down at once. */
-class Wanted(val piece: Piece, val depot: Depot, val arrived: (ByteArray) -> Unit) {
-    var tries = 0
-}
-
 /** One of Steam's content servers. */
 class Source(val host: String, val name: String) {
     val active = AtomicInteger()
