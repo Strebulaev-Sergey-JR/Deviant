@@ -833,4 +833,16 @@
     <string name="own_error_nothing">L’installation n’a rien ajouté. Relancez-la ou annulez.</string>
     <string name="own_error_point">Choisissez un programme dans le dossier du jeu</string>
     <string name="own_error_not_installer">Aucun programme d’installation parmi ces fichiers. Choisissez setup.exe ou .msi.</string>
+    <string name="own_torrent">Torrent</string>
+    <string name="own_torrent_note">Votre fichier .torrent ou lien magnet</string>
+    <string name="own_torrent_file">Un fichier .torrent</string>
+    <string name="own_magnet">Lien magnet</string>
+    <string name="own_torrent_reading">Récupération de la liste des fichiers…</string>
+    <string name="own_torrent_files">Quels fichiers</string>
+    <string name="own_torrent_warning">Pendant le téléchargement d’un torrent, votre téléphone en envoie aussi des parties à d’autres, qui voient votre adresse IP. L’envoi cesse à la fin.</string>
+    <string name="own_torrent_mobile">Vous utilisez les données mobiles.</string>
+    <string name="own_torrent_wifi">Attendre le Wi-Fi</string>
+    <string name="own_error_torrent">Ce torrent ne peut pas être lu. Vérifiez le lien ou le fichier.</string>
+    <string name="own_error_torrent_silent">Personne n’a envoyé la liste des fichiers. Réessayez plus tard.</string>
+    <string name="own_speed">%1$s/s</string>
 </resources>

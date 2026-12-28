@@ -98,6 +98,7 @@ class ShellActivity : Activity() {
             intent.removeExtra(EXTRA_CHAT)
             intent.removeExtra(Ring.EXTRA_FRIEND)
             intent.removeExtra(EXTRA_JOIN_GAME)
+            intent.removeExtra(EXTRA_TORRENT)
         }
         // The sign-in and the games are read while the screen is being put together.
         worker.execute {
@@ -278,6 +279,10 @@ class ShellActivity : Activity() {
     private fun arrive() {
         val intent = asked ?: return
         asked = null
+        intent.getStringExtra(EXTRA_TORRENT)?.let {
+            intent.removeExtra(EXTRA_TORRENT)
+            return own.link(it)
+        }
         val appId = intent.getIntExtra(EXTRA_GAME, 0)
         if (appId == 0) return
         val game = Shelf.owned(this, session?.steamId, appId) ?: return
@@ -970,6 +975,8 @@ class ShellActivity : Activity() {
         private const val AFTER_GAME = 1500L
 
         /** What a notification opens the app with: a game's number, and to see it or to play it. */
+        /** A magnet link or the address of a .torrent file that another app opened. */
+        const val EXTRA_TORRENT = "torrent"
         const val EXTRA_GAME = "game"
         const val SHOW = "show"
         const val PLAY = "play"

@@ -167,6 +167,9 @@ if [ "${ONLY:-}" = own ]; then
     as_app "cp /data/local/tmp/own.zip files/test/own.zip"
     own() { # extras
         on am force-stop $package
+        ask "$1"
+    }
+    ask() { # the same to the app as it runs
         as_app "rm -f files/own.txt"
         on "am start -n $package/.OwnTestActivity $1" >/dev/null
         for _ in $(seq 60); do
@@ -243,6 +246,36 @@ if [ "${ONLY:-}" = own ]; then
     own "--ez delete true"
     as_app "ls -la \"$drive/Program Files\"" > "$results/own-links.txt"
     if grep -qE 'Nsis Game|Msi Game' "$results/own-links.txt"; then say "FAIL the links are gone"; failed=1; else say "PASS the links are gone"; fi
+
+    say "a torrent from a seeder on this machine, stopped in the middle"
+    command -v aria2c >/dev/null || sudo apt-get install -y -qq aria2 mktorrent >/dev/null
+    seed=$(mktemp -d)
+    mkdir -p "$seed/Torrent Game"
+    (cat "$programs/window.exe"; echo torrent) > "$seed/Torrent Game/window.exe"
+    head -c 30M /dev/urandom > "$seed/Torrent Game/data.bin"
+    (cd "$seed" && mktorrent -l 18 -o game.torrent "Torrent Game" >/dev/null)
+    hash=$(aria2c -S "$seed/game.torrent" | sed -n 's/^Info Hash: //p')
+    host=$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')
+    aria2c -d "$seed" -V --seed-ratio=0.0 --listen-port=6881 --enable-dht=false --bt-enable-lpd=false \
+        --max-overall-upload-limit=1M "$seed/game.torrent" > "$results/seeder.log" 2>&1 &
+    seeder=$!
+    own "--es magnet \"magnet:?xt=urn:btih:$hash&x.pe=$host:6881\""
+    for _ in $(seq 30); do
+        ask "--ez loading true"
+        grep -qE '^loaded [1-9]' "$results/own.txt" && break
+    done
+    ask "--ez pause true"
+    check "it stops in the middle" '^loaded [1-9][0-9]* of 3[0-9]{7}' "$results/own.txt"
+    part=$(as_app "du -sk files/import" | cut -f1)
+    below "kilobytes there when stopped" "$part" 31000
+    ask "--ez resume true"
+    for _ in $(seq 40); do
+        ask "--ez nothing true"
+        grep -qE 'installed=true Torrent Game' "$results/own.txt" && break
+        sleep 3
+    done
+    check "it goes on and becomes a game" 'installed=true Torrent Game' "$results/own.txt"
+    kill $seeder 2>/dev/null
     exit $failed
 fi
 

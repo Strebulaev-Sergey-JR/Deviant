@@ -57,10 +57,19 @@ class OwnFlow(
     private var typed: String? = null
     private var sheet: AlertDialog? = null
 
+    private val torrents = TorrentFlow(activity) {
+        changed()
+        added(OwnRules.PENDING)
+    }
+
+    /** A magnet link or a .torrent file that another app handed over. */
+    fun link(source: String) = torrents.open(source)
+
     /** The game whose cover is being picked. */
     private var coverFor = 0
 
     fun save(state: Bundle) {
+        state.putString(TORRENT, torrents.asked)
         state.putString(KIND, kind)
         state.putStringArray(SOURCES, sources.map(Uri::toString).toTypedArray())
         state.putString(NAME, sheet?.findViewById<EditText>(R.id.own_name)?.text?.toString() ?: typed)
@@ -69,6 +78,7 @@ class OwnFlow(
 
     fun restore(state: Bundle) {
         coverFor = state.getInt(COVER)
+        state.getString(TORRENT)?.let(torrents::open)
         sources = state.getStringArray(SOURCES).orEmpty().map(Uri::parse)
         typed = state.getString(NAME)
         kind = state.getString(KIND)
@@ -79,15 +89,26 @@ class OwnFlow(
     fun add() {
         val job = ImportJob.current(activity)
         if (job != null) return if (job.stage == ImportJob.Stage.COPYING) activity.toast(R.string.own_busy) else added(OwnRules.PENDING)
-        val kinds = listOf(ImportJob.FOLDER, ImportJob.ARCHIVE, ImportJob.INSTALLER)
-        val words = listOf(R.string.own_folder, R.string.own_archive, R.string.own_installer)
-        val notes = listOf(R.string.own_folder_note, R.string.own_archive_note, R.string.own_installer_note)
+        val kinds = listOf(ImportJob.FOLDER, ImportJob.ARCHIVE, ImportJob.INSTALLER, ImportJob.TORRENT)
+        val words = listOf(R.string.own_folder, R.string.own_archive, R.string.own_installer, R.string.own_torrent)
+        val notes = listOf(R.string.own_folder_note, R.string.own_archive_note, R.string.own_installer_note, R.string.own_torrent_note)
         activity.choose(
             activity.getString(R.string.own_what),
             words.map(activity::getString),
             -1,
             notes = notes.map(activity::getString),
-        ) { pick(kinds[it]) }
+        ) { if (kinds[it] == ImportJob.TORRENT) torrent() else pick(kinds[it]) }
+    }
+
+    private fun torrent() {
+        activity.choose(
+            activity.getString(R.string.own_torrent),
+            listOf(activity.getString(R.string.own_torrent_file), activity.getString(R.string.own_magnet)),
+            -1,
+        ) {
+            if (it == 1) torrents.paste()
+            else start(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_TORRENT)
+        }
     }
 
     private fun pick(what: String) {
@@ -115,13 +136,17 @@ class OwnFlow(
 
     /** Whether the answer was one of these. */
     fun picked(request: Int, result: Int, data: Intent?): Boolean {
-        if (request !in PICK_FOLDER..PICK_COVER) return false
+        if (request !in PICK_FOLDER..PICK_TORRENT) return false
         if (result != Activity.RESULT_OK || data == null) return true
         val several = data.clipData?.let { clip -> (0 until clip.itemCount).map { clip.getItemAt(it).uri } }
         val found = several ?: listOfNotNull(data.data)
         if (found.isEmpty()) return true
         if (request == PICK_COVER) {
             cover(found.first())
+            return true
+        }
+        if (request == PICK_TORRENT) {
+            torrents.open(found.first().toString())
             return true
         }
         // So that a long copy goes on also after the app's process has ended.
@@ -234,11 +259,18 @@ class OwnFlow(
             .showFullscreen()
     }
 
+    /** Stops a torrent where it is, or lets it go on. */
+    fun pause(job: ImportJob) {
+        ImportJob.save(activity, job.copy(paused = !job.paused))
+        if (job.paused) ImportService.start(activity) else Imports.stop()
+        changed()
+    }
+
     /** The job waits for the player: asks what it waits for. */
     fun attend() {
         val job = ImportJob.current(activity) ?: return
         when (job.stage) {
-            ImportJob.Stage.COPYING -> ImportService.start(activity)
+            ImportJob.Stage.COPYING -> if (job.kind == ImportJob.TORRENT) pause(job) else ImportService.start(activity)
             ImportJob.Stage.FAILED -> if (job.error == ImportError.NOTHING_INSTALLED) {
                 ImportJob.save(activity, job.copy(stage = ImportJob.Stage.INSTALL, error = null, programs = installers(job)))
                 changed()
@@ -448,6 +480,8 @@ class OwnFlow(
         const val PICK_ARCHIVE = 72
         const val PICK_INSTALLER = 73
         const val PICK_COVER = 74
+        const val PICK_TORRENT = 75
+        const val TORRENT = "own_torrent"
         const val COVER_WIDTH = 720
         const val KIND = "own_kind"
         const val SOURCES = "own_sources"
