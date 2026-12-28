@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstring>
 #include <functional>
+#include <set>
 
 namespace gd {
 namespace {
@@ -82,6 +83,7 @@ public:
         scan(out);
         if (error_.empty()) declare(out);
         if (error_.empty()) functions(out);
+        if (error_.empty() && labelled_.size() != subroutines_.size()) fail("a call of a subroutine that is not there");
         if (!error_.empty()) {
             error = error_;
             return false;
@@ -146,6 +148,8 @@ private:
         size_t lastLabel = 0;
     };
     std::vector<Block> blocks_;
+    std::map<uint32_t, Id> subroutines_;
+    std::set<uint32_t> labelled_;
 
     void fail(std::string why) {
         if (error_.empty()) error_ = std::move(why);
@@ -1019,9 +1023,16 @@ private:
 
     // ================ Functions ================
 
-    Id beginFunction() {
+    // What a subroutine is called by, whether it has been met or not.
+    Id subroutine(uint32_t number) {
+        Id& id = subroutines_[number];
+        if (!id) id = s.id();
+        return id;
+    }
+    Id beginFunction(Id function = 0) {
         Id type = s.type(O::OpTypeFunction, {s.tVoid()});
-        Id function = s.op(O::OpFunction, s.tVoid(), {0, type});
+        if (!function) function = s.id();
+        s.run(O::OpFunction, {s.tVoid(), function, 0, type});
         s.label(s.id());
         return function;
     }
@@ -1650,7 +1661,24 @@ private:
         case OP_SYNC: barrier(i); break;
         case OP_EVAL_CENTROID: case OP_EVAL_SAMPLE_INDEX: case OP_EVAL_SNAPPED: evaluate(i); break;
 
-        case OP_LABEL: case OP_CALL: case OP_CALLC: case OP_INTERFACE_CALL: fail("functions are not supported"); break;
+        // ---- Subroutines ----
+        // Each is a function of its own. The registers are the whole shader's, so nothing is handed over.
+        case OP_LABEL: {
+            if (!blocks_.empty()) return fail("a subroutine inside a block");
+            const uint32_t number = a[0].index[0].base;
+            if (!labelled_.insert(number).second) return fail("a subroutine that is there twice");
+            endFunction();
+            beginFunction(subroutine(number));
+            break;
+        }
+        case OP_CALL: call(subroutine(a[0].index[0].base)); break;
+        case OP_CALLC:
+            when(i, [&](Id next) {
+                call(subroutine(a[1].index[0].base));
+                s.run(O::OpBranch, {next});
+            });
+            break;
+        case OP_INTERFACE_CALL: fail("classes that are chosen when the shader is bound are not supported"); break;
         case OP_DADD: case OP_DMAX: case OP_DMIN: case OP_DMUL: case OP_DEQ: case OP_DGE: case OP_DLT: case OP_DNE:
         case OP_DMOV: case OP_DMOVC: case OP_DTOF: case OP_FTOD: fail("double precision is not supported"); break;
         default:

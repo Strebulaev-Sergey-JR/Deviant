@@ -1310,6 +1310,7 @@ void Renderer::pushScales(VkPipelineLayout layout) {
 
 void Renderer::reset() {
     endStreams();
+    setPredicate(nullptr, false);
     for (auto& s : stages_) {
         s.code = nullptr;
         for (auto& c : s.constants) c = {};
@@ -1816,6 +1817,21 @@ Renderer::Depths Renderer::depths() const {
     return {write || stencil || (test && (d ? d->compare : VK_COMPARE_OP_LESS) != VK_COMPARE_OP_ALWAYS), write || (stencil && !depth_->readOnly)};
 }
 
+uint32_t Renderer::colourTextures() const {
+    const StageState& s = stages_[int(Stage::Pixel)];
+    const ShaderCode* code = s.code.get();
+    if (!code) return 0;
+    uint32_t out = 0;
+    for (size_t k = 0; k < code->info.bindings.size() && k < 32; k++) {
+        const Binding& b = code->info.bindings[k];
+        if (b.kind != Binding::Kind::Texture) continue;
+        const Srv* view = s.views[b.slot].get();
+        // Where there is none, nothing is read.
+        if (!view || holdsColours(view->View::format.vk)) out |= 1u << k;
+    }
+    return out;
+}
+
 Pipeline* Renderer::choosePipeline() {
     GraphicsKey key;
     memset(&key, 0, sizeof key);
@@ -1835,6 +1851,7 @@ Pipeline* Renderer::choosePipeline() {
     key.layout = layout_.get();
     key.blend = blend_.get();
     key.sampleMask = sampleMask_;
+    key.textures = textures_;
     auto& pixel = key.stages[int(Stage::Pixel)];
     if (key.blend && key.blend->dualSource && pixel && pixel->dualSource) pixel = pixel->dualSource.get();
     for (uint32_t i = 0; i < 8; i++) key.colors[i] = colors_[i] ? colors_[i]->seenAs : VK_FORMAT_UNDEFINED;
@@ -1974,6 +1991,9 @@ bool Renderer::prepareDraw(bool indexed, uint32_t corners, uint32_t instances) {
     }
     if (startCounts_) startQueries();
 
+    // Another kind of texture may want another pipeline, see Wanted.
+    if (stages_[int(Stage::Pixel)].dirty || dirty_ & PIPELINE)
+        if (uint32_t textures = colourTextures(); textures != std::exchange(textures_, textures)) dirty_ |= PIPELINE;
     // One that is only right with certain numbers is asked about each time: a game may write new ones where they are.
     if (const auto& s = stages_[int(Stage::Pixel)]; variant_ || s.dirty || s.moved || dirty_ & PIPELINE)
         if (ShaderCode* variant = chooseVariant(); variant != std::exchange(variant_, variant)) dirty_ |= PIPELINE;
@@ -2514,7 +2534,35 @@ void Renderer::stopQueries() {
     startCounts_ = !active_.empty();
 }
 
+void Renderer::setPredicate(Query* query, bool value) {
+    predicate_ = query;
+    predicateValue_ = value;
+    skipped_.reset();
+}
+
+bool Renderer::skipped() {
+    if (!predicate_) return false;
+    if (skipped_) return *skipped_;
+    Query& query = *predicate_;
+    // One that was never ended, or is being counted again, has nothing to say.
+    if (!query.done || std::any_of(active_.begin(), active_.end(), [&](auto& a) { return a == &query; })) return false;
+    uint64_t submission;
+    {
+        Guard guard(query.lock);
+        submission = query.submission;
+    }
+    // With a hint the chip may draw what it has no answer about yet, which only costs time.
+    if (!(query.desc.MiscFlags & D3D11_QUERY_MISC_PREDICATEHINT) && submission > gpu.completed()) {
+        if (submission >= gpu.recording) flush(meter::Questions);
+        gpu.wait(submission);
+    }
+    bool yes = false;
+    skipped_ = query.verdict(yes) == S_OK && yes == predicateValue_;
+    return *skipped_;
+}
+
 void Renderer::beginQuery(Query& query) {
+    if (predicate_ == &query) skipped_.reset();
     if (!query.spans()) return;
     for (size_t i = 0; i < counts_.size(); i++) {
         if (counts_[i].kind != query.kind() || counts_[i].stream != query.stream()) continue;
@@ -2530,6 +2578,7 @@ void Renderer::beginQuery(Query& query) {
 }
 
 void Renderer::endQuery(Query& query) {
+    if (predicate_ == &query) skipped_.reset();
     if (query.spans()) {
         for (size_t i = 0; i < active_.size(); i++) {
             if (!(active_[i] == &query)) continue;

@@ -114,7 +114,7 @@ public:
     Buffer* buffer() override { return this; }
 
     // An unused place for new contents, so that nobody waits for the chip to be done with the old.
-    // Any thread.
+    // Any thread. Nothing, with nowhere to write to, when there is no memory for another.
     Slice fresh();
     // Makes [slice] what commands from now on see. The recording thread. One that comes [late], out of a
     // list, is not where the thread that draws goes on writing.

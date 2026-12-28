@@ -241,6 +241,8 @@ private:
     void touch(Resource& r);
     // Whether the chip is done with it; waits for that if asked to.
     bool settle(Resource& r, bool wait);
+    // A place for new contents of [buffer], also when there is no memory left. Not of a list.
+    Slice place(Buffer& buffer);
     void replay(CommandList& list);
     void copyRegion(Resource& to, UINT toSubresource, UINT x, UINT y, UINT z, Resource& from, UINT fromSubresource, const D3D11_BOX* box);
     void replaceBuffer(Buffer& buffer, const void* data);
