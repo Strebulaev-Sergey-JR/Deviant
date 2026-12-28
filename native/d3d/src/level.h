@@ -104,7 +104,7 @@ public:
         const bool easy = mean_ < time * 0.95f && float(f.interval) < time * 1.15f;
         const bool room = next < spare || (easy && next * speed_ < spare);
         // Where its speed is not known, now and then it is worth a try. Not where even all of it would be too little.
-        const bool perhaps = next < time * 1.1f && next * speed_ < time && mean_ < time * 0.85f && float(f.interval) < time * 1.15f;
+        const bool perhaps = next < time * 1.1f && next * speed_ < spare && mean_ < time * 0.85f && float(f.interval) < time * 1.15f;
         // How long to wait was learnt in a scene that may be over, after a fight or while something was loaded. When a
         // frame takes clearly less than it did at this very size, that is forgotten.
         if (seen_ >= 16) {
