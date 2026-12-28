@@ -44,6 +44,7 @@ import app.gamedeck.Game
 import app.gamedeck.Games
 import app.gamedeck.Images
 import app.gamedeck.Language
+import app.gamedeck.LogFile
 import app.gamedeck.Memory
 import app.gamedeck.R
 import app.gamedeck.Ready
@@ -574,6 +575,7 @@ class GameActivity : Activity(), Desktop.Events {
         while (true) {
             val seconds = (SystemClock.elapsedRealtime() - began) / 1000
             count()
+            LogFile.trim(wine.log)
             if (paused) {
                 // Android does not say so to a game that it keeps running in the background.
                 if (!visible && !rested && Memory.runningOut(this)) runOnUiThread(::rest)
@@ -933,7 +935,7 @@ class GameActivity : Activity(), Desktop.Events {
         // A start that was called off fails as it is torn down, which is nothing to tell.
         if (cancelled) return@runOnUiThread
         failed = true
-        val log = if (::wine.isInitialized && wine.log.isFile) Secrets.hide(wine.log.readText()).takeLast(3000) else ""
+        val log = if (::wine.isInitialized && wine.log.isFile) Secrets.hide(LogFile.end(wine.log)).takeLast(3000) else ""
         Log.e(TAG, "failed: $raw\n$log")
         // This screen says what happened, so the library does not have to.
         lastRun(this).delete()

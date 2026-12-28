@@ -208,7 +208,7 @@ class Wine(
     fun run(seconds: Long, vararg command: String): String {
         val before = log.length()
         wait(seconds, start(listOf(loader) + command, prefix))
-        return log.readText().drop(before.toInt()).lines().filterNot(OF_WINE::containsMatchIn).joinToString("\n").trim()
+        return LogFile.end(log, from = before).lines().filterNot(OF_WINE::containsMatchIn).joinToString("\n").trim()
     }
 
     /**
