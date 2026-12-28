@@ -19,6 +19,7 @@ import android.widget.TextView
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import app.gamedeck.stores.Store
+import app.gamedeck.local.LocalLibrary
 import app.gamedeck.stores.StoreAccounts
 import app.gamedeck.stores.StoreSignInActivity
 
@@ -66,6 +67,11 @@ class SignInActivity : Activity() {
         for ((store, name) in listOf(Store.EPIC to R.string.store_name_epic, Store.GOG to R.string.store_name_gog)) {
             rows.action(R.drawable.ic_store, name) { startActivityForResult(StoreSignInActivity.intent(this, store), STORE_SIGN_IN) }
         }
+        // Games from the player's own files need no account.
+        rows.action(R.drawable.ic_library, R.string.store_name_local) {
+            LocalLibrary.choose(this)
+            shell()
+        }
         Updater.bind(this, view(R.id.update))
     }
 
@@ -83,7 +89,7 @@ class SignInActivity : Activity() {
     private fun leaveSteam() {
         SignIn.detach()
         steam = false
-        if (StoreAccounts.any(this)) shell() else choose()
+        if (StoreAccounts.any(this) || LocalLibrary.open(this)) shell() else choose()
     }
 
     /** Built only once it is known that nobody is signed in: until then the screen is as empty as the one it makes way for. */
@@ -148,7 +154,7 @@ class SignInActivity : Activity() {
                 SignIn.attach(this, ::render)
                 if (built) Updater.bind(this, view(R.id.update))
             }
-            StoreAccounts.any(this) -> shell()
+            StoreAccounts.any(this) || LocalLibrary.open(this) -> shell()
             else -> choose()
         }
     }

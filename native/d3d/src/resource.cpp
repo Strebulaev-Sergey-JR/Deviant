@@ -106,7 +106,7 @@ Image::~Image() {
         if (handle) gpu->vk.DestroyImage(gpu->device, handle, nullptr);
         if (buffer) gpu->vk.DestroyBuffer(gpu->device, buffer, nullptr);
         gpu->release(memory);
-    });
+    }, memory.size);
 }
 
 SubresourceLayout Image::packed(uint32_t mip) const {
@@ -213,10 +213,14 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
     }
 
     bool failed = false;
-    // What is handed over stays in memory until the next submission, and a game that loads hands over
-    // much between two. Where the phone has none to spare, the rest goes to the chip at once.
-    constexpr VkDeviceSize MOST_STAGED = 48 << 20;
-    const bool alone = shared || (data && gpu.tight && gpu.staged() > MOST_STAGED);
+    // What other devices see is at the chip before this returns.
+    const bool alone = bool(shared);
+    // What is handed over is in memory until the chip has copied it, and a game that loads hands over much
+    // between two submissions: there is room made for it first.
+    VkDeviceSize handed = 0;
+    for (uint32_t i = 0; data && !alone && i < subresources(); i++)
+        if (data[i].pSysMem && i % desc.mips >= dropped) handed += alignUp<VkDeviceSize>(packed(i % desc.mips).size, 16);
+    const Room room(gpu, handed);
     std::vector<std::pair<VkBuffer, Memory>> own;
     auto begin = [&](VkCommandBuffer commands) {
         VkImageMemoryBarrier2 barrier = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
@@ -250,7 +254,7 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
                         to = piece.mapped;
                     }
                 } else {
-                    staging = gpu.stage(l.size, alignment(format));
+                    staging = gpu.stage(l.size, alignment(format), true);
                     from = staging.buffer;
                     to = staging.mapped;
                     copy.bufferOffset = staging.offset;
@@ -395,7 +399,7 @@ void Image::become(VkImage image, const Memory& now, VkFormat as, uint32_t less,
         for (auto v : old) gpu->vk.DestroyImageView(gpu->device, v, nullptr);
         if (handle) gpu->vk.DestroyImage(gpu->device, handle, nullptr);
         gpu->release(memory);
-    });
+    }, memory.size);
     handle = image;
     memory = now;
     instead = as;
@@ -451,7 +455,7 @@ void Image::forgetLittle() {
         for (auto v : old) gpu->vk.DestroyImageView(gpu->device, v, nullptr);
         gpu->vk.DestroyImage(gpu->device, handle, nullptr);
         gpu->release(memory);
-    });
+    }, little.memory.size);
     little = {};
 }
 

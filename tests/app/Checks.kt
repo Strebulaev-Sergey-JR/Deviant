@@ -1,3 +1,5 @@
+import app.gamedeck.local.OwnRules
+import app.gamedeck.local.PieceHasher
 import app.gamedeck.play.Control
 import app.gamedeck.play.Own
 import app.gamedeck.play.Own.STEAM
@@ -33,6 +35,32 @@ private fun starts(bad: Set<Own>): Pair<List<Set<Own>>, Suspects> {
         if (known.suspected(took).isNotEmpty()) known = if (took.any { it in bad }) known.failed(took) else known.good(took)
     }
     return all to known
+}
+
+private fun own() {
+    same("own games' numbers", listOf(-2, -999_999_999, -1_000_000_000, OwnRules.PENDING).map(OwnRules::own), listOf(false, false, true, true))
+    same("a name from a folder", OwnRules.name("Half_Life  GOTY"), "Half Life GOTY")
+    same("a name from a split archive", OwnRules.name("Some.Game.part01.rar"), "Some Game")
+    same("a version stays", OwnRules.name("Game v1.2.zip"), "Game v1.2")
+    same("a name from a 7z in parts", OwnRules.name("game.7z.001"), "game")
+    val programs = listOf("bin/tool.exe" to 90L, "hl_config.exe" to 80L, "HalfLife.exe" to 5L, "other.exe" to 50L)
+    same(
+        "the likeliest program first",
+        OwnRules.rank("Half-Life", programs).map { it.first },
+        listOf("HalfLife.exe", "other.exe", "bin/tool.exe", "hl_config.exe"),
+    )
+    same("the one folder around", OwnRules.top(listOf("Game/a.exe", "Game/data/b")), "Game/")
+    same("files beside a folder", OwnRules.top(listOf("Game/a.exe", "readme.txt")), "")
+    same("nothing there", OwnRules.top(emptyList()), "")
+    val engine = (1..20).map { "engine/$it.dll" to 10L }
+    fun game(name: String) = engine + (1..60).map { "www/$name$it.png" to it.toLong() }
+    same("the same game again", OwnRules.alike(OwnRules.mark(game("a")), OwnRules.mark(game("a") + ("patch.dat" to 1L))), true)
+    same("another game of the same engine", OwnRules.alike(OwnRules.mark(game("a")), OwnRules.mark(game("b"))), false)
+    same("nothing known of one", OwnRules.alike(emptyList(), OwnRules.mark(game("a"))), true)
+    val hasher = PieceHasher(4)
+    hasher.add(ByteArray(3), 0, 3)
+    hasher.add(ByteArray(7), 1, 6)
+    same("pieces of a file", hasher.parts().map { it.offset to it.size }, listOf(0L to 4, 4L to 4, 8L to 1))
 }
 
 private fun requirements() {
@@ -218,6 +246,7 @@ private fun pictures() {
 }
 
 fun main() {
+    own()
     suspects()
     requirements()
     arguments()

@@ -258,6 +258,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Copies and unpacks a game the player adds from their own files. -->
+        <service
+            android:name=".local.ImportService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <receiver
             android:name=".DownloadBoot"
             android:exported="false">

@@ -56,7 +56,7 @@ class StorePage(
         store = next
         root.visibility = View.VISIBLE
         seen = true
-        activity.findViewById<TextView>(R.id.store_title).text = next.fullName
+        activity.findViewById<TextView>(R.id.store_title).text = next.fullName(activity)
         web?.onResume() ?: open(next)
     }
 

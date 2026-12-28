@@ -32,7 +32,12 @@ object StoreAccounts {
     private fun file(context: Context, store: Store) = File(folder(context), "${store.key}.account")
 
     fun connected(context: Context, store: Store): Boolean =
-        if (store == Store.STEAM) SessionStore(context).saved() else file(context, store).isFile
+        when (store) {
+            Store.STEAM -> SessionStore(context).saved()
+            // Own games need no account.
+            Store.LOCAL -> false
+            else -> file(context, store).isFile
+        }
 
     /** Whether a store other than Steam is connected. */
     fun any(context: Context) = connected(context, Store.EPIC) || connected(context, Store.GOG)

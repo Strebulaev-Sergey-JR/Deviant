@@ -53,7 +53,8 @@ case $target in
     export PATH="$work/$TOOLCHAIN/bin:$PATH"
     flags+=(-DUNICODE -D_WIN32_WINNT=0x0A00)
     build arm64ec-w64-mingw32-clang++ "$here"/src/*.cpp
-    arm64ec-w64-mingw32-clang++ -shared -static -s -Wl,--no-insert-timestamp -Wl,-u,_load_config_used -Wl,-Map="$out/engine.map" -o "$out/mono-2.0-bdwgc.dll" "$here/src/embed.def" "$objects"/*.o -lmingwex -lole32 -ladvapi32 -lws2_32
+    arm64ec-w64-mingw32-clang++ -shared -static -s -Wl,--no-insert-timestamp,--file-alignment=4096 -Wl,-u,_load_config_used -Wl,-Map="$out/engine.map" -o "$out/mono-2.0-bdwgc.dll" "$here/src/embed.def" "$objects"/*.o -lmingwex -lole32 -ladvapi32 -lws2_32
+    [[ $(llvm-readobj --file-headers "$out/mono-2.0-bdwgc.dll") == *'FileAlignment: 4096'* ]]
     # The same sources are to make the same file: the app tells one build of the engine from another by it,
     # and translates each game's code anew for another.
     # Wine takes a library for one of its own by this mark behind the header.

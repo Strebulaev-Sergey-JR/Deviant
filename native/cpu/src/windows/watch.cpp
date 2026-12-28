@@ -279,6 +279,9 @@ void Watch::tellOfTranslator(uint64_t now) {
         if (facts.strict) line << LOADS[int(facts.loads)] << " loads and " << STORES[int(facts.stores)] << " stores, ";
         line << uint64_t(__atomic_load_n(&facts.lists, __ATOMIC_RELAXED)) << " modules tell which of them matter";
     }
+    // What of the code was made before anybody asked for it, and how much of that was of use.
+    Line() << "translated code: " << ((counts.words + counts.coldWords) * 4 >> 20) << " MB written, " << (counts.aheadWords * 4 >> 20)
+        << " MB of it ahead; the program came to " << counts.reached << " of " << counts.ahead << " pieces made ahead";
     constexpr uint64_t THOUSANDTH = 1000000;
     Line() << "in the last " << (now - lastTime) / 1000 << "s " << counts.blocks - last.blocks << " of the pieces were made, which took the program's threads "
         << (counts.spent - last.spent) / THOUSANDTH << " ms and " << (counts.waited - last.waited) / THOUSANDTH << " ms of waiting for each other; "

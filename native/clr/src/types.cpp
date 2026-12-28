@@ -357,16 +357,38 @@ void* takeNear(size_t size, size_t align) {
 
 // ---- Assemblies
 
+static std::atomic<u64> copiedBytes, fromFileBytes;
+u64 assemblyBytesCopied() { return copiedBytes.load(std::memory_order_relaxed); }
+u64 assemblyBytesFromFiles() { return fromFileBytes.load(std::memory_order_relaxed); }
+
 Image* openImage(const u8* data, size_t size, bool copy, const char* path, std::string* why) {
-    if (copy) {
-        u8* const own = static_cast<u8*>(malloc(size));
+    // A player often reads a file itself and hands over its bytes, to be copied once more. Where the file
+    // still holds the very same, it serves instead, and takes no memory of its own.
+    const u8* file = nullptr;
+    if (copy && path && *path) {
+        size_t length = 0;
+        const u8* const mapped = sys::mapFile(path, &length);
+        if (mapped && length == size && !memcmp(mapped, data, size)) file = mapped;
+        else if (mapped) sys::unmapFile(mapped, length);
+    }
+    u8* own = nullptr;
+    if (file) {
+        data = file;
+    } else if (copy) {
+        own = static_cast<u8*>(malloc(size));
         memcpy(own, data, size);
         data = own;
     }
     auto* const image = new Image();
     image->path = path ? path : "";
-    if (image->open(data, size, why)) return image;
-    if (copy) free(const_cast<u8*>(data));
+    image->copied = own;
+    if (image->open(data, size, why)) {
+        if (own) copiedBytes += size;
+        if (file) fromFileBytes += size;
+        return image;
+    }
+    free(own);
+    if (file) sys::unmapFile(file, size);
     delete image;
     return nullptr;
 }

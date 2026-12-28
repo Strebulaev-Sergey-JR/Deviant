@@ -3,6 +3,7 @@ package app.gamedeck.stores
 import android.content.Context
 import app.gamedeck.Game
 import app.gamedeck.Library
+import app.gamedeck.local.LocalLibrary
 import app.gamedeck.stores.epic.EpicApi
 import app.gamedeck.stores.gog.GogApi
 import org.json.JSONArray
@@ -59,7 +60,7 @@ object StoreLibrary {
 
     private fun entry(context: Context, appId: Int): Entry? {
         val store = StoreIds.store(appId)
-        if (store == Store.STEAM || !StoreAccounts.connected(context, store)) return null
+        if (store == Store.STEAM || store == Store.LOCAL || !StoreAccounts.connected(context, store)) return null
         return entries(context, store).firstOrNull { it.appId == appId }
     }
 
@@ -89,12 +90,17 @@ object StoreLibrary {
     }
 }
 
-/** The library of all the stores together. [steamId] is null where nobody is signed in to Steam. */
+/** The library of all the stores and the player's own games together. [steamId] is null where nobody is signed in to Steam. */
 object Shelf {
     fun cached(context: Context, steamId: String?): List<Game> =
         steamId?.let { Library.cached(context, it) }.orEmpty() +
-            StoreLibrary.cached(context, Store.EPIC) + StoreLibrary.cached(context, Store.GOG)
+            StoreLibrary.cached(context, Store.EPIC) + StoreLibrary.cached(context, Store.GOG) +
+            LocalLibrary.games(context)
 
     fun owned(context: Context, steamId: String?, appId: Int): Game? =
-        if (appId < 0) StoreLibrary.find(context, appId) else steamId?.let { Library.owned(context, it, appId) }
+        when (StoreIds.store(appId)) {
+            Store.STEAM -> steamId?.let { Library.owned(context, it, appId) }
+            Store.EPIC, Store.GOG -> StoreLibrary.find(context, appId)
+            Store.LOCAL -> LocalLibrary.game(context, appId)
+        }
 }

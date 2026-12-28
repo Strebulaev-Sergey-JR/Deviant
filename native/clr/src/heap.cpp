@@ -575,8 +575,10 @@ void tellReport(u64 began) {
     rounds++;
     longestRound = std::max(longestRound, now - began);
     if (toldAt && now - toldAt < 30 * 10000000ull) return;
-    sys::report(format("%u collections, longest stop %.1f ms, longest collection %.0f ms, %llu MB in use of %llu MB", rounds, double(longestStop) / 1e4,
-        double(longestRound) / 1e4, static_cast<unsigned long long>(usedBytes() >> 20), static_cast<unsigned long long>(heapBytes() >> 20)).c_str());
+    const auto mb = [](u64 bytes) { return static_cast<unsigned long long>(bytes >> 20); };
+    sys::report(format("%u collections, longest stop %.1f ms, longest collection %.0f ms, %llu MB in use of %llu MB; "
+        "code %llu MB, %llu from disk; assemblies %llu MB copied, %llu from files", rounds, double(longestStop) / 1e4, double(longestRound) / 1e4,
+        mb(usedBytes()), mb(heapBytes()), mb(methodCodeBytes()), mb(methodCodeBytesFromDisk()), mb(assemblyBytesCopied()), mb(assemblyBytesFromFiles())).c_str());
     toldAt = now;
     rounds = 0;
     longestStop = longestRound = 0;

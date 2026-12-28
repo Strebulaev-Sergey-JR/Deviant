@@ -163,8 +163,14 @@ class LightSteam private constructor(
     /** What the game's programs find Steam by. */
     val variables get() = mapOf("GAMEDECK_STEAM" to desk.address)
 
-    /** Whether everything is known without which nothing can be said. Asks Steam for what is not. */
-    private fun known(): Boolean {
+    /** What [missing] was after when it last asked Steam, for a report. */
+    private var asking = "what was kept"
+
+    /**
+     * Sees that everything is known without which nothing can be said, and asks Steam for what is not.
+     * Says why that cannot be, for a report, or null where all is there.
+     */
+    private fun missing(): String? {
         try {
             JSONObject(remembered.readText()).let {
                 name = it.getString("name")
@@ -175,18 +181,23 @@ class LightSteam private constructor(
         }
         var facts = SteamFacts.load(context, appId)
         var licence = SteamFacts.licence(context, appId, me)
-        if (facts?.withOthers == true) return false
+        if (facts?.withOthers == true) return WITH_OTHERS
         if (facts != null && licence != null) begin(facts, licence)
         line.start()
         if (facts == null || licence == null || name.isEmpty()) {
-            val link = (if (online()) line.wait(FIRST) else null)?.link ?: return false
+            val wanted = listOfNotNull("of the game".takeIf { facts == null }, "of the licence".takeIf { licence == null }, "the player's name".takeIf { name.isEmpty() }).joinToString()
+            if (!online()) return "the phone had no network, and not all was kept: $wanted"
+            val link = line.wait(FIRST)?.link ?: return "Steam did not answer within $FIRST s, asked for $wanted"
+            asking = "what Steam says of the game"
             if (facts == null) facts = runBlocking { GameContent(link, this).use { SteamFacts.learn(context, link, it, appId, null) } }
-            if (facts.withOthers) return false
+            if (facts.withOthers) return WITH_OTHERS
+            asking = "the licence"
             licence = licence ?: SteamFacts.askLicence(context, link, appId, me) ?: throw NotAllowedException(Language.wrap(context).getString(R.string.not_owned))
         }
+        asking = "to be told of the game"
         if (!known) begin(facts, licence)
         greet()
-        return true
+        return null
     }
 
     private fun begin(facts: SteamFacts, licence: Licence) {
@@ -657,6 +668,8 @@ class LightSteam private constructor(
         /** Seconds between two promises to send later what is left. */
         private const val LATER = 60L
 
+        private const val WITH_OTHERS = "the game is played with others over Steam"
+
         /** In milliseconds. */
         private const val LEFT = 1_500L
         private const val GATHER = 1_000L
@@ -704,14 +717,16 @@ class LightSteam private constructor(
             val light = LightSteam(context, session, appId, lock ?: return null.also { note(context, appId, "it was still busy with another game") })
             var good = false
             try {
-                good = light.known()
-                if (!good) note(context, appId, "what Steam has to be asked for first was not there")
+                val why = light.missing()
+                good = why == null
+                if (why != null) note(context, appId, why)
                 return light.takeIf { good }
             } catch (e: NotAllowedException) {
+                note(context, appId, "Steam does not let the account play it")
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Steam did not say enough", e)
-                note(context, appId, "Steam did not say enough: ${e.javaClass.simpleName} ${e.message.orEmpty().take(120)}")
+                note(context, appId, "it failed at ${light.asking}: ${e.javaClass.simpleName} ${e.message.orEmpty().take(120)}")
                 return null
             } finally {
                 if (!good) light.stop()

@@ -21,6 +21,10 @@
  * free nothing is tried at all. And when the program goes
  * on after it was stopped, what it had in memory is brought back before it asks.
  *
+ * A game that loads can take memory faster than any disk takes it away, and a phone with neither free
+ * memory nor room for compressed memory ends programs. Then a thread that reads or takes much waits
+ * until about as much has been given up, but never for long: see pace_loading().
+ *
  * This is compiled into Wine's ntdll.so, which knows what each page is and has the lock for it. The
  * test beside it stands in for Wine.
  */
@@ -42,6 +46,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
@@ -89,6 +94,14 @@
 #define SLOW        250                  /* a batch that took so long found the phone busy */
 #define LATE        60                   /* and so did a sleep that ended this much after its time */
 #define MOST_AREAS  40000                /* the kernel allows a process 65530 */
+#define LARGE_TAKE  ((size_t)1 << 20)    /* memory taken from which a thread may be held back */
+#define PACE_ONCE   100                  /* milliseconds that it waits at most at a time, */
+#define PACE_SHARE  3000                 /* and of each */
+#define PACE_WINDOW 10000                /* so many. As long without anything given up, */
+#define PACE_OFF    30000                /* and nobody is held back for this long */
+#define PACE_PAUSE  1000                 /* nobody asked for so long: that time is counted anew */
+#define PACE_AHEAD  ((uint64_t)64 << 20) /* the most that those who wait can be owed together */
+#define PACE_NAMES  8                    /* threads that the report names */
 
 enum { FRESH, USED, TRIED, PROBED };     /* what is known of a piece */
 #define KIND   0x03
@@ -143,6 +156,7 @@ static int64_t may_write;                /* bytes this program may still write *
 static uint64_t wrote;
 static uint64_t read_large, read_alike;  /* bytes read from files in large pieces, and see keeper_read() */
 static uint64_t busy;                    /* milliseconds spent writing to the disk */
+static uint64_t spent_copying, spent_writing, spent_replacing;    /* what that is made of */
 static size_t partly;                    /* pieces that were partly compressed, at the last look */
 #ifdef KEEPER_TEST
 extern int keeper_test_crowded;          /* a test cannot fill the machine's swap */
@@ -165,6 +179,18 @@ static int was_stopped;                  /* and was not for long, since the last
 static unsigned int strain;              /* the most that came back in a slice of the last round */
 static unsigned int most_level = 6;      /* how rarely a piece in use is tried again */
 static char state_name[512];
+static int low;                          /* whether little memory is free, at the last look */
+static int pressing;                     /* whether who takes much is to wait */
+static uint64_t freed;                   /* bytes of memory given up */
+static uint64_t owed;                    /* what of that those who wait are waiting for */
+static int64_t off_until;                /* holding back was in vain until then */
+static int64_t stuck_since, held_last;   /* since when nothing was given up, and the last wait */
+static uint64_t stuck_at;
+static uint64_t paced_ms[2], paced_times, paced_gave;
+static struct { char name[16]; uint64_t ms; } paced[PACE_NAMES];
+static pthread_mutex_t paced_lock = PTHREAD_MUTEX_INITIALIZER;
+static __thread int spared;              /* a thread that is never held back */
+static __thread int64_t window_from, window_spent;
 
 /* The compiler must not make calls of these: nothing here may use the program's heap. */
 static int differs( const void *a, const void *b, size_t size ) { return memcmp( a, b, size ); }
@@ -202,6 +228,8 @@ static void sign_of_life(void)
     last_sign = time;
 }
 
+static int weigh(void);
+
 /* Stays away after a batch that [took] so long, and finds out from that and from how late it wakes
  * how long to stay away the next time. */
 static void give_way( int64_t took )
@@ -216,6 +244,7 @@ static void give_way( int64_t took )
         const unsigned int part = left > 200 ? 200 : left;
 
         sign_of_life();
+        weigh();
         rest( part );
         left -= part;
     }
@@ -241,8 +270,18 @@ static uint64_t come_back(void)
 
 enum { WAITED, ASKED, STARTED_AGAIN };
 
-/* Waits for some rounds, unless the app asks for all of the memory or the program was stopped and
- * goes on now. Meanwhile it is seen how much comes back at once. */
+/* How much memory the phone has left, for whatever reason. */
+enum { SHORT, ENOUGH, PLENTY };
+
+static int left_of_memory(void);
+
+/* what the last round found, which is why the wait after it is as long as it is */
+static int decided_level, decided_crowded;
+
+/* Waits for some rounds, unless the app asks for all of the memory, the program was stopped and
+ * goes on now, or the phone has become shorter of memory than it was when the wait was decided on:
+ * a game that loads can fill the phone while a long wait runs out. Meanwhile it is seen how much
+ * comes back at once. */
 static int wait_for( unsigned int rounds )
 {
     const unsigned int round = crowded ? pace / 5 : pace;
@@ -255,6 +294,7 @@ static int wait_for( unsigned int rounds )
         sign_of_life();
         if (was_stopped) return STARTED_AGAIN;
         if (asked_to_rest && *asked_to_rest != rest_seen) return ASKED;
+        if (weigh() < decided_level || (crowded && !decided_crowded)) break;
         rest( slice );
         after = come_back();
         if (after - before > strain) strain = after - before;
@@ -303,14 +343,136 @@ int keeper_moves( const void *addr )
     return piece && (__atomic_load_n( &piece->state, __ATOMIC_ACQUIRE ) & EVER);
 }
 
+static void stop_pacing( int64_t time )
+{
+    int64_t until = __atomic_load_n( &off_until, __ATOMIC_RELAXED );
+
+    /* counted once, however many find it out at the same time */
+    if (time < until || !__atomic_compare_exchange_n( &off_until, &until, time + PACE_OFF, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED )) return;
+    __atomic_add_fetch( &paced_gave, 1, __ATOMIC_RELAXED );
+}
+
+/* What draws, sounds or talks to others must not wait. Windows' names for threads are Linux's too. */
+static int must_not_wait( const char *name )
+{
+    static const char *const names[] = { "audio", "sound", "fmod", "wwise", "xaudio", "mixer", "gfx",
+                                         "render", "rhi", "network", "socket" };
+    char lower[16];
+    unsigned int i;
+
+    for (i = 0; i < sizeof(lower) - 1 && name[i]; i++)
+        lower[i] = name[i] >= 'A' && name[i] <= 'Z' ? name[i] - 'A' + 'a' : name[i];
+    lower[i] = 0;
+    for (i = 0; i < sizeof(names) / sizeof(*names); i++) if (strstr( lower, names[i] )) return 1;
+    return 0;
+}
+
+/* The report names who waited. Its words are parted by spaces, so a name has none. */
+static void tell_of_wait( const char *name, uint64_t ms )
+{
+    char word[16];
+    unsigned int i;
+
+    for (i = 0; i < sizeof(word) - 1 && name[i]; i++) word[i] = (unsigned char)name[i] > ' ' ? name[i] : '_';
+    word[i] = 0;
+    /* Wine stops a thread wherever it is, with this lock too: nobody may wait for it. A name goes
+     * untold then. */
+    if (pthread_mutex_trylock( &paced_lock )) return;
+    for (i = 0; i < PACE_NAMES - 1; i++) if (!paced[i].name[0] || !strcmp( paced[i].name, word )) break;
+    /* the last is for all who found no room */
+    strcpy( paced[i].name, i < PACE_NAMES - 1 ? word : "others" );
+    paced[i].ms += ms;
+    pthread_mutex_unlock( &paced_lock );
+}
+
+/* A thread has just read, or is about to take, [size] bytes. While there is hardly room for them it
+ * waits here until about as much has been given up. No lock of ours or of Wine's is held, but the
+ * program's own cannot all be known: so no wait is long, and no thread waits for much of the time.
+ * The main thread, which in most programs has the window and draws, is never held back. */
+static void pace_loading( size_t size, int taking )
+{
+    const int error = errno;
+    char name[16] = "";
+    int64_t from, spent, most;
+    uint64_t have, before, target;
+
+    if (!__atomic_load_n( &pressing, __ATOMIC_RELAXED ) || spared || gettid() == getpid()) return;
+    from = milliseconds();
+    if (from < __atomic_load_n( &off_until, __ATOMIC_RELAXED )) return;
+    have = __atomic_load_n( &freed, __ATOMIC_RELAXED );
+    /* The wait was in vain where nothing was given up through all the time that some waited. It is
+     * counted anew after a pause, in which nobody asked. */
+    if (have != __atomic_load_n( &stuck_at, __ATOMIC_RELAXED ) ||
+        from - __atomic_load_n( &held_last, __ATOMIC_RELAXED ) > PACE_PAUSE)
+        __atomic_store_n( &stuck_since, 0, __ATOMIC_RELAXED );
+    else if (__atomic_load_n( &stuck_since, __ATOMIC_RELAXED ) &&
+             from - __atomic_load_n( &stuck_since, __ATOMIC_RELAXED ) >= PACE_SHARE)
+    {
+        stop_pacing( from );
+        return;
+    }
+    if (from - window_from >= PACE_WINDOW)
+    {
+        window_from = from;
+        window_spent = 0;
+    }
+    if (window_spent >= PACE_SHARE) return;
+    prctl( PR_GET_NAME, name, 0, 0, 0 );
+    if (must_not_wait( name ) || !keeper_may_wait())
+    {
+        errno = error;
+        return;
+    }
+    /* only who really waits starts that time */
+    if (!__atomic_load_n( &stuck_since, __ATOMIC_RELAXED ))
+    {
+        __atomic_store_n( &stuck_at, have, __ATOMIC_RELAXED );
+        __atomic_store_n( &stuck_since, from, __ATOMIC_RELAXED );
+        __atomic_store_n( &held_last, from, __ATOMIC_RELAXED );
+    }
+    /* each waits for its own share, or many threads would pass on what was given up for one */
+    before = __atomic_load_n( &owed, __ATOMIC_RELAXED );
+    do
+    {
+        target = before < have ? have : before > have + PACE_AHEAD ? have + PACE_AHEAD : before;
+        target += size;
+    }
+    while (!__atomic_compare_exchange_n( &owed, &before, target, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED ));
+
+    most = PACE_SHARE - window_spent < PACE_ONCE ? PACE_SHARE - window_spent : PACE_ONCE;
+    do
+    {
+        rest( 5 );
+        spent = milliseconds() - from;
+    }
+    while (spent < most && __atomic_load_n( &freed, __ATOMIC_RELAXED ) < target &&
+           __atomic_load_n( &pressing, __ATOMIC_RELAXED ));
+
+    window_spent += spent;
+    __atomic_store_n( &held_last, from + spent, __ATOMIC_RELAXED );
+    __atomic_add_fetch( &paced_ms[taking], spent, __ATOMIC_RELAXED );
+    __atomic_add_fetch( &paced_times, 1, __ATOMIC_RELAXED );
+    tell_of_wait( name, spent );
+    errno = error;
+}
+
 /* How much of what a program reads could be pages of the file in place of a copy: that needs the
- * memory to lie in its pages as what is read lies in the file's. Only told, for the report. */
+ * memory to lie in its pages as what is read lies in the file's. Only told, for the report. And what
+ * has been read is in memory now, so whoever read it may have to wait. */
 void keeper_read( const void *buffer, uint64_t offset, size_t size )
 {
     if (size < PIECE) return;
     __atomic_add_fetch( &read_large, size, __ATOMIC_RELAXED );
     if (!(((uintptr_t)buffer ^ offset) & (PAGE - 1))) __atomic_add_fetch( &read_alike, size, __ATOMIC_RELAXED );
+    pace_loading( size, 0 );
 }
+
+void keeper_take( size_t size )
+{
+    if (size >= LARGE_TAKE) pace_loading( size, 1 );
+}
+
+void keeper_spare(void) { spared = 1; }
 
 /* Has memory compressed. Kernels before 5.4 cannot be asked with madvise(), but those of many
  * phones have a file for it. */
@@ -411,9 +573,6 @@ static size_t read_areas(void)
     return lines;
 }
 
-/* How much memory the phone has left, for whatever reason. */
-enum { SHORT, ENOUGH, PLENTY };
-
 static int left_of_memory(void)
 {
     uintptr_t total = 0, available = 0, swap = 0, swap_free = 0;
@@ -432,6 +591,10 @@ static int left_of_memory(void)
     if (keeper_test_crowded) crowded = 1;
 #endif
     tight = available && available < total / 10;
+    low = available && available < total / 6;
+#ifdef KEEPER_TEST
+    if (keeper_test_crowded) low = 1;
+#endif
     if (crowded || (available && available < total / 6)) return SHORT;
     /* With a quarter of it free nothing is won by having less in it, and what is taken out costs
      * time when it is needed again. */
@@ -502,6 +665,23 @@ static uint64_t sum_of( const void *data, size_t size )
     return sum ? sum : 1;
 }
 
+/* Whether who takes much memory is to wait: with hardly any free and hardly room for compressed
+ * memory, and only as long as the disk can take more, or waiting would be in vain. */
+static int weigh(void)
+{
+    const int level = left_of_memory();
+    int press;
+
+    press = crowded && low;
+    if (press && (may_write <= BATCH * PIECE || !has_room( BATCH * PIECE )))
+    {
+        stop_pacing( milliseconds() );
+        press = 0;
+    }
+    __atomic_store_n( &pressing, press, __ATOMIC_RELAXED );
+    return level;
+}
+
 /* Writes a piece to its place, but not the pages that are there already. A page that still belongs
  * to the file after it was copied was not altered before that. The sum is for the case that something
  * else has taken the place of the piece in the meantime. */
@@ -536,8 +716,9 @@ static int write_piece( uintptr_t addr, const char *copy, int known, int *writte
 static void move( const uintptr_t *addrs, unsigned int count )
 {
     unsigned int i;
-    int written = 0;
+    int written = 0, failed;
     char zero[BATCH], good[BATCH];
+    int64_t from;
 
     sign_of_life();
     for (i = 0; i < count; i++)
@@ -552,13 +733,22 @@ static void move( const uintptr_t *addrs, unsigned int count )
             continue;
         }
         keeper_let_go();
-        if (!take_copy( copy, addrs[i] )) continue;
+        from = milliseconds();
+        state = take_copy( copy, addrs[i] );
+        spent_copying += milliseconds() - from;
+        if (!state) continue;
         if ((zero[i] = good[i] = is_zero( copy, PIECE ))) continue;
         state = find_piece( addrs[i], 1 )->state;
+        from = milliseconds();
         good[i] = write_piece( addrs[i], copy, (state & (MOVED | LOST)) == MOVED, &written );
+        spent_writing += milliseconds() - from;
     }
     /* what did not get there must not be relied on */
-    if (written && fdatasync( file )) return;
+    from = milliseconds();
+    failed = written && fdatasync( file );
+    spent_writing += milliseconds() - from;
+    if (failed) return;
+    from = milliseconds();
     setpriority( PRIO_PROCESS, 0, 0 );
     for (i = 0; i < count; i++)
     {
@@ -573,12 +763,14 @@ static void move( const uintptr_t *addrs, unsigned int count )
             if ((piece->state & KIND) == USED) piece->round = now + (2u << (piece->level < 6 ? piece->level : 6));
             continue;
         }
+        __atomic_add_fetch( &freed, PIECE, __ATOMIC_RELAXED );
         if (!zero[i]) __atomic_or_fetch( &piece->state, MOVED | SEEN, __ATOMIC_ACQ_REL );
         /* if it is there at the next look, the program wanted it back */
         piece->state = (piece->state & ~KIND) | TRIED;
         piece->round = now;
     }
     setpriority( PRIO_PROCESS, 0, 15 );
+    spent_replacing += milliseconds() - from;
     for (i = 0; written && i < count; i++)
         if (good[i] && !zero[i]) posix_fadvise( file, place_of( addrs[i] ), PIECE, POSIX_FADV_DONTNEED );
     madvise( copies, BATCH * PIECE, MADV_DONTNEED );
@@ -853,12 +1045,30 @@ done:
 /* What the app shows of each program. */
 static void tell( const struct round_counts *counts, size_t kept )
 {
-    int fd, count = snprintf( text, 512, "held %zu compressed %zu disk %zu left %lld rests %u way %d wrote %llu crowded %d gap %u read %llu alike %llu busy %llu partly %zu\n", counts->held * 4,
+    unsigned int i;
+    int fd, count = snprintf( text, 1024, "held %zu compressed %zu disk %zu left %lld rests %u way %d wrote %llu crowded %d gap %u read %llu alike %llu busy %llu partly %zu\n", counts->held * 4,
                               counts->compressed * 4, kept * 64, (long long)(may_write >> 10), rests, way, (unsigned long long)(wrote >> 10), crowded,
                               crowded && gap > GAP_CROWDED ? GAP_CROWDED : gap,
                               (unsigned long long)(__atomic_load_n( &read_large, __ATOMIC_RELAXED ) >> 10),
                               (unsigned long long)(__atomic_load_n( &read_alike, __ATOMIC_RELAXED ) >> 10),
                               (unsigned long long)busy, partly * 64 );
+
+    /* how long threads were held back while reading and while taking memory, and which */
+    count--;    /* in place of the end of the line */
+    count += snprintf( text + count, 1024 - count, " paced_read %llu paced_take %llu paced_times %llu paced_gave %llu",
+                       (unsigned long long)__atomic_load_n( &paced_ms[0], __ATOMIC_RELAXED ),
+                       (unsigned long long)__atomic_load_n( &paced_ms[1], __ATOMIC_RELAXED ),
+                       (unsigned long long)__atomic_load_n( &paced_times, __ATOMIC_RELAXED ),
+                       (unsigned long long)__atomic_load_n( &paced_gave, __ATOMIC_RELAXED ) );
+    if (!pthread_mutex_trylock( &paced_lock ))
+    {
+        for (i = 0; i < PACE_NAMES && paced[i].name[0]; i++)
+            count += snprintf( text + count, 1024 - count, " by:%s %llu", paced[i].name, (unsigned long long)paced[i].ms );
+        pthread_mutex_unlock( &paced_lock );
+    }
+    count += snprintf( text + count, 1024 - count, " copying %llu writing %llu replacing %llu",
+                       (unsigned long long)spent_copying, (unsigned long long)spent_writing, (unsigned long long)spent_replacing );
+    text[count++] = '\n';
 
     if ((fd = open( state_name, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600 )) == -1) return;
     if (write( fd, text, count ) == count && ftruncate( fd, count )) {}
@@ -870,13 +1080,14 @@ static void *keep( void *arg )
     size_t budget = 4096, most = 0, held = 0, i;
     unsigned int times = 1;
     int idle = 0, why;
+    int64_t waited = 0;
     static const struct round_counts nothing;
 
     setpriority( PRIO_PROCESS, 0, 15 );
     /* the app sees from now on that there is somebody to ask */
     tell( &nothing, 0 );
     why = wait_for( 3 );
-    for (;; why = wait_for( times ))
+    for (;; waited = milliseconds(), why = wait_for( times ), waited = milliseconds() - waited)
     {
         struct round_counts counts = { 0, 0, 0, 0 };
         size_t lines, left, all, kept, given;
@@ -915,7 +1126,14 @@ static void *keep( void *arg )
         memory = left_of_memory();
         /* how many rounds a piece must not be missed before it goes to the disk */
         wait = crowded ? 2 : memory == SHORT ? 3 : 6;
-        if (may_write < FIRST_WRITE) may_write += HOUR_WRITE / 3600000 * (crowded ? pace / 5 : pace) * times;
+        if (may_write < FIRST_WRITE)
+        {
+            /* a wait that ended early earns only what has passed */
+            const int64_t meant = (int64_t)(crowded ? pace / 5 : pace) * times;
+            may_write += HOUR_WRITE / 3600000 * (waited < meant ? waited : meant);
+        }
+        decided_level = memory;
+        decided_crowded = crowded;
         /* the aim is a quarter of what it once took: above that it is tried harder */
         most_level = held * 4 > most ? 4 : 6;
         left = given = memory == PLENTY ? 0 : budget;
@@ -961,6 +1179,8 @@ static void *keep( void *arg )
         /* no way to have memory compressed on this phone */
         if (now > 8 && memory != PLENTY && counts.held > 4096 && !counts.compressed && !kept && ++idle > 40)
         {
+            /* nothing will be given up any more */
+            __atomic_store_n( &pressing, 0, __ATOMIC_RELAXED );
             /* the app shall not wait for this one */
             unlink( state_name );
             return NULL;

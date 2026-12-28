@@ -1,5 +1,6 @@
 LIBRARY mono-2.0-bdwgc.dll
 EXPORTS
+    gamedeck_image_is_copy
     mono_add_internal_call
     mono_array_addr_with_size
     mono_array_class_get

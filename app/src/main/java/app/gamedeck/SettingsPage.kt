@@ -22,6 +22,7 @@ import android.widget.TextView
 import android.widget.Toast
 import android.graphics.BitmapFactory
 import android.net.Uri
+import app.gamedeck.local.LocalLibrary
 import app.gamedeck.play.Report
 import app.gamedeck.stores.Shelf
 import app.gamedeck.stores.Store
@@ -122,7 +123,7 @@ class SettingsPage(
         }
 
         rows.group(R.string.stores)
-        for (store in Store.entries) {
+        for (store in Store.entries - Store.LOCAL) {
             rows.action(
                 R.drawable.ic_store, activity.storeName(store), opens = false,
                 value = { activity.accountName(store, session) ?: activity.getString(R.string.store_connect) },
@@ -130,7 +131,7 @@ class SettingsPage(
                 if (activity.accountName(store, session) == null) {
                     connect(store)
                 } else {
-                    activity.ask(activity.getString(R.string.store_sign_out_question, store.fullName), R.string.sign_out) { disconnect(store) }
+                    activity.ask(activity.getString(R.string.store_sign_out_question, store.fullName(activity)), R.string.sign_out) { disconnect(store) }
                 }
             }
         }
@@ -337,7 +338,7 @@ class SettingsPage(
             }
             .setNegativeButton(R.string.kept_saves) { _, _ ->
                 val app = activity.applicationContext
-                activity.showKeptSaves(worker) { Shelf.owned(app, session?.steamId, it)?.name ?: it.toString() }
+                activity.showKeptSaves(worker) { Shelf.owned(app, session?.steamId, it)?.name ?: LocalLibrary.find(app, it)?.name ?: it.toString() }
             }
         if (games.isEmpty()) {
             dialog.setMessage(R.string.none_on_phone)

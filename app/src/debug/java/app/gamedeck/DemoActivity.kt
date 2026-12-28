@@ -3,6 +3,9 @@ package app.gamedeck
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import app.gamedeck.local.LocalLibrary
+import app.gamedeck.local.OwnGame
+import app.gamedeck.local.OwnRules
 import app.gamedeck.steam.SteamPage
 import org.json.JSONArray
 import org.json.JSONObject
@@ -45,6 +48,17 @@ class DemoActivity : Activity() {
             File(folder, "$id.done").writeText("")
         }
         File(folder, "413150").mkdirs()
+        // A game of the player's own, as the last one played, where its screens are to be looked at.
+        File(filesDir, "library-local.json").delete()
+        if (intent.getBooleanExtra("own", false)) {
+            val id = OwnRules.FIRST
+            LocalLibrary.put(this, OwnGame(id, "demo", "My own adventure", warned = true))
+            File(folder, "$id").mkdirs()
+            File(folder, "$id/Adventure.exe").writeText("")
+            File(folder, "$id.done").writeText("")
+            File(filesDir, "played").mkdirs()
+            File(filesDir, "played/$id").writeText("600\n${now + 60}")
+        }
         Downloads.publish(Download(413150, "Stardew Valley", 210_000_000, 640_000_000))
         SteamPage.stand = { DemoTalks() }
         startActivity(Intent(this, ShellActivity::class.java))

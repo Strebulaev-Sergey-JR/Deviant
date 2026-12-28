@@ -23,6 +23,8 @@ object DeviceNeeds {
             Store.STEAM -> steam(appId)
             Store.GOG -> gog(context, appId)
             Store.EPIC -> epic(context, appId)
+            // Nothing says it.
+            Store.LOCAL -> Needs(windows = true, virtualReality = false, guard = null, memory = null, directX = null)
         }
         file(context, appId).apply { parentFile?.mkdirs() }.writeText(
             JSONObject().put("windows", found.windows).put("vr", found.virtualReality).put("guard", found.guard)

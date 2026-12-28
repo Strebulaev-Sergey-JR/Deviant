@@ -30,6 +30,11 @@ object EpicLaunch {
     /** Where the game is given the paper of its ownership, inside Windows. */
     private const val TOKENS = "users/Public/Documents/EpicTokens"
 
+    /** Takes out of Windows what a start of an Epic game left there. */
+    fun forget(wine: Wine) {
+        File(wine.prefix, "drive_c/$TOKENS").deleteRecursively()
+    }
+
     /** Once its files are there: writes down which program it is. */
     fun installed(context: Context, appId: Int) {
         val program = StoreFiles.read(context, appId).optString("exe").replace('\\', '/').trimStart('/')

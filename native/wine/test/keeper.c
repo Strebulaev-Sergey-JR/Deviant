@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -52,6 +53,9 @@ int keeper_hold( void *addr, size_t size, int *prot )
 }
 
 void keeper_let_go(void) { pthread_mutex_unlock( &lock ); }
+
+static __thread int refused;             /* as a thread that holds the loader's lock */
+int keeper_may_wait(void) { return !refused; }
 
 static int prot_of( const char *addr )
 {
@@ -150,7 +154,7 @@ static void *churn( void *arg )
 
 static size_t field( const char *name )
 {
-    static char text[512];
+    static char text[1024];
     char path[512], *at;
     int count;
     FILE *f;
@@ -282,6 +286,101 @@ static int crowded_run( int seconds )
     return failures != 0;
 }
 
+static unsigned int since( const struct timespec *from )
+{
+    struct timespec to;
+
+    clock_gettime( CLOCK_MONOTONIC, &to );
+    return (to.tv_sec - from->tv_sec) * 1000 + (to.tv_nsec - from->tv_nsec) / 1000000;
+}
+
+enum { READS, TAKES, READS_LITTLE, TAKES_LITTLE, REFUSED, SPARED };
+
+/* A thread of a program that loads, and the longest it was held at once. */
+struct loader { const char *name; int how, once; unsigned int longest, calls; };
+
+static void *load( void *arg )
+{
+    struct loader *l = arg;
+
+    prctl( PR_SET_NAME, l->name, 0, 0, 0 );
+    refused = l->how == REFUSED;
+    if (l->how == SPARED) keeper_spare();
+    do
+    {
+        struct timespec from;
+        unsigned int took;
+
+        clock_gettime( CLOCK_MONOTONIC, &from );
+        if (l->how == TAKES) keeper_take( MB );
+        else if (l->how == TAKES_LITTLE) keeper_take( PIECE );
+        else keeper_read( NULL, 0, l->how == READS_LITTLE ? 4096 : PIECE );
+        took = since( &from );
+        if (took > l->longest) l->longest = took;
+        l->calls++;
+        usleep( 1000 );
+    } while (!l->once && !stop);
+    return NULL;
+}
+
+static unsigned int held_for( const char *name, int how )
+{
+    struct loader l = { name, how, 1, 0, 0 };
+    pthread_t thread;
+
+    pthread_create( &thread, NULL, load, &l );
+    pthread_join( thread, NULL );
+    return l.longest;
+}
+
+/* Memory is short and nothing can be given up: who loads is held back, but not for long, others not
+ * at all, and soon nobody is, as it is in vain. */
+static int paced_run(void)
+{
+    struct loader loaders[3] = { { "loader one", READS, 0, 0, 0 }, { "loader two", READS, 0, 0, 0 }, { "loader three", TAKES, 0, 0, 0 } };
+    pthread_t threads[3];
+    struct timespec from;
+    char path[512], text[1024] = "";
+    FILE *f;
+    int i;
+
+    keeper_test_crowded = 1;
+    keeper_start();
+    sleep( 1 );
+    clock_gettime( CLOCK_MONOTONIC, &from );
+    keeper_read( NULL, 0, PIECE );
+    keeper_take( MB );
+    check( "the main thread is not held back", since( &from ) < 50 );
+    check( "nor one that others wait for", held_for( "busy", REFUSED ) < 50 );
+    check( "nor one of the sound", held_for( "FMOD mixer thre", READS ) < 50 );
+    check( "nor one that draws", held_for( "UnityGfxDeviceW", TAKES ) < 50 );
+    check( "nor one that talks over the network", held_for( "worker", SPARED ) < 50 );
+    check( "nor who reads little", held_for( "worker", READS_LITTLE ) < 50 );
+    check( "nor who takes little", held_for( "worker", TAKES_LITTLE ) < 50 );
+    for (i = 0; i < 3; i++) pthread_create( &threads[i], NULL, load, &loaders[i] );
+    sleep( 5 );
+    stop = 1;
+    for (i = 0; i < 3; i++) pthread_join( threads[i], NULL );
+    for (i = 0; i < 3; i++)
+    {
+        printf( "       %s: %u calls, %u ms at most\n", loaders[i].name, loaders[i].calls, loaders[i].longest );
+        check( "who loads is held back, and not for long", loaders[i].longest >= 50 && loaders[i].longest < 400 );
+    }
+    /* about thirty calls wait in three seconds, thousands go through in the other two */
+    check( "nobody is held once that was in vain", held_for( "worker", READS ) < 50 && loaders[0].calls > 500 );
+    check( "which is counted", field( "paced_gave " ) == 1 );
+    check( "so is the waiting", field( "paced_read " ) > 1000 && field( "paced_take " ) > 500 && field( "paced_times " ) > 20 );
+    snprintf( path, sizeof(path), "%s/state-%u", getenv( "GAMEDECK_KEEP" ), (unsigned int)getpid() );
+    if ((f = fopen( path, "r" )))
+    {
+        text[fread( text, 1, sizeof(text) - 1, f )] = 0;
+        fclose( f );
+    }
+    check( "and who waited", strstr( text, "by:loader_three " ) != NULL );
+    printf( "%d failed\n", failures );
+    return failures != 0;
+}
+
 int main( int argc, char **argv )
 {
     struct sigaction action = { .sa_sigaction = fault, .sa_flags = SA_SIGINFO };
@@ -298,6 +397,7 @@ int main( int argc, char **argv )
     pthread_mutex_init( &lock, &attr );
     sigaction( SIGSEGV, &action, NULL );
     if (argc > 2 && !strcmp( argv[2], "crowded" )) return crowded_run( seconds );
+    if (argc > 2 && !strcmp( argv[2], "paced" )) return paced_run();
 
     never = take( NEVER, PROT_READ | PROT_WRITE );
     for (n = 0; n < NEVER * MB / 8; n++) ((uint64_t *)never)[n] = value( n );

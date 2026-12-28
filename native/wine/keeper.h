@@ -11,10 +11,17 @@ extern void keeper_start(void);
 extern int keeper_moves( const void *addr );
 /* A program has read this much of a file into its memory. */
 extern void keeper_read( const void *buffer, uint64_t offset, size_t size );
+/* A program is about to take this much memory. Both may hold the thread back for a moment, so
+ * neither is called with a lock held. */
+extern void keeper_take( size_t size );
+/* The calling thread does what must never be held back. */
+extern void keeper_spare(void);
 
 /* What Wine does for it: takes the lock if all of the range is the program's plain memory. */
 extern int keeper_hold( void *addr, size_t size, int *prot );
 extern void keeper_let_go(void);
+/* Whether the calling thread may be held back: not one that others wait for. */
+extern int keeper_may_wait(void);
 
 struct kept_code;
 extern struct kept_code *kept_code_open( int source, int64_t offset, size_t size );
