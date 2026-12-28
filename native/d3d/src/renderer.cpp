@@ -286,7 +286,7 @@ void Renderer::frameEnds() {
     if (timing_) {
         timing_ = false;
         timedIn_ = gpu.recording - 1;
-    } else if (meter::wanted() && timedPeriod_ != meter::period && timed_.empty()) {
+    } else if (meter::wanted() && meter::detailed() && timedPeriod_ != meter::period && timed_.empty()) {
         timedPeriod_ = meter::period;
         timing_ = true;
     }
@@ -1351,9 +1351,10 @@ void Renderer::setConstants(Stage stage, uint32_t slot, Constants c) {
     auto& s = stages_[int(stage)];
     if (s.constants[slot] == c) return;
     if (c.buffer) c.buffer->stages |= 1u << int(stage);
+    // Another part of the same buffer uses nothing that was not looked at already.
+    look_ |= !(s.constants[slot].buffer == c.buffer.get());
     s.constants[slot] = std::move(c);
     s.moved = true;
-    look_ = true;
 }
 void Renderer::setView(Stage stage, uint32_t slot, Srv* view) {
     auto& s = stages_[int(stage)];
