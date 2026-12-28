@@ -20,6 +20,7 @@ class Wine(
     private val extra: Map<String, String> = emptyMap(),
     private val store: String = "windows",
     private val saving: Boolean = true,
+    logName: String = "wine.log",
 ) {
     private val runtime = WindowsRuntime.folder(context)
     private val base = File(context.filesDir, "wine")
@@ -28,7 +29,7 @@ class Wine(
     private val temp = File(context.cacheDir, "wine")
     // Kept with the app's files: Android empties caches when space runs short, and then games stutter again.
     private val shaders = File(context.filesDir, "shaders")
-    val log = File(base, "wine.log")
+    val log = File(base, logName)
 
     /** Makes the folder that Windows programs see as their computer. Slow the first time only. */
     fun prepare() {

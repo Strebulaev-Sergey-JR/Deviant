@@ -90,7 +90,9 @@ object CSharp {
         val verdict = File(folder, "verdict")
         verdict.delete()
         // Wine takes ours in place of the game's by this.
-        val wine = Wine(context, overrides(own))
+        // A log of its own: in the game's one, a check that crashed would pass for a crash of the game.
+        val wine = Wine(context, overrides(own), logName = "csharp.log")
+        wine.log.delete()
         if (setUp) wine.prepare()
         val until = SystemClock.elapsedRealtime() + LONGEST
         var answered = false
@@ -99,6 +101,7 @@ object CSharp {
             val ended = wine.watch(
                 listOf(File(own, CHECK), scripts.engine, scripts.code, scripts.player, folder).map { Wine.windowsPath(it) },
             ) {
+                // One that only took too long was not left: it has its answer.
                 wasLeft = left()
                 wasLeft || SystemClock.elapsedRealtime() > until
             }
