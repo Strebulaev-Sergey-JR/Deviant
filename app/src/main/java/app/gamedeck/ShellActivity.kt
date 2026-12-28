@@ -418,11 +418,12 @@ class ShellActivity : Activity() {
         val name = ran.substringAfter('\n')
         // Read from the file's time, so before it goes.
         val broke = GameActivity.endedBadly(this)
+        val memory = GameActivity.outOfMemory(this)
         lastRun.delete()
         // A game the player left by its own menu is nothing to report.
         if (!broke) return
         val dialog = AlertDialog.Builder(this)
-            .setMessage(getString(R.string.closed_early, name))
+            .setMessage(getString(if (memory) R.string.closed_for_memory else R.string.closed_early, name))
             .setNeutralButton(R.string.send_report) { _, _ -> Report.send(this, name) }
             .setNegativeButton(R.string.close, null)
         val appId = ran.substringBefore('\n').toIntOrNull()

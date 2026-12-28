@@ -253,6 +253,7 @@
     <string name="hide_details">Ayrıntıları gizle</string>
     <string name="close">Kapat</string>
     <string name="closed_early">%1$s kapandı. Kendiliğinden kapandıysa rapor gönder.</string>
+    <string name="closed_for_memory">%1$s kapandı: telefonun belleği tükendi. Diğer uygulamaları kapatın veya başlatma ayarlarından doku kalitesini düşürün.</string>
     <string name="play_again">Yeniden başlat</string>
     <string name="game_menu">Oyun menüsü</string>
     <string name="resume_game">Oyuna dön</string>

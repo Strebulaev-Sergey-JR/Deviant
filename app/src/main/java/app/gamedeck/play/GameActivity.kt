@@ -1268,6 +1268,13 @@ class GameActivity : Activity(), Desktop.Events {
             return Parts.broke(File(context.filesDir, "wine/wine.log"))
         }
 
+        /** Whether Android ended the last game's process to get memory. To be asked before [lastRun] is deleted. */
+        fun outOfMemory(context: Context): Boolean {
+            val began = lastRun(context).lastModified()
+            return context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 16)
+                .firstOrNull { it.processName.endsWith(":game") && it.timestamp >= began }?.reason == ApplicationExitInfo.REASON_LOW_MEMORY
+        }
+
         /** True while the game's process is alive, as when the player has only switched away from it. */
         fun running(context: Context) = context.getSystemService(android.app.ActivityManager::class.java)
             .runningAppProcesses.orEmpty().any { it.processName.endsWith(":game") }

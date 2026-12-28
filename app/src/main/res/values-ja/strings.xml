@@ -253,6 +253,7 @@
     <string name="hide_details">詳細を隠す</string>
     <string name="close">閉じる</string>
     <string name="closed_early">%1$s が終了しました。勝手に終了した場合は、レポートを送信してください。</string>
+    <string name="closed_for_memory">%1$s は終了しました。端末のメモリが不足しました。他のアプリを閉じるか、起動設定でテクスチャの品質を下げてください。</string>
     <string name="play_again">もう一度起動</string>
     <string name="game_menu">ゲームメニュー</string>
     <string name="resume_game">ゲームに戻る</string>

@@ -2,6 +2,7 @@ package app.gamedeck.play
 
 import android.app.Activity
 import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.app.GameManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -107,19 +108,19 @@ object Report {
     fun sample(context: Context, seconds: Long, running: List<WineProgram>) {
         val memory = ActivityManager.MemoryInfo()
         context.getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
-        var compressed = 0L
         var disk = 0L
+        // Name, what it holds in memory and what of it is compressed: the second may be many times the first.
         val programs = running.map { program ->
             val status = read(File("/proc/${program.pid}/status"))
-            compressed += count(status, "VmSwap")
             disk += Savings.of(context, program.pid)["disk"] ?: 0L
-            program.name to count(status, "VmRSS")
+            Triple(program.name, count(status, "VmRSS"), count(status, "VmSwap"))
         }
         val held = programs.sumOf { it.second }
-        val largest = programs.sortedByDescending { it.second }.take(4)
-            .joinToString { "${it.first} ${it.second shr 10}" }
+        val compressed = programs.sumOf { it.third }
+        val largest = programs.sortedByDescending { it.second + it.third }.take(4)
+            .joinToString { "${it.first} ${it.second shr 10}+${it.third shr 10}" }
         val line = "  ${seconds}s: ${memory.availMem shr 20} MB free of ${memory.totalMem shr 20}, " +
-            "Windows programs hold ${held shr 10} MB ($largest), " +
+            "Windows programs hold ${held shr 10} MB ($largest, held+compressed), " +
             "${compressed shr 10} compressed, ${disk shr 10} on the disk" +
             if (ChatWatch.running(context)) ", messages service running" else ""
         val file = samples(context)
@@ -136,7 +137,8 @@ object Report {
             .take(EXITS)
             .map { exit ->
                 val time = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(exit.timestamp))
-                "  $time reason ${exit.reason}, status ${exit.status}, ${exit.rss shr 10} MB, ${exit.description.orEmpty()}"
+                val low = if (exit.reason == ApplicationExitInfo.REASON_LOW_MEMORY) " (out of memory)" else ""
+                "  $time reason ${exit.reason}$low, status ${exit.status}, ${exit.rss shr 10} MB, ${exit.description.orEmpty()}"
             }
     }
 

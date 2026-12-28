@@ -253,6 +253,7 @@
     <string name="hide_details">Details ausblenden</string>
     <string name="close">Schließen</string>
     <string name="closed_early">%1$s wurde beendet. Falls das von selbst geschah, sende einen Bericht.</string>
+    <string name="closed_for_memory">%1$s wurde beendet: Der Arbeitsspeicher des Telefons war voll. Schließe andere Apps oder senke die Texturqualität in den Starteinstellungen.</string>
     <string name="play_again">Erneut starten</string>
     <string name="game_menu">Spielmenü</string>
     <string name="resume_game">Zurück zum Spiel</string>
