@@ -117,6 +117,21 @@ Colours coloursOf(VkFormat format) {
     }
 }
 
+// A pipeline as it is written down for the next run. The transparency and what vertices are made of follow.
+struct PipelineEntry {
+    ShaderKey stages[5];
+    uint32_t sampleMask;
+    VkFormat colors[8];
+    VkFormat depth;
+    uint8_t samples, topology, patchSize, raster;
+    uint32_t blend;       // whether there is one
+    uint32_t elements;    // how many, or none at all
+    uint32_t textures;
+};
+static_assert(std::has_unique_object_representations_v<PipelineEntry>);
+
+}  // namespace
+
 bool holdsColours(VkFormat format) {
     switch (format) {
     case VK_FORMAT_R8_UNORM: case VK_FORMAT_R8_SNORM: case VK_FORMAT_R8G8_UNORM: case VK_FORMAT_R8G8_SNORM:
@@ -136,21 +151,6 @@ bool holdsColours(VkFormat format) {
                 format != VK_FORMAT_EAC_R11G11_UNORM_BLOCK && format != VK_FORMAT_EAC_R11G11_SNORM_BLOCK);
     }
 }
-
-// A pipeline as it is written down for the next run. The transparency and what vertices are made of follow.
-struct PipelineEntry {
-    ShaderKey stages[5];
-    uint32_t sampleMask;
-    VkFormat colors[8];
-    VkFormat depth;
-    uint8_t samples, topology, patchSize, raster;
-    uint32_t blend;       // whether there is one
-    uint32_t elements;    // how many, or none at all
-    uint32_t textures;
-};
-static_assert(std::has_unique_object_representations_v<PipelineEntry>);
-
-}  // namespace
 
 // The structures of a pipeline, filled in from a key. They point at one another and stay where they are.
 struct Pipelines::Parts {
