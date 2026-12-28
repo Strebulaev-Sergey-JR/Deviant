@@ -199,8 +199,7 @@ jobs:
           path: out
       - name: Install Wine, the software driver and what builds VKD3D-Proton
         run: |
-          pacman -Syu --noconfirm --needed wine vulkan-swrast vulkan-validation-layers xorg-server-xvfb git meson ninja glslang \
-            mingw-w64-gcc mingw-w64-tools
+          pacman -Syu --noconfirm --needed wine vulkan-swrast vulkan-validation-layers xorg-server-xvfb git meson ninja glslang
       - id: vkd3d
         uses: actions/cache@v6
         with:
@@ -209,6 +208,12 @@ jobs:
       - name: Build VKD3D-Proton
         if: steps.vkd3d.outputs.cache-hit != 'true'
         run: |
+          # The compiler for Windows that tools/d3d.sh takes too, which also has the reader of interfaces.
+          toolchain=llvm-mingw-20260721-ucrt-ubuntu-22.04-x86_64
+          curl -fsSL --retry 5 --retry-all-errors -o toolchain.tar.xz "https://github.com/mstorsjo/llvm-mingw/releases/download/20260721/$toolchain.tar.xz"
+          echo "4a9fd7ac5bda8a0a514f33c4ad7864a76e58c56ed958be18221c5ca0ac0a2b10  toolchain.tar.xz" | sha256sum -c -
+          tar -xJf toolchain.tar.xz
+          export PATH="$PWD/$toolchain/bin:$PATH"
           git init -q vkd3d && cd vkd3d
           git fetch -q --depth 1 https://github.com/HansKristian-Work/vkd3d-proton "$VKD3D" && git checkout -q FETCH_HEAD
           git submodule update -q --init --recursive --depth 1
