@@ -677,7 +677,7 @@ TEST(shown_smaller) {
 // effects, text, some of which looks whether anything is in front of it, and at last all of it on the screen.
 TEST(shown_text_sharp) {
     Picture large;
-    for (const char* level : {"0", "1", "2"}) {
+    for (const char* level : {"0", "2", "4"}) {
         Smaller s(level);
         auto world = target(320, 200), other = target(320, 200), grabbed = target(320, 200), middle = target(314, 196), glow = target(80, 50), glow2 = target(80, 50);
         P<ID3D11DepthStencilView> depth;
@@ -791,7 +791,7 @@ TEST(shown_text_sharp) {
         PIXEL(look(grabbed.texture), 80, 60, 255, 0, 0, 255);
         PIXEL(look(grabbed.texture), 180, 60, 0, 255, 0, 255);
         CHECK(wrong == 0);
-        if (*level != '2' || !getenv("GAMEDECK_PACE")) continue;
+        if (*level != '4' || !getenv("GAMEDECK_PACE")) continue;
         // None of this has to be made large on the way: the texture unit does it where it is looked at.
         asking = false;
         bool without = false;
@@ -807,7 +807,7 @@ TEST(shown_text_sharp) {
 }
 // The last effect before the text is dear: it is drawn small, what it made is made large, and the text is sharp.
 static void sharpAfterDear(bool haze) {
-    Smaller s("2");
+    Smaller s("4");
     auto world = target(320, 200), done = target(320, 200), grabbed = target(320, 200);
     P<ID3D11SamplerState> smooth;
     D3D11_SAMPLER_DESC how = {D3D11_FILTER_MIN_MAG_MIP_LINEAR, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE_ADDRESS_CLAMP};
@@ -918,7 +918,7 @@ TEST(shown_smooth_from_nearest) {
 // Nothing but one layer of light is between the scene and the text, and now and then there is none of it to be
 // seen, so that it is not drawn. The text is no part of the scene for that.
 TEST(shown_text_sharp_without_light) {
-    Smaller s("2");
+    Smaller s("4");
     auto world = target(320, 200), grabbed = target(320, 200);
     P<ID3D11SamplerState> smooth;
     D3D11_SAMPLER_DESC how = {D3D11_FILTER_MIN_MAG_MIP_LINEAR, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE_ADDRESS_CLAMP};
@@ -990,7 +990,7 @@ TEST(shown_text_sharp_without_light) {
 
 // The same as the first of these with several samples, whose mean goes to a texture, or onto the screen.
 TEST(shown_smaller_of_samples) {
-    Smaller s("3");
+    Smaller s("4");
     auto many = target(320, 200, DXGI_FORMAT_R8G8B8A8_UNORM, 4), mean = target(320, 200);
     P<ID3D11DepthStencilView> depth;
     auto deep = depthOf(4, &depth);

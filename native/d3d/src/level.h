@@ -7,6 +7,8 @@
 // Figures and lines as thin as theirs turn into blocks when a scene is very small. So however late frames are,
 // a scene keeps a little over seven tenths of each side.
 //
+// A chip at its full speed is given no more than it is done with well before the screen wants the frame.
+//
 // The size goes in steps, and down quickly but up slowly: a step costs new images, and one that has to be
 // taken back at once is seen. What a step will bring is reckoned from what the last one brought, as a part
 // of each frame's work has nothing to do with the size.
@@ -19,9 +21,11 @@ namespace gd {
 
 class Level {
 public:
-    static constexpr uint32_t COUNT = 3;
+    static constexpr uint32_t COUNT = 5;
     // Of each side.
-    static constexpr float SIDES[COUNT] = {1, 0.85f, 0.72f};
+    static constexpr float SIDES[COUNT] = {1, 0.92f, 0.85f, 0.78f, 0.72f};
+    // The smallest at which text that is part of a scene stays readable.
+    static constexpr uint32_t TEXT = 2;
 
     // A frame that is over, in microseconds.
     struct Frame {
@@ -75,7 +79,8 @@ public:
 
         const float time = target(aim_);
         // A chip that works for longer than there is, and it is the chip that the game waits for.
-        const bool late = float(f.busy) > time * 0.92f && float(f.busy) > float(f.interval) * 0.85f;
+        // One that runs slower than it can may still speed up, so only a chip at its full speed is held to the margin.
+        const bool late = float(f.busy) > time * (speed_ > 0.95f ? LATE : 0.92f) && float(f.busy) > float(f.interval) * 0.85f;
         over_ = late ? over_ + 1 : over_ ? over_ - 1 : 0;
         if (over_ >= 20 && !rest_) {
             const float room = level_ != lowest ? 0.95f : 1.08f;
@@ -99,7 +104,7 @@ public:
         const bool easy = mean_ < time * 0.95f && float(f.interval) < time * 1.15f;
         const bool room = next < spare || (easy && next * speed_ < spare);
         // Where its speed is not known, now and then it is worth a try. Not where even all of it would be too little.
-        const bool perhaps = next < time * 1.1f && next * speed_ < time && mean_ < time * 0.85f && float(f.interval) < time * 1.15f;
+        const bool perhaps = next < time * 1.1f && next * speed_ < spare && mean_ < time * 0.85f && float(f.interval) < time * 1.15f;
         // How long to wait was learnt in a scene that may be over, after a fight or while something was loaded. When a
         // frame takes clearly less than it did at this very size, that is forgotten.
         if (seen_ >= 16) {
@@ -111,8 +116,9 @@ public:
         if (calm_ >= patience_ * 4) {
             wentUp_ = frames_;
             // Where there is time for more than the next size it is not gone through one by one.
-            const bool two = level_ > 1 && next < time * 0.6f && expected(level_ - 2) < time * 0.6f;
-            set(level_ - (two ? 2 : 1), "room");
+            uint32_t to = level_ - 1;
+            while (to && next < time * 0.6f && expected(to - 1) < time * 0.6f) to--;
+            set(to, "room");
         }
     }
 
@@ -145,7 +151,7 @@ private:
         if (best * 1.1f < mean_) {
             uint32_t to = 0;
             while (to < lowest && expected(to) > best * 1.08f) to++;
-            set(known_ ? to : std::min(to, level_ + 2), "best");
+            set(to, "best");
         } else if (level_ && known_ && expected(level_ - 1) < best * 1.05f) {
             set(level_ - 1, "useless");
         }
@@ -191,7 +197,7 @@ private:
         // One that went up not long ago waits longer before it does so again.
         patience_ = wentUp_ && frames_ - wentUp_ < 1800 ? std::min(patience_ * 2, 7200u) : PATIENCE;
         uint32_t to = level_ + 1;
-        while (to < lowest && to < level_ + 2 && expected(to) > time * 0.82f) to++;
+        while (to < lowest && expected(to) > time * 0.82f) to++;
         return to;
     }
 
@@ -214,8 +220,7 @@ private:
 
     void start(uint32_t level, const char* why) {
         over_ = calm_ = hope_ = vain_ = 0;
-        // Two steps down at once and no more: what they bring tells better than any reckoning whether to go on.
-        set(std::min(level, level_ + 2), why);
+        set(level, why);
     }
 
     void set(uint32_t level, const char* why) {
@@ -229,6 +234,8 @@ private:
     }
 
     static constexpr uint32_t PATIENCE = 120;
+    // Of the time there is for a frame, what a chip at its full speed may take: 14 ms of a screen of 60 Hz.
+    static constexpr float LATE = 0.84f;
     // Frames that come more seldom than thirty times a second are not made larger for being even: each counts.
     static constexpr uint32_t LONGEST = 34000;
     // How much of a frame's work goes with its size, as long as nothing is known, and what is believed at least.
