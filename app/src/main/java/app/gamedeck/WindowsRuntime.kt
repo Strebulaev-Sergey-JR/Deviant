@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
 /**
- * What runs Windows programs: Wine, FEX and the graphics translators, built from source by this
+ * What runs Windows programs: Wine and the graphics translators, built from source by this
  * repository's "runtime" workflow. It is too big for the APK, so the app downloads the archives named
  * here and accepts them only with these checksums.
  */

@@ -1,6 +1,6 @@
 /*
  * Vulkan filling the screen with one colour, counting the frames that get through. This is the path
- * every 3D game takes: DXVK and VKD3D turn Direct3D into these calls.
+ * every 3D game takes: what draws Direct3D turns it into these calls.
  */
 #define VK_NO_PROTOTYPES
 #define VK_USE_PLATFORM_WIN32_KHR

@@ -39,7 +39,6 @@ object Report {
     private const val FILES = 15
     private const val ENGINE_LINES = 8
     private const val DRIVER_LINES = 3
-    private const val TRANSLATOR_LINES = 4
     private const val LIMIT = 20_000
     private const val SAMPLES = 12
     private const val EXITS = 2
@@ -188,13 +187,6 @@ object Report {
         val drivers = log?.let { file -> tail(file, DRIVER_LINES) { DRIVERS.containsMatchIn(it) } }.orEmpty() + system.filter(DRIVERS::containsMatchIn)
         section("Drivers", drivers.distinct().takeLast(DRIVER_LINES))
         section("Game's own log", engineLog(context)?.let { file -> tail(file, ENGINE_LINES) { it.isNotBlank() } }.orEmpty())
-        val translator = File(context.cacheDir, "wine/dxvk").listFiles().orEmpty().filter { it.extension == "log" }
-        section(
-            "Translator's logs",
-            translator.sortedBy { it.name }.flatMap { file ->
-                listOf(file.name + ":") + tail(file, TRANSLATOR_LINES) { it.isNotBlank() }
-            },
-        )
         fun steamLogs() {
             val steam = File(context.filesDir, "wine/prefix/drive_c/Program Files (x86)/Steam/logs")
             for (name in listOf("console_log.txt", "steamui_html.txt", "webhelper.txt", "bootstrap_log.txt")) {

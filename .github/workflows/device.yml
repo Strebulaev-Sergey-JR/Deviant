@@ -51,6 +51,18 @@ jobs:
         run: |
           tests/windows/build.sh "$RUNNER_TEMP/programs"
           cp app/build/outputs/apk/checked/app-checked.apk "$RUNNER_TEMP/programs/"
+      # For the update from it to be tried: a Windows folder made by it, then this one over it.
+      - name: Build the app as it is released now
+        run: |
+          git fetch -q --depth 1 origin main
+          git worktree add -q "$RUNNER_TEMP/before" FETCH_HEAD
+          cd "$RUNNER_TEMP/before"
+          ./gradlew --no-daemon assembleChecked
+          cp app/build/outputs/apk/checked/app-checked.apk "$RUNNER_TEMP/programs/app-before.apk"
+        env:
+          D3D_WORK: ${{ github.workspace }}/work
+          CPU_WORK: ${{ github.workspace }}/work
+          CLR_WORK: ${{ github.workspace }}/work
       - name: Build the drawing tests, and get Microsoft's shader compiler for them
         run: |
           cd "$RUNNER_TEMP/programs"
@@ -93,7 +105,7 @@ jobs:
       fail-fast: false
       matrix:
         # Side by side, and Steam in a Windows where nothing else ran before.
-        part: [programs, steam]
+        part: [programs, steam, upgrade]
     steps:
       - uses: actions/checkout@v7
         with:
