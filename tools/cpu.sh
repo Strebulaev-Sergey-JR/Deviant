@@ -40,8 +40,9 @@ build() {
       -Wno-unused-parameter -Wno-missing-field-initializers -c -o "$object" "$source" || failed=1
   done
   [ $failed = 0 ] || return 1
-  "$triple-clang++" -shared -nostdlib -s -Wl,--gc-sections,-e,DllMainCRTStartup -o "$out/gamedeckcpu$bits.dll" \
+  "$triple-clang++" -shared -nostdlib -s -Wl,--gc-sections,-e,DllMainCRTStartup,--file-alignment=4096 -o "$out/gamedeckcpu$bits.dll" \
     "$here/windows/cpu$bits.def" "$folder"/*.o "${libraries[@]}" $glue "$("$triple-clang++" -print-libgcc-file-name)" || return 1
+  [[ $(llvm-readobj --file-headers "$out/gamedeckcpu$bits.dll") == *'FileAlignment: 4096'* ]] || return 1
   llvm-readobj --coff-imports "$out/gamedeckcpu$bits.dll" | grep 'Name:' | sort | uniq -c
 }
 

@@ -62,9 +62,9 @@ build() {
       mv "$objects/$(basename "$source" .cpp).o" "$objects/$version/"
     done
   done
-  local link=("$triple-clang++" "$@" -shared -static -s -Wl,--gc-sections,--enable-stdcall-fixup,--kill-at)
+  local link=("$triple-clang++" "$@" -shared -static -s -Wl,--gc-sections,--enable-stdcall-fixup,--kill-at,--file-alignment=4096)
   "${link[@]}" -o "$out/$folder/dxgi.dll" "$here/src/dxgi.def" "$objects"/{dxgi,chain,chain12,chip,com,meter,vk,log}.o -luser32
-  "$triple-clang++" "${common[@]}" "$@" -shared -static -s -Wl,--enable-stdcall-fixup,--kill-at -o "$out/$folder/d3d10core.dll" "$here"/src10/d3d10core.{def,cpp}
+  "$triple-clang++" "${common[@]}" "$@" -shared -static -s -Wl,--enable-stdcall-fixup,--kill-at,--file-alignment=4096 -o "$out/$folder/d3d10core.dll" "$here"/src10/d3d10core.{def,cpp}
   "${link[@]}" -o "$out/$folder/d3d11.dll" "$here/src/d3d11.def" \
     $(ls "$objects"/*.o | grep -v '/dxgi\.o$\|/chain12\.o$') -luser32
   # The same engine draws for Direct3D 9, inside a library of its own, and for 8 by way of 9.
@@ -72,6 +72,11 @@ build() {
     $(ls "$objects"/*.o | grep -v '/dxgi\.o$\|/chain12\.o$') -luser32 -lgdi32
   "${link[@]}" -o "$out/$folder/d3d8.dll" "$here/src8/d3d8.def" \
     $(ls "$objects"/*.o "$objects"/[89]/*.o | grep -v '/dxgi\.o$\|/chain12\.o$\|/d3d9\.o$') -luser32 -lgdi32
+  # A section that does not begin on a page of its file is copied by Wine into every process, not mapped.
+  local library
+  for library in "$out/$folder"/*.dll; do
+    [[ $(llvm-readobj --file-headers "$library") == *'FileAlignment: 4096'* ]] || { echo "$library is not aligned to pages"; return 1; }
+  done
 }
 
 for architecture in "$@"; do
