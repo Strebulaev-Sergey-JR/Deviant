@@ -93,6 +93,8 @@ API void mono_unity_install_unitytls_interface(const void* functions) { unityTls
 API void mono_unity_set_vprintf_func(int (*function)(const char*, va_list)) {
     printer = function;
     noteSink = [](const char* text) {
+        // A player that writes no log of its own would lose it.
+        sys::report(text);
 #ifdef _WIN32
         u64 all[] = {u64(uintptr_t(text))};
         printer("%s\n", reinterpret_cast<va_list>(all));

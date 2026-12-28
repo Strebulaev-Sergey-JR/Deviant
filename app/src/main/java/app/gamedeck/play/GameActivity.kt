@@ -372,7 +372,7 @@ class GameActivity : Activity(), Desktop.Events {
         val start = Programs.choose(this, appId, settings)?.let {
             val fast = fastest()?.size ?: Runtime.getRuntime().availableProcessors()
             val arguments = "${it.arguments} ${intent.getStringExtra(EXTRA_JOIN).orEmpty()}".trim()
-            Programs.Start(it.program, Unity.arguments(it.program, arguments, fast, quiet = !parts.cameToNothing), it.folder)
+            Programs.Start(it.program, Unity.arguments(it.program, arguments, fast, quiet = !parts.cameToNothing && !Pace.detailed(this)), it.folder)
         } ?: throw Explained(getString(R.string.no_program))
         light?.let { return it.start(wine, start.program, start.arguments, start.folder, this::askWhichSaves) to start.folder }
         if (besideSteam) {

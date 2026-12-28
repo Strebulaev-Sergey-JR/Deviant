@@ -1,5 +1,7 @@
 // Exceptions. The way back is found by the chain of frames alone: a method with handlers keeps in
 // memory whatever they need, so no registers have to be brought back.
+#include <mutex>
+#include <set>
 #include "code.h"
 #include "helpers.h"
 #include "runtime.h"
@@ -96,6 +98,25 @@ void keepTrace(Object* exception, const std::vector<u64>& trace, bool fresh) {
     store(&exception->at<Object*>(field->offset), static_cast<Object*>(all));
 }
 
+// What a game throws is often where it got stuck, also where it says nothing itself: the first of
+// each kind from each place go into the report.
+void tellThrown(Object* exception, const std::vector<u64>& trace, bool taken) {
+    static constexpr size_t MOST = 24;
+    static std::mutex lock;
+    static std::set<std::pair<const Class*, u64>> told;
+    static std::atomic<bool> enough{false};
+    if (enough.load(std::memory_order_relaxed)) return;
+    {
+        const std::lock_guard guard(lock);
+        if (told.size() >= MOST || !told.insert({exception->cls(), trace.empty() ? 0 : trace[0]}).second) return;
+        enough = told.size() >= MOST;
+    }
+    std::string at;
+    for (size_t n = 0; n < trace.size() && n < 8; n += 2) at += " < " + nameOf(reinterpret_cast<Method*>(uintptr_t(trace[n])));
+    String* const message = get<String*>(exception, CLR_FIELD(known.exception, "_message"));
+    sys::report(format("thrown %s: %s%s%s", nameOf(exception->cls()).c_str(), message ? text(message).substr(0, 200).c_str() : "", at.c_str(), taken ? "" : ", left to the player").c_str());
+}
+
 [[noreturn]] __attribute__((noinline)) void throwIt(Object* exception, bool fresh) {
     Thread* const thread = self();
     thread->running = exception;
@@ -121,6 +142,7 @@ void keepTrace(Object* exception, const std::vector<u64>& trace, bool fresh) {
         }
         const std::vector<u64> kept = *trace;
         delete trace;
+        if (fresh) tellThrown(exception, kept, found != nullptr);
         keepTrace(exception, kept, fresh);
     }
     if (!goal) {
