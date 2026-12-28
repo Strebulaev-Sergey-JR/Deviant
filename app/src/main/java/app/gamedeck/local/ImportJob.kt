@@ -38,6 +38,8 @@ data class ImportJob(
     val error: ImportError? = null,
     /** With [ImportError.SPACE], how much room is missing. */
     val missing: Long = 0,
+    /** Stopped, until the player lets it go on. */
+    val paused: Boolean = false,
     /** Where what an installer made has been taken from, under drive C, or nothing. */
     val from: String = "",
     /**
@@ -102,6 +104,7 @@ data class ImportJob(
                     List(sources.length()) { Uri.parse(sources.getString(it)) }, saved.getString("name"),
                     Stage.valueOf(saved.getString("stage")),
                     saved.optString("error").ifEmpty { null }?.let(ImportError::valueOf), saved.optLong("missing"),
+                    saved.optBoolean("paused"),
                     saved.optString("from"), saved.optInt("number"), saved.optString("id"),
                     List(programs.length()) { programs.getJSONObject(it).let { one -> one.getString("path") to one.getLong("size") } },
                     saved.optString("mark").split(',').mapNotNull(String::toLongOrNull),
@@ -116,7 +119,7 @@ data class ImportJob(
             val saved = JSONObject().put("key", job.key).put("kind", job.kind)
                 .put("sources", JSONArray(job.sources.map(Uri::toString))).put("name", job.name)
                 .put("stage", job.stage.name).put("error", job.error?.name.orEmpty()).put("missing", job.missing)
-                .put("number", job.appId).put("id", job.id).put("from", job.from).put("mark", job.mark.joinToString(","))
+                .put("number", job.appId).put("id", job.id).put("from", job.from).put("mark", job.mark.joinToString(",")).put("paused", job.paused)
                 .put("programs", JSONArray(job.programs.map { JSONObject().put("path", it.first).put("size", it.second) }))
             val file = file(context)
             file.parentFile?.mkdirs()
