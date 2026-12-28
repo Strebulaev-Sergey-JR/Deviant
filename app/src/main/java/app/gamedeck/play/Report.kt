@@ -78,7 +78,7 @@ object Report {
     /** Noted when the game's desktop starts, for a report made later or from the library. */
     fun started(context: Context, appId: Int, command: List<String>, settings: GameSettings, parts: Parts.Choice, engine: String?) {
         val without = if (parts.without.isEmpty()) "" else "\nDoes not get on with our ${parts.without.joinToString()}"
-        val scripts = if (engine == null) "" else "\nC# is run by ${engine.replace('\n', ' ').take(400)}"
+        val scripts = if (engine == null) "" else "\nC#: ${engine.take(2000)}"
         // What the player typed stays with the player.
         // Of the settings only those are told that are not as they come.
         val usual = fields(GameSettings()).toSet()

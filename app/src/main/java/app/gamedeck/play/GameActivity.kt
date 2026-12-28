@@ -286,7 +286,13 @@ class GameActivity : Activity(), Desktop.Events {
             }
             // Our engine for C#, where it is for this game. Steam's own window and the programs of tests are none.
             if (!intent.getBooleanExtra(EXTRA_STEAM, false) && !(debuggable && intent.hasExtra(EXTRA_PROGRAM))) {
-                engine = CSharp.launch(this, appId, ::say) { cancelled }
+                engine = try {
+                    CSharp.launch(this, appId, ::say) { cancelled }
+                } catch (e: CSharp.Refused) {
+                    // Nothing is started, and a report is to say why.
+                    Report.started(this, appId, emptyList(), settings, parts, e.said)
+                    throw e
+                }
             }
             if (cancelled) return
             engine?.let { wine = windows(it.variables) }
@@ -305,16 +311,17 @@ class GameActivity : Activity(), Desktop.Events {
         }
     }
 
-    /** What [CSharp] has for this start, or null for a game that it is not for. */
+    /** What [CSharp] has for this start, or null for a game without C#. */
     private var engine: CSharp.Launch? = null
-
-    private val ourEngine get() = engine?.variables?.isNotEmpty() == true
 
     private val debuggable get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
     private fun variables(): Map<String, String> {
         val variables = HashMap<String, String>()
         variables["WINE_ANDROID_SOCKET"] = "gamedeck-${Process.myPid()}"
+        // No game's own engine for C# is ever loaded, also not of one started from Steam's window.
+        // A start with ours puts its own word in this one's place.
+        variables["WINEDLLOVERRIDES"] = "${Wine.OVERRIDES};*mono-2.0-bdwgc=;*mono="
         variables["WINE_ANDROID_RESOLV_CONF"] = File(filesDir, "wine/resolv.conf").path
         if (!settings.fastSync) variables["WINEFSYNC"] = "0"
         if (settings.fastCores) fastCores()?.let { variables["WINE_CPU_TOPOLOGY"] = it }
@@ -497,7 +504,7 @@ class GameActivity : Activity(), Desktop.Events {
         Report.started(this, appId, command.map(Secrets::hide), settings, parts, engine?.said)
         // Steam's own window and the programs of the tests are no game to judge the parts by.
         if (appId != 0 && !(debuggable && intent.hasExtra(EXTRA_PROGRAM))) {
-            trial = Parts.begin(this, appId, light != null, steamStarts, ourEngine)
+            trial = Parts.begin(this, appId, light != null, steamStarts)
             if (!visible) trial?.left()
         }
         Thread({
@@ -610,35 +617,9 @@ class GameActivity : Activity(), Desktop.Events {
                 // What a game draws, and not just any window: that may be one that says why it does not start.
                 if (trial?.wantsPicture == true) runOnUiThread { desktop?.let { trial?.lookAt(it) } }
                 else if (trial?.wantsPicture == false) runOnUiThread(::reveal)
-                if (ourEngine) watchForStanding()
             }
-            // What stands while the game is put away says nothing of it.
-            if (paused) framedAt = 0L
             val settled = seconds > SETTLED_AFTER && browser?.settled != false
             Thread.sleep(if (settled) SELDOM else OFTEN)
-        }
-    }
-
-    /** The last picture of the game, by the driver's clock and by ours, and whether it has been long since. */
-    private var frame = 0L
-    private var framedAt = 0L
-    private var standing = false
-
-    /**
-     * A game that has drawn and then draws nothing for long hangs, as far as anybody can tell from
-     * outside. That is nothing to end it for, but its next start is without our engine.
-     */
-    private fun watchForStanding() {
-        val newest = Frames.after(frame).lastOrNull()
-        val now = SystemClock.elapsedRealtime()
-        if (newest != null) {
-            frame = newest
-            framedAt = now
-            if (standing) CSharp.moved(this, appId)
-            standing = false
-        } else if (framedAt != 0L && !standing && now - framedAt > STOOD) {
-            standing = true
-            CSharp.stood(this, appId)
         }
     }
 
@@ -1282,8 +1263,6 @@ class GameActivity : Activity(), Desktop.Events {
         private const val REVEAL_AFTER = 20_000L
         private const val CHORD_HOLD = 800L
         private const val EXIT_GRACE = 4_000L
-        /** A level may take this long to load without a picture, hardly longer. */
-        private const val STOOD = 90_000L
         /** With less than this left on the phone a failed start is put down to that. */
         private const val LEAST_ROOM = 200L shl 20
         private val SYSTEM_KEYS = setOf(

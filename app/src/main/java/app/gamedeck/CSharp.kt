@@ -5,7 +5,6 @@ import android.os.SystemClock
 import android.util.Log
 import app.gamedeck.play.Facts
 import app.gamedeck.play.GameSettings
-import app.gamedeck.play.Parts
 import app.gamedeck.play.Programs
 import app.gamedeck.play.Scripts
 import app.gamedeck.play.Unity
@@ -15,15 +14,16 @@ import java.security.MessageDigest
 
 /**
  * Deviant's own engine for C#, see native/clr. It runs a game made with Unity in place of the engine
- * that the game brings along, wherever it can: all of the game's code is translated ahead, which also
- * tells whether ours can run it. Where it cannot, or a run with it goes wrong, the game gets its own
- * engine again. What is found out holds for this engine and these files of the game.
+ * that the game brings along: all of the game's code is translated ahead, which also tells whether
+ * ours can run it. A game's own engine never runs: where ours cannot, the game does not start, so
+ * that what is played is certainly played on ours. What is found out holds for this engine and these
+ * files of the game.
  */
 object CSharp {
     private const val CHECK = "clr-prepare.exe"
 
-    /** It ends by itself after fifteen minutes. */
-    private const val LONGEST = 16 * 60_000L
+    /** It ends by itself after 45 minutes. */
+    private const val LONGEST = 46 * 60_000L
 
     /** How many sets of saved games are kept from before ours ran a game, and how large a file of them may be. */
     private const val KEPT = 5
@@ -32,10 +32,13 @@ object CSharp {
     /** The game runs with these, and [said] is what a report is told. */
     class Launch(val variables: Map<String, String>, val said: String)
 
-    private fun folder(context: Context, appId: Int) = File(context.filesDir, "csharp/$appId")
+    /** Ours cannot run the game, which therefore does not start. [said] is what a report is told. */
+    class Refused(message: String, val said: String) : Explained(message)
 
-    /** Which game runs with our engine right now. */
-    private fun running(context: Context) = File(context.filesDir, "csharp/running")
+    /** Lines of the reason that are shown to the player; a report has all. */
+    private const val SHOWN = 3
+
+    private fun folder(context: Context, appId: Int) = File(context.filesDir, "csharp/$appId")
 
     fun forget(context: Context, appId: Int) {
         folder(context, appId).deleteRecursively()
@@ -61,13 +64,23 @@ object CSharp {
         return folder
     }
 
-    /** What the program that Play starts has in C#, or null where ours is not for it. */
-    private fun scripts(context: Context, appId: Int): Scripts? {
+    /** The programs that may be the game: the one that Play starts, and others only where that one is not it. */
+    private fun programs(context: Context, appId: Int): List<File> {
         val first = Programs.choose(context, appId, GameSettings.load(context, appId))?.program
         // Only one that is not made with Unity itself may be a small program that only starts the game.
-        if (first != null && first.parentFile?.let { Unity.find(it, first.nameWithoutExtension + "_Data") } != null) return Scripts.of(first)
-        return Facts.of(context, appId).programs.firstNotNullOfOrNull { Scripts.of(File(Games.folder(context, appId), it)) }
+        if (first != null && first.parentFile?.let { Unity.find(it, first.nameWithoutExtension + "_Data") } != null) return listOf(first)
+        return listOfNotNull(first) + Facts.of(context, appId).programs.map { File(Games.folder(context, appId), it) }
     }
+
+    private fun scripts(context: Context, appId: Int): Scripts? = programs(context, appId).firstNotNullOfOrNull { Scripts.of(it) }
+
+    /** What was found out did not come to an end. Another version of the app tries again. */
+    private fun unfinished(context: Context, folder: File): String? {
+        val lines = read(File(folder, "unfinished"))
+        return if (lines.firstOrNull() == version(context)) lines.drop(1).joinToString("\n") else null
+    }
+
+    private fun version(context: Context) = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
 
     /**
      * Translates a game's code, if that was not done for this engine and these files. It takes minutes,
@@ -79,8 +92,9 @@ object CSharp {
         if (setUp) Ready.make(context)
         Ready.alone(context, step) {
             val folder = current(context, appId)
-            if (File(folder, "asked").isFile || left()) return@alone
+            if (File(folder, "asked").isFile || unfinished(context, folder) != null || left()) return@alone
             step(context.getString(R.string.step_csharp))
+            // Where the player waits for it, it is not left to the slow cores.
             ask(context, scripts, folder, setUp, left)
         }
     }
@@ -88,7 +102,8 @@ object CSharp {
     private fun ask(context: Context, scripts: Scripts, folder: File, setUp: Boolean, left: () -> Boolean) {
         val own = unpack(context)
         val verdict = File(folder, "verdict")
-        verdict.delete()
+        val progress = File(folder, "progress")
+        for (name in listOf("verdict", "progress", "unfinished", "why")) File(folder, name).delete()
         // Wine takes ours in place of the game's by this.
         // A log of its own: in the game's one, a check that crashed would pass for a crash of the game.
         val wine = Wine(context, overrides(own), logName = "csharp.log")
@@ -99,7 +114,8 @@ object CSharp {
         try {
             var wasLeft = false
             val ended = wine.watch(
-                listOf(File(own, CHECK), scripts.engine, scripts.code, scripts.player, folder).map { Wine.windowsPath(it) },
+                listOf(File(own, CHECK), scripts.engine, scripts.code, scripts.player, folder).map { Wine.windowsPath(it) } +
+                    if (setUp) emptyList() else listOf("waited"),
             ) {
                 // One that only took too long was not left: it has its answer.
                 wasLeft = left()
@@ -107,11 +123,16 @@ object CSharp {
             }
             if (!wasLeft) {
                 val lines = read(verdict)
-                // Also one that did not come to an end has answered: it would take as long the next time.
-                if (ended != 0 || lines.firstOrNull() != "yes") {
-                    File(folder, "off").writeText(Scripts.told(ended, lines, "the check was not finished"))
+                val told = Scripts.told(ended, lines, "the check was not finished")
+                // A no of a check that got to its end stands. One that did not would take as long the
+                // next time, so it is tried again only by another version of the app.
+                if (ended == 0 && lines.firstOrNull() == "yes" || ended == 1 && !Scripts.unfinished(lines)) {
+                    if (ended != 0) File(folder, "why").writeText(told)
+                    File(folder, "asked").writeText("")
+                } else {
+                    val at = read(progress).joinToString("") { "\n  $it" }
+                    File(folder, "unfinished").writeText("${version(context)}\n$told$at")
                 }
-                File(folder, "asked").writeText("")
                 answered = true
             }
         } finally {
@@ -122,79 +143,50 @@ object CSharp {
     }
 
     /**
-     * What a start of the game is to have, or null where ours is not for it at all. It translates the
-     * game's code first where that is still to be done. Whatever goes wrong here, the game still starts.
+     * What a start of the game is to have, or null for a game without C#. It translates the game's code
+     * first where that is still to be done. Throws [Refused] where ours cannot run the game.
      */
     fun launch(context: Context, appId: Int, step: (String) -> Unit, cancelled: () -> Boolean): Launch? {
-        running(context).delete()
         if (appId == 0) return null
-        return try {
-            val scripts = scripts(context, appId) ?: return null
+        try {
+            val scripts = scripts(context, appId)
+            if (scripts == null) {
+                if (programs(context, appId).any { Scripts.foreign(it) }) {
+                    refuse(context, "the game needs an engine that ours does not stand for: an older one, one of 32 bits, or .NET")
+                }
+                return null
+            }
             prepare(context, appId, false, step, cancelled)
+            // Called off, and nothing to say of the game.
+            if (cancelled()) return null
             val folder = current(context, appId)
-            val against = against(folder)
-            if (against != null) return Launch(emptyMap(), "the game's own engine, as $against")
+            unfinished(context, folder)?.let { refuse(context, it) }
+            // The engine takes its yes back when the game asks it for something that it does not have.
+            val verdict = read(File(folder, "verdict"))
+            if (!File(folder, "asked").isFile || verdict.firstOrNull() != "yes") {
+                val why = File(folder, "why").takeIf { it.isFile }?.readText()
+                refuse(context, why ?: verdict.joinToString("\n  ").ifEmpty { "the check said nothing" })
+            }
             keepSaves(context, appId, scripts)
-            running(context).writeText("$appId")
             val variables = overrides(unpack(context)) + mapOf("CLR_STORE" to Wine.windowsPath(folder), "CLR_REPORT" to "1")
-            Launch(variables, "Deviant's engine")
+            return Launch(variables, "Deviant's engine")
+        } catch (e: Refused) {
+            throw e
         } catch (e: Exception) {
-            Log.w("Deviant", "the game keeps its own engine for C#", e)
-            Launch(emptyMap(), "the game's own engine, as ours could not be made ready: $e")
+            Log.w("Deviant", "our engine for C# could not be made ready", e)
+            refuse(context, "ours could not be made ready: $e")
         }
     }
 
-    /** Why a game gets its own engine, or null where ours is to run it. */
-    private fun against(folder: File): String? {
-        for (name in listOf("off", "stood")) File(folder, name).takeIf { it.isFile }?.let { return it.readText() }
-        if (!File(folder, "asked").isFile) return "ours has not looked at the game yet"
-        // The engine takes its yes back when the game asks it for something that it does not have.
-        val verdict = read(File(folder, "verdict"))
-        return if (verdict.firstOrNull() == "yes") null else verdict.take(3).joinToString(" ").ifEmpty { "the check said nothing" }
-    }
-
-    /** A run with ours went wrong: the next start is with the game's own engine. */
-    fun off(context: Context, appId: Int, why: String) {
-        Log.i("Deviant", "our engine for C# is off for $appId: $why")
-        folder(context, appId).takeIf { it.isDirectory }?.let { File(it, "off").writeText(why) }
-    }
-
-    /** A run with ours ended so soon that one more like it means something. */
-    fun doubt(context: Context, appId: Int) {
-        val mark = File(folder(context, appId), "doubt")
-        if (mark.isFile) off(context, appId, "the game ended twice soon after its start")
-        else if (mark.parentFile?.isDirectory == true) mark.writeText("")
-    }
-
-    fun good(context: Context, appId: Int) {
-        File(folder(context, appId), "doubt").delete()
-    }
-
-    /** The picture of a game with ours stands still. It may go on again, see [moved]. */
-    fun stood(context: Context, appId: Int) {
-        folder(context, appId).takeIf { it.isDirectory }?.let { File(it, "stood").writeText("the game stood still with ours") }
-    }
-
-    fun moved(context: Context, appId: Int) {
-        File(folder(context, appId), "stood").delete()
-    }
-
-    /** By the [log] of the last run, which may have crashed long after it began. */
-    fun judge(context: Context, log: File) {
-        val mark = running(context)
-        val appId = try {
-            mark.readText().toIntOrNull()
-        } catch (e: IOException) {
-            return
-        }
-        mark.delete()
-        if (appId != null && Parts.broke(log)) off(context, appId, "the game crashed with ours")
-    }
+    private fun refuse(context: Context, why: String): Nothing = throw Refused(
+        context.getString(R.string.error_csharp) + "\n\n" + why.lineSequence().take(SHOWN).joinToString("\n") { it.trim() },
+        "not started, as ours cannot run it: $why",
+    )
 
     private fun overrides(own: File) = mapOf(
         "WINEDLLPATH" to own.path,
-        // The game's own is taken where Wine has none of ours for a program.
-        "WINEDLLOVERRIDES" to "${Wine.OVERRIDES};*${Scripts.ENGINE.removeSuffix(".dll")}=b,n",
+        // Ours or none: the game's own is never taken.
+        "WINEDLLOVERRIDES" to "${Wine.OVERRIDES};*${Scripts.ENGINE.removeSuffix(".dll")}=b",
     )
 
     /** The library lies where Wine looks for those of 64-bit PCs, in a folder of its own for each build. */

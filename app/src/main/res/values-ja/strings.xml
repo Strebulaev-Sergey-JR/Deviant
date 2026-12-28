@@ -231,6 +231,7 @@
     <string name="step_download">Windows の実行環境をダウンロード中：%1$d%%</string>
     <string name="step_unpack">展開中…</string>
     <string name="step_csharp">このゲームのコードを Deviant 独自のエンジン向けに変換しています。初回のみ数分かかります</string>
+    <string name="error_csharp">Deviant 独自のエンジンはまだこのゲームを実行できないため、起動しません。</string>
     <string name="step_steam_download">Steam をダウンロード中…</string>
     <string name="step_steam_install">Steam をインストール中…</string>
     <string name="signing_in_steam">Steam にサインイン中…</string>
@@ -322,7 +323,7 @@
     <string name="update_facts">バージョン %1$s\nダウンロードサイズ：%2$s</string>
     <string name="update_new">新機能</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">ゲームメニュー: 画面の高さいっぱい、FPSとメモリ表示をすぐに切り替え、起動設定もゲーム内から</string>
+    <string name="release_notes">C# を使うゲームは Deviant 独自のエンジンでのみ動作します。実行できないゲームは起動せず、理由はレポートに記載されます。</string>
     <string name="release_notes_file">notes-ja.txt</string>
     <string name="install">インストール</string>
     <string name="open_settings">設定を開く</string>

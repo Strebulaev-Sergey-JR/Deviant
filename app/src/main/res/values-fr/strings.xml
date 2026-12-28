@@ -231,6 +231,7 @@
     <string name="step_download">Téléchargement de la prise en charge de Windows : %1$d %%</string>
     <string name="step_unpack">Décompression…</string>
     <string name="step_csharp">traduction du code de ce jeu pour le moteur de Deviant. Cela prend quelques minutes, une seule fois</string>
+    <string name="error_csharp">Le moteur de Deviant ne peut pas encore faire tourner ce jeu, il ne démarre donc pas.</string>
     <string name="step_steam_download">Téléchargement de Steam…</string>
     <string name="step_steam_install">Installation de Steam…</string>
     <string name="signing_in_steam">Connexion à Steam…</string>
@@ -322,7 +323,7 @@
     <string name="update_facts">Version %1$s\nTaille du téléchargement : %2$s</string>
     <string name="update_new">Nouveautés</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">Menu du jeu : pleine hauteur, compteurs de FPS et de mémoire immédiats, réglages de lancement depuis le jeu</string>
+    <string name="release_notes">Les jeux en C# tournent uniquement sur le moteur de Deviant. S’il ne peut pas faire tourner un jeu, celui-ci ne démarre pas et le rapport dit pourquoi.</string>
     <string name="release_notes_file">notes-fr.txt</string>
     <string name="install">Installer</string>
     <string name="open_settings">Ouvrir les paramètres</string>

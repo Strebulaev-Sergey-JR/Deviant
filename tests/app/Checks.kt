@@ -158,6 +158,17 @@ private fun csharp() {
     same("made into the processor's language", scripts(pc, "Game.exe", "UnityPlayer.dll", "GameAssembly.dll", "Game_Data/globalgamemanagers"), null)
     same("not made with Unity", scripts(pc, "Game.exe", engine), null)
 
+    fun foreign(engine: Int, vararg files: String): Boolean {
+        val folder = Files.createTempDirectory("game").toFile()
+        for (name in files) File(folder, name).apply { parentFile.mkdirs() }.writeBytes(library(engine))
+        return Scripts.foreign(File(folder, "Game.exe")).also { folder.deleteRecursively() }
+    }
+    same("ours stands for it", foreign(pc, "Game.exe", engine, code), false)
+    same("an engine of 32 bits", foreign(0x14C, "Game.exe", engine, code), true)
+    same("an older engine", foreign(pc, "Game.exe", "Game_Data/Mono/mono.dll", code), true)
+    same(".NET of its own", foreign(pc, "Game.exe", "coreclr.dll"), true)
+    same("no C# to run", foreign(pc, "Game.exe", "GameAssembly.dll", "Game_Data/globalgamemanagers"), false)
+
     fun told(ended: Int?, verdict: List<String>) = Scripts.told(ended, verdict, "try again")
     val done = "9488 methods, 9449 kept in 7403 KB, 1.4 seconds, 60 MB at most"
     same("a yes", told(0, listOf("yes", "not needed: A:B ()", done)), "yes\n  not needed: A:B ()\n  $done")

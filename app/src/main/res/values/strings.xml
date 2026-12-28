@@ -235,6 +235,7 @@
     <string name="step_download">Downloading Windows support: %1$d%%</string>
     <string name="step_unpack">Unpacking…</string>
     <string name="step_csharp">translating this game’s code for Deviant’s own engine. This takes some minutes, once</string>
+    <string name="error_csharp">Deviant’s own engine cannot run this game yet, so it does not start.</string>
     <string name="step_steam_download">Downloading Steam…</string>
     <string name="step_steam_install">Installing Steam…</string>
     <string name="signing_in_steam">Signing in to Steam…</string>

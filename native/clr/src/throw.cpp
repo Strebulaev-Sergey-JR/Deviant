@@ -168,7 +168,7 @@ bool onFault(sys::Registers& registers, sys::Fault, u64 address) {
     const Code* const code = findCode(registers.pc);
     if (!code) {
         const auto wide = [](u64 value) { return static_cast<unsigned long long>(value); };
-        note("a failure at %llx reaching for %llx, called from %llx, frame %llx, stack %llx", wide(registers.pc), wide(address), wide(registers.x[30]), wide(registers.x[29]), wide(registers.sp));
+        note("a failure at %llx %s reaching for %llx, called from %llx %s, frame %llx, stack %llx", wide(registers.pc), sys::moduleAt(registers.pc).c_str(), wide(address), wide(registers.x[30]), sys::moduleAt(registers.x[30]).c_str(), wide(registers.x[29]), wide(registers.sp));
         if (const Code* const by = findCode(registers.x[30] - 4)) note("    called by %s at %x", nameOf(by->method, true).c_str(), u32(registers.x[30] - u64(uintptr_t(by->start))));
         tellFrames(reinterpret_cast<const u64*>(registers.x[29]));
         return false;

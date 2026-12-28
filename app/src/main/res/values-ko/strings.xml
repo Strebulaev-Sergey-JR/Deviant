@@ -231,6 +231,7 @@
     <string name="step_download">Windows 지원 파일 다운로드 중: %1$d%%</string>
     <string name="step_unpack">압축 푸는 중…</string>
     <string name="step_csharp">Deviant 자체 엔진용으로 이 게임의 코드를 변환하는 중입니다. 처음 한 번만 몇 분 걸립니다</string>
+    <string name="error_csharp">Deviant 자체 엔진이 아직 이 게임을 실행할 수 없어 게임이 시작되지 않습니다.</string>
     <string name="step_steam_download">Steam을 다운로드하는 중…</string>
     <string name="step_steam_install">Steam 설치 중…</string>
     <string name="signing_in_steam">Steam에 로그인하는 중…</string>
@@ -322,7 +323,7 @@
     <string name="update_facts">버전 %1$s\n다운로드 크기: %2$s</string>
     <string name="update_new">새로운 기능</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">게임 메뉴: 전체 높이, FPS와 메모리 표시를 바로 켜고 끄기, 게임 안에서 실행 설정</string>
+    <string name="release_notes">C# 게임은 이제 Deviant 자체 엔진에서만 실행됩니다. 실행할 수 없는 게임은 시작되지 않으며 보고서에 이유가 표시됩니다.</string>
     <string name="release_notes_file">notes-ko.txt</string>
     <string name="install">설치</string>
     <string name="open_settings">설정 열기</string>
