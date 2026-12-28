@@ -20,7 +20,7 @@ private fun check(name: String, block: () -> Unit) {
         println("ok   $name")
     } catch (e: Throwable) {
         failures++
-        println("FAIL $name: $e")
+        println("FAIL $name: $e ${(e as? ArchiveException)?.detail.orEmpty()}")
     }
 }
 
@@ -115,6 +115,7 @@ fun main(args: Array<String>) {
     folder = File(args[0])
     check("path rules", ::paths)
     for (name in listOf("normal.zip", "normal.7z", "normal.rar", "solid.rar")) check(name) { sameAsTree(listOf(name)) }
+    for (name in listOf("probe-packed.rar", "probe-stored.rar", "probe-empty.rar")) check(name) { unpack(listOf(name)) }
     check("rar volumes") { sameAsTree(parts("volumes.part")) }
     check("7z pieces") { sameAsTree(parts("split.7z.")) }
     check("RAR 4 volumes") { require(unpack(parts("rar4.part")).files.isNotEmpty()) }

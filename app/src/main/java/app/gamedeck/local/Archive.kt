@@ -22,7 +22,8 @@ import java.nio.charset.CodingErrorAction
 /** A file or folder of an archive; [size] is -1 when the archive does not say. */
 class ArchiveEntry(val path: String, val size: Long, val directory: Boolean, val encrypted: Boolean)
 
-class ArchiveException(val reason: Reason) : IOException(reason.name) {
+/** [detail] is libarchive's own words, which can name a file: for tests only, never for a log. */
+class ArchiveException(val reason: Reason, val detail: String = "") : IOException(reason.name) {
     enum class Reason { PASSWORD, DAMAGED, UNSUPPORTED, UNSAFE, TOO_BIG }
 }
 
@@ -166,7 +167,7 @@ object Archives {
             UNSUPPORTED.containsMatchIn(message) -> ArchiveException.Reason.UNSUPPORTED
             else -> ArchiveException.Reason.DAMAGED
         }
-        return ArchiveException(reason)
+        return ArchiveException(reason, message)
     }
 
     private val PASSWORD = Regex("ncrypt|assphrase")

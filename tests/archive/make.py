@@ -44,6 +44,12 @@ run(tree, "7z", "a", "-ms=on", at("normal.7z"), ".")
 run(tree, "rar", "a", "-r", "-idq", at("normal.rar"), ".")
 run(tree, "rar", "a", "-r", "-s", "-idq", at("solid.rar"), ".")
 run(tree, "rar", "a", "-r", "-v700k", "-idq", at("volumes.rar"), ".")
+# Probes of what a solid rar 5 may hold: only data that packs, and a file that is only stored.
+write(os.path.join(tree, "e.txt"), b"beta " * 30000)
+run(tree, "rar", "a", "-s", "-idq", at("probe-packed.rar"), "a.txt", "e.txt")
+run(tree, "rar", "a", "-s", "-idq", at("probe-stored.rar"), "a.txt", "dir/b.bin", "e.txt")
+run(tree, "rar", "a", "-s", "-idq", at("probe-empty.rar"), "a.txt", "dir/c.txt", "e.txt")
+os.remove(os.path.join(tree, "e.txt"))
 run(tree, "7z", "a", "-v700k", at("split.7z"), ".")
 
 run(tree, "zip", "-qr", "-P", "secret", at("locked.zip"), ".")
