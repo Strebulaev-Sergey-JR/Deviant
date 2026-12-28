@@ -53,6 +53,10 @@
         }).observe(document.documentElement, { childList: true, subtree: true });
         if (chat) return messenger();
         watched(tidy, true);
+        // Steam's own menus open by a touch, by changing how they are shown.
+        document.addEventListener('click', function () {
+            [50, 400].forEach(function (delay) { setTimeout(dropdowns, delay); });
+        }, true);
         if (/^\/discussions\b/.test(path)) welcome();
         if (/^\/app\/\d/.test(path)) queue();
     });
@@ -147,9 +151,112 @@
         return true;
     }
 
+    function hasWords(element) {
+        return Array.prototype.some.call(element.childNodes, function (node) { return node.nodeType === 3 && node.nodeValue.trim(); });
+    }
+
+    var BLOCKS = 'div, section, fieldset, table, ul, li, form';
+    // What has a shape or a colour of its own that means something.
+    var OWN_SHAPE = 'header, .responsive_header, .newmodal, [role="dialog"], [role="progressbar"], [class*="progress"], [class*="Progress"], [class*="slider"], [class*="carousel"], .item, .itemHolder';
+
+    // Steam's square blue and grey blocks, whatever their class is called: the app's rounded cards.
+    function block(element) {
+        var box = element.getBoundingClientRect();
+        if (!box.height) return false;
+        if (box.height < 32 || box.width < 120 || element.closest(OWN_SHAPE)) return true;
+        // A field's frame is dressed with its field.
+        if (element.querySelector(FIELDS) && !element.textContent.trim()) return true;
+        var style = getComputedStyle(element);
+        if (/absolute|fixed|sticky/.test(style.position)) return true;
+        var fill = gradient(style.backgroundImage);
+        if (!fill && style.backgroundImage !== 'none') return true;
+        fill = fill || rgb(style.backgroundColor);
+        var square = !parseFloat(style.borderTopLeftRadius);
+        if (!fill || fill.a < 0.5) {
+            if (square && parseFloat(style.borderTopWidth) && parseFloat(style.borderLeftWidth)) element.classList.add('dv-round');
+            return true;
+        }
+        if (own(fill)) {
+            if (square && !near(fill, ours.bg)) element.classList.add('dv-round');
+            return true;
+        }
+        // Green, gold and red say something, and so does what is light.
+        if (fill.b < fill.r || fill.g > fill.b * 1.15 || light(fill) > 0.3) return true;
+        // A block taller than a screen is the page's ground, not a card.
+        if (box.height > window.innerHeight * 1.5) {
+            element.classList.add('dv-ground');
+            return true;
+        }
+        element.classList.add('dv-card');
+        if (element.parentElement.closest('.dv-card')) element.classList.add('dv-inner');
+        return true;
+    }
+
+    // A name cut with dots gets a second line; a question mark in a square becomes a round one.
+    function words(element) {
+        // A cell of a table is left a cell.
+        if (/^(TD|TH)$/.test(element.tagName) || !hasWords(element)) return;
+        if (element.textContent.trim() === '?') {
+            var box = element.getBoundingClientRect();
+            if (box.width && box.width <= 28 && box.height <= 28) element.classList.add('dv-dot');
+            return;
+        }
+        if (element.scrollWidth > element.clientWidth + 1 && getComputedStyle(element).textOverflow === 'ellipsis'
+            && !element.closest('header, .responsive_header')) element.classList.add('dv-two');
+    }
+
+    // A table wider than the screen is swiped through where it stands.
+    function tables() {
+        var wide = Math.min(document.documentElement.clientWidth, window.screen.width);
+        Array.prototype.forEach.call(document.querySelectorAll('table:not(.wallet_history_table)'), function (table) {
+            if (table.offsetWidth > wide + 1 && !table.closest('.dv-scroll')) table.classList.add('dv-scroll');
+        });
+    }
+
+    // Steam's old pages keep room above and below for a header and pictures that are not shown. Only
+    // those pages: the newer ones hold empty blocks of their own to keep a long list's place.
+    function gaps() {
+        var start = document.querySelector('.responsive_page_template_content');
+        if (!config.shell || !start) return;
+        trim(start, 'top', 'firstElementChild', 'nextElementSibling');
+        trim(start, 'bottom', 'lastElementChild', 'previousElementSibling');
+    }
+
+    function trim(start, side, child, next) {
+        var element = start;
+        for (var depth = 0; element && depth < 6; depth++) {
+            var style = getComputedStyle(element);
+            ['padding-', 'margin-'].forEach(function (kind) {
+                if (parseFloat(style.getPropertyValue(kind + side)) > 16) element.style.setProperty(kind + side, '8px', 'important');
+            });
+            var inner = element[child];
+            while (inner && !filled(inner)) inner = inner[next];
+            element = inner;
+        }
+    }
+
+    // Whether there is something to see in a block at an end of the page. An empty one is put away, and
+    // brought back once Steam has put something into it.
+    function filled(element) {
+        if (/^(SCRIPT|STYLE|LINK|TEMPLATE|NOSCRIPT)$/.test(element.tagName)) return false;
+        var content = 'img, video, canvas, svg, iframe, input, button, select, textarea';
+        var something = element.textContent.trim() || element.matches(content) || element.querySelector(content);
+        if (element.classList.contains('dv-empty')) {
+            if (!something) return false;
+            element.classList.remove('dv-empty');
+        }
+        var style = getComputedStyle(element);
+        if (style.display === 'none' || /absolute|fixed/.test(style.position)) return false;
+        if (something || style.backgroundImage.indexOf('url(') >= 0) return true;
+        // A height written on the block itself is kept: something measures by it.
+        var height = element.offsetHeight;
+        if (height > 24 && height < 400 && !element.style.height) element.classList.add('dv-empty');
+        return false;
+    }
+
     // Words that cannot be told from what they are written on.
     function readable(element) {
-        var words = Array.prototype.some.call(element.childNodes, function (node) { return node.nodeType === 3 && node.nodeValue.trim(); });
+        var words = element.matches('input[type="button"], input[type="submit"]') ? element.value : hasWords(element);
         if (!words) return true;
         var box = element.getBoundingClientRect();
         if (!box.width || !box.height) return false;
@@ -333,12 +440,16 @@
             if (element === style) continue;
             if (seen.has(element)) {
                 if (seen.get(element) === element.getAttribute('class')) continue;
-                // Steam has changed its state: dressed anew.
-                element.classList.remove('dv-pill', 'dv-paint', 'dv-go', 'dv-light', 'dv-dark');
+                // Steam has changed its state: dressed anew. Forgotten first, so that taking the marks
+                // off does not call for one more pass.
+                seen.delete(element);
+                element.classList.remove('dv-pill', 'dv-paint', 'dv-go', 'dv-light', 'dv-dark', 'dv-card', 'dv-inner', 'dv-ground', 'dv-round');
             }
             var done = true;
             if (element.matches(FIELDS)) done = field(element);
             else if (element.matches(BUTTONS)) done = button(element);
+            else if (element.matches(BLOCKS)) done = block(element);
+            words(element);
             if (done) fresh.push(element);
         }
         fresh.forEach(function (element) {
@@ -348,6 +459,8 @@
         if (/^\/account\/?$|^\/account\//.test(path)) sections();
         if (/^\/news\b/.test(path)) newsbar();
         searches();
+        tables();
+        gaps();
         if (/^\/points\b/.test(path)) shelves();
     }
 
@@ -405,14 +518,46 @@
         watched(function () {
             unhead();
             menus();
+            frames();
         });
+    }
+
+    // Frames to drag friends and files into: there is no dragging on a phone.
+    var looked = new WeakSet();
+    function frames() {
+        Array.prototype.forEach.call(document.querySelectorAll('.friendsListContainer div, .chatDialogs div'), function (element) {
+            if (looked.has(element) || !element.offsetHeight) return;
+            looked.add(element);
+            if (getComputedStyle(element).borderTopStyle === 'dashed' && !element.querySelector('.friend, .ChatRoomListGroupItem, textarea, button')) {
+                element.classList.add('dv-gone');
+            }
+        });
+    }
+
+    // Whatever stands over the chat at the very top of the page is the website's, under whatever name;
+    // and no room is left above the chat for it.
+    function overhead(chat) {
+        for (var up = chat; up && up !== document.body; up = up.parentElement) {
+            for (var before = up.previousElementSibling; before; before = before.previousElementSibling) {
+                var box = before.getBoundingClientRect();
+                if (box.height && box.height < 160 && box.top < 16 && box.width >= window.innerWidth / 2
+                    && !before.matches('[role="menu"], [role="dialog"]') && !before.querySelector('.contextMenuItem, [role="menu"], [role="dialog"]')) {
+                    before.classList.add('dv-gone');
+                }
+            }
+            ['padding-top', 'margin-top'].forEach(function (name) {
+                if (up !== chat && parseFloat(getComputedStyle(up).getPropertyValue(name)) > 0) up.style.setProperty(name, '0px', 'important');
+            });
+        }
     }
 
     // The website's header over the chat leads to the store and the community: whatever it is made
     // of, it is the biggest part of the page with such a link and no chat in it.
     function unhead() {
         var chatting = '.friendsui-container, .chat_main';
-        if (!document.querySelector(chatting)) return;
+        var chat = document.querySelector(chatting);
+        if (!chat) return;
+        if (config.shell) overhead(chat);
         Array.prototype.forEach.call(document.querySelectorAll('a[href*="store.steampowered.com"]'), function (link) {
             if (link.closest(chatting + ', .dv-gone, .contextMenuItem, [role="menu"], [role="dialog"]')) return;
             var part = link;
@@ -424,22 +569,31 @@
 
     // Steam's menus open where the finger was, and past the edge of a narrow screen: brought back in.
     function menus() {
-        Array.prototype.forEach.call(document.querySelectorAll('.contextMenuItem'), function (item) {
-            var menu = null;
+        Array.prototype.forEach.call(document.querySelectorAll('.contextMenuItem, [role="menuitem"]'), function (item) {
             for (var up = item.parentElement; up && up !== document.body; up = up.parentElement) {
                 var where = getComputedStyle(up).position;
-                if (where === 'absolute' || where === 'fixed') { menu = up; break; }
+                if (where === 'absolute' || where === 'fixed') return inside(up, true);
             }
-            // The width of the screen, whatever a menu past its edge has made of the window's.
-            var wide = Math.min(window.innerWidth, document.documentElement.clientWidth);
-            if (!menu || menu.offsetWidth >= wide) return;
-            menu.classList.add('dv-popup');
-            var box = menu.getBoundingClientRect();
-            var x = Math.max(8, Math.min(box.left, wide - box.width - 8));
-            var y = Math.max(8, Math.min(box.top, window.innerHeight - box.height - 8));
-            if (Math.abs(x - box.left) < 1 && Math.abs(y - box.top) < 1) return;
-            menu.style.translate = (x - box.left + shift(menu, 0)) + 'px ' + (y - box.top + shift(menu, 1)) + 'px';
         });
+    }
+
+    // The menus of the website's pages: only sideways, for the page under them scrolls up and down.
+    function dropdowns() {
+        Array.prototype.forEach.call(document.querySelectorAll('.popup_block, .popup_block_new, .popup_menu, [role="menu"]'), function (menu) {
+            if (menu.offsetWidth && /absolute|fixed/.test(getComputedStyle(menu).position)) inside(menu, false);
+        });
+    }
+
+    function inside(menu, both) {
+        // The width of the screen, whatever a menu past its edge has made of the window's.
+        var wide = Math.min(window.innerWidth, document.documentElement.clientWidth);
+        if (menu.offsetWidth >= wide) return;
+        menu.classList.add('dv-popup');
+        var box = menu.getBoundingClientRect();
+        var x = Math.max(8, Math.min(box.left, wide - box.width - 8));
+        var y = both ? Math.max(8, Math.min(box.top, window.innerHeight - box.height - 8)) : box.top;
+        if (Math.abs(x - box.left) < 1 && Math.abs(y - box.top) < 1) return;
+        menu.style.translate = (x - box.left + shift(menu, 0)) + 'px ' + (y - box.top + shift(menu, 1)) + 'px';
     }
 
     function shift(menu, axis) {
