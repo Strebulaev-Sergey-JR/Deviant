@@ -163,6 +163,7 @@ class ShellActivity : Activity() {
         view<View>(R.id.options_back).setOnClickListener { closeOptions() }
         view<View>(R.id.call_bar).setOnClickListener { showTalk() }
         view<View>(R.id.game_bar).setOnClickListener { returnToGame() }
+        view<View>(R.id.game_bar_quit).setOnClickListener { askToQuit() }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
         }
@@ -625,7 +626,7 @@ class ShellActivity : Activity() {
 
     private fun openSteam() {
         // One game at a time: what runs is gone back to, or has to be closed first.
-        waitingGame()?.let { return if (it.first == 0) returnToGame() else toast(R.string.chat_game_running) }
+        waitingGame()?.let { return if (it.first == 0) returnToGame() else quitFor(it.second, "Steam", ::openSteam) }
         if (!Phone.canPlay) {
             notice(getString(Phone.verdict))
             return
@@ -678,6 +679,24 @@ class ShellActivity : Activity() {
         dialog.showFullscreen()
     }
 
+    /** Offers to close [running] so that [next] can start. */
+    private fun quitFor(running: String, next: String, then: () -> Unit) {
+        AlertDialog.Builder(this)
+            .setMessage(getString(R.string.other_running, running, next))
+            .setPositiveButton(R.string.quit_and_start) { _, _ -> quitThen(then) }
+            .setNeutralButton(R.string.game_return_action) { _, _ -> returnToGame() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .showFullscreen()
+    }
+
+    private fun askToQuit() {
+        AlertDialog.Builder(this)
+            .setMessage(R.string.quit_question)
+            .setPositiveButton(R.string.quit_game) { _, _ -> quitThen { watchBars.run() } }
+            .setNegativeButton(android.R.string.cancel, null)
+            .showFullscreen()
+    }
+
     /** Has the running game close itself, saves and all, and runs [done] once its process is gone. */
     private fun quitThen(done: () -> Unit) {
         startActivity(
@@ -696,7 +715,9 @@ class ShellActivity : Activity() {
     }
 
     private fun launch(game: Game, join: String) {
-        waitingGame()?.let { return if (it.first == game.appId && join.isEmpty()) returnToGame() else toast(R.string.chat_game_running) }
+        waitingGame()?.let {
+            return if (it.first == game.appId && join.isEmpty()) returnToGame() else quitFor(it.second, game.name) { launch(game, join) }
+        }
         if (!Phone.canPlay) {
             notice(getString(Phone.verdict))
             return

@@ -732,6 +732,8 @@
     <string name="join_back">Voltar ao jogo</string>
     <string name="join_other">%1$s está aberto. Sair e entrar em %2$s?</string>
     <string name="join_quit">Sair e entrar</string>
+    <string name="other_running">%1$s está aberto. Sair e iniciar %2$s? O progresso não salvo será perdido.</string>
+    <string name="quit_and_start">Sair e iniciar</string>
     <string name="chat_connected">Chat conectado</string>
     <string name="chat_turn_off">Desativar</string>
     <string name="chat_not_sent">Não enviado</string>

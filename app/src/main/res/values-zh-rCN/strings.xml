@@ -732,6 +732,8 @@
     <string name="join_back">返回游戏</string>
     <string name="join_other">%1$s 正在运行。退出并加入 %2$s？</string>
     <string name="join_quit">退出并加入</string>
+    <string name="other_running">%1$s 正在运行。退出并启动 %2$s？未保存的进度将丢失。</string>
+    <string name="quit_and_start">退出并启动</string>
     <string name="chat_connected">聊天已连接</string>
     <string name="chat_turn_off">关闭</string>
     <string name="chat_not_sent">未发送</string>
