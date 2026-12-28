@@ -31,7 +31,6 @@ object Pace {
     private class Thread(val name: String, val ticks: Long, val core: String)
 
     private var seen = 0L
-    private var stalled = false
     private var lookedAt = 0L
     private var before = emptyMap<String, Long>()
 
@@ -108,14 +107,6 @@ object Pace {
             values["sampled"]?.let { keep(passes(context), "  ${seconds}s passes (size draws(instr+tex) ms): ${measured(it)}", MEASURED) }
             values["dearest"]?.let { keep(draws(context), "  ${seconds}s, ${dearest(it)}${outline(values["outline"])}", DEAREST) }
             frames(values)
-        }
-        // The translator looks where the game's threads are once it is told that the frames stopped, see
-        // native/cpu/src/windows/watch.h: a report of a game that stands still then says where.
-        if (frames != null) {
-            stalled = false
-        } else if (state == null && seen > 0 && !stalled) {
-            stalled = true
-            File(folder(context), "stalled").writeText("$seconds")
         }
         if (frames == null && busy.isEmpty()) return
         val line = "  ${seconds}s: ${frames ?: "no frames"} | $busy; cpu ${speed()}${chip(state?.second.orEmpty())}${heat(context)}${touches()}"
