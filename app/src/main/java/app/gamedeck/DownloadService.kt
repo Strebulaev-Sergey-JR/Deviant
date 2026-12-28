@@ -415,9 +415,14 @@ class DownloadService : Service() {
         var shown = 0L
         var since = 0L
         var sinceArrived = 0L
-        suspend fun install(content: ContentSource, files: List<ContentFile>) {
+        suspend fun install(content: ContentSource, files: List<ContentFile>, note: () -> Unit) {
             lateinit var installer: Installer
-            installer = Installer(this@DownloadService, content, appId) { done, total ->
+            // A game that was complete is not while its files are being changed, and what starts it changes with them.
+            val changing = {
+                Games.recheck(this@DownloadService, appId)
+                note()
+            }
+            installer = Installer(this@DownloadService, content, appId, changing) { done, total ->
                 synchronized(this@DownloadService) {
                     val now = System.currentTimeMillis()
                     // Told by what comes over the net: what is only checked goes much faster.
@@ -442,22 +447,19 @@ class DownloadService : Service() {
             runInterruptible { installer.install(files) }
         }
         try {
-            // A game that was complete is not while it is being updated.
-            Games.recheck(this, appId)
             if (appId < 0) {
                 val content = runInterruptible { StoreContent.of(this@DownloadService, appId) }
-                content.note(this, appId)
-                install(content, content.files)
+                install(content, content.files) { content.note(this@DownloadService, appId) }
             } else {
                 val signedIn = session ?: return
                 runInterruptible { SteamLink(signedIn, SteamLink.loginId(this@DownloadService)) }.use { link ->
                     coroutineScope {
                         GameContent(link, this).use { content ->
                             val files = content.files(appId)
-                            Programs.save(this@DownloadService, appId, content.launchOptions(appId))
+                            val programs = content.launchOptions(appId)
                             AntiCheat.save(this@DownloadService, appId, content.valveAntiCheat(appId))
                             SteamChoice.learn(this@DownloadService, link, content, appId, signedIn, files)
-                            install(content, files)
+                            install(content, files) { Programs.save(this@DownloadService, appId, programs) }
                         }
                     }
                 }

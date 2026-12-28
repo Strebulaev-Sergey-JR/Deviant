@@ -28,6 +28,9 @@ interface ContentSource {
     /** Whether the first [Piece.size] bytes of [data] are what [piece] holds. Where that cannot be told, no. */
     fun holds(piece: Piece, data: ByteArray): Boolean
 
+    /** Whether [holds] can ever say yes. */
+    val tellsPieces: Boolean get() = true
+
     /** Whether the whole of [file] lies at [at] already, where the store can tell that of a whole file only. */
     fun whole(file: ContentFile, at: File): Boolean = false
 }
