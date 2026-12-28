@@ -230,9 +230,7 @@
     <string name="preparing_windows">Готуємо Windows. Першого разу це займе кілька хвилин.</string>
     <string name="step_download">Завантажуємо підтримку Windows: %1$d %%</string>
     <string name="step_unpack">Розпаковуємо…</string>
-    <string name="step_csharp">перевіряємо, чи зможе Deviant сам виконувати код цієї гри. Це може зайняти кілька хвилин</string>
-    <string name="csharp_left">перевірку перервано, бо ви пішли з цієї сторінки або запустили гру</string>
-    <string name="csharp_unfinished">перевірку не закінчено. Тест можна запустити ще раз</string>
+    <string name="step_csharp">перекладаємо код цієї гри для власного рушія Deviant. Це один раз займе кілька хвилин</string>
     <string name="step_steam_download">Завантажуємо Steam…</string>
     <string name="step_steam_install">Встановлюємо Steam…</string>
     <string name="signing_in_steam">Входимо в Steam…</string>
@@ -253,6 +251,7 @@
     <string name="hide_details">Сховати подробиці</string>
     <string name="close">Закрити</string>
     <string name="closed_early">Гра %1$s закрилася. Якщо вона закрилася сама, надішли звіт.</string>
+    <string name="closed_for_memory">Гра %1$s закрилася: у телефоні закінчилася пам’ять. Закрийте інші застосунки або знизьте якість текстур у налаштуваннях запуску.</string>
     <string name="play_again">Запустити знову</string>
     <string name="game_menu">Меню гри</string>
     <string name="resume_game">Повернутися до гри</string>
@@ -732,6 +731,8 @@
     <string name="join_back">Повернутися в гру</string>
     <string name="join_other">Зараз запущена %1$s. Вийти й приєднатися до %2$s?</string>
     <string name="join_quit">Вийти й приєднатися</string>
+    <string name="other_running">Зараз запущена %1$s. Вийти й запустити %2$s? Незбережений прогрес пропаде.</string>
+    <string name="quit_and_start">Вийти й запустити</string>
     <string name="chat_connected">Чат на зв’язку</string>
     <string name="chat_turn_off">Вимкнути</string>
     <string name="chat_not_sent">Не надіслано</string>

@@ -31,7 +31,10 @@ done
 on settings put global hidden_api_policy 1
 on svc power stayon true
 on settings put secure immersive_mode_confirmations confirmed
-device install -g "$apk" || exit 1
+# The update is tried from the app as it is released now.
+first=$apk
+[ "${ONLY:-}" != upgrade ] || first=$programs/app-before.apk
+device install -g "$first" || exit 1
 as_app "mkdir -p files/test"
 for file in "$programs"/*.exe "$programs"/*.dll; do
     # One by one: the app may open a file in /data/local/tmp but not list the folder.
@@ -108,6 +111,52 @@ below() { # description, kilobytes, limit
 
 # What all programs of a run held together, where memory that several share counts once.
 together() { sed -n 's/^.* Pss: \([0-9]*\) .*linker64 .*/\1/p' "$results/$1.memory.txt" | awk '{ all += $1 } END { print all + 0 }'; }
+
+# Nothing of DXVK or FEX is in what runs Windows programs, and no program has loaded any of it.
+without_others() { # the runs whose logs to look at
+    local run found=0
+    for run in "$@"; do
+        if grep -aiE 'libarm64ecfex|libwow64fex|[\\/]dxvk' "$results/$run.wine.log" | head -5 | grep .; then found=1; fi
+    done
+    as_app "find files/runtime files/wine/prefix/drive_c/windows -iname \"*fex*\" -o -iname \"*dxvk*\"" > "$results/others.txt" 2>&1
+    head -5 "$results/others.txt"
+    if [ $found = 0 ] && [ ! -s "$results/others.txt" ]; then say "PASS no DXVK and no FEX: $*"; else say "FAIL no DXVK and no FEX: $*"; failed=1; fi
+}
+
+if [ "${ONLY:-}" = upgrade ]; then
+    say "a Windows folder of the app as it is released now"
+    start window.exe "WINEDEBUG=err+all,+loaddll"
+    wait_for '^window' 900
+    sleep 8
+    collect before
+    check "the released app runs" '^window 1280 720' "$results/before.test.log"
+    on am force-stop $package
+    say "the same, updated to this one"
+    device install -r -d -g "$apk" || exit 1
+    start window.exe "WINEDEBUG=err+all,+loaddll"
+    # It first downloads the new runtime.
+    sleep 20
+    wait_for '^window' 900
+    sleep 8
+    collect updated
+    check "a 64-bit program runs after the update" '^window 1280 720 bits 64' "$results/updated.test.log"
+    start window32.exe "WINEDEBUG=err+all,+loaddll"
+    wait_for '^window' 300
+    sleep 8
+    collect updated32
+    check "a 32-bit program runs after the update" '^window 1280 720 bits 32' "$results/updated32.test.log"
+    for bits in 64 32; do
+        start "cpu$bits.exe" 'GAMEDECK_TEST_FILE=C:\\gamedeck-test.log;WINEDEBUG=err+all,+loaddll'
+        wait_for '^[0-9]+ failed' 180
+        collect "updated-cpu$bits"
+        check "$bits bits: programs run right after the update" '^0 failed' "$results/updated-cpu$bits.test.log"
+    done
+    without_others updated updated32 updated-cpu64 updated-cpu32
+    as_app "cat files/wine/prefix/system.reg" > "$results/system.reg"
+    check "Windows names our translator for 64 bits" 'gamedeckcpu64\.dll' "$results/system.reg"
+    check "Windows names our translator for 32 bits" 'gamedeckcpu32\.dll' "$results/system.reg"
+    exit $failed
+fi
 
 if [ "${ONLY:-}" != steam ]; then
 say "64-bit window, input, sound"
@@ -256,6 +305,8 @@ wait_for '^window' 180
 sleep 8
 collect window32
 check "a 32-bit window appeared" '^window 1280 720 bits 32' "$results/window32.test.log"
+# On a phone that had nothing of the app before.
+without_others window window32
 
 as_app "cat files/wine/prefix/system.reg" > "$results/system.reg"
 # Windows forgets a font that was registered from another folder, and Steam's windows need this one.
@@ -423,7 +474,7 @@ sleep 5
 collect cut-off
 check "it is set up anew" '^window 1280 720' "$results/cut-off.test.log"
 
-say "the launch test, which also asks our engine for C# about the games"
+say "the launch test, and a game in C# that our engine is to run"
 on am force-stop $package
 # The app would first ask about the game that was just closed so abruptly.
 as_app "rm -f files/last-run"
@@ -485,68 +536,30 @@ report() { # what it says when the wait is over, seconds, name
 }
 # The variables that the programs with this in their command lines were started with.
 variables() { as_app 'for p in $(pgrep -f "'"$1"'"); do tr "\0" "\n" < /proc/$p/environ; done' 2>/dev/null | tr -d '\r'; }
-# The check is over in a moment here. Held as soon as it is there, it lasts for as long as a test needs.
-hold() { as_app 'for i in $(seq 2000); do p=$(pgrep -f "clr[-]prepare") && kill -STOP $p && break; sleep 0.05; done' & }
-# And goes on once the app has told it to end, which it learns only then: signal 15 waits for it.
-let_go() {
-    as_app 'p=$(pgrep -f "clr[-]prepare"); for i in $(seq 150); do grep -q "^ShdPnd:.*[4-7c-f]...$" /proc/$p/status && echo told && break; sleep 0.2; done; kill -CONT $p' > "$results/$1.told.txt" 2>&1
-    check "the app has told it to end" '^told' "$results/$1.told.txt"
-}
-gone() { # seconds
-    for _ in $(seq "$1"); do
-        on ps -A -o PID,STAT,NAME,ARGS > "$results/csharp.ps.txt"
-        grep -q 'clr-prepare' "$results/csharp.ps.txt" || return 0
-        sleep 1
-    done
-    return 1
-}
-left_over() { as_app "ls -d files/csharp/999/* cache/csharp" 2>/dev/null | tr -d '\r'; }
-
 launch_test
 report '^(Everything works|Failed)' 400 launch-test
 check "the launch test comes to its end" '^Everything works' "$results/launch-test.txt"
-check "our engine could run the game" '^Game \(999\): yes$' "$results/launch-test.txt"
-check "the report tells what was done for that" '^  [0-9]+ methods, [0-9]+ kept in [0-9]+ KB' "$results/launch-test.txt"
-left_over > "$results/csharp.left.txt"
-if [ "$(cat "$results/csharp.left.txt")" = files/csharp/999/verdict ]; then say "PASS only the answer is kept"; else say "FAIL only the answer is kept"; cat "$results/csharp.left.txt"; failed=1; fi
 
+# The game's start has its code translated first, which also tells that our engine can run it.
 on am force-stop $package
-hold
-launch_test
-report '^Game \(999\): checking' 400 launch-test-asks
-check "it says what it is doing" '^Game \(999\): checking whether' "$results/launch-test-asks.txt"
-# All its lines are there by then. At the lower edge of the screen, where it begins, are two at most.
-tall=$(grep -m 1 '/windows_report"' "$results/page.xml" | sed -n 's/.*bounds="\[[0-9]*,\([0-9]*\)\]\[[0-9]*,\([0-9]*\)\]".*/\1 \2/p' | awk '{ print $2 - $1 }')
-if [ "${tall:-0}" -gt 200 ]; then say "PASS the page moves along with the report: $tall"; else say "FAIL the page moves along with the report: $tall"; failed=1; fi
-variables "clr[-]prepare" > "$results/csharp.variables.txt"
-check "Wine is to take our engine in that program" '^WINEDLLPATH=.*/cache/csharp$' "$results/csharp.variables.txt"
-check "and only in place of the game's" '^WINEDLLOVERRIDES=winemenubuilder\.exe=d;\*mono-2\.0-bdwgc=b$' "$results/csharp.variables.txt"
-on input keyevent KEYCODE_HOME
-let_go left
-if gone 5; then say "PASS it ends when the player leaves"; else say "FAIL it ends when the player leaves"; failed=1; fi
-open_settings
-report '^(Everything works|Failed)' 60 launch-test-left
-check "the report says so" '^Game \(999\): not checked to the end' "$results/launch-test-left.txt"
-if [ -z "$(left_over)" ]; then say "PASS nothing is kept of that"; else say "FAIL nothing is kept of that"; left_over; failed=1; fi
-
-on am force-stop $package
-hold
-launch_test
-report '^Game \(999\): checking' 400 launch-test-again
-as_app "rm -f files/wine/prefix/drive_c/gamedeck-test.log"
+as_app "rm -f files/last-run files/wine/prefix/drive_c/gamedeck-test.log"
 launch=$((launch + 1))
 on "am start -n $package/.play.GameActivity --el launch $launch --ei app 999"
-let_go started
-wait_for '^window' 180
+wait_for '^window' 300
 sleep 5
-collect after-csharp
-check "a game starts in the middle of it" '^window 1280 720' "$results/after-csharp.test.log"
-if gone 1; then say "PASS the check is over by then"; else say "FAIL the check is over by then"; failed=1; fi
-variables "[.]exe|wineserve[r]" > "$results/after-csharp.variables.txt"
-check "what the game was started with is known" '^WINEDLLOVERRIDES=winemenubuilder\.exe=d$' "$results/after-csharp.variables.txt"
-if grep -q 'WINEDLLPATH\|bdwgc\|CLR_STORE' "$results/after-csharp.variables.txt"; then say "FAIL nothing of the check reaches it"; failed=1; else say "PASS nothing of the check reaches it"; fi
+collect with-ours
+check "the game starts" '^window 1280 720' "$results/with-ours.test.log"
+as_app "cat files/csharp/999/verdict" | tr -d '\r' > "$results/with-ours.verdict.txt"
+check "our engine can run the game" '^yes$' "$results/with-ours.verdict.txt"
+check "the verdict tells what was done for that" '^[0-9]+ methods, [0-9]+ kept in [0-9]+ KB' "$results/with-ours.verdict.txt"
+as_app "ls files/csharp/999" | tr -d '\r' > "$results/with-ours.kept.txt"
+check "the translated code is kept" '^code$' "$results/with-ours.kept.txt"
+variables "[.]exe|wineserve[r]" > "$results/with-ours.variables.txt"
+check "Wine is to take our engine" '^WINEDLLPATH=.*/files/clr/[0-9a-f]{40}$' "$results/with-ours.variables.txt"
+check "in place of the game's, which is left for where ours is not" '^WINEDLLOVERRIDES=winemenubuilder\.exe=d;\*mono-2\.0-bdwgc=b,n$' "$results/with-ours.variables.txt"
+check "and where the code lies" '^CLR_STORE=Z:.*csharp.999$' "$results/with-ours.variables.txt"
 on am force-stop $package
-as_app "rm -rf files/games files/csharp files/library.json"
+as_app "rm -rf files/games files/csharp files/clr files/saves-kept files/library.json"
 
 fi
 

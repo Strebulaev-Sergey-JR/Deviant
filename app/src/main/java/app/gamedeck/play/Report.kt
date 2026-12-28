@@ -2,6 +2,7 @@ package app.gamedeck.play
 
 import android.app.Activity
 import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.app.GameManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -36,10 +37,11 @@ object Report {
     private const val LOG_LINES = 6
     private const val LOGCAT_LINES = 4
     private const val STEAM_LINES = 4
+    private const val SCRIPT_LINES = 3
+    private const val SCRIPTS = "gamedeck: C#: "
     private const val FILES = 15
     private const val ENGINE_LINES = 8
     private const val DRIVER_LINES = 3
-    private const val TRANSLATOR_LINES = 4
     private const val LIMIT = 20_000
     private const val SAMPLES = 12
     private const val EXITS = 2
@@ -70,15 +72,19 @@ object Report {
         "create_placeholder_file", "overriding CPU configuration",
     )
 
+    /** Set where the library's process is ended while the service for messages runs in it. */
+    var messagesClosed = false
+
     /** Noted when the game's desktop starts, for a report made later or from the library. */
-    fun started(context: Context, appId: Int, command: List<String>, settings: GameSettings, parts: Parts.Choice) {
+    fun started(context: Context, appId: Int, command: List<String>, settings: GameSettings, parts: Parts.Choice, engine: String?) {
         val without = if (parts.without.isEmpty()) "" else "\nDoes not get on with our ${parts.without.joinToString()}"
+        val scripts = if (engine == null) "" else "\nC# is run by ${engine.replace('\n', ' ').take(400)}"
         // What the player typed stays with the player.
         // Of the settings only those are told that are not as they come.
         val usual = fields(GameSettings()).toSet()
         val chosen = fields(settings.copy(program = null, arguments = "")).filterNot(usual::contains)
             .joinToString().ifEmpty { "as they come" }
-        file(context).writeText("$appId\n${command.joinToString(" ")}$without\nSettings: $chosen\n${if (Pace.detailed(context)) "Detailed data was collected\n" else ""}${free(context)} MB of memory were free before it")
+        file(context).writeText("$appId\n${command.joinToString(" ")}$without$scripts\nSettings: $chosen\n${if (Pace.detailed(context)) "Detailed data was collected\n" else ""}${free(context)} MB of memory were free before it")
         samples(context).delete()
         presses(context).delete()
         Pace.started(context)
@@ -108,21 +114,26 @@ object Report {
     fun sample(context: Context, seconds: Long, running: List<WineProgram>) {
         val memory = ActivityManager.MemoryInfo()
         context.getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
-        var compressed = 0L
         var disk = 0L
+        // Name, what it holds in memory and what of it is compressed: the second may be many times the first.
         val programs = running.map { program ->
             val status = read(File("/proc/${program.pid}/status"))
-            compressed += count(status, "VmSwap")
             disk += Savings.of(context, program.pid)["disk"] ?: 0L
-            program.name to count(status, "VmRSS")
+            Triple(program.name, count(status, "VmRSS"), count(status, "VmSwap"))
         }
         val held = programs.sumOf { it.second }
-        val largest = programs.sortedByDescending { it.second }.take(4)
-            .joinToString { "${it.first} ${it.second shr 10}" }
+        val compressed = programs.sumOf { it.third }
+        val largest = programs.sortedByDescending { it.second + it.third }.take(4)
+            .joinToString { "${it.first} ${it.second shr 10}+${it.third shr 10}" }
         val line = "  ${seconds}s: ${memory.availMem shr 20} MB free of ${memory.totalMem shr 20}, " +
-            "Windows programs hold ${held shr 10} MB ($largest), " +
+            "Windows programs hold ${held shr 10} MB ($largest, held+compressed), " +
             "${compressed shr 10} compressed, ${disk shr 10} on the disk" +
-            if (ChatWatch.running(context)) ", messages service running" else ""
+            if (ChatWatch.running(context)) {
+                // Android brings it back after the library's process was ended with it.
+                ", messages service running" + if (messagesClosed) " again" else ""
+            } else {
+                if (messagesClosed) ", messages service closed with the library" else ""
+            }
         val file = samples(context)
         val before = if (file.isFile) file.readLines() else emptyList()
         file.writeText((before + line).takeLast(SAMPLES).joinToString("\n"))
@@ -137,7 +148,8 @@ object Report {
             .take(EXITS)
             .map { exit ->
                 val time = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(exit.timestamp))
-                "  $time reason ${exit.reason}, status ${exit.status}, ${exit.rss shr 10} MB, ${exit.description.orEmpty()}"
+                val low = if (exit.reason == ApplicationExitInfo.REASON_LOW_MEMORY) " (out of memory)" else ""
+                "  $time reason ${exit.reason}$low, status ${exit.status}, ${exit.rss shr 10} MB, ${exit.description.orEmpty()}"
             }
     }
 
@@ -167,6 +179,8 @@ object Report {
             appendLine("$name:")
             lines.forEach(::appendLine)
         }
+        // The settings tell what was asked for, this what came of it: Wine's server says when it starts it.
+        log?.let { file -> appendLine("Fast sync: ${if (file.useLines { all -> all.any { "fsync: up and running" in it } }) "running" else "off"}") }
         section("Steam turned down", SteamException.turnedDown())
         // Why it ended and what went wrong come first: the end of a long report may not arrive.
         section("Ended", exits(context))
@@ -175,10 +189,12 @@ object Report {
         // Whether the chip runs as fast as it can comes before the figures, which mean little without it.
         section("Chip", log?.let { file -> tail(file, CHIP_LINES) { CHIP.containsMatchIn(it) }.map { "  " + it.replace(CHIP, "") } }.orEmpty())
         section("Speed", Pace.told(context, PACE_LINES))
+        // What our engine for C# says: how long collections stop the game, and what they hold.
+        section("C#", log?.let { file -> tail(file, SCRIPT_LINES, 220) { it.startsWith(SCRIPTS) } }.orEmpty().map { "  " + it.removePrefix(SCRIPTS) })
         // For a game that stands still this tells most, so it comes before all that is long.
         section("Running", running())
         // What Deviant's own parts have to say, first of all what they cannot do.
-        section("Own", log?.let { file -> tail(file, OWN_LINES, 220, alike = 2, kind = ::opening) { it.startsWith("gamedeck: ") && !DULL.containsMatchIn(it) && !DRIVERS.containsMatchIn(it) && !CHIP.containsMatchIn(it) } }.orEmpty().map { "  " + it.removePrefix("gamedeck: ") })
+        section("Own", log?.let { file -> tail(file, OWN_LINES, 220, alike = 2, kind = ::opening) { it.startsWith("gamedeck: ") && !it.startsWith(SCRIPTS) && !DULL.containsMatchIn(it) && !DRIVERS.containsMatchIn(it) && !CHIP.containsMatchIn(it) } }.orEmpty().map { "  " + it.removePrefix("gamedeck: ") })
         section("Buttons", presses(context).takeIf { it.isFile }?.readLines().orEmpty().take(PRESS_LINES))
         val appId = started.substringBefore('\n').toIntOrNull() ?: 0
         section("Memory", samples(context).takeIf { it.isFile }?.readLines().orEmpty().takeLast(MEMORY_LINES))
@@ -188,13 +204,6 @@ object Report {
         val drivers = log?.let { file -> tail(file, DRIVER_LINES) { DRIVERS.containsMatchIn(it) } }.orEmpty() + system.filter(DRIVERS::containsMatchIn)
         section("Drivers", drivers.distinct().takeLast(DRIVER_LINES))
         section("Game's own log", engineLog(context)?.let { file -> tail(file, ENGINE_LINES) { it.isNotBlank() } }.orEmpty())
-        val translator = File(context.cacheDir, "wine/dxvk").listFiles().orEmpty().filter { it.extension == "log" }
-        section(
-            "Translator's logs",
-            translator.sortedBy { it.name }.flatMap { file ->
-                listOf(file.name + ":") + tail(file, TRANSLATOR_LINES) { it.isNotBlank() }
-            },
-        )
         fun steamLogs() {
             val steam = File(context.filesDir, "wine/prefix/drive_c/Program Files (x86)/Steam/logs")
             for (name in listOf("console_log.txt", "steamui_html.txt", "webhelper.txt", "bootstrap_log.txt")) {

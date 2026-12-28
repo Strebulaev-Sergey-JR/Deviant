@@ -1,6 +1,8 @@
 #include "watch.h"
 
 #include <algorithm>
+#include <cstring>
+#include <iterator>
 #include <utility>
 #include <vector>
 
@@ -124,11 +126,67 @@ bool waits(const char* function) {
 
 uint64_t inHundredths(uint64_t part, uint64_t all) { return all ? (part * 100 + all / 2) / all : 0; }
 
+// Whether the program can run what is at that address.
+bool runs(uint64_t address) {
+    MEMORY_BASIC_INFORMATION info;
+    if (NtQueryVirtualMemory(nt::PROCESS, reinterpret_cast<void*>(address), 0, &info, sizeof(info), nullptr)) return false;
+    constexpr DWORD EXECUTABLE = PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+    return info.State == MEM_COMMIT && info.Protect & EXECUTABLE && !(info.Protect & PAGE_GUARD);
+}
+
 }  // namespace
 
+void tellLost(const State& state) {
+    // A program may try this out and catch it, again and again.
+    static uint32_t told = 0;
+    if (__atomic_fetch_add(&told, 1, __ATOMIC_RELAXED) >= 2) return;
+    const uint64_t stack = state.gpr[4] & ~7ull, from = stack - 8;
+    MEMORY_BASIC_INFORMATION info;
+    uint64_t to = from;
+    if (!NtQueryVirtualMemory(nt::PROCESS, reinterpret_cast<void*>(from), 0, &info, sizeof(info), nullptr) && info.State == MEM_COMMIT
+        && !(info.Protect & (PAGE_NOACCESS | PAGE_GUARD))) {
+        to = uint64_t(info.BaseAddress) + info.RegionSize;
+    }
+    const auto* const words = reinterpret_cast<const uint64_t*>(from);
+    const size_t count = std::min<size_t>((to - from) / 8, 512);
+    {
+        Line line;
+        // The first word is the one below the stack: a return that led here has just taken it.
+        (line << "cpu: came to no code at ").hex(state.pc) << ", stack at ";
+        line.hex(stack) << " holds";
+        for (size_t n = 0; n < count && n < 5; n++) (line << " ").hex(words[n]);
+    }
+    Line line;
+    line << "cpu: calls on its stack:";
+    for (size_t n = 1, found = 0; n < count && found < 7; n++) {
+        if (!runs(words[n])) continue;
+        const uint64_t module = moduleOf(words[n]);
+        line << (found++ ? ", " : " ");
+        if (module) {
+            name(line, module);
+            (line << "+").hex(words[n] - module);
+        } else {
+            line << "made at run time ";
+            line.hex(words[n]);
+        }
+    }
+}
+
 Watch::Watch() {
+    detailed = nt::isSet(L"GAMEDECK_LOOK", false);
+    // The folder of the app's figures, as Windows' own functions want it named.
+    constexpr WCHAR BEFORE[] = L"\\??\\", AFTER[] = L"\\stalled";
+    WCHAR folder[200];
+    UNICODE_STRING key, value = {0, sizeof(folder), folder};
+    RtlInitUnicodeString(&key, L"GAMEDECK_PACE");
+    if (!RtlQueryEnvironmentVariable_U(nullptr, &key, &value) && value.Length) {
+        WCHAR* at = std::copy(BEFORE, BEFORE + std::size(BEFORE) - 1, stops);
+        at = std::copy(folder, folder + value.Length / sizeof(WCHAR), at);
+        std::copy(std::begin(AFTER), std::end(AFTER), at);
+    }
     // For the test, which does not run for minutes.
     if (!nt::isSet(L"GAMEDECK_TEST_WATCH", false)) return;
+    detailed = true;
     for (uint32_t& start : starts) start = 0;
     enough = 20;
     busy = 0;
@@ -282,14 +340,29 @@ void Watch::tell(uint64_t now) {
     }
 }
 
+// The app writes something new into the file each time the frames stop.
+bool Watch::framesStopped(uint64_t now) {
+    constexpr uint64_t OFTEN_ENOUGH = 1000;
+    if (!stops[0] || stalls == TIMES || now - asked < OFTEN_ENOUGH) return false;
+    asked = now;
+    char said[sizeof(stopped)] = {};
+    if (!nt::readFile(stops, said, sizeof(said) - 1) || !memcmp(said, stopped, sizeof(said))) return false;
+    memcpy(stopped, said, sizeof(said));
+    return true;
+}
+
 bool Watch::look() {
-    if (told == TIMES) return false;
+    if ((!detailed || told == TIMES) && (!stops[0] || stalls == TIMES)) return false;
     const uint64_t now = system::ticks() / 1000000;
     if (!begun) begun = lastTime = now;
     if (!round && (!chosen || now - chosen >= each)) choose(now);
     if (share < busy) return false;
     if (!round) {
-        if (now - begun < starts[told] * 1000ull || !ones[0].thread) return true;
+        stall = framesStopped(now);
+        const bool due = detailed && told < TIMES && now - begun >= starts[told] * 1000ull;
+        if ((!stall && !due) || !ones[0].thread) return true;
+        // Where the game stands still, a few seconds tell where, and the report may be on its way.
+        looksNow = stall ? std::min(enough, 50u) : enough;
         // They stay the same until this round is over.
         for (One& one : ones) if (one.thread) one.before = timeOf(one.thread);
         round = now;
@@ -297,11 +370,11 @@ bool Watch::look() {
     }
     One& next = ones[turn++ % MOST];
     lookAt(next.thread ? next : ones[0]);
-    if (turn < enough) return true;
+    if (turn < looksNow) return true;
     tell(now);
     for (One& one : ones) one = {.thread = one.thread};
     round = 0;
-    told++;
+    (stall ? stalls : told)++;
     return true;
 }
 

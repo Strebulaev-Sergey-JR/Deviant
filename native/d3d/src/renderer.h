@@ -19,6 +19,7 @@
 #include "vain.h"
 
 #include <deque>
+#include <optional>
 #include <unordered_map>
 
 namespace gd {
@@ -89,6 +90,11 @@ public:
 
     void beginQuery(Query& query);
     void endQuery(Query& query);
+
+    // What follows is left out while [query] says [value].
+    void setPredicate(Query* query, bool value);
+    // Whether it is. Waits for the chip when the game gave it no leave to go ahead without the answer.
+    bool skipped();
 
     // Sends off what was recorded. [wait] and [signal] are for the picture on the screen.
     void submit(VkSemaphore wait = VK_NULL_HANDLE, VkSemaphore signal = VK_NULL_HANDLE);
@@ -187,6 +193,7 @@ private:
     void play(bool over);
     void playPass(Step& pass, VkCommandBuffer c, bool over);
     bool stays(const Attachment& a, bool over) const;
+    uint32_t colourTextures() const;
     // Before anything looks at [r] that does not begin it anew.
     void needed(Resource& r);
     void seen(Resource& r, bool anew);
@@ -496,6 +503,7 @@ private:
     uint32_t passSamples_ = 1;
     Pipeline* pipeline_ = nullptr;
     ShaderCode* variant_ = nullptr;   // of the pixel shader, for the numbers there are now, see Variants
+    uint32_t textures_ = 0;           // of the pixel shader's bindings those with colours in them, see Wanted
     bool shorter_ = false;            // whether that is what is drawn with
     std::unordered_map<VainKey, std::shared_ptr<Vain>, VainHash> vains_;
     const Vain* vain_ = nullptr;   // of what is set now
@@ -508,6 +516,9 @@ private:
     std::vector<PendingClear> clears_;
 
     std::vector<Ref<Query>> active_;
+    Ref<Query> predicate_;
+    bool predicateValue_ = false;
+    std::optional<bool> skipped_;   // once it was asked for
     // What the chip counts just now: Vulkan has only one count of a kind at a time.
     struct Count {
         QueryPools::Kind kind;

@@ -230,9 +230,7 @@
     <string name="preparing_windows">Preparando o Windows. Na primeira vez leva alguns minutos.</string>
     <string name="step_download">Baixando o suporte ao Windows: %1$d%%</string>
     <string name="step_unpack">Descompactando…</string>
-    <string name="step_csharp">verificando se o Deviant consegue executar sozinho o código deste jogo. Isso pode levar alguns minutos</string>
-    <string name="csharp_left">a verificação não terminou, porque esta página foi fechada ou um jogo foi iniciado</string>
-    <string name="csharp_unfinished">não terminou. Você pode fazer o teste de novo</string>
+    <string name="step_csharp">traduzindo o código deste jogo para o motor próprio do Deviant. Leva alguns minutos, uma única vez</string>
     <string name="step_steam_download">Baixando o Steam…</string>
     <string name="step_steam_install">Instalando o Steam…</string>
     <string name="signing_in_steam">Entrando no Steam…</string>
@@ -253,6 +251,7 @@
     <string name="hide_details">Ocultar detalhes</string>
     <string name="close">Fechar</string>
     <string name="closed_early">%1$s foi fechado. Se fechou sozinho, envie um relatório.</string>
+    <string name="closed_for_memory">%1$s foi fechado: a memória do celular acabou. Feche outros apps ou reduza a qualidade das texturas nas configurações de início.</string>
     <string name="play_again">Iniciar de novo</string>
     <string name="game_menu">Menu do jogo</string>
     <string name="resume_game">Voltar ao jogo</string>
@@ -732,6 +731,8 @@
     <string name="join_back">Voltar ao jogo</string>
     <string name="join_other">%1$s está aberto. Sair e entrar em %2$s?</string>
     <string name="join_quit">Sair e entrar</string>
+    <string name="other_running">%1$s está aberto. Sair e iniciar %2$s? O progresso não salvo será perdido.</string>
+    <string name="quit_and_start">Sair e iniciar</string>
     <string name="chat_connected">Chat conectado</string>
     <string name="chat_turn_off">Desativar</string>
     <string name="chat_not_sent">Não enviado</string>

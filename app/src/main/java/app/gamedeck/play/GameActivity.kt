@@ -38,12 +38,14 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.window.OnBackInvokedDispatcher
 import app.amphora.sdk.internal.driver.WineDriver
+import app.gamedeck.CSharp
 import app.gamedeck.DownloadService
 import app.gamedeck.Explained
 import app.gamedeck.Game
 import app.gamedeck.Games
 import app.gamedeck.Images
 import app.gamedeck.Language
+import app.gamedeck.LogFile
 import app.gamedeck.Memory
 import app.gamedeck.R
 import app.gamedeck.Ready
@@ -56,6 +58,8 @@ import app.gamedeck.goFullscreen
 import app.gamedeck.notice
 import app.gamedeck.px
 import app.gamedeck.showFullscreen
+import app.gamedeck.steam.ChatAlerts
+import app.gamedeck.steam.ChatWatch
 import app.gamedeck.steam.Voice
 import app.gamedeck.stores.PlayLog
 import app.gamedeck.stores.Secrets
@@ -261,14 +265,15 @@ class GameActivity : Activity(), Desktop.Events {
             if (cancelled) return
             reached(Stage.WINDOWS)
             // Perhaps this is all being made ready already, while the game downloads.
+            fun windows(more: Map<String, String>) = Wine(
+                this,
+                variables() + more,
+                store = if (besideSteam || intent.getBooleanExtra(EXTRA_STEAM, false)) Wine.STEAM else appId.toString(),
+                saving = settings.saveMemory,
+            )
             Ready.alone(this, ::say) {
                 WindowsRuntime.install(this, ::say)
-                wine = Wine(
-                    this,
-                    variables(),
-                    store = if (besideSteam || intent.getBooleanExtra(EXTRA_STEAM, false)) Wine.STEAM else appId.toString(),
-                    saving = settings.saveMemory,
-                )
+                wine = windows(emptyMap())
                 // Whatever an earlier game left running would hold on to the old desktop.
                 wine.stop()
                 Savings.tidy(this)
@@ -279,6 +284,12 @@ class GameActivity : Activity(), Desktop.Events {
                 say(getString(if (wine.made) R.string.preparing_windows_again else R.string.preparing_windows))
                 wine.prepare()
             }
+            // Our engine for C#, where it is for this game. Steam's own window and the programs of tests are none.
+            if (!intent.getBooleanExtra(EXTRA_STEAM, false) && !(debuggable && intent.hasExtra(EXTRA_PROGRAM))) {
+                engine = CSharp.launch(this, appId, ::say) { cancelled }
+            }
+            if (cancelled) return
+            engine?.let { wine = windows(it.variables) }
             writeNameServers()
             if (appId > 0) Games.dropInstallers(this, appId)
             if (cancelled) return
@@ -293,6 +304,11 @@ class GameActivity : Activity(), Desktop.Events {
             fail(e)
         }
     }
+
+    /** What [CSharp] has for this start, or null for a game that it is not for. */
+    private var engine: CSharp.Launch? = null
+
+    private val ourEngine get() = engine?.variables?.isNotEmpty() == true
 
     private val debuggable get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
@@ -478,10 +494,10 @@ class GameActivity : Activity(), Desktop.Events {
         // The player may have left while everything was getting ready.
         if (!visible) pause()
 
-        Report.started(this, appId, command.map(Secrets::hide), settings, parts)
+        Report.started(this, appId, command.map(Secrets::hide), settings, parts, engine?.said)
         // Steam's own window and the programs of the tests are no game to judge the parts by.
         if (appId != 0 && !(debuggable && intent.hasExtra(EXTRA_PROGRAM))) {
-            trial = Parts.begin(this, appId, light != null, steamStarts)
+            trial = Parts.begin(this, appId, light != null, steamStarts, ourEngine)
             if (!visible) trial?.left()
         }
         Thread({
@@ -517,6 +533,11 @@ class GameActivity : Activity(), Desktop.Events {
             if (busy || !visible) {
                 root.postDelayed(this, CLOSE_LIBRARY_AGAIN)
                 return
+            }
+            if (ChatWatch.running(this@GameActivity)) {
+                // Or the service would take this end for one that Android made to save battery, and warn of it.
+                ChatAlerts.waiting(this@GameActivity, false)
+                Report.messagesClosed = true
             }
             manager.runningAppProcesses.orEmpty().filter { it.processName == packageName }.forEach { Process.killProcess(it.pid) }
         }
@@ -574,6 +595,7 @@ class GameActivity : Activity(), Desktop.Events {
         while (true) {
             val seconds = (SystemClock.elapsedRealtime() - began) / 1000
             count()
+            LogFile.trim(wine.log)
             if (paused) {
                 // Android does not say so to a game that it keeps running in the background.
                 if (!visible && !rested && Memory.runningOut(this)) runOnUiThread(::rest)
@@ -588,9 +610,35 @@ class GameActivity : Activity(), Desktop.Events {
                 // What a game draws, and not just any window: that may be one that says why it does not start.
                 if (trial?.wantsPicture == true) runOnUiThread { desktop?.let { trial?.lookAt(it) } }
                 else if (trial?.wantsPicture == false) runOnUiThread(::reveal)
+                if (ourEngine) watchForStanding()
             }
+            // What stands while the game is put away says nothing of it.
+            if (paused) framedAt = 0L
             val settled = seconds > SETTLED_AFTER && browser?.settled != false
             Thread.sleep(if (settled) SELDOM else OFTEN)
+        }
+    }
+
+    /** The last picture of the game, by the driver's clock and by ours, and whether it has been long since. */
+    private var frame = 0L
+    private var framedAt = 0L
+    private var standing = false
+
+    /**
+     * A game that has drawn and then draws nothing for long hangs, as far as anybody can tell from
+     * outside. That is nothing to end it for, but its next start is without our engine.
+     */
+    private fun watchForStanding() {
+        val newest = Frames.after(frame).lastOrNull()
+        val now = SystemClock.elapsedRealtime()
+        if (newest != null) {
+            frame = newest
+            framedAt = now
+            if (standing) CSharp.moved(this, appId)
+            standing = false
+        } else if (framedAt != 0L && !standing && now - framedAt > STOOD) {
+            standing = true
+            CSharp.stood(this, appId)
         }
     }
 
@@ -933,7 +981,7 @@ class GameActivity : Activity(), Desktop.Events {
         // A start that was called off fails as it is torn down, which is nothing to tell.
         if (cancelled) return@runOnUiThread
         failed = true
-        val log = if (::wine.isInitialized && wine.log.isFile) Secrets.hide(wine.log.readText()).takeLast(3000) else ""
+        val log = if (::wine.isInitialized && wine.log.isFile) Secrets.hide(LogFile.end(wine.log)).takeLast(3000) else ""
         Log.e(TAG, "failed: $raw\n$log")
         // This screen says what happened, so the library does not have to.
         lastRun(this).delete()
@@ -1234,6 +1282,8 @@ class GameActivity : Activity(), Desktop.Events {
         private const val REVEAL_AFTER = 20_000L
         private const val CHORD_HOLD = 800L
         private const val EXIT_GRACE = 4_000L
+        /** A level may take this long to load without a picture, hardly longer. */
+        private const val STOOD = 90_000L
         /** With less than this left on the phone a failed start is put down to that. */
         private const val LEAST_ROOM = 200L shl 20
         private val SYSTEM_KEYS = setOf(
@@ -1266,6 +1316,13 @@ class GameActivity : Activity(), Desktop.Events {
             }
             // Wine's driver ends the process the same way after a crash: only its log tells them apart.
             return Parts.broke(File(context.filesDir, "wine/wine.log"))
+        }
+
+        /** Whether Android ended the last game's process to get memory. To be asked before [lastRun] is deleted. */
+        fun outOfMemory(context: Context): Boolean {
+            val began = lastRun(context).lastModified()
+            return context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 16)
+                .firstOrNull { it.processName.endsWith(":game") && it.timestamp >= began }?.reason == ApplicationExitInfo.REASON_LOW_MEMORY
         }
 
         /** True while the game's process is alive, as when the player has only switched away from it. */

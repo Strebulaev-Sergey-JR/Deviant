@@ -85,12 +85,9 @@ UINT Query::GetDataSize() {
     }
 }
 
-HRESULT Query::read(void* data, UINT size) {
-    if (done != asked) return S_FALSE;
-    Guard guard(lock);
+HRESULT Query::sum(uint64_t (&sums)[11]) {
     if (submission > gpu.completed()) return S_FALSE;
     if (gpu.lost) return DXGI_ERROR_DEVICE_REMOVED;
-    uint64_t sums[11] = {};
     uint32_t count = kind() == QueryPools::Statistics ? 11 : kind() == QueryPools::Stream ? 2 : 1;
     for (auto& [s, weight] : slots) {
         uint64_t values[11] = {};
@@ -101,6 +98,22 @@ HRESULT Query::read(void* data, UINT size) {
         if (weight != 1 && values[0]) values[0] = std::max<uint64_t>(1, uint64_t(double(values[0]) * double(weight)));
         for (uint32_t i = 0; i < count; i++) sums[i] += values[i];
     }
+    return S_OK;
+}
+
+HRESULT Query::verdict(bool& yes) {
+    Guard guard(lock);
+    uint64_t sums[11] = {};
+    const HRESULT hr = sum(sums);
+    if (hr == S_OK) yes = desc.Query == D3D11_QUERY_OCCLUSION_PREDICATE ? sums[0] != 0 : sums[0] != sums[1];
+    return hr;
+}
+
+HRESULT Query::read(void* data, UINT size) {
+    if (done != asked) return S_FALSE;
+    Guard guard(lock);
+    uint64_t sums[11] = {};
+    if (const HRESULT hr = sum(sums); hr != S_OK) return hr;
     if (!data) return S_OK;
     union {
         BOOL yes;

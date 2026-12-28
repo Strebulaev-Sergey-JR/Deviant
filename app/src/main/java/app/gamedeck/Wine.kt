@@ -20,6 +20,7 @@ class Wine(
     private val extra: Map<String, String> = emptyMap(),
     private val store: String = "windows",
     private val saving: Boolean = true,
+    logName: String = "wine.log",
 ) {
     private val runtime = WindowsRuntime.folder(context)
     private val base = File(context.filesDir, "wine")
@@ -28,8 +29,7 @@ class Wine(
     private val temp = File(context.cacheDir, "wine")
     // Kept with the app's files: Android empties caches when space runs short, and then games stutter again.
     private val shaders = File(context.filesDir, "shaders")
-    val log = File(base, "wine.log")
-    private val translatorLogs = File(temp, "dxvk")
+    val log = File(base, logName)
 
     /** Makes the folder that Windows programs see as their computer. Slow the first time only. */
     fun prepare() {
@@ -51,13 +51,16 @@ class Wine(
         if (File(shaders, "fex").exists()) shaders.deleteRecursively()
         for (folder in listOf(prefix, home, temp, shaders)) folder.mkdirs()
         log.delete()
-        translatorLogs.deleteRecursively()
-        translatorLogs.mkdirs()
+        // What the DXGI of earlier versions wrote.
+        File(temp, "dxvk").deleteRecursively()
         if (made) return
         // An earlier try that was cut off may still be running, and would write its registry over the new one.
         stop()
         val libraries = WindowsLibraries(runtime, prefix)
         libraries.link()
+        // Before Windows is set up: the runtime names our translator as what runs x86 instructions, and
+        // setting up runs 32-bit and 64-bit x86 programs itself.
+        addTranslator()
         // Before Windows looks for fonts. Those that move into its folder later are struck off its list
         // at the next start, and without Tahoma Steam's windows never open.
         addFonts()
@@ -151,7 +154,7 @@ class Wine(
     /** Puts the translators from DirectX and OpenGL to Vulkan where Windows programs look for them. */
     private fun addGraphics() {
         File(prefix, ".direct3d").delete()
-        // Setting Windows up anew also names Wine's own choice of translator again.
+        // Setting Windows up anew also writes its registry anew.
         File(prefix, ".registry").delete()
         for ((folder, names) in TRANSLATORS) {
             for ((architecture, system) in SYSTEM_FOLDERS) {
@@ -206,7 +209,7 @@ class Wine(
     fun run(seconds: Long, vararg command: String): String {
         val before = log.length()
         wait(seconds, start(listOf(loader) + command, prefix))
-        return log.readText().drop(before.toInt()).lines().filterNot(OF_WINE::containsMatchIn).joinToString("\n").trim()
+        return LogFile.end(log, from = before).lines().filterNot(OF_WINE::containsMatchIn).joinToString("\n").trim()
     }
 
     /**
@@ -310,8 +313,6 @@ class Wine(
             // OpenGL games go through Vulkan as well.
             "GALLIUM_DRIVER" to "zink",
             "MESA_DISK_CACHE_DATABASE" to "1",
-            // What shows the pictures of Direct3D 12 writes files of its own.
-            "DXVK_LOG_PATH" to windowsPath(translatorLogs),
             "GST_PLUGIN_SYSTEM_PATH_1_0" to File(runtime, "lib/gstreamer-1.0").path,
             "WINE_GST_REGISTRY_DIR" to shaders.path,
             // Waiting for one another without a round trip to Wine's server each time.
@@ -361,7 +362,7 @@ class Wine(
         }
 
         /** Raise when [prepare] starts doing something more, so existing installs do it too. */
-        private const val PREFIX_VERSION = 8
+        private const val PREFIX_VERSION = 9
 
         /** The same for what [writeRegistry] writes. */
         private const val REGISTRY_VERSION = 2

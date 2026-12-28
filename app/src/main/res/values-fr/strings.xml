@@ -230,9 +230,7 @@
     <string name="preparing_windows">Préparation de Windows. La première fois prend quelques minutes.</string>
     <string name="step_download">Téléchargement de la prise en charge de Windows : %1$d %%</string>
     <string name="step_unpack">Décompression…</string>
-    <string name="step_csharp">on vérifie si Deviant peut exécuter lui-même le code de ce jeu. Cela peut prendre quelques minutes</string>
-    <string name="csharp_left">vérification interrompue, car cette page a été quittée ou un jeu a été lancé</string>
-    <string name="csharp_unfinished">pas terminé. Tu peux relancer le test</string>
+    <string name="step_csharp">traduction du code de ce jeu pour le moteur de Deviant. Cela prend quelques minutes, une seule fois</string>
     <string name="step_steam_download">Téléchargement de Steam…</string>
     <string name="step_steam_install">Installation de Steam…</string>
     <string name="signing_in_steam">Connexion à Steam…</string>
@@ -253,6 +251,7 @@
     <string name="hide_details">Masquer les détails</string>
     <string name="close">Fermer</string>
     <string name="closed_early">%1$s s’est fermé. S’il s’est fermé tout seul, envoie un rapport.</string>
+    <string name="closed_for_memory">%1$s s’est fermé : le téléphone n’avait plus de mémoire. Fermez d’autres applications ou baissez la qualité des textures dans les réglages de lancement.</string>
     <string name="play_again">Relancer</string>
     <string name="game_menu">Menu du jeu</string>
     <string name="resume_game">Retour au jeu</string>
@@ -732,6 +731,8 @@
     <string name="join_back">Revenir au jeu</string>
     <string name="join_other">%1$s est en cours. Quitter et rejoindre %2$s ?</string>
     <string name="join_quit">Quitter et rejoindre</string>
+    <string name="other_running">%1$s est en cours. Quitter et lancer %2$s ? La progression non sauvegardée sera perdue.</string>
+    <string name="quit_and_start">Quitter et lancer</string>
     <string name="chat_connected">Le chat est connecté</string>
     <string name="chat_turn_off">Désactiver</string>
     <string name="chat_not_sent">Non envoyé</string>

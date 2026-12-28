@@ -82,6 +82,8 @@ bool isTerminal(intptr_t file);
 Thread* current();
 void setCurrent(Thread* thread);
 
+// A line for the report that the app can send, into Wine's log. Nothing unless the app asks for it.
+void report(const char* line);
 u64 mostMemory();                          // the most this program has had at a time, in bytes
 u64 freeMemory();                          // what is left for all programs
 u64 ticks();                               // 100 ns steps that never go back

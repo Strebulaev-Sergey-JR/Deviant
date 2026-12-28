@@ -15,21 +15,21 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
 /**
- * What runs Windows programs: Wine, FEX and the graphics translators, built from source by this
+ * What runs Windows programs: Wine and the graphics translators, built from source by this
  * repository's "runtime" workflow. It is too big for the APK, so the app downloads the archives named
  * here and accepts them only with these checksums.
  */
 object WindowsRuntime {
-    private const val NAME = "amphora-wine-11.0-ef4ea8d32f17-fex-89de358-gfx-7775a5b1-armv8-opt-legacy-81a5778a"
+    private const val NAME = "amphora-wine-11.0-ef4ea8d32f17-gfx-e4c41d1e-armv8-opt-774c89a5"
     private const val FROM = "https://github.com/Strebulaev-Sergey-JR/Deviant/releases/download/$NAME"
 
     /** One archive of the runtime. Some hold what is [needed] only on some phones. */
     private class Part(val file: String, val sha256: String, val size: Long, val needed: () -> Boolean = { true })
 
     private val PARTS = listOf(
-        Part("$NAME.tar.zst", "b20ef386c141da9830887a7aa0b743c599fa05f02e157caa2e876cea26512103", 65_025_270L),
+        Part("$NAME.tar.zst", "52d8a4817e9b48dbc921a5f3e57b725a5f0ff2fd74936e856ead54eb154ed50f", 63_694_396L),
         Part("$NAME-adreno.tar.zst", "5844d907d082e6a3e8ddfa45b5c682fa28dac35cbac4de2b3a17b3c040bba461", 2_086_279L, { Phone.adreno }),
-        Part("$NAME-newer.tar.zst", "bd4fb6770f8ea53b8d0362b373cab6807df03560d8a18d2d7291b61903d26802", 7_434_955L, { Phone.mayNeedNewer }),
+        Part("$NAME-newer.tar.zst", "0baf991cdf5fd073781eeac6226d1aa1bba41c6993fbf2d09003056f9d1bbc0b", 3_068_800L, { Phone.mayNeedNewer }),
         Part("$NAME-asian.tar.zst", "c0d841af3beaa2a26d7b7fb539d59eb6aa3176e3b29919f572c1a61106fe3166", 9_307_954L, { asianFont == null }),
     )
 
@@ -69,17 +69,21 @@ object WindowsRuntime {
      */
     fun install(context: Context, step: (String) -> Unit) {
         val target = folder(context)
-        if (target.isDirectory) return
+        if (target.isDirectory) return dropOlder(target)
         val parts = PARTS.filter { it.needed() }
-        val missing = missing(context)
-        if (StatFs(context.filesDir.path).availableBytes < missing) {
-            throw Explained(context.getString(R.string.error_space, context.size(missing)))
-        }
-
-        // Older versions and half-unpacked folders go first.
         val parent = target.parentFile!!
-        parent.deleteRecursively()
+        // What a try that was cut off left half unpacked.
         val staging = File(parent, "staging")
+        staging.deleteRecursively()
+
+        // An older version stays until the new one is in place, unless only its room lets the new one in.
+        val missing = missing(context)
+        val free = StatFs(context.filesDir.path).availableBytes
+        if (free < missing) {
+            val older = older(target).sumOf { version -> version.walkTopDown().filter { it.isFile }.sumOf { it.length() } }
+            if (free + older < missing) throw Explained(context.getString(R.string.error_space, context.size(missing - older)))
+            dropOlder(target)
+        }
         if (!staging.mkdirs()) throw IOException("Cannot create the runtime folder")
 
         val workers = Executors.newFixedThreadPool(parts.size)
@@ -107,7 +111,12 @@ object WindowsRuntime {
         }
         if (!staging.renameTo(target)) throw IOException("Cannot move the runtime into place")
         for (part in parts) archive(context, part).delete()
+        dropOlder(target)
     }
+
+    private fun older(target: File) = target.parentFile?.listFiles().orEmpty().filter { it.name != target.name && it.name != "staging" }
+
+    private fun dropOlder(target: File) = older(target).forEach { it.deleteRecursively() }
 
     private fun unpack(context: Context, part: Part, archive: File, into: File) {
         val digest = MessageDigest.getInstance("SHA-256")

@@ -115,7 +115,7 @@ public:
     void shorten();
     void leaveOut(uint32_t outputs);
     void sweep();
-    void halve(const Colours* colours);
+    void halve(const Colours* colours, uint32_t textures);
     void weigh();
     std::vector<uint32_t> write(bool named);
     Terms terms();
@@ -266,6 +266,9 @@ private:
     Fact fact(Id v, int lane) const;
     bool alongItself(Part one, Part length) const;
     void learn(const Ins& i);
+    bool colourTexture(const Ins& i) const;
+    bool tames(const Ins& i) const;
+    void widen();
     bool demand(const Ins& i);
     void ask(Id v, int lane, Need need);
     void askAll(Id v, Need need) {
@@ -292,7 +295,7 @@ private:
     // A shader that goes further than this is not looked into any deeper, so that it takes no longer than others.
     static constexpr size_t MOST_TERMS = 4096;
     static constexpr int DEEPEST = 100;
-    static constexpr uint8_t PRECISE = 1, COLOUR = 2, LIVE = 4, HALF = 8;
+    static constexpr uint8_t PRECISE = 1, COLOUR = 2, LIVE = 4, HALF = 8, WIDE = 16;
 
     std::vector<uint32_t> words_;
     std::vector<Ins> all_;
@@ -316,6 +319,7 @@ private:
     std::vector<Fact> facts_;
     std::vector<uint8_t> needs_;
     const Colours* colours_ = nullptr;
+    uint32_t textures_ = 0;
     Terms apart_;
     std::unordered_map<uint64_t, uint16_t> termOf_;
     int deep_ = 0;
@@ -1393,7 +1397,9 @@ void Module::sweep() {
 // Multiplying keeps an error a part of the result. Adding does too as long as nothing is taken away; but
 // the difference of two large numbers may be nothing but error, so those are worked out in full, with all
 // that leads to them. Large are, for all that is known here, numbers of the game's own and those that come
-// from the vertices, unless the shader says they are colours; what a texture gives is taken to be small.
+// from the vertices, unless the shader says they are colours. A texture that is known to hold colours gives
+// small numbers; another may hold anything, and nothing that comes of it is touched, unless it is brought to
+// between -1 and 1 on the way. Comparing with a depth gives a small number whatever the texture holds.
 // Coordinates, depth, positions, comparisons and slopes are never touched.
 
 namespace half {
@@ -1449,8 +1455,10 @@ void Module::learn(const Ins& i) {
             return (p.colour || (fixed(x, xl) && p.most <= half::SMALL)) && (q.colour || (fixed(y, yl) && q.most <= half::SMALL)) && (p.colour || q.colour);
         };
         switch (i.op) {
-        case O::OpImageSampleImplicitLod: case O::OpImageSampleExplicitLod: case O::OpImageSampleDrefImplicitLod:
-        case O::OpImageSampleDrefExplicitLod: case O::OpImageFetch: case O::OpImageGather: case O::OpImageDrefGather: out = {1, true, true}; break;
+        case O::OpImageSampleImplicitLod: case O::OpImageSampleExplicitLod: case O::OpImageFetch: case O::OpImageGather:
+            if (colourTexture(i)) out = {1, true, true};
+            break;
+        case O::OpImageSampleDrefImplicitLod: case O::OpImageSampleDrefExplicitLod: case O::OpImageDrefGather: out = {1, true, true}; break;
         case O::OpFAdd: case O::OpFSub: {
             Fact p = fact(a[0], l), q = fact(a[1], l);
             out = {p.most + q.most, i.op == O::OpFAdd && p.plus && q.plus, together(a[0], l, a[1], l)};
@@ -1534,6 +1542,69 @@ void Module::learn(const Ins& i) {
     }
 }
 
+// Whether what is looked at is one of the textures that are known to hold colours.
+bool Module::colourTexture(const Ins& i) const {
+    const Ins& given = def(w(i)[0]);
+    const Ins& image = given.op == O::OpSampledImage ? def(w(given)[0]) : given;
+    auto at = image.op == O::OpLoad ? bindings_.find(w(image)[0]) : bindings_.end();
+    return at != bindings_.end() && at->second < 32 && (textures_ >> at->second & 1);
+}
+
+// Whether what [i] gives is small and as exact as half a number can be, whatever it is made of.
+bool Module::tames(const Ins& i) const {
+    const uint32_t* a = w(i);
+    const int n = shape(i.type).n;
+    if (i.op == O::OpFMul) {
+        for (int l = 0; l < n; l++)
+            if (!alongItself(trace(a[0], l), trace(a[1], l)) && !alongItself(trace(a[1], l), trace(a[0], l))) return false;
+        return true;
+    }
+    if (i.op != O::OpExtInst) return false;
+    switch (a[1]) {
+    case GLSLstd450Sin: case GLSLstd450Cos: case GLSLstd450Fract: case GLSLstd450FSign: return true;
+    case GLSLstd450NClamp:
+        for (int l = 0; l < n; l++)
+            if (!(fact(a[3], l).most <= 1 && fact(a[4], l).most <= 1)) return false;
+        return true;
+    default: return false;
+    }
+}
+
+// Marks what comes of a texture that may hold anything, also round loops and by way of variables.
+void Module::widen() {
+    for (bool again = true; again;) {
+        again = false;
+        auto mark = [&](Id id) {
+            if (flags_[id] & WIDE) return;
+            flags_[id] |= WIDE;
+            again = true;
+        };
+        for (uint32_t k : order_)
+            for (uint32_t index : blocks_[k].code) {
+                const Ins& i = all_[index];
+                if (i.op == O::OpStore) {
+                    if (flags_[w(i)[1]] & WIDE) mark(root(w(i)[0]));
+                    continue;
+                }
+                if (!i.id || (flags_[i.id] & WIDE)) continue;
+                bool wide = false;
+                switch (i.op) {
+                case O::OpImageSampleImplicitLod: case O::OpImageSampleExplicitLod: case O::OpImageFetch: case O::OpImageGather:
+                    wide = !colourTexture(i);
+                    break;
+                case O::OpImageSampleDrefImplicitLod: case O::OpImageSampleDrefExplicitLod: case O::OpImageDrefGather: break;
+                case O::OpImageRead: wide = true; break;
+                default:
+                    if (i.type && shape(i.type).kind == Kind::Truth) break;
+                    names(i, [&](uint32_t& id) { wide |= id != library_[0] && (flags_[id] & WIDE); });
+                    if (wide && tames(i)) wide = false;
+                    break;
+                }
+                if (wide) mark(i.id);
+            }
+    }
+}
+
 void Module::ask(Id v, int lane, Need need) {
     if (home_[v] == NONE) return;
     uint8_t& now = needs_[size_t(v) * 4 + size_t(lane)];
@@ -1576,7 +1647,7 @@ bool Module::demand(const Ins& i) {
         Need need = Need(mine[l]);
         if (!need) continue;
         any = true;
-        bool enough = need != Whole && !(flags_[i.id] & PRECISE);
+        bool enough = need != Whole && !(flags_[i.id] & (PRECISE | WIDE));
         switch (i.op) {
         case O::OpFMul: case O::OpVectorTimesScalar: {
             int other = i.op == O::OpFMul ? l : 0;
@@ -1678,8 +1749,9 @@ bool Module::demand(const Ins& i) {
     return any && less;
 }
 
-void Module::halve(const Colours* colours) {
+void Module::halve(const Colours* colours, uint32_t textures) {
     colours_ = colours;
+    textures_ = textures;
     if (blocks_.empty() || !pixel()) return;
     bool worth = false;
     for (int k = 0; k < 8; k++) worth |= colours[k] != Colours::Exact;
@@ -1690,6 +1762,7 @@ void Module::halve(const Colours* colours) {
             if (Id id = all_[index].id) home_[id] = k;
     facts_.assign(def_.size() * 4, {});
     needs_.assign(def_.size() * 4, Unused);
+    widen();
     for (uint32_t k : order_)
         for (uint32_t index : blocks_[k].code)
             if (all_[index].id) learn(all_[index]);
@@ -2280,7 +2353,7 @@ std::vector<uint32_t> fitted(const std::vector<uint32_t>& code, const Wanted& wa
     m.values();
     if (wanted.outputs != ~0u) m.leaveOut(wanted.outputs);
     m.sweep();
-    m.halve(wanted.colours);
+    m.halve(wanted.colours, wanted.textures);
     return m.write(false);
 }
 

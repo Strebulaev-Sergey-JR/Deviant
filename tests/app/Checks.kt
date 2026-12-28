@@ -17,7 +17,7 @@ import kotlin.system.exitProcess
 
 private var failed = 0
 
-private fun <T> same(what: String, found: T, wanted: T) {
+internal fun <T> same(what: String, found: T, wanted: T) {
     if (found == wanted) return
     failed++
     println("wrong: $what is $found, not $wanted")
@@ -214,6 +214,9 @@ fun main() {
     pads()
     presses()
     pictures()
+    installer()
+    releases()
+    logs()
     println(if (failed == 0) "all right" else "$failed wrong")
     exitProcess(if (failed == 0) 0 else 1)
 }

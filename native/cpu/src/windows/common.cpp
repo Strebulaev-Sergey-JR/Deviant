@@ -52,8 +52,9 @@ bool begin(bool wide, bool (*foreign)(void*, uint64_t), const void* leave) {
     options.likely = [](void*, Ran* to, size_t most) { return places().likely(to, most); };
     options.ran = [](void*, const Ran* from, size_t count) { places().ran(from, count); };
     options.news = modules().news();
-    // Looking stops the busiest threads of the game, so it is done only when a report is to say more.
-    if (nt::isSet(L"GAMEDECK_LOOK", false) || nt::isSet(L"GAMEDECK_TEST_WATCH", false))
+    // Looking stops the busiest threads of the game, so it is done only when a report is to say more, or
+    // once its frames have stopped.
+    if (watch().wanted())
         options.look = [](void*) { return watch().look(); };
     new (machineRoom) Machine(options);
     return machine().ready();

@@ -28,9 +28,6 @@ object WindowsTest {
         private set
     var listener: (() -> Unit)? = null
 
-    /** Whether the player has the page with the report before him. */
-    @Volatile var watched = false
-
     fun start(context: Context) {
         if (running) return
         running = true
@@ -88,13 +85,12 @@ object WindowsTest {
                 }
                 if (!playing) {
                     Drivers.time(app, ::show)
-                    CSharp.check(app, { watched }, ::tell)
                 }
                 show("Everything works")
                 good = true
             } catch (e: Exception) {
                 show("Failed: ${e.message}")
-                if (wine.log.isFile) show(wine.log.readText().takeLast(4000))
+                if (wine.log.isFile) show(LogFile.end(wine.log).takeLast(4000))
             } finally {
                 try {
                     end(app, wine)

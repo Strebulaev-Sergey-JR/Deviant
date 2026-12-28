@@ -14,6 +14,9 @@ enum class Colours : uint8_t { Exact, Light, Picture };
 struct Wanted {
     uint32_t outputs = ~0u;     // the locations the next stage reads, a bit each
     Colours colours[8] = {};    // of a pixel shader: what each of its targets is good for
+    // Of a pixel shader: its first bindings, a bit each, whose textures are known to hold colours and nothing
+    // else. What comes of any other texture may be a place or a depth, and is worked out in full.
+    uint32_t textures = 0;
 };
 
 // Registers become values, what is worked out twice is worked out once, and what nobody uses goes.

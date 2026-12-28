@@ -1,0 +1,80 @@
+What runs x86 instructions is Deviant's own translator, named here as Wine's own choice.
+
+diff --git a/dlls/ntdll/loader.c b/dlls/ntdll/loader.c
+index 52b6e70..db06c93 100644
+--- a/dlls/ntdll/loader.c
++++ b/dlls/ntdll/loader.c
+@@ -4470,7 +4470,7 @@ static void load_arm64ec_module(void)
+     ULONG buffer[16];
+     KEY_VALUE_PARTIAL_INFORMATION *info = (KEY_VALUE_PARTIAL_INFORMATION *)buffer;
+     UNICODE_STRING nameW = RTL_CONSTANT_STRING( L"\\Registry\\Machine\\Software\\Microsoft\\Wow64\\amd64" );
+-    WCHAR module[64] = L"C:\\windows\\system32\\libarm64ecfex.dll";
++    WCHAR module[64] = L"C:\\windows\\system32\\gamedeckcpu64.dll";
+     OBJECT_ATTRIBUTES attr;
+     WINE_MODREF *wm;
+     NTSTATUS status;
+diff --git a/dlls/wow64/syscall.c b/dlls/wow64/syscall.c
+index 1d2b2a6..a0cc14a 100644
+--- a/dlls/wow64/syscall.c
++++ b/dlls/wow64/syscall.c
+@@ -762,7 +762,7 @@ static const WCHAR *get_cpu_dll_name(void)
+     {
+     case IMAGE_FILE_MACHINE_I386:
+         RtlInitUnicodeString( &nameW, L"\\Registry\\Machine\\Software\\Microsoft\\Wow64\\x86" );
+-        ret = (native_machine == IMAGE_FILE_MACHINE_ARM64 ? L"libwow64fex.dll" : L"wow64cpu.dll");
++        ret = (native_machine == IMAGE_FILE_MACHINE_ARM64 ? L"gamedeckcpu32.dll" : L"wow64cpu.dll");
+         break;
+     case IMAGE_FILE_MACHINE_ARMNT:
+         RtlInitUnicodeString( &nameW, L"\\Registry\\Machine\\Software\\Microsoft\\Wow64\\arm" );
+@@ -779,7 +779,7 @@ static const WCHAR *get_cpu_dll_name(void)
+     if (!NtQueryValueKey( key, &nameW, KeyValuePartialInformation, buffer, size, &size ) && info->Type == REG_SZ)
+     {
+         ((WCHAR *)info->Data)[info->DataLength / sizeof(WCHAR)] = 0;
+-        if ((native_machine == IMAGE_FILE_MACHINE_AMD64 && (!wcscmp( (WCHAR *)info->Data, L"libwow64fex.dll")
++        if ((native_machine == IMAGE_FILE_MACHINE_AMD64 && (!wcscmp( (WCHAR *)info->Data, L"gamedeckcpu32.dll")
+                                                             || !wcscmp( (WCHAR *)info->Data, L"xtajit64.dll")))
+             || (native_machine == IMAGE_FILE_MACHINE_ARM64 && !wcscmp( (WCHAR *)info->Data, L"wow64cpu.dll")))
+             ERR( "cpu dll is wrong for native_machine %#x, using default.\n", native_machine );
+diff --git a/loader/wine.inf.in b/loader/wine.inf.in
+index 1d17f05..742e793 100644
+--- a/loader/wine.inf.in
++++ b/loader/wine.inf.in
+@@ -414,9 +414,9 @@ HKLM,%CurrentVersion%,"ProgramFilesDir (x86)",,"%16426%"
+ HKLM,%CurrentVersion%,"CommonFilesDir (x86)",,"%16428%"
+ HKLM,%CurrentVersion%,"ProgramFilesDir (Arm)",,"C:\Program Files (Arm)"
+ HKLM,%CurrentVersion%,"CommonFilesDir (Arm)",,"C:\Program Files (Arm)\Common Files"
+-HKLM,Software\Microsoft\Wow64\amd64,,,"libarm64ecfex.dll"
++HKLM,Software\Microsoft\Wow64\amd64,,,"gamedeckcpu64.dll"
+ HKLM,Software\Microsoft\Wow64\arm,,2,"wowarmhw.dll"
+-HKLM,Software\Microsoft\Wow64\x86,,,"libwow64fex.dll"
++HKLM,Software\Microsoft\Wow64\x86,,,"gamedeckcpu32.dll"
+ 
+ [CurrentVersionWow64.ntx86]
+ HKLM,%CurrentVersion%,"ProgramFilesDir (x86)",,"%16422%"
+diff --git a/programs/wineboot/wineboot.c b/programs/wineboot/wineboot.c
+index 6b5d3d2..3da3049 100644
+--- a/programs/wineboot/wineboot.c
++++ b/programs/wineboot/wineboot.c
+@@ -308,19 +308,11 @@ static UINT64 read_tsc_frequency(void)
+ 
+ #elif defined(__aarch64__)
+ 
+-#define FEX_TSC_SCALE_MAXIMUM 1000000000
+-
++/* What the x86 processor's counter counts by: Deviant's translator makes it a thousand million times a
++ * second on every phone, whatever its own counter does. */
+ static UINT64 read_tsc_frequency(void)
+ {
+-    UINT64 tsc_frequency;
+-    __asm__ volatile( "mrs %[Res], CNTFRQ_EL0" : [Res] "=r" (tsc_frequency) );
+-
+-    /* FEX hack in order to support games relying on this to read the x86 TSC
+-     * frequency which FEX scales as below, assumes SmallTSCScale is enabled. */
+-    while (tsc_frequency < FEX_TSC_SCALE_MAXIMUM)
+-            tsc_frequency <<= 1;
+-
+-    return tsc_frequency;
++    return 1000000000;
+ }
+ 
+ #else
