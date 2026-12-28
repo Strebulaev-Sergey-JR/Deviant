@@ -19,6 +19,7 @@
 #include "vain.h"
 
 #include <deque>
+#include <optional>
 #include <unordered_map>
 
 namespace gd {
@@ -89,6 +90,11 @@ public:
 
     void beginQuery(Query& query);
     void endQuery(Query& query);
+
+    // What follows is left out while [query] says [value].
+    void setPredicate(Query* query, bool value);
+    // Whether it is. Waits for the chip when the game gave it no leave to go ahead without the answer.
+    bool skipped();
 
     // Sends off what was recorded. [wait] and [signal] are for the picture on the screen.
     void submit(VkSemaphore wait = VK_NULL_HANDLE, VkSemaphore signal = VK_NULL_HANDLE);
@@ -510,6 +516,9 @@ private:
     std::vector<PendingClear> clears_;
 
     std::vector<Ref<Query>> active_;
+    Ref<Query> predicate_;
+    bool predicateValue_ = false;
+    std::optional<bool> skipped_;   // once it was asked for
     // What the chip counts just now: Vulkan has only one count of a kind at a time.
     struct Count {
         QueryPools::Kind kind;

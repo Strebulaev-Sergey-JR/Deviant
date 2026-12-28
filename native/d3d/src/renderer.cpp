@@ -1310,6 +1310,7 @@ void Renderer::pushScales(VkPipelineLayout layout) {
 
 void Renderer::reset() {
     endStreams();
+    setPredicate(nullptr, false);
     for (auto& s : stages_) {
         s.code = nullptr;
         for (auto& c : s.constants) c = {};
@@ -2533,7 +2534,35 @@ void Renderer::stopQueries() {
     startCounts_ = !active_.empty();
 }
 
+void Renderer::setPredicate(Query* query, bool value) {
+    predicate_ = query;
+    predicateValue_ = value;
+    skipped_.reset();
+}
+
+bool Renderer::skipped() {
+    if (!predicate_) return false;
+    if (skipped_) return *skipped_;
+    Query& query = *predicate_;
+    // One that was never ended, or is being counted again, has nothing to say.
+    if (!query.done || std::any_of(active_.begin(), active_.end(), [&](auto& a) { return a == &query; })) return false;
+    uint64_t submission;
+    {
+        Guard guard(query.lock);
+        submission = query.submission;
+    }
+    // With a hint the chip may draw what it has no answer about yet, which only costs time.
+    if (!(query.desc.MiscFlags & D3D11_QUERY_MISC_PREDICATEHINT) && submission > gpu.completed()) {
+        if (submission >= gpu.recording) flush(meter::Questions);
+        gpu.wait(submission);
+    }
+    bool yes = false;
+    skipped_ = query.verdict(yes) == S_OK && yes == predicateValue_;
+    return *skipped_;
+}
+
 void Renderer::beginQuery(Query& query) {
+    if (predicate_ == &query) skipped_.reset();
     if (!query.spans()) return;
     for (size_t i = 0; i < counts_.size(); i++) {
         if (counts_[i].kind != query.kind() || counts_[i].stream != query.stream()) continue;
@@ -2549,6 +2578,7 @@ void Renderer::beginQuery(Query& query) {
 }
 
 void Renderer::endQuery(Query& query) {
+    if (predicate_ == &query) skipped_.reset();
     if (query.spans()) {
         for (size_t i = 0; i < active_.size(); i++) {
             if (!(active_[i] == &query)) continue;

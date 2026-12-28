@@ -991,6 +991,17 @@ TEST(queries) {
     CHECK(wait(clock, &c, sizeof c) && c.Frequency > 1000 && !c.Disjoint);
     D3D11_QUERY_DATA_PIPELINE_STATISTICS s = {};
     CHECK(wait(counts, &s, sizeof s) && s.IAVertices == 6 && s.PSInvocations >= 64 * 64 * 2);
+    // What a predicate says to leave out is left out: it saw pixels, so what is bound to TRUE does nothing.
+    const float black[4] = {0, 0, 0, 1}, red[4] = {1, 0, 0, 1};
+    context->ClearRenderTargetView(t.view, black);
+    context->SetPredication(any, TRUE);
+    context->ClearRenderTargetView(t.view, red);
+    context->SetPredication(nullptr, FALSE);
+    PIXEL(look(t.texture), 30, 30, 0, 0, 0, 255);
+    context->SetPredication(any, FALSE);
+    context->ClearRenderTargetView(t.view, red);
+    context->SetPredication(nullptr, FALSE);
+    PIXEL(look(t.texture), 30, 30, 255, 0, 0, 255);
 }
 
 TEST(lists) {
