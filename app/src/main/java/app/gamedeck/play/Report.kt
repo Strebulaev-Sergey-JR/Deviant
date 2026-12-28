@@ -37,7 +37,7 @@ object Report {
     private const val LOG_LINES = 6
     private const val LOGCAT_LINES = 4
     private const val STEAM_LINES = 4
-    private const val SCRIPT_LINES = 3
+    private const val SCRIPT_LINES = 12
     private const val SCRIPTS = "gamedeck: C#: "
     private const val FILES = 15
     private const val ENGINE_LINES = 40
