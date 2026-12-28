@@ -323,7 +323,7 @@ bool openStore(const char* path) {
 static std::string folder;
 void openStore() {
     if (!sys::variable("CLR_STORE", folder)) return;
-    // A game that the engine cannot go on with gets its own engine at its next start.
+    // What the engine cannot go on with is written down for the next report.
     onFatal = [](const char* why) { unserved(why); };
     if (openStore((folder + "/code").c_str())) return sys::report(format("our engine, with the code of %u methods from the disk", opened->header->methodCount).c_str());
     note("the compiled code in %s is of no use", folder.c_str());

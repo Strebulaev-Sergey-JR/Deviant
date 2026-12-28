@@ -2569,7 +2569,7 @@ bool Translator::translate(uint64_t asked, Kind as) {
             put(uint32_t(key >> 32));
             jump(startCode + 1);
         }
-        if (runs.front().care != Care::None) wayAgain();
+        if (runs.front().care != Care::None || mayRest) wayAgain();
         turn(false);
         mark(start);
         bind(entry.label);

@@ -93,6 +93,8 @@ API void mono_unity_install_unitytls_interface(const void* functions) { unityTls
 API void mono_unity_set_vprintf_func(int (*function)(const char*, va_list)) {
     printer = function;
     noteSink = [](const char* text) {
+        // A player that writes no log of its own would lose it.
+        sys::report(text);
 #ifdef _WIN32
         u64 all[] = {u64(uintptr_t(text))};
         printer("%s\n", reinterpret_cast<va_list>(all));
@@ -195,6 +197,8 @@ struct Table_ { Image* image; Table table; };
 API Image* mono_image_open_from_data_full(char* data, u32 size, i32 copy, i32* status, i32) { return openData(data, size, copy, status, nullptr); }
 API Image* mono_image_open_from_data_with_name(char* data, u32 size, i32 copy, i32* status, i32, const char* name) { return openData(data, size, copy, status, name); }
 API void mono_image_close(Image*) {}     // what was loaded stays
+// For the tests: whether the engine holds its own copy of what it was handed.
+API int gamedeck_image_is_copy(Image* image) { return image->copied; }
 API const char* mono_image_strerror(int status) { return status == IMAGE_OK ? "success" : status == IMAGE_NOT_FOUND ? "the file is not there" : status == IMAGE_MISSING_REFERENCE ? "an assembly it needs is not there" : "the file is not an assembly"; }
 API Assembly* mono_image_get_assembly(Image* image) { return image->assembly; }
 API const char* mono_image_get_filename(Image* image) { return image->path.c_str(); }
@@ -409,7 +413,7 @@ namespace {
 u8* placeOf(Object* object, Field* field) {
     needLayout(field->parent);
     if (!field->isStatic()) return reinterpret_cast<u8*>(object) + field->offset;
-    return field->perThread ? self()->statics + field->offset : staticsOf(field->parent) + field->offset;
+    return field->perThread ? attach()->statics + field->offset : staticsOf(field->parent) + field->offset;
 }
 void readField(const u8* from, Field* field, void* out) {
     const Class* const cls = field->type->cls;
@@ -452,6 +456,10 @@ API Method* mono_unity_get_method_checked(Image* image, u32 token, Class* cls, c
 }
 API char* mono_method_full_name(Method* method, i32 signature) { return give(nameOf(method) + (signature ? " (" + parametersOf(method->signature()) + ")" : "")); }
 API Class* mono_method_get_class(Method* method) { return method->cls; }
+// Newer players ask these by names of their own.
+API i32 unity_mono_method_is_generic(Method* method) { return method->isGenericDefinition(); }
+API i32 unity_mono_method_is_inflated(Method* method) { return method->definition != nullptr; }
+API Method* unity_mono_reflection_method_get_method(Object* method) { return methodFrom(method); }
 API const char* mono_method_get_name(Method* method) { return method->name; }
 API Object* mono_method_get_object(Domain*, Method* method, Class* asked) { return methodObject(method, asked); }
 API Sig* mono_method_signature(Method* method) { return method->signature(); }

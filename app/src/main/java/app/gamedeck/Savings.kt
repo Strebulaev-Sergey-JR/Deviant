@@ -49,6 +49,13 @@ object Savings {
     /** What the thread in the program [pid] last said of itself: names and numbers, sizes in kilobytes. */
     fun of(context: Context, pid: Int): Map<String, Long> = numbers(File(moved(context), "state-$pid"))
 
+    /** Of what is said of the textures these are numbers of things; all else is a size in kilobytes. */
+    val TEXTURE_COUNTS = setOf("whole", "small", "away", "left", "back", "shrunk", "gaveup", "quiet", "at")
+
+    /** How many seconds ago that was said, or null where it never was: only a picture sent makes it anew. */
+    fun texturesAge(context: Context, appId: Int): Long? =
+        File(textures(context, appId), "state").lastModified().takeIf { it > 0 }?.let { (System.currentTimeMillis() - it) / 1000 }
+
     /** The same of a game's textures, when Deviant's own Direct3D draws it. */
     fun ofTextures(context: Context, appId: Int): Map<String, Long> = numbers(File(textures(context, appId), "state"))
 
@@ -63,6 +70,19 @@ object Savings {
         val now = rests(context)
         return before.all { (pid, count) -> (now[pid] ?: Long.MAX_VALUE) > count }
     }
+
+    /** How often and how long what loads was held back for the disk, see native/wine/pace-loading.patch. */
+    fun paced(s: Map<String, Long>): String {
+        val times = s["paced_times"] ?: 0L
+        val gave = s["paced_gave"] ?: 0L
+        if (times == 0L && gave == 0L) return ""
+        val who = s.entries.filter { it.key.startsWith("by:") }.sortedByDescending { it.value }.joinToString { "${it.key.substring(3)} ${it.value} ms" }
+        return "held back $times times, ${s["paced_read"] ?: 0L} ms after reading, ${s["paced_take"] ?: 0L} ms taking memory, gave up $gave times ($who)"
+    }
+
+    /** What the time at the disk went into, in milliseconds since the program started. */
+    fun disk(s: Map<String, Long>) =
+        "ms copying ${s["copying"] ?: 0L}, writing ${s["writing"] ?: 0L}, putting in place ${s["replacing"] ?: 0L}"
 
     private fun numbers(file: File): Map<String, Long> = try {
         file.readText().trim().split(' ').chunked(2).filter { it.size == 2 }.associate { (name, number) -> name to (number.toLongOrNull() ?: 0L) }

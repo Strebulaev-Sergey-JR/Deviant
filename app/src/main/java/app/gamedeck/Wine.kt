@@ -325,10 +325,11 @@ class Wine(
 
     /**
      * A PC game's textures do not fit beside everything else on a phone with little memory, and the
-     * game ends when they run out. Our Direct3D can load the large ones at half size.
+     * game ends when they run out. Our Direct3D can load the large ones at half size, and gives up
+     * sooner those that nothing has looked at.
      */
     private fun textures(): Map<String, String> {
-        return if (Memory.little(context)) mapOf("GAMEDECK_TEXTURE_SKIP" to "1") else emptyMap()
+        return if (Memory.little(context)) mapOf("GAMEDECK_TEXTURE_SKIP" to "1", "GAMEDECK_TEXTURE_IDLE" to "10000") else emptyMap()
     }
 
     /**

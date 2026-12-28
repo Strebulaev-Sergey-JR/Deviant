@@ -69,10 +69,10 @@ object Parts {
 
     /**
      * Watches a run of a game. [light] is whether the light Steam is in it, [waits] whether Valve's
-     * client starts first.
+     * client starts first, [engine] whether our engine for C# runs it, see [CSharp].
      */
-    fun begin(context: Context, appId: Int, light: Boolean, waits: Boolean) =
-        Trial(context, appId, if (light) setOf(Own.STEAM) else emptySet(), waits)
+    fun begin(context: Context, appId: Int, light: Boolean, waits: Boolean, engine: Boolean) =
+        Trial(context, appId, if (light) setOf(Own.STEAM) else emptySet(), waits, engine)
 
     private fun runs(context: Context, appId: Int) = File(folder(context), "$appId.ran")
 
@@ -87,8 +87,11 @@ object Parts {
     /** The last run says nothing for or against them. */
     internal fun unclear(context: Context, appId: Int) = learned(context, appId, known(context, appId).calm())
 
-    internal fun failed(context: Context, appId: Int, took: Set<Own>) {
+    internal fun failed(context: Context, appId: Int, took: Set<Own>, engine: Boolean) {
         val known = known(context, appId)
+        // Our engine for C# cannot be done without, and a game that it runs may fail by it: the other
+        // parts are doubted only from the second failure in a row on.
+        if (engine && !known.cameToNothing) return learned(context, appId, known.failed(emptySet()))
         // Where the light Steam has found out itself what it lacks, the next start has Valve's client.
         // That is one part less already.
         val gone = Own.STEAM in took && !SteamChoice.light(context, appId)
@@ -118,6 +121,7 @@ object Parts {
             .lastOrNull { it.processName.endsWith(":game") && it.timestamp >= written } ?: return
         val appId = run.optInt("app")
         val took = run.parts("took")
+        val engine = run.optBoolean("engine")
         val left = run.optBoolean("left")
         val outside = end.reason in OUTSIDE
         // Both are 0 as long as Valve's client is getting ready.
@@ -125,10 +129,10 @@ object Parts {
         val since = run.optLong("since")
         val black = if (left) run.optBoolean("black") else since > 0 && end.timestamp - since > PATIENCE
         when {
-            !run.optBoolean("picture") -> if (black || !left && !outside) failed(context, appId, took)
+            !run.optBoolean("picture") -> if (black || !left && !outside) failed(context, appId, took, engine)
             left -> unclear(context, appId)
             outside -> return
-            broke(log) -> failed(context, appId, took)
+            broke(log) -> failed(context, appId, took, engine)
             began > 0 && end.timestamp - began < SHORT -> learned(context, appId, known(context, appId).short(took))
             else -> unclear(context, appId)
         }
@@ -148,6 +152,7 @@ class Trial(
     private val appId: Int,
     private val took: Set<Own>,
     waits: Boolean,
+    private val engine: Boolean,
 ) {
     private val written = System.currentTimeMillis()
 
@@ -173,7 +178,7 @@ class Trial(
         file.parentFile?.mkdirs()
         file.writeText(
             JSONObject().put("app", appId).put("version", Parts.version(context)).put("written", written).put("took", Parts.names(took))
-                .put("began", began).put("since", since).put("picture", picture).put("left", left).put("black", black).toString(),
+                .put("engine", engine).put("began", began).put("since", since).put("picture", picture).put("left", left).put("black", black).toString(),
         )
     }
 
@@ -266,7 +271,7 @@ class Trial(
         if (!picture && !left) failed()
     }
 
-    private fun failed() = finish { context, appId, took -> Parts.failed(context, appId, took) }
+    private fun failed() = finish { context, appId, took -> Parts.failed(context, appId, took, engine) }
 
     private companion object {
         const val ENOUGH = 180_000L

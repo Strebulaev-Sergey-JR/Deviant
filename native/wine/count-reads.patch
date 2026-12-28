@@ -1,0 +1,29 @@
+Counts what a program reads into memory that could have been the file itself, for the report: keeper.c
+tells how much that was.
+
+--- a/dlls/ntdll/unix/file.c
++++ b/dlls/ntdll/unix/file.c
+@@ -122,6 +122,7 @@
+ #include "wine/list.h"
+ #include "wine/debug.h"
+ #include "unix_private.h"
++#include "keeper.h"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(file);
+ WINE_DECLARE_DEBUG_CHANNEL(winediag);
+@@ -6577,6 +6578,7 @@
+             if (!async_read) /* update file pointer position */
+                 lseek( unix_handle, offset->QuadPart + result, SEEK_SET );
+ 
++            keeper_read( buffer, offset->QuadPart, result );
+             total = result;
+             status = (total || !length) ? STATUS_SUCCESS : STATUS_END_OF_FILE;
+             goto done;
+@@ -6620,6 +6622,7 @@
+             {
+                 if (total)
+                 {
++                    if (type == FD_TYPE_FILE) keeper_read( buffer, lseek( unix_handle, 0, SEEK_CUR ) - total, total );
+                     status = STATUS_SUCCESS;
+                     goto done;
+                 }

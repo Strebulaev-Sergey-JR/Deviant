@@ -247,6 +247,7 @@ bool remembers(cpu::Options options, const uint32_t* expected) {
     options.care = nullptr;
     options.often = 10;
     options.likely = Remembered::likely;
+    options.countsReached = true;
     options.ran = [](void*, const cpu::Ran* places, size_t count) { nowTold.insert(nowTold.end(), places, places + count); };
     Remembered all;
     options.context = &all;
@@ -281,7 +282,8 @@ bool remembers(cpu::Options options, const uint32_t* expected) {
         if (place.counted || !again) all.places.push_back(place);
     }
     const size_t first = all.places.size();
-    const uint64_t ahead = runAll(false).ahead;
+    const cpu::Counts known = runAll(false);
+    const uint64_t ahead = known.ahead, reached = known.reached;
     const size_t second = nowTold.size();
     const uint64_t beside = runAll(true).ahead;
     // Places that are no longer right cost time and nothing else.
@@ -295,9 +297,9 @@ bool remembers(cpu::Options options, const uint32_t* expected) {
     all.places.erase(all.places.begin(), all.places.begin() + ptrdiff_t(first));
     runAll(false);
     runAll(true);
-    const bool good = !wrong && first > 50 && ahead == first && second == 0 && beside > 0;
-    printf("%s: of %zu places %llu were translated ahead and %zu were new, beside the program %llu, %u runs went wrong\n",
-        good ? "right" : "WRONG", first, (unsigned long long)ahead, second, (unsigned long long)beside, wrong);
+    const bool good = !wrong && first > 50 && ahead == first && second == 0 && beside > 0 && reached > 0 && reached <= ahead;
+    printf("%s: of %zu places %llu were translated ahead, %llu of them came to, and %zu were new, beside the program %llu, %u runs went wrong\n",
+        good ? "right" : "WRONG", first, (unsigned long long)ahead, (unsigned long long)reached, second, (unsigned long long)beside, wrong);
     return good;
 }
 

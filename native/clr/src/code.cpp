@@ -23,6 +23,7 @@ std::recursive_mutex codeLock;
 u8 *pieceAt, *pieceEnd, *pieceReady, *codeAt, *methodReady;
 const Code** codes;                      // in the order of their addresses, only ever added to
 std::atomic<u32> codeCount;
+std::atomic<u64> codeBytes, codeBytesFromDisk;
 std::unordered_map<void*, void*> veneers;
 std::vector<sys::FramedCode> framedPieces;
 std::unordered_map<void*, Method*> owners;  // of the places methods can be called at before they are compiled
@@ -40,6 +41,9 @@ u8* take(u8*& at, u8*& ready, const u8* end, size_t size) {
 }
 
 } // namespace
+
+u64 methodCodeBytes() { return codeBytes.load(std::memory_order_relaxed); }
+u64 methodCodeBytesFromDisk() { return codeBytesFromDisk.load(std::memory_order_relaxed); }
 
 u8* takeCode(size_t size) {
     const Guard guard(codeLock);
@@ -149,9 +153,15 @@ static void settle(u32* words, u8* start, const std::vector<Fix>& fixes, const s
     }
 }
 
-static void publish(Code* code, std::vector<u32>& words, const std::vector<Fix>& fixes) {
+// False, with [why], when a class that the code names cannot be set up: something it needs is missing.
+static bool publish(Code* code, std::vector<u32>& words, const std::vector<Fix>& fixes, std::string* why) {
     // Finding the addresses takes other locks, so it comes first.
     const std::vector<u64> addresses = addressesOf(fixes);
+    for (size_t k = 0; k < fixes.size(); k++) {
+        if (addresses[k] != u64(fixes[k].plus) || (fixes[k].kind != SymKind::Table && fixes[k].kind != SymKind::Statics)) continue;
+        if (why) *why = nameOf(code->method, true) + ": " + nameOf(static_cast<Class*>(fixes[k].of)) + " cannot be set up, as something it needs is not there";
+        return false;
+    }
     const Guard guard(codeLock);
     code->start = take(codeAt, methodReady, sys::codeEnd(), code->size);
     settle(words.data(), code->start, fixes, addresses);
@@ -161,7 +171,9 @@ static void publish(Code* code, std::vector<u32>& words, const std::vector<Fix>&
     if (count == MOST_CODES) fatal("there are too many methods");
     if (!(count % 512)) sys::commit(reinterpret_cast<u8*>(codes + count), 4096);
     codes[count] = code;
+    codeBytes.fetch_add(code->size, std::memory_order_relaxed);
     codeCount.store(count + 1, std::memory_order_release);
+    return true;
 }
 
 // ---- Compiling
@@ -201,13 +213,17 @@ static Code* takeStored(Method* method, std::vector<u32>& words, std::vector<Fix
     return storedCode(method, words, fixes);
 }
 
+thread_local constinit Method* compiling = nullptr;
+
 bool prepare(Method* method, StoreWriter* store, Needs& needs, std::string* why) {
     const Guard guard(compileLock);
     if (specialCode(method)) return true;
     const ShapesForNow shapes;
     Compiler compiler;
     compiler.ahead = true;
+    compiling = method;
     Code* const code = translate(compiler, method, why);
+    compiling = nullptr;
     if (!code) return false;
     if (store) store->add(compiler, *code);
     needs = {std::move(compiler.fixes), std::move(compiler.asked), std::move(compiler.refused), {}};
@@ -233,14 +249,18 @@ void* compile(Method* method, std::string* why) {
     Code* code = takeStored(method, compiler.words, compiler.fixes);
     const bool stored = code;
     if (!code) {
+        Method* const outer = compiling;
+        compiling = method;
         code = translate(compiler, method, why);
+        compiling = outer;
         if (!code) return nullptr;
         // Until here they were the compiler's, and would go with it.
         const Guard types(typeLock);
         code->guarded = typeArena.copy(std::vector<Guarded>(code->guarded.begin(), code->guarded.end()));
         code->lines = typeArena.copy(std::vector<Line>(code->lines.begin(), code->lines.end()));
     }
-    publish(code, compiler.words, compiler.fixes);
+    if (!publish(code, compiler.words, compiler.fixes, why)) return nullptr;
+    if (stored) codeBytesFromDisk.fetch_add(code->size, std::memory_order_relaxed);
     code->wrapper = method->special == Special::Synthetic || method->isPInvoke();
     method->compiled = code;
     method->code.store(code->start, std::memory_order_release);

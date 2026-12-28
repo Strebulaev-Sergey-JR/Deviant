@@ -1,0 +1,79 @@
+While a phone has neither free memory nor room for compressed memory, what loads waits for it.
+
+keeper.c, beside this, holds back a thread that has read much from a file or is about to take much
+memory, until about as much was moved away. Here it is told of memory taken, before any lock of Wine's
+is held, which threads talk over the network, and which others must not wait.
+
+--- a/dlls/ntdll/unix/socket.c
++++ b/dlls/ntdll/unix/socket.c
+@@ -81,6 +81,7 @@
+ #include "wine/afd.h"
+ 
+ #include "unix_private.h"
++#include "keeper.h"
+ 
+ #if !defined(TCP_KEEPIDLE) && defined(TCP_KEEPALIVE)
+ /* TCP_KEEPALIVE is the Mac OS name for TCP_KEEPIDLE */
+@@ -1637,6 +1638,9 @@ NTSTATUS sock_ioctl( HANDLE handle, HAND
+     TRACE( "handle %p, code %#x, in_buffer %p, in_size %u, out_buffer %p, out_size %u\n",
+            handle, code, in_buffer, in_size, out_buffer, out_size );
+ 
++    /* whoever talks over the network is never held back, see keeper.c */
++    keeper_spare();
++
+     /* many of the below internal codes return success but don't completely
+      * fill the iosb or signal completion; such sockopts are only called
+      * synchronously by ws2_32 */
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -5575,6 +5575,33 @@ void keeper_let_go(void)
+ 
+ 
+ /***********************************************************************
++ *           keeper_may_wait
++ *
++ * Whether keeper.c may hold the calling thread back while memory is short. Not one that holds the
++ * loader's lock, that runs before others or that has a message loop.
++ */
++int keeper_may_wait(void)
++{
++    TEB *teb = NtCurrentTeb();
++    const RTL_CRITICAL_SECTION *loader = teb->Peb->LoaderLock;
++    THREAD_BASIC_INFORMATION info;
++
++    if (process_exiting) return 0;
++    if (loader && loader->OwningThread == teb->ClientId.UniqueThread) return 0;
++#ifdef _WIN64
++    /* a 32-bit program has a lock of its own, whose fourth word is its owner */
++    if (wow_peb && wow_peb->LoaderLock &&
++        ((const ULONG *)ULongToPtr( wow_peb->LoaderLock ))[3] == HandleToULong( teb->ClientId.UniqueThread )) return 0;
++#endif
++    /* the time and place of the last message, as win32u keeps them: set once a thread has had one */
++    if (teb->Win32ClientInfo[1]) return 0;
++    if (NtQueryInformationThread( NtCurrentThread(), ThreadBasicInformation, &info, sizeof(info), NULL )) return 0;
++    /* what GetThreadPriority() tells: above zero for sound and whatever else is in a hurry */
++    return info.BasePriority <= 0;
++}
++
++
++/***********************************************************************
+  *           virtual_handle_fault
+  */
+ NTSTATUS virtual_handle_fault( EXCEPTION_RECORD *rec, void *stack )
+@@ -6336,6 +6363,8 @@ NTSTATUS WINAPI NtAllocateVirtualMemory(
+     else
+         limit = 0;
+ 
++    /* before any lock of Wine's is taken */
++    if (type & MEM_COMMIT) keeper_take( *size_ptr );
+     return allocate_virtual_memory( ret, size_ptr, type, protect, 0, limit, 0, 0 );
+ }
+ 
+@@ -6474,6 +6503,7 @@ NTSTATUS WINAPI NtAllocateVirtualMemoryE
+         return result.virtual_alloc_ex.status;
+     }
+ 
++    if (type & MEM_COMMIT) keeper_take( *size_ptr );
+     return allocate_virtual_memory( ret, size_ptr, type, protect,
+                                     limit_low, limit_high, align, attributes );
+ }

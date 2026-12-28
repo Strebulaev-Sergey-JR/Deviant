@@ -5,6 +5,8 @@ on:
     paths: [native/d3d/**, tools/d3d.sh, .github/workflows/d3d.yml]
   push:
     paths: [native/d3d/**, tools/d3d.sh, .github/workflows/d3d.yml]
+  # The drawing takes longer than a change may wait for: it is drawn when this is asked for.
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -82,7 +84,7 @@ jobs:
 
   draw:
     needs: build
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
     strategy:
       fail-fast: false
       matrix:
@@ -183,7 +185,7 @@ jobs:
   # DXVK's in its place, for its figures to stand beside ours.
   draw-twelve:
     needs: build
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -353,7 +355,7 @@ jobs:
   # The formats of phones: no released software driver has them yet, so it is built here.
   draw-small:
     needs: build
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-24.04
     container: archlinux:latest
     timeout-minutes: 25
@@ -412,7 +414,7 @@ jobs:
   # As on a phone: an ARM processor, the libraries built for it, and the program translated by FEX.
   draw-on-arm:
     needs: build
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
     strategy:
       fail-fast: false
       matrix:

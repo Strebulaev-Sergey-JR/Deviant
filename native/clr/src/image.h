@@ -114,6 +114,7 @@ struct Image {
     u64 hash = 0;
     i32 stored = -2;                 // its number in the file with compiled code; -1 when it is not there, -2 when that is not known
     Assembly* assembly = nullptr;
+    bool copied = false;             // what is read here is the engine's own copy of what it was handed
     void* owned = nullptr;           // given back when the image could not be read
     const char* metadataVersion = "";
 

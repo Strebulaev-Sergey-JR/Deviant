@@ -214,7 +214,7 @@ bool tryStaticInit(Class* cls, Object** thrown) {
     if (cls->init.load(std::memory_order_acquire) == Init::Done) return true;
     needMethods(cls);
     staticsOf(cls);
-    Thread* const thread = self();
+    Thread* const thread = attach();
     {
         std::unique_lock guard(initLock);
         while (cls->init.load() == Init::Running) {
@@ -280,7 +280,7 @@ Object* invoke(Method* method, void* self, void** arguments, Object** thrown) {
         entering.whole[0] = u64(uintptr_t(self));
         entering.stack = nullptr;
         entering.stackWords = 0;
-        Object* const exception = enter(method, entering, clr::self());
+        Object* const exception = enter(method, entering, attach());
         if (!exception) return nullptr;
         if (!thrown) raiseOn(exception);
         *thrown = exception;
@@ -334,7 +334,7 @@ Object* invoke(Method* method, void* self, void** arguments, Object** thrown) {
     }
     entering.stack = stack;
     entering.stackWords = words;
-    if (Object* const exception = enter(method, entering, clr::self())) {
+    if (Object* const exception = enter(method, entering, attach())) {
         if (!thrown) { std::vector<u64>().swap(large); raiseOn(exception); }
         *thrown = exception;
         return nullptr;

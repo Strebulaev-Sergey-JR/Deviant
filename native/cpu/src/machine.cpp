@@ -87,6 +87,7 @@ struct Machine::Parts {
         uint32_t asked : 1;    // it ran often, and is to be translated with all that belongs to it
         uint32_t tries : 2;    // how often that brought nothing, or was soon over
         uint32_t piece : 1;
+        uint32_t unreached : 1;  // translated ahead, and it rests until the program comes there, to be counted
         uint32_t from;   // the first of the jumps that lead straight here
         uint32_t next;   // the one before it that starts in the same page
         uint32_t code;   // words from the start of the room
@@ -439,6 +440,7 @@ struct Machine::Parts {
         maker.known = [](const void* parts, uint64_t pc) { return static_cast<const Parts*>(parts)->ranBefore(pc); };
         maker.knownContext = this;
         maker.always = options.often == 0;
+        maker.mayRest = options.countsReached;
         newRoom();
     }
     ~Parts() {
@@ -723,7 +725,9 @@ struct Machine::Parts {
             if (block.worn || !translator.isSame(run)) return make(key, number, block.counted || counted);
             replace(rooms.back()->start + block.code, *kept);
             block.resting = 0;
-            counts.kept++;
+            if (block.unreached) counts.reached++;
+            else counts.kept++;
+            block.unreached = 0;
         }
         if (fromNowOn && !block.counted && options.often >= 0 && Care(block.care) != Care::Loose && block.aside) return make(key, number, true);
         return number;
@@ -745,7 +749,7 @@ struct Machine::Parts {
         // Whoever still comes by the first word of the old code goes on in the new one.
         if (replaces) rooms.back()->aim(start + block.code, code);
         counts.anew += number && replaces;
-        block.resting = block.worn = block.asked = 0;
+        block.resting = block.worn = block.asked = block.unreached = 0;
         block.code = uint32_t(code - start);
         if (foreign) {
             block.length = 1;
@@ -1077,6 +1081,12 @@ struct Machine::Parts {
         describe(block, w);
         counts.blocks++;
         counts.ahead++;
+        counts.aheadWords += uint64_t(w.end[0] - w.begin[0]) + uint64_t(w.end[1] - w.begin[1]);
+        if (options.countsReached) {
+            block.unreached = 1;
+            rest(block);
+            cleanChanged();
+        }
         __atomic_fetch_add(&facts.ahead, 1, __ATOMIC_RELAXED);
     }
 

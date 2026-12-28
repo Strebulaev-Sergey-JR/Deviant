@@ -1,5 +1,7 @@
 // Exceptions. The way back is found by the chain of frames alone: a method with handlers keeps in
 // memory whatever they need, so no registers have to be brought back.
+#include <mutex>
+#include <set>
 #include "code.h"
 #include "helpers.h"
 #include "runtime.h"
@@ -96,6 +98,26 @@ void keepTrace(Object* exception, const std::vector<u64>& trace, bool fresh) {
     store(&exception->at<Object*>(field->offset), static_cast<Object*>(all));
 }
 
+// What a game throws is often where it got stuck, also where it says nothing itself: the first of
+// each kind from each place go into the report.
+void tellThrown(Object* exception, const std::vector<u64>& trace, bool taken) {
+    static constexpr size_t MOST = 24;
+    static std::mutex lock;
+    static std::set<std::pair<const Class*, u64>> told;
+    static std::atomic<bool> enough{false};
+    if (enough.load(std::memory_order_relaxed)) return;
+    {
+        const std::lock_guard guard(lock);
+        if (told.size() >= MOST || !told.insert({exception->cls(), trace.empty() ? 0 : trace[0]}).second) return;
+        enough = told.size() >= MOST;
+    }
+    std::string at;
+    for (size_t n = 0; n < trace.size() && n < 8; n += 2) at += " < " + nameOf(reinterpret_cast<Method*>(uintptr_t(trace[n])));
+    // Anything can be thrown, though C# only throws exceptions.
+    String* const message = subclassOf(exception->cls(), known.exception) ? get<String*>(exception, CLR_FIELD(known.exception, "_message")) : nullptr;
+    sys::report(format("thrown %s: %s%s%s", nameOf(exception->cls()).c_str(), message ? text(message).substr(0, 200).c_str() : "", at.c_str(), taken ? "" : ", left to the player").c_str());
+}
+
 [[noreturn]] __attribute__((noinline)) void throwIt(Object* exception, bool fresh) {
     Thread* const thread = self();
     thread->running = exception;
@@ -121,6 +143,7 @@ void keepTrace(Object* exception, const std::vector<u64>& trace, bool fresh) {
         }
         const std::vector<u64> kept = *trace;
         delete trace;
+        if (fresh) tellThrown(exception, kept, found != nullptr);
         keepTrace(exception, kept, fresh);
     }
     if (!goal) {
@@ -169,6 +192,7 @@ bool onFault(sys::Registers& registers, sys::Fault, u64 address) {
     if (!code) {
         const auto wide = [](u64 value) { return static_cast<unsigned long long>(value); };
         note("a failure at %llx %s reaching for %llx, called from %llx %s, frame %llx, stack %llx", wide(registers.pc), sys::moduleAt(registers.pc).c_str(), wide(address), wide(registers.x[30]), sys::moduleAt(registers.x[30]).c_str(), wide(registers.x[29]), wide(registers.sp));
+        if (compiling) note("    while compiling %s", nameOf(compiling, true).c_str());
         if (const Code* const by = findCode(registers.x[30] - 4)) note("    called by %s at %x", nameOf(by->method, true).c_str(), u32(registers.x[30] - u64(uintptr_t(by->start))));
         tellFrames(reinterpret_cast<const u64*>(registers.x[29]));
         return false;

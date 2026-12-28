@@ -88,7 +88,18 @@ void giveBack(u8* at, size_t size) {
 }
 u8* pages(size_t size) { return static_cast<u8*>(VirtualAlloc(nullptr, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)); }
 void freePages(u8* at, size_t) { VirtualFree(at, 0, MEM_RELEASE); }
-void flushCode(const void* at, size_t size) { FlushInstructionCache(GetCurrentProcess(), at, size); }
+void flushCode(const void* at, size_t size) {
+    // Done here by the processor's own instructions, as a phone has shown that what was written is
+    // otherwise not always what gets run. No line of its caches is shorter than this.
+    constexpr uintptr_t LINE = 16;
+    const uintptr_t from = uintptr_t(at) & ~(LINE - 1), to = uintptr_t(at) + size;
+    for (uintptr_t line = from; line < to; line += LINE) __asm__ volatile("dc cvau, %0" ::"r"(line) : "memory");
+    __asm__ volatile("dsb ish" ::: "memory");
+    for (uintptr_t line = from; line < to; line += LINE) __asm__ volatile("ic ivau, %0" ::"r"(line) : "memory");
+    __asm__ volatile("dsb ish\nisb" ::: "memory");
+    // Windows is told all the same, and through it whoever translates x64 code.
+    FlushInstructionCache(GetCurrentProcess(), at, size);
+}
 
 const u8* mapFile(const char* path, size_t* size) {
     const HANDLE file = CreateFileW(wide(path).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
@@ -102,6 +113,7 @@ const u8* mapFile(const char* path, size_t* size) {
     if (at) *size = size_t(length.QuadPart);
     return static_cast<const u8*>(at);
 }
+void unmapFile(const u8* at, size_t) { UnmapViewOfFile(at); }
 bool exists(const char* path) {
     const DWORD about = GetFileAttributesW(wide(path).c_str());
     return about != INVALID_FILE_ATTRIBUTES && !(about & FILE_ATTRIBUTE_DIRECTORY);
@@ -280,6 +292,28 @@ static LONG CALLBACK onException(EXCEPTION_POINTERS* about) {
     auto& context = *reinterpret_cast<ARM64EC_NT_CONTEXT*>(about->ContextRecord);
     // What fails in x64 code is for the program to deal with, as it is used to.
     const u8* const pc = reinterpret_cast<const u8*>(context.Pc);
+    // A fault in what the engine has written itself goes into the report, whoever else listens.
+    if (pc >= codeStart() && pc < codeEnd()) {
+        const u32* const words = reinterpret_cast<const u32*>(pc);
+        static std::atomic<int> told{0};
+        if (told.fetch_add(1) < 8) {
+            MEMORY_BASIC_INFORMATION page{};
+            VirtualQuery(pc, &page, sizeof(page));
+            const auto wide = [](u64 value) { return static_cast<unsigned long long>(value); };
+            report(format("a fault %lx in compiled code at %llx, %llx in: there now %08x %08x, %s, protection %lx, lr %llx, x16 %llx", code, wide(context.Pc), wide(pc - codeStart()), words[0], words[1],
+                isForeign(pc) ? "taken for x64 code" : "known as ARM code", page.Protect, wide(context.Lr), wide(u64(context.X16_0) | u64(context.X16_1) << 16 | u64(context.X16_2) << 32 | u64(context.X16_3) << 48)).c_str());
+        }
+        // Where a good instruction was refused, the processor still held what was there before it
+        // was written: it is made to look again. One that is refused over and over is a bad one.
+        static thread_local const u8* last = nullptr;
+        static thread_local int again = 0;
+        again = pc == last ? again + 1 : 0;
+        last = pc;
+        if (code == EXCEPTION_ILLEGAL_INSTRUCTION && words[0] && again < 3) {
+            flushCode(pc, 16);
+            return EXCEPTION_CONTINUE_EXECUTION;
+        }
+    }
     if (isForeign(pc)) {
         // The first ones are told, since what comes of them is often seen somewhere else.
         static std::atomic<int> left{4};

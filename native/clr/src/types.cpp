@@ -165,9 +165,13 @@ bool layFieldsOut(Class* cls) {
     // References come first in classes that leave the order to us; Unity reads a List as it was written.
     const bool grouped = !layout && !cls->valueType &&
         !(image == (known.corlib ? known.corlib->image : image) && same(cls->space, "System.Collections.Generic") && same(cls->name, "List`1"));
+    u32 told = 0;                       // what the fields take, one by one
+    bool untold = false;
     const auto place = [&](Field& field) {
         u32 fieldAlign = 1;
         const u32 fieldSize = sizeOf(field.type, &fieldAlign);
+        told += fieldSize;
+        if (!field.type->byref && !isReference(field.type) && field.type->cls->untold) untold = true;
         if (field.type->cls->failure) return fail(cls, "its field %s cannot be used: %s", field.name, field.type->cls->failure);
         if (packing) fieldAlign = std::min(fieldAlign, packing);
         const bool holds = isReference(field.type) || (!field.type->byref && field.type->cls->valueType && field.type->cls->hasPointers);
@@ -209,6 +213,7 @@ bool layFieldsOut(Class* cls) {
     cls->size = size;
     cls->align = align;
     cls->blittable = blittable && cls != known.string;
+    cls->untold = cls->valueType && (untold || explicitSize > told);
     if (cls->enumType && cls->element) cls->blittable = cls->element->blittable;
     // The table of ephemerons is looked after by the collector itself.
     if (image == (known.corlib ? known.corlib->image : nullptr) && same(cls->name, "Ephemeron")) { cls->pointers = {}; cls->hasPointers = false; }
@@ -352,16 +357,38 @@ void* takeNear(size_t size, size_t align) {
 
 // ---- Assemblies
 
+static std::atomic<u64> copiedBytes, fromFileBytes;
+u64 assemblyBytesCopied() { return copiedBytes.load(std::memory_order_relaxed); }
+u64 assemblyBytesFromFiles() { return fromFileBytes.load(std::memory_order_relaxed); }
+
 Image* openImage(const u8* data, size_t size, bool copy, const char* path, std::string* why) {
-    if (copy) {
-        u8* const own = static_cast<u8*>(malloc(size));
+    // A player often reads a file itself and hands over its bytes, to be copied once more. Where the file
+    // still holds the very same, it serves instead, and takes no memory of its own.
+    const u8* file = nullptr;
+    if (copy && path && *path) {
+        size_t length = 0;
+        const u8* const mapped = sys::mapFile(path, &length);
+        if (mapped && length == size && !memcmp(mapped, data, size)) file = mapped;
+        else if (mapped) sys::unmapFile(mapped, length);
+    }
+    u8* own = nullptr;
+    if (file) {
+        data = file;
+    } else if (copy) {
+        own = static_cast<u8*>(malloc(size));
         memcpy(own, data, size);
         data = own;
     }
     auto* const image = new Image();
     image->path = path ? path : "";
-    if (image->open(data, size, why)) return image;
-    if (copy) free(const_cast<u8*>(data));
+    image->copied = own;
+    if (image->open(data, size, why)) {
+        if (own) copiedBytes += size;
+        if (file) fromFileBytes += size;
+        return image;
+    }
+    free(own);
+    if (file) sys::unmapFile(file, size);
     delete image;
     return nullptr;
 }
@@ -1372,6 +1399,28 @@ static Method* withArguments(Method* found, Method* asked) {
 
 static Method* beforeArguments(Method* method) { return method->extra && method->arguments ? static_cast<Method*>(method->extra) : method; }
 
+// What an interface does itself, where no class does it for it: of those that give a body for the
+// method the one that comes after all others. None where two do so side by side, or where the last
+// one takes the body away again.
+static Method* byDefault(Class* cls, Method* method) {
+    Class* const interface = method->cls;
+    Method* best = method->isAbstract() ? nullptr : method;
+    Class* from = interface;
+    std::vector<Class*> beside;
+    const auto after = [](Class* later, Class* earlier) { return std::find(later->interfaces.begin(), later->interfaces.end(), earlier) != later->interfaces.end(); };
+    for (Class* const other : cls->interfaces) {
+        needTable(other);
+        if (!other->overrides || !after(other, interface)) continue;
+        for (const auto& [declaration, body] : *other->overrides) {
+            if (declaration != method) continue;
+            if (after(other, from)) { best = body; from = other; }
+            else if (!after(from, other)) beside.push_back(other);
+        }
+    }
+    for (Class* const one : beside) if (!after(from, one)) return nullptr;
+    return best && !best->isAbstract() ? best : nullptr;
+}
+
 static Method* interfaceTarget(Class* cls, Method* asked) {
     Method* const method = beforeArguments(asked);
     Class* interface = method->cls;
@@ -1394,7 +1443,8 @@ static Method* interfaceTarget(Class* cls, Method* asked) {
         needMethods(suitable);
         for (u32 n = 0; n < interface->methods.count; n++) {
             if (interface->methods[n] != method) continue;
-            return withArguments(interfaceTarget(cls, suitable->methods[n]), asked);
+            Method* const target = interfaceTarget(cls, suitable->methods[n]);
+            return target ? withArguments(target, asked) : nullptr;
         }
         return nullptr;
     }
@@ -1421,7 +1471,8 @@ static Method* interfaceTarget(Class* cls, Method* asked) {
         if (found->slot >= 0) found = cls->slots[size_t(found->slot)];
         return withArguments(found, asked);
     }
-    return nullptr;
+    Method* const body = byDefault(cls, method);
+    return body ? withArguments(body, asked) : nullptr;
 }
 
 Method* findTarget(Class* cls, Method* method) {
