@@ -36,6 +36,8 @@ object Report {
     private const val LOG_LINES = 6
     private const val LOGCAT_LINES = 4
     private const val STEAM_LINES = 4
+    private const val SCRIPT_LINES = 3
+    private const val SCRIPTS = "gamedeck: C#: "
     private const val FILES = 15
     private const val ENGINE_LINES = 8
     private const val DRIVER_LINES = 3
@@ -70,14 +72,15 @@ object Report {
     )
 
     /** Noted when the game's desktop starts, for a report made later or from the library. */
-    fun started(context: Context, appId: Int, command: List<String>, settings: GameSettings, parts: Parts.Choice) {
+    fun started(context: Context, appId: Int, command: List<String>, settings: GameSettings, parts: Parts.Choice, engine: String?) {
         val without = if (parts.without.isEmpty()) "" else "\nDoes not get on with our ${parts.without.joinToString()}"
+        val scripts = if (engine == null) "" else "\nC# is run by ${engine.replace('\n', ' ').take(400)}"
         // What the player typed stays with the player.
         // Of the settings only those are told that are not as they come.
         val usual = fields(GameSettings()).toSet()
         val chosen = fields(settings.copy(program = null, arguments = "")).filterNot(usual::contains)
             .joinToString().ifEmpty { "as they come" }
-        file(context).writeText("$appId\n${command.joinToString(" ")}$without\nSettings: $chosen\n${if (Pace.detailed(context)) "Detailed data was collected\n" else ""}${free(context)} MB of memory were free before it")
+        file(context).writeText("$appId\n${command.joinToString(" ")}$without$scripts\nSettings: $chosen\n${if (Pace.detailed(context)) "Detailed data was collected\n" else ""}${free(context)} MB of memory were free before it")
         samples(context).delete()
         presses(context).delete()
         Pace.started(context)
@@ -174,10 +177,12 @@ object Report {
         // Whether the chip runs as fast as it can comes before the figures, which mean little without it.
         section("Chip", log?.let { file -> tail(file, CHIP_LINES) { CHIP.containsMatchIn(it) }.map { "  " + it.replace(CHIP, "") } }.orEmpty())
         section("Speed", Pace.told(context, PACE_LINES))
+        // What our engine for C# says: how long collections stop the game, and what they hold.
+        section("C#", log?.let { file -> tail(file, SCRIPT_LINES, 220) { it.startsWith(SCRIPTS) } }.orEmpty().map { "  " + it.removePrefix(SCRIPTS) })
         // For a game that stands still this tells most, so it comes before all that is long.
         section("Running", running())
         // What Deviant's own parts have to say, first of all what they cannot do.
-        section("Own", log?.let { file -> tail(file, OWN_LINES, 220, alike = 2, kind = ::opening) { it.startsWith("gamedeck: ") && !DULL.containsMatchIn(it) && !DRIVERS.containsMatchIn(it) && !CHIP.containsMatchIn(it) } }.orEmpty().map { "  " + it.removePrefix("gamedeck: ") })
+        section("Own", log?.let { file -> tail(file, OWN_LINES, 220, alike = 2, kind = ::opening) { it.startsWith("gamedeck: ") && !it.startsWith(SCRIPTS) && !DULL.containsMatchIn(it) && !DRIVERS.containsMatchIn(it) && !CHIP.containsMatchIn(it) } }.orEmpty().map { "  " + it.removePrefix("gamedeck: ") })
         section("Buttons", presses(context).takeIf { it.isFile }?.readLines().orEmpty().take(PRESS_LINES))
         val appId = started.substringBefore('\n').toIntOrNull() ?: 0
         section("Memory", samples(context).takeIf { it.isFile }?.readLines().orEmpty().takeLast(MEMORY_LINES))
