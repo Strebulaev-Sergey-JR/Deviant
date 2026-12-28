@@ -93,9 +93,10 @@ Games Store are trademarks of their owners; Deviant is not affiliated with Valve
 
 ## Star history
 
-<a href="https://star-history.com/#Strebulaev-Sergey-JR/Deviant&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Strebulaev-Sergey-JR/Deviant&type=Date&theme=dark">
-    <img alt="Chart of Deviant stars on GitHub over time" src="https://api.star-history.com/svg?repos=Strebulaev-Sergey-JR/Deviant&type=Date">
-  </picture>
+<a href="https://www.star-history.com/?repos=Strebulaev-Sergey-JR%2FDeviant&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=Strebulaev-Sergey-JR/Deviant&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=Strebulaev-Sergey-JR/Deviant&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=Strebulaev-Sergey-JR/Deviant&type=date&legend=top-left" />
+ </picture>
 </a>
