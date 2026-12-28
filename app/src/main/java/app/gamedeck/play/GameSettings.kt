@@ -82,7 +82,7 @@ data class GameSettings(
      * Games whose threads count on the order crash sooner or later, see [Programs.needsOrder].
      */
     val fastTranslation: Boolean = false,
-    val shortQueue: Boolean = false,
+    val shortQueue: Boolean = true,
     /** What the game holds and does not use goes to the disk, see [app.gamedeck.Savings]. */
     val saveMemory: Boolean = true,
     /** Deviant's own Direct3D makes textures anew in a smaller format of phones, once per game. */
@@ -113,7 +113,7 @@ data class GameSettings(
             .put("fastSync", fastSync)
             .put("fastCores", fastCores)
             .put(OUT_OF_ORDER, fastTranslation)
-            .put("shortQueue", shortQueue)
+            .put(SHORT_QUEUE, shortQueue)
             .put("saveMemory", saveMemory)
             .put("smallTextures", smallTextures)
         val file = file(context, appId)
@@ -126,6 +126,9 @@ data class GameSettings(
     companion object {
         /** Not the name it had when the preset for speed turned it on too: that was not the player's choice. */
         private const val OUT_OF_ORDER = "outOfOrder"
+
+        /** Not the name it had while it was off by default and written for every game, chosen or not. */
+        private const val SHORT_QUEUE = "lowDelay"
 
         private fun file(context: Context, appId: Int) = File(context.filesDir, "settings/$appId.json")
 
@@ -158,7 +161,7 @@ data class GameSettings(
                 fastSync = json.optBoolean("fastSync", true),
                 fastCores = json.optBoolean("fastCores"),
                 fastTranslation = json.optBoolean(OUT_OF_ORDER),
-                shortQueue = json.optBoolean("shortQueue"),
+                shortQueue = json.optBoolean(SHORT_QUEUE, d.shortQueue),
                 saveMemory = json.optBoolean("saveMemory", true),
                 smallTextures = json.optBoolean("smallTextures", true),
             )
