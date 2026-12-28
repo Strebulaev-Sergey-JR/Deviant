@@ -155,6 +155,7 @@ static int64_t may_write;                /* bytes this program may still write *
 static uint64_t wrote;
 static uint64_t read_large, read_alike;  /* bytes read from files in large pieces, and see keeper_read() */
 static uint64_t busy;                    /* milliseconds spent writing to the disk */
+static uint64_t spent_copying, spent_writing, spent_replacing;    /* what that is made of */
 static size_t partly;                    /* pieces that were partly compressed, at the last look */
 #ifdef KEEPER_TEST
 extern int keeper_test_crowded;          /* a test cannot fill the machine's swap */
@@ -226,7 +227,7 @@ static void sign_of_life(void)
     last_sign = time;
 }
 
-static void weigh(void);
+static int weigh(void);
 
 /* Stays away after a batch that [took] so long, and finds out from that and from how late it wakes
  * how long to stay away the next time. */
@@ -268,8 +269,18 @@ static uint64_t come_back(void)
 
 enum { WAITED, ASKED, STARTED_AGAIN };
 
-/* Waits for some rounds, unless the app asks for all of the memory or the program was stopped and
- * goes on now. Meanwhile it is seen how much comes back at once. */
+/* How much memory the phone has left, for whatever reason. */
+enum { SHORT, ENOUGH, PLENTY };
+
+static int left_of_memory(void);
+
+/* what the last round found, which is why the wait after it is as long as it is */
+static int decided_level, decided_crowded;
+
+/* Waits for some rounds, unless the app asks for all of the memory, the program was stopped and
+ * goes on now, or the phone has become shorter of memory than it was when the wait was decided on:
+ * a game that loads can fill the phone while a long wait runs out. Meanwhile it is seen how much
+ * comes back at once. */
 static int wait_for( unsigned int rounds )
 {
     const unsigned int round = crowded ? pace / 5 : pace;
@@ -282,7 +293,7 @@ static int wait_for( unsigned int rounds )
         sign_of_life();
         if (was_stopped) return STARTED_AGAIN;
         if (asked_to_rest && *asked_to_rest != rest_seen) return ASKED;
-        weigh();
+        if (weigh() < decided_level || (crowded && !decided_crowded)) break;
         rest( slice );
         after = come_back();
         if (after - before > strain) strain = after - before;
@@ -551,9 +562,6 @@ static size_t read_areas(void)
     return lines;
 }
 
-/* How much memory the phone has left, for whatever reason. */
-enum { SHORT, ENOUGH, PLENTY };
-
 static int left_of_memory(void)
 {
     uintptr_t total = 0, available = 0, swap = 0, swap_free = 0;
@@ -648,11 +656,11 @@ static uint64_t sum_of( const void *data, size_t size )
 
 /* Whether who takes much memory is to wait: with hardly any free and hardly room for compressed
  * memory, and only as long as the disk can take more, or waiting would be in vain. */
-static void weigh(void)
+static int weigh(void)
 {
+    const int level = left_of_memory();
     int press;
 
-    left_of_memory();
     press = crowded && low;
     if (press && (may_write <= BATCH * PIECE || !has_room( BATCH * PIECE )))
     {
@@ -660,6 +668,7 @@ static void weigh(void)
         press = 0;
     }
     __atomic_store_n( &pressing, press, __ATOMIC_RELAXED );
+    return level;
 }
 
 /* Writes a piece to its place, but not the pages that are there already. A page that still belongs
@@ -698,6 +707,7 @@ static void move( const uintptr_t *addrs, unsigned int count )
     unsigned int i;
     int written = 0;
     char zero[BATCH], good[BATCH];
+    int64_t from;
 
     sign_of_life();
     for (i = 0; i < count; i++)
@@ -712,13 +722,22 @@ static void move( const uintptr_t *addrs, unsigned int count )
             continue;
         }
         keeper_let_go();
-        if (!take_copy( copy, addrs[i] )) continue;
+        from = milliseconds();
+        state = take_copy( copy, addrs[i] );
+        spent_copying += milliseconds() - from;
+        if (!state) continue;
         if ((zero[i] = good[i] = is_zero( copy, PIECE ))) continue;
         state = find_piece( addrs[i], 1 )->state;
+        from = milliseconds();
         good[i] = write_piece( addrs[i], copy, (state & (MOVED | LOST)) == MOVED, &written );
+        spent_writing += milliseconds() - from;
     }
     /* what did not get there must not be relied on */
-    if (written && fdatasync( file )) return;
+    from = milliseconds();
+    state = written && fdatasync( file );
+    spent_writing += milliseconds() - from;
+    if (state) return;
+    from = milliseconds();
     setpriority( PRIO_PROCESS, 0, 0 );
     for (i = 0; i < count; i++)
     {
@@ -740,6 +759,7 @@ static void move( const uintptr_t *addrs, unsigned int count )
         piece->round = now;
     }
     setpriority( PRIO_PROCESS, 0, 15 );
+    spent_replacing += milliseconds() - from;
     for (i = 0; written && i < count; i++)
         if (good[i] && !zero[i]) posix_fadvise( file, place_of( addrs[i] ), PIECE, POSIX_FADV_DONTNEED );
     madvise( copies, BATCH * PIECE, MADV_DONTNEED );
@@ -1033,6 +1053,8 @@ static void tell( const struct round_counts *counts, size_t kept )
     for (i = 0; i < PACE_NAMES && paced[i].name[0]; i++)
         count += snprintf( text + count, 1024 - count, " by:%s %llu", paced[i].name, (unsigned long long)paced[i].ms );
     pthread_mutex_unlock( &paced_lock );
+    count += snprintf( text + count, 1024 - count, " copying %llu writing %llu replacing %llu",
+                       (unsigned long long)spent_copying, (unsigned long long)spent_writing, (unsigned long long)spent_replacing );
     text[count++] = '\n';
 
     if ((fd = open( state_name, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600 )) == -1) return;
@@ -1045,13 +1067,14 @@ static void *keep( void *arg )
     size_t budget = 4096, most = 0, held = 0, i;
     unsigned int times = 1;
     int idle = 0, why;
+    int64_t waited = 0;
     static const struct round_counts nothing;
 
     setpriority( PRIO_PROCESS, 0, 15 );
     /* the app sees from now on that there is somebody to ask */
     tell( &nothing, 0 );
     why = wait_for( 3 );
-    for (;; why = wait_for( times ))
+    for (;; waited = milliseconds(), why = wait_for( times ), waited = milliseconds() - waited)
     {
         struct round_counts counts = { 0, 0, 0, 0 };
         size_t lines, left, all, kept, given;
@@ -1090,7 +1113,14 @@ static void *keep( void *arg )
         memory = left_of_memory();
         /* how many rounds a piece must not be missed before it goes to the disk */
         wait = crowded ? 2 : memory == SHORT ? 3 : 6;
-        if (may_write < FIRST_WRITE) may_write += HOUR_WRITE / 3600000 * (crowded ? pace / 5 : pace) * times;
+        if (may_write < FIRST_WRITE)
+        {
+            /* a wait that ended early earns only what has passed */
+            const int64_t meant = (int64_t)(crowded ? pace / 5 : pace) * times;
+            may_write += HOUR_WRITE / 3600000 * (waited < meant ? waited : meant);
+        }
+        decided_level = memory;
+        decided_crowded = crowded;
         /* the aim is a quarter of what it once took: above that it is tried harder */
         most_level = held * 4 > most ? 4 : 6;
         left = given = memory == PLENTY ? 0 : budget;

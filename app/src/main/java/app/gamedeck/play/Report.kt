@@ -312,7 +312,7 @@ object Report {
                 // What could be pages of the game's files in place of copies of them.
                 (if ((state["read"] ?: 0L) > 0) ", read ${state["read"]!! shr 10} MB in large pieces, ${(state["alike"] ?: 0L) shr 10} of it in step with the file" else "")
             lines += now.sum() to "  ${name.substringAfterLast('\\').substringAfterLast('/')}: ${now[0] shr 10} MB, " +
-                "${now[1] shr 10} compressed, ${now[2] shr 10} on the disk$way" + Savings.paced(state).let { if (it.isEmpty()) "" else ", $it" }
+                "${now[1] shr 10} compressed, ${now[2] shr 10} on the disk$way" + (if ((state["wrote"] ?: 0L) > 0) ", ${Savings.disk(state)}" else "") + Savings.paced(state).let { if (it.isEmpty()) "" else ", $it" }
         }
         if (lines.isEmpty()) return emptyList()
         val textures = Savings.ofTextures(context, appId)

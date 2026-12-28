@@ -80,6 +80,10 @@ object Savings {
         return "held back $times times, ${s["paced_read"] ?: 0L} ms after reading, ${s["paced_take"] ?: 0L} ms taking memory, gave up $gave times ($who)"
     }
 
+    /** What the time at the disk went into, in milliseconds since the program started. */
+    fun disk(s: Map<String, Long>) =
+        "ms copying ${s["copying"] ?: 0L}, writing ${s["writing"] ?: 0L}, putting in place ${s["replacing"] ?: 0L}"
+
     private fun numbers(file: File): Map<String, Long> = try {
         file.readText().trim().split(' ').chunked(2).filter { it.size == 2 }.associate { (name, number) -> name to (number.toLongOrNull() ?: 0L) }
     } catch (e: IOException) {
