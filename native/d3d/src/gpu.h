@@ -264,6 +264,8 @@ public:
     // What the memory is taken for, for the app's report.
     struct Account {
         VkDeviceSize images = 0, targets = 0, buffers = 0, staging = 0, loose = 0;
+        // Of what is loose: in pieces of textures, in pieces of buffers, and in places of one size.
+        VkDeviceSize looseImages = 0, looseBuffers = 0, looseShelves = 0;
     };
     Account account();
     std::atomic<uint64_t> targets = 0;

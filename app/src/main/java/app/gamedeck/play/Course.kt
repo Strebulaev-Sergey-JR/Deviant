@@ -20,6 +20,7 @@ object Course {
     private const val FIRST = 6
     private const val LAST = 14
     private const val FILES = 3
+    private const val MAP_EVERY = 30L
     private const val TICKS = 100
 
     /** Programs that are beside every game. */
@@ -29,11 +30,13 @@ object Course {
     private class Seen(val pid: Int, val at: Long, val faults: Long, val read: Long, val disk: Long, val ticks: Long)
 
     private var last: Seen? = null
+    private var mapped = -MAP_EVERY
 
     private fun file(context: Context) = File(context.filesDir, "course")
 
     fun started(context: Context) {
         last = null
+        mapped = -MAP_EVERY
         file(context).delete()
     }
 
@@ -59,7 +62,12 @@ object Course {
             val before = last?.takeIf { it.pid == program.pid }
             last = now
             line += "; ${program.name} ${number(status, "VmRSS") shr 10}+${number(status, "VmSwap") shr 10} MB, ${(Savings.of(context, program.pid)["disk"] ?: 0L) shr 10} on the disk, " +
-                "graphics ${(Savings.ofTextures(context, appId)["taken"] ?: 0L) shr 10}"
+                graphics(context, appId)
+            // Going through all of a large program's memory costs, so it is not done at every look.
+            if (seconds - mapped >= MAP_EVERY) {
+                mapped = seconds
+                line += "; of kinds: ${kinds(context, process, appId)}"
+            }
             if (before != null) {
                 val passed = maxOf(now.at - before.at, 1)
                 line += "; since: read ${(now.read - before.read) shr 20} MB, ${(now.disk - before.disk) shr 20} from the disk, " +
@@ -74,6 +82,50 @@ object Course {
             all.take(FIRST) + between + all.takeLast(LAST)
         }
         file(context).writeText(kept.joinToString("\n"))
+    }
+
+    /** What Deviant's own Direct3D holds, and how that is made up. */
+    private fun graphics(context: Context, appId: Int): String {
+        val state = Savings.ofTextures(context, appId)
+        fun of(name: String) = (state[name] ?: 0L) shr 10
+        return "graphics ${of("taken")} (textures ${of("textures")}, targets ${of("targets")}, buffers ${of("buffers")}, staging ${of("staging")}, " +
+            "loose ${of("loosetextures")}+${of("loosebuffers")}+${of("looseshelves")})"
+    }
+
+    /**
+     * What a program's memory is, in megabytes in use or compressed: the graphics chip's, files of the
+     * game or of programs, what was put on the disk, and memory without a name, by the size of its
+     * stretches. A stretch of many megabytes is mostly what the game read in or made for itself.
+     */
+    private fun kinds(context: Context, process: File, appId: Int): String {
+        val game = if (appId > 0) Games.folder(context, appId).path else null
+        val sums = LinkedHashMap<String, Long>()
+        var kind = ""
+        try {
+            File(process, "smaps").forEachLine { line ->
+                val first = line.substringBefore(' ')
+                if ('-' in first) {
+                    val parts = line.split(' ', limit = 6)
+                    val path = parts.getOrNull(5)?.trim().orEmpty()
+                    val size = first.substringAfter('-').toULong(16) - first.substringBefore('-').toULong(16)
+                    kind = when {
+                        "kgsl" in path || "dma" in path -> "chip"
+                        "/keep-" in path -> "kept"
+                        game != null && game in path -> "game files"
+                        path.endsWith(".dll", true) || path.endsWith(".exe", true) || path.endsWith(".so") -> "programs"
+                        path.startsWith("/") && "(deleted)" !in path -> "other files"
+                        size >= (64uL shl 20) -> "unnamed large"
+                        size >= (1uL shl 20) -> "unnamed middle"
+                        else -> "unnamed small"
+                    }
+                } else if (line.startsWith("Rss:") || line.startsWith("Swap:")) {
+                    sums.merge(kind, line.filter(Char::isDigit).toLong(), Long::plus)
+                }
+            }
+        } catch (e: IOException) {
+            return "not told"
+        }
+        return sums.entries.sortedByDescending { it.value }.filter { it.value >= 1024 }.joinToString { "${it.key} ${it.value shr 10}" }
     }
 
     /** The largest of the game's own files that a program has open, and how far into them it is where that is told. */

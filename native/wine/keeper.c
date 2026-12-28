@@ -67,11 +67,13 @@
 #define PRESENT     ((uint64_t)1 << 63)
 #define SWAPPED     ((uint64_t)1 << 62)
 #define OF_A_FILE   ((uint64_t)1 << 61)
-#define FIRST_WRITE ((int64_t)2 << 30)   /* what one program may write to the disk at first */
+#define FIRST_WRITE ((int64_t)6 << 30)   /* what one program may write to the disk at first */
 #define HOUR_WRITE  ((int64_t)1 << 30)   /* and each hour after that: disks wear out */
 #define SMALL       65536u               /* pages: one that takes less may be put away whole */
 #define KEEP_FREE   ((uint64_t)2 << 30)  /* room on the disk that is never taken */
 #define COLD_ROOM   16384u               /* pieces for the disk in one go */
+#define IN_A_ROUND  1024u                /* and how many of them are written in a round */
+#define CROWDED_IN_A_ROUND 4096u         /* when there is hardly room left for compressed memory */
 #define MOST_AREAS  40000                /* the kernel allows a process 65530 */
 
 enum { FRESH, USED, TRIED, PROBED };     /* what is known of a piece */
@@ -131,6 +133,9 @@ static unsigned int rests;               /* how often all was put away at once *
 static volatile int *asked_to_rest;      /* counted up by native/rest, on a signal from the app */
 static int rest_seen;
 static int hurried;                      /* a test, which has no time for the pace of a phone */
+/* Whether the room for compressed memory is nearly taken. A phone ends programs then, however much
+ * else it has: what is here has to go to the disk, and fast. */
+static int crowded;
 static int calm;                         /* rounds in which nothing is tried that came back before */
 static int away;                         /* rounds in which HERE stays, since all was put away */
 static int64_t last_sign;                /* when this thread was last seen to be alive */
@@ -189,7 +194,8 @@ enum { WAITED, ASKED, STARTED_AGAIN };
  * goes on now. Meanwhile it is seen how much comes back at once. */
 static int wait_for( unsigned int rounds )
 {
-    const unsigned int slice = pace > SLICES ? pace / SLICES : 1;
+    const unsigned int round = crowded ? pace / 5 : pace;
+    const unsigned int slice = round > SLICES ? round / SLICES : 1;
     unsigned int left = rounds * SLICES;
     uint64_t before = come_back(), after;
 
@@ -350,7 +356,7 @@ enum { SHORT, ENOUGH, PLENTY };
 
 static int left_of_memory(void)
 {
-    uintptr_t total = 0, available = 0;
+    uintptr_t total = 0, available = 0, swap = 0, swap_free = 0;
     int fd = open( "/proc/meminfo", O_RDONLY | O_CLOEXEC );
     ssize_t count = fd == -1 ? 0 : read( fd, text, 1023 );
     char *at;
@@ -359,7 +365,10 @@ static int left_of_memory(void)
     text[count > 0 ? count : 0] = 0;
     if ((at = strstr( text, "MemTotal:" ))) number( at + strspn( at, "MemTotal: " ), &total, 10 );
     if ((at = strstr( text, "MemAvailable:" ))) number( at + strspn( at, "MemAvailable: " ), &available, 10 );
-    if (available && available < total / 6) return SHORT;
+    if ((at = strstr( text, "SwapTotal:" ))) number( at + strspn( at, "SwapTotal: " ), &swap, 10 );
+    if ((at = strstr( text, "SwapFree:" ))) number( at + strspn( at, "SwapFree: " ), &swap_free, 10 );
+    crowded = swap && swap_free < swap / 3;
+    if (crowded || (available && available < total / 6)) return SHORT;
     /* With a quarter of it free nothing is won by having less in it, and what is taken out costs
      * time when it is needed again. */
     return !hurried && available > total / 4 ? PLENTY : ENOUGH;
@@ -750,8 +759,8 @@ done:
 /* What the app shows of each program. */
 static void tell( const struct round_counts *counts, size_t kept )
 {
-    int fd, count = snprintf( text, 256, "held %zu compressed %zu disk %zu left %lld rests %u way %d wrote %llu\n", counts->held * 4,
-                              counts->compressed * 4, kept * 64, (long long)(may_write >> 10), rests, way, (unsigned long long)(wrote >> 10) );
+    int fd, count = snprintf( text, 256, "held %zu compressed %zu disk %zu left %lld rests %u way %d wrote %llu crowded %d\n", counts->held * 4,
+                              counts->compressed * 4, kept * 64, (long long)(may_write >> 10), rests, way, (unsigned long long)(wrote >> 10), crowded );
 
     if ((fd = open( state_name, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600 )) == -1) return;
     if (write( fd, text, count ) == count && ftruncate( fd, count )) {}
@@ -806,8 +815,8 @@ static void *keep( void *arg )
         if (budget < LEAST) budget = LEAST;
         memory = left_of_memory();
         /* how many rounds a piece must not be missed before it goes to the disk */
-        wait = memory == SHORT ? 3 : 6;
-        if (may_write < FIRST_WRITE) may_write += HOUR_WRITE / 3600000 * pace * times;
+        wait = crowded ? 2 : memory == SHORT ? 3 : 6;
+        if (may_write < FIRST_WRITE) may_write += HOUR_WRITE / 3600000 * (crowded ? pace / 5 : pace) * times;
         /* the aim is a quarter of what it once took: above that it is tried harder */
         most_level = held * 4 > most ? 4 : 6;
         left = given = memory == PLENTY ? 0 : budget;
@@ -820,11 +829,13 @@ static void *keep( void *arg )
 
         if (memory != PLENTY && lines < MOST_AREAS && has_room( cold_count * PIECE ))
         {
-            /* not all at once: the disk is the game's too */
-            for (i = 0; i < cold_count && i < 1024 && may_write > BATCH * PIECE; i += BATCH)
+            const size_t most_now = crowded ? CROWDED_IN_A_ROUND : IN_A_ROUND;
+
+            /* not all at once: the disk is the game's too, though less so when it would be ended */
+            for (i = 0; i < cold_count && i < most_now && may_write > BATCH * PIECE; i += BATCH)
             {
                 move( cold + i, cold_count - i < BATCH ? cold_count - i : BATCH );
-                rest( 20 );
+                rest( crowded ? 2 : 20 );
             }
         }
         tell( &counts, kept );

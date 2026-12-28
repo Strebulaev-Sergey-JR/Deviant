@@ -208,9 +208,10 @@ Gpu::Account Gpu::account() {
         }
     }
     Guard guard(memoryLock_);
-    a.loose = unused;
+    a.loose = a.looseShelves = unused;
     for (auto& c : chunks_) {
         (c->use == Use::Image ? a.images : a.buffers) += c->used;
+        (c->use == Use::Image ? a.looseImages : a.looseBuffers) += c->size - c->used;
         a.loose += c->size - c->used;
     }
     a.images -= std::min(a.images, a.targets);

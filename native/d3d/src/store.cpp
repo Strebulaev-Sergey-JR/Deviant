@@ -1336,11 +1336,12 @@ std::string Store::state() {
     }
     const Gpu::Account of = gpu_.account();
     char text[512];
-    int length = snprintf(text, sizeof text, "taken %llu saved %llu disk %llu whole %u small %u away %u left %u back %u shrunk %u textures %llu targets %llu buffers %llu staging %llu loose %llu\n", static_cast<unsigned long long>(gpu_.taken >> 10),
+    int length = snprintf(text, sizeof text, "taken %llu saved %llu disk %llu whole %u small %u away %u left %u back %u shrunk %u textures %llu targets %llu buffers %llu staging %llu loose %llu loosetextures %llu loosebuffers %llu looseshelves %llu\n", static_cast<unsigned long long>(gpu_.taken >> 10),
                           static_cast<unsigned long long>(saved_ >> 10), static_cast<unsigned long long>(disk >> 10), counts_[Keep::Whole], counts_[Keep::Small],
                           counts_[Keep::Away], left_, back_.load(), shrunk_.load(),
                           static_cast<unsigned long long>(of.images >> 10), static_cast<unsigned long long>(of.targets >> 10), static_cast<unsigned long long>(of.buffers >> 10),
-                          static_cast<unsigned long long>(of.staging >> 10), static_cast<unsigned long long>(of.loose >> 10));
+                          static_cast<unsigned long long>(of.staging >> 10), static_cast<unsigned long long>(of.loose >> 10),
+                          static_cast<unsigned long long>(of.looseImages >> 10), static_cast<unsigned long long>(of.looseBuffers >> 10), static_cast<unsigned long long>(of.looseShelves >> 10));
     return std::string(text, size_t(length));
 }
 
