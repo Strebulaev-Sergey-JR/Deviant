@@ -47,6 +47,9 @@ class Scripts(val name: String, val engine: File, val code: File, val player: Fi
             return Unity.find(data, "Managed")?.isDirectory == true && of(program) == null
         }
 
+        /** Whether a program is the player of a game made with Unity, which has its data beside it. */
+        fun unity(program: File) = program.parentFile?.let { Unity.find(it, program.nameWithoutExtension + "_Data") } != null
+
         /** Whether a [verdict] is of a check that did not get to its end. */
         fun unfinished(verdict: List<String>) = verdict.getOrNull(1)?.startsWith(STOPPED) == true
 
@@ -72,9 +75,10 @@ class Scripts(val name: String, val engine: File, val code: File, val player: Fi
             val answer = when (ended) {
                 0, 1 -> if (stopped != null) unfinished else verdict.firstOrNull() ?: "no answer, it ended with $ended"
                 2 -> "no answer, it was called wrongly"
-                3 -> "no answer, our engine was not loaded"
+                // Also how a program ends that gives up, which by then has said how far it got.
+                3 -> if (verdict.isEmpty()) "no answer, our engine was not loaded" else "$unfinished\n  it broke off with $ended"
                 4 -> "no answer, the game's own engine was loaded"
-                5 -> "$unfinished\n  it took too long"
+                100 -> "$unfinished\n  it took too long"
                 null -> "$unfinished\n  it did not come to an end"
                 else -> "$unfinished\n  it broke off with $ended"
             }

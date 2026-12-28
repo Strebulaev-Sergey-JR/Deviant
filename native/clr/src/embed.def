@@ -1,5 +1,6 @@
 LIBRARY mono-2.0-bdwgc.dll
 EXPORTS
+    gamedeck_image_is_copy
     mono_add_internal_call
     mono_array_addr_with_size
     mono_array_class_get
@@ -170,6 +171,9 @@ EXPORTS
     mono_method_get_last_managed
     mono_method_get_name
     mono_method_get_object
+    unity_mono_method_is_generic
+    unity_mono_method_is_inflated
+    unity_mono_reflection_method_get_method
     mono_method_signature
     mono_method_signature_checked_slow
     mono_object_get_class

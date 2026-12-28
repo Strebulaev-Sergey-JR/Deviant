@@ -85,10 +85,14 @@ struct Code {
 const Code* findCode(u64 pc);
 void publish(Code* code);                // in the order of addresses
 u8* takeCode(size_t size);               // for pieces that belong to no method
+// Bytes of the code of all methods so far, and how many of them came from the file with compiled code.
+u64 methodCodeBytes();
+u64 methodCodeBytesFromDisk();
 i32 lineAt(const Code* code, u64 pc);
 
 // The compiler. The entry can be called at once.
 void* compile(Method* method, std::string* why = nullptr);
+extern thread_local constinit Method* compiling;   // what this thread's compiler is at, for when it fails
 class StoreWriter;
 struct Needs {
     std::vector<Fix> fixes;              // what its code names

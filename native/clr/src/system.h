@@ -29,6 +29,7 @@ void freePages(u8* at, size_t size);
 void flushCode(const void* at, size_t size);
 
 const u8* mapFile(const char* path, size_t* size);
+void unmapFile(const u8* at, size_t size);
 bool exists(const char* path);
 bool writeFile(const char* path, const void* data, size_t size);  // whole or not at all
 void ownModule(const u8** start, size_t* size, std::string* path);  // where the engine itself lies

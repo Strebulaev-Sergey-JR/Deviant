@@ -40,12 +40,14 @@ struct Vector { float x, y, z; };
     F(Object*, mono_object_new, (Domain*, Class*)) F(Object*, mono_runtime_invoke, (Method*, void*, void**, Object**)) F(void*, mono_object_unbox, (Object*)) F(Class*, mono_object_get_class, (Object*)) F(Method*, mono_object_get_virtual_method, (Object*, Method*)) \
     F(Object*, mono_string_new_len, (Domain*, const char*, uint32_t)) F(Object*, mono_string_new_wrapper, (const char*)) F(char*, mono_array_addr_with_size, (Object*, int, uintptr_t)) F(void, mono_gc_wbarrier_set_field, (Object*, void*, Object*)) \
     F(void, mono_raise_exception, (Object*)) F(Object*, mono_exception_from_name_msg, (Image*, const char*, const char*, const char*)) F(const char*, mono_method_get_name, (Method*)) F(char*, mono_method_full_name, (Method*, int)) \
+    F(Object*, mono_method_get_object, (Domain*, Method*, Class*)) F(int, unity_mono_method_is_generic, (Method*)) F(int, unity_mono_method_is_inflated, (Method*)) F(Method*, unity_mono_reflection_method_get_method, (Object*)) \
     F(uint64_t, mono_gchandle_new_v2, (Object*, int)) F(uint64_t, mono_gchandle_new_weakref_v2, (Object*, int)) F(Object*, mono_gchandle_get_target_v2, (uint64_t)) F(void, mono_gchandle_free_v2, (uint64_t)) \
     F(void, mono_gc_collect, (int)) F(void, mono_gc_set_incremental, (uint8_t)) F(int64_t, mono_gc_get_used_size, ()) F(void, mono_unity_gc_set_mode, (int)) F(Object*, mono_thread_attach, (Domain*)) F(void, mono_thread_detach, (Object*)) F(Object*, mono_thread_current, ()) \
     F(Attributes*, mono_custom_attrs_from_class, (Class*)) F(int, mono_custom_attrs_has_attr, (Attributes*, Class*)) F(Object*, mono_custom_attrs_get_attr, (Attributes*, Class*)) F(void, mono_custom_attrs_free, (Attributes*)) \
     F(void, mono_unity_g_free, (void*)) F(void*, mono_unity_liveness_allocate_struct, (Class*, uint32_t, void (*)(void**, int, void*), void*, void*)) F(void, mono_unity_liveness_calculation_from_statics, (void*)) F(void, mono_unity_liveness_finalize, (void*)) \
     F(void, mono_unity_liveness_free_struct, (void*)) F(void, mono_unity_stop_gc_world, ()) F(void, mono_unity_start_gc_world, ()) F(void, mono_unity_jit_cleanup, (Domain*)) F(void, mono_thread_suspend_all_other_threads, ()) \
-    F(void, mono_stack_walk, (int (*)(Method*, int, int, int, void*), void*)) F(int, mono_unity_managed_callstack, (unsigned char*, int, const void*))
+    F(void, mono_stack_walk, (int (*)(Method*, int, int, int, void*), void*)) F(int, mono_unity_managed_callstack, (unsigned char*, int, const void*)) \
+    F(int, gamedeck_image_is_copy, (Image*))
 #define DECLARE(result, name, parameters) static result (*name) parameters;
 FUNCTIONS(DECLARE)
 
@@ -172,6 +174,17 @@ int main(int count, char** all) {
     guest = mono_image_open_from_data_with_name(data.data(), uint32_t(data.size()), 1, &status, 0, all[3]);
     if (!guest || status || !mono_assembly_load_from_full(guest, all[3], &status, 0)) { printf("FAILED the assembly is not loaded: %d\n", status); return 1; }
 
+    // Bytes that are what the file of that name holds are read from the file, and others are copied.
+    check("bytes as in their file", std::to_string(gamedeck_image_is_copy(guest)), "0");
+    std::vector<char> other = data;
+    other[0x50] ^= 1;   // in the words for DOS, which nobody reads
+    Image* const changed = mono_image_open_from_data_with_name(other.data(), uint32_t(other.size()), 1, &status, 0, all[3]);
+    check("bytes that differ from their file", changed && !status ? std::to_string(gamedeck_image_is_copy(changed)) : "not opened", "1");
+    other = data;
+    other.push_back(0);
+    Image* const longer = mono_image_open_from_data_with_name(other.data(), uint32_t(other.size()), 1, &status, 0, all[3]);
+    check("bytes longer than their file", longer && !status ? std::to_string(gamedeck_image_is_copy(longer)) : "not opened", "1");
+
     // Classes and what is in them.
     Class *const player = cls("Player"), *const behaviour = cls("Behaviour");
     std::string told;
@@ -185,6 +198,9 @@ int main(int count, char** all) {
     check("parents", std::string(mono_class_get_name(mono_class_get_parent(player))) + mono_class_get_name(mono_class_get_parent(behaviour)) + std::to_string(mono_class_is_subclass_of(player, behaviour, 0)) + std::to_string(mono_class_is_subclass_of(behaviour, player, 0)), "BehaviourObject10");
     char* const full = mono_method_full_name(mono_class_get_method_from_name(player, "Describe", 3), 1);
     check("a method's name", full, "Guest.Player:Describe (string,int,int&)");
+    Method* const described = mono_class_get_method_from_name(player, "Describe", 3);
+    check("what newer players ask of a method", std::to_string(unity_mono_method_is_generic(described)) + std::to_string(unity_mono_method_is_inflated(described)) +
+        (unity_mono_reflection_method_get_method(mono_method_get_object(domain, described, nullptr)) == described ? " the same" : " another"), "00 the same");
     mono_unity_g_free(full);
     Attributes* const attributes = mono_custom_attrs_from_class(behaviour);
     Object* const mark = attributes ? mono_custom_attrs_get_attr(attributes, cls("MarkAttribute")) : nullptr;
@@ -265,6 +281,12 @@ int main(int count, char** all) {
             Object* const thread = mono_thread_attach(domain);
             for (int turn = 0; turn < 50; turn++) invoke(tests, "Library", nullptr, {});
             mono_thread_detach(thread);
+        });
+        // And one that never says that it is here, as a player's thread may.
+        more.emplace_back([&] {
+            for (int turn = 0; turn < 2000; turn++) mono_string_new_wrapper("unannounced");
+            for (int turn = 0; turn < 50; turn++) invoke(tests, "Library", nullptr, {});
+            mono_thread_detach(nullptr);
         });
         for (int turn = 0; turn < 10; turn++) mono_gc_collect(0);
         for (std::thread& one : more) one.join();

@@ -31,8 +31,9 @@ build() {
   local triple=$1 file=$2
   shift 2
   "$triple-clang++" "$@" -std=c++20 -O2 -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections -D_WIN32_WINNT=0x0A00 \
-    -Wall -Wextra -Wno-unused-parameter -Isteamclient -shared -static -s -Wl,--gc-sections,--enable-stdcall-fixup,--kill-at \
+    -Wall -Wextra -Wno-unused-parameter -Isteamclient -shared -static -s -Wl,--gc-sections,--enable-stdcall-fixup,--kill-at,--file-alignment=4096 \
     -o "$out/$file" "$here/src/steamclient.def" "$here"/src/*.cpp -lws2_32
+  [[ $(llvm-readobj --file-headers "$out/$file") == *'FileAlignment: 4096'* ]]
 }
 
 for architecture in "$@"; do

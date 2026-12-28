@@ -121,6 +121,7 @@ struct Class {
     u8 rank = 0;                   // of an array that is not a plain one
     bool valueType = false, enumType = false, delegate = false, nullable = false, open = false;
     bool hasFinalizer = false, blittable = false;
+    bool untold = false;            // a value with bytes that no field tells of, as a fixed buffer has
 
     Class* definition = nullptr;   // List`1 for a List<int>
     Span<Type*> arguments;         // int for a List<int>; T for List`1
@@ -205,6 +206,10 @@ size_t nearUsed();
 // Loading.
 Image* openImage(const char* path, std::string* why);
 Image* openImage(const u8* data, size_t size, bool copy, const char* path, std::string* why);
+// Bytes of assemblies that were handed over in memory: those the engine holds a copy of, and those it reads
+// from their files instead.
+u64 assemblyBytesCopied();
+u64 assemblyBytesFromFiles();
 Assembly* loadAssembly(const char* path, std::string* why);
 Assembly* loadAssembly(Image* image);
 Assembly* findAssembly(const AssemblyName& name, Assembly* asking);

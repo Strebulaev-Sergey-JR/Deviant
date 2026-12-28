@@ -14,6 +14,9 @@ namespace {
 constexpr VkDeviceSize LARGE = 1 << 20;
 // Where a buffer may begin, whatever it is used as, and what shaders read of it at once at the end.
 constexpr VkDeviceSize GRAIN = 256;
+// A texture below this is never moved, see Store::add. It has pieces of its own: one of them in a
+// piece of large ones would keep that from ever being emptied and given back.
+constexpr VkDeviceSize LITTLE = 64 << 10;
 constexpr ULONGLONG IDLE_MS = 2000;
 
 }  // namespace
@@ -55,9 +58,10 @@ bool Gpu::allocate(const VkMemoryRequirements& needs, Use use, bool alone, VkIma
     const bool asked = alone;
     // A driver may allow only so many pieces, and then the pieces have to be larger.
     const bool crowded = chunks_.size() > caps.properties.limits.maxMemoryAllocationCount / 2;
+    const bool little = use == Use::Image && size < LITTLE;
     VkDeviceSize shared = 0;
     for (auto& c : chunks_)
-        if (c->type == uint32_t(type) && c->use == use && !c->alone) shared += c->size;
+        if (c->type == uint32_t(type) && c->use == use && c->little == little && !c->alone) shared += c->size;
     // The more there is of a kind, the larger the pieces it is taken in: about an eighth may lie unused.
     const VkDeviceSize whole = crowded ? 32 << 20 : std::clamp<VkDeviceSize>(std::bit_floor(shared / 8), 4 << 20, 16 << 20);
     alone |= size >= (crowded ? whole / 2 : LARGE);
@@ -74,7 +78,7 @@ bool Gpu::allocate(const VkMemoryRequirements& needs, Use use, bool alone, VkIma
         Chunk* tightest = nullptr;
         std::map<VkDeviceSize, VkDeviceSize>::iterator place;
         for (auto& c : chunks_) {
-            if (c->type != uint32_t(type) || c->use != use || c->alone || c->leaving) continue;
+            if (c->type != uint32_t(type) || c->use != use || c->little != little || c->alone || c->leaving) continue;
             for (auto at = c->free.begin(); at != c->free.end(); ++at) {
                 if (alignUp(at->first, alignment) + size > at->first + at->second) continue;
                 if (tightest && at->second >= place->second) continue;
@@ -92,6 +96,7 @@ bool Gpu::allocate(const VkMemoryRequirements& needs, Use use, bool alone, VkIma
     chunk->type = uint32_t(type);
     chunk->use = use;
     chunk->alone = alone;
+    chunk->little = little && !alone;
     VkMemoryAllocateInfo info = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     VkMemoryDedicatedAllocateInfo dedicated = {VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO};
     dedicated.image = image;
@@ -199,22 +204,40 @@ Gpu::Account Gpu::account() {
         Guard guard(stagingLock_);
         for (auto& b : staging_) a.staging += b->memory.size;
     }
-    VkDeviceSize unused = 0;
+    a.stagingLeft = stagingLeft_;
+    a.stagingMost = stagingMost_;
+    a.gaveUp = gaveUp_;
+    a.quiet = GetTickCount64() - submittedAt_;
+    VkDeviceSize unused = 0, changing = 0, retired = 0;
     {
         Guard guard(shelvesLock_);
         for (auto& [kind, shelf] : shelves_) {
             Guard inner(shelf->lock);
-            for (auto& s : shelf->slabs) unused += (s->count - s->out) * shelf->stride;
+            VkDeviceSize out = 0;
+            for (auto& s : shelf->slabs) {
+                unused += (s->count - s->out) * shelf->stride;
+                out += s->out;
+            }
+            const VkDeviceSize waits = std::min<VkDeviceSize>(out, shelf->retired.size());
+            retired += waits * shelf->stride;
+            // Those for reading back are counted with the others of that.
+            if (shelf->use != Use::Readback) changing += (out - waits) * shelf->stride;
         }
+        for (auto& p : parted_) retired += p.slab->memory.size;
     }
+    a.changing = changing;
+    a.waiting = waiting_ + retired;
     Guard guard(memoryLock_);
-    a.loose = unused;
+    a.loose = a.looseShelves = unused;
     for (auto& c : chunks_) {
         (c->use == Use::Image ? a.images : a.buffers) += c->used;
+        (c->use == Use::Image ? a.looseImages : a.looseBuffers) += c->size - c->used;
         a.loose += c->size - c->used;
+        if (c->use == Use::Readback) a.readback += c->used;
     }
     a.images -= std::min(a.images, a.targets);
     a.buffers -= std::min(a.buffers, a.staging + unused);
+    a.fixed = a.buffers - std::min(a.buffers, a.changing + a.readback + retired);
     return a;
 }
 
@@ -238,7 +261,7 @@ Chunk* Gpu::clearOut(const std::map<Chunk*, VkDeviceSize>& ours) {
     // Only if the others have room for it, and not all of that is of the right size.
     VkDeviceSize room = 0;
     for (auto& c : chunks_)
-        if (c.get() != found && !c->alone && c->type == found->type && c->use == found->use) room += c->size - c->used;
+        if (c.get() != found && !c->alone && c->little == found->little && c->type == found->type && c->use == found->use) room += c->size - c->used;
     if (room < found->used + found->used / 2) return nullptr;
     found->leaving = true;
     return found;

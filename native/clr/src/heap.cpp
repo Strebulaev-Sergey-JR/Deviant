@@ -575,8 +575,10 @@ void tellReport(u64 began) {
     rounds++;
     longestRound = std::max(longestRound, now - began);
     if (toldAt && now - toldAt < 30 * 10000000ull) return;
-    sys::report(format("%u collections, longest stop %.1f ms, longest collection %.0f ms, %llu MB in use of %llu MB", rounds, double(longestStop) / 1e4,
-        double(longestRound) / 1e4, static_cast<unsigned long long>(usedBytes() >> 20), static_cast<unsigned long long>(heapBytes() >> 20)).c_str());
+    const auto mb = [](u64 bytes) { return static_cast<unsigned long long>(bytes >> 20); };
+    sys::report(format("%u collections, longest stop %.1f ms, longest collection %.0f ms, %llu MB in use of %llu MB; "
+        "code %llu MB, %llu from disk; assemblies %llu MB copied, %llu from files", rounds, double(longestStop) / 1e4, double(longestRound) / 1e4,
+        mb(usedBytes()), mb(heapBytes()), mb(methodCodeBytes()), mb(methodCodeBytesFromDisk()), mb(assemblyBytesCopied()), mb(assemblyBytesFromFiles())).c_str());
     toldAt = now;
     rounds = 0;
     longestStop = longestRound = 0;
@@ -776,7 +778,8 @@ Object* allocate(VTable* table, u32 size) {
     if (size > LARGEST_SMALL) {
         object = takeLarge(size);
     } else {
-        Thread* const thread = self();
+        // A thread of the player's may make objects without having said that it is here.
+        Thread* const thread = attach();
         const int number = sizeClass(size), references = table->cls->hasPointers || (table->cls->isArray() && (isReference(&table->cls->element->type) || table->cls->element->hasPointers));
         Thread::Cache& cache = thread->caches[references][number];
         const u32 step = classSize(number);
@@ -962,9 +965,10 @@ u32 newHandle(Object* object, Hold hold) {
         number = handles.add(slot);
     }
     if (hold >= Hold::Strong) shade(object);
-    return (number + 1) << 3 | (u32(hold) + 1);
+    // Odd, always: the class library takes an even handle for the place of the object itself.
+    return (number + 1) << 3 | u32(hold) << 1 | 1;
 }
-bool isHandle(u32 handle) { const u32 number = (handle >> 3) - 1; return handle >> 3 && number < handles.size.load() && handles[number].taken && handles[number].hold == (handle & 7) - 1; }
+bool isHandle(u32 handle) { const u32 number = (handle >> 3) - 1; return handle >> 3 && number < handles.size.load() && handles[number].taken && handles[number].hold == (handle >> 1 & 3) && handle & 1; }
 Object* handleTarget(u32 handle) {
     if (!isHandle(handle)) return nullptr;
     Object* const object = std::atomic_ref<Object*>(handles[(handle >> 3) - 1].object).load(std::memory_order_acquire);
@@ -986,6 +990,6 @@ void freeHandle(u32 handle) {
     slot.nextFree = freeHandles;
     freeHandles = handle >> 3;
 }
-Hold handleHold(u32 handle) { return Hold((handle & 7) - 1); }
+Hold handleHold(u32 handle) { return Hold(handle >> 1 & 3); }
 
 } // namespace clr
