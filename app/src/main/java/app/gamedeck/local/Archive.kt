@@ -92,7 +92,9 @@ object Archives {
             var whole = false
             try {
                 var length = 0L
-                while (true) {
+                // An empty file is not asked for its data: libarchive fails on one in a solid rar 5
+                // (its issue 3662).
+                while (entry.size != 0L) {
                     stopIfInterrupted()
                     val count = NativeArchive.read(handle, buffer)
                     if (count < 0) throw failure(handle)

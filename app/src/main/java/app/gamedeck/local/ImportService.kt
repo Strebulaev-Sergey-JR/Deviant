@@ -366,7 +366,7 @@ class ImportService : Service() {
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_download)
             .setContentTitle(ImportJob.current(this)?.name)
-            .setContentText(getString(R.string.import_adding))
+            .setContentText(getString(R.string.own_adding))
             .setProgress(100, percent, percent == 0)
             .setContentIntent(open())
             .setOnlyAlertOnce(true)
