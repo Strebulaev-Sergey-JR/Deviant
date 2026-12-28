@@ -118,7 +118,8 @@ Value Importer::loadValue(Type* type, Ins* address, i64 by, const void* alias, u
     Slot* const slot = temporary(type);
     Ins* const copy = c.make(Op::Copy, K::None, slotAddress(slot), offset(address, by));
     copy->ref = type->cls;
-    copy->alias = alias;
+    // A copy of a whole value goes over all that is in it, whose parts are each known by their own
+    // names: it says nothing of which, so that nothing known of memory stands across it.
     copy->flags = flags;
     place(copy);
     return {nullptr, type, slot};
@@ -142,7 +143,6 @@ void Importer::storeValue(Type* type, Ins* address, i64 by, const Value& value, 
     Ins* const from = value.isStruct() ? slotAddress(value.slot) : addressOf(value);
     Ins* const copy = c.make(Op::Copy, K::None, offset(address, by), from);
     copy->ref = type->cls;
-    copy->alias = alias;
     copy->flags = flags;
     place(copy);
 }
