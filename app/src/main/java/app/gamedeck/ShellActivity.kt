@@ -481,8 +481,8 @@ class ShellActivity : Activity() {
     /** A game whose desktop closes takes its process with it, so it is here that this gets said. */
     private fun reportEndedGame() {
         // An installer is no game to send a report of; what became of it is asked elsewhere.
-        val ran = GameActivity.lastRun(this)
-        if (ran.isFile && ran.readText().startsWith("${OwnRules.PENDING}\n") && !GameActivity.running(this)) ran.delete()
+        val left = GameActivity.lastRun(this)
+        if (left.isFile && left.readText().startsWith("${OwnRules.PENDING}\n") && !GameActivity.running(this)) left.delete()
         val lastRun = GameActivity.lastRun(this)
         if (isFinishing || isDestroyed || !lastRun.isFile || GameActivity.running(this)) return
         // The game's number, where the app still knows the game, and its name.
