@@ -319,7 +319,7 @@ object Report {
         return listOf(
             "  all: ${all[0] shr 10} MB, ${all[1] shr 10} compressed, ${all[2] shr 10} on the disk; ${all.sum() shr 10} without saving; ${free(context)} free",
         ) + lines.sortedByDescending { it.first }.take(PROGRAMS).map { it.second } +
-            if (textures.isEmpty()) emptyList() else listOf("  graphics, told ${Savings.texturesAge(context, appId) ?: 0} s ago: " + textures.entries.joinToString { (name, number) ->
+            if (textures.isEmpty()) emptyList() else listOf("  graphics, told ${Savings.texturesAge(context, appId) ?: 0} s ago: " + textures.filterKeys { it != "at" }.entries.joinToString { (name, number) ->
                 if (name in Savings.TEXTURE_COUNTS) "$name $number" else "$name ${number shr 10} MB"
             })
     }

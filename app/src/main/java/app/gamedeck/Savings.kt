@@ -50,7 +50,7 @@ object Savings {
     fun of(context: Context, pid: Int): Map<String, Long> = numbers(File(moved(context), "state-$pid"))
 
     /** Of what is said of the textures these are numbers of things; all else is a size in kilobytes. */
-    val TEXTURE_COUNTS = setOf("whole", "small", "away", "left", "back", "shrunk")
+    val TEXTURE_COUNTS = setOf("whole", "small", "away", "left", "back", "shrunk", "gaveup", "quiet", "at")
 
     /** How many seconds ago that was said, or null where it never was: only a picture sent makes it anew. */
     fun texturesAge(context: Context, appId: Int): Long? =
