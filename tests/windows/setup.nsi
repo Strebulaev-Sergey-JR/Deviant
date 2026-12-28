@@ -11,3 +11,8 @@ Section
   WriteRegStr HKCU "Software\Nsis Game" "Path" "$INSTDIR"
   WriteUninstaller "$INSTDIR\uninstall.exe"
 SectionEnd
+
+; As a real installer has one; what it takes away does not matter here.
+Section "Uninstall"
+  Delete "$INSTDIR\window.exe"
+SectionEnd
