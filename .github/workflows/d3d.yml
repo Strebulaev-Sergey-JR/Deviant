@@ -198,7 +198,7 @@ jobs:
       - name: Install Wine, the software driver and what builds VKD3D-Proton
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -qq -y --no-install-recommends wine wine64 mesa-vulkan-drivers vulkan-validationlayers xvfb x11-xserver-utils meson ninja-build glslang-tools git
+          sudo apt-get install -qq -y --no-install-recommends wine wine64 mesa-vulkan-drivers vulkan-validationlayers x11-xserver-utils xserver-xorg-core xserver-xorg-video-dummy meson ninja-build glslang-tools git
           wine --version
           dpkg -l mesa-vulkan-drivers | tail -n 1
       - id: vkd3d
@@ -227,15 +227,34 @@ jobs:
           curl -fsSL --retry 5 --retry-all-errors -o dxvk.tar.gz https://github.com/doitsujin/dxvk/releases/download/v2.7.1/dxvk-2.7.1.tar.gz
           echo "d85ce7c79f57ecd765aaa1b9e7007cb875e6fde9f6d331df799bce73d513ce87  dxvk.tar.gz" | sha256sum -c -
           tar -xzf dxvk.tar.gz
-          # One screen for all of it: Wine's own programs outlive the first command and would lose theirs.
-          Xvfb :9 -screen 0 1280x720x24 &
-          timeout 20 bash -c 'until [ -S /tmp/.X11-unix/X9 ]; do sleep 0.2; done'
+          # One screen for all of it: Wine's own programs outlive the first command and would lose theirs. One
+          # that shows sixty pictures a second, as DXVK divides by the rate, and a screen of Xvfb has none.
+          cat > screen.conf <<'CONF'
+          Section "Device"
+            Identifier "card"
+            Driver "dummy"
+            VideoRam 256000
+          EndSection
+          Section "Monitor"
+            Identifier "monitor"
+            Modeline "1280x720" 74.50 1280 1344 1472 1664 720 723 728 748 -hsync +vsync
+          EndSection
+          Section "Screen"
+            Identifier "screen"
+            Device "card"
+            Monitor "monitor"
+            DefaultDepth 24
+            SubSection "Display"
+              Depth 24
+              Modes "1280x720"
+            EndSubSection
+          EndSection
+          CONF
+          sudo cp screen.conf /etc/X11/test-screen.conf
+          sudo Xorg :9 -ac -noreset -config test-screen.conf > xorg.log 2>&1 &
+          timeout 30 bash -c 'until [ -S /tmp/.X11-unix/X9 ]; do sleep 0.2; done' || { cat xorg.log; exit 1; }
           export DISPLAY=:9
-          # DXVK divides by the rate of a screen that has none.
-          xrandr --newmode sixty 74.50 1280 1344 1472 1664 720 723 728 748 -hsync +vsync
-          xrandr --addmode screen sixty
-          xrandr --output screen --mode sixty
-          xrandr | head -n 4
+          xrandr
           timeout 120 wineboot -i
           failed=0
           for part in short usual dxvk; do
