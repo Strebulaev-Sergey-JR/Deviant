@@ -19,3 +19,5 @@
 -keep class io.ktor.client.engine.** { *; }
 # The archive library finds its functions by the names of this class and of its methods.
 -keep class app.gamedeck.local.NativeArchive { native <methods>; }
+# libtorrent's native code and these classes call each other by name.
+-keep class org.libtorrent4j.swig.** { *; }

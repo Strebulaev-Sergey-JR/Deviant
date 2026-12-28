@@ -38,7 +38,8 @@ Store and runs them on the phone itself. GOG and Epic are new: they have had lit
 
 ## What you get
 
-- One library for all three stores
+- One library for all three stores, and for Windows games of your own: from a folder, a zip, 7z or rar
+  archive, an installer, or a torrent you bring. No account is needed for these.
 - The Steam store, friends, chat and voice calls, and the GOG and Epic websites
 - Downloads that you can pause and continue
 - In Steam games, your progress and achievements are saved to your account
@@ -85,6 +86,14 @@ More in the [FAQ](docs/faq.md).
 
 Progress is not saved to your account, and there are no achievements. A few games cannot be downloaded
 or started, and add-ons bought for Epic games are not downloaded.
+
+## Your own games
+
+Add only games you have the right to use. Deviant searches for none and gets round no protection. A
+program you add is not checked: it runs with the app's rights and can reach your sign-ins to the
+stores, so add only what you trust. Games that need a store's program, DRM or anti-cheat may not
+start, and their saves stay on the phone. While a torrent loads, your phone also sends its pieces to
+others, who can see your IP address.
 
 ## License
 

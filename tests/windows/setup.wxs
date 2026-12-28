@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A game's installer as an .msi, for the device test. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="Msi Game" Language="1033" Version="1.0.0" Manufacturer="Deviant test"
+           UpgradeCode="6e0c6d0a-52b4-4c3e-9a57-2b5f7d6b1a11">
+    <Package InstallerVersion="200" Compressed="yes" />
+    <Media Id="1" Cabinet="game.cab" EmbedCab="yes" />
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLDIR" Name="Msi Game">
+          <Component Id="Program" Guid="a4b0a5c2-7d0e-4a0b-8b2e-0e8f4f2c9d22" Win64="yes">
+            <File Id="Program" Name="window.exe" Source="$(var.Program)" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </Directory>
+    <Feature Id="All" Level="1">
+      <ComponentRef Id="Program" />
+    </Feature>
+  </Product>
+</Wix>

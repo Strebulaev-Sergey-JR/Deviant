@@ -97,6 +97,7 @@ class ShellActivity : Activity() {
             intent.removeExtra(EXTRA_CHAT)
             intent.removeExtra(Ring.EXTRA_FRIEND)
             intent.removeExtra(EXTRA_JOIN_GAME)
+            intent.removeExtra(EXTRA_TORRENT)
         }
         // The sign-in and the games are read while the screen is being put together.
         worker.execute {
@@ -224,7 +225,10 @@ class ShellActivity : Activity() {
         }
         if (opened != null) page.refresh()
         // Asked once, and again by the button on the game's page.
-        val waits = job?.stage == ImportJob.Stage.PROGRAM || job?.stage == ImportJob.Stage.REPLACE
+        val waits = job?.stage in setOf(
+            ImportJob.Stage.PROGRAM, ImportJob.Stage.REPLACE, ImportJob.Stage.INSTALL, ImportJob.Stage.FOLDER, ImportJob.Stage.POINT,
+        )
+        if (job?.stage == ImportJob.Stage.INSTALLING) own.installed()
         if (waits && now != importAsked && started) {
             importAsked = now
             own.attend()
@@ -271,6 +275,10 @@ class ShellActivity : Activity() {
     private fun arrive() {
         val intent = asked ?: return
         asked = null
+        intent.getStringExtra(EXTRA_TORRENT)?.let {
+            intent.removeExtra(EXTRA_TORRENT)
+            return own.link(it)
+        }
         val appId = intent.getIntExtra(EXTRA_GAME, 0)
         if (appId == 0) return
         val game = Shelf.owned(this, session?.steamId, appId) ?: return
@@ -455,6 +463,7 @@ class ShellActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (begun) window.decorView.postDelayed({ if (!isDestroyed) own.installed() }, AFTER_GAME)
         // The game's process may still be on its way out when this screen comes back.
         window.decorView.postDelayed(::reportEndedGame, 1000)
         window.decorView.postDelayed(::resumeDownload, 1000)
@@ -483,6 +492,9 @@ class ShellActivity : Activity() {
 
     /** A game whose desktop closes takes its process with it, so it is here that this gets said. */
     private fun reportEndedGame() {
+        // An installer is no game to send a report of; what became of it is asked elsewhere.
+        val left = GameActivity.lastRun(this)
+        if (left.isFile && left.readText().startsWith("${OwnRules.PENDING}\n") && !GameActivity.running(this)) left.delete()
         val lastRun = GameActivity.lastRun(this)
         if (isFinishing || isDestroyed || !lastRun.isFile || GameActivity.running(this)) return
         // The game's number, where the app still knows the game, and its name.
@@ -971,8 +983,12 @@ class ShellActivity : Activity() {
         private const val STEAM = "steam"
         private const val STORE = "store"
         private const val STORE_SIGN_IN = 44
+        /** By when the game's process, which ends itself, is gone. */
+        private const val AFTER_GAME = 1500L
 
         /** What a notification opens the app with: a game's number, and to see it or to play it. */
+        /** A magnet link or the address of a .torrent file that another app opened. */
+        const val EXTRA_TORRENT = "torrent"
         const val EXTRA_GAME = "game"
         const val SHOW = "show"
         const val PLAY = "play"

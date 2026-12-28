@@ -37,6 +37,19 @@ object WinePrograms {
         null
     }
 
+    /** Whether a program of an installer still runs: any that is not Windows' own. */
+    fun installing(): Boolean = File("/proc").list().orEmpty().filter { it.toIntOrNull() != null }.any { entry ->
+        val words = try {
+            File("/proc/$entry/cmdline").readText().split('\u0000')
+        } catch (e: IOException) {
+            return@any false
+        }
+        val program = words.firstOrNull { it.getOrNull(1) == ':' && it.getOrNull(2) == '\\' } ?: return@any false
+        // What an .msi says is done by Windows' own program, told to install.
+        !program.startsWith("C:\\windows\\", ignoreCase = true) ||
+            program.endsWith("msiexec.exe", ignoreCase = true) && "/i" in words
+    }
+
     /** What native/rest listens for. */
     private const val SIGNAL_REST = 55
 
