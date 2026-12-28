@@ -115,6 +115,9 @@
     <string name="saves_previous_note">보관: %1$s</string>
     <string name="saves_previous_question">%1$s에 보관한 저장 파일로 되돌릴까요? 지금 것은 대신 보관됩니다.</string>
     <string name="saves_previous_do">되돌리기</string>
+    <string name="saves_removed">삭제된 저장 데이터 되돌리기</string>
+    <string name="saves_removed_note">삭제: %1$s</string>
+    <string name="saves_removed_question">%1$s에 삭제된 저장 데이터를 되돌릴까요? 지금 있는 데이터는 바뀌지 않습니다.</string>
     <string name="saves_channel">클라우드 저장</string>
     <string name="saves_notice">저장 파일이 클라우드와 다릅니다. 남길 것을 선택하세요.</string>
     <string name="hours_short">%1$d시간</string>

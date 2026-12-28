@@ -119,6 +119,9 @@
     <string name="saves_previous_note">Set aside %1$s</string>
     <string name="saves_previous_question">Put back the saves set aside %1$s? The current ones are set aside in their place.</string>
     <string name="saves_previous_do">Bring back</string>
+    <string name="saves_removed">Bring back deleted saves</string>
+    <string name="saves_removed_note">Deleted %1$s</string>
+    <string name="saves_removed_question">Bring back the saves deleted %1$s? Nothing you have now is replaced.</string>
     <string name="saves_channel">Cloud saves</string>
     <string name="saves_notice">The saves differ from those in the cloud. Choose which to keep.</string>
     <string name="hours_short">%1$d h</string>

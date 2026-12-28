@@ -115,6 +115,9 @@
     <string name="saves_previous_note">Mises de côté %1$s</string>
     <string name="saves_previous_question">Restaurer les sauvegardes mises de côté %1$s ? Les actuelles seront mises de côté à leur place.</string>
     <string name="saves_previous_do">Restaurer</string>
+    <string name="saves_removed">Récupérer les sauvegardes supprimées</string>
+    <string name="saves_removed_note">Supprimées %1$s</string>
+    <string name="saves_removed_question">Récupérer les sauvegardes supprimées %1$s ? Rien de ce que vous avez n\'est remplacé.</string>
     <string name="saves_channel">Sauvegardes cloud</string>
     <string name="saves_notice">Les sauvegardes diffèrent de celles du cloud. Choisissez lesquelles garder.</string>
     <string name="hours_short">%1$d h</string>

@@ -115,6 +115,9 @@
     <string name="saves_previous_note">Beiseitegelegt %1$s</string>
     <string name="saves_previous_question">Die am %1$s beiseitegelegten Spielstände zurückholen? Die jetzigen werden stattdessen beiseitegelegt.</string>
     <string name="saves_previous_do">Zurückholen</string>
+    <string name="saves_removed">Gelöschte Spielstände zurückholen</string>
+    <string name="saves_removed_note">Gelöscht %1$s</string>
+    <string name="saves_removed_question">Die Spielstände zurückholen, die %1$s gelöscht wurden? Nichts Vorhandenes wird ersetzt.</string>
     <string name="saves_channel">Cloud-Spielstände</string>
     <string name="saves_notice">Die Spielstände weichen von denen in der Cloud ab. Wählen Sie, welche bleiben.</string>
     <string name="hours_short">%1$d Std.</string>

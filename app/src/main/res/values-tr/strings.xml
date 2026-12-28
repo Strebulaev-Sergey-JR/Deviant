@@ -115,6 +115,9 @@
     <string name="saves_previous_note">Ayrıldı: %1$s</string>
     <string name="saves_previous_question">%1$s tarihinde ayrılan kayıtlar geri getirilsin mi? Şimdikiler onların yerine ayrılır.</string>
     <string name="saves_previous_do">Geri getir</string>
+    <string name="saves_removed">Silinen kayıtları geri getir</string>
+    <string name="saves_removed_note">Silindi: %1$s</string>
+    <string name="saves_removed_question">%1$s silinen kayıtlar geri getirilsin mi? Şu an sahip olduklarınızın hiçbiri değiştirilmez.</string>
     <string name="saves_channel">Bulut kayıtları</string>
     <string name="saves_notice">Kayıtlar buluttakilerden farklı. Hangisinin kalacağını seçin.</string>
     <string name="hours_short">%1$d sa</string>

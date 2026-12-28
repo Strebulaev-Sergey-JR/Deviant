@@ -225,6 +225,28 @@ class SaveSync(
         }
     }
 
+    /** The newest set of removed saves of which some are not there now, with those, each with its place. */
+    private fun missing(): Pair<File, List<Pair<File, File>>>? = sets().firstNotNullOfOrNull { set ->
+        val gone = set.walkTopDown().filter { it.isFile }.mapNotNull { file ->
+            places.file(file.relativeTo(set).invariantSeparatorsPath)?.takeIf { !it.exists() }?.let { file to it }
+        }.toList()
+        if (gone.isEmpty()) null else set to gone
+    }
+
+    /** When the saves that [restore] would bring back were removed, in Unix seconds, or null where there are none. */
+    fun removed(): Long? = missing()?.first?.name?.toLong()
+
+    /**
+     * Brings back the saves that were removed last and are not there now; asked again, those removed
+     * before them. Nothing that is there is replaced. The next [sync] takes them to the cloud.
+     */
+    fun restore() {
+        for ((from, target) in missing()?.second.orEmpty()) {
+            StatsBook.replace(target, from.readBytes())
+            target.setLastModified(System.currentTimeMillis())
+        }
+    }
+
     private fun send(cloud: Cloud, steps: List<Step>, near: Map<String, Near>, far: Map<String, Cloud.Far>, aside: File?, removed: File, touch: () -> Unit) {
         val up = steps.filter { it.act == Step.Act.SEND }
         val gone = steps.filter { it.act == Step.Act.DROP_THERE }

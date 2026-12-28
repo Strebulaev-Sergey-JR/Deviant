@@ -115,6 +115,9 @@
     <string name="saves_previous_note">Odłożone %1$s</string>
     <string name="saves_previous_question">Przywrócić zapisy odłożone %1$s? Obecne zostaną odłożone w ich miejsce.</string>
     <string name="saves_previous_do">Przywróć</string>
+    <string name="saves_removed">Przywróć usunięte zapisy</string>
+    <string name="saves_removed_note">Usunięte %1$s</string>
+    <string name="saves_removed_question">Przywrócić zapisy usunięte %1$s? Nic z tego, co masz teraz, nie zostanie zastąpione.</string>
     <string name="saves_channel">Zapisy w chmurze</string>
     <string name="saves_notice">Zapisy różnią się od tych w chmurze. Wybierz, które zachować.</string>
     <string name="hours_short">%1$d godz.</string>

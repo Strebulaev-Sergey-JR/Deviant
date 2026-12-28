@@ -115,6 +115,9 @@
     <string name="saves_previous_note">另存于 %1$s</string>
     <string name="saves_previous_question">要找回 %1$s 另存的存档吗？当前存档将改为另行保存。</string>
     <string name="saves_previous_do">找回</string>
+    <string name="saves_removed">找回已删除的存档</string>
+    <string name="saves_removed_note">删除于 %1$s</string>
+    <string name="saves_removed_question">找回 %1$s 删除的存档吗？现有的存档不会被替换。</string>
     <string name="saves_channel">云存档</string>
     <string name="saves_notice">存档与云端不一致。请选择保留哪份。</string>
     <string name="hours_short">%1$d 小时</string>

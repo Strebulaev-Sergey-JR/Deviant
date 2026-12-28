@@ -115,6 +115,9 @@
     <string name="saves_previous_note">Separados %1$s</string>
     <string name="saves_previous_question">Recuperar os saves separados %1$s? Os atuais serão separados no lugar deles.</string>
     <string name="saves_previous_do">Recuperar</string>
+    <string name="saves_removed">Recuperar saves apagados</string>
+    <string name="saves_removed_note">Apagados %1$s</string>
+    <string name="saves_removed_question">Recuperar os saves apagados %1$s? Nada do que você tem agora é substituído.</string>
     <string name="saves_channel">Saves na nuvem</string>
     <string name="saves_notice">Os saves são diferentes dos da nuvem. Escolha quais manter.</string>
     <string name="hours_short">%1$d h</string>

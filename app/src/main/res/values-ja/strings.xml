@@ -115,6 +115,9 @@
     <string name="saves_previous_note">取り置き: %1$s</string>
     <string name="saves_previous_question">%1$s に取り置いたセーブに戻しますか？現在のセーブは代わりに取り置かれます。</string>
     <string name="saves_previous_do">戻す</string>
+    <string name="saves_removed">削除されたセーブを戻す</string>
+    <string name="saves_removed_note">削除: %1$s</string>
+    <string name="saves_removed_question">%1$s に削除されたセーブを戻しますか？今あるものは置き換えられません。</string>
     <string name="saves_channel">クラウドセーブ</string>
     <string name="saves_notice">セーブがクラウドと異なります。残す方を選んでください。</string>
     <string name="hours_short">%1$d 時間</string>

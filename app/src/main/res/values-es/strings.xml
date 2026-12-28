@@ -115,6 +115,9 @@
     <string name="saves_previous_note">Apartadas %1$s</string>
     <string name="saves_previous_question">¿Recuperar las partidas apartadas %1$s? Las actuales se apartarán en su lugar.</string>
     <string name="saves_previous_do">Recuperar</string>
+    <string name="saves_removed">Recuperar partidas borradas</string>
+    <string name="saves_removed_note">Borradas %1$s</string>
+    <string name="saves_removed_question">¿Recuperar las partidas borradas %1$s? No se reemplaza nada de lo que tienes ahora.</string>
     <string name="saves_channel">Partidas en la nube</string>
     <string name="saves_notice">Las partidas difieren de las de la nube. Elige cuáles conservar.</string>
     <string name="hours_short">%1$d h</string>

@@ -334,6 +334,17 @@ private fun copies(folder: File) {
     val sets = kept.listFiles().orEmpty()
     same("in one set", sets.size, 1)
     same("with every one of them", sets.flatMap { it.list().orEmpty().toList() }.toSet(), names.toSet())
+    File(own, names[0]).writeText("made anew")
+    same("there is something to bring back", fresh().removed() != null, true)
+    fresh().restore()
+    same("all that is missing comes back", own.list().orEmpty().toSet(), names.toSet())
+    same("and what is there stays", File(own, names[0]).readText(), "made anew")
+    same("nothing more to bring back", fresh().removed(), null)
+    fresh().sync(cloud) { true }
+    same("back in the cloud as well", cloud.saves.keys, names.toSet())
+    for (name in names) File(own, name).delete()
+    fresh().sync(cloud) { true }
+    kept.listFiles().orEmpty().sortedBy { it.name }.dropLast(1).forEach { it.deleteRecursively() }
 
     cloud.has("last.sav", "last", 2000)
     fresh().sync(cloud) { true }

@@ -115,6 +115,9 @@
     <string name="saves_previous_note">Відкладено %1$s</string>
     <string name="saves_previous_question">Повернути збереження, відкладені %1$s? Теперішні буде відкладено замість них.</string>
     <string name="saves_previous_do">Повернути</string>
+    <string name="saves_removed">Повернути видалені збереження</string>
+    <string name="saves_removed_note">Видалено %1$s</string>
+    <string name="saves_removed_question">Повернути збереження, видалені %1$s? Те, що є зараз, не замінюється.</string>
     <string name="saves_channel">Хмарні збереження</string>
     <string name="saves_notice">Збереження відрізняються від хмарних. Виберіть, які залишити.</string>
     <string name="hours_short">%1$d год</string>

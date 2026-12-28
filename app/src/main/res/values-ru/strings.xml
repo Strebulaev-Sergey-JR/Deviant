@@ -115,6 +115,9 @@
     <string name="saves_previous_note">Отложены %1$s</string>
     <string name="saves_previous_question">Вернуть сохранения, отложенные %1$s? Нынешние будут отложены вместо них.</string>
     <string name="saves_previous_do">Вернуть</string>
+    <string name="saves_removed">Вернуть удалённые сохранения</string>
+    <string name="saves_removed_note">Удалены %1$s</string>
+    <string name="saves_removed_question">Вернуть сохранения, удалённые %1$s? То, что есть сейчас, не заменяется.</string>
     <string name="saves_channel">Облачные сохранения</string>
     <string name="saves_notice">Сохранения отличаются от облачных. Выберите, какие оставить.</string>
     <string name="hours_short">%1$d ч</string>
