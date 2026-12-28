@@ -1816,6 +1816,21 @@ Renderer::Depths Renderer::depths() const {
     return {write || stencil || (test && (d ? d->compare : VK_COMPARE_OP_LESS) != VK_COMPARE_OP_ALWAYS), write || (stencil && !depth_->readOnly)};
 }
 
+uint32_t Renderer::colourTextures() const {
+    const StageState& s = stages_[int(Stage::Pixel)];
+    const ShaderCode* code = s.code.get();
+    if (!code) return 0;
+    uint32_t out = 0;
+    for (size_t k = 0; k < code->info.bindings.size() && k < 32; k++) {
+        const Binding& b = code->info.bindings[k];
+        if (b.kind != Binding::Kind::Texture) continue;
+        const Srv* view = s.views[b.slot].get();
+        // Where there is none, nothing is read.
+        if (!view || holdsColours(view->View::format.vk)) out |= 1u << k;
+    }
+    return out;
+}
+
 Pipeline* Renderer::choosePipeline() {
     GraphicsKey key;
     memset(&key, 0, sizeof key);
@@ -1835,6 +1850,7 @@ Pipeline* Renderer::choosePipeline() {
     key.layout = layout_.get();
     key.blend = blend_.get();
     key.sampleMask = sampleMask_;
+    key.textures = textures_;
     auto& pixel = key.stages[int(Stage::Pixel)];
     if (key.blend && key.blend->dualSource && pixel && pixel->dualSource) pixel = pixel->dualSource.get();
     for (uint32_t i = 0; i < 8; i++) key.colors[i] = colors_[i] ? colors_[i]->seenAs : VK_FORMAT_UNDEFINED;
@@ -1974,6 +1990,9 @@ bool Renderer::prepareDraw(bool indexed, uint32_t corners, uint32_t instances) {
     }
     if (startCounts_) startQueries();
 
+    // Another kind of texture may want another pipeline, see Wanted.
+    if (stages_[int(Stage::Pixel)].dirty || dirty_ & PIPELINE)
+        if (uint32_t textures = colourTextures(); textures != std::exchange(textures_, textures)) dirty_ |= PIPELINE;
     // One that is only right with certain numbers is asked about each time: a game may write new ones where they are.
     if (const auto& s = stages_[int(Stage::Pixel)]; variant_ || s.dirty || s.moved || dirty_ & PIPELINE)
         if (ShaderCode* variant = chooseVariant(); variant != std::exchange(variant_, variant)) dirty_ |= PIPELINE;

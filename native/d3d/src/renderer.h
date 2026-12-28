@@ -187,6 +187,7 @@ private:
     void play(bool over);
     void playPass(Step& pass, VkCommandBuffer c, bool over);
     bool stays(const Attachment& a, bool over) const;
+    uint32_t colourTextures() const;
     // Before anything looks at [r] that does not begin it anew.
     void needed(Resource& r);
     void seen(Resource& r, bool anew);
@@ -496,6 +497,7 @@ private:
     uint32_t passSamples_ = 1;
     Pipeline* pipeline_ = nullptr;
     ShaderCode* variant_ = nullptr;   // of the pixel shader, for the numbers there are now, see Variants
+    uint32_t textures_ = 0;           // of the pixel shader's bindings those with colours in them, see Wanted
     bool shorter_ = false;            // whether that is what is drawn with
     std::unordered_map<VainKey, std::shared_ptr<Vain>, VainHash> vains_;
     const Vain* vain_ = nullptr;   // of what is set now

@@ -678,6 +678,7 @@ void leave(const char* name, const std::vector<uint32_t>& code, const std::vecto
         gd::Cost cost;
         gd::Wanted pictures;
         for (auto& to : pictures.colours) to = gd::Colours::Picture;
+        pictures.textures = ~0u;
         off = gd::fitted(gd::settled(shorter, numbers, cost), pictures);
     }
     const std::vector<uint32_t>* const all[] = {&code, &shorter, &picture, &off};
@@ -695,6 +696,7 @@ void compared(const char* name, const std::vector<uint32_t>& code, bool pixel, u
     if (gd::unpacked(gd::packed(shorter)) != shorter) FAIL("%s: packed it is another", name);
     gd::Wanted exact, picture, light;
     for (int i = 0; i < 8; i++) picture.colours[i] = gd::Colours::Picture, light.colours[i] = gd::Colours::Light;
+    exact.textures = picture.textures = light.textures = ~0u;
     const std::vector<uint32_t> made[] = {shorter, gd::fitted(shorter, exact), gd::fitted(shorter, light), gd::fitted(shorter, picture)};
     Machine first(code);
     std::vector<Machine> others(std::begin(made), std::end(made));
@@ -922,6 +924,7 @@ TEST(shorter_shaders) {
     auto shorter = gd::optimise(made->code, reads);
     CHECK(reads == 6);   // the colour and the coordinates, and not the position
     gd::Wanted wanted;
+    wanted.textures = ~0u;
     auto count = [&](gd::Colours how, O op, bool half) {
         wanted.colours[0] = how;
         auto words = gd::fitted(shorter, wanted);
@@ -939,5 +942,8 @@ TEST(shorter_shaders) {
     CHECK(count(gd::Colours::Exact, O::OpFMul, true) == 0);
     CHECK(count(gd::Colours::Light, O::OpFMul, true) == all);
     CHECK(count(gd::Colours::Picture, O::OpFMul, true) == all);
+    // Of textures that may hold anything, nothing is halved.
+    wanted.textures = 0;
+    CHECK(count(gd::Colours::Picture, O::OpFMul, true) == 0);
     CHECK(count(gd::Colours::Exact, O::OpVariable, false) == 6);   // two textures' worth of things, the numbers, two inputs and an output
 }
