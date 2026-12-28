@@ -985,6 +985,8 @@ class GameActivity : Activity(), Desktop.Events {
         tilt = null
         social?.close()
         social = null
+        // Nothing listens here any more, and the library may be gone.
+        ChatWatch.start(this)
         root.removeAllViews()
         menu = null
         editor = null

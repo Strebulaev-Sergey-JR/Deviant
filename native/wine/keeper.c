@@ -99,6 +99,7 @@
 #define PACE_SHARE  3000                 /* and of each */
 #define PACE_WINDOW 10000                /* so many. As long without anything given up, */
 #define PACE_OFF    30000                /* and nobody is held back for this long */
+#define PACE_PAUSE  1000                 /* nobody asked for so long: that time is counted anew */
 #define PACE_AHEAD  ((uint64_t)64 << 20) /* the most that those who wait can be owed together */
 #define PACE_NAMES  8                    /* threads that the report names */
 
@@ -344,8 +345,10 @@ int keeper_moves( const void *addr )
 
 static void stop_pacing( int64_t time )
 {
-    if (time < __atomic_load_n( &off_until, __ATOMIC_RELAXED )) return;
-    __atomic_store_n( &off_until, time + PACE_OFF, __ATOMIC_RELAXED );
+    int64_t until = __atomic_load_n( &off_until, __ATOMIC_RELAXED );
+
+    /* counted once, however many find it out at the same time */
+    if (time < until || !__atomic_compare_exchange_n( &off_until, &until, time + PACE_OFF, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED )) return;
     __atomic_add_fetch( &paced_gave, 1, __ATOMIC_RELAXED );
 }
 
@@ -372,7 +375,9 @@ static void tell_of_wait( const char *name, uint64_t ms )
 
     for (i = 0; i < sizeof(word) - 1 && name[i]; i++) word[i] = (unsigned char)name[i] > ' ' ? name[i] : '_';
     word[i] = 0;
-    pthread_mutex_lock( &paced_lock );
+    /* Wine stops a thread wherever it is, with this lock too: nobody may wait for it. A name goes
+     * untold then. */
+    if (pthread_mutex_trylock( &paced_lock )) return;
     for (i = 0; i < PACE_NAMES - 1; i++) if (!paced[i].name[0] || !strcmp( paced[i].name, word )) break;
     /* the last is for all who found no room */
     strcpy( paced[i].name, i < PACE_NAMES - 1 ? word : "others" );
@@ -395,14 +400,13 @@ static void pace_loading( size_t size, int taking )
     from = milliseconds();
     if (from < __atomic_load_n( &off_until, __ATOMIC_RELAXED )) return;
     have = __atomic_load_n( &freed, __ATOMIC_RELAXED );
+    /* The wait was in vain where nothing was given up through all the time that some waited. It is
+     * counted anew after a pause, in which nobody asked. */
     if (have != __atomic_load_n( &stuck_at, __ATOMIC_RELAXED ) ||
-        from - __atomic_load_n( &held_last, __ATOMIC_RELAXED ) > PACE_WINDOW)
-    {
-        __atomic_store_n( &stuck_at, have, __ATOMIC_RELAXED );
-        __atomic_store_n( &stuck_since, from, __ATOMIC_RELAXED );
-        __atomic_store_n( &held_last, from, __ATOMIC_RELAXED );
-    }
-    else if (from - __atomic_load_n( &stuck_since, __ATOMIC_RELAXED ) >= PACE_SHARE)
+        from - __atomic_load_n( &held_last, __ATOMIC_RELAXED ) > PACE_PAUSE)
+        __atomic_store_n( &stuck_since, 0, __ATOMIC_RELAXED );
+    else if (__atomic_load_n( &stuck_since, __ATOMIC_RELAXED ) &&
+             from - __atomic_load_n( &stuck_since, __ATOMIC_RELAXED ) >= PACE_SHARE)
     {
         stop_pacing( from );
         return;
@@ -418,6 +422,13 @@ static void pace_loading( size_t size, int taking )
     {
         errno = error;
         return;
+    }
+    /* only who really waits starts that time */
+    if (!__atomic_load_n( &stuck_since, __ATOMIC_RELAXED ))
+    {
+        __atomic_store_n( &stuck_at, have, __ATOMIC_RELAXED );
+        __atomic_store_n( &stuck_since, from, __ATOMIC_RELAXED );
+        __atomic_store_n( &held_last, from, __ATOMIC_RELAXED );
     }
     /* each waits for its own share, or many threads would pass on what was given up for one */
     before = __atomic_load_n( &owed, __ATOMIC_RELAXED );
@@ -1049,10 +1060,12 @@ static void tell( const struct round_counts *counts, size_t kept )
                        (unsigned long long)__atomic_load_n( &paced_ms[1], __ATOMIC_RELAXED ),
                        (unsigned long long)__atomic_load_n( &paced_times, __ATOMIC_RELAXED ),
                        (unsigned long long)__atomic_load_n( &paced_gave, __ATOMIC_RELAXED ) );
-    pthread_mutex_lock( &paced_lock );
-    for (i = 0; i < PACE_NAMES && paced[i].name[0]; i++)
-        count += snprintf( text + count, 1024 - count, " by:%s %llu", paced[i].name, (unsigned long long)paced[i].ms );
-    pthread_mutex_unlock( &paced_lock );
+    if (!pthread_mutex_trylock( &paced_lock ))
+    {
+        for (i = 0; i < PACE_NAMES && paced[i].name[0]; i++)
+            count += snprintf( text + count, 1024 - count, " by:%s %llu", paced[i].name, (unsigned long long)paced[i].ms );
+        pthread_mutex_unlock( &paced_lock );
+    }
     count += snprintf( text + count, 1024 - count, " copying %llu writing %llu replacing %llu",
                        (unsigned long long)spent_copying, (unsigned long long)spent_writing, (unsigned long long)spent_replacing );
     text[count++] = '\n';
