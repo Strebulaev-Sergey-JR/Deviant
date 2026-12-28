@@ -184,10 +184,8 @@ jobs:
     needs: build
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    container: archlinux:latest
     timeout-minutes: 30
     env:
-      HOME: /root
       # The commit that runtime.yml builds.
       VKD3D: 30b0eb9bc12dc9f40e1a33a2be8c87cf0846447b
       WINEDEBUG: err+all,fixme-all
@@ -199,11 +197,14 @@ jobs:
           path: out
       - name: Install Wine, the software driver and what builds VKD3D-Proton
         run: |
-          pacman -Syu --noconfirm --needed wine vulkan-swrast vulkan-validation-layers xorg-server-xvfb git meson ninja glslang
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends wine wine64 mesa-vulkan-drivers vulkan-validationlayers xvfb meson ninja-build glslang-tools git
+          wine --version
+          dpkg -l mesa-vulkan-drivers | tail -n 1
       - id: vkd3d
         uses: actions/cache@v6
         with:
-          path: /opt/vkd3d
+          path: ~/vkd3d-built
           key: vkd3d-proton-x64-${{ env.VKD3D }}
       - name: Build VKD3D-Proton
         if: steps.vkd3d.outputs.cache-hit != 'true'
@@ -219,8 +220,8 @@ jobs:
           git submodule update -q --init --recursive --depth 1
           meson setup build --cross-file build-win64.txt --buildtype release > setup.log || { tail -n 40 setup.log; exit 1; }
           ninja -C build > build.log || { grep -A 20 FAILED build.log | head -n 60; exit 1; }
-          mkdir -p /opt/vkd3d
-          cp build/libs/d3d12/d3d12.dll build/libs/d3d12core/d3d12core.dll /opt/vkd3d/
+          mkdir -p ~/vkd3d-built
+          cp build/libs/d3d12/d3d12.dll build/libs/d3d12core/d3d12core.dll ~/vkd3d-built/
       - name: Draw
         run: |
           curl -fsSL --retry 5 --retry-all-errors -o dxvk.tar.gz https://github.com/doitsujin/dxvk/releases/download/v2.7.1/dxvk-2.7.1.tar.gz
@@ -234,7 +235,7 @@ jobs:
           failed=0
           for part in short usual dxvk; do
             mkdir -p $part/pace
-            cp out/test12.exe /opt/vkd3d/*.dll $part/
+            cp out/test12.exe ~/vkd3d-built/*.dll $part/
             (
               cd $part
               export VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation
@@ -251,15 +252,9 @@ jobs:
               timeout 300 wine test12.exe > out.log 2> wine.log || echo "exit $?" >> out.log
             )
             echo "== $part"
-            cut -c 1-600 $part/out.log | head -n 200
-            grep -v '^$\|:info:' $part/wine.log | cut -c 1-300 | tail -n 40 || true
-            # Where it did not come to its end: the same without the checks, and what led there.
-            if ! grep -q ' failed$' $part/out.log; then
-              (cd $part && env -u VK_INSTANCE_LAYERS WINEDEBUG=err+all,+seh timeout 300 wine test12.exe > plain.log 2> seh.log || echo "exit $?" >> plain.log) || true
-              echo "-- without the checks"; cut -c 1-300 $part/plain.log | head -n 60
-              grep -B 30 -m 1 'c0000005' $part/seh.log | cut -c 1-300 || tail -n 30 $part/wine.log | cut -c 1-300
-              failed=1
-            fi
+            cut -c 1-600 $part/out.log | head -n 100
+            grep -v '^$\|^info:' $part/wine.log | cut -c 1-300 | sort | uniq -c | sort -rn | head -n 30 || true
+            # What DXVK does stands beside ours, and does not decide.
             [ $part = dxvk ] && continue
             grep -qE '^0 failed' $part/out.log || failed=1
             if grep -E 'VUID|SYNC-HAZARD|Validation Error' $part/out.log $part/wine.log | head -n 20 | grep .; then failed=1; fi
@@ -267,7 +262,7 @@ jobs:
             grep -qE 'frames [1-9]' $part/pace/* && grep -qE ' answer [1-9]' $part/pace/* || failed=1
           done
           echo '```' >> "$GITHUB_STEP_SUMMARY"
-          for part in short usual dxvk; do grep '^measured' $part/out.log | sed "s/^measured/$part,/" | tee -a "$GITHUB_STEP_SUMMARY"; done
+          for part in short usual dxvk; do grep '^measured' $part/out.log | sed "s/^measured/$part,/" | tee -a "$GITHUB_STEP_SUMMARY" || true; done
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           exit $failed
 
