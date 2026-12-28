@@ -186,10 +186,6 @@
     <string name="option_small_textures_note">Bien moins de RAM, image presque identique</string>
     <string name="option_textures">Qualité des textures</string>
     <string name="option_textures_note">Moins de détails : moins de RAM et moins de plantages</string>
-    <string name="option_direct3d">Moteur de rendu Direct3D</string>
-    <string name="option_direct3d_note">À changer si l’image est noire ou abîmée</string>
-    <string name="option_translator">Traducteur x86</string>
-    <string name="option_translator_note">À changer si le jeu ne démarre pas ou plante</string>
     <string name="option_avx">Prise en charge d’AVX</string>
     <string name="option_avx_note">À activer seulement si le jeu exige AVX</string>
     <string name="picture_stretched">Plein écran</string>
@@ -271,16 +267,6 @@
         <item>Élevé</item>
         <item>Moyen</item>
         <item>Bas</item>
-    </string-array>
-    <string-array name="direct3d">
-        <item>Automatique</item>
-        <item>DXVK</item>
-        <item>Deviant</item>
-    </string-array>
-    <string-array name="translators">
-        <item>Automatique</item>
-        <item>FEX</item>
-        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>Automatique</item>
@@ -392,16 +378,6 @@
         <item>Un peu flou, bien moins de RAM</item>
         <item>Flou, le moins de RAM</item>
     </string-array>
-    <string-array name="direct3d_notes">
-        <item>Selon le jeu et le téléphone</item>
-        <item>Standard, fonctionne sur Vulkan</item>
-        <item>Le nôtre, fait pour les téléphones</item>
-    </string-array>
-    <string-array name="translator_notes">
-        <item>Selon le jeu et le téléphone</item>
-        <item>Standard</item>
-        <item>Le nôtre, fait pour les téléphones</item>
-    </string-array>
     <string-array name="control_notes">
         <item>Pour les jeux faits pour la manette</item>
         <item>Pour les jeux sans manette</item>
@@ -459,6 +435,7 @@
     <string name="fit_vr">Nécessite un casque VR.</string>
     <string name="fit_memory">Demande %1$d Go de mémoire ; ce téléphone en a %2$d Go.</string>
     <string name="fit_twelve">Nécessite Direct3D 12, que cette puce graphique peut ne pas gérer.</string>
+    <string name="fit_graphics">Demande une puce graphique plus récente que celle de ce téléphone (Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Nécessite Direct3D %1$d : lourd pour cette puce graphique.</string>
     <string name="fit_guard">Protégé par %1$s : il peut ne pas démarrer, et jouer en ligne peut faire bannir le compte.</string>
     <string name="game_about">À propos du jeu</string>

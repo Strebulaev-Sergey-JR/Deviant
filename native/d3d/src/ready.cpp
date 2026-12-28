@@ -7,17 +7,6 @@
 
 namespace gd {
 
-bool forSteam() {
-    static const bool steam = [] {
-        char path[MAX_PATH] = {};
-        GetModuleFileNameA(nullptr, path, sizeof path - 1);
-        const char* name = strrchr(path, '\\');
-        name = name ? name + 1 : path;
-        return !_stricmp(name, "steam.exe") || !_stricmp(name, "steamwebhelper.exe");
-    }();
-    return steam;
-}
-
 void* ready(const char* library, const char* function) {
     char path[MAX_PATH * 2] = {};
     UINT length = GetSystemDirectoryA(path, MAX_PATH);

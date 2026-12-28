@@ -7,8 +7,8 @@ time in the game's **Launch settings**, under **Advanced**.
 
 | What happens | What to try |
 |---|---|
-| The game does not start or crashes | **x86 translator**: switch it. **Settings preset**: **Compatibility** |
-| Black or broken picture | **Direct3D renderer**: switch it |
+| The game does not start or crashes | **Settings preset**: **Compatibility** |
+| Black or broken picture | Send a report |
 | The game freezes | Turn off **Fast thread synchronisation** |
 | It crashes only with fast translation | Turn off **Fast x86 translation** |
 | The game says it needs AVX | Turn on **AVX instructions** |

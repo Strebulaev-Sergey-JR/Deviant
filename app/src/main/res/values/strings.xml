@@ -190,10 +190,6 @@
     <string name="option_small_textures_note">Much less RAM, almost the same picture</string>
     <string name="option_textures">Texture quality</string>
     <string name="option_textures_note">Lower quality uses less RAM, with fewer crashes</string>
-    <string name="option_direct3d">Direct3D renderer</string>
-    <string name="option_direct3d_note">Switch if the screen is black or glitched</string>
-    <string name="option_translator">x86 translator</string>
-    <string name="option_translator_note">Switch if the game does not start or crashes</string>
     <string name="option_avx">AVX instructions</string>
     <string name="option_avx_note">Turn on if the game requires AVX</string>
     <string name="picture_stretched">Full screen</string>
@@ -275,16 +271,6 @@
         <item>High</item>
         <item>Medium</item>
         <item>Low</item>
-    </string-array>
-    <string-array name="direct3d">
-        <item>Automatic</item>
-        <item>DXVK</item>
-        <item>Deviant</item>
-    </string-array>
-    <string-array name="translators">
-        <item>Automatic</item>
-        <item>FEX</item>
-        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>Automatic</item>
@@ -397,16 +383,6 @@
         <item>Half resolution, much less RAM</item>
         <item>Quarter resolution, the least RAM</item>
     </string-array>
-    <string-array name="direct3d_notes">
-        <item>Chosen for this game and phone</item>
-        <item>Standard, runs on Vulkan</item>
-        <item>Our own, made for phones</item>
-    </string-array>
-    <string-array name="translator_notes">
-        <item>Chosen for this game and phone</item>
-        <item>Standard</item>
-        <item>Our own, made for phones</item>
-    </string-array>
     <string-array name="control_notes">
         <item>For games with controller support</item>
         <item>For games without controller support</item>
@@ -464,6 +440,7 @@
     <string name="fit_vr">It needs a VR headset.</string>
     <string name="fit_memory">Asks for %1$d GB of memory; this phone has %2$d GB.</string>
     <string name="fit_twelve">Needs Direct3D 12, which this graphics chip may not manage.</string>
+    <string name="fit_graphics">Needs newer graphics than this phone has (Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Needs Direct3D %1$d: heavy for this graphics chip.</string>
     <string name="fit_guard">Protected by %1$s: it may not start, and playing online can get an account banned.</string>
     <string name="game_about">About this game</string>

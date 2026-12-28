@@ -29,7 +29,6 @@ object WindowsRuntime {
     private val PARTS = listOf(
         Part("$NAME.tar.zst", "b20ef386c141da9830887a7aa0b743c599fa05f02e157caa2e876cea26512103", 65_025_270L),
         Part("$NAME-adreno.tar.zst", "5844d907d082e6a3e8ddfa45b5c682fa28dac35cbac4de2b3a17b3c040bba461", 2_086_279L, { Phone.adreno }),
-        Part("$NAME-older.tar.zst", "e9ff79caf87a88bfea0f40c57a8fe9398919b00c0df3831707474838f43be624", 3_931_763L, { Phone.mayNeedOlder }),
         Part("$NAME-newer.tar.zst", "bd4fb6770f8ea53b8d0362b373cab6807df03560d8a18d2d7291b61903d26802", 7_434_955L, { Phone.mayNeedNewer }),
         Part("$NAME-asian.tar.zst", "c0d841af3beaa2a26d7b7fb539d59eb6aa3176e3b29919f572c1a61106fe3166", 9_307_954L, { asianFont == null }),
     )

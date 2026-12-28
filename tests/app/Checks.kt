@@ -1,8 +1,6 @@
 import app.gamedeck.play.Control
 import app.gamedeck.play.Own
-import app.gamedeck.play.Own.DIRECT3D
 import app.gamedeck.play.Own.STEAM
-import app.gamedeck.play.Own.TRANSLATOR
 import app.gamedeck.play.Presses
 import app.gamedeck.play.ReadyPads
 import app.gamedeck.play.Scripts
@@ -26,14 +24,13 @@ private fun <T> same(what: String, found: T, wanted: T) {
 }
 
 /** Starts a game that cannot do with [bad] until nothing changes any more. Gives what was left out each time. */
-private fun starts(bad: Set<Own>, offered: Set<Own> = Own.entries.toSet(), together: Boolean = false): Pair<List<Set<Own>>, Suspects> {
+private fun starts(bad: Set<Own>): Pair<List<Set<Own>>, Suspects> {
     var known = Suspects()
     val all = ArrayList<Set<Own>>()
     repeat(8) {
         all += known.without
-        val took = offered - known.without
-        val fails = if (together) took.containsAll(bad) else took.any { it in bad }
-        if (known.suspected(took).isNotEmpty()) known = if (fails) known.failed(took) else known.good(took)
+        val took = Own.entries.toSet() - known.without
+        if (known.suspected(took).isNotEmpty()) known = if (took.any { it in bad }) known.failed(took) else known.good(took)
     }
     return all to known
 }
@@ -53,34 +50,17 @@ private fun requirements() {
 
 private fun suspects() {
     val none = emptySet<Own>()
-    same("a game that goes well", starts(none), List(8) { none } to Suspects(cleared = Own.entries.toSet()))
-    for ((turn, one) in Own.entries.withIndex()) {
-        val (all, known) = starts(setOf(one))
-        same("what is left out for $one", all, List(turn + 1) { if (it == 0) none else setOf(Own.entries[it - 1]) } + List(7 - turn) { setOf(one) })
-        same("who is at fault", known.guilty, setOf(one))
-        same("who is not", known.cleared, Own.entries.toSet() - one)
-    }
-    // Neither alone is all of it, so the game is started without any of them in the end.
-    val (two, _) = starts(setOf(DIRECT3D, STEAM))
-    same("two at fault", two.take(5), listOf(none, setOf(DIRECT3D), setOf(TRANSLATOR), setOf(STEAM), Own.entries.toSet()))
-    same("two at fault later", two.last(), Own.entries.toSet())
-    same("two that only fail together", starts(setOf(DIRECT3D, STEAM), together = true).first.last(), setOf(DIRECT3D))
-    // What the player has chosen or the phone does not have is not in the run, and not doubted.
-    same("without the first", starts(setOf(STEAM), setOf(TRANSLATOR, STEAM)).first.take(3), listOf(none, setOf(TRANSLATOR), setOf(STEAM)))
+    val all = setOf(STEAM)
+    same("a game that goes well", starts(none), List(8) { none } to Suspects(cleared = all))
+    val (without, known) = starts(all)
+    same("what is left out", without, List(8) { if (it == 0) none else all })
+    same("who stays out", known.without, all)
     same("nothing of ours", Suspects().failed(none), Suspects(cameToNothing = true))
 
-    // The light Steam takes part only later: what is known of the others stays.
-    val before = Suspects().failed(setOf(DIRECT3D, TRANSLATOR)).good(setOf(TRANSLATOR))
-    same("known before", before.without, setOf(DIRECT3D))
-    same("the new one", before.failed(setOf(TRANSLATOR, STEAM)).without, setOf(DIRECT3D, STEAM))
-
-    val all = Own.entries.toSet()
     same("one short run", Suspects().short(all).without, none)
-    same("two of them", Suspects().short(all).short(all), Suspects(out = setOf(DIRECT3D), cameToNothing = true))
+    same("two of them", Suspects().short(all).short(all), Suspects(out = all, cameToNothing = true))
     same("a longer one between them", Suspects().short(all).calm().short(all).without, none)
     same("the last run", listOf(Suspects().short(all), Suspects().short(all).calm(), Suspects().failed(all).good(none)).map { it.cameToNothing }, listOf(true, false, false))
-    // One start that came to nothing never takes two parts away.
-    same("one after a short one", Suspects().short(all).failed(all).without, setOf(DIRECT3D))
 }
 
 /** A game as the engine lays it out: [files] beside its program, by their names, and what is in them. */

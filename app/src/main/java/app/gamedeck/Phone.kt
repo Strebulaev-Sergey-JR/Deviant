@@ -89,13 +89,8 @@ object Phone {
         renderer?.let { Regex("""Adreno \(TM\) (\d+)""").find(it) }?.groupValues?.get(1)?.toInt()
     }
 
-    /**
-     * Adreno before the 700 series lacks what DXVK 3 insists on (8-bit storage, and on the weakest,
-     * several viewports), so games there get the older DXVK. A file named "dxvk-legacy" among the
-     * app's own asks for it on any phone, which is how it is tested without such a chip.
-     */
-    fun olderTranslator(context: Context): Boolean =
-        File(context.filesDir, "dxvk-legacy").exists() || (adreno && (adrenoModel ?: 700) < 700)
+    /** Adreno before the 700 series: older and slower, and without what Direct3D 12 needs. */
+    val olderChip: Boolean get() = adreno && (adrenoModel ?: 700) < 700
 
     /**
      * Whether Deviant's own Direct3D has what it draws with: Vulkan 1.3. The runtime's driver has that
@@ -107,8 +102,6 @@ object Phone {
 
     private const val VULKAN_1_3 = 0x403000
 
-    /** Whether games here may get the older DXVK, or the newer one. A chip that cannot be told may turn out to need either. */
-    val mayNeedOlder get() = !adreno || (adrenoModel ?: 0) < 700
     val mayNeedNewer get() = !adreno || (adrenoModel ?: 700) >= 700
 
     val verdict: Int

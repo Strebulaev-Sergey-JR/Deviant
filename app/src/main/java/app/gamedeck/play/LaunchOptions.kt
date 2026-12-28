@@ -16,7 +16,6 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import app.gamedeck.Memory
-import app.gamedeck.Phone
 import app.gamedeck.R
 import app.gamedeck.Rows
 import app.gamedeck.ask
@@ -81,8 +80,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         pick(
             rows, R.drawable.ic_layers, R.string.option_textures, R.string.option_textures_note, R.array.texture_sizes,
             { it.textures.ordinal },
-            shown = { Phone.olderTranslator(activity) || parts().direct3d },
-            // As [app.gamedeck.Wine] decides it.
+                        // As [app.gamedeck.Wine] decides it.
             auto = {
                 val size = if (Memory.little(activity)) Textures.HALF else Textures.FULL
                 activity.resources.getStringArray(R.array.texture_sizes)[size.ordinal]
@@ -135,7 +133,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         }
         switch(
             R.drawable.ic_layers, R.string.option_small_textures, R.string.option_small_textures_note, { it.smallTextures },
-            shown = { parts().direct3d && settings.saveMemory },
+            shown = { settings.saveMemory },
         ) { settings.copy(smallTextures = it) }
         switch(R.drawable.ic_timer, R.string.option_short_queue, R.string.option_short_queue_note, { it.shortQueue }) {
             settings.copy(shortQueue = it)
@@ -145,17 +143,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         }
 
         advanced.group(R.string.group_compat, R.string.compat_warning)
-        pick(
-            advanced, R.drawable.ic_cube, R.string.option_direct3d, R.string.option_direct3d_note, R.array.direct3d, { it.direct3d.ordinal },
-            auto = { activity.resources.getStringArray(R.array.direct3d)[(if (parts().direct3d) Direct3D.OWN else Direct3D.READY).ordinal] },
-        ) { settings.copy(direct3d = Direct3D.entries[it]) }
-        pick(
-            advanced, R.drawable.ic_chip, R.string.option_translator, R.string.option_translator_note, R.array.translators, { it.translator.ordinal },
-            auto = { activity.resources.getStringArray(R.array.translators)[(if (parts().translator) Translator.OWN else Translator.READY).ordinal] },
-        ) { settings.copy(translator = Translator.entries[it]) }
-        switch(R.drawable.ic_chip, R.string.option_avx, R.string.option_avx_note, { it.avx }, shown = { parts().translator }) {
-            settings.copy(avx = it)
-        }
+        switch(R.drawable.ic_chip, R.string.option_avx, R.string.option_avx_note, { it.avx }) { settings.copy(avx = it) }
         switch(R.drawable.ic_sync, R.string.option_fast_sync, R.string.option_fast_sync_note, { it.fastSync }) {
             settings.copy(fastSync = it)
         }
@@ -199,10 +187,6 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         val without = parts().without
         fun says(name: Int, instead: String) = "${activity.getString(name)}: $instead"
         return listOfNotNull(
-            says(R.string.option_direct3d, activity.resources.getStringArray(R.array.direct3d)[Direct3D.READY.ordinal])
-                .takeIf { Own.DIRECT3D in without && settings.direct3d == Direct3D.AUTO && Phone.drawsOwn(activity) },
-            says(R.string.option_translator, activity.resources.getStringArray(R.array.translators)[Translator.READY.ordinal])
-                .takeIf { Own.TRANSLATOR in without && settings.translator == Translator.AUTO },
             says(R.string.option_steam, activity.getString(R.string.valve_client)).takeIf { Own.STEAM in without && settings.steam },
         )
     }
@@ -212,7 +196,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         advanced.refresh()
     }
 
-    private fun parts() = Parts.choose(activity, appId, settings)
+    private fun parts() = Parts.choose(activity, appId)
 
     private fun save(next: GameSettings) {
         settings = next
@@ -324,8 +308,6 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
             R.array.screens to R.array.screen_notes,
             R.array.frame_limits to R.array.frame_limit_notes,
             R.array.texture_sizes to R.array.texture_notes,
-            R.array.direct3d to R.array.direct3d_notes,
-            R.array.translators to R.array.translator_notes,
             R.array.controls to R.array.control_notes,
             R.array.touch_modes to R.array.touch_notes,
             R.array.tilt_modes to R.array.tilt_notes,

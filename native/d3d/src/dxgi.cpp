@@ -395,8 +395,6 @@ using namespace gd;
 
 extern "C" HRESULT WINAPI CreateDXGIFactory2(UINT flags, REFIID iid, void** out) {
     if (!out) return DXGI_ERROR_INVALID_CALL;
-    if (forSteam())
-        if (auto make = reinterpret_cast<HRESULT(WINAPI*)(UINT, REFIID, void**)>(ready("dxgi.dll", "CreateDXGIFactory2"))) return make(flags, iid, out);
     Com<Factory> made = new Factory(flags);
     return made->QueryInterface(iid, out);
 }

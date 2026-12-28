@@ -73,7 +73,7 @@ object SteamChoice {
         return games.complete.filter { it > 0 }.any { appId ->
             val settings = GameSettings.load(context, appId)
             settings.steam && Facts.of(context, appId).steam &&
-                !(session != null && Parts.choose(context, appId, settings).steam && LightSteam.fits(context, session, appId))
+                !(session != null && Parts.choose(context, appId).steam && LightSteam.fits(context, session, appId))
         }
     }
 

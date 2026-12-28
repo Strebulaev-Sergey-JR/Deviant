@@ -46,8 +46,7 @@ Epic are new: they have had little testing.
 - Steam cloud saves and achievements (not yet for GOG and Epic)
 - On-screen gamepad or keyboard, physical gamepads and gyro aiming
 - Settings for each game: resolution, FPS limit, texture quality and more, with ready-made presets
-- Our own Direct3D 8 to 11 and our own x86 translator, both experimental and both used by default
-  where the phone can run them, with a switch per game back to DXVK and FEX
+- Our own Direct3D 8 to 11 and our own x86 translator, both experimental
 - Seven themes, or your own mix of colors
 - Twelve languages
 
@@ -80,8 +79,8 @@ anti-cheat may not start.
 
 **Is it free?** Yes. Deviant is free software, and you play the games you own.
 
-**What runs the Windows games?** Wine runs the Windows program, FEX translates its x86 code for the
-phone's ARM processor, and DXVK turns Direct3D into Vulkan.
+**What runs the Windows games?** Wine runs the Windows program, and Deviant's own parts translate its x86
+code for the phone's ARM processor and turn Direct3D into Vulkan.
 
 More in the [FAQ](docs/faq.md).
 

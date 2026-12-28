@@ -1,7 +1,7 @@
 package app.gamedeck.play
 
 /** Deviant's own parts that a game may not get on with, in the order in which they are doubted. */
-enum class Own { DIRECT3D, TRANSLATOR, STEAM }
+enum class Own { STEAM }
 
 /**
  * Finds out which of Deviant's own parts a game does not get on with. After a start that came to
