@@ -280,6 +280,24 @@ static LONG CALLBACK onException(EXCEPTION_POINTERS* about) {
     auto& context = *reinterpret_cast<ARM64EC_NT_CONTEXT*>(about->ContextRecord);
     // What fails in x64 code is for the program to deal with, as it is used to.
     const u8* const pc = reinterpret_cast<const u8*>(context.Pc);
+    // A fault in what the engine has written itself goes into the report, whoever else listens.
+    if (pc >= codeStart() && pc < codeEnd()) {
+        static std::atomic<int> told{0};
+        if (told.fetch_add(1) < 8) {
+            const u32* const words = reinterpret_cast<const u32*>(pc);
+            MEMORY_BASIC_INFORMATION page{};
+            VirtualQuery(pc, &page, sizeof(page));
+            const auto wide = [](u64 value) { return static_cast<unsigned long long>(value); };
+            report(format("a fault %lx in compiled code at %llx, %llx in: there now %08x %08x, %s, protection %lx, lr %llx, x16 %llx", code, wide(context.Pc), wide(pc - codeStart()), words[0], words[1],
+                isForeign(pc) ? "taken for x64 code" : "known as ARM code", page.Protect, wide(context.Lr), wide(u64(context.X16_0) | u64(context.X16_1) << 16 | u64(context.X16_2) << 32 | u64(context.X16_3) << 48)).c_str());
+            // Where a good instruction was refused, the processor may still have held what was there
+            // before it was written: it is made to look again.
+            if (code == EXCEPTION_ILLEGAL_INSTRUCTION && words[0]) {
+                flushCode(pc, 16);
+                return EXCEPTION_CONTINUE_EXECUTION;
+            }
+        }
+    }
     if (isForeign(pc)) {
         // The first ones are told, since what comes of them is often seen somewhere else.
         static std::atomic<int> left{4};
