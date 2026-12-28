@@ -126,11 +126,14 @@ object Pace {
         val told = passes.split(',').map { pass ->
             val parts = pass.split(':')
             if (parts.size < 5) return@map "out ${millis(parts.last().toLongOrNull() ?: 0L)}"
-            val (size, colours, depth, draws, time) = parts
+            val (size, colours, depth, told, time) = parts
+            // What cut the pass off, where the game did not just turn to other targets.
+            val draws = told.substringBefore('^')
+            val cut = told.substringAfter('^', "").let { if (it.isEmpty()) "" else " cut:$it" }
             val does = draws.substringAfter('{', "").removeSuffix("}").let { if (it.isEmpty()) "" else "($it)" }
             // What it draws into, whether that is cleared, loaded or new at first, and whether it is kept.
             val into = "[$colours${if (depth == "none") "" else " depth $depth"}]"
-            val what = if (colours == "larger") "grow:$depth" else "${draws.substringBefore('{')}d$does $into"
+            val what = if (colours == "larger") "grow:$depth" else "${draws.substringBefore('{')}d$does $into$cut"
             "$size $what ${millis(time.toLongOrNull() ?: 0L)}"
         }
         val counted = ArrayList<Pair<String, Int>>()
@@ -146,10 +149,18 @@ object Pace {
         "dearest (pixels instr+tex blend shaders): " +
             passes.split(';').joinToString("; ") { pass ->
                 val draws = pass.split(',').map { it.split(':') }
-                "${draws[0][0]} ${draws[0].getOrNull(1)}d: " + draws.drop(1).filter { it.size >= 9 }.take(DRAWS).joinToString { draw ->
+                "${draws[0][0]} ${draws[0].getOrNull(1)}d ${worked(draws[0][0], draws[0].getOrNull(2))}: " + draws.drop(1).filter { it.size >= 9 }.take(DRAWS).joinToString { draw ->
                     "${(draw[2].toLongOrNull() ?: 0L) / 1000}k ${draw[3]}+${draw[4]} ${draw[5]} ${draw.last().substringAfter('/')}"
                 }
             }
+
+    /** How many pixels all draws of a pass worked out, and how many times as many as its [size] has. */
+    private fun worked(size: String, pixels: String?): String {
+        val drawn = pixels?.toLongOrNull() ?: 0L
+        val there = size.split('x').take(2).fold(1L) { all, side -> all * (side.toLongOrNull() ?: 0L) }
+        val times = if (there > 0) " = %.1f of each on screen".format(java.util.Locale.US, drawn.toDouble() / there) else ""
+        return "${drawn / 1000}k worked out$times"
+    }
 
     /** What the dearest draw of all does, as native/d3d/src/cost.h and Renderer::foundNow tell it. */
     private fun outline(text: String?): String {

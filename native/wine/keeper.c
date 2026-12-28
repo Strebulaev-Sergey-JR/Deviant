@@ -11,7 +11,8 @@
  *
  * Those moments must not come many at once, or a picture is late. So how fast pages come back is
  * watched all the time, and when it is too fast only what the program never wanted back is tried.
- * How hurried all this is depends on how much memory the phone has left. And when the program goes
+ * How hurried all this is depends on how much memory the phone has left, and with a quarter of it
+ * free nothing is tried at all. And when the program goes
  * on after it was stopped, what it had in memory is brought back before it asks.
  *
  * This is compiled into Wine's ntdll.so, which knows what each page is and has the lock for it. The
@@ -359,8 +360,9 @@ static int left_of_memory(void)
     if ((at = strstr( text, "MemTotal:" ))) number( at + strspn( at, "MemTotal: " ), &total, 10 );
     if ((at = strstr( text, "MemAvailable:" ))) number( at + strspn( at, "MemAvailable: " ), &available, 10 );
     if (available && available < total / 6) return SHORT;
-    /* nothing is won there by having less in it */
-    return !hurried && available > total / 2 && available > 3u << 20 ? PLENTY : ENOUGH;
+    /* With a quarter of it free nothing is won by having less in it, and what is taken out costs
+     * time when it is needed again. */
+    return !hurried && available > total / 4 ? PLENTY : ENOUGH;
 }
 
 static int write_whole( const char *data, size_t size, off_t place )
@@ -835,7 +837,7 @@ static void *keep( void *arg )
         if (counts.back * 2 > given) budget /= 2;
         else if (!calm && counts.back * 8 < given && budget < 65536) budget *= 2;
         /* no way to have memory compressed on this phone */
-        if (now > 8 && counts.held > 4096 && !counts.compressed && !kept && ++idle > 40)
+        if (now > 8 && memory != PLENTY && counts.held > 4096 && !counts.compressed && !kept && ++idle > 40)
         {
             /* the app shall not wait for this one */
             unlink( state_name );

@@ -242,7 +242,10 @@ TEST(shown_and_measured) {
     }
     printf("info: the dearest draws: %s\n", draws.c_str());
     int nth = 0, corners = 0, pixels = 0, instructions = -1, looks = -1;
-    CHECK(sscanf(draws.c_str(), "320x200:7,%d:%d:%d:%d:%d:over:none:0x0:", &nth, &corners, &pixels, &instructions, &looks) == 5);
+    int all = 0;
+    CHECK(sscanf(draws.c_str(), "320x200:7:%d,%d:%d:%d:%d:%d:over:none:0x0:", &all, &nth, &corners, &pixels, &instructions, &looks) == 6);
+    // Each of the seven goes over all of the picture, and so does each time it is worked out anew.
+    CHECK(all >= 7 * 64000 && all < 7 * 80000);
     CHECK(nth == 1);
     CHECK(corners == 3);
     CHECK(pixels >= 64000 && pixels < 80000);
