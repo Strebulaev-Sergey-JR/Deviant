@@ -208,7 +208,7 @@ static Code* takeStored(Method* method, std::vector<u32>& words, std::vector<Fix
     return storedCode(method, words, fixes);
 }
 
-thread_local Method* compiling;
+thread_local constinit Method* compiling = nullptr;
 
 bool prepare(Method* method, StoreWriter* store, Needs& needs, std::string* why) {
     const Guard guard(compileLock);
