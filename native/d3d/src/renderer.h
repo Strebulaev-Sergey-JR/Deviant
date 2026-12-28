@@ -369,7 +369,7 @@ private:
     uint64_t timedIn_ = 0;
     uint32_t timedPeriod_ = 0;
     // The frame whose draws are asked about one by one takes several times as long as others, which is seen.
-    static constexpr uint32_t ASK_EVERY = 12;
+    static constexpr uint32_t ASK_EVERY = 2;
     uint32_t timedFrames_ = 0;
     bool timing_ = false;
     QueryPools::Shared stamp(VkCommandBuffer c);
@@ -377,10 +377,13 @@ private:
     // In the frame after that the draws of the two passes that took longest are looked at one by one, as far
     // as these are there again. How long each took no chip can tell that draws tile by tile, but for how many
     // pixels its shader ran, and what that has to do for each.
-    static constexpr uint32_t DEAREST = 2, DRAWS_TOLD = 8;
+    static constexpr uint32_t DEAREST = 5, DRAWS_TOLD = 8;
     // A pass of no more draws than this has each of them noted down, see Step::note.
     static constexpr uint32_t NOTED = 3;
     void note(Step& p);
+    // Why the pass that is open is about to end, for the report. Null where the game has turned to other targets,
+    // or the frame is over.
+    const char* ending_ = nullptr;
     struct Dear {
         uint32_t number;
         VkExtent2D size;
