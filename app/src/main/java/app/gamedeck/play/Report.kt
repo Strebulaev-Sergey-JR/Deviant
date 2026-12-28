@@ -13,6 +13,7 @@ import app.gamedeck.Phone
 import app.gamedeck.Savings
 import app.gamedeck.SessionStore
 import app.gamedeck.SteamException
+import app.gamedeck.steam.ChatWatch
 import app.gamedeck.stores.Secrets
 import app.gamedeck.stores.Store
 import app.gamedeck.stores.StoreAccounts
@@ -79,7 +80,7 @@ object Report {
         val usual = fields(GameSettings()).toSet()
         val chosen = fields(settings.copy(program = null, arguments = "")).filterNot(usual::contains)
             .joinToString().ifEmpty { "as they come" }
-        file(context).writeText("$appId\n${command.joinToString(" ")}\nWith: $direct3d, $translator$without\nSettings: $chosen\n${free(context)} MB of memory were free before it")
+        file(context).writeText("$appId\n${command.joinToString(" ")}\nWith: $direct3d, $translator$without\nSettings: $chosen\n${if (Pace.detailed(context)) "Detailed data was collected\n" else ""}${free(context)} MB of memory were free before it")
         samples(context).delete()
         presses(context).delete()
         Pace.started(context)
@@ -122,7 +123,8 @@ object Report {
             .joinToString { "${it.first} ${it.second shr 10}" }
         val line = "  ${seconds}s: ${memory.availMem shr 20} MB free of ${memory.totalMem shr 20}, " +
             "Windows programs hold ${held shr 10} MB ($largest), " +
-            "${compressed shr 10} compressed, ${disk shr 10} on the disk"
+            "${compressed shr 10} compressed, ${disk shr 10} on the disk" +
+            if (ChatWatch.running(context)) ", messages service running" else ""
         val file = samples(context)
         val before = if (file.isFile) file.readLines() else emptyList()
         file.writeText((before + line).takeLast(SAMPLES).joinToString("\n"))
