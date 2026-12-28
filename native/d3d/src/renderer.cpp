@@ -2775,7 +2775,7 @@ void Renderer::copyImage(Image& to, uint32_t toMip, uint32_t toLayer, VkOffset3D
         gpu.later([gpu = &gpu, buffer, memory] {
             gpu->vk.DestroyBuffer(gpu->device, buffer, nullptr);
             gpu->release(memory);
-        });
+        }, memory.size);
         return;
     }
     VkImageCopy r = {};

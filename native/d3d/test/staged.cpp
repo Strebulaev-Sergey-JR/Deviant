@@ -63,6 +63,8 @@ TEST(staged_without_pictures) {
     // Only Deviant's own tells what it stages.
     using Told = void(WINAPI*)(uint64_t*, uint64_t*, BOOL);
     const auto told = reinterpret_cast<Told>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleA("d3d11.dll"), "GameDeckStaging")));
+    // GameDeckVideoMemory is there as long as it is our library: then the other has to be there too.
+    CHECK(told || !GetProcAddress(GetModuleHandleA("d3d11.dll"), "GameDeckVideoMemory"));
     uint64_t most = 0, cap = 0;
     // What earlier tests have left goes first.
     context->Flush();

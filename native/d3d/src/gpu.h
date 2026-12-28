@@ -147,6 +147,11 @@ public:
         block_->held--;
     }
 
+    // Lets go of a piece that nothing was ever recorded to copy from, without tying its block to a submission.
+    void unused() {
+        if (block_) std::exchange(block_, nullptr)->held--;
+    }
+
     VkBuffer buffer = VK_NULL_HANDLE;
     VkDeviceSize offset = 0;
     uint8_t* mapped = nullptr;
@@ -231,7 +236,7 @@ public:
     // For the context, which has the recording thread submit. Whether it is time to, and whether there is
     // no room for [more] until the chip is done with some of what was sent for that reason.
     bool due(VkDeviceSize more) const;
-    bool full(VkDeviceSize more) const { return !lost && staged_ + waiting_ + more > cap_; }
+    bool full(VkDeviceSize more) const { return !lost && beyondStuck(more) > cap_; }
     bool awaitable() const { return roomPending_; }
     void asked() { fresh_ = 0; }
     // The recording thread: it has submitted for room, and it waits for the oldest such submissions.
@@ -406,6 +411,11 @@ private:
     std::atomic<uint64_t> earlySubmitted_ = 0;  // and of those, the last that the queue has
     const VkDeviceSize cap_ = stagingCap();
     std::atomic<VkDeviceSize> staged_ = 0, waiting_ = 0, stagingLeft_ = 0, stagingMost_ = 0;
+    std::atomic<VkDeviceSize> stuck_ = 0;     // of both, what submitting and waiting did not free
+    VkDeviceSize beyondStuck(VkDeviceSize more) const {
+        const VkDeviceSize pending = staged_ + waiting_, stuck = stuck_;
+        return (pending > stuck ? pending - stuck : 0) + more;
+    }
     std::atomic<VkDeviceSize> fresh_ = 0;     // new of both since the last submission
     std::atomic<VkDeviceSize> freshOwn_ = 0;  // staging of resources being made since the last early send
     std::atomic<VkDeviceSize> reserved_ = 0;

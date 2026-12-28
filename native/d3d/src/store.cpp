@@ -672,6 +672,8 @@ Store::Outcome Store::fill(const Image& i, const std::vector<uint8_t>* bytes, bo
 void Store::discard(Fresh& f) {
     if (f.handle) gpu_.vk.DestroyImage(gpu_.device, f.handle, nullptr);
     gpu_.release(f.memory);
+    // Nothing that is discarded was copied from.
+    f.staging.unused();
     f = {};
 }
 

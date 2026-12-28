@@ -331,6 +331,9 @@ void Gpu::collect() {
 
     // Large pieces are not kept, nor are more than a few of the others.
     reclaim(tight ? 1 : 2);
+    // What was stuck counts again once it is gone.
+    const VkDeviceSize pending = staged_ + waiting_;
+    if (pending < stuck_) stuck_ = pending;
 }
 
 void Gpu::reclaim(size_t spares) {
@@ -338,9 +341,9 @@ void Gpu::reclaim(size_t spares) {
     Guard guard(stagingLock_);
     size_t kept = 0;
     std::erase_if(staging_, [&](auto& b) {
-        const bool filled = b.get() == filling_[0] || b.get() == filling_[1];
-        if ((filled && spares) || b->held || b->submission > (b->own ? early : done)) return false;
-        if (b->size == STAGING_BLOCK && ++kept <= spares) return false;
+        if (b->held || b->submission > (b->own ? early : done)) return false;
+        // The one being filled counts too: all told one more than the spares stays idle.
+        if (spares && b->size == STAGING_BLOCK && ++kept <= spares + 1) return false;
         for (auto& f : filling_)
             if (f == b.get()) f = nullptr;
         vk.DestroyBuffer(device, b->buffer, nullptr);
@@ -366,7 +369,7 @@ VkDeviceSize Gpu::stagingCap() {
 // What cannot be freed yet is not sent for again and again: only what is new since the last time counts.
 bool Gpu::due(VkDeviceSize more) const {
     if (lost) return false;
-    const VkDeviceSize pending = staged_ + waiting_ + more, fresh = fresh_;
+    const VkDeviceSize pending = beyondStuck(more), fresh = fresh_;
     return (pending > cap_ / 2 && fresh + more >= cap_ / 2) || (pending > cap_ && fresh);
 }
 
@@ -397,8 +400,14 @@ void Gpu::awaitRoom(VkDeviceSize more) {
     const uint64_t done = completed();
     while (!roomSent_.empty() && roomSent_.front() <= done) roomSent_.pop_front();
     roomPending_ = !roomSent_.empty();
-    // The spares as well, where one large thing is about to come.
-    if (full(more)) reclaim(0);
+    // What is done with by now, and the spares as well, where one large thing is about to come.
+    if (full(more)) {
+        collect();
+        reclaim(0);
+    }
+    // What is still there with nothing left to wait for cannot be freed by submitting: it is mapped, or a list
+    // holds it. It stops counting, or every call from now on would submit and wait.
+    if (full(more) && roomSent_.empty()) stuck_ = staged_ + waiting_;
 }
 
 void Gpu::reserve(VkDeviceSize more) {
