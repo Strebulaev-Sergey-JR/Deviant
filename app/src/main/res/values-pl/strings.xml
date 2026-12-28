@@ -733,6 +733,8 @@
     <string name="join_back">Wróć do gry</string>
     <string name="join_other">Działa %1$s. Wyjść i dołączyć do %2$s?</string>
     <string name="join_quit">Wyjdź i dołącz</string>
+    <string name="other_running">Działa %1$s. Wyjść i uruchomić %2$s? Niezapisane postępy przepadną.</string>
+    <string name="quit_and_start">Wyjdź i uruchom</string>
     <string name="chat_connected">Czat połączony</string>
     <string name="chat_turn_off">Wyłącz</string>
     <string name="chat_not_sent">Nie wysłano</string>

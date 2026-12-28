@@ -69,17 +69,21 @@ object WindowsRuntime {
      */
     fun install(context: Context, step: (String) -> Unit) {
         val target = folder(context)
-        if (target.isDirectory) return
+        if (target.isDirectory) return dropOlder(target)
         val parts = PARTS.filter { it.needed() }
-        val missing = missing(context)
-        if (StatFs(context.filesDir.path).availableBytes < missing) {
-            throw Explained(context.getString(R.string.error_space, context.size(missing)))
-        }
-
-        // Older versions and half-unpacked folders go first.
         val parent = target.parentFile!!
-        parent.deleteRecursively()
+        // What a try that was cut off left half unpacked.
         val staging = File(parent, "staging")
+        staging.deleteRecursively()
+
+        // An older version stays until the new one is in place, unless only its room lets the new one in.
+        val missing = missing(context)
+        val free = StatFs(context.filesDir.path).availableBytes
+        if (free < missing) {
+            val older = older(target).sumOf { version -> version.walkTopDown().filter { it.isFile }.sumOf { it.length() } }
+            if (free + older < missing) throw Explained(context.getString(R.string.error_space, context.size(missing - older)))
+            dropOlder(target)
+        }
         if (!staging.mkdirs()) throw IOException("Cannot create the runtime folder")
 
         val workers = Executors.newFixedThreadPool(parts.size)
@@ -107,7 +111,12 @@ object WindowsRuntime {
         }
         if (!staging.renameTo(target)) throw IOException("Cannot move the runtime into place")
         for (part in parts) archive(context, part).delete()
+        dropOlder(target)
     }
+
+    private fun older(target: File) = target.parentFile?.listFiles().orEmpty().filter { it.name != target.name && it.name != "staging" }
+
+    private fun dropOlder(target: File) = older(target).forEach { it.deleteRecursively() }
 
     private fun unpack(context: Context, part: Part, archive: File, into: File) {
         val digest = MessageDigest.getInstance("SHA-256")

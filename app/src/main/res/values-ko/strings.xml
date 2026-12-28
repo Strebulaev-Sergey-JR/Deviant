@@ -733,6 +733,8 @@
     <string name="join_back">게임으로 돌아가기</string>
     <string name="join_other">%1$s 이(가) 실행 중입니다. 종료하고 %2$s에 참가할까요?</string>
     <string name="join_quit">종료하고 참가</string>
+    <string name="other_running">%1$s 이(가) 실행 중입니다. 종료하고 %2$s을(를) 시작할까요? 저장하지 않은 진행 상황은 사라집니다.</string>
+    <string name="quit_and_start">종료하고 시작</string>
     <string name="chat_connected">채팅 연결됨</string>
     <string name="chat_turn_off">끄기</string>
     <string name="chat_not_sent">전송 안 됨</string>

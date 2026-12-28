@@ -733,6 +733,8 @@
     <string name="join_back">ゲームに戻る</string>
     <string name="join_other">%1$s を実行中です。終了して %2$s に参加しますか？</string>
     <string name="join_quit">終了して参加</string>
+    <string name="other_running">%1$s を実行中です。終了して %2$s を起動しますか？保存していない進行状況は失われます。</string>
+    <string name="quit_and_start">終了して起動</string>
     <string name="chat_connected">チャット接続中</string>
     <string name="chat_turn_off">オフにする</string>
     <string name="chat_not_sent">未送信</string>

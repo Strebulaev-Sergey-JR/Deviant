@@ -733,6 +733,8 @@
     <string name="join_back">Вернуться в игру</string>
     <string name="join_other">Сейчас запущена %1$s. Выйти и присоединиться к %2$s?</string>
     <string name="join_quit">Выйти и присоединиться</string>
+    <string name="other_running">Сейчас запущена %1$s. Выйти и запустить %2$s? Несохранённый прогресс пропадёт.</string>
+    <string name="quit_and_start">Выйти и запустить</string>
     <string name="chat_connected">Чат на связи</string>
     <string name="chat_turn_off">Выключить</string>
     <string name="chat_not_sent">Не отправлено</string>

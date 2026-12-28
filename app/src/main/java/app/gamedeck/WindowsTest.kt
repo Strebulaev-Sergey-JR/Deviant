@@ -94,7 +94,7 @@ object WindowsTest {
                 good = true
             } catch (e: Exception) {
                 show("Failed: ${e.message}")
-                if (wine.log.isFile) show(wine.log.readText().takeLast(4000))
+                if (wine.log.isFile) show(LogFile.end(wine.log).takeLast(4000))
             } finally {
                 try {
                     end(app, wine)

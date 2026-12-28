@@ -738,6 +738,8 @@
     <string name="join_back">Back to the game</string>
     <string name="join_other">%1$s is running. Quit it and join %2$s?</string>
     <string name="join_quit">Quit and join</string>
+    <string name="other_running">%1$s is running. Quit it and start %2$s? Unsaved progress will be lost.</string>
+    <string name="quit_and_start">Quit and start</string>
     <string name="chat_connected">Chat is connected</string>
     <string name="chat_turn_off">Turn off</string>
     <string name="chat_not_sent">Not sent</string>

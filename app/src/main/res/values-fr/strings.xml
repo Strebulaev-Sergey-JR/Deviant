@@ -733,6 +733,8 @@
     <string name="join_back">Revenir au jeu</string>
     <string name="join_other">%1$s est en cours. Quitter et rejoindre %2$s ?</string>
     <string name="join_quit">Quitter et rejoindre</string>
+    <string name="other_running">%1$s est en cours. Quitter et lancer %2$s ? La progression non sauvegardée sera perdue.</string>
+    <string name="quit_and_start">Quitter et lancer</string>
     <string name="chat_connected">Le chat est connecté</string>
     <string name="chat_turn_off">Désactiver</string>
     <string name="chat_not_sent">Non envoyé</string>

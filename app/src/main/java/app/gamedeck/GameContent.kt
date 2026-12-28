@@ -17,11 +17,6 @@ import java.io.Closeable
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** One file of a game, what it is cut into and the depot it comes from. [path] uses forward slashes. */
-class ContentFile(val path: String, val size: Long, val pieces: List<Piece>, val depot: Depot)
-
-class Depot(val id: Int, val appId: Int, val key: ByteArray)
-
 /** The account has nothing to download for this game. */
 class NotAvailableException : IOException("No downloadable content")
 

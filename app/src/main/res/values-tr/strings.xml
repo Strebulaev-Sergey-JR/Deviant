@@ -733,6 +733,8 @@
     <string name="join_back">Oyuna dön</string>
     <string name="join_other">%1$s çalışıyor. Çıkıp %2$s oyununa katılınsın mı?</string>
     <string name="join_quit">Çık ve katıl</string>
+    <string name="other_running">%1$s çalışıyor. Çıkıp %2$s başlatılsın mı? Kaydedilmemiş ilerleme kaybolur.</string>
+    <string name="quit_and_start">Çık ve başlat</string>
     <string name="chat_connected">Sohbet bağlı</string>
     <string name="chat_turn_off">Kapat</string>
     <string name="chat_not_sent">Gönderilmedi</string>

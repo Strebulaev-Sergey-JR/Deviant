@@ -733,6 +733,8 @@
     <string name="join_back">Zurück zum Spiel</string>
     <string name="join_other">%1$s läuft gerade. Beenden und %2$s beitreten?</string>
     <string name="join_quit">Beenden und beitreten</string>
+    <string name="other_running">%1$s läuft gerade. Beenden und %2$s starten? Nicht gespeicherter Fortschritt geht verloren.</string>
+    <string name="quit_and_start">Beenden und starten</string>
     <string name="chat_connected">Chat ist verbunden</string>
     <string name="chat_turn_off">Ausschalten</string>
     <string name="chat_not_sent">Nicht gesendet</string>
