@@ -8,9 +8,14 @@ here=$(dirname "$(realpath "$0")")
 work=$(mktemp -d)
 export LC_ALL=C.UTF-8 TERM=dumb OLDER_REFERENCE=1
 failed=0
-for source in "$here"/programs/*.cs; do
-  name=$(basename "$source" .cs)
-  mcs -nologo -optimize -unsafe -r:System.Core.dll -r:System.dll -r:System.Xml.dll -out:"$work/$name.exe" "$source" > "$work/mcs.log" 2>&1 || { cat "$work/mcs.log"; failed=1; continue; }
+for source in "$here"/programs/*.cs "$here"/programs/*.il; do
+  name=$(basename "$source")
+  name=${name%.*}
+  if [ "${source##*.}" = il ]; then
+    ilasm -quiet -output:"$work/$name.exe" "$source" > "$work/mcs.log" 2>&1 || { cat "$work/mcs.log"; failed=1; continue; }
+  else
+    mcs -nologo -optimize -unsafe -r:System.Core.dll -r:System.dll -r:System.Xml.dll -out:"$work/$name.exe" "$source" > "$work/mcs.log" 2>&1 || { cat "$work/mcs.log"; failed=1; continue; }
+  fi
   if [ -e "${source%.cs}.txt" ]; then
     # Where the reference itself fails, what is right is written down.
     cp "${source%.cs}.txt" "$work/right"

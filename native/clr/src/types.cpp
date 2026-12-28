@@ -1377,6 +1377,28 @@ static Method* withArguments(Method* found, Method* asked) {
 
 static Method* beforeArguments(Method* method) { return method->extra && method->arguments ? static_cast<Method*>(method->extra) : method; }
 
+// What an interface does itself, where no class does it for it: of those that give a body for the
+// method the one that comes after all others. None where two do so side by side, or where the last
+// one takes the body away again.
+static Method* byDefault(Class* cls, Method* method) {
+    Class* const interface = method->cls;
+    Method* best = method->isAbstract() ? nullptr : method;
+    Class* from = interface;
+    std::vector<Class*> beside;
+    const auto after = [](Class* later, Class* earlier) { return std::find(later->interfaces.begin(), later->interfaces.end(), earlier) != later->interfaces.end(); };
+    for (Class* const other : cls->interfaces) {
+        needTable(other);
+        if (!other->overrides || !after(other, interface)) continue;
+        for (const auto& [declaration, body] : *other->overrides) {
+            if (declaration != method) continue;
+            if (after(other, from)) { best = body; from = other; }
+            else if (!after(from, other)) beside.push_back(other);
+        }
+    }
+    for (Class* const one : beside) if (!after(from, one)) return nullptr;
+    return best && !best->isAbstract() ? best : nullptr;
+}
+
 static Method* interfaceTarget(Class* cls, Method* asked) {
     Method* const method = beforeArguments(asked);
     Class* interface = method->cls;
@@ -1399,7 +1421,8 @@ static Method* interfaceTarget(Class* cls, Method* asked) {
         needMethods(suitable);
         for (u32 n = 0; n < interface->methods.count; n++) {
             if (interface->methods[n] != method) continue;
-            return withArguments(interfaceTarget(cls, suitable->methods[n]), asked);
+            Method* const target = interfaceTarget(cls, suitable->methods[n]);
+            return target ? withArguments(target, asked) : nullptr;
         }
         return nullptr;
     }
@@ -1426,7 +1449,8 @@ static Method* interfaceTarget(Class* cls, Method* asked) {
         if (found->slot >= 0) found = cls->slots[size_t(found->slot)];
         return withArguments(found, asked);
     }
-    return nullptr;
+    Method* const body = byDefault(cls, method);
+    return body ? withArguments(body, asked) : nullptr;
 }
 
 Method* findTarget(Class* cls, Method* method) {

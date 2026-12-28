@@ -963,9 +963,10 @@ u32 newHandle(Object* object, Hold hold) {
         number = handles.add(slot);
     }
     if (hold >= Hold::Strong) shade(object);
-    return (number + 1) << 3 | (u32(hold) + 1);
+    // Odd, always: the class library takes an even handle for the place of the object itself.
+    return (number + 1) << 3 | u32(hold) << 1 | 1;
 }
-bool isHandle(u32 handle) { const u32 number = (handle >> 3) - 1; return handle >> 3 && number < handles.size.load() && handles[number].taken && handles[number].hold == (handle & 7) - 1; }
+bool isHandle(u32 handle) { const u32 number = (handle >> 3) - 1; return handle >> 3 && number < handles.size.load() && handles[number].taken && handles[number].hold == (handle >> 1 & 3) && handle & 1; }
 Object* handleTarget(u32 handle) {
     if (!isHandle(handle)) return nullptr;
     Object* const object = std::atomic_ref<Object*>(handles[(handle >> 3) - 1].object).load(std::memory_order_acquire);
@@ -987,6 +988,6 @@ void freeHandle(u32 handle) {
     slot.nextFree = freeHandles;
     freeHandles = handle >> 3;
 }
-Hold handleHold(u32 handle) { return Hold((handle & 7) - 1); }
+Hold handleHold(u32 handle) { return Hold(handle >> 1 & 3); }
 
 } // namespace clr

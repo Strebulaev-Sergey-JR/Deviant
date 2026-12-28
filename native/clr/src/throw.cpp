@@ -113,7 +113,8 @@ void tellThrown(Object* exception, const std::vector<u64>& trace, bool taken) {
     }
     std::string at;
     for (size_t n = 0; n < trace.size() && n < 8; n += 2) at += " < " + nameOf(reinterpret_cast<Method*>(uintptr_t(trace[n])));
-    String* const message = get<String*>(exception, CLR_FIELD(known.exception, "_message"));
+    // Anything can be thrown, though C# only throws exceptions.
+    String* const message = subclassOf(exception->cls(), known.exception) ? get<String*>(exception, CLR_FIELD(known.exception, "_message")) : nullptr;
     sys::report(format("thrown %s: %s%s%s", nameOf(exception->cls()).c_str(), message ? text(message).substr(0, 200).c_str() : "", at.c_str(), taken ? "" : ", left to the player").c_str());
 }
 
