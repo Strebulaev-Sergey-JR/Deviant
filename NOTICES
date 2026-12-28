@@ -46,8 +46,6 @@ with the recipes of amphora-engine (Apache-2.0, https://github.com/amphora-dev/a
 name the exact source of every part:
 
 Wine (Proton)                LGPL 2.1 or later
-FEX                          MIT License
-DXVK                         zlib License
 VKD3D-Proton                 LGPL 2.1
 Mesa (Turnip, Zink)          MIT License
 FFmpeg and GStreamer         LGPL

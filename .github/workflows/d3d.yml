@@ -184,13 +184,11 @@ jobs:
     needs: build
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    container: archlinux:latest
     timeout-minutes: 30
     env:
-      HOME: /root
       # The commit that runtime.yml builds.
       VKD3D: 30b0eb9bc12dc9f40e1a33a2be8c87cf0846447b
-      WINEDEBUG: -all
+      WINEDEBUG: err+all,fixme-all
       WINEDLLOVERRIDES: d3d12,d3d12core,dxgi=n;mscoree,mshtml=
     steps:
       - uses: actions/download-artifact@v8
@@ -199,33 +197,69 @@ jobs:
           path: out
       - name: Install Wine, the software driver and what builds VKD3D-Proton
         run: |
-          pacman -Syu --noconfirm --needed wine vulkan-swrast vulkan-validation-layers xorg-server-xvfb git meson ninja glslang \
-            mingw-w64-gcc mingw-w64-tools
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends wine wine64 mesa-vulkan-drivers vulkan-validationlayers x11-xserver-utils xserver-xorg-core xserver-xorg-video-dummy meson ninja-build glslang-tools git
+          wine --version
+          dpkg -l mesa-vulkan-drivers | tail -n 1
       - id: vkd3d
         uses: actions/cache@v6
         with:
-          path: /opt/vkd3d
+          path: ~/vkd3d-built
           key: vkd3d-proton-x64-${{ env.VKD3D }}
       - name: Build VKD3D-Proton
         if: steps.vkd3d.outputs.cache-hit != 'true'
         run: |
+          # The compiler for Windows that tools/d3d.sh takes too, which also has the reader of interfaces.
+          toolchain=llvm-mingw-20260721-ucrt-ubuntu-22.04-x86_64
+          curl -fsSL --retry 5 --retry-all-errors -o toolchain.tar.xz "https://github.com/mstorsjo/llvm-mingw/releases/download/20260721/$toolchain.tar.xz"
+          echo "4a9fd7ac5bda8a0a514f33c4ad7864a76e58c56ed958be18221c5ca0ac0a2b10  toolchain.tar.xz" | sha256sum -c -
+          tar -xJf toolchain.tar.xz
+          export PATH="$PWD/$toolchain/bin:$PATH"
           git init -q vkd3d && cd vkd3d
           git fetch -q --depth 1 https://github.com/HansKristian-Work/vkd3d-proton "$VKD3D" && git checkout -q FETCH_HEAD
           git submodule update -q --init --recursive --depth 1
           meson setup build --cross-file build-win64.txt --buildtype release > setup.log || { tail -n 40 setup.log; exit 1; }
           ninja -C build > build.log || { grep -A 20 FAILED build.log | head -n 60; exit 1; }
-          mkdir -p /opt/vkd3d
-          cp build/libs/d3d12/d3d12.dll build/libs/d3d12core/d3d12core.dll /opt/vkd3d/
+          mkdir -p ~/vkd3d-built
+          cp build/libs/d3d12/d3d12.dll build/libs/d3d12core/d3d12core.dll ~/vkd3d-built/
       - name: Draw
         run: |
           curl -fsSL --retry 5 --retry-all-errors -o dxvk.tar.gz https://github.com/doitsujin/dxvk/releases/download/v2.7.1/dxvk-2.7.1.tar.gz
           echo "d85ce7c79f57ecd765aaa1b9e7007cb875e6fde9f6d331df799bce73d513ce87  dxvk.tar.gz" | sha256sum -c -
           tar -xzf dxvk.tar.gz
-          timeout 120 xvfb-run -a wineboot -i
+          # One screen for all of it: Wine's own programs outlive the first command and would lose theirs. One
+          # that shows sixty pictures a second, as DXVK divides by the rate, and a screen of Xvfb has none.
+          cat > screen.conf <<'CONF'
+          Section "Device"
+            Identifier "card"
+            Driver "dummy"
+            VideoRam 256000
+          EndSection
+          Section "Monitor"
+            Identifier "monitor"
+            Modeline "1280x720" 74.50 1280 1344 1472 1664 720 723 728 748 -hsync +vsync
+          EndSection
+          Section "Screen"
+            Identifier "screen"
+            Device "card"
+            Monitor "monitor"
+            DefaultDepth 24
+            SubSection "Display"
+              Depth 24
+              Modes "1280x720"
+            EndSubSection
+          EndSection
+          CONF
+          sudo cp screen.conf /etc/X11/test-screen.conf
+          sudo Xorg :9 -ac -noreset -config test-screen.conf > xorg.log 2>&1 &
+          timeout 30 bash -c 'until [ -S /tmp/.X11-unix/X9 ]; do sleep 0.2; done' || { cat xorg.log; exit 1; }
+          export DISPLAY=:9
+          xrandr
+          timeout 120 wineboot -i
           failed=0
           for part in short usual dxvk; do
             mkdir -p $part/pace
-            cp out/test12.exe /opt/vkd3d/*.dll $part/
+            cp out/test12.exe ~/vkd3d-built/*.dll $part/
             (
               cd $part
               export VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation
@@ -239,19 +273,22 @@ jobs:
               # How many frames may wait to be shown once Present has come back.
               if [ $part = short ]; then export GAMEDECK_SHORT_QUEUE=1 GAMEDECK_TEST_QUEUE=1; fi
               if [ $part = usual ]; then export GAMEDECK_TEST_QUEUE=2; fi
-              timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' wine test12.exe > out.log 2> wine.log || echo "exit $?" >> out.log
+              timeout 300 wine test12.exe > out.log 2> wine.log || echo "exit $?" >> out.log
             )
             echo "== $part"
-            cut -c 1-600 $part/out.log | head -n 200
-            grep -v '^$' $part/wine.log | sort | uniq -c | sort -rn | head -n 20 || true
+            cut -c 1-600 $part/out.log | head -n 100
+            grep -v '^$\|^info:' $part/wine.log | cut -c 1-300 | sort | uniq -c | sort -rn | head -n 30 || true
+            # What DXVK does stands beside ours, and does not decide.
             [ $part = dxvk ] && continue
             grep -qE '^0 failed' $part/out.log || failed=1
-            if grep -E 'VUID|SYNC-HAZARD|Validation Error' $part/out.log $part/wine.log | head -n 20 | grep .; then failed=1; fi
-            cat $part/pace/*
+            # VKD3D-Proton destroys the semaphores of a chain that it is done with while the screen may still hold
+            # them, as Vulkan without fences for presents gives no way to tell. Our dxgi.dll has none of its own.
+            if grep -hE 'VUID|SYNC-HAZARD|Validation Error' $part/out.log $part/wine.log | grep -v 'VUID-vkDestroySemaphore-semaphore-05149' | head -n 20 | grep .; then failed=1; fi
+            cat $part/pace/* || failed=1
             grep -qE 'frames [1-9]' $part/pace/* && grep -qE ' answer [1-9]' $part/pace/* || failed=1
           done
           echo '```' >> "$GITHUB_STEP_SUMMARY"
-          for part in short usual dxvk; do grep '^measured' $part/out.log | sed "s/^measured/$part,/" | tee -a "$GITHUB_STEP_SUMMARY"; done
+          for part in short usual dxvk; do grep '^measured' $part/out.log | sed "s/^measured/$part,/" | tee -a "$GITHUB_STEP_SUMMARY" || true; done
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           exit $failed
 

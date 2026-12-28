@@ -31,7 +31,10 @@ done
 on settings put global hidden_api_policy 1
 on svc power stayon true
 on settings put secure immersive_mode_confirmations confirmed
-device install -g "$apk" || exit 1
+# The update is tried from the app as it is released now.
+first=$apk
+[ "${ONLY:-}" != upgrade ] || first=$programs/app-before.apk
+device install -g "$first" || exit 1
 as_app "mkdir -p files/test"
 for file in "$programs"/*.exe "$programs"/*.dll; do
     # One by one: the app may open a file in /data/local/tmp but not list the folder.
@@ -108,6 +111,52 @@ below() { # description, kilobytes, limit
 
 # What all programs of a run held together, where memory that several share counts once.
 together() { sed -n 's/^.* Pss: \([0-9]*\) .*linker64 .*/\1/p' "$results/$1.memory.txt" | awk '{ all += $1 } END { print all + 0 }'; }
+
+# Nothing of DXVK or FEX is in what runs Windows programs, and no program has loaded any of it.
+without_others() { # the runs whose logs to look at
+    local run found=0
+    for run in "$@"; do
+        if grep -aiE 'libarm64ecfex|libwow64fex|[\\/]dxvk' "$results/$run.wine.log" | head -5 | grep .; then found=1; fi
+    done
+    as_app "find files/runtime files/wine/prefix/drive_c/windows -iname \"*fex*\" -o -iname \"*dxvk*\"" > "$results/others.txt" 2>&1
+    head -5 "$results/others.txt"
+    if [ $found = 0 ] && [ ! -s "$results/others.txt" ]; then say "PASS no DXVK and no FEX: $*"; else say "FAIL no DXVK and no FEX: $*"; failed=1; fi
+}
+
+if [ "${ONLY:-}" = upgrade ]; then
+    say "a Windows folder of the app as it is released now"
+    start window.exe "WINEDEBUG=err+all,+loaddll"
+    wait_for '^window' 900
+    sleep 8
+    collect before
+    check "the released app runs" '^window 1280 720' "$results/before.test.log"
+    on am force-stop $package
+    say "the same, updated to this one"
+    device install -r -d -g "$apk" || exit 1
+    start window.exe "WINEDEBUG=err+all,+loaddll"
+    # It first downloads the new runtime.
+    sleep 20
+    wait_for '^window' 900
+    sleep 8
+    collect updated
+    check "a 64-bit program runs after the update" '^window 1280 720 bits 64' "$results/updated.test.log"
+    start window32.exe "WINEDEBUG=err+all,+loaddll"
+    wait_for '^window' 300
+    sleep 8
+    collect updated32
+    check "a 32-bit program runs after the update" '^window 1280 720 bits 32' "$results/updated32.test.log"
+    for bits in 64 32; do
+        start "cpu$bits.exe" 'GAMEDECK_TEST_FILE=C:\\gamedeck-test.log;WINEDEBUG=err+all,+loaddll'
+        wait_for '^[0-9]+ failed' 180
+        collect "updated-cpu$bits"
+        check "$bits bits: programs run right after the update" '^0 failed' "$results/updated-cpu$bits.test.log"
+    done
+    without_others updated updated32 updated-cpu64 updated-cpu32
+    as_app "cat files/wine/prefix/system.reg" > "$results/system.reg"
+    check "Windows names our translator for 64 bits" 'gamedeckcpu64\.dll' "$results/system.reg"
+    check "Windows names our translator for 32 bits" 'gamedeckcpu32\.dll' "$results/system.reg"
+    exit $failed
+fi
 
 if [ "${ONLY:-}" != steam ]; then
 say "64-bit window, input, sound"
@@ -256,6 +305,8 @@ wait_for '^window' 180
 sleep 8
 collect window32
 check "a 32-bit window appeared" '^window 1280 720 bits 32' "$results/window32.test.log"
+# On a phone that had nothing of the app before.
+without_others window window32
 
 as_app "cat files/wine/prefix/system.reg" > "$results/system.reg"
 # Windows forgets a font that was registered from another folder, and Steam's windows need this one.

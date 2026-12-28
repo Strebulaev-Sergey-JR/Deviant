@@ -294,8 +294,16 @@ static void measure(const char* name, int apart, int frames) {
 
 int main() {
     setvbuf(stdout, nullptr, _IONBF, 0);
+    printf("starting\n");
     MUST(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory)));
+    IDXGIAdapter1* adapter = nullptr;
+    MUST(factory->EnumAdapters1(0, &adapter));
+    DXGI_ADAPTER_DESC1 chip = {};
+    MUST(adapter->GetDesc1(&chip));
+    printf("on %ls\n", chip.Description);
+    adapter->Release();
     MUST(D3D12CreateDevice(nullptr, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device)));
+    printf("device\n");
     D3D12_COMMAND_QUEUE_DESC q = {};
     MUST(device->CreateCommandQueue(&q, IID_PPV_ARGS(&queue)));
     for (auto& a : allocators) MUST(device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&a)));
