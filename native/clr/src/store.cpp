@@ -322,12 +322,18 @@ bool openStore(const char* path) {
 
 static std::string folder;
 void openStore() {
-    if (sys::variable("CLR_STORE", folder) && !openStore((folder + "/code").c_str())) note("the compiled code in %s is of no use", folder.c_str());
+    if (!sys::variable("CLR_STORE", folder)) return;
+    // A game that the engine cannot go on with gets its own engine at its next start.
+    onFatal = [](const char* why) { unserved(why); };
+    if (openStore((folder + "/code").c_str())) return sys::report(format("our engine, with the code of %u methods from the disk", opened->header->methodCount).c_str());
+    note("the compiled code in %s is of no use", folder.c_str());
+    sys::report("our engine, which compiles as the game goes: the code on the disk is of no use");
 }
 
 void unserved(const std::string& what) {
     if (folder.empty()) return;
     const std::string verdict = "no\nneeded after all: " + what + "\n", needed = format("%016llx ", static_cast<unsigned long long>(module().hash)) + what;
+    sys::report(("needed after all: " + what).c_str());
     const bool first = sys::writeFile((folder + "/needed").c_str(), needed.data(), needed.size());
     if (!sys::writeFile((folder + "/verdict").c_str(), verdict.data(), verdict.size()) || !first) note("%s is missing, and that cannot be written down", what.c_str());
 }

@@ -4,7 +4,7 @@ on:
   pull_request:
     paths: [native/clr/**, tools/clr.sh, .github/workflows/clr.yml]
   push:
-    branches: [work/clr, feat/ninety]
+    branches: [main]
     paths: [native/clr/**, tools/clr.sh, .github/workflows/clr.yml]
   # What takes longer, or says something only of the machine it runs on, runs when it is asked for.
   workflow_dispatch:

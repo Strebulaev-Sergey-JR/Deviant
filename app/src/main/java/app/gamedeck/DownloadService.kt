@@ -458,6 +458,7 @@ class DownloadService : Service() {
             }
             runInterruptible { installer.install(files) }
         }
+        var complete = false
         try {
             if (appId < 0) {
                 val content = runInterruptible { StoreContent.of(this@DownloadService, appId) }
@@ -487,6 +488,7 @@ class DownloadService : Service() {
             onward = true
             DownloadQueue.over(this, appId)
             tell(appId, name, null)
+            complete = true
         } catch (e: CancellationException) {
             // One that has made way for its own next run says nothing more.
             if (job === own && current != null) Downloads.publish(state.copy(running = false, waiting = held?.first == appId))
@@ -526,6 +528,25 @@ class DownloadService : Service() {
                 else -> getString(message)
             }
             tell(appId, name, said)
+        }
+        if (complete) translate(appId, name)
+    }
+
+    /**
+     * Has our engine for C# translate the game's code now, so that no start of it has to wait for
+     * that, see [CSharp]. Not while a game runs, which needs the phone more: its start does it then.
+     */
+    private suspend fun translate(appId: Int, name: String) {
+        try {
+            runInterruptible {
+                CSharp.prepare(this, appId, true, { said ->
+                    getSystemService(NotificationManager::class.java).notify(ID, ongoing(name, appId).setContentText(said).setProgress(100, 0, true).build())
+                }) { GameActivity.running(this) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Deviant", "the code of $appId is translated at its start", e)
         }
     }
 

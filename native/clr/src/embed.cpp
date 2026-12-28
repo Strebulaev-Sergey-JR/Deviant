@@ -667,6 +667,25 @@ API Object* mono_gchandle_get_target_v2(u64 handle) { return handleTarget(u32(ha
 API void mono_gchandle_free_v2(u64 handle) { freeHandle(u32(handle)); }
 API i32 mono_gchandle_is_in_domain_v2(u64, Domain*) { return 1; }
 
+// What players of older versions of Unity name in place of those, and beside them.
+API u32 mono_gchandle_new(Object* object, i32 pinned) { return u32(mono_gchandle_new_v2(object, pinned)); }
+API u32 mono_gchandle_new_weakref(Object* object, i32 longer) { return u32(mono_gchandle_new_weakref_v2(object, longer)); }
+API Object* mono_gchandle_get_target(u32 handle) { return handleTarget(handle); }
+API void mono_gchandle_free(u32 handle) { freeHandle(handle); }
+API i32 mono_gchandle_is_in_domain(u32, Domain*) { return 1; }
+API void mono_gc_wbarrier_generic_store(void* place, Object* value) { store(static_cast<Object**>(place), value); }
+API void mono_runtime_object_init(Object* object) {
+    Method* const make = findMethod(object->cls(), ".ctor", 0, false);
+    if (make) invoke(make, object->cls()->valueType ? object->value() : object, nullptr, nullptr);
+}
+API String* mono_string_new(Domain*, const char* text) { return mono_string_new_wrapper(text); }
+API char* mono_string_to_utf8(String* string) { return give(text(string)); }
+API char16* mono_string_chars(String* string) { return string->chars; }
+API i32 mono_string_length(String* string) { return string->length; }
+API uintptr_t mono_array_length(Array* array) { return array->length; }
+API void mono_free(void* at) { sys::freeNative(at); }
+API void mono_jit_cleanup(Domain*) { endIt(); }
+
 // Pictures of the memory, for the profiler of a development build.
 namespace { struct Piece { void* at; size_t size; }; }
 API void mono_unity_gc_heap_foreach(void (*each)(void*, void*), void* data) { Piece all{sys::heapStart(), size_t(heapBytes())}; each(&all, data); }

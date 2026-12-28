@@ -4,6 +4,7 @@ EXPORTS
     mono_array_addr_with_size
     mono_array_class_get
     mono_array_element_size
+    mono_array_length
     mono_array_new
     mono_assembly_close
     mono_assembly_fill_assembly_name
@@ -102,6 +103,7 @@ EXPORTS
     mono_field_get_value
     mono_field_set_value
     mono_field_static_get_value
+    mono_free
     mono_gc_collect
     mono_gc_collect_a_little
     mono_gc_get_heap_size
@@ -114,11 +116,17 @@ EXPORTS
     mono_gc_set_incremental
     mono_gc_set_max_time_slice_ns
     mono_gc_start_incremental_collection
+    mono_gc_wbarrier_generic_store
     mono_gc_wbarrier_set_field
+    mono_gchandle_free
     mono_gchandle_free_v2
+    mono_gchandle_get_target
     mono_gchandle_get_target_v2
+    mono_gchandle_is_in_domain
     mono_gchandle_is_in_domain_v2
+    mono_gchandle_new
     mono_gchandle_new_v2
+    mono_gchandle_new_weakref
     mono_gchandle_new_weakref_v2
     mono_get_array_class
     mono_get_boolean_class
@@ -148,6 +156,7 @@ EXPORTS
     mono_image_open_from_data_with_name
     mono_image_strerror
     mono_is_debugger_attached
+    mono_jit_cleanup
     mono_jit_info_get_code_size
     mono_jit_info_get_code_start
     mono_jit_info_table_find
@@ -189,6 +198,7 @@ EXPORTS
     mono_runtime_cleanup
     mono_runtime_invoke
     mono_runtime_is_shutting_down
+    mono_runtime_object_init
     mono_runtime_set_shutting_down
     mono_runtime_unhandled_exception_policy_set
     mono_set_assemblies_path_null_separated
@@ -203,10 +213,14 @@ EXPORTS
     mono_signature_is_instance
     mono_stack_walk
     mono_stack_walk_no_il
+    mono_string_chars
     mono_string_from_utf16
+    mono_string_length
+    mono_string_new
     mono_string_new_len
     mono_string_new_utf16
     mono_string_new_wrapper
+    mono_string_to_utf8
     mono_stringify_assembly_name
     mono_thread_attach
     mono_thread_current
