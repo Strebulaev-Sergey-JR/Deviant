@@ -204,23 +204,40 @@ Gpu::Account Gpu::account() {
         Guard guard(stagingLock_);
         for (auto& b : staging_) a.staging += b->memory.size;
     }
-    VkDeviceSize unused = 0;
+    a.stagingLeft = stagingLeft_;
+    a.stagingMost = stagingMost_;
+    a.gaveUp = gaveUp_;
+    a.quiet = GetTickCount64() - submittedAt_;
+    VkDeviceSize unused = 0, changing = 0, retired = 0;
     {
         Guard guard(shelvesLock_);
         for (auto& [kind, shelf] : shelves_) {
             Guard inner(shelf->lock);
-            for (auto& s : shelf->slabs) unused += (s->count - s->out) * shelf->stride;
+            VkDeviceSize out = 0;
+            for (auto& s : shelf->slabs) {
+                unused += (s->count - s->out) * shelf->stride;
+                out += s->out;
+            }
+            const VkDeviceSize waits = std::min<VkDeviceSize>(out, shelf->retired.size());
+            retired += waits * shelf->stride;
+            // Those for reading back are counted with the others of that.
+            if (shelf->use != Use::Readback) changing += (out - waits) * shelf->stride;
         }
+        for (auto& p : parted_) retired += p.slab->memory.size;
     }
+    a.changing = changing;
+    a.waiting = waiting_ + retired;
     Guard guard(memoryLock_);
     a.loose = a.looseShelves = unused;
     for (auto& c : chunks_) {
         (c->use == Use::Image ? a.images : a.buffers) += c->used;
         (c->use == Use::Image ? a.looseImages : a.looseBuffers) += c->size - c->used;
         a.loose += c->size - c->used;
+        if (c->use == Use::Readback) a.readback += c->used;
     }
     a.images -= std::min(a.images, a.targets);
     a.buffers -= std::min(a.buffers, a.staging + unused);
+    a.fixed = a.buffers - std::min(a.buffers, a.changing + a.readback + retired);
     return a;
 }
 
