@@ -140,11 +140,11 @@ class ShellActivity : Activity() {
         }
         before?.getBundle(STEAM)?.let { steam?.restore(it) }
         stores = StoresPage(this, view(R.id.stores_rows), { session }) { chosen ->
-            if (StoreAccounts.connected(this, chosen)) open(chosen) else connect(chosen)
+            if (connected(chosen)) open(chosen) else connect(chosen)
         }
         storeSite = StorePage(this) { refresh() }
         store = before?.getString(STORE)?.let { key -> Store.entries.firstOrNull { it.key == key } }
-            ?.takeIf { StoreAccounts.connected(this, it) }
+            ?.takeIf(::connected)
         arrange(resources.configuration)
 
         tabs.forEach { id ->
@@ -183,6 +183,9 @@ class ShellActivity : Activity() {
         if (started) follow()
         arrive()
     }
+
+    /** Steam's sign-in counts also where the phone could not save it: the app goes by the one in memory. */
+    private fun connected(store: Store) = if (store == Store.STEAM) session != null else StoreAccounts.connected(this, store)
 
     /** What a notification about a download opened the app with, until it is done. */
     private var asked: Intent? = null
