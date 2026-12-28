@@ -49,6 +49,13 @@ object Savings {
     /** What the thread in the program [pid] last said of itself: names and numbers, sizes in kilobytes. */
     fun of(context: Context, pid: Int): Map<String, Long> = numbers(File(moved(context), "state-$pid"))
 
+    /** Of what is said of the textures these are numbers of things; all else is a size in kilobytes. */
+    val TEXTURE_COUNTS = setOf("whole", "small", "away", "left", "back", "shrunk")
+
+    /** How many seconds ago that was said, or null where it never was: only a picture sent makes it anew. */
+    fun texturesAge(context: Context, appId: Int): Long? =
+        File(textures(context, appId), "state").lastModified().takeIf { it > 0 }?.let { (System.currentTimeMillis() - it) / 1000 }
+
     /** The same of a game's textures, when Deviant's own Direct3D draws it. */
     fun ofTextures(context: Context, appId: Int): Map<String, Long> = numbers(File(textures(context, appId), "state"))
 

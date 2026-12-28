@@ -2,6 +2,7 @@ package app.gamedeck.play
 
 import android.app.ActivityManager
 import android.content.Context
+import android.os.Debug
 import app.gamedeck.Games
 import app.gamedeck.Savings
 import java.io.File
@@ -22,6 +23,8 @@ object Course {
     private const val FILES = 3
     private const val MAP_EVERY = 30L
     private const val TICKS = 100
+    /** Sizes that are no part of what graphics memory is made of. */
+    private val ELSEWHERE = setOf("taken", "saved", "disk")
 
     /** Programs that are beside every game. */
     private val BESIDE = setOf("explorer.exe", "services.exe", "winedevice.exe", "plugplay.exe", "rpcss.exe", "svchost.exe", "conhost.exe", "gamedeck-wait.exe", "steam.exe", "steamservice.exe", "steamwebhelper.exe")
@@ -48,8 +51,13 @@ object Course {
         context.getSystemService(ActivityManager::class.java).getMemoryInfo(phone)
         val meminfo = read(File("/proc/meminfo"))
         var line = "  ${seconds}s: ${phone.availMem shr 20} MB free, swap ${(number(meminfo, "SwapTotal") - number(meminfo, "SwapFree")) shr 10} of ${number(meminfo, "SwapTotal") shr 10} MB taken"
-        val game = running.filter { it.name.lowercase() !in BESIDE }
-            .map { it to read(File("/proc/${it.pid}/status")) }
+        val programs = running.map { it to read(File("/proc/${it.pid}/status")) }
+        // What the game is not: all the programs of Windows with it, their server, and this process of the app.
+        line += "; all of Windows ${held(programs.map { it.second })} MB, wineserver ${held(listOfNotNull(server()))}"
+        // Going through all of a large program's memory costs, so it is not done at every look.
+        val slowly = seconds - mapped >= if (phone.availMem < phone.totalMem / 4) MAP_EVERY / 3 else MAP_EVERY
+        if (slowly) line += "; app: ${own()}"
+        val game = programs.filter { it.first.name.lowercase() !in BESIDE }
             .maxByOrNull { (_, status) -> number(status, "VmRSS") + number(status, "VmSwap") }
         if (game != null) {
             val (program, status) = game
@@ -65,8 +73,7 @@ object Course {
             last = now
             line += "; ${program.name} ${number(status, "VmRSS") shr 10}+${number(status, "VmSwap") shr 10} MB, ${kept("disk") shr 10} on the disk, " +
                 graphics(context, appId)
-            // Going through all of a large program's memory costs, so it is not done at every look.
-            if (seconds - mapped >= if (phone.availMem < phone.totalMem / 4) MAP_EVERY / 3 else MAP_EVERY) {
+            if (slowly) {
                 mapped = seconds
                 line += "; of kinds: ${kinds(context, process, appId)}"
             }
@@ -78,7 +85,7 @@ object Course {
                 if (keeper.isNotEmpty()) {
                     line += "; keeper: ${(now.wrote - before.wrote) * 1000 / 1024 / passed} MB/s written, ${(now.busy - before.busy) * 100 / passed}% at the disk, " +
                         "${kept("wrote") shr 10} MB in all, ${kept("gap")} ms between writes${if (kept("crowded") == 1L) ", no room to compress" else ""}, " +
-                        "${kept("partly") shr 10} MB partly compressed, read ${kept("read") shr 10}/${kept("alike") shr 10} MB"
+                        "${kept("partly") shr 10} MB partly compressed, read ${kept("read") shr 10} MB in large pieces, ${kept("alike") shr 10} of it in step with the file"
                 }
             }
             val open = open(context, process, appId)
@@ -92,12 +99,31 @@ object Course {
         file(context).writeLasting(kept.joinToString("\n"))
     }
 
-    /** What Deviant's own Direct3D holds, and how that is made up. */
+    /** What programs hold in memory and what of it is compressed, in megabytes, from what the kernel says of each. */
+    private fun held(statuses: List<String>) =
+        "${statuses.sumOf { number(it, "VmRSS") } shr 10}+${statuses.sumOf { number(it, "VmSwap") } shr 10}"
+
+    /** What the kernel says of the server that all Windows programs talk to, which is none of them. */
+    private fun server(): String? = File("/proc").listFiles().orEmpty()
+        .filter { it.name.toIntOrNull() != null }
+        .firstOrNull { process -> read(File(process, "cmdline")).split('\u0000').any { it.endsWith("/wineserver") || it == "wineserver" } }
+        ?.let { read(File(it, "status")) }
+
+    /** What this process, the game's of the app, takes, as Android counts it. */
+    private fun own(): String {
+        val memory = Debug.MemoryInfo()
+        Debug.getMemoryInfo(memory)
+        fun of(name: String) = (memory.getMemoryStat("summary.$name")?.toLongOrNull() ?: 0L) shr 10
+        return "java ${of("java-heap")}, native ${of("native-heap")}, graphics ${of("graphics")}, " +
+            "all ${of("total-pss")} MB, ${of("total-swap")} of that compressed"
+    }
+
+    /** What Deviant's own Direct3D holds, how that is made up, and how old these figures are. */
     private fun graphics(context: Context, appId: Int): String {
         val state = Savings.ofTextures(context, appId)
-        fun of(name: String) = (state[name] ?: 0L) shr 10
-        return "graphics ${of("taken")} (textures ${of("textures")}, targets ${of("targets")}, buffers ${of("buffers")}, staging ${of("staging")}, " +
-            "loose ${of("loosetextures")}+${of("loosebuffers")}+${of("looseshelves")})"
+        val parts = state.filter { (name, size) -> name !in Savings.TEXTURE_COUNTS && name !in ELSEWHERE && size >= 1024 }
+        val age = Savings.texturesAge(context, appId)?.let { " told $it s ago" }.orEmpty()
+        return "graphics ${(state["taken"] ?: 0L) shr 10}$age (${parts.entries.joinToString { "${it.key} ${it.value shr 10}" }})"
     }
 
     /**

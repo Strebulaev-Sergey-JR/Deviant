@@ -110,6 +110,9 @@ class GameActivity : Activity(), Desktop.Events {
     /** Come back to: the game stays stopped until the player is out of the menu. */
     private var waitsForPlayer = false
 
+    /** Whether this screen has been out of sight. */
+    private var wasAway = false
+
     /** From when on a game that was stopped has a picture again. */
     private var pictureFrom = 0L
     private var audio: AudioFocusRequest? = null
@@ -170,6 +173,8 @@ class GameActivity : Activity(), Desktop.Events {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::goBack)
         }
         startForegroundService(Intent(this, GameService::class.java).putExtra(GameService.EXTRA_TITLE, title()))
+        // Getting ready is when most memory is wanted. A moment, for the library to be out of sight first.
+        root.postDelayed(closeLibrary, CLOSE_LIBRARY_AT_START)
         Thread(::prepare, "prepare").start()
     }
 
@@ -223,6 +228,8 @@ class GameActivity : Activity(), Desktop.Events {
         lastRun(this).delete()
         trial?.left()
         trial = null
+        // The library is what is gone back to.
+        root.removeCallbacks(closeLibrary)
         waiting(R.string.closing)
         cancelled = true
         Thread {
@@ -494,8 +501,6 @@ class GameActivity : Activity(), Desktop.Events {
         showControls()
         askForSound()
 
-        root.postDelayed(closeLibrary, CLOSE_LIBRARY_AFTER)
-
         if (!steamStarts) reached(Stage.GAME)
 
         // The player may have left while everything was getting ready.
@@ -530,7 +535,9 @@ class GameActivity : Activity(), Desktop.Events {
     /**
      * The library's process holds its screens and pictures, which the game has better use for. Android
      * starts it again, as it was, when the game is over. A download or a voice call lives in it as
-     * well, and while one goes on, or the player looks at the library, it stays until later.
+     * well, and while one goes on, or the player looks at the library, it stays until later. The
+     * service for messages goes with it: the game has its own chat, and the library starts the
+     * service again when it is back.
      */
     private val closeLibrary = object : Runnable {
         override fun run() {
@@ -538,10 +545,15 @@ class GameActivity : Activity(), Desktop.Events {
             @Suppress("DEPRECATION")
             val busy = manager.getRunningServices(Int.MAX_VALUE).any { it.service.className in LIBRARY_SERVICES }
             if (busy || !visible) {
-                root.postDelayed(this, CLOSE_LIBRARY_AGAIN)
+                // A download that makes way for the game takes a moment to stop.
+                root.postDelayed(this, if (shown) CLOSE_LIBRARY_AGAIN else CLOSE_LIBRARY_AFTER)
                 return
             }
             if (ChatWatch.running(this@GameActivity)) {
+                // Stopped first, or Android would start the library anew for it.
+                ChatWatch.stop(this@GameActivity)
+                // Messages that come while the game still gets ready are told of by its own chat.
+                social?.listen()
                 // Or the service would take this end for one that Android made to save battery, and warn of it.
                 ChatAlerts.waiting(this@GameActivity, false)
                 Report.messagesClosed = true
@@ -902,6 +914,7 @@ class GameActivity : Activity(), Desktop.Events {
         // It stays stopped on the way out.
         waitsForPlayer = false
         closeMenu()
+        root.removeCallbacks(closeLibrary)
         startActivity(Intent(this, ShellActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
     }
 
@@ -939,6 +952,7 @@ class GameActivity : Activity(), Desktop.Events {
     /** [programs] is false where the Windows programs running are not this game's. */
     private fun leave(programs: Boolean = true) {
         runOnUiThread {
+            root.removeCallbacks(closeLibrary)
             stopService(Intent(this, GameService::class.java))
             if (programs) WinePrograms.signal(OsConstants.SIGKILL)
             finish()
@@ -1089,7 +1103,7 @@ class GameActivity : Activity(), Desktop.Events {
             coverControls()
         }
         // The app may have been looked at meanwhile: its memory is taken back for the game.
-        if (shown) {
+        if (shown || wasAway) {
             root.removeCallbacks(closeLibrary)
             root.postDelayed(closeLibrary, CLOSE_LIBRARY_AFTER)
         }
@@ -1118,6 +1132,7 @@ class GameActivity : Activity(), Desktop.Events {
     /** A game nobody is looking at is stopped where it is, so it neither plays sound nor drains the battery. */
     override fun onStop() {
         visible = false
+        wasAway = true
         count()
         social?.hidden()
         screenPad?.release()
@@ -1253,6 +1268,7 @@ class GameActivity : Activity(), Desktop.Events {
         private const val OFTEN = 3_000L
         private const val SELDOM = 10_000L
         private const val SETTLED_AFTER = 30L
+        private const val CLOSE_LIBRARY_AT_START = 3_000L
         private const val CLOSE_LIBRARY_AFTER = 10_000L
         private const val CLOSE_LIBRARY_AGAIN = 60_000L
         private const val LISTEN_AFTER = 5_000L
