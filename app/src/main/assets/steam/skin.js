@@ -248,9 +248,10 @@
         var style = getComputedStyle(element);
         if (style.display === 'none' || /absolute|fixed/.test(style.position)) return false;
         if (something || style.backgroundImage.indexOf('url(') >= 0) return true;
-        // A height written on the block itself is kept: something measures by it.
+        // A height written on the block itself is kept: something measures by it. Where money is paid or
+        // things change hands, a block that is still empty may be about to get a graph or a form.
         var height = element.offsetHeight;
-        if (height > 24 && height < 400 && !element.style.height) element.classList.add('dv-empty');
+        if (!careful && height > 24 && height < 400 && !element.style.height) element.classList.add('dv-empty');
         return false;
     }
 
