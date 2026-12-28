@@ -609,6 +609,7 @@ class GameActivity : Activity(), Desktop.Events {
             } else {
                 val programs = WinePrograms.alive()
                 Report.sample(this, seconds, programs)
+                Course.sample(this, seconds, programs, appId)
                 Pace.sample(this, seconds)
                 presses.news()?.let { Report.pressed(this, it) }
                 if (rate.look()) runOnUiThread(::askForRate)

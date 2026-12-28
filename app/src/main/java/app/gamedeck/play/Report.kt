@@ -87,6 +87,7 @@ object Report {
         file(context).writeText("$appId\n${command.joinToString(" ")}$without$scripts\nSettings: $chosen\n${if (Pace.detailed(context)) "Detailed data was collected\n" else ""}${free(context)} MB of memory were free before it")
         samples(context).delete()
         presses(context).delete()
+        Course.started(context)
         Pace.started(context)
     }
 
@@ -197,6 +198,7 @@ object Report {
         section("Own", log?.let { file -> tail(file, OWN_LINES, 220, alike = 2, kind = ::opening) { it.startsWith("gamedeck: ") && !it.startsWith(SCRIPTS) && !DULL.containsMatchIn(it) && !DRIVERS.containsMatchIn(it) && !CHIP.containsMatchIn(it) } }.orEmpty().map { "  " + it.removePrefix("gamedeck: ") })
         section("Buttons", presses(context).takeIf { it.isFile }?.readLines().orEmpty().take(PRESS_LINES))
         val appId = started.substringBefore('\n').toIntOrNull() ?: 0
+        section("Course", Course.lines(context))
         section("Memory", samples(context).takeIf { it.isFile }?.readLines().orEmpty().takeLast(MEMORY_LINES))
         section("Memory exactly", exactly(context, appId))
         section("Steam for this game", steamState(context, appId))

@@ -1,0 +1,108 @@
+package app.gamedeck.play
+
+import android.app.ActivityManager
+import android.content.Context
+import app.gamedeck.Games
+import app.gamedeck.Savings
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+
+/**
+ * How a run went from its start to its end, a line each time it is looked: what memory the game
+ * takes and what is left, what it reads, how long its pages kept it waiting and which of its files it
+ * has open. A game that stands at a loading screen, or that Android ends for want of memory, says
+ * none of this itself. Looked only where detailed data is asked for.
+ */
+object Course {
+    /** The beginning and the end say most: what is between them is thinned as a run gets long. */
+    private const val MOST = 32
+    private const val FIRST = 6
+    private const val LAST = 14
+    private const val FILES = 3
+    private const val TICKS = 100
+
+    /** Programs that are beside every game. */
+    private val BESIDE = setOf("explorer.exe", "services.exe", "winedevice.exe", "plugplay.exe", "rpcss.exe", "svchost.exe", "conhost.exe", "gamedeck-wait.exe", "steam.exe", "steamservice.exe", "steamwebhelper.exe")
+
+    /** Counters of a program that only grow, of which what was added since the last look is told. */
+    private class Seen(val pid: Int, val at: Long, val faults: Long, val read: Long, val disk: Long, val ticks: Long)
+
+    private var last: Seen? = null
+
+    private fun file(context: Context) = File(context.filesDir, "course")
+
+    fun started(context: Context) {
+        last = null
+        file(context).delete()
+    }
+
+    fun lines(context: Context): List<String> = read(file(context)).lines().filter { it.isNotBlank() }
+
+    fun sample(context: Context, seconds: Long, running: List<WineProgram>, appId: Int) {
+        if (!Pace.detailed(context)) return
+        val phone = ActivityManager.MemoryInfo()
+        context.getSystemService(ActivityManager::class.java).getMemoryInfo(phone)
+        val meminfo = read(File("/proc/meminfo"))
+        var line = "  ${seconds}s: ${phone.availMem shr 20} MB free, swap ${(number(meminfo, "SwapTotal") - number(meminfo, "SwapFree")) shr 10} of ${number(meminfo, "SwapTotal") shr 10} MB taken"
+        val game = running.filter { it.name.lowercase() !in BESIDE }
+            .map { it to read(File("/proc/${it.pid}/status")) }
+            .maxByOrNull { (_, status) -> number(status, "VmRSS") + number(status, "VmSwap") }
+        if (game != null) {
+            val (program, status) = game
+            val process = File("/proc/${program.pid}")
+            // What the kernel counts for a process, after its name in brackets: the state comes first.
+            val counted = read(File(process, "stat")).substringAfterLast(") ").split(' ')
+            fun counter(at: Int) = counted.getOrNull(at)?.toLongOrNull() ?: 0L
+            val io = read(File(process, "io"))
+            val now = Seen(program.pid, System.nanoTime() / 1_000_000, counter(9), number(io, "rchar"), number(io, "read_bytes"), counter(11) + counter(12))
+            val before = last?.takeIf { it.pid == program.pid }
+            last = now
+            line += "; ${program.name} ${number(status, "VmRSS") shr 10}+${number(status, "VmSwap") shr 10} MB, ${(Savings.of(context, program.pid)["disk"] ?: 0L) shr 10} on the disk, " +
+                "graphics ${(Savings.ofTextures(context, appId)["taken"] ?: 0L) shr 10}"
+            if (before != null) {
+                val passed = maxOf(now.at - before.at, 1)
+                line += "; since: read ${(now.read - before.read) shr 20} MB, ${(now.disk - before.disk) shr 20} from the disk, " +
+                    "${now.faults - before.faults} pages waited for, cpu ${(now.ticks - before.ticks) * 1000 * 100 / TICKS / passed}%"
+            }
+            val open = open(context, process, appId)
+            if (open.isNotEmpty()) line += "; open: $open"
+        }
+        val all = lines(context) + line
+        val kept = if (all.size <= MOST) all else {
+            val between = all.subList(FIRST, all.size - LAST).filterIndexed { n, _ -> n % 2 == 0 }
+            all.take(FIRST) + between + all.takeLast(LAST)
+        }
+        file(context).writeText(kept.joinToString("\n"))
+    }
+
+    /** The largest of the game's own files that a program has open, and how far into them it is where that is told. */
+    private fun open(context: Context, process: File, appId: Int): String {
+        if (appId <= 0) return ""
+        val folder = Games.folder(context, appId).canonicalPath + "/"
+        val found = File(process, "fd").listFiles().orEmpty().mapNotNull { descriptor ->
+            val target = try {
+                Files.readSymbolicLink(descriptor.toPath()).toString()
+            } catch (e: IOException) {
+                return@mapNotNull null
+            }
+            if (!target.startsWith(folder) && !target.startsWith(Games.folder(context, appId).path + "/")) return@mapNotNull null
+            val file = File(target)
+            val size = file.length()
+            val place = read(File(process, "fdinfo/${descriptor.name}")).lineSequence().firstOrNull { it.startsWith("pos:") }?.substringAfter(':')?.trim()?.toLongOrNull() ?: 0L
+            Triple(file.name, size, place)
+        }.distinctBy { it.first }
+        val largest = found.sortedByDescending { it.second }.take(FILES)
+            .joinToString { (name, size, place) -> "$name ${size shr 20} MB" + if (place > 0 && size > 0) " at ${place * 100 / size}%" else "" }
+        return if (found.size > FILES) "$largest and ${found.size - FILES} more" else largest
+    }
+
+    private fun number(text: String, name: String) = text.lineSequence().firstOrNull { it.startsWith("$name:") }
+        ?.filter(Char::isDigit)?.toLongOrNull() ?: 0L
+
+    private fun read(file: File) = try {
+        file.readText()
+    } catch (e: IOException) {
+        ""
+    }
+}
