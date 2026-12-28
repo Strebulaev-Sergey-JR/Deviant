@@ -27,7 +27,7 @@ object Course {
     private val BESIDE = setOf("explorer.exe", "services.exe", "winedevice.exe", "plugplay.exe", "rpcss.exe", "svchost.exe", "conhost.exe", "gamedeck-wait.exe", "steam.exe", "steamservice.exe", "steamwebhelper.exe")
 
     /** Counters of a program that only grow, of which what was added since the last look is told. */
-    private class Seen(val pid: Int, val at: Long, val faults: Long, val read: Long, val disk: Long, val ticks: Long)
+    private class Seen(val pid: Int, val at: Long, val faults: Long, val read: Long, val disk: Long, val ticks: Long, val wrote: Long, val busy: Long)
 
     private var last: Seen? = null
     private var mapped = -MAP_EVERY
@@ -58,10 +58,12 @@ object Course {
             val counted = read(File(process, "stat")).substringAfterLast(") ").split(' ')
             fun counter(at: Int) = counted.getOrNull(at)?.toLongOrNull() ?: 0L
             val io = read(File(process, "io"))
-            val now = Seen(program.pid, System.nanoTime() / 1_000_000, counter(9), number(io, "rchar"), number(io, "read_bytes"), counter(11) + counter(12))
+            val keeper = Savings.of(context, program.pid)
+            fun kept(name: String) = keeper[name] ?: 0L
+            val now = Seen(program.pid, System.nanoTime() / 1_000_000, counter(9), number(io, "rchar"), number(io, "read_bytes"), counter(11) + counter(12), kept("wrote"), kept("busy"))
             val before = last?.takeIf { it.pid == program.pid }
             last = now
-            line += "; ${program.name} ${number(status, "VmRSS") shr 10}+${number(status, "VmSwap") shr 10} MB, ${(Savings.of(context, program.pid)["disk"] ?: 0L) shr 10} on the disk, " +
+            line += "; ${program.name} ${number(status, "VmRSS") shr 10}+${number(status, "VmSwap") shr 10} MB, ${kept("disk") shr 10} on the disk, " +
                 graphics(context, appId)
             // Going through all of a large program's memory costs, so it is not done at every look.
             if (seconds - mapped >= if (phone.availMem < phone.totalMem / 4) MAP_EVERY / 3 else MAP_EVERY) {
@@ -72,6 +74,12 @@ object Course {
                 val passed = maxOf(now.at - before.at, 1)
                 line += "; since: read ${(now.read - before.read) shr 20} MB, ${(now.disk - before.disk) shr 20} from the disk, " +
                     "${now.faults - before.faults} pages waited for, cpu ${(now.ticks - before.ticks) * 1000 * 100 / TICKS / passed}%"
+                // Said here as well as for a report: that one cannot ask a game that Android has ended.
+                if (keeper.isNotEmpty()) {
+                    line += "; keeper: ${(now.wrote - before.wrote) * 1000 / 1024 / passed} MB/s written, ${(now.busy - before.busy) * 100 / passed}% at the disk, " +
+                        "${kept("wrote") shr 10} MB in all, ${kept("gap")} ms between writes${if (kept("crowded") == 1L) ", no room to compress" else ""}, " +
+                        "${kept("partly") shr 10} MB partly compressed, read ${kept("read") shr 10}/${kept("alike") shr 10} MB"
+                }
             }
             val open = open(context, process, appId)
             if (open.isNotEmpty()) line += "; open: $open"
