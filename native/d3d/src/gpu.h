@@ -199,6 +199,15 @@ public:
     std::atomic<bool> lost = false;
     // Whether there are images that other devices see as well.
     std::atomic<bool> shares = false;
+    // The phone has hardly any memory to spare, as the store of textures last found it.
+    std::atomic<bool> tight = false;
+    // What is in memory only until the chip has copied it.
+    VkDeviceSize staged() {
+        Guard guard(stagingLock_);
+        VkDeviceSize all = 0;
+        for (auto& b : staging_) all += b->size;
+        return all;
+    }
 
     // ---- Memory ----
     // Unless it may [grow], only what is there already is given out.

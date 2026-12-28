@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 namespace gd {
 namespace {
@@ -33,6 +34,24 @@ uint64_t setting(const char* name, uint64_t otherwise) {
     char value[24] = {};
     DWORD length = GetEnvironmentVariableA(name, value, sizeof value);
     return length && length < sizeof value ? strtoull(value, nullptr, 10) : otherwise;
+}
+
+// Whether the phone, not only the chip, is nearly out of memory: what it keeps compressed is nearly
+// full, or little is free. Android does not refuse memory then, so nothing else would tell.
+bool phoneShort() {
+    HANDLE file = CreateFileA("Z:\\proc\\meminfo", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    char text[2048] = {};
+    DWORD length = 0;
+    const bool read = ReadFile(file, text, sizeof text - 1, &length, nullptr);
+    CloseHandle(file);
+    if (!read) return false;
+    auto of = [&](const char* name) -> uint64_t {
+        const char* at = strstr(text, name);
+        return at ? strtoull(at + strlen(name), nullptr, 10) : 0;
+    };
+    const uint64_t total = of("MemTotal:"), available = of("MemAvailable:"), swap = of("SwapTotal:");
+    return (available && available < total / 6) || (swap && of("SwapFree:") < swap / 3);
 }
 
 // ---- The smaller kind ----
@@ -793,6 +812,7 @@ void Store::look(Renderer& r, ULONGLONG now) {
     else if (!hurried_ && patience_ > 1 && now - hurriedAt_ >= 30000) patience_ /= 2, hurriedAt_ = now;
     if (hurried_) hurriedAt_ = now;
     hurried_ = 0;
+    if (now - phoneAt_ >= 1000) phoneAt_ = now, gpu_.tight = phoneShort();
 
     std::vector<Ref<Image>> save, leave;
     VkDeviceSize whole = 0, have = 0;
@@ -804,6 +824,8 @@ void Store::look(Renderer& r, ULONGLONG now) {
         ULONGLONG idle = (above ? idle_ / 4 : idle_) * patience_;
         // One that is needed goes before all that are not.
         if (shortAt_ && now - shortAt_ < SHORT_FOR) idle = std::min<ULONGLONG>(idle, 1000);
+        // Where the phone is short, what has not been looked at for some pictures goes as well.
+        else if (gpu_.tight) idle = std::min<ULONGLONG>(idle, 5000);
         for (Image* i : images_) {
             Keep& k = *i->keep;
             whole += k.size;
