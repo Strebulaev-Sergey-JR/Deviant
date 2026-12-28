@@ -124,7 +124,51 @@ bool waits(const char* function) {
 
 uint64_t inHundredths(uint64_t part, uint64_t all) { return all ? (part * 100 + all / 2) / all : 0; }
 
+// Whether the program can run what is at that address.
+bool runs(uint64_t address) {
+    MEMORY_BASIC_INFORMATION info;
+    if (NtQueryVirtualMemory(nt::PROCESS, reinterpret_cast<void*>(address), 0, &info, sizeof(info), nullptr)) return false;
+    constexpr DWORD EXECUTABLE = PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+    return info.State == MEM_COMMIT && info.Protect & EXECUTABLE && !(info.Protect & PAGE_GUARD);
+}
+
 }  // namespace
+
+void tellLost(const State& state) {
+    // A program may try this out and catch it, again and again.
+    static uint32_t told = 0;
+    if (__atomic_fetch_add(&told, 1, __ATOMIC_RELAXED) >= 2) return;
+    const uint64_t stack = state.gpr[4] & ~7ull, from = stack - 8;
+    MEMORY_BASIC_INFORMATION info;
+    uint64_t to = from;
+    if (!NtQueryVirtualMemory(nt::PROCESS, reinterpret_cast<void*>(from), 0, &info, sizeof(info), nullptr) && info.State == MEM_COMMIT
+        && !(info.Protect & (PAGE_NOACCESS | PAGE_GUARD))) {
+        to = uint64_t(info.BaseAddress) + info.RegionSize;
+    }
+    const auto* const words = reinterpret_cast<const uint64_t*>(from);
+    const size_t count = std::min<size_t>((to - from) / 8, 512);
+    {
+        Line line;
+        // The first word is the one below the stack: a return that led here has just taken it.
+        (line << "cpu: came to no code at ").hex(state.pc) << ", stack at ";
+        line.hex(stack) << " holds";
+        for (size_t n = 0; n < count && n < 5; n++) (line << " ").hex(words[n]);
+    }
+    Line line;
+    line << "cpu: calls on its stack:";
+    for (size_t n = 1, found = 0; n < count && found < 7; n++) {
+        if (!runs(words[n])) continue;
+        const uint64_t module = moduleOf(words[n]);
+        line << (found++ ? ", " : " ");
+        if (module) {
+            name(line, module);
+            (line << "+").hex(words[n] - module);
+        } else {
+            line << "made at run time ";
+            line.hex(words[n]);
+        }
+    }
+}
 
 Watch::Watch() {
     // For the test, which does not run for minutes.

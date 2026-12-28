@@ -13,6 +13,10 @@ namespace cpu {
 State* stateAt(const void* teb);
 #endif
 
+// The program came to an address where there is no code: tells where it was, and which calls its stack
+// still holds, for what Wine's debugger says of such a crash leads nowhere.
+void tellLost(const State& state);
+
 // Now and then this looks where the two busiest threads are. That stops them for a moment, so it is done
 // a few hundred times in a row and only a few times in all, once a game had the time to get going.
 class Watch {

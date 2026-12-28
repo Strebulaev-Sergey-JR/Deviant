@@ -122,7 +122,10 @@ void stopped(State& state, Stop stop) {
             break;
         default: {
             uint8_t byte;
-            if (!pages().read(state.pc, &byte, 1)) raise(state, STATUS_ACCESS_VIOLATION, 2, 8, state.pc);
+            if (!pages().read(state.pc, &byte, 1)) {
+                tellLost(state);
+                raise(state, STATUS_ACCESS_VIOLATION, 2, 8, state.pc);
+            }
             complain(state.pc);
             raise(state, STATUS_ILLEGAL_INSTRUCTION);
         }
