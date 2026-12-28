@@ -19,10 +19,17 @@ saved to your pictures or downloads.
 - **Steam:** sign-in, library, downloads, cloud saves, achievements, store, community and chat. Your
   password is encrypted and sent only to Steam.
 - **GOG and Epic:** sign-in, library, downloads and their websites, if you connect them.
+- **Voice talks and calls:** they are those of Steam's chat, and their sound goes through Steam.
 - **GitHub:** checking for and downloading new versions of Deviant and the Windows support.
 - **The report service:** only when you send a report.
 
 The stores and the games you play have their own privacy rules. A game may connect to its own servers.
+
+## Microphone
+
+Deviant asks for the microphone only to talk or call in Steam's chat. It is given to Steam's pages and
+to no others, and the camera is never given. A talk goes on while you play or use other apps, with a
+notification that lets you end it. Deviant does not record or keep what is said.
 
 ## Problem reports
 

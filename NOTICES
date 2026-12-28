@@ -1,5 +1,9 @@
 Third-party components in the Deviant application
 
+AndroidX WebKit, ProfileInstaller and SwipeRefreshLayout
+Copyright The Android Open Source Project
+Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+
 ZXing core
 Copyright ZXing authors
 Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
@@ -58,7 +62,15 @@ Wine      https://github.com/amphora-dev/proton-wine/tree/ef4ea8d32f17a30949a59d
 VKD3D-Proton  https://github.com/HansKristian-Work/vkd3d-proton (commit 30b0eb9bc12dc9f40e1a33a2be8c87cf0846447b)
 FFmpeg    https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz
 GStreamer https://gstreamer.freedesktop.org/src/ (version 1.26.1)
-The others, with every change made to them, are named by the recipes above.
+The others, with every change that the recipes make to them, are named by the recipes above.
+
+Deviant's own changes to these parts, applied after those of the recipes by .github/workflows/runtime.yml:
+Wine          native/wine: the *.patch files, and the sources built into Wine (keeper.c, keeper.h,
+              server, wineaaudio.drv, winegstreamer)
+Turnip        native/turnip: the *.patch files
+OpenGL (Mesa) native/opengl: shaders-are-kept.patch and disk_cache_file.c
+All of it is at https://github.com/Strebulaev-Sergey-JR/Deviant; each patch says at its head what it
+changes. runtime.yml also changes how some parts are compiled, and leaves DXVK and FEX out.
 
 The Steam client is not distributed by Deviant: the app downloads Valve's installer from Valve's servers
 when the player asks for it.
