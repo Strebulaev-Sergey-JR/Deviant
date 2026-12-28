@@ -42,11 +42,6 @@ object Imports {
     /** The number of the game that was added last, or 0. */
     @Volatile var finished = 0
 
-    private var worker: Thread? = null
-
-    @Volatile var cancelled = false
-        private set
-
     val permille get() = if (total > 0) (done * 1000 / total).toInt().coerceIn(0, 1000) else 0
 
     fun publish(done: Long, total: Long, speed: Long = 0, waiting: Boolean = false) {
@@ -63,39 +58,57 @@ object Imports {
         main.post { listener?.invoke() }
     }
 
-    /** Brings the job's files on a thread of its own, if none does yet. [ended] is told on the main thread. */
+    /** The threads that work or are still ending, the latest last. */
+    private val workers = ArrayList<Thread>()
+    private val stopped = HashSet<Thread>()
+
+    /**
+     * Brings the job's files on a thread of its own, after any before it has ended. [ended] is told
+     * on the main thread, unless another has been started meanwhile.
+     */
     @Synchronized
     internal fun work(runner: ImportRunner, ended: () -> Unit) {
-        val before = worker
-        cancelled = false
-        worker = Thread({
-            // One that was told to stop writes its last first.
-            before?.join()
-            runner.run()
+        workers.removeAll { !it.isAlive }
+        stopped.retainAll(workers.toSet())
+        val before = workers.toList()
+        val mine = Thread({
+            try {
+                // One that was told to stop writes its last first.
+                before.forEach { it.join() }
+                runner.run()
+            } catch (e: InterruptedException) {
+                // Stopped while it waited.
+            }
             changed()
-            main.post(ended)
-        }, "import").also { it.start() }
+        }, "import")
+        workers += mine
+        mine.start()
+        Thread {
+            runCatching { mine.join() }
+            main.post { if (latest(mine)) ended() }
+        }.start()
     }
 
     @Synchronized
-    fun running() = worker?.isAlive == true
+    private fun latest(thread: Thread) = workers.lastOrNull() === thread
+
+    @Synchronized
+    fun running() = workers.lastOrNull()?.let { it.isAlive && it !in stopped } == true
 
     /** Stops the work, which goes on where it was with the next [ImportService.start]. */
     @Synchronized
     fun stop() {
-        worker?.interrupt()
+        stopped += workers
+        workers.forEach { it.interrupt() }
     }
 
     /** Calls the job off, with what there is of its files. */
     @Synchronized
     fun cancel(context: Context) {
-        if (running()) {
-            cancelled = true
-            worker?.interrupt()
-        } else {
-            ImportJob.end(context)
-            changed()
-        }
+        val all = workers.toList()
+        stop()
+        ImportJob.end(context) { all.forEach { it.join() } }
+        changed()
         context.getSystemService(JobScheduler::class.java).cancel(ImportService.NOTICE)
     }
 }
@@ -113,13 +126,21 @@ class ImportService : Service() {
         channel(this)
         val manager = getSystemService(NotificationManager::class.java)
         val runner = ImportRunner(this) { manager.notify(NOTICE, it) }
-        startForeground(NOTICE, runner.notice(0), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        try {
+            startForeground(NOTICE, runner.notice(0), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } catch (e: IllegalStateException) {
+            // Android gives no more time today: the page offers to go on.
+            hold(this)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (!Imports.running()) Imports.work(runner) { stopSelf() }
         return START_NOT_STICKY
     }
 
     // Android allows such work for some hours a day; what is there stays, and goes on the next time.
     override fun onTimeout(startId: Int, fgsType: Int) {
+        hold(this)
         Imports.stop()
         stopSelf()
     }
@@ -127,6 +148,12 @@ class ImportService : Service() {
     companion object {
         const val CHANNEL = "import"
         const val NOTICE = 0x0171
+
+        /** Marks the job as stopped until the player lets it go on. */
+        fun hold(context: Context) {
+            ImportJob.current(context)?.let { ImportJob.update(context, it.copy(paused = true)) }
+            Imports.changed()
+        }
 
         fun channel(context: Context) = context.getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, context.getString(R.string.import_channel), NotificationManager.IMPORTANCE_LOW),
@@ -140,13 +167,14 @@ class ImportService : Service() {
                 // A transfer that the player asked for is not cut off after some hours.
                 val network = NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 if (!job.mobile) network.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
-                context.getSystemService(JobScheduler::class.java).schedule(
+                val scheduled = context.getSystemService(JobScheduler::class.java).schedule(
                     JobInfo.Builder(NOTICE, ComponentName(context, ImportTransfer::class.java))
                         .setUserInitiated(true)
                         .setRequiredNetwork(network.build())
                         .setEstimatedNetworkBytes(job.size.coerceAtLeast(1), JobInfo.NETWORK_BYTES_UNKNOWN.toLong())
                         .build(),
                 )
+                if (scheduled != JobScheduler.RESULT_SUCCESS) hold(context)
             } else {
                 context.startForegroundService(Intent(context, ImportService::class.java))
             }
@@ -180,6 +208,9 @@ class ImportTransfer : JobService() {
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && params.stopReason == JobParameters.STOP_REASON_USER) {
+            ImportService.hold(this)
+        }
         Imports.stop()
         // What the player stopped stays stopped until they ask again.
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.S || params.stopReason != JobParameters.STOP_REASON_USER

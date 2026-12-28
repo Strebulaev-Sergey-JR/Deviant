@@ -845,4 +845,9 @@
     <string name="own_error_torrent">无法读取此种子。请检查链接或文件。</string>
     <string name="own_error_torrent_silent">没有人发来文件列表。请稍后重试。</string>
     <string name="own_speed">%1$s/秒</string>
+    <string name="own_error_too_big">文件过多，或比标明的更大。</string>
+    <string name="own_where">将复制到本应用的存储空间。</string>
+    <string name="own_install_question">安装程序已关闭。安装完成了吗？</string>
+    <string name="own_install_yes">已完成</string>
+    <string name="own_install_no">未完成，撤销</string>
 </resources>

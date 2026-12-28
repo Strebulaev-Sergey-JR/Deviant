@@ -50,6 +50,7 @@ object Torrents {
             val error = error_code()
             val params = add_torrent_params.load_torrent_buffer(byte_vector(bytes), error)
             if (error.value() != 0) refuse()
+            noWebRtc(params)
             params
         }
         return content(params)
@@ -81,13 +82,17 @@ object Torrents {
         val error = error_code()
         val params = libtorrent.parse_magnet_uri(link, error)
         if (error.value() != 0) refuse()
-        // WebRTC trackers would have a third party's server told of the phone.
+        noWebRtc(params)
+        return params
+    }
+
+    // WebRTC trackers would have a third party's server told of the phone.
+    private fun noWebRtc(params: add_torrent_params) {
         val trackers = params.getTrackers()
         if (trackers.any { it.startsWith("ws", ignoreCase = true) }) {
             params.setTrackers(string_vector(trackers.filterNot { it.startsWith("ws", ignoreCase = true) }))
             params.setTracker_tiers(int_vector())
         }
-        return params
     }
 
     internal fun read(saved: ByteArray): add_torrent_params {

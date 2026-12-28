@@ -853,4 +853,9 @@
     <string name="own_error_torrent">This is not a torrent that can be read. Check the link or the file.</string>
     <string name="own_error_torrent_silent">Nobody answered with the list of files. Try again later.</string>
     <string name="own_speed">%1$s/s</string>
+    <string name="own_error_too_big">The files are too many or larger than they say.</string>
+    <string name="own_where">It will be copied into this app’s storage.</string>
+    <string name="own_install_question">The installer was closed. Had it finished?</string>
+    <string name="own_install_yes">It had finished</string>
+    <string name="own_install_no">No, undo</string>
 </resources>

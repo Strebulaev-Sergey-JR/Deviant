@@ -150,7 +150,7 @@ object Games {
     }
 
     /** With [keep], what the game saved in its own folder stays on the phone and comes back with the next download. */
-    fun delete(context: Context, appId: Int, keep: Boolean = true) {
+    fun delete(context: Context, appId: Int, keep: Boolean = true, replaced: Boolean = false) {
         if (keep) putBy(context, appId) else kept(context, appId).deleteRecursively()
         // Saves that Steam brought to its cloud from the game's folder must not count as removed by the game.
         SteamAccount.root(context).listFiles().orEmpty().forEach { SaveSync.forget(File(it, "$appId/saves"), "%gameinstall%") }
@@ -159,7 +159,8 @@ object Games {
         File(context.filesDir, "games").listFiles().orEmpty().filter { it.isFile && it.name.startsWith("$appId.") }.forEach { it.delete() }
         DownloadQueue.setCheck(context, appId, false)
         Parts.forget(context, appId)
-        if (OwnRules.own(appId)) LocalLibrary.deleted(context, appId)
+        // One that another copy of it takes the place of keeps its entry, and with it its cover.
+        if (OwnRules.own(appId) && !replaced) LocalLibrary.deleted(context, appId)
         SteamChoice.forget(context, appId)
         Wine.forget(context, appId)
         CSharp.forget(context, appId)

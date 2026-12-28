@@ -845,4 +845,9 @@
     <string name="own_error_torrent">읽을 수 없는 토렌트입니다. 링크나 파일을 확인하세요.</string>
     <string name="own_error_torrent_silent">파일 목록을 보내 준 곳이 없습니다. 나중에 다시 시도하세요.</string>
     <string name="own_speed">%1$s/초</string>
+    <string name="own_error_too_big">파일이 너무 많거나 표시된 것보다 큽니다.</string>
+    <string name="own_where">앱 저장 공간으로 복사됩니다.</string>
+    <string name="own_install_question">설치 프로그램이 닫혔습니다. 설치가 끝났었나요?</string>
+    <string name="own_install_yes">끝났었습니다</string>
+    <string name="own_install_no">아니요, 되돌리기</string>
 </resources>

@@ -845,4 +845,9 @@
     <string name="own_error_torrent">Ce torrent ne peut pas être lu. Vérifiez le lien ou le fichier.</string>
     <string name="own_error_torrent_silent">Personne n’a envoyé la liste des fichiers. Réessayez plus tard.</string>
     <string name="own_speed">%1$s/s</string>
+    <string name="own_error_too_big">Les fichiers sont trop nombreux ou plus gros qu’annoncé.</string>
+    <string name="own_where">Le jeu sera copié dans le stockage de l’application.</string>
+    <string name="own_install_question">Le programme d’installation a été fermé. Avait-il terminé ?</string>
+    <string name="own_install_yes">Il avait terminé</string>
+    <string name="own_install_no">Non, annuler</string>
 </resources>

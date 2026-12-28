@@ -228,10 +228,12 @@ class GamePage(
         val installed = onPhone(game)
         val copying = job?.stage == ImportJob.Stage.COPYING
         val torrent = copying && job?.kind == ImportJob.TORRENT
+        // Android has had enough of it, or it was stopped: it goes on when asked.
+        val stopped = copying && job != null && (job.paused || !torrent && !Imports.running())
         view<View>(R.id.game_action).apply {
             val (icon, words) = when {
                 job == null -> R.drawable.ic_play to R.string.play
-                torrent && job.paused -> R.drawable.ic_download to R.string.resume
+                stopped -> R.drawable.ic_download to R.string.resume
                 torrent -> R.drawable.ic_pause to R.string.pause
                 copying -> R.drawable.ic_timer to R.string.own_adding
                 job.stage == ImportJob.Stage.FAILED -> R.drawable.ic_refresh to R.string.try_again
@@ -241,7 +243,7 @@ class GamePage(
             view<ImageView>(R.id.game_action_icon).setImageResource(icon)
             view<TextView>(R.id.game_action_words).setText(words)
             contentDescription = activity.getString(words)
-            isEnabled = if (job == null) installed && deleting != game.appId else !copying || torrent
+            isEnabled = if (job == null) installed && deleting != game.appId else !copying || stopped || torrent
         }
         for (id in listOf(R.id.game_cloud, R.id.game_send, R.id.game_clash, R.id.game_sign_in, R.id.game_update, R.id.game_fit)) {
             view<View>(id).visibility = View.GONE
@@ -254,7 +256,8 @@ class GamePage(
         val status = when {
             job == null -> if (installed) activity.getString(R.string.own_saves_here) else null
             torrent && job.paused -> activity.getString(R.string.download_paused)
-            torrent && Imports.waiting -> activity.getString(R.string.download_waiting)
+            // Android holds a transfer back until there is a network it may use.
+            torrent && (Imports.waiting || !Imports.running()) -> activity.getString(R.string.download_waiting)
             copying && Imports.total > 0 -> listOfNotNull(
                 "${activity.size(Imports.done)} / ${activity.size(Imports.total)}",
                 activity.getString(R.string.percent, Imports.permille / 10),

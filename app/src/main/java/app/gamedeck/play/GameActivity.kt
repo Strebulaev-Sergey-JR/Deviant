@@ -159,6 +159,7 @@ class GameActivity : Activity(), Desktop.Events {
                 insets
             }
         }
+        if (installing) mark(ImportJob.STARTED)
         status = layoutInflater.inflate(R.layout.game_status, root, false)
         status.findViewById<TextView>(R.id.start_name).text = title()
         status.findViewById<View>(R.id.start_cancel).setOnClickListener { cancelStart() }
@@ -183,7 +184,12 @@ class GameActivity : Activity(), Desktop.Events {
 
     /** Called off: what the installer has made so far is not to be taken for a game. */
     private fun calledOff() {
-        if (installing) ImportJob.current(this)?.let { File(it.folder(this), ImportJob.CALLED_OFF).createNewFile() }
+        if (installing) mark(ImportJob.CALLED_OFF)
+    }
+
+    /** Notes for the app's process what became of the installer. */
+    private fun mark(name: String) {
+        ImportJob.current(this)?.let { File(it.folder(this), name).createNewFile() }
     }
 
     private fun say(text: String) = runOnUiThread {
@@ -543,6 +549,7 @@ class GameActivity : Activity(), Desktop.Events {
             if (installing) {
                 // An installer often hands over to another program and ends before the work is done.
                 while (WinePrograms.installing()) Thread.sleep(1000)
+                mark(ImportJob.ENDED)
                 lastRun(this).delete()
                 leave()
                 return@Thread

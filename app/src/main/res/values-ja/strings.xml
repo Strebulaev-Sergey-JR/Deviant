@@ -845,4 +845,9 @@
     <string name="own_error_torrent">このトレントは読めません。リンクかファイルを確認してください。</string>
     <string name="own_error_torrent_silent">ファイル一覧が届きませんでした。後でもう一度お試しください。</string>
     <string name="own_speed">%1$s/秒</string>
+    <string name="own_error_too_big">ファイルが多すぎるか、表示より大きいサイズです。</string>
+    <string name="own_where">アプリの保存領域にコピーされます。</string>
+    <string name="own_install_question">インストーラーが閉じられました。完了していましたか？</string>
+    <string name="own_install_yes">完了していた</string>
+    <string name="own_install_no">いいえ、元に戻す</string>
 </resources>

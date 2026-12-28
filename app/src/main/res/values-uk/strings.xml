@@ -845,4 +845,9 @@
     <string name="own_error_torrent">Такий торрент прочитати неможливо. Перевірте посилання або файл.</string>
     <string name="own_error_torrent_silent">Список файлів ніхто не надіслав. Повторіть пізніше.</string>
     <string name="own_speed">%1$s/с</string>
+    <string name="own_error_too_big">Файлів забагато, або вони більші, ніж заявлено.</string>
+    <string name="own_where">Гра скопіюється в пам’ять застосунку.</string>
+    <string name="own_install_question">Інсталятор закрито. Він устиг закінчити?</string>
+    <string name="own_install_yes">Устиг</string>
+    <string name="own_install_no">Ні, скасувати</string>
 </resources>

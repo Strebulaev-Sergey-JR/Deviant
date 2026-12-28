@@ -46,6 +46,13 @@ class TorrentFlow(private val activity: Activity, private val started: () -> Uni
     fun open(source: String) {
         if (ImportJob.current(activity) != null) return activity.toast(R.string.own_busy)
         asked = source
+        if (!source.startsWith("magnet:", ignoreCase = true)) return look(source, mobile = false)
+        // Asking the peers for the list already shows them this phone.
+        warn { network { mobile -> look(source, mobile) } }
+    }
+
+    /** Reads the file, or asks for the list behind the link. */
+    private fun look(source: String, mobile: Boolean) {
         val app = activity.applicationContext
         val cancelled = AtomicBoolean()
         val waiting = AlertDialog.Builder(activity)
@@ -56,9 +63,9 @@ class TorrentFlow(private val activity: Activity, private val started: () -> Uni
         thread(name = "torrent-list") {
             val found = runCatching {
                 if (source.startsWith("magnet:", ignoreCase = true)) {
-                    val temporary = File(app.cacheDir, "magnet")
+                    val temporary = File(app.cacheDir, "magnet-${System.nanoTime()}")
                     try {
-                        Torrents.fetch(Torrents.magnet(source), temporary, cancelled = cancelled::get)
+                        Torrents.fetch(Torrents.magnet(source), temporary, cancelled = { cancelled.get() || activity.isDestroyed })
                     } finally {
                         temporary.deleteRecursively()
                     }
@@ -73,7 +80,7 @@ class TorrentFlow(private val activity: Activity, private val started: () -> Uni
                     asked = null
                     return@runOnUiThread
                 }
-                found.onSuccess(::files).onFailure(::refuse)
+                found.onSuccess { files(it, mobile) }.onFailure(::refuse)
             }
         }
     }
@@ -106,8 +113,9 @@ class TorrentFlow(private val activity: Activity, private val started: () -> Uni
     }
 
     /** Which of its files. */
-    private fun files(content: TorrentContent) {
-        if (content.files.size == 1) return name(content, content.files)
+    private fun files(content: TorrentContent, mobile: Boolean) {
+        // A list that nobody would read through is taken whole.
+        if (content.files.size == 1 || content.files.size > LISTED) return name(content, content.files, mobile)
         val chosen = BooleanArray(content.files.size) { true }
         AlertDialog.Builder(activity)
             .setTitle(R.string.own_torrent_files)
@@ -116,14 +124,14 @@ class TorrentFlow(private val activity: Activity, private val started: () -> Uni
             ) { _, which, on -> chosen[which] = on }
             .setPositiveButton(R.string.own_continue) { _, _ ->
                 val files = content.files.filterIndexed { i, _ -> chosen[i] }
-                if (files.isEmpty()) give() else name(content, files)
+                if (files.isEmpty()) give() else name(content, files, mobile)
             }
             .setNegativeButton(android.R.string.cancel) { _, _ -> give() }
             .setOnCancelListener { give() }
             .showFullscreen()
     }
 
-    private fun name(content: TorrentContent, files: List<TorrentFile>) {
+    private fun name(content: TorrentContent, files: List<TorrentFile>, allowed: Boolean) {
         val total = files.sumOf { it.size }
         val free = StatFs(activity.filesDir.path).availableBytes - WindowsRuntime.missing(activity)
         val view = activity.layoutInflater.inflate(R.layout.own_add, null)
@@ -136,7 +144,12 @@ class TorrentFlow(private val activity: Activity, private val started: () -> Uni
             .setView(view)
             .setPositiveButton(R.string.own_add_do) { _, _ ->
                 val called = name.text.toString().trim().ifEmpty { OwnRules.name(content.name) }
-                upload { network { mobile -> start(content, files, called, total, mobile) } }
+                // For a link both were asked before the list was.
+                if (allowed || asked?.startsWith("magnet:", ignoreCase = true) == true) {
+                    start(content, files, called, total, allowed)
+                } else {
+                    warn { network { mobile -> start(content, files, called, total, mobile) } }
+                }
             }
             .setNegativeButton(android.R.string.cancel) { _, _ -> give() }
             .setOnCancelListener { give() }
@@ -144,7 +157,7 @@ class TorrentFlow(private val activity: Activity, private val started: () -> Uni
     }
 
     /** Said once: what loading a torrent shows to others. */
-    private fun upload(then: () -> Unit) {
+    private fun warn(then: () -> Unit) {
         val prefs = activity.getSharedPreferences("own", Activity.MODE_PRIVATE)
         if (prefs.getBoolean("torrent_told", false)) return then()
         AlertDialog.Builder(activity)
@@ -184,5 +197,6 @@ class TorrentFlow(private val activity: Activity, private val started: () -> Uni
     private companion object {
         /** No .torrent file is larger. */
         const val MOST = 8 * 1024 * 1024
+        const val LISTED = 500
     }
 }

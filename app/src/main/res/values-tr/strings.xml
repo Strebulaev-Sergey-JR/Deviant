@@ -845,4 +845,9 @@
     <string name="own_error_torrent">Bu torrent okunamıyor. Bağlantıyı veya dosyayı kontrol edin.</string>
     <string name="own_error_torrent_silent">Dosya listesini kimse göndermedi. Daha sonra deneyin.</string>
     <string name="own_speed">%1$s/sn</string>
+    <string name="own_error_too_big">Dosyalar çok fazla veya belirtilenden büyük.</string>
+    <string name="own_where">Oyun uygulamanın depolamasına kopyalanacak.</string>
+    <string name="own_install_question">Kurulum programı kapatıldı. Bitmiş miydi?</string>
+    <string name="own_install_yes">Bitmişti</string>
+    <string name="own_install_no">Hayır, geri al</string>
 </resources>

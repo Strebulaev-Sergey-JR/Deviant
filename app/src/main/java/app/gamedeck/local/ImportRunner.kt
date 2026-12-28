@@ -41,16 +41,15 @@ internal class ImportRunner(base: Context, private val show: (Notification) -> U
         } catch (e: Exception) {
             val interrupted = e is InterruptedException || Thread.currentThread().isInterrupted
             // The app's process is going, or Android has had enough: it goes on another time.
-            if (!interrupted && !Imports.cancelled && job != null) {
+            if (!interrupted && job != null) {
                 // Without the player's paths and names, which a report must not carry.
                 Log.w("Deviant", "could not add a game: ${e.javaClass.simpleName}")
-                ImportJob.save(
+                ImportJob.update(
                     this,
                     job.copy(stage = ImportJob.Stage.FAILED, error = why(e), missing = (e as? Full)?.missing ?: 0),
                 )
             }
         } finally {
-            if (Imports.cancelled) ImportJob.end(this)
             awake.release()
         }
     }
@@ -65,11 +64,12 @@ internal class ImportRunner(base: Context, private val show: (Notification) -> U
             TorrentException.Kind.BAD_INPUT -> ImportError.DAMAGED
             else -> ImportError.FAILED
         }
-        is TreeException -> ImportError.UNSAFE
+        is TreeException -> if (e.kind == TreeException.Kind.TOO_BIG) ImportError.TOO_BIG else ImportError.UNSAFE
         is ArchiveException -> when (e.reason) {
             ArchiveException.Reason.PASSWORD -> ImportError.PASSWORD
             ArchiveException.Reason.DAMAGED -> ImportError.DAMAGED
             ArchiveException.Reason.UNSUPPORTED -> ImportError.UNSUPPORTED
+            ArchiveException.Reason.TOO_BIG -> ImportError.TOO_BIG
             else -> ImportError.UNSAFE
         }
         is FileNotFoundException, is SecurityException -> ImportError.GONE
@@ -139,6 +139,12 @@ internal class ImportRunner(base: Context, private val show: (Notification) -> U
     /** An archive with no program beside it is unpacked; anything else is the game's folder. */
     private fun unpackOrTake(job: ImportJob, copy: Copy) {
         val packed = File(job.folder(this), "packed")
+        // A process that ended in the middle of leaving out the torrent's own folder.
+        val aside = File(job.folder(this), "aside")
+        if (aside.isDirectory) {
+            copy.root.deleteRecursively()
+            if (!aside.renameTo(copy.root)) throw IOException("Cannot move the files")
+        }
         fun files(root: File) = root.walkTopDown().filter { it.isFile }.toList()
         if (!packed.isDirectory) {
             val found = files(copy.root)
@@ -158,7 +164,6 @@ internal class ImportRunner(base: Context, private val show: (Notification) -> U
         // The one folder that a torrent usually holds everything in is left out.
         val top = OwnRules.top(files(copy.root).map { it.relativeTo(copy.root).invariantSeparatorsPath })
         if (top.isNotEmpty()) {
-            val aside = File(job.folder(this), "aside")
             if (!File(copy.root, top).renameTo(aside) || !copy.root.deleteRecursively() || !aside.renameTo(copy.root)) {
                 throw IOException("Cannot move the files")
             }
@@ -217,8 +222,18 @@ internal class ImportRunner(base: Context, private val show: (Notification) -> U
                     val whole = File(to.path + ".whole")
                     if (!whole.isFile) {
                         room(source.statSize.coerceAtLeast(0))
+                        copy.begin(source.statSize.coerceAtLeast(0))
+                        val buffer = ByteArray(BUFFER)
                         android.os.ParcelFileDescriptor.AutoCloseInputStream(source.dup()).use { from ->
-                            to.outputStream().use { from.copyTo(it, BUFFER) }
+                            to.outputStream().use { out ->
+                                while (true) {
+                                    copy.pause()
+                                    val count = from.read(buffer)
+                                    if (count < 0) break
+                                    out.write(buffer, 0, count)
+                                    copy.advance(count.toLong())
+                                }
+                            }
                         }
                         whole.createNewFile()
                     }
@@ -234,7 +249,7 @@ internal class ImportRunner(base: Context, private val show: (Notification) -> U
             val files = entries.filter { !it.directory }
             val top = OwnRules.top(files.map { it.path })
             val confirmed = files.sumOf { it.size.coerceAtLeast(0) }
-            copy.total = confirmed
+            copy.begin(confirmed)
             room(confirmed - copy.there(files.map { it.path.removePrefix(top) to it.size }))
             // Where the archive does not say how much it holds, the room on the phone is the limit.
             val most = if (files.any { it.size < 0 }) (free() - Installer.SPARE).coerceAtLeast(0) else confirmed + MARGIN
@@ -256,6 +271,12 @@ internal class ImportRunner(base: Context, private val show: (Notification) -> U
     private inner class Copy(val root: File) {
         var total = 0L
         private var done = 0L
+
+        /** Counting begins anew: what follows is another copy. */
+        fun begin(of: Long) {
+            total = of
+            done = 0
+        }
         private var told = 0L
         private var looked = 0L
         val written = ArrayList<Pair<String, List<PieceHasher.Part>>>()
@@ -321,7 +342,7 @@ internal class ImportRunner(base: Context, private val show: (Notification) -> U
             }
         }
 
-        private fun advance(bytes: Long) {
+        fun advance(bytes: Long) {
             done += bytes
             val now = SystemClock.elapsedRealtime()
             if (now - told >= HALF_SECOND) {
@@ -332,7 +353,7 @@ internal class ImportRunner(base: Context, private val show: (Notification) -> U
         }
 
         /** Nothing is taken from a game that is played, unless the player wants downloads to go on then. */
-        private fun pause() {
+        fun pause() {
             if (Thread.interrupted()) throw InterruptedException()
             val now = SystemClock.elapsedRealtime()
             if (now - looked < LOOK_EVERY) return
@@ -356,9 +377,9 @@ internal class ImportRunner(base: Context, private val show: (Notification) -> U
         if (install) {
             val found = installers.ifEmpty { sizes.filter { it.first.endsWith(".exe", ignoreCase = true) } }
             if (found.isEmpty()) {
-                ImportJob.save(this, job.copy(stage = ImportJob.Stage.FAILED, error = ImportError.NO_PROGRAM))
+                ImportJob.update(this, job.copy(stage = ImportJob.Stage.FAILED, error = ImportError.NO_PROGRAM))
             } else {
-                ImportJob.save(this, job.copy(stage = ImportJob.Stage.INSTALL, programs = found))
+                ImportJob.update(this, job.copy(stage = ImportJob.Stage.INSTALL, programs = found))
             }
         } else {
             ImportJob.name(this, job, copy.root, written)?.let { ImportJob.finish(this, it) }

@@ -845,4 +845,9 @@
     <string name="own_error_torrent">Este torrent no se puede leer. Revise el enlace o el archivo.</string>
     <string name="own_error_torrent_silent">Nadie envió la lista de archivos. Inténtelo más tarde.</string>
     <string name="own_speed">%1$s/s</string>
+    <string name="own_error_too_big">Hay demasiados archivos o son más grandes de lo que dicen.</string>
+    <string name="own_where">Se copiará al almacenamiento de la aplicación.</string>
+    <string name="own_install_question">El instalador se cerró. ¿Había terminado?</string>
+    <string name="own_install_yes">Había terminado</string>
+    <string name="own_install_no">No, deshacer</string>
 </resources>

@@ -845,4 +845,9 @@
     <string name="own_error_torrent">Dieser Torrent kann nicht gelesen werden. Prüfen Sie Link oder Datei.</string>
     <string name="own_error_torrent_silent">Niemand hat die Dateiliste gesendet. Versuchen Sie es später.</string>
     <string name="own_speed">%1$s/s</string>
+    <string name="own_error_too_big">Es sind zu viele Dateien, oder sie sind größer als angegeben.</string>
+    <string name="own_where">Das Spiel wird in den Speicher der App kopiert.</string>
+    <string name="own_install_question">Das Installationsprogramm wurde geschlossen. War es fertig?</string>
+    <string name="own_install_yes">War fertig</string>
+    <string name="own_install_no">Nein, rückgängig</string>
 </resources>

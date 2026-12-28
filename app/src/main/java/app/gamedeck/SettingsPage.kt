@@ -22,6 +22,7 @@ import android.widget.TextView
 import android.widget.Toast
 import android.graphics.BitmapFactory
 import android.net.Uri
+import app.gamedeck.local.LocalLibrary
 import app.gamedeck.play.Report
 import app.gamedeck.stores.Shelf
 import app.gamedeck.stores.Store
@@ -337,7 +338,7 @@ class SettingsPage(
             }
             .setNegativeButton(R.string.kept_saves) { _, _ ->
                 val app = activity.applicationContext
-                activity.showKeptSaves(worker) { Shelf.owned(app, session?.steamId, it)?.name ?: it.toString() }
+                activity.showKeptSaves(worker) { Shelf.owned(app, session?.steamId, it)?.name ?: LocalLibrary.find(app, it)?.name ?: it.toString() }
             }
         if (games.isEmpty()) {
             dialog.setMessage(R.string.none_on_phone)

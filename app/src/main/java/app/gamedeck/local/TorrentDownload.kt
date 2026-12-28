@@ -61,7 +61,17 @@ class TorrentDownload(
     @Synchronized
     fun pause() {
         stopping = true
-        worker?.join()
+        // Waited out even by an interrupted thread: nothing may go while it still writes.
+        var interrupted = false
+        while (true) {
+            try {
+                worker?.join()
+                break
+            } catch (e: InterruptedException) {
+                interrupted = true
+            }
+        }
+        if (interrupted) Thread.currentThread().interrupt()
         worker = null
     }
 
