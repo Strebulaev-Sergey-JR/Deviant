@@ -72,7 +72,8 @@ steam_front() { tap tab_steam && tap Steam; }
 # A game of the player's own: the library with it, what can be added, its page and its settings.
 own_games() { # prefix
     demo --ez own true; sleep "${PATIENCE:-6}"; shot "$1-own-library"
-    press "$(word own_add)" && shot "$1-own-add" && back
+    tap add_game && shot "$1-own-add" && back
+    demo --ez own true; sleep 4
     tap resume && sleep 1 && shot "$1-own-game"
     on input swipe 500 900 500 200 200; sleep 1; shot "$1-own-game-end"
 }
