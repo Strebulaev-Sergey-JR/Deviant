@@ -1,8 +1,6 @@
 package app.gamedeck
 
 import android.content.Context
-import app.gamedeck.play.GameSettings
-import app.gamedeck.play.Parts
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.channels.FileChannel
@@ -13,11 +11,7 @@ import java.nio.channels.FileLock
  * with it. It is made while that game still downloads, so Play does not have to wait for it.
  */
 object Ready {
-    /** What a game without settings of its own would be started with. */
-    private fun windows(context: Context): Wine {
-        val parts = Parts.choose(context, 0, GameSettings())
-        return Wine(context, ownDirect3D = parts.direct3d, ownTranslator = parts.translator)
-    }
+    private fun windows(context: Context) = Wine(context)
 
     fun done(context: Context) = WindowsRuntime.installed(context) && windows(context).made
 

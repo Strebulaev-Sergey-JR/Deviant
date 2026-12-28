@@ -103,6 +103,13 @@ class GamePage(
             opens = false,
             shown = { saves?.previous != null },
         ) { game?.let(::askToBringBack) }
+        rows.action(
+            R.drawable.ic_restore,
+            R.string.saves_removed,
+            detail = { saves?.removed?.let { activity.getString(R.string.saves_removed_note, activity.moment(it)) } },
+            opens = false,
+            shown = { saves?.removed != null },
+        ) { game?.let(::askToRestore) }
         rows.action(R.drawable.ic_store, R.string.store_page, shown = ::steam) { game?.let { browse("$STORE/app/${it.appId}") } }
         rows.action(R.drawable.ic_people, R.string.community_hub, shown = ::steam) { game?.let { browse("$COMMUNITY/app/${it.appId}") } }
         rows.action(R.drawable.ic_delete, R.string.delete_game, danger = true, shown = ::canDelete) { game?.let(::askToDelete) }
@@ -208,6 +215,13 @@ class GamePage(
         val time = saves?.previous ?: return
         activity.ask(activity.getString(R.string.saves_previous_question, activity.moment(time)), R.string.saves_previous_do, game.name) {
             move(game) { Saves.bringBack(it, user, game.appId) }
+        }
+    }
+
+    private fun askToRestore(game: Game) {
+        val time = saves?.removed ?: return
+        activity.ask(activity.getString(R.string.saves_removed_question, activity.moment(time)), R.string.saves_previous_do, game.name) {
+            move(game) { Saves.restore(it, user, game.appId) }
         }
     }
 

@@ -40,7 +40,21 @@ object Pace {
     private fun draws(context: Context) = File(folder(context), "draws")
 
     fun variables(context: Context): Map<String, String> =
-        mapOf("GAMEDECK_PACE" to Wine.windowsPath(folder(context).apply { mkdirs() }))
+        mapOf("GAMEDECK_PACE" to Wine.windowsPath(folder(context).apply { mkdirs() })) +
+            if (detailed(context)) mapOf("GAMEDECK_LOOK" to "1") else emptyMap()
+
+    /** A file, so that the game's process sees at its start what was set in the library's. */
+    private fun asked(context: Context) = File(context.filesDir, "detailed-data")
+
+    /**
+     * Whether games also say where their time goes: passes and draws of frames, places in their code.
+     * Looking costs time itself, so it is off until the player turns it on, and then stays on.
+     */
+    fun detailed(context: Context) = asked(context).exists()
+
+    fun detail(context: Context, on: Boolean) {
+        if (on) asked(context).writeText("") else asked(context).delete()
+    }
 
     fun started(context: Context) = folder(context).listFiles().orEmpty().forEach { it.delete() }
 

@@ -13,6 +13,7 @@ import app.gamedeck.Phone
 import app.gamedeck.Savings
 import app.gamedeck.SessionStore
 import app.gamedeck.SteamException
+import app.gamedeck.steam.ChatWatch
 import app.gamedeck.stores.Secrets
 import app.gamedeck.stores.Store
 import app.gamedeck.stores.StoreAccounts
@@ -71,15 +72,13 @@ object Report {
 
     /** Noted when the game's desktop starts, for a report made later or from the library. */
     fun started(context: Context, appId: Int, command: List<String>, settings: GameSettings, parts: Parts.Choice) {
-        val direct3d = if (parts.direct3d) "Deviant's own Direct3D" else "DXVK"
-        val translator = if (parts.translator) "Deviant's own translator" else "FEX"
-        val without = if (parts.without.isEmpty()) "" else "; does not get on with our ${parts.without.joinToString()}"
+        val without = if (parts.without.isEmpty()) "" else "\nDoes not get on with our ${parts.without.joinToString()}"
         // What the player typed stays with the player.
         // Of the settings only those are told that are not as they come.
         val usual = fields(GameSettings()).toSet()
         val chosen = fields(settings.copy(program = null, arguments = "")).filterNot(usual::contains)
             .joinToString().ifEmpty { "as they come" }
-        file(context).writeText("$appId\n${command.joinToString(" ")}\nWith: $direct3d, $translator$without\nSettings: $chosen\n${free(context)} MB of memory were free before it")
+        file(context).writeText("$appId\n${command.joinToString(" ")}$without\nSettings: $chosen\n${if (Pace.detailed(context)) "Detailed data was collected\n" else ""}${free(context)} MB of memory were free before it")
         samples(context).delete()
         presses(context).delete()
         Pace.started(context)
@@ -122,7 +121,8 @@ object Report {
             .joinToString { "${it.first} ${it.second shr 10}" }
         val line = "  ${seconds}s: ${memory.availMem shr 20} MB free of ${memory.totalMem shr 20}, " +
             "Windows programs hold ${held shr 10} MB ($largest), " +
-            "${compressed shr 10} compressed, ${disk shr 10} on the disk"
+            "${compressed shr 10} compressed, ${disk shr 10} on the disk" +
+            if (ChatWatch.running(context)) ", messages service running" else ""
         val file = samples(context)
         val before = if (file.isFile) file.readLines() else emptyList()
         file.writeText((before + line).takeLast(SAMPLES).joinToString("\n"))

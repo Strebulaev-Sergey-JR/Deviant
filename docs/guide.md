@@ -61,7 +61,8 @@ heat and battery drain the most. Change the compatibility options only if a game
 ## Saves
 
 Steam games that use Steam Cloud keep their saves in step with it. If the saves on the phone and in the
-cloud have both changed, Deviant asks which to keep and sets the other ones aside.
+cloud have both changed, Deviant asks which to keep and sets the other ones aside. Saves that a sync
+deletes are set aside too: **Bring back deleted saves** on the game's page returns them.
 
 Saves of games **without** Steam Cloud, including all GOG and Epic games, exist only on the phone. Uninstalling Deviant removes them
 together with the downloaded games. Deleting one game keeps its saves unless you choose to erase them.

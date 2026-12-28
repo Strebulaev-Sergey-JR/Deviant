@@ -244,7 +244,7 @@ class GameActivity : Activity(), Desktop.Events {
         try {
             say(getString(R.string.starting))
             Parts.judge(this, File(filesDir, "wine/wine.log"))
-            parts = Parts.choose(this, appId, settings)
+            parts = Parts.choose(this, appId)
             val signsIn = wantsSteam() && parts.steam
             val opensSteam = intent.getBooleanExtra(EXTRA_STEAM, false)
             fun stagesWith(client: Boolean) = listOfNotNull(
@@ -266,8 +266,6 @@ class GameActivity : Activity(), Desktop.Events {
                 wine = Wine(
                     this,
                     variables(),
-                    ownDirect3D = parts.direct3d,
-                    ownTranslator = parts.translator,
                     store = if (besideSteam || intent.getBooleanExtra(EXTRA_STEAM, false)) Wine.STEAM else appId.toString(),
                     saving = settings.saveMemory,
                 )
@@ -307,9 +305,6 @@ class GameActivity : Activity(), Desktop.Events {
         if (settings.avx) variables["GAMEDECK_CPU_AVX"] = "1"
         if (outOfOrder && !besideSteam) variables += FAST_TRANSLATION
         if (settings.shortQueue) {
-            val file = File(filesDir, "dxvk.conf")
-            file.writeText("dxgi.maxFrameLatency = 1\nd3d9.maxFrameLatency = 1\n")
-            variables["DXVK_CONFIG_FILE"] = Wine.windowsPath(file)
             variables["GAMEDECK_SHORT_QUEUE"] = "1"
         }
         if (settings.smallTextures) variables["GAMEDECK_TEXTURE_SMALL"] = "1"
@@ -486,7 +481,7 @@ class GameActivity : Activity(), Desktop.Events {
         Report.started(this, appId, command.map(Secrets::hide), settings, parts)
         // Steam's own window and the programs of the tests are no game to judge the parts by.
         if (appId != 0 && !(debuggable && intent.hasExtra(EXTRA_PROGRAM))) {
-            trial = Parts.begin(this, appId, settings, parts, light != null, steamStarts)
+            trial = Parts.begin(this, appId, light != null, steamStarts)
             if (!visible) trial?.left()
         }
         Thread({
@@ -1221,8 +1216,8 @@ class GameActivity : Activity(), Desktop.Events {
         private const val EXTRA_LOOK = "look"
         private const val EXTRA_JOIN = "join"
 
-        /** Memory seen by other threads in any order: for FEX, and for Deviant's own translator. */
-        private val FAST_TRANSLATION = mapOf("FEX_TSOENABLED" to "0", "GAMEDECK_CPU_STRICT" to "0")
+        /** Memory seen by other threads in any order. */
+        private val FAST_TRANSLATION = mapOf("GAMEDECK_CPU_STRICT" to "0")
 
         private const val DPI = 96
         private const val OFTEN = 3_000L

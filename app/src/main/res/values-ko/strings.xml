@@ -57,6 +57,8 @@
     <string name="report_intro">메시지와 휴대전화, 게임, 로그에 관한 보고서가 Deviant 개발자에게 전달됩니다. 개발자만 볼 수 있으며 계정은 필요 없습니다.</string>
     <string name="report_share_intro">메시지를 입력하고 보고서와 함께 보낼 곳을 선택하세요.</string>
     <string name="report_message_hint">무슨 일이 있었나요? (선택)</string>
+    <string name="report_detailed">플레이 중 상세 데이터 수집</string>
+    <string name="report_detailed_note">한 프레임의 시간이 어디에 쓰이는지 알 수 있습니다. 끊김이 생길 수 있습니다. 끌 때까지 켜져 있으며 다음 게임 실행부터 적용됩니다.</string>
     <string name="report_show">보고서 내용</string>
     <string name="report_send">보내기</string>
     <string name="report_share">다른 방법으로 보내기</string>
@@ -113,6 +115,9 @@
     <string name="saves_previous_note">보관: %1$s</string>
     <string name="saves_previous_question">%1$s에 보관한 저장 파일로 되돌릴까요? 지금 것은 대신 보관됩니다.</string>
     <string name="saves_previous_do">되돌리기</string>
+    <string name="saves_removed">삭제된 저장 데이터 되돌리기</string>
+    <string name="saves_removed_note">삭제: %1$s</string>
+    <string name="saves_removed_question">%1$s에 삭제된 저장 데이터를 되돌릴까요? 지금 있는 데이터는 바뀌지 않습니다.</string>
     <string name="saves_channel">클라우드 저장</string>
     <string name="saves_notice">저장 파일이 클라우드와 다릅니다. 남길 것을 선택하세요.</string>
     <string name="hours_short">%1$d시간</string>
@@ -181,10 +186,6 @@
     <string name="option_small_textures_note">램을 훨씬 적게 쓰고 화질은 거의 같습니다</string>
     <string name="option_textures">텍스처 품질</string>
     <string name="option_textures_note">낮추면 램을 덜 쓰고 덜 튕깁니다</string>
-    <string name="option_direct3d">Direct3D 렌더러</string>
-    <string name="option_direct3d_note">화면이 검거나 깨지면 바꾸세요</string>
-    <string name="option_translator">x86 변환기</string>
-    <string name="option_translator_note">게임이 안 켜지거나 튕기면 바꾸세요</string>
     <string name="option_avx">AVX 지원</string>
     <string name="option_avx_note">게임이 AVX를 요구할 때만 켜세요</string>
     <string name="picture_stretched">전체 화면</string>
@@ -266,16 +267,6 @@
         <item>높음</item>
         <item>중간</item>
         <item>낮음</item>
-    </string-array>
-    <string-array name="direct3d">
-        <item>자동</item>
-        <item>DXVK</item>
-        <item>Deviant</item>
-    </string-array>
-    <string-array name="translators">
-        <item>자동</item>
-        <item>FEX</item>
-        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>자동</item>
@@ -387,16 +378,6 @@
         <item>약간 흐림, 램 훨씬 적게</item>
         <item>흐림, 램 가장 적게</item>
     </string-array>
-    <string-array name="direct3d_notes">
-        <item>게임과 휴대폰에 맞게 선택</item>
-        <item>표준, Vulkan으로 작동</item>
-        <item>휴대폰용 자체 제작</item>
-    </string-array>
-    <string-array name="translator_notes">
-        <item>게임과 휴대폰에 맞게 선택</item>
-        <item>표준</item>
-        <item>휴대폰용 자체 제작</item>
-    </string-array>
     <string-array name="control_notes">
         <item>패드용 게임에 알맞음</item>
         <item>패드를 지원하지 않는 게임용</item>
@@ -454,6 +435,7 @@
     <string name="fit_vr">VR 헤드셋이 필요합니다.</string>
     <string name="fit_memory">메모리 %1$dGB 필요, 이 휴대전화는 %2$dGB입니다.</string>
     <string name="fit_twelve">Direct3D 12가 필요하며 이 그래픽 칩은 감당하지 못할 수 있습니다.</string>
+    <string name="fit_graphics">이 휴대전화보다 최신 그래픽이 필요합니다(Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Direct3D %1$d 필요: 이 그래픽 칩에는 무겁습니다.</string>
     <string name="fit_guard">%1$s 보호: 실행되지 않을 수 있고 온라인 플레이 시 계정이 차단될 수 있습니다.</string>
     <string name="game_about">게임 정보</string>

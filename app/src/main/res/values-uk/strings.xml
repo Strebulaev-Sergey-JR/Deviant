@@ -57,6 +57,8 @@
     <string name="report_intro">Ваше повідомлення та звіт про телефон, гру та її журнали отримають розробники Deviant. Їх бачать лише вони. Обліковий запис не потрібен.</string>
     <string name="report_share_intro">Напишіть повідомлення й виберіть, куди надіслати його разом зі звітом.</string>
     <string name="report_message_hint">Що сталося? (необовʼязково)</string>
+    <string name="report_detailed">Збирати докладні дані під час гри</string>
+    <string name="report_detailed_note">Показує нам, на що йде час кадру. Можливі ривки. Увімкнено, доки ви не вимкнете; діє з наступного запуску гри.</string>
     <string name="report_show">Що у звіті</string>
     <string name="report_send">Надіслати</string>
     <string name="report_share">Надіслати інакше</string>
@@ -113,6 +115,9 @@
     <string name="saves_previous_note">Відкладено %1$s</string>
     <string name="saves_previous_question">Повернути збереження, відкладені %1$s? Теперішні буде відкладено замість них.</string>
     <string name="saves_previous_do">Повернути</string>
+    <string name="saves_removed">Повернути видалені збереження</string>
+    <string name="saves_removed_note">Видалено %1$s</string>
+    <string name="saves_removed_question">Повернути збереження, видалені %1$s? Те, що є зараз, не замінюється.</string>
     <string name="saves_channel">Хмарні збереження</string>
     <string name="saves_notice">Збереження відрізняються від хмарних. Виберіть, які залишити.</string>
     <string name="hours_short">%1$d год</string>
@@ -181,10 +186,6 @@
     <string name="option_small_textures_note">Значно менше пам’яті, картинка майже та сама</string>
     <string name="option_textures">Якість текстур</string>
     <string name="option_textures_note">Нижча деталізація — менше оперативної пам’яті та вильотів</string>
-    <string name="option_direct3d">Рендер Direct3D</string>
-    <string name="option_direct3d_note">Зміни, якщо зображення чорне або з помилками</string>
-    <string name="option_translator">Транслятор x86</string>
-    <string name="option_translator_note">Зміни, якщо гра не запускається або вилітає</string>
     <string name="option_avx">Підтримка AVX</string>
     <string name="option_avx_note">Вмикай, лише якщо гра пише, що їй потрібен AVX</string>
     <string name="picture_stretched">На весь екран</string>
@@ -266,16 +267,6 @@
         <item>Висока</item>
         <item>Середня</item>
         <item>Низька</item>
-    </string-array>
-    <string-array name="direct3d">
-        <item>Автоматично</item>
-        <item>DXVK</item>
-        <item>Deviant</item>
-    </string-array>
-    <string-array name="translators">
-        <item>Автоматично</item>
-        <item>FEX</item>
-        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>Автоматично</item>
@@ -387,16 +378,6 @@
         <item>Трохи розмито, пам’яті значно менше</item>
         <item>Розмито, пам’яті найменше</item>
     </string-array>
-    <string-array name="direct3d_notes">
-        <item>Добирається під гру й телефон</item>
-        <item>Стандартний, працює поверх Vulkan</item>
-        <item>Наш власний, зроблений для телефонів</item>
-    </string-array>
-    <string-array name="translator_notes">
-        <item>Добирається під гру й телефон</item>
-        <item>Стандартний</item>
-        <item>Наш власний, зроблений для телефонів</item>
-    </string-array>
     <string-array name="control_notes">
         <item>Для ігор під контролер</item>
         <item>Для ігор без підтримки контролера</item>
@@ -454,6 +435,7 @@
     <string name="fit_vr">Потрібен VR-шолом.</string>
     <string name="fit_memory">Потрібно %1$d ГБ пам’яті, у телефоні %2$d ГБ.</string>
     <string name="fit_twelve">Потрібен Direct3D 12 — цей графічний чип може не впоратися.</string>
+    <string name="fit_graphics">Потрібна новіша графіка, ніж у цьому телефоні (Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Потрібен Direct3D %1$d: важко для цього графічного чипа.</string>
     <string name="fit_guard">Захист %1$s: може не запуститися, а за гру в мережі обліковий запис можуть заблокувати.</string>
     <string name="game_about">Про гру</string>

@@ -7,8 +7,8 @@ time in the game's **Launch settings**, under **Advanced**.
 
 | What happens | What to try |
 |---|---|
-| The game does not start or crashes | **x86 translator**: switch it. **Settings preset**: **Compatibility** |
-| Black or broken picture | **Direct3D renderer**: switch it |
+| The game does not start or crashes | **Settings preset**: **Compatibility** |
+| Black or broken picture | Send a report |
 | The game freezes | Turn off **Fast thread synchronisation** |
 | It crashes only with fast translation | Turn off **Fast x86 translation** |
 | The game says it needs AVX | Turn on **AVX instructions** |
@@ -37,5 +37,8 @@ time in the game's **Launch settings**, under **Advanced**.
 Use **Report a problem** in Settings, or **Send report** where a game failed. Write what happened and
 send; no account is needed. **What is in the report** shows everything that goes with your message.
 See [Privacy](../PRIVACY.md).
+
+If a game is slow, turn on **Collect detailed data while playing** in the report window, start the game,
+play the slow place for a few minutes and send a report. Turn it off afterwards: it may cause stutters.
 
 If you have a GitHub account, you can also [open an issue](https://github.com/Strebulaev-Sergey-JR/Deviant/issues/new/choose). Issues are public.

@@ -2,7 +2,6 @@
 
 #include "context.h"
 #include "log.h"
-#include "ready.h"
 #include "store.h"
 
 #include <algorithm>
@@ -867,9 +866,6 @@ extern "C" HRESULT WINAPI D3D11CreateDeviceAndSwapChain(IDXGIAdapter* adapter, D
     if (context) *context = nullptr;
     if (swapChain) *swapChain = nullptr;
     if (adapter && type != D3D_DRIVER_TYPE_UNKNOWN) return E_INVALIDARG;
-    if (forSteam())
-        if (auto make = reinterpret_cast<PFN_D3D11_CREATE_DEVICE_AND_SWAP_CHAIN>(ready("d3d11.dll", "D3D11CreateDeviceAndSwapChain")))
-            return make(adapter, type, software, flags, levels, count, sdk, desc, swapChain, out, level, context);
     Device* made = nullptr;
     bool wanted = out || context || swapChain;
     HRESULT hr = createDevice(adapter, flags, levels, count, wanted ? &made : nullptr);

@@ -38,6 +38,8 @@ class EpicContent private constructor(
     // A piece is a part of a chunk, of which Epic gives no sum of its own.
     override fun holds(piece: Piece, data: ByteArray) = false
 
+    override val tellsPieces get() = false
+
     override fun whole(file: ContentFile, at: File): Boolean = sums[file.path]?.contentEquals(StoreFiles.sha1(at)) == true
 
     override fun note(context: Context, appId: Int) = StoreFiles.write(context, appId, about)

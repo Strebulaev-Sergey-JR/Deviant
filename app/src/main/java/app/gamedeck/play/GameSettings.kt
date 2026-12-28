@@ -15,8 +15,7 @@ enum class Preset {
     fun apply(to: GameSettings): GameSettings {
         val d = GameSettings()
         val base = to.copy(
-            screen = d.screen, frameLimit = d.frameLimit, textures = d.textures, direct3d = d.direct3d,
-            translator = d.translator, avx = d.avx, fastSync = d.fastSync, fastCores = d.fastCores,
+            screen = d.screen, frameLimit = d.frameLimit, textures = d.textures, avx = d.avx, fastSync = d.fastSync, fastCores = d.fastCores,
             fastTranslation = d.fastTranslation, shortQueue = d.shortQueue, saveMemory = d.saveMemory,
             smallTextures = d.smallTextures,
         )
@@ -25,7 +24,7 @@ enum class Preset {
             FASTER -> base.copy(screen = Screen.LOW, textures = Textures.HALF)
             PICTURE -> base.copy(screen = Screen.NATIVE, textures = Textures.FULL, smallTextures = false)
             BATTERY -> base.copy(screen = Screen.LOW, frameLimit = FrameLimit.THIRTY)
-            COMPATIBLE -> base.copy(direct3d = Direct3D.READY, translator = Translator.READY, fastSync = false)
+            COMPATIBLE -> base.copy(fastSync = false)
         }
     }
 
@@ -42,18 +41,12 @@ enum class FrameLimit(val value: String?) { GAME(null), DISPLAY("screen"), SIXTY
 /** How large the textures of a game are loaded: AUTO goes by the phone's memory. */
 enum class Textures(val skipped: String?) { AUTO(null), FULL("0"), HALF("1"), QUARTER("2") }
 
-/** Whose Direct3D, from 8 to 11, a game draws with: the ready-made DXVK or Deviant's own. AUTO is up to [Parts]. */
-enum class Direct3D { AUTO, READY, OWN }
-
-/** What turns a game's x86 instructions into the phone's own: the ready-made FEX or Deviant's own. */
-enum class Translator { AUTO, READY, OWN }
-
 enum class Controls { GAMEPAD, KEYS, HIDDEN }
 
 enum class Touch { DIRECT, TRACKPAD }
 
 /** The lines of the picture that [Screen.AUTO] stands for: older graphics chips draw fewer points in time. */
-fun autoLines(context: Context) = if (Phone.olderTranslator(context)) 540 else 720
+fun autoLines(context: Context) = if (Phone.olderChip) 540 else 720
 
 /**
  * How one game is run. A file per game rather than shared preferences, because the game has a
@@ -80,8 +73,6 @@ data class GameSettings(
     val showFps: Boolean = false,
     val showMemory: Boolean = false,
     val textures: Textures = Textures.AUTO,
-    val direct3d: Direct3D = Direct3D.AUTO,
-    val translator: Translator = Translator.AUTO,
     /** Deviant's own translator tells the game that the processor has AVX. */
     val avx: Boolean = false,
     val fastSync: Boolean = true,
@@ -91,7 +82,7 @@ data class GameSettings(
      * Games whose threads count on the order crash sooner or later, see [Programs.needsOrder].
      */
     val fastTranslation: Boolean = false,
-    val shortQueue: Boolean = false,
+    val shortQueue: Boolean = true,
     /** What the game holds and does not use goes to the disk, see [app.gamedeck.Savings]. */
     val saveMemory: Boolean = true,
     /** Deviant's own Direct3D makes textures anew in a smaller format of phones, once per game. */
@@ -118,13 +109,11 @@ data class GameSettings(
             .put("showMemory", showMemory)
             .put("startSteam", steam)
             .put("textures", textures.name)
-            .put(DIRECT3D, direct3d.name)
-            .put(TRANSLATOR, translator.name)
             .put("avx", avx)
             .put("fastSync", fastSync)
             .put("fastCores", fastCores)
             .put(OUT_OF_ORDER, fastTranslation)
-            .put("shortQueue", shortQueue)
+            .put(SHORT_QUEUE, shortQueue)
             .put("saveMemory", saveMemory)
             .put("smallTextures", smallTextures)
         val file = file(context, appId)
@@ -138,9 +127,8 @@ data class GameSettings(
         /** Not the name it had when the preset for speed turned it on too: that was not the player's choice. */
         private const val OUT_OF_ORDER = "outOfOrder"
 
-        /** Under their old names the ready-made ones were written for every game, whether chosen or not. */
-        private const val DIRECT3D = "renderer"
-        private const val TRANSLATOR = "x86"
+        /** Not the name it had while it was off by default and written for every game, chosen or not. */
+        private const val SHORT_QUEUE = "lowDelay"
 
         private fun file(context: Context, appId: Int) = File(context.filesDir, "settings/$appId.json")
 
@@ -169,13 +157,11 @@ data class GameSettings(
                 showMemory = json.optBoolean("showMemory"),
                 steam = json.optBoolean("startSteam", true),
                 textures = json.one("textures", d.textures),
-                direct3d = json.one(DIRECT3D, if (json.optString("direct3d") == Direct3D.OWN.name) Direct3D.OWN else d.direct3d),
-                translator = json.one(TRANSLATOR, if (json.optString("translator") == Translator.OWN.name) Translator.OWN else d.translator),
                 avx = json.optBoolean("avx"),
                 fastSync = json.optBoolean("fastSync", true),
                 fastCores = json.optBoolean("fastCores"),
                 fastTranslation = json.optBoolean(OUT_OF_ORDER),
-                shortQueue = json.optBoolean("shortQueue"),
+                shortQueue = json.optBoolean(SHORT_QUEUE, d.shortQueue),
                 saveMemory = json.optBoolean("saveMemory", true),
                 smallTextures = json.optBoolean("smallTextures", true),
             )

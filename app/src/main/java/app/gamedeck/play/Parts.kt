@@ -9,7 +9,6 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.PixelCopy
-import app.gamedeck.Phone
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -17,14 +16,12 @@ import java.io.IOException
 import kotlin.math.abs
 
 /**
- * Which of Deviant's own parts run a game when the player leaves that to the app: its Direct3D, its
- * translator and its light Steam. They are made for phones and come first wherever the phone has what
- * they need. A game that comes to nothing with them does without the one at fault, see [Suspects],
- * until the app is updated: an update may be just what that game was waiting for.
+ * Whether Deviant's light Steam runs a game. A game that comes to nothing with it does without, see
+ * [Suspects], until the app is updated: an update may be just what that game was waiting for.
  */
 object Parts {
-    /** Which of them are to run a game, which it does not get on with, and whether its last start came to nothing. */
-    class Choice(val direct3d: Boolean, val translator: Boolean, val steam: Boolean, val without: Set<Own>, val cameToNothing: Boolean)
+    /** Whether the light Steam is to run a game, what it does not get on with, and whether its last start came to nothing. */
+    class Choice(val steam: Boolean, val without: Set<Own>, val cameToNothing: Boolean)
 
     /** No game takes longer than this to show anything at all. */
     internal const val PATIENCE = 90_000L
@@ -65,36 +62,17 @@ object Parts {
         )
     }
 
-    fun choose(context: Context, appId: Int, settings: GameSettings): Choice {
+    fun choose(context: Context, appId: Int): Choice {
         val known = known(context, appId)
-        val without = known.without
-        return Choice(
-            when (settings.direct3d) {
-                Direct3D.AUTO -> Own.DIRECT3D !in without && Phone.drawsOwn(context)
-                else -> settings.direct3d == Direct3D.OWN
-            },
-            when (settings.translator) {
-                Translator.AUTO -> Own.TRANSLATOR !in without && Phone.canPlay
-                else -> settings.translator == Translator.OWN
-            },
-            Own.STEAM !in without,
-            without,
-            known.cameToNothing,
-        )
+        return Choice(Own.STEAM !in known.without, known.without, known.cameToNothing)
     }
 
     /**
      * Watches a run of a game. [light] is whether the light Steam is in it, [waits] whether Valve's
-     * client starts first. Only the parts that the app has chosen can turn out to be at fault.
+     * client starts first.
      */
-    fun begin(context: Context, appId: Int, settings: GameSettings, choice: Choice, light: Boolean, waits: Boolean): Trial {
-        val took = buildSet {
-            if (settings.direct3d == Direct3D.AUTO && choice.direct3d) add(Own.DIRECT3D)
-            if (settings.translator == Translator.AUTO && choice.translator) add(Own.TRANSLATOR)
-            if (light) add(Own.STEAM)
-        }
-        return Trial(context, appId, took, waits)
-    }
+    fun begin(context: Context, appId: Int, light: Boolean, waits: Boolean) =
+        Trial(context, appId, if (light) setOf(Own.STEAM) else emptySet(), waits)
 
     private fun runs(context: Context, appId: Int) = File(folder(context), "$appId.ran")
 

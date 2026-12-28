@@ -41,13 +41,6 @@ for file in "$programs"/*.exe "$programs"/*.dll; do
 done
 as_app "ls -l files/test"
 
-# The launch settings that differ from the usual ones, for a program of the tests.
-settings() { # JSON
-    echo "$1" > "$results/0.json"
-    device push "$results/0.json" /data/local/tmp/0.json >/dev/null
-    as_app "mkdir -p files/settings && cp /data/local/tmp/0.json files/settings/0.json"
-}
-READY='{"renderer":"READY","x86":"READY"}'
 
 test_log() { as_app "cat files/wine/prefix/drive_c/gamedeck-test.log" 2>/dev/null | tr -d '\r'; }
 
@@ -315,29 +308,16 @@ check "Play finds and starts the program" '^window 1280 720' "$results/game.test
 check "Windows programs wait for one another the fast way" 'fsync: up and running' "$results/game.wine.log"
 
 say "3D picture"
-settings "$READY"
 start vulkan.exe "WINEDEBUG=err+all,warn+vulkan,+vulkan"
 wait_for 'frames 200|failed|no device|cannot|missing' 300
 sleep 3
 collect vulkan
-check "a game's Direct3D is the translator" 'DXVK: v' "$results/vulkan.wine.log"
 # Frames cannot be checked here: Wine presents only on drivers that can hand Android a fence, as
 # phones' drivers do and the software one does not.
 check "a 3D game reaches the graphics driver" '^vulkan device ' "$results/vulkan.test.log"
 
-say "3D picture with the DXVK for older graphics chips"
-as_app "touch files/dxvk-legacy"
-start vulkan.exe "WINEDEBUG=err+all,warn+vulkan,+vulkan"
-wait_for 'frames 200|failed|no device|cannot|missing' 300
-sleep 3
-collect vulkan-legacy
-# 0x807001 is 2.7.1 the way Vulkan writes a version.
-check "the older translator loads" 'Engine name "DXVK", engine version 0x807001' "$results/vulkan-legacy.wine.log"
-check "a 3D game reaches the graphics driver through it" '^vulkan device ' "$results/vulkan-legacy.test.log"
-as_app "rm files/dxvk-legacy files/settings/0.json"
-
 say "Deviant's own Direct3D 11"
-echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false,"direct3d":"OWN"}' > "$results/0.json"
+echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false}' > "$results/0.json"
 device push "$results/0.json" /data/local/tmp/0.json >/dev/null
 as_app "mkdir -p files/settings && cp /data/local/tmp/0.json files/settings/0.json"
 for program in direct3d direct3d32; do
@@ -353,7 +333,7 @@ done
 as_app "rm files/settings/0.json"
 
 say "Deviant's own translator of instructions"
-echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false,"translator":"OWN","avx":true}' > "$results/0.json"
+echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false,"avx":true}' > "$results/0.json"
 device push "$results/0.json" /data/local/tmp/0.json >/dev/null
 as_app "cp /data/local/tmp/0.json files/settings/0.json"
 for bits in 64 32; do
@@ -380,16 +360,7 @@ for program in window window32; do
     check "$program: sound plays" '^sound write 0 played [1-9]' "$results/own-$program.test.log"
 done
 as_app "rm files/settings/0.json"
-# And back to the ready-made one, as somebody would who is not content with ours.
-settings "$READY"
-start window.exe "WINEDEBUG=err+all,+loaddll"
-wait_for '^window' 180
-collect back
-check "the ready-made one comes back" '^window 1280 720' "$results/back.test.log"
-if grep -q gamedeckcpu "$results/back.wine.log"; then say "FAIL ours is out of the way then"; failed=1; else say "PASS ours is out of the way then"; fi
-as_app "rm files/settings/0.json"
-
-say "a game that ends at once with our own parts"
+say "a game that ends at once"
 play_game() {
     launch=$((launch + 1))
     on am force-stop $package
@@ -398,38 +369,27 @@ play_game() {
 }
 # It only computes, writes down what came out, and is gone before it has shown anything.
 as_app "cp files/test/cpu64.exe files/games/999/bin/Game.exe"
-# One of our parts is left out at a time. The translator is the first or the second, by whether this
-# phone can draw with our Direct3D.
-: > "$results/gave-up.said.txt"
 # It also looks like one made with Unity.
 as_app "mkdir -p files/games/999/bin/Game_Data && echo 2021.3.5f1 > files/games/999/bin/Game_Data/globalgamemanagers"
-for turn in 1 2 3; do
-    play_game
-    # The game takes the whole process of the app with it as it ends.
-    for _ in $(seq 40); do
-        sleep 3
-        on pidof $package:game >/dev/null || break
-        device logcat -d | grep -q 'the desktop ended with' && sleep 3 && break
-    done
-    collect gives-up-$turn
-    as_app "cat files/last-command" > "$results/gives-up-$turn.command.txt"
-    cat "$results/gives-up-$turn.logcat.txt" >> "$results/gave-up.said.txt"
-    # What came of the last start may be judged only at this one.
-    grep -q 'own parts with 999: without TRANSLATOR' "$results/gave-up.said.txt" && break
+play_game
+# The game takes the whole process of the app with it as it ends.
+for _ in $(seq 40); do
+    sleep 3
+    on pidof $package:game >/dev/null || break
+    device logcat -d | grep -q 'the desktop ended with' && sleep 3 && break
 done
-check "ours were tried first" 'gamedeckcpu64' "$results/gives-up-1.wine.log"
+collect gives-up-1
+as_app "cat files/last-command" > "$results/gives-up-1.command.txt"
+check "our translator runs it" 'gamedeckcpu64' "$results/gives-up-1.wine.log"
 as_app "cp files/test/window.exe files/games/999/bin/Game.exe && rm -f files/wine/prefix/drive_c/gamedeck-test.log"
 play_game
 wait_for '^window' 180
 sleep 3
 collect gave-up
-cat "$results/gave-up.logcat.txt" >> "$results/gave-up.said.txt"
 as_app "cat files/last-command" > "$results/gave-up.command.txt"
 check "a game made with Unity is told how to do well on a phone" 'Game.exe -nolog -job-worker-count [234]$' "$results/gives-up-1.command.txt"
 check "it keeps its own log after a start that came to nothing" 'Game.exe -job-worker-count [234]$' "$results/gave-up.command.txt"
-check "the app sees that it came to nothing, and leaves out the translator alone" 'own parts with 999: without TRANSLATOR' "$results/gave-up.said.txt"
 check "its next start works" '^window 1280 720' "$results/gave-up.test.log"
-if grep -q gamedeckcpu "$results/gave-up.wine.log"; then say "FAIL with the ready-made ones"; failed=1; else say "PASS with the ready-made ones"; fi
 as_app "rm -rf files/parts files/games/999/bin/Game_Data"
 
 say "a Windows folder as earlier versions of the app left it"
@@ -626,7 +586,6 @@ watch_steam() { # name, extra variables
     on ps -A -o PID,RSS,ARGS | grep -i 'steam' | cut -c1-300 > "$results/$1.ps.txt"
     as_app "cat \"$steam_logs/steamui_html.txt\"" > "$results/$1.html.txt" 2>&1
 }
-settings "$READY"
 watch_steam steam "${STEAM_VARIABLES:-}"
 held > "$results/steam.memory.txt"
 room steam
@@ -646,14 +605,7 @@ cat "$results/steam.steamui_login.txt" | tail -8
 grep -E 'U:1:22202|Log session|Logging' "$results/steam.connection_log.txt" | head -5
 grep -iE 'gamedecktest|logon|logging on|connectcache|token|refresh|auto' "$results"/steam.connection_log.txt "$results"/steam.console_log.txt | tail -30
 
-say "Steam through Deviant's own translator"
-echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false,"translator":"OWN"}' > "$results/0.json"
-device push "$results/0.json" /data/local/tmp/0.json >/dev/null
-as_app "mkdir -p files/settings && cp /data/local/tmp/0.json files/settings/0.json"
-watch_steam own-steam ""
-check "it is the one that is asked" 'gamedeckcpu64' "$results/own-steam.wine.log"
-check "Steam's browser comes up through it" 'BrowserReady' "$results/own-steam.html.txt"
-below "it needs less memory than FEX" "$(together own-steam)" 1750000
+check "our translator runs it" 'gamedeckcpu64' "$results/steam.wine.log"
 say "Steam without the archives it has unpacked"
 as_app "rm -f \"$steam_logs/bootstrap_log.txt\""
 # Where most of the memory is free, as on this machine, programs keep theirs. Told how fast to go they do
@@ -671,7 +623,7 @@ below "it takes less when it is left alone" "$(together later)" $(($(together ag
 below "the code translated for it stays small" "$(taken files/shaders)" 320000
 below "they are gone" "$(taken "\"files/wine/prefix/drive_c/Program Files (x86)/Steam/package\"")" 20000
 room again
-as_app "rm files/settings/0.json"
+as_app "rm -f files/settings/0.json"
 
 say "Play through a Steam that nobody has signed in to"
 on am force-stop $package

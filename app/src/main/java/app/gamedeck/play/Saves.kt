@@ -16,6 +16,7 @@ import app.gamedeck.R
 import app.gamedeck.SessionStore
 import app.gamedeck.ShellActivity
 import app.gamedeck.light.Clash
+import app.gamedeck.light.SaveSync
 import app.gamedeck.showFullscreen
 import app.gamedeck.size
 import java.io.IOException
@@ -29,9 +30,17 @@ object Saves {
     /**
      * [sent] is when Steam last said that it has what was sent, or 0; [waiting]: there are saves it has
      * not been given; [previous]: when the choice was made whose losing side can be brought back.
+     * [removed]: when the saves that are gone and can be brought back were removed.
      * [client]: Valve's client brings the saves itself, and nothing else is known of them.
      */
-    class State(val sent: Long, val waiting: Boolean, val clash: Clash?, val previous: Long?, val client: Boolean = false)
+    class State(
+        val sent: Long,
+        val waiting: Boolean,
+        val clash: Clash?,
+        val previous: Long?,
+        val removed: Long? = null,
+        val client: Boolean = false,
+    )
 
     /** Not for the main thread. */
     fun look(context: Context, user: Long, appId: Int): State {
@@ -40,9 +49,12 @@ object Saves {
         if (!Games.installed(context, appId)) return State(account.lastSent, account.together && account.waiting, null, null)
         if (!SteamChoice.light(context, appId)) return State(0, false, null, null, client = true)
         val clash = account.clash
-        val unsent = SteamFacts.load(context, appId)?.let(account::look)?.unsent().orEmpty()
-        val previous = account.previous.takeIf { clash == null && !GameActivity.running(context) }
-        return State(account.lastSent, unsent.isNotEmpty(), clash, previous)
+        val saves = SteamFacts.load(context, appId)?.let(account::look)
+        val unsent = saves?.unsent().orEmpty()
+        val free = clash == null && !GameActivity.running(context)
+        val previous = account.previous.takeIf { free }
+        val removed = if (free) saves?.removed() else null
+        return State(account.lastSent, unsent.isNotEmpty(), clash, previous, removed)
     }
 
     /** Sends what waits at once. Null when it has gone, else why not. Not for the main thread. */
@@ -63,14 +75,19 @@ object Saves {
     }
 
     /** Puts back the saves that gave way to the last choice. Not for the main thread. */
-    fun bringBack(context: Context, user: Long, appId: Int) {
+    fun bringBack(context: Context, user: Long, appId: Int) = change(context, user, appId) { it.putBack() }
+
+    /** Brings back saves that were removed, see [SaveSync.restore]. Not for the main thread. */
+    fun restore(context: Context, user: Long, appId: Int) = change(context, user, appId) { it.restore() }
+
+    private fun change(context: Context, user: Long, appId: Int, work: (SaveSync) -> Unit) {
         val facts = SteamFacts.load(context, appId) ?: throw IOException("Nothing is known of the game")
         val lock = SteamAccount.lock(context) ?: throw IOException("The game has the saves")
         try {
             val account = SteamAccount(context, user, appId)
             val saves = account.cloud(facts) ?: return
             account.begin()
-            saves.putBack()
+            work(saves)
         } finally {
             lock.channel().close()
         }

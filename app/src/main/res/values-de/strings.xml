@@ -57,6 +57,8 @@
     <string name="report_intro">Ihre Nachricht und der Bericht über Telefon, Spiel und Protokolle gehen an die Entwickler von Deviant. Nur sie sehen ihn. Ein Konto ist nicht nötig.</string>
     <string name="report_share_intro">Schreiben Sie eine Nachricht und wählen Sie, wohin sie mit dem Bericht gehen soll.</string>
     <string name="report_message_hint">Was ist passiert? (optional)</string>
+    <string name="report_detailed">Beim Spielen ausführliche Daten sammeln</string>
+    <string name="report_detailed_note">Zeigt uns, wofür die Zeit eines Bildes draufgeht. Kann Ruckler verursachen. Bleibt an, bis du es ausschaltest; gilt ab dem nächsten Spielstart.</string>
     <string name="report_show">Inhalt des Berichts</string>
     <string name="report_send">Senden</string>
     <string name="report_share">Anders senden</string>
@@ -113,6 +115,9 @@
     <string name="saves_previous_note">Beiseitegelegt %1$s</string>
     <string name="saves_previous_question">Die am %1$s beiseitegelegten Spielstände zurückholen? Die jetzigen werden stattdessen beiseitegelegt.</string>
     <string name="saves_previous_do">Zurückholen</string>
+    <string name="saves_removed">Gelöschte Spielstände zurückholen</string>
+    <string name="saves_removed_note">Gelöscht %1$s</string>
+    <string name="saves_removed_question">Die Spielstände zurückholen, die %1$s gelöscht wurden? Nichts Vorhandenes wird ersetzt.</string>
     <string name="saves_channel">Cloud-Spielstände</string>
     <string name="saves_notice">Die Spielstände weichen von denen in der Cloud ab. Wählen Sie, welche bleiben.</string>
     <string name="hours_short">%1$d Std.</string>
@@ -181,10 +186,6 @@
     <string name="option_small_textures_note">Viel weniger RAM, fast dasselbe Bild</string>
     <string name="option_textures">Texturqualität</string>
     <string name="option_textures_note">Weniger Details brauchen weniger RAM, weniger Abstürze</string>
-    <string name="option_direct3d">Direct3D-Renderer</string>
-    <string name="option_direct3d_note">Ändern, wenn das Bild schwarz oder fehlerhaft ist</string>
-    <string name="option_translator">x86-Übersetzer</string>
-    <string name="option_translator_note">Ändern, wenn das Spiel nicht startet oder abstürzt</string>
     <string name="option_avx">AVX-Unterstützung</string>
     <string name="option_avx_note">Nur einschalten, wenn das Spiel AVX verlangt</string>
     <string name="picture_stretched">Vollbild</string>
@@ -266,16 +267,6 @@
         <item>Hoch</item>
         <item>Mittel</item>
         <item>Niedrig</item>
-    </string-array>
-    <string-array name="direct3d">
-        <item>Automatisch</item>
-        <item>DXVK</item>
-        <item>Deviant</item>
-    </string-array>
-    <string-array name="translators">
-        <item>Automatisch</item>
-        <item>FEX</item>
-        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>Automatisch</item>
@@ -387,16 +378,6 @@
         <item>Leicht unscharf, deutlich weniger RAM</item>
         <item>Unscharf, am wenigsten RAM</item>
     </string-array>
-    <string-array name="direct3d_notes">
-        <item>Passend zu Spiel und Handy</item>
-        <item>Standard, läuft über Vulkan</item>
-        <item>Unser eigener, für Handys gemacht</item>
-    </string-array>
-    <string-array name="translator_notes">
-        <item>Passend zu Spiel und Handy</item>
-        <item>Standard</item>
-        <item>Unser eigener, für Handys gemacht</item>
-    </string-array>
     <string-array name="control_notes">
         <item>Für Spiele mit Controller-Steuerung</item>
         <item>Für Spiele ohne Controller</item>
@@ -454,6 +435,7 @@
     <string name="fit_vr">Benötigt ein VR-Headset.</string>
     <string name="fit_memory">Verlangt %1$d GB RAM; dieses Handy hat %2$d GB.</string>
     <string name="fit_twelve">Benötigt Direct3D 12, was dieser Grafikchip eventuell nicht schafft.</string>
+    <string name="fit_graphics">Braucht neuere Grafik, als dieses Telefon hat (Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Benötigt Direct3D %1$d: viel für diesen Grafikchip.</string>
     <string name="fit_guard">Geschützt durch %1$s: startet eventuell nicht, und Online-Spiel kann zur Kontosperre führen.</string>
     <string name="game_about">Über das Spiel</string>

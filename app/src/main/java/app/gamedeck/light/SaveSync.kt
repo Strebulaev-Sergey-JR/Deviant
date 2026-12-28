@@ -166,6 +166,8 @@ class SaveSync(
         fun touch() {
             if (!free()) throw IOException("The game has the saves")
         }
+        // One set for all that this call removes: a set for each moment would push out its own first ones.
+        val gone = File(kept, "${after(sets().firstOrNull())}")
         for (step in steps) {
             val mine = near[step.name]
             when (step.act) {
@@ -183,7 +185,7 @@ class SaveSync(
                 Step.Act.DROP_HERE -> {
                     touch()
                     if (mine != null) {
-                        keep(mine.name, mine.file.readBytes())
+                        put(gone, mine.name, mine.file.readBytes())
                         mine.file.delete()
                     }
                     before.remove(step.name)
@@ -192,9 +194,12 @@ class SaveSync(
             }
             remember()
         }
-        send(cloud, steps, near, far, aside, ::touch)
+        send(cloud, steps, near, far, aside, gone, ::touch)
         remember()
         asked.delete()
+        // Tries that broke off left sets of their own, which say nothing that this one does not.
+        sets().filter { it != gone && within(it, gone) }.forEach { it.deleteRecursively() }
+        sets().drop(KEPT_SETS).forEach { it.deleteRecursively() }
         kept.listFiles().orEmpty().filter { it.name.startsWith(CHOICE) }.sortedByDescending { it.name }.drop(KEPT_CHOICES)
             .forEach { it.deleteRecursively() }
         return true
@@ -220,7 +225,29 @@ class SaveSync(
         }
     }
 
-    private fun send(cloud: Cloud, steps: List<Step>, near: Map<String, Near>, far: Map<String, Cloud.Far>, aside: File?, touch: () -> Unit) {
+    /** The newest set of removed saves of which some are not there now, with those, each with its place. */
+    private fun missing(): Pair<File, List<Pair<File, File>>>? = sets().firstNotNullOfOrNull { set ->
+        val gone = set.walkTopDown().filter { it.isFile }.mapNotNull { file ->
+            places.file(file.relativeTo(set).invariantSeparatorsPath)?.takeIf { !it.exists() }?.let { file to it }
+        }.toList()
+        if (gone.isEmpty()) null else set to gone
+    }
+
+    /** When the saves that [restore] would bring back were removed, in Unix seconds, or null where there are none. */
+    fun removed(): Long? = missing()?.first?.name?.toLong()
+
+    /**
+     * Brings back the saves that were removed last and are not there now; asked again, those removed
+     * before them. Nothing that is there is replaced. The next [sync] takes them to the cloud.
+     */
+    fun restore() {
+        for ((from, target) in missing()?.second.orEmpty()) {
+            StatsBook.replace(target, from.readBytes())
+            target.setLastModified(System.currentTimeMillis())
+        }
+    }
+
+    private fun send(cloud: Cloud, steps: List<Step>, near: Map<String, Near>, far: Map<String, Cloud.Far>, aside: File?, removed: File, touch: () -> Unit) {
         val up = steps.filter { it.act == Step.Act.SEND }
         val gone = steps.filter { it.act == Step.Act.DROP_THERE }
         if (up.isEmpty() && gone.isEmpty()) return
@@ -229,7 +256,7 @@ class SaveSync(
         if (after.values.sum() > room || most in 1 until after.size) throw IOException("The saves do not fit in Steam's cloud")
         // What is about to be replaced there was made without this phone knowing of it, and what goes is nowhere else.
         for (step in up.filter { it.keep }) far.getValue(step.name).let { put(aside!!, it.name, read(cloud, it)) }
-        for (step in gone) far.getValue(step.name).let { keep(it.name, read(cloud, it)) }
+        for (step in gone) far.getValue(step.name).let { put(removed, it.name, read(cloud, it)) }
 
         fun named(step: Step) = far[step.name]?.name ?: near.getValue(step.name).name
         val now = cloud.change(up.map(::named), gone.map(::named)) {
@@ -264,11 +291,14 @@ class SaveSync(
         File(set, safe).apply { parentFile?.mkdirs() }.writeBytes(data)
     }
 
-    private fun keep(name: String, data: ByteArray) {
-        put(File(kept, (System.currentTimeMillis() / 1000).toString()), name, data)
-        kept.listFiles().orEmpty().filter { it.name.toLongOrNull() != null }.sortedByDescending { it.name.toLong() }.drop(KEPT_SETS)
-            .forEach { it.deleteRecursively() }
+    /** Whether every save of [set] lies in [other] as well, byte for byte. */
+    private fun within(set: File, other: File) = set.walkTopDown().filter { it.isFile }.all {
+        val same = File(other, it.relativeTo(set).path)
+        same.isFile && same.readBytes().contentEquals(it.readBytes())
     }
+
+    /** The sets of saves that were removed, newest first. */
+    private fun sets() = kept.listFiles().orEmpty().filter { it.name.toLongOrNull() != null }.sortedByDescending { it.name.toLong() }
 
     companion object {
         private const val FORMAT = 1

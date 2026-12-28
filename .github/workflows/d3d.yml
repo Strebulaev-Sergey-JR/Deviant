@@ -136,7 +136,7 @@ jobs:
           cd tests
           export GAMEDECK_TEST_VIDEO="$(winepath -w video.mp4 2> /dev/null)"
           mkdir pace
-          export GAMEDECK_PACE="$(winepath -w pace 2> /dev/null)" GAMEDECK_PACE_EVERY=1
+          export GAMEDECK_PACE="$(winepath -w pace 2> /dev/null)" GAMEDECK_PACE_EVERY=1 GAMEDECK_LOOK=1
           if [ ${{ matrix.direct3d }} = kept ]; then
             mkdir store
             export GAMEDECK_TEXTURE_STORE="$(winepath -w store 2> /dev/null)" GAMEDECK_TEXTURE_SETTLE=60 GAMEDECK_TEXTURE_IDLE=250 GAMEDECK_TEXTURE_LEAST=1

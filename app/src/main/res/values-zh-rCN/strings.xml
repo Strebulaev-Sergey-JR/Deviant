@@ -57,6 +57,8 @@
     <string name="report_intro">您的留言以及有关手机、游戏及其日志的报告将发送给 Deviant 开发者，仅开发者可见。无需任何账号。</string>
     <string name="report_share_intro">请填写留言，然后选择将它和报告一起发送到哪里。</string>
     <string name="report_message_hint">发生了什么？（选填）</string>
+    <string name="report_detailed">游戏时收集详细数据</string>
+    <string name="report_detailed_note">让我们了解每一帧的时间花在哪里。可能会造成卡顿。开启后一直有效，直到你关闭；下次启动游戏时生效。</string>
     <string name="report_show">报告内容</string>
     <string name="report_send">发送</string>
     <string name="report_share">用其他方式发送</string>
@@ -113,6 +115,9 @@
     <string name="saves_previous_note">另存于 %1$s</string>
     <string name="saves_previous_question">要找回 %1$s 另存的存档吗？当前存档将改为另行保存。</string>
     <string name="saves_previous_do">找回</string>
+    <string name="saves_removed">找回已删除的存档</string>
+    <string name="saves_removed_note">删除于 %1$s</string>
+    <string name="saves_removed_question">找回 %1$s 删除的存档吗？现有的存档不会被替换。</string>
     <string name="saves_channel">云存档</string>
     <string name="saves_notice">存档与云端不一致。请选择保留哪份。</string>
     <string name="hours_short">%1$d 小时</string>
@@ -181,10 +186,6 @@
     <string name="option_small_textures_note">内存占用大减，画面几乎不变</string>
     <string name="option_textures">纹理质量</string>
     <string name="option_textures_note">细节越低占用运行内存越少，更少闪退</string>
-    <string name="option_direct3d">Direct3D 渲染器</string>
-    <string name="option_direct3d_note">画面黑屏或出错时更换</string>
-    <string name="option_translator">x86 转译器</string>
-    <string name="option_translator_note">游戏无法启动或闪退时更换</string>
     <string name="option_avx">AVX 支持</string>
     <string name="option_avx_note">仅当游戏要求 AVX 时开启</string>
     <string name="picture_stretched">铺满屏幕</string>
@@ -266,16 +267,6 @@
         <item>高</item>
         <item>中</item>
         <item>低</item>
-    </string-array>
-    <string-array name="direct3d">
-        <item>自动</item>
-        <item>DXVK</item>
-        <item>Deviant</item>
-    </string-array>
-    <string-array name="translators">
-        <item>自动</item>
-        <item>FEX</item>
-        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>自动</item>
@@ -387,16 +378,6 @@
         <item>略模糊，内存少很多</item>
         <item>模糊，内存最少</item>
     </string-array>
-    <string-array name="direct3d_notes">
-        <item>按游戏和手机选择</item>
-        <item>标准，基于 Vulkan</item>
-        <item>自研，专为手机打造</item>
-    </string-array>
-    <string-array name="translator_notes">
-        <item>按游戏和手机选择</item>
-        <item>标准</item>
-        <item>自研，专为手机打造</item>
-    </string-array>
     <string-array name="control_notes">
         <item>适合手柄游戏</item>
         <item>适合不支持手柄的游戏</item>
@@ -454,6 +435,7 @@
     <string name="fit_vr">需要 VR 头显。</string>
     <string name="fit_memory">需要 %1$d GB 内存，本机为 %2$d GB。</string>
     <string name="fit_twelve">需要 Direct3D 12，此图形芯片可能无法胜任。</string>
+    <string name="fit_graphics">需要比本机更新的图形功能（Vulkan 1.3）。</string>
     <string name="fit_weak_graphics">需要 Direct3D %1$d，对此图形芯片负担较重。</string>
     <string name="fit_guard">受 %1$s 保护：可能无法启动，在线游玩可能导致账号被封。</string>
     <string name="game_about">关于这款游戏</string>

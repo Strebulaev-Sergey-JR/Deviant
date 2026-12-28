@@ -56,6 +56,15 @@ class Images(private val folder: File) {
 
     fun trim() = memory.evictAll()
 
+    /** Keeps the files within [ROOM]: those not looked at for the longest go first, to be fetched again if wanted. */
+    fun prune() = workers.execute {
+        var room = ROOM
+        folder.listFiles().orEmpty().map { it to it.lastModified() }.sortedByDescending { it.second }.forEach { (file, _) ->
+            room -= file.length()
+            if (room < 0) file.delete()
+        }
+    }
+
     fun close() {
         workers.shutdownNow()
         memory.evictAll()
@@ -106,6 +115,9 @@ class Images(private val folder: File) {
             if (!file.exists()) {
                 folder.mkdirs()
                 download(url, name, file)
+            } else {
+                // When it was last looked at, which [prune] goes by.
+                file.setLastModified(System.currentTimeMillis())
             }
             val picture = decode(file, width)
             // Nothing of what lies behind is seen where the picture fills its frame.
@@ -150,6 +162,9 @@ class Images(private val folder: File) {
     companion object {
         /** In the phone's own measure: with more room than this there is a fourth cover, or a fifth. */
         private const val WIDEST_COVER = 148
+
+        /** Far more than the covers of a large library take. */
+        private const val ROOM = 256L shl 20
 
         private fun classic(appId: Int, name: String) = "https://cdn.cloudflare.steamstatic.com/steam/apps/$appId/$name"
 

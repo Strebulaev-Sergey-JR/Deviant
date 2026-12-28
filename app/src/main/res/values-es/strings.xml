@@ -57,6 +57,8 @@
     <string name="report_intro">Su mensaje y el informe sobre el teléfono, el juego y sus registros llegan a los desarrolladores de Deviant. Solo ellos lo ven. No hace falta cuenta.</string>
     <string name="report_share_intro">Escriba su mensaje y elija adónde enviarlo junto con el informe.</string>
     <string name="report_message_hint">¿Qué ha pasado? (opcional)</string>
+    <string name="report_detailed">Recopilar datos detallados al jugar</string>
+    <string name="report_detailed_note">Nos muestra en qué se va el tiempo de cada fotograma. Puede provocar tirones. Sigue activado hasta que lo desactives; se aplica al volver a iniciar un juego.</string>
     <string name="report_show">Contenido del informe</string>
     <string name="report_send">Enviar</string>
     <string name="report_share">Enviar de otra forma</string>
@@ -113,6 +115,9 @@
     <string name="saves_previous_note">Apartadas %1$s</string>
     <string name="saves_previous_question">¿Recuperar las partidas apartadas %1$s? Las actuales se apartarán en su lugar.</string>
     <string name="saves_previous_do">Recuperar</string>
+    <string name="saves_removed">Recuperar partidas borradas</string>
+    <string name="saves_removed_note">Borradas %1$s</string>
+    <string name="saves_removed_question">¿Recuperar las partidas borradas %1$s? No se reemplaza nada de lo que tienes ahora.</string>
     <string name="saves_channel">Partidas en la nube</string>
     <string name="saves_notice">Las partidas difieren de las de la nube. Elige cuáles conservar.</string>
     <string name="hours_short">%1$d h</string>
@@ -181,10 +186,6 @@
     <string name="option_small_textures_note">Mucha menos RAM, casi la misma imagen</string>
     <string name="option_textures">Calidad de texturas</string>
     <string name="option_textures_note">Menos detalle usa menos RAM y hay menos cierres</string>
-    <string name="option_direct3d">Renderizador Direct3D</string>
-    <string name="option_direct3d_note">Cámbialo si la imagen sale negra o con fallos</string>
-    <string name="option_translator">Traductor x86</string>
-    <string name="option_translator_note">Cámbialo si el juego no arranca o se cierra</string>
     <string name="option_avx">Compatibilidad AVX</string>
     <string name="option_avx_note">Actívalo solo si el juego pide AVX</string>
     <string name="picture_stretched">Pantalla completa</string>
@@ -266,16 +267,6 @@
         <item>Alto</item>
         <item>Medio</item>
         <item>Bajo</item>
-    </string-array>
-    <string-array name="direct3d">
-        <item>Automático</item>
-        <item>DXVK</item>
-        <item>Deviant</item>
-    </string-array>
-    <string-array name="translators">
-        <item>Automático</item>
-        <item>FEX</item>
-        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>Automática</item>
@@ -387,16 +378,6 @@
         <item>Algo borroso, mucha menos RAM</item>
         <item>Borroso, la mínima RAM</item>
     </string-array>
-    <string-array name="direct3d_notes">
-        <item>Según el juego y el teléfono</item>
-        <item>Estándar, funciona sobre Vulkan</item>
-        <item>El nuestro, hecho para teléfonos</item>
-    </string-array>
-    <string-array name="translator_notes">
-        <item>Según el juego y el teléfono</item>
-        <item>Estándar</item>
-        <item>El nuestro, hecho para teléfonos</item>
-    </string-array>
     <string-array name="control_notes">
         <item>Para juegos pensados para mando</item>
         <item>Para juegos sin soporte de mando</item>
@@ -454,6 +435,7 @@
     <string name="fit_vr">Requiere un visor de RV.</string>
     <string name="fit_memory">Pide %1$d GB de memoria; este teléfono tiene %2$d GB.</string>
     <string name="fit_twelve">Necesita Direct3D 12, que este chip gráfico quizá no soporte.</string>
+    <string name="fit_graphics">Necesita unos gráficos más nuevos que los de este teléfono (Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Necesita Direct3D %1$d: exigente para este chip gráfico.</string>
     <string name="fit_guard">Protegido por %1$s: puede no iniciarse, y jugar en línea puede acarrear la expulsión de la cuenta.</string>
     <string name="game_about">Acerca del juego</string>

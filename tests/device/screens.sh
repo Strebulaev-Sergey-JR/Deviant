@@ -247,7 +247,6 @@ options() {
     flip "$(word option_short_queue)" o-queue
     flip "$(word option_fast_cores)" o-cores
     shot o-speed
-    for name in option_direct3d option_translator; do window "$(word $name)" "o-$name"; done
     flip "$(word option_fast_translation)" o-translation
     flip "$(word option_fast_sync)" o-sync
     window "$(word option_program)" o-program

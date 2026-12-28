@@ -13,16 +13,11 @@ import java.util.concurrent.TimeUnit
  * started through the system's own loader, which only reads them.
  *
  * [extra] are variables for this run on top of the ones every Windows program gets here.
- * [ownDirect3D] has games draw through Deviant's own Direct3D instead of the ready-made one.
- * [ownTranslator] has Deviant's own translator run their instructions instead of FEX.
- * [store] names what is kept for the next run, see [caches].
- * [saving] moves what the programs do not use out of memory, see [Savings].
+ * Games draw with Deviant's own Direct3D, and Deviant's own translator runs their instructions.
  */
 class Wine(
     private val context: Context,
     private val extra: Map<String, String> = emptyMap(),
-    private val ownDirect3D: Boolean = false,
-    private val ownTranslator: Boolean = false,
     private val store: String = "windows",
     private val saving: Boolean = true,
 ) {
@@ -34,19 +29,18 @@ class Wine(
     // Kept with the app's files: Android empties caches when space runs short, and then games stutter again.
     private val shaders = File(context.filesDir, "shaders")
     val log = File(base, "wine.log")
-    private val older by lazy { Phone.olderTranslator(context) }
     private val translatorLogs = File(temp, "dxvk")
 
     /** Makes the folder that Windows programs see as their computer. Slow the first time only. */
     fun prepare() {
         setUp()
         dropKeyboard()
-        chooseDirect3D()
+        addDirect3D()
         addTranslator()
         writeRegistry()
     }
 
-    private val version get() = "${runtime.name} $PREFIX_VERSION" + if (older) " older" else ""
+    private val version get() = "${runtime.name} $PREFIX_VERSION"
 
     /** Whether the folder is there and made with this runtime. */
     val made: Boolean
@@ -89,36 +83,33 @@ class Wine(
     }
 
     /**
-     * Whose Direct3D lies where games look for it. Deviant's own keeps the ready-made one beside it,
-     * for Steam's windows and for the versions of Direct3D it does not have yet.
+     * Deviant's own Direct3D goes where games look for it. Beside it lies the one ready-made part it
+     * still needs: what puts the pictures of Direct3D 12 on the screen.
      */
-    private fun chooseDirect3D() {
-        val app = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
-        val choice = if (ownDirect3D) "own $app" else "ready"
+    private fun addDirect3D() {
+        val app = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
         val done = File(prefix, ".direct3d")
-        if ((if (done.isFile) done.readText() else "ready") == choice) return
+        if (done.isFile && done.readText() == app) return
         done.writeText("unfinished")
         for ((architecture, system) in SYSTEM_FOLDERS) {
             val folder = File(prefix, "drive_c/windows/$system")
-            val beside = File(folder, "ready").apply { mkdirs() }
+            val beside = File(folder, "ready")
+            beside.deleteRecursively()
+            beside.mkdirs()
+            val dxgi = File(runtime, "lib/wine/dxvk/$architecture/dxgi.dll")
+            if (dxgi.isFile) link(dxgi, File(beside, dxgi.name))
             for (name in OWN_LIBRARIES) {
-                val ready = File(runtime, "lib/wine/${if (older) "dxvk-legacy" else "dxvk"}/$architecture/$name")
                 val target = File(folder, name)
+                // May be a link into the runtime, which must not be written through.
                 target.delete()
-                if (ownDirect3D) {
-                    if (ready.isFile) link(ready, File(beside, name))
-                    context.assets.open("d3d/$architecture/$name").use { from -> target.outputStream().use { from.copyTo(it) } }
-                } else if (ready.isFile) {
-                    link(ready, target)
-                }
+                context.assets.open("d3d/$architecture/$name").use { from -> target.outputStream().use { from.copyTo(it) } }
             }
         }
-        done.writeText(choice)
+        done.writeText(app)
     }
 
-    /** Deviant's own translator lies beside the ready-made one; the registry says which of them is used. */
+    /** Deviant's own translator, which the registry names as what runs x86 instructions. */
     private fun addTranslator() {
-        if (!ownTranslator) return
         val app = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
         val done = File(prefix, ".translator")
         if (done.isFile && done.readText() == app) return
@@ -133,7 +124,7 @@ class Wine(
     /** All that Windows is to know from its registry, in one go. */
     private fun writeRegistry() {
         val done = File(prefix, ".registry")
-        val choice = "$REGISTRY_VERSION $version " + if (ownTranslator) "own" else "ready"
+        val choice = "$REGISTRY_VERSION $version"
         if (done.isFile && done.readText() == choice) return
         done.delete()
         stop()
@@ -158,54 +149,37 @@ class Wine(
      * 64-bit ones, and for all of them alike.
      */
     private fun Registry.chooseTranslator() {
-        for ((machine, own, kept) in listOf(
-            Triple("amd64", TRANSLATOR_64, ".translator-ready"),
-            Triple("x86", TRANSLATOR_32, ".translator-ready-32"),
-        )) {
-            val key = "Software\\Microsoft\\Wow64\\$machine"
-            // What was there before is kept, to be put back.
-            val ready = File(prefix, kept)
-            val named = text(key, null)
-            if (named != null && named != own) ready.writeText(named)
-            if (ownTranslator) set(key, null, own)
-            else if (ready.isFile) set(key, null, ready.readText())
-            else clear(key, null)
+        for ((machine, own) in listOf("amd64" to TRANSLATOR_64, "x86" to TRANSLATOR_32)) {
+            set("Software\\Microsoft\\Wow64\\$machine", null, own)
         }
     }
 
     /** Puts the translators from DirectX and OpenGL to Vulkan where Windows programs look for them. */
     private fun addGraphics() {
         File(prefix, ".direct3d").delete()
-        // Setting Windows up anew also names the ready-made translator again.
+        // Setting Windows up anew also names Wine's own choice of translator again.
         File(prefix, ".registry").delete()
         for ((folder, names) in TRANSLATORS) {
             for ((architecture, system) in SYSTEM_FOLDERS) {
-                val from = if (older && folder == "dxvk") "dxvk-legacy" else folder
                 for (name in names) {
-                    val source = File(runtime, "lib/wine/$from/$architecture/$name.dll")
-                    val target = File(prefix, "drive_c/windows/$system/$name.dll")
-                    if (!source.isFile) {
-                        // A runtime without one of the older DXVK's libraries: the newer one's would not work.
-                        if (from != folder) target.delete()
-                        continue
-                    }
-                    link(source, target)
+                    val source = File(runtime, "lib/wine/$folder/$architecture/$name.dll")
+                    if (source.isFile) link(source, File(prefix, "drive_c/windows/$system/$name.dll"))
                 }
             }
         }
     }
 
     /**
-     * Games get the translators. So does Steam where the older DXVK runs, since it takes what the
-     * phone's driver has. The newer one leaves Steam's window empty when it finds that driver
-     * wanting, so there Steam gets Wine's own Direct3D. This is in the registry, not in the
-     * environment, because Steam starts the games and they must not inherit its choice.
+     * Games get Deviant's Direct3D and the translators to Vulkan. Steam's own windows are drawn by
+     * Wine's Direct3D. This is in the registry, not in the environment, because Steam starts the games
+     * and they must not inherit its choice.
      */
     private fun Registry.chooseGraphics() {
-        for (name in TRANSLATORS.values.flatten()) set("Software\\Wine\\DllOverrides", name, "native,builtin")
+        val direct3d = OWN_LIBRARIES.map { it.removeSuffix(".dll") }
+        for (name in direct3d + TRANSLATORS.values.flatten()) set("Software\\Wine\\DllOverrides", name, "native,builtin")
         for (program in listOf("steam.exe", "steamwebhelper.exe")) {
             val key = "Software\\Wine\\AppDefaults\\$program\\DllOverrides"
-            if (older) clear(key) else for (name in TRANSLATORS.getValue("dxvk")) set(key, name, "builtin")
+            for (name in direct3d) set(key, name, "builtin")
         }
     }
 
@@ -301,25 +275,20 @@ class Wine(
 
     /**
      * Where programs keep the shaders and the code translated for them. Each game has a folder of its
-     * own, which goes when the game does. FEX also reads the list of all code in it into the memory of
-     * every program, so a game must not get Steam's. Steam alone would fill half a gigabyte: with half
-     * of that it starts nearly as fast, and with less no faster than without any.
+     * own, which goes when the game does.
      */
     fun caches(name: String): Map<String, String> {
         val folder = File(shaders, name)
-        val code = File(folder, "fex")
-        code.mkdirs()
+        folder.mkdirs()
+        // What the translator of earlier versions kept, up to a quarter of a gigabyte.
+        File(folder, "fex").deleteRecursively()
         val path = windowsPath(folder)
         // Steam's own windows have few textures, and theirs change all the time.
         val textures = if (saving && name != STEAM) mapOf("GAMEDECK_TEXTURE_STORE" to "$path\\textures") else emptyMap()
         return textures + mapOf(
             "MESA_SHADER_CACHE_DIR" to folder.path,
-            "DXVK_SHADER_CACHE_PATH" to path,
-            "DXVK_STATE_CACHE_PATH" to path,
             "VKD3D_SHADER_CACHE_PATH" to path,
             "GAMEDECK_SHADER_CACHE" to path,
-            "FEX_DISKCACHEPATH" to windowsPath(code) + "\\",
-            "FEX_DISKCACHEMAXFILESIZE" to (256L shl 20).toString(),
         )
     }
 
@@ -347,15 +316,10 @@ class Wine(
             // OpenGL games go through Vulkan as well.
             "GALLIUM_DRIVER" to "zink",
             "MESA_DISK_CACHE_DATABASE" to "1",
-            // The older DXVK says what it made of the graphics chip only in files of its own.
+            // What shows the pictures of Direct3D 12 writes files of its own.
             "DXVK_LOG_PATH" to windowsPath(translatorLogs),
             "GST_PLUGIN_SYSTEM_PATH_1_0" to File(runtime, "lib/gstreamer-1.0").path,
             "WINE_GST_REGISTRY_DIR" to shaders.path,
-            // FEX reads its settings from inside Windows, where Z: is the root folder.
-            "FEX_APP_CONFIG_LOCATION" to windowsPath(File(runtime, "share/fex-emu")) + "\\",
-            // Translated code is kept for the next run only when asked.
-            "FEX_DISKCACHE" to "1",
-            "FEX_PROFILESTATS" to "0",
             // Waiting for one another without a round trip to Wine's server each time.
             "WINEFSYNC" to "1",
             // Lets each program move its memory out of the way when the player looks elsewhere.
@@ -366,10 +330,10 @@ class Wine(
 
     /**
      * A PC game's textures do not fit beside everything else on a phone with little memory, and the
-     * game ends when they run out. The older translator and our own can load the large ones at half size.
+     * game ends when they run out. Our Direct3D can load the large ones at half size.
      */
     private fun textures(): Map<String, String> {
-        return if ((older || ownDirect3D) && Memory.little(context)) mapOf("GAMEDECK_TEXTURE_SKIP" to "1") else emptyMap()
+        return if (Memory.little(context)) mapOf("GAMEDECK_TEXTURE_SKIP" to "1") else emptyMap()
     }
 
     /**
@@ -403,10 +367,10 @@ class Wine(
         }
 
         /** Raise when [prepare] starts doing something more, so existing installs do it too. */
-        private const val PREFIX_VERSION = 7
+        private const val PREFIX_VERSION = 8
 
         /** The same for what [writeRegistry] writes. */
-        private const val REGISTRY_VERSION = 1
+        private const val REGISTRY_VERSION = 2
 
         /**
          * Services of Windows that no game needs, each a process holding memory beside it: the
@@ -425,7 +389,6 @@ class Wine(
         private val OWN_LIBRARIES = listOf("d3d8.dll", "d3d9.dll", "d3d10core.dll", "d3d11.dll", "dxgi.dll")
 
         private val TRANSLATORS = mapOf(
-            "dxvk" to listOf("d3d8", "d3d9", "d3d10core", "d3d11", "dxgi"),
             "vkd3d-proton" to listOf("d3d12", "d3d12core"),
             "mesa-wgl" to listOf("opengl32", "libgallium_wgl"),
         )

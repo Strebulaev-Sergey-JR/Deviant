@@ -191,6 +191,8 @@ class Installer(
     private val context: Context,
     private val content: ContentSource,
     private val appId: Int,
+    /** Told once, right before the first file is touched: whatever fails earlier leaves the game as it was. */
+    private val changing: () -> Unit = {},
     private val progress: (done: Long, total: Long) -> Unit,
 ) {
     private val folder = Games.folder(context, appId)
@@ -290,6 +292,8 @@ class Installer(
         val before = Listing.read(nextList)
         val works = plan(files, installed.associateBy { it.path.lowercase() }, before?.let(::begun).orEmpty())
         checkSpace(works)
+        if (Thread.interrupted()) throw InterruptedException()
+        changing()
         removeDropped(installed.map { it.path } + before?.files.orEmpty().map { it.path }, files)
 
         val stamp = Random.nextLong()
@@ -336,7 +340,8 @@ class Installer(
                 }
                 whole != null -> {
                     work.take(whole.pieces, BitSet().apply { set(0, whole.pieces.size) })
-                    if (work.here.cardinality() < file.pieces.size) anew(work, whole)
+                    // Old pieces can be carried over only by a store that can tell them: else they stay where they are.
+                    if (content.tellsPieces && work.here.cardinality() < file.pieces.size) anew(work, whole)
                 }
                 // Nothing is written down, of a version before this one or for a file that has changed.
                 work.target.isFile -> work.perhaps.set(0, file.pieces.size)

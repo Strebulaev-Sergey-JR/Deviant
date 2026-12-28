@@ -57,6 +57,8 @@
     <string name="report_intro">Sua mensagem e o relatório sobre o telefone, o jogo e os registros vão para os desenvolvedores do Deviant. Só eles veem. Não é preciso conta.</string>
     <string name="report_share_intro">Escreva sua mensagem e escolha para onde enviá-la com o relatório.</string>
     <string name="report_message_hint">O que aconteceu? (opcional)</string>
+    <string name="report_detailed">Coletar dados detalhados ao jogar</string>
+    <string name="report_detailed_note">Mostra para onde vai o tempo de cada quadro. Pode causar travadinhas. Fica ativado até você desativar; vale a partir da próxima vez que um jogo for iniciado.</string>
     <string name="report_show">O que há no relatório</string>
     <string name="report_send">Enviar</string>
     <string name="report_share">Enviar de outra forma</string>
@@ -113,6 +115,9 @@
     <string name="saves_previous_note">Separados %1$s</string>
     <string name="saves_previous_question">Recuperar os saves separados %1$s? Os atuais serão separados no lugar deles.</string>
     <string name="saves_previous_do">Recuperar</string>
+    <string name="saves_removed">Recuperar saves apagados</string>
+    <string name="saves_removed_note">Apagados %1$s</string>
+    <string name="saves_removed_question">Recuperar os saves apagados %1$s? Nada do que você tem agora é substituído.</string>
     <string name="saves_channel">Saves na nuvem</string>
     <string name="saves_notice">Os saves são diferentes dos da nuvem. Escolha quais manter.</string>
     <string name="hours_short">%1$d h</string>
@@ -181,10 +186,6 @@
     <string name="option_small_textures_note">Bem menos RAM, imagem quase igual</string>
     <string name="option_textures">Qualidade das texturas</string>
     <string name="option_textures_note">Menos detalhe usa menos RAM e fecha menos</string>
-    <string name="option_direct3d">Renderizador Direct3D</string>
-    <string name="option_direct3d_note">Troque se a imagem ficar preta ou com falhas</string>
-    <string name="option_translator">Tradutor x86</string>
-    <string name="option_translator_note">Troque se o jogo não iniciar ou fechar</string>
     <string name="option_avx">Suporte a AVX</string>
     <string name="option_avx_note">Ligue só se o jogo pedir AVX</string>
     <string name="picture_stretched">Tela cheia</string>
@@ -266,16 +267,6 @@
         <item>Alto</item>
         <item>Médio</item>
         <item>Baixo</item>
-    </string-array>
-    <string-array name="direct3d">
-        <item>Automático</item>
-        <item>DXVK</item>
-        <item>Deviant</item>
-    </string-array>
-    <string-array name="translators">
-        <item>Automático</item>
-        <item>FEX</item>
-        <item>Deviant</item>
     </string-array>
     <string-array name="screens">
         <item>Automática</item>
@@ -387,16 +378,6 @@
         <item>Um pouco borrado, bem menos RAM</item>
         <item>Borrado, o mínimo de RAM</item>
     </string-array>
-    <string-array name="direct3d_notes">
-        <item>Conforme o jogo e o celular</item>
-        <item>Padrão, funciona sobre Vulkan</item>
-        <item>O nosso, feito para celulares</item>
-    </string-array>
-    <string-array name="translator_notes">
-        <item>Conforme o jogo e o celular</item>
-        <item>Padrão</item>
-        <item>O nosso, feito para celulares</item>
-    </string-array>
     <string-array name="control_notes">
         <item>Para jogos feitos para controle</item>
         <item>Para jogos sem suporte a controle</item>
@@ -454,6 +435,7 @@
     <string name="fit_vr">Exige um headset de RV.</string>
     <string name="fit_memory">Pede %1$d GB de memória; este celular tem %2$d GB.</string>
     <string name="fit_twelve">Precisa de Direct3D 12, que este chip gráfico pode não suportar.</string>
+    <string name="fit_graphics">Precisa de gráficos mais novos que os deste celular (Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Precisa de Direct3D %1$d: pesado para este chip gráfico.</string>
     <string name="fit_guard">Protegido por %1$s: pode não iniciar, e jogar on-line pode banir a conta.</string>
     <string name="game_about">Sobre o jogo</string>

@@ -1,20 +1,15 @@
 // What d3d9.dll exports.
 #include "device9.h"
 
-#include "../src/ready.h"
 
 using namespace gd;
 
 extern "C" HRESULT WINAPI Direct3DCreate9Ex(UINT version, IDirect3D9Ex** out) {
     if (!out) return D3DERR_INVALIDCALL;
-    if (forSteam())
-        if (auto make = reinterpret_cast<HRESULT(WINAPI*)(UINT, IDirect3D9Ex**)>(ready("d3d9.dll", "Direct3DCreate9Ex"))) return make(version, out);
     *out = referenced<IDirect3D9Ex>(new Direct3D9(true));
     return D3D_OK;
 }
 extern "C" IDirect3D9* WINAPI Direct3DCreate9(UINT version) {
-    if (forSteam())
-        if (auto make = reinterpret_cast<IDirect3D9*(WINAPI*)(UINT)>(ready("d3d9.dll", "Direct3DCreate9"))) return make(version);
     return referenced<IDirect3D9>(new Direct3D9(false));
 }
 
