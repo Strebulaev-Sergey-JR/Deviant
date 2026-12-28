@@ -11,6 +11,9 @@ import java.nio.file.Files
 
 /** What happens around the run of an installer: looking at drive C before it, and after it. */
 object Installation {
+    /** Folders that are Windows' by name and still hold what is installed. */
+    private val SHARED = setOf("users", "program files", "program files (x86)")
+
     private fun drive(context: Context) = File(Wine(context).prefix, "drive_c")
 
     private fun before(context: Context, job: ImportJob) = File(job.folder(context), "before")
@@ -33,7 +36,7 @@ object Installation {
     }
 
     private fun programs(drive: File): Set<String> = drive.walkTopDown()
-        .onEnter { !Files.isSymbolicLink(it.toPath()) && !(it.parentFile == drive && it.name.equals("windows", true)) }
+        .onEnter { !Files.isSymbolicLink(it.toPath()) && !(it != drive && Installers.ofWindows(it.name) && it.name.lowercase() !in SHARED) }
         .filter { it.isFile && it.name.endsWith(".exe", ignoreCase = true) }
         .map { it.relativeTo(drive).invariantSeparatorsPath }
         .toSet()
@@ -57,8 +60,24 @@ object Installation {
     fun undo(context: Context, job: ImportJob) {
         if (!before(context, job).isFile) return
         val drive = drive(context)
-        for (folder in Installers.made(noted(context, job, 'd'), folders(drive))) File(drive, folder).deleteRecursively()
+        for (folder in Installers.made(noted(context, job, 'd'), folders(drive))) delete(File(drive, folder))
         before(context, job).delete()
+    }
+
+    /** A folder and what is in it; a link in it is removed, and what it leads to stays. */
+    private fun delete(folder: File) {
+        if (!Files.isSymbolicLink(folder.toPath())) folder.listFiles().orEmpty().forEach(::delete)
+        folder.delete()
+    }
+
+    /**
+     * The folder to take for the game whose program the player has pointed at: the topmost around it
+     * that the installer has made, so that nothing that was there before is taken with it.
+     */
+    fun folderOf(context: Context, job: ImportJob, program: String): String? {
+        val folders = noted(context, job, 'd')
+        val programs = noted(context, job, 'p')
+        return Installers.around(program).firstOrNull { folder -> folder !in folders && programs.none { it.startsWith("$folder/") } }
     }
 
     private fun size(folder: File) = folder.walkTopDown().filter { it.isFile }.sumOf { it.length() }
@@ -91,9 +110,19 @@ object Installation {
      */
     fun take(context: Context, job: ImportJob, folder: String): String? {
         val root = File(drive(context), folder)
+        // Noted first, so that a process that ends from here on finds its way back.
+        val next = job.copy(from = folder)
+        ImportJob.update(context, next)
+        val moved = !root.exists() && job.files(context).isDirectory
+        if (!moved) {
+            // The installer itself has done its work: only our copy of it goes.
+            job.files(context).deleteRecursively()
+            if (!root.renameTo(job.files(context))) throw IOException("Cannot take over what was installed")
+        }
+        val files = job.files(context)
         val written = ArrayList<Pair<String, List<PieceHasher.Part>>>()
         val buffer = ByteArray(1 shl 20)
-        for (file in root.walkTopDown().onEnter { !Files.isSymbolicLink(it.toPath()) }.filter { it.isFile && !Files.isSymbolicLink(it.toPath()) }) {
+        for (file in files.walkTopDown().onEnter { !Files.isSymbolicLink(it.toPath()) }.filter { it.isFile && !Files.isSymbolicLink(it.toPath()) }) {
             val hasher = PieceHasher()
             file.inputStream().use { from ->
                 while (true) {
@@ -103,12 +132,9 @@ object Installation {
                     hasher.add(buffer, 0, count)
                 }
             }
-            written += file.relativeTo(root).invariantSeparatorsPath to hasher.parts()
+            written += file.relativeTo(files).invariantSeparatorsPath to hasher.parts()
         }
-        // The installer itself has done its work: only our copy of it goes.
-        job.files(context).deleteRecursively()
-        if (!root.renameTo(job.files(context))) throw IOException("Cannot take over what was installed")
-        return ImportJob.name(context, job.copy(from = folder), job.files(context), written)
+        return ImportJob.name(context, next, files, written)
     }
 
     /** Puts back the links of the games that were installed, where their places are free. */

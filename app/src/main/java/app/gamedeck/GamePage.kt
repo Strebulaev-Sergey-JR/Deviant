@@ -228,9 +228,12 @@ class GamePage(
         val job = if (game.appId == OwnRules.PENDING) ImportJob.current(activity) else null
         val installed = onPhone(game)
         val copying = job?.stage == ImportJob.Stage.COPYING
+        // Android has had enough of it, or it was stopped: it goes on when asked.
+        val stopped = copying && job?.paused == true
         view<View>(R.id.game_action).apply {
             val (icon, words) = when {
                 job == null -> R.drawable.ic_play to R.string.play
+                stopped -> R.drawable.ic_download to R.string.resume
                 copying -> R.drawable.ic_timer to R.string.own_adding
                 job.stage == ImportJob.Stage.FAILED -> R.drawable.ic_refresh to R.string.try_again
                 job.stage == ImportJob.Stage.INSTALL -> R.drawable.ic_play to R.string.own_install_do
@@ -239,7 +242,7 @@ class GamePage(
             view<ImageView>(R.id.game_action_icon).setImageResource(icon)
             view<TextView>(R.id.game_action_words).setText(words)
             contentDescription = activity.getString(words)
-            isEnabled = if (job == null) installed && deleting != game.appId else !copying
+            isEnabled = if (job == null) installed && deleting != game.appId else !copying || stopped
         }
         for (id in listOf(R.id.game_cloud, R.id.game_send, R.id.game_clash, R.id.game_sign_in, R.id.game_update, R.id.game_fit)) {
             view<View>(id).visibility = View.GONE

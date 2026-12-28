@@ -841,4 +841,9 @@
     <string name="own_error_nothing">The installer added nothing. Run it again, or cancel.</string>
     <string name="own_error_point">Pick a program inside the game’s folder</string>
     <string name="own_error_not_installer">There is no installer among these files. Pick setup.exe or an .msi.</string>
+    <string name="own_error_too_big">The files are too many or larger than they say.</string>
+    <string name="own_where">It will be copied into this app’s storage.</string>
+    <string name="own_install_question">The installer was closed. Had it finished?</string>
+    <string name="own_install_yes">It had finished</string>
+    <string name="own_install_no">No, undo</string>
 </resources>

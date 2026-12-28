@@ -833,4 +833,9 @@
     <string name="own_error_nothing">Kurulum programı bir şey eklemedi. Yeniden çalıştırın ya da iptal edin.</string>
     <string name="own_error_point">Oyun klasöründen bir program seçin</string>
     <string name="own_error_not_installer">Bu dosyalarda kurulum programı yok. setup.exe veya .msi seçin.</string>
+    <string name="own_error_too_big">Dosyalar çok fazla veya belirtilenden büyük.</string>
+    <string name="own_where">Oyun uygulamanın depolamasına kopyalanacak.</string>
+    <string name="own_install_question">Kurulum programı kapatıldı. Bitmiş miydi?</string>
+    <string name="own_install_yes">Bitmişti</string>
+    <string name="own_install_no">Hayır, geri al</string>
 </resources>

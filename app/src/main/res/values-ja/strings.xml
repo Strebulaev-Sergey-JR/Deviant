@@ -833,4 +833,9 @@
     <string name="own_error_nothing">インストーラーは何も追加しませんでした。もう一度実行するか、キャンセルしてください。</string>
     <string name="own_error_point">ゲームのフォルダ内のプログラムを選んでください</string>
     <string name="own_error_not_installer">この中にインストーラーはありません。setup.exe か .msi を選んでください。</string>
+    <string name="own_error_too_big">ファイルが多すぎるか、表示より大きいサイズです。</string>
+    <string name="own_where">アプリの保存領域にコピーされます。</string>
+    <string name="own_install_question">インストーラーが閉じられました。完了していましたか？</string>
+    <string name="own_install_yes">完了していた</string>
+    <string name="own_install_no">いいえ、元に戻す</string>
 </resources>

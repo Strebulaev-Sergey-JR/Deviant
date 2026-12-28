@@ -833,4 +833,9 @@
     <string name="own_error_nothing">El instalador no añadió nada. Ejecútelo de nuevo o cancele.</string>
     <string name="own_error_point">Elija un programa de la carpeta del juego</string>
     <string name="own_error_not_installer">Entre estos archivos no hay instalador. Elija setup.exe o .msi.</string>
+    <string name="own_error_too_big">Hay demasiados archivos o son más grandes de lo que dicen.</string>
+    <string name="own_where">Se copiará al almacenamiento de la aplicación.</string>
+    <string name="own_install_question">El instalador se cerró. ¿Había terminado?</string>
+    <string name="own_install_yes">Había terminado</string>
+    <string name="own_install_no">No, deshacer</string>
 </resources>

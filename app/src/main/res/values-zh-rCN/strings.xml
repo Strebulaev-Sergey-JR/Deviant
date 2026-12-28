@@ -833,4 +833,9 @@
     <string name="own_error_nothing">安装程序没有添加任何内容。请重新运行或取消。</string>
     <string name="own_error_point">请选择游戏文件夹中的程序</string>
     <string name="own_error_not_installer">这些文件中没有安装程序。请选择 setup.exe 或 .msi。</string>
+    <string name="own_error_too_big">文件过多，或比标明的更大。</string>
+    <string name="own_where">将复制到本应用的存储空间。</string>
+    <string name="own_install_question">安装程序已关闭。安装完成了吗？</string>
+    <string name="own_install_yes">已完成</string>
+    <string name="own_install_no">未完成，撤销</string>
 </resources>

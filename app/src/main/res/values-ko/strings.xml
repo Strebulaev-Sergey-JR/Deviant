@@ -833,4 +833,9 @@
     <string name="own_error_nothing">설치 프로그램이 아무것도 추가하지 않았습니다. 다시 실행하거나 취소하세요.</string>
     <string name="own_error_point">게임 폴더 안의 프로그램을 고르세요</string>
     <string name="own_error_not_installer">설치 프로그램이 없습니다. setup.exe 또는 .msi를 고르세요.</string>
+    <string name="own_error_too_big">파일이 너무 많거나 표시된 것보다 큽니다.</string>
+    <string name="own_where">앱 저장 공간으로 복사됩니다.</string>
+    <string name="own_install_question">설치 프로그램이 닫혔습니다. 설치가 끝났었나요?</string>
+    <string name="own_install_yes">끝났었습니다</string>
+    <string name="own_install_no">아니요, 되돌리기</string>
 </resources>

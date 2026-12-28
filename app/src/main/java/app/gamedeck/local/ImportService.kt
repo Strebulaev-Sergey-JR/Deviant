@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.ServiceInfo
 import android.os.Handler
 import android.os.IBinder
@@ -60,6 +61,7 @@ object Imports {
 /** Brings the files of the game that is being added, one game at a time, in the background. */
 class ImportService : Service() {
     private var worker: Thread? = null
+    private var last = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -73,25 +75,26 @@ class ImportService : Service() {
         startForeground(NOTICE, notice(0), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         if (intent?.action == CANCEL) {
             val running = worker
-            if (running == null) {
-                ImportJob.end(this)
-                Imports.changed()
-                stopSelf()
-            } else {
-                cancelled = true
-                running.interrupt()
-            }
+            running?.interrupt()
+            ImportJob.end(this) { running?.join() }
+            Imports.changed()
+            stopSelf(startId)
             return START_NOT_STICKY
         }
-        if (worker == null) {
-            cancelled = false
-            worker = Thread(::work, "import").also { it.start() }
-        }
+        // Each start follows the one before it, so that none is lost while another is ending.
+        val before = worker
+        last = startId
+        worker = Thread({
+            before?.join()
+            work()
+        }, "import").also { it.start() }
         return START_NOT_STICKY
     }
 
     // Android allows such work for some hours a day; what is there stays, and goes on the next time.
     override fun onTimeout(startId: Int, fgsType: Int) {
+        // The page then offers to go on.
+        ImportJob.current(this)?.let { ImportJob.update(this, it.copy(paused = true)) }
         worker?.interrupt()
         stopSelf()
     }
@@ -101,34 +104,30 @@ class ImportService : Service() {
         super.onDestroy()
     }
 
-    @Volatile private var cancelled = false
-
     private fun work() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
         val awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "deviant:import")
         awake.acquire(LONGEST)
         val job = ImportJob.current(this)
         try {
-            if (job != null && job.stage == ImportJob.Stage.COPYING) bring(job)
+            if (job != null && job.stage == ImportJob.Stage.COPYING && !job.paused) bring(job)
         } catch (e: Exception) {
             val interrupted = e is InterruptedException || Thread.currentThread().isInterrupted
-            if (cancelled) ImportJob.end(this)
             // The app's process is going, or Android has had enough: it goes on another time.
-            else if (!interrupted && job != null) {
+            if (!interrupted && job != null) {
                 // Without the player's paths and names, which a report must not carry.
                 Log.w("Deviant", "could not add a game: ${e.javaClass.simpleName}")
-                ImportJob.save(
+                ImportJob.update(
                     this,
                     job.copy(stage = ImportJob.Stage.FAILED, error = why(e), missing = (e as? Full)?.missing ?: 0),
                 )
             }
         } finally {
-            if (cancelled) ImportJob.end(this)
             awake.release()
             Imports.changed()
+            val mine = Thread.currentThread()
             Handler(Looper.getMainLooper()).post {
-                worker = null
-                stopSelf()
+                if (worker === mine) stopSelf(last)
             }
         }
     }
@@ -137,11 +136,12 @@ class ImportService : Service() {
 
     private fun why(e: Exception) = when (e) {
         is Full -> ImportError.SPACE
-        is TreeException -> ImportError.UNSAFE
+        is TreeException -> if (e.kind == TreeException.Kind.TOO_BIG) ImportError.TOO_BIG else ImportError.UNSAFE
         is ArchiveException -> when (e.reason) {
             ArchiveException.Reason.PASSWORD -> ImportError.PASSWORD
             ArchiveException.Reason.DAMAGED -> ImportError.DAMAGED
             ArchiveException.Reason.UNSUPPORTED -> ImportError.UNSUPPORTED
+            ArchiveException.Reason.TOO_BIG -> ImportError.TOO_BIG
             else -> ImportError.UNSAFE
         }
         is FileNotFoundException, is SecurityException -> ImportError.GONE
@@ -217,8 +217,18 @@ class ImportService : Service() {
                     val whole = File(to.path + ".whole")
                     if (!whole.isFile) {
                         room(source.statSize.coerceAtLeast(0))
+                        copy.total = source.statSize.coerceAtLeast(0)
+                        val buffer = ByteArray(BUFFER)
                         android.os.ParcelFileDescriptor.AutoCloseInputStream(source.dup()).use { from ->
-                            to.outputStream().use { from.copyTo(it, BUFFER) }
+                            to.outputStream().use { out ->
+                                while (true) {
+                                    copy.pause()
+                                    val count = from.read(buffer)
+                                    if (count < 0) break
+                                    out.write(buffer, 0, count)
+                                    copy.advance(count.toLong())
+                                }
+                            }
                         }
                         whole.createNewFile()
                     }
@@ -234,7 +244,7 @@ class ImportService : Service() {
             val files = entries.filter { !it.directory }
             val top = OwnRules.top(files.map { it.path })
             val confirmed = files.sumOf { it.size.coerceAtLeast(0) }
-            copy.total = confirmed
+            copy.begin(confirmed)
             room(confirmed - copy.there(files.map { it.path.removePrefix(top) to it.size }))
             // Where the archive does not say how much it holds, the room on the phone is the limit.
             val most = if (files.any { it.size < 0 }) (free() - Installer.SPARE).coerceAtLeast(0) else confirmed + MARGIN
@@ -256,6 +266,12 @@ class ImportService : Service() {
     private inner class Copy(val root: File) {
         var total = 0L
         private var done = 0L
+
+        /** Counting begins anew: what follows is another copy. */
+        fun begin(of: Long) {
+            total = of
+            done = 0
+        }
         private var told = 0L
         private var looked = 0L
         val written = ArrayList<Pair<String, List<PieceHasher.Part>>>()
@@ -321,7 +337,7 @@ class ImportService : Service() {
             }
         }
 
-        private fun advance(bytes: Long) {
+        fun advance(bytes: Long) {
             done += bytes
             val now = SystemClock.elapsedRealtime()
             if (now - told >= HALF_SECOND) {
@@ -332,7 +348,7 @@ class ImportService : Service() {
         }
 
         /** Nothing is taken from a game that is played, unless the player wants downloads to go on then. */
-        private fun pause() {
+        fun pause() {
             if (Thread.interrupted()) throw InterruptedException()
             val now = SystemClock.elapsedRealtime()
             if (now - looked < LOOK_EVERY) return

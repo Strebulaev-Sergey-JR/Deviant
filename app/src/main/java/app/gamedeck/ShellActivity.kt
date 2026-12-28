@@ -90,7 +90,6 @@ class ShellActivity : Activity() {
         Look.apply(this)
         images = Images(File(cacheDir, "art")).also { it.prune() }
         before = savedInstanceState
-        ownState = savedInstanceState
         // Recreated screens have done what the notification that opened them asked for.
         if (savedInstanceState == null) {
             asked = intent
@@ -114,13 +113,13 @@ class ShellActivity : Activity() {
         }
         setContentView(R.layout.activity_shell)
         view<View>(R.id.shell_root).visibility = View.INVISIBLE
+        savedInstanceState?.let(own::restore)
     }
 
     private fun begin(saved: Session?, games: List<Game>) {
         saved?.let(SignIn::adopt)
         session = saved
         begun = true
-        own = OwnFlow(this, worker, changed = ::showImport, added = ::openOwn)
         library = LibraryPage(this, images, ::openGame, ::play, ::refresh, ::signInAgain, own::add)
         page = GamePage(this, images, worker, session, ::play, ::openOptions, ::browse)
         page.signInAgain = ::signInAgain
@@ -197,14 +196,10 @@ class ShellActivity : Activity() {
         getReady()
         if (started) follow()
         arrive()
-        ownState?.let(own::restore)
-        ownState = null
     }
 
-    private lateinit var own: OwnFlow
-
-    /** What [own] had on view before the screen was made anew. */
-    private var ownState: Bundle? = null
+    /** There from the start: a picker's answer can come before the app is put together again. */
+    private val own by lazy { OwnFlow(this, worker, changed = ::showImport, added = ::openOwn) }
 
     /** The import that the library was last shown with, and what was last asked of the player for it. */
     private var importShown: String? = null
@@ -241,6 +236,7 @@ class ShellActivity : Activity() {
 
     /** A game that is being added, or has just been added. */
     private fun openOwn(appId: Int) {
+        if (!begun) return
         val game = Shelf.owned(this, session?.steamId, appId) ?: return
         optionsOpen = false
         library.show(Shelf.cached(this, session?.steamId), loading = false)
@@ -333,7 +329,7 @@ class ShellActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        if (::own.isInitialized) own.save(outState) else ownState?.let(outState::putAll)
+        own.save(outState)
         before?.let { return outState.putAll(it) }
         outState.putInt(TAB, tab)
         outState.putInt(OPENED, opened?.appId ?: 0)
@@ -484,6 +480,9 @@ class ShellActivity : Activity() {
 
     /** A game whose desktop closes takes its process with it, so it is here that this gets said. */
     private fun reportEndedGame() {
+        // An installer is no game to send a report of; what became of it is asked elsewhere.
+        val ran = GameActivity.lastRun(this)
+        if (ran.isFile && ran.readText().startsWith("${OwnRules.PENDING}\n") && !GameActivity.running(this)) ran.delete()
         val lastRun = GameActivity.lastRun(this)
         if (isFinishing || isDestroyed || !lastRun.isFile || GameActivity.running(this)) return
         // The game's number, where the app still knows the game, and its name.
@@ -594,7 +593,7 @@ class ShellActivity : Activity() {
             }
             return
         }
-        if (::own.isInitialized && own.picked(requestCode, resultCode, data)) return
+        if (own.picked(requestCode, resultCode, data)) return
         asks.chosen(requestCode, resultCode, data)
         ReportDialog.picked(this, requestCode, resultCode, data)
     }

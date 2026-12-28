@@ -833,4 +833,9 @@
     <string name="own_error_nothing">Інсталятор нічого не додав. Запустіть його знову або скасуйте.</string>
     <string name="own_error_point">Виберіть програму в теці гри</string>
     <string name="own_error_not_installer">Серед цих файлів немає інсталятора. Виберіть setup.exe або .msi.</string>
+    <string name="own_error_too_big">Файлів забагато, або вони більші, ніж заявлено.</string>
+    <string name="own_where">Гра скопіюється в пам’ять застосунку.</string>
+    <string name="own_install_question">Інсталятор закрито. Він устиг закінчити?</string>
+    <string name="own_install_yes">Устиг</string>
+    <string name="own_install_no">Ні, скасувати</string>
 </resources>

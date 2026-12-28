@@ -1,6 +1,8 @@
 package app.gamedeck.local
 
 import android.app.Activity
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Bitmap
@@ -23,6 +25,7 @@ import app.gamedeck.size
 import app.gamedeck.toast
 import java.io.File
 import java.util.concurrent.Executor
+import kotlin.concurrent.thread
 
 /** Why the game could not be added, and what to do about it. */
 fun Activity.importError(job: ImportJob): String {
@@ -35,6 +38,7 @@ fun Activity.importError(job: ImportJob): String {
             ImportError.UNSAFE -> R.string.own_error_unsafe
             ImportError.NO_PROGRAM -> R.string.own_error_no_program
             ImportError.NOTHING_INSTALLED -> R.string.own_error_nothing
+            ImportError.TOO_BIG -> R.string.own_error_too_big
             ImportError.GONE -> R.string.own_error_gone
             else -> R.string.own_error_failed
         },
@@ -216,7 +220,7 @@ class OwnFlow(
         val installer = kind == ImportJob.INSTALLER
         view.findViewById<TextView>(R.id.own_size).text = activity.getString(
             if (picked.packed) R.string.own_size_packed else R.string.own_size, activity.size(picked.size), activity.size(free.coerceAtLeast(0)),
-        ) + if (installer) "\n\n" + activity.getString(R.string.own_install_hint) else ""
+        ) + (if (installer) "\n\n" + activity.getString(R.string.own_install_hint) else "") + "\n" + activity.getString(R.string.own_where)
         sheet = AlertDialog.Builder(activity)
             .setTitle(R.string.own_add)
             .setView(view)
@@ -238,7 +242,11 @@ class OwnFlow(
     fun attend() {
         val job = ImportJob.current(activity) ?: return
         when (job.stage) {
-            ImportJob.Stage.COPYING -> ImportService.start(activity)
+            ImportJob.Stage.COPYING -> {
+                ImportJob.save(activity, job.copy(paused = false))
+                ImportService.start(activity)
+                changed()
+            }
             ImportJob.Stage.FAILED -> if (job.error == ImportError.NOTHING_INSTALLED) {
                 ImportJob.save(activity, job.copy(stage = ImportJob.Stage.INSTALL, error = null, programs = installers(job)))
                 changed()
@@ -262,7 +270,13 @@ class OwnFlow(
             ImportJob.Stage.INSTALL ->
                 if (job.programs.size == 1) warn(job, job.programs.single().first)
                 else programs(job.programs, -1) { warn(job, it) }
-            ImportJob.Stage.INSTALLING -> installed()
+            ImportJob.Stage.INSTALLING -> if (!File(job.folder(activity), ImportJob.STARTED).isFile && !GameActivity.running(activity)) {
+                // It never came to run.
+                ImportJob.save(activity, job.copy(stage = ImportJob.Stage.INSTALL))
+                changed()
+            } else {
+                installed()
+            }
             ImportJob.Stage.FOLDER -> activity.choose(
                 activity.getString(R.string.own_which_folder),
                 job.programs.map { it.first.substringAfterLast('/') },
@@ -270,7 +284,7 @@ class OwnFlow(
                 notes = job.programs.map { "${it.first} · ${activity.size(it.second)}" },
             ) { which -> take(job.programs[which].first, null) }
             ImportJob.Stage.POINT -> programs(job.programs, -1, R.string.own_point) { program ->
-                val folder = Installers.folderOf(program)
+                val folder = Installation.folderOf(activity, job, program)
                 if (folder == null) activity.toast(R.string.own_error_point) else take(folder, program.removePrefix("$folder/"))
             }
         }
@@ -284,7 +298,7 @@ class OwnFlow(
             worker.execute {
                 val noted = runCatching {
                     Installation.note(app, job)
-                    File(job.folder(app), ImportJob.CALLED_OFF).delete()
+                    for (mark in listOf(ImportJob.STARTED, ImportJob.ENDED, ImportJob.CALLED_OFF)) File(job.folder(app), mark).delete()
                     ImportJob.save(app, job.copy(stage = ImportJob.Stage.INSTALLING))
                 }
                 activity.runOnUiThread {
@@ -297,30 +311,53 @@ class OwnFlow(
         }
     }
 
-    private var looking = false
-
     /** The installer has ended: looks at what it has made. Does nothing while it still runs. */
     fun installed() {
         val job = ImportJob.current(activity) ?: return
         if (job.stage != ImportJob.Stage.INSTALLING || looking || GameActivity.running(activity)) return
-        looking = true
         val app = activity.applicationContext
-        work {
-            if (File(job.folder(app), ImportJob.CALLED_OFF).isFile) {
-                Installation.undo(app, job)
-                ImportJob.save(app, job.copy(stage = ImportJob.Stage.INSTALL))
-                null
-            } else {
-                Installation.look(app, job)
+        // What an earlier look was in the middle of goes on.
+        if (job.from.isNotEmpty()) return take(job.from, null)
+        // The game's process may not be there yet.
+        if (!File(job.folder(app), ImportJob.STARTED).isFile) return
+        if (endedByItself(job)) return lookAt(job)
+        // It was quit or cut off, and only the player knows whether it had finished.
+        if (question?.isShowing == true) return
+        question = AlertDialog.Builder(activity)
+            .setTitle(job.name)
+            .setMessage(R.string.own_install_question)
+            .setPositiveButton(R.string.own_install_yes) { _, _ -> lookAt(job) }
+            .setNegativeButton(R.string.own_install_no) { _, _ ->
+                work {
+                    Installation.undo(app, job)
+                    ImportJob.update(app, job.copy(stage = ImportJob.Stage.INSTALL))
+                    null
+                }
             }
-        }
+            .showFullscreen()
+    }
+
+    private var question: AlertDialog? = null
+
+    private fun endedByItself(job: ImportJob): Boolean {
+        val folder = job.folder(activity)
+        if (File(folder, ImportJob.CALLED_OFF).isFile) return false
+        if (File(folder, ImportJob.ENDED).isFile) return true
+        // Wine's driver ends the process itself once the desktop has closed, before anything is noted.
+        val began = File(folder, ImportJob.STARTED).lastModified()
+        val end = activity.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 16)
+            .firstOrNull { it.processName.endsWith(":game") && it.timestamp >= began }
+        return end != null && end.reason == ApplicationExitInfo.REASON_EXIT_SELF && end.status == 0
+    }
+
+    private fun lookAt(job: ImportJob) {
+        val app = activity.applicationContext
+        work { Installation.look(app, job) }
     }
 
     private fun take(folder: String, program: String?) {
         val app = activity.applicationContext
         val job = ImportJob.current(app) ?: return
-        if (looking) return
-        looking = true
         work {
             val only = Installation.take(app, job, folder)
             // What the player pointed at is the game's program, where nothing else is to be asked.
@@ -328,10 +365,15 @@ class OwnFlow(
         }
     }
 
-    /** Runs what looks at an install away from the screen; its answer is the program to finish with. */
+    /**
+     * Runs what looks at an install away from the screen; its answer is the program to finish with.
+     * On a thread that goes on if the screen is made anew, as hashing a large game takes a while.
+     */
     private fun work(look: () -> String?) {
+        if (looking) return
+        looking = true
         val app = activity.applicationContext
-        worker.execute {
+        thread(name = "installed") {
             val done = runCatching {
                 val program = look()
                 Installation.restore(app)
@@ -343,8 +385,9 @@ class OwnFlow(
                 ImportJob.current(app)?.let { ImportJob.save(app, it.copy(stage = ImportJob.Stage.FAILED, error = ImportError.FAILED)) }
                 Installation.restore(app)
             }
+            looking = false
+            Imports.changed()
             activity.runOnUiThread {
-                looking = false
                 if (activity.isDestroyed) return@runOnUiThread
                 changed()
                 done.getOrNull()?.let(added)
@@ -444,6 +487,9 @@ class OwnFlow(
     }
 
     private companion object {
+        /** One look at what an installer made at a time, whatever becomes of the screen. */
+        @Volatile var looking = false
+
         const val PICK_FOLDER = 71
         const val PICK_ARCHIVE = 72
         const val PICK_INSTALLER = 73
