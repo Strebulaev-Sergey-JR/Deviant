@@ -87,3 +87,35 @@ changes. runtime.yml also changes how some parts are compiled, and leaves DXVK a
 
 The Steam client is not distributed by Deviant: the app downloads Valve's installer from Valve's servers
 when the player asks for it.
+
+libtorrent4j 2.1.0-39
+Copyright (c) 2018-2026 Alden Torres
+MIT License: https://github.com/aldenml/libtorrent4j/blob/v2.1.0-39/LICENSE.md
+
+libtorrent 2.1 (in libtorrent4j)
+Copyright (c) 2003-2020 Arvid Norberg and libtorrent contributors
+BSD 3-Clause License and the notices of its files: https://github.com/arvidn/libtorrent/blob/master/LICENSE
+Redistribution and use in source and binary forms, with or without modification, are permitted provided
+that the copyright notice, this list of conditions and the following disclaimer are kept in the source and
+reproduced in the documentation of binary forms, and that the names of the authors are not used to endorse
+derived products without permission. THIS SOFTWARE IS PROVIDED BY THE AUTHORS "AS IS" AND ANY EXPRESS OR
+IMPLIED WARRANTIES ARE DISCLAIMED. IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR ANY DAMAGES ARISING IN ANY
+WAY OUT OF THE USE OF THIS SOFTWARE.
+
+OpenSSL 3.5.5 (in libtorrent4j)
+Copyright The OpenSSL Project Authors
+Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+
+Boost 1.90.0 (in libtorrent4j)
+Copyright the Boost authors
+Boost Software License 1.0: https://www.boost.org/LICENSE_1_0.txt
+
+libdatachannel and libjuice (in libtorrent4j)
+Copyright Paul-Louis Ageneau
+Mozilla Public License 2.0: https://www.mozilla.org/en-US/MPL/2.0/
+Their source: https://github.com/paullouisageneau/libdatachannel and https://github.com/paullouisageneau/libjuice
+
+usrsctp, try_signal and plog (in libtorrent4j)
+Copyright Randall Stewart and Michael Tuexen; Arvid Norberg; Sergey Podobry
+BSD 3-Clause License (usrsctp, try_signal) and MIT License (plog): https://github.com/sctplab/usrsctp/blob/master/LICENSE.md,
+https://github.com/arvidn/try_signal/blob/master/LICENSE and https://github.com/SergiusTheBest/plog/blob/master/LICENSE

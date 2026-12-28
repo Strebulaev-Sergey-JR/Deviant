@@ -235,4 +235,6 @@ dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     implementation("com.github.luben:zstd-jni:1.5.7-6@aar")
     implementation("org.tukaani:xz:1.12")
+    // Torrents of the player's own games: libtorrent with its Java face, for 64-bit ARM only.
+    implementation("org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-39")
 }
