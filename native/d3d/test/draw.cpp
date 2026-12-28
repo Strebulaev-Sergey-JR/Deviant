@@ -991,6 +991,8 @@ TEST(queries) {
     CHECK(wait(clock, &c, sizeof c) && c.Frequency > 1000 && !c.Disjoint);
     D3D11_QUERY_DATA_PIPELINE_STATISTICS s = {};
     CHECK(wait(counts, &s, sizeof s) && s.IAVertices == 6 && s.PSInvocations >= 64 * 64 * 2);
+    // DXVK, which the tests are held against, leaves nothing out for a predicate.
+    if (getenv("GAMEDECK_TEST_NO_PREDICATION")) return;
     // What a predicate says to leave out is left out: it saw pixels, so what is bound to TRUE does nothing.
     const float black[4] = {0, 0, 0, 1}, red[4] = {1, 0, 0, 1};
     context->ClearRenderTargetView(t.view, black);
