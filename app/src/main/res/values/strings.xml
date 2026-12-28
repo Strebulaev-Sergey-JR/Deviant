@@ -59,6 +59,8 @@
     <string name="report_intro">Your message and the report about the phone, the game and its logs go to the developers of Deviant. Only they see it. No account is needed.</string>
     <string name="report_share_intro">Add your message, then pick where to send it together with the report.</string>
     <string name="report_message_hint">What happened? (optional)</string>
+    <string name="report_detailed">Collect detailed data while playing</string>
+    <string name="report_detailed_note">Shows us where the time of a frame goes. May cause stutters. Stays on until you turn it off; applies from the next start of a game.</string>
     <string name="report_show">What is in the report</string>
     <string name="report_send">Send</string>
     <string name="report_share">Send another way</string>

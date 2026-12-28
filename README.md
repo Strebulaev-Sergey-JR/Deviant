@@ -46,8 +46,8 @@ Epic are new: they have had little testing.
 - Steam cloud saves and achievements (not yet for GOG and Epic)
 - On-screen gamepad or keyboard, physical gamepads and gyro aiming
 - Settings for each game: resolution, FPS limit, texture quality and more, with ready-made presets
-- Our own Direct3D 8 to 11 and our own x86 translator, both experimental, as a switch per game
-  next to DXVK and FEX
+- Our own Direct3D 8 to 11 and our own x86 translator, both experimental and both used by default
+  where the phone can run them, with a switch per game back to DXVK and FEX
 - Seven themes, or your own mix of colors
 - Twelve languages
 

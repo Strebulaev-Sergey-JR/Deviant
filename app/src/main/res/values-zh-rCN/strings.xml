@@ -57,6 +57,8 @@
     <string name="report_intro">您的留言以及有关手机、游戏及其日志的报告将发送给 Deviant 开发者，仅开发者可见。无需任何账号。</string>
     <string name="report_share_intro">请填写留言，然后选择将它和报告一起发送到哪里。</string>
     <string name="report_message_hint">发生了什么？（选填）</string>
+    <string name="report_detailed">游戏时收集详细数据</string>
+    <string name="report_detailed_note">让我们了解每一帧的时间花在哪里。可能会造成卡顿。开启后一直有效，直到你关闭；下次启动游戏时生效。</string>
     <string name="report_show">报告内容</string>
     <string name="report_send">发送</string>
     <string name="report_share">用其他方式发送</string>

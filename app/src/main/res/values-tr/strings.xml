@@ -57,6 +57,8 @@
     <string name="report_intro">Mesajınız ve telefon, oyun ve kayıtlarıyla ilgili rapor Deviant geliştiricilerine gider. Yalnızca onlar görür. Hesap gerekmez.</string>
     <string name="report_share_intro">Mesajınızı yazın ve raporla birlikte nereye gönderileceğini seçin.</string>
     <string name="report_message_hint">Ne oldu? (isteğe bağlı)</string>
+    <string name="report_detailed">Oynarken ayrıntılı veri topla</string>
+    <string name="report_detailed_note">Bir karenin süresinin nereye gittiğini gösterir. Takılmalara yol açabilir. Siz kapatana kadar açık kalır; oyunun bir sonraki açılışından itibaren geçerlidir.</string>
     <string name="report_show">Raporda neler var</string>
     <string name="report_send">Gönder</string>
     <string name="report_share">Başka yolla gönder</string>

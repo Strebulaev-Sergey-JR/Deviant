@@ -57,6 +57,8 @@
     <string name="report_intro">Ваше сообщение и отчёт о телефоне, игре и её журналах получат разработчики Deviant. Их видят только они. Аккаунт не нужен.</string>
     <string name="report_share_intro">Напишите сообщение и выберите, куда отправить его вместе с отчётом.</string>
     <string name="report_message_hint">Что случилось? (необязательно)</string>
+    <string name="report_detailed">Собирать подробные данные во время игры</string>
+    <string name="report_detailed_note">Показывает нам, на что уходит время кадра. Возможны рывки. Включено, пока вы не выключите; действует со следующего запуска игры.</string>
     <string name="report_show">Что в отчёте</string>
     <string name="report_send">Отправить</string>
     <string name="report_share">Отправить иначе</string>

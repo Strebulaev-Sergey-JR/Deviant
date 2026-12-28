@@ -57,6 +57,8 @@
     <string name="report_intro">Sua mensagem e o relatório sobre o telefone, o jogo e os registros vão para os desenvolvedores do Deviant. Só eles veem. Não é preciso conta.</string>
     <string name="report_share_intro">Escreva sua mensagem e escolha para onde enviá-la com o relatório.</string>
     <string name="report_message_hint">O que aconteceu? (opcional)</string>
+    <string name="report_detailed">Coletar dados detalhados ao jogar</string>
+    <string name="report_detailed_note">Mostra para onde vai o tempo de cada quadro. Pode causar travadinhas. Fica ativado até você desativar; vale a partir da próxima vez que um jogo for iniciado.</string>
     <string name="report_show">O que há no relatório</string>
     <string name="report_send">Enviar</string>
     <string name="report_share">Enviar de outra forma</string>

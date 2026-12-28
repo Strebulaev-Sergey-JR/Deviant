@@ -57,6 +57,8 @@
     <string name="report_intro">Państwa wiadomość i raport o telefonie, grze i jej dziennikach trafią do twórców Deviant. Widzą je tylko oni. Konto nie jest potrzebne.</string>
     <string name="report_share_intro">Proszę napisać wiadomość i wybrać, dokąd ją wysłać razem z raportem.</string>
     <string name="report_message_hint">Co się stało? (opcjonalnie)</string>
+    <string name="report_detailed">Zbieraj szczegółowe dane podczas gry</string>
+    <string name="report_detailed_note">Pokazuje nam, na co idzie czas klatki. Może powodować przycięcia. Pozostaje włączone, dopóki go nie wyłączysz; działa od następnego uruchomienia gry.</string>
     <string name="report_show">Zawartość raportu</string>
     <string name="report_send">Wyślij</string>
     <string name="report_share">Wyślij inaczej</string>

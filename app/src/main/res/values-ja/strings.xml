@@ -57,6 +57,8 @@
     <string name="report_intro">メッセージと、端末・ゲーム・ログに関するレポートが Deviant の開発者に送られます。閲覧できるのは開発者だけです。アカウントは不要です。</string>
     <string name="report_share_intro">メッセージを入力し、レポートと一緒に送る先を選んでください。</string>
     <string name="report_message_hint">何が起きましたか？（任意）</string>
+    <string name="report_detailed">プレイ中に詳しいデータを集める</string>
+    <string name="report_detailed_note">1フレームの時間がどこに使われているかがわかります。カクつくことがあります。オフにするまで有効で、次にゲームを起動したときから適用されます。</string>
     <string name="report_show">レポートの内容</string>
     <string name="report_send">送信</string>
     <string name="report_share">別の方法で送る</string>

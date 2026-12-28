@@ -38,6 +38,7 @@ fun check(folder: File) {
     saves()
     places(File(folder, "places"))
     sync(File(folder, "sync"))
+    copies(File(folder, "copies"))
     needs(File(folder, "needs"))
     desk(File(folder, "desk"))
     println(if (failed == 0) "all right" else "$failed wrong")
@@ -316,6 +317,35 @@ private fun sync(folder: File) {
     fresh().sync(cloud) { true }
     same("and the answer done", here()["two.sav"], "somewhere else")
     same("and the other is kept", "theirs again" in keptNow(), true)
+}
+
+private fun copies(folder: File) {
+    val own = File(folder, "own").apply { mkdirs() }
+    val kept = File(folder, "kept")
+    val places = SavePlaces(File(folder, "windows"), File(folder, "game"), own, emptyList(), ME)
+    fun fresh() = SaveSync(places, 10_000, 100, File(folder, "notes"), kept)
+    val names = (1..20).map { "$it.sav" }
+    val cloud = FakeCloud()
+    for (name in names) cloud.has(name, name, 1000)
+    fresh().sync(cloud) { true }
+    for (name in names) File(own, name).delete()
+    fresh().sync(cloud) { true }
+    same("all that the game deleted is gone there", cloud.saves.keys, emptySet<String>())
+    val sets = kept.listFiles().orEmpty()
+    same("in one set", sets.size, 1)
+    same("with every one of them", sets.flatMap { it.list().orEmpty().toList() }.toSet(), names.toSet())
+
+    cloud.has("last.sav", "last", 2000)
+    fresh().sync(cloud) { true }
+    File(own, "last.sav").delete()
+    File(own, "new.sav").writeText("new")
+    repeat(2) {
+        cloud.breaksAfter = 0
+        runCatching { fresh().sync(cloud) { true } }
+    }
+    cloud.breaksAfter = -1
+    fresh().sync(cloud) { true }
+    same("tries that broke off leave no sets of their own", kept.listFiles().orEmpty().size, 2)
 }
 
 private fun places(folder: File) {

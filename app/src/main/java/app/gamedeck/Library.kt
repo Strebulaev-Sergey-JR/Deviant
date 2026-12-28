@@ -1,6 +1,7 @@
 package app.gamedeck
 
 import android.content.Context
+import app.gamedeck.light.StatsBook
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -56,7 +57,8 @@ object Library {
         shown = Shown(steamId, games)
     }
 
-    fun fetch(context: Context, session: Session): List<Game> {
+    /** [listed] is told when the games are saved and can be shown, while their pictures are still asked for. */
+    fun fetch(context: Context, session: Session, listed: () -> Unit = {}): List<Game> {
         val token = URLEncoder.encode(WebSession.get(context, session).accessToken, "UTF-8")
         val url = "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?access_token=$token" +
             "&steamid=${session.steamId}&include_appinfo=1&include_played_free_games=1"
@@ -77,19 +79,27 @@ object Library {
             if (!done) connection.disconnect()
         }
         val art = saved(context)?.takeIf { it.optString("steamid") == session.steamId }?.optJSONObject("art") ?: JSONObject()
-        addArt(games, art)
-        write(context, session.steamId, games, art)
-        return Claimed.merge(context, session.steamId, parse(games, art).also { show(session.steamId, it) })
+        fun keep(): List<Game> {
+            write(context, session.steamId, games, art)
+            return parse(games, art).also { show(session.steamId, it) }
+        }
+        if (missingArt(games, art).isNotEmpty()) {
+            keep()
+            listed()
+            addArt(games, art)
+        }
+        return Claimed.merge(context, session.steamId, keep())
     }
 
     /** Raised when more or better pictures are asked for, so that saved addresses are replaced. */
     private const val ART_VERSION = 2
 
+    private fun missingArt(games: JSONArray, art: JSONObject) = (0 until games.length()).map { games.getJSONObject(it).getInt("appid") }
+        .filter { (art.optJSONObject(it.toString())?.optInt("v") ?: 0) < ART_VERSION }
+
     /** Asks the store where the art of [games] is, for those not known yet. */
     private fun addArt(games: JSONArray, art: JSONObject) {
-        val missing = (0 until games.length()).map { games.getJSONObject(it).getInt("appid") }
-            .filter { (art.optJSONObject(it.toString())?.optInt("v") ?: 0) < ART_VERSION }
-        for (batch in missing.chunked(50)) {
+        for (batch in missingArt(games, art).chunked(50)) {
             try {
                 readArt(batch, art)
             } catch (e: Exception) {
@@ -140,7 +150,8 @@ object Library {
     }
 
     private fun write(context: Context, steamId: String, games: JSONArray, art: JSONObject) {
-        file(context).writeText(JSONObject().put("steamid", steamId).put("games", games).put("art", art).toString())
+        // Swapped in whole: a process that ends in the middle must not leave half a library.
+        StatsBook.replace(file(context), JSONObject().put("steamid", steamId).put("games", games).put("art", art).toString().toByteArray())
     }
 
     @Synchronized

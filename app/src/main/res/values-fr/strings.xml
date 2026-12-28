@@ -57,6 +57,8 @@
     <string name="report_intro">Votre message et le rapport sur le téléphone, le jeu et ses journaux sont envoyés aux développeurs de Deviant. Eux seuls le voient. Aucun compte requis.</string>
     <string name="report_share_intro">Écrivez votre message, puis choisissez où l’envoyer avec le rapport.</string>
     <string name="report_message_hint">Que s’est-il passé ? (facultatif)</string>
+    <string name="report_detailed">Collecter des données détaillées en jeu</string>
+    <string name="report_detailed_note">Nous montre où passe le temps d\'une image. Peut provoquer des saccades. Reste activé jusqu\'à ce que vous le désactiviez ; prend effet au prochain lancement d\'un jeu.</string>
     <string name="report_show">Contenu du rapport</string>
     <string name="report_send">Envoyer</string>
     <string name="report_share">Envoyer autrement</string>

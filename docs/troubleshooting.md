@@ -38,4 +38,7 @@ Use **Report a problem** in Settings, or **Send report** where a game failed. Wr
 send; no account is needed. **What is in the report** shows everything that goes with your message.
 See [Privacy](../PRIVACY.md).
 
+If a game is slow, turn on **Collect detailed data while playing** in the report window, start the game,
+play the slow place for a few minutes and send a report. Turn it off afterwards: it may cause stutters.
+
 If you have a GitHub account, you can also [open an issue](https://github.com/Strebulaev-Sergey-JR/Deviant/issues/new/choose). Issues are public.

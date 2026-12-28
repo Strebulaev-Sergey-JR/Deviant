@@ -57,6 +57,8 @@
     <string name="report_intro">Ihre Nachricht und der Bericht über Telefon, Spiel und Protokolle gehen an die Entwickler von Deviant. Nur sie sehen ihn. Ein Konto ist nicht nötig.</string>
     <string name="report_share_intro">Schreiben Sie eine Nachricht und wählen Sie, wohin sie mit dem Bericht gehen soll.</string>
     <string name="report_message_hint">Was ist passiert? (optional)</string>
+    <string name="report_detailed">Beim Spielen ausführliche Daten sammeln</string>
+    <string name="report_detailed_note">Zeigt uns, wofür die Zeit eines Bildes draufgeht. Kann Ruckler verursachen. Bleibt an, bis du es ausschaltest; gilt ab dem nächsten Spielstart.</string>
     <string name="report_show">Inhalt des Berichts</string>
     <string name="report_send">Senden</string>
     <string name="report_share">Anders senden</string>

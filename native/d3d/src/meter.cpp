@@ -121,6 +121,14 @@ void keep(const Long& frame) {
 
 bool wanted() { return !place().empty(); }
 
+bool detailed() {
+    static const bool on = [] {
+        char value[2];
+        return GetEnvironmentVariableA("GAMEDECK_LOOK", value, sizeof value) == 1 && value[0] == '1';
+    }();
+    return on;
+}
+
 // How many seconds pass between two writings of the figures.
 static LONGLONG every() {
     static const LONGLONG seconds = [] {

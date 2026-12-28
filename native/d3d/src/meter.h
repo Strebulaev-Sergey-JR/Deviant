@@ -98,6 +98,8 @@ private:
 bool often();
 // Whether anybody reads the figures.
 bool wanted();
+// Whether passes and draws are timed as well, which holds a frame up.
+bool detailed();
 // Called by the game's thread for each frame. Every so often it writes down how the time went.
 void frame(uint32_t width, uint32_t height);
 // What the passes of one frame took, in the words of the renderer, to go with the next figures.
