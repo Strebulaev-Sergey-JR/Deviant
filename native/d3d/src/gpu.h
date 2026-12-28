@@ -55,6 +55,7 @@ struct Chunk {
     std::map<VkDeviceSize, VkDeviceSize> free;  // from an offset to a length
     VkDeviceSize used = 0;
     bool alone = false;  // made for one resource, and gone with it
+    bool little = false;  // of textures too small to be put away or moved
     bool leaving = false;  // about to be emptied: nothing new goes here
     ULONGLONG emptySince = 0;
     // All of it as one buffer, once there are places for buffers in it.
@@ -198,6 +199,15 @@ public:
     std::atomic<bool> lost = false;
     // Whether there are images that other devices see as well.
     std::atomic<bool> shares = false;
+    // The phone has hardly any memory to spare, as the store of textures last found it.
+    std::atomic<bool> tight = false;
+    // What is in memory only until the chip has copied it.
+    VkDeviceSize staged() {
+        Guard guard(stagingLock_);
+        VkDeviceSize all = 0;
+        for (auto& b : staging_) all += b->size;
+        return all;
+    }
 
     // ---- Memory ----
     // Unless it may [grow], only what is there already is given out.
@@ -264,6 +274,8 @@ public:
     // What the memory is taken for, for the app's report.
     struct Account {
         VkDeviceSize images = 0, targets = 0, buffers = 0, staging = 0, loose = 0;
+        // Of what is loose: in pieces of textures, in pieces of buffers, and in places of one size.
+        VkDeviceSize looseImages = 0, looseBuffers = 0, looseShelves = 0;
     };
     Account account();
     std::atomic<uint64_t> targets = 0;

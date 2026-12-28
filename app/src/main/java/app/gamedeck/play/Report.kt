@@ -8,6 +8,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import app.gamedeck.Games
 import app.gamedeck.R
 import app.gamedeck.Phone
@@ -37,10 +38,10 @@ object Report {
     private const val LOG_LINES = 6
     private const val LOGCAT_LINES = 4
     private const val STEAM_LINES = 4
-    private const val SCRIPT_LINES = 3
+    private const val SCRIPT_LINES = 48
     private const val SCRIPTS = "gamedeck: C#: "
     private const val FILES = 15
-    private const val ENGINE_LINES = 8
+    private const val ENGINE_LINES = 40
     private const val DRIVER_LINES = 3
     private const val LIMIT = 20_000
     private const val SAMPLES = 12
@@ -84,16 +85,19 @@ object Report {
         val usual = fields(GameSettings()).toSet()
         val chosen = fields(settings.copy(program = null, arguments = "")).filterNot(usual::contains)
             .joinToString().ifEmpty { "as they come" }
-        file(context).writeText("$appId\n${command.joinToString(" ")}$without$scripts\nSettings: $chosen\n${if (Pace.detailed(context)) "Detailed data was collected\n" else ""}${free(context)} MB of memory were free before it")
+        file(context).writeLasting("$appId\n${command.joinToString(" ")}$without$scripts\nSettings: $chosen\n${if (Pace.detailed(context)) "Detailed data was collected\n" else ""}${free(context)} MB of memory were free before it")
         samples(context).delete()
         presses(context).delete()
+        // What the last run's Direct3D said of itself is not this run's.
+        File(Savings.textures(context, appId), "state").delete()
+        Course.started(context)
         Pace.started(context)
     }
 
     private fun fields(settings: GameSettings) = settings.toString().substringAfter('(').removeSuffix(")").split(", ")
 
     /** Notes how the buttons on the screen were pressed in this run, see [Presses]. */
-    fun pressed(context: Context, lines: List<String>) = presses(context).writeText(lines.joinToString("\n") { "  $it" })
+    fun pressed(context: Context, lines: List<String>) = presses(context).writeLasting(lines.joinToString("\n") { "  $it" })
 
     private fun presses(context: Context) = File(context.filesDir, "presses")
 
@@ -136,7 +140,7 @@ object Report {
             }
         val file = samples(context)
         val before = if (file.isFile) file.readLines() else emptyList()
-        file.writeText((before + line).takeLast(SAMPLES).joinToString("\n"))
+        file.writeLasting((before + line).takeLast(SAMPLES).joinToString("\n"))
     }
 
     /** Why Android says this app's game processes ended, newest first. */
@@ -153,6 +157,19 @@ object Report {
             }
     }
 
+    /** What Android notes of why the phone last started, "" where it does not tell an app. */
+    private fun restarted(): String {
+        val why = listOf("sys.boot.reason.last", "sys.boot.reason", "ro.boot.bootreason").mapNotNull { name ->
+            try {
+                Runtime.getRuntime().exec(arrayOf("getprop", name)).inputStream.bufferedReader().use { it.readText().trim() }
+                    .takeIf { it.isNotEmpty() }?.let { "$name $it" }
+            } catch (e: IOException) {
+                null
+            }
+        }
+        return if (why.isEmpty()) "" else ", started as: ${why.joinToString()}"
+    }
+
     /** Asks for the player's own words and sends them with the report. */
     fun send(activity: Activity, title: String, note: String = "") = ReportDialog.show(activity, title, note)
 
@@ -167,6 +184,8 @@ object Report {
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
         appendLine("Deviant $version, ${Phone.name}, ${Phone.chip}, Android API ${Build.VERSION.SDK_INT}${gameMode(context)}")
         appendLine("Storage: ${context.filesDir.usableSpace shr 20} MB free")
+        // A phone that went off in a game says here that it did, and often why.
+        appendLine("Phone on for ${SystemClock.elapsedRealtime() / 60_000} min${restarted()}")
         val number = file(context).takeIf { it.isFile }?.useLines { it.firstOrNull() }?.toIntOrNull() ?: 0
         // Which store the game that ran last is from.
         if (number != 0) appendLine("Store: ${StoreIds.store(number).fullName(context)}")
@@ -197,6 +216,7 @@ object Report {
         section("Own", log?.let { file -> tail(file, OWN_LINES, 220, alike = 2, kind = ::opening) { it.startsWith("gamedeck: ") && !it.startsWith(SCRIPTS) && !DULL.containsMatchIn(it) && !DRIVERS.containsMatchIn(it) && !CHIP.containsMatchIn(it) } }.orEmpty().map { "  " + it.removePrefix("gamedeck: ") })
         section("Buttons", presses(context).takeIf { it.isFile }?.readLines().orEmpty().take(PRESS_LINES))
         val appId = started.substringBefore('\n').toIntOrNull() ?: 0
+        section("Course", Course.lines(context))
         section("Memory", samples(context).takeIf { it.isFile }?.readLines().orEmpty().takeLast(MEMORY_LINES))
         section("Memory exactly", exactly(context, appId))
         section("Steam for this game", steamState(context, appId))
@@ -258,7 +278,14 @@ object Report {
         val game = if (appId > 0) engineLog(context) else null
         val said = game?.let { log -> tail(log, 3) { "steam" in it.lowercase() && ":" in it && "(" !in it } }.orEmpty()
         val why = SteamChoice.why(context, appId)
-        return listOf("  script: ${state.ifEmpty { "nothing yet" }}${if (why.isEmpty()) "" else ", Valve's client for: $why"}") + logon + said.map { "  game: ${it.trim().take(200)}" }
+        val refused = if (appId > 0) LightSteam.refused(context, appId) else ""
+        val own = when {
+            appId <= 0 -> ""
+            !Parts.choose(context, appId).steam -> ", the light one is off after a run that came to nothing"
+            refused.isNotEmpty() -> ", no light one as $refused"
+            else -> ""
+        }
+        return listOf("  script: ${state.ifEmpty { "nothing yet" }}${if (why.isEmpty()) "" else ", Valve's client for: $why"}$own") + logon + said.map { "  game: ${it.trim().take(200)}" }
     }
 
     /**
@@ -275,7 +302,10 @@ object Report {
             val state = Savings.of(context, pid)
             val now = longArrayOf(count(rollup, "Pss"), count(rollup, "SwapPss"), state["disk"] ?: 0L)
             for (i in all.indices) all[i] += now[i]
-            val way = if (state.isEmpty()) ", not looked after" else ", way ${state["way"]}, ${(state["left"] ?: 0L) shr 10} MB may still be written"
+            val way = if (state.isEmpty()) ", not looked after" else ", way ${state["way"]}, ${(state["left"] ?: 0L) shr 10} MB may still be written" +
+                if (state["crowded"] == 1L) ", no room to compress, ${state["gap"]} ms between writes" else "" +
+                // What could be pages of the game's files in place of copies of them.
+                if ((state["read"] ?: 0L) > 0) ", read ${state["read"]!! shr 10} MB in large pieces, ${(state["alike"] ?: 0L) shr 10} of it in step with the file" else ""
             lines += now.sum() to "  ${name.substringAfterLast('\\').substringAfterLast('/')}: ${now[0] shr 10} MB, " +
                 "${now[1] shr 10} compressed, ${now[2] shr 10} on the disk$way"
         }

@@ -118,7 +118,8 @@ Value Importer::loadValue(Type* type, Ins* address, i64 by, const void* alias, u
     Slot* const slot = temporary(type);
     Ins* const copy = c.make(Op::Copy, K::None, slotAddress(slot), offset(address, by));
     copy->ref = type->cls;
-    copy->alias = alias;
+    // A copy of a whole value goes over all that is in it, whose parts are each known by their own
+    // names: it says nothing of which, so that nothing known of memory stands across it.
     copy->flags = flags;
     place(copy);
     return {nullptr, type, slot};
@@ -142,7 +143,6 @@ void Importer::storeValue(Type* type, Ins* address, i64 by, const Value& value, 
     Ins* const from = value.isStruct() ? slotAddress(value.slot) : addressOf(value);
     Ins* const copy = c.make(Op::Copy, K::None, offset(address, by), from);
     copy->ref = type->cls;
-    copy->alias = alias;
     copy->flags = flags;
     place(copy);
 }
@@ -1482,7 +1482,8 @@ void Importer::castTo(Class* cls, bool soft) {
     if (object->op == Op::Const) return push(object, &cls->type);
     if (cls->nullable) cls = cls->arguments[0]->cls;
     Type* const type = isReference(&cls->type) ? &cls->type : &known.object->type;
-    needTable(cls);
+    // A class that cannot be set up has no table to compare with, and no objects either.
+    const bool usable = needTable(cls);
     const bool direct = !cls->isInterface() && !cls->isArray() && !cls->delegate;
     const bool exact = direct && ((cls->flags & flag::SEALED_TYPE) || cls->valueType);
     Block *const join = fresh(), *const look = fresh(), *const slow = fresh(!soft);
@@ -1490,7 +1491,7 @@ void Importer::castTo(Class* cls, bool soft) {
     if (soft) store(M::I64, slotAddress(result), 0, object, nullptr, 0);
     branch(Cond::Eq, object, number(K::I64, 0), join, look);
     now = look;
-    if (cls->isInterface() || (cls->flags & flag::ABSTRACT_TYPE)) jump(slow);
+    if (!usable || cls->isInterface() || (cls->flags & flag::ABSTRACT_TYPE)) jump(slow);
     else branch(Cond::Eq, load(M::I64, object, 0, &aliasTable, 0), symbol(SymKind::Table, cls), join, slow);
     now = slow;
     if (soft) {

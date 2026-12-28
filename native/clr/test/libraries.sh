@@ -6,7 +6,7 @@ engine=$(realpath "$1")
 folder=$(realpath "${2:-/usr/lib/mono/4.5}")
 log=$(mktemp)
 failed=0
-for library in mscorlib System System.Core System.Xml System.Numerics System.Runtime.Serialization System.Xml.Linq System.Data mcs.exe; do
+for library in mscorlib System System.Core System.Xml System.Numerics System.Drawing System.Runtime.Serialization System.Xml.Linq System.Data mcs.exe; do
   file=$library
   [ -e "$folder/$file" ] || file=$library.dll
   # Games do not bring the compiler along.

@@ -89,6 +89,7 @@ i32 lineAt(const Code* code, u64 pc);
 
 // The compiler. The entry can be called at once.
 void* compile(Method* method, std::string* why = nullptr);
+extern thread_local constinit Method* compiling;   // what this thread's compiler is at, for when it fails
 class StoreWriter;
 struct Needs {
     std::vector<Fix> fixes;              // what its code names

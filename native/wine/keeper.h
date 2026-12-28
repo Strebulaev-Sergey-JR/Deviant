@@ -9,6 +9,8 @@
 extern void keeper_start(void);
 /* Whether a fault at an address may be from a piece that is being moved. */
 extern int keeper_moves( const void *addr );
+/* A program has read this much of a file into its memory. */
+extern void keeper_read( const void *buffer, uint64_t offset, size_t size );
 
 /* What Wine does for it: takes the lock if all of the range is the program's plain memory. */
 extern int keeper_hold( void *addr, size_t size, int *prot );

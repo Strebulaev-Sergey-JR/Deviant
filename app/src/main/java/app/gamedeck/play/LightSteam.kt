@@ -669,10 +669,30 @@ class LightSteam private constructor(
         fun fits(context: Context, session: Session, appId: Int) = session.steamId.toLongOrNull() != null &&
             SteamChoice.light(context, appId) && Library.cached(context, session.steamId).any { it.appId == appId }
 
+        private fun whyNot(context: Context, appId: Int) = File(context.filesDir, "games/$appId.nolight")
+
+        private fun note(context: Context, appId: Int, why: String) = try {
+            whyNot(context, appId).apply { parentFile?.mkdirs() }.writeText(why)
+        } catch (e: IOException) {
+            // Only a report is the poorer.
+        }
+
+        /** Why the last start did not have the light Steam, for a report, or nothing. */
+        fun refused(context: Context, appId: Int): String =
+            whyNot(context, appId).takeIf { it.isFile }?.readText().orEmpty()
+
         /** The light Steam for a game, or null for one that has to have Valve's client. Not for the main thread. */
         fun begin(context: Context, appId: Int): LightSteam? {
-            val session = SessionStore(context).load() ?: return null
-            if (!fits(context, session, appId)) return null
+            whyNot(context, appId).delete()
+            val session = SessionStore(context).load() ?: return null.also { note(context, appId, "nobody is signed in") }
+            if (!fits(context, session, appId)) {
+                note(context, appId, when {
+                    session.steamId.toLongOrNull() == null -> "the account has no number"
+                    !SteamChoice.light(context, appId) -> "the game asks for more than it can say"
+                    else -> "the game is not in the library as last read"
+                })
+                return null
+            }
             // What is being sent from an earlier game gives way.
             SteamLater.stop(context)
             val until = SystemClock.elapsedRealtime() + 10_000
@@ -681,15 +701,17 @@ class LightSteam private constructor(
                 Thread.sleep(200)
                 lock = SteamAccount.lock(context)
             }
-            val light = LightSteam(context, session, appId, lock ?: return null)
+            val light = LightSteam(context, session, appId, lock ?: return null.also { note(context, appId, "it was still busy with another game") })
             var good = false
             try {
                 good = light.known()
+                if (!good) note(context, appId, "what Steam has to be asked for first was not there")
                 return light.takeIf { good }
             } catch (e: NotAllowedException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Steam did not say enough", e)
+                note(context, appId, "Steam did not say enough: ${e.javaClass.simpleName} ${e.message.orEmpty().take(120)}")
                 return null
             } finally {
                 if (!good) light.stop()

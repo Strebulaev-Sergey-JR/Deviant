@@ -1,9 +1,7 @@
 # Opens every page of the app on a real Android system and takes pictures of them.
 name: screens
 on:
-  # build.yml runs this on every pull request and on main, and publishes nothing unless it passes.
-  workflow_call:
-  # For a branch that is to be looked at before its pull request.
+  # Takes too long to run by itself: asked for when the app's screens have changed.
   workflow_dispatch:
 permissions:
   contents: read

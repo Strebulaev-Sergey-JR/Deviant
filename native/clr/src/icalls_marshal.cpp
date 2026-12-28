@@ -57,7 +57,16 @@ void* moved(void* from, size_t size) {
     return made;
 }
 
+// An object of COM begins with its table, whose first three entries are the same for all of them.
+template <class F> F ofUnknown(void* object, int entry) {
+    if (!object) raiseNull("pUnk");
+    return reinterpret_cast<F>((*static_cast<void***>(object))[entry]);
+}
+
 const Internal all[] = {
+    INTERNAL("System.Runtime.InteropServices.Marshal::QueryInterfaceInternal", (void* object, const void* wanted, void** found) -> i32 { return ofUnknown<i32 (*)(void*, const void*, void**)>(object, 0)(object, wanted, found); }),
+    INTERNAL("System.Runtime.InteropServices.Marshal::AddRefInternal", (void* object) -> i32 { return ofUnknown<i32 (*)(void*)>(object, 1)(object); }),
+    INTERNAL("System.Runtime.InteropServices.Marshal::ReleaseInternal", (void* object) -> i32 { return ofUnknown<i32 (*)(void*)>(object, 2)(object); }),
     INTERNAL("System.Runtime.InteropServices.Marshal::AllocCoTaskMem", (i32 size) -> void* { return allocated(size_t(size)); }),
     INTERNAL("System.Runtime.InteropServices.Marshal::AllocCoTaskMemSize", (u64 size) -> void* { return allocated(size); }),
     INTERNAL("System.Runtime.InteropServices.Marshal::AllocHGlobal", (i64 size) -> void* { return allocated(size_t(size)); }),

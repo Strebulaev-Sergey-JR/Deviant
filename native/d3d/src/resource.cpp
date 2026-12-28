@@ -213,6 +213,11 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
     }
 
     bool failed = false;
+    // What is handed over stays in memory until the next submission, and a game that loads hands over
+    // much between two. Where the phone has none to spare, the rest goes to the chip at once.
+    constexpr VkDeviceSize MOST_STAGED = 48 << 20;
+    const bool alone = shared || (data && gpu.tight && gpu.staged() > MOST_STAGED);
+    std::vector<std::pair<VkBuffer, Memory>> own;
     auto begin = [&](VkCommandBuffer commands) {
         VkImageMemoryBarrier2 barrier = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
         barrier.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
@@ -234,18 +239,31 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
                 uint32_t mip = i % desc.mips;
                 if (mip < dropped) continue;
                 SubresourceLayout l = packed(mip);
-                Staging staging = gpu.stage(l.size, alignment(format));
-                if (!staging.buffer) {
+                Staging staging;
+                VkBuffer from = VK_NULL_HANDLE;
+                uint8_t* to = nullptr;
+                VkBufferImageCopy copy = {};
+                if (alone) {
+                    Memory piece;
+                    if (gpu.createBuffer(l.size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, Use::Upload, from, piece)) {
+                        own.emplace_back(from, piece);
+                        to = piece.mapped;
+                    }
+                } else {
+                    staging = gpu.stage(l.size, alignment(format));
+                    from = staging.buffer;
+                    to = staging.mapped;
+                    copy.bufferOffset = staging.offset;
+                }
+                if (!to) {
                     failed = true;
                     break;
                 }
-                fill(staging.mapped, l, format, extent(mip), data[i].pSysMem, data[i].SysMemPitch, data[i].SysMemSlicePitch);
-                VkBufferImageCopy copy = {};
-                copy.bufferOffset = staging.offset;
+                fill(to, l, format, extent(mip), data[i].pSysMem, data[i].SysMemPitch, data[i].SysMemSlicePitch);
                 copy.bufferRowLength = l.rowPitch / format.bytes * format.block;
                 copy.imageSubresource = {copyAspects(), mip - dropped, i / desc.mips, 1};
                 copy.imageExtent = extent(mip);
-                gpu.vk.CmdCopyBufferToImage(commands, staging.buffer, handle, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
+                gpu.vk.CmdCopyBufferToImage(commands, from, handle, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
             }
         } else if (depth) {
             VkClearDepthStencilValue zero = {};
@@ -256,8 +274,12 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
             gpu.vk.CmdClearColorImage(commands, handle, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &whole);
         }
     };
-    if (shared) failed |= !gpu.now(begin);
+    if (alone) failed |= !gpu.now(begin);
     else gpu.early(begin);
+    for (auto& [buffer, piece] : own) {
+        gpu.vk.DestroyBuffer(gpu.device, buffer, nullptr);
+        gpu.release(piece);
+    }
     if (gpu.store && !failed) gpu.store->add(*this);
     return failed ? E_OUTOFMEMORY : S_OK;
 }
