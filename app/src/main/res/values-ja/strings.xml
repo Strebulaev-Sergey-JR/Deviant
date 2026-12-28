@@ -323,7 +323,7 @@
     <string name="update_facts">バージョン %1$s\nダウンロードサイズ：%2$s</string>
     <string name="update_new">新機能</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">ゲームメニュー: 画面の高さいっぱい、FPSとメモリ表示をすぐに切り替え、起動設定もゲーム内から</string>
+    <string name="release_notes">C# を使うゲームは Deviant 独自のエンジンでのみ動作します。実行できないゲームは起動せず、理由はレポートに記載されます。</string>
     <string name="release_notes_file">notes-ja.txt</string>
     <string name="install">インストール</string>
     <string name="open_settings">設定を開く</string>
