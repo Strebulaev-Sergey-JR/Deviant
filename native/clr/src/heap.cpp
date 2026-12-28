@@ -776,7 +776,8 @@ Object* allocate(VTable* table, u32 size) {
     if (size > LARGEST_SMALL) {
         object = takeLarge(size);
     } else {
-        Thread* const thread = self();
+        // A thread of the player's may make objects without having said that it is here.
+        Thread* const thread = attach();
         const int number = sizeClass(size), references = table->cls->hasPointers || (table->cls->isArray() && (isReference(&table->cls->element->type) || table->cls->element->hasPointers));
         Thread::Cache& cache = thread->caches[references][number];
         const u32 step = classSize(number);

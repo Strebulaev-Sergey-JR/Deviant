@@ -270,6 +270,12 @@ int main(int count, char** all) {
             for (int turn = 0; turn < 50; turn++) invoke(tests, "Library", nullptr, {});
             mono_thread_detach(thread);
         });
+        // And one that never says that it is here, as a player's thread may.
+        more.emplace_back([&] {
+            for (int turn = 0; turn < 2000; turn++) mono_string_new_wrapper("unannounced");
+            for (int turn = 0; turn < 50; turn++) invoke(tests, "Library", nullptr, {});
+            mono_thread_detach(nullptr);
+        });
         for (int turn = 0; turn < 10; turn++) mono_gc_collect(0);
         for (std::thread& one : more) one.join();
     }

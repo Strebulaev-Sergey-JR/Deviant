@@ -409,7 +409,7 @@ namespace {
 u8* placeOf(Object* object, Field* field) {
     needLayout(field->parent);
     if (!field->isStatic()) return reinterpret_cast<u8*>(object) + field->offset;
-    return field->perThread ? self()->statics + field->offset : staticsOf(field->parent) + field->offset;
+    return field->perThread ? attach()->statics + field->offset : staticsOf(field->parent) + field->offset;
 }
 void readField(const u8* from, Field* field, void* out) {
     const Class* const cls = field->type->cls;
