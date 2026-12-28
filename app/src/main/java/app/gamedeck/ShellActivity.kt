@@ -140,11 +140,11 @@ class ShellActivity : Activity() {
         }
         before?.getBundle(STEAM)?.let { steam?.restore(it) }
         stores = StoresPage(this, view(R.id.stores_rows), { session }) { chosen ->
-            if (StoreAccounts.connected(this, chosen)) open(chosen) else connect(chosen)
+            if (connected(chosen)) open(chosen) else connect(chosen)
         }
         storeSite = StorePage(this) { refresh() }
         store = before?.getString(STORE)?.let { key -> Store.entries.firstOrNull { it.key == key } }
-            ?.takeIf { StoreAccounts.connected(this, it) }
+            ?.takeIf(::connected)
         arrange(resources.configuration)
 
         tabs.forEach { id ->
@@ -163,6 +163,7 @@ class ShellActivity : Activity() {
         view<View>(R.id.options_back).setOnClickListener { closeOptions() }
         view<View>(R.id.call_bar).setOnClickListener { showTalk() }
         view<View>(R.id.game_bar).setOnClickListener { returnToGame() }
+        view<View>(R.id.game_bar_quit).setOnClickListener { askToQuit() }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
         }
@@ -183,6 +184,9 @@ class ShellActivity : Activity() {
         if (started) follow()
         arrive()
     }
+
+    /** Steam's sign-in counts also where the phone could not save it: the app goes by the one in memory. */
+    private fun connected(store: Store) = if (store == Store.STEAM) session != null else StoreAccounts.connected(this, store)
 
     /** What a notification about a download opened the app with, until it is done. */
     private var asked: Intent? = null
@@ -279,13 +283,7 @@ class ShellActivity : Activity() {
     override fun onStart() {
         super.onStart()
         started = true
-        watchTest()
         if (begun) follow()
-    }
-
-    /** The last part of the launch test goes on only as long as somebody looks at it. */
-    private fun watchTest() {
-        WindowsTest.watched = started && tab == R.id.tab_settings
     }
 
     /** Keeps what is on view up to date, for as long as it is. */
@@ -418,11 +416,12 @@ class ShellActivity : Activity() {
         val name = ran.substringAfter('\n')
         // Read from the file's time, so before it goes.
         val broke = GameActivity.endedBadly(this)
+        val memory = GameActivity.outOfMemory(this)
         lastRun.delete()
         // A game the player left by its own menu is nothing to report.
         if (!broke) return
         val dialog = AlertDialog.Builder(this)
-            .setMessage(getString(R.string.closed_early, name))
+            .setMessage(getString(if (memory) R.string.closed_for_memory else R.string.closed_early, name))
             .setNeutralButton(R.string.send_report) { _, _ -> Report.send(this, name) }
             .setNegativeButton(R.string.close, null)
         val appId = ran.substringBefore('\n').toIntOrNull()
@@ -453,7 +452,6 @@ class ShellActivity : Activity() {
 
     override fun onStop() {
         started = false
-        watchTest()
         Updater.unbind(view(R.id.update))
         Downloads.listener = null
         WindowsTest.listener = null
@@ -546,7 +544,6 @@ class ShellActivity : Activity() {
 
     private fun mark(id: Int) {
         tab = id
-        watchTest()
         tabs.forEach { view<View>(it).isSelected = it == id }
     }
 
@@ -625,7 +622,7 @@ class ShellActivity : Activity() {
 
     private fun openSteam() {
         // One game at a time: what runs is gone back to, or has to be closed first.
-        waitingGame()?.let { return if (it.first == 0) returnToGame() else toast(R.string.chat_game_running) }
+        waitingGame()?.let { return if (it.first == 0) returnToGame() else quitFor(it.second, "Steam", ::openSteam) }
         if (!Phone.canPlay) {
             notice(getString(Phone.verdict))
             return
@@ -678,6 +675,24 @@ class ShellActivity : Activity() {
         dialog.showFullscreen()
     }
 
+    /** Offers to close [running] so that [next] can start. */
+    private fun quitFor(running: String, next: String, then: () -> Unit) {
+        AlertDialog.Builder(this)
+            .setMessage(getString(R.string.other_running, running, next))
+            .setPositiveButton(R.string.quit_and_start) { _, _ -> quitThen(then) }
+            .setNeutralButton(R.string.game_return_action) { _, _ -> returnToGame() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .showFullscreen()
+    }
+
+    private fun askToQuit() {
+        AlertDialog.Builder(this)
+            .setMessage(R.string.quit_question)
+            .setPositiveButton(R.string.quit_game) { _, _ -> quitThen { watchBars.run() } }
+            .setNegativeButton(android.R.string.cancel, null)
+            .showFullscreen()
+    }
+
     /** Has the running game close itself, saves and all, and runs [done] once its process is gone. */
     private fun quitThen(done: () -> Unit) {
         startActivity(
@@ -696,7 +711,9 @@ class ShellActivity : Activity() {
     }
 
     private fun launch(game: Game, join: String) {
-        waitingGame()?.let { return if (it.first == game.appId && join.isEmpty()) returnToGame() else toast(R.string.chat_game_running) }
+        waitingGame()?.let {
+            return if (it.first == game.appId && join.isEmpty()) returnToGame() else quitFor(it.second, game.name) { launch(game, join) }
+        }
         if (!Phone.canPlay) {
             notice(getString(Phone.verdict))
             return

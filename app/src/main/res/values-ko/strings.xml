@@ -230,9 +230,7 @@
     <string name="preparing_windows">Windows를 준비하는 중입니다. 처음에는 몇 분 걸립니다.</string>
     <string name="step_download">Windows 지원 파일 다운로드 중: %1$d%%</string>
     <string name="step_unpack">압축 푸는 중…</string>
-    <string name="step_csharp">이 게임의 코드를 Deviant가 직접 실행할 수 있는지 확인하는 중입니다. 몇 분 걸릴 수 있습니다</string>
-    <string name="csharp_left">이 페이지를 벗어났거나 게임을 시작해서 확인을 끝내지 못했습니다</string>
-    <string name="csharp_unfinished">확인을 끝내지 못했습니다. 테스트를 다시 실행할 수 있습니다</string>
+    <string name="step_csharp">Deviant 자체 엔진용으로 이 게임의 코드를 변환하는 중입니다. 처음 한 번만 몇 분 걸립니다</string>
     <string name="step_steam_download">Steam을 다운로드하는 중…</string>
     <string name="step_steam_install">Steam 설치 중…</string>
     <string name="signing_in_steam">Steam에 로그인하는 중…</string>
@@ -253,6 +251,7 @@
     <string name="hide_details">세부정보 숨기기</string>
     <string name="close">닫기</string>
     <string name="closed_early">%1$s이(가) 종료되었습니다. 저절로 종료되었다면 보고서를 보내 주세요.</string>
+    <string name="closed_for_memory">%1$s이(가) 종료되었습니다. 휴대전화의 메모리가 부족했습니다. 다른 앱을 닫거나 실행 설정에서 텍스처 품질을 낮추세요.</string>
     <string name="play_again">다시 시작</string>
     <string name="game_menu">게임 메뉴</string>
     <string name="resume_game">게임으로 돌아가기</string>
@@ -732,6 +731,8 @@
     <string name="join_back">게임으로 돌아가기</string>
     <string name="join_other">%1$s 이(가) 실행 중입니다. 종료하고 %2$s에 참가할까요?</string>
     <string name="join_quit">종료하고 참가</string>
+    <string name="other_running">%1$s 이(가) 실행 중입니다. 종료하고 %2$s을(를) 시작할까요? 저장하지 않은 진행 상황은 사라집니다.</string>
+    <string name="quit_and_start">종료하고 시작</string>
     <string name="chat_connected">채팅 연결됨</string>
     <string name="chat_turn_off">끄기</string>
     <string name="chat_not_sent">전송 안 됨</string>

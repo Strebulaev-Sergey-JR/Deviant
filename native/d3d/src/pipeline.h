@@ -50,7 +50,7 @@ struct GraphicsKey {
     uint8_t topology;       // 0 points, 1 lines, 2 triangles, 3 patches
     uint8_t patchSize;
     uint8_t raster;         // bits below
-    uint32_t unused;
+    uint32_t textures;      // of the pixel shader, see Wanted
 
     enum : uint8_t { Wireframe = 1, NoDepthClip = 2 };
     bool operator==(const GraphicsKey& o) const { return !memcmp(this, &o, sizeof *this); }
@@ -73,6 +73,10 @@ struct Pipeline {
     // For the recording thread: whether the game wanted it today, and whether there is none to be had.
     bool asked = false, refused = false;
 };
+
+// Whether a texture of this format holds colours and nothing else, none of them more than one and none that
+// half a number would not keep. Those that may hold places, ways or depths are not.
+bool holdsColours(VkFormat format);
 
 class Pipelines {
 public:

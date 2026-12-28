@@ -230,9 +230,7 @@
     <string name="preparing_windows">Przygotowywanie Windows. Za pierwszym razem trwa to kilka minut.</string>
     <string name="step_download">Pobieranie obsługi Windows: %1$d%%</string>
     <string name="step_unpack">Rozpakowywanie…</string>
-    <string name="step_csharp">sprawdzanie, czy Deviant może sam wykonywać kod tej gry. Może to potrwać kilka minut</string>
-    <string name="csharp_left">sprawdzanie przerwano, bo opuszczono tę stronę lub uruchomiono grę</string>
-    <string name="csharp_unfinished">nie dokończono. Możesz uruchomić test jeszcze raz</string>
+    <string name="step_csharp">tłumaczenie kodu tej gry dla własnego silnika Deviant. Potrwa to kilka minut, tylko raz</string>
     <string name="step_steam_download">Pobieranie Steam…</string>
     <string name="step_steam_install">Instalowanie Steam…</string>
     <string name="signing_in_steam">Logowanie do Steam…</string>
@@ -253,6 +251,7 @@
     <string name="hide_details">Ukryj szczegóły</string>
     <string name="close">Zamknij</string>
     <string name="closed_early">Gra %1$s została zamknięta. Jeśli zamknęła się sama, wyślij raport.</string>
+    <string name="closed_for_memory">%1$s została zamknięta: w telefonie zabrakło pamięci. Zamknij inne aplikacje lub obniż jakość tekstur w ustawieniach uruchamiania.</string>
     <string name="play_again">Uruchom ponownie</string>
     <string name="game_menu">Menu gry</string>
     <string name="resume_game">Wróć do gry</string>
@@ -732,6 +731,8 @@
     <string name="join_back">Wróć do gry</string>
     <string name="join_other">Działa %1$s. Wyjść i dołączyć do %2$s?</string>
     <string name="join_quit">Wyjdź i dołącz</string>
+    <string name="other_running">Działa %1$s. Wyjść i uruchomić %2$s? Niezapisane postępy przepadną.</string>
+    <string name="quit_and_start">Wyjdź i uruchom</string>
     <string name="chat_connected">Czat połączony</string>
     <string name="chat_turn_off">Wyłącz</string>
     <string name="chat_not_sent">Nie wysłano</string>

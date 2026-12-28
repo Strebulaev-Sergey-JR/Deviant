@@ -40,7 +40,7 @@ Slice Buffer::fresh() {
     Shelf* shelf = shelf_;
     if (!shelf) shelf_ = shelf = &gpu.shelf(std::max(desc.ByteWidth, 16u), use_);
     Slice s;
-    return gpu.fresh(*shelf, s) ? s : front;
+    return gpu.fresh(*shelf, s) ? s : Slice{};
 }
 
 void Buffer::part(Slice& old) {

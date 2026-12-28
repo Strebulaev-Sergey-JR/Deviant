@@ -230,9 +230,7 @@
     <string name="preparing_windows">Windows wird eingerichtet. Beim ersten Mal dauert das einige Minuten.</string>
     <string name="step_download">Windows-Unterstützung wird geladen: %1$d %%</string>
     <string name="step_unpack">Wird entpackt…</string>
-    <string name="step_csharp">es wird geprüft, ob Deviant den Code dieses Spiels selbst ausführen kann. Das kann einige Minuten dauern</string>
-    <string name="csharp_left">nicht zu Ende geprüft, weil diese Seite verlassen oder ein Spiel gestartet wurde</string>
-    <string name="csharp_unfinished">nicht fertig geworden. Du kannst den Test noch einmal starten</string>
+    <string name="step_csharp">der Code dieses Spiels wird für Deviants eigene Engine übersetzt. Das dauert einmalig einige Minuten</string>
     <string name="step_steam_download">Steam wird geladen…</string>
     <string name="step_steam_install">Steam wird installiert…</string>
     <string name="signing_in_steam">Anmeldung bei Steam…</string>
@@ -253,6 +251,7 @@
     <string name="hide_details">Details ausblenden</string>
     <string name="close">Schließen</string>
     <string name="closed_early">%1$s wurde beendet. Falls das von selbst geschah, sende einen Bericht.</string>
+    <string name="closed_for_memory">%1$s wurde beendet: Der Arbeitsspeicher des Telefons war voll. Schließe andere Apps oder senke die Texturqualität in den Starteinstellungen.</string>
     <string name="play_again">Erneut starten</string>
     <string name="game_menu">Spielmenü</string>
     <string name="resume_game">Zurück zum Spiel</string>
@@ -732,6 +731,8 @@
     <string name="join_back">Zurück zum Spiel</string>
     <string name="join_other">%1$s läuft gerade. Beenden und %2$s beitreten?</string>
     <string name="join_quit">Beenden und beitreten</string>
+    <string name="other_running">%1$s läuft gerade. Beenden und %2$s starten? Nicht gespeicherter Fortschritt geht verloren.</string>
+    <string name="quit_and_start">Beenden und starten</string>
     <string name="chat_connected">Chat ist verbunden</string>
     <string name="chat_turn_off">Ausschalten</string>
     <string name="chat_not_sent">Nicht gesendet</string>

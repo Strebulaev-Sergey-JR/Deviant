@@ -39,6 +39,7 @@ fun check(folder: File) {
     places(File(folder, "places"))
     sync(File(folder, "sync"))
     copies(File(folder, "copies"))
+    forgotten(File(folder, "forgotten"))
     needs(File(folder, "needs"))
     desk(File(folder, "desk"))
     println(if (failed == 0) "all right" else "$failed wrong")
@@ -357,6 +358,33 @@ private fun copies(folder: File) {
     cloud.breaksAfter = -1
     fresh().sync(cloud) { true }
     same("tries that broke off leave no sets of their own", kept.listFiles().orEmpty().size, 2)
+}
+
+private fun forgotten(folder: File) {
+    val own = File(folder, "own").apply { mkdirs() }
+    val game = File(folder, "game").apply { mkdirs() }
+    val notes = File(folder, "notes")
+    val rules = listOf(SaveRule("gameinstall", "", "*.dat", false))
+    val places = SavePlaces(File(folder, "windows"), game, own, rules, ME)
+    fun fresh(most: Int = 100) = SaveSync(places, 10_000, most, notes, File(folder, "kept"))
+    val cloud = FakeCloud()
+    cloud.has("%gameinstall%slot.dat", "a", 1000)
+    same("nothing was sent yet", SaveSync.lastSent(notes), 0L)
+    fresh().sync(cloud) { true }
+    same("fetched into the game's folder", File(game, "slot.dat").readText(), "a")
+
+    // As when the game is deleted from the phone.
+    File(game, "slot.dat").delete()
+    SaveSync.forget(notes, "%gameinstall%")
+    fresh().sync(cloud) { true }
+    same("what went with the folder comes back", File(game, "slot.dat").readText(), "a")
+    same("and stays in the cloud", cloud.saves.keys, setOf("%gameinstall%slot.dat"))
+
+    File(own, "new.sav").writeText("b")
+    val outcome = runCatching { fresh(most = 1).sync(cloud) { true } }
+    same("more saves than Steam takes", outcome.exceptionOrNull()?.message, "The saves do not fit in Steam's cloud")
+    fresh().sync(cloud) { true }
+    same("when it was sent is noted", SaveSync.lastSent(notes) > 0, true)
 }
 
 private fun places(folder: File) {

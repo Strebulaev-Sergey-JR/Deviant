@@ -82,6 +82,7 @@ std::string format(const char* pattern, ...) __attribute__((format(printf, 1, 2)
 void note(const char* pattern, ...) __attribute__((format(printf, 1, 2)));
 [[noreturn]] void fatal(const char* pattern, ...) __attribute__((format(printf, 1, 2)));
 extern void (*beforeEnd)();                 // tells more when fatal is about to end it all
+extern void (*onFatal)(const char* why);    // and this one remembers that it did
 extern void (*noteSink)(const char* text);
 
 std::string toUtf8(const char16* text, size_t length);

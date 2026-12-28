@@ -31,6 +31,7 @@ object Pace {
     private class Thread(val name: String, val ticks: Long, val core: String)
 
     private var seen = 0L
+    private var stalled = false
     private var lookedAt = 0L
     private var before = emptyMap<String, Long>()
 
@@ -108,6 +109,14 @@ object Pace {
             values["dearest"]?.let { keep(draws(context), "  ${seconds}s, ${dearest(it)}${outline(values["outline"])}", DEAREST) }
             frames(values)
         }
+        // The translator looks where the game's threads are once it is told that the frames stopped, see
+        // native/cpu/src/windows/watch.h: a report of a game that stands still then says where.
+        if (frames != null) {
+            stalled = false
+        } else if (state == null && seen > 0 && !stalled) {
+            stalled = true
+            File(folder(context), "stalled").writeText("$seconds")
+        }
         if (frames == null && busy.isEmpty()) return
         val line = "  ${seconds}s: ${frames ?: "no frames"} | $busy; cpu ${speed()}${chip(state?.second.orEmpty())}${heat(context)}${touches()}"
         keep(lines(context), line, LINES)
@@ -128,7 +137,9 @@ object Pace {
             if (parts.size < 5) return@map "out ${millis(parts.last().toLongOrNull() ?: 0L)}"
             val (size, colours, depth, draws, time) = parts
             val does = draws.substringAfter('{', "").removeSuffix("}").let { if (it.isEmpty()) "" else "($it)" }
-            val what = if (colours == "larger") "grow:$depth" else "${draws.substringBefore('{')}d$does"
+            // What it draws into, whether that is cleared, loaded or new at first, and whether it is kept.
+            val into = "[$colours${if (depth == "none") "" else " depth $depth"}]"
+            val what = if (colours == "larger") "grow:$depth" else "${draws.substringBefore('{')}d$does $into"
             "$size $what ${millis(time.toLongOrNull() ?: 0L)}"
         }
         val counted = ArrayList<Pair<String, Int>>()

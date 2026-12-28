@@ -230,9 +230,7 @@
     <string name="preparing_windows">Windows hazırlanıyor. İlk seferde birkaç dakika sürer.</string>
     <string name="step_download">Windows desteği indiriliyor: %%%1$d</string>
     <string name="step_unpack">Açılıyor…</string>
-    <string name="step_csharp">Deviant bu oyunun kodunu kendisi çalıştırabilir mi, kontrol ediliyor. Birkaç dakika sürebilir</string>
-    <string name="csharp_left">bu sayfadan çıkıldığı veya bir oyun başlatıldığı için kontrol tamamlanmadı</string>
-    <string name="csharp_unfinished">tamamlanmadı. Testi yeniden çalıştırabilirsin</string>
+    <string name="step_csharp">bu oyunun kodu Deviant’ın kendi motoru için çevriliyor. Bir defaya mahsus birkaç dakika sürer</string>
     <string name="step_steam_download">Steam indiriliyor…</string>
     <string name="step_steam_install">Steam kuruluyor…</string>
     <string name="signing_in_steam">Steam’e giriş yapılıyor…</string>
@@ -253,6 +251,7 @@
     <string name="hide_details">Ayrıntıları gizle</string>
     <string name="close">Kapat</string>
     <string name="closed_early">%1$s kapandı. Kendiliğinden kapandıysa rapor gönder.</string>
+    <string name="closed_for_memory">%1$s kapandı: telefonun belleği tükendi. Diğer uygulamaları kapatın veya başlatma ayarlarından doku kalitesini düşürün.</string>
     <string name="play_again">Yeniden başlat</string>
     <string name="game_menu">Oyun menüsü</string>
     <string name="resume_game">Oyuna dön</string>
@@ -732,6 +731,8 @@
     <string name="join_back">Oyuna dön</string>
     <string name="join_other">%1$s çalışıyor. Çıkıp %2$s oyununa katılınsın mı?</string>
     <string name="join_quit">Çık ve katıl</string>
+    <string name="other_running">%1$s çalışıyor. Çıkıp %2$s başlatılsın mı? Kaydedilmemiş ilerleme kaybolur.</string>
+    <string name="quit_and_start">Çık ve başlat</string>
     <string name="chat_connected">Sohbet bağlı</string>
     <string name="chat_turn_off">Kapat</string>
     <string name="chat_not_sent">Gönderilmedi</string>

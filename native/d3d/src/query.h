@@ -42,6 +42,9 @@ public:
     uint32_t stream() const;
     // The answer, S_FALSE when the chip has not got there.
     HRESULT read(void* data, UINT size);
+    // For the recording thread, which has carried out every end of it that came before: what a predicate
+    // says, S_FALSE when the chip has not got there.
+    HRESULT verdict(bool& yes);
     // It was ended, and what was asked before is of no interest any more.
     void ask() { asked++, patience = 0; }
 
@@ -62,6 +65,10 @@ public:
     uint64_t flushed = 0;              // for how many of these it was seen to that the chip gets to them,
     uint32_t patience = 0;             // how often it was only looked whether the answer is there, and
     std::atomic<uint64_t> done = 0;   // how many of these the recording thread has seen
+
+private:
+    // Adds up what the chip counted. Under the lock.
+    HRESULT sum(uint64_t (&sums)[11]);
 };
 
 }  // namespace gd

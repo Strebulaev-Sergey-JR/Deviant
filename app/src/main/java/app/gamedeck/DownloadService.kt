@@ -189,6 +189,9 @@ class DownloadService : Service() {
     /** The game that waits for Wi-Fi. */
     @Volatile private var held: Pair<Int, String>? = null
 
+    /** Whether the download of [job] is complete, and only the game's code is still being translated. */
+    @Volatile private var translating = false
+
     /** Whether the next in line may start once [job] is over. */
     @Volatile private var onward = false
 
@@ -260,7 +263,7 @@ class DownloadService : Service() {
     private fun pauseAll(intent: Intent) {
         // At a sign-out, or a cancel, nothing is left to be seen or gone on with.
         val forget = intent.getBooleanExtra(EXTRA_FORGET, false)
-        val paused = held ?: current?.takeIf { job?.isActive == true }
+        val paused = held ?: current?.takeIf { job?.isActive == true && !translating }
         if (!intent.getBooleanExtra(EXTRA_RESUMABLE, false)) DownloadQueue.stopped(this)
         if (forget) {
             held = null
@@ -307,7 +310,12 @@ class DownloadService : Service() {
     private fun request(session: Session?, appId: Int, name: String, anyNetwork: Boolean) {
         // What was said of it before is over.
         getSystemService(NotificationManager::class.java).cancel(TAG_END, appId)
-        if (job?.isActive == true) {
+        // A translation makes way, as the game's start can do it as well.
+        if (translating) {
+            translating = false
+            onward = false
+            job?.cancel()
+        } else if (job?.isActive == true) {
             if (current?.first == appId) mobile = mobile || anyNetwork else line(appId, name)
             return
         }
@@ -358,7 +366,7 @@ class DownloadService : Service() {
     private fun changed(metered: Boolean) {
         if (metered) {
             val going = current
-            if (!mobile && job?.isActive == true && going != null) {
+            if (!mobile && !translating && job?.isActive == true && going != null) {
                 await(going.first, going.second)
                 job?.cancel()
                 stopIfDone()
@@ -458,6 +466,7 @@ class DownloadService : Service() {
             }
             runInterruptible { installer.install(files) }
         }
+        var complete = false
         try {
             if (appId < 0) {
                 val content = runInterruptible { StoreContent.of(this@DownloadService, appId) }
@@ -487,6 +496,7 @@ class DownloadService : Service() {
             onward = true
             DownloadQueue.over(this, appId)
             tell(appId, name, null)
+            complete = true
         } catch (e: CancellationException) {
             // One that has made way for its own next run says nothing more.
             if (job === own && current != null) Downloads.publish(state.copy(running = false, waiting = held?.first == appId))
@@ -526,6 +536,28 @@ class DownloadService : Service() {
                 else -> getString(message)
             }
             tell(appId, name, said)
+        }
+        if (complete && Phone.canPlay) translate(appId, name)
+    }
+
+    /**
+     * Has our engine for C# translate the game's code now, so that no start of it has to wait for
+     * that, see [CSharp]. Not while a game runs, which needs the phone more: its start does it then.
+     */
+    private suspend fun translate(appId: Int, name: String) {
+        translating = true
+        try {
+            runInterruptible {
+                CSharp.prepare(this, appId, true, { said ->
+                    getSystemService(NotificationManager::class.java).notify(ID, ongoing(name, appId).setContentText(said).setProgress(100, 0, true).build())
+                }) { GameActivity.running(this) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Deviant", "the code of $appId is translated at its start", e)
+        } finally {
+            translating = false
         }
     }
 

@@ -394,13 +394,20 @@ steam() {
     tap steam_call && sleep 30 && shot f-call
 }
 
+# The first tap on a screen that has only just opened is at times lost.
+steam_signin() { # seconds to wait
+    tap Steam && sleep "$1" && look || return
+    # GOG is named on the choice of stores and nowhere after it.
+    ! shown GOG || { tap Steam && sleep "$1"; }
+}
+
 language() {
     say "signing in"
     on am start -W -n $package/.SignInActivity >/dev/null; sleep 6; shot a-stores
-    tap Steam && sleep 6 && shot a-signin
+    steam_signin 6 && shot a-signin
     tap use_password && shot b-password
     screen 2340x1080 420; shot x-password-sideways
-    on am force-stop $package; on am start -W -n $package/.SignInActivity >/dev/null; sleep 5; tap Steam && sleep 5 && shot x-signin-sideways
+    on am force-stop $package; on am start -W -n $package/.SignInActivity >/dev/null; sleep 5; steam_signin 5 && shot x-signin-sideways
 
     say "choosing a language in the app"
     screen 1080x2340 420
@@ -420,7 +427,7 @@ upright() {
     if engine; then say "FAIL the library does without the phone's web engine"; failed=1; else say "PASS the library does without the phone's web engine"; fi
     tap filter && shot b-filter && tap "Downloaded  2"
     tap sort && shot b-sort
-    demo; sleep 4; tap tab_settings && tap Theme && shot d-themes && tap "Plum" && sleep 3 && shot d-plum
+    demo; sleep 4; tap tab_settings && tap Theme && shot d-themes && tap "$(word back_plum)" && sleep 3 && shot d-plum
     # Closing the app puts the icon of the theme on the home screen; one that is only left keeps its screens.
     for _ in 1 2 3 4; do
         on dumpsys activity activities | grep -q "ResumedActivity.*$package/" && back

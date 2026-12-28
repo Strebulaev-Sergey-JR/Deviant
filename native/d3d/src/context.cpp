@@ -103,6 +103,31 @@ bool Context::settle(Resource& r, bool wait) {
     return gpu_.wait(r.lastUse);
 }
 
+// Without memory for another place the old one is written again, once the chip is done with all it was given.
+Slice Context::place(Buffer& buffer) {
+    Slice s = buffer.fresh();
+    if (s.mapped) return s;
+    GD_LOG_SOME("no memory for new contents of a buffer: waiting for the chip");
+    emit([](Renderer& to) { to.flush(meter::Questions); });
+    device_.queue().wait(send());
+    gpu_.wait(gpu_.recording - 1);
+    s = buffer.fresh();
+    return s.mapped ? s : buffer.front;
+}
+
+// What a list brings for a buffer, as it is carried out.
+static void renameTo(Renderer& to, Buffer& buffer, const std::vector<uint8_t>& bytes) {
+    Slice s = buffer.fresh();
+    if (!s.mapped) {
+        GD_LOG_SOME("no memory for new contents of a buffer: waiting for the chip");
+        to.flush(meter::Questions);
+        to.gpu.wait(to.gpu.recording - 1);
+        s = buffer.slice;
+    }
+    memcpy(s.mapped, bytes.data(), bytes.size());
+    to.rename(buffer, s, true);
+}
+
 // ================ Shaders and what they read ================
 
 void Context::setConstants(Stage stage, UINT start, UINT count, ID3D11Buffer* const* buffers, const UINT* first, const UINT* size) {
@@ -457,34 +482,34 @@ void Context::Draw(UINT vertices, UINT start) { DrawInstanced(vertices, 1, start
 void Context::DrawIndexed(UINT indices, UINT start, INT base) { DrawIndexedInstanced(indices, 1, start, base, 0); }
 void Context::DrawInstanced(UINT vertices, UINT instances, UINT start, UINT firstInstance) {
     auto entered = enter();
-    emit([=](Renderer& r) { r.draw(vertices, instances, start, firstInstance); });
+    emit([=](Renderer& r) { if (!r.skipped()) r.draw(vertices, instances, start, firstInstance); });
 }
 void Context::DrawIndexedInstanced(UINT indices, UINT instances, UINT start, INT base, UINT firstInstance) {
     auto entered = enter();
-    emit([=](Renderer& r) { r.drawIndexed(indices, instances, start, base, firstInstance); });
+    emit([=](Renderer& r) { if (!r.skipped()) r.drawIndexed(indices, instances, start, base, firstInstance); });
 }
 void Context::DrawInstancedIndirect(ID3D11Buffer* arguments, UINT offset) {
     if (!arguments) return;
     auto entered = enter();
-    emit([b = Ref<Buffer>(own(arguments)), offset](Renderer& r) { r.drawIndirect(*b, offset, false); });
+    emit([b = Ref<Buffer>(own(arguments)), offset](Renderer& r) { if (!r.skipped()) r.drawIndirect(*b, offset, false); });
 }
 void Context::DrawIndexedInstancedIndirect(ID3D11Buffer* arguments, UINT offset) {
     if (!arguments) return;
     auto entered = enter();
-    emit([b = Ref<Buffer>(own(arguments)), offset](Renderer& r) { r.drawIndirect(*b, offset, true); });
+    emit([b = Ref<Buffer>(own(arguments)), offset](Renderer& r) { if (!r.skipped()) r.drawIndirect(*b, offset, true); });
 }
 void Context::DrawAuto() {
     auto entered = enter();
-    emit([](Renderer& r) { r.drawAuto(); });
+    emit([](Renderer& r) { if (!r.skipped()) r.drawAuto(); });
 }
 void Context::Dispatch(UINT x, UINT y, UINT z) {
     auto entered = enter();
-    emit([=](Renderer& r) { r.dispatch(x, y, z); });
+    emit([=](Renderer& r) { if (!r.skipped()) r.dispatch(x, y, z); });
 }
 void Context::DispatchIndirect(ID3D11Buffer* arguments, UINT offset) {
     if (!arguments) return;
     auto entered = enter();
-    emit([b = Ref<Buffer>(own(arguments)), offset](Renderer& r) { r.dispatchIndirect(*b, offset); });
+    emit([b = Ref<Buffer>(own(arguments)), offset](Renderer& r) { if (!r.skipped()) r.dispatchIndirect(*b, offset); });
 }
 
 // ================ Memory ================
@@ -507,18 +532,14 @@ HRESULT Context::Map(ID3D11Resource* resource, UINT subresource, D3D11_MAP type,
                 auto bytes = std::make_shared<std::vector<uint8_t>>(b->desc.ByteWidth);
                 if (known == mappings_.end()) known = mappings_.insert(mappings_.end(), Mapping{r, 0, {}, {}});
                 known->bytes = bytes;
-                emit([b = Ref<Buffer>(b), bytes](Renderer& to) {
-                    Slice s = b->fresh();
-                    memcpy(s.mapped, bytes->data(), bytes->size());
-                    to.rename(*b, s, true);
-                });
+                emit([b = Ref<Buffer>(b), bytes](Renderer& to) { renameTo(to, *b, *bytes); });
             } else if (known == mappings_.end()) {
                 return D3D11_ERROR_DEFERRED_CONTEXT_MAP_WITHOUT_INITIAL_DISCARD;
             }
             data = known->bytes->data();
         } else if (type == D3D11_MAP_WRITE_DISCARD) {
             if (b->desc.Usage != D3D11_USAGE_DYNAMIC) return E_INVALIDARG;
-            Slice s = b->fresh();
+            Slice s = place(*b);
             b->front = s;
             emit([b = Ref<Buffer>(b), s](Renderer& to) { to.rename(*b, s); });
             data = s.mapped;
@@ -585,14 +606,10 @@ void Context::replaceBuffer(Buffer& buffer, const void* data) {
     uint32_t size = buffer.desc.ByteWidth;
     if (deferred_) {
         auto bytes = std::make_shared<std::vector<uint8_t>>(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + size);
-        emit([b = Ref<Buffer>(&buffer), bytes](Renderer& r) {
-            Slice s = b->fresh();
-            memcpy(s.mapped, bytes->data(), bytes->size());
-            r.rename(*b, s, true);
-        });
+        emit([b = Ref<Buffer>(&buffer), bytes](Renderer& r) { renameTo(r, *b, *bytes); });
         return;
     }
-    Slice s = buffer.fresh();
+    Slice s = place(buffer);
     memcpy(s.mapped, data, size);
     buffer.front = s;
     buffer.tell(0, size);
@@ -608,11 +625,11 @@ void Context::UpdateSubresource1(ID3D11Resource* resource, UINT subresource, con
         if (subresource) return;
         uint32_t start = box ? box->left : 0, end = box ? std::min(box->right, b->desc.ByteWidth) : b->desc.ByteWidth;
         if (start >= end) return;
-        if (!start && end == b->desc.ByteWidth && b->renames()) return replaceBuffer(*b, data);
+        if (!start && end == b->desc.ByteWidth && b->renames() && !now_.predicate) return replaceBuffer(*b, data);
         Staging s = gpu_.stage(end - start, 16);
         if (!s.buffer) return;
         memcpy(s.mapped, data, end - start);
-        emit([b = Ref<Buffer>(b), start, size = end - start, s = std::move(s)](Renderer& to) { to.updateBuffer(*b, start, size, s); });
+        emit([b = Ref<Buffer>(b), start, size = end - start, s = std::move(s)](Renderer& to) { if (!to.skipped()) to.updateBuffer(*b, start, size, s); });
         touch(*r);
         return;
     }
@@ -663,8 +680,8 @@ void Context::updateRegion(Image& i, uint32_t subresource, const ImageRegion& re
     // All of a mip: with that its store need not have the chip write down what it is made of.
     const VkExtent3D whole = i.extent(region.mip);
     std::shared_ptr<const Handed> all;
-    if (gpu_.store && !deferred_ && region.extent.width == whole.width && region.extent.height == whole.height) all = gpu_.store->take(i, region.mip, region.layer, data, rowPitch);
-    emit([image = Ref<Image>(&i), region, s = std::move(s), l, all = std::move(all)](Renderer& to) { to.updateImage(*image, region, s, l.rowPitch, l.slicePitch, all); });
+    if (gpu_.store && !deferred_ && !now_.predicate && region.extent.width == whole.width && region.extent.height == whole.height) all = gpu_.store->take(i, region.mip, region.layer, data, rowPitch);
+    emit([image = Ref<Image>(&i), region, s = std::move(s), l, all = std::move(all)](Renderer& to) { if (!to.skipped()) to.updateImage(*image, region, s, l.rowPitch, l.slicePitch, all); });
 }
 
 void Context::copyRegion(Resource& to, UINT toSubresource, UINT x, UINT y, UINT z, Resource& from, UINT fromSubresource, const D3D11_BOX* box) {
@@ -675,7 +692,7 @@ void Context::copyRegion(Resource& to, UINT toSubresource, UINT x, UINT y, UINT 
         uint32_t start = box ? box->left : 0, end = box ? std::min(box->right, b->desc.ByteWidth) : b->desc.ByteWidth;
         if (start >= end || x >= a->desc.ByteWidth) return;
         uint32_t size = std::min(end - start, a->desc.ByteWidth - x);
-        emit([a = Ref<Buffer>(a), x, b = Ref<Buffer>(b), start, size](Renderer& r) { r.copyBuffer(*a, x, *b, start, size); });
+        emit([a = Ref<Buffer>(a), x, b = Ref<Buffer>(b), start, size](Renderer& r) { if (!r.skipped()) r.copyBuffer(*a, x, *b, start, size); });
     } else {
         Image &a = *to.image(), &b = *from.image();
         if (toSubresource >= a.subresources() || fromSubresource >= b.subresources()) return;
@@ -700,6 +717,7 @@ void Context::copyRegion(Resource& to, UINT toSubresource, UINT x, UINT y, UINT 
         uint32_t toLayer = toSubresource / a.desc.mips, fromLayer = fromSubresource / b.desc.mips;
         VkOffset3D at = {int32_t(x), int32_t(y), int32_t(z)};
         emit([target = Ref<Image>(&a), source = Ref<Image>(&b), toMip, toLayer, at, fromMip, fromLayer, start, size](Renderer& r) {
+            if (r.skipped()) return;
             // The brightness goes last: by it one can tell when both are done.
             if (target->chroma && source->chroma)
                 r.copyImage(*target->chroma, toMip, toLayer, {at.x / 2, at.y / 2, 0}, *source->chroma, fromMip, fromLayer, {start.x / 2, start.y / 2, 0},
@@ -730,7 +748,7 @@ void Context::CopyResource(ID3D11Resource* to, ID3D11Resource* from) {
 void Context::CopyStructureCount(ID3D11Buffer* to, UINT offset, ID3D11UnorderedAccessView* from) {
     if (!to || !from) return;
     auto entered = enter();
-    emit([to = Ref<Buffer>(own(to)), offset, from = Ref<Uav>(own(from))](Renderer& r) { r.copyCount(*to, offset, *from); });
+    emit([to = Ref<Buffer>(own(to)), offset, from = Ref<Uav>(own(from))](Renderer& r) { if (!r.skipped()) r.copyCount(*to, offset, *from); });
     touch(*own(to));
 }
 
@@ -741,6 +759,7 @@ void Context::ResolveSubresource(ID3D11Resource* to, UINT toSubresource, ID3D11R
     if (b->image()->desc.samples == 1) return copyRegion(*a, toSubresource, 0, 0, 0, *b, fromSubresource, nullptr);
     uint32_t toMips = a->image()->desc.mips, fromMips = b->image()->desc.mips;
     emit([=, a = Ref<Image>(a->image()), b = Ref<Image>(b->image()), vk = formatOf(format, false).vk](Renderer& r) {
+        if (r.skipped()) return;
         r.resolve(*a, toSubresource % toMips, toSubresource / toMips, *b, fromSubresource % fromMips, fromSubresource / fromMips, vk);
     });
 }
@@ -748,33 +767,33 @@ void Context::ResolveSubresource(ID3D11Resource* to, UINT toSubresource, ID3D11R
 void Context::GenerateMips(ID3D11ShaderResourceView* view) {
     if (!view) return;
     auto entered = enter();
-    emit([view = Ref<Srv>(own(view))](Renderer& r) { r.generateMips(*view); });
+    emit([view = Ref<Srv>(own(view))](Renderer& r) { if (!r.skipped()) r.generateMips(*view); });
 }
 
 void Context::ClearRenderTargetView(ID3D11RenderTargetView* view, const FLOAT color[4]) {
     if (!view) return;
     auto entered = enter();
-    emit([view = Ref<Rtv>(own(view)), c = std::array<float, 4>{color[0], color[1], color[2], color[3]}](Renderer& r) { r.clearColor(*view, c, nullptr); });
+    emit([view = Ref<Rtv>(own(view)), c = std::array<float, 4>{color[0], color[1], color[2], color[3]}](Renderer& r) { if (!r.skipped()) r.clearColor(*view, c, nullptr); });
 }
 
 void Context::ClearDepthStencilView(ID3D11DepthStencilView* view, UINT flags, FLOAT depth, UINT8 stencil) {
     if (!view) return;
     auto entered = enter();
     VkImageAspectFlags aspects = (flags & D3D11_CLEAR_DEPTH ? VK_IMAGE_ASPECT_DEPTH_BIT : 0) | (flags & D3D11_CLEAR_STENCIL ? VK_IMAGE_ASPECT_STENCIL_BIT : 0);
-    emit([view = Ref<Dsv>(own(view)), aspects, depth, stencil](Renderer& r) { r.clearDepth(*view, aspects, depth, stencil, nullptr); });
+    emit([view = Ref<Dsv>(own(view)), aspects, depth, stencil](Renderer& r) { if (!r.skipped()) r.clearDepth(*view, aspects, depth, stencil, nullptr); });
 }
 
 void Context::ClearUnorderedAccessViewUint(ID3D11UnorderedAccessView* view, const UINT values[4]) {
     if (!view) return;
     auto entered = enter();
-    emit([view = Ref<Uav>(own(view)), v = std::array<uint32_t, 4>{values[0], values[1], values[2], values[3]}](Renderer& r) { r.clearUav(*view, v, false); });
+    emit([view = Ref<Uav>(own(view)), v = std::array<uint32_t, 4>{values[0], values[1], values[2], values[3]}](Renderer& r) { if (!r.skipped()) r.clearUav(*view, v, false); });
 }
 void Context::ClearUnorderedAccessViewFloat(ID3D11UnorderedAccessView* view, const FLOAT values[4]) {
     if (!view) return;
     auto entered = enter();
     std::array<uint32_t, 4> bits;
     memcpy(bits.data(), values, 16);
-    emit([view = Ref<Uav>(own(view)), bits](Renderer& r) { r.clearUav(*view, bits, true); });
+    emit([view = Ref<Uav>(own(view)), bits](Renderer& r) { if (!r.skipped()) r.clearUav(*view, bits, true); });
 }
 
 void Context::ClearView(ID3D11View* view, const FLOAT color[4], const D3D11_RECT* rects, UINT count) {
@@ -796,12 +815,12 @@ void Context::ClearView(ID3D11View* view, const FLOAT color[4], const D3D11_RECT
         if (!rects || !count) return ClearRenderTargetView(target.get(), color);
         auto entered = enter();
         Rtv* v = own(target.get());
-        emit([v = Ref<Rtv>(v), c, rects = cut(v->size)](Renderer& r) { r.clearColor(*v, c, &rects); });
+        emit([v = Ref<Rtv>(v), c, rects = cut(v->size)](Renderer& r) { if (!r.skipped()) r.clearColor(*v, c, &rects); });
     } else if (SUCCEEDED(view->QueryInterface(__uuidof(ID3D11DepthStencilView), reinterpret_cast<void**>(depth.put())))) {
         if (!rects || !count) return ClearDepthStencilView(depth.get(), D3D11_CLEAR_DEPTH, color[0], 0);
         auto entered = enter();
         Dsv* v = own(depth.get());
-        emit([v = Ref<Dsv>(v), c, rects = cut(v->size)](Renderer& r) { r.clearDepth(*v, VK_IMAGE_ASPECT_DEPTH_BIT, c[0], 0, &rects); });
+        emit([v = Ref<Dsv>(v), c, rects = cut(v->size)](Renderer& r) { if (!r.skipped()) r.clearDepth(*v, VK_IMAGE_ASPECT_DEPTH_BIT, c[0], 0, &rects); });
     } else if (SUCCEEDED(view->QueryInterface(__uuidof(ID3D11UnorderedAccessView), reinterpret_cast<void**>(uav.put())))) {
         ClearUnorderedAccessViewFloat(uav.get(), color);
     }
@@ -870,10 +889,11 @@ HRESULT Context::GetData(ID3D11Asynchronous* given, void* data, UINT size, UINT 
     return S_FALSE;
 }
 
-// Drawing goes on whatever the predicate says: it only ever saves work, and reading it would cost some.
 void Context::SetPredication(ID3D11Predicate* predicate, WINBOOL value) {
+    auto entered = enter();
     now_.predicate = predicate ? own(static_cast<ID3D11Asynchronous*>(predicate)) : nullptr;
     now_.predicateValue = value;
+    emit([query = now_.predicate, value = value != FALSE](Renderer& r) { r.setPredicate(query.get(), value); });
 }
 void Context::GetPredication(ID3D11Predicate** predicate, WINBOOL* value) {
     if (predicate) {
@@ -886,6 +906,7 @@ void Context::GetPredication(ID3D11Predicate** predicate, WINBOOL* value) {
 // ================ Lists and the rest ================
 
 void Context::emitAll() {
+    if (now_.predicate) emit([query = now_.predicate, value = now_.predicateValue != FALSE](Renderer& r) { r.setPredicate(query.get(), value); });
     for (uint32_t i = 0; i < STAGES; i++) {
         auto& s = now_.stages[i];
         Stage stage = Stage(i);

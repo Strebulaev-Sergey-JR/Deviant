@@ -345,6 +345,10 @@ class GamePanel(
             social.dictate(speech()) { talk?.say(it) }
         } catch (e: ActivityNotFoundException) {
             tell(R.string.chat_no_speech)
+        } catch (e: SecurityException) {
+            // Some phones keep their window for speaking to themselves.
+            Log.w("Deviant", "the window for speaking did not open", e)
+            tell(R.string.chat_no_speech)
         }
     }
 

@@ -474,7 +474,7 @@ sleep 5
 collect cut-off
 check "it is set up anew" '^window 1280 720' "$results/cut-off.test.log"
 
-say "the launch test, which also asks our engine for C# about the games"
+say "the launch test, and a game in C# that our engine is to run"
 on am force-stop $package
 # The app would first ask about the game that was just closed so abruptly.
 as_app "rm -f files/last-run"
@@ -536,68 +536,30 @@ report() { # what it says when the wait is over, seconds, name
 }
 # The variables that the programs with this in their command lines were started with.
 variables() { as_app 'for p in $(pgrep -f "'"$1"'"); do tr "\0" "\n" < /proc/$p/environ; done' 2>/dev/null | tr -d '\r'; }
-# The check is over in a moment here. Held as soon as it is there, it lasts for as long as a test needs.
-hold() { as_app 'for i in $(seq 2000); do p=$(pgrep -f "clr[-]prepare") && kill -STOP $p && break; sleep 0.05; done' & }
-# And goes on once the app has told it to end, which it learns only then: signal 15 waits for it.
-let_go() {
-    as_app 'p=$(pgrep -f "clr[-]prepare"); for i in $(seq 150); do grep -q "^ShdPnd:.*[4-7c-f]...$" /proc/$p/status && echo told && break; sleep 0.2; done; kill -CONT $p' > "$results/$1.told.txt" 2>&1
-    check "the app has told it to end" '^told' "$results/$1.told.txt"
-}
-gone() { # seconds
-    for _ in $(seq "$1"); do
-        on ps -A -o PID,STAT,NAME,ARGS > "$results/csharp.ps.txt"
-        grep -q 'clr-prepare' "$results/csharp.ps.txt" || return 0
-        sleep 1
-    done
-    return 1
-}
-left_over() { as_app "ls -d files/csharp/999/* cache/csharp" 2>/dev/null | tr -d '\r'; }
-
 launch_test
 report '^(Everything works|Failed)' 400 launch-test
 check "the launch test comes to its end" '^Everything works' "$results/launch-test.txt"
-check "our engine could run the game" '^Game \(999\): yes$' "$results/launch-test.txt"
-check "the report tells what was done for that" '^  [0-9]+ methods, [0-9]+ kept in [0-9]+ KB' "$results/launch-test.txt"
-left_over > "$results/csharp.left.txt"
-if [ "$(cat "$results/csharp.left.txt")" = files/csharp/999/verdict ]; then say "PASS only the answer is kept"; else say "FAIL only the answer is kept"; cat "$results/csharp.left.txt"; failed=1; fi
 
+# The game's start has its code translated first, which also tells that our engine can run it.
 on am force-stop $package
-hold
-launch_test
-report '^Game \(999\): checking' 400 launch-test-asks
-check "it says what it is doing" '^Game \(999\): checking whether' "$results/launch-test-asks.txt"
-# All its lines are there by then. At the lower edge of the screen, where it begins, are two at most.
-tall=$(grep -m 1 '/windows_report"' "$results/page.xml" | sed -n 's/.*bounds="\[[0-9]*,\([0-9]*\)\]\[[0-9]*,\([0-9]*\)\]".*/\1 \2/p' | awk '{ print $2 - $1 }')
-if [ "${tall:-0}" -gt 200 ]; then say "PASS the page moves along with the report: $tall"; else say "FAIL the page moves along with the report: $tall"; failed=1; fi
-variables "clr[-]prepare" > "$results/csharp.variables.txt"
-check "Wine is to take our engine in that program" '^WINEDLLPATH=.*/cache/csharp$' "$results/csharp.variables.txt"
-check "and only in place of the game's" '^WINEDLLOVERRIDES=winemenubuilder\.exe=d;\*mono-2\.0-bdwgc=b$' "$results/csharp.variables.txt"
-on input keyevent KEYCODE_HOME
-let_go left
-if gone 5; then say "PASS it ends when the player leaves"; else say "FAIL it ends when the player leaves"; failed=1; fi
-open_settings
-report '^(Everything works|Failed)' 60 launch-test-left
-check "the report says so" '^Game \(999\): not checked to the end' "$results/launch-test-left.txt"
-if [ -z "$(left_over)" ]; then say "PASS nothing is kept of that"; else say "FAIL nothing is kept of that"; left_over; failed=1; fi
-
-on am force-stop $package
-hold
-launch_test
-report '^Game \(999\): checking' 400 launch-test-again
-as_app "rm -f files/wine/prefix/drive_c/gamedeck-test.log"
+as_app "rm -f files/last-run files/wine/prefix/drive_c/gamedeck-test.log"
 launch=$((launch + 1))
 on "am start -n $package/.play.GameActivity --el launch $launch --ei app 999"
-let_go started
-wait_for '^window' 180
+wait_for '^window' 300
 sleep 5
-collect after-csharp
-check "a game starts in the middle of it" '^window 1280 720' "$results/after-csharp.test.log"
-if gone 1; then say "PASS the check is over by then"; else say "FAIL the check is over by then"; failed=1; fi
-variables "[.]exe|wineserve[r]" > "$results/after-csharp.variables.txt"
-check "what the game was started with is known" '^WINEDLLOVERRIDES=winemenubuilder\.exe=d$' "$results/after-csharp.variables.txt"
-if grep -q 'WINEDLLPATH\|bdwgc\|CLR_STORE' "$results/after-csharp.variables.txt"; then say "FAIL nothing of the check reaches it"; failed=1; else say "PASS nothing of the check reaches it"; fi
+collect with-ours
+check "the game starts" '^window 1280 720' "$results/with-ours.test.log"
+as_app "cat files/csharp/999/verdict" | tr -d '\r' > "$results/with-ours.verdict.txt"
+check "our engine can run the game" '^yes$' "$results/with-ours.verdict.txt"
+check "the verdict tells what was done for that" '^[0-9]+ methods, [0-9]+ kept in [0-9]+ KB' "$results/with-ours.verdict.txt"
+as_app "ls files/csharp/999" | tr -d '\r' > "$results/with-ours.kept.txt"
+check "the translated code is kept" '^code$' "$results/with-ours.kept.txt"
+variables "[.]exe|wineserve[r]" > "$results/with-ours.variables.txt"
+check "Wine is to take our engine" '^WINEDLLPATH=.*/files/clr/[0-9a-f]{40}$' "$results/with-ours.variables.txt"
+check "in place of the game's, which is left for where ours is not" '^WINEDLLOVERRIDES=winemenubuilder\.exe=d;\*mono-2\.0-bdwgc=b,n$' "$results/with-ours.variables.txt"
+check "and where the code lies" '^CLR_STORE=Z:.*csharp.999$' "$results/with-ours.variables.txt"
 on am force-stop $package
-as_app "rm -rf files/games files/csharp files/library.json"
+as_app "rm -rf files/games files/csharp files/clr files/saves-kept files/library.json"
 
 fi
 

@@ -126,11 +126,31 @@ struct PipelineEntry {
     uint8_t samples, topology, patchSize, raster;
     uint32_t blend;       // whether there is one
     uint32_t elements;    // how many, or none at all
-    uint32_t unused;
+    uint32_t textures;
 };
 static_assert(std::has_unique_object_representations_v<PipelineEntry>);
 
 }  // namespace
+
+bool holdsColours(VkFormat format) {
+    // Only what stays between nothing and one: signed formats and those of bright light do not.
+    switch (format) {
+    case VK_FORMAT_R8_UNORM: case VK_FORMAT_R8G8_UNORM: case VK_FORMAT_R8G8B8A8_UNORM: case VK_FORMAT_B8G8R8A8_UNORM:
+    case VK_FORMAT_R8_SRGB: case VK_FORMAT_R8G8_SRGB: case VK_FORMAT_R8G8B8A8_SRGB: case VK_FORMAT_B8G8R8A8_SRGB:
+    case VK_FORMAT_A2B10G10R10_UNORM_PACK32: case VK_FORMAT_A2R10G10B10_UNORM_PACK32:
+    case VK_FORMAT_R5G6B5_UNORM_PACK16: case VK_FORMAT_B5G6R5_UNORM_PACK16: case VK_FORMAT_A1R5G5B5_UNORM_PACK16:
+    case VK_FORMAT_B5G5R5A1_UNORM_PACK16: case VK_FORMAT_R5G5B5A1_UNORM_PACK16: case VK_FORMAT_B4G4R4A4_UNORM_PACK16:
+    case VK_FORMAT_R4G4B4A4_UNORM_PACK16: case VK_FORMAT_A4R4G4B4_UNORM_PACK16:
+        return true;
+    case VK_FORMAT_BC4_SNORM_BLOCK: case VK_FORMAT_BC5_SNORM_BLOCK:
+        return false;
+    default:
+        return (format >= VK_FORMAT_BC1_RGB_UNORM_BLOCK && format <= VK_FORMAT_BC5_SNORM_BLOCK) ||
+               (format >= VK_FORMAT_BC7_UNORM_BLOCK && format <= VK_FORMAT_ASTC_12x12_SRGB_BLOCK &&
+                format != VK_FORMAT_EAC_R11_UNORM_BLOCK && format != VK_FORMAT_EAC_R11_SNORM_BLOCK &&
+                format != VK_FORMAT_EAC_R11G11_UNORM_BLOCK && format != VK_FORMAT_EAC_R11G11_SNORM_BLOCK);
+    }
+}
 
 // The structures of a pipeline, filled in from a key. They point at one another and stay where they are.
 struct Pipelines::Parts {
@@ -194,6 +214,7 @@ struct Pipelines::Parts {
             bool written = !key.blend || key.blend->targets[i].colorWriteMask;
             wanted.colours[i] = written ? coloursOf(key.colors[i]) : Colours::Picture;
         }
+        wanted.textures = key.textures;
         uint32_t reads = 0;
         std::vector<uint32_t> last;
         if (pixel) last = fitted(pixel->words(&reads), wanted);
@@ -518,6 +539,7 @@ void Pipelines::write(const GraphicsKey& key) {
     e.patchSize = key.patchSize;
     e.raster = key.raster;
     e.blend = key.blend != nullptr;
+    e.textures = key.textures;
     e.elements = key.layout ? uint32_t(key.layout->elements.size()) : ~0u;
     std::string entry(reinterpret_cast<const char*>(&e), sizeof e);
     if (key.blend) entry.append(reinterpret_cast<const char*>(&key.blend->desc), sizeof key.blend->desc);
@@ -542,6 +564,7 @@ bool Pipelines::readKey(const std::string& entry, GraphicsKey& key) {
     key.topology = e.topology & 3;
     key.patchSize = e.patchSize;
     key.raster = e.raster & 3;
+    key.textures = e.textures;
     size_t at = sizeof e;
     if (e.blend) {
         D3D11_BLEND_DESC1 desc;
