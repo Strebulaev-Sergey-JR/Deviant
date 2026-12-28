@@ -168,6 +168,8 @@ object Report {
             appendLine("$name:")
             lines.forEach(::appendLine)
         }
+        // The settings tell what was asked for, this what came of it: Wine's server says when it starts it.
+        log?.let { file -> appendLine("Fast sync: ${if (file.useLines { all -> all.any { "fsync: up and running" in it } }) "running" else "off"}") }
         section("Steam turned down", SteamException.turnedDown())
         // Why it ended and what went wrong come first: the end of a long report may not arrive.
         section("Ended", exits(context))
