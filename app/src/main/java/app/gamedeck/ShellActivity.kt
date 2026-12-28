@@ -82,7 +82,7 @@ class ShellActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Look.apply(this)
-        images = Images(File(cacheDir, "art"))
+        images = Images(File(cacheDir, "art")).also { it.prune() }
         before = savedInstanceState
         // Recreated screens have done what the notification that opened them asked for.
         if (savedInstanceState == null) {
@@ -568,7 +568,7 @@ class ShellActivity : Activity() {
                 }
             }
             if (account != null) {
-                runCatching { Library.fetch(app, account) }.onFailure { problem = steamError(it) }
+                runCatching { Library.fetch(app, account) { tell(loading = true) } }.onFailure { problem = steamError(it) }
                 tell(loading = others.isNotEmpty())
             }
             for (other in others) {
