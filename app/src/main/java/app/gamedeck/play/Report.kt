@@ -40,7 +40,7 @@ object Report {
     private const val SCRIPT_LINES = 3
     private const val SCRIPTS = "gamedeck: C#: "
     private const val FILES = 15
-    private const val ENGINE_LINES = 8
+    private const val ENGINE_LINES = 40
     private const val DRIVER_LINES = 3
     private const val LIMIT = 20_000
     private const val SAMPLES = 12

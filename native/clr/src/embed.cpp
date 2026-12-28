@@ -452,6 +452,10 @@ API Method* mono_unity_get_method_checked(Image* image, u32 token, Class* cls, c
 }
 API char* mono_method_full_name(Method* method, i32 signature) { return give(nameOf(method) + (signature ? " (" + parametersOf(method->signature()) + ")" : "")); }
 API Class* mono_method_get_class(Method* method) { return method->cls; }
+// Newer players ask these by names of their own.
+API i32 unity_mono_method_is_generic(Method* method) { return method->isGenericDefinition(); }
+API i32 unity_mono_method_is_inflated(Method* method) { return method->definition != nullptr; }
+API Method* unity_mono_reflection_method_get_method(Object* method) { return methodFrom(method); }
 API const char* mono_method_get_name(Method* method) { return method->name; }
 API Object* mono_method_get_object(Domain*, Method* method, Class* asked) { return methodObject(method, asked); }
 API Sig* mono_method_signature(Method* method) { return method->signature(); }

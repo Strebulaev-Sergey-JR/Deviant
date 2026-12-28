@@ -416,7 +416,9 @@ void compareWithPlayer(const char* path, std::vector<std::string>& absent) {
     if (!data) { absent.push_back(std::string("the player itself: ") + path); return; }
     std::set<std::string> seen;
     for (size_t at = 1; at + 5 < size; at++) {
-        if (data[at] != 'm' || data[at - 1] || memcmp(data + at, "mono_", 5)) continue;
+        // Each begins with mono_ or with unity_mono_.
+        const bool named = data[at] == 'm' ? !memcmp(data + at, "mono_", 5) : data[at] == 'u' && at + 11 < size && !memcmp(data + at, "unity_mono_", 11);
+        if (!named || data[at - 1]) continue;
         size_t end = at;
         while (end < size && (isalnum(u8(data[end])) || data[end] == '_')) end++;
         if (end == size || data[end]) continue;
