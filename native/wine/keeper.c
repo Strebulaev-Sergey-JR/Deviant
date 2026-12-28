@@ -716,7 +716,7 @@ static int write_piece( uintptr_t addr, const char *copy, int known, int *writte
 static void move( const uintptr_t *addrs, unsigned int count )
 {
     unsigned int i;
-    int written = 0;
+    int written = 0, failed;
     char zero[BATCH], good[BATCH];
     int64_t from;
 
@@ -745,9 +745,9 @@ static void move( const uintptr_t *addrs, unsigned int count )
     }
     /* what did not get there must not be relied on */
     from = milliseconds();
-    state = written && fdatasync( file );
+    failed = written && fdatasync( file );
     spent_writing += milliseconds() - from;
-    if (state) return;
+    if (failed) return;
     from = milliseconds();
     setpriority( PRIO_PROCESS, 0, 0 );
     for (i = 0; i < count; i++)
