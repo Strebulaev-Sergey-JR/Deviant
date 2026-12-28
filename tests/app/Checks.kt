@@ -52,6 +52,11 @@ private fun own() {
     same("the one folder around", OwnRules.top(listOf("Game/a.exe", "Game/data/b")), "Game/")
     same("files beside a folder", OwnRules.top(listOf("Game/a.exe", "readme.txt")), "")
     same("nothing there", OwnRules.top(emptyList()), "")
+    val engine = (1..20).map { "engine/$it.dll" to 10L }
+    fun game(name: String) = engine + (1..60).map { "www/$name$it.png" to it.toLong() }
+    same("the same game again", OwnRules.alike(OwnRules.mark(game("a")), OwnRules.mark(game("a") + ("patch.dat" to 1L))), true)
+    same("another game of the same engine", OwnRules.alike(OwnRules.mark(game("a")), OwnRules.mark(game("b"))), false)
+    same("nothing known of one", OwnRules.alike(emptyList(), OwnRules.mark(game("a"))), true)
     val hasher = PieceHasher(4)
     hasher.add(ByteArray(3), 0, 3)
     hasher.add(ByteArray(7), 1, 6)

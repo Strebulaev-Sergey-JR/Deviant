@@ -832,4 +832,6 @@
     <string name="own_program_row">Program</string>
     <string name="own_steam_note">This game uses Steam and may not start here.</string>
     <string name="own_saves_here">Saves stay on this phone</string>
+    <string name="own_error_too_big">The files are too many or larger than they say.</string>
+    <string name="own_where">It will be copied into this app’s storage.</string>
 </resources>

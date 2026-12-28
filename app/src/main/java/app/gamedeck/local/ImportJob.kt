@@ -20,7 +20,7 @@ import java.util.UUID
 import kotlin.random.Random
 
 /** Why a game could not be added. */
-enum class ImportError { SPACE, PASSWORD, DAMAGED, UNSUPPORTED, UNSAFE, NO_PROGRAM, GONE, FAILED }
+enum class ImportError { SPACE, PASSWORD, DAMAGED, UNSUPPORTED, UNSAFE, TOO_BIG, NO_PROGRAM, GONE, FAILED }
 
 /**
  * The one game that is being added, written down so that it goes on where the app's process ended.
@@ -42,6 +42,8 @@ data class ImportJob(
     val appId: Int = 0,
     val id: String = "",
     val programs: List<Pair<String, Long>> = emptyList(),
+    /** See [OwnRules.mark]. */
+    val mark: List<Long> = emptyList(),
 ) {
     enum class Stage {
         /** The files are being brought. */
@@ -60,6 +62,8 @@ data class ImportJob(
     fun list(context: Context) = File(folder(context), "list")
 
     companion object {
+        private val slow = Any()
+
         const val FOLDER = "folder"
         const val ARCHIVE = "archive"
 
@@ -79,6 +83,7 @@ data class ImportJob(
                     saved.optString("error").ifEmpty { null }?.let(ImportError::valueOf), saved.optLong("missing"),
                     saved.optInt("number"), saved.optString("id"),
                     List(programs.length()) { programs.getJSONObject(it).let { one -> one.getString("path") to one.getLong("size") } },
+                    saved.optString("mark").split(',').mapNotNull(String::toLongOrNull),
                 )
             }
         } catch (e: Exception) {
@@ -90,7 +95,7 @@ data class ImportJob(
             val saved = JSONObject().put("key", job.key).put("kind", job.kind)
                 .put("sources", JSONArray(job.sources.map(Uri::toString))).put("name", job.name)
                 .put("stage", job.stage.name).put("error", job.error?.name.orEmpty()).put("missing", job.missing)
-                .put("number", job.appId).put("id", job.id)
+                .put("number", job.appId).put("id", job.id).put("mark", job.mark.joinToString(","))
                 .put("programs", JSONArray(job.programs.map { JSONObject().put("path", it.first).put("size", it.second) }))
             val file = file(context)
             file.parentFile?.mkdirs()
@@ -102,22 +107,43 @@ data class ImportJob(
         fun create(context: Context, kind: String, sources: List<Uri>, name: String): ImportJob =
             ImportJob(UUID.randomUUID().toString(), kind, sources, name).also { save(context, it) }
 
-        /** Forgets the job, with whatever of its files is still in its folder. */
+        /** Writes down how far a job has come, unless it has been called off meanwhile. */
         @Synchronized
-        fun end(context: Context) {
+        fun update(context: Context, job: ImportJob) {
+            if (current(context)?.key == job.key) save(context, job)
+        }
+
+        /**
+         * Forgets the job. Whatever of its files is still in its folder is deleted on a thread of its
+         * own, once [after] has returned: gigabytes take a while.
+         */
+        fun end(context: Context, after: () -> Unit = {}) {
+            val job = forget(context) ?: return
+            Thread {
+                after()
+                job.folder(context).deleteRecursively()
+                // A game that was only half moved into its place.
+                if (job.appId != 0 && !Games.installed(context, job.appId) && LocalLibrary.find(context, job.appId) == null) {
+                    Games.folder(context, job.appId).deleteRecursively()
+                    Games.list(context, job.appId).delete()
+                }
+            }.start()
+        }
+
+        @Synchronized
+        private fun forget(context: Context): ImportJob? {
             val job = current(context)
             file(context).delete()
             if (job != null) {
-                job.folder(context).deleteRecursively()
                 for (source in job.sources) {
                     runCatching { context.contentResolver.releasePersistableUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                 }
             }
+            return job
         }
 
         /** What a crash has left, of jobs that nobody will take up again. Not for the main thread. */
-        @Synchronized
-        fun tidy(context: Context) {
+        fun tidy(context: Context) = synchronized(slow) {
             val key = current(context)?.key
             root(context).listFiles().orEmpty().filter { it.isDirectory && it.name != key }.forEach { it.deleteRecursively() }
         }
@@ -133,22 +159,33 @@ data class ImportJob(
             ).write(to)
         }
 
-        /** The number a job's game is to have: the same game added again gets the same one. */
-        fun number(context: Context, id: String) = StoreIds.number(context, Store.LOCAL, id)
+        /**
+         * The number a job's game is to have: the same game added again gets the same one, and
+         * another game with the same main program one of its own.
+         */
+        fun number(context: Context, id: String, mark: List<Long>): Int {
+            var name = id
+            var next = 1
+            while (true) {
+                val number = StoreIds.number(context, Store.LOCAL, name)
+                val known = LocalLibrary.find(context, number)
+                if (known == null || OwnRules.alike(known.mark, mark)) return number
+                name = "$id-${++next}"
+            }
+        }
 
         /**
          * Makes the job's files the game's, which starts with [program]. What an earlier copy of it
          * has saved is kept and put back. Not for the main thread.
          */
-        @Synchronized
-        fun finish(context: Context, program: String) {
+        fun finish(context: Context, program: String) = synchronized(slow) {
             val job = current(context) ?: return
             val appId = job.appId
             val folder = Games.folder(context, appId)
             val files = job.files(context)
             // Ended in the middle of this before: the files are the game's already.
             if (files.isDirectory) {
-                if (folder.exists()) Games.delete(context, appId, keep = true)
+                if (folder.exists()) Games.delete(context, appId, keep = true, replaced = true)
                 folder.parentFile?.mkdirs()
                 if (!files.renameTo(folder)) throw IOException("Cannot move the game into its place")
             }
@@ -158,7 +195,7 @@ data class ImportJob(
             val before = LocalLibrary.find(context, appId)
             LocalLibrary.put(
                 context,
-                OwnGame(appId, job.id, job.name, before?.cover, job.kind, System.currentTimeMillis() / 1000),
+                OwnGame(appId, job.id, job.name, before?.cover, job.kind, System.currentTimeMillis() / 1000, mark = job.mark),
             )
             Games.restore(context, appId)
             Games.complete(context, appId)

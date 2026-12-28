@@ -824,4 +824,6 @@
     <string name="own_program_row">程序</string>
     <string name="own_steam_note">此游戏使用 Steam，可能无法在此启动。</string>
     <string name="own_saves_here">存档保留在本机</string>
+    <string name="own_error_too_big">文件过多，或比标明的更大。</string>
+    <string name="own_where">将复制到本应用的存储空间。</string>
 </resources>

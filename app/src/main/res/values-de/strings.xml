@@ -824,4 +824,6 @@
     <string name="own_program_row">Programm</string>
     <string name="own_steam_note">Dieses Spiel nutzt Steam und startet hier vielleicht nicht.</string>
     <string name="own_saves_here">Spielstände bleiben auf diesem Telefon</string>
+    <string name="own_error_too_big">Es sind zu viele Dateien, oder sie sind größer als angegeben.</string>
+    <string name="own_where">Das Spiel wird in den Speicher der App kopiert.</string>
 </resources>

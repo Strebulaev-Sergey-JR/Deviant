@@ -20,6 +20,8 @@ data class OwnGame(
     val added: Long = 0,
     val deleted: Boolean = false,
     val warned: Boolean = false,
+    /** See [OwnRules.mark]. */
+    val mark: List<Long> = emptyList(),
 )
 
 /**
@@ -43,6 +45,7 @@ object LocalLibrary {
                 OwnGame(
                     it.getInt("number"), it.getString("id"), it.getString("name"), it.optString("cover").ifEmpty { null },
                     it.optString("kind"), it.optLong("added"), it.optBoolean("deleted"), it.optBoolean("warned"),
+                    it.optString("mark").split(',').mapNotNull(String::toLongOrNull),
                 )
             }
         } catch (e: Exception) {
@@ -57,7 +60,7 @@ object LocalLibrary {
         val saved = JSONArray(
             games.map {
                 JSONObject().put("number", it.appId).put("id", it.id).put("name", it.name).put("cover", it.cover.orEmpty())
-                    .put("kind", it.kind).put("added", it.added).put("deleted", it.deleted).put("warned", it.warned)
+                    .put("kind", it.kind).put("added", it.added).put("deleted", it.deleted).put("warned", it.warned).put("mark", it.mark.joinToString(","))
             },
         )
         val file = file(context)

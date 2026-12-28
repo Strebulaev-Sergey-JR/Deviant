@@ -35,6 +35,8 @@ object StoreLaunch {
                 // The program is not known: no sign-in of any store is left for it in Windows.
                 EpicLaunch.forget(wine)
                 SteamSignIn.forget(context)
+            // And what Steam's own pages have kept in it.
+            java.io.File(wine.prefix, "drive_c/users/steamuser/AppData/Local/Steam/htmlcache").deleteRecursively()
                 emptyList()
             }
         }

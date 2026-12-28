@@ -824,4 +824,6 @@
     <string name="own_program_row">プログラム</string>
     <string name="own_steam_note">このゲームは Steam を使うため、起動しないことがあります。</string>
     <string name="own_saves_here">セーブはこの端末に残ります</string>
+    <string name="own_error_too_big">ファイルが多すぎるか、表示より大きいサイズです。</string>
+    <string name="own_where">アプリの保存領域にコピーされます。</string>
 </resources>

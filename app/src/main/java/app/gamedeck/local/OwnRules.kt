@@ -58,6 +58,29 @@ object OwnRules {
         return if (files.all { it.startsWith("$first/") }) "$first/" else ""
     }
 
+    /**
+     * A short mark of a game's files, by their paths and sizes. Games of one engine can have the very
+     * same main program; the mark tells them apart, and still knows a game that was patched.
+     */
+    fun mark(files: List<Pair<String, Long>>): List<Long> {
+        val digest = MessageDigest.getInstance("SHA-1")
+        return files.map { (path, size) ->
+            digest.digest("${path.lowercase()}\n$size".toByteArray()).take(8).fold(0L) { all, byte -> all shl 8 or (byte.toLong() and 0xff) }
+        }.sorted().take(MARK)
+    }
+
+    /** Whether two marks can be of one game: half of the files of the smaller sample are in both. */
+    fun alike(one: List<Long>, other: List<Long>): Boolean {
+        if (one.isEmpty() || other.isEmpty()) return true
+        // Only as far as both samples reach can they be compared.
+        val reach = minOf(one.last(), other.last())
+        val a = one.filter { it <= reach }
+        val b = other.filter { it <= reach }.toSet()
+        return a.count { it in b } * 2 >= minOf(a.size, b.size)
+    }
+
+    private const val MARK = 64
+
     /** A file is written down in pieces of this size, each with its own name. */
     const val PIECE = 64 * 1024 * 1024
 

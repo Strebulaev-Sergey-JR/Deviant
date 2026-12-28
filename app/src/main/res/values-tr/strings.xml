@@ -824,4 +824,6 @@
     <string name="own_program_row">Program</string>
     <string name="own_steam_note">Bu oyun Steam kullanıyor ve burada açılmayabilir.</string>
     <string name="own_saves_here">Kayıtlar bu telefonda kalır</string>
+    <string name="own_error_too_big">Dosyalar çok fazla veya belirtilenden büyük.</string>
+    <string name="own_where">Oyun uygulamanın depolamasına kopyalanacak.</string>
 </resources>

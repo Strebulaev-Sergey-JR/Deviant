@@ -33,6 +33,7 @@ fun Activity.importError(job: ImportJob): String {
             ImportError.UNSUPPORTED -> R.string.own_error_unsupported
             ImportError.UNSAFE -> R.string.own_error_unsafe
             ImportError.NO_PROGRAM -> R.string.own_error_no_program
+            ImportError.TOO_BIG -> R.string.own_error_too_big
             ImportError.GONE -> R.string.own_error_gone
             else -> R.string.own_error_failed
         },
@@ -191,7 +192,7 @@ class OwnFlow(
         name.setText(typed ?: OwnRules.name(picked.title))
         view.findViewById<TextView>(R.id.own_size).text = activity.getString(
             if (picked.packed) R.string.own_size_packed else R.string.own_size, activity.size(picked.size), activity.size(free.coerceAtLeast(0)),
-        )
+        ) + "\n" + activity.getString(R.string.own_where)
         sheet = AlertDialog.Builder(activity)
             .setTitle(R.string.own_add)
             .setView(view)
@@ -213,7 +214,11 @@ class OwnFlow(
     fun attend() {
         val job = ImportJob.current(activity) ?: return
         when (job.stage) {
-            ImportJob.Stage.COPYING -> ImportService.start(activity)
+            ImportJob.Stage.COPYING -> {
+                ImportJob.save(activity, job.copy(paused = false))
+                ImportService.start(activity)
+                changed()
+            }
             ImportJob.Stage.FAILED -> {
                 ImportJob.save(activity, job.copy(stage = ImportJob.Stage.COPYING, error = null))
                 ImportService.start(activity)

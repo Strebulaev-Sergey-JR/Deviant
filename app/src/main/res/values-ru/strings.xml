@@ -824,4 +824,6 @@
     <string name="own_program_row">Программа</string>
     <string name="own_steam_note">Игра использует Steam и может здесь не запуститься.</string>
     <string name="own_saves_here">Сохранения остаются на этом телефоне</string>
+    <string name="own_error_too_big">Файлов слишком много, или они больше, чем заявлено.</string>
+    <string name="own_where">Игра скопируется в память приложения.</string>
 </resources>

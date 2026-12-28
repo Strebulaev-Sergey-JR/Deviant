@@ -824,4 +824,6 @@
     <string name="own_program_row">Program</string>
     <string name="own_steam_note">Ta gra korzysta ze Steam i może się tu nie uruchomić.</string>
     <string name="own_saves_here">Zapisy zostają na tym telefonie</string>
+    <string name="own_error_too_big">Plików jest za dużo lub są większe, niż podano.</string>
+    <string name="own_where">Gra zostanie skopiowana do pamięci aplikacji.</string>
 </resources>

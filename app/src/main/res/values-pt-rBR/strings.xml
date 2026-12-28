@@ -824,4 +824,6 @@
     <string name="own_program_row">Programa</string>
     <string name="own_steam_note">Este jogo usa o Steam e pode não iniciar aqui.</string>
     <string name="own_saves_here">Os saves ficam neste telefone</string>
+    <string name="own_error_too_big">Há arquivos demais ou maiores do que o informado.</string>
+    <string name="own_where">O jogo será copiado para o armazenamento do app.</string>
 </resources>
