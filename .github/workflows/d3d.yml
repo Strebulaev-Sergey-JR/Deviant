@@ -190,7 +190,7 @@ jobs:
       HOME: /root
       # The commit that runtime.yml builds.
       VKD3D: 30b0eb9bc12dc9f40e1a33a2be8c87cf0846447b
-      WINEDEBUG: -all
+      WINEDEBUG: err+all,fixme-all
       WINEDLLOVERRIDES: d3d12,d3d12core,dxgi=n;mscoree,mshtml=
     steps:
       - uses: actions/download-artifact@v8
@@ -226,7 +226,11 @@ jobs:
           curl -fsSL --retry 5 --retry-all-errors -o dxvk.tar.gz https://github.com/doitsujin/dxvk/releases/download/v2.7.1/dxvk-2.7.1.tar.gz
           echo "d85ce7c79f57ecd765aaa1b9e7007cb875e6fde9f6d331df799bce73d513ce87  dxvk.tar.gz" | sha256sum -c -
           tar -xzf dxvk.tar.gz
-          timeout 120 xvfb-run -a wineboot -i
+          # One screen for all of it: Wine's own programs outlive the first command and would lose theirs.
+          Xvfb :9 -screen 0 1280x720x24 &
+          timeout 20 bash -c 'until [ -S /tmp/.X11-unix/X9 ]; do sleep 0.2; done'
+          export DISPLAY=:9
+          timeout 120 wineboot -i
           failed=0
           for part in short usual dxvk; do
             mkdir -p $part/pace
@@ -244,11 +248,11 @@ jobs:
               # How many frames may wait to be shown once Present has come back.
               if [ $part = short ]; then export GAMEDECK_SHORT_QUEUE=1 GAMEDECK_TEST_QUEUE=1; fi
               if [ $part = usual ]; then export GAMEDECK_TEST_QUEUE=2; fi
-              timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' wine test12.exe > out.log 2> wine.log || echo "exit $?" >> out.log
+              timeout 300 wine test12.exe > out.log 2> wine.log || echo "exit $?" >> out.log
             )
             echo "== $part"
             cut -c 1-600 $part/out.log | head -n 200
-            grep -v '^$' $part/wine.log | sort | uniq -c | sort -rn | head -n 20 || true
+            grep -v '^$\|:info:' $part/wine.log | cut -c 1-300 | tail -n 40 || true
             [ $part = dxvk ] && continue
             grep -qE '^0 failed' $part/out.log || failed=1
             if grep -E 'VUID|SYNC-HAZARD|Validation Error' $part/out.log $part/wine.log | head -n 20 | grep .; then failed=1; fi
