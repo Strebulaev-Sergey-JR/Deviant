@@ -458,6 +458,7 @@ class ShellActivity : Activity() {
         // The game's process may still be on its way out when this screen comes back.
         window.decorView.postDelayed(::reportEndedGame, 1000)
         window.decorView.postDelayed(::resumeDownload, 1000)
+        window.decorView.postDelayed(::resumeMessages, 1000)
         // A game's last saves may still be on their way when it has only just been left.
         for (wait in longArrayOf(1000, 10_000)) window.decorView.postDelayed(::lookAtSaves, wait)
     }
@@ -472,6 +473,12 @@ class ShellActivity : Activity() {
         if (isFinishing || isDestroyed || GameActivity.running(this)) return
         heldDownload = null
         DownloadService.start(this, appId, name)
+    }
+
+    /** The service for messages was stopped for a game, which may also have ended by a crash. */
+    private fun resumeMessages() {
+        if (isFinishing || isDestroyed || session == null || Look.steamOriginal(this) || GameActivity.running(this)) return
+        ChatWatch.start(this)
     }
 
     /** A game whose desktop closes takes its process with it, so it is here that this gets said. */
@@ -511,7 +518,11 @@ class ShellActivity : Activity() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level < ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) return
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) trim()
+    }
+
+    /** Gives up the pictures and the pages that are not being looked at. */
+    private fun trim() {
         images.trim()
         steam?.trim()
         if (::storeSite.isInitialized && (tab != R.id.tab_steam || store == Store.STEAM)) storeSite.drop()
@@ -527,6 +538,8 @@ class ShellActivity : Activity() {
         ring(null)
         window.decorView.removeCallbacks(watchBars)
         steam?.pause()
+        // Where this process stays beside a game, for a download or a call, it keeps as little as it can.
+        if (GameActivity.running(this)) trim()
         super.onStop()
         // A moment later it is clear whether the app was closed or only left.
         val app = applicationContext

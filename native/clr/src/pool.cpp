@@ -33,6 +33,12 @@ struct Kind {
 };
 constinit Kind kinds[MOST / STEP + 1];
 constinit Kind whole;                    // pages
+// A batch of methods being compiled takes many pages and then gives all of them back. So many are kept as
+// they are for the next one. Of the others the system takes back the memory, but for the start of each,
+// where they are linked together.
+constexpr size_t SPARE = 16, LINK = 4096;
+constinit Piece* emptied = nullptr;      // those others, held by `whole`
+constinit size_t spare = 0;              // how many are kept, held by `whole`
 
 void* takeFrom(Kind& kind) { Piece* const piece = kind.back; if (piece) kind.back = piece->next; return piece; }
 void giveTo(Kind& kind, void* at) {
@@ -108,7 +114,14 @@ void give(size_t number, void* at) {
 
 void* takePage() {
     const Held held(whole.held);
-    if (void* const page = takeFrom(whole)) return page;
+    if (void* const page = takeFrom(whole)) {
+        spare--;
+        return page;
+    }
+    if (Piece* const page = emptied) {
+        emptied = page->next;
+        return page;
+    }
     if (whole.at == whole.end) {
         if (!sys::reserveAll()) fatal("there are no addresses left");
         if (!whole.at) whole.at = whole.end = sys::poolStart();
@@ -119,7 +132,23 @@ void* takePage() {
     whole.at += PAGE;
     return page;
 }
-void givePage(void* page) { giveTo(whole, page); }
+void givePage(void* page) {
+    auto* const piece = static_cast<Piece*>(page);
+    {
+        const Held held(whole.held);
+        if (spare < SPARE) {
+            spare++;
+            piece->next = whole.back;
+            whole.back = piece;
+            return;
+        }
+    }
+    // Not while others wait: the system takes its time.
+    sys::giveBack(static_cast<u8*>(page) + LINK, PAGE - LINK);
+    const Held held(whole.held);
+    piece->next = emptied;
+    emptied = piece;
+}
 void leavePool() { for (size_t number = 1; number <= OWN_MOST / STEP; number++) if (own.count[number]) leave(number, own.count[number]); }
 
 } // namespace clr

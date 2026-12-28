@@ -113,6 +113,7 @@ const u8* mapFile(const char* path, size_t* size) {
     if (at) *size = size_t(length.QuadPart);
     return static_cast<const u8*>(at);
 }
+void unmapFile(const u8* at, size_t) { UnmapViewOfFile(at); }
 bool exists(const char* path) {
     const DWORD about = GetFileAttributesW(wide(path).c_str());
     return about != INVALID_FILE_ATTRIBUTES && !(about & FILE_ATTRIBUTE_DIRECTORY);

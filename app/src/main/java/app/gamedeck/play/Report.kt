@@ -43,19 +43,22 @@ object Report {
     private const val FILES = 15
     private const val ENGINE_LINES = 40
     private const val DRIVER_LINES = 3
-    private const val LIMIT = 20_000
+    private const val PART_LINES = 8
+    /** The relay takes more than this, see server/report/worker.js. */
+    private const val LIMIT = 40_000
     private const val SAMPLES = 12
     private const val EXITS = 2
     private const val PROGRAMS = 4
     private const val PACE_LINES = 2
     private const val PRESS_LINES = 2
     private const val MEMORY_LINES = 1
-    private val SIZES = setOf("taken", "saved", "disk", "textures", "targets", "buffers", "staging", "loose")
     private val SIGN_INS = Regex("eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_.-]+")
     private val STEAM_IDS = Regex("\\b7656119\\d{10}\\b|U:1:\\d+")
     private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck|Deviant")
     private val DRIVERS = Regex("TU_AUTOTUNE: Algorithm|^gamedeck: video/.* is decoded by ")
     private val CHIP = Regex("^gamedeck: graphics chip: ")
+    /** A line of our parts that tells how much memory something takes. Those of C# have a section of their own. */
+    private val SIZED = Regex("^gamedeck: (?!C#: |graphics chip: ).*\\d ?[KM]B\\b")
     private val NUMBERS = Regex("\\d+")
     /** Programs that are there with every game. */
     private val SYSTEM = setOf(
@@ -209,11 +212,13 @@ object Report {
         section("Chip", log?.let { file -> tail(file, CHIP_LINES) { CHIP.containsMatchIn(it) }.map { "  " + it.replace(CHIP, "") } }.orEmpty())
         section("Speed", Pace.told(context, PACE_LINES))
         // What our engine for C# says: how long collections stop the game, and what they hold.
-        section("C#", log?.let { file -> tail(file, SCRIPT_LINES, 220) { it.startsWith(SCRIPTS) } }.orEmpty().map { "  " + it.removePrefix(SCRIPTS) })
+        section("C#", log?.let { file -> tail(file, SCRIPT_LINES, 300) { it.startsWith(SCRIPTS) } }.orEmpty().map { "  " + it.removePrefix(SCRIPTS) })
         // For a game that stands still this tells most, so it comes before all that is long.
         section("Running", running())
         // What Deviant's own parts have to say, first of all what they cannot do.
-        section("Own", log?.let { file -> tail(file, OWN_LINES, 220, alike = 2, kind = ::opening) { it.startsWith("gamedeck: ") && !it.startsWith(SCRIPTS) && !DULL.containsMatchIn(it) && !DRIVERS.containsMatchIn(it) && !CHIP.containsMatchIn(it) } }.orEmpty().map { "  " + it.removePrefix("gamedeck: ") })
+        section("Own", log?.let { file -> tail(file, OWN_LINES, 220, alike = 2, kind = ::opening) { it.startsWith("gamedeck: ") && !it.startsWith(SCRIPTS) && !DULL.containsMatchIn(it) && !DRIVERS.containsMatchIn(it) && !CHIP.containsMatchIn(it) && !SIZED.containsMatchIn(it) } }.orEmpty().map { "  " + it.removePrefix("gamedeck: ") })
+        // Apart from the rest, or these few lines of figures and what our parts cannot do would push each other out.
+        section("Our parts' memory", log?.let { file -> tail(file, PART_LINES, 400, alike = 2, kind = ::opening) { SIZED.containsMatchIn(it) && !DULL.containsMatchIn(it) && !DRIVERS.containsMatchIn(it) } }.orEmpty().map { "  " + it.removePrefix("gamedeck: ") })
         section("Buttons", presses(context).takeIf { it.isFile }?.readLines().orEmpty().take(PRESS_LINES))
         val appId = started.substringBefore('\n').toIntOrNull() ?: 0
         section("Course", Course.lines(context))
@@ -303,19 +308,19 @@ object Report {
             val now = longArrayOf(count(rollup, "Pss"), count(rollup, "SwapPss"), state["disk"] ?: 0L)
             for (i in all.indices) all[i] += now[i]
             val way = if (state.isEmpty()) ", not looked after" else ", way ${state["way"]}, ${(state["left"] ?: 0L) shr 10} MB may still be written" +
-                if (state["crowded"] == 1L) ", no room to compress, ${state["gap"]} ms between writes" else "" +
+                (if (state["crowded"] == 1L) ", no room to compress, ${state["gap"]} ms between writes" else "") +
                 // What could be pages of the game's files in place of copies of them.
-                if ((state["read"] ?: 0L) > 0) ", read ${state["read"]!! shr 10} MB in large pieces, ${(state["alike"] ?: 0L) shr 10} of it in step with the file" else ""
+                (if ((state["read"] ?: 0L) > 0) ", read ${state["read"]!! shr 10} MB in large pieces, ${(state["alike"] ?: 0L) shr 10} of it in step with the file" else "")
             lines += now.sum() to "  ${name.substringAfterLast('\\').substringAfterLast('/')}: ${now[0] shr 10} MB, " +
-                "${now[1] shr 10} compressed, ${now[2] shr 10} on the disk$way"
+                "${now[1] shr 10} compressed, ${now[2] shr 10} on the disk$way" + (if ((state["wrote"] ?: 0L) > 0) ", ${Savings.disk(state)}" else "") + Savings.paced(state).let { if (it.isEmpty()) "" else ", $it" }
         }
         if (lines.isEmpty()) return emptyList()
         val textures = Savings.ofTextures(context, appId)
         return listOf(
             "  all: ${all[0] shr 10} MB, ${all[1] shr 10} compressed, ${all[2] shr 10} on the disk; ${all.sum() shr 10} without saving; ${free(context)} free",
         ) + lines.sortedByDescending { it.first }.take(PROGRAMS).map { it.second } +
-            if (textures.isEmpty()) emptyList() else listOf("  graphics: " + textures.entries.joinToString { (name, number) ->
-                if (name in SIZES) "$name ${number shr 10} MB" else "$name $number"
+            if (textures.isEmpty()) emptyList() else listOf("  graphics, told ${Savings.texturesAge(context, appId) ?: 0} s ago: " + textures.filterKeys { it != "at" }.entries.joinToString { (name, number) ->
+                if (name in Savings.TEXTURE_COUNTS) "$name $number" else "$name ${number shr 10} MB"
             })
     }
 

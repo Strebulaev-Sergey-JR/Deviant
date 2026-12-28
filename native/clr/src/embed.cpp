@@ -197,6 +197,8 @@ struct Table_ { Image* image; Table table; };
 API Image* mono_image_open_from_data_full(char* data, u32 size, i32 copy, i32* status, i32) { return openData(data, size, copy, status, nullptr); }
 API Image* mono_image_open_from_data_with_name(char* data, u32 size, i32 copy, i32* status, i32, const char* name) { return openData(data, size, copy, status, name); }
 API void mono_image_close(Image*) {}     // what was loaded stays
+// For the tests: whether the engine holds its own copy of what it was handed.
+API int gamedeck_image_is_copy(Image* image) { return image->copied; }
 API const char* mono_image_strerror(int status) { return status == IMAGE_OK ? "success" : status == IMAGE_NOT_FOUND ? "the file is not there" : status == IMAGE_MISSING_REFERENCE ? "an assembly it needs is not there" : "the file is not an assembly"; }
 API Assembly* mono_image_get_assembly(Image* image) { return image->assembly; }
 API const char* mono_image_get_filename(Image* image) { return image->path.c_str(); }

@@ -168,6 +168,9 @@ struct Options {
     // Asked by the same thread every tenth of a second. While this says yes the thread stays, though it
     // has nothing else to do.
     bool (*look)(void* context) = nullptr;
+    // Counts how many of the stretches translated ahead the program then comes to. For that each of them leads
+    // out once, at its first use, so this is for when a report is to say more.
+    bool countsReached = false;
 };
 
 // What CPUID tells besides what is always there: of the system, and to programs that want to know how
@@ -202,6 +205,8 @@ struct Counts {
     uint64_t entries = 0;        // how often translated code was started from outside
     uint64_t kept = 0;           // how often code was looked at again and had stayed the same
     uint64_t ahead = 0;          // stretches among them that were translated before the program came there
+    uint64_t aheadWords = 0;     // their share of `words` and `coldWords`
+    uint64_t reached = 0;        // how many of them the program came to, where `countsReached` is set
     uint64_t loose = 0;          // and those that compare the program's code with what it was each time they run
     uint64_t anew = 0;           // and those that took the place of an earlier one
     uint64_t again = 0;          // and those made of code that had been translated before and is as it was then
