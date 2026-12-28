@@ -253,6 +253,7 @@
     <string name="hide_details">세부정보 숨기기</string>
     <string name="close">닫기</string>
     <string name="closed_early">%1$s이(가) 종료되었습니다. 저절로 종료되었다면 보고서를 보내 주세요.</string>
+    <string name="closed_for_memory">%1$s이(가) 종료되었습니다. 휴대전화의 메모리가 부족했습니다. 다른 앱을 닫거나 실행 설정에서 텍스처 품질을 낮추세요.</string>
     <string name="play_again">다시 시작</string>
     <string name="game_menu">게임 메뉴</string>
     <string name="resume_game">게임으로 돌아가기</string>

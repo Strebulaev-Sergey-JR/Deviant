@@ -253,6 +253,7 @@
     <string name="hide_details">Скрыть подробности</string>
     <string name="close">Закрыть</string>
     <string name="closed_early">%1$s закрылась. Если это произошло само, отправьте отчёт.</string>
+    <string name="closed_for_memory">Игра %1$s закрылась: в телефоне кончилась память. Закройте другие приложения или понизьте качество текстур в настройках запуска.</string>
     <string name="play_again">Запустить снова</string>
     <string name="game_menu">Меню игры</string>
     <string name="resume_game">Вернуться в игру</string>

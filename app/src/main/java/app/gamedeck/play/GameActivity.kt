@@ -56,6 +56,8 @@ import app.gamedeck.goFullscreen
 import app.gamedeck.notice
 import app.gamedeck.px
 import app.gamedeck.showFullscreen
+import app.gamedeck.steam.ChatAlerts
+import app.gamedeck.steam.ChatWatch
 import app.gamedeck.steam.Voice
 import app.gamedeck.stores.PlayLog
 import app.gamedeck.stores.Secrets
@@ -517,6 +519,11 @@ class GameActivity : Activity(), Desktop.Events {
             if (busy || !visible) {
                 root.postDelayed(this, CLOSE_LIBRARY_AGAIN)
                 return
+            }
+            if (ChatWatch.running(this@GameActivity)) {
+                // Or the service would take this end for one that Android made to save battery, and warn of it.
+                ChatAlerts.waiting(this@GameActivity, false)
+                Report.messagesClosed = true
             }
             manager.runningAppProcesses.orEmpty().filter { it.processName == packageName }.forEach { Process.killProcess(it.pid) }
         }
@@ -1266,6 +1273,13 @@ class GameActivity : Activity(), Desktop.Events {
             }
             // Wine's driver ends the process the same way after a crash: only its log tells them apart.
             return Parts.broke(File(context.filesDir, "wine/wine.log"))
+        }
+
+        /** Whether Android ended the last game's process to get memory. To be asked before [lastRun] is deleted. */
+        fun outOfMemory(context: Context): Boolean {
+            val began = lastRun(context).lastModified()
+            return context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 16)
+                .firstOrNull { it.processName.endsWith(":game") && it.timestamp >= began }?.reason == ApplicationExitInfo.REASON_LOW_MEMORY
         }
 
         /** True while the game's process is alive, as when the player has only switched away from it. */

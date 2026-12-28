@@ -253,6 +253,7 @@
     <string name="hide_details">Ukryj szczegóły</string>
     <string name="close">Zamknij</string>
     <string name="closed_early">Gra %1$s została zamknięta. Jeśli zamknęła się sama, wyślij raport.</string>
+    <string name="closed_for_memory">%1$s została zamknięta: w telefonie zabrakło pamięci. Zamknij inne aplikacje lub obniż jakość tekstur w ustawieniach uruchamiania.</string>
     <string name="play_again">Uruchom ponownie</string>
     <string name="game_menu">Menu gry</string>
     <string name="resume_game">Wróć do gry</string>

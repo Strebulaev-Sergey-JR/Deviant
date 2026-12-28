@@ -253,6 +253,7 @@
     <string name="hide_details">隐藏详情</string>
     <string name="close">关闭</string>
     <string name="closed_early">%1$s 已关闭。如果是它自己关闭的，请发送报告。</string>
+    <string name="closed_for_memory">%1$s 已关闭：手机内存不足。请关闭其他应用，或在启动设置中降低纹理质量。</string>
     <string name="play_again">重新启动</string>
     <string name="game_menu">游戏菜单</string>
     <string name="resume_game">返回游戏</string>

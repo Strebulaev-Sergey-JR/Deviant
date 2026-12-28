@@ -2,6 +2,7 @@ package app.gamedeck.play
 
 import android.app.Activity
 import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.app.GameManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -69,6 +70,9 @@ object Report {
         "create_placeholder_file", "overriding CPU configuration",
     )
 
+    /** Set where the library's process is ended while the service for messages runs in it. */
+    var messagesClosed = false
+
     /** Noted when the game's desktop starts, for a report made later or from the library. */
     fun started(context: Context, appId: Int, command: List<String>, settings: GameSettings, parts: Parts.Choice) {
         val without = if (parts.without.isEmpty()) "" else "\nDoes not get on with our ${parts.without.joinToString()}"
@@ -107,21 +111,26 @@ object Report {
     fun sample(context: Context, seconds: Long, running: List<WineProgram>) {
         val memory = ActivityManager.MemoryInfo()
         context.getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
-        var compressed = 0L
         var disk = 0L
+        // Name, what it holds in memory and what of it is compressed: the second may be many times the first.
         val programs = running.map { program ->
             val status = read(File("/proc/${program.pid}/status"))
-            compressed += count(status, "VmSwap")
             disk += Savings.of(context, program.pid)["disk"] ?: 0L
-            program.name to count(status, "VmRSS")
+            Triple(program.name, count(status, "VmRSS"), count(status, "VmSwap"))
         }
         val held = programs.sumOf { it.second }
-        val largest = programs.sortedByDescending { it.second }.take(4)
-            .joinToString { "${it.first} ${it.second shr 10}" }
+        val compressed = programs.sumOf { it.third }
+        val largest = programs.sortedByDescending { it.second + it.third }.take(4)
+            .joinToString { "${it.first} ${it.second shr 10}+${it.third shr 10}" }
         val line = "  ${seconds}s: ${memory.availMem shr 20} MB free of ${memory.totalMem shr 20}, " +
-            "Windows programs hold ${held shr 10} MB ($largest), " +
+            "Windows programs hold ${held shr 10} MB ($largest, held+compressed), " +
             "${compressed shr 10} compressed, ${disk shr 10} on the disk" +
-            if (ChatWatch.running(context)) ", messages service running" else ""
+            if (ChatWatch.running(context)) {
+                // Android brings it back after the library's process was ended with it.
+                ", messages service running" + if (messagesClosed) " again" else ""
+            } else {
+                if (messagesClosed) ", messages service closed with the library" else ""
+            }
         val file = samples(context)
         val before = if (file.isFile) file.readLines() else emptyList()
         file.writeText((before + line).takeLast(SAMPLES).joinToString("\n"))
@@ -136,7 +145,8 @@ object Report {
             .take(EXITS)
             .map { exit ->
                 val time = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(exit.timestamp))
-                "  $time reason ${exit.reason}, status ${exit.status}, ${exit.rss shr 10} MB, ${exit.description.orEmpty()}"
+                val low = if (exit.reason == ApplicationExitInfo.REASON_LOW_MEMORY) " (out of memory)" else ""
+                "  $time reason ${exit.reason}$low, status ${exit.status}, ${exit.rss shr 10} MB, ${exit.description.orEmpty()}"
             }
     }
 
@@ -166,6 +176,8 @@ object Report {
             appendLine("$name:")
             lines.forEach(::appendLine)
         }
+        // The settings tell what was asked for, this what came of it: Wine's server says when it starts it.
+        log?.let { file -> appendLine("Fast sync: ${if (file.useLines { all -> all.any { "fsync: up and running" in it } }) "running" else "off"}") }
         section("Steam turned down", SteamException.turnedDown())
         // Why it ended and what went wrong come first: the end of a long report may not arrive.
         section("Ended", exits(context))

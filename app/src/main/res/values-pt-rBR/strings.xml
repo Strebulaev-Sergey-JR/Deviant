@@ -253,6 +253,7 @@
     <string name="hide_details">Ocultar detalhes</string>
     <string name="close">Fechar</string>
     <string name="closed_early">%1$s foi fechado. Se fechou sozinho, envie um relatório.</string>
+    <string name="closed_for_memory">%1$s foi fechado: a memória do celular acabou. Feche outros apps ou reduza a qualidade das texturas nas configurações de início.</string>
     <string name="play_again">Iniciar de novo</string>
     <string name="game_menu">Menu do jogo</string>
     <string name="resume_game">Voltar ao jogo</string>

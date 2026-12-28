@@ -253,6 +253,7 @@
     <string name="hide_details">Masquer les détails</string>
     <string name="close">Fermer</string>
     <string name="closed_early">%1$s s’est fermé. S’il s’est fermé tout seul, envoie un rapport.</string>
+    <string name="closed_for_memory">%1$s s’est fermé : le téléphone n’avait plus de mémoire. Fermez d’autres applications ou baissez la qualité des textures dans les réglages de lancement.</string>
     <string name="play_again">Relancer</string>
     <string name="game_menu">Menu du jeu</string>
     <string name="resume_game">Retour au jeu</string>

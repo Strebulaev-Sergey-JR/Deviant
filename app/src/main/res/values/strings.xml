@@ -257,6 +257,7 @@
     <string name="hide_details">Hide details</string>
     <string name="close">Close</string>
     <string name="closed_early">%1$s has closed. If it closed by itself, send a report.</string>
+    <string name="closed_for_memory">%1$s closed: the phone ran out of memory. Close other apps, or lower the texture quality in the launch settings.</string>
     <string name="play_again">Start again</string>
     <string name="game_menu">Game menu</string>
     <string name="resume_game">Back to the game</string>
