@@ -17,3 +17,5 @@
 -dontwarn org.spongycastle.**
 # The network engine of JavaSteam's web socket connection is found as a service.
 -keep class io.ktor.client.engine.** { *; }
+# The archive library finds its functions by the names of this class and of its methods.
+-keep class app.gamedeck.local.NativeArchive { native <methods>; }

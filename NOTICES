@@ -45,6 +45,19 @@ Copyright Ximian, Inc., Novell, Inc., PT Cakram Datalingga Duaribu and Xamarin I
 MIT License: https://github.com/Unity-Technologies/mono/blob/unity-6000.0-mbe/LICENSE
 They hold data of the Unicode CLDR, Copyright Unicode, Inc., Unicode License: https://www.unicode.org/license.txt
 
+libarchive 3.8.12 (in libgamedeck_archive)
+Copyright (c) 2003-2018 Tim Kientzle and libarchive contributors
+BSD 2-Clause License and the notices of its files: https://github.com/libarchive/libarchive/blob/v3.8.12/COPYING
+Redistribution and use in source and binary forms, with or without modification, are permitted provided
+that the copyright notice, this list of conditions and the following disclaimer are kept in the source and
+reproduced in the documentation of binary forms. THIS SOFTWARE IS PROVIDED BY THE AUTHORS "AS IS" AND ANY
+EXPRESS OR IMPLIED WARRANTIES ARE DISCLAIMED. IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR ANY DAMAGES
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE.
+
+liblzma of XZ Utils 5.8.5 (in libgamedeck_archive)
+Copyright The XZ Utils authors and contributors
+BSD Zero Clause License: https://github.com/tukaani-project/xz/blob/v5.8.5/COPYING
+
 Downloaded at run time (not part of the APK): the Windows runtime, built by .github/workflows/runtime.yml
 with the recipes of amphora-engine (Apache-2.0, https://github.com/amphora-dev/amphora-engine), which
 name the exact source of every part:

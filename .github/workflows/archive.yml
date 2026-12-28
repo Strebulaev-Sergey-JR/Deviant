@@ -1,0 +1,38 @@
+# Builds the archive library for Linux and tests it, through the app's own Kotlin, on archives made here.
+name: archive
+on:
+  pull_request:
+    paths: [native/archive/**, app/src/main/java/app/gamedeck/local/SafePaths.kt, app/src/main/java/app/gamedeck/local/Archive.kt, tests/archive/**, .github/workflows/archive.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: archive-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends rar zip p7zip-full zlib1g-dev
+      - name: Build
+        run: |
+          cmake -S native/archive -B build/archive -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/archive -j "$(nproc)" --target gamedeck_archive
+      - name: The library starts no programs and suits 16 KB pages
+        run: |
+          library=build/archive/libgamedeck_archive.so
+          if nm -D --undefined-only "$library" | grep -E ' (execv|execl|posix_spawn|v?fork|system|popen)'; then exit 1; fi
+          readelf -lW "$library" | awk '$1 == "LOAD" && $NF != "0x4000" { bad = 1 } END { exit bad }'
+          size "$library"
+      - name: Archives to read
+        run: python3 -I tests/archive/make.py "$RUNNER_TEMP/archives" build/archive/_deps/libarchive-src
+      - name: Test
+        run: |
+          kotlinc app/src/main/java/app/gamedeck/local/{SafePaths,Archive}.kt tests/archive/ArchiveTest.kt -include-runtime -d build/archive.jar
+          java --add-opens java.base/java.io=ALL-UNNAMED -Djava.library.path="$PWD/build/archive" -jar build/archive.jar "$RUNNER_TEMP/archives"

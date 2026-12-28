@@ -54,6 +54,9 @@ if(ANDROID)
 
     # So does this one: a program of its own that compares the graphics drivers of a phone.
     add_subdirectory(../passes passes)
+
+    # What unpacks the archives a player adds games from.
+    add_subdirectory(../archive archive)
 endif()
 
 if(NOT ANDROID)
