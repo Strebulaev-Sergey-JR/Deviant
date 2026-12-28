@@ -21,6 +21,12 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
+import app.gamedeck.local.ImportJob
+import app.gamedeck.local.ImportService
+import app.gamedeck.local.Imports
+import app.gamedeck.local.LocalLibrary
+import app.gamedeck.local.OwnFlow
+import app.gamedeck.local.OwnRules
 import app.gamedeck.play.AntiCheat
 import app.gamedeck.play.GameActivity
 import app.gamedeck.play.LaunchOptions
@@ -84,6 +90,7 @@ class ShellActivity : Activity() {
         Look.apply(this)
         images = Images(File(cacheDir, "art")).also { it.prune() }
         before = savedInstanceState
+        ownState = savedInstanceState
         // Recreated screens have done what the notification that opened them asked for.
         if (savedInstanceState == null) {
             asked = intent
@@ -96,7 +103,7 @@ class ShellActivity : Activity() {
         worker.execute {
             val saved = SignIn.session ?: SessionStore(this).load()
             val games = Shelf.cached(this, saved?.steamId)
-            val others = StoreAccounts.any(this)
+            val others = StoreAccounts.any(this) || LocalLibrary.open(this)
             runOnUiThread {
                 when {
                     isFinishing || isDestroyed -> Unit
@@ -113,9 +120,11 @@ class ShellActivity : Activity() {
         saved?.let(SignIn::adopt)
         session = saved
         begun = true
-        library = LibraryPage(this, images, ::openGame, ::play, ::refresh, ::signInAgain)
+        own = OwnFlow(this, worker, changed = ::showImport, added = ::openOwn)
+        library = LibraryPage(this, images, ::openGame, ::play, ::refresh, ::signInAgain, own::add)
         page = GamePage(this, images, worker, session, ::play, ::openOptions, ::browse)
         page.signInAgain = ::signInAgain
+        page.own = own
         app.gamedeck.steam.signInAgain = ::signInAgain
         settings = SettingsPage(
             this, session, images, worker, ::openSteam,
@@ -140,7 +149,11 @@ class ShellActivity : Activity() {
         }
         before?.getBundle(STEAM)?.let { steam?.restore(it) }
         stores = StoresPage(this, view(R.id.stores_rows), { session }) { chosen ->
-            if (connected(chosen)) open(chosen) else connect(chosen)
+            when {
+                chosen == Store.LOCAL -> openOwnGames()
+                connected(chosen) -> open(chosen)
+                else -> connect(chosen)
+            }
         }
         storeSite = StorePage(this) { refresh() }
         store = before?.getString(STORE)?.let { key -> Store.entries.firstOrNull { it.key == key } }
@@ -179,10 +192,65 @@ class ShellActivity : Activity() {
         joinAsked()
         view<View>(R.id.shell_root).visibility = View.VISIBLE
         refresh()
+        ImportService.resume(this)
         SignIn.renewIfDue(this)
         getReady()
         if (started) follow()
         arrive()
+        ownState?.let(own::restore)
+        ownState = null
+    }
+
+    private lateinit var own: OwnFlow
+
+    /** What [own] had on view before the screen was made anew. */
+    private var ownState: Bundle? = null
+
+    /** The import that the library was last shown with, and what was last asked of the player for it. */
+    private var importShown: String? = null
+    private var importAsked: String? = null
+
+    /** The game that is being added has come further, or is there, or is gone. */
+    private fun showImport() {
+        if (!begun) return
+        val job = ImportJob.current(this)
+        val now = job?.let { "${it.key} ${it.stage}" }
+        if (now != importShown) {
+            importShown = now
+            library.show(Shelf.cached(this, session?.steamId), loading = false)
+            if (opened?.appId == OwnRules.PENDING) {
+                opened = job?.let { Shelf.owned(this, session?.steamId, OwnRules.PENDING) }
+                    ?: Imports.finished.takeIf { it != 0 }?.let { Shelf.owned(this, session?.steamId, it) }
+                opened?.let { page.show(it) }
+                select(tab)
+            }
+        } else {
+            library.downloadsChanged()
+        }
+        if (opened != null) page.refresh()
+        // Asked once, and again by the button on the game's page.
+        val waits = job?.stage == ImportJob.Stage.PROGRAM || job?.stage == ImportJob.Stage.REPLACE
+        if (waits && now != importAsked && started) {
+            importAsked = now
+            own.attend()
+        }
+    }
+
+    /** A game that is being added, or has just been added. */
+    private fun openOwn(appId: Int) {
+        val game = Shelf.owned(this, session?.steamId, appId) ?: return
+        optionsOpen = false
+        library.show(Shelf.cached(this, session?.steamId), loading = false)
+        openGame(game)
+    }
+
+    /** "My games" among the stores: the library with only these, or the way to add the first. */
+    private fun openOwnGames() {
+        if (LocalLibrary.all(this).none { !it.deleted } && ImportJob.current(this) == null) return own.add()
+        opened = null
+        optionsOpen = false
+        library.only(Store.LOCAL)
+        select(R.id.tab_library)
     }
 
     /** Steam's sign-in counts also where the phone could not save it: the app goes by the one in memory. */
@@ -262,6 +330,7 @@ class ShellActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        if (::own.isInitialized) own.save(outState) else ownState?.let(outState::putAll)
         before?.let { return outState.putAll(it) }
         outState.putInt(TAB, tab)
         outState.putInt(OPENED, opened?.appId ?: 0)
@@ -292,6 +361,8 @@ class ShellActivity : Activity() {
         Updater.bind(this, view(R.id.update))
         Downloads.listener = ::showDownload
         showDownload()
+        Imports.listener = ::showImport
+        showImport()
         WindowsTest.listener = settings::showWindowsTest
         settings.showWindowsTest()
         Ring.screen = ::ring
@@ -454,6 +525,7 @@ class ShellActivity : Activity() {
         started = false
         Updater.unbind(view(R.id.update))
         Downloads.listener = null
+        Imports.listener = null
         WindowsTest.listener = null
         Ring.screen = null
         ring(null)
@@ -518,6 +590,7 @@ class ShellActivity : Activity() {
             }
             return
         }
+        if (::own.isInitialized && own.picked(requestCode, resultCode, data)) return
         asks.chosen(requestCode, resultCode, data)
         ReportDialog.picked(this, requestCode, resultCode, data)
     }
@@ -571,7 +644,7 @@ class ShellActivity : Activity() {
             for (other in others) {
                 runCatching { StoreLibrary.fetch(app, other) }.onFailure {
                     val why = if (it is StoreRefused) R.string.error_store_library_refused else R.string.error_store_library
-                    words = getString(why, other.label)
+                    words = getString(why, other.label(this))
                 }
             }
             if (others.isNotEmpty() || account == null) tell(loading = false)
@@ -718,6 +791,12 @@ class ShellActivity : Activity() {
             notice(getString(Phone.verdict))
             return
         }
+        if (LocalLibrary.find(this, game.appId)?.warned == false) {
+            return ask(getString(R.string.own_warning, game.name), R.string.own_warning_do, game.name) {
+                LocalLibrary.change(this, game.appId) { it.copy(warned = true) }
+                launch(game, join)
+            }
+        }
         // Looks through the game's folders, which takes a moment for a large one.
         Thread {
             val guard = AntiCheat.found(applicationContext, game.appId)
@@ -725,7 +804,7 @@ class ShellActivity : Activity() {
                 when {
                     isFinishing || isDestroyed -> Unit
                     guard == null -> start(game, join)
-                    else -> ask(getString(R.string.anti_cheat_warning, game.name, guard, StoreIds.store(game.appId).label), R.string.play_anyway, guard) { start(game, join) }
+                    else -> ask(getString(R.string.anti_cheat_warning, game.name, guard, StoreIds.store(game.appId).label(this)), R.string.play_anyway, guard) { start(game, join) }
                 }
             }
         }.start()
@@ -830,7 +909,7 @@ class ShellActivity : Activity() {
             storeSite.drop()
         }
         // From the last one, to the choice of stores.
-        if (session == null && !StoreAccounts.any(this)) return leave()
+        if (session == null && !StoreAccounts.any(this) && !LocalLibrary.open(this)) return leave()
         settings.refresh()
         library.show(Shelf.cached(this, session?.steamId), loading = false)
     }

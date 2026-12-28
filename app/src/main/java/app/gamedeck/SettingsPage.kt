@@ -122,7 +122,7 @@ class SettingsPage(
         }
 
         rows.group(R.string.stores)
-        for (store in Store.entries) {
+        for (store in Store.entries - Store.LOCAL) {
             rows.action(
                 R.drawable.ic_store, activity.storeName(store), opens = false,
                 value = { activity.accountName(store, session) ?: activity.getString(R.string.store_connect) },
@@ -130,7 +130,7 @@ class SettingsPage(
                 if (activity.accountName(store, session) == null) {
                     connect(store)
                 } else {
-                    activity.ask(activity.getString(R.string.store_sign_out_question, store.fullName), R.string.sign_out) { disconnect(store) }
+                    activity.ask(activity.getString(R.string.store_sign_out_question, store.fullName(activity)), R.string.sign_out) { disconnect(store) }
                 }
             }
         }

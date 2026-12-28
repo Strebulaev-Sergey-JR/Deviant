@@ -158,6 +158,55 @@ if [ "${ONLY:-}" = upgrade ]; then
     exit $failed
 fi
 
+if [ "${ONLY:-}" = own ]; then
+    say "a game of the player's own, from a folder"
+    as_app "mkdir -p \"files/test/Test Game/Test Game/data\""
+    device push "$programs/window.exe" /data/local/tmp/ >/dev/null
+    as_app "cp /data/local/tmp/window.exe \"files/test/Test Game/Test Game/window.exe\" && echo level > \"files/test/Test Game/Test Game/data/level.dat\""
+    device push "$programs/own.zip" /data/local/tmp/ >/dev/null
+    as_app "cp /data/local/tmp/own.zip files/test/own.zip"
+    own() { # extras
+        on am force-stop $package
+        as_app "rm -f files/own.txt"
+        on "am start -n $package/.OwnTestActivity $1" >/dev/null
+        for _ in $(seq 60); do
+            as_app "cat files/own.txt" 2>/dev/null | grep -qE 'done|failed' && break
+            sleep 2
+        done
+        as_app "cat files/own.txt" | tr -d '\r' | tee "$results/own.txt"
+    }
+    number() { sed -n 's/^game \(-[0-9]*\) deleted=false installed=true.*/\1/p' "$results/own.txt" | head -1; }
+    own "--es folder \"$files/test/Test Game\""
+    cp "$results/own.txt" "$results/own-folder.txt"
+    game=$(number)
+    check "a folder becomes a game" '^game -1000000000 deleted=false installed=true' "$results/own-folder.txt"
+    as_app "ls files/games/$game" > "$results/own-files.txt"
+    check "the one folder around it is left out" '^window\.exe' "$results/own-files.txt"
+    # It starts the way Play starts it.
+    on am force-stop $package
+    as_app "rm -f files/wine/prefix/drive_c/gamedeck-test.log"
+    on "am start -n $package/.play.GameActivity --el launch 901 --ei app $game --es variables 'WINEDEBUG=err+all,+loaddll'"
+    wait_for '^window' 900
+    sleep 8
+    collect own-run
+    check "it runs" '^window 1280 720' "$results/own-run.test.log"
+    say "delete it, keeping what it saved, and add it again"
+    on am force-stop $package
+    as_app "echo progress > files/games/$game/save.dat"
+    own "--ez delete true"
+    check "it is gone and remembered" '^game -1000000000 deleted=true installed=false' "$results/own.txt"
+    own "--es folder \"$files/test/Test Game\""
+    check "the same game gets the same number" '^game -1000000000 deleted=false installed=true' "$results/own.txt"
+    as_app "cat files/games/$game/save.dat" > "$results/own-save.txt"
+    check "its save is back" '^progress' "$results/own-save.txt"
+    say "the same from a zip"
+    own "--es archive $files/test/own.zip --es name Zipped"
+    check "a zip becomes a game" '^game -1000000001 deleted=false installed=true Zipped' "$results/own.txt"
+    as_app "ls files/games/-1000000001 files/import" > "$results/own-zip.txt"
+    check "it is unpacked" '^window\.exe' "$results/own-zip.txt"
+    exit $failed
+fi
+
 if [ "${ONLY:-}" != steam ]; then
 say "64-bit window, input, sound"
 start window.exe "WINEDEBUG=err+all,warn+explorer,+explorer,+process,+android,+loaddll"

@@ -1,5 +1,6 @@
 package app.gamedeck
 
+import app.gamedeck.local.OwnRules
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -41,7 +42,7 @@ class Outlook(val size: Long, val download: Long, val antiCheat: String?, val di
 
         /** Finds it out, if it is not known yet, and calls [done] on the main thread, also when Steam did not say. */
         fun ask(context: Context, session: Session?, appId: Int, done: () -> Unit) {
-            if (known.containsKey(appId) || appId > 0 && session == null) return
+            if (known.containsKey(appId) || appId > 0 && session == null || OwnRules.own(appId)) return
             asked[appId]?.let {
                 it += done
                 return

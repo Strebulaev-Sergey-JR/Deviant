@@ -327,7 +327,7 @@
     <string name="update_facts">Version %1$s\nDownload size: %2$s</string>
     <string name="update_new">What’s new</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">Game menu: full height, FPS and memory counters that switch at once, launch settings from inside the game</string>
+    <string name="release_notes">Add your own Windows games from a folder or a zip, 7z or rar archive</string>
     <string name="release_notes_file">notes.txt</string>
     <string name="install">Install</string>
     <string name="open_settings">Open settings</string>
@@ -794,4 +794,42 @@
     <string name="store_name_gog" translatable="false">GOG</string>
     <string name="avatar_title">Picture</string>
     <string name="avatar_own">My own picture</string>
+    <string name="store_name_local">My games</string>
+    <string name="own_add">Add game</string>
+    <string name="own_what">What to add</string>
+    <string name="own_folder">Folder</string>
+    <string name="own_folder_note">A game that is already unpacked</string>
+    <string name="own_archive">Archive</string>
+    <string name="own_archive_note">zip, 7z or rar. Pick all parts of a split one</string>
+    <string name="own_name">Name</string>
+    <string name="own_size">Size: %1$s. Free on this phone: %2$s.</string>
+    <string name="own_size_packed">Archive: %1$s. Free on this phone: %2$s.</string>
+    <string name="own_add_do">Add</string>
+    <string name="own_busy">Another game is being added</string>
+    <string name="own_no_picker">This phone has no app to pick files with</string>
+    <string name="own_program">Which program is the game?</string>
+    <string name="own_replace">This game is on the phone already. Replace it? Its saves are kept.</string>
+    <string name="own_replace_do">Replace</string>
+    <string name="own_adding">Adding</string>
+    <string name="import_channel">Adding games</string>
+    <string name="import_waits">Press to finish adding</string>
+    <string name="own_waits">One step left</string>
+    <string name="own_continue">Continue</string>
+    <string name="own_error_space">Not enough space: free %1$s more, then try again.</string>
+    <string name="own_error_password">The archive has a password. Unpack it, then add the folder.</string>
+    <string name="own_error_damaged">The archive is damaged or a part is missing. Get it again, or pick all its parts.</string>
+    <string name="own_error_unsupported">This kind of archive cannot be read. Unpack it, then add the folder.</string>
+    <string name="own_error_unsafe">Some files have names that cannot be used. Add another copy of the game.</string>
+    <string name="own_error_no_program">There is no Windows program here. Pick the folder or archive with the game in it.</string>
+    <string name="own_error_gone">The files cannot be read any more. Add the game again.</string>
+    <string name="own_error_failed">The game could not be added. Try again.</string>
+    <string name="own_error_picture">This picture cannot be read</string>
+    <string name="own_warning">Nobody has checked %1$s. It runs with the app’s rights and can reach your sign-ins to Steam, Epic and GOG. Start it only if you trust where it came from.</string>
+    <string name="own_warning_do">Start</string>
+    <string name="own_rename">Rename</string>
+    <string name="own_cover">Cover</string>
+    <string name="own_cover_note">A picture from this phone</string>
+    <string name="own_program_row">Program</string>
+    <string name="own_steam_note">This game uses Steam and may not start here.</string>
+    <string name="own_saves_here">Saves stay on this phone</string>
 </resources>

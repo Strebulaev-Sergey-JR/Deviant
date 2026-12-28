@@ -10,7 +10,14 @@ import android.widget.Button
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
+import app.gamedeck.local.ImportJob
+import app.gamedeck.local.ImportService
+import app.gamedeck.local.Imports
+import app.gamedeck.local.OwnFlow
+import app.gamedeck.local.OwnRules
+import app.gamedeck.local.importError
 import app.gamedeck.play.Achievements
+import app.gamedeck.play.Facts
 import app.gamedeck.play.Saves
 import app.gamedeck.play.chooseSaves
 import app.gamedeck.play.moment
@@ -70,11 +77,16 @@ class GamePage(
     /** Set where the app can sign in anew without signing out: the button for that is then offered. */
     var signInAgain: (() -> Unit)? = null
 
+    /** What can be asked of the player about their own games. */
+    var own: OwnFlow? = null
+
     init {
         view<View>(R.id.game_action).setOnClickListener { game?.let(::act) }
         view<View>(R.id.game_clash).setOnClickListener { game?.let(::settle) }
         view<View>(R.id.game_send).setOnClickListener { game?.let(::send) }
-        view<View>(R.id.game_cancel).setOnClickListener { DownloadService.cancel(activity) }
+        view<View>(R.id.game_cancel).setOnClickListener {
+            if (game?.appId == OwnRules.PENDING) ImportService.cancel(activity) else DownloadService.cancel(activity)
+        }
         view<View>(R.id.game_sign_in).setOnClickListener { signInAgain?.invoke() }
         view<View>(R.id.game_update).setOnClickListener {
             val game = game ?: return@setOnClickListener
@@ -91,7 +103,7 @@ class GamePage(
             R.string.option_update,
             detail = { if (checking == game?.appId) activity.getString(R.string.update_checking) else null },
             opens = false,
-            shown = installed,
+            shown = { installed() && !isOwn() },
         ) { game?.let(::lookForUpdate) }
         rows.action(R.drawable.ic_badge, R.string.achievements, value = { awards }, shown = ::steam) {
             game?.let { activity.showAchievements(it.appId, it.name, ::look) }
@@ -112,6 +124,11 @@ class GamePage(
         ) { game?.let(::askToRestore) }
         rows.action(R.drawable.ic_store, R.string.store_page, shown = ::steam) { game?.let { browse("$STORE/app/${it.appId}") } }
         rows.action(R.drawable.ic_people, R.string.community_hub, shown = ::steam) { game?.let { browse("$COMMUNITY/app/${it.appId}") } }
+        rows.action(R.drawable.ic_play, R.string.own_program_row, shown = { isOwn() && installed() }) { game?.let(::chooseProgram) }
+        rows.action(R.drawable.ic_text, R.string.own_rename, shown = { isOwn() && installed() }) { game?.let { own?.rename(it.appId) } }
+        rows.action(R.drawable.ic_picture, R.string.own_cover, note = R.string.own_cover_note, shown = { isOwn() && installed() }) {
+            game?.let { own?.pickCover(it.appId) }
+        }
         rows.action(R.drawable.ic_delete, R.string.delete_game, danger = true, shown = ::canDelete) { game?.let(::askToDelete) }
     }
 
@@ -121,8 +138,22 @@ class GamePage(
 
     private fun onPhone(game: Game) = mine(game)?.running != true && Games.installed(activity, game.appId)
 
+    private fun isOwn() = game?.let { OwnRules.own(it.appId) } == true
+
+    private fun chooseProgram(game: Game) {
+        val app = activity.applicationContext
+        worker.execute {
+            val programs = Facts.of(app, game.appId).programs
+            activity.runOnUiThread {
+                if (!activity.isDestroyed) own?.program(game.appId, programs, Games.folder(app, game.appId))
+            }
+        }
+    }
+
     private fun canDelete(): Boolean {
         val game = game ?: return false
+        // What is still being added is called off instead.
+        if (game.appId == OwnRules.PENDING) return false
         // Nor may the files go of a game that only waits behind the app.
         return activity.playingGame() != game.appId && mine(game)?.running != true && (Games.installed(activity, game.appId) || Games.partial(activity, game.appId))
     }
@@ -147,13 +178,18 @@ class GamePage(
         images.header(view(R.id.game_art), next)
         // Said where there is more than one store to mean.
         view<View>(R.id.game_store_line).visibility = if (next.appId < 0 || StoreAccounts.any(activity)) View.VISIBLE else View.GONE
-        view<TextView>(R.id.game_store).text = StoreIds.store(next.appId).fullName
+        view<TextView>(R.id.game_store).text = StoreIds.store(next.appId).fullName(activity)
         view<View>(R.id.game_scroll).scrollTo(0, 0)
-        if (!Games.installed(activity, next.appId)) Outlook.ask(activity, session, next.appId, ::refresh)
+        if (!OwnRules.own(next.appId) && !Games.installed(activity, next.appId)) Outlook.ask(activity, session, next.appId, ::refresh)
         refresh()
         look()
-        judge(next)
-        lookForUpdateQuietly(next)
+        usesSteam = false
+        if (OwnRules.own(next.appId)) {
+            lookAtOwn(next)
+        } else {
+            judge(next)
+            lookForUpdateQuietly(next)
+        }
         view<View>(R.id.game_action).requestFocus()
     }
 
@@ -169,6 +205,66 @@ class GamePage(
                 refresh()
             }
         }
+    }
+
+    /** Whether the own game on view has something to say to Steam, which here it cannot. */
+    private var usesSteam = false
+
+    private fun lookAtOwn(game: Game) {
+        if (game.appId == OwnRules.PENDING) return
+        val app = activity.applicationContext
+        thread(name = "game-own") {
+            val steam = runCatching { Facts.of(app, game.appId).steam }.getOrDefault(false)
+            activity.runOnUiThread {
+                if (activity.isDestroyed || this.game?.appId != game.appId) return@runOnUiThread
+                usesSteam = steam
+                refresh()
+            }
+        }
+    }
+
+    /** A game of the player's own: nothing is downloaded or asked of a store. */
+    private fun refreshOwn(game: Game) {
+        val job = if (game.appId == OwnRules.PENDING) ImportJob.current(activity) else null
+        val installed = onPhone(game)
+        val copying = job?.stage == ImportJob.Stage.COPYING
+        view<View>(R.id.game_action).apply {
+            val (icon, words) = when {
+                job == null -> R.drawable.ic_play to R.string.play
+                copying -> R.drawable.ic_timer to R.string.own_adding
+                job.stage == ImportJob.Stage.FAILED -> R.drawable.ic_refresh to R.string.try_again
+                else -> R.drawable.ic_check to R.string.own_continue
+            }
+            view<ImageView>(R.id.game_action_icon).setImageResource(icon)
+            view<TextView>(R.id.game_action_words).setText(words)
+            contentDescription = activity.getString(words)
+            isEnabled = if (job == null) installed && deleting != game.appId else !copying
+        }
+        for (id in listOf(R.id.game_cloud, R.id.game_send, R.id.game_clash, R.id.game_sign_in, R.id.game_update, R.id.game_fit)) {
+            view<View>(id).visibility = View.GONE
+        }
+        view<ProgressBar>(R.id.game_progress).apply {
+            visibility = if (copying && Imports.total > 0) View.VISIBLE else View.GONE
+            progress = Imports.permille
+        }
+        view<View>(R.id.game_cancel).visibility = if (job != null) View.VISIBLE else View.GONE
+        val status = when {
+            job == null -> if (installed) activity.getString(R.string.own_saves_here) else null
+            copying && Imports.total > 0 ->
+                "${activity.size(Imports.done)} / ${activity.size(Imports.total)} · ${activity.getString(R.string.percent, Imports.permille / 10)}"
+            job.stage == ImportJob.Stage.FAILED -> activity.importError(job)
+            copying -> null
+            else -> activity.getString(R.string.own_waits)
+        }
+        view<TextView>(R.id.game_status).apply {
+            text = status
+            visibility = if (status == null) View.GONE else View.VISIBLE
+        }
+        view<TextView>(R.id.game_warning).apply {
+            setText(R.string.own_steam_note)
+            visibility = if (usesSteam) View.VISIBLE else View.GONE
+        }
+        rows.refresh()
     }
 
     /** Reads anew what the phone knows of the saves and achievements: after a game, and after a change. */
@@ -245,6 +341,7 @@ class GamePage(
 
     private fun act(game: Game) {
         when {
+            game.appId == OwnRules.PENDING -> own?.attend()
             onPhone(game) -> play(game)
             mine(game)?.running == true -> DownloadService.pause(activity)
             queued(game) -> {
@@ -263,6 +360,7 @@ class GamePage(
 
     fun refresh() {
         val game = game ?: return
+        if (OwnRules.own(game.appId)) return refreshOwn(game)
         val mine = mine(game)
         val other = otherBusy(game)
         val queued = queued(game)
@@ -342,7 +440,7 @@ class GamePage(
                     else -> "${activity.getString(R.string.download_paused)} · $text"
                 }
             }
-            mine?.running == true -> activity.getString(R.string.download_preparing, StoreIds.store(game.appId).label)
+            mine?.running == true -> activity.getString(R.string.download_preparing, StoreIds.store(game.appId).label(activity))
             mine?.waiting == true -> activity.getString(R.string.download_waiting)
             other != null && !installed -> listOfNotNull(
                 activity.getString(R.string.download_busy, other.name),
@@ -392,7 +490,7 @@ class GamePage(
     private fun warnings(game: Game, outlook: Outlook): List<String> {
         val memory = Memory.gigabytes(activity)
         return listOfNotNull(
-            outlook.antiCheat?.let { activity.getString(R.string.anti_cheat_warning, game.name, it, StoreIds.store(game.appId).label) },
+            outlook.antiCheat?.let { activity.getString(R.string.anti_cheat_warning, game.name, it, StoreIds.store(game.appId).label(activity)) },
             if (fit == null && outlook.memory >= memory) activity.getString(R.string.warn_memory, outlook.memory, memory) else null,
         )
     }

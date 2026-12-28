@@ -69,6 +69,14 @@ engine() { on "run-as $package sh -c 'grep -qi \"webview.*[.]apk\" /proc/\$(pido
 # The middle tab begins with the choice of a store.
 steam_front() { tap tab_steam && tap Steam; }
 
+# A game of the player's own: the library with it, what can be added, its page and its settings.
+own_games() { # prefix
+    demo --ez own true; sleep "${PATIENCE:-6}"; shot "$1-own-library"
+    press "$(word own_add)" && shot "$1-own-add" && back
+    tap resume && sleep 1 && shot "$1-own-game"
+    on input swipe 500 900 500 200 200; sleep 1; shot "$1-own-game-end"
+}
+
 pages() { # prefix
     demo; sleep "${PATIENCE:-6}"; shot "$1-library"
     on input swipe 500 900 500 300 200; sleep 1.5; shot "$1-scrolled"
@@ -79,6 +87,7 @@ pages() { # prefix
     on input swipe 500 900 500 200 200; sleep 1; shot "$1-options-end"
     tap tab_settings && shot "$1-settings"
     on input swipe 500 900 500 200 200; sleep 1; shot "$1-settings-end"
+    own_games "$1"
     steam_front && sleep 12 && shot "$1-steam"
     tap steam_tab_chat && shot "$1-chat" && press Alex && shot "$1-talk"
 }

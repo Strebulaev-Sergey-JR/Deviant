@@ -18,5 +18,10 @@
         <activity
             android:name=".FetchActivity"
             android:exported="true" />
+
+        <!-- And adds games from files without the system's picker. -->
+        <activity
+            android:name=".OwnTestActivity"
+            android:exported="true" />
     </application>
 </manifest>

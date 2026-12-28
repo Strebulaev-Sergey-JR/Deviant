@@ -26,6 +26,7 @@ interface StoreContent : ContentSource {
                 Store.GOG -> app.gamedeck.stores.gog.GogContent.load(context, id)
                 Store.EPIC -> app.gamedeck.stores.epic.EpicContent.load(context, id)
                 Store.STEAM -> error("Steam's content comes from GameContent")
+                Store.LOCAL -> throw app.gamedeck.NotAvailableException()
             }
         }
     }

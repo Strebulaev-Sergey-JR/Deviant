@@ -169,7 +169,7 @@ object Report {
         appendLine("Storage: ${context.filesDir.usableSpace shr 20} MB free")
         val number = file(context).takeIf { it.isFile }?.useLines { it.firstOrNull() }?.toIntOrNull() ?: 0
         // Which store the game that ran last is from.
-        if (number != 0) appendLine("Store: ${StoreIds.store(number).fullName}")
+        if (number != 0) appendLine("Store: ${StoreIds.store(number).fullName(context)}")
         if (note.isNotEmpty()) appendLine(note)
         val started = file(context).takeIf { it.isFile }?.readText().orEmpty()
         appendLine("Started: ${started.substringAfter('\n')}")

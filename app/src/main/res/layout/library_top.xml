@@ -179,6 +179,15 @@
     </LinearLayout>
     </LinearLayout>
 
+    <Button
+        android:id="@+id/add_game"
+        style="@style/Secondary"
+        android:layout_marginBottom="10dp"
+        android:drawableStart="@drawable/ic_plus"
+        android:drawablePadding="6dp"
+        android:drawableTint="?attr/text"
+        android:text="@string/own_add" />
+
     <!-- Of which store, where there is more than one: see LibraryPage. -->
     <LinearLayout
         android:id="@+id/store_filter"

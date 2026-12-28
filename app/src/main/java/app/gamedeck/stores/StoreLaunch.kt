@@ -2,6 +2,7 @@ package app.gamedeck.stores
 
 import android.content.Context
 import app.gamedeck.Wine
+import app.gamedeck.play.SteamSignIn
 import app.gamedeck.stores.epic.EpicLaunch
 import app.gamedeck.stores.gog.GogLaunch
 
@@ -13,7 +14,7 @@ object StoreLaunch {
         when (StoreIds.store(appId)) {
             Store.GOG -> GogLaunch.installed(context, appId, id)
             Store.EPIC -> EpicLaunch.installed(context, appId)
-            Store.STEAM -> Unit
+            Store.STEAM, Store.LOCAL -> Unit
         }
     }
 
@@ -30,6 +31,12 @@ object StoreLaunch {
                 EpicLaunch.arguments(context, wine, appId)
             }
             Store.STEAM -> emptyList()
+            Store.LOCAL -> {
+                // The program is not known: no sign-in of any store is left for it in Windows.
+                EpicLaunch.forget(wine)
+                SteamSignIn.forget(context)
+                emptyList()
+            }
         }
     }
 }

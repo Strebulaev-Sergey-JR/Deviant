@@ -50,9 +50,9 @@ class StoreSignInActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Look.apply(this)
-        store = Store.entries.firstOrNull { it.key == intent.getStringExtra(STORE) && it != Store.STEAM } ?: return finish()
+        store = Store.entries.firstOrNull { it.key == intent.getStringExtra(STORE) && it != Store.STEAM && it != Store.LOCAL } ?: return finish()
         setContentView(R.layout.activity_store_sign_in)
-        findViewById<TextView>(R.id.store_sign_in_title).text = getString(R.string.store_sign_in_title, store.fullName)
+        findViewById<TextView>(R.id.store_sign_in_title).text = getString(R.string.store_sign_in_title, store.fullName(this))
         findViewById<View>(R.id.store_sign_in_back).setOnClickListener { back() }
         findViewById<View>(R.id.store_sign_in_retry).setOnClickListener { open() }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

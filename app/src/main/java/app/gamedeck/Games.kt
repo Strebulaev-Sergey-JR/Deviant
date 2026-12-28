@@ -1,5 +1,7 @@
 package app.gamedeck
 
+import app.gamedeck.local.LocalLibrary
+import app.gamedeck.local.OwnRules
 import android.content.Context
 import app.gamedeck.light.SaveSync
 import app.gamedeck.play.Parts
@@ -144,6 +146,7 @@ object Games {
 
     fun dropKept(context: Context, appId: Int) {
         kept(context, appId).deleteRecursively()
+        if (OwnRules.own(appId) && LocalLibrary.find(context, appId)?.deleted == true) LocalLibrary.deleted(context, appId)
     }
 
     /** With [keep], what the game saved in its own folder stays on the phone and comes back with the next download. */
@@ -156,6 +159,7 @@ object Games {
         File(context.filesDir, "games").listFiles().orEmpty().filter { it.isFile && it.name.startsWith("$appId.") }.forEach { it.delete() }
         DownloadQueue.setCheck(context, appId, false)
         Parts.forget(context, appId)
+        if (OwnRules.own(appId)) LocalLibrary.deleted(context, appId)
         SteamChoice.forget(context, appId)
         Wine.forget(context, appId)
         CSharp.forget(context, appId)

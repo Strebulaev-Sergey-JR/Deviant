@@ -110,7 +110,8 @@ class Images(private val folder: File) {
     }
 
     private fun read(name: String, url: String, width: Int, plain: Boolean, shape: Float?): Art? {
-        val file = File(folder, name)
+        // A cover the player has picked is a file of the app's already.
+        val file = if (url.startsWith("/")) File(url) else File(folder, name)
         return try {
             if (!file.exists()) {
                 folder.mkdirs()

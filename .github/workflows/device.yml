@@ -49,6 +49,11 @@ jobs:
       - name: Build the Windows test programs
         run: |
           tests/windows/build.sh "$RUNNER_TEMP/programs"
+          # A game as an archive of it comes: one folder around everything. The program is another
+          # file than the folder's, so that the two are two games.
+          mkdir -p "$RUNNER_TEMP/zipped/Zipped Game"
+          cp "$RUNNER_TEMP/programs/window32.exe" "$RUNNER_TEMP/zipped/Zipped Game/window.exe"
+          (cd "$RUNNER_TEMP/zipped" && zip -qr "$RUNNER_TEMP/programs/own.zip" "Zipped Game")
           cp app/build/outputs/apk/checked/app-checked.apk "$RUNNER_TEMP/programs/"
       # For the update from it to be tried: a Windows folder made by it, then this one over it.
       - name: Build the app as it is released now
@@ -104,7 +109,7 @@ jobs:
       fail-fast: false
       matrix:
         # Side by side, and Steam in a Windows where nothing else ran before.
-        part: [programs, steam, upgrade]
+        part: [programs, steam, upgrade, own]
     steps:
       - uses: actions/checkout@v7
         with:

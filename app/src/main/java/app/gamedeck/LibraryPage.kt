@@ -24,6 +24,9 @@ import android.widget.ProgressBar
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import app.gamedeck.local.ImportJob
+import app.gamedeck.local.Imports
+import app.gamedeck.local.OwnRules
 import app.gamedeck.stores.PlayLog
 import app.gamedeck.stores.Store
 import app.gamedeck.stores.StoreAccounts
@@ -40,6 +43,7 @@ class LibraryPage(
     private val play: (Game) -> Unit,
     private val reload: () -> Unit,
     private val signInAgain: () -> Unit,
+    add: () -> Unit,
 ) {
     private enum class Sort(val label: Int) {
         RECENT(R.string.sort_recent), NAME(R.string.sort_name), TIME(R.string.sort_time), STORE(R.string.sort_store)
@@ -161,6 +165,7 @@ class LibraryPage(
         inTop<View>(R.id.downloading_cancel).setOnClickListener { DownloadService.cancel(activity) }
         inTop<Switch>(R.id.downloading_during_games).setOnCheckedChangeListener { _, on -> DownloadQueue.setDuringGames(activity, on) }
         inTop<View>(R.id.sign_in_again).setOnClickListener { signInAgain() }
+        inTop<View>(R.id.add_game).setOnClickListener { add() }
         inTop<View>(R.id.library_retry).setOnClickListener { askAnew() }
         filter()
         // What the end of the app's process cut off goes on.
@@ -251,7 +256,7 @@ class LibraryPage(
         if (stores.size < 2) return
         for (one in listOf(null) + stores) {
             val segment = TextView(activity, null, 0, R.style.Segment)
-            segment.text = one?.label ?: activity.getString(R.string.filter_all)
+            segment.text = one?.label(activity) ?: activity.getString(R.string.filter_all)
             segment.isSelected = one == only
             segment.isClickable = true
             segment.isFocusable = true
@@ -262,6 +267,13 @@ class LibraryPage(
             }
             row.addView(segment, LinearLayout.LayoutParams(0, -1, 1f))
         }
+    }
+
+    /** Lists the games of one store only, where there is a choice of them. */
+    fun only(store: Store) {
+        only = store.takeIf { it in stores }
+        showStores()
+        filter()
     }
 
     private fun here(game: Game) = only == null || StoreIds.store(game.appId) == only
@@ -359,6 +371,7 @@ class LibraryPage(
         inTop<View>(R.id.filters).visibility = if (searching || games.isEmpty()) View.GONE else View.VISIBLE
         inTop<View>(R.id.store_filter).visibility = if (searching || stores.size < 2) View.GONE else View.VISIBLE
         inTop<View>(R.id.library_cards).visibility = if (searching) View.GONE else View.VISIBLE
+        inTop<View>(R.id.add_game).visibility = if (searching) View.GONE else View.VISIBLE
         inTop<TextView>(R.id.filter_words).text = counted(showing)
         inTop<TextView>(R.id.sort_words).setText(sort.label)
 
@@ -367,7 +380,7 @@ class LibraryPage(
         if (last != null) {
             inTop<TextView>(R.id.resume_name).text = last.name
             inTop<TextView>(R.id.resume_info).text = activity.playedAndWhen(last).let {
-                if (stores.size < 2) it else "${StoreIds.store(last.appId).label} · $it"
+                if (stores.size < 2) it else "${StoreIds.store(last.appId).label(activity)} · $it"
             }
             inTop<View>(R.id.resume).contentDescription = "${activity.getString(R.string.jump_back_in)}: ${last.name}"
             inTop<View>(R.id.resume_play).visibility = if (last.appId in onPhone.complete) View.VISIBLE else View.GONE
@@ -420,7 +433,7 @@ class LibraryPage(
                 error == R.string.error_web_session -> activity.getString(R.string.session_refused)
                 error != null -> activity.getString(error)
                 download.total > 0 -> "${activity.progressWords(download)} · ${activity.percent(download)}"
-                download.running -> activity.getString(R.string.download_preparing, StoreIds.store(download.appId).label)
+                download.running -> activity.getString(R.string.download_preparing, StoreIds.store(download.appId).label(activity))
                 else -> ""
             }
             visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
@@ -479,7 +492,29 @@ class LibraryPage(
         }
     }
 
+    /** The tile of the game that is being added. */
+    private fun showImport(tile: View) {
+        val job = ImportJob.current(activity)
+        val words = when (job?.stage) {
+            null -> null
+            ImportJob.Stage.COPYING -> activity.getString(R.string.percent, Imports.permille / 10)
+            ImportJob.Stage.FAILED -> activity.getString(R.string.not_finished)
+            else -> activity.getString(R.string.own_waits)
+        }
+        tile.findViewById<TextView>(R.id.badge).run {
+            text = words
+            visibility = if (words == null) View.GONE else View.VISIBLE
+            setCompoundDrawablesRelative(null, null, null, null)
+        }
+        tile.findViewById<ProgressBar>(R.id.tile_bar).run {
+            visibility = if (job?.stage == ImportJob.Stage.COPYING && Imports.total > 0) View.VISIBLE else View.GONE
+            progress = Imports.permille
+        }
+        tile.stateDescription = words
+    }
+
     private fun showState(tile: View, game: Game) {
+        if (game.appId == OwnRules.PENDING) return showImport(tile)
         val download = Downloads.current?.takeIf { it.appId == game.appId }
         val queued = download == null && line.any { it.first == game.appId }
         tile.findViewById<TextView>(R.id.badge).apply {
@@ -549,7 +584,7 @@ class LibraryPage(
             tile.visibility = if (game == null) View.INVISIBLE else View.VISIBLE
             if (game == null) continue
             tile.findViewById<TextView>(R.id.name).text = game.name
-            val from = StoreIds.store(game.appId).label
+            val from = StoreIds.store(game.appId).label(activity)
             tile.findViewById<TextView>(R.id.store).run {
                 text = from
                 visibility = if (stores.size < 2 || only != null) View.GONE else View.VISIBLE

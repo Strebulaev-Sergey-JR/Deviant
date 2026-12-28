@@ -14,6 +14,7 @@ object Cookies {
             "login.steampowered.com", "steampowered.com", "steam-chat.com",
         )
         Store.EPIC -> listOf("www.epicgames.com", "store.epicgames.com", "epicgames.com")
+        Store.LOCAL -> emptyList()
         Store.GOG -> listOf("www.gog.com", "gog.com", "embed.gog.com", "auth.gog.com", "login.gog.com")
     }
 
