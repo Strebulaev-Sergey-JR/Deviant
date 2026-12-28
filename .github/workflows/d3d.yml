@@ -198,7 +198,7 @@ jobs:
       - name: Install Wine, the software driver and what builds VKD3D-Proton
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -qq -y --no-install-recommends wine wine64 mesa-vulkan-drivers vulkan-validationlayers xvfb meson ninja-build glslang-tools git
+          sudo apt-get install -qq -y --no-install-recommends wine wine64 mesa-vulkan-drivers vulkan-validationlayers xvfb x11-xserver-utils meson ninja-build glslang-tools git
           wine --version
           dpkg -l mesa-vulkan-drivers | tail -n 1
       - id: vkd3d
@@ -231,6 +231,11 @@ jobs:
           Xvfb :9 -screen 0 1280x720x24 &
           timeout 20 bash -c 'until [ -S /tmp/.X11-unix/X9 ]; do sleep 0.2; done'
           export DISPLAY=:9
+          # DXVK divides by the rate of a screen that has none.
+          xrandr --newmode sixty 74.50 1280 1344 1472 1664 720 723 728 748 -hsync +vsync
+          xrandr --addmode screen sixty
+          xrandr --output screen --mode sixty
+          xrandr | head -n 4
           timeout 120 wineboot -i
           failed=0
           for part in short usual dxvk; do
@@ -257,7 +262,9 @@ jobs:
             # What DXVK does stands beside ours, and does not decide.
             [ $part = dxvk ] && continue
             grep -qE '^0 failed' $part/out.log || failed=1
-            if grep -E 'VUID|SYNC-HAZARD|Validation Error' $part/out.log $part/wine.log | head -n 20 | grep .; then failed=1; fi
+            # VKD3D-Proton destroys the semaphores of a chain that it is done with while the screen may still hold
+            # them, as Vulkan without fences for presents gives no way to tell. Our dxgi.dll has none of its own.
+            if grep -hE 'VUID|SYNC-HAZARD|Validation Error' $part/out.log $part/wine.log | grep -v 'VUID-vkDestroySemaphore-semaphore-05149' | head -n 20 | grep .; then failed=1; fi
             cat $part/pace/* || failed=1
             grep -qE 'frames [1-9]' $part/pace/* && grep -qE ' answer [1-9]' $part/pace/* || failed=1
           done
