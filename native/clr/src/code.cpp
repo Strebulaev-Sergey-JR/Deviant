@@ -23,6 +23,7 @@ std::recursive_mutex codeLock;
 u8 *pieceAt, *pieceEnd, *pieceReady, *codeAt, *methodReady;
 const Code** codes;                      // in the order of their addresses, only ever added to
 std::atomic<u32> codeCount;
+std::atomic<u64> codeBytes, codeBytesFromDisk;
 std::unordered_map<void*, void*> veneers;
 std::vector<sys::FramedCode> framedPieces;
 std::unordered_map<void*, Method*> owners;  // of the places methods can be called at before they are compiled
@@ -40,6 +41,9 @@ u8* take(u8*& at, u8*& ready, const u8* end, size_t size) {
 }
 
 } // namespace
+
+u64 methodCodeBytes() { return codeBytes.load(std::memory_order_relaxed); }
+u64 methodCodeBytesFromDisk() { return codeBytesFromDisk.load(std::memory_order_relaxed); }
 
 u8* takeCode(size_t size) {
     const Guard guard(codeLock);
@@ -167,6 +171,7 @@ static bool publish(Code* code, std::vector<u32>& words, const std::vector<Fix>&
     if (count == MOST_CODES) fatal("there are too many methods");
     if (!(count % 512)) sys::commit(reinterpret_cast<u8*>(codes + count), 4096);
     codes[count] = code;
+    codeBytes.fetch_add(code->size, std::memory_order_relaxed);
     codeCount.store(count + 1, std::memory_order_release);
     return true;
 }
@@ -255,6 +260,7 @@ void* compile(Method* method, std::string* why) {
         code->lines = typeArena.copy(std::vector<Line>(code->lines.begin(), code->lines.end()));
     }
     if (!publish(code, compiler.words, compiler.fixes, why)) return nullptr;
+    if (stored) codeBytesFromDisk.fetch_add(code->size, std::memory_order_relaxed);
     code->wrapper = method->special == Special::Synthetic || method->isPInvoke();
     method->compiled = code;
     method->code.store(code->start, std::memory_order_release);

@@ -87,6 +87,7 @@ const u8* mapFile(const char* path, size_t* size) {
     *size = size_t(about.st_size);
     return static_cast<const u8*>(at);
 }
+void unmapFile(const u8* at, size_t size) { munmap(const_cast<u8*>(at), size); }
 bool exists(const char* path) {
     struct stat about;
     return !stat(path, &about) && S_ISREG(about.st_mode);

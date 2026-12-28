@@ -46,7 +46,8 @@ struct Vector { float x, y, z; };
     F(Attributes*, mono_custom_attrs_from_class, (Class*)) F(int, mono_custom_attrs_has_attr, (Attributes*, Class*)) F(Object*, mono_custom_attrs_get_attr, (Attributes*, Class*)) F(void, mono_custom_attrs_free, (Attributes*)) \
     F(void, mono_unity_g_free, (void*)) F(void*, mono_unity_liveness_allocate_struct, (Class*, uint32_t, void (*)(void**, int, void*), void*, void*)) F(void, mono_unity_liveness_calculation_from_statics, (void*)) F(void, mono_unity_liveness_finalize, (void*)) \
     F(void, mono_unity_liveness_free_struct, (void*)) F(void, mono_unity_stop_gc_world, ()) F(void, mono_unity_start_gc_world, ()) F(void, mono_unity_jit_cleanup, (Domain*)) F(void, mono_thread_suspend_all_other_threads, ()) \
-    F(void, mono_stack_walk, (int (*)(Method*, int, int, int, void*), void*)) F(int, mono_unity_managed_callstack, (unsigned char*, int, const void*))
+    F(void, mono_stack_walk, (int (*)(Method*, int, int, int, void*), void*)) F(int, mono_unity_managed_callstack, (unsigned char*, int, const void*)) \
+    F(int, gamedeck_image_is_copy, (Image*))
 #define DECLARE(result, name, parameters) static result (*name) parameters;
 FUNCTIONS(DECLARE)
 
@@ -172,6 +173,17 @@ int main(int count, char** all) {
     int status = 99;
     guest = mono_image_open_from_data_with_name(data.data(), uint32_t(data.size()), 1, &status, 0, all[3]);
     if (!guest || status || !mono_assembly_load_from_full(guest, all[3], &status, 0)) { printf("FAILED the assembly is not loaded: %d\n", status); return 1; }
+
+    // Bytes that are what the file of that name holds are read from the file, and others are copied.
+    check("bytes as in their file", std::to_string(gamedeck_image_is_copy(guest)), "0");
+    std::vector<char> other = data;
+    other[0x50] ^= 1;   // in the words for DOS, which nobody reads
+    Image* const changed = mono_image_open_from_data_with_name(other.data(), uint32_t(other.size()), 1, &status, 0, all[3]);
+    check("bytes that differ from their file", changed && !status ? std::to_string(gamedeck_image_is_copy(changed)) : "not opened", "1");
+    other = data;
+    other.push_back(0);
+    Image* const longer = mono_image_open_from_data_with_name(other.data(), uint32_t(other.size()), 1, &status, 0, all[3]);
+    check("bytes longer than their file", longer && !status ? std::to_string(gamedeck_image_is_copy(longer)) : "not opened", "1");
 
     // Classes and what is in them.
     Class *const player = cls("Player"), *const behaviour = cls("Behaviour");
