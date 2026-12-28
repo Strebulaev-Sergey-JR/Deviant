@@ -41,12 +41,6 @@ for file in "$programs"/*.exe "$programs"/*.dll; do
 done
 as_app "ls -l files/test"
 
-# The launch settings that differ from the usual ones, for a program of the tests.
-settings() { # JSON
-    echo "$1" > "$results/0.json"
-    device push "$results/0.json" /data/local/tmp/0.json >/dev/null
-    as_app "mkdir -p files/settings && cp /data/local/tmp/0.json files/settings/0.json"
-}
 
 test_log() { as_app "cat files/wine/prefix/drive_c/gamedeck-test.log" 2>/dev/null | tr -d '\r'; }
 

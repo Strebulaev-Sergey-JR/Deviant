@@ -1,4 +1,4 @@
-# FAQ: Steam, GOG, Epic and Windows games on an Android phone
+# FAQ: Steam, GOG and Epic games on an Android phone
 
 [Main page](../README.md) · [User guide](guide.md)
 
@@ -14,9 +14,9 @@ Yes, though this is new and little tested. Cloud saves and achievements are Stea
 
 It runs on the phone. It is not Steam Link, remote play or cloud gaming.
 
-### Can it run any PC (.exe) game?
+### Can it run any computer game?
 
-No. Deviant downloads and starts the games of your Steam, GOG and Epic accounts. It is not a general Windows emulator.
+No. Deviant downloads and starts the games of your Steam, GOG and Epic accounts.
 
 ### Do I have to buy the games again?
 
@@ -24,16 +24,16 @@ No. You play the games your account already owns. Deviant gives no games away.
 
 ### Which phone do I need?
 
-A 64-bit ARM phone with Android 11 or newer. Snapdragon works best; other chips are experimental. How
-well a game runs depends on the game and the phone.
+A phone with Android 11 or newer. It works best with a Snapdragon processor. How well a game runs
+depends on the game and the phone.
 
 ### How much space does it take?
 
-About 500 MB for Windows support, plus the games themselves.
+About 500 MB for the extra files the app needs, plus the games themselves.
 
 ### Do I need internet?
 
-Yes to sign in, download games and the Windows support, and for cloud saves, the store and chat.
+Yes to sign in, download games and the extra files, and for cloud saves, the store and chat.
 
 ### Is it safe for my Steam account?
 

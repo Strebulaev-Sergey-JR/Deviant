@@ -1,18 +1,25 @@
 # <img src="screenshots/title.png" height="56" alt="Deviant">
 
-**Play your Steam, GOG and Epic Games Store games on your Android phone. No PC, no streaming.**
+**Play your Steam, GOG and Epic Games Store games on your Android phone, without a PC.**
 
-Deviant is a free, open-source Android app that signs in to your Steam, GOG or Epic Games Store
-account, downloads the PC games you own and runs their Windows versions right on the phone. GOG and
-Epic are new: they have had little testing.
+Deviant is a free Android app: it downloads the computer games you bought in Steam, GOG or Epic Games
+Store and runs them on the phone itself. GOG and Epic are new: they have had little testing.
 
-**[Download the APK](https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk)** · [Website](https://strebulaev-sergey-jr.github.io/Deviant/) · [User guide](docs/guide.md) · [FAQ](docs/faq.md) ·
-[If a game does not work](docs/troubleshooting.md) · [Privacy](PRIVACY.md)
+<a href="https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk"><img src="screenshots/button-download.svg" height="44" alt="Download"></a> <a href="https://deviantas.github.io/"><img src="screenshots/button-website.svg" height="44" alt="Website"></a>
+
+- [User guide](docs/guide.md): install, sign in, play
+- [FAQ](docs/faq.md)
+- [If a game does not work](docs/troubleshooting.md)
+- [Privacy](PRIVACY.md)
 
 > **Early version.** Many games will not start or will run slowly yet. Tell us what happened on your
 > phone in [Issues](https://github.com/Strebulaev-Sergey-JR/Deviant/issues).
 
 ## Screenshots
+
+<img src="screenshots/gameplay.jpg" width="820" alt="Hollow Knight: Silksong running on an Android phone with the on-screen gamepad">
+
+<img src="screenshots/starting.jpg" width="820" alt="A PC game starting on an Android phone">
 
 <table>
   <tr>
@@ -27,82 +34,62 @@ Epic are new: they have had little testing.
   </tr>
 </table>
 
-<table>
-  <tr>
-    <td align="center"><img src="screenshots/gamepad.png" width="400" alt="On-screen gamepad over a PC game"><br>On-screen gamepad</td>
-    <td align="center"><img src="screenshots/keyboard-mouse.png" width="400" alt="WASD and mouse buttons over a game"><br>Keyboard and mouse layout</td>
-  </tr>
-  <tr>
-    <td align="center"><img src="screenshots/button-editor.png" width="400" alt="Editing the on-screen buttons"><br>Button editor</td>
-    <td align="center"><img src="screenshots/landscape.png" width="400" alt="Launch settings in landscape"><br>Held sideways</td>
-  </tr>
-</table>
+<img src="screenshots/landscape.png" width="820" alt="Launch settings with the phone held sideways">
 
 ## What you get
 
-- One library for all three stores, with each game marked by where it is from
-- The Steam store, wishlist, community, friends chat and voice chat, and the GOG and Epic websites
-- Downloads that you can pause, resume and queue
-- Steam cloud saves and achievements (not yet for GOG and Epic)
-- On-screen gamepad or keyboard, physical gamepads and gyro aiming
-- Settings for each game: resolution, FPS limit, texture quality and more, with ready-made presets
-- Our own Direct3D 8 to 11 and our own x86 translator, both experimental
-- Seven themes, or your own mix of colors
+- One library for all three stores
+- The Steam store, friends, chat and voice calls, and the GOG and Epic websites
+- Downloads that you can pause and continue
+- In Steam games, your progress and achievements are saved to your account
+- A gamepad or keyboard drawn on the screen, real gamepads, and aiming by tilting the phone
+- Ready-made settings to make a game look better or run smoother
 - Twelve languages
 
 ## What you need
 
-- A 64-bit ARM phone with Android 11 or newer
-- Snapdragon works best. Other chips are experimental.
-- A Steam, GOG or Epic Games Store account with games that have a Windows version
-- Free space for the games, plus about 500 MB for Windows support
+- A phone with Android 11 or newer. It works best with a Snapdragon processor.
+- A Steam, GOG or Epic Games Store account with games
+- Free space for the games, and about 500 MB more
 
 ## Start
 
-1. [Download the APK](https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk), open it and allow the installation.
+1. [Download the app file](https://github.com/Strebulaev-Sergey-JR/Deviant/releases/latest/download/Deviant.apk), open it and allow the installation.
 2. Choose a store and sign in. For Steam with only one phone, use **Sign in with a password**.
 3. Open a game, tap **Download**, then **Play**.
 
-The first start downloads Windows support and takes a few minutes. The [user guide](docs/guide.md)
-tells the rest.
+The first start takes a few minutes: the app downloads some extra files. The
+[user guide](docs/guide.md) tells the rest.
 
 ## Questions
 
-**Can I play Steam games on Android without a PC?** Yes. Deviant downloads a game to the phone and
-runs it there. No computer has to be switched on.
+**Does the game really run on the phone?** Yes. Some services only show a video of a game running
+somewhere else. With Deviant the game runs on your phone, and no computer has to be switched on.
 
-**Is this Steam Link or cloud gaming?** No. Those show on your phone a game that runs on another
-machine. With Deviant the game runs on the phone itself.
+**Which games work?** Not all of them: many do not start yet or run slowly. Online games with
+protection against cheaters may not start.
 
-**Which Windows games work?** Not all of them: many will not start or will run slowly yet. Games with
-anti-cheat may not start.
-
-**Is it free?** Yes. Deviant is free software, and you play the games you own.
-
-**What runs the Windows games?** Wine runs the Windows program, and Deviant's own parts translate its x86
-code for the phone's ARM processor and turn Direct3D into Vulkan.
+**Is it free?** Yes. You play the games you have already bought.
 
 More in the [FAQ](docs/faq.md).
 
 ## Before you sign in
 
-- Deviant is unofficial. No store has approved it, and using it may carry a risk for your Steam, GOG
-  or Epic account.
-- Games with anti-cheat may not start, and playing them online could get your account banned from them.
-  Deviant warns you before each start.
-- Saved sign-ins are encrypted with keys kept in the phone's Keystore. See [Privacy](PRIVACY.md).
+- Deviant is not an official app: Steam, GOG and Epic have not approved it, so using it may be a risk
+  for your account.
+- In online games with protection against cheaters you could be banned. Deviant warns you before each
+  start.
+- Your sign-in is stored encrypted on the phone. See [Privacy](PRIVACY.md).
 
 ## What GOG and Epic games do not have yet
 
-Cloud saves and achievements. Some games cannot be downloaded or started: old GOG games that only have
-the earlier kind of download, Epic games whose files are encrypted, and Epic games that need another
-company's launcher. Additions bought for an Epic game are not downloaded.
+Progress is not saved to your account, and there are no achievements. A few games cannot be downloaded
+or started, and add-ons bought for Epic games are not downloaded.
 
 ## License
 
-Deviant is free software under the [GNU GPL 3.0](LICENSE). Third-party components are listed in
-[NOTICES](NOTICES). Steam, GOG and Epic Games Store are trademarks of their owners; Deviant is not affiliated with Valve,
-GOG or Epic Games.
+Deviant is free software: [license](LICENSE), [third-party components](NOTICES). Steam, GOG and Epic
+Games Store are trademarks of their owners; Deviant is not affiliated with Valve, GOG or Epic Games.
 
 ## Star history
 

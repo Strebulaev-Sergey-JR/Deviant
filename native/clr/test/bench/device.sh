@@ -29,8 +29,8 @@ device push "$results/passes.tar" /data/local/tmp/ > /dev/null
 rm "$results/passes.tar"
 # The app may open that file but not list the folder.
 as_app "tar -C files/test -xf /data/local/tmp/passes.tar" || exit 1
-# Our translator is asked for by its name, and the log has to show that it was there.
-echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false,"translator":"OWN"}' > "$results/0.json"
+# The log has to show that our translator was there.
+echo '{"program":null,"screen":"AUTO","frameLimit":"GAME","controls":"GAMEPAD","touch":"DIRECT","startSteam":false}' > "$results/0.json"
 device push "$results/0.json" /data/local/tmp/0.json > /dev/null
 as_app "cp /data/local/tmp/0.json files/settings/0.json"
 

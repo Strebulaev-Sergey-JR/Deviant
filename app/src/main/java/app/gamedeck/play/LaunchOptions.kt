@@ -80,7 +80,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         pick(
             rows, R.drawable.ic_layers, R.string.option_textures, R.string.option_textures_note, R.array.texture_sizes,
             { it.textures.ordinal },
-                        // As [app.gamedeck.Wine] decides it.
+            // As [app.gamedeck.Wine] decides it.
             auto = {
                 val size = if (Memory.little(activity)) Textures.HALF else Textures.FULL
                 activity.resources.getStringArray(R.array.texture_sizes)[size.ordinal]
