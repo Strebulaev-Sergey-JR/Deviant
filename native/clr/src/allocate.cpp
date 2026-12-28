@@ -254,8 +254,10 @@ struct Allocator {
         // One that is free all the time: the wished one, then one that costs nothing to use.
         const i8 wish = wished(current);
         if (wish >= first && wish < first + 32 && until[int(wish)] >= end) best = wish;
-        for (const u64 set : {CALLER_SAVED, CALLEE_SAVED & c.used, CALLEE_SAVED}) {
-            if (best >= 0 || (cheap && set == CALLEE_SAVED)) break;
+        // What is cheap to make again is not worth a register that would have to be saved for it.
+        const u64 sets[] = {CALLER_SAVED, CALLEE_SAVED & c.used, CALLEE_SAVED};
+        for (int n = 0; n < (cheap ? 2 : 3) && best < 0; n++) {
+            const u64 set = sets[n];
             for (int reg = first; reg < first + 32 && best < 0; reg++) if ((set >> reg & 1) && until[reg] >= end) best = reg;
         }
         if (best < 0) {

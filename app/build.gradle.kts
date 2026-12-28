@@ -5,11 +5,14 @@ plugins {
 }
 
 /** The programs of our own that run inside Windows, built for it and carried in the APK. */
+@CacheableTask
 abstract class WindowsPrograms : DefaultTask() {
     @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val sources: DirectoryProperty
 
     @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val script: RegularFileProperty
 
     @get:OutputDirectory
@@ -25,11 +28,14 @@ abstract class WindowsPrograms : DefaultTask() {
 }
 
 /** Deviant's own Direct3D for 64-bit and 32-bit games. */
+@CacheableTask
 abstract class Direct3D : DefaultTask() {
     @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val sources: DirectoryProperty
 
     @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val script: RegularFileProperty
 
     @get:OutputDirectory
@@ -45,11 +51,14 @@ abstract class Direct3D : DefaultTask() {
 }
 
 /** Deviant's own translator of x86 instructions, as libraries for Wine. */
+@CacheableTask
 abstract class Translator : DefaultTask() {
     @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val sources: DirectoryProperty
 
     @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val script: RegularFileProperty
 
     @get:OutputDirectory
@@ -65,11 +74,14 @@ abstract class Translator : DefaultTask() {
 }
 
 /** Deviant's own engine for C#, and the program that finds out whether it could run a game. */
+@CacheableTask
 abstract class CSharp : DefaultTask() {
     @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val sources: DirectoryProperty
 
     @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val script: RegularFileProperty
 
     @get:OutputDirectory
@@ -89,11 +101,14 @@ abstract class CSharp : DefaultTask() {
 }
 
 /** Deviant's own light Steam, as the libraries that games look for. */
+@CacheableTask
 abstract class LightSteam : DefaultTask() {
     @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val sources: DirectoryProperty
 
     @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val script: RegularFileProperty
 
     @get:OutputDirectory
@@ -168,6 +183,9 @@ android {
     }
 
     buildFeatures.buildConfig = true
+
+    // Takes a minute and a half of each build, which has three in all.
+    lint.checkReleaseBuilds = false
 
     externalNativeBuild.cmake {
         path = file("../native/bcn/CMakeLists.txt")

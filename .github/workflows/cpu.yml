@@ -149,7 +149,9 @@ jobs:
           path: out
 
   # The whole of Windows on an ARM processor, with the translator in the place of another.
+  # Longer than a change may wait for: asked for by hand.
   windows:
+    if: github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15

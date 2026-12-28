@@ -2,12 +2,8 @@
 # so the app never runs binaries that someone else compiled. The recipes are those of
 # amphora-engine (Apache-2.0); every source they fetch is pinned by them, and they are pinned here.
 name: runtime
+# Longer than a change may wait for: asked for by hand.
 on:
-  pull_request:
-    paths: [.github/workflows/runtime.yml, native/wine/**, native/turnip/**, native/opengl/**]
-  push:
-    branches: [main]
-    paths: [.github/workflows/runtime.yml, native/wine/**, native/turnip/**, native/opengl/**]
   workflow_dispatch:
 permissions:
   contents: read

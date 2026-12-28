@@ -323,7 +323,7 @@
     <string name="update_facts">版本 %1$s\n下载大小：%2$s</string>
     <string name="update_new">更新内容</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">使用 C# 的游戏只在 Deviant 自己的引擎上运行。若引擎无法运行某个游戏，该游戏不会启动，报告中会说明原因。</string>
+    <string name="release_notes">使用 C# 的游戏在 Deviant 自己的引擎上运行。修复了导致某些游戏无法处理的崩溃，以及内存中部分游戏数据损坏的问题。</string>
     <string name="release_notes_file">notes-zh-CN.txt</string>
     <string name="install">安装</string>
     <string name="open_settings">打开设置</string>

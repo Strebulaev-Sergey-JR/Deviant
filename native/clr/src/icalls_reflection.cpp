@@ -366,7 +366,7 @@ const Internal types[] = {
     }),
     INTERNAL("System.RuntimeTypeHandle::IsGenericTypeDefinition", (Object* type) -> bool { const Type* const of = typeFrom(type); return !of->byref && of->cls->isGenericDefinition(); }),
     INTERNAL("System.RuntimeTypeHandle::GetGenericParameterInfo", (Object* type) -> void* { return parameterInfo(type); }),
-    INTERNAL("System.RuntimeTypeHandle::is_subclass_of", (Type* child, Type* parent) -> bool { needTable(child->cls); needTable(parent->cls); return child->cls != parent->cls && (parent->cls->isInterface() ? implements(child->cls, parent->cls) : subclassOf(child->cls, parent->cls)); }),
+    INTERNAL("System.RuntimeTypeHandle::is_subclass_of", (Type* child, Type* parent) -> bool { needTable(child->cls); needTable(parent->cls); return child->cls != parent->cls && !parent->cls->isInterface() && subclassOf(child->cls, parent->cls); }),
     INTERNAL("System.RuntimeTypeHandle::IsByRefLike", (Object* type) -> bool { const Type* const of = typeFrom(type); return !of->byref && livesOnStack(of->cls); }),
     INTERNAL("System.RuntimeTypeHandle::internal_from_name", (String* name, void*, Object*, bool throws, bool ignoreCase, bool) -> Object* {
         Assembly* from = nullptr;
@@ -585,6 +585,8 @@ const Internal methods[] = {
         store(&out->add, event->add ? methodObject(event->add) : nullptr);
         store(&out->remove, event->remove ? methodObject(event->remove) : nullptr);
         store(&out->raise, event->raise ? methodObject(event->raise) : nullptr);
+        // None besides those, which the library still wants to walk through.
+        store(&out->others, static_cast<Object*>(newArray(KNOWN("System.Reflection", "MethodInfo"), 0)));
         out->flags = event->flags;
     }),
     INTERNAL("System.Reflection.RuntimeEventInfo::get_metadata_token", (Object* info) -> u32 { return eventFrom(info)->token; }),

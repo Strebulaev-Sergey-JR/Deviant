@@ -4,7 +4,8 @@
 // The result is in the folder's file "verdict", whose first line is "yes" or "no". It says no until
 // everything is done. When there is none, nothing was even begun, and that is a no as well.
 // It ends with 0 for a yes, 1 for a no, 2 when it was called wrongly, 3 when there is no engine,
-// 4 when the game's own Mono was loaded and 5 when it took too long.
+// 4 when the game's own Mono was loaded and 100 when it took too long. A crash ends it with the low
+// byte of its Windows code, 5 for a failed access.
 #include <windows.h>
 
 #include <cstdlib>
@@ -49,7 +50,7 @@ int wmain(int count, wchar_t** all) {
     // Whatever happens, it ends by itself. The verdict says by then how far it got.
     CloseHandle(CreateThread(nullptr, 0, [](void*) -> DWORD {
         Sleep(MOST_MINUTES * 60 * 1000);
-        TerminateProcess(GetCurrentProcess(), 5);
+        TerminateProcess(GetCurrentProcess(), 100);
         return 0;
     }, nullptr, 0, nullptr));
     const HMODULE engine = LoadLibraryW(all[1]);

@@ -323,7 +323,7 @@
     <string name="update_facts">Версія %1$s\nРозмір завантаження: %2$s</string>
     <string name="update_new">Що нового</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">Ігри з C# працюють лише на власному рушії Deviant. Якщо він не може запустити гру, вона не запускається, а звіт пояснює чому.</string>
+    <string name="release_notes">Ігри з C# працюють на власному рушії Deviant. Виправлено збої, через які він не справлявся з деякими іграми, і псування частини даних у пам’яті гри.</string>
     <string name="release_notes_file">notes-uk.txt</string>
     <string name="install">Установити</string>
     <string name="open_settings">Відкрити налаштування</string>

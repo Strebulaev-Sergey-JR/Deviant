@@ -284,7 +284,10 @@ void Importer::importCall(u32 token, u16 op, Class* with, u32) {
             // Which one is meant is often known now.
             Class* const exact = self.ins->exact ? self.ins->exact : isReference(self.type) && (self.type->cls->flags & flag::SEALED_TYPE) && !self.type->cls->isArray() ? self.type->cls : nullptr;
             Method* target = nullptr;
-            if (exact && !exact->isInterface()) target = virtualTarget(exact, method);
+            // In code that is never got to, what is known of an object need not go with what is called.
+            if (exact && !exact->isInterface()) {
+                if (method->cls->isInterface() || subclassOf(exact, method->cls)) target = virtualTarget(exact, method);
+            }
             else if ((method->flags & flag::FINAL) && !method->cls->isInterface()) target = method;
             else if ((method->cls->flags & flag::SEALED_TYPE) && !method->cls->isInterface()) target = method;
             if (target && !target->isAbstract() && !target->cls->valueType) {

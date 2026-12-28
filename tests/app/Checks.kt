@@ -178,7 +178,7 @@ private fun csharp() {
     val much = "System.dll, as it took more than half of the free memory"
     same("too large", told(1, listOf("no", "not finished: $much", "note: a")), "try again\n  stopped at $much\n  note: a")
     val begun = listOf("no", "not finished: System.dll")
-    same("too long", told(5, begun), "try again\n  it took too long\n  stopped at System.dll")
+    same("too long", told(100, begun), "try again\n  it took too long\n  stopped at System.dll")
     same("stopped", told(null, begun), "try again\n  it did not come to an end\n  stopped at System.dll")
     same("broken off", told(139, begun), "try again\n  it broke off with 139\n  stopped at System.dll")
     same("the game's own engine", told(4, emptyList()), "no answer, the game's own engine was loaded")

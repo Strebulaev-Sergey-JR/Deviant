@@ -372,7 +372,7 @@ class GameActivity : Activity(), Desktop.Events {
         val start = Programs.choose(this, appId, settings)?.let {
             val fast = fastest()?.size ?: Runtime.getRuntime().availableProcessors()
             val arguments = "${it.arguments} ${intent.getStringExtra(EXTRA_JOIN).orEmpty()}".trim()
-            Programs.Start(it.program, Unity.arguments(it.program, arguments, fast, quiet = !parts.cameToNothing), it.folder)
+            Programs.Start(it.program, Unity.arguments(it.program, arguments, fast, quiet = !parts.cameToNothing && !Pace.detailed(this)), it.folder)
         } ?: throw Explained(getString(R.string.no_program))
         light?.let { return it.start(wine, start.program, start.arguments, start.folder, this::askWhichSaves) to start.folder }
         if (besideSteam) {
@@ -504,7 +504,7 @@ class GameActivity : Activity(), Desktop.Events {
         Report.started(this, appId, command.map(Secrets::hide), settings, parts, engine?.said)
         // Steam's own window and the programs of the tests are no game to judge the parts by.
         if (appId != 0 && !(debuggable && intent.hasExtra(EXTRA_PROGRAM))) {
-            trial = Parts.begin(this, appId, light != null, steamStarts)
+            trial = Parts.begin(this, appId, light != null, steamStarts, engine != null)
             if (!visible) trial?.left()
         }
         Thread({
@@ -609,6 +609,7 @@ class GameActivity : Activity(), Desktop.Events {
             } else {
                 val programs = WinePrograms.alive()
                 Report.sample(this, seconds, programs)
+                Course.sample(this, seconds, programs, appId)
                 Pace.sample(this, seconds)
                 presses.news()?.let { Report.pressed(this, it) }
                 if (rate.look()) runOnUiThread(::askForRate)

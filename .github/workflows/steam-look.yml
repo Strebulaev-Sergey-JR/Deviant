@@ -1,11 +1,8 @@
 # Takes pictures of Steam's public pages as the app dresses them, and as Steam sends them.
 name: steam-look
+# Longer than a change may wait for: asked for by hand.
 on:
-  pull_request:
-    paths: [app/src/main/assets/steam/**, tests/steam/**, .github/workflows/steam-look.yml]
-  push:
-    branches: [main, feat/steam-look]
-    paths: [app/src/main/assets/steam/**, tests/steam/**, .github/workflows/steam-look.yml]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
