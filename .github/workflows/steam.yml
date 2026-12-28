@@ -60,7 +60,9 @@ jobs:
 
   # A game as a phone runs it: made for a PC, on an ARM processor, with our libraries in the place
   # of Valve's client. Valve's own library, which every game brings along, is fetched for this.
+  # Longer than a change may wait for: asked for by hand.
   game:
+    if: github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20

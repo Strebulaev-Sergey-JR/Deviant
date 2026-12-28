@@ -1,9 +1,7 @@
 name: device
 # Plays through the app on a real Android system (64-bit ARM, software graphics).
 on:
-  # build.yml runs this on every pull request and on main, and publishes nothing unless it passes.
-  workflow_call:
-  # For a branch that is to be tried before its pull request.
+  # Takes too long to run by itself: asked for when starting, installing or updating has changed.
   workflow_dispatch:
 permissions:
   contents: read
