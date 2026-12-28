@@ -253,10 +253,17 @@ jobs:
             echo "== $part"
             cut -c 1-600 $part/out.log | head -n 200
             grep -v '^$\|:info:' $part/wine.log | cut -c 1-300 | tail -n 40 || true
+            # Where it did not come to its end: the same without the checks, and what led there.
+            if ! grep -q ' failed$' $part/out.log; then
+              (cd $part && env -u VK_INSTANCE_LAYERS WINEDEBUG=err+all,+seh timeout 300 wine test12.exe > plain.log 2> seh.log || echo "exit $?" >> plain.log) || true
+              echo "-- without the checks"; cut -c 1-300 $part/plain.log | head -n 60
+              grep -B 30 -m 1 'c0000005' $part/seh.log | cut -c 1-300 || tail -n 30 $part/wine.log | cut -c 1-300
+              failed=1
+            fi
             [ $part = dxvk ] && continue
             grep -qE '^0 failed' $part/out.log || failed=1
             if grep -E 'VUID|SYNC-HAZARD|Validation Error' $part/out.log $part/wine.log | head -n 20 | grep .; then failed=1; fi
-            cat $part/pace/*
+            cat $part/pace/* || failed=1
             grep -qE 'frames [1-9]' $part/pace/* && grep -qE ' answer [1-9]' $part/pace/* || failed=1
           done
           echo '```' >> "$GITHUB_STEP_SUMMARY"
