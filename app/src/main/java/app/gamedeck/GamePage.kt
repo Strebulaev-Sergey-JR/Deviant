@@ -236,6 +236,7 @@ class GamePage(
                 stopped -> R.drawable.ic_download to R.string.resume
                 copying -> R.drawable.ic_timer to R.string.own_adding
                 job.stage == ImportJob.Stage.FAILED -> R.drawable.ic_refresh to R.string.try_again
+                job.stage == ImportJob.Stage.INSTALL -> R.drawable.ic_play to R.string.own_install_do
                 else -> R.drawable.ic_check to R.string.own_continue
             }
             view<ImageView>(R.id.game_action_icon).setImageResource(icon)

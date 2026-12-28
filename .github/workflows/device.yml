@@ -52,6 +52,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/zipped/Zipped Game"
           cp "$RUNNER_TEMP/programs/window32.exe" "$RUNNER_TEMP/zipped/Zipped Game/window.exe"
           (cd "$RUNNER_TEMP/zipped" && zip -qr "$RUNNER_TEMP/programs/own.zip" "Zipped Game")
+          # Installers as games come with them. Their programs are other files again.
+          sudo apt-get install -y -qq nsis wixl
+          # A few bytes at the end change which game a program is, not what it does.
+          for name in nsis msi; do
+            (cat "$RUNNER_TEMP/programs/window.exe"; echo "$name") > "$RUNNER_TEMP/programs/$name-program.exe"
+          done
+          makensis -V2 -DOUT="$RUNNER_TEMP/programs" tests/windows/setup.nsi
+          wixl -a x64 -D Program="$RUNNER_TEMP/programs/msi-program.exe" -o "$RUNNER_TEMP/programs/msi-setup.msi" tests/windows/setup.wxs
           cp app/build/outputs/apk/checked/app-checked.apk "$RUNNER_TEMP/programs/"
       # For the update from it to be tried: a Windows folder made by it, then this one over it.
       - name: Build the app as it is released now

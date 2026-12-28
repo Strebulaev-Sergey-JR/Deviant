@@ -136,7 +136,6 @@ class ImportService : Service() {
 
     private fun why(e: Exception) = when (e) {
         is Full -> ImportError.SPACE
-        is NoProgram -> ImportError.NO_PROGRAM
         is TreeException -> if (e.kind == TreeException.Kind.TOO_BIG) ImportError.TOO_BIG else ImportError.UNSAFE
         is ArchiveException -> when (e.reason) {
             ArchiveException.Reason.PASSWORD -> ImportError.PASSWORD
@@ -159,13 +158,34 @@ class ImportService : Service() {
     private fun bring(job: ImportJob) {
         val root = job.files(this).apply { mkdirs() }
         val copy = Copy(root)
-        if (job.kind == ImportJob.FOLDER) folder(job, copy) else archive(job, copy)
+        when (job.kind) {
+            ImportJob.FOLDER -> folder(job, copy)
+            ImportJob.ARCHIVE -> archive(job, copy)
+            else -> installer(job, copy)
+        }
         finishCopy(job, copy)
+    }
+
+    /** The picked files of an installer, side by side as they were. */
+    private fun installer(job: ImportJob, copy: Copy) {
+        val check = TreeCheck()
+        val files = job.sources.map { source ->
+            val open = ImportSource.descriptors(this, listOf(source)).single()
+            val size = open.use { it.statSize.coerceAtLeast(0) }
+            FolderFile(check.add(ImportSource.title(this, source, folder = false), size, false), size) {
+                if (source.scheme == "file") File(source.path!!).inputStream()
+                else contentResolver.openInputStream(source) ?: throw FileNotFoundException("The file cannot be read")
+            }
+        }
+        take(files, "", copy)
     }
 
     private fun folder(job: ImportJob, copy: Copy) {
         val files = ImportSource.list(this, job.sources.single())
-        val top = OwnRules.top(files.map { it.path })
+        take(files, OwnRules.top(files.map { it.path }), copy)
+    }
+
+    private fun take(files: List<FolderFile>, top: String, copy: Copy) {
         copy.total = files.sumOf { it.size }
         room(copy.total - copy.there(files.map { it.path.removePrefix(top) to it.size }))
         val buffer = ByteArray(BUFFER)
@@ -341,36 +361,26 @@ class ImportService : Service() {
         }
     }
 
-    /** All files are there: which program is the game, and whether it is on the phone already. */
+    /** All files are there: of an installer the player is to start it, of a game it is named. */
     private fun finishCopy(job: ImportJob, copy: Copy) {
-        val likely = copy.written.map { it.first }.filter(Programs::likely)
-            .ifEmpty { copy.written.map { it.first }.filter { it.endsWith(".exe", ignoreCase = true) } }
-        if (likely.isEmpty()) throw NoProgram()
-        val sized = likely.map { it to File(copy.root, it).length() }
-        val programs = OwnRules.rank(job.name, sized)
-        // The likeliest program names the game, whatever the player calls it and says the program is.
-        val id = copy.written.first { it.first == OwnRules.rank("", sized).first().first }.second
-        val name = java.security.MessageDigest.getInstance("SHA-1").run {
-            id.forEach { update(it.id) }
-            digest().joinToString("") { "%02x".format(it) }
-        }
-        val mark = OwnRules.mark(copy.written.map { it.first to File(copy.root, it.first).length() })
-        val appId = ImportJob.number(this, name, mark)
-        ImportJob.writeList(job.list(this), copy.root, copy.written)
-        val next = job.copy(appId = appId, id = name, programs = programs, mark = mark)
-        val there = Games.folder(this, appId).exists()
-        when {
-            there -> ImportJob.save(this, next.copy(stage = ImportJob.Stage.REPLACE))
-            programs.size > 1 -> ImportJob.save(this, next.copy(stage = ImportJob.Stage.PROGRAM))
-            else -> {
-                ImportJob.save(this, next.copy(stage = ImportJob.Stage.PROGRAM))
-                ImportJob.finish(this, programs.first().first)
+        val written = copy.written
+        val sizes = written.map { it.first to File(copy.root, it.first).length() }
+        val installers = Installers.candidates(sizes)
+        // What holds no game but an installer is run first.
+        val install = job.kind == ImportJob.INSTALLER ||
+            written.none { Programs.likely(it.first) } && installers.isNotEmpty()
+        if (install) {
+            val found = installers.ifEmpty { sizes.filter { it.first.endsWith(".exe", ignoreCase = true) } }
+            if (found.isEmpty()) {
+                ImportJob.save(this, job.copy(stage = ImportJob.Stage.FAILED, error = ImportError.NO_PROGRAM))
+            } else {
+                ImportJob.save(this, job.copy(stage = ImportJob.Stage.INSTALL, programs = found))
             }
+        } else {
+            ImportJob.name(this, job, copy.root, written)?.let { ImportJob.finish(this, it) }
         }
         if (ImportJob.current(this) != null) tell()
     }
-
-    private class NoProgram : IOException("No program")
 
     private fun open() = PendingIntent.getActivity(
         this, 0, Intent(this, ShellActivity::class.java).putExtra(ShellActivity.EXTRA_GAME, OwnRules.PENDING),

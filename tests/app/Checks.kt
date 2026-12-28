@@ -1,3 +1,4 @@
+import app.gamedeck.local.Installers
 import app.gamedeck.local.OwnRules
 import app.gamedeck.local.PieceHasher
 import app.gamedeck.play.Control
@@ -61,6 +62,28 @@ private fun own() {
     hasher.add(ByteArray(3), 0, 3)
     hasher.add(ByteArray(7), 1, 6)
     same("pieces of a file", hasher.parts().map { it.offset to it.size }, listOf(0L to 4, 4L to 4, 8L to 1))
+}
+
+private fun installers() {
+    same(
+        "the installers among files, the likeliest first",
+        Installers.candidates(listOf("redist/setup.exe" to 9L, "bin/setup.exe" to 9L, "setup.msi" to 1L, "game.exe" to 5L, "Setup_x.exe" to 2L))
+            .map { it.first },
+        listOf("Setup_x.exe", "setup.msi", "bin/setup.exe"),
+    )
+    same(
+        "what an installer has made",
+        Installers.made(
+            setOf("Program Files", "windows", "users"),
+            setOf("Program Files", "Program Files/Game", "Program Files/Game/bin", "Program Files/Common Files", "DirectX", "GOG Games", "GOG Games/Other"),
+        ),
+        listOf("GOG Games/Other", "Program Files/Game"),
+    )
+    same("a new folder at the root", Installers.made(emptySet(), setOf("Game", "Game/data")), listOf("Game"))
+    same("the folders around a program", Installers.around("Program Files/Maker/Game/a.exe"), listOf("Program Files/Maker", "Program Files/Maker/Game"))
+    same("a folder at the root", Installers.around("Game/a.exe"), listOf("Game"))
+    same("a program with no folder of its own", listOf("a.exe", "Program Files/a.exe", "windows/a.exe").map(Installers::around), List(3) { emptyList<String>() })
+    same("a name is not a part brought along", Installers.candidates(listOf("Monopoly/setup.exe" to 1L, "mono/setup.exe" to 1L)).map { it.first }, listOf("Monopoly/setup.exe"))
 }
 
 private fun requirements() {
@@ -247,6 +270,7 @@ private fun pictures() {
 
 fun main() {
     own()
+    installers()
     suspects()
     requirements()
     arguments()

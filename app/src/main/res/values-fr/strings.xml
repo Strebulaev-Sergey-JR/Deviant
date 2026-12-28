@@ -824,6 +824,18 @@
     <string name="own_program_row">Programme</string>
     <string name="own_steam_note">Ce jeu utilise Steam et pourrait ne pas démarrer ici.</string>
     <string name="own_saves_here">Les sauvegardes restent sur ce téléphone</string>
+    <string name="own_installer">Programme d’installation</string>
+    <string name="own_installer_note">setup.exe ou .msi avec les fichiers voisins</string>
+    <string name="own_install_hint">L’installation demande environ trois fois la taille du jeu. S’il y a des fichiers .bin à côté, choisissez-les tous.</string>
+    <string name="own_install_do">Installer</string>
+    <string name="own_which_folder">Quel dossier est le jeu ?</string>
+    <string name="own_point">Quel programme lance le jeu ?</string>
+    <string name="own_error_nothing">L’installation n’a rien ajouté. Relancez-la ou annulez.</string>
+    <string name="own_error_point">Choisissez un programme dans le dossier du jeu</string>
+    <string name="own_error_not_installer">Aucun programme d’installation parmi ces fichiers. Choisissez setup.exe ou .msi.</string>
     <string name="own_error_too_big">Les fichiers sont trop nombreux ou plus gros qu’annoncé.</string>
     <string name="own_where">Le jeu sera copié dans le stockage de l’application.</string>
+    <string name="own_install_question">Le programme d’installation a été fermé. Avait-il terminé ?</string>
+    <string name="own_install_yes">Il avait terminé</string>
+    <string name="own_install_no">Non, annuler</string>
 </resources>

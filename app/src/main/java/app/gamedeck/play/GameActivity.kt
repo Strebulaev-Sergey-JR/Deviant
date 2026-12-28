@@ -1,5 +1,7 @@
 package app.gamedeck.play
 
+import app.gamedeck.local.ImportJob
+import app.gamedeck.local.OwnRules
 import app.gamedeck.Look
 import android.app.Activity
 import android.app.ActivityManager
@@ -150,7 +152,8 @@ class GameActivity : Activity(), Desktop.Events {
         lastRun(this).writeText("$appId\n${title()}")
         windowMark(this).delete()
 
-        settings = GameSettings.load(this, appId)
+        // An installer is used by touching it, with nothing drawn over its buttons.
+        settings = if (installing) GameSettings(controls = Controls.HIDDEN, touch = Touch.DIRECT) else GameSettings.load(this, appId)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -159,6 +162,7 @@ class GameActivity : Activity(), Desktop.Events {
                 insets
             }
         }
+        if (installing) mark(ImportJob.STARTED)
         status = layoutInflater.inflate(R.layout.game_status, root, false)
         status.findViewById<TextView>(R.id.start_name).text = title()
         status.findViewById<View>(R.id.start_cancel).setOnClickListener { cancelStart() }
@@ -179,6 +183,19 @@ class GameActivity : Activity(), Desktop.Events {
     }
 
     fun title() = intent.getStringExtra(EXTRA_TITLE) ?: getString(R.string.app_name)
+
+    /** Whether what runs is the installer of a game the player is adding. */
+    private val installing get() = intent.hasExtra(EXTRA_INSTALL)
+
+    /** Called off: what the installer has made so far is not to be taken for a game. */
+    private fun calledOff() {
+        if (installing) mark(ImportJob.CALLED_OFF)
+    }
+
+    /** Notes for the app's process what became of the installer. */
+    private fun mark(name: String) {
+        ImportJob.current(this)?.let { File(it.folder(this), name).createNewFile() }
+    }
 
     private fun say(text: String) = runOnUiThread {
         // What is still getting ready has nothing more to say once the player has turned away.
@@ -225,6 +242,7 @@ class GameActivity : Activity(), Desktop.Events {
      */
     private fun cancelStart() {
         if (cancelled || shown) return
+        calledOff()
         lastRun(this).delete()
         trial?.left()
         trial = null
@@ -292,7 +310,7 @@ class GameActivity : Activity(), Desktop.Events {
                 wine.prepare()
             }
             // Our engine for C#, where it is for this game. Steam's own window and the programs of tests are none.
-            if (!intent.getBooleanExtra(EXTRA_STEAM, false) && !(debuggable && intent.hasExtra(EXTRA_PROGRAM))) {
+            if (!installing && !intent.getBooleanExtra(EXTRA_STEAM, false) && !(debuggable && intent.hasExtra(EXTRA_PROGRAM))) {
                 engine = try {
                     CSharp.launch(this, appId, ::say) { cancelled }
                 } catch (e: CSharp.Refused) {
@@ -372,6 +390,7 @@ class GameActivity : Activity(), Desktop.Events {
         if (debuggable) {
             intent.getStringExtra(EXTRA_PROGRAM)?.let { return it.split('|') to wine.prefix }
         }
+        intent.getStringExtra(EXTRA_INSTALL)?.let { return installerCommand(File(it)) }
         if (intent.getBooleanExtra(EXTRA_STEAM, false)) {
             SteamClient.install(this, wine, ::say)
             return SteamClient.open(this, wine, signIn()) to wine.prefix
@@ -390,6 +409,14 @@ class GameActivity : Activity(), Desktop.Events {
             return SteamClient.play(this, wine, start.program, gameVariables(), start.arguments, start.folder, signIn) to start.folder
         }
         return listOf(Wine.windowsPath(start.program)) + split(start.arguments) + storeArguments to start.folder
+    }
+
+    private fun installerCommand(installer: File): Pair<List<String>, File> {
+        // Test builds can have an installer go by itself.
+        val given = if (debuggable) intent.getStringExtra(EXTRA_INSTALL_ARGUMENTS)?.let(::split).orEmpty() else emptyList()
+        val path = Wine.windowsPath(installer)
+        val command = if (installer.name.endsWith(".msi", ignoreCase = true)) listOf(MSIEXEC, "/i", path) else listOf(path)
+        return command + given to (installer.parentFile ?: wine.prefix)
     }
 
     /** It can carry a sign-in: never logged, and hidden from reports. */
@@ -446,6 +473,8 @@ class GameActivity : Activity(), Desktop.Events {
 
     private fun desktopSize(): Pair<Int, Int> {
         val (width, height) = screenSize()
+        // Few lines, so that an installer's buttons are large enough to be hit.
+        if (installing) return (INSTALL_LINES.toFloat() * width / height / 8).roundToInt() * 8 to INSTALL_LINES
         val lines = when (settings.screen) {
             Screen.AUTO -> autoLines(this)
             Screen.LOW -> 540
@@ -508,7 +537,7 @@ class GameActivity : Activity(), Desktop.Events {
 
         Report.started(this, appId, command.map(Secrets::hide), settings, parts, engine?.said)
         // Steam's own window and the programs of the tests are no game to judge the parts by.
-        if (appId != 0 && !(debuggable && intent.hasExtra(EXTRA_PROGRAM))) {
+        if (appId != 0 && !installing && !(debuggable && intent.hasExtra(EXTRA_PROGRAM))) {
             trial = Parts.begin(this, appId, light != null, steamStarts, engine != null)
             if (!visible) trial?.left()
         }
@@ -522,6 +551,14 @@ class GameActivity : Activity(), Desktop.Events {
                 return@Thread
             }
             Log.i(TAG, "the desktop ended with $code")
+            if (installing) {
+                // An installer often hands over to another program and ends before the work is done.
+                while (WinePrograms.installing()) Thread.sleep(1000)
+                mark(ImportJob.ENDED)
+                lastRun(this).delete()
+                leave()
+                return@Thread
+            }
             trial?.ended()
             light?.finish()
             // The driver normally ends this process by itself. If it is still here, finish the job.
@@ -642,7 +679,7 @@ class GameActivity : Activity(), Desktop.Events {
     /** Adds the time on screen to what the phone knows of a game whose store knows none. */
     @Synchronized
     private fun count() {
-        if (appId >= 0 || !shown) return
+        if (appId >= 0 || installing || !shown) return
         val now = SystemClock.elapsedRealtime()
         val from = countedFrom
         countedFrom = if (visible) now else 0L
@@ -727,7 +764,7 @@ class GameActivity : Activity(), Desktop.Events {
                 topMargin = root.px(4)
             })
         }
-        if (appId < 0) PlayLog.add(this, appId, 0)
+        if (appId < 0 && !installing) PlayLog.add(this, appId, 0)
         count()
         // Once the game is up, so that connecting takes nothing from its start.
         root.postDelayed({ if (!isFinishing) social?.listen() }, LISTEN_AFTER)
@@ -933,6 +970,7 @@ class GameActivity : Activity(), Desktop.Events {
         root.removeCallbacks(closeLibrary)
         // What was put away is not worth bringing back for a game that ends.
         putAway = null
+        calledOff()
         // Only programs that run can be asked to end.
         waitsForPlayer = false
         resumeGame()
@@ -977,6 +1015,7 @@ class GameActivity : Activity(), Desktop.Events {
         // A start that was called off fails as it is torn down, which is nothing to tell.
         if (cancelled) return@runOnUiThread
         failed = true
+        calledOff()
         val log = if (::wine.isInitialized && wine.log.isFile) Secrets.hide(LogFile.end(wine.log)).takeLast(3000) else ""
         Log.e(TAG, "failed: $raw\n$log")
         // This screen says what happened, so the library does not have to.
@@ -1262,6 +1301,10 @@ class GameActivity : Activity(), Desktop.Events {
         private const val EXTRA_VARIABLES = "variables"
         private const val EXTRA_LOOK = "look"
         private const val EXTRA_JOIN = "join"
+        private const val EXTRA_INSTALL = "install"
+        private const val EXTRA_INSTALL_ARGUMENTS = "install_arguments"
+        private const val MSIEXEC = "C:\\windows\\system32\\msiexec.exe"
+        private const val INSTALL_LINES = 600
 
         /** Memory seen by other threads in any order. */
         private val FAST_TRANSLATION = mapOf("GAMEDECK_CPU_STRICT" to "0")
@@ -1331,6 +1374,11 @@ class GameActivity : Activity(), Desktop.Events {
         fun play(context: Context, game: Game, join: String = "") = context.startActivity(
             intent(context, game.name).putExtra(EXTRA_APP, game.appId).putExtra(EXTRA_ART, Images.splashAddress(game))
                 .putExtra(EXTRA_JOIN, join),
+        )
+
+        /** Runs the installer of the game that is being added. */
+        fun install(context: Context, title: String, installer: File) = context.startActivity(
+            intent(context, title).putExtra(EXTRA_APP, OwnRules.PENDING).putExtra(EXTRA_INSTALL, installer.path),
         )
 
         fun openSteam(context: Context) =

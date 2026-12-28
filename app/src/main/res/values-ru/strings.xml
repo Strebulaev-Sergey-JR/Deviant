@@ -824,6 +824,18 @@
     <string name="own_program_row">Программа</string>
     <string name="own_steam_note">Игра использует Steam и может здесь не запуститься.</string>
     <string name="own_saves_here">Сохранения остаются на этом телефоне</string>
+    <string name="own_installer">Установщик</string>
+    <string name="own_installer_note">setup.exe или .msi с файлами рядом</string>
+    <string name="own_install_hint">Для установки нужно примерно втрое больше места, чем занимает игра. Если рядом есть файлы .bin, выберите их все.</string>
+    <string name="own_install_do">Установить</string>
+    <string name="own_which_folder">Какая папка — это игра?</string>
+    <string name="own_point">Какая программа запускает игру?</string>
+    <string name="own_error_nothing">Установщик ничего не добавил. Запустите его снова или отмените.</string>
+    <string name="own_error_point">Выберите программу в папке игры</string>
+    <string name="own_error_not_installer">Среди этих файлов нет установщика. Выберите setup.exe или .msi.</string>
     <string name="own_error_too_big">Файлов слишком много, или они больше, чем заявлено.</string>
     <string name="own_where">Игра скопируется в память приложения.</string>
+    <string name="own_install_question">Установщик был закрыт. Он успел закончить?</string>
+    <string name="own_install_yes">Успел</string>
+    <string name="own_install_no">Нет, отменить</string>
 </resources>
