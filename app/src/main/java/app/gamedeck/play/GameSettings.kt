@@ -78,6 +78,7 @@ data class GameSettings(
     val padButtons: String = "",
     val stretch: Boolean = false,
     val showFps: Boolean = false,
+    val showMemory: Boolean = false,
     val textures: Textures = Textures.AUTO,
     val direct3d: Direct3D = Direct3D.AUTO,
     val translator: Translator = Translator.AUTO,
@@ -114,6 +115,7 @@ data class GameSettings(
             .put("padButtons", padButtons)
             .put("stretch", stretch)
             .put("showFps", showFps)
+            .put("showMemory", showMemory)
             .put("startSteam", steam)
             .put("textures", textures.name)
             .put(DIRECT3D, direct3d.name)
@@ -164,6 +166,7 @@ data class GameSettings(
                 padButtons = json.optString("padButtons"),
                 stretch = json.optBoolean("stretch"),
                 showFps = json.optBoolean("showFps"),
+                showMemory = json.optBoolean("showMemory"),
                 steam = json.optBoolean("startSteam", true),
                 textures = json.one("textures", d.textures),
                 direct3d = json.one(DIRECT3D, if (json.optString("direct3d") == Direct3D.OWN.name) Direct3D.OWN else d.direct3d),

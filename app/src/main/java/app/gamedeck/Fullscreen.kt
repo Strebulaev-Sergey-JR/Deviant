@@ -49,7 +49,7 @@ private fun Activity.keepClearOfCamera() {
 private fun View.fit(insets: WindowInsets) {
     val cutout = insets.displayCutout
     val left = cutout?.safeInsetLeft ?: 0
-    val top = cutout?.safeInsetTop ?: 0
+    val top = cameraRoom(cutout?.safeInsetTop ?: 0)
     val right = cutout?.safeInsetRight ?: 0
     // The window is drawn edge to edge, so it is not shrunk for the keyboard: the content is.
     val keyboard = maxOf(insets.getInsets(WindowInsets.Type.ime()).bottom, covered())
@@ -67,5 +67,13 @@ private fun View.covered(): Int {
     val under = at[1] + height - seen.bottom
     return if (under > height / 4) under else 0
 }
+
+/**
+ * How much of the top is kept free for a camera that takes [inset]. Some phones name far more than
+ * their camera needs, and every page then begins under an empty band.
+ */
+fun View.cameraRoom(inset: Int) = minOf(inset, px(MOST_CAMERA_ROOM))
+
+private const val MOST_CAMERA_ROOM = 36
 
 private const val WATCHED = "watched"

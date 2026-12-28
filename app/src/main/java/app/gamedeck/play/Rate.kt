@@ -4,7 +4,6 @@ import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.SystemClock
 import android.view.Display
-import app.amphora.sdk.internal.driver.WineDriver
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -35,7 +34,7 @@ class Rate(context: Context, private val limit: FrameLimit) {
     /** What Windows is told of the screen, once, as the game starts. */
     val forWindows = now.roundToInt()
 
-    private val times = LongArray(FRAMES)
+    private var seen = 0L
     private var pace = 0f
     private var steady = 0
     private var uneven = 0
@@ -48,9 +47,9 @@ class Rate(context: Context, private val limit: FrameLimit) {
 
     /** Frames a second lately, or 0 when there were too few to tell. */
     private fun frames(): Float {
-        val count = WineDriver.wine_drain_presents(times)
-        val passed = if (count < LEAST_FRAMES) 0L else times[count - 1] - times[0]
-        return if (passed <= 0) 0f else (count - 1) * 1e9f / passed
+        val times = Frames.after(seen)
+        seen = times.lastOrNull() ?: seen
+        return if (times.size < LEAST_FRAMES) 0f else Frames.rate(times)
     }
 
     /** To be called every few seconds. True when the screen is to be asked for something else, see [now]. */
@@ -81,8 +80,6 @@ class Rate(context: Context, private val limit: FrameLimit) {
     }
 
     private companion object {
-        /** As many as the driver remembers. */
-        const val FRAMES = 128
         const val LEAST_FRAMES = 20
         const val SLOWEST = 58f
         const val STEADY = 2

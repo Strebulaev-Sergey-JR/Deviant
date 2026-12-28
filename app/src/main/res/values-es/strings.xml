@@ -164,7 +164,6 @@
     <string name="sign_in_again">Iniciar sesión de nuevo</string>
     <string name="anti_cheat_warning">Jugar en línea podría hacer que veten tu cuenta de %3$s en %1$s. El juego está protegido por %2$s, que puede tomar un teléfono por un PC manipulado, y puede que no arranque.</string>
     <string name="warn_memory">En PC pide %1$d GB de RAM. Este teléfono tiene %2$d GB y Android usa una parte. El juego puede cerrarse.</string>
-    <string name="warn_direct3d12">Usa Direct3D 12. Estos juegos a menudo no arrancan en un teléfono.</string>
     <string name="play_anyway">Jugar de todos modos</string>
     <string name="launch_settings">Ajustes de inicio</string>
     <string name="group_picture">Imagen</string>
@@ -332,7 +331,7 @@
     <string name="update_facts">Versión %1$s\nTamaño de descarga: %2$s</string>
     <string name="update_new">Novedades</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">Epic Games Store y GOG: inicia sesión, ve todos tus juegos en una biblioteca, descárgalos y juega</string>
+    <string name="release_notes">Menú del juego: a toda altura, contadores de FPS y memoria al instante, ajustes de inicio desde el juego</string>
     <string name="release_notes_file">notes-es.txt</string>
     <string name="install">Instalar</string>
     <string name="open_settings">Abrir ajustes</string>
@@ -348,6 +347,9 @@
     <string name="preset_own_note">Has cambiado ajustes a mano</string>
     <string name="option_frame_limit_note">Un límite menor gasta menos batería y calienta menos</string>
     <string name="option_fps_note">Un número en la esquina: cuanto más alto, más fluido</string>
+    <string name="option_memory">Contador de memoria</string>
+    <string name="option_memory_note">Memoria del teléfono en uso, en la esquina</string>
+    <string name="menu_next_start">Se aplica en el próximo inicio del juego</string>
     <string name="controls_note">Lo que se dibuja sobre el juego</string>
     <string name="touch_note">Lo que hace un dedo en la pantalla</string>
     <string name="option_program_note">Cámbialo si se abre un lanzador o nada</string>

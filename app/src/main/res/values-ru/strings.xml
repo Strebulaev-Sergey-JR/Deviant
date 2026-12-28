@@ -164,7 +164,6 @@
     <string name="sign_in_again">Войти снова</string>
     <string name="anti_cheat_warning">За игру по сети аккаунт %3$s могут заблокировать в %1$s. Игра защищена античитом %2$s: он может принять телефон за подмену ПК, и игра может не запуститься.</string>
     <string name="warn_memory">На ПК игре нужно %1$d ГБ памяти. В телефоне %2$d ГБ, и часть занимает Android. Игра может закрыться.</string>
-    <string name="warn_direct3d12">Использует Direct3D 12. Такие игры на телефоне часто не запускаются.</string>
     <string name="play_anyway">Всё равно играть</string>
     <string name="launch_settings">Настройки запуска</string>
     <string name="group_picture">Графика</string>
@@ -332,7 +331,7 @@
     <string name="update_facts">Версия %1$s\nРазмер загрузки: %2$s</string>
     <string name="update_new">Что нового</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">Epic Games Store и GOG: вход, все игры в одной библиотеке, скачивание и запуск</string>
+    <string name="release_notes">Меню игры: во всю высоту, счётчики FPS и памяти включаются сразу, настройки запуска прямо из игры</string>
     <string name="release_notes_file">notes-ru.txt</string>
     <string name="install">Установить</string>
     <string name="open_settings">Открыть настройки</string>
@@ -348,6 +347,9 @@
     <string name="preset_own_note">Настройки изменены вручную</string>
     <string name="option_frame_limit_note">Ограничение снижает нагрев и расход батареи</string>
     <string name="option_fps_note">Показывает кадры в секунду в углу экрана</string>
+    <string name="option_memory">Счётчик памяти</string>
+    <string name="option_memory_note">Занятая память телефона в углу экрана</string>
+    <string name="menu_next_start">Подействует при следующем запуске игры</string>
     <string name="controls_note">Кнопки поверх игры</string>
     <string name="touch_note">Как касания управляют курсором</string>
     <string name="option_program_note">Смените, если открывается лаунчер или ничего</string>

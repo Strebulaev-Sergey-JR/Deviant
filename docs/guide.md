@@ -30,8 +30,8 @@ connected later in **Settings**. GOG and Epic are signed in to on their own page
 2. Tap **Play**. The first start of the first game also downloads Windows support and takes a few
    minutes.
 
-The game's page warns you before the start if the game has anti-cheat, asks for more memory than the
-phone has, or uses Direct3D 12.
+The game's page warns you before the start if the game has anti-cheat or asks for more memory than the
+phone has.
 
 ## While playing
 

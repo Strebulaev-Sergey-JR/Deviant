@@ -14,6 +14,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.widget.TextView
+import app.gamedeck.cameraRoom
 import app.gamedeck.R
 import app.gamedeck.Session
 import app.gamedeck.SessionStore
@@ -116,7 +117,7 @@ class GameChat(private val game: GameActivity, private val root: FrameLayout) {
     private fun top(width: Int) = FrameLayout.LayoutParams(width, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
         // Under the way into the menu, and clear of the camera.
         val cut = root.rootWindowInsets?.getInsets(WindowInsets.Type.displayCutout())
-        topMargin = root.px(48) + (cut?.top ?: 0)
+        topMargin = root.px(48) + root.cameraRoom(cut?.top ?: 0)
     }
 
     private var picking: ((Uri) -> Unit)? = null

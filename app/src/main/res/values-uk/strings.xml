@@ -164,7 +164,6 @@
     <string name="sign_in_again">Увійти знову</string>
     <string name="anti_cheat_warning">За гру в мережі акаунт %3$s можуть заблокувати в %1$s. Гру захищає %2$s: він може вважати телефон підміною ПК, і гра може не запуститися.</string>
     <string name="warn_memory">На ПК грі потрібно %1$d ГБ пам’яті. У телефоні %2$d ГБ, і частину займає Android. Гра може закритися.</string>
-    <string name="warn_direct3d12">Використовує Direct3D 12. Такі ігри на телефоні часто не запускаються.</string>
     <string name="play_anyway">Усе одно грати</string>
     <string name="launch_settings">Налаштування запуску</string>
     <string name="group_picture">Зображення</string>
@@ -332,7 +331,7 @@
     <string name="update_facts">Версія %1$s\nРозмір завантаження: %2$s</string>
     <string name="update_new">Що нового</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">Epic Games Store і GOG: вхід, усі ігри в одній бібліотеці, завантаження й запуск</string>
+    <string name="release_notes">Меню гри: на всю висоту, лічильники FPS і пам’яті вмикаються одразу, налаштування запуску прямо з гри</string>
     <string name="release_notes_file">notes-uk.txt</string>
     <string name="install">Установити</string>
     <string name="open_settings">Відкрити налаштування</string>
@@ -348,6 +347,9 @@
     <string name="preset_own_note">Ти змінював налаштування вручну</string>
     <string name="option_frame_limit_note">Менше кадрів — менше витрата батареї та нагрів</string>
     <string name="option_fps_note">Число в кутку: що більше, то плавніше йде гра</string>
+    <string name="option_memory">Лічильник пам’яті</string>
+    <string name="option_memory_note">Зайнята пам’ять телефона в кутку екрана</string>
+    <string name="menu_next_start">Подіє під час наступного запуску гри</string>
     <string name="controls_note">Що намальовано поверх гри</string>
     <string name="touch_note">Що робить палець на екрані</string>
     <string name="option_program_note">Зміни, якщо відкривається лаунчер або нічого</string>
