@@ -191,7 +191,7 @@ bool Scene::next(bool any, bool apart) {
     without_ = any ? 0 : std::min(without_ + 1, 1000u);
     if (without_ && without_ < 300) return false;
     // When the text is part of the scene it has to stay readable.
-    lowest_ = without_ ? 0 : apart ? Level::COUNT - 1 : 1;
+    lowest_ = without_ ? 0 : apart ? Level::COUNT - 1 : Level::TEXT;
     const uint32_t level = without_ ? 0 : fixed_ >= 0 ? uint32_t(fixed_) : std::min(steps_.now(), lowest_);
     if (level == level_) return false;
     level_ = level;

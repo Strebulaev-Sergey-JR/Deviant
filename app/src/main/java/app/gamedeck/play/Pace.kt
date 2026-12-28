@@ -128,7 +128,9 @@ object Pace {
             if (parts.size < 5) return@map "out ${millis(parts.last().toLongOrNull() ?: 0L)}"
             val (size, colours, depth, draws, time) = parts
             val does = draws.substringAfter('{', "").removeSuffix("}").let { if (it.isEmpty()) "" else "($it)" }
-            val what = if (colours == "larger") "grow:$depth" else "${draws.substringBefore('{')}d$does"
+            // What it draws into, whether that is cleared, loaded or new at first, and whether it is kept.
+            val into = "[$colours${if (depth == "none") "" else " depth $depth"}]"
+            val what = if (colours == "larger") "grow:$depth" else "${draws.substringBefore('{')}d$does $into"
             "$size $what ${millis(time.toLongOrNull() ?: 0L)}"
         }
         val counted = ArrayList<Pair<String, Int>>()
