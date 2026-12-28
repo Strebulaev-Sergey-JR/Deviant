@@ -86,6 +86,7 @@ object Course {
                     line += "; keeper: ${(now.wrote - before.wrote) * 1000 / 1024 / passed} MB/s written, ${(now.busy - before.busy) * 100 / passed}% at the disk, " +
                         "${kept("wrote") shr 10} MB in all, ${kept("gap")} ms between writes${if (kept("crowded") == 1L) ", no room to compress" else ""}, " +
                         "${kept("partly") shr 10} MB partly compressed, read ${kept("read") shr 10} MB in large pieces, ${kept("alike") shr 10} of it in step with the file"
+                    Savings.paced(keeper).let { if (it.isNotEmpty()) line += "; $it" }
                 }
             }
             val open = open(context, process, appId)

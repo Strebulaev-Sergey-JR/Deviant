@@ -71,6 +71,15 @@ object Savings {
         return before.all { (pid, count) -> (now[pid] ?: Long.MAX_VALUE) > count }
     }
 
+    /** How often and how long what loads was held back for the disk, see native/wine/pace-loading.patch. */
+    fun paced(s: Map<String, Long>): String {
+        val times = s["paced_times"] ?: 0L
+        val gave = s["paced_gave"] ?: 0L
+        if (times == 0L && gave == 0L) return ""
+        val who = s.entries.filter { it.key.startsWith("by:") }.sortedByDescending { it.value }.joinToString { "${it.key.substring(3)} ${it.value} ms" }
+        return "held back $times times, ${s["paced_read"] ?: 0L} ms after reading, ${s["paced_take"] ?: 0L} ms taking memory, gave up $gave times ($who)"
+    }
+
     private fun numbers(file: File): Map<String, Long> = try {
         file.readText().trim().split(' ').chunked(2).filter { it.size == 2 }.associate { (name, number) -> name to (number.toLongOrNull() ?: 0L) }
     } catch (e: IOException) {
