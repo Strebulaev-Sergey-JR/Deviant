@@ -57,7 +57,7 @@ class DemoActivity : Activity() {
             File(folder, "$id/Adventure.exe").writeText("")
             File(folder, "$id.done").writeText("")
             File(filesDir, "played").mkdirs()
-            File(filesDir, "played/$id").writeText("600\n$now")
+            File(filesDir, "played/$id").writeText("600\n${now + 60}")
         }
         Downloads.publish(Download(413150, "Stardew Valley", 210_000_000, 640_000_000))
         SteamPage.stand = { DemoTalks() }
