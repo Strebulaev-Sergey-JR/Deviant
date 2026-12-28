@@ -55,6 +55,7 @@ struct Chunk {
     std::map<VkDeviceSize, VkDeviceSize> free;  // from an offset to a length
     VkDeviceSize used = 0;
     bool alone = false;  // made for one resource, and gone with it
+    bool little = false;  // of textures too small to be put away or moved
     bool leaving = false;  // about to be emptied: nothing new goes here
     ULONGLONG emptySince = 0;
     // All of it as one buffer, once there are places for buffers in it.
