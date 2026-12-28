@@ -231,6 +231,7 @@
     <string name="step_download">Windows-Unterstützung wird geladen: %1$d %%</string>
     <string name="step_unpack">Wird entpackt…</string>
     <string name="step_csharp">der Code dieses Spiels wird für Deviants eigene Engine übersetzt. Das dauert einmalig einige Minuten</string>
+    <string name="error_csharp">Deviants eigene Engine kann dieses Spiel noch nicht ausführen, deshalb startet es nicht.</string>
     <string name="step_steam_download">Steam wird geladen…</string>
     <string name="step_steam_install">Steam wird installiert…</string>
     <string name="signing_in_steam">Anmeldung bei Steam…</string>

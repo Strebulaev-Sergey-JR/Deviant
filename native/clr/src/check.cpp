@@ -1,6 +1,7 @@
 #include "check.h"
 
 #include <algorithm>
+#include <atomic>
 #include <deque>
 #include <set>
 #include <unordered_set>
@@ -106,6 +107,28 @@ private:
     }
 };
 
+// Where the check is just now, written beside the verdict every few seconds by a thread of its own:
+// of one that does not come to an end it says whether it goes slowly or stands, and at what.
+std::atomic<Method*> at{nullptr};
+std::atomic<u32> done{0};
+std::atomic<bool> watching{false};
+std::string progressFile;
+
+void watch(void*) {
+    const u64 begun = sys::ticks();
+    Method* last = nullptr;
+    u64 since = begun;
+    while (watching) {
+        sys::sleep(5000);
+        Method* const now = at;
+        const u64 time = sys::ticks();
+        if (now != last) { last = now; since = time; }
+        if (!now || !watching) continue;
+        const std::string text = format("%u methods after %llu s, at %s for %llu s\n", done.load(), static_cast<unsigned long long>((time - begun) / 10000000), nameOf(now, true).c_str(), static_cast<unsigned long long>((time - since) / 10000000));
+        sys::writeFile(progressFile.c_str(), text.data(), text.size());
+    }
+}
+
 // Compiles a game in two rounds. What the player can start and all that this gets to is compiled the
 // way it will run, with each choice of types. Everything else in the game is compiled as well, since
 // a game may get there in ways nobody can see from outside, but once for all choices that are alike:
@@ -147,8 +170,10 @@ public:
             std::string why;
             // With types chosen for the verdict alone, the code would hardly ever be of use.
             const bool keeps = exact || (!method->cls->definition && !method->arguments);
+            at = method;
             if (!prepare(method, keeps ? &store : nullptr, needs, &why)) { failed.push_back(why + chain(method)); continue; }
             methods++;
+            done = methods;
             follow(method, needs, exact);
         }
     }
@@ -461,6 +486,9 @@ bool prepareGame(const char* managed, const char* player, const char* folder) {
     const std::string code = std::string(folder) + "/code", from = sys::fullPath(managed);
     course = new Course{std::string(folder) + "/verdict", "the player", {stepsOf(from)}};
     course->tell();
+    progressFile = std::string(folder) + "/progress";
+    watching = true;
+    sys::start(watch, nullptr, 256 << 10);
     noteSink = [](const char* text) {
         if (course->notes.size() < 50) course->notes.push_back(text);
         course->tell();
@@ -481,6 +509,7 @@ bool prepareGame(const char* managed, const char* player, const char* folder) {
             course->now += ", as it took more than half of the free memory";
             course->tell();
             noteSink = nullptr;
+            watching = false;
             return false;
         };
         std::vector<std::pair<std::string, Assembly*>> game;
@@ -519,6 +548,7 @@ bool prepareGame(const char* managed, const char* player, const char* folder) {
         write(report, "absent", unknown);
     }
     noteSink = nullptr;
+    watching = false;
     return sys::writeFile(course->verdict.c_str(), report.data(), report.size()) && startsWith(report.c_str(), "yes");
 }
 

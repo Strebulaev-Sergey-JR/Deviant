@@ -231,6 +231,7 @@
     <string name="step_download">Pobieranie obsługi Windows: %1$d%%</string>
     <string name="step_unpack">Rozpakowywanie…</string>
     <string name="step_csharp">tłumaczenie kodu tej gry dla własnego silnika Deviant. Potrwa to kilka minut, tylko raz</string>
+    <string name="error_csharp">Własny silnik Deviant nie potrafi jeszcze uruchomić tej gry, więc się nie włącza.</string>
     <string name="step_steam_download">Pobieranie Steam…</string>
     <string name="step_steam_install">Instalowanie Steam…</string>
     <string name="signing_in_steam">Logowanie do Steam…</string>

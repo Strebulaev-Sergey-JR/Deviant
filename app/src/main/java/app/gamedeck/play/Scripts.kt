@@ -38,6 +38,18 @@ class Scripts(val name: String, val engine: File, val code: File, val player: Fi
             return Scripts(program.nameWithoutExtension, engine, code, Unity.find(folder, "UnityPlayer.dll") ?: program)
         }
 
+        /** Whether a game brings an engine for C# that [of] is not for: it must not run with that one. */
+        fun foreign(program: File): Boolean {
+            val folder = program.parentFile ?: return false
+            // .NET of its own.
+            if (Unity.find(folder, "coreclr.dll") != null) return true
+            val data = Unity.find(folder, program.nameWithoutExtension + "_Data") ?: return false
+            return Unity.find(data, "Managed")?.isDirectory == true && of(program) == null
+        }
+
+        /** Whether a [verdict] is of a check that did not get to its end. */
+        fun unfinished(verdict: List<String>) = verdict.getOrNull(1)?.startsWith(STOPPED) == true
+
         private fun machine(library: File): Int = try {
             RandomAccessFile(library, "r").use { file ->
                 fun two() = file.read() or (file.read() shl 8)

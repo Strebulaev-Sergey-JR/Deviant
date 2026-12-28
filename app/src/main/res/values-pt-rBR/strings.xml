@@ -231,6 +231,7 @@
     <string name="step_download">Baixando o suporte ao Windows: %1$d%%</string>
     <string name="step_unpack">Descompactando…</string>
     <string name="step_csharp">traduzindo o código deste jogo para o motor próprio do Deviant. Leva alguns minutos, uma única vez</string>
+    <string name="error_csharp">O motor próprio do Deviant ainda não consegue rodar este jogo, por isso ele não inicia.</string>
     <string name="step_steam_download">Baixando o Steam…</string>
     <string name="step_steam_install">Instalando o Steam…</string>
     <string name="signing_in_steam">Entrando no Steam…</string>

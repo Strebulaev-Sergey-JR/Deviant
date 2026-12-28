@@ -66,6 +66,7 @@ constexpr bool WINDOWS = true;
 #else
 constexpr bool WINDOWS = false;
 #endif
+std::string moduleAt(u64 address);           // the library an address is in, and how far into it, "" when in none
 std::string osVersion();
 std::string userName();
 std::string machineName();

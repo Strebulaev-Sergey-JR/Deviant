@@ -231,6 +231,7 @@
     <string name="step_download">Завантажуємо підтримку Windows: %1$d %%</string>
     <string name="step_unpack">Розпаковуємо…</string>
     <string name="step_csharp">перекладаємо код цієї гри для власного рушія Deviant. Це один раз займе кілька хвилин</string>
+    <string name="error_csharp">Власний рушій Deviant поки не може запустити цю гру, тому вона не запускається.</string>
     <string name="step_steam_download">Завантажуємо Steam…</string>
     <string name="step_steam_install">Встановлюємо Steam…</string>
     <string name="signing_in_steam">Входимо в Steam…</string>

@@ -1,5 +1,6 @@
 // Compiles a game's C# code before its first start, and finds out whether our engine can run it.
-// Usage: clr-prepare.exe ENGINE.dll MANAGED_FOLDER UnityPlayer.dll RESULT_FOLDER
+// Usage: clr-prepare.exe ENGINE.dll MANAGED_FOLDER UnityPlayer.dll RESULT_FOLDER [waited]
+// With "waited" somebody waits for it, and it runs on whichever cores are free.
 // The result is in the folder's file "verdict", whose first line is "yes" or "no". It says no until
 // everything is done. When there is none, nothing was even begun, and that is a no as well.
 // It ends with 0 for a yes, 1 for a no, 2 when it was called wrongly, 3 when there is no engine,
@@ -9,7 +10,7 @@
 #include <cstdlib>
 #include <string>
 
-constexpr DWORD MOST_MINUTES = 15;
+constexpr DWORD MOST_MINUTES = 45;
 
 static std::string narrow(const wchar_t* text) {
     std::string out(size_t(WideCharToMultiByte(CP_UTF8, 0, text, -1, nullptr, 0, nullptr, nullptr)), 0);
@@ -41,10 +42,10 @@ static void takeSlowCores() {
 }
 
 int wmain(int count, wchar_t** all) {
-    if (count != 5) return 2;
+    if (count != 5 && count != 6) return 2;
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-    takeSlowCores();
+    if (count == 5) takeSlowCores();
     // Whatever happens, it ends by itself. The verdict says by then how far it got.
     CloseHandle(CreateThread(nullptr, 0, [](void*) -> DWORD {
         Sleep(MOST_MINUTES * 60 * 1000);

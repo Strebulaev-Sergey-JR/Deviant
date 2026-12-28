@@ -431,6 +431,15 @@ static void onSignal(int signal, siginfo_t* about, void* context) {
     sigaction(signal, &older[signal == SIGBUS], nullptr);
 }
 void describeCode(bool (*)(u64, FramedCode*)) {}   // nobody walks over it here
+std::string moduleAt(u64 address) {
+    Dl_info found;
+    if (!dladdr(reinterpret_cast<void*>(address), &found) || !found.dli_fname) return "";
+    const char* const last = strrchr(found.dli_fname, '/');
+    char offset[32];
+    snprintf(offset, sizeof(offset), "+%llx", static_cast<unsigned long long>(address - u64(uintptr_t(found.dli_fbase))));
+    return "(" + std::string(last ? last + 1 : found.dli_fname) + offset + ")";
+}
+
 void onFault(bool (*handler)(Registers&, Fault, u64)) {
     faultHandler = handler;
     struct sigaction action = {};

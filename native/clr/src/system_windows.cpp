@@ -328,6 +328,17 @@ void describeCode(bool (*find)(u64, FramedCode*)) {
     const u64 from = u64(uintptr_t(codeStart()));
     RtlInstallFunctionTableCallback(from | 3, from, DWORD(codeEnd() - codeStart()), describe, nullptr, nullptr);
 }
+std::string moduleAt(u64 address) {
+    HMODULE module = nullptr;
+    wchar_t name[MAX_PATH] = L"";
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<const wchar_t*>(address), &module)) return "";
+    GetModuleFileNameW(module, name, MAX_PATH);
+    const wchar_t* const last = wcsrchr(name, L'\\');
+    char offset[32];
+    snprintf(offset, sizeof(offset), "+%llx", static_cast<unsigned long long>(address - u64(uintptr_t(module))));
+    return "(" + narrow(last ? last + 1 : name) + offset + ")";
+}
+
 void onFault(bool (*handler)(Registers&, Fault, u64)) {
     faultHandler = handler;
     AddVectoredExceptionHandler(1, onException);

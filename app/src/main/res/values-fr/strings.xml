@@ -231,6 +231,7 @@
     <string name="step_download">Téléchargement de la prise en charge de Windows : %1$d %%</string>
     <string name="step_unpack">Décompression…</string>
     <string name="step_csharp">traduction du code de ce jeu pour le moteur de Deviant. Cela prend quelques minutes, une seule fois</string>
+    <string name="error_csharp">Le moteur de Deviant ne peut pas encore faire tourner ce jeu, il ne démarre donc pas.</string>
     <string name="step_steam_download">Téléchargement de Steam…</string>
     <string name="step_steam_install">Installation de Steam…</string>
     <string name="signing_in_steam">Connexion à Steam…</string>
