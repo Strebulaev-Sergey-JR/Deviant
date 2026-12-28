@@ -11,6 +11,8 @@
  *
  * Those moments must not come many at once, or a picture is late. So how fast pages come back is
  * watched all the time, and when it is too fast only what the program never wanted back is tried.
+ * The disk is written to as fast as the phone takes it: after each batch the thread stays away for
+ * longer when the batch or its own waking was late, and for less when both were on time.
  * How hurried all this is depends on how much memory the phone has left, and with a quarter of it
  * free nothing is tried at all. And when the program goes
  * on after it was stopped, what it had in memory is brought back before it asks.
@@ -74,6 +76,11 @@
 #define COLD_ROOM   16384u               /* pieces for the disk in one go */
 #define IN_A_ROUND  1024u                /* and how many of them are written in a round */
 #define CROWDED_IN_A_ROUND 4096u         /* when there is hardly room left for compressed memory */
+#define GAP_FIRST   200u                 /* milliseconds between two batches for the disk, to begin with */
+#define GAP_LEAST   20u
+#define GAP_MOST    2000u
+#define SLOW        250                  /* a batch that took so long found the phone busy */
+#define LATE        60                   /* and so did a sleep that ended this much after its time */
 #define MOST_AREAS  40000                /* the kernel allows a process 65530 */
 
 enum { FRESH, USED, TRIED, PROBED };     /* what is known of a piece */
@@ -127,6 +134,7 @@ static int file = -1, pagemap_fd = -1, reclaim_fd = -1;
 static ino_t file_inode;
 static int64_t may_write;                /* bytes this program may still write */
 static uint64_t wrote;
+static uint64_t read_large, read_alike;  /* bytes read from files in large pieces, and see keeper_read() */
 static int pace = 5000;                  /* a round, in milliseconds */
 static unsigned int now;                 /* the round */
 static unsigned int rests;               /* how often all was put away at once */
@@ -136,6 +144,8 @@ static int hurried;                      /* a test, which has no time for the pa
 /* Whether the room for compressed memory is nearly taken. A phone ends programs then, however much
  * else it has: what is here has to go to the disk, and fast. */
 static int crowded;
+static int tight;                        /* whether a batch in memory at once is already much */
+static unsigned int gap = GAP_FIRST;     /* between two batches, as the phone has been bearing them */
 static int calm;                         /* rounds in which nothing is tried that came back before */
 static int away;                         /* rounds in which HERE stays, since all was put away */
 static int64_t last_sign;                /* when this thread was last seen to be alive */
@@ -178,6 +188,34 @@ static void sign_of_life(void)
 
     if (last_sign && time - last_sign > STOPPED) was_stopped = 1;
     last_sign = time;
+}
+
+/* Stays away after a batch that [took] so long, and finds out from that and from how late it wakes
+ * how long to stay away the next time. */
+static void give_way( int64_t took )
+{
+    const int64_t from = milliseconds();
+    unsigned int left = hurried ? 1 : gap;
+    int64_t late;
+
+    while (left)
+    {
+        const unsigned int part = left > 200 ? 200 : left;
+
+        sign_of_life();
+        rest( part );
+        left -= part;
+    }
+    late = milliseconds() - from - (hurried ? 1 : gap);
+    sign_of_life();
+    if (took > SLOW || late > LATE) gap = gap * 2 < GAP_MOST ? gap * 2 : GAP_MOST;
+    else
+    {
+        /* never more of the time at the disk than away from it */
+        unsigned int least = took > GAP_LEAST ? took : GAP_LEAST;
+        gap -= gap / 8;
+        if (gap < least) gap = least;
+    }
 }
 
 /* How often a page was not in memory and had to be brought back. */
@@ -250,6 +288,15 @@ int keeper_moves( const void *addr )
 {
     struct piece *piece = file == -1 ? NULL : find_piece( (uintptr_t)addr, 0 );
     return piece && (__atomic_load_n( &piece->state, __ATOMIC_ACQUIRE ) & EVER);
+}
+
+/* How much of what a program reads could be pages of the file in place of a copy: that needs the
+ * memory to lie in its pages as what is read lies in the file's. Only told, for the report. */
+void keeper_read( const void *buffer, uint64_t offset, size_t size )
+{
+    if (size < PIECE) return;
+    __atomic_add_fetch( &read_large, size, __ATOMIC_RELAXED );
+    if (!(((uintptr_t)buffer ^ offset) & (PAGE - 1))) __atomic_add_fetch( &read_alike, size, __ATOMIC_RELAXED );
 }
 
 /* Has memory compressed. Kernels before 5.4 cannot be asked with madvise(), but those of many
@@ -368,6 +415,7 @@ static int left_of_memory(void)
     if ((at = strstr( text, "SwapTotal:" ))) number( at + strspn( at, "SwapTotal: " ), &swap, 10 );
     if ((at = strstr( text, "SwapFree:" ))) number( at + strspn( at, "SwapFree: " ), &swap_free, 10 );
     crowded = swap && swap_free < swap / 3;
+    tight = available && available < total / 10;
     if (crowded || (available && available < total / 6)) return SHORT;
     /* With a quarter of it free nothing is won by having less in it, and what is taken out costs
      * time when it is needed again. */
@@ -623,7 +671,7 @@ static void look( const struct area *area, struct round_counts *counts, size_t *
             {
                 /* One page tells nearly as much as all of them, and costs next to nothing if the
                  * program wants it back: a game may be using this in every picture. */
-                if (!is_due( piece->round ) || !*budget || (calm && piece->level)) continue;
+                if (!is_due( piece->round ) || !*budget || (calm && piece->level) || crowded) continue;
                 k = (addr / PIECE * 7 + now) % PAGES;
                 while (!(pagemap[i + k] & PRESENT)) k = (k + 1) % PAGES;
                 if (!put_out( addr + k * PAGE, PAGE )) continue;
@@ -648,6 +696,8 @@ static void look( const struct area *area, struct round_counts *counts, size_t *
                     continue;
                 }
             }
+            /* What is compressed already goes to the disk. More of it would have no room. */
+            if (wait && crowded) continue;
             if (*budget < present) continue;
             *budget -= present;
             counts->tried += present;
@@ -722,6 +772,9 @@ static void bring_back(void)
     unsigned int count = 0, step, page;
     int i, k;
 
+    /* Where there is no room, what comes back pushes out what is in use: it comes when asked for. */
+    left_of_memory();
+    if (crowded) return;
     setpriority( PRIO_PROCESS, 0, 0 );
     for (step = 1; step < sizeof(levels) && (levels[step] || left_of_memory() != SHORT); step++)
     {
@@ -759,8 +812,10 @@ done:
 /* What the app shows of each program. */
 static void tell( const struct round_counts *counts, size_t kept )
 {
-    int fd, count = snprintf( text, 256, "held %zu compressed %zu disk %zu left %lld rests %u way %d wrote %llu crowded %d\n", counts->held * 4,
-                              counts->compressed * 4, kept * 64, (long long)(may_write >> 10), rests, way, (unsigned long long)(wrote >> 10), crowded );
+    int fd, count = snprintf( text, 256, "held %zu compressed %zu disk %zu left %lld rests %u way %d wrote %llu crowded %d gap %u read %llu alike %llu\n", counts->held * 4,
+                              counts->compressed * 4, kept * 64, (long long)(may_write >> 10), rests, way, (unsigned long long)(wrote >> 10), crowded, gap,
+                              (unsigned long long)(__atomic_load_n( &read_large, __ATOMIC_RELAXED ) >> 10),
+                              (unsigned long long)(__atomic_load_n( &read_alike, __ATOMIC_RELAXED ) >> 10) );
 
     if ((fd = open( state_name, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600 )) == -1) return;
     if (write( fd, text, count ) == count && ftruncate( fd, count )) {}
@@ -809,6 +864,7 @@ static void *keep( void *arg )
         /* the program is busy bringing things back: that is what stutters */
         if (strain > MOST_BACK)
         {
+            gap = gap * 2 < GAP_MOST ? gap * 2 : GAP_MOST;
             budget = budget / 4;
             calm = 2;
         }
@@ -830,12 +886,22 @@ static void *keep( void *arg )
         if (memory != PLENTY && lines < MOST_AREAS && has_room( cold_count * PIECE ))
         {
             const size_t most_now = crowded ? CROWDED_IN_A_ROUND : IN_A_ROUND;
+            const int64_t began = milliseconds();
+            size_t count;
 
-            /* not all at once: the disk is the game's too, though less so when it would be ended */
-            for (i = 0; i < cold_count && i < most_now && may_write > BATCH * PIECE; i += BATCH)
+            /* The disk and the processor are the game's too: as much as the phone bears, and after a
+             * while the program is looked at again. */
+            for (i = 0; i < cold_count && i < most_now && may_write > BATCH * PIECE; i += count)
             {
-                move( cold + i, cold_count - i < BATCH ? cold_count - i : BATCH );
-                rest( crowded ? 2 : 20 );
+                const int64_t from = milliseconds();
+
+                if (!hurried && from - began >= pace) break;
+                /* what is written is in memory once more while it is */
+                count = tight ? BATCH / 4 : BATCH;
+                if (count > cold_count - i) count = cold_count - i;
+                move( cold + i, count );
+                give_way( milliseconds() - from );
+                if (asked_to_rest && *asked_to_rest != rest_seen) break;
             }
         }
         tell( &counts, kept );
@@ -846,7 +912,7 @@ static void *keep( void *arg )
 
         /* tried in vain: the program is using most of it, so there is no hurry */
         if (counts.back * 2 > given) budget /= 2;
-        else if (!calm && counts.back * 8 < given && budget < 65536) budget *= 2;
+        else if (!calm && !crowded && counts.back * 8 < given && budget < 65536) budget *= 2;
         /* no way to have memory compressed on this phone */
         if (now > 8 && memory != PLENTY && counts.held > 4096 && !counts.compressed && !kept && ++idle > 40)
         {

@@ -278,7 +278,14 @@ object Report {
         val game = if (appId > 0) engineLog(context) else null
         val said = game?.let { log -> tail(log, 3) { "steam" in it.lowercase() && ":" in it && "(" !in it } }.orEmpty()
         val why = SteamChoice.why(context, appId)
-        return listOf("  script: ${state.ifEmpty { "nothing yet" }}${if (why.isEmpty()) "" else ", Valve's client for: $why"}") + logon + said.map { "  game: ${it.trim().take(200)}" }
+        val refused = if (appId > 0) LightSteam.refused(context, appId) else ""
+        val own = when {
+            appId <= 0 -> ""
+            !Parts.choose(context, appId).steam -> ", the light one is off after a run that came to nothing"
+            refused.isNotEmpty() -> ", no light one as $refused"
+            else -> ""
+        }
+        return listOf("  script: ${state.ifEmpty { "nothing yet" }}${if (why.isEmpty()) "" else ", Valve's client for: $why"}$own") + logon + said.map { "  game: ${it.trim().take(200)}" }
     }
 
     /**
@@ -295,7 +302,10 @@ object Report {
             val state = Savings.of(context, pid)
             val now = longArrayOf(count(rollup, "Pss"), count(rollup, "SwapPss"), state["disk"] ?: 0L)
             for (i in all.indices) all[i] += now[i]
-            val way = if (state.isEmpty()) ", not looked after" else ", way ${state["way"]}, ${(state["left"] ?: 0L) shr 10} MB may still be written"
+            val way = if (state.isEmpty()) ", not looked after" else ", way ${state["way"]}, ${(state["left"] ?: 0L) shr 10} MB may still be written" +
+                if (state["crowded"] == 1L) ", no room to compress, ${state["gap"]} ms between writes" else "" +
+                // What could be pages of the game's files in place of copies of them.
+                if ((state["read"] ?: 0L) > 0) ", read ${state["read"]!! shr 10} MB in large pieces, ${(state["alike"] ?: 0L) shr 10} of it in step with the file" else ""
             lines += now.sum() to "  ${name.substringAfterLast('\\').substringAfterLast('/')}: ${now[0] shr 10} MB, " +
                 "${now[1] shr 10} compressed, ${now[2] shr 10} on the disk$way"
         }

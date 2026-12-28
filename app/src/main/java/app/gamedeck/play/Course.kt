@@ -64,7 +64,7 @@ object Course {
             line += "; ${program.name} ${number(status, "VmRSS") shr 10}+${number(status, "VmSwap") shr 10} MB, ${(Savings.of(context, program.pid)["disk"] ?: 0L) shr 10} on the disk, " +
                 graphics(context, appId)
             // Going through all of a large program's memory costs, so it is not done at every look.
-            if (seconds - mapped >= MAP_EVERY) {
+            if (seconds - mapped >= if (phone.availMem < phone.totalMem / 4) MAP_EVERY / 3 else MAP_EVERY) {
                 mapped = seconds
                 line += "; of kinds: ${kinds(context, process, appId)}"
             }
