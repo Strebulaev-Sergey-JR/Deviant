@@ -356,7 +356,7 @@ const ShaderCost& Renderer::costOf(ShaderCode& code) {
     return at->second;
 }
 
-// As "size:draws,nth:corners:pixels:instructions:looks:blending:depth:largest:shaders,...;...".
+// As "size:draws:pixels of all of them,nth:corners:pixels:instructions:looks:blending:depth:largest:shaders,...;...".
 void Renderer::tellDraws() {
     std::string text, outline;
     uint64_t dearest = 0;
@@ -380,6 +380,8 @@ void Renderer::tellDraws() {
         }
         if (all.empty()) continue;
         const size_t count = all.size();
+        uint64_t drawn = 0;
+        for (auto& w : all) drawn += w.pixels;
         std::stable_sort(all.begin(), all.end(), [](auto& a, auto& b) { return a.weight > b.weight; });
         all.resize(std::min<size_t>(count, DRAWS_TOLD));
         const auto sized = [](VkExtent2D e) { return std::to_string(e.width) + "x" + std::to_string(e.height); };
@@ -393,7 +395,7 @@ void Renderer::tellDraws() {
             outline = key(all[0].draw->pixel.get()) + "|" + outlineOf(all[0].draw->pixel->words()) + "|" + all[0].draw->found;
         }
         if (!text.empty()) text += ";";
-        text += sized(dear_[pass].size) + ":" + std::to_string(count);
+        text += sized(dear_[pass].size) + ":" + std::to_string(count) + ":" + std::to_string(drawn);
         for (auto& w : all) {
             const Asked& a = *w.draw;
             text += "," + std::to_string(a.nth);
@@ -572,6 +574,7 @@ void Renderer::playPass(Step& p, VkCommandBuffer c, bool over) {
     time.what = std::to_string(p.size.width) + "x" + std::to_string(p.size.height) + (p.samples > 1 ? "x" + std::to_string(p.samples) : "") + ":" + what + ":" +
                 std::to_string(p.draws);
     if (p.draws <= NOTED && !p.note.empty()) time.what += "{" + p.note + "}";
+    if (p.ended) time.what += std::string("^") + p.ended;
     timed_.push_back(std::move(time));
 }
 
@@ -826,6 +829,7 @@ void Renderer::afterAll(const Vk& vk, VkCommandBuffer c) {
 }
 
 void Renderer::barrier() {
+    if (!ending_) ending_ = "wait";
     endPass();
     put([stages = doneStages_ && !gpu.shares ? doneStages_ : VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT](const Vk& vk, VkCommandBuffer c) {
         VkMemoryBarrier2 b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
@@ -900,6 +904,7 @@ Reel* Renderer::prepareTransfer(std::initializer_list<Resource*> reads, std::ini
     if (!there()) return nullptr;
     if (inPass_ && !goesAhead(reads, writes)) {
         // This may send what there is so far, upon which the store looks around.
+        ending_ = "copy";
         endPass();
         if (!there()) return nullptr;
     }
@@ -912,6 +917,7 @@ Reel* Renderer::prepareTransfer(std::initializer_list<Resource*> reads, std::ini
 
 Reel* Renderer::transfer(std::initializer_list<Resource*> reads, std::initializer_list<Resource*> writes) {
     if (goesAhead(reads, writes)) return &steps_[open_].before;
+    ending_ = "copy";
     endPass();
     await(reads, writes);
     return &here();
@@ -1081,7 +1087,7 @@ void Renderer::place(uint32_t corners, uint32_t instances) {
         }
     }
     if (!effect && whole) begins = order_.thing(std::max(triangles, 1u), &to, (!inPass_ || passColors_[0] != colors_[0].get()) && anew(view), to.dxgiOwner);
-    if (begins && inPass_ && small_) endPass();
+    if (begins && inPass_ && small_) ending_ = "text", endPass();
 }
 
 void Renderer::placeLeftOut(uint32_t corners, uint32_t instances) {
@@ -1561,10 +1567,12 @@ void Renderer::beginPass() {
 }
 
 void Renderer::endPass(bool cut) {
+    const char* why = std::exchange(ending_, nullptr);
     if (!inPass_) return;
     endStreams();
     stopQueries();
     Step& p = steps_[open_];
+    p.ended = why;
     p.each([&](Attachment& a) {
         // Given up by the game, and nothing was drawn since.
         if (a.discarded != p.doings + 1 || a.fate != Attachment::Open) return;
@@ -1617,6 +1625,7 @@ void Renderer::clearAlone(const PendingClear& c) {
 
 void Renderer::flushClears(const Resource* only) {
     if (clears_.empty()) return;
+    ending_ = "clear";
     endPass();
     std::vector<PendingClear> now;
     for (auto& c : clears_)
@@ -1957,7 +1966,7 @@ bool Renderer::prepareDraw(bool indexed, uint32_t corners, uint32_t instances) {
     }
     if (indexed && !indexBuffer_) return false;
     place(corners, instances);
-    if (inPass_ && depthOut_ && depths().act) endPass();
+    if (inPass_ && depthOut_ && depths().act) ending_ = "depth", endPass();
     // Looked at only when something could have changed; else every draw would go through all of it.
     if (look_ || !inPass_) {
         if (!clears_.empty()) {
@@ -1975,7 +1984,7 @@ bool Renderer::prepareDraw(bool indexed, uint32_t corners, uint32_t instances) {
             }
             for (auto r : others) flushClears(r);
         }
-        if (small_ && inPass_ && !fitsPass()) endPass();
+        if (small_ && inPass_ && !fitsPass()) ending_ = "size", endPass();
         if (!inPass_) needTargets(true);
         if (drawConflicts(false)) barrier();
     }

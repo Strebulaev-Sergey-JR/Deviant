@@ -115,6 +115,7 @@ struct Step {
     bool timed = false;
     const char* name = nullptr;  // of work that is no pass of the game's, to be timed as one
     const char* why = nullptr;   // and why it has to be done
+    const char* ended = nullptr; // of a pass: what cut it off, see Renderer::ending_
     // Of a pass of a timed frame that is as large as the screen: what its first draws do, for the report.
     std::string note;
 
