@@ -504,7 +504,7 @@ class GameActivity : Activity(), Desktop.Events {
         Report.started(this, appId, command.map(Secrets::hide), settings, parts, engine?.said)
         // Steam's own window and the programs of the tests are no game to judge the parts by.
         if (appId != 0 && !(debuggable && intent.hasExtra(EXTRA_PROGRAM))) {
-            trial = Parts.begin(this, appId, light != null, steamStarts)
+            trial = Parts.begin(this, appId, light != null, steamStarts, engine != null)
             if (!visible) trial?.left()
         }
         Thread({

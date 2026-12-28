@@ -142,6 +142,9 @@ public:
     // Whatever else is on the phone must not have to go for this.
     const u64 room = sys::freeMemory() / 2;
     bool tooLarge = false;
+    // It ends itself before whoever waits for it does, so that what is compiled by then is kept.
+    const u64 until = sys::ticks() + 40ull * 60 * 10000000;
+    bool tooLong = false;
 
     // The player gets to this one.
     void reach(Method* method, Method* cause) {
@@ -160,8 +163,9 @@ public:
         second_.push_back(method);
     }
     void run(bool all) {
-        while (!tooLarge && (!first_.empty() || (all && !second_.empty()))) {
+        while (!tooLarge && !tooLong && (!first_.empty() || (all && !second_.empty()))) {
             if (methods % 256 == 0) tooLarge = room && sys::mostMemory() > room;
+            if (methods % 256 == 0) tooLong = sys::ticks() > until;
             const bool exact = !first_.empty();
             std::deque<Method*>& from = exact ? first_ : second_;
             Method* const method = from.front();
@@ -493,21 +497,23 @@ bool prepareGame(const char* managed, const char* player, const char* folder) {
         if (course->notes.size() < 50) course->notes.push_back(text);
         course->tell();
     };
+    // What is found to be missing makes it a no, and all that can be compiled is compiled and kept
+    // all the same: the game runs on this engine whatever the verdict says.
     std::vector<std::string> unknown;
     std::string before;
     if (wasUnserved(folder, &before)) unknown.push_back(before + ", as the game showed while it ran");
     if (player) compareWithPlayer(player, unknown);
-    if (!sys::exists((from + "/mscorlib.dll").c_str())) unknown.push_back("the class library in " + from);
     std::string report;
-    if (unknown.empty()) {
+    if (sys::exists((from + "/mscorlib.dll").c_str())) {
         course->now = "the class library";
         course->tell();
         if (!started()) { addAllInternals(); start(from.c_str()); }
         Preparation work(code.c_str());
         const auto finishes = [&] {
-            if (!work.tooLarge) return true;
-            course->now += ", as it took more than half of the free memory";
+            if (!work.tooLarge && !work.tooLong) return true;
+            course->now += work.tooLarge ? ", as it took more than half of the free memory" : ", as it took too long";
             course->tell();
+            work.store.finish();
             noteSink = nullptr;
             watching = false;
             return false;
@@ -537,13 +543,16 @@ bool prepareGame(const char* managed, const char* player, const char* folder) {
         }
         work.judge();
         const u64 bytes = work.store.bytes();
-        report = work.failed.empty() && work.absent.empty() && work.store.finish() ? "yes\n" : "no\n";
+        work.absent.insert(work.absent.begin(), unknown.begin(), unknown.end());
+        const bool kept = work.store.finish();
+        report = kept && work.failed.empty() && work.absent.empty() ? "yes\n" : "no\n";
         write(report, "not compiled", work.failed);
         write(report, "absent", work.absent);
         write(report, "not needed", work.spared);
         write(report, "note", course->notes);
         report += format("%u methods, %u kept in %llu KB, %.1f seconds, %llu MB at most\n", work.methods, work.store.count(), static_cast<unsigned long long>(bytes >> 10), double(sys::ticks() - begun) / 1e7, static_cast<unsigned long long>(sys::mostMemory() >> 20));
     } else {
+        unknown.push_back("the class library in " + from);
         report = "no\n";
         write(report, "absent", unknown);
     }

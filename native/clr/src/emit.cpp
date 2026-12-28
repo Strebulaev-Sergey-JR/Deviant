@@ -753,7 +753,8 @@ struct Emitter {
                 line(ins->il);
                 jumps.push_back({a.here(), u32(handler->entry->order), false});
                 a.bl(0);
-                jumpTo(static_cast<const Block*>(ins->alias), next);
+                if (ins->alias) jumpTo(static_cast<const Block*>(ins->alias), next);
+                else a.brk(1);
                 return;
             }
             case Op::EndFinally: a.ldr(LR, FP, static_cast<Handler*>(ins->ref)->back->offset); a.ret(); return;

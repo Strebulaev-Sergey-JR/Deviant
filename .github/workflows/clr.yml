@@ -163,7 +163,7 @@ jobs:
             exit 1
           fi
           cat out.log
-          # A game that is not to have our engine gets its own: here that is one without any function.
+          # Without ours named, Wine takes the one that lies beside the program, which shows that ours was the one above.
           (unset WINEDLLPATH; WINEDLLOVERRIDES='mscoree,mshtml=' game lib Guest.dll 2> /dev/null) | tee plain.log
           grep -q '^FAILED there is no mono_set_dirs' plain.log
           # A failure in x64 code below the game's C# code ends the game, instead of going round for ever.

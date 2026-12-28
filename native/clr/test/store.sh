@@ -64,7 +64,7 @@ for source in "$here"/refused/*.cs; do
     [ "$taken" = no ] || { echo "failed  $name: the verdict was not taken back"; failed=1; }
   fi
   if [ "$(head -1 "$work/store/verdict")" = no ]; then
-    echo "ok      $name is left to another engine: $(sed -n 2p "$work/store/verdict" | cut -c1-240)"
+    echo "ok      $name gets a no: $(sed -n 2p "$work/store/verdict" | cut -c1-240)"
   else
     echo "failed  $name would be run"
     failed=1

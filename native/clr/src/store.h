@@ -10,7 +10,7 @@ namespace clr {
 bool openStore(const char* path);
 void openStore();                        // the one the app made for this game, if it did
 // The game needs something the check before its first start took for not needed, or could not see.
-// The verdict is taken back, and the game is not started again with it. What it was is kept
+// The verdict is taken back, which the app tells in its report. What it was is kept
 // next to it, so that another check by this same engine comes to the same end.
 void unserved(const std::string& what);
 bool wasUnserved(const char* folder, std::string* what);

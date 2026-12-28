@@ -72,6 +72,10 @@ void Compiler::order() {
         gone(handler->filter);
         gone(handler->leave);
     }
+    // A finally that never gets to its end goes on nowhere, and what would have come after it is gone.
+    for (Block* const block : blocks) {
+        if (block->last && block->last->op == Op::CallFinally && std::find(blocks.begin(), blocks.end(), block->last->alias) == blocks.end()) block->last->alias = nullptr;
+    }
     for (Region& region : regions) if (region.enter && std::find(blocks.begin(), blocks.end(), region.enter) == blocks.end()) region.enter = nullptr;
     // What only rare code leads to is rare.
     for (Block* const block : blocks) {
