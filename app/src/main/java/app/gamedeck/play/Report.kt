@@ -70,6 +70,9 @@ object Report {
         "create_placeholder_file", "overriding CPU configuration",
     )
 
+    /** Set where the library's process is ended while the service for messages runs in it. */
+    var messagesClosed = false
+
     /** Noted when the game's desktop starts, for a report made later or from the library. */
     fun started(context: Context, appId: Int, command: List<String>, settings: GameSettings, parts: Parts.Choice) {
         val without = if (parts.without.isEmpty()) "" else "\nDoes not get on with our ${parts.without.joinToString()}"
@@ -122,7 +125,12 @@ object Report {
         val line = "  ${seconds}s: ${memory.availMem shr 20} MB free of ${memory.totalMem shr 20}, " +
             "Windows programs hold ${held shr 10} MB ($largest, held+compressed), " +
             "${compressed shr 10} compressed, ${disk shr 10} on the disk" +
-            if (ChatWatch.running(context)) ", messages service running" else ""
+            if (ChatWatch.running(context)) {
+                // Android brings it back after the library's process was ended with it.
+                ", messages service running" + if (messagesClosed) " again" else ""
+            } else {
+                if (messagesClosed) ", messages service closed with the library" else ""
+            }
         val file = samples(context)
         val before = if (file.isFile) file.readLines() else emptyList()
         file.writeText((before + line).takeLast(SAMPLES).joinToString("\n"))

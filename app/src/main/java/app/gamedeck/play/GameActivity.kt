@@ -56,6 +56,8 @@ import app.gamedeck.goFullscreen
 import app.gamedeck.notice
 import app.gamedeck.px
 import app.gamedeck.showFullscreen
+import app.gamedeck.steam.ChatAlerts
+import app.gamedeck.steam.ChatWatch
 import app.gamedeck.steam.Voice
 import app.gamedeck.stores.PlayLog
 import app.gamedeck.stores.Secrets
@@ -517,6 +519,11 @@ class GameActivity : Activity(), Desktop.Events {
             if (busy || !visible) {
                 root.postDelayed(this, CLOSE_LIBRARY_AGAIN)
                 return
+            }
+            if (ChatWatch.running(this@GameActivity)) {
+                // Or the service would take this end for one that Android made to save battery, and warn of it.
+                ChatAlerts.waiting(this@GameActivity, false)
+                Report.messagesClosed = true
             }
             manager.runningAppProcesses.orEmpty().filter { it.processName == packageName }.forEach { Process.killProcess(it.pid) }
         }
