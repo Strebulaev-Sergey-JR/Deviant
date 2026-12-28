@@ -20,6 +20,8 @@ data class OwnGame(
     val added: Long = 0,
     val deleted: Boolean = false,
     val warned: Boolean = false,
+    /** The link at the place where an installer had put the game, which leads to it now. */
+    val link: String? = null,
 )
 
 /**
@@ -43,6 +45,7 @@ object LocalLibrary {
                 OwnGame(
                     it.getInt("number"), it.getString("id"), it.getString("name"), it.optString("cover").ifEmpty { null },
                     it.optString("kind"), it.optLong("added"), it.optBoolean("deleted"), it.optBoolean("warned"),
+                    it.optString("link").ifEmpty { null },
                 )
             }
         } catch (e: Exception) {
@@ -57,7 +60,7 @@ object LocalLibrary {
         val saved = JSONArray(
             games.map {
                 JSONObject().put("number", it.appId).put("id", it.id).put("name", it.name).put("cover", it.cover.orEmpty())
-                    .put("kind", it.kind).put("added", it.added).put("deleted", it.deleted).put("warned", it.warned)
+                    .put("kind", it.kind).put("added", it.added).put("deleted", it.deleted).put("warned", it.warned).put("link", it.link.orEmpty())
             },
         )
         val file = file(context)
@@ -83,7 +86,9 @@ object LocalLibrary {
     @Synchronized
     fun deleted(context: Context, appId: Int) {
         val game = find(context, appId) ?: return
-        if (File(context.filesDir, "kept/$appId").isDirectory) put(context, game.copy(deleted = true))
+        // Only the link goes: what it leads to is the game's folder, which is gone by itself.
+        game.link?.let { File(it) }?.takeIf { java.nio.file.Files.isSymbolicLink(it.toPath()) }?.delete()
+        if (File(context.filesDir, "kept/$appId").isDirectory) put(context, game.copy(deleted = true, link = null))
         else {
             game.cover?.let { File(it).delete() }
             write(context, all(context).filter { it.appId != appId })

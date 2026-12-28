@@ -15,6 +15,7 @@ import app.gamedeck.R
 import app.gamedeck.WindowsRuntime
 import app.gamedeck.ask
 import app.gamedeck.choose
+import app.gamedeck.play.GameActivity
 import app.gamedeck.play.GameSettings
 import app.gamedeck.playingGame
 import app.gamedeck.showFullscreen
@@ -33,6 +34,7 @@ fun Activity.importError(job: ImportJob): String {
             ImportError.UNSUPPORTED -> R.string.own_error_unsupported
             ImportError.UNSAFE -> R.string.own_error_unsafe
             ImportError.NO_PROGRAM -> R.string.own_error_no_program
+            ImportError.NOTHING_INSTALLED -> R.string.own_error_nothing
             ImportError.GONE -> R.string.own_error_gone
             else -> R.string.own_error_failed
         },
@@ -77,12 +79,14 @@ class OwnFlow(
     fun add() {
         val job = ImportJob.current(activity)
         if (job != null) return if (job.stage == ImportJob.Stage.COPYING) activity.toast(R.string.own_busy) else added(OwnRules.PENDING)
-        val kinds = listOf(ImportJob.FOLDER, ImportJob.ARCHIVE)
+        val kinds = listOf(ImportJob.FOLDER, ImportJob.ARCHIVE, ImportJob.INSTALLER)
+        val words = listOf(R.string.own_folder, R.string.own_archive, R.string.own_installer)
+        val notes = listOf(R.string.own_folder_note, R.string.own_archive_note, R.string.own_installer_note)
         activity.choose(
             activity.getString(R.string.own_what),
-            listOf(activity.getString(R.string.own_folder), activity.getString(R.string.own_archive)),
+            words.map(activity::getString),
             -1,
-            notes = listOf(activity.getString(R.string.own_folder_note), activity.getString(R.string.own_archive_note)),
+            notes = notes.map(activity::getString),
         ) { pick(kinds[it]) }
     }
 
@@ -94,7 +98,11 @@ class OwnFlow(
             Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }
-        start(intent, if (what == ImportJob.FOLDER) PICK_FOLDER else PICK_ARCHIVE)
+        start(intent, when (what) {
+            ImportJob.FOLDER -> PICK_FOLDER
+            ImportJob.ARCHIVE -> PICK_ARCHIVE
+            else -> PICK_INSTALLER
+        })
     }
 
     private fun start(intent: Intent, request: Int) {
@@ -107,7 +115,7 @@ class OwnFlow(
 
     /** Whether the answer was one of these. */
     fun picked(request: Int, result: Int, data: Intent?): Boolean {
-        if (request != PICK_FOLDER && request != PICK_ARCHIVE && request != PICK_COVER) return false
+        if (request !in PICK_FOLDER..PICK_COVER) return false
         if (result != Activity.RESULT_OK || data == null) return true
         val several = data.clipData?.let { clip -> (0 until clip.itemCount).map { clip.getItemAt(it).uri } }
         val found = several ?: listOfNotNull(data.data)
@@ -120,7 +128,11 @@ class OwnFlow(
         for (source in found) {
             runCatching { activity.contentResolver.takePersistableUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         }
-        kind = if (request == PICK_FOLDER) ImportJob.FOLDER else ImportJob.ARCHIVE
+        kind = when (request) {
+            PICK_FOLDER -> ImportJob.FOLDER
+            PICK_ARCHIVE -> ImportJob.ARCHIVE
+            else -> ImportJob.INSTALLER
+        }
         sources = found
         typed = null
         confirm()
@@ -137,6 +149,16 @@ class OwnFlow(
         worker.execute {
             val folder = what == ImportJob.FOLDER
             val found = runCatching {
+                if (what == ImportJob.INSTALLER) {
+                    // The program that is run names the game, and comes first.
+                    val named = from.map { it to ImportSource.title(app, it, folder = false) }
+                    val setup = named.firstOrNull { it.second.endsWith(".exe", true) || it.second.endsWith(".msi", true) }
+                        ?: throw ArchiveException(ArchiveException.Reason.UNSUPPORTED)
+                    val size = from.sumOf { source ->
+                        ImportSource.descriptors(app, listOf(source)).single().use { it.statSize.coerceAtLeast(0) }
+                    }
+                    return@runCatching Picked(from, setup.second, size, false)
+                }
                 val ordered = if (folder) from else ImportSource.order(app, from)
                 val title = ImportSource.title(app, ordered.first(), folder)
                 if (folder) {
@@ -166,8 +188,10 @@ class OwnFlow(
     }
 
     private fun refuse(why: Throwable) {
+        val installer = kind == ImportJob.INSTALLER
         forget()
         val words = when {
+            installer && why is ArchiveException -> R.string.own_error_not_installer
             why is ArchiveException && why.reason == ArchiveException.Reason.PASSWORD -> R.string.own_error_password
             why is ArchiveException && why.reason == ArchiveException.Reason.DAMAGED -> R.string.own_error_damaged
             why is ArchiveException && why.reason == ArchiveException.Reason.UNSUPPORTED -> R.string.own_error_unsupported
@@ -189,9 +213,10 @@ class OwnFlow(
         val view = activity.layoutInflater.inflate(R.layout.own_add, null)
         val name = view.findViewById<EditText>(R.id.own_name)
         name.setText(typed ?: OwnRules.name(picked.title))
+        val installer = kind == ImportJob.INSTALLER
         view.findViewById<TextView>(R.id.own_size).text = activity.getString(
             if (picked.packed) R.string.own_size_packed else R.string.own_size, activity.size(picked.size), activity.size(free.coerceAtLeast(0)),
-        )
+        ) + if (installer) "\n\n" + activity.getString(R.string.own_install_hint) else ""
         sheet = AlertDialog.Builder(activity)
             .setTitle(R.string.own_add)
             .setView(view)
@@ -214,7 +239,10 @@ class OwnFlow(
         val job = ImportJob.current(activity) ?: return
         when (job.stage) {
             ImportJob.Stage.COPYING -> ImportService.start(activity)
-            ImportJob.Stage.FAILED -> {
+            ImportJob.Stage.FAILED -> if (job.error == ImportError.NOTHING_INSTALLED) {
+                ImportJob.save(activity, job.copy(stage = ImportJob.Stage.INSTALL, error = null, programs = installers(job)))
+                changed()
+            } else {
                 ImportJob.save(activity, job.copy(stage = ImportJob.Stage.COPYING, error = null))
                 ImportService.start(activity)
                 changed()
@@ -231,12 +259,108 @@ class OwnFlow(
                 }
             }
             ImportJob.Stage.PROGRAM -> programs(job.programs, -1) { finish(it) }
+            ImportJob.Stage.INSTALL ->
+                if (job.programs.size == 1) warn(job, job.programs.single().first)
+                else programs(job.programs, -1) { warn(job, it) }
+            ImportJob.Stage.INSTALLING -> installed()
+            ImportJob.Stage.FOLDER -> activity.choose(
+                activity.getString(R.string.own_which_folder),
+                job.programs.map { it.first.substringAfterLast('/') },
+                -1,
+                notes = job.programs.map { "${it.first} · ${activity.size(it.second)}" },
+            ) { which -> take(job.programs[which].first, null) }
+            ImportJob.Stage.POINT -> programs(job.programs, -1, R.string.own_point) { program ->
+                val folder = Installers.folderOf(program)
+                if (folder == null) activity.toast(R.string.own_error_point) else take(folder, program.removePrefix("$folder/"))
+            }
         }
     }
 
-    private fun programs(found: List<Pair<String, Long>>, now: Int, chosen: (String) -> Unit) {
+    /** Nothing of the player's own starts before the warning, an installer too. */
+    private fun warn(job: ImportJob, installer: String) {
+        if (GameActivity.running(activity)) return activity.toast(R.string.chat_game_running)
+        activity.ask(activity.getString(R.string.own_warning, job.name), R.string.own_install_do, job.name) {
+            val app = activity.applicationContext
+            worker.execute {
+                val noted = runCatching {
+                    Installation.note(app, job)
+                    File(job.folder(app), ImportJob.CALLED_OFF).delete()
+                    ImportJob.save(app, job.copy(stage = ImportJob.Stage.INSTALLING))
+                }
+                activity.runOnUiThread {
+                    if (activity.isDestroyed) return@runOnUiThread
+                    if (noted.isFailure) activity.toast(R.string.own_error_failed)
+                    else GameActivity.install(activity, job.name, File(job.files(app), installer))
+                    changed()
+                }
+            }
+        }
+    }
+
+    private var looking = false
+
+    /** The installer has ended: looks at what it has made. Does nothing while it still runs. */
+    fun installed() {
+        val job = ImportJob.current(activity) ?: return
+        if (job.stage != ImportJob.Stage.INSTALLING || looking || GameActivity.running(activity)) return
+        looking = true
+        val app = activity.applicationContext
+        work {
+            if (File(job.folder(app), ImportJob.CALLED_OFF).isFile) {
+                Installation.undo(app, job)
+                ImportJob.save(app, job.copy(stage = ImportJob.Stage.INSTALL))
+                null
+            } else {
+                Installation.look(app, job)
+            }
+        }
+    }
+
+    private fun take(folder: String, program: String?) {
+        val app = activity.applicationContext
+        val job = ImportJob.current(app) ?: return
+        if (looking) return
+        looking = true
+        work {
+            val only = Installation.take(app, job, folder)
+            // What the player pointed at is the game's program, where nothing else is to be asked.
+            program.takeIf { ImportJob.current(app)?.stage == ImportJob.Stage.PROGRAM } ?: only
+        }
+    }
+
+    /** Runs what looks at an install away from the screen; its answer is the program to finish with. */
+    private fun work(look: () -> String?) {
+        val app = activity.applicationContext
+        worker.execute {
+            val done = runCatching {
+                val program = look()
+                Installation.restore(app)
+                val appId = ImportJob.current(app)?.appId
+                if (program != null) ImportJob.finish(app, program)
+                appId.takeIf { program != null }
+            }
+            if (done.isFailure) {
+                ImportJob.current(app)?.let { ImportJob.save(app, it.copy(stage = ImportJob.Stage.FAILED, error = ImportError.FAILED)) }
+                Installation.restore(app)
+            }
+            activity.runOnUiThread {
+                looking = false
+                if (activity.isDestroyed) return@runOnUiThread
+                changed()
+                done.getOrNull()?.let(added)
+            }
+        }
+    }
+
+    private fun installers(job: ImportJob): List<Pair<String, Long>> {
+        val root = job.files(activity)
+        val all = root.walkTopDown().filter { it.isFile }.map { it.relativeTo(root).invariantSeparatorsPath to it.length() }.toList()
+        return Installers.candidates(all).ifEmpty { all.filter { it.first.endsWith(".exe", ignoreCase = true) } }
+    }
+
+    private fun programs(found: List<Pair<String, Long>>, now: Int, title: Int = R.string.own_program, chosen: (String) -> Unit) {
         activity.choose(
-            activity.getString(R.string.own_program),
+            activity.getString(title),
             found.map { it.first.substringAfterLast('/') },
             now,
             notes = found.map { (path, size) ->
@@ -322,7 +446,8 @@ class OwnFlow(
     private companion object {
         const val PICK_FOLDER = 71
         const val PICK_ARCHIVE = 72
-        const val PICK_COVER = 73
+        const val PICK_INSTALLER = 73
+        const val PICK_COVER = 74
         const val COVER_WIDTH = 720
         const val KIND = "own_kind"
         const val SOURCES = "own_sources"

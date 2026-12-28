@@ -824,4 +824,13 @@
     <string name="own_program_row">程序</string>
     <string name="own_steam_note">此游戏使用 Steam，可能无法在此启动。</string>
     <string name="own_saves_here">存档保留在本机</string>
+    <string name="own_installer">安装程序</string>
+    <string name="own_installer_note">setup.exe 或 .msi 及其旁边的文件</string>
+    <string name="own_install_hint">安装大约需要游戏大小三倍的空间。如果旁边有 .bin 文件，请全部选中。</string>
+    <string name="own_install_do">安装</string>
+    <string name="own_which_folder">哪个文件夹是游戏？</string>
+    <string name="own_point">哪个程序是游戏？</string>
+    <string name="own_error_nothing">安装程序没有添加任何内容。请重新运行或取消。</string>
+    <string name="own_error_point">请选择游戏文件夹中的程序</string>
+    <string name="own_error_not_installer">这些文件中没有安装程序。请选择 setup.exe 或 .msi。</string>
 </resources>

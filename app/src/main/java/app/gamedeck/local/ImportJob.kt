@@ -20,7 +20,7 @@ import java.util.UUID
 import kotlin.random.Random
 
 /** Why a game could not be added. */
-enum class ImportError { SPACE, PASSWORD, DAMAGED, UNSUPPORTED, UNSAFE, NO_PROGRAM, GONE, FAILED }
+enum class ImportError { SPACE, PASSWORD, DAMAGED, UNSUPPORTED, UNSAFE, NO_PROGRAM, NOTHING_INSTALLED, GONE, FAILED }
 
 /**
  * The one game that is being added, written down so that it goes on where the app's process ended.
@@ -38,7 +38,12 @@ data class ImportJob(
     val error: ImportError? = null,
     /** With [ImportError.SPACE], how much room is missing. */
     val missing: Long = 0,
-    /** Once the files are there: the game's number, and the programs that could be it. */
+    /** Where what an installer made has been taken from, under drive C, or nothing. */
+    val from: String = "",
+    /**
+     * Once the files are there: the game's number, and what the player may be asked to choose from,
+     * the programs that could be the game, or installers, or folders.
+     */
     val appId: Int = 0,
     val id: String = "",
     val programs: List<Pair<String, Long>> = emptyList(),
@@ -48,6 +53,14 @@ data class ImportJob(
         COPYING,
         /** They are there, and the player is to say which program is the game. */
         PROGRAM,
+        /** The files of an installer are there, and the player is to start it. */
+        INSTALL,
+        /** The installer runs, or has ended and what it made is not looked at yet. */
+        INSTALLING,
+        /** It has made more than one folder, and the player is to say which is the game's. */
+        FOLDER,
+        /** It has made no folder that tells, and the player is to point at the program. */
+        POINT,
         /** A game with this number is on the phone already, and the player is to say whether to replace it. */
         REPLACE,
         FAILED,
@@ -62,6 +75,11 @@ data class ImportJob(
     companion object {
         const val FOLDER = "folder"
         const val ARCHIVE = "archive"
+        /** A setup program or an .msi, with the files that lie beside it. */
+        const val INSTALLER = "installer"
+
+        /** A file in the job's folder that says the installer was called off. */
+        const val CALLED_OFF = "called-off"
 
         fun root(context: Context) = File(context.filesDir, "import")
         private fun file(context: Context) = File(root(context), "job.json")
@@ -77,7 +95,7 @@ data class ImportJob(
                     List(sources.length()) { Uri.parse(sources.getString(it)) }, saved.getString("name"),
                     Stage.valueOf(saved.getString("stage")),
                     saved.optString("error").ifEmpty { null }?.let(ImportError::valueOf), saved.optLong("missing"),
-                    saved.optInt("number"), saved.optString("id"),
+                    saved.optString("from"), saved.optInt("number"), saved.optString("id"),
                     List(programs.length()) { programs.getJSONObject(it).let { one -> one.getString("path") to one.getLong("size") } },
                 )
             }
@@ -90,7 +108,7 @@ data class ImportJob(
             val saved = JSONObject().put("key", job.key).put("kind", job.kind)
                 .put("sources", JSONArray(job.sources.map(Uri::toString))).put("name", job.name)
                 .put("stage", job.stage.name).put("error", job.error?.name.orEmpty()).put("missing", job.missing)
-                .put("number", job.appId).put("id", job.id)
+                .put("number", job.appId).put("id", job.id).put("from", job.from)
                 .put("programs", JSONArray(job.programs.map { JSONObject().put("path", it.first).put("size", it.second) }))
             val file = file(context)
             file.parentFile?.mkdirs()
@@ -107,6 +125,8 @@ data class ImportJob(
         fun end(context: Context) {
             val job = current(context)
             file(context).delete()
+            // Links that were put aside while an installer ran.
+            Installation.restore(context)
             if (job != null) {
                 job.folder(context).deleteRecursively()
                 for (source in job.sources) {
@@ -133,6 +153,33 @@ data class ImportJob(
             ).write(to)
         }
 
+        /**
+         * All files of the game lie in [root]: finds its programs, gives it its number and says in the
+         * job what is to be asked of the player. Gives the program where there is nothing to ask, to
+         * [finish] with. Null also where no program is there at all, which the job then says.
+         */
+        fun name(context: Context, job: ImportJob, root: File, written: List<Pair<String, List<PieceHasher.Part>>>): String? {
+            val likely = written.map { it.first }.filter(Programs::likely)
+                .ifEmpty { written.map { it.first }.filter { it.endsWith(".exe", ignoreCase = true) } }
+            if (likely.isEmpty()) {
+                save(context, job.copy(stage = Stage.FAILED, error = ImportError.NO_PROGRAM))
+                return null
+            }
+            val programs = OwnRules.rank(job.name, likely.map { it to File(root, it).length() })
+            // The likeliest program names the game, whichever the player then says it is.
+            val parts = written.first { it.first == programs.first().first }.second
+            val id = java.security.MessageDigest.getInstance("SHA-1").run {
+                parts.forEach { update(it.id) }
+                digest().joinToString("") { "%02x".format(it) }
+            }
+            val appId = number(context, id)
+            writeList(job.list(context), root, written)
+            val next = job.copy(appId = appId, id = id, programs = programs)
+            val there = Games.folder(context, appId).exists()
+            save(context, next.copy(stage = if (there) Stage.REPLACE else Stage.PROGRAM))
+            return programs.first().first.takeIf { !there && programs.size == 1 }
+        }
+
         /** The number a job's game is to have: the same game added again gets the same one. */
         fun number(context: Context, id: String) = StoreIds.number(context, Store.LOCAL, id)
 
@@ -154,11 +201,13 @@ data class ImportJob(
             }
             val list = job.list(context)
             if (list.isFile && !list.renameTo(Games.list(context, appId))) throw IOException("Cannot keep the list of files")
+            // Where an installer put it, it is found by the paths it has written down.
+            val link = if (job.from.isEmpty()) null else Installation.link(context, job.from, folder)
             Programs.save(context, appId, listOf(LaunchOption(program, "", "", "default", "windows", "", "", "")))
             val before = LocalLibrary.find(context, appId)
             LocalLibrary.put(
                 context,
-                OwnGame(appId, job.id, job.name, before?.cover, job.kind, System.currentTimeMillis() / 1000),
+                OwnGame(appId, job.id, job.name, before?.cover, job.kind, System.currentTimeMillis() / 1000, link = link),
             )
             Games.restore(context, appId)
             Games.complete(context, appId)

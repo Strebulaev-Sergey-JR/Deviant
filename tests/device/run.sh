@@ -204,6 +204,45 @@ if [ "${ONLY:-}" = own ]; then
     check "a zip becomes a game" '^game -1000000001 deleted=false installed=true Zipped' "$results/own.txt"
     as_app "ls files/games/-1000000001 files/import" > "$results/own-zip.txt"
     check "it is unpacked" '^window\.exe' "$results/own-zip.txt"
+    drive="$prefix/drive_c"
+    install() { # name, installer, arguments, folder it installs to
+        say "install with $1"
+        device push "$programs/$2" /data/local/tmp/ >/dev/null
+        as_app "cp /data/local/tmp/$2 files/test/$2"
+        own "--es installer $files/test/$2 --es name \"$1\""
+        check "$1: it waits to be run" '^job INSTALL ' "$results/own.txt"
+        own "--ez install true"
+        path=$(sed -n 's/^run //p' "$results/own.txt")
+        on am force-stop $package
+        device logcat -c
+        begun=$(date +%s)
+        on "am start -n $package/.play.GameActivity --el launch $begun --ei app -2147483648 --es install '$path' --es install_arguments '$3'" >/dev/null
+        sleep 10
+        for _ in $(seq 100); do
+            on pidof $package:game >/dev/null || break
+            sleep 3
+        done
+        say "$1 took $(($(date +%s) - begun)) s"
+        collect "own-install-$2"
+        own "--ez taken true"
+        installed=$(sed -n "s/^game \(-[0-9]*\) deleted=false installed=true $1/\1/p" "$results/own.txt")
+        check "$1: what it installed is a game" "^game -[0-9]* deleted=false installed=true $1" "$results/own.txt"
+        as_app "ls files/games/$installed \"$drive/$4/\"" > "$results/own-installed.txt"
+        check "$1: the old path leads to it" '\.exe' "$results/own-installed.txt"
+        on am force-stop $package
+        as_app "rm -f files/wine/prefix/drive_c/gamedeck-test.log"
+        on "am start -n $package/.play.GameActivity --el launch $((begun + 1)) --ei app $installed --es variables 'WINEDEBUG=err+all'" >/dev/null
+        wait_for '^window' 300
+        sleep 5
+        collect "own-run-$2"
+        check "$1: what was installed starts" '^window 1280 720' "$results/own-run-$2.test.log"
+    }
+    install "Nsis Game" nsis-setup.exe "/S" "Program Files/Nsis Game"
+    install "Msi Game" msi-setup.msi "/qn" "Program Files/Msi Game"
+    say "delete leaves no link"
+    own "--ez delete true"
+    as_app "ls -la \"$drive/Program Files\"" > "$results/own-links.txt"
+    if grep -qE 'Nsis Game|Msi Game' "$results/own-links.txt"; then say "FAIL the links are gone"; failed=1; else say "PASS the links are gone"; fi
     exit $failed
 fi
 

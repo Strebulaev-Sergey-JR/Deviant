@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import app.gamedeck.local.ImportJob
+import app.gamedeck.local.Installation
 import app.gamedeck.local.ImportService
 import app.gamedeck.local.LocalLibrary
 import java.io.File
@@ -20,24 +21,40 @@ class OwnTestActivity : Activity() {
         val app = applicationContext
         val folder = intent.getStringExtra("folder")
         val archive = intent.getStringExtra("archive")
-        val from = folder ?: archive
+        val installer = intent.getStringExtra("installer")
+        val from = folder ?: archive ?: installer
         if (from != null) {
             ImportJob.end(app)
-            val kind = if (folder != null) ImportJob.FOLDER else ImportJob.ARCHIVE
+            val kind = if (folder != null) ImportJob.FOLDER else if (archive != null) ImportJob.ARCHIVE else ImportJob.INSTALLER
             ImportJob.create(app, kind, listOf(Uri.fromFile(File(from))), intent.getStringExtra("name") ?: "Test Game")
             ImportService.start(app)
         }
         val delete = intent.hasExtra("delete")
+        val install = intent.hasExtra("install")
+        val taken = intent.hasExtra("taken")
         thread(name = "own-test") {
             try {
-                if (delete) {
+                var run = ""
+                if (install) {
+                    // What the player's yes to the warning does, but for the start itself.
+                    val job = ImportJob.current(app)!!
+                    Installation.note(app, job)
+                    ImportJob.save(app, job.copy(stage = ImportJob.Stage.INSTALLING))
+                    run = "run ${File(job.files(app), job.programs.first().first).path}\n"
+                } else if (taken) {
+                    val program = Installation.look(app, ImportJob.current(app)!!)
+                    Installation.restore(app)
+                    val job = ImportJob.current(app)
+                    if (program != null) ImportJob.finish(app, program)
+                    else if (job != null && job.stage != ImportJob.Stage.FAILED) ImportJob.finish(app, job.programs.first().first)
+                } else if (delete) {
                     for (game in LocalLibrary.all(app).filter { !it.deleted }) Games.delete(app, game.appId, keep = true)
                 } else {
                     // As the player would: a game that is there is replaced, and the likeliest program is the one.
                     while (true) {
                         Thread.sleep(500)
                         val job = ImportJob.current(app) ?: break
-                        if (job.stage == ImportJob.Stage.FAILED) break
+                        if (job.stage == ImportJob.Stage.FAILED || job.stage == ImportJob.Stage.INSTALL) break
                         if (job.stage != ImportJob.Stage.COPYING) {
                             ImportJob.finish(app, job.programs.first().first)
                             break
@@ -47,7 +64,7 @@ class OwnTestActivity : Activity() {
                 val said = LocalLibrary.all(app).joinToString("") {
                     "game ${it.appId} deleted=${it.deleted} installed=${Games.installed(app, it.appId)} ${it.name}\n"
                 } + (ImportJob.current(app)?.let { "job ${it.stage} ${it.error}\n" } ?: "")
-                File(app.filesDir, "own.txt").writeText("$said done\n")
+                File(app.filesDir, "own.txt").writeText("$said${run}done\n")
             } catch (e: Exception) {
                 Log.e("Deviant", "own games test", e)
                 File(app.filesDir, "own.txt").writeText("failed\n")

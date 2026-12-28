@@ -832,4 +832,13 @@
     <string name="own_program_row">Program</string>
     <string name="own_steam_note">This game uses Steam and may not start here.</string>
     <string name="own_saves_here">Saves stay on this phone</string>
+    <string name="own_installer">Installer</string>
+    <string name="own_installer_note">setup.exe or .msi, with the files beside it</string>
+    <string name="own_install_hint">Installing needs about three times the game’s size. If .bin files lie beside the installer, pick them all.</string>
+    <string name="own_install_do">Install</string>
+    <string name="own_which_folder">Which folder is the game?</string>
+    <string name="own_point">Which program is the game?</string>
+    <string name="own_error_nothing">The installer added nothing. Run it again, or cancel.</string>
+    <string name="own_error_point">Pick a program inside the game’s folder</string>
+    <string name="own_error_not_installer">There is no installer among these files. Pick setup.exe or an .msi.</string>
 </resources>

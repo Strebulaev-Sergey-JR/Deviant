@@ -20,6 +20,12 @@ object StoreLaunch {
 
     /** Before a start, with Windows set up: what is done once, then what the program is to be given. */
     fun prepare(context: Context, wine: Wine, appId: Int): List<String> {
+        if (StoreIds.store(appId) == Store.LOCAL) {
+            // The program is not known: no sign-in of any store is left for it in Windows.
+            EpicLaunch.forget(wine)
+            SteamSignIn.forget(context)
+            return emptyList()
+        }
         val id = StoreIds.id(context, appId) ?: return emptyList()
         return when (StoreIds.store(appId)) {
             Store.GOG -> {
@@ -31,12 +37,7 @@ object StoreLaunch {
                 EpicLaunch.arguments(context, wine, appId)
             }
             Store.STEAM -> emptyList()
-            Store.LOCAL -> {
-                // The program is not known: no sign-in of any store is left for it in Windows.
-                EpicLaunch.forget(wine)
-                SteamSignIn.forget(context)
-                emptyList()
-            }
+            Store.LOCAL -> emptyList()
         }
     }
 }

@@ -229,7 +229,10 @@ class ShellActivity : Activity() {
         }
         if (opened != null) page.refresh()
         // Asked once, and again by the button on the game's page.
-        val waits = job?.stage == ImportJob.Stage.PROGRAM || job?.stage == ImportJob.Stage.REPLACE
+        val waits = job?.stage in setOf(
+            ImportJob.Stage.PROGRAM, ImportJob.Stage.REPLACE, ImportJob.Stage.INSTALL, ImportJob.Stage.FOLDER, ImportJob.Stage.POINT,
+        )
+        if (job?.stage == ImportJob.Stage.INSTALLING) own.installed()
         if (waits && now != importAsked && started) {
             importAsked = now
             own.attend()
@@ -459,6 +462,7 @@ class ShellActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (begun) window.decorView.postDelayed({ if (!isDestroyed) own.installed() }, AFTER_GAME)
         // The game's process may still be on its way out when this screen comes back.
         window.decorView.postDelayed(::reportEndedGame, 1000)
         window.decorView.postDelayed(::resumeDownload, 1000)
@@ -962,6 +966,8 @@ class ShellActivity : Activity() {
         private const val STEAM = "steam"
         private const val STORE = "store"
         private const val STORE_SIGN_IN = 44
+        /** By when the game's process, which ends itself, is gone. */
+        private const val AFTER_GAME = 1500L
 
         /** What a notification opens the app with: a game's number, and to see it or to play it. */
         const val EXTRA_GAME = "game"

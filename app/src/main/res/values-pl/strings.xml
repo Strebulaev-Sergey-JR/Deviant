@@ -824,4 +824,13 @@
     <string name="own_program_row">Program</string>
     <string name="own_steam_note">Ta gra korzysta ze Steam i może się tu nie uruchomić.</string>
     <string name="own_saves_here">Zapisy zostają na tym telefonie</string>
+    <string name="own_installer">Instalator</string>
+    <string name="own_installer_note">setup.exe lub .msi z plikami obok</string>
+    <string name="own_install_hint">Instalacja potrzebuje około trzech razy więcej miejsca niż gra. Jeśli obok są pliki .bin, wybierz wszystkie.</string>
+    <string name="own_install_do">Zainstaluj</string>
+    <string name="own_which_folder">Który folder to gra?</string>
+    <string name="own_point">Który program to gra?</string>
+    <string name="own_error_nothing">Instalator niczego nie dodał. Uruchom go ponownie albo anuluj.</string>
+    <string name="own_error_point">Wybierz program z folderu gry</string>
+    <string name="own_error_not_installer">Wśród tych plików nie ma instalatora. Wybierz setup.exe lub .msi.</string>
 </resources>
