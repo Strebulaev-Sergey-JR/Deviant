@@ -323,7 +323,7 @@
     <string name="update_facts">Wersja %1$s\nRozmiar pobierania: %2$s</string>
     <string name="update_new">Co nowego</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">Gry z C# działają tylko na własnym silniku Deviant. Jeśli nie potrafi uruchomić gry, ta się nie włącza, a raport podaje powód.</string>
+    <string name="release_notes">Gry z C# działają na własnym silniku Deviant. Naprawiono błędy, przez które nie radził sobie z niektórymi grami, i psucie się danych gry w pamięci.</string>
     <string name="release_notes_file">notes-pl.txt</string>
     <string name="install">Zainstaluj</string>
     <string name="open_settings">Otwórz ustawienia</string>

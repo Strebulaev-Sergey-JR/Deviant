@@ -165,9 +165,13 @@ bool layFieldsOut(Class* cls) {
     // References come first in classes that leave the order to us; Unity reads a List as it was written.
     const bool grouped = !layout && !cls->valueType &&
         !(image == (known.corlib ? known.corlib->image : image) && same(cls->space, "System.Collections.Generic") && same(cls->name, "List`1"));
+    u32 told = 0;                       // what the fields take, one by one
+    bool untold = false;
     const auto place = [&](Field& field) {
         u32 fieldAlign = 1;
         const u32 fieldSize = sizeOf(field.type, &fieldAlign);
+        told += fieldSize;
+        if (!field.type->byref && !isReference(field.type) && field.type->cls->untold) untold = true;
         if (field.type->cls->failure) return fail(cls, "its field %s cannot be used: %s", field.name, field.type->cls->failure);
         if (packing) fieldAlign = std::min(fieldAlign, packing);
         const bool holds = isReference(field.type) || (!field.type->byref && field.type->cls->valueType && field.type->cls->hasPointers);
@@ -209,6 +213,7 @@ bool layFieldsOut(Class* cls) {
     cls->size = size;
     cls->align = align;
     cls->blittable = blittable && cls != known.string;
+    cls->untold = cls->valueType && (untold || explicitSize > told);
     if (cls->enumType && cls->element) cls->blittable = cls->element->blittable;
     // The table of ephemerons is looked after by the collector itself.
     if (image == (known.corlib ? known.corlib->image : nullptr) && same(cls->name, "Ephemeron")) { cls->pointers = {}; cls->hasPointers = false; }

@@ -180,6 +180,8 @@ struct Promoter {
             if (!slot->type) slot->leaves = {{0, M::I64, false}};
             else if (isPlain(slot->type)) slot->leaves = {{0, memoryOf(slot->type), isReference(slot->type)}};
             else classLeaves(slot->type->cls, slot->leaves);
+            // Copied part by part, the bytes that no field tells of would be lost.
+            if (slot->type && !isPlain(slot->type) && slot->type->cls->untold) slot->exposed = true;
             std::sort(slot->leaves.begin(), slot->leaves.end(), [](const Leaf& a, const Leaf& b) { return a.offset < b.offset; });
             if (slot->leaves.size() > 16) slot->exposed = true;
             for (size_t n = 1; n < slot->leaves.size(); n++) if (slot->leaves[n].offset < slot->leaves[n - 1].offset + memorySize(slot->leaves[n - 1].mem)) slot->exposed = true;
@@ -195,7 +197,7 @@ struct Promoter {
                 else if (ins->op == Op::Copy) {
                     std::vector<Leaf> leaves;
                     classLeaves(static_cast<Class*>(ins->ref), leaves);
-                    good = leaves.size() <= 16;
+                    good = leaves.size() <= 16 && !static_cast<Class*>(ins->ref)->untold;
                     for (const Leaf& leaf : leaves) {
                         const int own = leafAt(slot, at + leaf.offset);
                         good &= own >= 0 && memorySize(slot->leaves[size_t(own)].mem) == memorySize(leaf.mem);

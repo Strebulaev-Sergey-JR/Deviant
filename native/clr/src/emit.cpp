@@ -37,13 +37,30 @@ struct Emitter {
     const Block* block = nullptr;
     i32 at = 0;                          // the position of the instruction
 
-    explicit Emitter(Compiler& compiler) : c(compiler) {}
+    // A jump on a condition reaches a megabyte. In a method that may be longer it goes over a plain
+    // jump, which reaches anywhere.
+    bool far = false;
+    static constexpr size_t MOST_NEAR = 12000;      // instructions, each of far less than 80 bytes
+
+    explicit Emitter(Compiler& compiler) : c(compiler) {
+        size_t count = 0;
+        for (const Block* const block : c.blocks) for (const Ins* ins = block->first; ins; ins = ins->after) count++;
+        far = count > MOST_NEAR;
+    }
 
     u32 newLabel() { labels.push_back(~0u); return u32(labels.size() - 1); }
     void bind(u32 label) { labels[label] = a.here(); }
     void go(u32 label) { jumps.push_back({a.here(), label, false}); a.b(0); }
-    void goIf(Cc cc, u32 label) { jumps.push_back({a.here(), label, true}); a.bcc(cc, 0); }
-    void goIfZero(bool wide, bool nonzero, u8 reg, u32 label) { jumps.push_back({a.here(), label, true}); a.cbz(wide, nonzero, reg, 0); }
+    void goIf(Cc cc, u32 label) {
+        if (far) { a.bcc(inverse(cc), 8); return go(label); }
+        jumps.push_back({a.here(), label, true});
+        a.bcc(cc, 0);
+    }
+    void goIfZero(bool wide, bool nonzero, u8 reg, u32 label) {
+        if (far) { a.cbz(wide, !nonzero, reg, 8); return go(label); }
+        jumps.push_back({a.here(), label, true});
+        a.cbz(wide, nonzero, reg, 0);
+    }
     void line(i32 il) {
         if (lines.empty() || lines.back().il != il) lines.push_back({a.here(), il});
     }
@@ -824,6 +841,7 @@ struct Emitter {
             const i32 by = i32(labels[jump.label]) - i32(jump.at);
             u32& word = a.words[jump.at / 4];
             if (labels[jump.label] == ~0u) fatal("a jump to nowhere in %s", nameOf(c.method).c_str());
+            if (jump.isShort && (by >= 1 << 20 || by < -(1 << 20))) fatal("a jump too far in %s", nameOf(c.method).c_str());
             word |= jump.isShort ? (u32(by >> 2) & 0x7FFFF) << 5 : u32(by >> 2) & 0x3FFFFFF;
         }
         for (const Table& table : tables) a.words[table.at / 4] = labels[table.label] - table.from;

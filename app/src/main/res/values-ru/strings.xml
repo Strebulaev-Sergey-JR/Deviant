@@ -323,7 +323,7 @@
     <string name="update_facts">Версия %1$s\nРазмер загрузки: %2$s</string>
     <string name="update_new">Что нового</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">Игры с C# идут только на собственном движке Deviant. Если он не может запустить игру, она не запускается, а отчёт говорит почему.</string>
+    <string name="release_notes">Игры с C# идут на собственном движке Deviant. Исправлены сбои, из-за которых он не справлялся с некоторыми играми, и порча части данных в памяти игры.</string>
     <string name="release_notes_file">notes-ru.txt</string>
     <string name="install">Установить</string>
     <string name="open_settings">Открыть настройки</string>

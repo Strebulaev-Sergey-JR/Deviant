@@ -323,7 +323,7 @@
     <string name="update_facts">Sürüm %1$s\nİndirme boyutu: %2$s</string>
     <string name="update_new">Yenilikler</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">C# kullanan oyunlar yalnızca Deviant’ın kendi motorunda çalışır. Motor bir oyunu çalıştıramazsa oyun başlamaz ve rapor nedenini söyler.</string>
+    <string name="release_notes">C# kullanan oyunlar Deviant’ın kendi motorunda çalışır. Bazı oyunlarda başarısız olmasına yol açan çökmeler ve bellekteki oyun verisinin bozulması giderildi.</string>
     <string name="release_notes_file">notes-tr.txt</string>
     <string name="install">Yükle</string>
     <string name="open_settings">Ayarları aç</string>

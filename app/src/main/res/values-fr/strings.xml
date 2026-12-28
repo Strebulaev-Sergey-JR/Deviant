@@ -323,7 +323,7 @@
     <string name="update_facts">Version %1$s\nTaille du téléchargement : %2$s</string>
     <string name="update_new">Nouveautés</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">Les jeux en C# tournent uniquement sur le moteur de Deviant. S’il ne peut pas faire tourner un jeu, celui-ci ne démarre pas et le rapport dit pourquoi.</string>
+    <string name="release_notes">Les jeux en C# tournent sur le moteur de Deviant. Corrigé : les plantages qui le bloquaient sur certains jeux et la perte de données du jeu en mémoire.</string>
     <string name="release_notes_file">notes-fr.txt</string>
     <string name="install">Installer</string>
     <string name="open_settings">Ouvrir les paramètres</string>

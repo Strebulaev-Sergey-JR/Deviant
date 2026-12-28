@@ -167,7 +167,11 @@ object CSharp {
         // Called off, and nothing to say of the game.
         if (cancelled()) return null
         val folder = current(context, appId)
-        keepSaves(context, appId, scripts)
+        try {
+            keepSaves(context, appId, scripts)
+        } catch (e: IOException) {
+            Log.w("Deviant", "no copy of the saved games of $appId", e)
+        }
         val variables = overrides(unpack(context)) + mapOf("CLR_STORE" to Wine.windowsPath(folder), "CLR_REPORT" to "1")
         return Launch(variables, "Deviant's engine" + found(context, folder))
     }
@@ -179,7 +183,8 @@ object CSharp {
         val verdict = read(File(folder, "verdict"))
         if (verdict.firstOrNull() == "yes") return ""
         val told = File(folder, "told").takeIf { it.isFile }?.readText() ?: verdict.joinToString("\n  ")
-        return ", though its check says: " + (verdict.getOrNull(1)?.takeIf { it.startsWith("needed after all") } ?: told)
+        val said = verdict.getOrNull(1)?.takeIf { it.startsWith("needed after all") } ?: told
+        return if (said.isEmpty()) "" else ", though its check says: $said"
     }
 
     private fun refuse(context: Context, why: String): Nothing = throw Refused(

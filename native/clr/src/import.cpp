@@ -1482,7 +1482,8 @@ void Importer::castTo(Class* cls, bool soft) {
     if (object->op == Op::Const) return push(object, &cls->type);
     if (cls->nullable) cls = cls->arguments[0]->cls;
     Type* const type = isReference(&cls->type) ? &cls->type : &known.object->type;
-    needTable(cls);
+    // A class that cannot be set up has no table to compare with, and no objects either.
+    const bool usable = needTable(cls);
     const bool direct = !cls->isInterface() && !cls->isArray() && !cls->delegate;
     const bool exact = direct && ((cls->flags & flag::SEALED_TYPE) || cls->valueType);
     Block *const join = fresh(), *const look = fresh(), *const slow = fresh(!soft);
@@ -1490,7 +1491,7 @@ void Importer::castTo(Class* cls, bool soft) {
     if (soft) store(M::I64, slotAddress(result), 0, object, nullptr, 0);
     branch(Cond::Eq, object, number(K::I64, 0), join, look);
     now = look;
-    if (cls->isInterface() || (cls->flags & flag::ABSTRACT_TYPE)) jump(slow);
+    if (!usable || cls->isInterface() || (cls->flags & flag::ABSTRACT_TYPE)) jump(slow);
     else branch(Cond::Eq, load(M::I64, object, 0, &aliasTable, 0), symbol(SymKind::Table, cls), join, slow);
     now = slow;
     if (soft) {

@@ -323,7 +323,7 @@
     <string name="update_facts">Version %1$s\nDownloadgröße: %2$s</string>
     <string name="update_new">Neuigkeiten</string>
     <!-- What is new in this build, and the file of the release that says it in this language. -->
-    <string name="release_notes">Spiele mit C# laufen nur noch auf Deviants eigener Engine. Kann sie ein Spiel nicht ausführen, startet es nicht, und der Bericht nennt den Grund.</string>
+    <string name="release_notes">Spiele mit C# laufen auf Deviants eigener Engine. Behoben: Abstürze, an denen sie bei manchen Spielen scheiterte, und der Verlust von Spieldaten im Speicher.</string>
     <string name="release_notes_file">notes-de.txt</string>
     <string name="install">Installieren</string>
     <string name="open_settings">Einstellungen öffnen</string>
