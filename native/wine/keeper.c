@@ -13,6 +13,10 @@
  * watched all the time, and when it is too fast only what the program never wanted back is tried.
  * The disk is written to as fast as the phone takes it: after each batch the thread stays away for
  * longer when the batch or its own waking was late, and for less when both were on time.
+ * With hardly room left for compressed memory nothing can be tried out. Then what Android has mostly
+ * compressed goes to the disk, and so does what has merely lain in a large stretch for a while: what
+ * the program does use comes back, and is left alone for ever longer.
+ *
  * How hurried all this is depends on how much memory the phone has left, and with a quarter of it
  * free nothing is tried at all. And when the program goes
  * on after it was stopped, what it had in memory is brought back before it asks.
@@ -79,6 +83,9 @@
 #define GAP_FIRST   200u                 /* milliseconds between two batches for the disk, to begin with */
 #define GAP_LEAST   20u
 #define GAP_MOST    2000u
+#define GAP_CROWDED 200u                 /* and the longest with hardly room left: the phone ends programs */
+#define LARGE       ((uintptr_t)1 << 20) /* a stretch from which memory goes without being tried */
+#define MOSTLY      2u                   /* rounds more that such a piece lies there first */
 #define SLOW        250                  /* a batch that took so long found the phone busy */
 #define LATE        60                   /* and so did a sleep that ended this much after its time */
 #define MOST_AREAS  40000                /* the kernel allows a process 65530 */
@@ -135,6 +142,11 @@ static ino_t file_inode;
 static int64_t may_write;                /* bytes this program may still write */
 static uint64_t wrote;
 static uint64_t read_large, read_alike;  /* bytes read from files in large pieces, and see keeper_read() */
+static uint64_t busy;                    /* milliseconds spent writing to the disk */
+static size_t partly;                    /* pieces that were partly compressed, at the last look */
+#ifdef KEEPER_TEST
+extern int keeper_test_crowded;          /* a test cannot fill the machine's swap */
+#endif
 static int pace = 5000;                  /* a round, in milliseconds */
 static unsigned int now;                 /* the round */
 static unsigned int rests;               /* how often all was put away at once */
@@ -195,7 +207,8 @@ static void sign_of_life(void)
 static void give_way( int64_t took )
 {
     const int64_t from = milliseconds();
-    unsigned int left = hurried ? 1 : gap;
+    const unsigned int away_for = hurried ? 1 : crowded && gap > GAP_CROWDED ? GAP_CROWDED : gap;
+    unsigned int left = away_for;
     int64_t late;
 
     while (left)
@@ -206,7 +219,7 @@ static void give_way( int64_t took )
         rest( part );
         left -= part;
     }
-    late = milliseconds() - from - (hurried ? 1 : gap);
+    late = milliseconds() - from - away_for;
     sign_of_life();
     if (took > SLOW || late > LATE) gap = gap * 2 < GAP_MOST ? gap * 2 : GAP_MOST;
     else
@@ -415,6 +428,9 @@ static int left_of_memory(void)
     if ((at = strstr( text, "SwapTotal:" ))) number( at + strspn( at, "SwapTotal: " ), &swap, 10 );
     if ((at = strstr( text, "SwapFree:" ))) number( at + strspn( at, "SwapFree: " ), &swap_free, 10 );
     crowded = swap && swap_free < swap / 3;
+#ifdef KEEPER_TEST
+    if (keeper_test_crowded) crowded = 1;
+#endif
     tight = available && available < total / 10;
     if (crowded || (available && available < total / 6)) return SHORT;
     /* With a quarter of it free nothing is won by having less in it, and what is taken out costs
@@ -550,8 +566,17 @@ static void move( const uintptr_t *addrs, unsigned int count )
 
         if (!good[i]) continue;
         __atomic_or_fetch( &piece->state, EVER, __ATOMIC_ACQ_REL );
-        if (!replace( addrs[i], copies + i * PIECE, zero[i] )) piece->level++;
-        else if (!zero[i]) __atomic_or_fetch( &piece->state, MOVED | SEEN, __ATOMIC_ACQ_REL );
+        if (!replace( addrs[i], copies + i * PIECE, zero[i] ))
+        {
+            if (piece->level < 15) piece->level++;
+            /* written in vain: one that is in use is not tried again at once */
+            if ((piece->state & KIND) == USED) piece->round = now + (2u << (piece->level < 6 ? piece->level : 6));
+            continue;
+        }
+        if (!zero[i]) __atomic_or_fetch( &piece->state, MOVED | SEEN, __ATOMIC_ACQ_REL );
+        /* if it is there at the next look, the program wanted it back */
+        piece->state = (piece->state & ~KIND) | TRIED;
+        piece->round = now;
     }
     setpriority( PRIO_PROCESS, 0, 15 );
     for (i = 0; written && i < count; i++)
@@ -640,9 +665,11 @@ static void look( const struct area *area, struct round_counts *counts, size_t *
             if (!present && !swapped) continue;
             counts->held += present;
             counts->compressed += swapped;
+            if (present && swapped) partly++;
             if (!(piece = find_piece( addr, 1 ))) continue;
             if (wait && !away) piece->state = present ? piece->state | HERE : piece->state & ~HERE;
-            if (!present)
+            /* With no room left, a piece that is mostly compressed goes like one that is all so. */
+            if (!present || (wait && crowded && swapped > present && !(piece->state & STAYS)))
             {
                 if ((piece->state & KIND) != TRIED)
                 {
@@ -671,7 +698,15 @@ static void look( const struct area *area, struct round_counts *counts, size_t *
             {
                 /* One page tells nearly as much as all of them, and costs next to nothing if the
                  * program wants it back: a game may be using this in every picture. */
-                if (!is_due( piece->round ) || !*budget || (calm && piece->level) || crowded) continue;
+                if (crowded)
+                {
+                    /* nothing can be tried: what has lain long enough goes to the disk as it is */
+                    if (is_due( piece->round + MOSTLY ) && !(piece->state & STAYS) && present + swapped >= PAGES / 2 &&
+                        (area->ours || area->end - area->start >= LARGE) && cold_count < COLD_ROOM)
+                        cold[cold_count++] = addr;
+                    continue;
+                }
+                if (!is_due( piece->round ) || !*budget || (calm && piece->level)) continue;
                 k = (addr / PIECE * 7 + now) % PAGES;
                 while (!(pagemap[i + k] & PRESENT)) k = (k + 1) % PAGES;
                 if (!put_out( addr + k * PAGE, PAGE )) continue;
@@ -696,8 +731,14 @@ static void look( const struct area *area, struct round_counts *counts, size_t *
                     continue;
                 }
             }
-            /* What is compressed already goes to the disk. More of it would have no room. */
-            if (wait && crowded) continue;
+            /* What is compressed already goes to the disk. More of it would have no room, so what was
+             * not missed waits for its turn for the disk. */
+            if (wait && crowded)
+            {
+                piece->state = (piece->state & ~KIND) | USED;
+                piece->round = now;
+                continue;
+            }
             if (*budget < present) continue;
             *budget -= present;
             counts->tried += present;
@@ -812,10 +853,12 @@ done:
 /* What the app shows of each program. */
 static void tell( const struct round_counts *counts, size_t kept )
 {
-    int fd, count = snprintf( text, 256, "held %zu compressed %zu disk %zu left %lld rests %u way %d wrote %llu crowded %d gap %u read %llu alike %llu\n", counts->held * 4,
-                              counts->compressed * 4, kept * 64, (long long)(may_write >> 10), rests, way, (unsigned long long)(wrote >> 10), crowded, gap,
+    int fd, count = snprintf( text, 512, "held %zu compressed %zu disk %zu left %lld rests %u way %d wrote %llu crowded %d gap %u read %llu alike %llu busy %llu partly %zu\n", counts->held * 4,
+                              counts->compressed * 4, kept * 64, (long long)(may_write >> 10), rests, way, (unsigned long long)(wrote >> 10), crowded,
+                              crowded && gap > GAP_CROWDED ? GAP_CROWDED : gap,
                               (unsigned long long)(__atomic_load_n( &read_large, __ATOMIC_RELAXED ) >> 10),
-                              (unsigned long long)(__atomic_load_n( &read_alike, __ATOMIC_RELAXED ) >> 10) );
+                              (unsigned long long)(__atomic_load_n( &read_alike, __ATOMIC_RELAXED ) >> 10),
+                              (unsigned long long)busy, partly * 64 );
 
     if ((fd = open( state_name, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600 )) == -1) return;
     if (write( fd, text, count ) == count && ftruncate( fd, count )) {}
@@ -861,10 +904,10 @@ static void *keep( void *arg )
             away = 3;
         }
         lines = read_areas();
-        /* the program is busy bringing things back: that is what stutters */
+        /* The program is busy bringing things back: that is what stutters, so less is tried. How fast
+         * the disk is written to is the disk's to say: a program that loads brings much in too. */
         if (strain > MOST_BACK)
         {
-            gap = gap * 2 < GAP_MOST ? gap * 2 : GAP_MOST;
             budget = budget / 4;
             calm = 2;
         }
@@ -877,6 +920,7 @@ static void *keep( void *arg )
         most_level = held * 4 > most ? 4 : 6;
         left = given = memory == PLENTY ? 0 : budget;
         cold_count = 0;
+        partly = 0;
         for (i = 0; i < area_count; i++) look( &areas[i], &counts, &left, wait );
         kept = give_back();
         all = counts.held + counts.compressed + kept * PAGES;
@@ -897,9 +941,10 @@ static void *keep( void *arg )
 
                 if (!hurried && from - began >= pace) break;
                 /* what is written is in memory once more while it is */
-                count = tight ? BATCH / 4 : BATCH;
+                count = tight ? BATCH / 2 : BATCH;
                 if (count > cold_count - i) count = cold_count - i;
                 move( cold + i, count );
+                busy += milliseconds() - from;
                 give_way( milliseconds() - from );
                 if (asked_to_rest && *asked_to_rest != rest_seen) break;
             }

@@ -37,6 +37,7 @@ jobs:
           gcc -std=gnu17 -O2 -Wall -Wextra -DKEEPER_TEST -D_GNU_SOURCE -rdynamic -o keeper \
             native/wine/keeper.c native/wine/test/keeper.c -pthread -ldl
           GAMEDECK_KEEP=$PWD/kept GAMEDECK_KEEP_CODE=$PWD/code GAMEDECK_KEEP_PACE=50 timeout 300 ./keeper 40
+          GAMEDECK_KEEP=$PWD/kept GAMEDECK_KEEP_CODE=$PWD/code GAMEDECK_KEEP_PACE=50 timeout 100 ./keeper 15 crowded
   pieces:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10

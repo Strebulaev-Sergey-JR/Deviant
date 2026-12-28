@@ -25,6 +25,7 @@ static struct { char *start; size_t size; int prot; } known[8];
 static int known_count, failures;
 int gamedeck_rest_asked;  /* as native/rest has it */
 uint64_t keeper_test_boot = 7;
+int keeper_test_crowded;
 static atomic_int stop;
 static atomic_ulong waited, wrong;
 
@@ -243,6 +244,44 @@ static size_t there( const char *start, size_t size )
     return count * 4;
 }
 
+/* With no room left to compress into: what was never tried out and what is partly compressed have to
+ * go to the disk all the same, and what is in use has to stay right. */
+static int crowded_run( int seconds )
+{
+    enum { LIES = 64, PARTLY = 32, BUSY = 16 };
+    struct toucher busy[2];
+    pthread_t threads[2];
+    char *lies, *partly, *used;
+    size_t n, page, bad = 0;
+    int i;
+
+    lies = take( LIES, PROT_READ | PROT_WRITE );
+    partly = take( PARTLY, PROT_READ | PROT_WRITE );
+    used = take( BUSY, PROT_READ | PROT_WRITE );
+    for (n = 0; n < LIES * MB / 8; n++) ((uint64_t *)lies)[n] = value( n );
+    for (n = 0; n < PARTLY * MB / 8; n++) ((uint64_t *)partly)[n] = value( n + 3 );
+    /* twelve of the sixteen pages of each piece */
+    for (page = 0; page < PARTLY * MB / PIECE; page++) madvise( partly + page * PIECE, 12 * 4096, 21 /* MADV_PAGEOUT */ );
+    for (i = 0; i < 2; i++) busy[i] = (struct toucher){ used, BUSY * MB / 4096, i, 2, 500, NULL };
+    busy[0].counts = busy[1].counts = calloc( busy[0].pages, 4 );
+    for (n = 0; n < busy[0].pages; n++) { ((uint64_t *)(used + n * 4096))[511] = value( 0 ); ((uint64_t *)(used + n * 4096))[256] = n; }
+
+    keeper_test_crowded = 1;
+    keeper_start();
+    for (i = 0; i < 2; i++) pthread_create( &threads[i], NULL, touch, &busy[i] );
+    sleep( seconds );
+    printf( "       on the disk %zu MB, written %zu MB\n", field( "disk " ) >> 10, field( "wrote " ) >> 10 );
+    check( "what only lies there is on the disk, partly compressed or not", field( "disk " ) > (LIES + PARTLY - 8) * 1024 );
+    check( "what is in use is not written over and over", field( "wrote " ) < (LIES + PARTLY + 10 * BUSY) * 1024 );
+    stop = 1;
+    for (i = 0; i < 2; i++) pthread_join( threads[i], NULL );
+    for (n = 0; n < LIES * MB / 8; n++) bad += ((uint64_t *)lies)[n] != value( n );
+    for (n = 0; n < PARTLY * MB / 8; n++) bad += ((uint64_t *)partly)[n] != value( n + 3 );
+    check( "nothing was lost", !bad && !wrong );
+    printf( "%d failed\n", failures );
+    return failures != 0;
+}
+
 int main( int argc, char **argv )
 {
     struct sigaction action = { .sa_sigaction = fault, .sa_flags = SA_SIGINFO };
@@ -258,6 +297,7 @@ int main( int argc, char **argv )
     pthread_mutexattr_settype( &attr, PTHREAD_MUTEX_RECURSIVE );
     pthread_mutex_init( &lock, &attr );
     sigaction( SIGSEGV, &action, NULL );
+    if (argc > 2 && !strcmp( argv[2], "crowded" )) return crowded_run( seconds );
 
     never = take( NEVER, PROT_READ | PROT_WRITE );
     for (n = 0; n < NEVER * MB / 8; n++) ((uint64_t *)never)[n] = value( n );
