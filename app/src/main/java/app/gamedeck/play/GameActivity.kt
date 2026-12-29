@@ -307,6 +307,7 @@ class GameActivity : Activity(), Desktop.Events {
                 if (!besideSteam && !intent.getBooleanExtra(EXTRA_STEAM, false)) SteamClient.leave(this, wine)
                 // Only the first making of the folder takes long, and only then is that said.
                 say(getString(if (wine.made) R.string.preparing_windows_again else R.string.preparing_windows))
+                Room.make(applicationContext)
                 wine.prepare()
             }
             // Our engine for C#, where it is for this game. Steam's own window and the programs of tests are none.

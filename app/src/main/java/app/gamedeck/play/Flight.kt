@@ -34,7 +34,18 @@ object Flight {
 
     private fun file(context: Context) = File(context.filesDir, "flight")
 
-    fun started(context: Context) = file(context).writeLasting("$BOOT${boots(context)} ${System.currentTimeMillis()}\n")
+    fun started(context: Context) {
+        // Counted before the last run's lines are gone. A restart that Android announced was asked for.
+        if (cutOff(context) && noted(context).second.none { it.second == SHUTDOWN }) {
+            wentOff(context).writeLasting("${timesOff(context) + 1}")
+        }
+        file(context).writeLasting("$BOOT${boots(context)} ${System.currentTimeMillis()}\n")
+    }
+
+    private fun wentOff(context: Context) = File(context.filesDir, "went-off")
+
+    /** How often this phone has gone off in the middle of a game. */
+    fun timesOff(context: Context) = wentOff(context).written().trim().toIntOrNull() ?: 0
 
     /** Goes on until the game's process ends. To be called once in it, after [started]. */
     fun record(context: Context) {

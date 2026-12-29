@@ -3,6 +3,7 @@ package app.gamedeck
 import android.content.Context
 import android.system.ErrnoException
 import android.system.Os
+import app.gamedeck.play.Flight
 import java.io.File
 import java.io.IOException
 
@@ -24,7 +25,31 @@ object Savings {
     fun variables(context: Context): Map<String, String> {
         val moved = moved(context).apply { mkdirs() }
         val code = code(context).apply { mkdirs() }
-        return mapOf("GAMEDECK_KEEP" to moved.path, "GAMEDECK_KEEP_CODE" to code.path)
+        val way = way(Flight.timesOff(context))
+        return mapOf("GAMEDECK_KEEP" to moved.path, "GAMEDECK_KEEP_CODE" to code.path) +
+            if (way == null) emptyMap() else mapOf("GAMEDECK_KEEP_WAY" to way)
+    }
+
+    /**
+     * A phone whose kernel stops while memory is moved is not asked to move it that way again: first
+     * without the makers' file for compressing, then with large memory in a file from the start. See
+     * native/wine/keeper.c.
+     */
+    private fun way(timesOff: Int) = when (timesOff) {
+        0 -> null
+        1 -> "own"
+        else -> "file"
+    }
+
+    /** Who took how much memory in large pieces, by the name of the thread. */
+    fun taken(s: Map<String, Long>): String {
+        val who = s.entries.filter { it.key.startsWith("took:") }.sortedByDescending { it.value }
+            .joinToString { "${it.key.substring(5)} ${it.value shr 10} MB" }
+        val backed = (s["backed"] ?: 0L) shr 10
+        return listOfNotNull(
+            if (who.isEmpty()) null else "large memory taken by $who",
+            if (backed > 0) "$backed MB of it in a file from the start" else null,
+        ).joinToString()
     }
 
     /** Between two games, when no Windows program runs. */

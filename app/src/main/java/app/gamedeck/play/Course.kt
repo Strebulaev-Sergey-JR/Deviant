@@ -94,6 +94,7 @@ object Course {
                         "${kept("partly") shr 10} MB partly compressed, read ${kept("read") shr 10} MB in large pieces, ${kept("alike") shr 10} of it in step with the file"
                     line += "; ${Savings.disk(keeper)}"
                     Savings.paced(keeper).let { if (it.isNotEmpty()) line += "; $it" }
+                    Savings.taken(keeper).let { if (it.isNotEmpty()) line += "; $it" }
                 }
             }
             val open = open(context, process, appId)

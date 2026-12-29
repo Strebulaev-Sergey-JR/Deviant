@@ -39,6 +39,7 @@ jobs:
           GAMEDECK_KEEP=$PWD/kept GAMEDECK_KEEP_CODE=$PWD/code GAMEDECK_KEEP_PACE=50 timeout 300 ./keeper 40
           GAMEDECK_KEEP=$PWD/kept GAMEDECK_KEEP_CODE=$PWD/code GAMEDECK_KEEP_PACE=50 timeout 100 ./keeper 15 crowded
           GAMEDECK_KEEP=$PWD/kept GAMEDECK_KEEP_CODE=$PWD/code GAMEDECK_KEEP_PACE=50 timeout 60 ./keeper 0 paced
+          GAMEDECK_KEEP=$PWD/kept GAMEDECK_KEEP_WAY=file timeout 60 ./keeper 0 backed
   pieces:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
