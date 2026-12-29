@@ -460,7 +460,9 @@ static void microphone(void)
     int before = opened, i, j, taken = 0;
 
     sound = sound_open(&config);
-    check(sound && opened == before && !phone);
+    /* It is opened once to find out whether it can be, and closed again. */
+    check(sound && opened == before + 1 && !phone);
+    before = opened;
     sound_start(sound);
     check(opened == before + 1 && phone->state == 1 && phone->like.channels == 1 && phone->like.direction == AAUDIO_DIRECTION_INPUT);
     /* The ring goes round many times and nothing is lost or changed. */

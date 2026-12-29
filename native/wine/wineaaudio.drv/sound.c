@@ -585,8 +585,13 @@ struct sound *sound_open(const struct sound_config *config)
     pthread_mutex_init(&sound->device, &kind);
     pthread_mutexattr_destroy(&kind);
     sound->wake = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
-    /* The microphone is opened only once the program records. */
-    if (sound->wake >= 0 && (config->record || open_stream(sound))) return sound;
+    /* The microphone is opened only once the program records, but whether it can be as asked for is
+     * found out now: a program that was told so would wait for what never comes. */
+    if (sound->wake >= 0 && open_stream(sound))
+    {
+        if (config->record) close_stream(sound);
+        return sound;
+    }
     if (sound->wake >= 0) close(sound->wake);
     pthread_mutex_destroy(&sound->device);
     free(sound);

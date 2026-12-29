@@ -68,6 +68,8 @@ import app.gamedeck.steam.Voice
 import app.gamedeck.stores.PlayLog
 import app.gamedeck.stores.Secrets
 import app.gamedeck.stores.StoreLaunch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.CountDownLatch
 import java.io.File
 import java.io.IOException
 import java.net.SocketException
@@ -194,8 +196,12 @@ class GameActivity : Activity(), Desktop.Events {
         val prefs = getSharedPreferences("microphone", Context.MODE_PRIVATE)
         if (prefs.getBoolean("asked", false)) return
         prefs.edit().putBoolean("asked", true).apply()
+        microphoneAsked = CountDownLatch(1)
         requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MICROPHONE_FOR_GAME)
     }
+
+    /** There while the player is asked for the microphone: Windows looks for one only once, at its start. */
+    @Volatile private var microphoneAsked: CountDownLatch? = null
 
     fun title() = intent.getStringExtra(EXTRA_TITLE) ?: getString(R.string.app_name)
 
@@ -562,6 +568,8 @@ class GameActivity : Activity(), Desktop.Events {
             // Its programs take over how urgent the thread that starts them is, and this screen's own is more so.
             Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT)
             val code = try {
+                // A player who is not looking is not waited for long.
+                microphoneAsked?.await(MICROPHONE_WAIT, TimeUnit.SECONDS)
                 wine.startDesktop(desktop.width, desktop.height, command, folder).waitFor()
             } catch (e: IOException) {
                 fail(e)
@@ -1185,6 +1193,7 @@ class GameActivity : Activity(), Desktop.Events {
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        if (requestCode == MICROPHONE_FOR_GAME) microphoneAsked?.countDown()
         social?.permitted(requestCode, grantResults)
     }
 
@@ -1324,6 +1333,7 @@ class GameActivity : Activity(), Desktop.Events {
         private const val EXTRA_INSTALL_ARGUMENTS = "install_arguments"
         private const val MSIEXEC = "C:\\windows\\system32\\msiexec.exe"
         private const val MICROPHONE_FOR_GAME = 10
+        private const val MICROPHONE_WAIT = 30L
         private const val INSTALL_LINES = 600
 
         /** Memory seen by other threads in any order. */

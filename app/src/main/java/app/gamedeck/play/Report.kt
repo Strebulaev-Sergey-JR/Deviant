@@ -34,7 +34,6 @@ object Report {
     private const val OWN_LINES = 6
     /** Of lines that differ only in their numbers these many of the last are told. */
     private const val ALIKE = 1
-    private const val CHIP_LINES = 1
     private const val LOG_LINES = 6
     private const val LOGCAT_LINES = 4
     private const val STEAM_LINES = 4
@@ -60,7 +59,6 @@ object Report {
     private val STEAM_IDS = Regex("\\b7656119\\d{10}\\b|U:1:\\d+")
     private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck|Deviant")
     private val DRIVERS = Regex("TU_AUTOTUNE: Algorithm|^gamedeck: video/.* is decoded by ")
-    private val CHIP = Regex("^gamedeck: graphics chip: ")
     /** A line of our parts that tells how much memory something takes. Those of C# have a section of their own. */
     private val SIZED = Regex("^gamedeck: (?!C#: |graphics chip: ).*\\d ?[KM]B\\b")
     private val NUMBERS = Regex("\\d+")
@@ -244,14 +242,13 @@ object Report {
         section("Crash", log?.let(::crash).orEmpty())
         section("Errors", log?.let { file -> tail(file, ERROR_LINES, 160, ALIKE) { ERRORS.containsMatchIn(it) && wanted(it) } }.orEmpty())
         // Whether the chip runs as fast as it can comes before the figures, which mean little without it.
-        section("Chip", log?.let { file -> tail(file, CHIP_LINES) { CHIP.containsMatchIn(it) }.map { "  " + it.replace(CHIP, "") } }.orEmpty())
         section("Speed", Pace.told(context, PACE_LINES))
         // What our engine for C# says: how long collections stop the game, and what they hold.
         section("C#", log?.let { file -> tail(file, SCRIPT_LINES, 300) { it.startsWith(SCRIPTS) } }.orEmpty().map { "  " + it.removePrefix(SCRIPTS) })
         // For a game that stands still this tells most, so it comes before all that is long.
         section("Running", running())
         // What Deviant's own parts have to say, first of all what they cannot do.
-        section("Own", log?.let { file -> tail(file, OWN_LINES, 220, alike = 2, kind = ::opening) { it.startsWith("gamedeck: ") && !it.startsWith(SCRIPTS) && !DULL.containsMatchIn(it) && !DRIVERS.containsMatchIn(it) && !CHIP.containsMatchIn(it) && !SIZED.containsMatchIn(it) } }.orEmpty().map { "  " + it.removePrefix("gamedeck: ") })
+        section("Own", log?.let { file -> tail(file, OWN_LINES, 220, alike = 2, kind = ::opening) { it.startsWith("gamedeck: ") && !it.startsWith(SCRIPTS) && !DULL.containsMatchIn(it) && !DRIVERS.containsMatchIn(it) && !SIZED.containsMatchIn(it) } }.orEmpty().map { "  " + it.removePrefix("gamedeck: ") })
         // Apart from the rest, or these few lines of figures and what our parts cannot do would push each other out.
         section("Our parts' memory", log?.let { file -> tail(file, PART_LINES, 400, alike = 2, kind = ::opening) { SIZED.containsMatchIn(it) && !DULL.containsMatchIn(it) && !DRIVERS.containsMatchIn(it) } }.orEmpty().map { "  " + it.removePrefix("gamedeck: ") })
         section("Buttons", presses(context).written().lines().filter { it.isNotBlank() }.take(PRESS_LINES))
