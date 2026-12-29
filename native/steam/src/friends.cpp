@@ -100,6 +100,12 @@ void takeOthers(Reader& in) {
     }
 }
 
+void meet(u64 user, const std::string& name) {
+    if (name.empty()) return;
+    Person& person = people[user];
+    if (!person.known) person.name = name, person.known = true;
+}
+
 const char* Friends::GetPersonaName() {
     Locked lock;
     return keep(account.name);

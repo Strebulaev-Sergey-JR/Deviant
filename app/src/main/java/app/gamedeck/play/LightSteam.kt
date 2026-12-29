@@ -142,6 +142,7 @@ class LightSteam private constructor(
     )
     private val pictures = SteamPictures(File(context.cacheDir, "steam"))
     private val line = SteamLine(context, session, { listen() }, ::joined, ::lost)
+    override val lobbies = SteamLobbies(appId, { line.now?.link }, { ask(it) })
     private val desk: Desk = Desk(this) { soon(LEFT) { if (!desk.busy) ask { bring() } } }
     private val post = StatsPost(
         stats, clock,
@@ -268,6 +269,7 @@ class LightSteam private constructor(
 
     /** Steam says most of this by itself, once, right after the sign-on. */
     private fun SteamLink.listen() {
+        lobbies.hear(this)
         subscribe(LoggedOnCallback::class.java) {
             it.serverTime?.let { time -> behind = time.time - System.currentTimeMillis() }
             address = it.publicIP
@@ -336,6 +338,7 @@ class LightSteam private constructor(
     }
 
     private fun lost() {
+        lobbies.lost()
         desk.playerChanged()
         desk.tell(Records.disconnected(Outcome.NO_CONNECTION))
     }

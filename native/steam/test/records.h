@@ -4,6 +4,36 @@
 #include <stdint.h>
 
 #pragma pack(push, 8)
+struct LobbyEnter {
+    uint64_t lobby;
+    uint32_t permissions;
+    bool locked;
+    uint32_t response;
+};
+struct LobbyDataUpdate {
+    uint64_t lobby, member;
+    uint8_t success;
+};
+struct LobbyChatUpdate {
+    uint64_t lobby, user, by;
+    uint32_t change;
+};
+struct LobbyChatMsg {
+    uint64_t lobby, user;
+    uint8_t kind;
+    uint32_t number;
+};
+struct LobbyMatchList {
+    uint32_t count;
+};
+struct LobbyKicked {
+    uint64_t lobby, by;
+    uint8_t disconnected;
+};
+struct LobbyCreated {
+    int32_t result;
+    uint64_t lobby;
+};
 struct SteamServersDisconnected {
     int32_t result;
 };

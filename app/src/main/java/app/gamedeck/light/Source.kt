@@ -72,6 +72,7 @@ interface Source {
     fun people(): People
     fun workshop(): List<WorkshopItem>
     val stats: StatsBook
+    val lobbies: Matchmaking
 
     fun sessionTicket(ticket: Int, done: (outcome: Int, data: ByteArray?) -> Unit)
     fun webTicket(ticket: Int, service: String, done: (outcome: Int, data: ByteArray?) -> Unit)

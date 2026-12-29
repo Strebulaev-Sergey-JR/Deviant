@@ -25,6 +25,14 @@ object Records {
     fun avatar(user: Long, picture: Int, width: Int, height: Int) =
         Record(334, Packed().long(user).int(picture).int(width).int(height).done())
 
+    fun lobbyEntered(lobby: Long, response: Int) = Record(504, Packed().long(lobby).int(0).flag(false).align(4).int(response).align(8).done())
+    fun lobbyData(lobby: Long, member: Long, done: Boolean) = Record(505, Packed().long(lobby).long(member).flag(done).align(8).done())
+    fun lobbyMembers(lobby: Long, user: Long, change: Int) = Record(506, Packed().long(lobby).long(user).long(user).int(change).align(8).done())
+    fun lobbySaid(lobby: Long, user: Long, number: Int) = Record(507, Packed().long(lobby).long(user).byte(1).align(4).int(number).done())
+    fun lobbyList(count: Int) = Record(510, Packed().int(count).done())
+    fun lobbyKicked(lobby: Long, disconnected: Boolean) = Record(512, Packed().long(lobby).long(lobby).flag(disconnected).align(8).done())
+    fun lobbyCreated(outcome: Int, lobby: Long) = Record(513, Packed().int(outcome).align(8).long(lobby).done())
+
     fun statsReceived(app: Int, outcome: Int, user: Long) =
         Record(1101, Packed().long(app.toLong()).int(outcome).long(user).align(8).done())
     fun statsStored(app: Int, outcome: Int) = Record(1102, Packed().long(app.toLong()).int(outcome).align(8).done())

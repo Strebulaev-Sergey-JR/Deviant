@@ -181,6 +181,11 @@ enum Ask : u16 {
     UploadScore = 9,
     Percentages = 10,
     StatsOf = 11,
+    LobbyList = 12,
+    LobbyCreate = 13,
+    LobbyJoin = 14,
+    LobbyDo = 15,
+    Listening = 16,
 };
 
 bool connectApp();
@@ -202,7 +207,7 @@ enum Sent : u8 {
 };
 
 // Something the app says of the world, taken over by the part it is about. The lock is held.
-enum Section : u16 { Account = 1, Game = 2, Stats = 3, People = 4, Picture = 5, Board = 6, Entries = 7, Shares = 8, Sealed = 9, Workshop = 10, Others = 11 };
+enum Section : u16 { Account = 1, Game = 2, Stats = 3, People = 4, Picture = 5, Board = 6, Entries = 7, Shares = 8, Sealed = 9, Workshop = 10, Others = 11, OneLobby = 12, FoundLobbies = 13, Said = 14 };
 void takeAccount(Reader& in);
 void takeGame(Reader& in);
 void takeStats(Reader& in);
@@ -214,6 +219,12 @@ void takeShares(Reader& in);
 void takeSealed(Reader& in);
 void takeWorkshop(Reader& in);
 void takeOthers(Reader& in);
+void takeLobby(Reader& in);
+void takeFound(Reader& in);
+void takeSaid(Reader& in);
+
+// The name of somebody met in a lobby, unless one is known already. The lock is held.
+void meet(u64 user, const std::string& name);
 
 // --- Who plays, and what.
 

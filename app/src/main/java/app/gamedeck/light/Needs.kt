@@ -32,7 +32,7 @@ object Needs {
         "Screenshots::", "Input::", "Controller::", "Music::", "MusicRemote::", "Video::", "ParentalSettings::", "RemotePlay::", "Timeline::",
         "AppList::", "AppTicket::",
         // Only looking whether there is anything, before anybody plays with others.
-        "Matchmaking::GetFavoriteGameCount", "Matchmaking::AddRequestLobbyList",
+        "Matchmaking::GetFavoriteGameCount",
         "Networking::IsP2PPacketAvailable", "Networking::IsDataAvailable", "Networking::AllowP2PPacketRelay", "Networking::GetMaxPacketSize",
         "NetworkingMessages::ReceiveMessagesOnChannel",
         "NetworkingUtils::", "NetworkingSockets::RunCallbacks", "NetworkingSockets::GetIdentity", "NetworkingSockets::InitAuthentication",
