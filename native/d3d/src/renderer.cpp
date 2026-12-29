@@ -184,6 +184,10 @@ void Renderer::submit(VkSemaphore wait, VkSemaphore signal) {
     }
     // Early commands that another thread sends by themselves go out before or after, never in between.
     gpu.sendLock().lock();
+    // Counted on before the early commands are taken: what is made from here on has its commands in the
+    // next ones, and must not be freed with these.
+    const uint64_t number = gpu.recording;
+    gpu.recording = number + 1;
     uint64_t earlyNumber = 0;
     VkCommandBuffer early = gpu.takeEarly(earlyNumber);
     VkCommandBufferSubmitInfo buffers[2] = {};
@@ -193,7 +197,6 @@ void Renderer::submit(VkSemaphore wait, VkSemaphore signal) {
         buffers[count] = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO};
         buffers[count++].commandBuffer = c;
     }
-    uint64_t number = gpu.recording;
     VkSemaphoreSubmitInfo waits = {VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, nullptr, wait, 0, ONTO_SCREEN};
     VkSemaphoreSubmitInfo signals[3] = {
         {VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, nullptr, gpu.timeline, number, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT},
@@ -216,11 +219,10 @@ void Renderer::submit(VkSemaphore wait, VkSemaphore signal) {
     // Within the lock: the numbers of early sends only grow.
     gpu.submitted(earlyNumber);
     gpu.sendLock().unlock();
-    if (result != VK_SUCCESS && !gpu.lost.exchange(true)) log("the graphics chip took no more work: %d", result);
+    if (result != VK_SUCCESS) gpu.refused(result);
     commands_ = VK_NULL_HANDLE;
     started_ = towardsScreen_ = false;
     passes_ = 0;
-    gpu.recording = number + 1;
     gpu.collect();
     meter::count(meter::Submissions);
     measureWork();
@@ -2040,6 +2042,7 @@ bool Renderer::prepareDraw(bool indexed, uint32_t corners, uint32_t instances) {
     uint32_t bind = 0;
     for (uint32_t i = 0; i < GRAPHICS; i++)
         if ((stages_[i].dirty || stages_[i].moved) && chooseSet(Stage(i))) bind |= 1u << i;
+    if (std::exchange(setless_, false)) return false;
     const PipelineLayout& layout = *pipeline_->layout;
     if (&layout != boundLayout_) {
         // Behind the first set that is another kind nothing stays bound.
@@ -2133,6 +2136,8 @@ void Renderer::drawIndexed(uint32_t indices, uint32_t instances, uint32_t firstI
 void Renderer::drawIndirect(Buffer& arguments, uint32_t offset, bool indexed) {
     if (clashes(arguments, false)) barrier();
     vain_ = nullptr;   // what is set now is not looked at here
+    // What reads beyond the buffer is dropped, as Direct3D does.
+    if (offset > arguments.desc.ByteWidth || arguments.desc.ByteWidth - offset < (indexed ? 20u : 16u)) return;
     if (!prepareDraw(indexed, 0, 1)) return;
     use(arguments, false);
     put([indexed, b = arguments.slice.buffer, at = arguments.slice.offset + offset](const Vk& vk, VkCommandBuffer c) {
@@ -2172,6 +2177,7 @@ bool Renderer::prepareDispatch() {
         computeBound_ = true;
     }
     const bool another = (s.dirty || s.moved) && chooseSet(Stage::Compute);
+    if (std::exchange(setless_, false)) return false;
     if (s.set && (another || boundCompute_ != s.code->layout)) {
         put([layout = s.code->computeLayout, set = s.set, n = s.code->moving, offsets = arena_.keep(s.offsets, s.code->moving)](const Vk& vk, VkCommandBuffer c) {
             vk.CmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 1, &set, n, offsets);
@@ -2185,10 +2191,11 @@ bool Renderer::prepareDispatch() {
     return true;
 }
 void Renderer::dispatch(uint32_t x, uint32_t y, uint32_t z) {
-    if (x && y && z && prepareDispatch()) put([=](const Vk& vk, VkCommandBuffer c) { vk.CmdDispatch(c, x, y, z); });
+    if (x && y && z && x <= 65535 && y <= 65535 && z <= 65535 && prepareDispatch()) put([=](const Vk& vk, VkCommandBuffer c) { vk.CmdDispatch(c, x, y, z); });
 }
 void Renderer::dispatchIndirect(Buffer& arguments, uint32_t offset) {
     if (conflicts(arguments, false)) barrier();
+    if (offset > arguments.desc.ByteWidth || arguments.desc.ByteWidth - offset < 12) return;
     if (!prepareDispatch()) return;
     use(arguments, false);
     put([b = arguments.slice.buffer, at = arguments.slice.offset + offset](const Vk& vk, VkCommandBuffer c) { vk.CmdDispatchIndirect(c, b, at); });
@@ -2355,7 +2362,11 @@ bool Renderer::chooseSet(Stage stage) {
     }
     bool fresh = false;
     const VkDescriptorSet before = std::exchange(s.set, sets_.find(code->layout, s.words, count * 2, fresh));
-    if (!s.set) return false;
+    if (!s.set) {
+        // None to be had: what would be drawn with it is left out, and it is asked for again.
+        s.dirty = setless_ = true;
+        return false;
+    }
     if (fresh) {
         VkWriteDescriptorSet writes[MOST_BINDINGS];
         for (size_t i = 0; i < count; i++) {

@@ -262,6 +262,16 @@ bool Connection::createDevice() {
 
 // ================ Progress ================
 
+// From now on all counts as done, and is freed: the chip may still be at what it took before, so that is
+// waited for first.
+void Gpu::refused(VkResult result) {
+    if (result != VK_ERROR_DEVICE_LOST) {
+        Guard guard(queueLock);
+        vk.DeviceWaitIdle(device);
+    }
+    if (!lost.exchange(true)) log("the graphics chip took no more work: %d", result);
+}
+
 uint64_t Gpu::completed() {
     uint64_t value = 0;
     if (vk.GetSemaphoreCounterValue(device, timeline, &value) == VK_ERROR_DEVICE_LOST) lost = true;
@@ -472,9 +482,24 @@ VkCommandBuffer Gpu::begin(std::deque<CommandPool>& pools, uint64_t done, uint64
     } else {
         VkCommandPoolCreateInfo info = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
         info.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
-        if (vk.CreateCommandPool(device, &info, nullptr, &pool.pool) != VK_SUCCESS) return VK_NULL_HANDLE;
-        VkCommandBufferAllocateInfo buffers = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, nullptr, pool.pool, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1};
-        if (vk.AllocateCommandBuffers(device, &buffers, &pool.buffer) != VK_SUCCESS) return VK_NULL_HANDLE;
+        VkCommandBufferAllocateInfo buffers = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, nullptr, VK_NULL_HANDLE, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1};
+        bool made = vk.CreateCommandPool(device, &info, nullptr, &pool.pool) == VK_SUCCESS;
+        if (made) {
+            buffers.commandPool = pool.pool;
+            made = vk.AllocateCommandBuffers(device, &buffers, &pool.buffer) == VK_SUCCESS;
+            if (!made) vk.DestroyCommandPool(device, pool.pool, nullptr);
+        }
+        if (!made) {
+            // Out of memory: once the chip has done all it was given, the oldest one is free again.
+            if (pools.empty()) return VK_NULL_HANDLE;
+            {
+                Guard guard(queueLock);
+                vk.DeviceWaitIdle(device);
+            }
+            pool = pools.front();
+            pools.pop_front();
+            vk.ResetCommandPool(device, pool.pool, 0);
+        }
     }
     pool.submission = mark;
     pools.push_back(pool);
@@ -567,7 +592,7 @@ bool Gpu::sendEarly() {
         Guard guard(queueLock);
         result = vk.QueueSubmit2(queue, 1, &submit, VK_NULL_HANDLE);
     }
-    if (result != VK_SUCCESS && !lost.exchange(true)) log("the graphics chip took no more work: %d", result);
+    if (result != VK_SUCCESS) refused(result);
     earlySubmitted_ = number;
     return true;
 }

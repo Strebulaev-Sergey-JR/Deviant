@@ -281,6 +281,8 @@ public:
     std::atomic<uint64_t> recording = 1;
     VkSemaphore timeline = VK_NULL_HANDLE;
     uint64_t completed();
+    // A submission that failed: nothing more is sent.
+    void refused(VkResult result);
     bool wait(uint64_t submission);
 
     // Runs [free] once the chip has finished everything recorded until now; it gives back [bytes].
