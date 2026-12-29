@@ -2042,7 +2042,11 @@ bool Renderer::prepareDraw(bool indexed, uint32_t corners, uint32_t instances) {
     uint32_t bind = 0;
     for (uint32_t i = 0; i < GRAPHICS; i++)
         if ((stages_[i].dirty || stages_[i].moved) && chooseSet(Stage(i))) bind |= 1u << i;
-    if (std::exchange(setless_, false)) return false;
+    if (std::exchange(setless_, false)) {
+        // Those that were had are not bound either: all are chosen and bound at the next draw.
+        for (uint32_t i = 0; i < GRAPHICS; i++) stages_[i].dirty = true;
+        return false;
+    }
     const PipelineLayout& layout = *pipeline_->layout;
     if (&layout != boundLayout_) {
         // Behind the first set that is another kind nothing stays bound.

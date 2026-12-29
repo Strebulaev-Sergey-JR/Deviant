@@ -53,9 +53,9 @@ const Chip& chip() {
 }
 
 // A phone has one memory for everything; half of it for pictures leaves room for the game itself. Where
-// there is little, a game is told of a quarter, as it sizes what it keeps by this.
+// there is little, a game is told of a third, as it sizes what it keeps by this.
 uint64_t videoMemory() {
-    uint64_t half = chip().memory / (chip().memory < 5ull << 30 ? 4 : 2);
+    uint64_t half = chip().memory / (chip().memory < 5ull << 30 ? 3 : 2);
     return sizeof(void*) == 4 ? std::min<uint64_t>(half, 2ull << 30) : half;
 }
 

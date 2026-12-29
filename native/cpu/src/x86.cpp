@@ -341,6 +341,7 @@ void Reader::one(uint8_t code) {
         case 0x90:
             if (!(rex & 1)) {
                 i.op = Op::Nop;
+                i.kind = i.repeat ? 1 : 0;   // F3 90 is pause
                 return;
             }
             [[fallthrough]];

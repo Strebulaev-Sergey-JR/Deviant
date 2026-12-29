@@ -219,6 +219,7 @@ static struct { uintptr_t addr; size_t size; off_t place; } spans[BACKED_SPANS];
 static pthread_mutex_t backing_lock = PTHREAD_MUTEX_INITIALIZER;
 static off_t backing_size;               /* how long the file is */
 static uint64_t disk_free;               /* bytes, at the last look */
+static uint64_t on_disk;                 /* and how much of the file takes room there */
 static struct { off_t from, length; } punches[PUNCHES];
 static unsigned int punch_count;
 static pthread_mutex_t punching = PTHREAD_MUTEX_INITIALIZER;  /* one cuts at a time, so that who returns finds it done */
@@ -728,7 +729,8 @@ int keeper_back( void *addr, size_t size )
     for (i = 0; i < BACKED_SPANS && spans[i].size; i++) {}
     /* what was promised before may not have been written yet, and takes its room as well */
     if (i < BACKED_SPANS && backed + size <= BACKED_MOST &&
-        __atomic_load_n( &disk_free, __ATOMIC_RELAXED ) > KEEP_FREE + backed + size &&
+        __atomic_load_n( &disk_free, __ATOMIC_RELAXED ) >
+            KEEP_FREE + size + (backed > __atomic_load_n( &on_disk, __ATOMIC_RELAXED ) ? backed - on_disk : 0) &&
         (backing_end + (off_t)size <= backing_size || !ftruncate( backing, backing_end + size + BACKED_STEP )))
     {
         if (backing_end + (off_t)size > backing_size) backing_size = backing_end + size + BACKED_STEP;
@@ -1322,6 +1324,12 @@ static void look_at_disk(void)
 
     if (!fstatvfs( backing != -1 ? backing : file, &disk ))
         __atomic_store_n( &disk_free, (uint64_t)disk.f_bavail * disk.f_frsize, __ATOMIC_RELAXED );
+    {
+        struct stat st;
+
+        if (backing != -1 && !fstat( backing, &st ))
+            __atomic_store_n( &on_disk, (uint64_t)st.st_blocks * 512, __ATOMIC_RELAXED );
+    }
 }
 
 /* Where large memory is of a file from the start there is nothing to look for and nothing to move:
@@ -1335,9 +1343,12 @@ static void *keep_filed( void *arg )
     for (turn = 0;; turn++)
     {
         keeper_punch();
+        /* notes whether memory is short: what was read is let go of then, see keeper_read() */
+        left_of_memory();
         if (asked_to_rest && *asked_to_rest != rest_seen)
         {
             rest_seen = *asked_to_rest;
+            put_all_away();
             rests++;
             turn = 0;
         }
@@ -1471,6 +1482,16 @@ static void *keep( void *arg )
     return arg;
 }
 
+/* By the name of a thread, which holds no more than fifteen letters. */
+static int is_steam( const char *name )
+{
+    static const char *const names[] = { "steam.exe", "steamwebhelper.", "steamservice.ex", "steamerrorrepor" };
+    unsigned int i;
+
+    for (i = 0; i < sizeof(names) / sizeof(*names); i++) if (!strcasecmp( name, names[i] )) return 1;
+    return 0;
+}
+
 void keeper_start(void)
 {
     const char *folder = getenv( "GAMEDECK_KEEP" ), *value;
@@ -1521,7 +1542,7 @@ void keeper_start(void)
     filed = (value = getenv( "GAMEDECK_KEEP_WAY" )) && !strcmp( value, "file" );
     find_way();
     /* Steam's programs need little, and what they write would go to the disk all the same. */
-    if (filed && !(prctl( PR_GET_NAME, name, 0, 0, 0 ) || strncasecmp( name, "steam", 5 )))
+    if (filed && !prctl( PR_GET_NAME, name, 0, 0, 0 ) && is_steam( name ))
         way = -1;
     else if (filed)
     {

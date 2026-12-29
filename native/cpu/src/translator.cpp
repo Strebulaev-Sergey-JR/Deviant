@@ -1921,7 +1921,7 @@ void Translator::write(const Instruction& i) {
         // One is for loads alone and one for stores alone.
         case Op::Fence: return i.kind == 5 ? barrierAfterLoad() : i.kind == 7 ? barrierBeforeStore() : barrier();
         // F3 90 is pause: what spins gives way for a moment, as it does there.
-        case Op::Nop: if (i.repeat) pause(); return;
+        case Op::Nop: if (i.kind == 1) pause(); return;
         case Op::Breakpoint: return leave(Stop::Breakpoint, i.next());
         case Op::Interrupt:
             movImm(T0, uint64_t(i.immediate));
