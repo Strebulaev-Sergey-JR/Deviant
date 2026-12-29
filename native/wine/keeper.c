@@ -94,7 +94,7 @@
 #define CROWDED_IN_A_ROUND 1024u         /* when there is hardly room left: no more, only sooner. Four times
                                           * as much was followed by a phone's kernel stopping. */
 #define BACKED_MOST ((uint64_t)6 << 30)  /* what of a program's memory may lie in the file from the start */
-#define BACKED_SPANS 8192                /* and in how many stretches */
+#define BACKED_SPANS 32768               /* and in how many stretches */
 #define GAP_FIRST   200u                 /* milliseconds between two batches for the disk, to begin with */
 #define GAP_LEAST   20u
 #define GAP_MOST    2000u
@@ -209,6 +209,7 @@ static struct { char name[16]; uint64_t ms; } paced[PACE_NAMES];
 static pthread_mutex_t paced_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct { char name[16]; uint64_t bytes; } took[PACE_NAMES];  /* memory taken, by thread name */
 static int backing = -1;                 /* the file of memory that lies in it from the start */
+static int filed;                        /* whether the app asked for that: then nothing is moved */
 static off_t backing_end;                /* where the next stretch of it begins */
 static uint64_t backed;                  /* bytes of it that are in use, roughly */
 static struct { uintptr_t addr; size_t size; off_t place; } spans[BACKED_SPANS];
@@ -547,11 +548,7 @@ static void find_way(void)
     *page = 1;
     if (madvise( page, PAGE, MADV_PAGEOUT ) && errno == EINVAL)
     {
-        /* The app says so after the phone went off with the file in use: then only what Android has
-         * compressed by itself, and what has lain long with no room left, goes to the disk. */
-        const char *own = getenv( "GAMEDECK_KEEP_WAY" );
-
-        way = own && *own ? -1 : (reclaim_fd = open( "/proc/self/reclaim", O_WRONLY | O_CLOEXEC )) == -1 ? -1 : 1;
+        way = filed || (reclaim_fd = open( "/proc/self/reclaim", O_WRONLY | O_CLOEXEC )) == -1 ? -1 : 1;
     }
     munmap( page, PAGE );
 }
@@ -708,9 +705,9 @@ static int has_room( uint64_t size )
     return !fstatvfs( file, &disk ) && (uint64_t)disk.f_bavail * disk.f_frsize > KEEP_FREE + size;
 }
 
-/* The last resort, for a phone that went off with both ways of moving memory: large memory is of a
- * file from the start, and the kernel writes it out and reads it again by itself. Nothing is copied
- * or put in place of anything, but the disk is written to even while there is room. */
+/* For a phone with little memory: large memory is of a file from the start, and the kernel writes it
+ * out and reads it again by itself, as with any file. Nothing is copied or put in place of anything,
+ * which phones went off while doing; the disk is written to even while there is room. */
 int keeper_back( void *addr, size_t size )
 {
     unsigned int i;
@@ -781,7 +778,7 @@ static int weigh(void)
     const int level = left_of_memory();
     int press;
 
-    press = crowded && low;
+    press = crowded && low && !filed;
     if (press && (may_write <= BATCH * PIECE || !has_room( BATCH * PIECE )))
     {
         stop_pacing( milliseconds() );
@@ -1146,7 +1143,7 @@ static void put_all_away(void)
         give_back();
         if (!step && counts.held + counts.compressed < SMALL) all = 1;
     }
-    if (has_room( cold_count * PIECE ))
+    if (!filed && has_room( cold_count * PIECE ))
     {
         size_t kept = 0;
 
@@ -1335,7 +1332,7 @@ static void *keep( void *arg )
         if (all > most) most = all;
         held = counts.held;
 
-        if (memory != PLENTY && lines < MOST_AREAS && has_room( cold_count * PIECE ))
+        if (!filed && memory != PLENTY && lines < MOST_AREAS && has_room( cold_count * PIECE ))
         {
             const size_t most_now = crowded ? CROWDED_IN_A_ROUND : IN_A_ROUND;
             const int64_t began = milliseconds();
@@ -1426,8 +1423,9 @@ void keeper_start(void)
         }
     }
 
+    filed = (value = getenv( "GAMEDECK_KEEP_WAY" )) && !strcmp( value, "file" );
     find_way();
-    if ((value = getenv( "GAMEDECK_KEEP_WAY" )) && !strcmp( value, "file" ))
+    if (filed)
     {
         snprintf( name, sizeof(name), "%s/big-%u", folder, (unsigned int)getpid() );
         unlink( name );

@@ -25,20 +25,11 @@ object Savings {
     fun variables(context: Context): Map<String, String> {
         val moved = moved(context).apply { mkdirs() }
         val code = code(context).apply { mkdirs() }
-        val way = way(Flight.timesOff(context))
+        // Told to the next run, which counts a phone that went off only against the way it was in.
+        val filed = Memory.little(context) && Flight.timesOff(context) == 0
+        if (filed) Flight.filed(context).writeText("") else Flight.filed(context).delete()
         return mapOf("GAMEDECK_KEEP" to moved.path, "GAMEDECK_KEEP_CODE" to code.path) +
-            if (way == null) emptyMap() else mapOf("GAMEDECK_KEEP_WAY" to way)
-    }
-
-    /**
-     * A phone whose kernel stops while memory is moved is not asked to move it that way again: first
-     * without the makers' file for compressing, then with large memory in a file from the start. See
-     * native/wine/keeper.c.
-     */
-    private fun way(timesOff: Int) = when (timesOff) {
-        0 -> null
-        1 -> "own"
-        else -> "file"
+            if (filed) mapOf("GAMEDECK_KEEP_WAY" to "file") else emptyMap()
     }
 
     /** Who took how much memory in large pieces, by the name of the thread. */

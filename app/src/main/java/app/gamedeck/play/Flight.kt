@@ -36,13 +36,17 @@ object Flight {
 
     fun started(context: Context) = file(context).writeLasting("$BOOT${boots(context)} ${System.currentTimeMillis()}\n")
 
-    private fun wentOff(context: Context) = File(context.filesDir, "went-off")
+    private fun wentOff(context: Context) = File(context.filesDir, "went-off-filed")
+
+    /** There while the last run had large memory in a file from the start, see Savings. */
+    fun filed(context: Context) = File(context.filesDir, "filed")
 
     /**
      * Counts a phone that went off in the last run. To be asked before anything is made for the next
      * one; asking again counts nothing twice. A restart that Android announced was asked for.
      */
     fun tally(context: Context) {
+        if (!filed(context).isFile) return
         val lines = noted(context).second
         val last = lines.lastOrNull()?.first ?: return
         if (!cutOff(context) || lines.any { it.second == SHUTDOWN }) return
@@ -50,7 +54,7 @@ object Flight {
         wentOff(context).writeLasting("${timesOff(context) + 1} $last")
     }
 
-    /** How often this phone has gone off in the middle of a game. */
+    /** How often this phone has gone off in the middle of a game with large memory in a file. */
     fun timesOff(context: Context) = wentOff(context).written().trim().substringBefore(' ').toIntOrNull() ?: 0
 
     /** Goes on until the game's process ends. To be called once in it, after [started]. */

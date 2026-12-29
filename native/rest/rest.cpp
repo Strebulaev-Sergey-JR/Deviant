@@ -31,7 +31,7 @@ namespace {
 char maps[4096];
 char line[512];
 int busy, reclaim = -1;
-/* The app says so after the phone went off with the makers' file in use, see native/wine/keeper.c. */
+/* Set where large memory lies in a file from the start: the makers' file is left alone then. */
 bool own_way;
 
 uintptr_t hex(const char *&text)
