@@ -3,7 +3,7 @@ on:
   pull_request:
   push:
     # A branch listed here besides main gets a signed APK with the run, and nothing is published.
-    branches: [main]
+    branches: [main, test/473-again]
 permissions:
   contents: read
 jobs:
