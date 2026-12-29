@@ -52,6 +52,10 @@ object Report {
     private const val PACE_LINES = 2
     private const val PRESS_LINES = 2
     private const val MEMORY_LINES = 1
+    /** Of what the phone said of itself: the last of a run, and more where it went off in one. */
+    private const val PHONE_LINES = 3
+    private const val CUT_LINES = 10
+    private const val EARLIER_LINES = 24
     private val SIGN_INS = Regex("eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_.-]+")
     private val STEAM_IDS = Regex("\\b7656119\\d{10}\\b|U:1:\\d+")
     private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck|Deviant")
@@ -89,6 +93,7 @@ object Report {
         val chosen = fields(settings.copy(program = null, arguments = "")).filterNot(usual::contains)
             .joinToString().ifEmpty { "as they come" }
         file(context).writeLasting("$appId\n${command.joinToString(" ")}$without$scripts\nSettings: $chosen\n${if (Pace.detailed(context)) "Detailed data was collected\n" else ""}${free(context)} MB of memory were free before it")
+        Flight.started(context)
         samples(context).delete()
         presses(context).delete()
         // What the last run's Direct3D said of itself is not this run's.
@@ -142,21 +147,50 @@ object Report {
                 if (messagesClosed) ", messages service closed with the library" else ""
             }
         val file = samples(context)
-        val before = if (file.isFile) file.readLines() else emptyList()
+        val before = file.written().lines().filter { it.isNotBlank() }
         file.writeLasting((before + line).takeLast(SAMPLES).joinToString("\n"))
     }
+
+    /**
+     * Keeps the gist of a run that ended badly, to be called before another game starts and writes
+     * over it: a report made after that one still tells of it.
+     */
+    fun keepBad(context: Context) {
+        val command = file(context)
+        if (!command.isFile) return
+        val log = File(context.filesDir, "wine/wine.log")
+        val errors = try {
+            if (log.isFile) tail(log, ERROR_LINES, 160, ALIKE) { ERRORS.containsMatchIn(it) && wanted(it) } else emptyList()
+        } catch (e: IOException) {
+            emptyList()
+        }
+        val began = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date(command.lastModified()))
+        val lines = listOf("  begun $began: ${command.written().substringAfter('\n').replace('\n', ' ').take(400)}") +
+            Flight.told(context, PHONE_LINES, CUT_LINES) + errors + Pace.told(context, PACE_LINES) +
+            Course.lines(context).takeLast(PHONE_LINES * 2) + samples(context).written().lines().takeLast(MEMORY_LINES)
+        // Its first line says which run it was, so that it is not told twice.
+        val all = lines.joinToString("\n").lines().filter { it.isNotBlank() }
+        // The newest lines tell what became of the run, so it is the middle that goes.
+        val some = if (all.size <= EARLIER_LINES) all else all.take(EARLIER_LINES / 3) + all.takeLast(EARLIER_LINES - EARLIER_LINES / 3)
+        earlier(context).writeLasting((listOf("${command.lastModified()}") + some).joinToString("\n") { it.take(1200) })
+    }
+
+    private fun earlier(context: Context) = File(context.filesDir, "previous-run")
 
     /** Why Android says this app's game processes ended, newest first. */
     private fun exits(context: Context): List<String> {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
+        // Android keeps these for long: an old one is easily taken for this run's.
+        val began = file(context).lastModified()
         return context.getSystemService(ActivityManager::class.java)
             .getHistoricalProcessExitReasons(null, 0, 16)
             .filter { it.processName.endsWith(":game") }
             .take(EXITS)
             .map { exit ->
-                val time = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(exit.timestamp))
+                val time = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date(exit.timestamp))
+                val before = if (exit.timestamp < began) ", before this run" else ""
                 val low = if (exit.reason == ApplicationExitInfo.REASON_LOW_MEMORY) " (out of memory)" else ""
-                "  $time reason ${exit.reason}$low, status ${exit.status}, ${exit.rss shr 10} MB, ${exit.description.orEmpty()}"
+                "  $time$before, reason ${exit.reason}$low, status ${exit.status}, ${exit.rss shr 10} MB, ${exit.description.orEmpty()}"
             }
     }
 
@@ -206,6 +240,7 @@ object Report {
         section("Steam turned down", SteamException.turnedDown())
         // Why it ended and what went wrong come first: the end of a long report may not arrive.
         section("Ended", exits(context))
+        section("Phone during the run", Flight.told(context, PHONE_LINES, CUT_LINES))
         section("Crash", log?.let(::crash).orEmpty())
         section("Errors", log?.let { file -> tail(file, ERROR_LINES, 160, ALIKE) { ERRORS.containsMatchIn(it) && wanted(it) } }.orEmpty())
         // Whether the chip runs as fast as it can comes before the figures, which mean little without it.
@@ -219,12 +254,14 @@ object Report {
         section("Own", log?.let { file -> tail(file, OWN_LINES, 220, alike = 2, kind = ::opening) { it.startsWith("gamedeck: ") && !it.startsWith(SCRIPTS) && !DULL.containsMatchIn(it) && !DRIVERS.containsMatchIn(it) && !CHIP.containsMatchIn(it) && !SIZED.containsMatchIn(it) } }.orEmpty().map { "  " + it.removePrefix("gamedeck: ") })
         // Apart from the rest, or these few lines of figures and what our parts cannot do would push each other out.
         section("Our parts' memory", log?.let { file -> tail(file, PART_LINES, 400, alike = 2, kind = ::opening) { SIZED.containsMatchIn(it) && !DULL.containsMatchIn(it) && !DRIVERS.containsMatchIn(it) } }.orEmpty().map { "  " + it.removePrefix("gamedeck: ") })
-        section("Buttons", presses(context).takeIf { it.isFile }?.readLines().orEmpty().take(PRESS_LINES))
+        section("Buttons", presses(context).written().lines().filter { it.isNotBlank() }.take(PRESS_LINES))
         val appId = started.substringBefore('\n').toIntOrNull() ?: 0
         section("Course", Course.lines(context))
-        section("Memory", samples(context).takeIf { it.isFile }?.readLines().orEmpty().takeLast(MEMORY_LINES))
+        section("Memory", samples(context).written().lines().filter { it.isNotBlank() }.takeLast(MEMORY_LINES))
         section("Memory exactly", exactly(context, appId))
         section("Steam for this game", steamState(context, appId))
+        val kept = earlier(context).written().lines()
+        if (kept.first() != "${file(context).lastModified()}") section("An earlier run that ended badly", kept.drop(1))
         val system = android()
         val drivers = log?.let { file -> tail(file, DRIVER_LINES) { DRIVERS.containsMatchIn(it) } }.orEmpty() + system.filter(DRIVERS::containsMatchIn)
         section("Drivers", drivers.distinct().takeLast(DRIVER_LINES))
@@ -379,8 +416,10 @@ object Report {
     private fun tail(file: File, count: Int, length: Int = 300, alike: Int = count, kind: (String) -> String = { it }, wanted: (String) -> Boolean): List<String> {
         val lines = ArrayDeque<Pair<String, String>>()
         file.useLines { all ->
-            for (line in all) {
-                if (!wanted(line)) continue
+            for (raw in all) {
+                // Zero bytes are what a phone that went off leaves of the last lines.
+                val line = raw.replace("\u0000", "")
+                if (line.isEmpty() && raw.isNotEmpty() || !wanted(line)) continue
                 val sort = if (alike < count) kind(line).replace(NUMBERS, "0") else ""
                 if (alike < count && lines.count { it.first == sort } >= alike) lines.remove(lines.first { it.first == sort })
                 if (lines.size == count) lines.removeFirst()

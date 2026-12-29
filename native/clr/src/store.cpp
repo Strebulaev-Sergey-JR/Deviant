@@ -49,14 +49,16 @@ const Module& module() {
 }
 
 std::vector<Image*> told;                // while a file is made: the images in it, by number
-i32 storedNumber(Image* image);          // the number in the file that is open
+i32 storedNumber(Image* image, bool adding = false);  // the number in the files that are open
+i32 keepImage(Image* image);             // gives it one there, -1 when it cannot have one
 
 class Names {
 public:
     std::vector<u8> out;
     bool good = true;
-    const bool making;
-    explicit Names(bool making) : making(making) {}
+    enum How { FINDING, MAKING, KEEPING };  // in the open files, for a new one, to be added to them
+    const How how;
+    explicit Names(How how) : how(how) {}
 
     void byte(u32 value) { out.push_back(u8(value)); }
     void number(u64 value) {
@@ -65,11 +67,12 @@ public:
     }
     void tag(Tag value) { byte(u32(value)); }
     void image(Image* of) {
-        if (making && of->stored < 0) {
+        if (how == MAKING && of->stored < 0) {
             of->stored = i32(told.size());
             told.push_back(of);
         }
-        const i32 known = making ? of->stored : storedNumber(of);
+        i32 known = how == MAKING ? of->stored : storedNumber(of, how == KEEPING);
+        if (how == KEEPING && known < 0) known = keepImage(of);
         good &= known >= 0;
         number(u32(known));
     }
@@ -150,28 +153,43 @@ public:
     }
 };
 
-// ---- An opened file
+// ---- The open files
+
+// The second one: a header, and then pieces, each with a sum that tells whether all of it got there.
+constexpr char MORE[8] = {'c', 'l', 'r', 'm', 'o', 'r', 'e', '1'};
+struct MoreHeader {
+    char mark[8];
+    u64 engine;
+    u64 base;                            // tells the file of the check that its numbers of images go on from
+};
+struct Record { u32 size, kind; u64 check; };  // the size is that of what follows, in eights
+enum : u32 { AN_IMAGE = 1, A_METHOD = 2 };
+u64 checkOf(u32 kind, const u8* at, size_t size) { return hashBytes(at, size, 0xCBF29CE484222325ull ^ kind); }
 
 struct Opened {
-    const u8* data = nullptr;
+    const u8* data = nullptr;            // the file of the check, when there is one
     const Header* header = nullptr;
-    const StoredImage* images = nullptr;
     const StoredMethod* index = nullptr;
+    std::unordered_multimap<u64, const u8*> more;  // methods of the second file, by the hash of their names
+    sys::Handle adds = -1;               // the second file, to be added to
+    std::vector<StoredImage> images;     // of both files, by number
     std::vector<Image*> found;           // the images once they are loaded
 };
 Opened* opened;
 std::atomic<bool> broken{false};         // something is not as it was: everything is compiled anew
 
-i32 storedNumber(Image* image) {
+i32 storedNumber(Image* image, bool adding) {
     if (image->stored != -2) return image->stored;
     image->stored = -1;
-    for (u32 n = 0; image->assembly && n < opened->header->imageCount; n++) {
+    for (u32 n = 0; image->assembly && n < opened->images.size(); n++) {
         const StoredImage& stored = opened->images[n];
         if (image->assembly->name.name != stored.name) continue;
         if (image->size == stored.size && image->guid() && !memcmp(image->guid(), stored.guid, 16)) {
             opened->found[n] = image;
             return image->stored = i32(n);
         }
+        // One that the program brought in while it ran may only share the name.
+        if (adding) continue;
         note("%s is not the one its code was made for", stored.name);
         broken = true;
     }
@@ -179,7 +197,7 @@ i32 storedNumber(Image* image) {
 }
 
 Image* imageOf(u32 number) {
-    if (number >= opened->header->imageCount) return nullptr;
+    if (number >= opened->images.size()) return nullptr;
     if (Image* const known = opened->found[number]) return known;
     const StoredImage& stored = opened->images[number];
     Assembly* assembly = loadedAssembly(stored.name);
@@ -289,34 +307,199 @@ template <class T> T take(const u8*& at) {
 struct StoredFix { u32 at; u16 name; u8 how, size; i64 plus; };
 struct StoredGuarded { u32 start, end, handler, filter, kind, type, ilTry, ilHandler, ilHandlerEnd; };
 
+// A method as both files have it. False when it cannot be said for another start.
+bool encode(Names::How how, const std::vector<u32>& words, const std::vector<Fix>& all_fixes, const Code& code, std::vector<u8>& to, u64* hash) {
+    Names own(how);
+    own.method(code.method);
+    if (!own.good) return false;
+    Names names(how);
+    std::vector<std::pair<SymKind, void*>> all;
+    const auto numberOf = [&](SymKind kind, void* of) {
+        const auto found = std::find(all.begin(), all.end(), std::make_pair(kind, of));
+        const size_t at = size_t(found - all.begin());
+        if (found == all.end()) {
+            all.emplace_back(kind, of);
+            names.symbol(kind, of);
+        }
+        return at;
+    };
+    std::vector<StoredFix> fixes;
+    for (const Fix& fix : all_fixes) fixes.push_back({fix.at, u16(numberOf(fix.kind, fix.of)), u8(fix.how), fix.size, fix.plus});
+    std::vector<StoredGuarded> guarded;
+    for (const Guarded& one : code.guarded) {
+        const u32 type = one.type ? u32(numberOf(SymKind::ClassPtr, one.type)) + 1 : 0;
+        guarded.push_back({one.start, one.end, one.handler, one.filter, one.kind, type, one.ilTry, one.ilHandler, one.ilHandlerEnd});
+    }
+    if (!names.good || all.size() > 0xFFFF) return false;
+    *hash = hashBytes(own.out.data(), own.out.size());
+    put(to, u32(own.out.size()));
+    to.insert(to.end(), own.out.begin(), own.out.end());
+    put(to, Outline{code.size, code.frame, code.outgoing, code.stackSlot, u32(fixes.size()), u32(all.size()), u32(guarded.size()), code.lines.count});
+    put(to, u32(names.out.size()));
+    to.insert(to.end(), names.out.begin(), names.out.end());
+    for (const StoredFix& one : fixes) put(to, one);
+    for (const StoredGuarded& one : guarded) put(to, one);
+    for (const Line& one : code.lines) put(to, one);
+    const auto* const bytes = reinterpret_cast<const u8*>(words.data());
+    to.insert(to.end(), bytes, bytes + code.size);
+    return true;
+}
+
+// What follows the name of a method that begins here, or null when it is another one.
+const u8* after(const u8* here, const std::vector<u8>& name) {
+    u32 size;
+    memcpy(&size, here, 4);
+    return size == name.size() && !memcmp(here + 4, name.data(), size) ? here + 4 + size : nullptr;
+}
+const u8* findStored(const std::vector<u8>& name) {
+    const u64 hash = hashBytes(name.data(), name.size());
+    if (opened->header) {
+        const StoredMethod* const end = opened->index + opened->header->methodCount;
+        const StoredMethod* found = std::lower_bound(opened->index, end, hash, [](const StoredMethod& one, u64 value) { return one.hash < value; });
+        for (; found != end && found->hash == hash; found++) if (const u8* const at = after(opened->data + sizeof(Header) + found->at, name)) return at;
+    }
+    const auto [first, last] = opened->more.equal_range(hash);
+    for (auto found = first; found != last; ++found) if (const u8* const at = after(found->second, name)) return at;
+    return nullptr;
+}
+
+// What an image is told apart by, in a later start.
+bool describe(Image* image, StoredImage& stored) {
+    if (!image->assembly) return false;
+    const std::string file = sys::fullPath(image->path.c_str());
+    sys::files::Stat now;
+    i32 error = 0;
+    const std::string& name = image->assembly->name.name;
+    if (name.size() >= sizeof(stored.name) || file.size() >= sizeof(stored.path) || !image->guid() || !sys::files::stat(toUtf16(file).c_str(), &now, &error) || u64(now.length) != u64(image->size)) return false;
+    memcpy(stored.name, name.data(), name.size());
+    memcpy(stored.path, file.data(), file.size());
+    stored.size = image->size;
+    stored.hash = hashBytes(image->data, image->size);
+    stored.written = now.written;
+    memcpy(stored.guid, image->guid(), 16);
+    return true;
+}
+// A file that looks as it did is taken for the same one; any other is read.
+bool stillThere(const StoredImage& stored) {
+    sys::files::Stat now;
+    i32 error = 0;
+    if (!sys::files::stat(toUtf16(stored.path).c_str(), &now, &error) || u64(now.length) != stored.size) return false;
+    if (now.written == stored.written) return true;
+    size_t length = 0;
+    const u8* const file = sys::mapFile(stored.path, &length);
+    if (!file) return false;
+    const bool unchanged = length == stored.size && hashBytes(file, length) == stored.hash;
+    sys::unmapFile(file, length);
+    return unchanged;
+}
+
+void append(u32 kind, std::vector<u8>& what) {
+    if (opened->adds == -1) return;
+    while (what.size() % 8) what.push_back(0);
+    std::vector<u8> all;
+    put(all, Record{u32(what.size()), kind, checkOf(kind, what.data(), what.size())});
+    all.insert(all.end(), what.begin(), what.end());
+    i32 error = 0;
+    if (sys::files::write(opened->adds, all.data(), i32(all.size()), &error) == i32(all.size())) return;
+    // Behind a piece that is cut short nothing would be found.
+    sys::files::close(opened->adds, &error);
+    opened->adds = -1;
+}
+
+i32 keepImage(Image* image) {
+    StoredImage stored{};
+    // One that was handed over as bytes may be nowhere to be found another time.
+    if (broken || image->copied || !describe(image, stored)) return -1;
+    // Of two with one name only the first can be told apart at a later start.
+    for (const StoredImage& other : opened->images) if (!strcmp(other.name, stored.name)) return -1;
+    std::vector<u8> what;
+    put(what, stored);
+    append(AN_IMAGE, what);
+    if (opened->adds == -1) return -1;
+    image->stored = i32(opened->images.size());
+    opened->images.push_back(stored);
+    opened->found.push_back(image);
+    return image->stored;
+}
+
+// Takes what is whole of the second file and opens it to be added to. One that is of another engine,
+// of another check or of other files of the game begins anew.
+void openMore(const std::string& path, u64 base) {
+    MoreHeader header{};
+    memcpy(header.mark, MORE, sizeof(MORE));
+    header.engine = module().hash;
+    header.base = base;
+    size_t size = 0;
+    const u8* data = sys::mapFile(path.c_str(), &size);
+    std::vector<StoredImage> images;
+    std::vector<size_t> methods;
+    size_t good = 0;
+    if (data && size >= sizeof(header) && !memcmp(data, &header, sizeof(header))) {
+        good = sizeof(header);
+        while (size - good >= sizeof(Record)) {
+            Record record;
+            memcpy(&record, data + good, sizeof(record));
+            const u8* const at = data + good + sizeof(record);
+            if (!record.size || record.size % 8 || record.size > size - good - sizeof(record)) break;
+            if ((record.kind != AN_IMAGE && record.kind != A_METHOD) || record.check != checkOf(record.kind, at, record.size)) break;
+            if (record.kind == A_METHOD) methods.push_back(good + sizeof(record));
+            else {
+                StoredImage stored;
+                if (record.size != sizeof(stored)) break;
+                memcpy(&stored, at, sizeof(stored));
+                if (!stillThere(stored)) break;     // what comes after may speak of it
+                images.push_back(stored);
+            }
+            good += sizeof(record) + record.size;
+        }
+    }
+    if (!good) { images.clear(); methods.clear(); }
+    if (!good || good != size) {
+        std::vector<u8> whole;
+        if (good) whole.assign(data, data + good);
+        else put(whole, header);
+        if (data) sys::unmapFile(data, size);
+        // It takes the place of the old one in one step, or leaves it, when another still holds that.
+        if (!sys::writeFile(path.c_str(), whole.data(), whole.size())) return;
+        data = sys::mapFile(path.c_str(), &size);
+        if (!data || size != whole.size()) return;
+    }
+    for (const StoredImage& one : images) opened->images.push_back(one);
+    opened->found.resize(opened->images.size());
+    for (const size_t at : methods) {
+        u32 length;
+        memcpy(&length, data + at, 4);
+        opened->more.emplace(hashBytes(data + at + 4, length), data + at);
+    }
+    i32 error = 0;
+    opened->adds = sys::files::open(toUtf16(path).c_str(), 3, 2, 1, 0, &error);  // one that is there, to be written
+    if (opened->adds != -1 && sys::files::seek(opened->adds, 0, 2, &error) != i64(size)) {
+        sys::files::close(opened->adds, &error);
+        opened->adds = -1;
+    }
+}
+
 } // namespace
 
 // ---- Taking
 
 bool openStore(const char* path) {
+    if (!opened) opened = new Opened();
     size_t size = 0;
     const u8* const data = sys::mapFile(path, &size);
     if (!data || size < sizeof(Header)) return false;
     const auto* const header = reinterpret_cast<const Header*>(data);
     if (memcmp(header->mark, MARK, sizeof(MARK)) || header->size != size || header->engine != module().hash) return false;
-    const auto* const images = reinterpret_cast<const StoredImage*>(data + header->images);
-    // A file that looks as it did is taken for the same one; any other is read.
+    std::vector<StoredImage> images(header->imageCount);
     for (u32 n = 0; n < header->imageCount; n++) {
-        sys::files::Stat now;
-        i32 error = 0;
-        if (!sys::files::stat(toUtf16(images[n].path).c_str(), &now, &error) || u64(now.length) != images[n].size) return false;
-        if (now.written == images[n].written) continue;
-        size_t length = 0;
-        const u8* const file = sys::mapFile(images[n].path, &length);
-        if (!file || hashBytes(file, length) != images[n].hash) return false;
+        memcpy(&images[n], data + header->images + n * sizeof(StoredImage), sizeof(StoredImage));
+        if (!stillThere(images[n])) return false;
     }
-    auto* const all = new Opened();
-    all->data = data;
-    all->header = header;
-    all->images = images;
-    all->index = reinterpret_cast<const StoredMethod*>(data + header->index);
-    all->found.resize(header->imageCount);
-    opened = all;
+    opened->data = data;
+    opened->header = header;
+    opened->index = reinterpret_cast<const StoredMethod*>(data + header->index);
+    opened->images = std::move(images);
+    opened->found.assign(header->imageCount, nullptr);
     return true;
 }
 
@@ -325,9 +508,26 @@ void openStore() {
     if (!sys::variable("CLR_STORE", folder)) return;
     // What the engine cannot go on with is written down for the next report.
     onFatal = [](const char* why) { unserved(why); };
-    if (openStore((folder + "/code").c_str())) return sys::report(format("our engine, with the code of %u methods from the disk", opened->header->methodCount).c_str());
+    const bool checked = openStore((folder + "/code").c_str());
+    const Header* const header = opened->header;
+    openMore(folder + "/code.more", checked ? hashBytes(opened->data + header->images, size_t(header->size - header->images), header->size) : 0);
+    const u32 added = u32(opened->more.size());
+    if (checked) return sys::report(format("our engine, with the code of %u methods from the disk, and %u from earlier starts", header->methodCount, added).c_str());
     note("the compiled code in %s is of no use", folder.c_str());
-    sys::report("our engine, which compiles as the game goes: the code on the disk is of no use");
+    sys::report(format("our engine, which compiles as the game goes, with the code of %u methods from earlier starts", added).c_str());
+}
+
+bool keepingCode() { return opened && opened->adds != -1 && !broken; }
+
+void keepCode(const std::vector<u32>& words, const std::vector<Fix>& fixes, const Code& code) {
+    if (!keepingCode()) return;
+    Names own(Names::KEEPING);
+    own.method(code.method);
+    // One that is there already, and could not be taken, is not written down again at every start.
+    if (!own.good || findStored(own.out)) return;
+    std::vector<u8> what;
+    u64 hash;
+    if (encode(Names::KEEPING, words, fixes, code, what, &hash)) append(A_METHOD, what);
 }
 
 void unserved(const std::string& what) {
@@ -349,20 +549,10 @@ bool wasUnserved(const char* folder, std::string* what) {
 
 Code* storedCode(Method* method, std::vector<u32>& words, std::vector<Fix>& fixes) {
     if (!opened || broken || method->special == Special::Synthetic || method->special == Special::Written) return nullptr;
-    Names names(false);
+    Names names(Names::FINDING);
     names.method(method);
     if (!names.good || broken) return nullptr;
-    const std::vector<u8>& name = names.out;
-    const u64 hash = hashBytes(name.data(), name.size());
-    const StoredMethod* const end = opened->index + opened->header->methodCount;
-    const StoredMethod* found = std::lower_bound(opened->index, end, hash, [](const StoredMethod& one, u64 value) { return one.hash < value; });
-    const u8* at = nullptr;
-    for (; found != end && found->hash == hash; found++) {
-        const u8* const here = opened->data + sizeof(Header) + found->at;
-        u32 size;
-        memcpy(&size, here, 4);
-        if (size == name.size() && !memcmp(here + 4, name.data(), size)) { at = here + 4 + size; break; }
-    }
+    const u8* at = findStored(names.out);
     if (!at) return nullptr;
     const Outline shape = take<Outline>(at);
     struct Named { SymKind kind; void* of; };
@@ -400,39 +590,10 @@ Code* storedCode(Method* method, std::vector<u32>& words, std::vector<Fix>& fixe
 // ---- Making
 
 bool StoreWriter::add(const Compiler& compiler, const Code& code) {
-    Names own(true);
-    own.method(code.method);
-    if (!own.good) return false;
-    Names names(true);
-    std::vector<std::pair<SymKind, void*>> all;
-    const auto numberOf = [&](SymKind kind, void* of) {
-        const auto found = std::find(all.begin(), all.end(), std::make_pair(kind, of));
-        const size_t at = size_t(found - all.begin());
-        if (found == all.end()) {
-            all.emplace_back(kind, of);
-            names.symbol(kind, of);
-        }
-        return at;
-    };
-    std::vector<StoredFix> fixes;
-    for (const Fix& fix : compiler.fixes) fixes.push_back({fix.at, u16(numberOf(fix.kind, fix.of)), u8(fix.how), fix.size, fix.plus});
-    std::vector<StoredGuarded> guarded;
-    for (const Guarded& one : code.guarded) {
-        const u32 type = one.type ? u32(numberOf(SymKind::ClassPtr, one.type)) + 1 : 0;
-        guarded.push_back({one.start, one.end, one.handler, one.filter, one.kind, type, one.ilTry, one.ilHandler, one.ilHandlerEnd});
-    }
-    if (!names.good || all.size() > 0xFFFF) return false;
-    methods_.push_back({hashBytes(own.out.data(), own.out.size()), u32(bytes())});
-    put(data_, u32(own.out.size()));
-    data_.insert(data_.end(), own.out.begin(), own.out.end());
-    put(data_, Outline{code.size, code.frame, code.outgoing, code.stackSlot, u32(fixes.size()), u32(all.size()), u32(guarded.size()), code.lines.count});
-    put(data_, u32(names.out.size()));
-    data_.insert(data_.end(), names.out.begin(), names.out.end());
-    for (const StoredFix& one : fixes) put(data_, one);
-    for (const StoredGuarded& one : guarded) put(data_, one);
-    for (const Line& one : code.lines) put(data_, one);
-    const auto* const words = reinterpret_cast<const u8*>(compiler.words.data());
-    data_.insert(data_.end(), words, words + code.size);
+    const u64 at = bytes();
+    u64 hash;
+    if (!encode(Names::MAKING, compiler.words, compiler.fixes, code, data_, &hash)) return false;
+    methods_.push_back({hash, u32(at)});
     if (data_.size() > 1 << 20) flush();
     return true;
 }
@@ -468,17 +629,7 @@ bool StoreWriter::finish() {
     header.images = sizeof(Header) + bytes();
     for (Image* const image : told) {
         StoredImage stored{};
-        const std::string file = sys::fullPath(image->path.c_str());
-        sys::files::Stat now;
-        i32 error = 0;
-        const std::string& name = image->assembly->name.name;
-        if (name.size() >= sizeof(stored.name) || file.size() >= sizeof(stored.path) || !image->guid() || !sys::files::stat(toUtf16(file).c_str(), &now, &error)) return false;
-        memcpy(stored.name, name.data(), name.size());
-        memcpy(stored.path, file.data(), file.size());
-        stored.size = image->size;
-        stored.hash = hashBytes(image->data, image->size);
-        stored.written = now.written;
-        memcpy(stored.guid, image->guid(), 16);
+        if (!describe(image, stored)) return false;
         put(data_, stored);
     }
     even();

@@ -48,8 +48,8 @@ inline Class* Object::cls() const { return table->cls; }
 u32 interfaceSlot(const Method* method);  // the same one in every run
 
 // Sizes of small objects, in steps the allocator keeps apart.
-constexpr int SIZE_CLASSES = 32;
-constexpr u32 LARGEST_SMALL = 2048;
+constexpr int SIZE_CLASSES = 38;
+constexpr u32 LARGEST_SMALL = 8192;       // larger ones get blocks to themselves
 int sizeClass(u32 size);
 u32 classSize(int number);
 
@@ -79,6 +79,7 @@ struct Thread {
     sys::Native* native = nullptr;
     u8* begun[2][SIZE_CLASSES] = {};  // from here on the objects of a cache are not in the books yet
     std::vector<Object*>* shaded = nullptr;
+    std::atomic<u32> shadedIn{0};    // the collection they were found for
     u8 *low = nullptr, *high = nullptr;
     Object* object = nullptr;        // System.Threading.InternalThread
     Object* managed = nullptr;       // System.Threading.Thread

@@ -35,7 +35,7 @@ u8* kinds;                   // of each block
 u32* distances;              // how far a later block of a large object is from its first one
 Block* blocks;
 u32 blockCount, highest, lowestFree;
-u32 epoch = 1;
+std::atomic<u32> epoch{1};               // one for each collection: it goes on where its marking ends
 
 std::mutex heapLock;
 std::atomic<u32> wanting;                   // threads of the program that wait for it
@@ -153,7 +153,7 @@ struct Stack {
 Stack grey;
 
 // What running threads have found: handed over in pieces.
-struct Handed { Handed* next; u32 count; Object* items[510]; };
+struct Handed { Handed* next; u32 count, epoch; Object* items[510]; };
 std::atomic<Handed*> handed;
 
 u32 blockOf(const void* at) { return u32((static_cast<const u8*>(at) - base) / BLOCK); }
@@ -204,7 +204,8 @@ void look(Object* object, Stack& to) {
 
 void takeHanded() {
     for (Handed* one = handed.exchange(nullptr, std::memory_order_acquire); one;) {
-        for (u32 n = 0; n < one->count; n++) { mark(one->items[n]); grey.push(one->items[n]); }
+        // What was found for a marking that has ended since may be gone by now.
+        if (one->epoch == epoch) for (u32 n = 0; n < one->count; n++) { mark(one->items[n]); grey.push(one->items[n]); }
         Handed* const next = one->next;
         sys::freePages(reinterpret_cast<u8*>(one), sizeof(Handed));
         one = next;
@@ -380,11 +381,11 @@ struct Stretch { u32 from, count; };
 std::vector<Stretch> leaving;               // only the collector's thread has to do with it
 void letGo(u32 number, u32 length) {
     // As much as is used until the next collection, or it would go and come back every time.
-    const bool keeps = length == 1 && freeKept < threshold / BLOCK;
+    const bool keeps = freeKept + length <= threshold / BLOCK;
     for (u32 n = number; n < number + length; n++) kinds[n] = keeps ? DIRTY : LEAVING;
     if (keeps) {
         lowestFree = std::min(lowestFree, number);
-        freeKept++;
+        freeKept += length;
         return;
     }
     if (!leaving.empty() && leaving.back().from + leaving.back().count == number) leaving.back().count += length;
@@ -595,7 +596,7 @@ void searchThreads() {
         if (thread->statics) search(thread->statics, thread->statics + threadStaticsUsed);
         for (Object* const object : {thread->object, thread->managed, thread->running, thread->context, thread->endReason}) reach(object);
         // It may have stopped before the mark was made.
-        if (thread->shaded) for (Object* const object : *thread->shaded) { mark(object); grey.push(object); }
+        if (thread->shaded && thread->shadedIn.load(std::memory_order_acquire) == epoch) for (Object* const object : *thread->shaded) { mark(object); grey.push(object); }
     }
 }
 
@@ -674,6 +675,14 @@ void run() {
     // What is made while others are looked at has to be found as well. So the stacks are looked at a few
     // times, until little is new: the rest is for the last time, when nothing goes on.
     constexpr u64 LITTLE = 2000;
+    // A thread that was storing as the last marking ended may have set a mark after the books were put
+    // right. With it the object would pass for looked at, and what it holds would be lost.
+    u32 end;
+    {
+        const std::lock_guard heap(heapLock);
+        end = highest;
+    }
+    for (u32 n = 0; n < end; n++) memset(blocks[n].marks, 0, sizeof(blocks[n].marks));
     bool first = true;
     for (int turn = 0; turn < 6; turn++) {
         {
@@ -699,7 +708,6 @@ void run() {
         stopAll();
         for (Thread* thread = threads; thread; thread = thread->next) settleCaches(thread);
         searchThreads();
-        for (Thread* thread = threads; thread; thread = thread->next) if (thread->shaded) thread->shaded->clear();
         takeHanded();
         if (!steps) searchRest(false);
         drainTogether(!steps);
@@ -746,13 +754,22 @@ void work(void*) {
 
 } // namespace
 
+// Past the last step of 256 come the sizes of which a whole number, from seven down to two, fills a block.
+constexpr u32 SHARED[] = {2336, 2720, 3264, 4096, 5456, 8192};
+static_assert(32 + int(std::size(SHARED)) == SIZE_CLASSES && SHARED[std::size(SHARED) - 1] == LARGEST_SMALL);
 int sizeClass(u32 size) {
+    if (size > 2048) {
+        int number = 0;
+        while (SHARED[number] < size) number++;
+        return 32 + number;
+    }
     if (size <= 256) return int((size + 15) / 16) - 1;             // 0 to 15: up to 256
     if (size <= 512) return 16 + int((size - 256 + 31) / 32) - 1;  // 16 to 23
     if (size <= 1024) return 24 + int((size - 512 + 127) / 128) - 1;
     return 28 + int((size - 1024 + 255) / 256) - 1;                // 28 to 31
 }
 u32 classSize(int number) {
+    if (number >= 32) return SHARED[number - 32];
     if (number < 16) return u32(number + 1) * 16;
     if (number < 24) return 256 + u32(number - 15) * 32;
     if (number < 28) return 512 + u32(number - 23) * 128;
@@ -820,11 +837,19 @@ void leaveHeap(Thread* thread) {
 }
 
 void shade(Object* object) {
+    // Asked before whether there is marking at all: should this thread stand still in between for so long
+    // that the marking ends, what it notes here is known to be of the past.
+    const u32 now = epoch.load();
     if (!object || !markingNow || !inside(object) || marked(object)) return;
     Thread* const thread = self();
     if (!thread) { note("a thread nobody knows stores references"); return; }
     if (!thread->shaded) thread->shaded = new std::vector<Object*>();
     thread->shaded->reserve(510);
+    // Only the thread itself empties its list, which another could only do while it is in the middle of it.
+    if (thread->shadedIn.load(std::memory_order_relaxed) != now) {
+        thread->shaded->clear();
+        thread->shadedIn.store(now, std::memory_order_release);
+    }
     // First into the list and then the mark: the world may stand still between any two steps.
     thread->shaded->push_back(object);
     mark(object);
@@ -834,6 +859,7 @@ void giveShaded(Thread* thread) {
     if (thread->shaded->empty()) return;
     Handed* const piece = table<Handed>(1);
     piece->count = u32(thread->shaded->size());
+    piece->epoch = thread->shadedIn.load(std::memory_order_relaxed);
     memcpy(piece->items, thread->shaded->data(), piece->count * 8);
     piece->next = handed.load();
     while (!handed.compare_exchange_weak(piece->next, piece, std::memory_order_release)) {}

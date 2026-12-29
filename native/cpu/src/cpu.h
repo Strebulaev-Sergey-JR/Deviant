@@ -29,6 +29,11 @@ enum class Stop : uint32_t {
 
 struct Registers;
 
+// Where the table of a thread has a key. Functions mostly start at a multiple of 16, so the lowest bits of
+// the address alone would leave most places unused. The translated code works this out by itself.
+constexpr int TABLE_BITS = 13, TABLE_FOLD = 4;
+constexpr size_t tableIndex(uint64_t key) { return size_t(key ^ key >> TABLE_FOLD) & ((size_t(1) << TABLE_BITS) - 1); }
+
 // A thread of the program while none of its code runs.
 struct alignas(16) State {
     uint64_t gpr[16] = {};  // in the order x86 numbers them
@@ -135,6 +140,8 @@ struct Options {
     // When the room for code is full all of it is translated anew, so it takes large games for long. Only
     // what is used of it takes memory. A direct jump gets no further than `reach`.
     size_t room = 384u << 20, reach = 128u << 20;
+    // So much code is translated ahead into a room at most, and never more than a sixth of it.
+    size_t mostAhead = 64u << 20;
     // Code that ran so often, as a power of two, is translated again together with all that belongs to
     // it, on a thread of its own or by whoever comes there. Below zero this never happens.
     int often = 10;
@@ -151,7 +158,8 @@ struct Options {
     // Whether what the program's code at `pc` finds at that address never changes.
     bool (*constant)(void* context, uint64_t pc, uint64_t address) = nullptr;
     // Whether there is memory to spare for so much more code. Asked each time before a room is filled further
-    // than one jump reaches. If not, that much has to do, and what is in it is made anew sooner.
+    // than one jump reaches. If not, that much has to do, and what is in it is made anew sooner. And before
+    // more is translated ahead, which then waits.
     bool (*spare)(void* context, size_t size) = nullptr;
     // Whether code there is meant for the processor itself.
     bool (*foreign)(void* context, uint64_t pc) = nullptr;
@@ -168,9 +176,6 @@ struct Options {
     // Asked by the same thread every tenth of a second. While this says yes the thread stays, though it
     // has nothing else to do.
     bool (*look)(void* context) = nullptr;
-    // Counts how many of the stretches translated ahead the program then comes to. For that each of them leads
-    // out once, at its first use, so this is for when a report is to say more.
-    bool countsReached = false;
 };
 
 // What CPUID tells besides what is always there: of the system, and to programs that want to know how
@@ -206,7 +211,6 @@ struct Counts {
     uint64_t kept = 0;           // how often code was looked at again and had stayed the same
     uint64_t ahead = 0;          // stretches among them that were translated before the program came there
     uint64_t aheadWords = 0;     // their share of `words` and `coldWords`
-    uint64_t reached = 0;        // how many of them the program came to, where `countsReached` is set
     uint64_t loose = 0;          // and those that compare the program's code with what it was each time they run
     uint64_t anew = 0;           // and those that took the place of an earlier one
     uint64_t again = 0;          // and those made of code that had been translated before and is as it was then
@@ -214,6 +218,7 @@ struct Counts {
     uint64_t full = 0;           // hundredths of the latest that are taken, of what it may fill for now
     uint64_t size = 0;           // and how many bytes that is
     uint64_t distant = 0;        // jumps in all of them that lead too far to go straight
+    uint64_t unordered = 0;      // loads and stores at odd addresses that lost their order for want of room
     uint64_t spent = 0, waited = 0;  // for how long the program's threads translated, or waited to, in thousand millionths of a second
     const void* code = nullptr;  // where the latest of it starts
 };

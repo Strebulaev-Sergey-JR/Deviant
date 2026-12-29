@@ -83,8 +83,8 @@ object Pace {
 
     /** The last [count] times the figures were looked at, a line each, and what was measured closely. */
     fun told(context: Context, count: Int): List<String> =
-        read(lines(context)).lines().filter { it.isNotBlank() }.takeLast(count) +
-            listOf(passes(context), draws(context)).flatMap { file -> read(file).lines().filter { it.isNotBlank() } }
+        lines(context).written().lines().filter { it.isNotBlank() }.takeLast(count) +
+            listOf(passes(context), draws(context)).flatMap { file -> file.written().lines().filter { it.isNotBlank() } }
 
     /** Called every few seconds while a game runs. */
     fun sample(context: Context, seconds: Long) {
@@ -114,7 +114,7 @@ object Pace {
     }
 
     private fun keep(file: File, text: String, most: Int) =
-        file.writeText((read(file).lines().filter { it.isNotBlank() } + text.lines()).takeLast(most).joinToString("\n"))
+        file.writeLasting((file.written().lines().filter { it.isNotBlank() } + text.lines()).takeLast(most).joinToString("\n"))
 
     private fun millis(micros: Long) = "%.1f".format(java.util.Locale.US, micros / 1000.0)
 

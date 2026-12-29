@@ -536,6 +536,7 @@ class GameActivity : Activity(), Desktop.Events {
         if (!visible) pause()
 
         Report.started(this, appId, command.map(Secrets::hide), settings, parts, engine?.said)
+        Flight.record(applicationContext)
         // Steam's own window and the programs of the tests are no game to judge the parts by.
         if (appId != 0 && !installing && !(debuggable && intent.hasExtra(EXTRA_PROGRAM))) {
             trial = Parts.begin(this, appId, light != null, steamStarts, engine != null)
@@ -1347,6 +1348,8 @@ class GameActivity : Activity(), Desktop.Events {
         fun endedBadly(context: Context): Boolean {
             // One of which nothing was ever seen has not been played.
             if (!windowMark(context).isFile) return true
+            // Nothing else is left of a phone that went off in a game.
+            if (Flight.cutOff(context)) return true
             val began = lastRun(context).lastModified()
             val end = context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 16)
                 .firstOrNull { it.processName.endsWith(":game") && it.timestamp >= began }

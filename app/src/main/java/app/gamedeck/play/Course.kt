@@ -34,16 +34,18 @@ object Course {
 
     private var last: Seen? = null
     private var mapped = -MAP_EVERY
+    private var asked = -MAP_EVERY
 
     private fun file(context: Context) = File(context.filesDir, "course")
 
     fun started(context: Context) {
         last = null
         mapped = -MAP_EVERY
+        asked = -MAP_EVERY
         file(context).delete()
     }
 
-    fun lines(context: Context): List<String> = read(file(context)).lines().filter { it.isNotBlank() }
+    fun lines(context: Context): List<String> = file(context).written().lines().filter { it.isNotBlank() }
 
     fun sample(context: Context, seconds: Long, running: List<WineProgram>, appId: Int) {
         if (!Pace.detailed(context)) return
@@ -54,9 +56,11 @@ object Course {
         val programs = running.map { it to read(File("/proc/${it.pid}/status")) }
         // What the game is not: all the programs of Windows with it, their server, and this process of the app.
         line += "; all of Windows ${held(programs.map { it.second })} MB, wineserver ${held(listOfNotNull(server()))}"
-        // Going through all of a large program's memory costs, so it is not done at every look.
-        val slowly = seconds - mapped >= if (phone.availMem < phone.totalMem / 4) MAP_EVERY / 3 else MAP_EVERY
-        if (slowly) line += "; app: ${own()}"
+        if (seconds - asked >= if (phone.availMem < phone.totalMem / 4) MAP_EVERY / 3 else MAP_EVERY) {
+            asked = seconds
+            line += "; app: ${own()}"
+        }
+        var way: Long? = null
         val game = programs.filter { it.first.name.lowercase() !in BESIDE }
             .maxByOrNull { (_, status) -> number(status, "VmRSS") + number(status, "VmSwap") }
         if (game != null) {
@@ -68,12 +72,14 @@ object Course {
             val io = read(File(process, "io"))
             val keeper = Savings.of(context, program.pid)
             fun kept(name: String) = keeper[name] ?: 0L
+            way = keeper["way"]
             val now = Seen(program.pid, System.nanoTime() / 1_000_000, counter(9), number(io, "rchar"), number(io, "read_bytes"), counter(11) + counter(12), kept("wrote"), kept("busy"))
             val before = last?.takeIf { it.pid == program.pid }
             last = now
             line += "; ${program.name} ${number(status, "VmRSS") shr 10}+${number(status, "VmSwap") shr 10} MB, ${kept("disk") shr 10} on the disk, " +
                 graphics(context, appId)
-            if (slowly) {
+            // Going through all of a large program's memory holds it up, also when memory is short.
+            if (seconds - mapped >= MAP_EVERY) {
                 mapped = seconds
                 line += "; of kinds: ${kinds(context, process, appId)}"
             }
@@ -93,7 +99,10 @@ object Course {
             val open = open(context, process, appId)
             if (open.isNotEmpty()) line += "; open: $open"
         }
-        val all = lines(context) + line
+        val all = (lines(context) + line).toMutableList()
+        // What the kernel can do decides how memory is saved, so both stand at the very start.
+        if (all.size == 1) all[0] += "; kernel ${System.getProperty("os.version")}"
+        if (way != null && ", keeper way " !in all[0]) all[0] += ", keeper way $way"
         val kept = if (all.size <= MOST) all else {
             val between = all.subList(FIRST, all.size - LAST).filterIndexed { n, _ -> n % 2 == 0 }
             all.take(FIRST) + between + all.takeLast(LAST)

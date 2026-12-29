@@ -380,7 +380,13 @@ struct Emitter {
         const i64 cache = i64(offsetof(Thread, caches)) + (cls->hasPointers ? SIZE_CLASSES : 0) * 16 + sizeClass(size) * 16;
         a.ldr(d, THREAD_REGISTER, cache);
         a.ldr(X17, THREAD_REGISTER, cache + 8);
-        a.addImm(true, X16, d, classSize(sizeClass(size)));
+        // An addition takes twelve bits, either as they are or shifted by as many.
+        const u32 step = classSize(sizeClass(size));
+        if (step < 0x1000) a.addImm(true, X16, d, step);
+        else {
+            a.addImm(true, X16, d, step & ~0xFFFu);
+            if (step & 0xFFF) a.addImm(true, X16, X16, step & 0xFFF);
+        }
         a.cmpReg(true, X16, X17);
         goIf(Cc::Hi, slow);
         a.str(X16, THREAD_REGISTER, cache);

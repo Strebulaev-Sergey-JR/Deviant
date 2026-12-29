@@ -170,6 +170,8 @@ extern "C" __attribute__((naked)) void resumeProgram(State*) {
 
 static_assert(offsetof(State, gpr) == 0 && offsetof(State, pc) == 0x80 && offsetof(State, address) == 0x88);
 static_assert(offsetof(State, vector) == 0x130 && offsetof(State, table) == 0xC0 && offsetof(State, frame) == 0xC8);
+// enteringProgram finds a place in the table of the thread the same way as tableIndex.
+static_assert(TABLE_BITS == 13 && TABLE_FOLD == 4);
 static_assert(offsetof(State, wanted) == 0x3A8 && offsetof(State, rounding) == 0x118 && offsetof(State, top) == 0x108 && offsetof(State, returns) == 0x3A0);
 
 asm(R"(
@@ -198,7 +200,8 @@ enteringProgram:
     ldr w11, [x17, #0x108]
     cbz x10, 1f
     cbnz w11, 1f
-    and x11, x9, #0x1FFF
+    eor x11, x9, x9, lsr #4
+    and x11, x11, #0x1FFF
     add x10, x10, x11, lsl #4
     ldp x11, x12, [x10]
     cmp x11, x9

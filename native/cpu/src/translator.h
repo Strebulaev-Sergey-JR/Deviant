@@ -40,7 +40,6 @@ struct TableEntry {
     uint64_t pc;
     const void* code;
 };
-constexpr int TABLE_BITS = 13;
 
 // The list starts with how far a key times HASH is shifted down for its place, and has its entries
 // from the third word on. Whatever is not in its place is in one of those behind it.
@@ -140,9 +139,6 @@ public:
     }
     // Whether the program's code is still what it was, and needs the same care.
     bool isSame(const Run& run) const;
-    // Every stretch gets the way to look at it again, not only those whose code may change.
-    bool mayRest = false;
-
     // Writes what is shared, and gives back the way in, which threads may use at any moment: it is
     // for the caller to announce it, once all of this can be run.
     static Enter writeShared(Assembler& a, Shared& shared, bool wide, int often);

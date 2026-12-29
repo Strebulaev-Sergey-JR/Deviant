@@ -404,6 +404,7 @@ private:
     std::vector<std::unique_ptr<StagingBlock>> staging_;
     StagingBlock* filling_[2] = {};  // of the context's work, and of resources being made
     static constexpr VkDeviceSize STAGING_BLOCK = 4 << 20;
+    std::atomic<ULONGLONG> stagedAt_ = 0;  // when a piece was last staged
 
     Mutex uploadLock_;
     Mutex sendLock_;

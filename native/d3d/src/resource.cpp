@@ -224,7 +224,7 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
     std::vector<std::pair<VkBuffer, Memory>> own;
     auto begin = [&](VkCommandBuffer commands) {
         VkImageMemoryBarrier2 barrier = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
-        barrier.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+        // The image is new, so nothing has to be waited for before it takes its layout.
         barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
         barrier.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
         barrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
@@ -277,6 +277,8 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
             VkClearColorValue zero = {};
             gpu.vk.CmdClearColorImage(commands, handle, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &whole);
         }
+        // Whatever is copied into it next among the early commands comes after this.
+        earlyUse = gpu.recording;
     };
     if (alone) failed |= !gpu.now(begin);
     else gpu.early(begin);
