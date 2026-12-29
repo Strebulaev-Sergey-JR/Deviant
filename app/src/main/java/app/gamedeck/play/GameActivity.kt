@@ -295,12 +295,13 @@ class GameActivity : Activity(), Desktop.Events {
             say(getString(R.string.starting))
             Parts.judge(this, File(filesDir, "wine/wine.log"))
             parts = Parts.choose(this, appId)
-            val signsIn = wantsSteam() && parts.steam
+            val trialHost = wantsSteam() && settings.steamHost
+            val signsIn = wantsSteam() && parts.steam && !trialHost
             val opensSteam = intent.getBooleanExtra(EXTRA_STEAM, false)
             fun stagesWith(client: Boolean) = listOfNotNull(
                 Stage.SIGN_IN.takeIf { signsIn }, Stage.WINDOWS, Stage.CLIENT.takeIf { client }, Stage.GAME,
             )
-            stages = stagesWith(opensSteam || wantsSteam() && !parts.steam)
+            stages = stagesWith(opensSteam || wantsSteam() && (!parts.steam || trialHost))
             if (signsIn) {
                 reached(Stage.SIGN_IN)
                 say(getString(R.string.signing_in_steam))
@@ -323,6 +324,10 @@ class GameActivity : Activity(), Desktop.Events {
                 // Whatever an earlier game left running would hold on to the old desktop.
                 wine.stop()
                 Savings.tidy(this)
+                // The trial of the hosted library, where it is asked for and can be.
+                val why = if (trialHost) SteamHost.whyNot(this, wine) else null
+                hosted = trialHost && why == null
+                SteamHost.clear(wine, why)
                 if (!settings.saveMemory) Savings.textures(this, appId).deleteRecursively()
                 SteamClient.tidy(wine)
                 if (!besideSteam && !intent.getBooleanExtra(EXTRA_STEAM, false)) SteamClient.leave(this, wine)
@@ -404,6 +409,9 @@ class GameActivity : Activity(), Desktop.Events {
 
     private fun wantsSteam() = appId > 0 && settings.steam && Facts.of(this, appId).steam
 
+    /** Whether our own program hosts Valve's library in place of the client, see [SteamHost]. */
+    private var hosted = false
+
     /** Whether Valve's client runs beside the game. */
     private val besideSteam by lazy { light == null && wantsSteam() }
 
@@ -425,6 +433,10 @@ class GameActivity : Activity(), Desktop.Events {
         light?.let { return it.start(wine, start.program, start.arguments, start.folder, this::askWhichSaves) to start.folder }
         if (besideSteam) {
             SteamClient.install(this, wine, ::say)
+            if (hosted) {
+                steamStarts = true
+                return SteamHost.play(this, wine, start.program, gameVariables(), start.arguments, start.folder) to start.folder
+            }
             val signIn = signIn()
             steamStarts = true
             browser = SteamBrowser(applicationContext, start.program.name, appId)

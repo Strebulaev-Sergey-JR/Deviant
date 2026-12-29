@@ -271,7 +271,7 @@ object Report {
             }
         }
         // A run through Steam is about Steam: what it says must not be what the limit cuts off.
-        val throughSteam = "gamedeck-wait.exe" in started || "steam.exe" in started
+        val throughSteam = "gamedeck-wait.exe" in started || "gamedeck-host.exe" in started || "steam.exe" in started
         if (throughSteam) steamLogs()
         section("Android", system.filter(TELLING::containsMatchIn).takeLast(LOGCAT_LINES))
         section("Log", log?.let { file -> tail(file, LOG_LINES, 160, ALIKE) { wanted(it) && !ERRORS.containsMatchIn(it) && !it.startsWith("gamedeck: ") } }.orEmpty())
@@ -324,7 +324,7 @@ object Report {
             refused.isNotEmpty() -> ", no light one as $refused"
             else -> ""
         }
-        return listOf("  script: ${state.ifEmpty { "nothing yet" }}${if (why.isEmpty()) "" else ", Valve's client for: $why"}$own") + logon + said.map { "  game: ${it.trim().take(200)}" }
+        return listOf("  script: ${state.ifEmpty { "nothing yet" }}${if (why.isEmpty()) "" else ", Valve's client for: $why"}$own") + SteamHost.report(context) + logon + said.map { "  game: ${it.trim().take(200)}" }
     }
 
     /**

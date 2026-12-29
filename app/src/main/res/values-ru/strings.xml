@@ -205,6 +205,8 @@
     <string name="option_arguments">Аргументы запуска</string>
     <string name="option_steam">Функции Steam в игре</string>
     <string name="option_steam_note">Достижения, облако, игра по сети</string>
+    <string name="option_steam_host">Steam без окна (проба)</string>
+    <string name="option_steam_host_note">Только библиотека Valve вместо всего клиента. Сохранения в облаке Steam не синхронизируются.</string>
     <string name="reset">Сбросить</string>
     <string name="option_reset">Сбросить настройки запуска</string>
     <string name="option_reset_question">Сбросить все настройки запуска этой игры?</string>

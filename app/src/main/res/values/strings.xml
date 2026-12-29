@@ -209,6 +209,8 @@
     <string name="option_arguments">Launch arguments</string>
     <string name="option_steam">Steam features in game</string>
     <string name="option_steam_note">Achievements, cloud saves, online play</string>
+    <string name="option_steam_host">Steam without its window (trial)</string>
+    <string name="option_steam_host_note">Valve\'s library alone, in place of the whole client. Saves in the Steam Cloud are not synced.</string>
     <string name="reset">Reset</string>
     <string name="option_reset">Reset launch settings</string>
     <string name="option_reset_question">Reset all launch settings of this game?</string>

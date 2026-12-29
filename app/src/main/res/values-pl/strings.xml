@@ -205,6 +205,8 @@
     <string name="option_arguments">Parametry uruchamiania</string>
     <string name="option_steam">Funkcje Steam w grze</string>
     <string name="option_steam_note">Osiągnięcia, chmura, gra w sieci</string>
+    <string name="option_steam_host">Steam bez okna (próba)</string>
+    <string name="option_steam_host_note">Sama biblioteka Valve zamiast całego klienta. Zapisy w Steam Cloud nie są synchronizowane.</string>
     <string name="reset">Resetuj</string>
     <string name="option_reset">Przywróć domyślne</string>
     <string name="option_reset_question">Przywrócić domyślne ustawienia uruchamiania tej gry?</string>
