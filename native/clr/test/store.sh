@@ -39,6 +39,23 @@ for source in "$here"/programs/*.cs; do
     if [ $compiled -gt 60 ]; then failed=1; echo -n "failed  "; else echo -n "ok      "; fi
     echo "$name, $compiled methods compiled while it ran"
     grep -a "^compiled: " "$work/ours.err" | head -${MOST:-8}
+    # What was compiled then is there for the next start, also when the game was ended in the middle of
+    # writing: the piece that is cut short goes, and all before it stays.
+    for cut in 0 3; do
+      truncate -s -$cut "$work/store/code.more"
+      CLR_TELL=1 CLR_STORE="$work/store" timeout 60 "$engine" "$work/game" "$work/game/$name.dll" > "$work/ours" 2> "$work/ours.err"
+      ours=$?
+      again=$(grep -ac "^compiled: " "$work/ours.err")
+      sed -i "s/$name\.dll/$name.exe/g" "$work/ours"
+      if [ $right != $ours ] || ! cmp -s "$work/right" "$work/ours"; then
+        failed=1
+        echo "failed  $name from what was added, cut by $cut: ended with $ours instead of $right"
+        diff -a "$work/right" "$work/ours" | head -20
+      elif [ $again -gt $compiled ] || { [ $cut = 0 ] && [ $(stat -c %s "$work/store/code.more") -gt 8192 ] && [ $again -ge $compiled ]; }; then
+        failed=1
+        echo "failed  $name: $again methods compiled again, though they were kept"
+      fi
+    done
   else
     failed=1
     echo "failed  $name: ended with $ours instead of $right"

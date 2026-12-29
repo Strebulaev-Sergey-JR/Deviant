@@ -159,10 +159,13 @@ void detach(Thread* thread) {
     leaveHeap(thread);
     {
         const Guard guard(threadLock);
+        // While it is still among the threads: what it found is marked already, and what that holds is
+        // only looked at once the collector has it.
+        if (thread->shaded) giveShaded(thread);
         for (Thread** at = &threads; *at; at = &(*at)->next) if (*at == thread) { *at = thread->next; break; }
         sys::setCurrent(nullptr);
     }
-    if (thread->shaded) giveShaded(thread);
+    delete thread->shaded;
     sys::detachNative(thread->native);
     sys::freePages(thread->statics, THREAD_STATICS);
     delete thread;

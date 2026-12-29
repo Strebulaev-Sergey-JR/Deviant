@@ -16,6 +16,13 @@ void unserved(const std::string& what);
 bool wasUnserved(const char* folder, std::string* what);
 Code* storedCode(Method* method, std::vector<u32>& words, std::vector<Fix>& fixes);  // null when it is not there
 
+// What is compiled while the game runs, because the check did not get to it or could not say it ahead,
+// is added to a second file, piece by piece, and taken from there at the next start. A game that is
+// ended at any moment leaves at most one unfinished piece at its end, which is cut off.
+bool keepingCode();                      // whether there is such a file to add to
+// The code is as the compiler left it, without the addresses of this start, and was compiled ahead.
+void keepCode(const std::vector<u32>& words, const std::vector<Fix>& fixes, const Code& code);
+
 // Making such a file.
 // It goes to the disk piece by piece: a large game has far more code than there is room to spare.
 class StoreWriter {

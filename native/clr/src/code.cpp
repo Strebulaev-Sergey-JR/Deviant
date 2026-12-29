@@ -206,11 +206,12 @@ static Code* translate(Compiler& compiler, Method* method, std::string* why) {
     return nullptr;
 }
 
-// From the store, if the function behind an internal call is of the kind the code there is for.
-static Code* takeStored(Method* method, std::vector<u32>& words, std::vector<Fix>& fixes) {
+// Code on disk is for one kind of function behind an internal call, and none is for what the program
+// puts together while it runs.
+static bool storable(Method* method) {
+    if (method->special == Special::Synthetic || method->special == Special::Written) return false;
     bool foreign = sys::WINDOWS;
-    if (method->isInternal() && (!internalFor(method, &foreign) || foreign != sys::WINDOWS)) return nullptr;
-    return storedCode(method, words, fixes);
+    return !method->isInternal() || (internalFor(method, &foreign) && foreign == sys::WINDOWS);
 }
 
 thread_local constinit Method* compiling = nullptr;
@@ -246,11 +247,16 @@ void* compile(Method* method, std::string* why) {
         return piece;
     }
     Compiler compiler;
-    Code* code = takeStored(method, compiler.words, compiler.fixes);
+    const bool fit = storable(method);
+    Code* code = fit ? storedCode(method, compiler.words, compiler.fixes) : nullptr;
     const bool stored = code;
+    // What is written down for the next start may not depend on how far this one got.
+    const bool keeps = !stored && fit && keepingCode();
+    std::vector<u32> plain;                  // without the addresses of this start
     if (!code) {
         Method* const outer = compiling;
         compiling = method;
+        compiler.ahead = keeps;
         code = translate(compiler, method, why);
         compiling = outer;
         if (!code) return nullptr;
@@ -259,12 +265,14 @@ void* compile(Method* method, std::string* why) {
         code->guarded = typeArena.copy(std::vector<Guarded>(code->guarded.begin(), code->guarded.end()));
         code->lines = typeArena.copy(std::vector<Line>(code->lines.begin(), code->lines.end()));
     }
+    if (keeps) plain = compiler.words;
     if (!publish(code, compiler.words, compiler.fixes, why)) return nullptr;
     if (stored) codeBytesFromDisk.fetch_add(code->size, std::memory_order_relaxed);
     code->wrapper = method->special == Special::Synthetic || method->isPInvoke();
     method->compiled = code;
     method->code.store(code->start, std::memory_order_release);
     redirect(method, code->start);
+    if (keeps) keepCode(plain, compiler.fixes, *code);
     if (whenCompiled && !stored) whenCompiled(compiler, *code);
     return code->start;
 }
