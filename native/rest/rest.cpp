@@ -29,7 +29,7 @@ namespace {
 /* Not on the stack: the signal may arrive on a thread that has little of it. */
 char maps[4096];
 char line[512];
-int busy, reclaim = -1;
+int busy;
 
 uintptr_t hex(const char *&text)
 {
@@ -60,14 +60,9 @@ size_t give_up(const char *text)
     /* Memory of devices, the graphics chip's above all, and the kernel's own pages stay. */
     if (strstr(text, " /dev/") && !strstr(text, " /dev/ashmem")) return 0;
     if (strstr(text, "[v")) return 0;
-    if (!madvise(reinterpret_cast<void *>(start), end - start, MADV_PAGEOUT)) return end - start;
-    if (errno != EINVAL || reclaim < 0) return 0;
-    /* Kernels before 5.4 cannot be asked like that, but those of many phones have a file for it. */
-    char range[48];
-    size_t at = decimal(range, start);
-    range[at++] = ' ';
-    at += decimal(range + at, end - start);
-    return write(reclaim, range, at) == static_cast<ssize_t>(at) ? end - start : 0;
+    /* Kernels before 5.4 cannot be asked like that. Their makers' file for it, /proc/self/reclaim, is
+     * left alone, see native/wine/keeper.c. */
+    return madvise(reinterpret_cast<void *>(start), end - start, MADV_PAGEOUT) ? 0 : end - start;
 }
 
 void rest(int)
@@ -75,7 +70,6 @@ void rest(int)
     if (__atomic_exchange_n(&busy, 1, __ATOMIC_ACQUIRE)) return;
     int saved = errno;
     size_t given = 0, length = 0;
-    reclaim = open("/proc/self/reclaim", O_WRONLY | O_CLOEXEC);
     int file = open("/proc/self/maps", O_RDONLY | O_CLOEXEC);
     if (file >= 0) {
         ssize_t count;
@@ -92,7 +86,6 @@ void rest(int)
         }
         close(file);
     }
-    if (reclaim >= 0) close(reclaim);
     /* Wine goes on from here: what is not used at all it moves to the disk. */
     __atomic_add_fetch(&gamedeck_rest_asked, 1, __ATOMIC_RELEASE);
 

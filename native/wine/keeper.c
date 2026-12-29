@@ -164,7 +164,7 @@ static uintptr_t kernel[3];              /* its version, for the report */
 static char *copies;                     /* BATCH pieces */
 static uint64_t pagemap[512];
 static char text[65536];
-static int file = -1, pagemap_fd = -1, reclaim_fd = -1;
+static int file = -1, pagemap_fd = -1;
 static ino_t file_inode;
 static int64_t may_write;                /* bytes this program may still write */
 static uint64_t wrote;
@@ -184,6 +184,7 @@ static int hurried;                      /* a test, which has no time for the pa
 /* Whether the room for compressed memory is nearly taken. A phone ends programs then, however much
  * else it has: what is here has to go to the disk, and fast. */
 static int crowded;
+static int has_swap;                     /* whether the phone compresses memory at all */
 static int tight;                        /* whether a batch in memory at once is already much */
 static unsigned int gap = GAP_FIRST;     /* between two batches, as the phone has been bearing them */
 static int calm;                         /* rounds in which nothing is tried that came back before */
@@ -492,19 +493,15 @@ void keeper_take( size_t size )
 
 void keeper_spare(void) { spared = 1; }
 
-/* Has memory compressed. Kernels before 5.4 cannot be asked with madvise(), but those of many
- * phones have a file for it. */
-static int way;                          /* 0: madvise, 1: the file, -1: there is none */
+/* Has memory compressed. Kernels before 5.4 cannot be asked with madvise(). Those of many phones
+ * have a file for it, /proc/self/reclaim, which is the makers' own addition: a phone went off again
+ * and again while a game loaded with it in use, so it is left alone. There nothing is tried, and the
+ * kernel compresses what it sees fit. */
+static int way;                          /* 0: madvise, -1: there is none */
 
 static int put_out( uintptr_t addr, size_t size )
 {
-    int count;
-    char line[64];
-
-    if (way == 0) return !madvise( (void *)addr, size, MADV_PAGEOUT );
-    if (way == -1) return 0;
-    count = snprintf( line, sizeof(line), "%llu %llu", (unsigned long long)addr, (unsigned long long)size );
-    return write( reclaim_fd, line, count ) == count;
+    return way == 0 && !madvise( (void *)addr, size, MADV_PAGEOUT );
 }
 
 /* Tried on memory of our own: of the program's, some may be locked and give the same error. */
@@ -514,8 +511,7 @@ static void find_way(void)
 
     if (page == MAP_FAILED) return;
     *page = 1;
-    if (madvise( page, PAGE, MADV_PAGEOUT ) && errno == EINVAL)
-        way = (reclaim_fd = open( "/proc/self/reclaim", O_WRONLY | O_CLOEXEC )) == -1 ? -1 : 1;
+    if (madvise( page, PAGE, MADV_PAGEOUT ) && errno == EINVAL) way = -1;
     munmap( page, PAGE );
 }
 
@@ -604,6 +600,7 @@ static int left_of_memory(void)
     if ((at = strstr( text, "MemAvailable:" ))) number( at + strspn( at, "MemAvailable: " ), &available, 10 );
     if ((at = strstr( text, "SwapTotal:" ))) number( at + strspn( at, "SwapTotal: " ), &swap, 10 );
     if ((at = strstr( text, "SwapFree:" ))) number( at + strspn( at, "SwapFree: " ), &swap_free, 10 );
+    has_swap = swap != 0;
     crowded = swap && swap_free < swap / 3;
 #ifdef KEEPER_TEST
     if (keeper_test_crowded) crowded = 1;
@@ -1273,7 +1270,7 @@ static void *keep( void *arg )
         if (counts.back * 2 > given) budget /= 2;
         else if (!calm && !crowded && counts.back * 8 < given && budget < 65536) budget *= 2;
         /* no way to have memory compressed on this phone */
-        if (now > 8 && memory != PLENTY && counts.held > 4096 && !counts.compressed && !kept && ++idle > 40)
+        if (now > 8 && memory != PLENTY && counts.held > 4096 && !counts.compressed && !kept && !(way && has_swap) && ++idle > 40)
         {
             /* nothing will be given up any more */
             __atomic_store_n( &pressing, 0, __ATOMIC_RELAXED );
