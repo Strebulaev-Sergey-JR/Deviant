@@ -4,6 +4,7 @@ import android.content.Context
 import app.gamedeck.ContentFile
 import app.gamedeck.GameContent
 import app.gamedeck.Games
+import app.gamedeck.Memory
 import app.gamedeck.Session
 import app.gamedeck.SessionStore
 import app.gamedeck.SteamLink
@@ -61,7 +62,10 @@ object SteamChoice {
     /** Whether the light one will do, as far as the game's files and its earlier starts tell. */
     fun light(context: Context, appId: Int): Boolean {
         val known = known(context, appId) ?: return scan(context, appId)
-        return known.optString("why").isEmpty() && known.strings("missed").isEmpty()
+        // Where there is little memory, a phone went off under a large game with Valve's client beside
+        // it: there a game keeps the light one also where it asked for more, at the cost of playing
+        // with others.
+        return known.optString("why").isEmpty() && (known.strings("missed").isEmpty() || Memory.little(context))
     }
 
     /** Whether any game on the phone has to have Valve's client. Of one that is not all there nobody knows. */

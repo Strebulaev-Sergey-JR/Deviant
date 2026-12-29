@@ -10,6 +10,7 @@ import app.gamedeck.Games
 import app.gamedeck.GameContent
 import app.gamedeck.Language
 import app.gamedeck.Library
+import app.gamedeck.Memory
 import app.gamedeck.R
 import app.gamedeck.Session
 import app.gamedeck.SessionStore
@@ -181,7 +182,7 @@ class LightSteam private constructor(
         }
         var facts = SteamFacts.load(context, appId)
         var licence = SteamFacts.licence(context, appId, me)
-        if (facts?.withOthers == true) return WITH_OTHERS
+        if (facts?.withOthers == true && !Memory.little(context)) return WITH_OTHERS
         if (facts != null && licence != null) begin(facts, licence)
         line.start()
         if (facts == null || licence == null || name.isEmpty()) {
@@ -190,7 +191,7 @@ class LightSteam private constructor(
             val link = line.wait(FIRST)?.link ?: return "Steam did not answer within $FIRST s, asked for $wanted"
             asking = "what Steam says of the game"
             if (facts == null) facts = runBlocking { GameContent(link, this).use { SteamFacts.learn(context, link, it, appId, null) } }
-            if (facts.withOthers) return WITH_OTHERS
+            if (facts.withOthers && !Memory.little(context)) return WITH_OTHERS
             asking = "the licence"
             licence = licence ?: SteamFacts.askLicence(context, link, appId, me) ?: throw NotAllowedException(Language.wrap(context).getString(R.string.not_owned))
         }
