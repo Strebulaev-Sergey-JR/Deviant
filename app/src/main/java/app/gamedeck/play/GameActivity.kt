@@ -3,6 +3,7 @@ package app.gamedeck.play
 import app.gamedeck.local.ImportJob
 import app.gamedeck.local.OwnRules
 import app.gamedeck.Look
+import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.AlertDialog
@@ -10,6 +11,7 @@ import android.app.ApplicationExitInfo
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.media.AudioAttributes
@@ -177,9 +179,22 @@ class GameActivity : Activity(), Desktop.Events {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::goBack)
         }
         startForegroundService(Intent(this, GameService::class.java).putExtra(GameService.EXTRA_TITLE, title()))
+        if (!installing) askForMicrophone()
         // Getting ready is when most memory is wanted. A moment, for the library to be out of sight first.
         root.postDelayed(closeLibrary, CLOSE_LIBRARY_AT_START)
         Thread(::prepare, "prepare").start()
+    }
+
+    /**
+     * Asks once, ever, for the games that listen to the player. The start goes on meanwhile; without
+     * leave Windows has no microphone.
+     */
+    private fun askForMicrophone() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) return
+        val prefs = getSharedPreferences("microphone", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("asked", false)) return
+        prefs.edit().putBoolean("asked", true).apply()
+        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MICROPHONE_FOR_GAME)
     }
 
     fun title() = intent.getStringExtra(EXTRA_TITLE) ?: getString(R.string.app_name)
@@ -1308,6 +1323,7 @@ class GameActivity : Activity(), Desktop.Events {
         private const val EXTRA_INSTALL = "install"
         private const val EXTRA_INSTALL_ARGUMENTS = "install_arguments"
         private const val MSIEXEC = "C:\\windows\\system32\\msiexec.exe"
+        private const val MICROPHONE_FOR_GAME = 10
         private const val INSTALL_LINES = 600
 
         /** Memory seen by other threads in any order. */

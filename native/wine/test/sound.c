@@ -28,7 +28,7 @@
 
 struct AAudioStreamBuilder
 {
-    int32_t rate, channels, format, capacity;
+    int32_t rate, channels, format, capacity, direction;
     AAudioStream_dataCallback give;
     AAudioStream_errorCallback lost;
     void *user;
@@ -44,6 +44,7 @@ struct AAudioStream
 
 static AAudioStream *phone;
 static int opened;
+static int deaf; /* no leave to use the microphone */
 static int64_t clock_ns;
 
 /* What sound.c takes for the clock and for waiting: compiled in by their names. */
@@ -69,7 +70,7 @@ aaudio_result_t AAudio_createStreamBuilder(AAudioStreamBuilder **builder)
     (*builder)->format = AAUDIO_FORMAT_PCM_FLOAT;
     return AAUDIO_OK;
 }
-void AAudioStreamBuilder_setDirection(AAudioStreamBuilder *b, int32_t v) { (void)b, (void)v; }
+void AAudioStreamBuilder_setDirection(AAudioStreamBuilder *b, int32_t v) { b->direction = v; }
 void AAudioStreamBuilder_setSharingMode(AAudioStreamBuilder *b, int32_t v) { (void)b, (void)v; }
 void AAudioStreamBuilder_setUsage(AAudioStreamBuilder *b, int32_t v) { (void)b, (void)v; }
 void AAudioStreamBuilder_setPerformanceMode(AAudioStreamBuilder *b, int32_t v) { (void)b, (void)v; }
@@ -89,6 +90,7 @@ void AAudioStreamBuilder_setErrorCallback(AAudioStreamBuilder *b, AAudioStream_e
 }
 aaudio_result_t AAudioStreamBuilder_openStream(AAudioStreamBuilder *builder, AAudioStream **stream)
 {
+    if (deaf && builder->direction == AAUDIO_DIRECTION_INPUT) return -1;
     phone = calloc(1, sizeof(*phone));
     phone->like = *builder;
     if (!phone->like.capacity || phone->like.capacity > MOST) phone->like.capacity = MOST;
@@ -185,7 +187,7 @@ static void program(struct sound *sound, unsigned int level)
 
 static struct sound *begin(void)
 {
-    const struct sound_config config = { SOUND_F32, 2, RATE, PERIOD, CAPACITY, ring };
+    const struct sound_config config = { SOUND_F32, 2, RATE, PERIOD, CAPACITY, ring, 0 };
     struct sound *sound = sound_open(&config);
 
     check(sound);
@@ -328,7 +330,7 @@ static void formats(void)
 
     for (i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++)
     {
-        const struct sound_config config = { kinds[i].format, 4, RATE, PERIOD, 1, kinds[i].data };
+        const struct sound_config config = { kinds[i].format, 4, RATE, PERIOD, 1, kinds[i].data, 0 };
         struct sound *sound = sound_open(&config);
 
         check(sound);
@@ -413,7 +415,7 @@ static void *phone_thread(void *result)
 
 static void races(void)
 {
-    const struct sound_config config = { SOUND_F32, 2, RATE, PERIOD, CAPACITY, ring };
+    const struct sound_config config = { SOUND_F32, 2, RATE, PERIOD, CAPACITY, ring, 0 };
     struct sound *sound = sound_open(&config);
     uint64_t count = 0, played = 0;
     pthread_t thread;
@@ -438,6 +440,120 @@ static void races(void)
     sound_close(sound);
 }
 
+/* The microphone gives a step, each frame one more than the one before. */
+static float said;
+
+static void speak(void)
+{
+    float step[STEP];
+    int i;
+
+    for (i = 0; i < STEP; i++) step[i] = said++ / 65536.0f;
+    if (phone && phone->state == 1) phone->like.give(phone, phone->like.user, step, STEP);
+}
+
+static void microphone(void)
+{
+    static int16_t kept[CAPACITY * 2];
+    const struct sound_config config = { SOUND_S16, 2, RATE, PERIOD, CAPACITY, kept, 1 };
+    struct sound *sound;
+    int before = opened, i, j, taken = 0;
+
+    sound = sound_open(&config);
+    check(sound && opened == before && !phone);
+    sound_start(sound);
+    check(opened == before + 1 && phone->state == 1 && phone->like.channels == 1 && phone->like.direction == AAUDIO_DIRECTION_INPUT);
+    /* The ring goes round many times and nothing is lost or changed. */
+    said = 0.0f;
+    for (i = 0; i < 100; i++)
+    {
+        speak();
+        sound_wait(sound);
+        while (sound_held(sound) >= PERIOD)
+        {
+            for (j = 0; j < PERIOD; j++, taken++)
+            {
+                const int at = (int)((sound_played(sound) + j) % CAPACITY) * 2;
+
+                check(kept[at] == taken / 2 && kept[at + 1] == kept[at]);
+            }
+            sound_read(sound, PERIOD);
+        }
+    }
+    check(taken == 100 * STEP && !sound_overran(sound));
+    /* A program that takes nothing keeps the oldest, and hears that the rest is gone. */
+    for (i = 0; i < 20; i++) speak();
+    check(sound_held(sound) == CAPACITY && sound_overran(sound) && !sound_overran(sound));
+    check(kept[(int)(sound_played(sound) % CAPACITY) * 2] == taken / 2);
+    /* Stopped, it is closed, and stays so. */
+    sound_stop(sound);
+    sound_wait(sound);
+    check(!phone && opened == before + 1);
+    sound_reset(sound);
+    check(!sound_held(sound) && !sound_played(sound));
+    /* The headphones are pulled out while it records. */
+    sound_start(sound);
+    phone->like.lost(phone, phone->like.user, -899);
+    sound_wait(sound);
+    check(opened == before + 3 && phone->state == 1);
+    sound_close(sound);
+    check(!phone);
+}
+
+/* The microphone and the program really at the same time, for the checker of races. */
+static void *microphone_thread(void *unused)
+{
+    int i;
+
+    (void)unused;
+    for (i = 0; i < 20000; i++)
+    {
+        speak();
+        if (i % 4 == 3) sched_yield();
+    }
+    over = 1;
+    return NULL;
+}
+
+static void microphone_races(void)
+{
+    static float kept[CAPACITY];
+    const struct sound_config config = { SOUND_F32, 1, RATE, PERIOD, CAPACITY, kept, 1 };
+    struct sound *sound = sound_open(&config);
+    float highest = -1.0f;
+    pthread_t thread;
+    int done;
+    unsigned int i;
+
+    said = 0.0f;
+    over = 0;
+    sound_start(sound);
+    pthread_create(&thread, NULL, microphone_thread, NULL);
+    do
+    {
+        done = over;
+        while (sound_held(sound) >= STEP)
+        {
+            for (i = 0; i < STEP; i++)
+            {
+                const float value = kept[(sound_played(sound) + i) % CAPACITY];
+
+                check(value > highest);
+                highest = value;
+            }
+            sound_read(sound, STEP);
+        }
+    } while (!done);
+    pthread_join(thread, NULL);
+    sound_close(sound);
+}
+
+static void no_leave(void)
+{
+    deaf = 1;
+    check(!sound_microphone());
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -450,6 +566,10 @@ int main(void)
     volume();
     stops_and_starts();
     races();
+    no_leave();
+    deaf = 0;
+    microphone();
+    microphone_races();
     puts("all as it should be");
     return 0;
 }

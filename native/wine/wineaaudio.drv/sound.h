@@ -16,12 +16,15 @@ struct sound_config
     unsigned int period;   /* the program is woken after so many frames were played */
     unsigned int capacity; /* of the ring */
     const void *ring;      /* the program writes into it, in its own format */
+    int record;            /* the other way round: the microphone writes, the program takes */
 };
 
 struct sound;
 
 /* What the phone plays at by itself, so that nothing has to be converted. */
 unsigned int sound_rate(void);
+/* What the microphone records at, or 0 where Android gives none, for example without leave. */
+unsigned int sound_microphone(void);
 
 struct sound *sound_open(const struct sound_config *config);
 void sound_close(struct sound *sound);
@@ -34,6 +37,10 @@ void sound_reset(struct sound *sound);
 /* The program has written so many frames more, right behind the ones before. */
 void sound_wrote(struct sound *sound, unsigned int frames);
 unsigned int sound_held(struct sound *sound);
+/* The same for the other way round: the program has taken so many of the frames that are held. */
+void sound_read(struct sound *sound, unsigned int frames);
+/* Whether what the microphone heard was thrown away since the last time, for lack of room. */
+int sound_overran(struct sound *sound);
 uint64_t sound_played(struct sound *sound);
 /* How long a frame takes from the ring to the ear, in frames. */
 unsigned int sound_delay(struct sound *sound);

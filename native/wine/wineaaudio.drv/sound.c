@@ -12,6 +12,9 @@
  * from then on. Both go back again after a while without a gap, the first only when it could be
  * seen that the last step was never touched. So a quiet phone answers quickly and a busy one does
  * not crackle. A gap that still happens fades out and in, because it is the jump that crackles.
+ *
+ * Recording is the same ring the other way round: Android's thread moves its end and the program its
+ * beginning. The microphone is only open between start and stop, and what finds no room is dropped.
  */
 #ifndef SOUND_TEST
 #if 0
@@ -73,6 +76,7 @@ struct sound
     atomic_int inside;    /* Android's thread is in give() */
     atomic_int forget;    /* it shall begin as if nothing had been played */
     atomic_int lost;      /* the phone took the stream away, for example with the headphones */
+    atomic_int overran;   /* what the microphone heard did not fit into the ring */
     atomic_uint gaps;     /* that were short, so the program was late and did not just pause */
     atomic_uint reserve;  /* what the ring has to hold before it plays on after a gap */
     atomic_int lowest;    /* the least the phone's buffer held since it was last looked at */
@@ -281,6 +285,67 @@ static aaudio_data_callback_result_t give(AAudioStream *stream, void *user, void
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 
+/* One sample for the program, from between -1 and 1. */
+static inline void keep(void *to, enum sound_format format, unsigned int i, float value)
+{
+    unsigned char *at;
+    int32_t wide;
+
+    if (format == SOUND_F32)
+    {
+        ((float *)to)[i] = value;
+        return;
+    }
+    if (format == SOUND_S16)
+    {
+        ((int16_t *)to)[i] = whole(value);
+        return;
+    }
+    wide = value >= 1.0f ? INT32_MAX : value <= -1.0f ? INT32_MIN : (int32_t)(value * 2147483648.0f);
+    if (format == SOUND_S32) ((int32_t *)to)[i] = wide;
+    else if (format == SOUND_U8) ((unsigned char *)to)[i] = (unsigned char)((wide >> 24) + 128);
+    else
+    {
+        at = (unsigned char *)to + i * 3;
+        at[0] = (uint32_t)wide >> 8;
+        at[1] = (uint32_t)wide >> 16;
+        at[2] = (uint32_t)wide >> 24;
+    }
+}
+
+/* Android has frames from the microphone, one channel of them. Its thread again. */
+static aaudio_data_callback_result_t take(AAudioStream *stream, void *user, void *data, int32_t given)
+{
+    struct sound *sound = user;
+    const unsigned int channels = sound->config.channels, capacity = sound->config.capacity;
+    const uint64_t written = atomic_load_explicit(&sound->written, memory_order_relaxed);
+    const unsigned int room = capacity - (unsigned int)(written - atomic_load_explicit(&sound->played, memory_order_acquire));
+    const unsigned int heard = given > 0 ? given : 0, frames = heard < room ? heard : room;
+    const float *from = data;
+    float volume[SOUND_CHANNELS];
+    unsigned int i, c;
+
+    (void)stream;
+    for (c = 0; c < channels; c++) volume[c] = atomic_load_explicit(&sound->volume[c], memory_order_relaxed);
+    for (i = 0; i < frames; i++)
+    {
+        const unsigned int at = (unsigned int)((written + i) % capacity) * channels;
+
+        for (c = 0; c < channels; c++)
+            keep((void *)sound->config.ring, sound->config.format, at + c, from[i] * volume[c]);
+    }
+    atomic_store_explicit(&sound->written, written + frames, memory_order_release);
+    if (frames < heard) atomic_store(&sound->overran, 1);
+
+    sound->since_wake += frames;
+    if (sound->since_wake >= sound->config.period)
+    {
+        sound->since_wake %= sound->config.period;
+        ring_bell(sound);
+    }
+    return AAUDIO_CALLBACK_RESULT_CONTINUE;
+}
+
 static void lost(AAudioStream *stream, void *user, aaudio_result_t error)
 {
     struct sound *sound = user;
@@ -292,33 +357,48 @@ static void lost(AAudioStream *stream, void *user, aaudio_result_t error)
     ring_bell(sound);
 }
 
-static AAudioStreamBuilder *builder(void)
+static AAudioStreamBuilder *builder(aaudio_direction_t direction)
 {
     AAudioStreamBuilder *builder = NULL;
 
     if (AAudio_createStreamBuilder(&builder) != AAUDIO_OK) return NULL;
-    AAudioStreamBuilder_setDirection(builder, AAUDIO_DIRECTION_OUTPUT);
+    AAudioStreamBuilder_setDirection(builder, direction);
     AAudioStreamBuilder_setSharingMode(builder, AAUDIO_SHARING_MODE_SHARED);
     AAudioStreamBuilder_setUsage(builder, AAUDIO_USAGE_GAME);
     return builder;
 }
 
-static unsigned int phone_rate = 48000;
-
-static void ask_rate(void)
+/* What a stream that way runs at by itself, or 0 where none can be opened. */
+static unsigned int ask(aaudio_direction_t direction)
 {
-    AAudioStreamBuilder *asking = builder();
+    AAudioStreamBuilder *asking = builder(direction);
     AAudioStream *stream = NULL;
+    unsigned int found = 0;
 
-    if (!asking) return;
+    if (!asking) return 0;
     if (AAudioStreamBuilder_openStream(asking, &stream) == AAUDIO_OK)
     {
         const int32_t rate = AAudioStream_getSampleRate(stream);
 
-        if (rate >= 8000 && rate <= 192000) phone_rate = rate;
+        found = rate >= 8000 && rate <= 192000 ? (unsigned int)rate : 48000;
         AAudioStream_close(stream);
     }
     AAudioStreamBuilder_delete(asking);
+    return found;
+}
+
+static unsigned int phone_rate = 48000, microphone_rate;
+
+static void ask_rate(void)
+{
+    const unsigned int rate = ask(AAUDIO_DIRECTION_OUTPUT);
+
+    if (rate) phone_rate = rate;
+}
+
+static void ask_microphone(void)
+{
+    microphone_rate = ask(AAUDIO_DIRECTION_INPUT);
 }
 
 unsigned int sound_rate(void)
@@ -329,6 +409,14 @@ unsigned int sound_rate(void)
     return phone_rate;
 }
 
+unsigned int sound_microphone(void)
+{
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+
+    pthread_once(&once, ask_microphone);
+    return microphone_rate;
+}
+
 /* With the lock of the device. */
 static void set_steps(struct sound *sound, int32_t steps)
 {
@@ -337,14 +425,42 @@ static void set_steps(struct sound *sound, int32_t steps)
     if (AAudioStream_setBufferSizeInFrames(sound->stream, steps * sound->step) > 0) sound->steps = steps;
 }
 
-/* With the lock of the device. */
-static int open_stream(struct sound *sound)
+/* With the lock of the device. Android resamples where the program wants another rate. */
+static int open_microphone(struct sound *sound)
 {
-    AAudioStreamBuilder *opening = builder();
+    AAudioStreamBuilder *opening = builder(AAUDIO_DIRECTION_INPUT);
     AAudioStream *stream = NULL;
     aaudio_result_t result;
 
     if (!opening) return 0;
+    AAudioStreamBuilder_setPerformanceMode(opening, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+    AAudioStreamBuilder_setSampleRate(opening, sound->config.rate);
+    AAudioStreamBuilder_setChannelCount(opening, 1);
+    AAudioStreamBuilder_setFormat(opening, AAUDIO_FORMAT_PCM_FLOAT);
+    AAudioStreamBuilder_setDataCallback(opening, take, sound);
+    AAudioStreamBuilder_setErrorCallback(opening, lost, sound);
+    result = AAudioStreamBuilder_openStream(opening, &stream);
+    AAudioStreamBuilder_delete(opening);
+    if (result != AAUDIO_OK) return 0;
+    if (AAudioStream_getFormat(stream) != AAUDIO_FORMAT_PCM_FLOAT || AAudioStream_getChannelCount(stream) != 1 ||
+        AAudioStream_getSampleRate(stream) != (int32_t)sound->config.rate)
+    {
+        AAudioStream_close(stream);
+        return 0;
+    }
+    sound->stream = stream;
+    return 1;
+}
+
+/* With the lock of the device. */
+static int open_stream(struct sound *sound)
+{
+    AAudioStreamBuilder *opening;
+    AAudioStream *stream = NULL;
+    aaudio_result_t result;
+
+    if (sound->config.record) return open_microphone(sound);
+    if (!(opening = builder(AAUDIO_DIRECTION_OUTPUT))) return 0;
     AAudioStreamBuilder_setPerformanceMode(opening, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
     AAudioStreamBuilder_setSampleRate(opening, sound->config.rate);
     AAudioStreamBuilder_setChannelCount(opening, sound->config.channels);
@@ -469,7 +585,8 @@ struct sound *sound_open(const struct sound_config *config)
     pthread_mutex_init(&sound->device, &kind);
     pthread_mutexattr_destroy(&kind);
     sound->wake = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
-    if (sound->wake >= 0 && open_stream(sound)) return sound;
+    /* The microphone is opened only once the program records. */
+    if (sound->wake >= 0 && (config->record || open_stream(sound))) return sound;
     if (sound->wake >= 0) close(sound->wake);
     pthread_mutex_destroy(&sound->device);
     free(sound);
@@ -505,7 +622,12 @@ void sound_stop(struct sound *sound)
 {
     pthread_mutex_lock(&sound->device);
     atomic_store(&sound->playing, 0);
-    if (sound->stream && !atomic_load(&sound->lost)) AAudioStream_requestPause(sound->stream);
+    if (sound->config.record)
+    {
+        close_stream(sound);
+        atomic_store(&sound->lost, 0);
+    }
+    else if (sound->stream && !atomic_load(&sound->lost)) AAudioStream_requestPause(sound->stream);
     pthread_mutex_unlock(&sound->device);
 }
 
@@ -539,7 +661,18 @@ unsigned int sound_held(struct sound *sound)
     /* In this order, or more could seem to be played than was written. */
     const uint64_t played = atomic_load_explicit(&sound->played, memory_order_acquire);
 
-    return (unsigned int)(atomic_load_explicit(&sound->written, memory_order_relaxed) - played);
+    /* When recording, what was written is read next. */
+    return (unsigned int)(atomic_load_explicit(&sound->written, memory_order_acquire) - played);
+}
+
+void sound_read(struct sound *sound, unsigned int frames)
+{
+    atomic_fetch_add_explicit(&sound->played, frames, memory_order_release);
+}
+
+int sound_overran(struct sound *sound)
+{
+    return atomic_exchange(&sound->overran, 0);
 }
 
 uint64_t sound_played(struct sound *sound)
@@ -573,10 +706,15 @@ void sound_wait(struct sound *sound)
     uint64_t count;
 
     pthread_mutex_lock(&sound->device);
-    if (atomic_load(&sound->lost)) reopen_stream(sound);
+    if (sound->config.record)
+    {
+        /* Never open while it does not record. */
+        if (atomic_load(&sound->playing) && (!sound->stream || atomic_load(&sound->lost))) reopen_stream(sound);
+    }
+    else if (atomic_load(&sound->lost)) reopen_stream(sound);
     else if (sound->stream && atomic_load(&sound->playing)) look_at_buffer(sound, time);
     pthread_mutex_unlock(&sound->device);
-    if (atomic_load(&sound->playing)) look_at_ring(sound, time);
+    if (!sound->config.record && atomic_load(&sound->playing)) look_at_ring(sound, time);
 
     /* Programs count on being woken also while nothing is played. */
     if (poll(&bell, 1, period < 50 ? period : 50) > 0)
