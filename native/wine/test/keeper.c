@@ -191,8 +191,8 @@ static void kept_code( const char *folder )
     snprintf( name, sizeof(name), "%s/program", folder );
     fd = open( name, O_RDWR | O_CREAT | O_TRUNC, 0600 );
     if (write( fd, data, size ) != (ssize_t)size) return;
-    one = kept_code_open( fd, 512, size );
-    two = kept_code_open( fd, 512, size );
+    one = kept_code_open( fd, 512, size, 0 );
+    two = kept_code_open( fd, 512, size, 0 );
     check( "code to share has a place", one && two );
     if (!one || !two) return;
     check( "nothing is there at first", !kept_code_map( one, 0, PIECE ));
@@ -207,13 +207,18 @@ static void kept_code( const char *folder )
     map = kept_code_map( two, 0, 2 * PIECE );
     check( "and gives several at once", map && !memcmp( map, data, 2 * PIECE ) && kept_code_map( one, 4, PIECE + 8192 ));
     check( "but only if all are there", !kept_code_map( two, 0, 3 * PIECE ));
+    {
+        struct kept_code *moved = kept_code_open( fd, 512, size, 0x10000 );
+        check( "what was moved elsewhere is kept apart", moved && !kept_code_known( moved, 1 ));
+        kept_code_close( moved );
+    }
     kept_code_close( two );
     kept_code_close( one );
     /* as if the phone had gone off while writing */
     snprintf( name, sizeof(name), "find %s -name '*-*' -type f -size +300k -exec sh -c 'printf x | dd of=\"$1\" bs=1 seek=70000 conv=notrunc 2> /dev/null' _ {} \\;", folder );
     if (system( name )) return;
     keeper_test_boot++;
-    one = kept_code_open( fd, 512, size );
+    one = kept_code_open( fd, 512, size, 0 );
     check( "what was not written whole is not taken", !kept_code_map( one, 1, PIECE ) && !kept_code_known( one, 1 ));
     check( "it can be written anew", kept_code_put( one, 1, data + PIECE, PIECE ) &&
            (map = kept_code_map( one, 1, PIECE )) && !memcmp( map, data + PIECE, PIECE ));
@@ -314,7 +319,7 @@ static void *load( void *arg )
         clock_gettime( CLOCK_MONOTONIC, &from );
         if (l->how == TAKES) keeper_take( MB );
         else if (l->how == TAKES_LITTLE) keeper_take( PIECE );
-        else keeper_read( NULL, 0, l->how == READS_LITTLE ? 4096 : PIECE );
+        else keeper_read( -1, NULL, 0, l->how == READS_LITTLE ? 4096 : PIECE );
         took = since( &from );
         if (took > l->longest) l->longest = took;
         l->calls++;
@@ -348,7 +353,7 @@ static int paced_run(void)
     keeper_start();
     sleep( 1 );
     clock_gettime( CLOCK_MONOTONIC, &from );
-    keeper_read( NULL, 0, PIECE );
+    keeper_read( -1, NULL, 0, PIECE );
     keeper_take( MB );
     check( "the main thread is not held back", since( &from ) < 50 );
     check( "nor one that others wait for", held_for( "busy", REFUSED ) < 50 );

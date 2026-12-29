@@ -15,7 +15,7 @@ tells how much that was.
              if (!async_read) /* update file pointer position */
                  lseek( unix_handle, offset->QuadPart + result, SEEK_SET );
  
-+            keeper_read( buffer, offset->QuadPart, result );
++            keeper_read( unix_handle, buffer, offset->QuadPart, result );
              total = result;
              status = (total || !length) ? STATUS_SUCCESS : STATUS_END_OF_FILE;
              goto done;
@@ -23,7 +23,7 @@ tells how much that was.
              {
                  if (total)
                  {
-+                    if (type == FD_TYPE_FILE) keeper_read( buffer, lseek( unix_handle, 0, SEEK_CUR ) - total, total );
++                    if (type == FD_TYPE_FILE) keeper_read( unix_handle, buffer, lseek( unix_handle, 0, SEEK_CUR ) - total, total );
                      status = STATUS_SUCCESS;
                      goto done;
                  }

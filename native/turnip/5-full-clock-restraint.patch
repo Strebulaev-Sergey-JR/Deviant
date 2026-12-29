@@ -1,0 +1,165 @@
+The full clock is not asked for when it would only cost.
+
+Not while less than a sixth of the memory is free, nor while Android says that the phone is warm, nor
+when no frame has gone to the screen for a second. All of it is found out by the driver itself: a frame
+is known by the sync file that is asked for with each one.
+
+--- a/src/freedreno/vulkan/tu_knl_kgsl.cc
++++ b/src/freedreno/vulkan/tu_knl_kgsl.cc
+@@ -3,14 +3,19 @@
+  * SPDX-License-Identifier: MIT
+  */
+ 
++#include <atomic>
++#include <dlfcn.h>
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <linux/dma-heap.h>
+ #include <poll.h>
+ #include <stdint.h>
+ #include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
+ #include <sys/ioctl.h>
+ #include <sys/mman.h>
++#include <unistd.h>
+ 
+ #define __user
+ #include "ion/ion.h"
+@@ -19,6 +24,7 @@
+ 
+ #include "util/libsync.h"
+ #include "util/os_file.h"
++#include "util/os_time.h"
+ #include "util/timespec.h"
+ #include "util/u_debug.h"
+ #include "util/u_vector.h"
+@@ -1372,11 +1378,17 @@ vk_kgsl_sync_import_sync_file(struct vk_
+    return kgsl_syncobj_import(&s->syncobj, fd);
+ }
+ 
++/* When work was last given out as a sync file, which is done for every frame
++ * that is sent to the screen. 0 while that never happened.
++ */
++static std::atomic<int64_t> kgsl_frame_ns;
++
+ static VkResult
+ vk_kgsl_sync_export_sync_file(struct vk_device *device,
+                               struct vk_sync *sync,
+                               int *pFd)
+ {
++   kgsl_frame_ns.store(os_time_get_nano(), std::memory_order_relaxed);
+    struct vk_kgsl_syncobj *s = container_of(sync, struct vk_kgsl_syncobj, vk);
+    return kgsl_syncobj_export(container_of(device, struct tu_device, vk), &s->syncobj, pFd);
+ }
+@@ -1518,6 +1530,80 @@ kgsl_bind_finalize(struct tu_kgsl_queue_
+    }
+ }
+ 
++/* Whether less than a sixth of the phone's memory is free. */
++static bool
++kgsl_memory_short()
++{
++   char text[256];
++   int fd = open("/proc/meminfo", O_RDONLY | O_CLOEXEC);
++   if (fd < 0)
++      return false;
++   ssize_t count = read(fd, text, sizeof(text) - 1);
++   close(fd);
++   text[count > 0 ? count : 0] = 0;
++
++   const char *total = strstr(text, "MemTotal:");
++   const char *available = strstr(text, "MemAvailable:");
++   return total && available &&
++          strtoull(available + 13, NULL, 10) < strtoull(total + 9, NULL, 10) / 6;
++}
++
++/* Whether Android says that the phone is warm: from the first step at which it
++ * slows anything down. False where it does not tell.
++ */
++static bool
++kgsl_phone_warm()
++{
++   typedef void *(*acquire_fn)();
++   typedef int (*status_fn)(void *);
++   struct thermal {
++      void *manager = NULL;
++      status_fn status = NULL;
++      thermal()
++      {
++         void *library = dlopen("libandroid.so", RTLD_NOW);
++         if (!library)
++            return;
++         acquire_fn acquire = (acquire_fn) dlsym(library, "AThermal_acquireManager");
++         status = (status_fn) dlsym(library, "AThermal_getCurrentThermalStatus");
++         if (acquire && status)
++            manager = acquire();
++      }
++   };
++   static const thermal phone;
++
++   /* ATHERMAL_STATUS_LIGHT and above; an error is below. */
++   return phone.manager && phone.status(phone.manager) >= 1;
++}
++
++/* Why the full clock is not to be asked for now although there is much to draw,
++ * or NULL. Power and heat are spent for nothing then, or are better left to the
++ * rest of the phone.
++ */
++static const char *
++kgsl_full_clock_held_back()
++{
++   static std::atomic<int64_t> next_look;
++   static std::atomic<const char *> phone;
++   const int64_t now = os_time_get_nano();
++   const int64_t frame = kgsl_frame_ns.load(std::memory_order_relaxed);
++   int64_t due = next_look.load(std::memory_order_relaxed);
++
++   /* Where no frame was ever told of, nothing can be said of them. */
++   if (frame && now - frame > 1000000000)
++      return "no frames are shown";
++
++   /* Looked at once a second, which costs nothing next to the drawing. */
++   if (now >= due && next_look.compare_exchange_strong(due, now + 1000000000, std::memory_order_relaxed)) {
++      phone.store(kgsl_memory_short() ? "memory is short"
++                  : kgsl_phone_warm() ? "the phone is warm"
++                                      : NULL,
++                  std::memory_order_relaxed);
++   }
++
++   return phone.load(std::memory_order_relaxed);
++}
++
+ /* The kernel's governor may leave the chip at its lowest clock although that is
+  * busy nearly all of the time: it lowers the clock in every gap between two
+  * frames, and whoever draws waits for the next picture of the screen and so
+@@ -1531,7 +1617,9 @@ kgsl_bind_finalize(struct tu_kgsl_queue_
+ static uint64_t
+ kgsl_full_clock_flag(struct tu_queue *queue)
+ {
+-   const bool wanted = queue->device->autotune->is_chip_behind();
++   const bool behind = queue->device->autotune->is_chip_behind();
++   const char *held_back = behind ? kgsl_full_clock_held_back() : NULL;
++   const bool wanted = behind && !held_back;
+    bool tell = false;
+ 
+    if (wanted != queue->full_clock && !queue->full_clock_error) {
+@@ -1561,7 +1649,7 @@ kgsl_full_clock_flag(struct tu_queue *qu
+    const uint32_t submits = ++queue->full_clock_submits;
+    if (tell || (submits >= 256 && util_is_power_of_two_nonzero(submits))) {
+       fprintf(stderr,
+-              "gamedeck: graphics chip: busy %u%% after %u submissions, full clock %s, changed %u times, the kernel said %s, %u MHz by its own count%s%s\n",
++              "gamedeck: graphics chip: busy %u%% after %u submissions, full clock %s, changed %u times, the kernel said %s, %u MHz by its own count%s%s%s%s\n",
+               queue->device->autotune->get_chip_percent(), submits,
+               queue->full_clock ? "asked for" : "not asked for",
+               queue->full_clock_changes,
+@@ -1570,7 +1658,8 @@ kgsl_full_clock_flag(struct tu_queue *qu
+                                           : "nothing yet",
+               queue->device->autotune->get_chip_mhz(),
+               queue->device->cycles_refused ? ", its counter was refused: " : "",
+-              queue->device->cycles_refused ? strerror(queue->device->cycles_refused) : "");
++              queue->device->cycles_refused ? strerror(queue->device->cycles_refused) : "",
++              held_back ? ", not asked while " : "", held_back ? held_back : "");
+    }
+ 
+    return queue->full_clock && !queue->full_clock_error

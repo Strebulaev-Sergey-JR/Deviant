@@ -18,7 +18,8 @@
  * the program does use comes back, and is left alone for ever longer.
  *
  * How hurried all this is depends on how much memory the phone has left, and with a quarter of it
- * free nothing is tried at all. And when the program goes
+ * free nothing is tried at all. While memory is short, what a program has read in large pieces also
+ * leaves the kernel's copy of the file. And when the program goes
  * on after it was stopped, what it had in memory is brought back before it asks.
  *
  * A game that loads can take memory faster than any disk takes it away, and a phone with neither free
@@ -51,6 +52,7 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/uio.h>
+#include <sys/utsname.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -65,6 +67,11 @@
 #ifndef FALLOC_FL_PUNCH_HOLE
 #define FALLOC_FL_KEEP_SIZE 1
 #define FALLOC_FL_PUNCH_HOLE 2
+#endif
+#ifndef SYNC_FILE_RANGE_WRITE
+#define SYNC_FILE_RANGE_WAIT_BEFORE 1
+#define SYNC_FILE_RANGE_WRITE       2
+#define SYNC_FILE_RANGE_WAIT_AFTER  4
 #endif
 
 #define PAGE        4096u
@@ -145,8 +152,15 @@ static volatile int region_count;
 static struct area *areas;
 static size_t area_count, area_room;
 static int all_areas;                    /* whether none is missing */
-static uintptr_t *cold;
+static uintptr_t *cold;                  /* for the disk, those first that are the least likely to be missed */
 static size_t cold_count;
+static uintptr_t *later;                 /* and the others, which follow them */
+static size_t later_count;
+/* With hardly room left, how many pieces go in a round that are still in memory, and are left of that.
+ * Fewer while much comes back. */
+static unsigned int resident_most = CROWDED_IN_A_ROUND, resident_left;
+static int much_back;                    /* whether so much came back in the last wait */
+static uintptr_t kernel[3];              /* its version, for the report */
 static char *copies;                     /* BATCH pieces */
 static uint64_t pagemap[512];
 static char text[65536];
@@ -456,12 +470,16 @@ static void pace_loading( size_t size, int taking )
     errno = error;
 }
 
-/* How much of what a program reads could be pages of the file in place of a copy: that needs the
+/* While memory is short the kernel's own copy of what was read is given up at once: the program has
+ * its bytes, and the kernel would rather compress the program's memory than let go of that.
+ *
+ * How much of what a program reads could be pages of the file in place of a copy: that needs the
  * memory to lie in its pages as what is read lies in the file's. Only told, for the report. And what
  * has been read is in memory now, so whoever read it may have to wait. */
-void keeper_read( const void *buffer, uint64_t offset, size_t size )
+void keeper_read( int fd, const void *buffer, uint64_t offset, size_t size )
 {
     if (size < PIECE) return;
+    if (fd >= 0 && __atomic_load_n( &low, __ATOMIC_RELAXED )) posix_fadvise( fd, offset, size, POSIX_FADV_DONTNEED );
     __atomic_add_fetch( &read_large, size, __ATOMIC_RELAXED );
     if (!(((uintptr_t)buffer ^ offset) & (PAGE - 1))) __atomic_add_fetch( &read_alike, size, __ATOMIC_RELAXED );
     pace_loading( size, 0 );
@@ -591,9 +609,9 @@ static int left_of_memory(void)
     if (keeper_test_crowded) crowded = 1;
 #endif
     tight = available && available < total / 10;
-    low = available && available < total / 6;
+    __atomic_store_n( &low, available && available < total / 6, __ATOMIC_RELAXED );
 #ifdef KEEPER_TEST
-    if (keeper_test_crowded) low = 1;
+    if (keeper_test_crowded) __atomic_store_n( &low, 1, __ATOMIC_RELAXED );
 #endif
     if (crowded || (available && available < total / 6)) return SHORT;
     /* With a quarter of it free nothing is won by having less in it, and what is taken out costs
@@ -682,6 +700,15 @@ static int weigh(void)
     return level;
 }
 
+/* After a write that failed nothing is known of what the file holds there: all of it is written the
+ * next time. */
+static void forget_sums( uintptr_t addr )
+{
+    struct region *region = find_region( addr, 0 );
+
+    memset( region->sums[(addr - region->start) / PIECE], 0, sizeof(*region->sums) );
+}
+
 /* Writes a piece to its place, but not the pages that are there already. A page that still belongs
  * to the file after it was copied was not altered before that. The sum is for the case that something
  * else has taken the place of the piece in the meantime. */
@@ -703,7 +730,11 @@ static int write_piece( uintptr_t addr, const char *copy, int known, int *writte
         }
         if (i > from)
         {
-            if (!write_whole( copy + from * PAGE, (i - from) * PAGE, place_of( addr ) + from * PAGE )) return 0;
+            if (!write_whole( copy + from * PAGE, (i - from) * PAGE, place_of( addr ) + from * PAGE ))
+            {
+                forget_sums( addr );
+                return 0;
+            }
             may_write -= (i - from) * PAGE;
             wrote += (i - from) * PAGE;
             *written = 1;
@@ -717,22 +748,30 @@ static void move( const uintptr_t *addrs, unsigned int count )
 {
     unsigned int i;
     int written = 0, failed;
-    char zero[BATCH], good[BATCH];
+    char zero[BATCH], good[BATCH], plain[BATCH];
     int64_t from;
 
     sign_of_life();
+    /* Whoever waits for Wine's lock must not wait for a thread that everybody else goes before. */
+    setpriority( PRIO_PROCESS, 0, 0 );
+    for (i = 0; i < count; i++)
+    {
+        int prot;
+
+        if ((plain[i] = keeper_hold( (void *)addrs[i], PIECE, &prot ))) keeper_let_go();
+    }
+    setpriority( PRIO_PROCESS, 0, 15 );
     for (i = 0; i < count; i++)
     {
         char *copy = copies + i * PIECE;
-        int prot, state;
+        int state;
 
         good[i] = zero[i] = 0;
-        if (!keeper_hold( (void *)addrs[i], PIECE, &prot ))
+        if (!plain[i])
         {
             find_piece( addrs[i], 1 )->state |= STAYS;
             continue;
         }
-        keeper_let_go();
         from = milliseconds();
         state = take_copy( copy, addrs[i] );
         spent_copying += milliseconds() - from;
@@ -745,9 +784,17 @@ static void move( const uintptr_t *addrs, unsigned int count )
     }
     /* what did not get there must not be relied on */
     from = milliseconds();
-    failed = written && fdatasync( file );
+    /* The file has no name and need not outlast anything, so neither what is noted about it nor the
+     * disk's own cache has to be written out. Errors of writing are told all the same. */
+    failed = written && sync_file_range( file, 0, 0, SYNC_FILE_RANGE_WAIT_BEFORE | SYNC_FILE_RANGE_WRITE |
+                                         SYNC_FILE_RANGE_WAIT_AFTER ) && (errno != ENOSYS || fdatasync( file ));
     spent_writing += milliseconds() - from;
-    if (failed) return;
+    if (failed)
+    {
+        for (i = 0; i < count; i++) if (good[i] && !zero[i]) forget_sums( addrs[i] );
+        madvise( copies, BATCH * PIECE, MADV_DONTNEED );
+        return;
+    }
     from = milliseconds();
     setpriority( PRIO_PROCESS, 0, 0 );
     for (i = 0; i < count; i++)
@@ -776,11 +823,17 @@ static void move( const uintptr_t *addrs, unsigned int count )
     madvise( copies, BATCH * PIECE, MADV_DONTNEED );
 }
 
+static void punch( off_t from, off_t length )
+{
+    if (length) fallocate( file, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE, from, length );
+}
+
 /* Room of what the program has given back since. It has to be gone twice in a row, and never on the
  * word of a list that was not whole: what is taken for given back is lost. */
 static size_t give_back(void)
 {
     size_t kept = 0;
+    off_t from = 0, length = 0;          /* of neighbours that are given back in one go */
     int i, k;
 
     for (i = 0; i < region_count; i++)
@@ -798,14 +851,22 @@ static size_t give_back(void)
             }
             else
             {
-                fallocate( file, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE,
-                           ((off_t)i << REGION_BITS) + (off_t)k * PIECE, PIECE );
+                const off_t place = ((off_t)i << REGION_BITS) + (off_t)k * PIECE;
+
+                if (from + length != place)
+                {
+                    punch( from, length );
+                    from = place;
+                    length = 0;
+                }
+                length += PIECE;
                 __atomic_and_fetch( &piece->state, (uint8_t)~(MOVED | LOST), __ATOMIC_ACQ_REL );
                 piece->level = 0;
             }
             __atomic_and_fetch( &piece->state, (uint8_t)~SEEN, __ATOMIC_ACQ_REL );
         }
     }
+    punch( from, length );
     return kept;
 }
 
@@ -817,6 +878,25 @@ static unsigned int due( unsigned int wait, unsigned int level )
 static int is_due( unsigned int round ) { return (int16_t)(now - round) >= 0; }
 
 struct round_counts { size_t held, compressed, tried, back; };
+
+/* For the disk. What is mostly compressed and was never wanted back goes [first]. */
+static void for_the_disk( uintptr_t addr, int first )
+{
+    if (first)
+    {
+        if (cold_count < COLD_ROOM) cold[cold_count++] = addr;
+    }
+    else if (later_count < COLD_ROOM) later[later_count++] = addr;
+}
+
+/* The others behind the first, as far as there is room. */
+static void line_up(void)
+{
+    size_t i;
+
+    for (i = 0; i < later_count && cold_count < COLD_ROOM; i++) cold[cold_count++] = later[i];
+    later_count = 0;
+}
 
 /* Looks at every piece of one area. What is to be compressed is asked for in stretches. Without a
  * wait everything goes, whether it is in use or not. */
@@ -868,8 +948,8 @@ static void look( const struct area *area, struct round_counts *counts, size_t *
                     piece->state = (piece->state & ~KIND) | TRIED;
                     piece->round = now;
                 }
-                else if (!(piece->state & STAYS) && (uint16_t)(now - piece->round) >= wait && cold_count < COLD_ROOM)
-                    cold[cold_count++] = addr;
+                else if (!(piece->state & STAYS) && (uint16_t)(now - piece->round) >= wait)
+                    for_the_disk( addr, !piece->level );
                 continue;
             }
             if (wait && (piece->state & KIND) == TRIED)
@@ -892,10 +972,15 @@ static void look( const struct area *area, struct round_counts *counts, size_t *
                  * program wants it back: a game may be using this in every picture. */
                 if (crowded)
                 {
-                    /* nothing can be tried: what has lain long enough goes to the disk as it is */
+                    /* Nothing can be tried: what has lain long enough goes to the disk as it is, after
+                     * what is compressed, and not much of it while much comes back. */
                     if (is_due( piece->round + MOSTLY ) && !(piece->state & STAYS) && present + swapped >= PAGES / 2 &&
-                        (area->ours || area->end - area->start >= LARGE) && cold_count < COLD_ROOM)
-                        cold[cold_count++] = addr;
+                        (area->ours || area->end - area->start >= LARGE) && resident_left &&
+                        !(much_back && piece->level))
+                    {
+                        resident_left--;
+                        for_the_disk( addr, 0 );
+                    }
                     continue;
                 }
                 if (!is_due( piece->round ) || !*budget || (calm && piece->level)) continue;
@@ -960,11 +1045,13 @@ static void put_all_away(void)
     {
         read_areas();
         cold_count = 0;
+        later_count = 0;
         for (i = 0; i < area_count; i++)
         {
             budget = ~(size_t)0;
             look( &areas[i], &counts, &budget, 0 );
         }
+        line_up();
         give_back();
         if (!step && counts.held + counts.compressed < SMALL) all = 1;
     }
@@ -1068,6 +1155,9 @@ static void tell( const struct round_counts *counts, size_t kept )
     }
     count += snprintf( text + count, 1024 - count, " copying %llu writing %llu replacing %llu",
                        (unsigned long long)spent_copying, (unsigned long long)spent_writing, (unsigned long long)spent_replacing );
+    /* which kernel, as the way of compressing depends on it */
+    count += snprintf( text + count, 1024 - count, " kernel_major %u kernel_minor %u kernel_patch %u",
+                       (unsigned int)kernel[0], (unsigned int)kernel[1], (unsigned int)kernel[2] );
     text[count++] = '\n';
 
     if ((fd = open( state_name, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600 )) == -1) return;
@@ -1138,8 +1228,14 @@ static void *keep( void *arg )
         most_level = held * 4 > most ? 4 : 6;
         left = given = memory == PLENTY ? 0 : budget;
         cold_count = 0;
+        later_count = 0;
         partly = 0;
+        much_back = strain > MOST_BACK;
+        if (much_back) resident_most = resident_most / 4 > BATCH ? resident_most / 4 : BATCH;
+        else if (resident_most < CROWDED_IN_A_ROUND) resident_most *= 2;
+        resident_left = resident_most;
         for (i = 0; i < area_count; i++) look( &areas[i], &counts, &left, wait );
+        line_up();
         kept = give_back();
         all = counts.held + counts.compressed + kept * PAGES;
         if (all > most) most = all;
@@ -1197,6 +1293,7 @@ void keeper_start(void)
     pthread_attr_t attr;
     pthread_t thread;
     struct stat st;
+    struct utsname uts;
 
     if (!folder || !*folder || file != -1 || sysconf( _SC_PAGESIZE ) != PAGE) return;
     if ((value = getenv( "GAMEDECK_KEEP_PACE" )) && atoi( value ) > 0)
@@ -1220,8 +1317,20 @@ void keeper_start(void)
     area_room = 60000;
     areas = room( area_room * sizeof(*areas) );
     cold = room( COLD_ROOM * sizeof(*cold) );
+    later = room( COLD_ROOM * sizeof(*later) );
     copies = room( BATCH * PIECE );
-    if (!areas || !cold || !copies) return;
+    if (!areas || !cold || !later || !copies) return;
+    if (!uname( &uts ))
+    {
+        const char *at = uts.release;
+        unsigned int i;
+
+        for (i = 0; i < 3; i++)
+        {
+            at = number( at, &kernel[i], 10 );
+            if (*at == '.') at++;
+        }
+    }
 
     find_way();
     asked_to_rest = dlsym( RTLD_DEFAULT, "gamedeck_rest_asked" );
@@ -1298,19 +1407,24 @@ static uint64_t this_boot(void)
 }
 #endif
 
-struct kept_code *kept_code_open( int source, int64_t offset, size_t size )
+/* What was relocated depends on how far it was moved, [delta], too: it has a place of its own for
+ * each. Who is moved by nothing shares the place of what needs no change. */
+struct kept_code *kept_code_open( int source, int64_t offset, size_t size, uint64_t delta )
 {
     const char *folder = getenv( "GAMEDECK_KEEP_CODE" );
     size_t count = (size + PIECE - 1) / PIECE, all = HEADER_ROOM( count ) + ((size + PAGE - 1) & ~(size_t)(PAGE - 1)), i;
     struct kept_code *code;
     struct stat st, there;
     char name[512];
+    int length;
 
     if (!folder || !*folder || fstat( source, &st ) || sysconf( _SC_PAGESIZE ) != PAGE) return NULL;
     if (!(code = malloc( sizeof(*code) ))) return NULL;
-    snprintf( name, sizeof(name), "%s/%llx-%llx-%llx.%lx-%llx-%zx.2", folder, (unsigned long long)st.st_dev,
-              (unsigned long long)st.st_ino, (unsigned long long)st.st_ctim.tv_sec, (long)st.st_ctim.tv_nsec,
-              (unsigned long long)offset, size );
+    length = snprintf( name, sizeof(name), "%s/%llx-%llx-%llx.%lx-%llx-%zx.2", folder, (unsigned long long)st.st_dev,
+                       (unsigned long long)st.st_ino, (unsigned long long)st.st_ctim.tv_sec, (long)st.st_ctim.tv_nsec,
+                       (unsigned long long)offset, size );
+    if (delta && length > 0 && (size_t)length < sizeof(name))
+        snprintf( name + length, sizeof(name) - length, "r%llx", (unsigned long long)delta );
     code->count = count;
     if ((code->fd = open( name, O_RDWR | O_CREAT | O_CLOEXEC, 0600 )) != -1)
     {
