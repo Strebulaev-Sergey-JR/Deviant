@@ -35,7 +35,7 @@ private:
     // Now and then finds out for some frames when they are seen, on a thread of its own as it has to wait for them.
     static DWORD WINAPI watch(void* self);
     // Has how many frames there are a second ready to be copied into the picture. False when not.
-    bool drawRate(Staging& s, VkBuffer& from, VkBufferImageCopy& copy);
+    bool drawRate(VkBuffer& from, VkBufferImageCopy& copy);
 
     Gpu& gpu_;
     HWND window_;

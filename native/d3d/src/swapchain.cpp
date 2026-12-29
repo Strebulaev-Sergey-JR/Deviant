@@ -278,9 +278,7 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, UINT inter
         const bool same = source->desc.width == size_.width && source->desc.height == size_.height;
         VkBuffer rate = VK_NULL_HANDLE;
         VkBufferImageCopy rateCopy = {};
-        // Until it is submitted: the copy from it is recorded only further down.
-        Staging rateDrawn;
-        if (showRate_ && !drawRate(rateDrawn, rate, rateCopy)) rate = VK_NULL_HANDLE;
+        if (showRate_ && !drawRate(rate, rateCopy)) rate = VK_NULL_HANDLE;
         bool otherFormat = false;
         if (same && r.straight(*source, to, otherFormat)) {
             if (rate)
@@ -383,7 +381,7 @@ void Presenter::present(Renderer& r, Image& picture, Image* resolved, UINT inter
     if (frameDone) ReleaseSemaphore(frameDone, 1, nullptr);
 }
 
-bool Presenter::drawRate(Staging& s, VkBuffer& from, VkBufferImageCopy& copy) {
+bool Presenter::drawRate(VkBuffer& from, VkBufferImageCopy& copy) {
     ULONGLONG now = GetTickCount64();
     frames_++;
     if (!since_) since_ = now;
@@ -402,7 +400,7 @@ bool Presenter::drawRate(Staging& s, VkBuffer& from, VkBufferImageCopy& copy) {
     // In from the corner, which phones round off, and above the buttons drawn over the game.
     uint32_t left = size_.height / 7, top = size_.height / 90;
     if (left + width > size_.width || top + height > size_.height) return false;
-    s = gpu_.stage(VkDeviceSize(width) * height * 4, 16);
+    Staging s = gpu_.stage(VkDeviceSize(width) * height * 4, 16);
     if (!s.buffer) return false;
     auto pixels = reinterpret_cast<uint32_t*>(s.mapped);
     std::fill_n(pixels, width * height, 0xFF000000u);

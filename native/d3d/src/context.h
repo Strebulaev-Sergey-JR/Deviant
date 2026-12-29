@@ -237,8 +237,6 @@ private:
     void unbindReads(const View& written);
     bool writtenNow(const View& read) const;
     void emitAll();
-    // Before [more] bytes are staged: has what waits for a submission sent off when there is much of it.
-    void makeRoom(VkDeviceSize more);
     // Notes that the processor may want to wait for what the chip does to this.
     void touch(Resource& r);
     // Whether the chip is done with it; waits for that if asked to.

@@ -55,7 +55,6 @@ struct Chunk {
     std::map<VkDeviceSize, VkDeviceSize> free;  // from an offset to a length
     VkDeviceSize used = 0;
     bool alone = false;  // made for one resource, and gone with it
-    bool little = false;  // of textures too small to be put away or moved
     bool leaving = false;  // about to be emptied: nothing new goes here
     ULONGLONG emptySince = 0;
     // All of it as one buffer, once there are places for buffers in it.
@@ -105,19 +104,13 @@ struct Shelf {
     std::deque<Retired> retired;
 };
 
-// A block of the context's work is copied from by commands of the recording thread, or by early ones
-// that go out no later than the submission they are numbered with. One of resources that are being made
-// is copied from by early commands alone, which may go out by themselves: it counts in the numbers of
-// those sends, so that it is free again while nothing is submitted.
 struct StagingBlock {
     VkBuffer buffer = VK_NULL_HANDLE;
     Memory memory;
     VkDeviceSize size = 0, used = 0;
     std::atomic<uint32_t> held = 0;
     std::atomic<uint64_t> submission = 0;  // the last that may copy from it
-    const std::atomic<uint64_t>* counter = nullptr;  // [recording], or the number of the last early send
-    uint64_t ahead = 0;                              // what to add to it for the one that is being put together
-    bool own = false;                                // of resources being made
+    const std::atomic<uint64_t>* recording = nullptr;
 };
 
 // A piece of memory that the processor fills and the graphics chip copies from, once. The block it
@@ -139,17 +132,9 @@ public:
     }
     ~Staging() {
         if (!block_) return;
-        // Whatever copies from it has been recorded by now, so it goes out with what is being put together
-        // at the latest. A block of resources being made is let go of under the lock of the early commands.
-        const uint64_t last = *block_->counter + block_->ahead;
-        uint64_t known = block_->submission;
-        while (known < last && !block_->submission.compare_exchange_weak(known, last)) {}
+        // Commands that go ahead of the rest may miss the submission that is just being sent.
+        block_->submission = *block_->recording + 1;
         block_->held--;
-    }
-
-    // Lets go of a piece that nothing was ever recorded to copy from, without tying its block to a submission.
-    void unused() {
-        if (block_) std::exchange(block_, nullptr)->held--;
     }
 
     VkBuffer buffer = VK_NULL_HANDLE;
@@ -192,18 +177,6 @@ private:
     bool createDevice();
 };
 
-// Threads and locks. The game's threads make resources; the one among them that has the context goes by
-// the recording thread, which alone submits to [timeline]. Locks are taken in this order, never back:
-//
-//   uploadLock_  one resource at a time asks for room; no other lock of Gpu is held on entry
-//   sendLock_    from taking the early commands until they are submitted, so that they go out in order
-//   earlyLock_   the early commands, and what of staging they copy from
-//   stagingLock_ the staging blocks
-//   memoryLock_  the chip's memory
-//
-// [queueLock] is taken under sendLock_ and takes nothing. garbageLock_ is held for no call. The recording
-// thread never takes uploadLock_ to submit, so one that waits under it for the chip waits for nothing but
-// what has been submitted. Every wait for room has an end: after it things go on without the room.
 class Gpu : public std::enable_shared_from_this<Gpu> {
 public:
     static std::shared_ptr<Gpu> create();
@@ -225,27 +198,6 @@ public:
     std::atomic<bool> lost = false;
     // Whether there are images that other devices see as well.
     std::atomic<bool> shares = false;
-    // The phone has hardly any memory to spare, as the store of textures last found it.
-    std::atomic<bool> tight = false;
-    // ---- Room for what is in memory only until the chip has copied or finished it ----
-    // Staging and what waits to be freed is kept below this: a game that loads may hand over hundreds of
-    // megabytes between two pictures, or without any.
-    static VkDeviceSize stagingCap();
-    // The most staging there has been in the program, since it was last asked for [anew].
-    static inline std::atomic<uint64_t> stagingPeak = 0;
-    // For the context, which has the recording thread submit. Whether it is time to, and whether there is
-    // no room for [more] until the chip is done with some of what was sent for that reason.
-    bool due(VkDeviceSize more) const;
-    bool full(VkDeviceSize more) const { return !lost && beyondStuck(more) > cap_; }
-    bool awaitable() const { return roomPending_; }
-    void asked() { fresh_ = 0; }
-    // The recording thread: it has submitted for room, and it waits for the oldest such submissions.
-    void sentForRoom();
-    void awaitRoom(VkDeviceSize more);
-    // For what makes a resource, on any thread, with no lock held: room for [more] bytes of staging, which
-    // are spoken for until released. Sends the early commands by themselves where that frees some.
-    void reserve(VkDeviceSize more);
-    void released(VkDeviceSize more) { reserved_ -= more; }
 
     // ---- Memory ----
     // Unless it may [grow], only what is there already is given out.
@@ -283,8 +235,8 @@ public:
     uint64_t completed();
     bool wait(uint64_t submission);
 
-    // Runs [free] once the chip has finished everything recorded until now; it gives back [bytes].
-    void later(std::function<void()> free, VkDeviceSize bytes = 0);
+    // Runs [free] once the chip has finished everything recorded until now.
+    void later(std::function<void()> free);
     void collect();
     // Waits for everything, and then frees everything.
     void finish();
@@ -302,16 +254,9 @@ public:
     }
     // Has the chip do something at once, and waits for it.
     bool now(const std::function<void(VkCommandBuffer)>& use);
-    // The early commands so far, finished, or null, and the number with which to signal [earlyTimeline]
-    // once they are through; called when submitting, with sendLock() held until that is done.
-    VkCommandBuffer takeEarly(uint64_t& number);
-    Mutex& sendLock() { return sendLock_; }
-    VkSemaphore earlyTimeline = VK_NULL_HANDLE;
-    // Called by the recording thread after it has submitted [early], the number of the early commands in it or 0.
-    void submitted(uint64_t early);
-    // A block [own] is one of a resource being made: only early commands may copy from it, and it has to be
-    // let go of while they are held.
-    Staging stage(VkDeviceSize size, VkDeviceSize alignment, bool own = false);
+    // The early commands so far, finished, or null; called when submitting.
+    VkCommandBuffer takeEarly();
+    Staging stage(VkDeviceSize size, VkDeviceSize alignment);
 
     // Of sets alike there is one layout, so that what one shader looks at stays bound for the next.
     VkDescriptorSetLayout setLayout(VkShaderStageFlags stages, const std::vector<VkDescriptorType>& types);
@@ -319,13 +264,6 @@ public:
     // What the memory is taken for, for the app's report.
     struct Account {
         VkDeviceSize images = 0, targets = 0, buffers = 0, staging = 0, loose = 0;
-        // Of the buffers: those that stay where they are, those written anew all the time and those for
-        // reading back. And all that waits for the chip before it is freed.
-        VkDeviceSize fixed = 0, changing = 0, readback = 0, waiting = 0;
-        // Staging as it was left when last some was freed, and the most there was.
-        VkDeviceSize stagingLeft = 0, stagingMost = 0;
-        uint32_t gaveUp = 0;  // waits for room that came to their end
-        uint64_t quiet = 0;   // milliseconds since the last submission
         // Of what is loose: in pieces of textures, in pieces of buffers, and in places of one size.
         VkDeviceSize looseImages = 0, looseBuffers = 0, looseShelves = 0;
     };
@@ -336,10 +274,9 @@ public:
         VkCommandPool pool = VK_NULL_HANDLE;
         VkCommandBuffer buffer = VK_NULL_HANDLE;
         uint64_t submission = 0;
-        uint32_t uses = 0;
     };
     // A command buffer that has begun; it is used again once its submission is over.
-    VkCommandBuffer begin(std::deque<CommandPool>& pools) { return begin(pools, completed(), recording); }
+    VkCommandBuffer begin(std::deque<CommandPool>& pools);
 
     // Keeps what the driver has made of shaders for the next run. Takes a while: not for a thread that draws.
     void savePipelines();
@@ -347,15 +284,7 @@ public:
 
 private:
     void loadPipelines();
-    // One whose submission is over once [done] has reached it is taken again, a new one is marked [mark].
-    VkCommandBuffer begin(std::deque<CommandPool>& pools, uint64_t done, uint64_t mark);
     VkCommandBuffer earlyCommands();
-    uint64_t earlyCompleted();
-    // Submits the early commands alone. False when there are none.
-    bool sendEarly();
-    bool waitFor(VkSemaphore semaphore, uint64_t value);
-    // Frees the staging blocks that are done with, but for so many [spares].
-    void reclaim(size_t spares);
     int memoryType(uint32_t allowed, Use use) const;
     void drop(const Chunk& c);
     // Gives back what has been empty for a while.
@@ -387,7 +316,6 @@ private:
 
     struct Garbage {
         uint64_t submission;
-        VkDeviceSize bytes;
         std::function<void()> free;
     };
     Mutex garbageLock_;
@@ -402,46 +330,10 @@ private:
 
     Mutex stagingLock_;
     std::vector<std::unique_ptr<StagingBlock>> staging_;
-    StagingBlock* filling_[2] = {};  // of the context's work, and of resources being made
+    StagingBlock* filling_ = nullptr;
     static constexpr VkDeviceSize STAGING_BLOCK = 4 << 20;
-    std::atomic<ULONGLONG> stagedAt_ = 0;  // when a piece was last staged
-
-    Mutex uploadLock_;
-    Mutex sendLock_;
-    std::atomic<uint64_t> earlySent_ = 0;       // early sends that were taken, under earlyLock_
-    std::atomic<uint64_t> earlySubmitted_ = 0;  // and of those, the last that the queue has
-    const VkDeviceSize cap_ = stagingCap();
-    std::atomic<VkDeviceSize> staged_ = 0, waiting_ = 0, stagingLeft_ = 0, stagingMost_ = 0;
-    std::atomic<VkDeviceSize> stuck_ = 0;     // of both, what submitting and waiting did not free
-    VkDeviceSize beyondStuck(VkDeviceSize more) const {
-        const VkDeviceSize pending = staged_ + waiting_, stuck = stuck_;
-        return (pending > stuck ? pending - stuck : 0) + more;
-    }
-    std::atomic<VkDeviceSize> fresh_ = 0;     // new of both since the last submission
-    std::atomic<VkDeviceSize> freshOwn_ = 0;  // staging of resources being made since the last early send
-    std::atomic<VkDeviceSize> reserved_ = 0;
-    std::atomic<uint32_t> gaveUp_ = 0;
-    std::atomic<ULONGLONG> submittedAt_ = GetTickCount64();
-    std::deque<uint64_t> roomSent_;  // the recording thread's
-    std::atomic<bool> roomPending_ = false;
 
     size_t savedSize_ = 0;
-};
-
-// Room for staging that a resource being made is about to take, for as long as this is there.
-class Room {
-public:
-    Room(Gpu& gpu, VkDeviceSize size) : gpu_(gpu), size_(size) {
-        if (size_) gpu_.reserve(size_);
-    }
-    ~Room() {
-        if (size_) gpu_.released(size_);
-    }
-    Room(const Room&) = delete;
-
-private:
-    Gpu& gpu_;
-    const VkDeviceSize size_;
 };
 
 // The file for this program in the folder for shaders, or nothing where there is no such folder.

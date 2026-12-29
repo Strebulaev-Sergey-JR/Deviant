@@ -148,14 +148,6 @@ void Renderer::flush(meter::Number why) {
     submit();
 }
 
-void Renderer::makeRoom(bool send, VkDeviceSize more) {
-    if (send) {
-        submit();
-        gpu.sentForRoom();
-    }
-    gpu.awaitRoom(more);
-}
-
 void Renderer::submit(VkSemaphore wait, VkSemaphore signal) {
     submitting_ = true;
     endPass();
@@ -163,6 +155,7 @@ void Renderer::submit(VkSemaphore wait, VkSemaphore signal) {
     play(signal != VK_NULL_HANDLE);
     if (gpu.store) gpu.store->step(*this);
     auto& vk = gpu.vk;
+    VkCommandBuffer early = gpu.takeEarly();
     if (commands_) {
         // The processor reads what was copied for it once the submission is over.
         VkMemoryBarrier2 b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
@@ -182,10 +175,6 @@ void Renderer::submit(VkSemaphore wait, VkSemaphore signal) {
         workFrom_.reset();
         vk.EndCommandBuffer(commands_);
     }
-    // Early commands that another thread sends by themselves go out before or after, never in between.
-    gpu.sendLock().lock();
-    uint64_t earlyNumber = 0;
-    VkCommandBuffer early = gpu.takeEarly(earlyNumber);
     VkCommandBufferSubmitInfo buffers[2] = {};
     uint32_t count = 0;
     for (VkCommandBuffer c : {early, commands_}) {
@@ -195,27 +184,22 @@ void Renderer::submit(VkSemaphore wait, VkSemaphore signal) {
     }
     uint64_t number = gpu.recording;
     VkSemaphoreSubmitInfo waits = {VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, nullptr, wait, 0, ONTO_SCREEN};
-    VkSemaphoreSubmitInfo signals[3] = {
+    VkSemaphoreSubmitInfo signals[2] = {
         {VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, nullptr, gpu.timeline, number, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT},
+        {VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, nullptr, signal, 0, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT},
     };
-    uint32_t signalled = 1;
-    if (early) signals[signalled++] = {VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, nullptr, gpu.earlyTimeline, earlyNumber, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT};
-    if (signal) signals[signalled++] = {VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, nullptr, signal, 0, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT};
     VkSubmitInfo2 info = {VK_STRUCTURE_TYPE_SUBMIT_INFO_2};
     info.waitSemaphoreInfoCount = wait ? 1 : 0;
     info.pWaitSemaphoreInfos = &waits;
     info.commandBufferInfoCount = count;
     info.pCommandBufferInfos = buffers;
-    info.signalSemaphoreInfoCount = signalled;
+    info.signalSemaphoreInfoCount = signal ? 2 : 1;
     info.pSignalSemaphoreInfos = signals;
     VkResult result;
     {
         Guard guard(gpu.queueLock);
         result = vk.QueueSubmit2(gpu.queue, 1, &info, VK_NULL_HANDLE);
     }
-    // Within the lock: the numbers of early sends only grow.
-    gpu.submitted(earlyNumber);
-    gpu.sendLock().unlock();
     if (result != VK_SUCCESS && !gpu.lost.exchange(true)) log("the graphics chip took no more work: %d", result);
     commands_ = VK_NULL_HANDLE;
     started_ = towardsScreen_ = false;
@@ -2680,9 +2664,8 @@ void Renderer::updateImage(Image& image, const ImageRegion& to, const Staging& f
     if (image.lastUse < gpu.recording && !image.clearWaits && image.inFull) {
         image.inLittle = false;
         gpu.early([&](VkCommandBuffer c) {
-            // It may have been made, or filled, among the very same commands. One made while those before
-            // were being submitted has the number before this one.
-            if (image.earlyUse + 1 >= gpu.recording) betweenCopies(gpu.vk, c);
+            // It may have been made, and filled, among the very same commands.
+            betweenCopies(gpu.vk, c);
             gpu.vk.CmdCopyBufferToImage(c, from.buffer, image.handle, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
         });
         image.earlyUse = gpu.recording;
@@ -2776,7 +2759,7 @@ void Renderer::copyImage(Image& to, uint32_t toMip, uint32_t toLayer, VkOffset3D
         gpu.later([gpu = &gpu, buffer, memory] {
             gpu->vk.DestroyBuffer(gpu->device, buffer, nullptr);
             gpu->release(memory);
-        }, memory.size);
+        });
         return;
     }
     VkImageCopy r = {};

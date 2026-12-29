@@ -32,7 +32,7 @@ namespace gd {
     X(DestroyPipelineLayout) X(CreateDescriptorPool) X(DestroyDescriptorPool) X(ResetDescriptorPool)                      \
     X(AllocateDescriptorSets) X(UpdateDescriptorSets) X(CreatePipelineCache) X(DestroyPipelineCache)                      \
     X(GetPipelineCacheData) X(CreateGraphicsPipelines) X(CreateComputePipelines) X(DestroyPipeline) X(CreateCommandPool)  \
-    X(DestroyCommandPool) X(ResetCommandPool) X(TrimCommandPool) X(AllocateCommandBuffers) X(BeginCommandBuffer) X(EndCommandBuffer)         \
+    X(DestroyCommandPool) X(ResetCommandPool) X(AllocateCommandBuffers) X(BeginCommandBuffer) X(EndCommandBuffer)         \
     X(CreateSemaphore) X(DestroySemaphore) X(GetSemaphoreCounterValue) X(WaitSemaphores) X(CreateFence) X(DestroyFence)   \
     X(WaitForFences) X(ResetFences) X(CreateQueryPool) X(DestroyQueryPool) X(ResetQueryPool) X(GetQueryPoolResults)       \
     X(CmdPipelineBarrier2) X(CmdBeginRendering) X(CmdEndRendering) X(CmdBindPipeline) X(CmdBindDescriptorSets)            \

@@ -96,8 +96,6 @@ public:
     // Whether it is. Waits for the chip when the game gave it no leave to go ahead without the answer.
     bool skipped();
 
-    // For the context: [send]s off what there is, and waits until [more] bytes have room.
-    void makeRoom(bool send, VkDeviceSize more);
     // Sends off what was recorded. [wait] and [signal] are for the picture on the screen.
     void submit(VkSemaphore wait = VK_NULL_HANDLE, VkSemaphore signal = VK_NULL_HANDLE);
     // The same, unless there is nothing to send. [why] is counted then.

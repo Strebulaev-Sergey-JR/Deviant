@@ -106,7 +106,7 @@ Image::~Image() {
         if (handle) gpu->vk.DestroyImage(gpu->device, handle, nullptr);
         if (buffer) gpu->vk.DestroyBuffer(gpu->device, buffer, nullptr);
         gpu->release(memory);
-    }, memory.size);
+    });
 }
 
 SubresourceLayout Image::packed(uint32_t mip) const {
@@ -213,18 +213,9 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
     }
 
     bool failed = false;
-    // What other devices see is at the chip before this returns.
-    const bool alone = bool(shared);
-    // What is handed over is in memory until the chip has copied it, and a game that loads hands over much
-    // between two submissions: there is room made for it first.
-    VkDeviceSize handed = 0;
-    for (uint32_t i = 0; data && !alone && i < subresources(); i++)
-        if (data[i].pSysMem && i % desc.mips >= dropped) handed += alignUp<VkDeviceSize>(packed(i % desc.mips).size, 16);
-    const Room room(gpu, handed);
-    std::vector<std::pair<VkBuffer, Memory>> own;
     auto begin = [&](VkCommandBuffer commands) {
         VkImageMemoryBarrier2 barrier = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
-        // The image is new, so nothing has to be waited for before it takes its layout.
+        barrier.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
         barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
         barrier.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
         barrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
@@ -243,31 +234,18 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
                 uint32_t mip = i % desc.mips;
                 if (mip < dropped) continue;
                 SubresourceLayout l = packed(mip);
-                Staging staging;
-                VkBuffer from = VK_NULL_HANDLE;
-                uint8_t* to = nullptr;
-                VkBufferImageCopy copy = {};
-                if (alone) {
-                    Memory piece;
-                    if (gpu.createBuffer(l.size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, Use::Upload, from, piece)) {
-                        own.emplace_back(from, piece);
-                        to = piece.mapped;
-                    }
-                } else {
-                    staging = gpu.stage(l.size, alignment(format), true);
-                    from = staging.buffer;
-                    to = staging.mapped;
-                    copy.bufferOffset = staging.offset;
-                }
-                if (!to) {
+                Staging staging = gpu.stage(l.size, alignment(format));
+                if (!staging.buffer) {
                     failed = true;
                     break;
                 }
-                fill(to, l, format, extent(mip), data[i].pSysMem, data[i].SysMemPitch, data[i].SysMemSlicePitch);
+                fill(staging.mapped, l, format, extent(mip), data[i].pSysMem, data[i].SysMemPitch, data[i].SysMemSlicePitch);
+                VkBufferImageCopy copy = {};
+                copy.bufferOffset = staging.offset;
                 copy.bufferRowLength = l.rowPitch / format.bytes * format.block;
                 copy.imageSubresource = {copyAspects(), mip - dropped, i / desc.mips, 1};
                 copy.imageExtent = extent(mip);
-                gpu.vk.CmdCopyBufferToImage(commands, from, handle, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
+                gpu.vk.CmdCopyBufferToImage(commands, staging.buffer, handle, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
             }
         } else if (depth) {
             VkClearDepthStencilValue zero = {};
@@ -277,15 +255,9 @@ HRESULT Image::create(const D3D11_SUBRESOURCE_DATA* data) {
             VkClearColorValue zero = {};
             gpu.vk.CmdClearColorImage(commands, handle, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &whole);
         }
-        // Whatever is copied into it next among the early commands comes after this.
-        earlyUse = gpu.recording;
     };
-    if (alone) failed |= !gpu.now(begin);
+    if (shared) failed |= !gpu.now(begin);
     else gpu.early(begin);
-    for (auto& [buffer, piece] : own) {
-        gpu.vk.DestroyBuffer(gpu.device, buffer, nullptr);
-        gpu.release(piece);
-    }
     if (gpu.store && !failed) gpu.store->add(*this);
     return failed ? E_OUTOFMEMORY : S_OK;
 }
@@ -401,7 +373,7 @@ void Image::become(VkImage image, const Memory& now, VkFormat as, uint32_t less,
         for (auto v : old) gpu->vk.DestroyImageView(gpu->device, v, nullptr);
         if (handle) gpu->vk.DestroyImage(gpu->device, handle, nullptr);
         gpu->release(memory);
-    }, memory.size);
+    });
     handle = image;
     memory = now;
     instead = as;
@@ -457,7 +429,7 @@ void Image::forgetLittle() {
         for (auto v : old) gpu->vk.DestroyImageView(gpu->device, v, nullptr);
         gpu->vk.DestroyImage(gpu->device, handle, nullptr);
         gpu->release(memory);
-    }, little.memory.size);
+    });
     little = {};
 }
 
