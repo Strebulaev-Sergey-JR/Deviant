@@ -169,8 +169,10 @@ object Report {
             Flight.told(context, PHONE_LINES, CUT_LINES) + errors + Pace.told(context, PACE_LINES) +
             Course.lines(context).takeLast(PHONE_LINES * 2) + samples(context).written().lines().takeLast(MEMORY_LINES)
         // Its first line says which run it was, so that it is not told twice.
-        val kept = listOf("${command.lastModified()}") + lines.joinToString("\n").lines().filter { it.isNotBlank() }.take(EARLIER_LINES)
-        earlier(context).writeLasting(kept.joinToString("\n") { it.take(500) })
+        val all = lines.joinToString("\n").lines().filter { it.isNotBlank() }
+        // The newest lines tell what became of the run, so it is the middle that goes.
+        val some = if (all.size <= EARLIER_LINES) all else all.take(EARLIER_LINES / 3) + all.takeLast(EARLIER_LINES - EARLIER_LINES / 3)
+        earlier(context).writeLasting((listOf("${command.lastModified()}") + some).joinToString("\n") { it.take(1200) })
     }
 
     private fun earlier(context: Context) = File(context.filesDir, "previous-run")
