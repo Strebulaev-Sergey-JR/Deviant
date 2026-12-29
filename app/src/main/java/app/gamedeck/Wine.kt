@@ -303,9 +303,7 @@ class Wine(
             // Tracing more than that, Vulkan's calls above all, would slow the game it describes.
             "WINEDEBUG" to "fixme-all,+loaddll",
             // Turnip says in Android's log how far it got in starting up.
-            // On the older chips every picture is drawn straight to memory, not tile by tile: a demo's
-            // loading ended with the chip no longer answering, after which a phone may go off.
-            "TU_DEBUG" to if (Phone.olderChip) "startup,sysmem" else "startup",
+            "TU_DEBUG" to "startup",
             // Proton would hand Steam's own libraries over to a Linux Steam, which a phone has not got.
             "PROTON_DISABLE_LSTEAMCLIENT" to "1",
             // Start menu entries mean nothing here.
