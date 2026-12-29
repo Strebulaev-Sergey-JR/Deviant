@@ -403,9 +403,18 @@ static void try_backed(void)
     for (i = 0; i < size; i += 4096) if (memory[i] != (char)(i / 4096 + 1)) good = 0;
     check( "and holds what is written to it", good );
     keeper_unback( memory, size / 2 );
+    keeper_punch();
     for (i = 0; i < size; i += 4096) if (memory[i] != (i < size / 2 ? 0 : (char)(i / 4096 + 1))) good = 0;
     check( "and lets go of what is given up, and of no more", good );
+    keeper_unback( memory + size / 2 + MB, MB );
+    keeper_punch();
+    for (i = 0; i < size; i += 4096)
+        if (memory[i] != (i < size / 2 || (i >= size / 2 + MB && i < size / 2 + 2 * MB) ? 0 : (char)(i / 4096 + 1))) good = 0;
+    check( "and of the middle of a stretch", good );
     keeper_unback( memory, size );
+    keeper_punch();
+    for (i = 0; i < size; i += 4096) if (memory[i]) good = 0;
+    check( "and in the end of all of it", good );
     munmap( memory, size );
     check( "small memory stays as it is", !keeper_back( memory, 4096 ) );
 }

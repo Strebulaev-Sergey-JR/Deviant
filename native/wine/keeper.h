@@ -17,7 +17,8 @@ extern void keeper_take( size_t size );
 /* Puts memory of a file in the place of fresh private memory that may be read and written, if the app
  * asked for that: 1 done, 0 left as it is, -1 lost. Its content is zeros either way. */
 extern int keeper_back( void *addr, size_t size );
-/* The program has given these up. */
+/* The program has given these up. What the file holds of them is cut out by and by, or by the second. */
+extern void keeper_punch(void);
 extern void keeper_unback( const void *addr, size_t size );
 /* The calling thread does what must never be held back. */
 extern void keeper_spare(void);

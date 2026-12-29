@@ -54,6 +54,8 @@ object Course {
         val programs = running.map { it to read(File("/proc/${it.pid}/status")) }
         // What the game is not: all the programs of Windows with it, their server, and this process of the app.
         line += "; all of Windows ${held(programs.map { it.second })} MB, wineserver ${held(listOfNotNull(server()))}"
+        // Memory that lies in a file is written out by the kernel by itself: this is what it has yet to write.
+        line += "; to the disk ${number(meminfo, "Dirty") shr 10}+${number(meminfo, "Writeback") shr 10} MB"
         if (seconds - asked >= MAP_EVERY) {
             asked = seconds
             line += "; app: ${own()}"

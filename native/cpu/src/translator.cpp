@@ -1562,6 +1562,9 @@ void Translator::compareExchangePair(const Instruction& i) {
     movImm(T5, 1);
     b(end);
     bind(failed);
+    // Both halves are of one moment only if they can be stored back, on ARM before 8.4.
+    stlxp(T3, T0, T1, base);
+    cbnz(false, T3, again);
     movImm(T5, 0);
     mov(true, HOST[0], T0);
     mov(true, HOST[2], T1);
@@ -1917,7 +1920,8 @@ void Translator::write(const Instruction& i) {
         case Op::TimeStamp: return help(helpTimeStamp, uint32_t(i.kind));
         // One is for loads alone and one for stores alone.
         case Op::Fence: return i.kind == 5 ? barrierAfterLoad() : i.kind == 7 ? barrierBeforeStore() : barrier();
-        case Op::Nop: return;
+        // F3 90 is pause: what spins gives way for a moment, as it does there.
+        case Op::Nop: if (i.repeat) pause(); return;
         case Op::Breakpoint: return leave(Stop::Breakpoint, i.next());
         case Op::Interrupt:
             movImm(T0, uint64_t(i.immediate));
