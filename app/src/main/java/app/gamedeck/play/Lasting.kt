@@ -20,3 +20,13 @@ fun File.writeLasting(text: String) {
         next.delete()
     }
 }
+
+/**
+ * What is in a file of ours, "" where there is none. A phone that goes off may leave one at its full
+ * length with nothing but zero bytes where the last of it was to be: those are left out.
+ */
+fun File.written(): String = try {
+    readText().replace("\u0000", "")
+} catch (e: IOException) {
+    ""
+}

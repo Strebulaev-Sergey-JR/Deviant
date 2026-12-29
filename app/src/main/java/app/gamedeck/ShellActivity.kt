@@ -506,6 +506,9 @@ class ShellActivity : Activity() {
         lastRun.delete()
         // A game the player left by its own menu is nothing to report.
         if (!broke) return
+        // Another start writes over what this run left.
+        val app = applicationContext
+        kotlin.concurrent.thread { Report.keepBad(app) }
         val dialog = AlertDialog.Builder(this)
             .setMessage(getString(if (memory) R.string.closed_for_memory else R.string.closed_early, name))
             .setNeutralButton(R.string.send_report) { _, _ -> Report.send(this, name) }
