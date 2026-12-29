@@ -76,6 +76,22 @@ uint64_t Context::send() {
     return device_.queue().lastSent();
 }
 
+// A game that loads may hand over hundreds of megabytes without a picture in between: then what was handed
+// over is submitted here, in the same order as it would go out later.
+void Context::makeRoom(VkDeviceSize more) {
+    if (deferred_) return;
+    const bool due = gpu_.due(more), full = gpu_.full(more);
+    if (!due && !(full && gpu_.awaitable())) return;
+    if (due) gpu_.asked();
+    // What came before is carried out and let go of first, so that the submission frees all of it.
+    send();
+    emit([due, more](Renderer& to) { to.makeRoom(due, more); });
+    const uint64_t ticket = send();
+    if (!full) return;
+    const meter::Span span(meter::Asked);
+    device_.queue().wait(ticket);
+}
+
 void Context::touch(Resource& r) {
     if (!plainMemory(r)) return;
     if (deferred_) read_.push_back(&r);
@@ -569,6 +585,7 @@ HRESULT Context::Map(ID3D11Resource* resource, UINT subresource, D3D11_MAP type,
     auto known = std::find_if(mappings_.begin(), mappings_.end(), [&](auto& m) { return m.resource == r && m.subresource == subresource; });
     SubresourceLayout l = i.packed(subresource % i.desc.mips);
     if (known == mappings_.end()) {
+        makeRoom(l.size);
         Staging staging = gpu_.stage(l.size, Image::alignment(i.format));
         if (!staging.buffer) return E_OUTOFMEMORY;
         known = mappings_.insert(mappings_.end(), Mapping{r, subresource, std::move(staging), {}});
@@ -626,6 +643,7 @@ void Context::UpdateSubresource1(ID3D11Resource* resource, UINT subresource, con
         uint32_t start = box ? box->left : 0, end = box ? std::min(box->right, b->desc.ByteWidth) : b->desc.ByteWidth;
         if (start >= end) return;
         if (!start && end == b->desc.ByteWidth && b->renames() && !now_.predicate) return replaceBuffer(*b, data);
+        makeRoom(end - start);
         Staging s = gpu_.stage(end - start, 16);
         if (!s.buffer) return;
         memcpy(s.mapped, data, end - start);
@@ -674,6 +692,7 @@ void Context::updateRegion(Image& i, uint32_t subresource, const ImageRegion& re
     }
     uint32_t row = alignUp(columns, f.bytes % 3 ? std::max(1u, 16u / f.bytes) : 4u) * f.bytes;
     SubresourceLayout l = {0, row, row * rows, VkDeviceSize(row) * rows * region.extent.depth};
+    makeRoom(l.size);
     Staging s = gpu_.stage(l.size, Image::alignment(f));
     if (!s.buffer) return;
     Image::fill(s.mapped, l, f, region.extent, data, rowPitch, slicePitch);
@@ -686,6 +705,8 @@ void Context::updateRegion(Image& i, uint32_t subresource, const ImageRegion& re
 
 void Context::copyRegion(Resource& to, UINT toSubresource, UINT x, UINT y, UINT z, Resource& from, UINT fromSubresource, const D3D11_BOX* box) {
     if (box && (box->left >= box->right || box->top >= box->bottom || box->front >= box->back)) return;
+    // Nothing is staged here, but what was released waits for a submission too.
+    makeRoom(0);
     if (to.buffer() || from.buffer()) {
         Buffer *a = to.buffer(), *b = from.buffer();
         if (!a || !b) return;

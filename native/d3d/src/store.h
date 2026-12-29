@@ -129,10 +129,13 @@ private:
     Store(Gpu& gpu, std::string folder);
     std::string pathOf(const Digest& digest, bool sure = true) const;
     bool shrinks(const Image& image) const;
+    int64_t mostAside() const;
+    bool calm(ULONGLONG now) const;  // whether no burst of new textures came for a while
     bool knows(const Digest& digest);
-    Outcome load(const Image& image, const Digest& digest, bool whole, Fresh& out);
+    // [own] where a resource is being made, see Gpu::stage.
+    Outcome load(const Image& image, const Digest& digest, bool whole, Fresh& out, bool own = false);
     Outcome fill(const Image& image, const std::vector<uint8_t>* bytes, bool squeezed, Fresh& out);
-    bool ready(const Image& image, VkDeviceSize size, uint32_t block, Fresh& out);
+    bool ready(const Image& image, VkDeviceSize size, uint32_t block, Fresh& out, bool own = false);
     void put(Image& image, Fresh& fresh, Keep::State state);
     void discard(Fresh& fresh);
     void leave(Renderer& renderer, Image& image);
@@ -155,6 +158,7 @@ private:
     void confirm(const Digest& digest, bool look);
     std::string state();
     void report(ULONGLONG now);
+    void retell();
 
     void run(bool urgent, std::function<void()> work, bool first = false);
     static DWORD WINAPI worker(void* store);
@@ -170,6 +174,9 @@ private:
 
     Mutex lock_;
     std::vector<Image*> images_;
+    ULONGLONG windowAt_ = 0;                             // the second in which new textures are being counted,
+    VkDeviceSize arrived_ = 0;                           // and how much of them came in it
+    std::atomic<ULONGLONG> busyAt_ = 0;                  // when that was last a burst
     std::unordered_multimap<uint64_t, uint64_t> known_;  // what is on the disk: both halves of the names
     std::unordered_set<uint64_t> used_;                  // second halves of those that this run had to do with, turned round while one is at work on them
     std::deque<Found> old_;                              // from earlier runs, those not used for longest first
@@ -179,13 +186,16 @@ private:
     std::vector<std::unique_ptr<Job>> jobs_;
     std::deque<std::pair<ULONGLONG, Digest>> unsure_;  // files that may not be on the disk in full yet
     Mutex unsureLock_;
-    ULONGLONG lookedAt_ = 0, reportedAt_ = 0, tidyAt_ = 0, hurriedAt_ = 0;
+    ULONGLONG lookedAt_ = 0, tidyAt_ = 0, hurriedAt_ = 0;
+    std::atomic<ULONGLONG> reportedAt_ = 0;
     ULONGLONG shortAt_ = 0;  // when there was last no memory for one that was needed
+    ULONGLONG phoneAt_ = 0;  // when the phone was last asked how much it has
     uint32_t hurried_ = 0, patience_ = 1;
     VkDeviceSize loaded_ = 0;  // in this submission
-    VkDeviceSize saved_ = 0;   // what the images would take beyond what they do
+    VkDeviceSize loading_ = 0;  // of what the other thread is loading
+    std::atomic<VkDeviceSize> saved_ = 0;  // what the images would take beyond what they do
     uint32_t jobsBegun_ = 0;
-    uint32_t counts_[3] = {}, left_ = 0;
+    std::atomic<uint32_t> counts_[3] = {}, left_ = 0;
     std::atomic<uint32_t> back_ = 0, shrunk_ = 0;
 
     Mutex workLock_;

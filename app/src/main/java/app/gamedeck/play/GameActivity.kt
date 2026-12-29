@@ -289,8 +289,6 @@ class GameActivity : Activity(), Desktop.Events {
             stages = stagesWith(opensSteam || besideSteam)
             if (cancelled) return
             reached(Stage.WINDOWS)
-            // Before Windows' programs are told how to save memory.
-            Flight.tally(applicationContext)
             // Perhaps this is all being made ready already, while the game downloads.
             fun windows(more: Map<String, String>) = Wine(
                 this,

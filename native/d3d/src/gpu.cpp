@@ -11,6 +11,14 @@
 
 namespace gd {
 
+namespace {
+
+// The longest that room is waited for at once.
+constexpr uint64_t ROOM_WAIT = 1'000'000'000ull;
+constexpr ULONGLONG SPARES_IDLE_MS = 2000;
+
+}  // namespace
+
 std::shared_ptr<Gpu> Gpu::create() {
     static Mutex lock;
     static std::weak_ptr<Connection>& known = *new std::weak_ptr<Connection>;
@@ -29,6 +37,7 @@ std::shared_ptr<Gpu> Gpu::create() {
     type.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
     VkSemaphoreCreateInfo semaphore = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, &type};
     if (gpu->vk.CreateSemaphore(gpu->device, &semaphore, nullptr, &gpu->timeline) != VK_SUCCESS) return nullptr;
+    if (gpu->vk.CreateSemaphore(gpu->device, &semaphore, nullptr, &gpu->earlyTimeline) != VK_SUCCESS) return nullptr;
     gpu->measureWide();
     gpu->loadPipelines();
     return gpu;
@@ -47,6 +56,7 @@ Gpu::~Gpu() {
     for (auto& [what, layout] : setLayouts_) vk.DestroyDescriptorSetLayout(device, layout, nullptr);
     if (pipelineCache) vk.DestroyPipelineCache(device, pipelineCache, nullptr);
     if (timeline) vk.DestroySemaphore(device, timeline, nullptr);
+    if (earlyTimeline) vk.DestroySemaphore(device, earlyTimeline, nullptr);
 }
 
 Connection::~Connection() {
@@ -266,19 +276,25 @@ bool Gpu::wait(uint64_t submission) {
     info.semaphoreCount = 1;
     info.pSemaphores = &timeline;
     info.pValues = &submission;
-    VkResult result = vk.WaitSemaphores(device, &info, 10'000'000'000ull);
-    if (result != VK_SUCCESS) {
-        log("the graphics chip does not answer: %d", result);
-        lost = true;
-        return false;
+    // Only the driver says that the chip is gone. One that is slow, as on a phone that swaps, may still be at
+    // work on what would be freed were it taken for gone.
+    VkResult result;
+    while ((result = vk.WaitSemaphores(device, &info, 10'000'000'000ull)) != VK_SUCCESS) {
+        GD_LOG_SOME("the graphics chip does not answer: %d", result);
+        if (result == VK_ERROR_DEVICE_LOST) lost = true;
+        // What was never submitted may never come.
+        if (lost || submission >= recording) return false;
+        if (result != VK_TIMEOUT) Sleep(10);
     }
     completed();
     return true;
 }
 
-void Gpu::later(std::function<void()> free) {
+void Gpu::later(std::function<void()> free, VkDeviceSize bytes) {
     Guard guard(garbageLock_);
-    garbage_.push_back({recording, std::move(free)});
+    garbage_.push_back({recording, bytes, std::move(free)});
+    waiting_ += bytes;
+    fresh_ += bytes;
 }
 
 void Gpu::finish() {
@@ -294,42 +310,165 @@ void Gpu::finish() {
             all.swap(garbage_);
         }
         if (all.empty()) return;
-        for (auto& g : all) g.free();
+        for (auto& g : all) {
+            g.free();
+            waiting_ -= g.bytes;
+        }
     }
 }
 
 void Gpu::collect() {
     uint64_t done = completed();
     std::vector<std::function<void()>> ready;
+    VkDeviceSize bytes = 0;
     {
         Guard guard(garbageLock_);
         while (!garbage_.empty() && garbage_.front().submission <= done) {
             ready.push_back(std::move(garbage_.front().free));
+            bytes += garbage_.front().bytes;
             garbage_.pop_front();
         }
     }
     for (auto& free : ready) free();
+    waiting_ -= bytes;
 
     giveBack();
 
-    // Large pieces are not kept, nor are more than a few of the others.
+    // Large pieces are not kept, nor are more than a few of the others, and none once nothing was staged
+    // for a while.
+    reclaim(GetTickCount64() >= stagedAt_ + SPARES_IDLE_MS ? 0 : tight ? 1 : 2);
+    // What was stuck counts again once it is gone.
+    const VkDeviceSize pending = staged_ + waiting_;
+    if (pending < stuck_) stuck_ = pending;
+}
+
+void Gpu::reclaim(size_t spares) {
+    const uint64_t done = completed(), early = earlyCompleted();
     Guard guard(stagingLock_);
     size_t kept = 0;
     std::erase_if(staging_, [&](auto& b) {
-        if (b.get() == filling_ || b->held || b->submission > done) return false;
-        if (b->size == STAGING_BLOCK && ++kept <= 2) return false;
+        if (b->held || b->submission > (b->own ? early : done)) return false;
+        // The one being filled counts too: all told one more than the spares stays idle.
+        if (spares && b->size == STAGING_BLOCK && ++kept <= spares + 1) return false;
+        for (auto& f : filling_)
+            if (f == b.get()) f = nullptr;
         vk.DestroyBuffer(device, b->buffer, nullptr);
         release(b->memory);
+        staged_ -= b->size;
         return true;
     });
+    stagingLeft_ = staged_.load();
 }
 
-VkCommandBuffer Gpu::begin(std::deque<CommandPool>& pools) {
+// ================ Room ================
+
+VkDeviceSize Gpu::stagingCap() {
+    static const VkDeviceSize cap = [] {
+        MEMORYSTATUSEX memory = {sizeof memory};
+        // A phone sold with 4 GB tells of less than that, one sold with 6 of more than 5.
+        return GlobalMemoryStatusEx(&memory) && memory.ullTotalPhys < 5ull << 30 ? VkDeviceSize(32) << 20 : VkDeviceSize(64) << 20;
+    }();
+    return cap;
+}
+
+// Half of the room is sent off at a time, so that the other half can be filled while the chip is at it.
+// What cannot be freed yet is not sent for again and again: only what is new since the last time counts.
+bool Gpu::due(VkDeviceSize more) const {
+    if (lost) return false;
+    const VkDeviceSize pending = beyondStuck(more), fresh = fresh_;
+    return (pending > cap_ / 2 && fresh + more >= cap_ / 2) || (pending > cap_ && fresh);
+}
+
+bool Gpu::waitFor(VkSemaphore semaphore, uint64_t value) {
+    VkSemaphoreWaitInfo info = {VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO};
+    info.semaphoreCount = 1;
+    info.pSemaphores = &semaphore;
+    info.pValues = &value;
+    const VkResult result = vk.WaitSemaphores(device, &info, ROOM_WAIT);
+    if (result == VK_SUCCESS) return true;
+    if (result == VK_ERROR_DEVICE_LOST) lost = true;
+    gaveUp_++;
+    GD_LOG_SOME("the graphics chip did not free memory in time: %d", result);
+    return false;
+}
+
+void Gpu::sentForRoom() {
+    roomSent_.push_back(recording - 1);
+    roomPending_ = true;
+}
+
+void Gpu::awaitRoom(VkDeviceSize more) {
+    while (full(more) && !roomSent_.empty()) {
+        if (!waitFor(timeline, roomSent_.front())) break;
+        roomSent_.pop_front();
+        collect();
+    }
+    const uint64_t done = completed();
+    while (!roomSent_.empty() && roomSent_.front() <= done) roomSent_.pop_front();
+    roomPending_ = !roomSent_.empty();
+    // What is done with by now, and the spares as well, where one large thing is about to come.
+    if (full(more)) {
+        collect();
+        reclaim(0);
+    }
+    // What is still there with nothing left to wait for cannot be freed by submitting: it is mapped, or a list
+    // holds it. It stops counting, or every call from now on would submit and wait.
+    if (full(more) && roomSent_.empty()) stuck_ = staged_ + waiting_;
+}
+
+void Gpu::reserve(VkDeviceSize more) {
+    Guard guard(uploadLock_);
+    auto full = [&] { return !lost && staged_ + reserved_ + more > cap_; };
+    if (staged_ + more > cap_ / 2 && freshOwn_ + more >= cap_ / 2) sendEarly();
+    const ULONGLONG until = GetTickCount64() + ROOM_WAIT / 1'000'000;
+    while (full()) {
+        reclaim(0);
+        if (!full()) break;
+        // The oldest of what has been sent and is let go of.
+        VkSemaphore semaphore = VK_NULL_HANDLE;
+        uint64_t value = ~0ull;
+        {
+            Guard inner(stagingLock_);
+            for (auto& b : staging_) {
+                const uint64_t at = b->submission;
+                if (b->held || (b->own ? at > earlySubmitted_ : at >= recording)) continue;
+                // Early sends first: those are what frees resources being made.
+                const VkSemaphore of = b->own ? earlyTimeline : timeline;
+                if (semaphore && (of == semaphore ? at >= value : of == timeline)) continue;
+                semaphore = of;
+                value = at;
+            }
+        }
+        if (semaphore) {
+            if (!waitFor(semaphore, value)) break;
+        } else if (!sendEarly()) {
+            // What is left is held by the context's work, or by others that make resources just now.
+            if (!reserved_) break;
+            if (GetTickCount64() >= until) {
+                gaveUp_++;
+                break;
+            }
+            Sleep(1);
+        }
+    }
+    reserved_ += more;
+}
+
+// ================ Commands ================
+
+VkCommandBuffer Gpu::begin(std::deque<CommandPool>& pools, uint64_t done, uint64_t mark) {
     CommandPool pool;
-    if (!pools.empty() && pools.front().submission <= completed()) {
+    if (!pools.empty() && pools.front().submission <= done) {
         pool = pools.front();
         pools.pop_front();
         vk.ResetCommandPool(device, pool.pool, 0);
+        // Now and then what one large submission left in it goes back.
+        if (!(++pool.uses % 256)) vk.TrimCommandPool(device, pool.pool, 0);
+        // Loading makes more of them than are needed afterwards: one goes at a time.
+        if (pools.size() > 1 && pools.front().submission <= done) {
+            vk.DestroyCommandPool(device, pools.front().pool, nullptr);
+            pools.pop_front();
+        }
     } else {
         VkCommandPoolCreateInfo info = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
         info.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
@@ -337,7 +476,7 @@ VkCommandBuffer Gpu::begin(std::deque<CommandPool>& pools) {
         VkCommandBufferAllocateInfo buffers = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, nullptr, pool.pool, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1};
         if (vk.AllocateCommandBuffers(device, &buffers, &pool.buffer) != VK_SUCCESS) return VK_NULL_HANDLE;
     }
-    pool.submission = recording;
+    pool.submission = mark;
     pools.push_back(pool);
     VkCommandBufferBeginInfo info = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
@@ -347,7 +486,7 @@ VkCommandBuffer Gpu::begin(std::deque<CommandPool>& pools) {
 
 VkCommandBuffer Gpu::earlyCommands() {
     if (early_) return early_;
-    early_ = begin(earlyPools_);
+    early_ = begin(earlyPools_, earlyCompleted(), earlySent_ + 1);
     if (!early_) return early_;
     // What the previous submission wrote has to be there before it is written over.
     VkMemoryBarrier2 barrier = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
@@ -389,9 +528,10 @@ bool Gpu::now(const std::function<void(VkCommandBuffer)>& use) {
     return done;
 }
 
-VkCommandBuffer Gpu::takeEarly() {
+VkCommandBuffer Gpu::takeEarly(uint64_t& number) {
     Guard guard(earlyLock_);
     VkCommandBuffer taken = early_;
+    number = 0;
     if (!taken) return taken;
     VkMemoryBarrier2 barrier = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
     barrier.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
@@ -403,38 +543,86 @@ VkCommandBuffer Gpu::takeEarly() {
     info.pMemoryBarriers = &barrier;
     vk.CmdPipelineBarrier2(taken, &info);
     vk.EndCommandBuffer(taken);
-    // It may have begun before the submission it now goes out with.
-    earlyPools_.back().submission = recording;
     early_ = VK_NULL_HANDLE;
+    number = ++earlySent_;
+    freshOwn_ = 0;
     return taken;
 }
 
-Staging Gpu::stage(VkDeviceSize size, VkDeviceSize alignment) {
+bool Gpu::sendEarly() {
+    Guard order(sendLock_);
+    uint64_t number = 0;
+    VkCommandBuffer commands = takeEarly(number);
+    if (!commands) return false;
+    VkCommandBufferSubmitInfo buffer = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO};
+    buffer.commandBuffer = commands;
+    VkSemaphoreSubmitInfo signal = {VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, nullptr, earlyTimeline, number, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT};
+    VkSubmitInfo2 submit = {VK_STRUCTURE_TYPE_SUBMIT_INFO_2};
+    submit.commandBufferInfoCount = 1;
+    submit.pCommandBufferInfos = &buffer;
+    submit.signalSemaphoreInfoCount = 1;
+    submit.pSignalSemaphoreInfos = &signal;
+    VkResult result;
+    {
+        Guard guard(queueLock);
+        result = vk.QueueSubmit2(queue, 1, &submit, VK_NULL_HANDLE);
+    }
+    if (result != VK_SUCCESS && !lost.exchange(true)) log("the graphics chip took no more work: %d", result);
+    earlySubmitted_ = number;
+    return true;
+}
+
+void Gpu::submitted(uint64_t early) {
+    if (early) earlySubmitted_ = early;
+    fresh_ = 0;
+    submittedAt_ = GetTickCount64();
+}
+
+uint64_t Gpu::earlyCompleted() {
+    uint64_t value = 0;
+    if (vk.GetSemaphoreCounterValue(device, earlyTimeline, &value) == VK_ERROR_DEVICE_LOST) lost = true;
+    return lost ? earlySent_.load() : value;
+}
+
+Staging Gpu::stage(VkDeviceSize size, VkDeviceSize alignment, bool own) {
     alignment = std::max<VkDeviceSize>(alignment, 16);
     Guard guard(stagingLock_);
-    if (filling_ && size <= STAGING_BLOCK / 2) {
-        VkDeviceSize at = alignUp(filling_->used, alignment);
-        if (at + size <= filling_->size) {
-            filling_->used = at + size;
-            return {filling_, at};
+    StagingBlock*& filling = filling_[own];
+    fresh_ += size;
+    stagedAt_ = GetTickCount64();
+    if (own) freshOwn_ += size;
+    if (filling && size <= STAGING_BLOCK / 2) {
+        VkDeviceSize at = alignUp(filling->used, alignment);
+        if (at + size <= filling->size) {
+            filling->used = at + size;
+            return {filling, at};
         }
     }
     StagingBlock* block = nullptr;
     if (size <= STAGING_BLOCK / 2) {
-        uint64_t done = completed();
+        const uint64_t done = completed(), early = earlyCompleted();
         for (auto& b : staging_)
-            if (b.get() != filling_ && b->size == STAGING_BLOCK && !b->held && b->submission <= done) block = b.get();
+            if (b.get() != filling_[0] && b.get() != filling_[1] && b->size == STAGING_BLOCK && !b->held && b->submission <= (b->own ? early : done))
+                block = b.get();
     }
     if (!block) {
         auto fresh = std::make_unique<StagingBlock>();
         fresh->size = size <= STAGING_BLOCK / 2 ? STAGING_BLOCK : size;
-        fresh->recording = &recording;
         if (!createBuffer(fresh->size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, Use::Upload, fresh->buffer, fresh->memory)) return {};
         block = fresh.get();
         staging_.push_back(std::move(fresh));
+        const VkDeviceSize all = staged_ += block->size;
+        // Both only grow under this lock, but for the program's when it is asked for anew.
+        if (all > stagingMost_) stagingMost_ = all;
+        uint64_t most = stagingPeak;
+        while (most < all && !stagingPeak.compare_exchange_weak(most, all)) {}
     }
+    block->own = own;
+    block->counter = own ? &earlySent_ : &recording;
+    block->ahead = own;
+    block->submission = 0;
     block->used = size;
-    if (block->size == STAGING_BLOCK) filling_ = block;
+    if (block->size == STAGING_BLOCK) filling = block;
     return {block, 0};
 }
 
@@ -518,3 +706,10 @@ void Gpu::savePipelines() {
 }
 
 }  // namespace gd
+
+// For the test: the most staging there has been since it was last asked [anew], and what it is kept below.
+extern "C" void WINAPI GameDeckStaging(uint64_t* most, uint64_t* cap, BOOL anew) {
+    *most = gd::Gpu::stagingPeak.load();
+    *cap = gd::Gpu::stagingCap();
+    if (anew) gd::Gpu::stagingPeak = 0;
+}

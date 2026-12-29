@@ -3,7 +3,6 @@ package app.gamedeck
 import android.content.Context
 import android.system.ErrnoException
 import android.system.Os
-import app.gamedeck.play.Flight
 import java.io.File
 import java.io.IOException
 
@@ -25,11 +24,9 @@ object Savings {
     fun variables(context: Context): Map<String, String> {
         val moved = moved(context).apply { mkdirs() }
         val code = code(context).apply { mkdirs() }
-        // Told to the next run, which counts a phone that went off only against the way it was in.
-        val filed = Memory.little(context) && Flight.timesOff(context) == 0
-        if (filed) Flight.filed(context).writeText("") else Flight.filed(context).delete()
         return mapOf("GAMEDECK_KEEP" to moved.path, "GAMEDECK_KEEP_CODE" to code.path) +
-            if (filed) mapOf("GAMEDECK_KEEP_WAY" to "file") else emptyMap()
+            // Moving memory out by hand is too slow for a large game where there is little of it.
+            if (Memory.little(context)) mapOf("GAMEDECK_KEEP_WAY" to "file") else emptyMap()
     }
 
     /** Who took how much memory in large pieces, by the name of the thread. */

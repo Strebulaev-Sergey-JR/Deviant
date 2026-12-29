@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 namespace gd {
 namespace {
@@ -18,11 +19,18 @@ constexpr char MARK[8] = {'g', 'd', 't', 'e', 'x', '0', '0', '2'};
 constexpr uint32_t TAIL = 64;                    // texels along a side of what stays of one that is away
 constexpr VkDeviceSize AT_ONCE = 2 << 20;        // loaded in one submission while the game waits
 constexpr VkDeviceSize READ_AT_ONCE = 1 << 20;   // written down by the chip in one submission
+constexpr VkDeviceSize LOADING_AT_ONCE = 8 << 20;  // on their way back from the disk on the other thread
+constexpr ULONGLONG RETOLD = 3000;                // how often the report is written while nothing is submitted
+// The store of the device that did something last: there is one report, and a device at rest must not have it.
+std::atomic<const void*> lately = nullptr;
 constexpr float BAD_BLOCK = 400;                 // mean squared error of one block, among those tried
 constexpr float WORST_BLOCK = 900;               // and among all of them
 constexpr uint32_t ROWS = 60;                    // rows that are whole blocks of 4, 5 and 6
 constexpr VkDeviceSize MOVED_AT_ONCE = 1 << 20;
-constexpr int64_t MOST_ASIDE = 48 << 20;         // of what the game has handed over, until it is on the disk
+// Of what the game has handed over, until it is on the disk: as a rule, on a phone with little memory, and
+// while that is short.
+constexpr int64_t MOST_ASIDE = 48 << 20, LITTLE_ASIDE = 24 << 20, SHORT_ASIDE = 12 << 20;
+constexpr VkDeviceSize BURST = 8 << 20;          // of new textures within a second: the game is loading
 constexpr size_t SUMMED = 1 << 20;
 constexpr ULONGLONG SHORT_FOR = 5000;            // for so long memory counts as short once there was none
 constexpr ULONGLONG NEVER = ~0ull;
@@ -33,6 +41,24 @@ uint64_t setting(const char* name, uint64_t otherwise) {
     char value[24] = {};
     DWORD length = GetEnvironmentVariableA(name, value, sizeof value);
     return length && length < sizeof value ? strtoull(value, nullptr, 10) : otherwise;
+}
+
+// Whether the phone, not only the chip, is nearly out of memory: what it keeps compressed is nearly
+// full, or little is free. Android does not refuse memory then, so nothing else would tell.
+bool phoneShort() {
+    HANDLE file = CreateFileA("Z:\\proc\\meminfo", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    char text[2048] = {};
+    DWORD length = 0;
+    const bool read = ReadFile(file, text, sizeof text - 1, &length, nullptr);
+    CloseHandle(file);
+    if (!read) return false;
+    auto of = [&](const char* name) -> uint64_t {
+        const char* at = strstr(text, name);
+        return at ? strtoull(at + strlen(name), nullptr, 10) : 0;
+    };
+    const uint64_t total = of("MemTotal:"), available = of("MemAvailable:"), swap = of("SwapTotal:");
+    return (available && available < total / 6) || (swap && of("SwapFree:") < swap / 3);
 }
 
 // ---- The smaller kind ----
@@ -89,7 +115,7 @@ std::vector<VkBufferImageCopy> copiesOf(const Image& i, const std::vector<Place>
 
 VkImageMemoryBarrier2 fresh(VkImage image) {
     VkImageMemoryBarrier2 b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
-    b.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+    // The image is new: there is nothing in it that would have to be waited for.
     b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
     b.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
     b.newLayout = VK_IMAGE_LAYOUT_GENERAL;
@@ -244,6 +270,7 @@ struct Store::Job {
     std::shared_ptr<std::vector<uint8_t>> bytes;
     bool squeezed = false;
     Fresh fresh;
+    VkDeviceSize weight = 0;  // counted in what is being loaded
 };
 
 // ================ Beginning and end ================
@@ -319,13 +346,28 @@ void Store::work(bool urgent) {
         std::function<void()> next;
         {
             Guard guard(workLock_);
-            while (!ending_ && work_[urgent].empty()) SleepConditionVariableSRW(&more_, workLock_.native(), INFINITE, 0);
+            while (!ending_ && work_[urgent].empty())
+                if (!SleepConditionVariableSRW(&more_, workLock_.native(), urgent ? DWORD(RETOLD) : INFINITE, 0)) break;
             if (ending_) return;
-            next = std::move(work_[urgent].front());
-            work_[urgent].pop_front();
+            if (!work_[urgent].empty()) {
+                next = std::move(work_[urgent].front());
+                work_[urgent].pop_front();
+            }
         }
-        next();
+        if (next) next();
+        if (urgent) retell();
     }
+}
+
+// A game that loads may submit nothing for a long while, and that is when the figures matter. Only on the
+// thread that writes the report anyway.
+void Store::retell() {
+    const ULONGLONG now = GetTickCount64();
+    if (lately != this || now - reportedAt_ < 2 * RETOLD) return;
+    reportedAt_ = now;
+    const std::string said = state();
+    File file(folder_ + "\\state", true, CREATE_ALWAYS);
+    if (file) file.write(0, said.data(), said.size());
 }
 
 // Only one that is [sure] to be on the disk in full, whatever happens to the phone, has the name for good.
@@ -470,7 +512,18 @@ void Store::add(Image& i) {
     i.keep->changedAt = i.keep->usedAt = GetTickCount64();
     Guard guard(lock_);
     images_.push_back(&i);
+    const ULONGLONG now = i.keep->changedAt;
+    if (now - windowAt_ >= 1000) windowAt_ = now, arrived_ = 0;
+    if ((arrived_ += i.keep->size) >= BURST) busyAt_ = now;
 }
+
+int64_t Store::mostAside() const {
+    if (gpu_.tight) return SHORT_ASIDE;
+    return Gpu::stagingCap() <= VkDeviceSize(32) << 20 ? LITTLE_ASIDE : MOST_ASIDE;
+}
+
+// Making the smaller kind takes several cores for long, which a game that loads needs itself.
+bool Store::calm(ULONGLONG now) const { return now >= busyAt_ + settle_; }
 
 void Store::remove(Image& i) {
     Guard guard(lock_);
@@ -496,7 +549,7 @@ std::shared_ptr<const Handed> Store::take(Image& i, uint32_t mip, uint32_t layer
         keep.known = known_.contains(name.a);
     }
     const size_t size = size_t(row) * rows;
-    if (keep.known || *aside_ + int64_t(size) > MOST_ASIDE) return part;
+    if (keep.known || *aside_ + int64_t(size) > mostAside()) return part;
     auto aside = std::make_shared<Aside>(size, aside_);
     for (uint32_t y = 0; y < rows; y++) memcpy(aside->bytes.data() + size_t(y) * row, from + size_t(y) * rowPitch, row);
     part->aside = std::move(aside);
@@ -543,8 +596,9 @@ bool Store::recognize(Image& i, const D3D11_SUBRESOURCE_DATA* data) {
             keep.parts.push_back(take(i, mip, layer, from.pSysMem, from.SysMemPitch));
         }
     if (!named(i, keep.parts, keep.digest) || !knows(keep.digest)) return false;
+    const Room room(gpu_, keep.size);
     Fresh made;
-    if (Outcome how = load(i, keep.digest, false, made); how != Outcome::Good) {
+    if (Outcome how = load(i, keep.digest, false, made, true); how != Outcome::Good) {
         discard(made);
         if (how == Outcome::Gone) forget(keep.digest);
         return false;
@@ -556,13 +610,13 @@ bool Store::recognize(Image& i, const D3D11_SUBRESOURCE_DATA* data) {
 }
 
 // An image and what is to be copied into it, with nothing written there yet.
-bool Store::ready(const Image& i, VkDeviceSize size, uint32_t block, Fresh& out) {
+bool Store::ready(const Image& i, VkDeviceSize size, uint32_t block, Fresh& out, bool own) {
     if (shortOf(1)) return false;
     std::vector<Place> places;
     if (block) laySmall(i, block, places);
     else layWhole(i, places);
     out.block = block;
-    out.staging = gpu_.stage(size, 16);
+    out.staging = gpu_.stage(size, 16, own);
     if (!out.staging.buffer || FAILED(i.make(block ? smallFormat(block, isLight(i.format.vk)) : i.format.vk, 0, out.handle, out.memory))) return false;
     out.copies = copiesOf(i, places, out.staging.offset);
     return true;
@@ -588,7 +642,7 @@ bool fetch(File& file, uint64_t at, const Payload& is, uint8_t* to, uint64_t siz
 }  // namespace
 
 // Reads an image from the disk into one that nothing refers to yet. Any thread.
-Store::Outcome Store::load(const Image& i, const Digest& digest, bool whole, Fresh& out) {
+Store::Outcome Store::load(const Image& i, const Digest& digest, bool whole, Fresh& out, bool own) {
     Head head;
     std::vector<Place> places;
     const VkDeviceSize size = layWhole(i, places);
@@ -609,11 +663,11 @@ Store::Outcome Store::load(const Image& i, const Digest& digest, bool whole, Fre
             if (touched) SetFileTime(touched.handle, nullptr, nullptr, &now);
         }
         if (!whole && head.block >= 4 && head.block <= 6 && shrinks(i) && head.shrunk == laySmall(i, head.block, places)) {
-            if (!ready(i, head.shrunk, head.block, out)) return Outcome::NoRoom;
+            if (!ready(i, head.shrunk, head.block, out, own)) return Outcome::NoRoom;
             if (fetch(file, sizeof head + head.is[0].length, head.is[1], out.staging.mapped, head.shrunk)) return Outcome::Good;
             discard(out);
         }
-        if (!ready(i, size, 0, out)) return Outcome::NoRoom;
+        if (!ready(i, size, 0, out, own)) return Outcome::NoRoom;
         return fetch(file, sizeof head, head.is[0], out.staging.mapped, size) ? Outcome::Good : Outcome::Gone;
     }
     return Outcome::Unread;
@@ -632,6 +686,8 @@ Store::Outcome Store::fill(const Image& i, const std::vector<uint8_t>* bytes, bo
 void Store::discard(Fresh& f) {
     if (f.handle) gpu_.vk.DestroyImage(gpu_.device, f.handle, nullptr);
     gpu_.release(f.memory);
+    // Nothing that is discarded was copied from.
+    f.staging.unused();
     f = {};
 }
 
@@ -641,6 +697,9 @@ void Store::put(Image& i, Fresh& f, Keep::State state) {
         VkImageMemoryBarrier2 b = fresh(f.handle);
         wait(gpu_, c, &b, nullptr);
         gpu_.vk.CmdCopyBufferToImage(c, f.staging.buffer, f.handle, VK_IMAGE_LAYOUT_GENERAL, uint32_t(f.copies.size()), f.copies.data());
+        i.earlyUse = gpu_.recording;
+        // Let go of while the early commands are held, as a block of a resource being made has to be.
+        f.staging = Staging();
     });
     i.become(f.handle, f.memory, f.block ? smallFormat(f.block, false) : VK_FORMAT_UNDEFINED, 0);
     auto& keep = *i.keep;
@@ -770,6 +829,7 @@ void Store::inPart(Image& i) {
 // ================ What is to be done ================
 
 void Store::step(Renderer& r) {
+    lately = this;
     loaded_ = 0;
     if (gpu_.lost) return;
     std::erase_if(jobs_, [&](auto& job) { return !job->working.load(std::memory_order_acquire) && advance(r, *job); });
@@ -780,7 +840,7 @@ void Store::step(Renderer& r) {
             run(false, [this, d = unsure_.front().second] { confirm(d, false); });
     }
     // The sooner what was handed over is on the disk, the sooner there is room for more.
-    if (now - lookedAt_ < std::min<ULONGLONG>(*aside_ > MOST_ASIDE / 4 ? 50 : 250, settle_ / 4 + 1)) return;
+    if (now - lookedAt_ < std::min<ULONGLONG>(*aside_ > mostAside() / 4 ? 50 : 250, settle_ / 4 + 1)) return;
     lookedAt_ = now;
     look(r, now);
     tidy(r);
@@ -793,8 +853,10 @@ void Store::look(Renderer& r, ULONGLONG now) {
     else if (!hurried_ && patience_ > 1 && now - hurriedAt_ >= 30000) patience_ /= 2, hurriedAt_ = now;
     if (hurried_) hurriedAt_ = now;
     hurried_ = 0;
+    if (now - phoneAt_ >= 1000) phoneAt_ = now, gpu_.tight = phoneShort();
 
     std::vector<Ref<Image>> save, leave;
+    const bool encoding = calm(now);
     VkDeviceSize whole = 0, have = 0;
     uint32_t counts[3] = {}, room = jobs_.size() < 16 ? uint32_t(16 - jobs_.size()) : 0;
     {
@@ -804,6 +866,8 @@ void Store::look(Renderer& r, ULONGLONG now) {
         ULONGLONG idle = (above ? idle_ / 4 : idle_) * patience_;
         // One that is needed goes before all that are not.
         if (shortAt_ && now - shortAt_ < SHORT_FOR) idle = std::min<ULONGLONG>(idle, 1000);
+        // Where the phone is short, what has not been looked at for some pictures goes as well.
+        else if (gpu_.tight) idle = std::min<ULONGLONG>(idle, 5000);
         for (Image* i : images_) {
             Keep& k = *i->keep;
             whole += k.size;
@@ -831,7 +895,7 @@ void Store::look(Renderer& r, ULONGLONG now) {
             bool quiet = now - k.changedAt >= settle_ << std::min(k.changes, 6u);
             if (k.target) {
                 if (now - k.usedAt >= idle_ * patience_ && quiet && k.size >= 4 * least_) take(save);
-            } else if (!k.onDisk || (!k.block && shrinks(*i))) {
+            } else if (!k.onDisk || (!k.block && encoding && shrinks(*i))) {
                 // Nothing speaks against beginning at once with what is at hand. What has to be read back is
                 // a burden for the chip, and done a little at a time.
                 const bool given = k.partsOf == i->version && std::all_of(k.parts.begin(), k.parts.end(), [&](auto& p) { return p && (p->aside || k.known); }) && !k.parts.empty();
@@ -842,7 +906,7 @@ void Store::look(Renderer& r, ULONGLONG now) {
         }
     }
     saved_ = whole - std::min(whole, have);
-    memcpy(counts_, counts, sizeof counts);
+    for (int k = 0; k < 3; k++) counts_[k] = counts[k];
     for (auto& i : save) start(r, *i, now);
     for (auto& i : leave) this->leave(r, *i);
 }
@@ -888,10 +952,13 @@ void Store::start(Renderer& r, Image& i, ULONGLONG) {
 }
 
 void Store::startLoad(Image& i) {
+    // What is on its way takes staging until it is put in place: only so much at once, or one that is larger.
+    if (loading_ && loading_ + i.keep->size > LOADING_AT_ONCE) return;
     auto job = std::make_unique<Job>();
     job->image = &i;
     job->version = i.version;
     job->loads = true;
+    loading_ += job->weight = i.keep->size;
     job->digest = i.keep->digest;
     job->phase = Job::Ready;
     job->working = true;
@@ -917,8 +984,9 @@ bool Store::advance(Renderer& r, Job& job) {
             gpu_.later([gpu = &gpu_, buffer = job.buffer, memory = job.memory] {
                 gpu->vk.DestroyBuffer(gpu->device, buffer, nullptr);
                 gpu->release(memory);
-            });
+            }, job.memory.size);
         discard(job.fresh);
+        loading_ -= job.weight;
         if (keep.job == job.id) keep.job = 0;
         return true;
     };
@@ -964,7 +1032,7 @@ bool Store::advance(Renderer& r, Job& job) {
 // Moves what is left in partly empty pieces of memory together, so that the pieces can be given back.
 // A little at a time: the chip copies it within the frame.
 void Store::tidy(Renderer& r) {
-    if (!jobs_.empty()) return;
+    // Beside jobs as well, or a game that loads would never have it done: an image that one is at stays.
     const ULONGLONG now = GetTickCount64();
     Chunk* from = gpu_.leaving();
     if (!from && now < tidyAt_) return;
@@ -975,13 +1043,14 @@ void Store::tidy(Renderer& r) {
             tidyAt_ = now + 1000;
             std::map<Chunk*, VkDeviceSize> ours;
             for (Image* i : images_)
-                if (i->handle) ours[i->memory.chunk] += i->memory.size;
+                if (i->handle && !i->keep->job) ours[i->memory.chunk] += i->memory.size;
             from = gpu_.clearOut(ours);
             if (!from) return;
         }
         VkDeviceSize bytes = 0;
+        const VkDeviceSize most = gpu_.tight ? MOVED_AT_ONCE * 4 : MOVED_AT_ONCE;
         for (Image* i : images_)
-            if (i->handle && !i->keep->job && i->memory.chunk == from && bytes < MOVED_AT_ONCE && i->tryHold()) {
+            if (i->handle && !i->keep->job && i->memory.chunk == from && bytes < most && i->tryHold()) {
                 bytes += i->memory.size;
                 moved.push_back(Ref<Image>(i));
                 i->drop();
@@ -1125,8 +1194,13 @@ void Store::examine(Job& job) {
         if (!good) discard(job.fresh);
         return end(good ? Job::Ready : Job::Done);
     }
+    // Not while the game loads: it is on the disk, and is taken up again later.
+    if (!calm(GetTickCount64())) {
+        job.later = true;
+        return end(Job::Done);
+    }
     // First all that is coming in is brought to the disk.
-    if (!job.parts.empty() && *aside_ > MOST_ASIDE / 2) {
+    if (!job.parts.empty() && *aside_ > mostAside() / 2) {
         job.later = true;
         return end(Job::Done);
     }
@@ -1335,13 +1409,20 @@ std::string Store::state() {
         disk = onDisk_;
     }
     const Gpu::Account of = gpu_.account();
-    char text[512];
-    int length = snprintf(text, sizeof text, "taken %llu saved %llu disk %llu whole %u small %u away %u left %u back %u shrunk %u textures %llu targets %llu buffers %llu staging %llu loose %llu loosetextures %llu loosebuffers %llu looseshelves %llu\n", static_cast<unsigned long long>(gpu_.taken >> 10),
-                          static_cast<unsigned long long>(saved_ >> 10), static_cast<unsigned long long>(disk >> 10), counts_[Keep::Whole], counts_[Keep::Small],
-                          counts_[Keep::Away], left_, back_.load(), shrunk_.load(),
+    // The time by the clock, for the app to say how old the figures are.
+    FILETIME time;
+    GetSystemTimeAsFileTime(&time);
+    const uint64_t at = ((uint64_t(time.dwHighDateTime) << 32 | time.dwLowDateTime) - 116444736000000000ull) / 10'000'000;
+    char text[768];
+    int length = snprintf(text, sizeof text, "taken %llu saved %llu disk %llu whole %u small %u away %u left %u back %u shrunk %u textures %llu targets %llu buffers %llu staging %llu loose %llu loosetextures %llu loosebuffers %llu looseshelves %llu fixed %llu changing %llu waiting %llu readback %llu stagingleft %llu stagingmost %llu gaveup %u quiet %llu at %llu\n", static_cast<unsigned long long>(gpu_.taken >> 10),
+                          static_cast<unsigned long long>(saved_.load() >> 10), static_cast<unsigned long long>(disk >> 10), counts_[Keep::Whole].load(), counts_[Keep::Small].load(),
+                          counts_[Keep::Away].load(), left_.load(), back_.load(), shrunk_.load(),
                           static_cast<unsigned long long>(of.images >> 10), static_cast<unsigned long long>(of.targets >> 10), static_cast<unsigned long long>(of.buffers >> 10),
                           static_cast<unsigned long long>(of.staging >> 10), static_cast<unsigned long long>(of.loose >> 10),
-                          static_cast<unsigned long long>(of.looseImages >> 10), static_cast<unsigned long long>(of.looseBuffers >> 10), static_cast<unsigned long long>(of.looseShelves >> 10));
+                          static_cast<unsigned long long>(of.looseImages >> 10), static_cast<unsigned long long>(of.looseBuffers >> 10), static_cast<unsigned long long>(of.looseShelves >> 10),
+                          static_cast<unsigned long long>(of.fixed >> 10), static_cast<unsigned long long>(of.changing >> 10), static_cast<unsigned long long>(of.waiting >> 10),
+                          static_cast<unsigned long long>(of.readback >> 10), static_cast<unsigned long long>(of.stagingLeft >> 10), static_cast<unsigned long long>(of.stagingMost >> 10),
+                          of.gaveUp, static_cast<unsigned long long>(of.quiet / 1000), static_cast<unsigned long long>(at));
     return std::string(text, size_t(length));
 }
 
