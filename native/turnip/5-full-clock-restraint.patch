@@ -98,8 +98,8 @@ is known by the sync file that is asked for with each one.
 +   };
 +   static const thermal phone;
 +
-+   /* ATHERMAL_STATUS_LIGHT and above; an error is below. */
-+   return phone.manager && phone.status(phone.manager) >= 1;
++   /* ATHERMAL_STATUS_MODERATE and above; an error is below. Many phones say LIGHT all through a game. */
++   return phone.manager && phone.status(phone.manager) >= 2;
 +}
 +
 +/* Why the full clock is not to be asked for now although there is much to draw,
