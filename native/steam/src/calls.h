@@ -238,52 +238,6 @@ struct Controller {
     static bool Shutdown();
 };
 
-struct Matchmaking {
-    static u64 RequestLobbyList();
-    static void AddRequestLobbyListFilter(const char* key, const char* value);
-    static void AddRequestLobbyListStringFilter(const char* key, const char* value, int comparison);
-    static void AddRequestLobbyListNumericalFilter(const char* key, int value, int comparison);
-    static void AddRequestLobbyListNearValueFilter(const char* key, int value);
-    static void AddRequestLobbyListSlotsAvailableFilter();
-    static void AddRequestLobbyListFilterSlotsAvailable(int slots);
-    static void AddRequestLobbyListDistanceFilter(int distance);
-    static void AddRequestLobbyListResultCountFilter(int most);
-    static u64 GetLobbyByIndex(int n);
-    static u64 CreateLobby(int type, int limit);
-    static u64 CreateLobby(int type);
-    static u64 CreateLobby(u8 unlisted);
-    static u64 CreateLobby(u64 game, u8 unlisted);
-    static u64 JoinLobby(u64 lobby);
-    static void LeaveLobby(u64 lobby);
-    static bool InviteUserToLobby(u64 lobby, u64 user);
-    static int GetNumLobbyMembers(u64 lobby);
-    static u64 GetLobbyMemberByIndex(u64 lobby, int n);
-    static const char* GetLobbyData(u64 lobby, const char* key);
-    static bool SetLobbyData(u64 lobby, const char* key, const char* value);
-    static int GetLobbyDataCount(u64 lobby);
-    static bool GetLobbyDataByIndex(u64 lobby, int n, char* key, int keyRoom, char* value, int valueRoom);
-    static bool DeleteLobbyData(u64 lobby, const char* key);
-    static const char* GetLobbyMemberData(u64 lobby, u64 user, const char* key);
-    static bool SetLobbyMemberData(u64 lobby, const char* key, const char* value);
-    static bool SendLobbyChatMsg(u64 lobby, const void* words, int size);
-    static int GetLobbyChatEntry(u64 lobby, int number, u64* user, void* into, int size, int* kind);
-    static bool RequestLobbyData(u64 lobby);
-    static bool SetLobbyMemberLimit(u64 lobby, int limit);
-    static int GetLobbyMemberLimit(u64 lobby);
-    static bool SetLobbyType(u64 lobby, int type);
-    static bool SetLobbyJoinable(u64 lobby, u8 joinable);
-    static u64 GetLobbyOwner(u64 lobby);
-    static bool SetLobbyOwner(u64 lobby, u64 user);
-};
-
-// Nothing here carries what players send each other. A socket that waits for others to connect can
-// be had all the same, as a game opens one when it is played alone too.
-struct NetworkingSockets {
-    static int CreateListenSocketP2P(int port);
-    static int CreateListenSocketP2P(int port, int count, const void* options);
-    static bool CloseListenSocket(int socket);
-};
-
 struct NetworkingUtils {
     static u64 GetLocalTimestamp();
 };

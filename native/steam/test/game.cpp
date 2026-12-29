@@ -361,66 +361,6 @@ static void workshop(void* workshop, const Release& release) {
     same(folder, "C:\\workshop\\5555", "its folder");
 }
 
-static void lobbies(void* lobbies, void* sockets) {
-    constexpr u64 Mine = 109775240917770001ull, Theirs = 109775240917770002ull;
-    const char* const get = "SteamAPI_ISteamMatchmaking_GetLobbyData";
-    static Listener created(513, sizeof(LobbyCreated)), entered(504, sizeof(LobbyEnter)), changed(505, sizeof(LobbyDataUpdate)),
-        said(507, sizeof(LobbyChatMsg)), listed(510, sizeof(LobbyMatchList));
-    for (Listener* one : {&created, &entered, &changed, &said, &listed}) call<void>("SteamAPI_RegisterCallback", static_cast<void*>(one), one->id);
-
-    LobbyCreated made{};
-    if (!result(call<u64>("SteamAPI_ISteamMatchmaking_CreateLobby", lobbies, 2, 4), 513, made, "making a lobby")) return;
-    check(made.result == 1 && made.lobby == Mine, "the lobby is another");
-    check(wait([&] { return created.heard && entered.heard && changed.heard; }), "the new lobby is not told of");
-    check(entered.last<LobbyEnter>() && entered.last<LobbyEnter>()->lobby == Mine && entered.last<LobbyEnter>()->response == 1, "it was not entered");
-    check(call<int>("SteamAPI_ISteamMatchmaking_GetNumLobbyMembers", lobbies, Mine) == 1, "there is not one in it");
-    check(call<u64>("SteamAPI_ISteamMatchmaking_GetLobbyOwner", lobbies, Mine) == Me, "it is somebody else's");
-    check(yes("SteamAPI_ISteamMatchmaking_SetLobbyData", lobbies, Mine, "name", "Mine"), "no data could be set");
-    same(call<const char*>(get, lobbies, Mine, "NAME"), "Mine", "the lobby's name");
-    check(call<int>("SteamAPI_ISteamMatchmaking_GetLobbyDataCount", lobbies, Mine) == 1, "the data is not one");
-    char key[256] = "", value[256] = "";
-    check(yes("SteamAPI_ISteamMatchmaking_GetLobbyDataByIndex", lobbies, Mine, 0, key, int(sizeof key), value, int(sizeof value)), "there is no first datum");
-    same(value, "Mine", "the first datum");
-    call<void>("SteamAPI_ISteamMatchmaking_SetLobbyMemberData", lobbies, Mine, "ready", "yes");
-    same(call<const char*>("SteamAPI_ISteamMatchmaking_GetLobbyMemberData", lobbies, Mine, Me, "ready"), "yes", "one's own datum");
-    check(yes("SteamAPI_ISteamMatchmaking_SetLobbyJoinable", lobbies, Mine, false), "it could not be shut");
-    check(call<int>("SteamAPI_ISteamMatchmaking_GetLobbyMemberLimit", lobbies, Mine) == 4, "shutting it changed the limit");
-    check(yes("SteamAPI_ISteamMatchmaking_DeleteLobbyData", lobbies, Mine, "name"), "the datum stays");
-    same(call<const char*>(get, lobbies, Mine, "name"), "", "what was taken away");
-    check(yes("SteamAPI_ISteamMatchmaking_SendLobbyChatMsg", lobbies, Mine, static_cast<const void*>("hello"), 6), "nothing could be said");
-    const bool came = wait([&] { return said.heard > 0; });
-    check(came, "what was said does not come");
-    if (came) {
-        u64 who = 0;
-        int kind = 0;
-        char words[16] = "";
-        const int size = call<int>("SteamAPI_ISteamMatchmaking_GetLobbyChatEntry", lobbies, Mine, int(said.last<LobbyChatMsg>()->number), &who, static_cast<void*>(words), int(sizeof words), &kind);
-        check(size == 6 && who == Me && kind == 1, "what was said is %d bytes of another", size);
-        same(words, "hello", "what was said");
-    }
-    if (sockets) {
-        const int socket = call<int>("SteamAPI_ISteamNetworkingSockets_CreateListenSocketP2P", sockets, 0, 0, static_cast<const void*>(nullptr));
-        check(socket != 0, "there is no socket to wait on");
-        check(yes("SteamAPI_ISteamNetworkingSockets_CloseListenSocket", sockets, socket), "it cannot be closed");
-    }
-
-    call<void>("SteamAPI_ISteamMatchmaking_AddRequestLobbyListStringFilter", lobbies, "name", "Theirs", 0);
-    LobbyMatchList list{};
-    if (!result(call<u64>("SteamAPI_ISteamMatchmaking_RequestLobbyList", lobbies), 510, list, "looking for lobbies")) return;
-    check(list.count == 1 && call<u64>("SteamAPI_ISteamMatchmaking_GetLobbyByIndex", lobbies, 0) == Theirs, "another lobby was found");
-    same(call<const char*>(get, lobbies, Theirs, "name"), "Theirs", "the name of the lobby found");
-    LobbyEnter in{};
-    if (!result(call<u64>("SteamAPI_ISteamMatchmaking_JoinLobby", lobbies, Theirs), 504, in, "joining")) return;
-    check(in.response == 1 && call<int>("SteamAPI_ISteamMatchmaking_GetNumLobbyMembers", lobbies, Theirs) == 2, "there are not two in it");
-    check(call<u64>("SteamAPI_ISteamMatchmaking_GetLobbyOwner", lobbies, Theirs) == Friend, "it is somebody else's");
-    check(call<u64>("SteamAPI_ISteamMatchmaking_GetLobbyMemberByIndex", lobbies, Theirs, 0) == Friend, "the first in it is another");
-    same(call<const char*>("SteamAPI_ISteamMatchmaking_GetLobbyMemberData", lobbies, Theirs, Friend, "ready"), "1", "the other's datum");
-    check(!yes("SteamAPI_ISteamMatchmaking_SetLobbyData", lobbies, Theirs, "name", "x"), "data of another's lobby was set");
-    call<void>("SteamAPI_ISteamMatchmaking_LeaveLobby", lobbies, Theirs);
-    check(call<u64>("SteamAPI_ISteamMatchmaking_GetLobbyOwner", lobbies, Theirs) == 0, "it was not left");
-    for (Listener* one : {&created, &entered, &changed, &said, &listed}) call<void>("SteamAPI_UnregisterCallback", static_cast<void*>(one));
-}
-
 int main(int count, char** arguments) {
     if (count != 4) return 2;
     out = fopen(arguments[3], "w");
@@ -454,10 +394,6 @@ int main(int count, char** arguments) {
             storage(files);
             tickets(who, *release);
             workshop(items, *release);
-            void* matchmaking = part("Matchmaking", "SteamMatchMaking009");
-            // Older libraries have no such sockets with these arguments.
-            void* sockets = release->number > 138 ? part("GenericInterface", release->number > 151 ? "SteamNetworkingSockets012" : "SteamNetworkingSockets009") : nullptr;
-            lobbies(matchmaking, sockets);
             // What ours has no answer to does no harm, and the app hears of it.
             void* networking = part("Networking", release->number > 138 ? "SteamNetworking006" : "SteamNetworking005");
             check(!yes("SteamAPI_ISteamNetworking_SendP2PPacket", networking, Friend, static_cast<const void*>("x"), 1u, 2, 0), "something was sent to nobody");

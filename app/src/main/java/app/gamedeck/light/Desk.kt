@@ -27,8 +27,6 @@ class Desk(private val source: Source, private val left: () -> Unit = {}) : Clos
     private val lastEntries = AtomicLong()
     private val lastTicket = AtomicInteger()
 
-    private val lobbies = Lobbies(source.lobbies, { source.player().id }, ::learnAll, ::tell, source::missed)
-
     /** What the game is told in its variable GAMEDECK_STEAM. */
     val address = "${server.localPort}:$secret"
 
@@ -68,10 +66,7 @@ class Desk(private val source: Source, private val left: () -> Unit = {}) : Clos
                 } finally {
                     lines -= line
                     line.over()
-                    if (!busy) {
-                        lobbies.clear()
-                        left()
-                    }
+                    if (!busy) left()
                 }
             } catch (e: EOFException) {
                 // The game has ended.
@@ -93,7 +88,6 @@ class Desk(private val source: Source, private val left: () -> Unit = {}) : Clos
     }
 
     fun tell(record: Record) = lines.forEach { it.tell(record) }
-    private fun learnAll(section: Int, fill: Packed.() -> Unit) = lines.forEach { it.learn(section, fill) }
     fun playerChanged() = lines.forEach { it.player() }
     fun peopleChanged() = lines.forEach { it.people() }
     fun statsChanged() = lines.forEach {
@@ -147,7 +141,7 @@ class Desk(private val source: Source, private val left: () -> Unit = {}) : Clos
             }
         }
 
-        fun learn(section: Int, fill: Packed.() -> Unit) = send(LEARN) { short(section).fill() }
+        private fun learn(section: Int, fill: Packed.() -> Unit) = send(LEARN) { short(section).fill() }
         fun tell(record: Record) = send(TELL) { int(record.id).raw(record.data) }
 
         /** The answer to [call], or that there is none to be had. */
@@ -293,35 +287,8 @@ class Desk(private val source: Source, private val left: () -> Unit = {}) : Clos
                         finish(call, Records.statsReceived(app, if (found != null) Outcome.OK else Outcome.FAIL, user))
                     }
                 }
-                LOBBY_LIST -> {
-                    val most = body.int()
-                    val filters = body.list { LobbyFilter(int(), text(), int(), text(), int()) }
-                    lobbies.search(filters, most) { record, failed -> finish(call, record, failed) }
-                }
-                LOBBY_CREATE -> lobbies.create(body.int(), body.int()) { record, failed -> finish(call, record, failed) }
-                LOBBY_JOIN -> lobbies.join(body.long()) { record, failed -> finish(call, record, failed) }
-                LOBBY_DO -> {
-                    val done = lobbyDo(body.byte(), body.long(), body)
-                    send(ANSWER) { int(turn).flag(done) }
-                }
-                LISTENING -> lobbies.listening(body.flag())
                 else -> finish(call, Record(0, ByteArray(0)), failed = true)
             }
-        }
-
-        private fun lobbyDo(what: Int, lobby: Long, body: Unpacked) = when (what) {
-            LEAVE -> lobbies.leave(lobby)
-            REFRESH -> lobbies.refresh(lobby)
-            SET_DATA -> lobbies.data(lobby, body.text(), body.text())
-            DELETE_DATA -> lobbies.data(lobby, body.text(), null)
-            SET_MEMBER_DATA -> lobbies.memberData(lobby, body.text(), body.text())
-            SET_TYPE -> lobbies.type(lobby, body.int())
-            SET_JOINABLE -> lobbies.joinable(lobby, body.flag())
-            SET_LIMIT -> lobbies.limit(lobby, body.int())
-            SET_OWNER -> lobbies.owner(lobby, body.long())
-            INVITE -> lobbies.invite(lobby, body.long())
-            SAY -> lobbies.say(lobby, body.blob())
-            else -> false
         }
 
         private fun keep(mine: Int) = lastTicket.incrementAndGet().also { synchronized(tickets) { tickets[mine] = it } }
@@ -399,23 +366,5 @@ class Desk(private val source: Source, private val left: () -> Unit = {}) : Clos
         const val UPLOAD = 9
         const val SHARES = 10
         const val STATS_OF = 11
-        const val LOBBY_LIST = 12
-        const val LOBBY_CREATE = 13
-        const val LOBBY_JOIN = 14
-        const val LOBBY_DO = 15
-        const val LISTENING = 16
-
-        // What a library has done to a lobby, as in native/steam/src/matchmaking.cpp.
-        const val LEAVE = 1
-        const val REFRESH = 2
-        const val SET_DATA = 3
-        const val DELETE_DATA = 4
-        const val SET_MEMBER_DATA = 5
-        const val SET_TYPE = 6
-        const val SET_JOINABLE = 7
-        const val SET_LIMIT = 8
-        const val SET_OWNER = 9
-        const val INVITE = 10
-        const val SAY = 11
     }
 }

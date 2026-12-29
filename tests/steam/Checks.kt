@@ -1,11 +1,6 @@
 import app.gamedeck.light.Cloud
 import app.gamedeck.light.Desk
 import app.gamedeck.light.Licence
-import app.gamedeck.light.Lobbies
-import app.gamedeck.light.LobbyFilter
-import app.gamedeck.light.LobbyInfo
-import app.gamedeck.light.Record
-import app.gamedeck.light.Records
 import app.gamedeck.light.Needs
 import app.gamedeck.light.Outcome
 import app.gamedeck.light.Packed
@@ -46,7 +41,6 @@ fun check(folder: File) {
     copies(File(folder, "copies"))
     forgotten(File(folder, "forgotten"))
     needs(File(folder, "needs"))
-    lobbies()
     desk(File(folder, "desk"))
     println(if (failed == 0) "all right" else "$failed wrong")
     exitProcess(if (failed == 0) 0 else 1)
@@ -434,105 +428,6 @@ private fun needs(folder: File) {
     same("a game on one screen", Needs.withOthers(listOf(1, 2, 24, 37)), false)
     same("a game over the net", Needs.withOthers(listOf(1, 2, 24, 36)), true)
     same("a game with others somehow", Needs.withOthers(listOf(1)), true)
-}
-
-private fun lobbies() {
-    val waiting = ArrayList<() -> Unit>()
-    fun answered() = generateSequence { waiting.removeFirstOrNull() }.forEach { it() }
-    val steam = FakeLobbies(ME) { waiting += it }
-    val heard = ArrayList<Int>()
-    val answers = ArrayList<Pair<Int, Boolean>>()
-    val missed = ArrayList<String>()
-    val all = Lobbies(steam, { ME }, { _, fill -> Packed().fill() }, { heard += it.id }, { missed += it })
-    fun told() = heard.toList().also { heard.clear() }
-    val answer = { record: Record, failed: Boolean -> answers += record.id to failed; Unit }
-    val mine = FakeLobbies.MINE
-    val theirs = FakeLobbies.THEIRS
-
-    same("the size of what a game is told of lobbies", listOf(
-        Records.lobbyEntered(1, 1), Records.lobbyData(1, 1, true), Records.lobbyMembers(1, 1, 1), Records.lobbySaid(1, 1, 0),
-        Records.lobbyList(1), Records.lobbyKicked(1, true), Records.lobbyCreated(1, 1),
-    ).map { it.data.size }, listOf(24, 24, 32, 24, 4, 24, 16))
-
-    same("data of no lobby", all.data(mine, "a", "1"), false)
-    all.create(2, 4, answer)
-    same("nothing before Steam has answered", told(), emptyList())
-    answered()
-    same("what is heard of a new lobby", told(), listOf(513, 504, 505))
-    same("how its call ends", answers.removeLast(), 513 to false)
-    same("an empty name", all.data(mine, "", "1"), false)
-    same("data of one's own", all.data(mine, "Name", "Mine"), true)
-    same("the same again under the other case", all.data(mine, "name", "Mine"), true)
-    same("Steam hears of it once", steam.asked.count { it.startsWith("change") }, 1)
-    answered()
-    same("said once Steam has it", told(), listOf(505))
-
-    all.joinable(mine, false)
-    same("a shut lobby has no place left", steam.asked.last(), "change 2 1 {Name=Mine}")
-    answered()
-    all.joinable(mine, true)
-    same("and an open one its own limit", steam.asked.last(), "change 2 4 {Name=Mine}")
-    answered()
-    told()
-
-    // What Steam still has of before a change of ours is not to undo it.
-    all.data(mine, "map", "two")
-    all.lobby(LobbyInfo(mine, 2, 0, ME, 4, 1, mapOf("Name" to "Mine"), null))
-    all.type(mine, 0)
-    same("both are kept", steam.asked.last(), "change 0 4 {Name=Mine, map=two}")
-    answered()
-    told()
-
-    same("alone with a socket", run { all.listening(true); missed.size }, 0)
-    all.joined(mine, FRIEND, "Gabe")
-    same("somebody comes", told(), listOf(506))
-    same("and no transport can bring them", missed, listOf("NetworkingSockets::ConnectionFromLobby"))
-    all.listening(false)
-    all.joinable(mine, false)
-    same("shut with two in it", steam.asked.last(), "change 0 2 {Name=Mine, map=two}")
-    all.owner(mine, FRIEND)
-    same("is opened before it is given away", steam.asked.takeLast(2), listOf("change 0 4 {Name=Mine, map=two}", "own $FRIEND"))
-    waiting.removeLast()
-    answered()
-    told()
-    all.left(mine, FRIEND)
-    same("and goes", told(), listOf(506))
-    same("not twice", run { all.left(mine, FRIEND); told() }, emptyList())
-
-    same("words are sent", all.say(mine, "hi".toByteArray()), true)
-    answered()
-    same("and come back", told(), listOf(507))
-
-    same("somebody else's lobby to own", all.owner(mine, FRIEND), false)
-    all.lost()
-    same("without a connection there is none", told(), listOf(512))
-    same("nor anything to leave", all.leave(mine), false)
-
-    all.search(listOf(LobbyFilter(0, "name", 0, "Theirs", 0)), 10, answer)
-    answered()
-    same("what a search says", told(), listOf(510))
-    same("what it asked", steam.filters.single().words to steam.asked.last(), "Theirs" to "list 10")
-    all.join(theirs, answer)
-    answered()
-    same("what is heard on joining", told(), listOf(504, 505))
-    same("data of somebody else's", all.data(theirs, "name", "x"), false)
-    same("one's own as a member", all.memberData(theirs, "ready", "1"), true)
-    answered()
-    told()
-    all.join(7, answer)
-    answered()
-    same("a lobby that is not there", told(), listOf(504))
-
-    steam.online = false
-    all.search(emptyList(), -1, answer)
-    answered()
-    same("a search without Steam fails", answers.removeLast() to told(), (510 to true) to emptyList<Int>())
-    all.create(2, 4, answer)
-    all.clear()
-    same("the game's end leaves", steam.asked.last(), "leave $theirs")
-    answers.clear()
-    answered()
-    same("what comes after it is for nobody", answers to told(), emptyList<Pair<Int, Boolean>>() to emptyList<Int>())
 }
 
 private fun desk(folder: File) {

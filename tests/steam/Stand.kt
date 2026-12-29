@@ -50,8 +50,6 @@ class Stand(folder: File) : Source {
     /** Steam's servers are far away. */
     private fun later(what: () -> Unit) = clock.schedule(what, 50, java.util.concurrent.TimeUnit.MILLISECONDS)
 
-    override val lobbies = FakeLobbies(ME) { later(it) }
-
     override fun ready() = Thread.sleep(200)
     override fun player() = Player(ME, true, "Pl\u00e4yer One", "DE", System.currentTimeMillis() / 1000, 1, false, true)
     override fun game() = PlayedGame(
