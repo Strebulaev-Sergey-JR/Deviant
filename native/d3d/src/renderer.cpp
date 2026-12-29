@@ -2680,8 +2680,9 @@ void Renderer::updateImage(Image& image, const ImageRegion& to, const Staging& f
     if (image.lastUse < gpu.recording && !image.clearWaits && image.inFull) {
         image.inLittle = false;
         gpu.early([&](VkCommandBuffer c) {
-            // It may have been made, and filled, among the very same commands.
-            betweenCopies(gpu.vk, c);
+            // It may have been made, or filled, among the very same commands. One made while those before
+            // were being submitted has the number before this one.
+            if (image.earlyUse + 1 >= gpu.recording) betweenCopies(gpu.vk, c);
             gpu.vk.CmdCopyBufferToImage(c, from.buffer, image.handle, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
         });
         image.earlyUse = gpu.recording;

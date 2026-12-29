@@ -27,7 +27,10 @@ constexpr float BAD_BLOCK = 400;                 // mean squared error of one bl
 constexpr float WORST_BLOCK = 900;               // and among all of them
 constexpr uint32_t ROWS = 60;                    // rows that are whole blocks of 4, 5 and 6
 constexpr VkDeviceSize MOVED_AT_ONCE = 1 << 20;
-constexpr int64_t MOST_ASIDE = 48 << 20;         // of what the game has handed over, until it is on the disk
+// Of what the game has handed over, until it is on the disk: as a rule, on a phone with little memory, and
+// while that is short.
+constexpr int64_t MOST_ASIDE = 48 << 20, LITTLE_ASIDE = 24 << 20, SHORT_ASIDE = 12 << 20;
+constexpr VkDeviceSize BURST = 8 << 20;          // of new textures within a second: the game is loading
 constexpr size_t SUMMED = 1 << 20;
 constexpr ULONGLONG SHORT_FOR = 5000;            // for so long memory counts as short once there was none
 constexpr ULONGLONG NEVER = ~0ull;
@@ -112,7 +115,7 @@ std::vector<VkBufferImageCopy> copiesOf(const Image& i, const std::vector<Place>
 
 VkImageMemoryBarrier2 fresh(VkImage image) {
     VkImageMemoryBarrier2 b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
-    b.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+    // The image is new: there is nothing in it that would have to be waited for.
     b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
     b.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
     b.newLayout = VK_IMAGE_LAYOUT_GENERAL;
@@ -509,7 +512,18 @@ void Store::add(Image& i) {
     i.keep->changedAt = i.keep->usedAt = GetTickCount64();
     Guard guard(lock_);
     images_.push_back(&i);
+    const ULONGLONG now = i.keep->changedAt;
+    if (now - windowAt_ >= 1000) windowAt_ = now, arrived_ = 0;
+    if ((arrived_ += i.keep->size) >= BURST) busyAt_ = now;
 }
+
+int64_t Store::mostAside() const {
+    if (gpu_.tight) return SHORT_ASIDE;
+    return Gpu::stagingCap() <= VkDeviceSize(32) << 20 ? LITTLE_ASIDE : MOST_ASIDE;
+}
+
+// Making the smaller kind takes several cores for long, which a game that loads needs itself.
+bool Store::calm(ULONGLONG now) const { return now >= busyAt_ + settle_; }
 
 void Store::remove(Image& i) {
     Guard guard(lock_);
@@ -535,7 +549,7 @@ std::shared_ptr<const Handed> Store::take(Image& i, uint32_t mip, uint32_t layer
         keep.known = known_.contains(name.a);
     }
     const size_t size = size_t(row) * rows;
-    if (keep.known || *aside_ + int64_t(size) > MOST_ASIDE) return part;
+    if (keep.known || *aside_ + int64_t(size) > mostAside()) return part;
     auto aside = std::make_shared<Aside>(size, aside_);
     for (uint32_t y = 0; y < rows; y++) memcpy(aside->bytes.data() + size_t(y) * row, from + size_t(y) * rowPitch, row);
     part->aside = std::move(aside);
@@ -683,6 +697,7 @@ void Store::put(Image& i, Fresh& f, Keep::State state) {
         VkImageMemoryBarrier2 b = fresh(f.handle);
         wait(gpu_, c, &b, nullptr);
         gpu_.vk.CmdCopyBufferToImage(c, f.staging.buffer, f.handle, VK_IMAGE_LAYOUT_GENERAL, uint32_t(f.copies.size()), f.copies.data());
+        i.earlyUse = gpu_.recording;
         // Let go of while the early commands are held, as a block of a resource being made has to be.
         f.staging = Staging();
     });
@@ -825,7 +840,7 @@ void Store::step(Renderer& r) {
             run(false, [this, d = unsure_.front().second] { confirm(d, false); });
     }
     // The sooner what was handed over is on the disk, the sooner there is room for more.
-    if (now - lookedAt_ < std::min<ULONGLONG>(*aside_ > MOST_ASIDE / 4 ? 50 : 250, settle_ / 4 + 1)) return;
+    if (now - lookedAt_ < std::min<ULONGLONG>(*aside_ > mostAside() / 4 ? 50 : 250, settle_ / 4 + 1)) return;
     lookedAt_ = now;
     look(r, now);
     tidy(r);
@@ -841,6 +856,7 @@ void Store::look(Renderer& r, ULONGLONG now) {
     if (now - phoneAt_ >= 1000) phoneAt_ = now, gpu_.tight = phoneShort();
 
     std::vector<Ref<Image>> save, leave;
+    const bool encoding = calm(now);
     VkDeviceSize whole = 0, have = 0;
     uint32_t counts[3] = {}, room = jobs_.size() < 16 ? uint32_t(16 - jobs_.size()) : 0;
     {
@@ -879,7 +895,7 @@ void Store::look(Renderer& r, ULONGLONG now) {
             bool quiet = now - k.changedAt >= settle_ << std::min(k.changes, 6u);
             if (k.target) {
                 if (now - k.usedAt >= idle_ * patience_ && quiet && k.size >= 4 * least_) take(save);
-            } else if (!k.onDisk || (!k.block && shrinks(*i))) {
+            } else if (!k.onDisk || (!k.block && encoding && shrinks(*i))) {
                 // Nothing speaks against beginning at once with what is at hand. What has to be read back is
                 // a burden for the chip, and done a little at a time.
                 const bool given = k.partsOf == i->version && std::all_of(k.parts.begin(), k.parts.end(), [&](auto& p) { return p && (p->aside || k.known); }) && !k.parts.empty();
@@ -1016,7 +1032,7 @@ bool Store::advance(Renderer& r, Job& job) {
 // Moves what is left in partly empty pieces of memory together, so that the pieces can be given back.
 // A little at a time: the chip copies it within the frame.
 void Store::tidy(Renderer& r) {
-    if (!jobs_.empty()) return;
+    // Beside jobs as well, or a game that loads would never have it done: an image that one is at stays.
     const ULONGLONG now = GetTickCount64();
     Chunk* from = gpu_.leaving();
     if (!from && now < tidyAt_) return;
@@ -1027,13 +1043,14 @@ void Store::tidy(Renderer& r) {
             tidyAt_ = now + 1000;
             std::map<Chunk*, VkDeviceSize> ours;
             for (Image* i : images_)
-                if (i->handle) ours[i->memory.chunk] += i->memory.size;
+                if (i->handle && !i->keep->job) ours[i->memory.chunk] += i->memory.size;
             from = gpu_.clearOut(ours);
             if (!from) return;
         }
         VkDeviceSize bytes = 0;
+        const VkDeviceSize most = gpu_.tight ? MOVED_AT_ONCE * 4 : MOVED_AT_ONCE;
         for (Image* i : images_)
-            if (i->handle && !i->keep->job && i->memory.chunk == from && bytes < MOVED_AT_ONCE && i->tryHold()) {
+            if (i->handle && !i->keep->job && i->memory.chunk == from && bytes < most && i->tryHold()) {
                 bytes += i->memory.size;
                 moved.push_back(Ref<Image>(i));
                 i->drop();
@@ -1177,8 +1194,13 @@ void Store::examine(Job& job) {
         if (!good) discard(job.fresh);
         return end(good ? Job::Ready : Job::Done);
     }
+    // Not while the game loads: it is on the disk, and is taken up again later.
+    if (!calm(GetTickCount64())) {
+        job.later = true;
+        return end(Job::Done);
+    }
     // First all that is coming in is brought to the disk.
-    if (!job.parts.empty() && *aside_ > MOST_ASIDE / 2) {
+    if (!job.parts.empty() && *aside_ > mostAside() / 2) {
         job.later = true;
         return end(Job::Done);
     }

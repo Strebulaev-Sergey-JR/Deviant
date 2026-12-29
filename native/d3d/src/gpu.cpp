@@ -15,6 +15,7 @@ namespace {
 
 // The longest that room is waited for at once.
 constexpr uint64_t ROOM_WAIT = 1'000'000'000ull;
+constexpr ULONGLONG SPARES_IDLE_MS = 2000;
 
 }  // namespace
 
@@ -275,11 +276,15 @@ bool Gpu::wait(uint64_t submission) {
     info.semaphoreCount = 1;
     info.pSemaphores = &timeline;
     info.pValues = &submission;
-    VkResult result = vk.WaitSemaphores(device, &info, 10'000'000'000ull);
-    if (result != VK_SUCCESS) {
-        log("the graphics chip does not answer: %d", result);
-        lost = true;
-        return false;
+    // Only the driver says that the chip is gone. One that is slow, as on a phone that swaps, may still be at
+    // work on what would be freed were it taken for gone.
+    VkResult result;
+    while ((result = vk.WaitSemaphores(device, &info, 10'000'000'000ull)) != VK_SUCCESS) {
+        GD_LOG_SOME("the graphics chip does not answer: %d", result);
+        if (result == VK_ERROR_DEVICE_LOST) lost = true;
+        // What was never submitted may never come.
+        if (lost || submission >= recording) return false;
+        if (result != VK_TIMEOUT) Sleep(10);
     }
     completed();
     return true;
@@ -329,8 +334,9 @@ void Gpu::collect() {
 
     giveBack();
 
-    // Large pieces are not kept, nor are more than a few of the others.
-    reclaim(tight ? 1 : 2);
+    // Large pieces are not kept, nor are more than a few of the others, and none once nothing was staged
+    // for a while.
+    reclaim(GetTickCount64() >= stagedAt_ + SPARES_IDLE_MS ? 0 : tight ? 1 : 2);
     // What was stuck counts again once it is gone.
     const VkDeviceSize pending = staged_ + waiting_;
     if (pending < stuck_) stuck_ = pending;
@@ -583,6 +589,7 @@ Staging Gpu::stage(VkDeviceSize size, VkDeviceSize alignment, bool own) {
     Guard guard(stagingLock_);
     StagingBlock*& filling = filling_[own];
     fresh_ += size;
+    stagedAt_ = GetTickCount64();
     if (own) freshOwn_ += size;
     if (filling && size <= STAGING_BLOCK / 2) {
         VkDeviceSize at = alignUp(filling->used, alignment);
