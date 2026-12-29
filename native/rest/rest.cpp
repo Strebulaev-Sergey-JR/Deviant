@@ -6,6 +6,7 @@
  * kernel that all of the program's memory can go: what was changed is kept compressed, what came from
  * a file is read again. It all comes back by itself as the game touches it.
  */
+#include <stdlib.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -30,6 +31,8 @@ namespace {
 char maps[4096];
 char line[512];
 int busy, reclaim = -1;
+/* The app says so after the phone went off with the makers' file in use, see native/wine/keeper.c. */
+bool own_way;
 
 uintptr_t hex(const char *&text)
 {
@@ -75,7 +78,7 @@ void rest(int)
     if (__atomic_exchange_n(&busy, 1, __ATOMIC_ACQUIRE)) return;
     int saved = errno;
     size_t given = 0, length = 0;
-    reclaim = open("/proc/self/reclaim", O_WRONLY | O_CLOEXEC);
+    if (!own_way) reclaim = open("/proc/self/reclaim", O_WRONLY | O_CLOEXEC);
     int file = open("/proc/self/maps", O_RDONLY | O_CLOEXEC);
     if (file >= 0) {
         ssize_t count;
@@ -109,6 +112,9 @@ void rest(int)
 
 __attribute__((constructor)) void listen()
 {
+    const char *way = getenv("GAMEDECK_KEEP_WAY");
+    own_way = way && *way;
+
     struct sigaction action = {};
     action.sa_handler = rest;
     action.sa_flags = SA_RESTART | SA_ONSTACK;

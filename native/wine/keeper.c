@@ -187,6 +187,7 @@ static int hurried;                      /* a test, which has no time for the pa
 /* Whether the room for compressed memory is nearly taken. A phone ends programs then, however much
  * else it has: what is here has to go to the disk, and fast. */
 static int crowded;
+static int has_swap;                     /* whether the phone compresses memory at all */
 static int tight;                        /* whether a batch in memory at once is already much */
 static unsigned int gap = GAP_FIRST;     /* between two batches, as the phone has been bearing them */
 static int calm;                         /* rounds in which nothing is tried that came back before */
@@ -640,6 +641,7 @@ static int left_of_memory(void)
     if ((at = strstr( text, "MemAvailable:" ))) number( at + strspn( at, "MemAvailable: " ), &available, 10 );
     if ((at = strstr( text, "SwapTotal:" ))) number( at + strspn( at, "SwapTotal: " ), &swap, 10 );
     if ((at = strstr( text, "SwapFree:" ))) number( at + strspn( at, "SwapFree: " ), &swap_free, 10 );
+    has_swap = swap != 0;
     crowded = swap && swap_free < swap / 3;
 #ifdef KEEPER_TEST
     if (keeper_test_crowded) crowded = 1;
@@ -1365,7 +1367,7 @@ static void *keep( void *arg )
         if (counts.back * 2 > given) budget /= 2;
         else if (!calm && !crowded && counts.back * 8 < given && budget < 65536) budget *= 2;
         /* no way to have memory compressed on this phone */
-        if (now > 8 && memory != PLENTY && counts.held > 4096 && !counts.compressed && !kept && ++idle > 40)
+        if (now > 8 && memory != PLENTY && counts.held > 4096 && !counts.compressed && !kept && !(way && has_swap) && ++idle > 40)
         {
             /* nothing will be given up any more */
             __atomic_store_n( &pressing, 0, __ATOMIC_RELAXED );

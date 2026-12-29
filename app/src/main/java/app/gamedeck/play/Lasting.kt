@@ -1,5 +1,8 @@
 package app.gamedeck.play
 
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -16,8 +19,24 @@ fun File.writeLasting(text: String) {
             it.fd.sync()
         }
         if (!next.renameTo(this)) writeText(text)
+        // The new name is on the disk only with its folder: without this a phone that goes off brings
+        // back what was there before, or nothing.
+        else absoluteFile.parentFile?.let(::settle)
     } catch (e: IOException) {
         next.delete()
+    }
+}
+
+private fun settle(folder: File) {
+    try {
+        val opened = Os.open(folder.path, OsConstants.O_RDONLY, 0)
+        try {
+            Os.fsync(opened)
+        } finally {
+            Os.close(opened)
+        }
+    } catch (e: ErrnoException) {
+        // Then it is as lasting as the phone makes it.
     }
 }
 
