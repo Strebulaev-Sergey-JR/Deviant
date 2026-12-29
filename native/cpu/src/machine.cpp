@@ -87,7 +87,6 @@ struct Machine::Parts {
         uint32_t asked : 1;    // it ran often, and is to be translated with all that belongs to it
         uint32_t tries : 2;    // how often that brought nothing, or was soon over
         uint32_t piece : 1;
-        uint32_t unreached : 1;  // translated ahead, and it rests until the program comes there, to be counted
         uint32_t from;   // the first of the jumps that lead straight here
         uint32_t next;   // the one before it that starts in the same page
         uint32_t code;   // words from the start of the room
@@ -201,6 +200,7 @@ struct Machine::Parts {
         std::vector<Kept> keeps;
         std::vector<std::unique_ptr<Chunk>> chunks;
         std::vector<uint32_t> splits;
+        Ground patches;  // for Machine::unaligned, once there is no other place
         uint32_t taken = 0;
         uint32_t allowed;  // so many chunks may be taken for now
         bool closed = false;
@@ -427,6 +427,8 @@ struct Machine::Parts {
     // When there is nothing that anybody waits for, that thread goes on with what ran in an earlier run
     // of the program, so that the program finds it there.
     static constexpr size_t BATCH = 64, WORTH = 64, MOST_NEW = 1 << 16;
+    // Nothing is translated ahead unless this much could still be had four times over.
+    static constexpr size_t AHEAD_SPARE = 96u << 20;
     Ran likely[BATCH];
     size_t likelyCount = 0, nextLikely = 0;
     uint64_t aheadWords = 0;      // in this room
@@ -440,7 +442,6 @@ struct Machine::Parts {
         maker.known = [](const void* parts, uint64_t pc) { return static_cast<const Parts*>(parts)->ranBefore(pc); };
         maker.knownContext = this;
         maker.always = options.often == 0;
-        maker.mayRest = options.countsReached;
         newRoom();
     }
     ~Parts() {
@@ -725,9 +726,7 @@ struct Machine::Parts {
             if (block.worn || !translator.isSame(run)) return make(key, number, block.counted || counted);
             replace(rooms.back()->start + block.code, *kept);
             block.resting = 0;
-            if (block.unreached) counts.reached++;
-            else counts.kept++;
-            block.unreached = 0;
+            counts.kept++;
         }
         if (fromNowOn && !block.counted && options.often >= 0 && Care(block.care) != Care::Loose && block.aside) return make(key, number, true);
         return number;
@@ -749,7 +748,7 @@ struct Machine::Parts {
         // Whoever still comes by the first word of the old code goes on in the new one.
         if (replaces) rooms.back()->aim(start + block.code, code);
         counts.anew += number && replaces;
-        block.resting = block.worn = block.asked = block.unreached = 0;
+        block.resting = block.worn = block.asked = 0;
         block.code = uint32_t(code - start);
         if (foreign) {
             block.length = 1;
@@ -963,6 +962,7 @@ struct Machine::Parts {
                 constexpr int SECOND = 10, LONGEST = 2 * SECOND;
                 const bool looks = options.look && options.look(options.context);
                 if (idle++ < LONGEST || looks) {
+                    if (finished != __atomic_load_n(&seen, __ATOMIC_ACQUIRE)) takeOverIfFree();
                     system::waitWhile(&bell, rang, 1000 / SECOND);
                     continue;
                 }
@@ -976,16 +976,20 @@ struct Machine::Parts {
         }
     }
 
+    // For the other thread: takes over what it made, unless somebody has the lock just now.
+    bool takeOverIfFree() {
+        if (!lock.tryLock()) return false;
+        takeOver();
+        lock.unlock();
+        return true;
+    }
+
     // Waits for a place for one more that is done. False if there is no use in that any more.
     bool waitForPlace() {
         while (finished - __atomic_load_n(&seen, __ATOMIC_ACQUIRE) >= DONE) {
             if (__atomic_load_n(&leaving, __ATOMIC_RELAXED)) return false;
-            system::waitWhile(&seen, finished - DONE);
-            // Where nobody came by in all this time, nobody is kept waiting either.
-            if (finished - __atomic_load_n(&seen, __ATOMIC_ACQUIRE) >= DONE && lock.tryLock()) {
-                takeOver();
-                lock.unlock();
-            }
+            // Nobody may come by for long. While nobody has the lock, nobody is kept waiting either.
+            if (!takeOverIfFree()) system::waitWhile(&seen, finished - DONE);
         }
         return true;
     }
@@ -1014,12 +1018,16 @@ struct Machine::Parts {
     // Translates one more place that is likely to be needed. False if there is none.
     bool ahead() {
         // The program itself needs most of a room.
-        if (!options.likely || aheadWords > options.room / 4 / 6) return false;
+        const size_t most = options.room / 6 < options.mostAhead ? options.room / 6 : options.mostAhead;
+        if (!options.likely || aheadWords > most / 4) return false;
         if (nextLikely == likelyCount) {
             nextLikely = 0;
             likelyCount = options.likely(options.context, likely, BATCH);
             if (!likelyCount) return false;
         }
+        // Where memory is short, what nobody asked for yet has to wait. A look at it takes long, so there is
+        // one for each batch.
+        if (!nextLikely && options.spare && !options.spare(options.context, AHEAD_SPARE)) return false;
         if (!waitForPlace()) return false;
         const Ran& place = likely[nextLikely++];
         const uint64_t key = Translator::keyOf(place.pc, place.top);
@@ -1082,11 +1090,6 @@ struct Machine::Parts {
         counts.blocks++;
         counts.ahead++;
         counts.aheadWords += uint64_t(w.end[0] - w.begin[0]) + uint64_t(w.end[1] - w.begin[1]);
-        if (options.countsReached) {
-            block.unreached = 1;
-            rest(block);
-            cleanChanged();
-        }
         __atomic_fetch_add(&facts.ahead, 1, __ATOMIC_RELAXED);
     }
 
@@ -1134,7 +1137,7 @@ struct Machine::Parts {
 
     // ---- Changes ----
 
-    static TableEntry& entry(void* table, uint64_t key) { return static_cast<TableEntry*>(table)[key & ((1u << TABLE_BITS) - 1)]; }
+    static TableEntry& entry(void* table, uint64_t key) { return static_cast<TableEntry*>(table)[tableIndex(key)]; }
     // Zeros are nobody's key anywhere but in the first place, where a key of 0 belongs. So a new table
     // is as good as empty, and a thread that runs little code has only a little of it in memory.
     static TableEntry* newTable() {
@@ -1491,23 +1494,45 @@ bool Machine::unaligned(void* at) {
     Mark mark;
     if ((!isLoad && !isStore) || !room->markOf(word, mark, pc)) return false;
     constexpr int LENGTH = 4;
-    // It has to be close, for on the way there no register may be used.
-    uint32_t *&next = room->kept ? room->keeps[room->partOf(word)].next : p.translator.ground.cold;
-    uint32_t* const& end = room->kept ? room->keeps[room->partOf(word)].end : p.translator.ground.coldEnd;
-    const bool isNew = room == p.rooms.back().get();
-    if (!isNew || (end - next < LENGTH && (room->kept || !p.give(*room, p.translator)))) {
-        // Nothing can be added to an old room, and soon nobody is there. The plain kind will do.
+    // It has to be close, for on the way there no register may be used. Mostly a place is kept for it in the
+    // same part, or the room is small enough for any of it. Once that is full, a chunk of the room takes more.
+    const auto fits = [&](const uint32_t* from, const uint32_t* end) {
+        const ptrdiff_t most = ptrdiff_t(room->part);
+        return from && end - from >= LENGTH && from - word < most && word - from < most;
+    };
+    uint32_t** next = nullptr;
+    uint32_t* end = nullptr;
+    if (room->kept) {
+        auto& kept = room->keeps[room->partOf(word)];
+        next = &kept.next;
+        end = kept.end;
+    } else if (room == p.rooms.back().get()) {
+        Ground& ground = p.translator.ground;
+        if (!fits(ground.cold, ground.coldEnd)) p.give(*room, p.translator);
+        next = &ground.cold;
+        end = ground.coldEnd;
+    }
+    if (!next || !fits(*next, end)) {
+        Ground& more = room->patches;
+        // Chunks are taken one behind the other, so where one is too far the next is as well.
+        if (!more.hot || more.hotEnd - more.hot < LENGTH) room->take(more, p.options);
+        next = &more.hot;
+        end = more.hotEnd;
+    }
+    if (!fits(*next, end)) {
+        // All of the room is taken. The plain kind has to do, and the report tells how often.
+        p.counts.unordered++;
         replace(word, plain);
         return true;
     }
     Assembler& a = p.translator;
-    uint32_t* const aside = a.code = next;
+    uint32_t* const aside = a.code = *next;
     a.limit = end;
     if (isStore) a.barrier();
     a.put(plain);
     if (isLoad) a.barrierAfterLoad();
     a.jump(word + 1);
-    next = a.code;
+    *next = a.code;
     room->note(aside, mark, pc);
     clean(aside, a.code);
     room->aim(word, aside);

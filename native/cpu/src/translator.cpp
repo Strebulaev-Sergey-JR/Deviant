@@ -510,7 +510,8 @@ void Translator::goTo(Reg target, bool calls) {
         jump(shared.lookup);
     });
     ldr(3, BRIEF, STATE, FIELD(table));
-    ubfx(true, T0, PLACE, 0, TABLE_BITS);
+    eor(true, T0, PLACE, PLACE, LSR, TABLE_FOLD);
+    ubfx(true, T0, T0, 0, TABLE_BITS);
     add(true, BRIEF, BRIEF, T0, LSL, 4);
     ldp(T0, T1, BRIEF, 0);
     sub(true, T0, T0, PLACE);
@@ -2569,7 +2570,7 @@ bool Translator::translate(uint64_t asked, Kind as) {
             put(uint32_t(key >> 32));
             jump(startCode + 1);
         }
-        if (runs.front().care != Care::None || mayRest) wayAgain();
+        if (runs.front().care != Care::None) wayAgain();
         turn(false);
         mark(start);
         bind(entry.label);
@@ -2724,7 +2725,8 @@ Enter Translator::writeShared(Assembler& a, Shared& shared, bool wide, int often
     // The next time this thread finds it at once. Who drops a stretch takes it from the list first
     // and from the tables of the threads then, so once written down it has to be in the list still.
     a.ldr(3, BRIEF, STATE, FIELD(table));
-    a.ubfx(true, T1, PLACE, 0, TABLE_BITS);
+    a.eor(true, T1, PLACE, PLACE, LSR, TABLE_FOLD);
+    a.ubfx(true, T1, T1, 0, TABLE_BITS);
     a.add(true, BRIEF, BRIEF, T1, LSL, 4);
     a.str(3, T2, BRIEF, 8);
     a.stlr(3, PLACE, BRIEF);
@@ -2765,7 +2767,8 @@ Enter Translator::writeShared(Assembler& a, Shared& shared, bool wide, int often
     if (!wide) a.orr(true, PLACE, PLACE, T3, LSL, TOP_AT);
     Label strange;
     a.ldr(3, BRIEF, STATE, FIELD(table));
-    a.ubfx(true, T0, PLACE, 0, TABLE_BITS);
+    a.eor(true, T0, PLACE, PLACE, LSR, TABLE_FOLD);
+    a.ubfx(true, T0, T0, 0, TABLE_BITS);
     a.add(true, BRIEF, BRIEF, T0, LSL, 4);
     a.ldp(T0, T1, BRIEF, 0);
     a.sub(true, T0, T0, PLACE);

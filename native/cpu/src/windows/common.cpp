@@ -13,6 +13,14 @@ alignas(Places) uint8_t placesRoom[sizeof(Places)];
 alignas(Watch) uint8_t watchRoom[sizeof(Watch)];
 bool tellsOfAvx = false;
 
+// How much memory the device has, in bytes, or 0 if nobody knows.
+uint64_t allMemory() {
+    alignas(8) uint32_t now[sizeof(SYSTEM_BASIC_INFORMATION) / 4];
+    if (NtQuerySystemInformation(SystemBasicInformation, now, sizeof(now), nullptr)) return 0;
+    // The third number is the size of a page, the fourth how many there are.
+    return uint64_t(now[2]) * now[3];
+}
+
 }  // namespace
 
 Machine& machine() { return *std::launder(reinterpret_cast<Machine*>(machineRoom)); }
@@ -31,6 +39,8 @@ bool begin(bool wide, bool (*foreign)(void*, uint64_t), const void* leave) {
     // The addresses of a 32-bit program are few, and it needs them itself.
     if (!wide) options.room = options.reach;
     options.spare = [](void*, size_t size) { return system::freeMemory() / 4 >= size; };
+    // Much of what is translated ahead is never come to, so on a small device there is less of it.
+    if (const uint64_t all = allMemory(); all && all / 128 < options.mostAhead) options.mostAhead = size_t(all / 128);
     options.strict = nt::isSet(L"GAMEDECK_CPU_STRICT", true);
     options.extras = system::extras();
     if (options.strict) facts.order = system::fastestOrder(options, options.extras.newer);
@@ -55,7 +65,6 @@ bool begin(bool wide, bool (*foreign)(void*, uint64_t), const void* leave) {
     // Looking stops the busiest threads of the game, so it is done only when a report is to say more.
     if (nt::isSet(L"GAMEDECK_LOOK", false) || nt::isSet(L"GAMEDECK_TEST_WATCH", false)) {
         options.look = [](void*) { return watch().look(); };
-        options.countsReached = true;
     }
     new (machineRoom) Machine(options);
     return machine().ready();
