@@ -238,6 +238,21 @@
             android:windowSoftInputMode="stateHidden|adjustResize" />
 
         <!-- A process of its own: Wine's display driver owns the process it starts in. -->
+        <!-- For a while, to find out why a phone goes off under a large game: an icon of its own, and a
+             process of its own. -->
+        <activity
+            android:name=".play.MemoryCheck"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+            android:exported="true"
+            android:label="@string/memory_check"
+            android:process=":check"
+            android:taskAffinity="app.gamedeck.check">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".play.GameActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|touchscreen|locale|layoutDirection"

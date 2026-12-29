@@ -850,4 +850,12 @@
     <string name="own_install_question">Установщик был закрыт. Он успел закончить?</string>
     <string name="own_install_yes">Успел</string>
     <string name="own_install_no">Нет, отменить</string>
+    <string name="memory_check">Проверка памяти</string>
+    <string name="memory_check_about">Занимает память так же, как большая игра, но без игры. Сначала закройте другие приложения. Идёт около 15 минут, не уходите с этого экрана.</string>
+    <string name="memory_check_start">Начать</string>
+    <string name="memory_check_taking">Занимаю память: %1$d из %2$d МБ, %3$s</string>
+    <string name="memory_check_using">Пользуюсь ею: %1$s из %2$s (%3$s от начала)</string>
+    <string name="memory_check_passed">Готово: телефон не выключился</string>
+    <string name="memory_check_closed">В прошлый раз проверку закрыли до конца (Android или вы); телефон не перезагружался.</string>
+    <string name="memory_check_went_off">В ПРОШЛЫЙ РАЗ ТЕЛЕФОН ВЫКЛЮЧИЛСЯ во время проверки.</string>
 </resources>
