@@ -35,7 +35,7 @@ private:
     };
     static constexpr int TIMES = 3, MOST = 2;
     uint32_t starts[TIMES] = {60, 130, 250};  // seconds
-    uint32_t enough = 400, busy = 30;         // looks each time, and hundredths of one core
+    uint32_t enough = 100, busy = 30;         // looks each time, and hundredths of one core
     uint32_t each = 10000;                    // thousandths of a second between two choices of the threads
     uint32_t turn = 0;
     int told = 0;

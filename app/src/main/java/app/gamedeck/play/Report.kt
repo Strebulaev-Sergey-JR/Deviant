@@ -148,7 +148,7 @@ object Report {
             }
         val file = samples(context)
         val before = file.written().lines().filter { it.isNotBlank() }
-        file.writeLasting((before + line).takeLast(SAMPLES).joinToString("\n"))
+        file.writeNowAndThen((before + line).takeLast(SAMPLES).joinToString("\n"))
     }
 
     /**

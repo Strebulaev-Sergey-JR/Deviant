@@ -27,6 +27,30 @@ fun File.writeLasting(text: String) {
     }
 }
 
+/**
+ * The same for what is written every few seconds: a flush to the disk each time holds up all else
+ * that reads or writes, so only one in half a minute goes there for sure.
+ */
+fun File.writeNowAndThen(text: String) {
+    val now = System.nanoTime()
+    val last = flushed[path]
+    if (last == null || now - last >= FLUSH_EVERY) {
+        flushed[path] = now
+        writeLasting(text)
+        return
+    }
+    val next = File("$path.new")
+    try {
+        next.writeText(text)
+        if (!next.renameTo(this)) writeText(text)
+    } catch (e: IOException) {
+        next.delete()
+    }
+}
+
+private const val FLUSH_EVERY = 30_000_000_000L
+private val flushed = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
 private fun settle(folder: File) {
     try {
         val opened = Os.open(folder.path, OsConstants.O_RDONLY, 0)

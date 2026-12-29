@@ -668,7 +668,7 @@ class GameActivity : Activity(), Desktop.Events {
                 trial?.look(SystemClock.elapsedRealtime())
                 // What a game draws, and not just any window: that may be one that says why it does not start.
                 if (trial?.wantsPicture == true) runOnUiThread { desktop?.let { trial?.lookAt(it) } }
-                else if (trial?.wantsPicture == false) runOnUiThread(::reveal)
+                else if (trial?.sawPicture == true) runOnUiThread(::reveal)
             }
             val settled = seconds > SETTLED_AFTER && browser?.settled != false
             Thread.sleep(if (settled) SELDOM else OFTEN)
@@ -1129,6 +1129,7 @@ class GameActivity : Activity(), Desktop.Events {
     )
 
     override fun onStart() {
+        Flight.away = false
         super.onStart()
         visible = true
         count()
@@ -1174,6 +1175,7 @@ class GameActivity : Activity(), Desktop.Events {
 
     /** A game nobody is looking at is stopped where it is, so it neither plays sound nor drains the battery. */
     override fun onStop() {
+        Flight.away = true
         visible = false
         wasAway = true
         count()
