@@ -6,11 +6,11 @@
  * kernel that all of the program's memory can go: what was changed is kept compressed, what came from
  * a file is read again. It all comes back by itself as the game touches it.
  */
-#include <stdlib.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <unistd.h>
