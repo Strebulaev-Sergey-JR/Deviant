@@ -85,8 +85,8 @@
 #define PRESENT     ((uint64_t)1 << 63)
 #define SWAPPED     ((uint64_t)1 << 62)
 #define OF_A_FILE   ((uint64_t)1 << 61)
-#define FIRST_WRITE ((int64_t)6 << 30)   /* what one program may write to the disk at first */
-#define HOUR_WRITE  ((int64_t)1 << 30)   /* and each hour after that: disks wear out */
+#define FIRST_WRITE ((int64_t)0)         /* nothing for now: a try at what brings a phone's kernel down */
+#define HOUR_WRITE  ((int64_t)0)         /* nor later */
 #define SMALL       65536u               /* pages: one that takes less may be put away whole */
 #define KEEP_FREE   ((uint64_t)2 << 30)  /* room on the disk that is never taken */
 #define COLD_ROOM   16384u               /* pieces for the disk in one go */
