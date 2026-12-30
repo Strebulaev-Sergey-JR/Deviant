@@ -185,7 +185,7 @@
     <string name="option_small_textures">Сжатие текстур</string>
     <string name="option_small_textures_note">Намного меньше ОЗУ, картинка почти та же</string>
     <string name="option_simple_materials">Простые материалы</string>
-    <string name="option_simple_materials_note">Намного быстрее, картинка плоская, без освещения</string>
+    <string name="option_simple_materials_note">Без теней и лишних источников света, текстуры те же</string>
     <string name="option_no_shadows">Без теней</string>
     <string name="option_no_shadows_note">Меньше работы видеочипу</string>
     <string name="option_no_glow">Без свечения</string>

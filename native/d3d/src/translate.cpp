@@ -78,6 +78,10 @@ public:
 
     bool run(Translated& out, std::string& error) {
         out.stage = in_.stage;
+        // Only the long ones, and nearly all of those light the surfaces of things, see TranslateOptions::simple.
+        constexpr size_t LONG = 250;  // instructions, with what is declared
+        simple_ = options_.simple && in_.stage == Stage::Pixel && in_.code.size() >= LONG;
+        out.simplified = simple_;
         out.inputs = in_.inputs;
         s.capability(Capability::Shader);
         scan(out);
@@ -119,6 +123,7 @@ private:
     float maxTess_ = 64;
     bool hasControlPhase_ = false;
     bool earlyDepth_ = false;
+    bool simple_ = false;
 
     // ---- Variables ----
     std::vector<Id> tempVars_;
@@ -1060,15 +1065,9 @@ private:
         if (in_.stage == Stage::Domain) s.capability(Capability::Tessellation);
 
         Id body = beginFunction();
-        if (const std::vector<Look> looks = baseLooks(out); !looks.empty()) {
-            out.simplified = true;
-            simpleBody(looks);
+        for (auto& i : in_.code) {
+            instruction(i);
             if (!error_.empty()) return;
-        } else {
-            for (auto& i : in_.code) {
-                instruction(i);
-                if (!error_.empty()) return;
-            }
         }
         endFunction();
 
@@ -1086,201 +1085,6 @@ private:
         call(body);
         if (in_.stage != Stage::Geometry && in_.stage != Stage::Compute) sendOutputs(streams_ ? streams_->rasterized == ~0u ? 0 : streams_->rasterized : 0);
         endFunction();
-    }
-
-    // ================ Simple materials ================
-
-    // The look at a texture that stands for a material, and what has to be worked out for the place it is at.
-    struct Look {
-        const Instruction* at = nullptr;
-        std::vector<const Instruction*> first;
-    };
-
-    // What works out [lanes] of a register before the instruction [end], in the order the game has it, from what
-    // comes from the vertices and the game's numbers alone. False when that takes more: another look, a way that
-    // is not always gone, or a place on the screen.
-    bool workedOut(size_t end, uint32_t reg, uint8_t lanes, std::vector<const Instruction*>& first) const {
-        std::map<uint32_t, uint8_t> wanted{{reg, lanes}};
-        std::vector<int> depth(end);
-        int deep = 0;
-        for (size_t n = 0; n < end; n++) {
-            const Op op = in_.code[n].op;
-            if (op == OP_ENDIF || op == OP_ENDLOOP || op == OP_ENDSWITCH) deep--;
-            depth[n] = deep;
-            if (op == OP_IF || op == OP_LOOP || op == OP_SWITCH) deep++;
-        }
-        for (size_t n = end; n-- && !wanted.empty();) {
-            const Instruction& i = in_.code[n];
-            const auto& a = i.operands;
-            if (a.empty() || a[0].type != REG_TEMP) continue;
-            auto at = wanted.find(a[0].index[0].base);
-            if (at == wanted.end() || !(a[0].mask & at->second)) continue;
-            // How many lanes of each source count: as many as of the result, but for a product of rows.
-            const int row = i.op == OP_DP2 ? 2 : i.op == OP_DP3 ? 3 : i.op == OP_DP4 ? 4 : 0;
-            switch (i.op) {
-            case OP_MOV: case OP_MOVC: case OP_ADD: case OP_MUL: case OP_MAD: case OP_DIV: case OP_FRC: case OP_ROUND_NI:
-            case OP_ROUND_NE: case OP_ROUND_PI: case OP_ROUND_Z: case OP_MAX: case OP_MIN: case OP_SQRT: case OP_RSQ:
-            case OP_DP2: case OP_DP3: case OP_DP4: break;
-            default: return false;
-            }
-            if (depth[n]) return false;
-            const uint8_t made = a[0].mask & at->second;
-            if (!(at->second &= ~a[0].mask)) wanted.erase(at);
-            for (size_t k = 1; k < a.size(); k++) {
-                const Operand& o = a[k];
-                if (o.type == REG_IMM32) continue;
-                for (auto& index : o.index)
-                    if (index.relative) return false;
-                if (o.type == REG_CONSTANT_BUFFER) continue;
-                if (o.type == REG_INPUT) {
-                    if (onScreen(o.index[0].base)) return false;
-                    continue;
-                }
-                if (o.type != REG_TEMP) return false;
-                for (int lane = 0; lane < 4; lane++)
-                    if (row ? lane < row : made >> lane & 1) wanted[o.index[0].base] |= uint8_t(1 << (o.components == 4 ? o.swizzle[lane] : 0));
-            }
-            first.insert(first.begin(), &i);
-        }
-        return wanted.empty();
-    }
-    bool onScreen(uint32_t reg) const {
-        for (auto& e : pixelInputs_)
-            if (e.reg == reg && e.value == SV_POSITION) return true;
-        return false;
-    }
-
-    // Where the shader of a material is long, the look it takes at what is most likely the surface's own
-    // colour: at a flat texture, for three channels or more, at a place that comes from the vertices. One that
-    // is looked at once or twice, not the many times of a shadow, and at a place that takes little to work out.
-    std::vector<Look> baseLooks(Translated& out) {
-        constexpr size_t LONG = 250;  // instructions, with what is declared
-        if (!options_.simple || in_.stage != Stage::Pixel || in_.code.size() < LONG) return {};
-        constexpr size_t MOST = 4;  // textures to choose among
-        const auto keep = [&](const char* why) {
-            out.kept = why;
-            return std::vector<Look>();
-        };
-        // One picture of colours and nothing besides: else others count on what else it makes.
-        if (!outputVar_ || in_.outputs.size() != 1 || in_.outputs[0].reg != 0 || in_.outputs[0].componentType != 3) return keep("-out");
-        if (!uavs_.empty()) return keep("-uav");
-        // A material is told where its surface is and which way it faces. What fills the screen is told less.
-        size_t told = 0;
-        for (auto& e : pixelInputs_) told += !e.value;
-        if (told < 3) return keep("-few");
-        std::map<uint32_t, int> looks;
-        for (auto& i : in_.code)
-            if ((i.op == OP_SAMPLE || i.op == OP_SAMPLE_B || i.op == OP_SAMPLE_L || i.op == OP_SAMPLE_D) && i.operands.size() > 2)
-                looks[i.operands[2].index[0].base]++;
-        std::vector<Look> found;
-        std::set<uint32_t> taken;
-        for (size_t n = 0; n < in_.code.size(); n++) {
-            const Instruction& i = in_.code[n];
-            const auto& a = i.operands;
-            if ((i.op != OP_SAMPLE && i.op != OP_SAMPLE_B) || a.size() < 4) continue;
-            if (lanesOf(a[0].mask).n < 3 || a[2].type != REG_RESOURCE || looks[a[2].index[0].base] > 2) continue;
-            auto t = textures_.find(a[2].index[0].base);
-            if (t == textures_.end() || t->second.raw || t->second.dim != DIM_2D || t->second.kind != F) continue;
-            if (!samplers_.count(a[3].index[0].base) || a[1].index[0].relative) continue;
-            Look one;
-            one.at = &i;
-            if (a[1].type == REG_INPUT) {
-                if (onScreen(a[1].index[0].base)) continue;
-            } else if (a[1].type != REG_TEMP ||
-                       !workedOut(n, a[1].index[0].base, uint8_t(1 << a[1].swizzle[0] | 1 << a[1].swizzle[1]), one.first)) {
-                continue;
-            }
-            // A place that was divided for is most likely one on the screen, worked out by the vertices.
-            if (std::any_of(one.first.begin(), one.first.end(), [](auto* i) { return i->op == OP_DIV; })) continue;
-            if (taken.insert(a[2].index[0].base).second) found.push_back(std::move(one));
-        }
-        if (found.empty()) return keep("-look");
-        std::stable_sort(found.begin(), found.end(), [](auto& a, auto& b) { return a.first.size() < b.first.size(); });
-        if (found.size() > MOST) found.resize(MOST);
-        return found;
-    }
-
-    // The game's own number that the look is multiplied by, as its colour: where it first is.
-    const Instruction* tinted(const Instruction& look, size_t& number) const {
-        const uint32_t made = look.operands[0].index[0].base;
-        if (look.operands[0].type != REG_TEMP) return nullptr;
-        for (size_t n = size_t(&look - in_.code.data()) + 1; n < in_.code.size(); n++) {
-            const Instruction& i = in_.code[n];
-            const auto& a = i.operands;
-            if (i.op == OP_MUL && a.size() == 3 && lanesOf(a[0].mask).n >= 3)
-                for (size_t k = 1; k < 3; k++) {
-                    const Operand& other = a[3 - k];
-                    if (a[k].type == REG_TEMP && a[k].index[0].base == made && other.type == REG_CONSTANT_BUFFER && !other.index[0].relative && !other.index[1].relative) {
-                        number = 3 - k;
-                        return &i;
-                    }
-                }
-            // Written over before that: what comes later is not the look any more.
-            if (!a.empty() && a[0].type == REG_TEMP && a[0].index[0].base == made && (a[0].mask & 7)) return nullptr;
-        }
-        return nullptr;
-    }
-
-    // Which of the textures is the surface's own is told by their sizes, as the game has them bound: where it
-    // has none for something it gives one of a single point, and the colour of a surface is mostly the largest.
-    void simpleBody(const std::vector<Look>& looks) {
-        Id colour = 0, most = 0, tint = 0;
-        for (const Look& look : looks) {
-            for (const Instruction* i : look.first) instruction(*i);
-            const auto& a = look.at->operands;
-            Texture* t = texture(a[2]);
-            if (!t) return;
-            Id image = sampled(*t, a[3]);
-            Id seen = s.op(O::OpImageSampleImplicitLod, tVec4(), {image, read(a[1], first(2), F).id});
-            // With the number that goes with this texture, a plain one gives the colour it stands for.
-            Id by = s.composite(tVec4(), {s.f32(1), s.f32(1), s.f32(1), s.f32(1)});
-            size_t number = 0;
-            if (const Instruction* mul = tinted(*look.at, number)) {
-                Value v = read(mul->operands[number], lanesOf(mul->operands[0].mask), F);
-                Id parts[3], any = 0;
-                for (uint32_t k = 0; k < 3; k++) {
-                    parts[k] = s.math(GLSLstd450NClamp, s.tF32(), {part(v, int(k)), s.f32(0), s.f32(1)});
-                    Id seenIt = s.op(O::OpFOrdGreaterThan, s.tBool(), {parts[k], s.f32(0.05f)});
-                    any = any ? s.op(O::OpLogicalOr, s.tBool(), {any, seenIt}) : seenIt;
-                }
-                // One that is nothing is a glow that is switched off, not a colour.
-                Id own = s.composite(tVec4(), {parts[0], parts[1], parts[2], s.f32(1)});
-                by = s.op(O::OpSelect, tVec4(), {s.composite(s.tBool(4), {any, any, any, any}), own, by});
-            }
-            if (looks.size() == 1) {
-                colour = seen, tint = by;
-                break;
-            }
-            s.capability(Capability::ImageQuery);
-            Id size = s.op(O::OpImageQuerySizeLod, s.tI32(2), {load(t->imageType, t->variable), s.i32(0)});
-            Id area = s.op(O::OpIMul, s.tI32(), {s.op(O::OpCompositeExtract, s.tI32(), {size, 0}), s.op(O::OpCompositeExtract, s.tI32(), {size, 1})});
-            if (!colour) {
-                colour = seen, tint = by, most = area;
-                continue;
-            }
-            Id larger = s.op(O::OpSGreaterThan, s.tBool(), {area, most});
-            Id each = s.composite(s.tBool(4), {larger, larger, larger, larger});
-            colour = s.op(O::OpSelect, tVec4(), {each, seen, colour});
-            tint = s.op(O::OpSelect, tVec4(), {each, by, tint});
-            most = s.op(O::OpSelect, s.tI32(), {larger, area, most});
-        }
-        colour = s.op(O::OpFMul, tVec4(), {colour, tint});
-        // Leaves, fences and hair are cut out of flat pieces, by how opaque the texture says they are.
-        if (std::any_of(in_.code.begin(), in_.code.end(), [](auto& i) { return i.op == OP_DISCARD; })) {
-            s.capability(Capability::DemoteToHelperInvocation);
-            Id opacity = s.op(O::OpCompositeExtract, s.tF32(), {colour, 3});
-            Id clear = s.op(O::OpFOrdLessThan, s.tBool(), {opacity, s.f32(0.5f)});
-            Id yes = s.id(), no = s.id();
-            s.run(O::OpSelectionMerge, {no, 0});
-            s.run(O::OpBranchConditional, {clear, yes, no});
-            s.label(yes);
-            s.run(O::OpDemoteToHelperInvocation);
-            s.run(O::OpBranch, {no});
-            s.label(no);
-        }
-        // Without the game's light the bare colour is brighter than the game means it to be.
-        Id dim = s.composite(tVec4(), {s.f32(0.7f), s.f32(0.7f), s.f32(0.7f), s.f32(1)});
-        s.run(O::OpStore, {chain(StorageClass::Private, tVec4(), outputVar_, {s.u32(0)}), s.op(O::OpFMul, tVec4(), {colour, dim})});
     }
 
     void hull(Translated& out) {
@@ -1702,12 +1506,26 @@ private:
             b.other = s.id();
             Id head = s.id(), body = s.id();
             b.selector = head;
+            // Simplified, a loop goes round once: of many lamps on a surface only the first is worked out.
+            const Id rounds = simple_ ? s.variable(s.tI32(), StorageClass::Private) : 0;
+            if (rounds) s.run(O::OpStore, {rounds, s.i32(0)});
             s.run(O::OpBranch, {head});
             s.label(head);
             s.run(O::OpLoopMerge, {b.merge, b.other, 0});
             s.run(O::OpBranch, {body});
             s.label(body);
             blocks_.push_back(b);
+            if (rounds) {
+                const Id gone = load(s.tI32(), rounds);
+                s.run(O::OpStore, {rounds, s.op(O::OpIAdd, s.tI32(), {gone, s.i32(1)})});
+                const Id over = s.op(O::OpSGreaterThan, s.tBool(), {gone, s.i32(0)});
+                const Id yes = s.id(), no = s.id();
+                s.run(O::OpSelectionMerge, {no, 0});
+                s.run(O::OpBranchConditional, {over, yes, no});
+                s.label(yes);
+                s.run(O::OpBranch, {b.merge});
+                s.label(no);
+            }
             break;
         }
         case OP_ENDLOOP: {
@@ -1939,6 +1757,8 @@ private:
         Id image = sampled(*t, a[3]);
         Id coord = read(a[1], first(coordinates(t->dim)), F).id;
         bool compared = i.op == OP_SAMPLE_C || i.op == OP_SAMPLE_C_LZ;
+        // A look that only compares is one at a map of shadows: simplified, everything is in the light.
+        if (simple_ && compared) return write(a[0], {s.f32(1), F, 1}, i.saturate());
         bool fixedLod = i.op == OP_SAMPLE_L || i.op == OP_SAMPLE_D || i.op == OP_SAMPLE_C_LZ;
         std::vector<uint32_t> args{image, coord}, more;
         if (compared) args.push_back(one(a[4], F));
@@ -1977,6 +1797,7 @@ private:
         bool moved = i.op == OP_GATHER4_PO || i.op == OP_GATHER4_PO_C;
         bool compared = i.op == OP_GATHER4_C || i.op == OP_GATHER4_PO_C;
         size_t from = moved ? 3 : 2;
+        if (simple_ && compared) return write(a[0], {s.splat(s.tF32(), s.f32(1), 4), F, 4}, i.saturate());
         Texture* t = texture(a[from]);
         if (!t) return;
         std::vector<uint32_t> args{sampled(*t, a[from + 1]), read(a[1], first(coordinates(t->dim)), F).id};

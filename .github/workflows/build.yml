@@ -3,7 +3,7 @@ on:
   pull_request:
   push:
     # A branch listed here besides main gets a signed APK with the run, and nothing is published.
-    branches: [main, feat/simple-3]
+    branches: [main, fix/simplify-only]
 permissions:
   contents: read
 jobs:

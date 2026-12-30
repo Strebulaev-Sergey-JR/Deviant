@@ -185,7 +185,7 @@
     <string name="option_small_textures">Kompresuj tekstury</string>
     <string name="option_small_textures_note">Dużo mniej RAM, obraz prawie ten sam</string>
     <string name="option_simple_materials">Proste materiały</string>
-    <string name="option_simple_materials_note">Dużo szybciej, płaski obraz bez oświetlenia</string>
+    <string name="option_simple_materials_note">Bez cieni i dodatkowych świateł, tekstury bez zmian</string>
     <string name="option_no_shadows">Bez cieni</string>
     <string name="option_no_shadows_note">Mniej pracy dla układu graficznego</string>
     <string name="option_no_glow">Bez poświaty</string>

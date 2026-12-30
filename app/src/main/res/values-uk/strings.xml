@@ -185,7 +185,7 @@
     <string name="option_small_textures">Стискати текстури</string>
     <string name="option_small_textures_note">Значно менше пам’яті, картинка майже та сама</string>
     <string name="option_simple_materials">Прості матеріали</string>
-    <string name="option_simple_materials_note">Значно швидше, пласке зображення без освітлення</string>
+    <string name="option_simple_materials_note">Без тіней і зайвих джерел світла, текстури ті самі</string>
     <string name="option_no_shadows">Без тіней</string>
     <string name="option_no_shadows_note">Менше роботи відеочипу</string>
     <string name="option_no_glow">Без світіння</string>

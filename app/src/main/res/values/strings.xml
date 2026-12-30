@@ -189,7 +189,7 @@
     <string name="option_small_textures">Compress textures</string>
     <string name="option_small_textures_note">Much less RAM, almost the same picture</string>
     <string name="option_simple_materials">Simple materials</string>
-    <string name="option_simple_materials_note">Much faster, flat picture without lighting</string>
+    <string name="option_simple_materials_note">Without shadows and extra lamps; textures stay the same</string>
     <string name="option_no_shadows">Turn off shadows</string>
     <string name="option_no_shadows_note">Less work for the graphics chip</string>
     <string name="option_no_glow">Turn off glow</string>

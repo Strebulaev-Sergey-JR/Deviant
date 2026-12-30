@@ -92,7 +92,7 @@ data class GameSettings(
     val noShadows: Boolean = false,
     /** Nor the smaller and smaller pictures that the glow around lights is made of. */
     val noGlow: Boolean = false,
-    /** Long shaders of materials give way to a look at one texture: far less work, and a flat picture. */
+    /** Long pixel shaders go without shadows and extra lamps. The textures stay the game's. */
     val simpleMaterials: Boolean = false,
     /** Start the Steam client first, for a game that asks for it. */
     val steam: Boolean = true,

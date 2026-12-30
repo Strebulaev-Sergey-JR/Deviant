@@ -185,7 +185,7 @@
     <string name="option_small_textures">テクスチャを圧縮</string>
     <string name="option_small_textures_note">メモリを大幅に減らし、画質はほぼ同じ</string>
     <string name="option_simple_materials">シンプルな質感</string>
-    <string name="option_simple_materials_note">大幅に高速、照明のない平らな画面</string>
+    <string name="option_simple_materials_note">影と追加の光源なし。テクスチャはそのまま</string>
     <string name="option_no_shadows">影をオフ</string>
     <string name="option_no_shadows_note">グラフィックチップの負担を軽減</string>
     <string name="option_no_glow">発光をオフ</string>
