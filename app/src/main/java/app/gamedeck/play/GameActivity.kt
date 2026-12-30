@@ -698,6 +698,8 @@ class GameActivity : Activity(), Desktop.Events {
         while (true) {
             val seconds = (SystemClock.elapsedRealtime() - began) / 1000
             count()
+            // Before the log is cut down, or lines of it would never be read.
+            if (!paused && shown && chip.look(seconds)) runOnUiThread(::chipLost)
             LogFile.trim(wine.log)
             if (paused) {
                 // Android does not say so to a game that it keeps running in the background.
@@ -707,7 +709,6 @@ class GameActivity : Activity(), Desktop.Events {
                 Report.sample(this, seconds, programs)
                 Course.sample(this, seconds, programs, appId)
                 Pace.sample(this, seconds)
-                if (shown && chip.look(seconds)) runOnUiThread(::chipLost)
                 presses.news()?.let { Report.pressed(this, it) }
                 if (rate.look()) runOnUiThread(::askForRate)
                 browser?.look(programs, steamState() == "signed")

@@ -27,8 +27,8 @@ class ChipLost(private val context: Context, private val log: File) {
         if (told) return false
         val last = since
         if (last != null) {
-            // Some games take up the chip anew.
-            if (Frames.after(last).isNotEmpty()) since = null
+            // Some games take up the chip anew. A picture or two may still have been on their way.
+            if (Frames.after(last).size > ON_THEIR_WAY) since = null
             else return true.also { told = true }
         }
         val program = found() ?: return false
@@ -40,8 +40,8 @@ class ChipLost(private val context: Context, private val log: File) {
     /** The program that lost the chip, by what has been added to the log since the last look. */
     private fun found(): String? = try {
         RandomAccessFile(log, "r").use { file ->
-            // A log that was cut down is read anew.
-            if (file.length() < read) read = 0
+            // What is left of a log that was cut down has been read: this is asked before the cutting.
+            if (file.length() < read) read = file.length()
             var program: String? = null
             while (read < file.length()) {
                 file.seek(read)
@@ -79,6 +79,7 @@ class ChipLost(private val context: Context, private val log: File) {
         private const val PIECE = 1024 * 1024L
         private const val LINES = 600
         private const val TOLD = 8
+        private const val ON_THEIR_WAY = 3
         private val MARK = Regex("gamedeck: the graphics chip is lost to ([^:\\n]+): ")
         private val TELLING = Regex("MESA|TU:|kgsl|[Aa]dreno|[Vv]ulkan|Fatal signal")
         private val BESIDE = setOf("steam.exe", "steamwebhelper.exe", "explorer.exe")

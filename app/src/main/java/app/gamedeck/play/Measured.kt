@@ -101,9 +101,11 @@ object Measured {
      */
     fun pack(context: Context, to: File, clean: (String) -> String): Boolean {
         val lost = ChipLost.file(context)
-        if (!Pace.detailed(context) && !lost.isFile) return false
+        val detailed = Pace.detailed(context)
+        if (!detailed && !lost.isFile) return false
         val files = listOf(Measure.events(context), lost, File(context.filesDir, "course")) +
-            NAMES.flatMap { listOf(Sampler.file(context, it).path + ".old", Sampler.file(context, it).path) }.map(::File)
+            // Without detailed data, those there are of an earlier run.
+            (if (detailed) NAMES else emptyList()).flatMap { listOf(Sampler.file(context, it).path + ".old", Sampler.file(context, it).path) }.map(::File)
         if (files.none { it.isFile }) return false
         return try {
             to.parentFile?.mkdirs()
