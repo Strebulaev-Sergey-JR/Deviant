@@ -184,6 +184,10 @@
     <string name="option_save_memory_note">使わないデータをストレージへ移します</string>
     <string name="option_small_textures">テクスチャを圧縮</string>
     <string name="option_small_textures_note">メモリを大幅に減らし、画質はほぼ同じ</string>
+    <string name="option_no_shadows">影をオフ</string>
+    <string name="option_no_shadows_note">グラフィックチップの負担を軽減</string>
+    <string name="option_no_glow">発光をオフ</string>
+    <string name="option_no_glow_note">光の周りのにじみをなくします</string>
     <string name="option_textures">テクスチャ品質</string>
     <string name="option_textures_note">下げるとメモリが減り、落ちにくくなります</string>
     <string name="option_avx">AVX対応</string>
@@ -277,6 +281,7 @@
         <item>高（1080p）</item>
         <item>最高</item>
         <item>800×600</item>
+        <item>最低（360p）</item>
     </string-array>
     <string-array name="frame_limits">
         <item>ゲームに合わせる</item>
@@ -368,6 +373,7 @@
         <item>鮮明。高性能な端末向け</item>
         <item>画面そのままの鮮明さ</item>
         <item>古いゲーム向け</item>
+        <item>最速、ぼやけます</item>
     </string-array>
     <string-array name="frame_limit_notes">
         <item>フレームレートはゲームが決めます</item>

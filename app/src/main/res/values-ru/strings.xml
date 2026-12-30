@@ -184,6 +184,10 @@
     <string name="option_save_memory_note">Неиспользуемое переносится в хранилище</string>
     <string name="option_small_textures">Сжатие текстур</string>
     <string name="option_small_textures_note">Намного меньше ОЗУ, картинка почти та же</string>
+    <string name="option_no_shadows">Без теней</string>
+    <string name="option_no_shadows_note">Меньше работы видеочипу</string>
+    <string name="option_no_glow">Без свечения</string>
+    <string name="option_no_glow_note">Нет ореола вокруг света</string>
     <string name="option_textures">Качество текстур</string>
     <string name="option_textures_note">Ниже качество — меньше расход ОЗУ, реже вылеты</string>
     <string name="option_avx">Инструкции AVX</string>
@@ -277,6 +281,7 @@
         <item>1080p</item>
         <item>Родное</item>
         <item>800×600</item>
+        <item>Очень низкое (360p)</item>
     </string-array>
     <string-array name="frame_limits">
         <item>Как в игре</item>
@@ -368,6 +373,7 @@
         <item>Нужен мощный телефон</item>
         <item>Полное разрешение экрана</item>
         <item>Для старых игр, формат 4:3</item>
+        <item>Быстрее всего, картинка мутная</item>
     </string-array>
     <string-array name="frame_limit_notes">
         <item>Игра сама задаёт частоту кадров</item>

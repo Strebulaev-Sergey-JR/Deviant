@@ -315,6 +315,9 @@ private:
     }
     // Whether nothing at all would come of a draw, see Vain.
     bool inVain(const Corners& corners);
+    // Whether what is set now is drawn for something that the player has turned off.
+    bool turnedOff();
+    bool noShadows_ = false, noGlow_ = false;
     const Vain* chooseVain();
     bool holds(const Look& look, const Corners& corners) const;
     // Finds the set for what a stage looks at now. True when that is another one, or its numbers lie elsewhere.

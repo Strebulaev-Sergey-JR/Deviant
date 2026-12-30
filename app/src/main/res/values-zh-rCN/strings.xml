@@ -184,6 +184,10 @@
     <string name="option_save_memory_note">将不用的数据移到存储空间</string>
     <string name="option_small_textures">压缩纹理</string>
     <string name="option_small_textures_note">内存占用大减，画面几乎不变</string>
+    <string name="option_no_shadows">关闭阴影</string>
+    <string name="option_no_shadows_note">减轻图形芯片负担</string>
+    <string name="option_no_glow">关闭光晕</string>
+    <string name="option_no_glow_note">灯光周围没有光晕</string>
     <string name="option_textures">纹理质量</string>
     <string name="option_textures_note">细节越低占用运行内存越少，更少闪退</string>
     <string name="option_avx">AVX 支持</string>
@@ -277,6 +281,7 @@
         <item>高（1080p）</item>
         <item>最高</item>
         <item>800×600</item>
+        <item>极低（360p）</item>
     </string-array>
     <string-array name="frame_limits">
         <item>与游戏一致</item>
@@ -368,6 +373,7 @@
         <item>清晰，需要性能较好的手机</item>
         <item>屏幕的完整清晰度</item>
         <item>适合老游戏</item>
+        <item>最快，画面模糊</item>
     </string-array>
     <string-array name="frame_limit_notes">
         <item>帧率由游戏决定</item>

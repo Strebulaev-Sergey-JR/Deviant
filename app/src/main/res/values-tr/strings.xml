@@ -184,6 +184,10 @@
     <string name="option_save_memory_note">Kullanılmayanlar depolamaya taşınır</string>
     <string name="option_small_textures">Dokuları sıkıştır</string>
     <string name="option_small_textures_note">Çok daha az RAM, neredeyse aynı görüntü</string>
+    <string name="option_no_shadows">Gölgeleri kapat</string>
+    <string name="option_no_shadows_note">Grafik çipine daha az iş</string>
+    <string name="option_no_glow">Parıltıyı kapat</string>
+    <string name="option_no_glow_note">Işıkların çevresinde hale olmaz</string>
     <string name="option_textures">Doku kalitesi</string>
     <string name="option_textures_note">Az ayrıntı az RAM kullanır, oyun daha az kapanır</string>
     <string name="option_avx">AVX desteği</string>
@@ -277,6 +281,7 @@
         <item>Yüksek (1080p)</item>
         <item>En yüksek</item>
         <item>800×600</item>
+        <item>Çok düşük (360p)</item>
     </string-array>
     <string-array name="frame_limits">
         <item>Oyundaki gibi</item>
@@ -368,6 +373,7 @@
         <item>Net, güçlü telefon ister</item>
         <item>Ekranın tam netliği</item>
         <item>Eski oyunlar için</item>
+        <item>En hızlısı, bulanık</item>
     </string-array>
     <string-array name="frame_limit_notes">
         <item>Kare hızını oyun kendisi belirler</item>

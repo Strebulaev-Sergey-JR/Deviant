@@ -184,6 +184,10 @@
     <string name="option_save_memory_note">쓰지 않는 데이터를 저장공간으로 옮깁니다</string>
     <string name="option_small_textures">텍스처 압축</string>
     <string name="option_small_textures_note">램을 훨씬 적게 쓰고 화질은 거의 같습니다</string>
+    <string name="option_no_shadows">그림자 끄기</string>
+    <string name="option_no_shadows_note">그래픽 칩 부담 감소</string>
+    <string name="option_no_glow">빛 번짐 끄기</string>
+    <string name="option_no_glow_note">빛 주위의 번짐 없음</string>
     <string name="option_textures">텍스처 품질</string>
     <string name="option_textures_note">낮추면 램을 덜 쓰고 덜 튕깁니다</string>
     <string name="option_avx">AVX 지원</string>
@@ -277,6 +281,7 @@
         <item>높음(1080p)</item>
         <item>최고</item>
         <item>800×600</item>
+        <item>매우 낮음 (360p)</item>
     </string-array>
     <string-array name="frame_limits">
         <item>게임 설정대로</item>
@@ -368,6 +373,7 @@
         <item>선명, 좋은 휴대폰 필요</item>
         <item>화면 그대로의 선명도</item>
         <item>옛날 게임용</item>
+        <item>가장 빠름, 흐릿함</item>
     </string-array>
     <string-array name="frame_limit_notes">
         <item>프레임 속도는 게임이 정합니다</item>

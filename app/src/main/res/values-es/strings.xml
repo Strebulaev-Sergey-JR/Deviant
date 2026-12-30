@@ -184,6 +184,10 @@
     <string name="option_save_memory_note">Lo que no se usa pasa al almacenamiento</string>
     <string name="option_small_textures">Comprimir texturas</string>
     <string name="option_small_textures_note">Mucha menos RAM, casi la misma imagen</string>
+    <string name="option_no_shadows">Sin sombras</string>
+    <string name="option_no_shadows_note">Menos trabajo para el chip gráfico</string>
+    <string name="option_no_glow">Sin resplandor</string>
+    <string name="option_no_glow_note">Sin halo alrededor de las luces</string>
     <string name="option_textures">Calidad de texturas</string>
     <string name="option_textures_note">Menos detalle usa menos RAM y hay menos cierres</string>
     <string name="option_avx">Compatibilidad AVX</string>
@@ -277,6 +281,7 @@
         <item>Alta (1080p)</item>
         <item>Máxima</item>
         <item>800×600</item>
+        <item>Muy baja (360p)</item>
     </string-array>
     <string-array name="frame_limits">
         <item>Como en el juego</item>
@@ -368,6 +373,7 @@
         <item>Nítida, pide un teléfono potente</item>
         <item>Toda la nitidez de la pantalla</item>
         <item>Para juegos antiguos</item>
+        <item>La más rápida, borrosa</item>
     </string-array>
     <string-array name="frame_limit_notes">
         <item>El juego fija sus propios fotogramas</item>

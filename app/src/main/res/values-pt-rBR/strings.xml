@@ -184,6 +184,10 @@
     <string name="option_save_memory_note">O que não é usado vai para o armazenamento</string>
     <string name="option_small_textures">Comprimir texturas</string>
     <string name="option_small_textures_note">Bem menos RAM, imagem quase igual</string>
+    <string name="option_no_shadows">Sem sombras</string>
+    <string name="option_no_shadows_note">Menos trabalho para o chip gráfico</string>
+    <string name="option_no_glow">Sem brilho</string>
+    <string name="option_no_glow_note">Sem halo ao redor das luzes</string>
     <string name="option_textures">Qualidade das texturas</string>
     <string name="option_textures_note">Menos detalhe usa menos RAM e fecha menos</string>
     <string name="option_avx">Suporte a AVX</string>
@@ -277,6 +281,7 @@
         <item>Alta (1080p)</item>
         <item>Máxima</item>
         <item>800×600</item>
+        <item>Muito baixa (360p)</item>
     </string-array>
     <string-array name="frame_limits">
         <item>Como no jogo</item>
@@ -368,6 +373,7 @@
         <item>Nítida, pede um celular forte</item>
         <item>Toda a nitidez da tela</item>
         <item>Para jogos antigos</item>
+        <item>A mais rápida, borrada</item>
     </string-array>
     <string-array name="frame_limit_notes">
         <item>O próprio jogo define os quadros por segundo</item>

@@ -184,6 +184,10 @@
     <string name="option_save_memory_note">Nieużywane dane trafiają do pamięci telefonu</string>
     <string name="option_small_textures">Kompresuj tekstury</string>
     <string name="option_small_textures_note">Dużo mniej RAM, obraz prawie ten sam</string>
+    <string name="option_no_shadows">Bez cieni</string>
+    <string name="option_no_shadows_note">Mniej pracy dla układu graficznego</string>
+    <string name="option_no_glow">Bez poświaty</string>
+    <string name="option_no_glow_note">Brak blasku wokół świateł</string>
     <string name="option_textures">Jakość tekstur</string>
     <string name="option_textures_note">Mniej szczegółów to mniej RAM i rzadsze wyłączenia</string>
     <string name="option_avx">Obsługa AVX</string>
@@ -277,6 +281,7 @@
         <item>Wysoka (1080p)</item>
         <item>Maksymalna</item>
         <item>800×600</item>
+        <item>Bardzo niska (360p)</item>
     </string-array>
     <string-array name="frame_limits">
         <item>Jak w grze</item>
@@ -368,6 +373,7 @@
         <item>Ostra, wymaga mocnego telefonu</item>
         <item>Pełna ostrość ekranu</item>
         <item>Dla starych gier</item>
+        <item>Najszybsza, rozmyta</item>
     </string-array>
     <string-array name="frame_limit_notes">
         <item>Gra sama ustala liczbę klatek</item>

@@ -77,7 +77,38 @@ uint64_t kindOf(std::initializer_list<uint64_t> parts) {
 
 }  // namespace
 
+namespace {
+
+bool asked(const char* name) {
+    char value[4] = {};
+    return GetEnvironmentVariableA(name, value, sizeof value) && value[0] == '1';
+}
+
+}  // namespace
+
+bool Renderer::turnedOff() {
+    bool colors = false, more = false;
+    for (size_t i = 0; i < colors_.size(); i++) {
+        if (!colors_[i]) continue;
+        colors = true;
+        if (i) more = true;
+    }
+    // A map of shadows is depth alone and square, which a screen is not. Cleared and not drawn into, it
+    // shades nothing.
+    if (noShadows_ && !colors && depth_ && depth_->size.width == depth_->size.height && depth_->size.width >= 256) return true;
+    // Glow is made in ever smaller pictures of light, in the shape of the screen. Black, they add nothing.
+    if (!noGlow_ || !colors_[0] || more || depth_) return false;
+    Rtv& to = *colors_[0];
+    if (to.View::format.vk != VK_FORMAT_B10G11R11_UFLOAT_PACK32 || to.size.width == to.size.height ||
+        to.size.width * 2 > scene_.whole().width)
+        return false;
+    clearColor(to, {0, 0, 0, 0}, nullptr);
+    return true;
+}
+
 Renderer::Renderer(Gpu& gpu, Pipelines& pipelines, QueryPools& queries) : gpu(gpu), pipelines_(pipelines), queryPools_(queries), clock_(gpu, queries), scene_(gpu), sets_(gpu) {
+    noShadows_ = asked("GAMEDECK_NO_SHADOWS");
+    noGlow_ = asked("GAMEDECK_NO_GLOW");
     if (gpu.createBuffer(ZEROS, ALL_BUFFER_USES, Use::Upload, zeros_, zerosMemory_)) memset(zerosMemory_.mapped, 0, ZEROS);
     VkSamplerCreateInfo sampler = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
     // What Direct3D uses where a game sets none.
@@ -2128,18 +2159,19 @@ void Renderer::note(Step& p) {
 }
 
 void Renderer::draw(uint32_t vertices, uint32_t instances, uint32_t firstVertex, uint32_t firstInstance) {
-    if (!vertices || !instances || inVain({vertices, firstVertex, 0, instances, firstInstance, false}) || !prepareDraw(false, vertices, instances)) return;
+    if (!vertices || !instances || turnedOff() || inVain({vertices, firstVertex, 0, instances, firstInstance, false}) || !prepareDraw(false, vertices, instances)) return;
     put([=](const Vk& vk, VkCommandBuffer c) { vk.CmdDraw(c, vertices, instances, firstVertex, firstInstance); });
     drawn();
 }
 void Renderer::drawIndexed(uint32_t indices, uint32_t instances, uint32_t firstIndex, int32_t base, uint32_t firstInstance) {
-    if (!indices || !instances || inVain({indices, firstIndex, base, instances, firstInstance, true}) || !prepareDraw(true, indices, instances)) return;
+    if (!indices || !instances || turnedOff() || inVain({indices, firstIndex, base, instances, firstInstance, true}) || !prepareDraw(true, indices, instances)) return;
     put([=](const Vk& vk, VkCommandBuffer c) { vk.CmdDrawIndexed(c, indices, instances, firstIndex, base, firstInstance); });
     drawn();
 }
 void Renderer::drawIndirect(Buffer& arguments, uint32_t offset, bool indexed) {
     if (clashes(arguments, false)) barrier();
     vain_ = nullptr;   // what is set now is not looked at here
+    if (turnedOff()) return;
     // What reads beyond the buffer is dropped, as Direct3D does.
     if (offset > arguments.desc.ByteWidth || arguments.desc.ByteWidth - offset < (indexed ? 20u : 16u)) return;
     if (!prepareDraw(indexed, 0, 1)) return;

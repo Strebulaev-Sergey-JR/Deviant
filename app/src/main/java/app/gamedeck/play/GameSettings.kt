@@ -17,7 +17,7 @@ enum class Preset {
         val base = to.copy(
             screen = d.screen, frameLimit = d.frameLimit, textures = d.textures, avx = d.avx, fastSync = d.fastSync, fastCores = d.fastCores,
             fastTranslation = d.fastTranslation, shortQueue = d.shortQueue, saveMemory = d.saveMemory,
-            smallTextures = d.smallTextures,
+            smallTextures = d.smallTextures, noShadows = d.noShadows, noGlow = d.noGlow,
         )
         return when (this) {
             RECOMMENDED -> base
@@ -34,7 +34,7 @@ enum class Preset {
     }
 }
 
-enum class Screen { AUTO, LOW, HIGH, NATIVE, CLASSIC }
+enum class Screen { AUTO, LOW, HIGH, NATIVE, CLASSIC, TINY }
 
 enum class FrameLimit(val value: String?) { GAME(null), DISPLAY("screen"), SIXTY("60"), THIRTY("30") }
 
@@ -87,6 +87,10 @@ data class GameSettings(
     val saveMemory: Boolean = true,
     /** Deviant's own Direct3D makes textures anew in a smaller format of phones, once per game. */
     val smallTextures: Boolean = true,
+    /** Deviant's own Direct3D draws nothing into the maps of shadows. */
+    val noShadows: Boolean = false,
+    /** Nor the smaller and smaller pictures that the glow around lights is made of. */
+    val noGlow: Boolean = false,
     /** Start the Steam client first, for a game that asks for it. */
     val steam: Boolean = true,
     /** A trial: Valve's client library in place of the whole client, see [SteamHost]. */
@@ -119,6 +123,8 @@ data class GameSettings(
             .put(SHORT_QUEUE, shortQueue)
             .put("saveMemory", saveMemory)
             .put("smallTextures", smallTextures)
+            .put("noShadows", noShadows)
+            .put("noGlow", noGlow)
         val file = file(context, appId)
         file.parentFile?.mkdirs()
         val next = File(file.path + ".new")
@@ -168,6 +174,8 @@ data class GameSettings(
                 shortQueue = json.optBoolean(SHORT_QUEUE, d.shortQueue),
                 saveMemory = json.optBoolean("saveMemory", true),
                 smallTextures = json.optBoolean("smallTextures", true),
+                noShadows = json.optBoolean("noShadows"),
+                noGlow = json.optBoolean("noGlow"),
             )
         } catch (e: Exception) {
             GameSettings()
