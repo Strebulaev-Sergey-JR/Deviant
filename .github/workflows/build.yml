@@ -3,7 +3,7 @@ on:
   pull_request:
   push:
     # A branch listed here besides main gets a signed APK with the run, and nothing is published.
-    branches: [main, fix/chip-diary]
+    branches: [main, fix/after-483]
 permissions:
   contents: read
 jobs:
