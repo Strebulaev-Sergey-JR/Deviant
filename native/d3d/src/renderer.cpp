@@ -87,6 +87,15 @@ bool asked(const char* name) {
 }  // namespace
 
 bool Renderer::turnedOff() {
+    // A trial, not to be kept: what Project: Doors was drawing with these both times that the chip was lost
+    // as a level loaded is not drawn at all.
+    if (ShaderCode* code = stages_[int(Stage::Pixel)].code.get()) {
+        const uint32_t name = uint32_t(code->key.lo);
+        if (name == 0x6c7fb4ba || name == 0x1d261415 || name == 0x3d7c16da || name == 0xd5f83628) {
+            suspects_++;
+            return true;
+        }
+    }
     bool colors = false, more = false;
     for (size_t i = 0; i < colors_.size(); i++) {
         if (!colors_[i]) continue;
@@ -248,6 +257,7 @@ void Renderer::submit(VkSemaphore wait, VkSemaphore signal) {
         result = vk.QueueSubmit2(gpu.queue, 1, &info, VK_NULL_HANDLE);
     }
     if (!computes_.empty()) flight_ += "    computed with" + computes_ + "\n";
+    if (suspects_ && !flight_.empty()) flight_ += "    left out on trial so far: " + std::to_string(suspects_) + " draws\n";
     meter::flies(number, std::exchange(flight_, {}));
     computes_.clear();
     computed_ = nullptr;
