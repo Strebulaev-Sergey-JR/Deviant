@@ -252,6 +252,7 @@
     <string name="ended_early">Le jeu s’est fermé avant d’afficher quoi que ce soit. Relance-le ; si cela se répète, change les réglages de lancement ou envoie un rapport.</string>
     <string name="failed_space">Pas assez de place sur le téléphone. Libère quelques gigaoctets et relance.</string>
     <string name="failed_network">Pas de connexion au serveur. Vérifie internet et relance.</string>
+    <string name="failed_chip">La puce graphique ne répond plus, le jeu a donc été fermé. Envoyez un rapport.</string>
     <string name="failed_other">Le lancement n’a pas pu être préparé. Relance le jeu ; si cela se répète, envoie un rapport.</string>
     <string name="game_failed">Le jeu n’a pas démarré</string>
     <string name="details">Détails</string>

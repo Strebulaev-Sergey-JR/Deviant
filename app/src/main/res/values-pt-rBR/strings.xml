@@ -252,6 +252,7 @@
     <string name="ended_early">O jogo fechou antes de mostrar algo. Inicie de novo; se repetir, mude os ajustes de início ou envie um relatório.</string>
     <string name="failed_space">Falta espaço no celular. Libere alguns gigabytes e inicie de novo.</string>
     <string name="failed_network">Sem conexão com o servidor. Verifique a internet e inicie de novo.</string>
+    <string name="failed_chip">O chip gráfico parou de responder, então o jogo foi fechado. Envie um relatório.</string>
     <string name="failed_other">Não foi possível preparar o início. Inicie o jogo de novo; se repetir, envie um relatório.</string>
     <string name="game_failed">O jogo não abriu</string>
     <string name="details">Detalhes</string>

@@ -599,6 +599,8 @@ class GameActivity : Activity(), Desktop.Events {
                 leave()
                 return@Thread
             }
+            // The screen that says why stays.
+            if (chipGone) return@Thread
             trial?.ended()
             light?.finish()
             // The driver normally ends this process by itself. If it is still here, finish the job.
@@ -692,6 +694,9 @@ class GameActivity : Activity(), Desktop.Events {
             val seconds = (SystemClock.elapsedRealtime() - began) / 1000
             count()
             LogFile.trim(wine.log)
+            // Such a game draws nothing more, and would seem to load for ever.
+            val chip = Pace.chip(this)
+            if (Pace.lost(chip)) return chipLost(chip)
             if (paused) {
                 // Android does not say so to a game that it keeps running in the background.
                 if (!visible && !rested && Memory.runningOut(this)) runOnUiThread(::rest)
@@ -710,6 +715,19 @@ class GameActivity : Activity(), Desktop.Events {
             }
             val settled = seconds > SETTLED_AFTER && browser?.settled != false
             Thread.sleep(if (settled) SELDOM else OFTEN)
+        }
+    }
+
+    @Volatile
+    private var chipGone = false
+
+    private fun chipLost(said: String) {
+        chipGone = true
+        runOnUiThread {
+            // Says nothing for or against the parts of ours that the game had.
+            trial?.left()
+            fail(getString(R.string.failed_chip), said)
+            WinePrograms.signal(OsConstants.SIGKILL)
         }
     }
 

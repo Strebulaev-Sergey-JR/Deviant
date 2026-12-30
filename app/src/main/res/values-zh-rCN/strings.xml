@@ -252,6 +252,7 @@
     <string name="ended_early">游戏还没显示任何内容就关闭了。请重新启动；如果再次发生，请更改启动设置或发送报告。</string>
     <string name="failed_space">手机空间不足。请释放几 GB 后重新启动。</string>
     <string name="failed_network">无法连接服务器。请检查网络后重新启动。</string>
+    <string name="failed_chip">图形芯片停止响应，游戏已关闭。请发送报告。</string>
     <string name="failed_other">无法完成启动准备。请重新启动游戏；如果再次发生，请发送报告。</string>
     <string name="game_failed">游戏未能启动</string>
     <string name="details">详细信息</string>

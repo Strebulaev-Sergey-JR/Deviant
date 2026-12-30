@@ -1,4 +1,5 @@
 #include "gpu.h"
+#include "meter.h"
 #include "store.h"
 
 #include "format.h"
@@ -269,12 +270,17 @@ void Gpu::refused(VkResult result) {
         Guard guard(queueLock);
         vk.DeviceWaitIdle(device);
     }
-    if (!lost.exchange(true)) log("the graphics chip took no more work: %d", result);
+    if (!lost) log("the graphics chip took no more work: %d", result);
+    gone();}
+
+void Gpu::gone() {
+    // [completed_] is still what the chip last said it was through with.
+    if (!lost.exchange(true)) meter::gone(completed_);
 }
 
 uint64_t Gpu::completed() {
     uint64_t value = 0;
-    if (vk.GetSemaphoreCounterValue(device, timeline, &value) == VK_ERROR_DEVICE_LOST) lost = true;
+    if (vk.GetSemaphoreCounterValue(device, timeline, &value) == VK_ERROR_DEVICE_LOST) gone();
     if (lost) value = recording - 1;
     completed_ = value;
     return value;
@@ -291,7 +297,7 @@ bool Gpu::wait(uint64_t submission) {
     VkResult result;
     while ((result = vk.WaitSemaphores(device, &info, 10'000'000'000ull)) != VK_SUCCESS) {
         GD_LOG_SOME("the graphics chip does not answer: %d", result);
-        if (result == VK_ERROR_DEVICE_LOST) lost = true;
+        if (result == VK_ERROR_DEVICE_LOST) gone();
         // What was never submitted may never come.
         if (lost || submission >= recording) return false;
         if (result != VK_TIMEOUT) Sleep(10);
@@ -396,7 +402,7 @@ bool Gpu::waitFor(VkSemaphore semaphore, uint64_t value) {
     info.pValues = &value;
     const VkResult result = vk.WaitSemaphores(device, &info, ROOM_WAIT);
     if (result == VK_SUCCESS) return true;
-    if (result == VK_ERROR_DEVICE_LOST) lost = true;
+    if (result == VK_ERROR_DEVICE_LOST) gone();
     gaveUp_++;
     GD_LOG_SOME("the graphics chip did not free memory in time: %d", result);
     return false;
@@ -605,7 +611,7 @@ void Gpu::submitted(uint64_t early) {
 
 uint64_t Gpu::earlyCompleted() {
     uint64_t value = 0;
-    if (vk.GetSemaphoreCounterValue(device, earlyTimeline, &value) == VK_ERROR_DEVICE_LOST) lost = true;
+    if (vk.GetSemaphoreCounterValue(device, earlyTimeline, &value) == VK_ERROR_DEVICE_LOST) gone();
     return lost ? earlySent_.load() : value;
 }
 

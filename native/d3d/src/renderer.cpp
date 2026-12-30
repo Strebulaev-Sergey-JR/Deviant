@@ -247,6 +247,10 @@ void Renderer::submit(VkSemaphore wait, VkSemaphore signal) {
         Guard guard(gpu.queueLock);
         result = vk.QueueSubmit2(gpu.queue, 1, &info, VK_NULL_HANDLE);
     }
+    if (!computes_.empty()) flight_ += "    computed with" + computes_ + "\n";
+    meter::flies(number, std::exchange(flight_, {}));
+    computes_.clear();
+    computed_ = nullptr;
     // Within the lock: the numbers of early sends only grow.
     gpu.submitted(earlyNumber);
     gpu.sendLock().unlock();
@@ -615,6 +619,13 @@ void Renderer::playPass(Step& p, VkCommandBuffer c, bool over) {
     vk.CmdEndRendering(c);
     meter::count(meter::Passes);
     passesSent_++;
+    if (meter::wanted()) {
+        flight_ += "    " + std::to_string(p.size.width) + "x" + std::to_string(p.size.height) + " " + std::to_string(p.draws) + "d";
+        for (uint32_t i = 0; i < p.count; i++)
+            if (p.colors[i].view) flight_ += std::string(" ") + nameOf(p.colors[i].seenAs);
+        if (p.depth.view) flight_ += std::string(" depth ") + nameOf(p.depth.seenAs);
+        flight_ += p.ran + "\n";
+    }
     drawsSent_ += p.draws;
     if (!p.timed) return;
     time.to = stamp(c);
@@ -2137,6 +2148,11 @@ bool Renderer::prepareDraw(bool indexed, uint32_t corners, uint32_t instances) {
     Step& p = steps_[open_];
     p.draws++;
     p.doings++;
+    if (ShaderCode* code = stages_[int(Stage::Pixel)].code.get(); code && code != p.pixel && p.pixels < 6 && meter::wanted()) {
+        p.pixel = code;
+        p.pixels++;
+        shaderRan(p.ran, *code);
+    }
     p.depth.used |= depths_.act;
     p.depth.written |= depths_.write;
     for (uint32_t left = colorWrites_; left; left &= left - 1) p.colors[__builtin_ctz(left)].written = true;
@@ -2156,6 +2172,12 @@ void Renderer::note(Step& p) {
     if (!p.note.empty()) p.note += "/";
     p.note += std::to_string(cost.instructions) + "+" + std::to_string(cost.looks);
     if (cost.looks == 1 && cost.instructions <= 2 && !mixes) p.note += "=";
+}
+
+void Renderer::shaderRan(std::string& to, ShaderCode& code) {
+    char name[24];
+    snprintf(name, sizeof name, " %08x/%u", uint32_t(code.key.lo), costOf(code).instructions);
+    to += name;
 }
 
 void Renderer::draw(uint32_t vertices, uint32_t instances, uint32_t firstVertex, uint32_t firstInstance) {
@@ -2200,6 +2222,10 @@ bool Renderer::prepareDispatch() {
     auto& s = stages_[int(Stage::Compute)];
     if (!s.code || gpu.lost) return false;
     meter::count(meter::Dispatches);
+    if (s.code.get() != computed_ && computes_.size() < 200 && meter::wanted()) {
+        computed_ = s.code.get();
+        shaderRan(computes_, *s.code);
+    }
     endPass();
     here();
     touched_.clear();

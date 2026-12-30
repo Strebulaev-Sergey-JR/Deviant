@@ -256,6 +256,7 @@
     <string name="ended_early">The game closed before showing anything. Start it again; if that repeats, change the launch settings or send a report.</string>
     <string name="failed_space">Not enough space on the phone. Free a few gigabytes and start again.</string>
     <string name="failed_network">No connection to the server. Check your internet and start again.</string>
+    <string name="failed_chip">The graphics chip stopped answering, so the game was closed. Please send a report.</string>
     <string name="failed_other">The game could not be prepared. Start it again; if that repeats, send a report.</string>
     <string name="game_failed">The game did not start</string>
     <string name="details">Show details</string>

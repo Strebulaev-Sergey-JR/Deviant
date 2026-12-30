@@ -252,6 +252,7 @@
     <string name="ended_early">Gra zamknęła się, zanim cokolwiek pokazała. Uruchom ją ponownie; jeśli to się powtórzy, zmień ustawienia uruchamiania lub wyślij raport.</string>
     <string name="failed_space">Za mało miejsca w telefonie. Zwolnij kilka gigabajtów i uruchom ponownie.</string>
     <string name="failed_network">Brak połączenia z serwerem. Sprawdź internet i uruchom ponownie.</string>
+    <string name="failed_chip">Układ graficzny przestał odpowiadać, więc gra została zamknięta. Prosimy wysłać raport.</string>
     <string name="failed_other">Nie udało się przygotować uruchomienia. Uruchom grę ponownie; jeśli to się powtórzy, wyślij raport.</string>
     <string name="game_failed">Gra się nie uruchomiła</string>
     <string name="details">Szczegóły</string>

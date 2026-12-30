@@ -252,6 +252,7 @@
     <string name="ended_early">何も表示しないままゲームが終了しました。もう一度起動し、繰り返す場合は起動設定を変えるかレポートを送信してください。</string>
     <string name="failed_space">スマホの空き容量が足りません。数 GB 空けてから起動し直してください。</string>
     <string name="failed_network">サーバーに接続できません。インターネット接続を確認して起動し直してください。</string>
+    <string name="failed_chip">グラフィックチップが応答しなくなったため、ゲームを終了しました。レポートを送ってください。</string>
     <string name="failed_other">起動の準備ができませんでした。もう一度起動し、繰り返す場合はレポートを送信してください。</string>
     <string name="game_failed">ゲームを起動できませんでした</string>
     <string name="details">詳細を表示</string>

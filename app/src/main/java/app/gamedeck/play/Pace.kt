@@ -84,8 +84,15 @@ object Pace {
 
     /** The last [count] times the figures were looked at, a line each, and what was measured closely. */
     fun told(context: Context, count: Int): List<String> =
-        lines(context).written().lines().filter { it.isNotBlank() }.takeLast(count) +
+        // First, so that it is not what a long report is cut short by.
+        chip(context).lines().filter { it.isNotBlank() } + lines(context).written().lines().filter { it.isNotBlank() }.takeLast(count) +
             listOf(passes(context), draws(context)).flatMap { file -> file.written().lines().filter { it.isNotBlank() } }
+
+    /** What the graphics chip was given last, as native/d3d/src/meter.cpp writes it down. */
+    fun chip(context: Context) = File(folder(context), "chip").written()
+
+    /** Whether [chip] tells of one that does not answer any more. */
+    fun lost(chip: String) = chip.startsWith("THE CHIP WAS LOST")
 
     /** Called every few seconds while a game runs. */
     fun sample(context: Context, seconds: Long) {

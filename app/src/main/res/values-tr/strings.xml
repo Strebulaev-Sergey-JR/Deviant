@@ -252,6 +252,7 @@
     <string name="ended_early">Oyun bir şey göstermeden kapandı. Yeniden başlat; tekrarlanırsa başlatma ayarlarını değiştir veya rapor gönder.</string>
     <string name="failed_space">Telefonda yeterli yer yok. Birkaç gigabayt boşalt ve yeniden başlat.</string>
     <string name="failed_network">Sunucuya bağlanılamıyor. İnterneti kontrol edip yeniden başlat.</string>
+    <string name="failed_chip">Grafik çipi yanıt vermeyi bıraktı, bu yüzden oyun kapatıldı. Lütfen bir rapor gönderin.</string>
     <string name="failed_other">Başlatma hazırlanamadı. Oyunu yeniden başlat; tekrarlanırsa rapor gönder.</string>
     <string name="game_failed">Oyun başlamadı</string>
     <string name="details">Ayrıntılar</string>

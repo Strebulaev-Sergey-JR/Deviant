@@ -118,6 +118,10 @@ struct Step {
     const char* ended = nullptr; // of a pass: what cut it off, see Renderer::ending_
     // Of a pass of a timed frame that is as large as the screen: what its first draws do, for the report.
     std::string note;
+    // The pixel shaders of its draws, for when the chip is lost.
+    std::string ran;
+    const void* pixel = nullptr;
+    uint32_t pixels = 0;
 
     template <class F>
     void each(F f) {

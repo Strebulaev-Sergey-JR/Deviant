@@ -283,6 +283,8 @@ public:
     uint64_t completed();
     // A submission that failed: nothing more is sent.
     void refused(VkResult result);
+    // The chip is lost, on any thread.
+    void gone();
     bool wait(uint64_t submission);
 
     // Runs [free] once the chip has finished everything recorded until now; it gives back [bytes].

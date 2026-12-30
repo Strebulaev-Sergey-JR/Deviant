@@ -60,6 +60,13 @@ inline std::atomic<uint32_t> rate = 0;
 inline std::atomic<uint32_t> period = 0;
 
 inline void count(Number n, uint32_t by = 1) { numbers[n].fetch_add(by, std::memory_order_relaxed); }
+
+// ---- What the chip was given last, for a chip that stops answering, or takes the phone with it ----
+
+// A submission of this number is on its way, with this in it: a line for each pass.
+void flies(uint64_t number, std::string what);
+// The chip is gone. It was through with the submissions up to [done].
+void gone(uint64_t done);
 inline LONGLONG now() {
     LARGE_INTEGER t;
     QueryPerformanceCounter(&t);

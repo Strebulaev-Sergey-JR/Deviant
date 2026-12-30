@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <deque>
 #include <iterator>
 #include <utility>
 
@@ -118,6 +119,65 @@ void keep(const Long& frame) {
 }
 
 }  // namespace
+
+bool detailed();
+
+namespace {
+
+// ---- The chip's last work ----
+
+SRWLOCK flightLock = SRWLOCK_INIT;
+std::deque<std::pair<uint64_t, std::string>> flights;
+bool newFlights = false, lostChip = false;
+
+// Kept short: a report has room for only so much.
+constexpr size_t FLIGHTS = 4, MOST_OF_ONE = 900;
+
+// With the lock held. The whole of it is on the disk when this returns: the phone may go off next.
+void writeFlights(const char* head, uint64_t done) {
+    std::string text = head;
+    for (auto& [number, what] : flights)
+        if (number > done) text += "  submission " + std::to_string(number) + ":\n" + what;
+    const std::string path = place().substr(0, place().rfind('\\')) + "\\chip";
+    const HANDLE file = CreateFileA(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    DWORD written;
+    WriteFile(file, text.data(), DWORD(text.size()), &written, nullptr);
+    FlushFileBuffers(file);
+    CloseHandle(file);
+}
+
+// Every other second, and never from a thread that a frame waits for.
+DWORD WINAPI diary(void*) {
+    while (true) {
+        Sleep(2000);
+        AcquireSRWLockExclusive(&flightLock);
+        if (!lostChip && std::exchange(newFlights, false)) writeFlights("what the chip was given last:\n", 0);
+        ReleaseSRWLockExclusive(&flightLock);
+    }
+}
+
+}  // namespace
+
+void flies(uint64_t number, std::string what) {
+    if (place().empty() || what.empty()) return;
+    static const bool writing = detailed() && start(diary);
+    if (what.size() > MOST_OF_ONE) what = "    ...\n" + what.substr(what.find('\n', what.size() - MOST_OF_ONE) + 1);
+    AcquireSRWLockExclusive(&flightLock);
+    flights.emplace_back(number, std::move(what));
+    if (flights.size() > FLIGHTS) flights.pop_front();
+    newFlights = writing;
+    ReleaseSRWLockExclusive(&flightLock);
+}
+
+void gone(uint64_t done) {
+    if (place().empty()) return;
+    AcquireSRWLockExclusive(&flightLock);
+    lostChip = true;
+    // The app knows it by how this begins.
+    writeFlights("THE CHIP WAS LOST. What it had not finished:\n", done);
+    ReleaseSRWLockExclusive(&flightLock);
+}
 
 bool wanted() { return !place().empty(); }
 

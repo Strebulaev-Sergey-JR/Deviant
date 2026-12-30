@@ -252,6 +252,7 @@
     <string name="ended_early">Das Spiel wurde beendet, bevor etwas zu sehen war. Starte es erneut; wenn das wieder passiert, ändere die Starteinstellungen oder sende einen Bericht.</string>
     <string name="failed_space">Zu wenig Speicher auf dem Handy. Gib ein paar Gigabyte frei und starte erneut.</string>
     <string name="failed_network">Keine Verbindung zum Server. Prüfe das Internet und starte erneut.</string>
+    <string name="failed_chip">Der Grafikchip antwortet nicht mehr, deshalb wurde das Spiel geschlossen. Bitte senden Sie einen Bericht.</string>
     <string name="failed_other">Der Start konnte nicht vorbereitet werden. Starte das Spiel erneut; wenn das wieder passiert, sende einen Bericht.</string>
     <string name="game_failed">Das Spiel ist nicht gestartet</string>
     <string name="details">Details</string>

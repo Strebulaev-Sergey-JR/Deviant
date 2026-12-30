@@ -387,6 +387,11 @@ private:
     // A pass of no more draws than this has each of them noted down, see Step::note.
     static constexpr uint32_t NOTED = 3;
     void note(Step& p);
+    // What goes into the submission that is being made, a line for each pass, see meter::flies.
+    std::string flight_;
+    std::string computes_;
+    const void* computed_ = nullptr;
+    void shaderRan(std::string& to, ShaderCode& code);
     // Why the pass that is open is about to end, for the report. Null where the game has turned to other targets,
     // or the frame is over.
     const char* ending_ = nullptr;
