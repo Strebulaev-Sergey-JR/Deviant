@@ -294,6 +294,7 @@ class GameActivity : Activity(), Desktop.Events {
         try {
             say(getString(R.string.starting))
             Parts.judge(this, File(filesDir, "wine/wine.log"))
+            if (appId > 0 && !installing) AsFresh.forget(this, appId)
             parts = Parts.choose(this, appId)
             val trialHost = wantsSteam() && settings.steamHost
             val signsIn = wantsSteam() && parts.steam && !trialHost
@@ -347,6 +348,8 @@ class GameActivity : Activity(), Desktop.Events {
                 }
             }
             if (cancelled) return
+            // After Report has no more to clear, and last before the game, so that it is still in memory.
+            if (appId > 0 && !installing) AsFresh.read(this, appId) { cancelled }
             engine?.let { wine = windows(it.variables) }
             writeNameServers()
             if (appId > 0) Games.dropInstallers(this, appId)
