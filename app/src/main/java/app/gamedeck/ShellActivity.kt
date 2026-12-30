@@ -89,8 +89,9 @@ class ShellActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Measure.mark(this, "library: screen opened")
-        if (Pace.detailed(this)) Measure.watch(this, "library")
         Look.apply(this)
+        // After the look is chosen: this makes the window, which takes its background from it.
+        if (Pace.detailed(this)) Measure.watch(this, "library")
         images = Images(File(cacheDir, "art")).also { it.prune() }
         before = savedInstanceState
         // Recreated screens have done what the notification that opened them asked for.

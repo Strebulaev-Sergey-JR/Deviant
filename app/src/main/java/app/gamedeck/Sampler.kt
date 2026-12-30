@@ -237,8 +237,10 @@ class Sampler private constructor(
 
         /** Null unless the player collects detailed data. [frames] gives the times of the frames shown since it was last asked. */
         fun start(context: Context, name: String, frames: (() -> List<Long>)? = null): Sampler? {
-            if (!Pace.detailed(context)) return null
+            // Those of an earlier run would pass for this one's.
+            file(context, name).delete()
             File(file(context, name).path + ".old").delete()
+            if (!Pace.detailed(context)) return null
             touches.clear()
             return Sampler(context.applicationContext, name, frames).also {
                 if (frames != null) active = it

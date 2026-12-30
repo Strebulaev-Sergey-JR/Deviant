@@ -64,6 +64,8 @@ object Report {
     /** A line of our parts that tells how much memory something takes. Those of C# have a section of their own. */
     private val SIZED = Regex("^gamedeck: (?!C#: |graphics chip: ).*\\d ?[KM]B\\b")
     private val NUMBERS = Regex("\\d+")
+    /** Steam keeps a folder for each account, named by its number. */
+    private val USER_FOLDERS = Regex("(userdata[\\\\/]+)\\d+", RegexOption.IGNORE_CASE)
     /** Programs that are there with every game. */
     private val SYSTEM = setOf(
         "explorer.exe", "services.exe", "winedevice.exe", "plugplay.exe", "svchost.exe", "rpcss.exe",
@@ -290,17 +292,24 @@ object Report {
     }.let { clean(context, it) }.take(LIMIT)
 
     /** A report is sent to others: no sign-in may be in it, whatever printed one. */
-    fun clean(context: Context, said: String) =
-        said.replace(SIGN_INS, "<sign-in>").replace(STEAM_IDS, "<steam-id>").let(Secrets::hide).let { nameless(context, it) }
+    fun clean(context: Context, said: String) = cleaner(context)(said)
+
+    /** The same for much text piece by piece: who the player is gets looked up only once. */
+    fun cleaner(context: Context): (String) -> String {
+        val names = names(context)
+        return { said ->
+            val hidden = said.replace(SIGN_INS, "<sign-in>").replace(STEAM_IDS, "<steam-id>")
+                .replace(USER_FOLDERS, "$1<steam-id>").let(Secrets::hide)
+            names.fold(hidden) { text, name -> text.replace(name, "<account>") }
+        }
+    }
 
     /** Neither may it say who the player is: Steam's logs name the account. */
-    private fun nameless(context: Context, report: String): String {
+    private fun names(context: Context): List<Regex> {
         val stores = listOf(Store.EPIC, Store.GOG).mapNotNull { StoreAccounts.load(context, it) }
         val names = listOfNotNull(SessionStore(context).load()?.account) + stores.flatMap { listOf(it.name, it.userId) }
         // A very short name is also part of ordinary words.
-        return names.filter { it.length >= 3 }.fold(report) { said, name ->
-            said.replace(Regex("\\b${Regex.escape(name)}\\b", RegexOption.IGNORE_CASE), "<account>")
-        }
+        return names.filter { it.length >= 3 }.map { Regex("\\b${Regex.escape(it)}\\b", RegexOption.IGNORE_CASE) }
     }
 
     /**

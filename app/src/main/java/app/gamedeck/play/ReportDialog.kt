@@ -192,7 +192,7 @@ object ReportDialog {
     /** The name the relay gave to the file of measurements, or null where there is none or it was not taken. */
     private fun measured(context: Context, address: String): String? {
         val packed = File(context.cacheDir, "report-files/measurements.gz")
-        if (!Measured.pack(context, packed) { Report.clean(context, it) }) return null
+        if (!Measured.pack(context, packed, Report.cleaner(context))) return null
         val file = ReportFile(packed, packed.name, "application/gzip", packed.length())
         return ReportFiles.upload(address, listOf(file)) { _, _ -> }?.single().also { packed.delete() }
     }
