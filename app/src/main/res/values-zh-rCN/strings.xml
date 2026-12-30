@@ -205,6 +205,8 @@
     <string name="option_arguments">启动参数</string>
     <string name="option_steam">游戏内 Steam 功能</string>
     <string name="option_steam_note">成就、云存档、联机游玩</string>
+    <string name="option_steam_host">无窗口的 Steam（试用）</string>
+    <string name="option_steam_host_note">只使用 Valve 的库，不运行整个客户端。Steam 云中的存档不会同步。</string>
     <string name="reset">Reset</string>
     <string name="option_reset">恢复默认</string>
     <string name="option_reset_question">要恢复此游戏的所有启动设置吗？</string>

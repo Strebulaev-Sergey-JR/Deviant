@@ -215,6 +215,7 @@ class Trial(
     }
 
     val wantsPicture get() = !picture && !over
+    val sawPicture get() = picture
 
     /** Looks whether the game draws anything yet: a screen of one colour is no picture. */
     fun lookAt(desktop: Desktop) {

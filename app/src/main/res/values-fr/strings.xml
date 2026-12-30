@@ -205,6 +205,8 @@
     <string name="option_arguments">Options de lancement</string>
     <string name="option_steam">Fonctions Steam en jeu</string>
     <string name="option_steam_note">Succès, cloud, jeu en ligne</string>
+    <string name="option_steam_host">Steam sans fenêtre (essai)</string>
+    <string name="option_steam_host_note">La bibliothèque de Valve seule, au lieu de tout le client. Les sauvegardes du Steam Cloud ne sont pas synchronisées.</string>
     <string name="reset">Réinitialiser</string>
     <string name="option_reset">Rétablir les réglages</string>
     <string name="option_reset_question">Rétablir tous les réglages de lancement de ce jeu ?</string>

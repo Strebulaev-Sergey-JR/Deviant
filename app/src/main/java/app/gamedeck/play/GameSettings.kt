@@ -89,6 +89,8 @@ data class GameSettings(
     val smallTextures: Boolean = true,
     /** Start the Steam client first, for a game that asks for it. */
     val steam: Boolean = true,
+    /** A trial: Valve's client library in place of the whole client, see [SteamHost]. */
+    val steamHost: Boolean = false,
 ) {
     fun save(context: Context, appId: Int) {
         val json = JSONObject()
@@ -108,6 +110,7 @@ data class GameSettings(
             .put("showFps", showFps)
             .put("showMemory", showMemory)
             .put("startSteam", steam)
+            .put("steamHost", steamHost)
             .put("textures", textures.name)
             .put("avx", avx)
             .put("fastSync", fastSync)
@@ -156,6 +159,7 @@ data class GameSettings(
                 showFps = json.optBoolean("showFps"),
                 showMemory = json.optBoolean("showMemory"),
                 steam = json.optBoolean("startSteam", true),
+                steamHost = json.optBoolean("steamHost"),
                 textures = json.one("textures", d.textures),
                 avx = json.optBoolean("avx"),
                 fastSync = json.optBoolean("fastSync", true),

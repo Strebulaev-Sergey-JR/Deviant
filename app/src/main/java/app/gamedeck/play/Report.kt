@@ -34,7 +34,6 @@ object Report {
     private const val OWN_LINES = 6
     /** Of lines that differ only in their numbers these many of the last are told. */
     private const val ALIKE = 1
-    private const val CHIP_LINES = 1
     private const val LOG_LINES = 6
     private const val LOGCAT_LINES = 4
     private const val STEAM_LINES = 4
@@ -60,7 +59,6 @@ object Report {
     private val STEAM_IDS = Regex("\\b7656119\\d{10}\\b|U:1:\\d+")
     private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck|Deviant")
     private val DRIVERS = Regex("TU_AUTOTUNE: Algorithm|^gamedeck: video/.* is decoded by ")
-    private val CHIP = Regex("^gamedeck: graphics chip: ")
     /** A line of our parts that tells how much memory something takes. Those of C# have a section of their own. */
     private val SIZED = Regex("^gamedeck: (?!C#: |graphics chip: ).*\\d ?[KM]B\\b")
     private val NUMBERS = Regex("\\d+")
@@ -150,7 +148,7 @@ object Report {
             }
         val file = samples(context)
         val before = file.written().lines().filter { it.isNotBlank() }
-        file.writeLasting((before + line).takeLast(SAMPLES).joinToString("\n"))
+        file.writeNowAndThen((before + line).takeLast(SAMPLES).joinToString("\n"))
     }
 
     /**
@@ -246,7 +244,6 @@ object Report {
         section("Crash", log?.let(::crash).orEmpty())
         section("Errors", log?.let { file -> tail(file, ERROR_LINES, 160, ALIKE) { ERRORS.containsMatchIn(it) && wanted(it) } }.orEmpty())
         // Whether the chip runs as fast as it can comes before the figures, which mean little without it.
-        section("Chip", log?.let { file -> tail(file, CHIP_LINES) { CHIP.containsMatchIn(it) }.map { "  " + it.replace(CHIP, "") } }.orEmpty())
         section("Speed", Pace.told(context, PACE_LINES))
         section("Start", Measured.launch(context))
         section("Whole run", Measured.whole(context))
@@ -256,7 +253,7 @@ object Report {
         // For a game that stands still this tells most, so it comes before all that is long.
         section("Running", running())
         // What Deviant's own parts have to say, first of all what they cannot do.
-        section("Own", log?.let { file -> tail(file, OWN_LINES, 220, alike = 2, kind = ::opening) { it.startsWith("gamedeck: ") && !it.startsWith(SCRIPTS) && !DULL.containsMatchIn(it) && !DRIVERS.containsMatchIn(it) && !CHIP.containsMatchIn(it) && !SIZED.containsMatchIn(it) } }.orEmpty().map { "  " + it.removePrefix("gamedeck: ") })
+        section("Own", log?.let { file -> tail(file, OWN_LINES, 220, alike = 2, kind = ::opening) { it.startsWith("gamedeck: ") && !it.startsWith(SCRIPTS) && !DULL.containsMatchIn(it) && !DRIVERS.containsMatchIn(it) && !SIZED.containsMatchIn(it) } }.orEmpty().map { "  " + it.removePrefix("gamedeck: ") })
         // Apart from the rest, or these few lines of figures and what our parts cannot do would push each other out.
         section("Our parts' memory", log?.let { file -> tail(file, PART_LINES, 400, alike = 2, kind = ::opening) { SIZED.containsMatchIn(it) && !DULL.containsMatchIn(it) && !DRIVERS.containsMatchIn(it) } }.orEmpty().map { "  " + it.removePrefix("gamedeck: ") })
         section("Buttons", presses(context).written().lines().filter { it.isNotBlank() }.take(PRESS_LINES))
@@ -279,7 +276,7 @@ object Report {
             }
         }
         // A run through Steam is about Steam: what it says must not be what the limit cuts off.
-        val throughSteam = "gamedeck-wait.exe" in started || "steam.exe" in started
+        val throughSteam = "gamedeck-wait.exe" in started || "gamedeck-host.exe" in started || "steam.exe" in started
         if (throughSteam) steamLogs()
         section("Android", system.filter(TELLING::containsMatchIn).takeLast(LOGCAT_LINES))
         section("Log", log?.let { file -> tail(file, LOG_LINES, 160, ALIKE) { wanted(it) && !ERRORS.containsMatchIn(it) && !it.startsWith("gamedeck: ") } }.orEmpty())
@@ -342,7 +339,7 @@ object Report {
             refused.isNotEmpty() -> ", no light one as $refused"
             else -> ""
         }
-        return listOf("  script: ${state.ifEmpty { "nothing yet" }}${if (why.isEmpty()) "" else ", Valve's client for: $why"}$own") + logon + said.map { "  game: ${it.trim().take(200)}" }
+        return listOf("  script: ${state.ifEmpty { "nothing yet" }}${if (why.isEmpty()) "" else ", Valve's client for: $why"}$own") + SteamHost.report(context) + logon + said.map { "  game: ${it.trim().take(200)}" }
     }
 
     /**
@@ -364,7 +361,8 @@ object Report {
                 // What could be pages of the game's files in place of copies of them.
                 (if ((state["read"] ?: 0L) > 0) ", read ${state["read"]!! shr 10} MB in large pieces, ${(state["alike"] ?: 0L) shr 10} of it in step with the file" else "")
             lines += now.sum() to "  ${name.substringAfterLast('\\').substringAfterLast('/')}: ${now[0] shr 10} MB, " +
-                "${now[1] shr 10} compressed, ${now[2] shr 10} on the disk$way" + (if ((state["wrote"] ?: 0L) > 0) ", ${Savings.disk(state)}" else "") + Savings.paced(state).let { if (it.isEmpty()) "" else ", $it" }
+                "${now[1] shr 10} compressed, ${now[2] shr 10} on the disk$way" + (if ((state["wrote"] ?: 0L) > 0) ", ${Savings.disk(state)}" else "") + Savings.paced(state).let { if (it.isEmpty()) "" else ", $it" } +
+                Savings.taken(state).let { if (it.isEmpty()) "" else ", $it" }
         }
         if (lines.isEmpty()) return emptyList()
         val textures = Savings.ofTextures(context, appId)

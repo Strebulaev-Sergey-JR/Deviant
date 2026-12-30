@@ -386,6 +386,39 @@ static int paced_run(void)
     return failures != 0;
 }
 
+/* Memory that lies in the file from the start holds what is written, and gives the disk back. */
+static void try_backed(void)
+{
+    const size_t size = 8 * MB;
+    char *memory = mmap( NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0 );
+    size_t i;
+    int good = 1;
+
+    check( "large memory goes into the file", memory != MAP_FAILED && keeper_back( memory, size ) == 1 );
+    for (i = 0; i < size; i += 4096) if (memory[i]) good = 0;
+    check( "and is zeros at first", good );
+    for (i = 0; i < size; i += 4096) memory[i] = (char)(i / 4096 + 1);
+    msync( memory, size, MS_SYNC );
+    madvise( memory, size, MADV_DONTNEED );
+    for (i = 0; i < size; i += 4096) if (memory[i] != (char)(i / 4096 + 1)) good = 0;
+    check( "and holds what is written to it", good );
+    keeper_unback( memory, size / 2 );
+    keeper_punch();
+    for (i = 0; i < size; i += 4096) if (memory[i] != (i < size / 2 ? 0 : (char)(i / 4096 + 1))) good = 0;
+    check( "and lets go of what is given up, and of no more", good );
+    keeper_unback( memory + size / 2 + MB, MB );
+    keeper_punch();
+    for (i = 0; i < size; i += 4096)
+        if (memory[i] != (i < size / 2 || (i >= size / 2 + MB && i < size / 2 + 2 * MB) ? 0 : (char)(i / 4096 + 1))) good = 0;
+    check( "and of the middle of a stretch", good );
+    keeper_unback( memory, size );
+    keeper_punch();
+    for (i = 0; i < size; i += 4096) if (memory[i]) good = 0;
+    check( "and in the end of all of it", good );
+    munmap( memory, size );
+    check( "small memory stays as it is", !keeper_back( memory, 4096 ) );
+}
+
 int main( int argc, char **argv )
 {
     struct sigaction action = { .sa_sigaction = fault, .sa_flags = SA_SIGINFO };
@@ -403,6 +436,12 @@ int main( int argc, char **argv )
     sigaction( SIGSEGV, &action, NULL );
     if (argc > 2 && !strcmp( argv[2], "crowded" )) return crowded_run( seconds );
     if (argc > 2 && !strcmp( argv[2], "paced" )) return paced_run();
+    if (argc > 2 && !strcmp( argv[2], "backed" ))
+    {
+        keeper_start();
+        try_backed();
+        return failures != 0;
+    }
 
     never = take( NEVER, PROT_READ | PROT_WRITE );
     for (n = 0; n < NEVER * MB / 8; n++) ((uint64_t *)never)[n] = value( n );

@@ -205,6 +205,8 @@
     <string name="option_arguments">Opções de inicialização</string>
     <string name="option_steam">Recursos do Steam no jogo</string>
     <string name="option_steam_note">Conquistas, nuvem, jogo online</string>
+    <string name="option_steam_host">Steam sem janela (teste)</string>
+    <string name="option_steam_host_note">Só a biblioteca da Valve no lugar do cliente inteiro. Os jogos salvos no Steam Cloud não são sincronizados.</string>
     <string name="reset">Reset</string>
     <string name="option_reset">Restaurar ajustes</string>
     <string name="option_reset_question">Restaurar todos os ajustes de início deste jogo?</string>

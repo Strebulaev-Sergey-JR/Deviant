@@ -352,7 +352,9 @@ class Wine(
         private val OF_WINE = Regex("^([0-9a-f]{4}:|fsync: )")
 
         /** Libraries and programs that are not Windows' own, or not to be had at all. */
-        const val OVERRIDES = "winemenubuilder.exe=d"
+        // Steam's overlay puts itself into a game and into its drawing. A phone goes off under one game
+        // with Valve's client, and without it the client and playing with others stay as they were.
+        const val OVERRIDES = "winemenubuilder.exe=d;gameoverlayrenderer,gameoverlayrenderer64=d"
 
         /** The [store] of Steam's client, whose programs all games share. */
         const val STEAM = "steam"

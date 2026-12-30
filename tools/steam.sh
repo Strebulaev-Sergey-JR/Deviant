@@ -22,4 +22,7 @@ fi
 # Not a program of the command line, or Windows would open a console beside it.
 "$work/$TOOLCHAIN/bin/aarch64-w64-mingw32-clang" -Os -march=armv8-a -mno-outline-atomics -Wall -Wextra -static -s -mwindows \
   -ffunction-sections -fdata-sections -Wl,--gc-sections -o "$out/gamedeck-wait.exe" "$here/wait.c" -ladvapi32
+# The trial that hosts Valve's library, which is made for x86-64, and so is its host.
+"$work/$TOOLCHAIN/bin/x86_64-w64-mingw32-clang++" -Os -std=c++20 -fno-exceptions -fno-rtti -Wall -Wextra -static -s -mwindows \
+  -ffunction-sections -fdata-sections -Wl,--gc-sections -o "$out/gamedeck-host.exe" "$here/host.cpp" -ladvapi32
 ls -l "$out"

@@ -84,7 +84,7 @@ object SteamSignIn {
     /** For signing out of the app: the client must not stay signed in behind it. */
     fun forget(context: Context) {
         val prefix = Wine(context).prefix
-        for (name in listOf(LOCAL, USERS, DONE, SECRET)) File(prefix, name).delete()
+        for (name in listOf(LOCAL, USERS, DONE, SECRET, "drive_c/gamedeck-host-signin.txt")) File(prefix, name).delete()
     }
 
     private fun edit(file: File, root: String, change: (Vdf) -> Unit) {

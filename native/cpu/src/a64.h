@@ -206,6 +206,7 @@ struct Assembler : Words {
     void stlxp(Reg failed, Reg a, Reg b, Reg n) { put(0xC8208000u | rm(failed) | uint32_t(b) << 10 | rn(n) | a); }
     void nothing() { put(0xD503201Fu); }
     void barrier() { put(0xD5033BBFu); }
+    void pause() { put(0xD5033FDFu); }
     void barrierAfterLoad() { put(0xD50339BFu); }
     void barrierBeforeStore() { put(0xD5033ABFu); }
 

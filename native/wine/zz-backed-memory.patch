@@ -1,0 +1,79 @@
+Large memory may lie in a file from the start, for a phone that went off with the other ways.
+
+keeper.c, beside this, maps the file. Here it is told of plain memory that was just committed, and of
+memory that is given up.
+
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -1854,6 +1854,8 @@ static void unmap_area( void *start, size_t size )
+     struct reserved_area *area;
+     void *end;
+ 
++    keeper_unback( start, size );
++
+     assert( !((UINT_PTR)start & host_page_mask) );
+     size = ROUND_SIZE( 0, size, host_page_mask );
+ 
+@@ -3091,7 +3093,11 @@ static NTSTATUS decommit_pages( struct file_view *view, char *base, size_t size
+     }
+     else host_end = ROUND_ADDR( base + size, host_page_mask );
+ 
+-    if (host_start < host_end) anon_mmap_fixed( host_start, host_end - host_start, PROT_NONE, 0 );
++    if (host_start < host_end)
++    {
++        keeper_unback( host_start, host_end - host_start );
++        anon_mmap_fixed( host_start, host_end - host_start, PROT_NONE, 0 );
++    }
+     set_page_vprot_bits( base, size, 0, VPROT_COMMITTED );
+     if (host_start < host_end) kernel_writewatch_register_range( view, host_start, host_end - host_start );
+     return STATUS_SUCCESS;
+@@ -6211,6 +6217,21 @@ void virtual_set_large_address_space(void)
+ }
+ 
+ 
++/***********************************************************************
++ *           back_pages
++ *
++ * Plain memory that was just committed may lie in a file from the start, see keeper.c.
++ * virtual_mutex must be held by caller.
++ */
++static NTSTATUS back_pages( struct file_view *view, char *base, size_t size, ULONG protect )
++{
++    if (protect != PAGE_READWRITE || force_exec_prot || ((UINT_PTR)base | size) & host_page_mask) return STATUS_SUCCESS;
++    if (view->protect & (SEC_FILE | SEC_IMAGE | SEC_RESERVE | VPROT_SYSTEM | VPROT_PLACEHOLDER |
++                         VPROT_FREE_PLACEHOLDER | VPROT_WRITEWATCH | VPROT_NATIVE)) return STATUS_SUCCESS;
++    return keeper_back( base, size ) < 0 ? STATUS_NO_MEMORY : STATUS_SUCCESS;
++}
++
++
+ /***********************************************************************
+  *             allocate_virtual_memory
+  *
+@@ -6301,6 +6322,8 @@ static NTSTATUS allocate_virtual_memory( void **ret, SIZE_T *size_ptr, ULONG typ
+             {
+                 base = view->base;
+                 if (vprot & VPROT_EXEC || force_exec_prot) mprotect_range( base, size, 0, 0 );
++                if (type & MEM_COMMIT && !is_dos_memory) status = back_pages( view, base, size, protect );
++                if (status) delete_view( view );
+             }
+         }
+     }
+@@ -6314,7 +6337,17 @@ static NTSTATUS allocate_virtual_memory( void **ret, SIZE_T *size_ptr, ULONG typ
+         if (!(view = find_view( base, size ))) status = STATUS_NOT_MAPPED_VIEW;
+         else if (view->protect & SEC_FILE) status = STATUS_ALREADY_COMMITTED;
+         else if (view->protect & VPROT_FREE_PLACEHOLDER) status = STATUS_CONFLICTING_ADDRESSES;
+-        else if (!(status = set_protection( view, base, size, protect )) && (view->protect & SEC_RESERVE))
++        else
++        {
++            size_t done;
++            BOOL fresh = TRUE;  /* none of it was committed, so it holds nothing */
++
++            for (done = 0; fresh && done < size; done += page_size)
++                if (get_page_vprot( (char *)base + done ) & VPROT_COMMITTED) fresh = FALSE;
++            if (!(status = set_protection( view, base, size, protect )) && fresh)
++                status = back_pages( view, base, size, protect );
++        }
++        if (!status && view->protect & SEC_RESERVE)
+         {
+             SERVER_START_REQ( add_mapping_committed_range )
+             {

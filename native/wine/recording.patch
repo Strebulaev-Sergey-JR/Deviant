@@ -1,0 +1,215 @@
+Windows programs can record through the phone's microphone.
+
+There is one capture endpoint beside the render one, where Android gives a microphone at all: without
+leave to record there is none. The ring is filled by sound.c, which opens the microphone only between
+a stream's start and stop.
+
+--- a/dlls/wineaaudio.drv/aaudio.c
++++ b/dlls/wineaaudio.drv/aaudio.c
+@@ -284,16 +284,17 @@ static NTSTATUS aaudio_get_endpoint_ids(
+ 
+     params->default_idx = 0;
+ 
+-    if (params->flow == eCapture)
++    if (params->flow != eRender && params->flow != eCapture)
+     {
+         params->num = 0;
+-        params->result = S_OK;
++        params->result = E_INVALIDARG;
+         return STATUS_SUCCESS;
+     }
+-    if (params->flow != eRender)
++    /* Without leave to use the microphone Windows has none. */
++    if (params->flow == eCapture && !sound_microphone())
+     {
+         params->num = 0;
+-        params->result = E_INVALIDARG;
++        params->result = S_OK;
+         return STATUS_SUCCESS;
+     }
+ 
+@@ -328,7 +329,7 @@ static NTSTATUS aaudio_create_stream(voi
+     struct aaudio_stream *stream;
+     SIZE_T size;
+ 
+-    if (params->flow != eRender)
++    if (params->flow != eRender && params->flow != eCapture)
+     {
+         params->result = AUDCLNT_E_UNSUPPORTED_FORMAT;
+         return STATUS_SUCCESS;
+@@ -410,9 +411,10 @@ static NTSTATUS aaudio_create_stream(voi
+     config.period = stream->period_frames;
+     config.capacity = stream->bufsize_frames;
+     config.ring = stream->local_buffer;
++    config.record = stream->flow == eCapture;
+     if (!(stream->sound = sound_open(&config)))
+     {
+-        WARN("Android plays no %u Hz with %u channels\n", config.rate, config.channels);
++        WARN("Android has no stream for %u Hz with %u channels\n", config.rate, config.channels);
+         params->result = AUDCLNT_E_UNSUPPORTED_FORMAT;
+         goto fail;
+     }
+@@ -649,17 +651,89 @@ static NTSTATUS aaudio_release_render_bu
+     return STATUS_SUCCESS;
+ }
+ 
++/* A packet is one period, as on Windows. */
+ static NTSTATUS aaudio_get_capture_buffer(void *args)
+ {
+     struct get_capture_buffer_params *params = args;
+-    params->result = AUDCLNT_E_WRONG_ENDPOINT_TYPE;
++    struct aaudio_stream *stream = handle_get_stream(params->stream);
++    UINT32 held, offset, first, align;
++    LARGE_INTEGER stamp, freq;
++    UINT64 read;
++
++    pthread_mutex_lock(&stream->lock);
++
++    if (stream->flow != eCapture)
++        params->result = AUDCLNT_E_WRONG_ENDPOINT_TYPE;
++    else if (stream->getbuf_last)
++        params->result = AUDCLNT_E_OUT_OF_ORDER;
++    else if ((held = sound_held(stream->sound)) < stream->period_frames)
++    {
++        *params->frames = 0;
++        params->result = AUDCLNT_S_BUFFER_EMPTY;
++    }
++    else
++    {
++        read = sound_played(stream->sound);
++        offset = read % stream->bufsize_frames;
++        align = stream->fmt->nBlockAlign;
++
++        if (offset + stream->period_frames > stream->bufsize_frames)
++        {
++            first = stream->bufsize_frames - offset;
++            memcpy(stream->tmp_buffer, stream->local_buffer + offset * align, first * align);
++            memcpy(stream->tmp_buffer + first * align, stream->local_buffer,
++                   (stream->period_frames - first) * align);
++            *params->data = stream->tmp_buffer;
++        }
++        else
++            *params->data = stream->local_buffer + offset * align;
++
++        *params->frames = stream->period_frames;
++        *params->flags = sound_overran(stream->sound) ? AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY : 0;
++        if (params->devpos)
++            *params->devpos = read;
++        if (params->qpcpos)
++        {
++            /* In 100 ns, and of when the first of these frames was heard. */
++            NtQueryPerformanceCounter(&stamp, &freq);
++            *params->qpcpos = stamp.QuadPart / freq.QuadPart * 10000000 +
++                              stamp.QuadPart % freq.QuadPart * 10000000 / freq.QuadPart -
++                              (UINT64)held * 10000000 / stream->fmt->nSamplesPerSec;
++        }
++        stream->getbuf_last = stream->period_frames;
++        params->result = S_OK;
++    }
++
++    pthread_mutex_unlock(&stream->lock);
+     return STATUS_SUCCESS;
+ }
+ 
+ static NTSTATUS aaudio_release_capture_buffer(void *args)
+ {
+     struct release_capture_buffer_params *params = args;
+-    params->result = AUDCLNT_E_WRONG_ENDPOINT_TYPE;
++    struct aaudio_stream *stream = handle_get_stream(params->stream);
++
++    pthread_mutex_lock(&stream->lock);
++
++    if (stream->flow != eCapture)
++        params->result = AUDCLNT_E_WRONG_ENDPOINT_TYPE;
++    else if (!params->done)
++    {
++        stream->getbuf_last = 0;
++        params->result = S_OK;
++    }
++    else if (!stream->getbuf_last)
++        params->result = AUDCLNT_E_OUT_OF_ORDER;
++    else if (params->done != (UINT32)stream->getbuf_last)
++        params->result = AUDCLNT_E_INVALID_SIZE;
++    else
++    {
++        sound_read(stream->sound, params->done);
++        stream->getbuf_last = 0;
++        params->result = S_OK;
++    }
++
++    pthread_mutex_unlock(&stream->lock);
+     return STATUS_SUCCESS;
+ }
+ 
+@@ -667,7 +741,7 @@ static NTSTATUS aaudio_is_format_support
+ {
+     struct is_format_supported_params *params = args;
+ 
+-    if (params->flow != eRender)
++    if (params->flow != eRender && params->flow != eCapture)
+     {
+         params->result = AUDCLNT_E_UNSUPPORTED_FORMAT;
+         return STATUS_SUCCESS;
+@@ -681,22 +755,29 @@ static NTSTATUS aaudio_get_mix_format(vo
+ {
+     struct get_mix_format_params *params = args;
+     WAVEFORMATEXTENSIBLE *fmt = params->fmt;
++    const BOOL record = params->flow == eCapture;
++    const UINT32 rate = record ? sound_microphone() : sound_rate();
+ 
+-    if (params->flow != eRender)
++    if (params->flow != eRender && !record)
+     {
+         params->result = AUDCLNT_E_UNSUPPORTED_FORMAT;
+         return STATUS_SUCCESS;
+     }
++    if (!rate)
++    {
++        params->result = AUDCLNT_E_DEVICE_INVALIDATED;
++        return STATUS_SUCCESS;
++    }
+ 
+     fmt->Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
+-    fmt->Format.nChannels = 2;
+-    fmt->Format.nSamplesPerSec = sound_rate();
++    fmt->Format.nChannels = record ? 1 : 2;
++    fmt->Format.nSamplesPerSec = rate;
+     fmt->Format.wBitsPerSample = 32;
+     fmt->Format.nBlockAlign = (fmt->Format.wBitsPerSample * fmt->Format.nChannels) / 8;
+     fmt->Format.nAvgBytesPerSec = fmt->Format.nSamplesPerSec * fmt->Format.nBlockAlign;
+     fmt->Format.cbSize = sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX);
+     fmt->Samples.wValidBitsPerSample = 32;
+-    fmt->dwChannelMask = KSAUDIO_SPEAKER_STEREO;
++    fmt->dwChannelMask = record ? KSAUDIO_SPEAKER_MONO : KSAUDIO_SPEAKER_STEREO;
+     fmt->SubFormat = KSDATAFORMAT_SUBTYPE_IEEE_FLOAT;
+ 
+     params->result = S_OK;
+@@ -753,8 +834,16 @@ static NTSTATUS aaudio_get_current_paddi
+ static NTSTATUS aaudio_get_next_packet_size(void *args)
+ {
+     struct get_next_packet_size_params *params = args;
+-    *params->frames = 0;
+-    params->result = AUDCLNT_E_WRONG_ENDPOINT_TYPE;
++    struct aaudio_stream *stream = handle_get_stream(params->stream);
++
++    if (stream->flow != eCapture)
++    {
++        *params->frames = 0;
++        params->result = AUDCLNT_E_WRONG_ENDPOINT_TYPE;
++        return STATUS_SUCCESS;
++    }
++    *params->frames = sound_held(stream->sound) < stream->period_frames ? 0 : stream->period_frames;
++    params->result = S_OK;
+     return STATUS_SUCCESS;
+ }
+ 
+@@ -788,6 +877,9 @@ static NTSTATUS aaudio_get_position(void
+     pthread_mutex_lock(&stream->lock);
+ 
+     pos = sound_played(stream->sound);
++    /* The microphone is as far as what it has written, whether the program has taken it or not. */
++    if (stream->flow == eCapture)
++        pos += sound_held(stream->sound);
+     if (pos < stream->last_pos_frames)
+         pos = stream->last_pos_frames;
+     stream->last_pos_frames = pos;
