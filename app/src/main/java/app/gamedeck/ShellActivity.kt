@@ -27,6 +27,7 @@ import app.gamedeck.local.Imports
 import app.gamedeck.local.LocalLibrary
 import app.gamedeck.local.OwnFlow
 import app.gamedeck.local.OwnRules
+import app.gamedeck.play.Pace
 import app.gamedeck.play.AntiCheat
 import app.gamedeck.play.GameActivity
 import app.gamedeck.play.LaunchOptions
@@ -503,6 +504,7 @@ class ShellActivity : Activity() {
         // Read from the file's time, so before it goes.
         val broke = GameActivity.endedBadly(this)
         val memory = GameActivity.outOfMemory(this)
+        val lost = Pace.lost(Pace.chip(this))
         lastRun.delete()
         // A game the player left by its own menu is nothing to report.
         if (!broke) return
@@ -510,7 +512,7 @@ class ShellActivity : Activity() {
         val app = applicationContext
         kotlin.concurrent.thread { Report.keepBad(app) }
         val dialog = AlertDialog.Builder(this)
-            .setMessage(getString(if (memory) R.string.closed_for_memory else R.string.closed_early, name))
+            .setMessage(if (lost) getString(R.string.failed_chip) else getString(if (memory) R.string.closed_for_memory else R.string.closed_early, name))
             .setNeutralButton(R.string.send_report) { _, _ -> Report.send(this, name) }
             .setNegativeButton(R.string.close, null)
         val appId = ran.substringBefore('\n').toIntOrNull()

@@ -55,6 +55,7 @@ struct Translated {
     bool dualSourceReady = false; // writes exactly what blending with two inputs needs
     bool streamOutput = false;
     bool simplified = false;      // the shader is not the game's, see TranslateOptions::simple
+    const char* kept = "";        // why a long one that was to be is the game's all the same
     uint8_t geometryInput = 0;
 };
 

@@ -731,8 +731,13 @@ class GameActivity : Activity(), Desktop.Events {
         runOnUiThread {
             // Says nothing for or against the parts of ours that the game had.
             trial?.left()
-            fail(getString(R.string.failed_chip), said)
-            WinePrograms.signal(OsConstants.SIGKILL)
+            Log.e(TAG, said)
+            // Said by the app, which lives on: this process may go with its programs, screen and all.
+            startActivity(
+                Intent(this, ShellActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+            leave()
         }
     }
 
@@ -1415,6 +1420,7 @@ class GameActivity : Activity(), Desktop.Events {
         fun endedBadly(context: Context): Boolean {
             // One of which nothing was ever seen has not been played.
             if (!windowMark(context).isFile) return true
+            if (Pace.lost(Pace.chip(context))) return true
             // Nothing else is left of a phone that went off in a game.
             if (Flight.cutOff(context)) return true
             val began = lastRun(context).lastModified()

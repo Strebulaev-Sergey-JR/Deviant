@@ -1060,9 +1060,9 @@ private:
         if (in_.stage == Stage::Domain) s.capability(Capability::Tessellation);
 
         Id body = beginFunction();
-        if (const Instruction* look = baseLook()) {
+        if (const Look look = baseLook(out); look.at) {
             out.simplified = true;
-            simpleBody(*look);
+            simpleBody(look);
             if (!error_.empty()) return;
         } else {
             for (auto& i : in_.code) {
@@ -1090,32 +1090,112 @@ private:
 
     // ================ Simple materials ================
 
+    // The look at a texture that stands for a material, and what has to be worked out for the place it is at.
+    struct Look {
+        const Instruction* at = nullptr;
+        std::vector<const Instruction*> first;
+    };
+
+    // What works out [lanes] of a register before the instruction [end], in the order the game has it, from what
+    // comes from the vertices and the game's numbers alone. False when that takes more: another look, a way that
+    // is not always gone, or a place on the screen.
+    bool workedOut(size_t end, uint32_t reg, uint8_t lanes, std::vector<const Instruction*>& first) const {
+        std::map<uint32_t, uint8_t> wanted{{reg, lanes}};
+        std::vector<int> depth(end);
+        int deep = 0;
+        for (size_t n = 0; n < end; n++) {
+            const Op op = in_.code[n].op;
+            if (op == OP_ENDIF || op == OP_ENDLOOP || op == OP_ENDSWITCH) deep--;
+            depth[n] = deep;
+            if (op == OP_IF || op == OP_LOOP || op == OP_SWITCH) deep++;
+        }
+        for (size_t n = end; n-- && !wanted.empty();) {
+            const Instruction& i = in_.code[n];
+            const auto& a = i.operands;
+            if (a.empty() || a[0].type != REG_TEMP) continue;
+            auto at = wanted.find(a[0].index[0].base);
+            if (at == wanted.end() || !(a[0].mask & at->second)) continue;
+            // How many lanes of each source count: as many as of the result, but for a product of rows.
+            const int row = i.op == OP_DP2 ? 2 : i.op == OP_DP3 ? 3 : i.op == OP_DP4 ? 4 : 0;
+            switch (i.op) {
+            case OP_MOV: case OP_MOVC: case OP_ADD: case OP_MUL: case OP_MAD: case OP_DIV: case OP_FRC: case OP_ROUND_NI:
+            case OP_ROUND_NE: case OP_ROUND_PI: case OP_ROUND_Z: case OP_MAX: case OP_MIN: case OP_SQRT: case OP_RSQ:
+            case OP_DP2: case OP_DP3: case OP_DP4: break;
+            default: return false;
+            }
+            if (depth[n]) return false;
+            const uint8_t made = a[0].mask & at->second;
+            if (!(at->second &= ~a[0].mask)) wanted.erase(at);
+            for (size_t k = 1; k < a.size(); k++) {
+                const Operand& o = a[k];
+                if (o.type == REG_IMM32) continue;
+                for (auto& index : o.index)
+                    if (index.relative) return false;
+                if (o.type == REG_CONSTANT_BUFFER) continue;
+                if (o.type == REG_INPUT) {
+                    if (onScreen(o.index[0].base)) return false;
+                    continue;
+                }
+                if (o.type != REG_TEMP) return false;
+                for (int lane = 0; lane < 4; lane++)
+                    if (row ? lane < row : made >> lane & 1) wanted[o.index[0].base] |= uint8_t(1 << (o.components == 4 ? o.swizzle[lane] : 0));
+            }
+            first.insert(first.begin(), &i);
+        }
+        return wanted.empty();
+    }
+    bool onScreen(uint32_t reg) const {
+        for (auto& e : pixelInputs_)
+            if (e.reg == reg && e.value == SV_POSITION) return true;
+        return false;
+    }
+
     // Where the shader of a material is long, the look it takes at what is most likely the surface's own
-    // colour: the first at a flat texture, for three channels or more, at a place that comes ready from the
-    // vertices. Null for every other shader, which is left as it is.
-    const Instruction* baseLook() {
+    // colour: at a flat texture, for three channels or more, at a place that comes from the vertices. One that
+    // is looked at once or twice, not the many times of a shadow, and at a place that takes little to work out.
+    Look baseLook(Translated& out) {
         constexpr size_t LONG = 250;  // instructions, with what is declared
-        if (!options_.simple || in_.stage != Stage::Pixel || in_.code.size() < LONG || !outputVar_) return nullptr;
+        if (!options_.simple || in_.stage != Stage::Pixel || in_.code.size() < LONG) return {};
+        const auto keep = [&](const char* why) {
+            out.kept = why;
+            return Look();
+        };
         // One picture of colours and nothing besides: else others count on what else it makes.
-        if (in_.outputs.size() != 1 || in_.outputs[0].reg != 0 || in_.outputs[0].componentType != 3 || !uavs_.empty()) return nullptr;
+        if (!outputVar_ || in_.outputs.size() != 1 || in_.outputs[0].reg != 0 || in_.outputs[0].componentType != 3) return keep("-out");
+        if (!uavs_.empty()) return keep("-uav");
         // A material is told where its surface is and which way it faces. What fills the screen is told less.
         size_t told = 0;
         for (auto& e : pixelInputs_) told += !e.value;
-        if (told < 3) return nullptr;
-        for (auto& i : in_.code) {
-            if ((i.op != OP_SAMPLE && i.op != OP_SAMPLE_B) || i.operands.size() < 4) continue;
+        if (told < 3) return keep("-few");
+        std::map<uint32_t, int> looks;
+        for (auto& i : in_.code)
+            if ((i.op == OP_SAMPLE || i.op == OP_SAMPLE_B || i.op == OP_SAMPLE_L || i.op == OP_SAMPLE_D) && i.operands.size() > 2)
+                looks[i.operands[2].index[0].base]++;
+        Look best;
+        for (size_t n = 0; n < in_.code.size(); n++) {
+            const Instruction& i = in_.code[n];
             const auto& a = i.operands;
-            if (a[1].type != REG_INPUT || a[1].index[0].relative || lanesOf(a[0].mask).n < 3 || a[2].type != REG_RESOURCE) continue;
-            auto at = textures_.find(a[2].index[0].base);
-            if (at == textures_.end() || at->second.raw || at->second.dim != DIM_2D || at->second.kind != F) continue;
-            if (!samplers_.count(a[3].index[0].base)) continue;
-            return &i;
+            if ((i.op != OP_SAMPLE && i.op != OP_SAMPLE_B) || a.size() < 4) continue;
+            if (lanesOf(a[0].mask).n < 3 || a[2].type != REG_RESOURCE || looks[a[2].index[0].base] > 2) continue;
+            auto t = textures_.find(a[2].index[0].base);
+            if (t == textures_.end() || t->second.raw || t->second.dim != DIM_2D || t->second.kind != F) continue;
+            if (!samplers_.count(a[3].index[0].base) || a[1].index[0].relative) continue;
+            Look one;
+            one.at = &i;
+            if (a[1].type == REG_INPUT) {
+                if (onScreen(a[1].index[0].base)) continue;
+            } else if (a[1].type != REG_TEMP ||
+                       !workedOut(n, a[1].index[0].base, uint8_t(1 << a[1].swizzle[0] | 1 << a[1].swizzle[1]), one.first)) {
+                continue;
+            }
+            if (!best.at || one.first.size() < best.first.size()) best = std::move(one);
         }
-        return nullptr;
+        return best.at ? best : keep("-look");
     }
 
-    void simpleBody(const Instruction& look) {
-        const auto& a = look.operands;
+    void simpleBody(const Look& look) {
+        for (const Instruction* i : look.first) instruction(*i);
+        const auto& a = look.at->operands;
         Texture* t = texture(a[2]);
         if (!t) return;
         Id image = sampled(*t, a[3]);
