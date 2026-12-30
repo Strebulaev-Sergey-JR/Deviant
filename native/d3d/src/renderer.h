@@ -392,7 +392,6 @@ private:
     std::string computes_;
     const void* computed_ = nullptr;
     void shaderRan(std::string& to, ShaderCode& code);
-    uint32_t suspects_ = 0;  // draws left out on trial, see turnedOff
     // Why the pass that is open is about to end, for the report. Null where the game has turned to other targets,
     // or the frame is over.
     const char* ending_ = nullptr;
