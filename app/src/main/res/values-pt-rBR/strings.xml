@@ -283,6 +283,7 @@
         <item>Máxima</item>
         <item>800×600</item>
         <item>Muito baixa (360p)</item>
+        <item>Mínima (270p)</item>
     </string-array>
     <string-array name="frame_limits">
         <item>Como no jogo</item>
@@ -375,6 +376,7 @@
         <item>Toda a nitidez da tela</item>
         <item>Para jogos antigos</item>
         <item>A mais rápida, borrada</item>
+        <item>Ainda mais rápida, texto pequeno difícil de ler</item>
     </string-array>
     <string-array name="frame_limit_notes">
         <item>O próprio jogo define os quadros por segundo</item>

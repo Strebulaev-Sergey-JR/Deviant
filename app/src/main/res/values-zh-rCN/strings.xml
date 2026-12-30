@@ -283,6 +283,7 @@
         <item>最高</item>
         <item>800×600</item>
         <item>极低（360p）</item>
+        <item>最低（270p）</item>
     </string-array>
     <string-array name="frame_limits">
         <item>与游戏一致</item>
@@ -375,6 +376,7 @@
         <item>屏幕的完整清晰度</item>
         <item>适合老游戏</item>
         <item>最快，画面模糊</item>
+        <item>更快，小字难以辨认</item>
     </string-array>
     <string-array name="frame_limit_notes">
         <item>帧率由游戏决定</item>

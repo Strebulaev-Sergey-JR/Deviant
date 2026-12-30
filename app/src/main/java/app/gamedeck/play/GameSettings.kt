@@ -34,7 +34,7 @@ enum class Preset {
     }
 }
 
-enum class Screen { AUTO, LOW, HIGH, NATIVE, CLASSIC, TINY }
+enum class Screen { AUTO, LOW, HIGH, NATIVE, CLASSIC, TINY, LEAST }
 
 enum class FrameLimit(val value: String?) { GAME(null), DISPLAY("screen"), SIXTY("60"), THIRTY("30") }
 

@@ -283,6 +283,7 @@
         <item>최고</item>
         <item>800×600</item>
         <item>매우 낮음 (360p)</item>
+        <item>최저 (270p)</item>
     </string-array>
     <string-array name="frame_limits">
         <item>게임 설정대로</item>
@@ -375,6 +376,7 @@
         <item>화면 그대로의 선명도</item>
         <item>옛날 게임용</item>
         <item>가장 빠름, 흐릿함</item>
+        <item>더 빠름, 작은 글자는 읽기 어려움</item>
     </string-array>
     <string-array name="frame_limit_notes">
         <item>프레임 속도는 게임이 정합니다</item>

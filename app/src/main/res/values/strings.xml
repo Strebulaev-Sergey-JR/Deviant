@@ -287,6 +287,7 @@
         <item>Native</item>
         <item>800×600</item>
         <item>Very low (360p)</item>
+        <item>Lowest (270p)</item>
     </string-array>
     <string-array name="frame_limits">
         <item>As in the game</item>
@@ -380,6 +381,7 @@
         <item>Full screen resolution</item>
         <item>For old games, 4:3</item>
         <item>Fastest, blurry</item>
+        <item>Faster still, small text hard to read</item>
     </string-array>
     <string-array name="frame_limit_notes">
         <item>The game sets its own frame rate</item>

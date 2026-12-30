@@ -515,6 +515,7 @@ class GameActivity : Activity(), Desktop.Events {
             Screen.AUTO -> autoLines(this)
             Screen.LOW -> 540
             Screen.TINY -> 360
+            Screen.LEAST -> 270
             Screen.HIGH -> 1080
             Screen.NATIVE -> height
             Screen.CLASSIC -> return 800 to 600

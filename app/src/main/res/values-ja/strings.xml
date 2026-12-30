@@ -283,6 +283,7 @@
         <item>最高</item>
         <item>800×600</item>
         <item>最低（360p）</item>
+        <item>最小（270p）</item>
     </string-array>
     <string-array name="frame_limits">
         <item>ゲームに合わせる</item>
@@ -375,6 +376,7 @@
         <item>画面そのままの鮮明さ</item>
         <item>古いゲーム向け</item>
         <item>最速、ぼやけます</item>
+        <item>さらに高速、小さい文字は読みにくい</item>
     </string-array>
     <string-array name="frame_limit_notes">
         <item>フレームレートはゲームが決めます</item>

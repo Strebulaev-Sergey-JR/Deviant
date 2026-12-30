@@ -283,6 +283,7 @@
         <item>Maximale</item>
         <item>800×600</item>
         <item>Très basse (360p)</item>
+        <item>Minimale (270p)</item>
     </string-array>
     <string-array name="frame_limits">
         <item>Comme dans le jeu</item>
@@ -375,6 +376,7 @@
         <item>Toute la netteté de l’écran</item>
         <item>Pour les vieux jeux</item>
         <item>La plus rapide, floue</item>
+        <item>Encore plus rapide, petit texte peu lisible</item>
     </string-array>
     <string-array name="frame_limit_notes">
         <item>Le jeu fixe lui-même sa fréquence d’images</item>

@@ -283,6 +283,7 @@
         <item>En yüksek</item>
         <item>800×600</item>
         <item>Çok düşük (360p)</item>
+        <item>En düşük (270p)</item>
     </string-array>
     <string-array name="frame_limits">
         <item>Oyundaki gibi</item>
@@ -375,6 +376,7 @@
         <item>Ekranın tam netliği</item>
         <item>Eski oyunlar için</item>
         <item>En hızlısı, bulanık</item>
+        <item>Daha da hızlı, küçük yazılar zor okunur</item>
     </string-array>
     <string-array name="frame_limit_notes">
         <item>Kare hızını oyun kendisi belirler</item>
