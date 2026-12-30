@@ -1060,9 +1060,9 @@ private:
         if (in_.stage == Stage::Domain) s.capability(Capability::Tessellation);
 
         Id body = beginFunction();
-        if (const Look look = baseLook(out); look.at) {
+        if (const std::vector<Look> looks = baseLooks(out); !looks.empty()) {
             out.simplified = true;
-            simpleBody(look);
+            simpleBody(looks);
             if (!error_.empty()) return;
         } else {
             for (auto& i : in_.code) {
@@ -1153,12 +1153,13 @@ private:
     // Where the shader of a material is long, the look it takes at what is most likely the surface's own
     // colour: at a flat texture, for three channels or more, at a place that comes from the vertices. One that
     // is looked at once or twice, not the many times of a shadow, and at a place that takes little to work out.
-    Look baseLook(Translated& out) {
+    std::vector<Look> baseLooks(Translated& out) {
         constexpr size_t LONG = 250;  // instructions, with what is declared
         if (!options_.simple || in_.stage != Stage::Pixel || in_.code.size() < LONG) return {};
+        constexpr size_t MOST = 4;  // textures to choose among
         const auto keep = [&](const char* why) {
             out.kept = why;
-            return Look();
+            return std::vector<Look>();
         };
         // One picture of colours and nothing besides: else others count on what else it makes.
         if (!outputVar_ || in_.outputs.size() != 1 || in_.outputs[0].reg != 0 || in_.outputs[0].componentType != 3) return keep("-out");
@@ -1171,7 +1172,8 @@ private:
         for (auto& i : in_.code)
             if ((i.op == OP_SAMPLE || i.op == OP_SAMPLE_B || i.op == OP_SAMPLE_L || i.op == OP_SAMPLE_D) && i.operands.size() > 2)
                 looks[i.operands[2].index[0].base]++;
-        Look best;
+        std::vector<Look> found;
+        std::set<uint32_t> taken;
         for (size_t n = 0; n < in_.code.size(); n++) {
             const Instruction& i = in_.code[n];
             const auto& a = i.operands;
@@ -1188,18 +1190,81 @@ private:
                        !workedOut(n, a[1].index[0].base, uint8_t(1 << a[1].swizzle[0] | 1 << a[1].swizzle[1]), one.first)) {
                 continue;
             }
-            if (!best.at || one.first.size() < best.first.size()) best = std::move(one);
+            // A place that was divided for is most likely one on the screen, worked out by the vertices.
+            if (std::any_of(one.first.begin(), one.first.end(), [](auto* i) { return i->op == OP_DIV; })) continue;
+            if (taken.insert(a[2].index[0].base).second) found.push_back(std::move(one));
         }
-        return best.at ? best : keep("-look");
+        if (found.empty()) return keep("-look");
+        std::stable_sort(found.begin(), found.end(), [](auto& a, auto& b) { return a.first.size() < b.first.size(); });
+        if (found.size() > MOST) found.resize(MOST);
+        return found;
     }
 
-    void simpleBody(const Look& look) {
-        for (const Instruction* i : look.first) instruction(*i);
-        const auto& a = look.at->operands;
-        Texture* t = texture(a[2]);
-        if (!t) return;
-        Id image = sampled(*t, a[3]);
-        Id colour = s.op(O::OpImageSampleImplicitLod, tVec4(), {image, read(a[1], first(2), F).id});
+    // The game's own number that the look is multiplied by, as its colour: where it first is.
+    const Instruction* tinted(const Instruction& look, size_t& number) const {
+        const uint32_t made = look.operands[0].index[0].base;
+        if (look.operands[0].type != REG_TEMP) return nullptr;
+        for (size_t n = size_t(&look - in_.code.data()) + 1; n < in_.code.size(); n++) {
+            const Instruction& i = in_.code[n];
+            const auto& a = i.operands;
+            if (i.op == OP_MUL && a.size() == 3 && lanesOf(a[0].mask).n >= 3)
+                for (size_t k = 1; k < 3; k++) {
+                    const Operand& other = a[3 - k];
+                    if (a[k].type == REG_TEMP && a[k].index[0].base == made && other.type == REG_CONSTANT_BUFFER && !other.index[0].relative && !other.index[1].relative) {
+                        number = 3 - k;
+                        return &i;
+                    }
+                }
+            // Written over before that: what comes later is not the look any more.
+            if (!a.empty() && a[0].type == REG_TEMP && a[0].index[0].base == made && (a[0].mask & 7)) return nullptr;
+        }
+        return nullptr;
+    }
+
+    // Which of the textures is the surface's own is told by their sizes, as the game has them bound: where it
+    // has none for something it gives one of a single point, and the colour of a surface is mostly the largest.
+    void simpleBody(const std::vector<Look>& looks) {
+        Id colour = 0, most = 0, tint = 0;
+        for (const Look& look : looks) {
+            for (const Instruction* i : look.first) instruction(*i);
+            const auto& a = look.at->operands;
+            Texture* t = texture(a[2]);
+            if (!t) return;
+            Id image = sampled(*t, a[3]);
+            Id seen = s.op(O::OpImageSampleImplicitLod, tVec4(), {image, read(a[1], first(2), F).id});
+            // With the number that goes with this texture, a plain one gives the colour it stands for.
+            Id by = s.composite(tVec4(), {s.f32(1), s.f32(1), s.f32(1), s.f32(1)});
+            size_t number = 0;
+            if (const Instruction* mul = tinted(*look.at, number)) {
+                Value v = read(mul->operands[number], lanesOf(mul->operands[0].mask), F);
+                Id parts[3], any = 0;
+                for (uint32_t k = 0; k < 3; k++) {
+                    parts[k] = s.math(GLSLstd450NClamp, s.tF32(), {part(v, int(k)), s.f32(0), s.f32(1)});
+                    Id seenIt = s.op(O::OpFOrdGreaterThan, s.tBool(), {parts[k], s.f32(0.05f)});
+                    any = any ? s.op(O::OpLogicalOr, s.tBool(), {any, seenIt}) : seenIt;
+                }
+                // One that is nothing is a glow that is switched off, not a colour.
+                Id own = s.composite(tVec4(), {parts[0], parts[1], parts[2], s.f32(1)});
+                by = s.op(O::OpSelect, tVec4(), {s.composite(s.tBool(4), {any, any, any, any}), own, by});
+            }
+            if (looks.size() == 1) {
+                colour = seen, tint = by;
+                break;
+            }
+            s.capability(Capability::ImageQuery);
+            Id size = s.op(O::OpImageQuerySizeLod, s.tI32(2), {load(t->imageType, t->variable), s.i32(0)});
+            Id area = s.op(O::OpIMul, s.tI32(), {s.op(O::OpCompositeExtract, s.tI32(), {size, 0}), s.op(O::OpCompositeExtract, s.tI32(), {size, 1})});
+            if (!colour) {
+                colour = seen, tint = by, most = area;
+                continue;
+            }
+            Id larger = s.op(O::OpSGreaterThan, s.tBool(), {area, most});
+            Id each = s.composite(s.tBool(4), {larger, larger, larger, larger});
+            colour = s.op(O::OpSelect, tVec4(), {each, seen, colour});
+            tint = s.op(O::OpSelect, tVec4(), {each, by, tint});
+            most = s.op(O::OpSelect, s.tI32(), {larger, area, most});
+        }
+        colour = s.op(O::OpFMul, tVec4(), {colour, tint});
         // Leaves, fences and hair are cut out of flat pieces, by how opaque the texture says they are.
         if (std::any_of(in_.code.begin(), in_.code.end(), [](auto& i) { return i.op == OP_DISCARD; })) {
             s.capability(Capability::DemoteToHelperInvocation);
