@@ -100,8 +100,9 @@ object Measured {
      * who the player is. False where there is nothing that was measured.
      */
     fun pack(context: Context, to: File, clean: (String) -> String): Boolean {
-        if (!Pace.detailed(context)) return false
-        val files = listOf(Measure.events(context)) +
+        val lost = ChipLost.file(context)
+        if (!Pace.detailed(context) && !lost.isFile) return false
+        val files = listOf(Measure.events(context), lost, File(context.filesDir, "course")) +
             NAMES.flatMap { listOf(Sampler.file(context, it).path + ".old", Sampler.file(context, it).path) }.map(::File)
         if (files.none { it.isFile }) return false
         return try {

@@ -245,6 +245,7 @@
     <string name="step_steam_update">Updating Steam… %1$d%%</string>
     <string name="steam_asks">Steam did not take the sign-in, so the game starts without it. If this happens again, sign out of the app and in again.</string>
     <string name="steam_alone">Steam did not answer, so the game starts without it.</string>
+    <string name="chip_lost">The graphics chip stopped answering, so the game has no picture any more. Quit it and start it again, and send a report.</string>
     <string name="not_owned">Steam says that your account does not own this game.</string>
     <string name="plays_elsewhere">Your account is playing on another device. Close the game there first.</string>
     <string name="closing">Closing the game…</string>

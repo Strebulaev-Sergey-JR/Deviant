@@ -241,6 +241,7 @@
     <string name="step_steam_update">Steam を更新中… %1$d%%</string>
     <string name="steam_asks">Steam にサインインできなかったため、Steam なしで起動します。繰り返す場合は、アプリでサインアウトして再度サインインしてください。</string>
     <string name="steam_alone">Steam が応答しないため、Steam なしで起動します。</string>
+    <string name="chip_lost">グラフィックチップが応答しなくなったため、ゲームの画面が表示されなくなりました。ゲームを終了して起動し直し、レポートを送信してください。</string>
     <string name="not_owned">Steam によると、このアカウントはこのゲームを所有していません。</string>
     <string name="plays_elsewhere">このアカウントは別の端末でプレイ中です。先にそちらのゲームを終了してください。</string>
     <string name="closing">ゲームを終了しています…</string>

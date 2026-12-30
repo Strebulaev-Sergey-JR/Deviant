@@ -241,6 +241,7 @@
     <string name="step_steam_update">Steam güncelleniyor… %%%1$d</string>
     <string name="steam_asks">Steam girişi kabul etmedi, oyun onsuz başlıyor. Tekrar olursa uygulamadan çıkış yapıp yeniden girin.</string>
     <string name="steam_alone">Steam yanıt vermedi, oyun onsuz başlıyor.</string>
+    <string name="chip_lost">Grafik yongası yanıt vermeyi bıraktı, bu yüzden oyunda artık görüntü yok. Oyundan çıkıp yeniden başlatın ve bir rapor gönderin.</string>
     <string name="not_owned">Steam’e göre hesabınız bu oyuna sahip değil.</string>
     <string name="plays_elsewhere">Hesabınızla başka bir cihazda oynanıyor. Önce oyunu orada kapatın.</string>
     <string name="closing">Oyun kapatılıyor…</string>

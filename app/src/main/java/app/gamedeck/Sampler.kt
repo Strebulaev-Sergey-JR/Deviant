@@ -15,7 +15,9 @@ import android.system.OsConstants
 import android.view.Display
 import app.gamedeck.play.Pace
 import java.io.BufferedWriter
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -52,6 +54,9 @@ class Sampler private constructor(
     private val began = SystemClock.elapsedRealtime()
     private var before = HashMap<Int, Before>()
     private var lastFrame = 0L
+    private var sampled = 0
+    private val bytes = ByteArray(8192)
+    private val gathered = ByteArrayOutputStream()
     private val meters = HashMap<String, Long>()
     /** The kernel counts the time of threads in these a second. */
     private val ticks = Os.sysconf(OsConstants._SC_CLK_TCK)
@@ -127,7 +132,8 @@ class Sampler private constructor(
         val clock = read("$CHIP/gpuclk")
         if (clock.isNotEmpty()) out.line("G", t, clock, read("$CHIP/gpu_busy_percentage"))
         memory(out, t)
-        heat(out, t)
+        // Heat and battery change slowly, and asking Android for them costs.
+        if (sampled++ % HEAT_EVERY == 0) heat(out, t)
         pressure(out, t)
         processes(out, t)
         frames?.invoke()?.takeIf { it.isNotEmpty() }?.let { times ->
@@ -181,7 +187,9 @@ class Sampler private constructor(
         val now = HashMap<Int, Before>()
         for (process in File("/proc").list().orEmpty()) {
             val pid = process.toIntOrNull() ?: continue
-            val command = read("/proc/$pid/cmdline").substringBefore('\u0000')
+            val words = read("/proc/$pid/cmdline").split('\u0000')
+            // Wine's programs are started by Android's linker, and their own name comes after it.
+            val command = words.firstOrNull { it.endsWith(".exe", ignoreCase = true) } ?: words.first()
             val status = read("/proc/$pid/status")
             // Those of other apps are not to be seen.
             if (status.isEmpty()) continue
@@ -196,16 +204,22 @@ class Sampler private constructor(
 
     private fun thread(out: BufferedWriter, t: Long, pid: Int, tid: Int, now: HashMap<Int, Before>) {
         val folder = "/proc/$pid/task/$tid"
+        // Nanoseconds at work, nanoseconds ready but with no core free, and how often it was given one.
+        val schedule = read("$folder/schedstat").split(' ').mapNotNull { it.toLongOrNull() }
+        val last = before[tid]
+        // Most threads sleep, and of those nothing more is read: there are hundreds of them.
+        if (last != null && schedule.size >= 3 && schedule[0] > 0 && schedule[0] - last.run < LEAST_RUN && schedule[1] - last.waited < LEAST_RUN) {
+            now[tid] = last
+            return
+        }
         val stat = read("$folder/stat")
         // The name is in brackets and may hold anything; what follows is counted from its end.
         val rest = stat.substringAfterLast(") ").split(' ')
         if (rest.size < 37) return
-        // Nanoseconds at work, nanoseconds ready but with no core free, and how often it was given one.
-        val schedule = read("$folder/schedstat").split(' ').mapNotNull { it.toLongOrNull() }
         val run = schedule.getOrNull(0) ?: (((rest[11].toLongOrNull() ?: 0L) + (rest[12].toLongOrNull() ?: 0L)) * 1_000_000_000 / ticks)
         val here = Before(run, schedule.getOrNull(1) ?: 0L, schedule.getOrNull(2) ?: 0L, rest[7].toLongOrNull() ?: 0L, rest[9].toLongOrNull() ?: 0L)
         now[tid] = here
-        val last = before[tid] ?: return
+        if (last == null) return
         val ran = here.run - last.run
         val waited = here.waited - last.waited
         val major = here.major - last.major
@@ -218,8 +232,17 @@ class Sampler private constructor(
 
     private fun tenths(nanos: Long) = "%.1f".format(Locale.US, nanos / 1e6)
 
+    /** Into the same room every time: thousands of these are read a minute. */
     private fun read(path: String) = try {
-        File(path).readText().trim()
+        gathered.reset()
+        FileInputStream(path).use { file ->
+            while (true) {
+                val count = file.read(bytes)
+                if (count < 0) break
+                gathered.write(bytes, 0, count)
+            }
+        }
+        gathered.toString("UTF-8").trim()
     } catch (e: IOException) {
         ""
     }
@@ -227,6 +250,7 @@ class Sampler private constructor(
     companion object {
         private const val EVERY = 1000L
         private const val LEAST_RUN = 500_000L
+        private const val HEAT_EVERY = 5
         private const val MOST = 32L * 1024 * 1024
         private const val CHIP = "/sys/class/kgsl/kgsl-3d0"
 

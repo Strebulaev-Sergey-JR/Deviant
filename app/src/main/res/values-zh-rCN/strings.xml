@@ -241,6 +241,7 @@
     <string name="step_steam_update">正在更新 Steam… %1$d%%</string>
     <string name="steam_asks">Steam 未接受登录，游戏将在没有 Steam 的情况下启动。如再次出现，请在应用中退出并重新登录。</string>
     <string name="steam_alone">Steam 没有响应，游戏将在没有 Steam 的情况下启动。</string>
+    <string name="chip_lost">图形芯片已停止响应，游戏无法再显示画面。请退出游戏后重新启动，并发送报告。</string>
     <string name="not_owned">Steam 表示您的账户未拥有此游戏。</string>
     <string name="plays_elsewhere">您的账户正在其他设备上玩游戏。请先在那里关闭游戏。</string>
     <string name="closing">正在关闭游戏…</string>

@@ -241,6 +241,7 @@
     <string name="step_steam_update">Aktualizowanie Steam… %1$d%%</string>
     <string name="steam_asks">Steam nie przyjął logowania, gra startuje bez niego. Jeśli to się powtórzy, wyloguj się z aplikacji i zaloguj ponownie.</string>
     <string name="steam_alone">Steam nie odpowiedział, gra startuje bez niego.</string>
+    <string name="chip_lost">Układ graficzny przestał odpowiadać, więc gra nie ma już obrazu. Zamknij ją, uruchom ponownie i wyślij raport.</string>
     <string name="not_owned">Steam podaje, że Twoje konto nie ma tej gry.</string>
     <string name="plays_elsewhere">Na Twoim koncie trwa gra na innym urządzeniu. Najpierw zamknij ją tam.</string>
     <string name="closing">Zamykanie gry…</string>

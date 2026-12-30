@@ -241,6 +241,7 @@
     <string name="step_steam_update">Actualizando Steam… %1$d%%</string>
     <string name="steam_asks">Steam no aceptó la sesión y el juego empieza sin él. Si se repite, cierra la sesión en la app y vuelve a entrar.</string>
     <string name="steam_alone">Steam no respondió y el juego empieza sin él.</string>
+    <string name="chip_lost">El chip gráfico ha dejado de responder, así que el juego ya no tiene imagen. Sal del juego, ábrelo de nuevo y envía un informe.</string>
     <string name="not_owned">Steam dice que tu cuenta no tiene este juego.</string>
     <string name="plays_elsewhere">Tu cuenta está jugando en otro dispositivo. Cierra antes el juego allí.</string>
     <string name="closing">Cerrando el juego…</string>

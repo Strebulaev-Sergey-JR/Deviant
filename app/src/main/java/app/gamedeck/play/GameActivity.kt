@@ -694,6 +694,7 @@ class GameActivity : Activity(), Desktop.Events {
     private fun watch() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
         val began = SystemClock.elapsedRealtime()
+        val chip = ChipLost(this, wine.log)
         while (true) {
             val seconds = (SystemClock.elapsedRealtime() - began) / 1000
             count()
@@ -706,6 +707,7 @@ class GameActivity : Activity(), Desktop.Events {
                 Report.sample(this, seconds, programs)
                 Course.sample(this, seconds, programs, appId)
                 Pace.sample(this, seconds)
+                if (shown && chip.look(seconds)) runOnUiThread(::chipLost)
                 presses.news()?.let { Report.pressed(this, it) }
                 if (rate.look()) runOnUiThread(::askForRate)
                 browser?.look(programs, steamState() == "signed")
@@ -717,6 +719,17 @@ class GameActivity : Activity(), Desktop.Events {
             val settled = seconds > SETTLED_AFTER && browser?.settled != false
             Thread.sleep(if (settled) SELDOM else OFTEN)
         }
+    }
+
+    /** Says why there is no picture any more, instead of leaving the player before a game that stands. */
+    private fun chipLost() {
+        if (isFinishing || isDestroyed || cancelled) return
+        Measure.mark(this, "game: graphics chip lost")
+        AlertDialog.Builder(this)
+            .setMessage(R.string.chip_lost)
+            .setPositiveButton(R.string.quit_game) { _, _ -> quit() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .showFullscreen()
     }
 
     /** From when the time on screen has not been counted yet, or 0 while the game is not on it. */

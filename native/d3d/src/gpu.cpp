@@ -269,12 +269,21 @@ void Gpu::refused(VkResult result) {
         Guard guard(queueLock);
         vk.DeviceWaitIdle(device);
     }
-    if (!lost.exchange(true)) log("the graphics chip took no more work: %d", result);
+    gone("it took no more work,", result);
+}
+
+// Said once, in words the app looks for, with the program that it is about.
+void Gpu::gone(const char* how, int result) {
+    if (lost.exchange(true)) return;
+    char path[MAX_PATH] = {};
+    GetModuleFileNameA(nullptr, path, sizeof path - 1);
+    const char* const name = strrchr(path, '\\');
+    log("the graphics chip is lost to %s: %s %d", name ? name + 1 : path, how, result);
 }
 
 uint64_t Gpu::completed() {
     uint64_t value = 0;
-    if (vk.GetSemaphoreCounterValue(device, timeline, &value) == VK_ERROR_DEVICE_LOST) lost = true;
+    if (vk.GetSemaphoreCounterValue(device, timeline, &value) == VK_ERROR_DEVICE_LOST) gone("asked how far it is,", VK_ERROR_DEVICE_LOST);
     if (lost) value = recording - 1;
     completed_ = value;
     return value;
@@ -291,7 +300,7 @@ bool Gpu::wait(uint64_t submission) {
     VkResult result;
     while ((result = vk.WaitSemaphores(device, &info, 10'000'000'000ull)) != VK_SUCCESS) {
         GD_LOG_SOME("the graphics chip does not answer: %d", result);
-        if (result == VK_ERROR_DEVICE_LOST) lost = true;
+        if (result == VK_ERROR_DEVICE_LOST) gone("while it was waited for,", result);
         // What was never submitted may never come.
         if (lost || submission >= recording) return false;
         if (result != VK_TIMEOUT) Sleep(10);
@@ -396,7 +405,7 @@ bool Gpu::waitFor(VkSemaphore semaphore, uint64_t value) {
     info.pValues = &value;
     const VkResult result = vk.WaitSemaphores(device, &info, ROOM_WAIT);
     if (result == VK_SUCCESS) return true;
-    if (result == VK_ERROR_DEVICE_LOST) lost = true;
+    if (result == VK_ERROR_DEVICE_LOST) gone("while memory was waited for,", result);
     gaveUp_++;
     GD_LOG_SOME("the graphics chip did not free memory in time: %d", result);
     return false;
@@ -605,7 +614,7 @@ void Gpu::submitted(uint64_t early) {
 
 uint64_t Gpu::earlyCompleted() {
     uint64_t value = 0;
-    if (vk.GetSemaphoreCounterValue(device, earlyTimeline, &value) == VK_ERROR_DEVICE_LOST) lost = true;
+    if (vk.GetSemaphoreCounterValue(device, earlyTimeline, &value) == VK_ERROR_DEVICE_LOST) gone("asked how far copying is,", VK_ERROR_DEVICE_LOST);
     return lost ? earlySent_.load() : value;
 }
 

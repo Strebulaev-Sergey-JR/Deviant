@@ -55,6 +55,9 @@ busy the processor, the graphics chip and the memory were, heat and battery, the
 programs and their threads, when each frame and touch came, and the end of the Windows log. Sign-in keys,
 Steam IDs and account names are removed from it in the same way. It goes only with **Send**.
 
+If the graphics chip stops answering in a game, the app keeps the last lines of its Android log from that
+moment, and the same file goes with the report, with or without the setting.
+
 Pictures and videos you attach are sent as they are: check that they show nothing you would not share.
 
 A report goes through a relay on Cloudflare, which uses your IP address to limit how often reports can

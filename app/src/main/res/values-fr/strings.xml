@@ -241,6 +241,7 @@
     <string name="step_steam_update">Mise à jour de Steam… %1$d%%</string>
     <string name="steam_asks">Steam n’a pas accepté la connexion, le jeu démarre sans lui. Si cela se répète, déconnectez-vous de l’appli puis reconnectez-vous.</string>
     <string name="steam_alone">Steam n’a pas répondu, le jeu démarre sans lui.</string>
+    <string name="chip_lost">La puce graphique ne répond plus : le jeu n’a plus d’image. Quittez-le, relancez-le et envoyez un rapport.</string>
     <string name="not_owned">Steam indique que votre compte ne possède pas ce jeu.</string>
     <string name="plays_elsewhere">Votre compte joue sur un autre appareil. Fermez d’abord le jeu là-bas.</string>
     <string name="closing">Fermeture du jeu…</string>

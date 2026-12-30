@@ -223,6 +223,8 @@ public:
     Mutex& queueLock;
     VkPipelineCache pipelineCache = VK_NULL_HANDLE;
     std::atomic<bool> lost = false;
+    // Sets it, and says so the first time.
+    void gone(const char* how, int result);
     // Whether there are images that other devices see as well.
     std::atomic<bool> shares = false;
     // The phone has hardly any memory to spare, as the store of textures last found it.

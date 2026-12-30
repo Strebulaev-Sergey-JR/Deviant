@@ -99,6 +99,7 @@ object Report {
         // What the last run's Direct3D said of itself is not this run's.
         File(Savings.textures(context, appId), "state").delete()
         Course.started(context)
+        ChipLost.file(context).delete()
         Pace.started(context)
     }
 
@@ -166,7 +167,7 @@ object Report {
         }
         val began = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date(command.lastModified()))
         val lines = listOf("  begun $began: ${command.written().substringAfter('\n').replace('\n', ' ').take(400)}") +
-            Flight.told(context, PHONE_LINES, CUT_LINES) + errors + Pace.told(context, PACE_LINES) +
+            Flight.told(context, PHONE_LINES, CUT_LINES) + ChipLost.lines(context) + errors + Pace.told(context, PACE_LINES) +
             Course.lines(context).takeLast(PHONE_LINES * 2) + samples(context).written().lines().takeLast(MEMORY_LINES)
         // Its first line says which run it was, so that it is not told twice.
         val all = lines.joinToString("\n").lines().filter { it.isNotBlank() }
@@ -240,6 +241,7 @@ object Report {
         section("Steam turned down", SteamException.turnedDown())
         // Why it ended and what went wrong come first: the end of a long report may not arrive.
         section("Ended", exits(context))
+        section("Graphics chip lost", ChipLost.lines(context))
         section("Phone during the run", Flight.told(context, PHONE_LINES, CUT_LINES))
         section("Crash", log?.let(::crash).orEmpty())
         section("Errors", log?.let { file -> tail(file, ERROR_LINES, 160, ALIKE) { ERRORS.containsMatchIn(it) && wanted(it) } }.orEmpty())
@@ -258,7 +260,9 @@ object Report {
         section("Our parts' memory", log?.let { file -> tail(file, PART_LINES, 400, alike = 2, kind = ::opening) { SIZED.containsMatchIn(it) && !DULL.containsMatchIn(it) && !DRIVERS.containsMatchIn(it) } }.orEmpty().map { "  " + it.removePrefix("gamedeck: ") })
         section("Buttons", presses(context).written().lines().filter { it.isNotBlank() }.take(PRESS_LINES))
         val appId = started.substringBefore('\n').toIntOrNull() ?: 0
-        section("Course", Course.lines(context))
+        // Its lines are long, and all of them go in the file of measurements: here the start and the end of them.
+        val course = Course.lines(context)
+        section("Course", (if (course.size <= 7) course else course.take(2) + course.takeLast(5)).map { it.take(700) })
         section("Memory", samples(context).written().lines().filter { it.isNotBlank() }.takeLast(MEMORY_LINES))
         section("Memory exactly", exactly(context, appId))
         section("Steam for this game", steamState(context, appId))
