@@ -131,13 +131,21 @@ std::deque<std::pair<uint64_t, std::string>> flights;
 bool newFlights = false, lostChip = false;
 
 // Kept short: a report has room for only so much.
-constexpr size_t FLIGHTS = 4, MOST_OF_ONE = 900;
+constexpr size_t FLIGHTS = 64, TOLD = 4, MOST_OF_ONE = 900;
 
 // With the lock held. The whole of it is on the disk when this returns: the phone may go off next.
 void writeFlights(const char* head, uint64_t done) {
     std::string text = head;
-    for (auto& [number, what] : flights)
-        if (number > done) text += "  submission " + std::to_string(number) + ":\n" + what;
+    size_t left = 0;
+    for (auto& [number, what] : flights) left += number > done;
+    // Of a chip that is gone the oldest that it had not finished tell where it stopped, else the newest.
+    size_t skip = !lostChip && left > TOLD ? left - TOLD : 0, told = 0;
+    for (auto& [number, what] : flights) {
+        if (number <= done) continue;
+        if (skip) skip--;
+        else if (told++ < TOLD) text += "  submission " + std::to_string(number) + ":\n" + what;
+    }
+    if (lostChip) text += "  " + std::to_string(left) + " unfinished in all\n";
     const std::string path = place().substr(0, place().rfind('\\')) + "\\chip";
     const HANDLE file = CreateFileA(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) return;

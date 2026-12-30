@@ -249,6 +249,7 @@ void Renderer::submit(VkSemaphore wait, VkSemaphore signal) {
     }
     if (!computes_.empty()) flight_ += "    computed with" + computes_ + "\n";
     meter::flies(number, std::exchange(flight_, {}));
+    long_ = 0;
     computes_.clear();
     computed_ = nullptr;
     // Within the lock: the numbers of early sends only grow.
@@ -2018,6 +2019,12 @@ void Renderer::setState() {
 bool Renderer::prepareDraw(bool indexed, uint32_t corners, uint32_t instances) {
     if (gpu.lost) return false;
     meter::count(meter::Draws);
+    // What is in the pass so far is stored, and the pass goes on from there in a submission of its own.
+    if (long_ >= PIECE && inPass_ && !towardsScreen_) {
+        ending_ = "piece";
+        endPass(false);
+        submit();
+    }
     if ((dirty_ & TARGETS) && inPass_) {
         bool same = passDepth_ == depth_.get();
         for (size_t i = 0; i < 8; i++) same &= passColors_[i] == colors_[i].get();
@@ -2148,6 +2155,7 @@ bool Renderer::prepareDraw(bool indexed, uint32_t corners, uint32_t instances) {
     Step& p = steps_[open_];
     p.draws++;
     p.doings++;
+    if (ShaderCode* code = stages_[int(Stage::Pixel)].code.get(); code && costOf(*code).instructions >= LONG_SHADER) long_++;
     if (ShaderCode* code = stages_[int(Stage::Pixel)].code.get(); code && code != p.pixel && p.pixels < 6 && meter::wanted()) {
         p.pixel = code;
         p.pixels++;

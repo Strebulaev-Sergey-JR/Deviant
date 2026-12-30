@@ -392,6 +392,10 @@ private:
     std::string computes_;
     const void* computed_ = nullptr;
     void shaderRan(std::string& to, ShaderCode& code);
+    // Draws with long pixel shaders since the last submission. A chip that is given too much of such work at
+    // once may be taken for one that hangs, so it goes out in pieces.
+    static constexpr uint32_t LONG_SHADER = 1000, PIECE = 24;
+    uint32_t long_ = 0;
     // Why the pass that is open is about to end, for the report. Null where the game has turned to other targets,
     // or the frame is over.
     const char* ending_ = nullptr;
