@@ -388,6 +388,7 @@ class GameActivity : Activity(), Desktop.Events {
         if (settings.smallTextures) variables["GAMEDECK_TEXTURE_SMALL"] = "1"
         if (settings.noShadows) variables["GAMEDECK_NO_SHADOWS"] = "1"
         if (settings.noGlow) variables["GAMEDECK_NO_GLOW"] = "1"
+        if (settings.simpleMaterials) variables["GAMEDECK_SIMPLE_MATERIALS"] = "1"
         settings.textures.skipped?.let { variables["GAMEDECK_TEXTURE_SKIP"] = it }
         settings.frameLimit.value?.let { variables["WINE_ANDROID_FRAME_RATE"] = it }
         variables["WINE_ANDROID_SCREEN_RATE"] = rate.forWindows.toString()

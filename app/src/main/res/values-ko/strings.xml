@@ -184,6 +184,8 @@
     <string name="option_save_memory_note">쓰지 않는 데이터를 저장공간으로 옮깁니다</string>
     <string name="option_small_textures">텍스처 압축</string>
     <string name="option_small_textures_note">램을 훨씬 적게 쓰고 화질은 거의 같습니다</string>
+    <string name="option_simple_materials">단순한 재질</string>
+    <string name="option_simple_materials_note">훨씬 빠름, 조명 없는 평면 화면</string>
     <string name="option_no_shadows">그림자 끄기</string>
     <string name="option_no_shadows_note">그래픽 칩 부담 감소</string>
     <string name="option_no_glow">빛 번짐 끄기</string>

@@ -18,6 +18,7 @@ enum class Preset {
             screen = d.screen, frameLimit = d.frameLimit, textures = d.textures, avx = d.avx, fastSync = d.fastSync, fastCores = d.fastCores,
             fastTranslation = d.fastTranslation, shortQueue = d.shortQueue, saveMemory = d.saveMemory,
             smallTextures = d.smallTextures, noShadows = d.noShadows, noGlow = d.noGlow,
+            simpleMaterials = d.simpleMaterials,
         )
         return when (this) {
             RECOMMENDED -> base
@@ -91,6 +92,8 @@ data class GameSettings(
     val noShadows: Boolean = false,
     /** Nor the smaller and smaller pictures that the glow around lights is made of. */
     val noGlow: Boolean = false,
+    /** Long shaders of materials give way to a look at one texture: far less work, and a flat picture. */
+    val simpleMaterials: Boolean = false,
     /** Start the Steam client first, for a game that asks for it. */
     val steam: Boolean = true,
     /** A trial: Valve's client library in place of the whole client, see [SteamHost]. */
@@ -125,6 +128,7 @@ data class GameSettings(
             .put("smallTextures", smallTextures)
             .put("noShadows", noShadows)
             .put("noGlow", noGlow)
+            .put("simpleMaterials", simpleMaterials)
         val file = file(context, appId)
         file.parentFile?.mkdirs()
         val next = File(file.path + ".new")
@@ -176,6 +180,7 @@ data class GameSettings(
                 smallTextures = json.optBoolean("smallTextures", true),
                 noShadows = json.optBoolean("noShadows"),
                 noGlow = json.optBoolean("noGlow"),
+                simpleMaterials = json.optBoolean("simpleMaterials"),
             )
         } catch (e: Exception) {
             GameSettings()

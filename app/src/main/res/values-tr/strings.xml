@@ -184,6 +184,8 @@
     <string name="option_save_memory_note">Kullanılmayanlar depolamaya taşınır</string>
     <string name="option_small_textures">Dokuları sıkıştır</string>
     <string name="option_small_textures_note">Çok daha az RAM, neredeyse aynı görüntü</string>
+    <string name="option_simple_materials">Basit malzemeler</string>
+    <string name="option_simple_materials_note">Çok daha hızlı, ışıksız düz görüntü</string>
     <string name="option_no_shadows">Gölgeleri kapat</string>
     <string name="option_no_shadows_note">Grafik çipine daha az iş</string>
     <string name="option_no_glow">Parıltıyı kapat</string>

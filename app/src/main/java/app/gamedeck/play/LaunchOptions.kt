@@ -108,6 +108,9 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         switch(R.drawable.ic_bars, R.string.option_fps, R.string.option_fps_note, { it.showFps }) { settings.copy(showFps = it) }
         switch(R.drawable.ic_chip, R.string.option_memory, R.string.option_memory_note, { it.showMemory }) { settings.copy(showMemory = it) }
 
+        switch(R.drawable.ic_picture, R.string.option_simple_materials, R.string.option_simple_materials_note, { it.simpleMaterials }) {
+            settings.copy(simpleMaterials = it)
+        }
         switch(R.drawable.ic_picture, R.string.option_no_shadows, R.string.option_no_shadows_note, { it.noShadows }) {
             settings.copy(noShadows = it)
         }

@@ -1060,9 +1060,15 @@ private:
         if (in_.stage == Stage::Domain) s.capability(Capability::Tessellation);
 
         Id body = beginFunction();
-        for (auto& i : in_.code) {
-            instruction(i);
+        if (const Instruction* look = baseLook()) {
+            out.simplified = true;
+            simpleBody(*look);
             if (!error_.empty()) return;
+        } else {
+            for (auto& i : in_.code) {
+                instruction(i);
+                if (!error_.empty()) return;
+            }
         }
         endFunction();
 
@@ -1080,6 +1086,56 @@ private:
         call(body);
         if (in_.stage != Stage::Geometry && in_.stage != Stage::Compute) sendOutputs(streams_ ? streams_->rasterized == ~0u ? 0 : streams_->rasterized : 0);
         endFunction();
+    }
+
+    // ================ Simple materials ================
+
+    // Where the shader of a material is long, the look it takes at what is most likely the surface's own
+    // colour: the first at a flat texture, for three channels or more, at a place that comes ready from the
+    // vertices. Null for every other shader, which is left as it is.
+    const Instruction* baseLook() {
+        constexpr size_t LONG = 250;  // instructions, with what is declared
+        if (!options_.simple || in_.stage != Stage::Pixel || in_.code.size() < LONG || !outputVar_) return nullptr;
+        // One picture of colours and nothing besides: else others count on what else it makes.
+        if (in_.outputs.size() != 1 || in_.outputs[0].reg != 0 || in_.outputs[0].componentType != 3 || !uavs_.empty()) return nullptr;
+        // A material is told where its surface is and which way it faces. What fills the screen is told less.
+        size_t told = 0;
+        for (auto& e : pixelInputs_) told += !e.value;
+        if (told < 3) return nullptr;
+        for (auto& i : in_.code) {
+            if ((i.op != OP_SAMPLE && i.op != OP_SAMPLE_B) || i.operands.size() < 4) continue;
+            const auto& a = i.operands;
+            if (a[1].type != REG_INPUT || a[1].index[0].relative || lanesOf(a[0].mask).n < 3 || a[2].type != REG_RESOURCE) continue;
+            auto at = textures_.find(a[2].index[0].base);
+            if (at == textures_.end() || at->second.raw || at->second.dim != DIM_2D || at->second.kind != F) continue;
+            if (!samplers_.count(a[3].index[0].base)) continue;
+            return &i;
+        }
+        return nullptr;
+    }
+
+    void simpleBody(const Instruction& look) {
+        const auto& a = look.operands;
+        Texture* t = texture(a[2]);
+        if (!t) return;
+        Id image = sampled(*t, a[3]);
+        Id colour = s.op(O::OpImageSampleImplicitLod, tVec4(), {image, read(a[1], first(2), F).id});
+        // Leaves, fences and hair are cut out of flat pieces, by how opaque the texture says they are.
+        if (std::any_of(in_.code.begin(), in_.code.end(), [](auto& i) { return i.op == OP_DISCARD; })) {
+            s.capability(Capability::DemoteToHelperInvocation);
+            Id opacity = s.op(O::OpCompositeExtract, s.tF32(), {colour, 3});
+            Id clear = s.op(O::OpFOrdLessThan, s.tBool(), {opacity, s.f32(0.5f)});
+            Id yes = s.id(), no = s.id();
+            s.run(O::OpSelectionMerge, {no, 0});
+            s.run(O::OpBranchConditional, {clear, yes, no});
+            s.label(yes);
+            s.run(O::OpDemoteToHelperInvocation);
+            s.run(O::OpBranch, {no});
+            s.label(no);
+        }
+        // Without the game's light the bare colour is brighter than the game means it to be.
+        Id dim = s.composite(tVec4(), {s.f32(0.7f), s.f32(0.7f), s.f32(0.7f), s.f32(1)});
+        s.run(O::OpStore, {chain(StorageClass::Private, tVec4(), outputVar_, {s.u32(0)}), s.op(O::OpFMul, tVec4(), {colour, dim})});
     }
 
     void hull(Translated& out) {

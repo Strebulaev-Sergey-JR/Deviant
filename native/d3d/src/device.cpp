@@ -39,6 +39,8 @@ Device::Device(std::shared_ptr<Gpu> gpu, IDXGIAdapter* adapter, D3D_FEATURE_LEVE
     options_.preserveNan = caps.properties12.shaderSignedZeroInfNanPreserveFloat32;
     options_.flushDenorms = caps.properties12.shaderDenormFlushToZeroFloat32;
     options_.storageAlignment = uint32_t(caps.properties.limits.minStorageBufferOffsetAlignment);
+    char simple[4] = {};
+    options_.simple = GetEnvironmentVariableA("GAMEDECK_SIMPLE_MATERIALS", simple, sizeof simple) && simple[0] == '1';
     queries_ = std::make_unique<QueryPools>(*gpu_);
     pipelines_ = std::make_unique<Pipelines>(*gpu_, *this);
     renderer_ = std::make_unique<Renderer>(*gpu_, *pipelines_, *queries_);

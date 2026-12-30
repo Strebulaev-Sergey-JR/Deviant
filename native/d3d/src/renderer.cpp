@@ -2184,7 +2184,8 @@ void Renderer::note(Step& p) {
 
 void Renderer::shaderRan(std::string& to, ShaderCode& code) {
     char name[24];
-    snprintf(name, sizeof name, " %08x/%u", uint32_t(code.key.lo), costOf(code).instructions);
+    // With an s: not the game's own, see TranslateOptions::simple.
+    snprintf(name, sizeof name, " %08x/%u%s", uint32_t(code.key.lo), costOf(code).instructions, code.info.simplified ? "s" : "");
     to += name;
 }
 

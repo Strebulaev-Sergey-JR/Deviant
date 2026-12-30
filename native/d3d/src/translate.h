@@ -28,6 +28,7 @@ struct TranslateOptions {
     bool preserveNan = false, flushDenorms = false;
     bool dualSource = false;      // o1 is the second input of blending
     uint32_t storageAlignment = 4;
+    bool simple = false;          // long pixel shaders of materials give way to a look at one texture
 };
 
 struct StreamOutput {
@@ -53,6 +54,7 @@ struct Translated {
     bool perSample = false;
     bool dualSourceReady = false; // writes exactly what blending with two inputs needs
     bool streamOutput = false;
+    bool simplified = false;      // the shader is not the game's, see TranslateOptions::simple
     uint8_t geometryInput = 0;
 };
 

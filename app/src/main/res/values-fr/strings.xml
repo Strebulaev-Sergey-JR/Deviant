@@ -184,6 +184,8 @@
     <string name="option_save_memory_note">L’inutilisé passe dans le stockage</string>
     <string name="option_small_textures">Compresser les textures</string>
     <string name="option_small_textures_note">Bien moins de RAM, image presque identique</string>
+    <string name="option_simple_materials">Matériaux simples</string>
+    <string name="option_simple_materials_note">Bien plus rapide, image plate sans éclairage</string>
     <string name="option_no_shadows">Sans ombres</string>
     <string name="option_no_shadows_note">Moins de travail pour la puce graphique</string>
     <string name="option_no_glow">Sans halo</string>

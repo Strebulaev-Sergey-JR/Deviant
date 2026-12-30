@@ -184,6 +184,8 @@
     <string name="option_save_memory_note">将不用的数据移到存储空间</string>
     <string name="option_small_textures">压缩纹理</string>
     <string name="option_small_textures_note">内存占用大减，画面几乎不变</string>
+    <string name="option_simple_materials">简单材质</string>
+    <string name="option_simple_materials_note">快很多，画面扁平无光照</string>
     <string name="option_no_shadows">关闭阴影</string>
     <string name="option_no_shadows_note">减轻图形芯片负担</string>
     <string name="option_no_glow">关闭光晕</string>
