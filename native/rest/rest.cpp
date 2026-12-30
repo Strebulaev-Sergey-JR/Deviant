@@ -10,6 +10,7 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -30,6 +31,8 @@ namespace {
 char maps[4096];
 char line[512];
 int busy, reclaim = -1;
+/* Set where large memory lies in a file from the start: the makers' file is left alone then. */
+bool own_way;
 
 uintptr_t hex(const char *&text)
 {
@@ -75,7 +78,7 @@ void rest(int)
     if (__atomic_exchange_n(&busy, 1, __ATOMIC_ACQUIRE)) return;
     int saved = errno;
     size_t given = 0, length = 0;
-    reclaim = open("/proc/self/reclaim", O_WRONLY | O_CLOEXEC);
+    if (!own_way) reclaim = open("/proc/self/reclaim", O_WRONLY | O_CLOEXEC);
     int file = open("/proc/self/maps", O_RDONLY | O_CLOEXEC);
     if (file >= 0) {
         ssize_t count;
@@ -109,6 +112,9 @@ void rest(int)
 
 __attribute__((constructor)) void listen()
 {
+    const char *way = getenv("GAMEDECK_KEEP_WAY");
+    own_way = way && *way;
+
     struct sigaction action = {};
     action.sa_handler = rest;
     action.sa_flags = SA_RESTART | SA_ONSTACK;

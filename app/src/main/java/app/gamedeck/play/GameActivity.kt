@@ -3,6 +3,7 @@ package app.gamedeck.play
 import app.gamedeck.local.ImportJob
 import app.gamedeck.local.OwnRules
 import app.gamedeck.Look
+import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.AlertDialog
@@ -10,6 +11,7 @@ import android.app.ApplicationExitInfo
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.media.AudioAttributes
@@ -66,6 +68,8 @@ import app.gamedeck.steam.Voice
 import app.gamedeck.stores.PlayLog
 import app.gamedeck.stores.Secrets
 import app.gamedeck.stores.StoreLaunch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.CountDownLatch
 import java.io.File
 import java.io.IOException
 import java.net.SocketException
@@ -177,10 +181,27 @@ class GameActivity : Activity(), Desktop.Events {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::goBack)
         }
         startForegroundService(Intent(this, GameService::class.java).putExtra(GameService.EXTRA_TITLE, title()))
+        if (!installing) askForMicrophone()
         // Getting ready is when most memory is wanted. A moment, for the library to be out of sight first.
         root.postDelayed(closeLibrary, CLOSE_LIBRARY_AT_START)
         Thread(::prepare, "prepare").start()
     }
+
+    /**
+     * Asks once, ever, for the games that listen to the player. The start goes on meanwhile; without
+     * leave Windows has no microphone.
+     */
+    private fun askForMicrophone() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) return
+        val prefs = getSharedPreferences("microphone", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("asked", false)) return
+        prefs.edit().putBoolean("asked", true).apply()
+        microphoneAsked = CountDownLatch(1)
+        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MICROPHONE_FOR_GAME)
+    }
+
+    /** There while the player is asked for the microphone: Windows looks for one only once, at its start. */
+    @Volatile private var microphoneAsked: CountDownLatch? = null
 
     fun title() = intent.getStringExtra(EXTRA_TITLE) ?: getString(R.string.app_name)
 
@@ -274,12 +295,13 @@ class GameActivity : Activity(), Desktop.Events {
             say(getString(R.string.starting))
             Parts.judge(this, File(filesDir, "wine/wine.log"))
             parts = Parts.choose(this, appId)
-            val signsIn = wantsSteam() && parts.steam
+            val trialHost = wantsSteam() && settings.steamHost
+            val signsIn = wantsSteam() && parts.steam && !trialHost
             val opensSteam = intent.getBooleanExtra(EXTRA_STEAM, false)
             fun stagesWith(client: Boolean) = listOfNotNull(
                 Stage.SIGN_IN.takeIf { signsIn }, Stage.WINDOWS, Stage.CLIENT.takeIf { client }, Stage.GAME,
             )
-            stages = stagesWith(opensSteam || wantsSteam() && !parts.steam)
+            stages = stagesWith(opensSteam || wantsSteam() && (!parts.steam || trialHost))
             if (signsIn) {
                 reached(Stage.SIGN_IN)
                 say(getString(R.string.signing_in_steam))
@@ -302,11 +324,16 @@ class GameActivity : Activity(), Desktop.Events {
                 // Whatever an earlier game left running would hold on to the old desktop.
                 wine.stop()
                 Savings.tidy(this)
+                // The trial of the hosted library, where it is asked for and can be.
+                val why = if (trialHost) SteamHost.whyNot(this, wine) else null
+                hosted = trialHost && why == null
+                SteamHost.clear(wine, why)
                 if (!settings.saveMemory) Savings.textures(this, appId).deleteRecursively()
                 SteamClient.tidy(wine)
                 if (!besideSteam && !intent.getBooleanExtra(EXTRA_STEAM, false)) SteamClient.leave(this, wine)
                 // Only the first making of the folder takes long, and only then is that said.
                 say(getString(if (wine.made) R.string.preparing_windows_again else R.string.preparing_windows))
+                Room.make(applicationContext)
                 wine.prepare()
             }
             // Our engine for C#, where it is for this game. Steam's own window and the programs of tests are none.
@@ -382,6 +409,9 @@ class GameActivity : Activity(), Desktop.Events {
 
     private fun wantsSteam() = appId > 0 && settings.steam && Facts.of(this, appId).steam
 
+    /** Whether our own program hosts Valve's library in place of the client, see [SteamHost]. */
+    private var hosted = false
+
     /** Whether Valve's client runs beside the game. */
     private val besideSteam by lazy { light == null && wantsSteam() }
 
@@ -403,6 +433,10 @@ class GameActivity : Activity(), Desktop.Events {
         light?.let { return it.start(wine, start.program, start.arguments, start.folder, this::askWhichSaves) to start.folder }
         if (besideSteam) {
             SteamClient.install(this, wine, ::say)
+            if (hosted) {
+                steamStarts = true
+                return SteamHost.play(this, wine, start.program, gameVariables(), start.arguments, start.folder) to start.folder
+            }
             val signIn = signIn()
             steamStarts = true
             browser = SteamBrowser(applicationContext, start.program.name, appId)
@@ -546,6 +580,8 @@ class GameActivity : Activity(), Desktop.Events {
             // Its programs take over how urgent the thread that starts them is, and this screen's own is more so.
             Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT)
             val code = try {
+                // A player who is not looking is not waited for long.
+                microphoneAsked?.await(MICROPHONE_WAIT, TimeUnit.SECONDS)
                 wine.startDesktop(desktop.width, desktop.height, command, folder).waitFor()
             } catch (e: IOException) {
                 fail(e)
@@ -667,7 +703,7 @@ class GameActivity : Activity(), Desktop.Events {
                 trial?.look(SystemClock.elapsedRealtime())
                 // What a game draws, and not just any window: that may be one that says why it does not start.
                 if (trial?.wantsPicture == true) runOnUiThread { desktop?.let { trial?.lookAt(it) } }
-                else if (trial?.wantsPicture == false) runOnUiThread(::reveal)
+                else if (trial?.sawPicture == true) runOnUiThread(::reveal)
             }
             val settled = seconds > SETTLED_AFTER && browser?.settled != false
             Thread.sleep(if (settled) SELDOM else OFTEN)
@@ -1128,6 +1164,7 @@ class GameActivity : Activity(), Desktop.Events {
     )
 
     override fun onStart() {
+        Flight.away = false
         super.onStart()
         visible = true
         count()
@@ -1168,11 +1205,13 @@ class GameActivity : Activity(), Desktop.Events {
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        if (requestCode == MICROPHONE_FOR_GAME) microphoneAsked?.countDown()
         social?.permitted(requestCode, grantResults)
     }
 
     /** A game nobody is looking at is stopped where it is, so it neither plays sound nor drains the battery. */
     override fun onStop() {
+        Flight.away = true
         visible = false
         wasAway = true
         count()
@@ -1305,6 +1344,8 @@ class GameActivity : Activity(), Desktop.Events {
         private const val EXTRA_INSTALL = "install"
         private const val EXTRA_INSTALL_ARGUMENTS = "install_arguments"
         private const val MSIEXEC = "C:\\windows\\system32\\msiexec.exe"
+        private const val MICROPHONE_FOR_GAME = 10
+        private const val MICROPHONE_WAIT = 30L
         private const val INSTALL_LINES = 600
 
         /** Memory seen by other threads in any order. */

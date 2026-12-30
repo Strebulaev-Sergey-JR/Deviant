@@ -6,12 +6,13 @@
 
 typedef struct AAudioStream AAudioStream;
 typedef struct AAudioStreamBuilder AAudioStreamBuilder;
-typedef int32_t aaudio_result_t, aaudio_format_t, aaudio_stream_state_t, aaudio_data_callback_result_t;
+typedef int32_t aaudio_result_t, aaudio_direction_t, aaudio_format_t, aaudio_stream_state_t, aaudio_data_callback_result_t;
 
 enum
 {
     AAUDIO_OK = 0,
     AAUDIO_DIRECTION_OUTPUT = 0,
+    AAUDIO_DIRECTION_INPUT = 1,
     AAUDIO_SHARING_MODE_SHARED = 1,
     AAUDIO_USAGE_GAME = 14,
     AAUDIO_PERFORMANCE_MODE_LOW_LATENCY = 12,

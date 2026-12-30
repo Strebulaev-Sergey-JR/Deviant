@@ -1128,8 +1128,10 @@ struct Machine::Parts {
         leadFirst(block, w.first);
         leadAllTo(number, w.first);
         for (TableEntry* table : tables) {
-            TableEntry& e = entry(table, w.key);
-            if (__atomic_load_n(&e.pc, __ATOMIC_RELAXED) == w.key) __atomic_store_n(&e.code, w.first, __ATOMIC_RELAXED);
+            // Only its owner writes what a table says: between a look and a store it may have put
+            // another address there. So it is made to look again.
+            uint64_t expected = w.key;
+            __atomic_compare_exchange_n(&entry(table, w.key).pc, &expected, NOWHERE, false, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
         }
         counts.wholes++;
         __atomic_fetch_add(&facts.wholes, 1, __ATOMIC_RELAXED);

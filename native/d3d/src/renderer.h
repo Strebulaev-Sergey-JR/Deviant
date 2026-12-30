@@ -318,6 +318,7 @@ private:
     const Vain* chooseVain();
     bool holds(const Look& look, const Corners& corners) const;
     // Finds the set for what a stage looks at now. True when that is another one, or its numbers lie elsewhere.
+    bool setless_ = false;  // a set could not be had
     bool chooseSet(Stage stage);
     uint32_t numbers(const StageState& s, const Binding& b, bool moves, Told& told) const;
     uint32_t halving(const StageState& s, const std::vector<Binding>& bindings) const;

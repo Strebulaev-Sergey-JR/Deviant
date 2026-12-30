@@ -24,7 +24,20 @@ object Savings {
     fun variables(context: Context): Map<String, String> {
         val moved = moved(context).apply { mkdirs() }
         val code = code(context).apply { mkdirs() }
-        return mapOf("GAMEDECK_KEEP" to moved.path, "GAMEDECK_KEEP_CODE" to code.path)
+        return mapOf("GAMEDECK_KEEP" to moved.path, "GAMEDECK_KEEP_CODE" to code.path) +
+            // Moving memory out by hand is too slow for a large game where there is little of it.
+            if (Memory.little(context)) mapOf("GAMEDECK_KEEP_WAY" to "file") else emptyMap()
+    }
+
+    /** Who took how much memory in large pieces, by the name of the thread. */
+    fun taken(s: Map<String, Long>): String {
+        val who = s.entries.filter { it.key.startsWith("took:") }.sortedByDescending { it.value }
+            .joinToString { "${it.key.substring(5)} ${it.value shr 10} MB" }
+        val backed = (s["backed"] ?: 0L) shr 10
+        return listOfNotNull(
+            if (who.isEmpty()) null else "large memory taken by $who",
+            if (backed > 0) "$backed MB of it in a file from the start" else null,
+        ).joinToString()
     }
 
     /** Between two games, when no Windows program runs. */

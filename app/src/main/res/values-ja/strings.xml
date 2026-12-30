@@ -205,6 +205,8 @@
     <string name="option_arguments">起動オプション</string>
     <string name="option_steam">ゲーム内の Steam 機能</string>
     <string name="option_steam_note">実績、クラウド、オンラインプレイ</string>
+    <string name="option_steam_host">ウィンドウなしの Steam（試験）</string>
+    <string name="option_steam_host_note">クライアント全体の代わりに Valve のライブラリのみを使います。Steam クラウドのセーブは同期されません。</string>
     <string name="reset">リセット</string>
     <string name="option_reset">初期設定に戻す</string>
     <string name="option_reset_question">このゲームの起動設定をすべて初期設定に戻しますか？</string>

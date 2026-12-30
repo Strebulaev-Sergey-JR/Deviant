@@ -33,14 +33,12 @@ object Course {
     private class Seen(val pid: Int, val at: Long, val faults: Long, val read: Long, val disk: Long, val ticks: Long, val wrote: Long, val busy: Long)
 
     private var last: Seen? = null
-    private var mapped = -MAP_EVERY
     private var asked = -MAP_EVERY
 
     private fun file(context: Context) = File(context.filesDir, "course")
 
     fun started(context: Context) {
         last = null
-        mapped = -MAP_EVERY
         asked = -MAP_EVERY
         file(context).delete()
     }
@@ -56,7 +54,9 @@ object Course {
         val programs = running.map { it to read(File("/proc/${it.pid}/status")) }
         // What the game is not: all the programs of Windows with it, their server, and this process of the app.
         line += "; all of Windows ${held(programs.map { it.second })} MB, wineserver ${held(listOfNotNull(server()))}"
-        if (seconds - asked >= if (phone.availMem < phone.totalMem / 4) MAP_EVERY / 3 else MAP_EVERY) {
+        // Memory that lies in a file is written out by the kernel by itself: this is what it has yet to write.
+        line += "; to the disk ${number(meminfo, "Dirty") shr 10}+${number(meminfo, "Writeback") shr 10} MB"
+        if (seconds - asked >= MAP_EVERY) {
             asked = seconds
             line += "; app: ${own()}"
         }
@@ -78,11 +78,6 @@ object Course {
             last = now
             line += "; ${program.name} ${number(status, "VmRSS") shr 10}+${number(status, "VmSwap") shr 10} MB, ${kept("disk") shr 10} on the disk, " +
                 graphics(context, appId)
-            // Going through all of a large program's memory holds it up, also when memory is short.
-            if (seconds - mapped >= MAP_EVERY) {
-                mapped = seconds
-                line += "; of kinds: ${kinds(context, process, appId)}"
-            }
             if (before != null) {
                 val passed = maxOf(now.at - before.at, 1)
                 line += "; since: read ${(now.read - before.read) shr 20} MB, ${(now.disk - before.disk) shr 20} from the disk, " +
@@ -94,6 +89,7 @@ object Course {
                         "${kept("partly") shr 10} MB partly compressed, read ${kept("read") shr 10} MB in large pieces, ${kept("alike") shr 10} of it in step with the file"
                     line += "; ${Savings.disk(keeper)}"
                     Savings.paced(keeper).let { if (it.isNotEmpty()) line += "; $it" }
+                    Savings.taken(keeper).let { if (it.isNotEmpty()) line += "; $it" }
                 }
             }
             val open = open(context, process, appId)
@@ -107,7 +103,7 @@ object Course {
             val between = all.subList(FIRST, all.size - LAST).filterIndexed { n, _ -> n % 2 == 0 }
             all.take(FIRST) + between + all.takeLast(LAST)
         }
-        file(context).writeLasting(kept.joinToString("\n"))
+        file(context).writeNowAndThen(kept.joinToString("\n"))
     }
 
     /** What programs hold in memory and what of it is compressed, in megabytes, from what the kernel says of each. */
@@ -115,10 +111,18 @@ object Course {
         "${statuses.sumOf { number(it, "VmRSS") } shr 10}+${statuses.sumOf { number(it, "VmSwap") } shr 10}"
 
     /** What the kernel says of the server that all Windows programs talk to, which is none of them. */
-    private fun server(): String? = File("/proc").listFiles().orEmpty()
-        .filter { it.name.toIntOrNull() != null }
-        .firstOrNull { process -> read(File(process, "cmdline")).split('\u0000').any { it.endsWith("/wineserver") || it == "wineserver" } }
-        ?.let { read(File(it, "status")) }
+    private fun server(): String? {
+        // Found once: looking through all processes reads something of each.
+        var at = serverAt?.takeIf(::isServer)
+        if (at == null) at = File("/proc").listFiles().orEmpty().filter { it.name.toIntOrNull() != null }.firstOrNull(::isServer)
+        serverAt = at
+        return at?.let { read(File(it, "status")) }
+    }
+
+    private var serverAt: File? = null
+
+    private fun isServer(process: File) =
+        read(File(process, "cmdline")).split('\u0000').any { it.endsWith("/wineserver") || it == "wineserver" }
 
     /** What this process, the game's of the app, takes, as Android counts it. */
     private fun own(): String {
@@ -135,42 +139,6 @@ object Course {
         val parts = state.filter { (name, size) -> name !in Savings.TEXTURE_COUNTS && name !in ELSEWHERE && size >= 1024 }
         val age = Savings.texturesAge(context, appId)?.let { " told $it s ago" }.orEmpty()
         return "graphics ${(state["taken"] ?: 0L) shr 10}$age (${parts.entries.joinToString { "${it.key} ${it.value shr 10}" }})"
-    }
-
-    /**
-     * What a program's memory is, in megabytes in use or compressed: the graphics chip's, files of the
-     * game or of programs, what was put on the disk, and memory without a name, by the size of its
-     * stretches. A stretch of many megabytes is mostly what the game read in or made for itself.
-     */
-    private fun kinds(context: Context, process: File, appId: Int): String {
-        val game = if (appId > 0) Games.folder(context, appId).path else null
-        val sums = LinkedHashMap<String, Long>()
-        var kind = ""
-        try {
-            File(process, "smaps").forEachLine { line ->
-                val first = line.substringBefore(' ')
-                if ('-' in first) {
-                    val parts = line.split(' ', limit = 6)
-                    val path = parts.getOrNull(5)?.trim().orEmpty()
-                    val size = first.substringAfter('-').toULong(16) - first.substringBefore('-').toULong(16)
-                    kind = when {
-                        "kgsl" in path || "dma" in path -> "chip"
-                        "/keep-" in path -> "kept"
-                        game != null && game in path -> "game files"
-                        path.endsWith(".dll", true) || path.endsWith(".exe", true) || path.endsWith(".so") -> "programs"
-                        path.startsWith("/") && "(deleted)" !in path -> "other files"
-                        size >= (64uL shl 20) -> "unnamed large"
-                        size >= (1uL shl 20) -> "unnamed middle"
-                        else -> "unnamed small"
-                    }
-                } else if (line.startsWith("Rss:") || line.startsWith("Swap:")) {
-                    sums.merge(kind, line.filter(Char::isDigit).toLong(), Long::plus)
-                }
-            }
-        } catch (e: IOException) {
-            return "not told"
-        }
-        return sums.entries.sortedByDescending { it.value }.filter { it.value >= 1024 }.joinToString { "${it.key} ${it.value shr 10}" }
     }
 
     /** The largest of the game's own files that a program has open, and how far into them it is where that is told. */

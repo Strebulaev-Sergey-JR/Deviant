@@ -15,16 +15,23 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Message notifications and downloads come back after the phone is restarted. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- Talking by voice in Steam's chat, also while a game is played. -->
+    <!-- Talking by voice in Steam's chat, and for the games that listen to the player. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Before a game on a phone with little memory, apps that are only kept in the background are ended. -->
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <!-- Dictating an answer in the chat over a game asks the phone's speech recogniser. -->
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <!-- Which apps there are, to end those in the background before a game, see Room. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
 
@@ -231,6 +238,21 @@
             android:windowSoftInputMode="stateHidden|adjustResize" />
 
         <!-- A process of its own: Wine's display driver owns the process it starts in. -->
+        <!-- For a while, to find out why a phone goes off under a large game: an icon of its own, and a
+             process of its own. -->
+        <activity
+            android:name=".play.MemoryCheck"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+            android:exported="true"
+            android:label="@string/memory_check"
+            android:process=":check"
+            android:taskAffinity="app.gamedeck.check">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".play.GameActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|touchscreen|locale|layoutDirection"

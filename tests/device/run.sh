@@ -455,6 +455,18 @@ cat "$results/memory-true.states.txt"
 # A piece at a time, or every look at all that a game uses would take a while now and then.
 below "what it uses stays at hand, in milliseconds" "$(sed -n 's/.*longest look \([0-9]*\) ms.*/\1/p' "$results/memory-true.test.log")" 120
 below "it takes less than half of what it took" "$(together memory-true)" $(($(together memory-false) / 2))
+
+# As on a phone with little memory: large memory lies in a file from the start.
+as_app "rm -f files/wine/prefix/drive_c/gamedeck-go.txt"
+start memory.exe "GAMEDECK_KEEP_PACE=500;GAMEDECK_KEEP_WAY=file"
+wait_for '^filled' 180
+sleep 15
+as_app 'for f in files/keep/state-*; do echo "$f $(cat $f)"; done' > "$results/memory-file.states.txt" 2>&1
+as_app "touch files/wine/prefix/drive_c/gamedeck-go.txt"
+wait_for '^wrong' 90
+test_log > "$results/memory-file.test.log"
+check "memory in a file: nothing of it is lost" '^wrong 0,' "$results/memory-file.test.log"
+check "memory in a file: it does lie there" 'backed [1-9][0-9]{4}' "$results/memory-file.states.txt"
 as_app "rm files/settings/0.json"
 
 say "what times the drivers of a graphics chip"

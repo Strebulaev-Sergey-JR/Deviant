@@ -34,6 +34,8 @@ object Flight {
 
     private fun file(context: Context) = File(context.filesDir, "flight")
 
+    @Volatile var away = false
+
     fun started(context: Context) = file(context).writeLasting("$BOOT${boots(context)} ${System.currentTimeMillis()}\n")
 
     /** Goes on until the game's process ends. To be called once in it, after [started]. */
@@ -50,10 +52,13 @@ object Flight {
             val began = SystemClock.elapsedRealtime()
             var lines = 0
             while (true) {
-                add(context, line(context, (SystemClock.elapsedRealtime() - began) / 1000))
-                if (++lines >= MOST) {
-                    trim(context)
-                    lines = KEPT
+                // A game that is put away says nothing: the disk would be woken for hours.
+                if (!away) {
+                    add(context, line(context, (SystemClock.elapsedRealtime() - began) / 1000))
+                    if (++lines >= MOST) {
+                        trim(context)
+                        lines = KEPT
+                    }
                 }
                 Thread.sleep(EVERY)
             }

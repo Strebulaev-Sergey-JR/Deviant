@@ -46,6 +46,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
@@ -85,13 +86,18 @@
 #define PRESENT     ((uint64_t)1 << 63)
 #define SWAPPED     ((uint64_t)1 << 62)
 #define OF_A_FILE   ((uint64_t)1 << 61)
-#define FIRST_WRITE ((int64_t)6 << 30)   /* what one program may write to the disk at first */
+#define FIRST_WRITE ((int64_t)4 << 30)   /* what one program may write to the disk at first */
 #define HOUR_WRITE  ((int64_t)1 << 30)   /* and each hour after that: disks wear out */
 #define SMALL       65536u               /* pages: one that takes less may be put away whole */
 #define KEEP_FREE   ((uint64_t)2 << 30)  /* room on the disk that is never taken */
 #define COLD_ROOM   16384u               /* pieces for the disk in one go */
 #define IN_A_ROUND  1024u                /* and how many of them are written in a round */
-#define CROWDED_IN_A_ROUND 4096u         /* when there is hardly room left for compressed memory */
+#define CROWDED_IN_A_ROUND 1024u         /* when there is hardly room left: no more, only sooner. Four times
+                                          * as much was followed by a phone's kernel stopping. */
+#define BACKED_MOST ((uint64_t)6 << 30)  /* what of a program's memory may lie in the file from the start */
+#define BACKED_SPANS 32768               /* and in how many stretches */
+#define BACKED_STEP ((off_t)256 << 20) /* the file grows by so much at once */
+#define PUNCHES     4096                 /* stretches given up that the thread has yet to cut out */
 #define GAP_FIRST   200u                 /* milliseconds between two batches for the disk, to begin with */
 #define GAP_LEAST   20u
 #define GAP_MOST    2000u
@@ -184,6 +190,7 @@ static int hurried;                      /* a test, which has no time for the pa
 /* Whether the room for compressed memory is nearly taken. A phone ends programs then, however much
  * else it has: what is here has to go to the disk, and fast. */
 static int crowded;
+static int has_swap;                     /* whether the phone compresses memory at all */
 static int tight;                        /* whether a batch in memory at once is already much */
 static unsigned int gap = GAP_FIRST;     /* between two batches, as the phone has been bearing them */
 static int calm;                         /* rounds in which nothing is tried that came back before */
@@ -203,6 +210,19 @@ static uint64_t stuck_at;
 static uint64_t paced_ms[2], paced_times, paced_gave;
 static struct { char name[16]; uint64_t ms; } paced[PACE_NAMES];
 static pthread_mutex_t paced_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct { char name[16]; uint64_t bytes; } took[PACE_NAMES];  /* memory taken, by thread name */
+static int backing = -1;                 /* the file of memory that lies in it from the start */
+static int filed;                        /* whether the app asked for that: then nothing is moved */
+static off_t backing_end;                /* where the next stretch of it begins */
+static uint64_t backed;                  /* bytes of it that are in use, roughly */
+static struct { uintptr_t addr; size_t size; off_t place; } spans[BACKED_SPANS];
+static pthread_mutex_t backing_lock = PTHREAD_MUTEX_INITIALIZER;
+static off_t backing_size;               /* how long the file is */
+static uint64_t disk_free;               /* bytes, at the last look */
+static uint64_t on_disk;                 /* and how much of the file takes room there */
+static struct { off_t from, length; } punches[PUNCHES];
+static unsigned int punch_count;
+static pthread_mutex_t punching = PTHREAD_MUTEX_INITIALIZER;  /* one cuts at a time, so that who returns finds it done */
 static __thread int spared;              /* a thread that is never held back */
 static __thread int64_t window_from, window_spent;
 
@@ -485,9 +505,30 @@ void keeper_read( int fd, const void *buffer, uint64_t offset, size_t size )
     pace_loading( size, 0 );
 }
 
+/* Who took how much is told, to find what a game's memory is made of. */
+static void count_taken( size_t size )
+{
+    char name[16] = "";
+    unsigned int i;
+
+    prctl( PR_GET_NAME, name, 0, 0, 0 );
+    for (i = 0; i < sizeof(name) - 1 && name[i]; i++) if ((unsigned char)name[i] <= ' ') name[i] = '_';
+    if (!name[0]) strcpy( name, "others" );
+    if (pthread_mutex_trylock( &paced_lock )) return;
+    for (i = 0; i < PACE_NAMES - 1; i++) if (!took[i].name[0] || !strcmp( took[i].name, name )) break;
+    strcpy( took[i].name, i < PACE_NAMES - 1 ? name : "others" );
+    took[i].bytes += size;
+    pthread_mutex_unlock( &paced_lock );
+}
+
 void keeper_take( size_t size )
 {
-    if (size >= LARGE_TAKE) pace_loading( size, 1 );
+    const int error = errno;
+
+    if (size < LARGE_TAKE) return;
+    count_taken( size );
+    errno = error;
+    pace_loading( size, 1 );
 }
 
 void keeper_spare(void) { spared = 1; }
@@ -515,7 +556,9 @@ static void find_way(void)
     if (page == MAP_FAILED) return;
     *page = 1;
     if (madvise( page, PAGE, MADV_PAGEOUT ) && errno == EINVAL)
-        way = (reclaim_fd = open( "/proc/self/reclaim", O_WRONLY | O_CLOEXEC )) == -1 ? -1 : 1;
+    {
+        way = filed || (reclaim_fd = open( "/proc/self/reclaim", O_WRONLY | O_CLOEXEC )) == -1 ? -1 : 1;
+    }
     munmap( page, PAGE );
 }
 
@@ -604,6 +647,7 @@ static int left_of_memory(void)
     if ((at = strstr( text, "MemAvailable:" ))) number( at + strspn( at, "MemAvailable: " ), &available, 10 );
     if ((at = strstr( text, "SwapTotal:" ))) number( at + strspn( at, "SwapTotal: " ), &swap, 10 );
     if ((at = strstr( text, "SwapFree:" ))) number( at + strspn( at, "SwapFree: " ), &swap_free, 10 );
+    has_swap = swap != 0;
     crowded = swap && swap_free < swap / 3;
 #ifdef KEEPER_TEST
     if (keeper_test_crowded) crowded = 1;
@@ -670,6 +714,112 @@ static int has_room( uint64_t size )
     return !fstatvfs( file, &disk ) && (uint64_t)disk.f_bavail * disk.f_frsize > KEEP_FREE + size;
 }
 
+/* For a phone with little memory: large memory is of a file from the start, and the kernel writes it
+ * out and reads it again by itself, as with any file. Nothing is copied or put in place of anything,
+ * which phones went off while doing; the disk is written to even while there is room. */
+int keeper_back( void *addr, size_t size )
+{
+    unsigned int i;
+    int done = 0;
+
+    if (backing == -1 || size < LARGE_TAKE || (((uintptr_t)addr | size) & (PAGE - 1))) return 0;
+    /* The caller holds a lock that all of the program's threads need, so the disk is not asked here
+     * how much room it has, and the file grows seldom. */
+    pthread_mutex_lock( &backing_lock );
+    for (i = 0; i < BACKED_SPANS && spans[i].size; i++) {}
+    /* what was promised before may not have been written yet, and takes its room as well */
+    if (i < BACKED_SPANS && backed + size <= BACKED_MOST &&
+        __atomic_load_n( &disk_free, __ATOMIC_RELAXED ) >
+            KEEP_FREE + size + (backed > __atomic_load_n( &on_disk, __ATOMIC_RELAXED ) ? backed - on_disk : 0) &&
+        (backing_end + (off_t)size <= backing_size || !ftruncate( backing, backing_end + size + BACKED_STEP )))
+    {
+        if (backing_end + (off_t)size > backing_size) backing_size = backing_end + size + BACKED_STEP;
+        if (mmap( addr, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, backing, backing_end ) != MAP_FAILED)
+        {
+            spans[i].addr = (uintptr_t)addr;
+            spans[i].size = size;
+            spans[i].place = backing_end;
+            backing_end += size;
+            backed += size;
+            done = 1;
+        }
+        /* a mapping that failed may have left a hole */
+        else if (mmap( addr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_FIXED | MAP_ANONYMOUS, -1, 0 ) == MAP_FAILED)
+            done = -1;
+    }
+    pthread_mutex_unlock( &backing_lock );
+    return done;
+}
+
+/* What was given up is cut out of the file: places in it are never used again, so there is no hurry. */
+void keeper_punch(void)
+{
+    off_t from, length;
+
+    pthread_mutex_lock( &punching );
+    for (;;)
+    {
+        pthread_mutex_lock( &backing_lock );
+        if (!punch_count)
+        {
+            pthread_mutex_unlock( &backing_lock );
+            pthread_mutex_unlock( &punching );
+            return;
+        }
+        from = punches[--punch_count].from;
+        length = punches[punch_count].length;
+        pthread_mutex_unlock( &backing_lock );
+        fallocate( backing, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE, from, length );
+    }
+}
+
+/* The program has given these up. A stretch that is given up in parts stays known for the rest. */
+void keeper_unback( const void *addr, size_t size )
+{
+    const uintptr_t from = (uintptr_t)addr, to = from + size;
+    unsigned int i, spare = 0;
+
+    if (backing == -1) return;
+    pthread_mutex_lock( &backing_lock );
+    for (i = 0; i < BACKED_SPANS; i++)
+    {
+        const uintptr_t first = spans[i].addr, last = first + spans[i].size;
+        const uintptr_t start = first > from ? first : from;
+        const uintptr_t end = last < to ? last : to;
+        off_t place;
+
+        if (!spans[i].size || start >= end) continue;
+        place = spans[i].place + (off_t)(start - first);
+        if (punch_count < PUNCHES)
+        {
+            punches[punch_count].from = place;
+            punches[punch_count++].length = end - start;
+        }
+        else fallocate( backing, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE, place, end - start );
+        backed -= end - start;
+        if (start == first)
+        {
+            spans[i].addr = end;
+            spans[i].size = last - end;
+            spans[i].place += end - first;
+            continue;
+        }
+        spans[i].size = start - first;
+        if (end == last) continue;
+        /* a hole in the middle: what is behind it needs a note of its own */
+        while (spare < BACKED_SPANS && spans[spare].size) spare++;
+        if (spare == BACKED_SPANS)
+        {
+            backed -= last - end;    /* it stays in the file until the program ends */
+            continue;
+        }
+        spans[spare].addr = end;
+        spans[spare].size = last - end;
+        spans[spare].place = place + (off_t)(end - start);
+    }
+    pthread_mutex_unlock( &backing_lock );
+}
+
 static uint64_t sum_of( const void *data, size_t size )
 {
     const uint64_t *word = data, *end = (const uint64_t *)((const char *)data + size / 8 * 8);
@@ -690,7 +840,7 @@ static int weigh(void)
     const int level = left_of_memory();
     int press;
 
-    press = crowded && low;
+    press = crowded && low && !filed;
     if (press && (may_write <= BATCH * PIECE || !has_room( BATCH * PIECE )))
     {
         stop_pacing( milliseconds() );
@@ -1055,7 +1205,7 @@ static void put_all_away(void)
         give_back();
         if (!step && counts.held + counts.compressed < SMALL) all = 1;
     }
-    if (has_room( cold_count * PIECE ))
+    if (!filed && has_room( cold_count * PIECE ))
     {
         size_t kept = 0;
 
@@ -1133,7 +1283,7 @@ done:
 static void tell( const struct round_counts *counts, size_t kept )
 {
     unsigned int i;
-    int fd, count = snprintf( text, 1024, "held %zu compressed %zu disk %zu left %lld rests %u way %d wrote %llu crowded %d gap %u read %llu alike %llu busy %llu partly %zu\n", counts->held * 4,
+    int fd, count = snprintf( text, 2048, "held %zu compressed %zu disk %zu left %lld rests %u way %d wrote %llu crowded %d gap %u read %llu alike %llu busy %llu partly %zu\n", counts->held * 4,
                               counts->compressed * 4, kept * 64, (long long)(may_write >> 10), rests, way, (unsigned long long)(wrote >> 10), crowded,
                               crowded && gap > GAP_CROWDED ? GAP_CROWDED : gap,
                               (unsigned long long)(__atomic_load_n( &read_large, __ATOMIC_RELAXED ) >> 10),
@@ -1142,7 +1292,7 @@ static void tell( const struct round_counts *counts, size_t kept )
 
     /* how long threads were held back while reading and while taking memory, and which */
     count--;    /* in place of the end of the line */
-    count += snprintf( text + count, 1024 - count, " paced_read %llu paced_take %llu paced_times %llu paced_gave %llu",
+    count += snprintf( text + count, 2048 - count, " paced_read %llu paced_take %llu paced_times %llu paced_gave %llu",
                        (unsigned long long)__atomic_load_n( &paced_ms[0], __ATOMIC_RELAXED ),
                        (unsigned long long)__atomic_load_n( &paced_ms[1], __ATOMIC_RELAXED ),
                        (unsigned long long)__atomic_load_n( &paced_times, __ATOMIC_RELAXED ),
@@ -1150,19 +1300,66 @@ static void tell( const struct round_counts *counts, size_t kept )
     if (!pthread_mutex_trylock( &paced_lock ))
     {
         for (i = 0; i < PACE_NAMES && paced[i].name[0]; i++)
-            count += snprintf( text + count, 1024 - count, " by:%s %llu", paced[i].name, (unsigned long long)paced[i].ms );
+            count += snprintf( text + count, 2048 - count, " by:%s %llu", paced[i].name, (unsigned long long)paced[i].ms );
+        for (i = 0; i < PACE_NAMES && took[i].name[0]; i++)
+            count += snprintf( text + count, 2048 - count, " took:%s %llu", took[i].name, (unsigned long long)(took[i].bytes >> 10) );
         pthread_mutex_unlock( &paced_lock );
     }
-    count += snprintf( text + count, 1024 - count, " copying %llu writing %llu replacing %llu",
+    count += snprintf( text + count, 2048 - count, " backed %llu", (unsigned long long)(backed >> 10) );
+    count += snprintf( text + count, 2048 - count, " copying %llu writing %llu replacing %llu",
                        (unsigned long long)spent_copying, (unsigned long long)spent_writing, (unsigned long long)spent_replacing );
     /* which kernel, as the way of compressing depends on it */
-    count += snprintf( text + count, 1024 - count, " kernel_major %u kernel_minor %u kernel_patch %u",
+    count += snprintf( text + count, 2048 - count, " kernel_major %u kernel_minor %u kernel_patch %u",
                        (unsigned int)kernel[0], (unsigned int)kernel[1], (unsigned int)kernel[2] );
     text[count++] = '\n';
 
     if ((fd = open( state_name, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600 )) == -1) return;
     if (write( fd, text, count ) == count && ftruncate( fd, count )) {}
     close( fd );
+}
+
+static void look_at_disk(void)
+{
+    struct statvfs disk;
+
+    if (!fstatvfs( backing != -1 ? backing : file, &disk ))
+        __atomic_store_n( &disk_free, (uint64_t)disk.f_bavail * disk.f_frsize, __ATOMIC_RELAXED );
+    {
+        struct stat st;
+
+        if (backing != -1 && !fstat( backing, &st ))
+            __atomic_store_n( &on_disk, (uint64_t)st.st_blocks * 512, __ATOMIC_RELAXED );
+    }
+}
+
+/* Where large memory is of a file from the start there is nothing to look for and nothing to move:
+ * what was given up is cut out of the file, and the app is told how much lies there. */
+static void *keep_filed( void *arg )
+{
+    static const struct round_counts nothing;
+    unsigned int turn;
+
+    setpriority( PRIO_PROCESS, 0, 15 );
+    for (turn = 0;; turn++)
+    {
+        keeper_punch();
+        /* notes whether memory is short: what was read is let go of then, see keeper_read() */
+        left_of_memory();
+        if (asked_to_rest && *asked_to_rest != rest_seen)
+        {
+            rest_seen = *asked_to_rest;
+            put_all_away();
+            rests++;
+            turn = 0;
+        }
+        if (!(turn % 10))
+        {
+            look_at_disk();
+            tell( &nothing, 0 );
+        }
+        rest( hurried ? pace : 500 );
+    }
+    return arg;
 }
 
 static void *keep( void *arg )
@@ -1241,7 +1438,7 @@ static void *keep( void *arg )
         if (all > most) most = all;
         held = counts.held;
 
-        if (memory != PLENTY && lines < MOST_AREAS && has_room( cold_count * PIECE ))
+        if (!filed && memory != PLENTY && lines < MOST_AREAS && has_room( cold_count * PIECE ))
         {
             const size_t most_now = crowded ? CROWDED_IN_A_ROUND : IN_A_ROUND;
             const int64_t began = milliseconds();
@@ -1273,7 +1470,7 @@ static void *keep( void *arg )
         if (counts.back * 2 > given) budget /= 2;
         else if (!calm && !crowded && counts.back * 8 < given && budget < 65536) budget *= 2;
         /* no way to have memory compressed on this phone */
-        if (now > 8 && memory != PLENTY && counts.held > 4096 && !counts.compressed && !kept && ++idle > 40)
+        if (now > 8 && memory != PLENTY && counts.held > 4096 && !counts.compressed && !kept && !(way && has_swap) && ++idle > 40)
         {
             /* nothing will be given up any more */
             __atomic_store_n( &pressing, 0, __ATOMIC_RELAXED );
@@ -1283,6 +1480,16 @@ static void *keep( void *arg )
         }
     }
     return arg;
+}
+
+/* By the name of a thread, which holds no more than fifteen letters. */
+static int is_steam( const char *name )
+{
+    static const char *const names[] = { "steam.exe", "steamwebhelper.", "steamservice.ex", "steamerrorrepor" };
+    unsigned int i;
+
+    for (i = 0; i < sizeof(names) / sizeof(*names); i++) if (!strcasecmp( name, names[i] )) return 1;
+    return 0;
 }
 
 void keeper_start(void)
@@ -1332,7 +1539,18 @@ void keeper_start(void)
         }
     }
 
+    filed = (value = getenv( "GAMEDECK_KEEP_WAY" )) && !strcmp( value, "file" );
     find_way();
+    /* Steam's programs need little, and what they write would go to the disk all the same. */
+    if (filed && !prctl( PR_GET_NAME, name, 0, 0, 0 ) && is_steam( name ))
+        way = -1;
+    else if (filed)
+    {
+        snprintf( name, sizeof(name), "%s/big-%u", folder, (unsigned int)getpid() );
+        unlink( name );
+        backing = open( name, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0600 );
+        unlink( name );
+    }
     asked_to_rest = dlsym( RTLD_DEFAULT, "gamedeck_rest_asked" );
 
     /* no signal of the program may end up on this thread */
@@ -1341,7 +1559,8 @@ void keeper_start(void)
     pthread_attr_init( &attr );
     pthread_attr_setdetachstate( &attr, PTHREAD_CREATE_DETACHED );
     pthread_attr_setstacksize( &attr, 256 * 1024 );
-    pthread_create( &thread, &attr, keep, NULL );
+    look_at_disk();
+    pthread_create( &thread, &attr, filed ? keep_filed : keep, NULL );
     pthread_attr_destroy( &attr );
     pthread_sigmask( SIG_SETMASK, &old, NULL );
 }

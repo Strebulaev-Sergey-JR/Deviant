@@ -31,6 +31,7 @@ object Pace {
     private class Thread(val name: String, val ticks: Long, val core: String)
 
     private var seen = 0L
+    private var game: File? = null
     private var lookedAt = 0L
     private var before = emptyMap<String, Long>()
 
@@ -114,7 +115,7 @@ object Pace {
     }
 
     private fun keep(file: File, text: String, most: Int) =
-        file.writeLasting((file.written().lines().filter { it.isNotBlank() } + text.lines()).takeLast(most).joinToString("\n"))
+        file.writeNowAndThen((file.written().lines().filter { it.isNotBlank() } + text.lines()).takeLast(most).joinToString("\n"))
 
     private fun millis(micros: Long) = "%.1f".format(java.util.Locale.US, micros / 1000.0)
 
@@ -219,12 +220,17 @@ object Pace {
 
     /** The threads of the game: of [program], or else of the program that holds most memory. */
     private fun threads(program: String?): Map<String, Thread> {
-        val process = File("/proc").listFiles().orEmpty().filter { it.name.toIntOrNull() != null }.mapNotNull { process ->
-            val name = read(File(process, "cmdline")).split('\u0000').firstOrNull { it.endsWith(".exe", ignoreCase = true) }
-                ?.substringAfterLast('\\')?.substringAfterLast('/')?.replace(' ', '_') ?: return@mapNotNull null
-            if (program?.equals(name, ignoreCase = true) == false || name.lowercase() in STEAM) return@mapNotNull null
-            process to (read(File(process, "statm")).split(' ').getOrNull(1)?.toLongOrNull() ?: 0L)
-        }.maxByOrNull { it.second }?.first ?: return emptyMap()
+        fun nameOf(process: File) = read(File(process, "cmdline")).split('\u0000').firstOrNull { it.endsWith(".exe", ignoreCase = true) }
+            ?.substringAfterLast('\\')?.substringAfterLast('/')?.replace(' ', '_')
+        fun wanted(name: String) = program?.equals(name, ignoreCase = true) != false && name.lowercase() !in STEAM
+        // The one of the last look, if it is still there: looking through all processes reads something of each.
+        val process = game?.takeIf { program != null && nameOf(it)?.let(::wanted) == true }
+            ?: File("/proc").listFiles().orEmpty().filter { it.name.toIntOrNull() != null }.mapNotNull { process ->
+                val name = nameOf(process) ?: return@mapNotNull null
+                if (!wanted(name)) return@mapNotNull null
+                process to (read(File(process, "statm")).split(' ').getOrNull(1)?.toLongOrNull() ?: 0L)
+            }.maxByOrNull { it.second }?.first ?: return emptyMap()
+        game = process
         return File(process, "task").listFiles().orEmpty().mapNotNull { task ->
             val stat = read(File(task, "stat"))
             // The name is in brackets and may hold anything; what follows is counted from its end.

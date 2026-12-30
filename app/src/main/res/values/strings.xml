@@ -209,6 +209,8 @@
     <string name="option_arguments">Launch arguments</string>
     <string name="option_steam">Steam features in game</string>
     <string name="option_steam_note">Achievements, cloud saves, online play</string>
+    <string name="option_steam_host">Steam without its window (trial)</string>
+    <string name="option_steam_host_note">Valve\'s library alone, in place of the whole client. Saves in the Steam Cloud are not synced.</string>
     <string name="reset">Reset</string>
     <string name="option_reset">Reset launch settings</string>
     <string name="option_reset_question">Reset all launch settings of this game?</string>
@@ -858,4 +860,12 @@
     <string name="own_install_question">The installer was closed. Had it finished?</string>
     <string name="own_install_yes">It had finished</string>
     <string name="own_install_no">No, undo</string>
+    <string name="memory_check">Memory check</string>
+    <string name="memory_check_about">Takes memory as a large game does, without the game. Close other apps first. It takes about 15 minutes; do not leave this screen.</string>
+    <string name="memory_check_start">Start</string>
+    <string name="memory_check_taking">Taking memory: %1$d of %2$d MB, %3$s</string>
+    <string name="memory_check_using">Using it: %1$s of %2$s (%3$s from the start)</string>
+    <string name="memory_check_passed">Done: the phone did not go off</string>
+    <string name="memory_check_closed">Last time the check was closed before its end, by Android or by you; the phone did not restart.</string>
+    <string name="memory_check_went_off">LAST TIME THE PHONE WENT OFF during the check.</string>
 </resources>

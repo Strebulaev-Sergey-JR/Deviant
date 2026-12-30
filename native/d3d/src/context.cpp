@@ -726,6 +726,8 @@ void Context::copyRegion(Resource& to, UINT toSubresource, UINT x, UINT y, UINT 
             size = {std::min(box->right, all.width) - box->left, std::min(box->bottom, all.height) - box->top, std::min(box->back, all.depth) - box->front};
         }
         if (x >= room.width || y >= room.height || z >= room.depth) return;
+        // Direct3D copies only between pictures whose pieces are as large and have as many samples.
+        if (a.format.bytes != b.format.bytes || a.desc.samples != b.desc.samples) return;
         // Counted in blocks where one side has them and the other has not.
         uint32_t more = b.format.block, less = a.format.block;
         size.width = std::min(size.width, (room.width - x + less - 1) / less * more);

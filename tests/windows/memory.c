@@ -42,7 +42,13 @@ int main(void)
     }
     began = GetTickCount();
     bad += wrong(data, WORDS(HOT), WORDS(ALL));
-    note("wrong %u, longest look %u ms, all of it again in %u ms", (unsigned)bad, (unsigned)longest, (unsigned)(GetTickCount() - began));
+    began = GetTickCount() - began;
+    /* what is given up and taken again is zeros, and holds what is written then */
+    if (!VirtualFree(data, HOT, MEM_DECOMMIT) || !VirtualAlloc(data, HOT, MEM_COMMIT, PAGE_READWRITE)) return note("not taken again"), 1;
+    for (i = 0; i < WORDS(HOT); i++) bad += data[i] != 0;
+    for (i = 0; i < WORDS(HOT); i++) data[i] = word(i);
+    bad += wrong(data, 0, WORDS(ALL));
+    note("wrong %u, longest look %u ms, all of it again in %u ms", (unsigned)bad, (unsigned)longest, (unsigned)began);
     Sleep(5000);
     return 0;
 }
