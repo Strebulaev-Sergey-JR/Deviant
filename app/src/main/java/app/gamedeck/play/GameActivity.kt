@@ -323,6 +323,13 @@ class GameActivity : Activity(), Desktop.Events {
                 // Whatever an earlier game left running would hold on to the old desktop.
                 wine.stop()
                 Savings.tidy(this)
+                // A trial: every start is like the first one, without what earlier ones kept of the
+                // game's shaders, textures and translated code.
+                for (kept in listOf(File(filesDir, "shaders/$appId"), File(filesDir, "code"))) {
+                    val gone = kept.deleteRecursively()
+                    kept.mkdirs()
+                    Log.i(TAG, "trial: ${kept.name} cleared before the start: $gone")
+                }
                 if (!settings.saveMemory) Savings.textures(this, appId).deleteRecursively()
                 SteamClient.tidy(wine)
                 if (!besideSteam && !intent.getBooleanExtra(EXTRA_STEAM, false)) SteamClient.leave(this, wine)
