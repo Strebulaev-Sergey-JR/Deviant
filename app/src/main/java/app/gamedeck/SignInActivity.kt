@@ -34,6 +34,7 @@ class SignInActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Measure.mark(this, "start screen opened")
         Look.apply(this)
         steam = savedInstanceState?.getBoolean(STEAM) ?: intent.getBooleanExtra(STEAM, false)
         // It was here before, and what was typed into it is about to be put back.

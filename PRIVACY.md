@@ -50,6 +50,11 @@ version and free space, the game's name and changed settings, parts of the logs 
 Android, and names of files in the game's folder. Before it is sent, the app removes sign-in keys,
 Steam IDs and account names from the text. **What is in the report** shows it in full.
 
+While **Collect detailed data while playing** is on, a file of measurements goes with the report: how
+busy the processor, the graphics chip and the memory were, heat and battery, the names of the running
+programs and their threads, when each frame and touch came, and the end of the Windows log. Sign-in keys,
+Steam IDs and account names are removed from it in the same way. It goes only with **Send**.
+
 Pictures and videos you attach are sent as they are: check that they show nothing you would not share.
 
 A report goes through a relay on Cloudflare, which uses your IP address to limit how often reports can

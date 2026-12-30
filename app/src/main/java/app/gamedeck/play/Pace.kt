@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.PowerManager
 import android.os.SystemClock
 import android.view.MotionEvent
+import app.gamedeck.Sampler
 import app.gamedeck.Wine
 import java.io.File
 import java.io.IOException
@@ -66,6 +67,7 @@ object Pace {
     @Synchronized
     fun touched(event: MotionEvent) {
         val delay = SystemClock.uptimeMillis() - event.eventTime
+        Sampler.touched(event.actionMasked, delay)
         touches++
         touchDelay += delay
         longestTouch = maxOf(longestTouch, delay)

@@ -246,6 +246,9 @@ object Report {
         // Whether the chip runs as fast as it can comes before the figures, which mean little without it.
         section("Chip", log?.let { file -> tail(file, CHIP_LINES) { CHIP.containsMatchIn(it) }.map { "  " + it.replace(CHIP, "") } }.orEmpty())
         section("Speed", Pace.told(context, PACE_LINES))
+        section("Start", Measured.launch(context))
+        section("Whole run", Measured.whole(context))
+        section("App", Measured.app(context))
         // What our engine for C# says: how long collections stop the game, and what they hold.
         section("C#", log?.let { file -> tail(file, SCRIPT_LINES, 300) { it.startsWith(SCRIPTS) } }.orEmpty().map { "  " + it.removePrefix(SCRIPTS) })
         // For a game that stands still this tells most, so it comes before all that is long.
@@ -284,8 +287,11 @@ object Report {
             val names = folder.listFiles().orEmpty().sorted().take(FILES).joinToString { if (it.isDirectory) "${it.name}/" else it.name }
             if (names.isNotEmpty()) section("Files", listOf("  $names"))
         }
-    // A report is sent to others: no sign-in may be in it, whatever printed one.
-    }.replace(SIGN_INS, "<sign-in>").replace(STEAM_IDS, "<steam-id>").let(Secrets::hide).let { nameless(context, it) }.take(LIMIT)
+    }.let { clean(context, it) }.take(LIMIT)
+
+    /** A report is sent to others: no sign-in may be in it, whatever printed one. */
+    fun clean(context: Context, said: String) =
+        said.replace(SIGN_INS, "<sign-in>").replace(STEAM_IDS, "<steam-id>").let(Secrets::hide).let { nameless(context, it) }
 
     /** Neither may it say who the player is: Steam's logs name the account. */
     private fun nameless(context: Context, report: String): String {

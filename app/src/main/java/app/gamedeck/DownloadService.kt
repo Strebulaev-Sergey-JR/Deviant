@@ -214,8 +214,12 @@ class DownloadService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private var sampler: Sampler? = null
+
     override fun onCreate() {
         super.onCreate()
+        Measure.mark(this, "download: began")
+        sampler = Sampler.start(this, "download")
         wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "gamedeck:download")
         @Suppress("DEPRECATION")
         wifi = getSystemService(WifiManager::class.java).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "gamedeck:download")
@@ -590,6 +594,8 @@ class DownloadService : Service() {
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networks)
         scope.cancel()
         release()
+        sampler?.end()
+        Measure.mark(this, "download: ended")
         super.onDestroy()
     }
 

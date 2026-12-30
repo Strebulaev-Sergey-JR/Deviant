@@ -27,6 +27,7 @@ import app.gamedeck.local.Imports
 import app.gamedeck.local.LocalLibrary
 import app.gamedeck.local.OwnFlow
 import app.gamedeck.local.OwnRules
+import app.gamedeck.play.Pace
 import app.gamedeck.play.AntiCheat
 import app.gamedeck.play.GameActivity
 import app.gamedeck.play.LaunchOptions
@@ -87,6 +88,8 @@ class ShellActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Measure.mark(this, "library: screen opened")
+        if (Pace.detailed(this)) Measure.watch(this, "library")
         Look.apply(this)
         images = Images(File(cacheDir, "art")).also { it.prune() }
         before = savedInstanceState
@@ -121,6 +124,8 @@ class ShellActivity : Activity() {
         saved?.let(SignIn::adopt)
         session = saved
         begun = true
+        Measure.mark(this, "library: ${games.size} games read")
+        window.decorView.post { Measure.mark(this, "library: first picture of it") }
         library = LibraryPage(this, images, ::openGame, ::play, ::refresh, ::signInAgain, own::add)
         page = GamePage(this, images, worker, session, ::play, ::openOptions, ::browse)
         page.signInAgain = ::signInAgain

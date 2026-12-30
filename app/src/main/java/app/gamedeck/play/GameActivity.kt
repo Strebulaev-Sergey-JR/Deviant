@@ -3,6 +3,8 @@ package app.gamedeck.play
 import app.gamedeck.local.ImportJob
 import app.gamedeck.local.OwnRules
 import app.gamedeck.Look
+import app.gamedeck.Measure
+import app.gamedeck.Sampler
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.AlertDialog
@@ -146,6 +148,8 @@ class GameActivity : Activity(), Desktop.Events {
             return
         }
         started = true
+        Measure.mark(this, "game: screen opened")
+        Sampler.start(this, "game", Frames::taken)
         marker.writeText(launch.toString())
         appId = intent.getIntExtra(EXTRA_APP, 0)
         // Read by the library if this process ends without the player having asked.
@@ -202,6 +206,7 @@ class GameActivity : Activity(), Desktop.Events {
         if (cancelled) return@runOnUiThread
         status.findViewById<TextView>(R.id.start_step).text = text
         Log.i(TAG, text)
+        Measure.mark(this, "step: $text")
     }
 
     /** The parts of a start, as many of them as this one has. */
@@ -212,6 +217,7 @@ class GameActivity : Activity(), Desktop.Events {
     /** Says how far the start has got. */
     private fun reached(stage: Stage) = runOnUiThread {
         if (cancelled) return@runOnUiThread
+        Measure.mark(this, "stage: $stage")
         val number = stages.indexOf(stage) + 1
         status.findViewById<TextView>(R.id.start_count).text = getString(R.string.step_of, number, stages.size)
         status.findViewById<ProgressBar>(R.id.start_bar).run {
@@ -518,6 +524,8 @@ class GameActivity : Activity(), Desktop.Events {
             // The driver in this process and the programs find each other by this name.
             Os.setenv("WINE_ANDROID_SOCKET", "gamedeck-${Process.myPid()}", true)
             WineDriver.start(File(WindowsRuntime.folder(this), "lib/wine/aarch64-unix"), desktop)
+            Frames.ready = true
+            Measure.mark(this, "game: Windows started")
         } catch (e: UnsatisfiedLinkError) {
             fail(e)
             return
@@ -618,6 +626,7 @@ class GameActivity : Activity(), Desktop.Events {
             if (state != said) {
                 said = state
                 Log.i(TAG, "Steam: $state")
+                Measure.mark(this, "steam: $state")
                 when (state.substringBefore(' ')) {
                     "starting" -> say(getString(R.string.step_steam_start))
                     "updating" -> say(getString(R.string.step_steam_update, state.substringAfter(' ').toIntOrNull() ?: 0))
@@ -756,6 +765,7 @@ class GameActivity : Activity(), Desktop.Events {
     private fun reveal() {
         if (shown || steamStarts) return
         shown = true
+        Measure.mark(this, "game: picture shown")
         status.visibility = View.GONE
         windowMark(this).createNewFile()
         // In from the corner, which phones round off, and above the buttons drawn over the game.
@@ -1016,6 +1026,7 @@ class GameActivity : Activity(), Desktop.Events {
         // A start that was called off fails as it is torn down, which is nothing to tell.
         if (cancelled) return@runOnUiThread
         failed = true
+        Measure.mark(this, "game: failed to start")
         calledOff()
         val log = if (::wine.isInitialized && wine.log.isFile) Secrets.hide(LogFile.end(wine.log)).takeLast(3000) else ""
         Log.e(TAG, "failed: $raw\n$log")
@@ -1196,6 +1207,7 @@ class GameActivity : Activity(), Desktop.Events {
         if (!paused) {
             paused = true
             rested = false
+            Measure.mark(this, "game: stopped")
         }
         freeze.run()
     }
@@ -1246,6 +1258,7 @@ class GameActivity : Activity(), Desktop.Events {
     private fun resumeGame() {
         if (!paused) return
         paused = false
+        Measure.mark(this, "game: going on")
         pictureFrom = Long.MAX_VALUE
         root.removeCallbacks(freeze)
         val memory = putAway ?: return goOn()

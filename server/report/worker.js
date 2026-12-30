@@ -27,6 +27,8 @@ const KINDS = {
   'video/3gpp': '3gp',
   'video/quicktime': 'mov',
   'video/x-matroska': 'mkv',
+  // What the app measured while a game ran.
+  'application/gzip': 'gz',
 };
 // Only names that were made here are ever linked.
 const STORED = new RegExp(`^attachments-\\d{4}-\\d{2}/[0-9a-f-]{36}\\.(${Object.values(KINDS).join('|')})$`);
@@ -49,7 +51,8 @@ export default {
     const { title, message, report } = sent ?? {};
     if (![title, message, report].every((part) => typeof part === 'string') || !report) return answer(400);
     const files = sent.files ?? [];
-    if (!Array.isArray(files) || files.length > FILES) return answer(400);
+    // One more than the player may attach: the app's file of measurements.
+    if (!Array.isArray(files) || files.length > FILES + 1) return answer(400);
     if (!files.every((file) => typeof file === 'string' && STORED.test(file))) return answer(400);
     const links = files.map((file) => `- https://github.com/${env.REPO}/releases/download/${file}`);
 
