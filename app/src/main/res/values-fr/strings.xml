@@ -871,4 +871,12 @@
     <string name="own_install_question">Le programme d’installation a été fermé. Avait-il terminé ?</string>
     <string name="own_install_yes">Il avait terminé</string>
     <string name="own_install_no">Non, annuler</string>
+    <string name="survey_title">Collecter les pages Steam</string>
+    <string name="survey_note">Envoie aux développeurs la mise en page de Steam, sans vos noms ni vos textes</string>
+    <string name="survey_intro">L’application ouvre les pages Steam une à une et n’appuie sur rien. Seule la mise en page est gardée : les types d’éléments, leurs tailles et la longueur des textes, jamais les noms, mots, images, liens ou montants. Comme lorsque vous les ouvrez, les notifications et les nouveaux objets sont considérés comme vus. Rien n’est envoyé avant que vous l’ayez vu et appuyé sur « Envoyer ».</string>
+    <string name="survey_start">Commencer</string>
+    <string name="survey_progress">Page %1$d sur %2$d</string>
+    <string name="survey_ready">Pages collectées : %1$d sur %2$d, %3$s. Voici tout ce qui sera envoyé.</string>
+    <string name="survey_nothing">Aucune page n’a pu être collectée. Vérifiez internet et réessayez.</string>
+    <string name="survey_talking">Terminez d’abord l’appel.</string>
 </resources>

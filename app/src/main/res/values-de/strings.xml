@@ -871,4 +871,12 @@
     <string name="own_install_question">Das Installationsprogramm wurde geschlossen. War es fertig?</string>
     <string name="own_install_yes">War fertig</string>
     <string name="own_install_no">Nein, rückgängig</string>
+    <string name="survey_title">Steam-Seiten erfassen</string>
+    <string name="survey_note">Sendet den Entwicklern den Aufbau der Steam-Seiten, ohne deine Namen oder Texte</string>
+    <string name="survey_intro">Die App öffnet die Steam-Seiten nacheinander und drückt nichts. Gespeichert wird nur der Aufbau: Arten der Elemente, ihre Größen und die Länge der Texte, nie Namen, Wörter, Bilder, Links oder Beträge. Wie beim eigenen Öffnen gelten Benachrichtigungen und neue Gegenstände als gesehen. Nichts wird gesendet, bevor du es gesehen und auf „Senden“ getippt hast.</string>
+    <string name="survey_start">Starten</string>
+    <string name="survey_progress">Seite %1$d von %2$d</string>
+    <string name="survey_ready">Erfasste Seiten: %1$d von %2$d, %3$s. Unten steht alles, was gesendet wird.</string>
+    <string name="survey_nothing">Keine Seite konnte erfasst werden. Prüfe das Internet und versuche es erneut.</string>
+    <string name="survey_talking">Beende zuerst den Anruf.</string>
 </resources>

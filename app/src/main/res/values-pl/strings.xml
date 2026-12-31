@@ -871,4 +871,12 @@
     <string name="own_install_question">Instalator został zamknięty. Czy skończył?</string>
     <string name="own_install_yes">Skończył</string>
     <string name="own_install_no">Nie, cofnij</string>
+    <string name="survey_title">Zbierz strony Steam</string>
+    <string name="survey_note">Wysyła twórcom układ stron Steam, bez twoich nazw i tekstów</string>
+    <string name="survey_intro">Aplikacja sama otwiera po kolei strony Steam i niczego nie naciska. Zapisywany jest tylko układ: rodzaje elementów, ich rozmiary i długość tekstów, nigdy nazwy, słowa, obrazy, linki ani kwoty. Tak jak przy zwykłym otwarciu, powiadomienia i nowe przedmioty zostaną uznane za przejrzane. Nic nie zostanie wysłane, dopóki tego nie zobaczysz i nie naciśniesz „Wyślij”.</string>
+    <string name="survey_start">Rozpocznij</string>
+    <string name="survey_progress">Strona %1$d z %2$d</string>
+    <string name="survey_ready">Zebrane strony: %1$d z %2$d, %3$s. Poniżej wszystko, co zostanie wysłane.</string>
+    <string name="survey_nothing">Nie udało się zebrać żadnej strony. Sprawdź internet i spróbuj ponownie.</string>
+    <string name="survey_talking">Najpierw zakończ rozmowę.</string>
 </resources>

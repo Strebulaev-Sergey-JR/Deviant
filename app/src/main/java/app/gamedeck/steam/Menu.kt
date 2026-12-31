@@ -20,42 +20,17 @@ class Menu(page: SteamPage) : Screen(page) {
     override val title: String = page.activity.getString(R.string.steam_more)
 
     init {
-        val store = SteamPage.STORE
-        val community = SteamPage.COMMUNITY
-        section(R.string.steam_friends)
-        row(R.string.steam_voice, R.drawable.ic_call) { page.chatPage() }
-        web(R.string.steam_add_friend, R.drawable.ic_add_person, "$community/my/friends/add")
-        web(R.string.steam_requests, R.drawable.ic_people, "$community/my/friends/pending")
-        web(R.string.steam_groups, R.drawable.ic_people, "$community/my/groups")
-        section(R.string.steam_mine)
-        web(R.string.steam_profile, R.drawable.ic_person, Profile.address(page.session.steamId))
-        web(R.string.steam_notifications, R.drawable.ic_bell, "$community/my/notifications")
-        web(R.string.steam_inventory, R.drawable.ic_cube, "$community/my/inventory/")
-        web(R.string.steam_trades, R.drawable.ic_sync, "$community/my/tradeoffers/")
-        web(R.string.steam_badges, R.drawable.ic_badge, "$community/my/badges")
-        web(R.string.steam_screenshots, R.drawable.ic_picture, "$community/my/screenshots/")
-        web(R.string.steam_reviews, R.drawable.ic_text, "$community/my/recommended/")
-        web(R.string.steam_activity, R.drawable.ic_bolt, "$community/my/home/")
-        section(R.string.steam_community)
-        web(R.string.steam_market, R.drawable.ic_cart, "$community/market/")
-        web(R.string.steam_discussions, R.drawable.ic_chat, "$community/discussions/")
-        web(R.string.steam_workshop, R.drawable.ic_wrench, "$community/workshop/")
-        web(R.string.steam_news, R.drawable.ic_news, "$store/news/")
-        web(R.string.steam_broadcasts, R.drawable.ic_broadcast, "$community/?subsection=broadcasts")
-        section(R.string.steam_store)
-        row(R.string.steam_wishlist, R.drawable.ic_star) { page.wishlist() }
-        web(R.string.steam_points, R.drawable.ic_star, "$store/points/shop")
-        web(R.string.steam_recommended, R.drawable.ic_check, "$store/recommended/")
-        web(R.string.steam_queue, R.drawable.ic_layers, "$store/explore/")
-        web(R.string.steam_charts, R.drawable.ic_bars, "$store/charts/")
-        section(R.string.steam_account)
-        web(R.string.steam_account_details, R.drawable.ic_person, "$store/account/")
-        web(R.string.steam_wallet, R.drawable.ic_wallet, "$store/steamaccount/addfunds")
-        web(R.string.steam_history, R.drawable.ic_timer, "$store/account/history/")
-        web(R.string.steam_redeem, R.drawable.ic_key, "$store/account/registerkey")
-        web(R.string.steam_preferences, R.drawable.ic_tune, "$store/account/preferences/")
-        web(R.string.steam_family, R.drawable.ic_people, "$store/account/familymanagement")
-        web(R.string.steam_support, R.drawable.ic_help, "https://help.steampowered.com/")
+        var under = 0
+        for (entry in entries(page.session.steamId)) {
+            if (entry.section != under) {
+                under = entry.section
+                section(under)
+            }
+            row(entry.words, entry.icon, web = entry.own == null) {
+                val own = entry.own
+                if (own != null) own(page) else page.site(entry.address, page.activity.getString(entry.words))
+            }
+        }
     }
 
     override fun top() {
@@ -72,13 +47,64 @@ class Menu(page: SteamPage) : Screen(page) {
         )
     }
 
-    private fun web(words: Int, icon: Int, address: String) =
-        row(words, icon, web = true) { page.site(address, page.activity.getString(words)) }
-
     private fun row(words: Int, icon: Int, web: Boolean = false, open: () -> Unit) {
         val into = group ?: menuGroup(rows).also { group = it }
         menuRow(into, words, icon, web, open)
     }
+}
+
+/**
+ * One row of the menu. [address] is where it is on Steam's website, also for what the app has a screen
+ * of its [own] for. [key] is our name for the page in the snapshot of pages, see [Survey].
+ */
+internal class Entry(
+    val key: String,
+    val section: Int,
+    val words: Int,
+    val icon: Int,
+    val address: String,
+    val own: ((SteamPage) -> Unit)? = null,
+)
+
+/** Everything the menu has, in its order: the snapshot of Steam's pages walks the same list. */
+internal fun entries(steamId: String): List<Entry> {
+    val store = SteamPage.STORE
+    val community = SteamPage.COMMUNITY
+    val friends = R.string.steam_friends
+    val mine = R.string.steam_mine
+    val shop = R.string.steam_store
+    val account = R.string.steam_account
+    return listOf(
+        Entry("chat", friends, R.string.steam_voice, R.drawable.ic_call, "$community/chat/") { it.chatPage() },
+        Entry("add-friend", friends, R.string.steam_add_friend, R.drawable.ic_add_person, "$community/my/friends/add"),
+        Entry("requests", friends, R.string.steam_requests, R.drawable.ic_people, "$community/my/friends/pending"),
+        Entry("groups", friends, R.string.steam_groups, R.drawable.ic_people, "$community/my/groups"),
+        Entry("profile", mine, R.string.steam_profile, R.drawable.ic_person, Profile.address(steamId)),
+        Entry("notifications", mine, R.string.steam_notifications, R.drawable.ic_bell, "$community/my/notifications"),
+        Entry("inventory", mine, R.string.steam_inventory, R.drawable.ic_cube, "$community/my/inventory/"),
+        Entry("trades", mine, R.string.steam_trades, R.drawable.ic_sync, "$community/my/tradeoffers/"),
+        Entry("badges", mine, R.string.steam_badges, R.drawable.ic_badge, "$community/my/badges"),
+        Entry("screenshots", mine, R.string.steam_screenshots, R.drawable.ic_picture, "$community/my/screenshots/"),
+        Entry("reviews", mine, R.string.steam_reviews, R.drawable.ic_text, "$community/my/recommended/"),
+        Entry("activity", mine, R.string.steam_activity, R.drawable.ic_bolt, "$community/my/home/"),
+        Entry("market", mine, R.string.steam_market, R.drawable.ic_cart, "$community/market/"),
+        Entry("discussions", mine, R.string.steam_discussions, R.drawable.ic_chat, "$community/discussions/"),
+        Entry("workshop", mine, R.string.steam_workshop, R.drawable.ic_wrench, "$community/workshop/"),
+        Entry("news", mine, R.string.steam_news, R.drawable.ic_news, "$store/news/"),
+        Entry("broadcasts", mine, R.string.steam_broadcasts, R.drawable.ic_broadcast, "$community/?subsection=broadcasts"),
+        Entry("wishlist", shop, R.string.steam_wishlist, R.drawable.ic_star, "$store/wishlist/profiles/$steamId/") { it.wishlist() },
+        Entry("points", shop, R.string.steam_points, R.drawable.ic_star, "$store/points/shop"),
+        Entry("recommended", shop, R.string.steam_recommended, R.drawable.ic_check, "$store/recommended/"),
+        Entry("queue", shop, R.string.steam_queue, R.drawable.ic_layers, "$store/explore/"),
+        Entry("charts", shop, R.string.steam_charts, R.drawable.ic_bars, "$store/charts/"),
+        Entry("account", account, R.string.steam_account_details, R.drawable.ic_person, "$store/account/"),
+        Entry("wallet", account, R.string.steam_wallet, R.drawable.ic_wallet, "$store/steamaccount/addfunds"),
+        Entry("history", account, R.string.steam_history, R.drawable.ic_timer, "$store/account/history/"),
+        Entry("redeem", account, R.string.steam_redeem, R.drawable.ic_key, "$store/account/registerkey"),
+        Entry("preferences", account, R.string.steam_preferences, R.drawable.ic_tune, "$store/account/preferences/"),
+        Entry("family", account, R.string.steam_family, R.drawable.ic_people, "$store/account/familymanagement"),
+        Entry("support", account, R.string.steam_support, R.drawable.ic_help, "https://help.steampowered.com/"),
+    )
 }
 
 /** A card of rows that lead somewhere, like those of the settings. */

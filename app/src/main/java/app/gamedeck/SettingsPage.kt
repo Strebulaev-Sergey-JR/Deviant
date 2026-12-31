@@ -24,6 +24,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import app.gamedeck.local.LocalLibrary
 import app.gamedeck.play.Report
+import app.gamedeck.steam.Survey
 import app.gamedeck.stores.Shelf
 import app.gamedeck.stores.Store
 import java.io.File
@@ -183,6 +184,9 @@ class SettingsPage(
         rows.action(R.drawable.ic_test, R.string.windows_test, R.string.windows_test_note) { askTest() }
         rows.action(R.drawable.ic_warning, R.string.report_problem, R.string.report_problem_note) {
             Report.send(activity, activity.getString(R.string.app_name))
+        }
+        if (session != null) {
+            rows.action(R.drawable.ic_site, R.string.survey_title, R.string.survey_note) { Survey(activity, session, worker).show() }
         }
 
         val account = Rows(view(R.id.settings_account))

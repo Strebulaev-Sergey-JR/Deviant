@@ -879,4 +879,12 @@
     <string name="memory_check_passed">Готово: телефон не выключился</string>
     <string name="memory_check_closed">В прошлый раз проверку закрыли до конца (Android или вы); телефон не перезагружался.</string>
     <string name="memory_check_went_off">В ПРОШЛЫЙ РАЗ ТЕЛЕФОН ВЫКЛЮЧИЛСЯ во время проверки.</string>
+    <string name="survey_title">Собрать страницы Steam</string>
+    <string name="survey_note">Отправляет разработчикам разметку страниц Steam без ваших имён и слов</string>
+    <string name="survey_intro">Приложение само открывает страницы Steam по очереди и ничего не нажимает. Сохраняется только разметка: виды элементов, их размеры и длина текстов. Имена, слова, картинки, ссылки и суммы не сохраняются. Как и при обычном открытии, уведомления и новые предметы будут отмечены просмотренными. Ничего не отправляется, пока вы не посмотрите и не нажмёте «Отправить».</string>
+    <string name="survey_start">Начать</string>
+    <string name="survey_progress">Страница %1$d из %2$d</string>
+    <string name="survey_ready">Собрано страниц: %1$d из %2$d, %3$s. Ниже всё, что будет отправлено.</string>
+    <string name="survey_nothing">Не удалось собрать ни одной страницы. Проверьте интернет и попробуйте ещё раз.</string>
+    <string name="survey_talking">Сначала завершите звонок.</string>
 </resources>

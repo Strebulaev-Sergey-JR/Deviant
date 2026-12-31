@@ -60,4 +60,19 @@ A report goes through a relay on Cloudflare, which uses your IP address to limit
 be sent, into a private GitHub repository that only the developers see. **Send another way** hands it
 to the app you choose instead.
 
+## Collect Steam pages
+
+A button in the settings, for fixing how Steam's pages look in the app. It opens the pages of the
+Steam menu, your profile, the chat and a friend's menu in it one by one, and presses nothing that buys,
+trades or sends. As when you open them yourself, Steam counts the notifications and new items as seen.
+
+Of each part of a page only this is kept: its kind, the names Steam's public style sheets give it (other
+names are replaced by a question mark, numbers in them are masked), its role, place and size, a few
+style values such as colors and spacing, and how long its text is. No text, names, amounts, addresses,
+links, pictures or typed values are kept. The report also has the app and Android versions and the
+phone's model.
+
+Nothing is sent until you have seen it all and pressed **Send**. It goes the same way as a problem
+report, as one compressed file.
+
 To ask for a report to be removed, [open an issue](https://github.com/Strebulaev-Sergey-JR/Deviant/issues) with its number only.

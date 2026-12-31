@@ -871,4 +871,12 @@
     <string name="own_install_question">インストーラーが閉じられました。完了していましたか？</string>
     <string name="own_install_yes">完了していた</string>
     <string name="own_install_no">いいえ、元に戻す</string>
+    <string name="survey_title">Steamのページを収集</string>
+    <string name="survey_note">名前や文章を含めずに、Steamのページのレイアウトを開発者に送ります</string>
+    <string name="survey_intro">アプリがSteamのページを順に開きます。何も押しません。保存するのはレイアウトだけです（部品の種類、大きさ、文章の長さ）。名前、言葉、画像、リンク、金額は保存しません。自分で開いたときと同じく、通知と新しいアイテムは確認済みになります。内容を確認して「送信」を押すまで、何も送信されません。</string>
+    <string name="survey_start">開始</string>
+    <string name="survey_progress">%2$dページ中%1$dページ目</string>
+    <string name="survey_ready">収集したページ: %2$d中%1$d、%3$s。以下が送信されるすべてです。</string>
+    <string name="survey_nothing">ページを収集できませんでした。インターネットを確認してもう一度お試しください。</string>
+    <string name="survey_talking">先に通話を終了してください。</string>
 </resources>

@@ -871,4 +871,12 @@
     <string name="own_install_question">安装程序已关闭。安装完成了吗？</string>
     <string name="own_install_yes">已完成</string>
     <string name="own_install_no">未完成，撤销</string>
+    <string name="survey_title">收集 Steam 页面</string>
+    <string name="survey_note">把 Steam 页面的布局发送给开发者，不含你的名字和文字</string>
+    <string name="survey_intro">应用会逐个打开 Steam 页面，不会点击任何内容。只保留布局：元素种类、尺寸和文字长度，绝不保留名字、文字、图片、链接或金额。和你自己打开时一样，通知和新物品会标记为已查看。在你查看内容并点按“发送”之前，不会发送任何东西。</string>
+    <string name="survey_start">开始</string>
+    <string name="survey_progress">第 %1$d 页，共 %2$d 页</string>
+    <string name="survey_ready">已收集页面：%1$d/%2$d，%3$s。以下是将要发送的全部内容。</string>
+    <string name="survey_nothing">没有收集到任何页面。请检查网络后重试。</string>
+    <string name="survey_talking">请先结束通话。</string>
 </resources>
