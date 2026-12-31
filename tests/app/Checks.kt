@@ -82,6 +82,12 @@ private fun installers() {
     same("a new folder at the root", Installers.made(emptySet(), setOf("Game", "Game/data")), listOf("Game"))
     same("the folders around a program", Installers.around("Program Files/Maker/Game/a.exe"), listOf("Program Files/Maker", "Program Files/Maker/Game"))
     same("a folder at the root", Installers.around("Game/a.exe"), listOf("Game"))
+    same(
+        "a user's own folders are no game's",
+        listOf("users/steamuser/a.exe", "users/steamuser/Documents/a.exe", "users/steamuser/AppData/Roaming/a.exe").map(Installers::around),
+        List(3) { emptyList<String>() },
+    )
+    same("a folder among a user's own", Installers.around("users/steamuser/Desktop/Game/a.exe"), listOf("users/steamuser/Desktop/Game"))
     same("a program with no folder of its own", listOf("a.exe", "Program Files/a.exe", "windows/a.exe").map(Installers::around), List(3) { emptyList<String>() })
     same("a name is not a part brought along", Installers.candidates(listOf("Monopoly/setup.exe" to 1L, "mono/setup.exe" to 1L)).map { it.first }, listOf("Monopoly/setup.exe"))
 }
