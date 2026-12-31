@@ -189,7 +189,7 @@ object ReportDialog {
     fun picked(activity: Activity, code: Int, result: Int, data: Intent?) = ReportFiles.picked(activity, code, result, data)
 
     /** The number the report was filed under, or null when it did not get through. */
-    private fun post(address: String, title: String, message: String, report: String, files: List<String>): Int? = try {
+    fun post(address: String, title: String, message: String, report: String, files: List<String>): Int? = try {
         val connection = URL(address).openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 15_000

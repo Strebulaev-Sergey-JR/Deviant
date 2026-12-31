@@ -871,4 +871,12 @@
     <string name="own_install_question">Kurulum programı kapatıldı. Bitmiş miydi?</string>
     <string name="own_install_yes">Bitmişti</string>
     <string name="own_install_no">Hayır, geri al</string>
+    <string name="survey_title">Steam sayfalarını topla</string>
+    <string name="survey_note">Adlarınız ve yazılarınız olmadan Steam sayfalarının düzenini geliştiricilere gönderir</string>
+    <string name="survey_intro">Uygulama Steam sayfalarını tek tek açar ve hiçbir şeye basmaz. Yalnızca düzen saklanır: öğelerin türleri, boyutları ve yazıların uzunluğu; adlar, sözcükler, resimler, bağlantılar veya tutarlar asla saklanmaz. Kendiniz açtığınızda olduğu gibi bildirimler ve yeni eşyalar görülmüş sayılır. Siz görüp “Gönder”e basmadan hiçbir şey gönderilmez.</string>
+    <string name="survey_start">Başlat</string>
+    <string name="survey_progress">Sayfa %1$d / %2$d</string>
+    <string name="survey_ready">Toplanan sayfa: %1$d / %2$d, %3$s. Gönderilecek her şey aşağıda.</string>
+    <string name="survey_nothing">Hiçbir sayfa toplanamadı. İnterneti kontrol edip yeniden deneyin.</string>
+    <string name="survey_talking">Önce aramayı bitirin.</string>
 </resources>

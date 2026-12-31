@@ -871,4 +871,12 @@
     <string name="own_install_question">El instalador se cerró. ¿Había terminado?</string>
     <string name="own_install_yes">Había terminado</string>
     <string name="own_install_no">No, deshacer</string>
+    <string name="survey_title">Recopilar páginas de Steam</string>
+    <string name="survey_note">Envía a los desarrolladores la estructura de las páginas de Steam, sin tus nombres ni textos</string>
+    <string name="survey_intro">La app abre las páginas de Steam una a una y no pulsa nada. Solo se guarda la estructura: los tipos de elementos, sus tamaños y la longitud de los textos, nunca nombres, palabras, imágenes, enlaces ni importes. Como al abrirlas tú, las notificaciones y los artículos nuevos cuentan como vistos. No se envía nada hasta que lo veas y pulses «Enviar».</string>
+    <string name="survey_start">Empezar</string>
+    <string name="survey_progress">Página %1$d de %2$d</string>
+    <string name="survey_ready">Páginas recopiladas: %1$d de %2$d, %3$s. Abajo está todo lo que se enviará.</string>
+    <string name="survey_nothing">No se pudo recopilar ninguna página. Comprueba internet e inténtalo de nuevo.</string>
+    <string name="survey_talking">Termina primero la llamada.</string>
 </resources>

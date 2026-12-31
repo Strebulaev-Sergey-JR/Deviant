@@ -871,4 +871,12 @@
     <string name="own_install_question">설치 프로그램이 닫혔습니다. 설치가 끝났었나요?</string>
     <string name="own_install_yes">끝났었습니다</string>
     <string name="own_install_no">아니요, 되돌리기</string>
+    <string name="survey_title">Steam 페이지 수집</string>
+    <string name="survey_note">이름이나 글 없이 Steam 페이지의 레이아웃을 개발자에게 보냅니다</string>
+    <string name="survey_intro">앱이 Steam 페이지를 하나씩 열며 아무것도 누르지 않습니다. 요소의 종류, 크기, 글의 길이 같은 레이아웃만 저장하고 이름, 단어, 사진, 링크, 금액은 저장하지 않습니다. 직접 열 때처럼 알림과 새 아이템은 확인한 것으로 처리됩니다. 내용을 보고 ‘보내기’를 누르기 전에는 아무것도 전송되지 않습니다.</string>
+    <string name="survey_start">시작</string>
+    <string name="survey_progress">%2$d페이지 중 %1$d번째</string>
+    <string name="survey_ready">수집한 페이지: %2$d개 중 %1$d개, %3$s. 아래가 전송될 전부입니다.</string>
+    <string name="survey_nothing">페이지를 하나도 수집하지 못했습니다. 인터넷을 확인하고 다시 시도하세요.</string>
+    <string name="survey_talking">먼저 통화를 종료하세요.</string>
 </resources>

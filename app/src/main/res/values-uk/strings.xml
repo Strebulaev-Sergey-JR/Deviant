@@ -871,4 +871,12 @@
     <string name="own_install_question">Інсталятор закрито. Він устиг закінчити?</string>
     <string name="own_install_yes">Устиг</string>
     <string name="own_install_no">Ні, скасувати</string>
+    <string name="survey_title">Зібрати сторінки Steam</string>
+    <string name="survey_note">Надсилає розробникам розмітку сторінок Steam без ваших імен і слів</string>
+    <string name="survey_intro">Застосунок сам по черзі відкриває сторінки Steam і нічого не натискає. Зберігається лише розмітка: види елементів, їхні розміри та довжина текстів. Імена, слова, зображення, посилання й суми не зберігаються. Як і під час звичайного відкриття, сповіщення та нові предмети буде позначено переглянутими. Нічого не надсилається, доки ви не переглянете й не натиснете «Надіслати».</string>
+    <string name="survey_start">Почати</string>
+    <string name="survey_progress">Сторінка %1$d з %2$d</string>
+    <string name="survey_ready">Зібрано сторінок: %1$d з %2$d, %3$s. Нижче все, що буде надіслано.</string>
+    <string name="survey_nothing">Не вдалося зібрати жодної сторінки. Перевірте інтернет і спробуйте ще раз.</string>
+    <string name="survey_talking">Спершу завершіть дзвінок.</string>
 </resources>

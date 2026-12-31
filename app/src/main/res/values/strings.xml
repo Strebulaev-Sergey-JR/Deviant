@@ -887,4 +887,12 @@
     <string name="memory_check_passed">Done: the phone did not go off</string>
     <string name="memory_check_closed">Last time the check was closed before its end, by Android or by you; the phone did not restart.</string>
     <string name="memory_check_went_off">LAST TIME THE PHONE WENT OFF during the check.</string>
+    <string name="survey_title">Collect Steam pages</string>
+    <string name="survey_note">Sends the developers the layout of Steam’s pages, without your names or words</string>
+    <string name="survey_intro">The app opens Steam’s pages one by one and presses nothing. Only the layout is kept: the kinds of parts, their sizes and how long texts are, never names, words, pictures, links or amounts. As when you open them yourself, notifications and new items count as seen. Nothing is sent until you have seen it and pressed Send.</string>
+    <string name="survey_start">Start</string>
+    <string name="survey_progress">Page %1$d of %2$d</string>
+    <string name="survey_ready">Pages collected: %1$d of %2$d, %3$s. Below is everything that will be sent.</string>
+    <string name="survey_nothing">No page could be collected. Check the internet and try again.</string>
+    <string name="survey_talking">End the call first.</string>
 </resources>
