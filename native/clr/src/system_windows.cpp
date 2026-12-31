@@ -1,6 +1,7 @@
 #ifdef _WIN32
 #include "system.h"
 #include "types.h"
+#include "code.h"
 
 #include <windows.h>
 #include <winternl.h>
@@ -357,12 +358,44 @@ void wake(Native* native) { QueueUserAPC(nothing, native->thread, 0); }
 // ---- The rest
 
 #if CLR_X86
+static bool readWord(uptr at, uptr& value) {
+    SIZE_T had = 0;
+    return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(at), &value, sizeof value, &had) && had == sizeof value;
+}
+// Where an address is, in words: a compiled method, other code of the engine, or a module.
+static std::string placeOf(uptr at) {
+    if (const Code* const found = findCode(u64(at) - 1)) return format("%s+%x", nameOf(found->method, true).substr(0, 120).c_str(), u32(at - uptr(found->start)));
+    if (reinterpret_cast<const u8*>(at) >= codeStart() && reinterpret_cast<const u8*>(at) < codeEnd()) return format("the engine's code+%lx", static_cast<unsigned long>(reinterpret_cast<const u8*>(at) - codeStart()));
+    HMODULE module = nullptr;
+    char path[MAX_PATH] = "";
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<const char*>(at), &module) || !GetModuleFileNameA(module, path, sizeof path)) return format("%lx", static_cast<unsigned long>(at));
+    const char* const name = strrchr(path, '\\');
+    return format("%s+%lx", name ? name + 1 : path, static_cast<unsigned long>(at - uptr(module)));
+}
+// A call that went where there is no code: nothing runs there to tell of, but the stack still says who
+// called, and the chain of frames who called that one.
+static void tellBadCall(const CONTEXT& context) {
+    static std::atomic<int> told{0};
+    if (told.fetch_add(1) >= 4) return;
+    report(format("a fault c0000005 in compiled code or behind it: a call to %lx, eax %lx, ecx %lx", context.Eip, context.Eax, context.Ecx).c_str());
+    uptr back = 0;
+    if (readWord(context.Esp, back)) report(format("a fault, called from %s", placeOf(back).c_str()).c_str());
+    uptr frame = context.Ebp;
+    for (int n = 0; n < 12; n++) {
+        uptr above = 0;
+        if (!readWord(frame + 4, back) || !readWord(frame, above)) break;
+        report(format("a fault, under it %s", placeOf(back).c_str()).c_str());
+        if (above <= frame) break;
+        frame = above;
+    }
+}
 static LONG CALLBACK onException(EXCEPTION_POINTERS* about) {
     const DWORD code = about->ExceptionRecord->ExceptionCode;
     if (code != EXCEPTION_ACCESS_VIOLATION && code != EXCEPTION_IN_PAGE_ERROR && code != EXCEPTION_DATATYPE_MISALIGNMENT && code != EXCEPTION_ILLEGAL_INSTRUCTION) return EXCEPTION_CONTINUE_SEARCH;
     CONTEXT& context = *about->ContextRecord;
     const u8* const pc = reinterpret_cast<const u8*>(uptr(context.Eip));
     const bool compiled = pc >= codeStart() && pc < codeEnd();
+    if (code == EXCEPTION_ACCESS_VIOLATION && about->ExceptionRecord->NumberParameters > 1 && about->ExceptionRecord->ExceptionInformation[0] == 8 && !compiled) tellBadCall(context);
     // All other code is x86 as well. What fails there is for the program to deal with, unless it is ours.
     const u8* const own = reinterpret_cast<const u8*>(&__ImageBase);
     if (!compiled && (pc < own || pc >= own + reinterpret_cast<const IMAGE_NT_HEADERS*>(own + __ImageBase.e_lfanew)->OptionalHeader.SizeOfImage)) return EXCEPTION_CONTINUE_SEARCH;
