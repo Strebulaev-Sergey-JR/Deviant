@@ -670,10 +670,14 @@ open_settings() {
 }
 launch_test() {
     open_settings
+    local fold unfolded=
     for _ in $(seq 10); do
         page
         at=$(middle 'text="Game launch test"')
         [ -n "$at" ] && break
+        # It is folded under the diagnostic tools, at the end of the page.
+        fold=$(middle 'text="Diagnostic tools"')
+        if [ -n "$fold" ] && [ -z "${unfolded:-}" ]; then on input tap $fold; unfolded=1; sleep 1; continue; fi
         on input swipe 700 560 700 260 500
         sleep 1
     done
