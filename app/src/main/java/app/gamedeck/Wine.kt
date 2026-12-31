@@ -95,7 +95,7 @@ class Wine(
             val folder = File(prefix, "drive_c/windows/$system")
             // Where earlier versions kept a ready-made DXGI for Direct3D 12.
             File(folder, "ready").deleteRecursively()
-            for (name in OWN_LIBRARIES) {
+            for (name in if (system == "system32") OWN_LIBRARIES + OWN_ENGINE else OWN_LIBRARIES) {
                 val target = File(folder, name)
                 // May be a link into the runtime, which must not be written through.
                 target.delete()
@@ -385,6 +385,9 @@ class Wine(
 
         /** What Deviant has of its own of Direct3D. */
         private val OWN_LIBRARIES = listOf("d3d8.dll", "d3d9.dll", "d3d10core.dll", "d3d11.dll", "dxgi.dll")
+
+        /** What draws for 32-bit games without being translated itself. */
+        private const val OWN_ENGINE = "d3dnative.dll"
 
         private val TRANSLATORS = mapOf(
             "vkd3d-proton" to listOf("d3d12", "d3d12core"),

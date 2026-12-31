@@ -6,6 +6,11 @@
 #include <atomic>
 #include <unknwn.h>
 
+#include <d3dcommon.h>
+#include <dxgi.h>
+
+struct ID3D10Device;
+
 namespace gd {
 
 class Device;
@@ -19,6 +24,9 @@ public:
 // Looks for an interface of Direct3D 10 on [owner], whose face is kept in [slot].
 template <class Interface>
 HRESULT askFace(Interface* owner, Device* device, std::atomic<Face*>& slot, REFIID iid, void** out);
+
+// A device with only its face of 10, as that interface makes it.
+HRESULT createDevice10(IDXGIAdapter* adapter, UINT flags, D3D_FEATURE_LEVEL level, ID3D10Device** out);
 
 // The device's own.
 Face* makeDeviceFace(Device* device);
