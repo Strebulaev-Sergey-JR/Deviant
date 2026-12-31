@@ -96,7 +96,7 @@ API void mono_unity_set_vprintf_func(int (*function)(const char*, va_list)) {
         // A player that writes no log of its own would lose it.
         sys::report(text);
 #ifdef _WIN32
-        u64 all[] = {u64(uintptr_t(text))};
+        uptr all[] = {uptr(text)};
         printer("%s\n", reinterpret_cast<va_list>(all));
 #else
         fprintf(stderr, "%s\n", text);
@@ -300,7 +300,7 @@ API Class* mono_unity_class_get_checked(Image* image, u32 token, Failure* error)
 API Class* mono_class_from_mono_type(Type* type) { return type->cls; }
 API Class* mono_type_get_class(Type* type) { return type->cls; }
 API Class* mono_array_class_get(Class* element, u32 rank) { return rank == 1 ? arrayOf(element) : arrayOf(element, rank); }
-API i32 mono_class_array_element_size(Class* cls) { return isReference(&cls->type) ? 8 : needLayout(cls) ? i32(cls->valueSize()) : 0; }
+API i32 mono_class_array_element_size(Class* cls) { return isReference(&cls->type) ? i32(sizeof(void*)) : needLayout(cls) ? i32(cls->valueSize()) : 0; }
 API i32 mono_array_element_size(Class* array) { return mono_class_array_element_size(array->element); }
 API Type* mono_class_enum_basetype(Class* cls) { return cls->enumType ? &enumBase(cls)->type : nullptr; }
 API Type* mono_class_get_type(Class* cls) { return &cls->type; }
@@ -417,7 +417,7 @@ u8* placeOf(Object* object, Field* field) {
 }
 void readField(const u8* from, Field* field, void* out) {
     const Class* const cls = field->type->cls;
-    memcpy(out, from, isReference(field->type) || field->type->byref || !cls->valueType ? 8 : cls->valueSize());
+    memcpy(out, from, isReference(field->type) || field->type->byref || !cls->valueType ? sizeof(void*) : cls->valueSize());
 }
 }
 API void mono_field_get_value(Object* object, Field* field, void* out) { readField(placeOf(object, field), field, out); }
@@ -594,7 +594,7 @@ static void walkFor(Walker each, void* data, bool lines) {
     if (!self()) return;
     eachFrame([&](const Frame& frame) {
         if (frame.code->wrapper) return true;
-        return !each(frame.method, i32(frame.pc - u64(uintptr_t(frame.code->start))), lines ? lineAt(frame.code, frame.pc - 4) : -1, 1, data);
+        return !each(frame.method, i32(frame.pc - u64(uintptr_t(frame.code->start))), lines ? lineAt(frame.code, frame.pc - CALL_BACK) : -1, 1, data);
     });
 }
 API void mono_stack_walk(Walker each, void* data) { walkFor(each, data, true); }
@@ -669,11 +669,12 @@ API void mono_unity_gc_disable() { mono_unity_gc_set_mode(0); }
 API void mono_unity_stop_gc_world() { stopWorld(); }
 API void mono_unity_start_gc_world() { startWorld(); }
 
-API u64 mono_gchandle_new_v2(Object* object, i32 pinned) { return newHandle(object, pinned ? Hold::Pinned : Hold::Strong); }
-API u64 mono_gchandle_new_weakref_v2(Object* object, i32 longer) { return newHandle(object, longer ? Hold::WeakLong : Hold::Weak); }
-API Object* mono_gchandle_get_target_v2(u64 handle) { return handleTarget(u32(handle)); }
-API void mono_gchandle_free_v2(u64 handle) { freeHandle(u32(handle)); }
-API i32 mono_gchandle_is_in_domain_v2(u64, Domain*) { return 1; }
+// As wide as an address: that is what a handle of these is to the player.
+API uptr mono_gchandle_new_v2(Object* object, i32 pinned) { return newHandle(object, pinned ? Hold::Pinned : Hold::Strong); }
+API uptr mono_gchandle_new_weakref_v2(Object* object, i32 longer) { return newHandle(object, longer ? Hold::WeakLong : Hold::Weak); }
+API Object* mono_gchandle_get_target_v2(uptr handle) { return handleTarget(u32(handle)); }
+API void mono_gchandle_free_v2(uptr handle) { freeHandle(u32(handle)); }
+API i32 mono_gchandle_is_in_domain_v2(uptr, Domain*) { return 1; }
 
 // What players of older versions of Unity name in place of those, and beside them.
 API u32 mono_gchandle_new(Object* object, i32 pinned) { return u32(mono_gchandle_new_v2(object, pinned)); }
@@ -748,7 +749,7 @@ static void prepare(Liveness& state) {
     if (state.seen) return;
     state.heap = size_t(alignUp(heapBytes(), 1 << 20));
     state.seen = reinterpret_cast<u64*>(sys::pages(state.heap / 128));
-    for (Liveness::List* const list : {&state.waiting, &state.results}) list->all = reinterpret_cast<Object**>(sys::pages(state.heap / 2));
+    for (Liveness::List* const list : {&state.waiting, &state.results}) list->all = reinterpret_cast<Object**>(sys::pages(state.heap / 16 * sizeof(Object*)));
     if (!state.seen || !state.waiting.all || !state.results.all) fatal("there is no memory to look for assets that are used");
 }
 API Liveness* mono_unity_liveness_allocate_struct(Class* filter, u32, void (*found)(void**, int, void*), void* data, void*) { return new Liveness{filter, found, data, 0, nullptr, {}, {}}; }
@@ -767,7 +768,7 @@ API void mono_unity_liveness_finalize(Liveness*) {}
 API void mono_unity_liveness_free_struct(Liveness* state) {
     if (state->seen) {
         sys::freePages(reinterpret_cast<u8*>(state->seen), state->heap / 128);
-        for (const Liveness::List* const list : {&state->waiting, &state->results}) sys::freePages(reinterpret_cast<u8*>(list->all), state->heap / 2);
+        for (const Liveness::List* const list : {&state->waiting, &state->results}) sys::freePages(reinterpret_cast<u8*>(list->all), state->heap / 16 * sizeof(Object*));
     }
     delete state;
 }

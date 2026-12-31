@@ -4,6 +4,7 @@
 #include <cstdarg>
 #include <cstdlib>
 
+#include "runtime.h"
 #include "system.h"
 
 namespace clr {
@@ -121,7 +122,7 @@ struct Primitive { const char* name; El el; u8 size; };
 const Primitive primitives[] = {
     {"Void", El::Void, 1}, {"Boolean", El::Bool, 1}, {"Char", El::Char, 2}, {"SByte", El::I1, 1}, {"Byte", El::U1, 1}, {"Int16", El::I2, 2},
     {"UInt16", El::U2, 2}, {"Int32", El::I4, 4}, {"UInt32", El::U4, 4}, {"Int64", El::I8, 8}, {"UInt64", El::U8, 8}, {"Single", El::R4, 4},
-    {"Double", El::R8, 8}, {"IntPtr", El::I, 8}, {"UIntPtr", El::U, 8}, {"TypedReference", El::TypedRef, 0},
+    {"Double", El::R8, 8}, {"IntPtr", El::I, sizeof(void*)}, {"UIntPtr", El::U, sizeof(void*)}, {"TypedReference", El::TypedRef, 0},
 };
 
 u32 primitiveSize(El el) {
@@ -129,7 +130,7 @@ u32 primitiveSize(El el) {
     return 0;
 }
 
-void addPointer(std::vector<u32>& words, u32 offset) { words.push_back(offset / 8); }
+void addPointer(std::vector<u32>& words, u32 offset) { words.push_back(offset / u32(sizeof(void*))); }
 
 Pointers pack(std::vector<u32>& words) {
     Pointers out;
@@ -144,7 +145,7 @@ Pointers pack(std::vector<u32>& words) {
 void collectPointers(std::vector<u32>& words, Type* type, u32 offset) {
     if (type->byref) return;
     if (isReference(type)) return addPointer(words, offset);
-    if (type->cls->valueType && needLayout(type->cls)) eachPointer(type->cls->pointers, [&](u32 word) { words.push_back(offset / 8 + word - 2); });
+    if (type->cls->valueType && needLayout(type->cls)) eachPointer(type->cls->pointers, [&](u32 word) { words.push_back(offset / u32(sizeof(void*)) + word - 2); });   // 2: the words of the header
 }
 
 bool layFieldsOut(Class* cls) {
@@ -157,7 +158,7 @@ bool layFieldsOut(Class* cls) {
     }
     Class* const parent = cls->parent;
     if (parent && !needLayout(parent)) return fail(cls, "its parent %s cannot be used: %s", nameOf(parent).c_str(), parent->failure);
-    u32 at = parent ? parent->size : 16, size = at + explicitSize, align = parent ? parent->align : 1;
+    u32 at = parent ? parent->size : HEADER, size = at + explicitSize, align = parent ? parent->align : 1;
     std::vector<u32> words;
     if (parent && parent != known.valueType) eachPointer(parent->pointers, [&](u32 word) { words.push_back(word); });
     bool blittable = parent ? parent->blittable : true;
@@ -175,12 +176,12 @@ bool layFieldsOut(Class* cls) {
         if (field.type->cls->failure) return fail(cls, "its field %s cannot be used: %s", field.name, field.type->cls->failure);
         if (packing) fieldAlign = std::min(fieldAlign, packing);
         const bool holds = isReference(field.type) || (!field.type->byref && field.type->cls->valueType && field.type->cls->hasPointers);
-        if (holds) fieldAlign = std::max(fieldAlign, 8u);
+        if (holds) fieldAlign = std::max(fieldAlign, u32(sizeof(void*)));
         align = std::max(align, fieldAlign);
         if (layout == flag::EXPLICIT) {
             const u32 row = image->find(FIELD_LAYOUT, 1, field.token & 0xFFFFFF);
-            field.offset = (row ? image->get(FIELD_LAYOUT, row, 0) : 0) + 16;
-            if (holds && field.offset % 8) return fail(cls, "its field %s holds a reference in an odd place", field.name);
+            field.offset = (row ? image->get(FIELD_LAYOUT, row, 0) : 0) + HEADER;
+            if (holds && field.offset % sizeof(void*)) return fail(cls, "its field %s holds a reference in an odd place", field.name);
             at = std::max(at, field.offset + fieldSize);
         } else {
             field.offset = u32(alignUp(at, fieldAlign));
@@ -204,7 +205,7 @@ bool layFieldsOut(Class* cls) {
         size = std::max(size, at);
         if (!(layout == flag::EXPLICIT && explicitSize)) size = u32(alignUp(size, align));
     }
-    if (cls->valueType && size == 16 && cls != known.valueType && cls != known.enumeration) size = 17;
+    if (cls->valueType && size == HEADER && cls != known.valueType && cls != known.enumeration) size = HEADER + 1;
     if (cls->valueType && size > 0x100000) return fail(cls, "it is larger than a megabyte");
     std::sort(words.begin(), words.end());
     words.erase(std::unique(words.begin(), words.end()), words.end());
@@ -230,12 +231,12 @@ bool layStaticsOut(Class* cls) {
         if (field.type->cls->failure) return fail(cls, "its field %s cannot be used: %s", field.name, field.type->cls->failure);
         if (hasAttribute(cls->image, field.token, "System", "ThreadStaticAttribute")) {
             field.perThread = true;
-            field.offset = u32(alignUp(threadStaticsUsed, std::max(align, 8u)));
+            field.offset = u32(alignUp(threadStaticsUsed, std::max(align, u32(sizeof(void*)))));
             threadStaticsUsed = field.offset + size;
             if (threadStaticsUsed > THREAD_STATICS) return fail(cls, "there are too many fields of threads");
             continue;
         }
-        if (field.type->cls->hasPointers || isReference(field.type)) align = std::max(align, 8u);
+        if (field.type->cls->hasPointers || isReference(field.type)) align = std::max(align, u32(sizeof(void*)));
         field.offset = u32(alignUp(at, align));
         at = field.offset + size;
         collectPointers(words, field.type, field.offset);
@@ -930,15 +931,15 @@ bool needLayout(Class* cls) {
     bool good = !cls->failure;
     switch (cls->type.el) {
         case El::Var: case El::MVar: case El::Ptr: case El::FnPtr:
-            cls->size = 24;
-            cls->align = 8;
+            cls->size = HEADER + sizeof(void*);
+            cls->align = sizeof(void*);
             cls->blittable = cls->type.el == El::Ptr;
             break;
         case El::SzArray: case El::Array: {
             needLayout(known.array);
-            cls->size = 32;
-            cls->align = 8;
-            cls->elementSize = isReference(&cls->element->type) ? 8 : sizeOf(&cls->element->type);
+            cls->size = ARRAY_DATA;
+            cls->align = sizeof(void*);
+            cls->elementSize = isReference(&cls->element->type) ? u32(sizeof(void*)) : sizeOf(&cls->element->type);
             if (cls->element->failure) good = fail(cls, "%s", cls->element->failure);
             cls->hasPointers = isReference(&cls->element->type) || cls->element->hasPointers;
             break;
@@ -946,10 +947,10 @@ bool needLayout(Class* cls) {
         default:
             if (const u32 size = primitiveSize(cls->type.el)) {
                 if (cls->parent) needLayout(cls->parent);
-                cls->size = 16 + size;
+                cls->size = HEADER + size;
                 cls->align = size;
                 cls->blittable = cls->type.el != El::Bool && cls->type.el != El::Char;
-                for (Field& field : cls->fields) if (!field.isStatic()) field.offset = 16;
+                for (Field& field : cls->fields) if (!field.isStatic()) field.offset = HEADER;
             } else {
                 good = good && layFieldsOut(cls);
             }
@@ -1505,10 +1506,10 @@ bool containsOpen(const Type* type) { return type->cls->open; }
 Class* enumBase(Class* cls) { needFields(cls); return cls->element; }
 
 u32 sizeOf(Type* type, u32* align) {
-    u32 size = 8, need = 8;
+    u32 size = sizeof(void*), need = sizeof(void*);
     if (!type->byref && !isReference(type) && type->cls->valueType) {
         needLayout(type->cls);
-        size = type->cls->size > 16 ? type->cls->size - 16 : 1;
+        size = type->cls->size > HEADER ? type->cls->size - HEADER : 1;
         need = type->cls->align;
     }
     if (align) *align = need;

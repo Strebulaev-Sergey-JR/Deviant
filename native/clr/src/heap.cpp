@@ -118,11 +118,12 @@ Spin handleLock;
 // thread that stands still may hold its lock.
 
 struct Stack {
-    struct Chunk { Chunk* below; u32 count; Object* items[8189]; };
+    static constexpr u32 ITEMS = 65536 / sizeof(Object*) - 3;
+    struct Chunk { Chunk* below; u32 count; Object* items[ITEMS]; };
     Chunk* top = nullptr;
     Chunk* spare = nullptr;
     void push(Object* object) {
-        if (!top || top->count == 8189) {
+        if (!top || top->count == ITEMS) {
             Chunk* const chunk = spare ? spare : table<Chunk>(1);
             spare = nullptr;
             chunk->below = top;
@@ -184,8 +185,8 @@ void look(Object* object, Stack& to) {
     const Class* const cls = table->cls;
     if (!cls->isArray()) {
         if (!cls->hasPointers) return;
-        u64* const words = reinterpret_cast<u64*>(object);
-        eachPointer(cls->pointers, [&](u32 word) { reach(reinterpret_cast<Object*>(std::atomic_ref<u64>(words[word]).load(std::memory_order_acquire)), to); });
+        uptr* const words = reinterpret_cast<uptr*>(object);
+        eachPointer(cls->pointers, [&](u32 word) { reach(reinterpret_cast<Object*>(std::atomic_ref<uptr>(words[word]).load(std::memory_order_acquire)), to); });
         return;
     }
     const Class* const element = cls->element;
@@ -198,7 +199,7 @@ void look(Object* object, Stack& to) {
         u8* at = array->data;
         for (u64 n = 0; n < array->length; n++, at += step)
             // Told for the object, whose value comes after two words.
-            eachPointer(element->pointers, [&](u32 word) { reach(reinterpret_cast<Object*>(std::atomic_ref<u64>(reinterpret_cast<u64*>(at)[i64(word) - 2]).load(std::memory_order_acquire)), to); });
+            eachPointer(element->pointers, [&](u32 word) { reach(reinterpret_cast<Object*>(std::atomic_ref<uptr>(reinterpret_cast<uptr*>(at)[iptr(word) - 2]).load(std::memory_order_acquire)), to); });
     }
 }
 
@@ -356,7 +357,7 @@ Object* find(const void* pointer) {
 
 // Anything that looks like an address of an object keeps it.
 void search(const void* from, const void* to) {
-    for (const u64* at = reinterpret_cast<const u64*>(alignUp(uintptr_t(from), 8)); at + 1 <= to; at++)
+    for (const uptr* at = reinterpret_cast<const uptr*>(alignUp(uptr(from), sizeof(uptr))); at + 1 <= to; at++)
         if (Object* const object = find(reinterpret_cast<const void*>(*at))) reach(object);
 }
 
@@ -507,7 +508,8 @@ bool refill(Thread* thread, int references, int number) {
 // Garbage may take a part of what the phone has left, and never much more than what is in use: where
 // little is free, collecting more often is better than being ended by the system.
 void setLimits() {
-    const u64 left = sys::freeMemory();
+    // A 32-bit game has 4 GB of addresses at most, however much the phone has.
+    const u64 left = CLR_X86 ? std::min<u64>(sys::freeMemory(), 1u << 30) : sys::freeMemory();
     const auto within = [](u64 wanted, u64 least, u64 most) { return std::max(least, std::min(wanted, most)); };
     const u64 first = within(used / 2, 16 << 20, left / 8);
     // What was made while the last round came to its end is there already. The program is not to be stopped
@@ -538,7 +540,7 @@ void consider() {
 
 Object* takeLarge(u64 size) {
     const Wanting guard;
-    const u32 length = u32(alignUp(size, BLOCK) / BLOCK);
+    const u32 length = u32((size + BLOCK - 1) / BLOCK);   // in 64 bits: the size may be near all of 32
     const u32 number = takeBlocks(length);
     if (number == ~0u) return nullptr;
     Block& block = blocks[number];
@@ -588,7 +590,7 @@ void tellReport(u64 began) {
 void searchThreads() {
     for (Thread* thread = threads; thread; thread = thread->next) {
         if (thread->isStopped) {
-            const u8* const from = reinterpret_cast<const u8*>(thread->stopped.sp);
+            const u8* const from = reinterpret_cast<const u8*>(uptr(thread->stopped.sp));
             search(thread->stopped.x, thread->stopped.x + 31);
             if (from >= thread->low && from < thread->high) search(from, thread->high);
             else search(thread->low, thread->high);
@@ -603,7 +605,7 @@ void searchThreads() {
 void searchRest(bool running) {
     permanents.each([](Object* object) { reach(object); });
     statics.each([](const Statics& one) {
-        u64* const words = reinterpret_cast<u64*>(one.at);
+        uptr* const words = reinterpret_cast<uptr*>(one.at);
         eachPointer(one.cls->staticPointers, [&](u32 word) { reach(reinterpret_cast<Object*>(words[word])); });
     });
     outsides.each([&](const Outside& one) {
@@ -860,18 +862,18 @@ void giveShaded(Thread* thread) {
     Handed* const piece = table<Handed>(1);
     piece->count = u32(thread->shaded->size());
     piece->epoch = thread->shadedIn.load(std::memory_order_relaxed);
-    memcpy(piece->items, thread->shaded->data(), piece->count * 8);
+    memcpy(piece->items, thread->shaded->data(), piece->count * sizeof(Object*));
     piece->next = handed.load();
     while (!handed.compare_exchange_weak(piece->next, piece, std::memory_order_release)) {}
     thread->shaded->clear();
 }
 void shadeRange(void* start, Class* cls, u64 count) {
     if (!markingNow || !count) return;
-    u64* const words = static_cast<u64*>(start);
+    uptr* const words = static_cast<uptr*>(start);
     if (isReference(&cls->type)) { for (u64 n = 0; n < count; n++) shade(reinterpret_cast<Object*>(words[n])); return; }
     if (!cls->hasPointers) return;
     u8* at = static_cast<u8*>(start);
-    for (u64 n = 0; n < count; n++, at += cls->valueSize()) eachPointer(cls->pointers, [&](u32 word) { shade(reinterpret_cast<Object*>(reinterpret_cast<u64*>(at)[i64(word) - 2])); });
+    for (u64 n = 0; n < count; n++, at += cls->valueSize()) eachPointer(cls->pointers, [&](u32 word) { shade(reinterpret_cast<Object*>(reinterpret_cast<uptr*>(at)[iptr(word) - 2])); });
 }
 void copyValue(void* to, const void* from, Class* cls) {
     memmove(to, from, cls->valueSize());
