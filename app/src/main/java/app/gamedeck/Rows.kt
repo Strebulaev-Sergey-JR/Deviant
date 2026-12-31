@@ -1,7 +1,6 @@
 package app.gamedeck
 
 import android.content.res.ColorStateList
-import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -16,7 +15,7 @@ import android.widget.TextView
  * [refresh], which leaves the rows, the place on the page and a gamepad's focus where they are.
  * [compact] rows are lower, for a menu that has to fit on a phone held sideways; [low] ones are lower
  * still and in smaller letters, for the menu that is opened over a running game: what is chosen stands
- * at the row's end there, not on a line of its own.
+ * beside the name there, where there is room for both.
  */
 class Rows(private val column: LinearLayout, private val compact: Boolean = false, private val low: Boolean = false) {
     private val context = column.context
@@ -135,13 +134,17 @@ class Rows(private val column: LinearLayout, private val compact: Boolean = fals
                 textSize = 12f
                 (layoutParams as LinearLayout.LayoutParams).topMargin = 0
             }
+            // Less room around the words: the two columns of a small phone have none to spare.
+            row.setPadding(row.px(12), row.paddingTop, row.px(12), row.paddingBottom)
+            (row.findViewById<View>(R.id.row_icon).layoutParams as LinearLayout.LayoutParams).marginEnd = row.px(10)
+            (row.findViewById<View>(R.id.row_switch).layoutParams as LinearLayout.LayoutParams).marginStart = row.px(8)
+            (row.findViewById<View>(R.id.row_more).layoutParams as LinearLayout.LayoutParams).marginStart = row.px(4)
+            val title = row.findViewById<TextView>(R.id.row_name)
             val chosen = row.findViewById<TextView>(R.id.row_value)
-            (chosen.parent as ViewGroup).removeView(chosen)
-            chosen.gravity = Gravity.END
-            chosen.maxWidth = row.px(128)
-            val end = LinearLayout.LayoutParams(-2, -2)
-            end.marginStart = row.px(8)
-            (row as LinearLayout).addView(chosen, row.indexOfChild(row.findViewById(R.id.row_switch)), end)
+            val words = title.parent as ViewGroup
+            words.removeView(title)
+            words.removeView(chosen)
+            words.addView(NameAndValue(context, title, chosen), 0, LinearLayout.LayoutParams(-1, -2))
         }
         group.addView(row)
         return row
