@@ -77,6 +77,7 @@ object ModsDialog {
         activity.toast(R.string.mods_working)
         thread(name = "mods") {
             val done = runCatching(work)
+            val cannotPatch = done.isSuccess && Mods.cannotPatch(activity.applicationContext, appId)
             activity.runOnUiThread {
                 working = false
                 if (activity.isDestroyed) return@runOnUiThread
@@ -92,6 +93,7 @@ object ModsDialog {
                 }.onSuccess {
                     Toast.makeText(activity, R.string.mods_done, Toast.LENGTH_SHORT).show()
                     if (name != null) show(activity, appId, name)
+                    if (cannotPatch) AlertDialog.Builder(activity).setMessage(R.string.mods_64bit).setPositiveButton(R.string.close, null).showFullscreen()
                 }
             }
         }

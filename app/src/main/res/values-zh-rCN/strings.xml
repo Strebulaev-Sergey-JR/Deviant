@@ -895,4 +895,5 @@
     <string name="mods_not_archive">此文件无法作为模组打开。请选择 zip 文件。</string>
     <string name="mods_needs_loader">此模组需要模组加载器（例如 BepInEx）。请先添加加载器，或选择包含加载器的文件。</string>
     <string name="mods_empty">此文件中没有可添加的内容。</string>
+    <string name="mods_64bit">这是 64 位游戏。修改游戏代码的模组暂时无法在其中运行，并可能导致游戏关闭。</string>
 </resources>

@@ -911,4 +911,5 @@
     <string name="mods_not_archive">This file cannot be opened as a mod. Pick a zip file.</string>
     <string name="mods_needs_loader">This mod needs a mod loader, such as BepInEx. Add the loader first, or pick a file that has it inside.</string>
     <string name="mods_empty">There is nothing to add in this file.</string>
+    <string name="mods_64bit">This game is 64-bit. Mods that change the game\'s code do not work in it yet and may close it.</string>
 </resources>

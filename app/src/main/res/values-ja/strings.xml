@@ -895,4 +895,5 @@
     <string name="mods_not_archive">このファイルはMODとして開けません。zipファイルを選んでください。</string>
     <string name="mods_needs_loader">このMODにはBepInExなどのMODローダーが必要です。先にローダーを追加するか、ローダーが含まれるファイルを選んでください。</string>
     <string name="mods_empty">このファイルには追加できるものがありません。</string>
+    <string name="mods_64bit">このゲームは64ビットです。ゲームのコードを変更するMODはまだ動作せず、ゲームが終了することがあります。</string>
 </resources>

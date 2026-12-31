@@ -10,6 +10,7 @@ import app.gamedeck.local.Archives
 import app.gamedeck.local.Sink
 import app.gamedeck.play.GameSettings
 import app.gamedeck.play.Programs
+import app.gamedeck.play.Scripts
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
@@ -278,6 +279,16 @@ object Mods {
         val names = folder.list().orEmpty().mapTo(HashSet()) { it.lowercase() }
         val found = PROXIES.filter { "$it.dll" in names }
         return if (found.isEmpty()) null else "${found.joinToString(",")}=n,b"
+    }
+
+    /**
+     * Whether there is a mod loader for a game of 64 bits: our engine for C# cannot yet let a mod change
+     * the code of such a game.
+     */
+    fun cannotPatch(context: Context, appId: Int): Boolean {
+        if (overrides(context, appId) == null) return false
+        val program = Programs.choose(context, appId, GameSettings.load(context, appId))?.program ?: return false
+        return Scripts.of(program)?.x86 == false
     }
 
     /** What a report says of the mods, and of what their loader wrote down. */

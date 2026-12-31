@@ -895,4 +895,5 @@
     <string name="mods_not_archive">Bu dosya mod olarak açılamıyor. Bir zip dosyası seçin.</string>
     <string name="mods_needs_loader">Bu mod, BepInEx gibi bir mod yükleyici gerektiriyor. Önce yükleyiciyi ekleyin veya içinde bulunan bir dosya seçin.</string>
     <string name="mods_empty">Bu dosyada eklenecek bir şey yok.</string>
+    <string name="mods_64bit">Bu oyun 64 bit. Oyunun kodunu değiştiren modlar henüz çalışmıyor ve oyunu kapatabilir.</string>
 </resources>
