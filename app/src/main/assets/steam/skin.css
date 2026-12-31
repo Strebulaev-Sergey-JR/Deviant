@@ -661,6 +661,27 @@ html.dv .friendplaytime_game { float: none !important; width: 100% !important; m
 html.dv .friendplaytime_appheader, html.dv .friendplaytime_appheader img { width: 100% !important; height: auto !important; }
 html.dv .friend_blocks_row { width: auto !important; max-width: 100% !important; }
 
+/* The rest of the page places faces, names and dates by pixels of a wide window: here they follow one
+   another, so that none lies over another. */
+html.dv .recommendation_row, html.dv .recently_viewed_row, html.dv .friendactivity_tab_row {
+    display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 8px !important;
+    width: auto !important; height: auto !important; min-height: 0 !important; padding: 10px 8px !important;
+}
+html.dv .recommendation_row .author_block { display: flex !important; flex: 1 0 100%; align-items: center; gap: 8px; }
+html.dv .recommendation_row .recommendation_content { float: none !important; flex: 1 0 100%; width: auto !important; margin: 0 !important; padding: 0 !important; }
+html.dv .recommendation_row .recommendation_author, html.dv .recommendation_row .author_name,
+html.dv .comment_row .comment_author, html.dv .comment_row_quote .comment_author,
+html.dv .recently_viewed_row .recently_viewed_capsule, html.dv .recently_viewed_row .recently_viewed_date,
+html.dv .recently_viewed_row .recently_viewed_price, html.dv .friendactivity_tab_row .game_capsule_area,
+html.dv .friendactivity_tab_row .friend_blocks_row { position: static !important; }
+html.dv .friendactivity_tab_row .friend_blocks_row { width: auto !important; max-width: 100% !important; }
+html.dv .friendactivity_tab_content { height: auto !important; }
+html.dv .friendactivity_tab_scroll { width: auto !important; }
+/* Steam's ten and eleven pixels cannot be read on a phone. */
+html.dv :is(.recommendation_date, .recommendation_attribution, .comment_date, .actiontext, .recently_viewed_date, .recently_viewed_price),
+html.dv .recommendation_carousel_item .carousel_cap h5,
+html.dv :is(.review_box, .recommendation_row) :is(.posted, .postedDate, .posted_date, .num_reviews, .num_owned_games, .hours) { font-size: 13px !important; }
+
 /* ---------------------------------------------------------------- the market */
 /* A link to give Valve one's opinion, on a bar of its own. */
 html.dv a[href*="community_market/discussions"] { display: none !important; }
@@ -905,3 +926,9 @@ html.dv.dv-chat .contextMenuItem { color: var(--dv-text) !important; background-
 
 /* ---------------------------------------------------------------- the queue of recommendations */
 html.dv .btn_next_in_queue, html.dv .btn_next_in_queue_trigger { min-height: 44px; border-radius: 999px !important; }
+/* The app's own "Next", over the page and over Steam's newer queue; the page keeps room under it. */
+html.dv #dv-next {
+    position: fixed; left: 12px; bottom: 12px; width: calc(100% - 24px); height: 48px; z-index: 2147483000;
+    border: 0; border-radius: 999px; background: var(--dv-accent); color: var(--dv-on-accent); font-size: 16px; font-weight: 500;
+}
+html.dv.dv-queued body { padding-bottom: 72px !important; }
