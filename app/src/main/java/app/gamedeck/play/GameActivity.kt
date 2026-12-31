@@ -51,6 +51,7 @@ import app.gamedeck.Images
 import app.gamedeck.Language
 import app.gamedeck.LogFile
 import app.gamedeck.Memory
+import app.gamedeck.Phone
 import app.gamedeck.R
 import app.gamedeck.Ready
 import app.gamedeck.Savings
@@ -509,15 +510,7 @@ class GameActivity : Activity(), Desktop.Events {
         val (width, height) = screenSize()
         // Few lines, so that an installer's buttons are large enough to be hit.
         if (installing) return (INSTALL_LINES.toFloat() * width / height / 8).roundToInt() * 8 to INSTALL_LINES
-        val lines = when (settings.screen) {
-            Screen.AUTO -> autoLines(this)
-            Screen.LOW -> 540
-            Screen.HIGH -> 1080
-            Screen.NATIVE -> height
-            Screen.CLASSIC -> return 800 to 600
-        }.coerceAtMost(height)
-        // The screen's own shape, in steps that every video mode accepts.
-        return (lines.toFloat() * width / height / 8).roundToInt() * 8 to lines
+        return pictureSize(width, height, settings.screen, Phone.olderChip)
     }
 
     private val rate by lazy { Rate(this, settings.frameLimit) }

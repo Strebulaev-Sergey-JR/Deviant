@@ -273,8 +273,8 @@
     </string-array>
     <string-array name="screens">
         <item>Automatique</item>
-        <item>Basse (540p)</item>
-        <item>Haute (1080p)</item>
+        <item>Moitié</item>
+        <item>Deux tiers</item>
         <item>Maximale</item>
         <item>800×600</item>
     </string-array>
@@ -365,7 +365,7 @@
     <string-array name="screen_notes">
         <item>L’appli choisit selon le téléphone</item>
         <item>La plus rapide</item>
-        <item>Nette, demande un téléphone puissant</item>
+        <item>Plus nette, toujours rapide</item>
         <item>Toute la netteté de l’écran</item>
         <item>Pour les vieux jeux</item>
     </string-array>

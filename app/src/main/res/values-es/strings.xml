@@ -273,8 +273,8 @@
     </string-array>
     <string-array name="screens">
         <item>Automática</item>
-        <item>Baja (540p)</item>
-        <item>Alta (1080p)</item>
+        <item>La mitad</item>
+        <item>Dos tercios</item>
         <item>Máxima</item>
         <item>800×600</item>
     </string-array>
@@ -365,7 +365,7 @@
     <string-array name="screen_notes">
         <item>La app elige según tu teléfono</item>
         <item>La más rápida</item>
-        <item>Nítida, pide un teléfono potente</item>
+        <item>Más nítida y aún rápida</item>
         <item>Toda la nitidez de la pantalla</item>
         <item>Para juegos antiguos</item>
     </string-array>

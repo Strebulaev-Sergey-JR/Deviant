@@ -72,7 +72,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         rows.group()
         pick(
             rows, R.drawable.ic_picture, R.string.option_screen, R.string.option_screen_note, R.array.screens, { it.screen.ordinal },
-            auto = { "${autoLines(activity)}p" },
+            auto = { activity.resources.getStringArray(R.array.screens)[autoScreen(activity).ordinal] },
         ) { settings.copy(screen = Screen.entries[it]) }
         pick(rows, R.drawable.ic_speed, R.string.option_frame_limit, R.string.option_frame_limit_note, R.array.frame_limits, { it.frameLimit.ordinal }) {
             settings.copy(frameLimit = FrameLimit.entries[it])

@@ -273,8 +273,8 @@
     </string-array>
     <string-array name="screens">
         <item>Otomatik</item>
-        <item>Düşük (540p)</item>
-        <item>Yüksek (1080p)</item>
+        <item>Yarım</item>
+        <item>Üçte iki</item>
         <item>En yüksek</item>
         <item>800×600</item>
     </string-array>
@@ -365,7 +365,7 @@
     <string-array name="screen_notes">
         <item>Uygulama telefonuna göre seçer</item>
         <item>En hızlısı</item>
-        <item>Net, güçlü telefon ister</item>
+        <item>Daha net, yine hızlı</item>
         <item>Ekranın tam netliği</item>
         <item>Eski oyunlar için</item>
     </string-array>

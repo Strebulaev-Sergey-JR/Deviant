@@ -273,8 +273,8 @@
     </string-array>
     <string-array name="screens">
         <item>Automatisch</item>
-        <item>Niedrig (540p)</item>
-        <item>Hoch (1080p)</item>
+        <item>Halb</item>
+        <item>Zwei Drittel</item>
         <item>Maximal</item>
         <item>800×600</item>
     </string-array>
@@ -365,7 +365,7 @@
     <string-array name="screen_notes">
         <item>Die App wählt passend zum Handy</item>
         <item>Am schnellsten</item>
-        <item>Scharf, braucht ein starkes Handy</item>
+        <item>Schärfer, immer noch schnell</item>
         <item>Volle Schärfe des Bildschirms</item>
         <item>Für alte Spiele</item>
     </string-array>

@@ -273,8 +273,8 @@
     </string-array>
     <string-array name="screens">
         <item>Automatycznie</item>
-        <item>Niska (540p)</item>
-        <item>Wysoka (1080p)</item>
+        <item>Połowa</item>
+        <item>Dwie trzecie</item>
         <item>Maksymalna</item>
         <item>800×600</item>
     </string-array>
@@ -365,7 +365,7 @@
     <string-array name="screen_notes">
         <item>Aplikacja dobierze do telefonu</item>
         <item>Najszybsza</item>
-        <item>Ostra, wymaga mocnego telefonu</item>
+        <item>Ostrzej i nadal szybko</item>
         <item>Pełna ostrość ekranu</item>
         <item>Dla starych gier</item>
     </string-array>

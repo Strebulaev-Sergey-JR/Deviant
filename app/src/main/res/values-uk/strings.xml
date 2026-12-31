@@ -273,8 +273,8 @@
     </string-array>
     <string-array name="screens">
         <item>Автоматично</item>
-        <item>Низька (540p)</item>
-        <item>Висока (1080p)</item>
+        <item>Половина</item>
+        <item>Дві третини</item>
         <item>Максимальна</item>
         <item>800×600</item>
     </string-array>
@@ -365,7 +365,7 @@
     <string-array name="screen_notes">
         <item>Застосунок обере під твій телефон</item>
         <item>Найшвидша</item>
-        <item>Чітко, потрібен потужний телефон</item>
+        <item>Чіткіше й досі швидко</item>
         <item>Повна чіткість екрана</item>
         <item>Для старих ігор</item>
     </string-array>

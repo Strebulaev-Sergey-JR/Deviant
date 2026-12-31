@@ -277,8 +277,8 @@
     </string-array>
     <string-array name="screens">
         <item>Automatic</item>
-        <item>540p</item>
-        <item>1080p</item>
+        <item>Half</item>
+        <item>Two thirds</item>
         <item>Native</item>
         <item>800×600</item>
     </string-array>
@@ -362,15 +362,15 @@
     </string-array>
     <string-array name="preset_notes">
         <item>Default settings</item>
-        <item>540p, medium textures</item>
+        <item>Half resolution, medium textures</item>
         <item>Screen resolution, high textures</item>
-        <item>540p, 30 FPS limit</item>
+        <item>Half resolution, 30 FPS limit</item>
         <item>No fast synchronisation: if the game freezes</item>
     </string-array>
     <string-array name="screen_notes">
         <item>Chosen for this device</item>
         <item>Highest FPS</item>
-        <item>Needs a powerful phone</item>
+        <item>Sharper, still fast</item>
         <item>Full screen resolution</item>
         <item>For old games, 4:3</item>
     </string-array>

@@ -273,8 +273,8 @@
     </string-array>
     <string-array name="screens">
         <item>Автоматически</item>
-        <item>540p</item>
-        <item>1080p</item>
+        <item>Половина</item>
+        <item>Две трети</item>
         <item>Родное</item>
         <item>800×600</item>
     </string-array>
@@ -357,15 +357,15 @@
     </string-array>
     <string-array name="preset_notes">
         <item>Настройки по умолчанию</item>
-        <item>540p, средние текстуры</item>
+        <item>Половина разрешения, средние текстуры</item>
         <item>Разрешение экрана, высокие текстуры</item>
-        <item>540p, лимит 30 FPS</item>
+        <item>Половина разрешения, лимит 30 FPS</item>
         <item>Без быстрой синхронизации: если игра зависает</item>
     </string-array>
     <string-array name="screen_notes">
         <item>Подбирается под устройство</item>
         <item>Максимальный FPS</item>
-        <item>Нужен мощный телефон</item>
+        <item>Чётче и всё ещё быстро</item>
         <item>Полное разрешение экрана</item>
         <item>Для старых игр, формат 4:3</item>
     </string-array>
