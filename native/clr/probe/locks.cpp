@@ -27,6 +27,13 @@ int main(int, char** argv) {
             }
         }
     });
+    static volatile LONG ended;
+    std::thread([how] {
+        Sleep(8000);
+        printf("stuck %s: shared %d owner %d wanted %d\n", how, shared, owner, wanted);
+        fflush(stdout);
+        ExitProcess(3);
+    }).detach();
     for (auto& one : all) one.join();
     printf("done %d\n", shared);
 }

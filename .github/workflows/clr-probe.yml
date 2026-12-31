@@ -36,42 +36,47 @@ jobs:
           HODLL=libwow64fex.dll timeout 300 wineboot -i > /dev/null 2>&1
           timeout 60 wineserver -w || wineserver -k
           cp translator/gamedeckcpu32.dll ~/.wine/drive_c/windows/system32/
-          head='using System; using System.Threading; static class P { static int shared; static long total; static readonly object gate = new object(); [ThreadStatic] static int own; static void Main() { Console.WriteLine("start"); var all = new Thread[4]; for (int t = 0; t < 4; t++) { all[t] = new Thread(() => { Console.WriteLine("in"); for (int i = 0; i < 20000; i++) {'
-          tail='} Console.WriteLine("out"); }); all[t].Start(); } foreach (var t in all) t.Join(); Console.WriteLine("done " + shared + " " + total); } }'
-          build() { echo "$head $2 $tail" > $1.cs; mcs -nologo -optimize -out:$1.exe $1.cs; }
-          build locked 'lock (gate) shared++;'
           curl -fsSL --retry 5 -o tc.tar.xz https://github.com/mstorsjo/llvm-mingw/releases/download/20260721/llvm-mingw-20260721-ucrt-ubuntu-22.04-aarch64.tar.xz
           mkdir tc && tar -xJf tc.tar.xz -C tc --strip-components=1
-          tc/bin/i686-w64-mingw32-clang++ -std=c++20 -O2 -static -o locks.exe native/clr/probe/locks.cpp
+          for kind in i686 x86_64 aarch64; do tc/bin/$kind-w64-mingw32-clang++ -std=c++20 -O2 -static -o $kind.exe native/clr/probe/locks.cpp; done
           many() {
-            name=$1 dll=$2; shift 2
+            program=$1 dll=$2 how=$3
             hung=0
-            for turn in $(seq 20); do
-              HODLL=$dll timeout 15 wine "$@" > run.log 2> err.log
+            for turn in $(seq 40); do
+              HODLL=$dll timeout 30 wine $program $how > run.log 2> err.log
               code=$?
               [ $code = 0 ] && continue
               hung=$((hung + 1))
+              [ $hung -gt 2 ] || { echo "code $code"; tail -3 run.log; }
               wineserver -k
             done
-            echo "RESULT $name $dll: $hung of 20 failed"
+            echo "RESULT $program $dll $how: $hung of 40 failed"
           }
-          for dll in gamedeckcpu32.dll libwow64fex.dll; do
-            for how in mutex srw section monitor; do many $how $dll locks.exe $how; done
-            many managed $dll out/console.exe /usr/lib/mono/4.5 locked.exe
+          for how in monitor srw; do
+            many aarch64.exe gamedeckcpu32.dll $how
+            many x86_64.exe gamedeckcpu32.dll $how
+            many i686.exe gamedeckcpu32.dll $how
+            many i686.exe libwow64fex.dll $how
           done
-          shown=0
-          for turn in $(seq 20); do
-            HODLL=gamedeckcpu32.dll GAMEDECK_LOOK=1 CLR_REPORT=1 timeout 60 wine out/console.exe /usr/lib/mono/4.5 locked.exe > run.log 2> err.log &
-            run=$!
-            sleep 8
-            if ! grep -q done run.log; then
-              echo "== a hang at turn $turn"; tr -d '\r' < run.log | tr '\n' ' '; echo
-              for p in $(pgrep -f 'locked.exe'); do ps -L -o pid,tid,stat,time,pcpu,wchan:30,comm -p $p; done
-              sleep 20
-              for p in $(pgrep -f 'locked.exe'); do ps -L -o pid,tid,stat,time,wchan:30 -p $p; done
-              grep -a gamedeck err.log | tail -30
-              shown=1
-            fi
-            wineserver -k; wait $run
-            [ $shown = 0 ] || break
+  pc:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          set +e
+          sudo dpkg --add-architecture i386
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends wine wine32:i386 g++-mingw-w64-i686 > install.log 2>&1
+          i686-w64-mingw32-g++-posix -std=c++20 -O2 -static -o i686.exe native/clr/probe/locks.cpp
+          export WINEARCH=win32 WINEDEBUG=-all
+          wineboot -i > /dev/null 2>&1
+          for how in monitor srw; do
+            hung=0
+            for turn in $(seq 40); do
+              timeout 30 wine i686.exe $how > run.log 2>&1 || { hung=$((hung + 1)); tail -2 run.log; wineserver -k; }
+            done
+            echo "RESULT pc $how: $hung of 40 failed"
           done
