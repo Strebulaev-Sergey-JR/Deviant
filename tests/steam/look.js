@@ -81,8 +81,34 @@ const modal = (id, body) => `<div class="newmodal" id="${id}" style="position:fi
     <div class="newmodal_header_border"><div class="newmodal_header"><div class="title_text" data-must>Confirm what you pay</div></div></div>
     <div class="newmodal_content_border"><div class="newmodal_content">${body}</div></div></div>`;
 // The stand-ins where money or things change hands, looked at on the narrowest common phone.
-const MONEY = ['inventory', 'tradeoffer', 'sellitem', 'buyorder'];
+const MONEY = ['inventory', 'tradeoffer', 'sellitem', 'buyorder', 'listings', 'history'];
 const STANDS = {
+    listings: [`${COMMUNITY}/market/mylistings`, stand(MARKET,
+        `<div class="my_listing_section"><div class="market_listing_row market_recent_listing_row">
+        <img class="market_listing_item_img" width="38" height="38" alt="">
+        <div class="market_listing_right_cell market_listing_edit_buttons placeholder"></div>
+        <div class="market_listing_right_cell market_listing_my_price"><span class="market_listing_price" data-must>817,10 USD (710,53 USD)</span></div>
+        <div class="market_listing_right_cell market_listing_listed_date can_combine">20 Dec</div>
+        <div class="market_listing_item_name_block"><span class="market_listing_item_name" data-must>An item with quite a long name of its very own</span><br>
+        <span class="market_listing_game_name">Steam</span></div>
+        <div class="market_listing_right_cell market_listing_edit_buttons actual_content"><a class="item_market_action_button item_market_action_button_green" href="#" data-must>
+        <span class="item_market_action_button_contents">Remove</span></a></div></div></div>`)],
+    preferences: [`${STORE}/account/preferences`, stand([`${SHOP_SHEET}/shared/css/shared_global.css`, `${SHOP_SHEET}/css/v6/account.css`],
+        `<div class="page_content account_preferences"><div class="account_header_line">Store preferences</div>
+        <div class="account_setting_block"><div class="account_setting_sub_block_1-2"><div class="account_manage_label">Steam Wallet: 710,53 USD</div>
+        <a class="account_manage_link" href="#">Add funds</a></div><div class="account_setting_sub_block_2-3">Country of the store <span class="help_tooltip">?</span></div></div>
+        <label><input type="checkbox"> Hide games I have already seen</label></div>`)],
+    profile: [`${COMMUNITY}/id/someone/`, stand([`${SHEET}/shared/css/shared_global.css`, `${SHEET}/css/skin_1/profilev2.css`],
+        `<div class="profile_page"><div class="profile_header_actions">
+        <a id="btn_add_friend" class="btn_profile_action btn_medium" href="javascript:AddFriend()" style="background:linear-gradient(#69c,#468)"><span>Add Friend</span></a>
+        <a id="bare" class="btn_profile_action btn_medium" href="javascript:AddFriend( true )"><span>Accept the invitation</span></a></div>
+        <div class="responsive_status_info"><div class="profile_in_game persona offline"><div class="profile_in_game_header">Currently Offline</div>
+        <div class="profile_in_game_name">Last Online 2 days ago</div></div></div>
+        <div class="recent_games"><div class="profile_recentgame_header profile_leftcol_header"><h2>Recent Activity</h2>
+        <div class="recentgame_quicklinks"><div id="hours">12.5 hours past 2 weeks</div></div></div>
+        <div class="recent_game"><div class="recent_game_content"><div class="game_info"><div class="game_info_cap"><img width="184" height="69" alt=""></div>
+        <div class="game_info_details">1 234 hrs on record<br>last played on 20 Dec</div><div class="game_name"><a href="#">A game with a rather long name indeed</a></div></div></div></div></div>
+        <div class="profile_badges">Badges 12</div><div class="profile_item_links">Games 340</div></div>`)],
     inventory: [`${COMMUNITY}/id/someone/inventory/`, stand([...ECONOMY, `${SHEET}/css/skin_1/economy_inventory.css`],
         `<div class="responsive_page_template_content"><div class="view_inventory_page">
         <div class="inventory_links"><a class="btn_medium btn_green_white_innerfade" href="#"><span>Trade offers</span></a><a class="btn_medium btn_grey_white_innerfade" href="#" data-must><span>More...</span></a></div>
@@ -132,7 +158,7 @@ const STANDS = {
     history: [`${STORE}/account/history/`, stand([`${SHOP_SHEET}/shared/css/shared_global.css`, `${SHOP_SHEET}/css/v6/account.css`],
         `<div class="page_content"><table class="wallet_history_table"><thead><tr><th>Date</th><th>Items</th><th>Type</th><th>Total</th></tr></thead>
         <tbody><tr class="wallet_table_row"><td class="wht_date">20 Dec, 2026</td><td class="wht_items">A game with a rather long name indeed</td>
-        <td class="wht_type">Purchase<div>Wallet</div></td><td class="wht_total"><div class="wht_base_price_discounted">
+        <td class="wht_type">Purchase<div>Wallet</div></td><td class="wht_total" data-must><div class="wht_base_price_discounted">
         <div class="wht_discount_pct">-25%</div><div>710 USD<br>532 USD</div></div></td></tr></tbody></table></div>`)],
     account: [`${STORE}/account/`, stand([`${SHOP_SHEET}/shared/css/shared_global.css`],
         `<div class="page_content"><h2 class="pageheader">Account</h2><div style="overflow:hidden">${['', 'preferences', 'familymanagement',
@@ -424,6 +450,43 @@ async function faint(page, darkroom) {
                 picture: document.querySelector('.header_image') && box('.header_image').right,
             };
         });
+        if (name === 'history') {
+            check('a purchase is a card', await shown.evaluate(() => {
+                const style = getComputedStyle(document.querySelector('.wallet_table_row'));
+                return style.display === 'grid' && parseFloat(style.borderTopLeftRadius) >= 16;
+            }));
+        }
+        if (name === 'preferences') {
+            const got2 = await shown.evaluate(() => {
+                const box = (s) => document.querySelector(s).getBoundingClientRect();
+                const round = (s) => getComputedStyle(document.querySelector(s)).borderTopLeftRadius;
+                return { first: box('.account_setting_sub_block_1-2'), second: box('.account_setting_sub_block_2-3'), screen: document.documentElement.clientWidth,
+                    link: [box('.account_manage_link').height, parseFloat(round('.account_manage_link'))],
+                    mark: [box('.help_tooltip').width, box('.help_tooltip').height, round('.help_tooltip')], label: box('label').height };
+            });
+            check('each setting is a row across the screen', got2.second.top >= got2.first.bottom - 1 && got2.first.width >= got2.screen - 60 && got2.second.width >= got2.screen - 60);
+            check('what manages a setting is a pill', got2.link[0] >= 34 && got2.link[1] >= 16);
+            check('a question mark is round', got2.mark[0] === got2.mark[1] && got2.mark[2] === '50%');
+            check('a box to tick has a row to be hit in', got2.label >= 40);
+        }
+        if (name === 'profile') {
+            const own2 = await shown.evaluate(() => {
+                const box = (s) => document.querySelector(s).getBoundingClientRect();
+                const style = (s) => getComputedStyle(document.querySelector(s));
+                const texts = ['.profile_in_game_header', '.profile_in_game_name', '.profile_recentgame_header h2', '#hours', '.game_name', '.game_info_details'].map(box);
+                return {
+                    buttons: ['#btn_add_friend', '#bare'].map((s) => [style(s).backgroundColor, style(s).backgroundImage, parseFloat(style(s).borderTopLeftRadius)]),
+                    screen: document.documentElement.clientWidth,
+                    out: texts.filter((r) => r.left < 0 || r.right > document.documentElement.clientWidth).length,
+                    over: texts.filter((r, i) => texts.some((o, j) => j > i && r.left < o.right - 1 && r.right > o.left + 1 && r.top < o.bottom - 1 && r.bottom > o.top + 1)).length,
+                    tile: parseFloat(style('.recent_game').borderTopLeftRadius),
+                    gap: box('.profile_item_links').top - box('.profile_badges').bottom,
+                };
+            });
+            check('"Add friend" is the app\'s button, by either name', own2.buttons.every(([color, image, round]) => color === 'rgb(61, 220, 132)' && image === 'none' && round >= 16));
+            check('status, activity and hours are whole and apart', own2.out === 0 && own2.over === 0);
+            check('the profile\'s tiles are round and close', own2.tile >= 16 && own2.gap <= 16);
+        }
         if (name === 'history') check('the price of a purchase is on the screen', got.price <= got.screen);
         if (name === 'account') check('the sections of the account are rows', got.rows.length === 6 && new Set(got.rows).size === 1);
         if (name === 'activity') {
