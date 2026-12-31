@@ -343,8 +343,7 @@
     <string name="option_fps_note">Un chiffre dans le coin : plus il est haut, plus c’est fluide</string>
     <string name="option_memory">Compteur de mémoire</string>
     <string name="option_memory_note">Mémoire du téléphone utilisée, dans le coin</string>
-    <string name="menu_next_start">Prend effet au prochain lancement du jeu</string>
-    <string name="menu_live_resolution">Prend effet aussitôt. Si le jeu ne suit pas, relancez-le</string>
+    <string name="menu_after_restart">Après relance</string>
     <string name="controls_note">Ce qui est affiché par-dessus le jeu</string>
     <string name="touch_note">Ce que fait un doigt sur l’écran</string>
     <string name="option_program_note">À changer si un lanceur ou rien ne s’ouvre</string>

@@ -1,8 +1,10 @@
 package app.gamedeck
 
 import android.content.res.ColorStateList
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Switch
@@ -13,7 +15,8 @@ import android.widget.TextView
  * are all made of these, so they look and behave alike. What a row shows is asked for again by
  * [refresh], which leaves the rows, the place on the page and a gamepad's focus where they are.
  * [compact] rows are lower, for a menu that has to fit on a phone held sideways; [low] ones are lower
- * still and in smaller letters, for the menu that is opened over a running game.
+ * still and in smaller letters, for the menu that is opened over a running game: what is chosen stands
+ * at the row's end there, not on a line of its own.
  */
 class Rows(private val column: LinearLayout, private val compact: Boolean = false, private val low: Boolean = false) {
     private val context = column.context
@@ -132,6 +135,13 @@ class Rows(private val column: LinearLayout, private val compact: Boolean = fals
                 textSize = 12f
                 (layoutParams as LinearLayout.LayoutParams).topMargin = 0
             }
+            val chosen = row.findViewById<TextView>(R.id.row_value)
+            (chosen.parent as ViewGroup).removeView(chosen)
+            chosen.gravity = Gravity.END
+            chosen.maxWidth = row.px(128)
+            val end = LinearLayout.LayoutParams(-2, -2)
+            end.marginStart = row.px(8)
+            (row as LinearLayout).addView(chosen, row.indexOfChild(row.findViewById(R.id.row_switch)), end)
         }
         group.addView(row)
         return row

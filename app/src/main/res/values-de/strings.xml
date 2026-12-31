@@ -343,8 +343,7 @@
     <string name="option_fps_note">Zahl in der Ecke: je höher, desto flüssiger</string>
     <string name="option_memory">Speicheranzeige</string>
     <string name="option_memory_note">Belegter Speicher des Handys in der Ecke</string>
-    <string name="menu_next_start">Gilt ab dem nächsten Start des Spiels</string>
-    <string name="menu_live_resolution">Gilt sofort. Ein Spiel, das nicht folgt, muss neu gestartet werden</string>
+    <string name="menu_after_restart">Nach Neustart</string>
     <string name="controls_note">Was über dem Spiel eingeblendet wird</string>
     <string name="touch_note">Was ein Finger auf dem Bildschirm tut</string>
     <string name="option_program_note">Ändern, wenn ein Launcher oder nichts erscheint</string>

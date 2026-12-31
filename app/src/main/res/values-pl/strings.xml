@@ -343,8 +343,7 @@
     <string name="option_fps_note">Liczba w rogu: im większa, tym płynniej</string>
     <string name="option_memory">Licznik pamięci</string>
     <string name="option_memory_note">Zajęta pamięć telefonu w rogu</string>
-    <string name="menu_next_start">Zadziała przy następnym uruchomieniu gry</string>
-    <string name="menu_live_resolution">Działa od razu. Grę, która nie reaguje, trzeba uruchomić ponownie</string>
+    <string name="menu_after_restart">Po ponownym uruchomieniu</string>
     <string name="controls_note">Co widać na tle gry</string>
     <string name="touch_note">Co robi palec na ekranie</string>
     <string name="option_program_note">Zmień, gdy otwiera się launcher lub nic</string>

@@ -343,8 +343,7 @@
     <string name="option_fps_note">Число в кутку: що більше, то плавніше йде гра</string>
     <string name="option_memory">Лічильник пам’яті</string>
     <string name="option_memory_note">Зайнята пам’ять телефона в кутку екрана</string>
-    <string name="menu_next_start">Подіє під час наступного запуску гри</string>
-    <string name="menu_live_resolution">Діє одразу. Якщо гра не підлаштувалася, перезапустіть її</string>
+    <string name="menu_after_restart">Після перезапуску</string>
     <string name="controls_note">Що намальовано поверх гри</string>
     <string name="touch_note">Що робить палець на екрані</string>
     <string name="option_program_note">Зміни, якщо відкривається лаунчер або нічого</string>

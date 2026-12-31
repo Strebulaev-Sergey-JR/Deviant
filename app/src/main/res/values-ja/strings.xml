@@ -343,8 +343,7 @@
     <string name="option_fps_note">隅の数字が大きいほど滑らかです</string>
     <string name="option_memory">メモリ表示</string>
     <string name="option_memory_note">使用中のメモリを隅に表示</string>
-    <string name="menu_next_start">次にゲームを起動したときに反映されます</string>
-    <string name="menu_live_resolution">すぐに反映されます。反映されないゲームは再起動してください</string>
+    <string name="menu_after_restart">再起動後に反映</string>
     <string name="controls_note">ゲーム画面の上に表示するもの</string>
     <string name="touch_note">画面を指で触ったときの動き</string>
     <string name="option_program_note">ランチャーが出る・何も出ない場合に変更</string>

@@ -343,8 +343,7 @@
     <string name="option_fps_note">Un número en la esquina: cuanto más alto, más fluido</string>
     <string name="option_memory">Contador de memoria</string>
     <string name="option_memory_note">Memoria del teléfono en uso, en la esquina</string>
-    <string name="menu_next_start">Se aplica en el próximo inicio del juego</string>
-    <string name="menu_live_resolution">Se aplica al momento. Si el juego no lo sigue, reinícialo</string>
+    <string name="menu_after_restart">Tras reiniciar</string>
     <string name="controls_note">Lo que se dibuja sobre el juego</string>
     <string name="touch_note">Lo que hace un dedo en la pantalla</string>
     <string name="option_program_note">Cámbialo si se abre un lanzador o nada</string>
