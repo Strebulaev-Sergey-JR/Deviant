@@ -79,7 +79,8 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
     private fun showClock() {
         val time = DateFormat.getTimeFormat(game).format(Date())
         val charge = game.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-        clock.text = "$time · ${game.getString(R.string.percent, charge)}"
+        // With no battery, or one that does not tell, Android answers with a number that is no share.
+        clock.text = if (charge in 0..100) "$time · ${game.getString(R.string.percent, charge)}" else time
     }
 
     /** A call that rings or goes on comes before all else. */
