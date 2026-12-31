@@ -69,7 +69,7 @@ class OwnFlow(
     }
 
     /** A magnet link or a .torrent file that another app handed over. */
-    fun link(source: String) = torrents.open(source)
+    fun link(source: String) = torrents.open(source, ask = true)
 
     /** The game whose cover is being picked. */
     private var coverFor = 0
@@ -84,7 +84,8 @@ class OwnFlow(
 
     fun restore(state: Bundle) {
         coverFor = state.getInt(COVER)
-        state.getString(TORRENT)?.let(torrents::open)
+        // Whose link it was is not kept: it is asked about again.
+        state.getString(TORRENT)?.let { torrents.open(it, ask = true) }
         sources = state.getStringArray(SOURCES).orEmpty().map(Uri::parse)
         typed = state.getString(NAME)
         kind = state.getString(KIND)

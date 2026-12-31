@@ -20,11 +20,13 @@ Games you add are copied into the app's own storage. Your files are only read, n
 deleted. A program you add runs with the app's rights: it can reach what the app keeps, sign-ins
 included, so add only what you trust.
 
-**Torrents.** Deviant loads only a torrent you give it, and only after you say so. While it loads, the
-phone connects to the torrent's trackers, to the DHT network and to other people's computers, and
-sends them pieces of what it has. They see your IP address. Once loading ends, all connections close
-and nothing more is sent. Without your permission it does not use mobile data. Links and file names
-of your torrents are not put into reports or logs by the app.
+**Torrents.** Deviant loads only a torrent you give it, and only after you say so. While it asks what
+a magnet link holds and while it loads, the phone connects to the torrent's trackers and web servers,
+to the DHT network (first through `dht.libtorrent.org`) and to other people's computers. While it
+loads, it sends them pieces of what it has. They see your IP address. When loading ends or is paused,
+all connections close and nothing more is sent. Without your permission it does not use mobile data.
+The app puts no torrent links or peer addresses into reports or logs. A report you send about a game
+you added has its name and the names of files in its folder, as for any game.
 
 ## What the app connects to
 
