@@ -5,30 +5,16 @@
 # Usage: windows32.sh BUILT_FOLDER [CLASS_LIBRARY], with what "clr.sh windows32 BUILT_FOLDER" made.
 # The library is to be one for Windows, as games bring it (unity-library.sh), and the system is to
 # know the locale en_US.UTF-8, which the reference speaks then.
-# On an ARM machine, as on a phone, the x86 code runs through our own translator: TRANSLATOR names its
-# gamedeckcpu32.dll, and the Wine is one for ARM with FEX, which sets up the prefix.
 set -uo pipefail
 built=$(realpath "$1")
 library=$(realpath "${2:-/usr/lib/mono/4.5}")
 here=$(dirname "$(realpath "$0")")
 work=$(mktemp -d)
-translator=
-if [ -n "${TRANSLATOR:-}" ]; then
-  translator=$(realpath -e "$TRANSLATOR") || exit 1
-  export HODLL=libwow64fex.dll
-else
-  export WINEARCH=win32
-fi
-export WINEPREFIX=$work/prefix WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml=' LC_ALL=C.UTF-8 TERM=dumb
+export WINEARCH=win32 WINEPREFIX=$work/prefix WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml=' LC_ALL=C.UTF-8 TERM=dumb
 WINE=$(command -v wine) || { echo "there is no wine"; exit 1; }
 export WINE
 trap 'wineserver -k 2> /dev/null' EXIT
 timeout 300 wineboot -i > "$work/boot.log" 2>&1 || { tail -30 "$work/boot.log"; exit 1; }
-if [ -n "$translator" ]; then
-  timeout 60 wineserver -w || wineserver -k
-  cp "$translator" "$WINEPREFIX/drive_c/windows/system32/gamedeckcpu32.dll" || exit 1
-  export HODLL=gamedeckcpu32.dll
-fi
 failed=()
 part() { echo "---- $1"; }
 result() {
@@ -47,19 +33,14 @@ cd "$work/game"
 ours() { WINEDLLPATH=$work/own WINEDLLOVERRIDES='mscoree,mshtml=;*mono-2.0-bdwgc=b' timeout "$@"; }
 game() { ours 120 "$WINE" host.exe ./mono-2.0-bdwgc.dll "$@" native.dll; }
 
-WINEDEBUG=-all${translator:+,+loaddll} game lib Guest.dll > out.log 2> wine.log
+game lib Guest.dll > out.log 2> wine.log
 code=$?
 # Every check says for itself how it went.
 tr -d '\r' < out.log
 grep -q '^all is well' out.log
 good=$?
-[ $good = 0 ] || { echo "ended with $code"; grep -v ':loaddll:' wine.log | head -c 6000; }
+[ $good = 0 ] || { echo "ended with $code"; head -c 6000 wine.log; }
 result $good "host test"
-if [ -n "$translator" ]; then
-  # What ran the x86 code has to be ours, or all of this says nothing.
-  grep -qi 'loaddll:.*gamedeckcpu32\.dll' wine.log
-  result $? "our translator runs the program"
-fi
 
 # A failure in x86 code below the game's C# code ends the game, instead of going round for ever.
 (export WINEDLLOVERRIDES='winedbg.exe='; WINEDLLPATH=$work/own WINEDLLOVERRIDES="$WINEDLLOVERRIDES;mscoree,mshtml=;*mono-2.0-bdwgc=b" timeout 60 "$WINE" host.exe ./mono-2.0-bdwgc.dll lib Guest.dll native.dll fail; echo "ended with $?") > fail.log 2>&1
