@@ -115,7 +115,22 @@ const STANDS = {
         <div id="tail" style="padding-bottom:300px"></div></div>`)],
     recommended: [`${STORE}/recommended/`, stand([`${SHOP_SHEET}/shared/css/shared_global.css`, `${SHOP_SHEET}/css/v6/recommended.css`],
         `<div class="recommendation_highlight"><div class="header_image"><img width="460" height="215" alt=""></div>
-        <div class="highlight_description"><h4>Like what you play</h4><p>Some words about why this one is here.</p></div></div>`)],
+        <div class="highlight_description"><h4>Like what you play</h4><p>Some words about why this one is here.</p></div></div>
+        <div class="recommendation_area"><div class="recommendation_row"><div class="author_block">
+        <div class="recommendation_author playerAvatar"><img width="40" height="40" alt=""></div><a class="author_name" href="#">A friend with a long name</a></div>
+        <div class="recommendation_content"><span class="recommendation_attribution">Recommended</span> <a href="#">Read the review</a></div></div></div>`)],
+    // A game of the queue, with Steam's button out of sight and bound as its script binds it.
+    queue: [`${STORE}/app/10/`, stand([`${SHOP_SHEET}/shared/css/shared_global.css`],
+        `<div class="responsive_page_template_content"><div style="padding:8px"><h2>A game of the queue</h2><p>Some words about this game, enough to read.</p></div>
+        <div class="queue_ctn in_queue"><div class="queue_actions_ctn"><div class="next_in_queue_area" style="display:none">
+        <div class="btn_next_in_queue btn_next_in_queue_trigger"><div class="next_in_queue_content"><span>Next</span></div></div></div></div></div>
+        <form id="next_in_queue_form" action="${STORE}/app/11/"></form></div>
+        <script>document.querySelector('.btn_next_in_queue_trigger').addEventListener('click', () => document.getElementById('next_in_queue_form').submit());</script>`)],
+    // The newer queue, over a page of the store.
+    queueover: [`${STORE}/sale/queue/`, stand([`${SHOP_SHEET}/shared/css/shared_global.css`],
+        `<div style="padding:8px">The store</div><div role="dialog" style="position:fixed;inset:0;background:#182030;padding:12px">
+        <a href="${STORE}/explore?dq=widget">About the queue</a><p>A game of the queue</p></div>
+        <script>addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') document.body.dataset.moved = '1'; });</script>`)],
     // Steam's web chat, of the names its own scripts give the parts. Like them, it draws the site's
     // header only where the page has not said otherwise, and adds a friend's menu after the rest.
     webchat: [`${COMMUNITY}/chat/room`, stand([`${SHEET}/shared/css/shared_global.css`],
@@ -428,6 +443,39 @@ async function faint(page, darkroom) {
                 && groups.rows.every((r) => r[0] >= 0 && r[1] <= groups.screen));
             check('what may be done with a group is a button', groups.actions.length === 4
                 && groups.actions.every((a) => a[0] >= 0 && a[1] <= groups.screen && a[2] >= 40));
+        }
+        if (name === 'recommended') {
+            const row = await shown.evaluate(() => {
+                const face = document.querySelector('.recommendation_author').getBoundingClientRect();
+                return {
+                    over: [...document.querySelectorAll('.recommendation_row a')].filter((a) => {
+                        const box = a.getBoundingClientRect();
+                        return box.left < face.right && box.right > face.left && box.top < face.bottom && box.bottom > face.top;
+                    }).length,
+                    size: parseFloat(getComputedStyle(document.querySelector('.recommendation_attribution')).fontSize),
+                };
+            });
+            check('a face lies over no link', row.over === 0);
+            check('the small words of a recommendation can be read', row.size >= 13);
+        }
+        if (name === 'queue') {
+            await own.route(/\/app\/11\//, (route) => route.fulfill({ contentType: 'text/html', body: 'The next game' }));
+            const gone = () => shown.waitForURL(/\/app\/11\//, { timeout: 5000 }).then(() => true, () => false);
+            await shown.click('#dv-next', { timeout: 5000 }).catch(() => {});
+            check('"Next" goes on to the next game of the queue', await gone());
+            await shown.goto(address);
+            await shown.waitForTimeout(1000);
+            await shown.evaluate(() => {
+                const target = document.querySelector('h2');
+                const at = (x) => new Touch({ identifier: 1, target, clientX: x, clientY: 300 });
+                target.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [at(300)], changedTouches: [at(300)] }));
+                target.dispatchEvent(new TouchEvent('touchend', { bubbles: true, touches: [], changedTouches: [at(60)] }));
+            });
+            check('a swipe to the left goes on to the next game of the queue', await gone());
+        }
+        if (name === 'queueover') {
+            await shown.click('#dv-next', { timeout: 5000 }).catch(() => {});
+            check('"Next" moves the queue that lies over the store', await shown.evaluate(() => document.body.dataset.moved === '1'));
         }
         if (name === 'payment') {
             const paid = await shown.evaluate(() => {

@@ -538,7 +538,7 @@
         // So many at a time; what is left over is taken up by the next pass.
         for (var i = 0; i < all.length && fresh.length < 6000; i++) {
             var element = all[i];
-            if (element === style) continue;
+            if (element === style || element.id === 'dv-next') continue;
             if (seen.has(element)) {
                 if (seen.get(element) === element.getAttribute('class')) continue;
                 // Steam has changed its state: dressed anew. Forgotten first, so that taking the marks
@@ -560,6 +560,7 @@
         if (/^\/account\/?$|^\/account\//.test(path)) sections();
         if (/^\/news\b/.test(path)) newsbar();
         searches();
+        onward();
         tables();
         spill();
         gaps();
@@ -575,8 +576,44 @@
         });
     }
 
-    // In the queue of recommendations, a swipe to the left goes on to the next game, as Steam's own
-    // button under the game does.
+    // What leads on in the queue of recommendations. A game's page has Steam's button, which submits
+    // a form. The newer queue lies over a page of the store, known by the link in it, and goes on by
+    // the right arrow of a keyboard.
+    var TRIGGER = '.btn_next_in_queue_trigger', FORM = '#next_in_queue_form', OVERLAY = '[role="dialog"] a[href*="dq=widget"]';
+
+    function goOn() {
+        var trigger = document.querySelector(TRIGGER), form = document.querySelector(FORM);
+        if (document.querySelector(OVERLAY)) {
+            document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', bubbles: true }));
+        } else if (trigger) trigger.click();
+        else if (form) form.submit();
+    }
+
+    // "Next" at the foot of the screen, in reach wherever Steam has put its own.
+    function onward() {
+        var there = document.querySelector([TRIGGER, FORM, OVERLAY].join());
+        var next = document.getElementById('dv-next');
+        document.documentElement.classList.toggle('dv-queued', !!there);
+        if (!there) {
+            if (next) next.remove();
+            return;
+        }
+        if (next) return;
+        next = document.createElement('button');
+        next.id = 'dv-next';
+        next.type = 'button';
+        // Steam's own word, which is in the player's language.
+        var word = document.querySelector('.next_in_queue_content span');
+        next.textContent = ((word ? word.textContent.trim() : '') + ' \u2192').trim();
+        next.setAttribute('aria-label', 'Next');
+        next.addEventListener('click', function (event) {
+            event.stopPropagation();
+            goOn();
+        });
+        document.body.appendChild(next);
+    }
+
+    // A swipe to the left goes on as well.
     function queue() {
         var from = null;
         function sideways(element) {
@@ -591,15 +628,12 @@
             from = event.touches.length === 1 && !sideways(event.target) ? { x: touch.clientX, y: touch.clientY, at: Date.now() } : null;
         }, { passive: true });
         document.addEventListener('touchend', function (event) {
-            var form = document.querySelector('#next_in_queue_form');
-            if (!from || !form) return;
+            if (!from || !document.querySelector([TRIGGER, FORM].join())) return;
             var touch = event.changedTouches[0];
             var dx = touch.clientX - from.x, dy = touch.clientY - from.y;
             if (dx > -90 || Math.abs(dy) > -dx / 2 || Date.now() - from.at > 700) return;
             from = null;
-            var next = document.querySelector('.btn_next_in_queue');
-            if (next) next.click();
-            else form.submit();
+            goOn();
         }, { passive: true });
     }
 
