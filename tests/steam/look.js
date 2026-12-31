@@ -177,6 +177,7 @@ const STANDS = {
         <div style="width:900px"><div style="white-space:nowrap">The total of this purchase, with every tax and fee that goes with it: 710 USD</div>
         <div style="display:flex"><div style="flex:none;width:700px">A rather wide summary of what is bought</div><button type="button" id="buy">Purchase</button></div></div></div>
         <div id="clipped" style="width:900px;overflow:hidden"><div style="width:880px;text-align:right"><span id="far">710 USD</span></div></div>
+        <div id="bar" style="background:#000;height:34px;text-align:right"><div class="StoreSalePriceWidgetContainer"><div class="StoreSaleDiscountBox">-35%</div></div></div>
         <div id="tail" style="padding-bottom:300px"></div></div>`)],
     recommended: [`${STORE}/recommended/`, stand([`${SHOP_SHEET}/shared/css/shared_global.css`, `${SHOP_SHEET}/css/v6/recommended.css`],
         `<div class="recommendation_highlight"><div class="header_image"><img width="460" height="215" alt=""></div>
@@ -273,9 +274,49 @@ function room() {
         if (element.matches('img, video, canvas, iframe, svg, input, button, select, textarea')
             || box.height < innerHeight && getComputedStyle(element).backgroundImage.includes('url(')) take(box, element);
     }
-    const height = document.documentElement.scrollHeight;
+    // A long list of the newer pages keeps the place of what it has not drawn with empty blocks, each
+    // higher than the screen: not room that is seen, as long as scrolling there fills them, which is
+    // checked apart.
+    const slots = [...document.querySelectorAll('[style*="min-height"]')].filter((e) => !e.childElementCount && !e.textContent.trim()
+        && parseFloat(e.style.minHeight) >= innerHeight);
+    const height = document.documentElement.scrollHeight - slots.reduce((sum, e) => sum + e.getBoundingClientRect().height, 0);
+    if (slots.length) slots[0].setAttribute('data-look-slot', '');
     // A page shorter than the screen has room under it by nature.
     return { top: Math.round(top), tail: height > innerHeight + 4 ? Math.round(height - bottom) : 0 };
+}
+
+// What a rule of the skin's squeezed, cut or laid one thing over another.
+function crushed() {
+    const found = [];
+    const seen = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    const say = (what, e) => { if (found.length < 12) found.push(`${what} ${(e.textContent.trim() || String(e.className)).slice(0, 30)}`); };
+    // Held to less than half the screen, a block with words in it is a column of letters.
+    for (const element of document.querySelectorAll('[style*="max-width"]')) {
+        if (element.style.getPropertyPriority('max-width') === 'important' && parseFloat(element.style.maxWidth) < innerWidth / 2
+            && element.textContent.trim().length > 20 && seen(element)) say('squeezed', element);
+    }
+    for (const price of document.querySelectorAll('.discount_pct, .discount_original_price, .discount_final_price')) {
+        const box = price.getBoundingClientRect();
+        if (!box.width || box.left < 0 || box.right > innerWidth || !seen(price)) continue;
+        for (let up = price.parentElement, depth = 0; up && depth < 3; up = up.parentElement, depth++) {
+            const held = up.getBoundingClientRect();
+            if (/hidden|clip/.test(getComputedStyle(up).overflowX) && (box.left < held.left - 2 || box.right > held.right + 2)) { say('price cut', price); break; }
+        }
+    }
+    for (const row of document.querySelectorAll('.forum_topic')) {
+        const bottom = row.getBoundingClientRect().bottom;
+        if ([...row.querySelectorAll('.forum_topic_name, .forum_topic_op')].some((e) => seen(e) && e.getBoundingClientRect().bottom > bottom + 2)) say('out of its row', row);
+    }
+    const badges = document.querySelector('.profile_badges_header_title');
+    if (badges && seen(badges) && badges.getBoundingClientRect().height > 48) say('broken heading', badges);
+    // The strip with a sale price of the newer pages is not painted as a button would be.
+    for (const price of document.querySelectorAll('[class*="StoreSalePriceWidgetContainer"]')) {
+        for (let up = price.parentElement; up && up.getBoundingClientRect().height < 64; up = up.parentElement) {
+            const style = getComputedStyle(up);
+            if (parseFloat(style.borderTopLeftRadius) >= 8 && !/rgba\(.*, 0\)$|transparent/.test(style.backgroundColor)) { say('empty button beside', price); break; }
+        }
+    }
+    return found;
 }
 
 // Words on the screen that are dark on dark. What is behind them is read off a picture of the page
@@ -360,6 +401,18 @@ async function faint(page, darkroom) {
         report('sticks out of the screen', !sticking.found.length, sticking);
         const ends = await page.evaluate(room);
         report('empty room at an end of the page', ends.top <= most.top && ends.tail <= most.tail, ends);
+        const squeezed = await page.evaluate(crushed);
+        report('squeezed, cut or overlapping', !squeezed.length, squeezed);
+        if (await page.$('[data-look-slot]')) {
+            await page.evaluate(() => document.querySelector('[data-look-slot]').scrollIntoView());
+            await page.waitForTimeout(4000);
+            report('a kept place of the list stays empty', await page.evaluate(() => {
+                const slot = document.querySelector('[data-look-slot]');
+                return !slot || slot.childElementCount > 0 || parseFloat(slot.style.minHeight) < innerHeight;
+            }), {});
+            await page.evaluate(() => window.scrollTo(0, 0));
+            await page.waitForTimeout(500);
+        }
         const unread = await faint(page, darkroom);
         report('dark words on a dark ground', !unread.length, unread);
     };
@@ -554,10 +607,11 @@ async function faint(page, darkroom) {
             // Each thing to be agreed to can be brought on the screen, whole, with nothing over it.
             const unseen = await shown.evaluate(() => [...document.querySelectorAll('[data-must]')].filter((element) => {
                 element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-                const box = element.getBoundingClientRect();
-                const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-                return !(box.width > 0 && box.height > 0 && box.left >= 0 && box.top >= 0 && box.right <= document.documentElement.clientWidth
-                    && box.bottom <= innerHeight && element.contains(hit) && (element.tagName === 'INPUT' || element.scrollWidth <= element.clientWidth + 1));
+                const lines = [...element.getClientRects()];
+                return !(lines.length && lines.every((box) => box.width > 0 && box.height > 0 && box.left >= 0 && box.top >= 0
+                    && box.right <= document.documentElement.clientWidth && box.bottom <= innerHeight
+                    && element.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)))
+                    && (element.tagName === 'INPUT' || element.scrollWidth <= element.clientWidth + 1));
             }).map((element) => (element.textContent.trim() || element.className).slice(0, 30)));
             console.log(name, 'not seen whole', JSON.stringify(unseen));
             check(`all that is agreed to in ${name} is seen whole at 360`, !unseen.length);
@@ -633,6 +687,8 @@ async function faint(page, darkroom) {
                 };
             });
             check('a price in a block that cut it off can be swiped to', !paid.cut);
+            check('the strip with a sale price is not painted as a button', await shown.evaluate(() =>
+                /rgba\(.*, 0\)$|transparent/.test(getComputedStyle(document.querySelector('#bar')).backgroundColor)));
             check('empty room goes where money is paid, its blocks stay', paid.voids.every(([height, display]) => height <= 8 && display !== 'none'));
             check('dark words on a dark gradient are made light', paid.wash === 'rgb(244, 247, 251)');
             check('dark words on a picture get an edge to be read by', paid.edge !== 'none');
