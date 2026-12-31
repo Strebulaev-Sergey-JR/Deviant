@@ -487,6 +487,11 @@ HRESULT SwapChain::Present(UINT interval, UINT flags) {
     if (device_->gpu().lost) return DXGI_ERROR_DEVICE_REMOVED;
     if (flags & DXGI_PRESENT_TEST) return S_OK;
     meter::frame(desc_.Width, desc_.Height);
+    live::drawn();
+    if (const int64_t kept = limit_.wait(sinceStart(), live::now().fps)) {
+        const meter::Span span(meter::Paced);
+        rest(kept);
+    }
     if (const int64_t kept = pace_.show(sinceStart(), presenter_->period, interval, presenter_->busy)) {
         const meter::Span span(meter::Paced);
         rest(kept);

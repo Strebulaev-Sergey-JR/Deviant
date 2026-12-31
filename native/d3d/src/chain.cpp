@@ -1,5 +1,6 @@
 #include "chain.h"
 
+#include "live.h"
 #include "meter.h"
 
 #include <algorithm>
@@ -113,12 +114,6 @@ int64_t sinceStart() {
     return meter::micros(meter::now() - start) + 1;
 }
 
-bool shortQueue() {
-    static const bool on = [] {
-        char value[4];
-        return GetEnvironmentVariableA("GAMEDECK_SHORT_QUEUE", value, sizeof value) && value[0] == '1';
-    }();
-    return on;
-}
+bool shortQueue() { return live::now().shortQueue; }
 
 }  // namespace gd
