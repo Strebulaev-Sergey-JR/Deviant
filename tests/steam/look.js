@@ -298,6 +298,7 @@ function crushed() {
     for (const price of document.querySelectorAll('.discount_pct, .discount_original_price, .discount_final_price')) {
         const box = price.getBoundingClientRect();
         if (!box.width || box.left < 0 || box.right > innerWidth || !seen(price)) continue;
+        if (price.matches('.discount_pct') && price.scrollWidth > price.clientWidth + 1) say('price cut', price);
         for (let up = price.parentElement, depth = 0; up && depth < 3; up = up.parentElement, depth++) {
             const held = up.getBoundingClientRect();
             if (/hidden|clip/.test(getComputedStyle(up).overflowX) && (box.left < held.left - 2 || box.right > held.right + 2)) { say('price cut', price); break; }
@@ -307,6 +308,15 @@ function crushed() {
         const bottom = row.getBoundingClientRect().bottom;
         if ([...row.querySelectorAll('.forum_topic_name, .forum_topic_op')].some((e) => seen(e) && e.getBoundingClientRect().bottom > bottom + 2)) say('out of its row', row);
     }
+    for (const choice of document.querySelectorAll('.favoritesRadioText')) {
+        if (seen(choice) && choice.getBoundingClientRect().right > document.documentElement.clientWidth + 1) say('off the screen', choice);
+    }
+    for (const row of document.querySelectorAll('.forum_topic')) {
+        const name = row.querySelector('.forum_topic_name'), author = row.querySelector('.forum_topic_op');
+        if (name && author && seen(author) && author.getBoundingClientRect().left < name.getBoundingClientRect().left - 4) say('author out of line', author);
+    }
+    // What makes the root a box that scrolls stops Steam's long lists from drawing further down.
+    if (/auto|scroll|hidden/.test(getComputedStyle(document.documentElement).overflowY)) found.push('the root scrolls by itself');
     const badges = document.querySelector('.profile_badges_header_title');
     if (badges && seen(badges) && badges.getBoundingClientRect().height > 48) say('broken heading', badges);
     // The strip with a sale price of the newer pages is not painted as a button would be.

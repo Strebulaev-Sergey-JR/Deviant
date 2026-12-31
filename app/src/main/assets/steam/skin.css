@@ -224,7 +224,12 @@ html.dv .game_header_image_full, html.dv .highlight_screenshot img { border-radi
 /* The block with both prices is not cut at its own edge: made to cut, it shrank to a sliver in the
    search and the prices with it. */
 html.dv .discount_block, html.dv .discount_pct { border-radius: 999px !important; }
-html.dv .discount_pct { overflow: hidden; }
+/* The percent keeps its own width: it shrank to a green line beside the prices of the search. */
+html.dv .discount_block .discount_pct { flex-shrink: 0 !important; }
+html.dv .search_price_discount_combined { width: auto !important; }
+/* Whose screenshots are shown: a line of two choices that goes on to a second line, not off the screen. */
+html.dv .sharedfiles_usercontrol_ctn { white-space: normal !important; height: auto !important; overflow: visible !important; }
+html.dv #FilterContainer, html.dv #BG_top_sharedfiles { height: auto !important; }
 /* A bundle writes its own discount over the whole one: a box with room for both. */
 html.dv .discount_block:has(.bundle_base_discount) .discount_pct { border-radius: 12px !important; overflow: visible; }
 html.dv .discount_block .bundle_base_discount { background: transparent !important; }
@@ -233,6 +238,8 @@ html.dv .StoreSalePriceWidgetContainer, html.dv .StoreSalePriceWidgetContainer >
 html.dv .StoreSaleDiscountBox { border-radius: 999px !important; }
 /* A discussion's row is as high as a title of two lines and its author. */
 html.dv .forum_topic { height: auto !important; min-height: 48px; }
+/* Two lines of a title no taller than the envelope beside them, so that the author stays beside it too. */
+html.dv .forum_topic_name { line-height: 20px !important; padding-top: 4px; }
 /* "Badges" over the ways to sort them, not squeezed beside them letter by letter. */
 html.dv .profile_badges_header { display: flex !important; flex-direction: column !important; gap: 4px; height: auto !important; }
 html.dv .profile_badges_header_title { order: -1; float: none !important; width: auto !important; }

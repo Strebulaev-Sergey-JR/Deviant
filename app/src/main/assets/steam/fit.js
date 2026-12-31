@@ -30,7 +30,10 @@
         if (!document.getElementById('dv-fit')) {
             var style = document.createElement('style');
             style.id = 'dv-fit';
-            style.textContent = 'html { overflow-x: hidden !important } body { overflow-x: clip !important }';
+            // "clip", not "hidden", on the root as well: "hidden" makes the root a box that scrolls in
+            // the eyes of Steam's long lists, which then watch that box, as high as one screen, and never
+            // draw what is further down. A web view too old for "clip" keeps the first of the two.
+            style.textContent = 'html { overflow-x: hidden !important; overflow-x: clip !important } body { overflow-x: clip !important }';
             document.head.appendChild(style);
         }
     }
