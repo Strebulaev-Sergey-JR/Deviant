@@ -24,11 +24,11 @@
             <Button
                 android:id="@+id/update"
                 style="@style/Primary"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="6dp"
                 android:text="@string/update"
                 android:visibility="gone" />
 
-            <LinearLayout style="@style/Group" android:layout_marginTop="16dp">
+            <LinearLayout style="@style/Group" android:layout_marginTop="8dp">
 
                 <LinearLayout
                     android:id="@+id/account"

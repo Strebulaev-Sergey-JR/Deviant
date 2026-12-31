@@ -28,6 +28,10 @@ class Rows(private val column: LinearLayout, private val compact: Boolean = fals
             val heading = inflater.inflate(R.layout.row_title, column, false) as TextView
             heading.setText(title)
             heading.isAccessibilityHeading = true
+            // The first heading of the launch settings is right under the page's own title.
+            if (column.id == R.id.options_rows && column.childCount == 0) {
+                (heading.layoutParams as LinearLayout.LayoutParams).topMargin = column.px(6)
+            }
             column.addView(heading)
         }
         if (note != null) {
