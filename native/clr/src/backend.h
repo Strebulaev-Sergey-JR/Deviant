@@ -13,9 +13,9 @@ namespace clr {
 // unboxingEntryOf)
 
 // Machine code for a method that was imported, ordered and has its dominators, or null with
-// compiler.failure. ARM64 runs its passes first. x86 goes straight to Compiler::emit()
-// (emit_x86.cpp): no promote/optimize/lower/allocate, so there are no phis, nothing is CONTAINED,
-// no Slot has an offset yet, and every value lives in a stack slot (64 bits as two words).
+// compiler.failure. ARM64 runs its passes first. x86 runs optimize() and then
+// Compiler::emit() (emit_x86.cpp): no promote/lower/allocate, so there are no phis, nothing is
+// CONTAINED, no Slot has an offset yet, and every value lives in a stack slot (64 bits as two words).
 // emit() fills compiler.words (bytes, padded with int3) and compiler.fixes, and gives a Code from
 // `new` with size, frame, outgoing, stackSlot, guarded and lines, whose arrays stay with the
 // compiler's arena.

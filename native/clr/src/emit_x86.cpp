@@ -1130,7 +1130,53 @@ struct Emitter {
 
 } // namespace
 
-Code* generate(Compiler& compiler) { return compiler.emit(); }
+// A variable that is written once, with a number, is that number wherever the writing comes first.
+// What an inlined function gives comes through such a variable, and a test of it is then settled.
+static bool settleNumbers(Compiler& c) {
+    struct Use { Ins* store = nullptr; std::vector<Ins*> loads; bool other = false; };
+    std::unordered_map<const Slot*, Use> uses;
+    std::unordered_set<const Ins*> earlier;      // loads ahead of the write in its own block
+    for (Block* const block : c.blocks) for (Ins* ins = block->first; ins; ins = ins->after) {
+        eachInput(ins, [&](Ins*& input) {
+            if (input->op != Op::SlotAddr) return;
+            const Slot* const slot = static_cast<const Slot*>(input->ref);
+            Use& use = uses[slot];
+            const bool whole = &input == &ins->in[0] && !input->imm && !ins->imm && !ins->in[1];
+            if (whole && ins->op == Op::Load) use.loads.push_back(ins);
+            else if (whole && ins->op == Op::Store && !use.store) use.store = ins;
+            else use.other = true;
+        });
+    }
+    bool any = false;
+    for (auto& [slot, use] : uses) {
+        if (slot->exposed || use.other || !use.store) continue;
+        Ins* const value = use.store->in[2];
+        if (!value || value->op != Op::Const || isFloat(value->kind)) continue;
+        for (const Ins* ins = use.store->block->first; ins && ins != use.store; ins = ins->after) earlier.insert(ins);
+        for (Ins* const load : use.loads) {
+            const Block* at = load->block;
+            while (at != use.store->block && at->idom && at->idom != at) at = at->idom;
+            if (at != use.store->block || earlier.count(load) || load->mem != use.store->mem || load->kind != value->kind) continue;
+            const i64 number = value->imm;
+            load->op = Op::Const;
+            load->imm = load->mem == M::I8 ? i8(number) : load->mem == M::U8 ? u8(number) : load->mem == M::I16 ? i16(number) : load->mem == M::U16 ? u16(number) : number;
+            load->in[0] = nullptr;
+            load->flags = 0;
+            load->alias = nullptr;
+            any = true;
+        }
+    }
+    return any;
+}
+
+// The same passes over the IR as for ARM64, but for promote(): without them code behind a test whose
+// answer is known stays, and with it what it names, which the check before a game then asks for.
+Code* generate(Compiler& compiler) {
+    // A number can come through one inlined function after another.
+    for (int n = 0; n < 8 && settleNumbers(compiler); n++) compiler.optimize();
+    compiler.optimize();
+    return compiler.failure.empty() ? compiler.emit() : nullptr;
+}
 
 Code* Compiler::emit() { return Emitter{*this}.run(); }
 

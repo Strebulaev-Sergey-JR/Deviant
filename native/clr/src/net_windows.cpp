@@ -32,12 +32,12 @@ std::string text(const ADDRINFOW* one) {
 }
 // The sockets select() is asked about, any number of them.
 struct Set {
-    std::vector<u64> all{0};
-    void add(Socket socket) { all.push_back(u64(socket)); *reinterpret_cast<u_int*>(all.data()) = u_int(all.size() - 1); }
+    std::vector<uptr> all{0};
+    void add(Socket socket) { all.push_back(uptr(socket)); *reinterpret_cast<u_int*>(all.data()) = u_int(all.size() - 1); }
     fd_set* get() { return all.size() > 1 ? reinterpret_cast<fd_set*>(all.data()) : nullptr; }
     bool has(Socket socket) const {
         const u_int count = *reinterpret_cast<const u_int*>(all.data());
-        for (u_int n = 0; n < count; n++) if (all[n + 1] == u64(socket)) return true;
+        for (u_int n = 0; n < count; n++) if (all[n + 1] == uptr(socket)) return true;
         return false;
     }
 };

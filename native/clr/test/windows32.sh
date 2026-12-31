@@ -3,6 +3,8 @@
 # drives the library the way a player does, every test program next to what the distribution's Mono
 # says, and all methods of the class library.
 # Usage: windows32.sh BUILT_FOLDER [CLASS_LIBRARY], with what "clr.sh windows32 BUILT_FOLDER" made.
+# The library is to be one for Windows, as games bring it (unity-library.sh), and the system is to
+# know the locale en_US.UTF-8, which the reference speaks then.
 set -uo pipefail
 built=$(realpath "$1")
 library=$(realpath "${2:-/usr/lib/mono/4.5}")
@@ -72,7 +74,8 @@ END
 chmod +x "$work/engine"
 
 part "programs, next to the distribution's Mono"
-"$here/programs.sh" "$work/engine" "$library"
+# Windows under Wine speaks US English, so the reference has to do the same.
+REFERENCE_LOCALE=en_US.UTF-8 "$here/programs.sh" "$work/engine" "$library"
 result $? "programs"
 
 part "all methods of the class library"

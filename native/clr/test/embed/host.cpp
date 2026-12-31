@@ -247,13 +247,13 @@ int main(int count, char** all) {
     int depth = 5;
     check("back and forth", narrow(invoke(tests, "Nested", nullptr, {nullptr, &depth})), "deep1");
     check("failures inside", narrow(invoke(tests, "Faults", nullptr, {})), "NativeError NullReferenceException IndexOutOfRangeException DivideByZeroException 200");
-    check("the library", narrow(invoke(tests, "Library", nullptr, {})).substr(0, 58), "[one, 1];[two, 2];[three, 3] 1,234.57 2025-02-28 7 5 " + std::string(sizeof(void*) == 8 ?
+    check("the library", narrow(invoke(tests, "Library", nullptr, {})).substr(0, 58), "[one, 1];[two, 2];[three, 3] 1,234.57 2025-02-28 7 5 "
 #ifdef _WIN32
         "Win32"
 #else
         "Unix"
 #endif
-        : ""));
+        );
     check("a connection", narrow(invoke(tests, "Connection", nullptr, {})), "hi let go True 127.0.0.1");
 #ifdef _WIN32
     char own[1024];

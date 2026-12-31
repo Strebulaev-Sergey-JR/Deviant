@@ -275,7 +275,7 @@ struct Optimizer {
                 Ins* const base = ins->in[0];
                 if ((ins->flags & MAY_BE_NULL) && isPresent(base)) ins->flags &= u8(~MAY_BE_NULL);
                 if (ins->alias == &aliasTable && base->exact) {
-                    Ins* const table = c.make(Op::Sym, K::I64);
+                    Ins* const table = c.make(Op::Sym, K_PTR);
                     table->sym = SymKind::Table;
                     table->ref = base->exact;
                     table->flags = NOT_NULL;

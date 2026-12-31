@@ -58,7 +58,7 @@ void* find(Method* method, bool* foreign) {
     const Guard guard(internalLock);
     *foreign = false;
     for (const std::string& key : {whole, name}) if (const auto found = own().find(key); found != own().end() && found->second.takes == given) return found->second.function;
-    for (const std::string& key : {whole, name}) if (const auto found = others().find(key); found != others().end()) { *foreign = sys::isForeign(found->second); return const_cast<void*>(found->second); }
+    for (const std::string& key : {whole, name}) if (const auto found = others().find(key); found != others().end()) { *foreign = CLR_X86 || sys::isForeign(found->second); return const_cast<void*>(found->second); }
     return nullptr;
 }
 }

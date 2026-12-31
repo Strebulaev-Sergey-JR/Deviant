@@ -52,7 +52,7 @@ static class Reflection {
         try { nothing(); } catch (EntryPointNotFoundException) { Console.WriteLine("no such function"); } try { nowhere(); } catch (DllNotFoundException) { Console.WriteLine("no such library"); }
         var handle = GCHandle.Alloc(numbers, GCHandleType.Pinned); Console.WriteLine(Marshal.ReadInt32(handle.AddrOfPinnedObject(), 8)); handle.Free();
     }
-    delegate int Compare(ref int a, ref int b);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int Compare(ref int a, ref int b);
     [DllImport("libc")] static extern IntPtr strlen(IntPtr s); [DllImport("libc", EntryPoint = "strlen")] static extern IntPtr strlen2(string s); [DllImport("libc")] static extern int abs(int n); [DllImport("libm.so.6")] static extern double sqrt(double d); [DllImport("libc")] static extern string getenv(string name);
     [DllImport("libc")] static extern void qsort([In, Out] int[] all, IntPtr count, IntPtr size, Compare compare); [DllImport("libc")] static extern void nothing(); [DllImport("nowhere")] static extern void nowhere();
 }

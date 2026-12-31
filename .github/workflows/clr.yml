@@ -80,12 +80,18 @@ jobs:
     concurrency:
       group: clr-windows32-${{ github.ref }}-${{ inputs.what }}
       cancel-in-progress: true
+    needs: unity-library
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      # The distribution's library is made for Linux: under Windows its calls lead nowhere.
+      - uses: actions/download-artifact@v8
+        with:
+          name: clr-unity-library
+          path: library
       - uses: actions/cache@v6
         with:
           path: work
@@ -99,7 +105,7 @@ jobs:
           CLR_WORK=$PWD/work tools/clr.sh windows32 out
           wait $installing
       - name: Test under 32-bit Wine
-        run: native/clr/test/windows32.sh out
+        run: native/clr/test/windows32.sh out library/win32
   # The same with the class library that games bring along.
   unity:
     concurrency:

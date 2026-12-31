@@ -36,7 +36,7 @@ namespace Guest {
         [MethodImpl(MethodImplOptions.InternalCall)] public static extern void Say(string text);
     }
 
-    public delegate int Callback(int number, float real, string text, ref Vector place);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int Callback(int number, float real, string text, ref Vector place);
     public delegate double Binary(double a, double b);
     public delegate Large Bigger(Large value, int by);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int Counter(int n);
