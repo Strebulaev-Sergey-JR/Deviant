@@ -144,6 +144,7 @@
         if (!fill || fill.a < 0.1) return true;
         // A picture's own place is not a button.
         element.classList.add('dv-pill');
+        if (box.left >= 0 && box.right > document.documentElement.clientWidth + 1) element.style.setProperty('box-sizing', 'border-box', 'important');
         if (own(fill) || fill.a < 0.5 && !(element.tagName === 'BUTTON' || /btn|Button/.test(element.className))) return true;
         element.classList.add(fill.g > fill.r * 1.15 && fill.g > fill.b * 1.15 ? 'dv-go' : 'dv-paint');
         // What is painted inside gives way to the button's own paint; a drawn icon stays.
@@ -168,6 +169,11 @@
         var box = element.getBoundingClientRect();
         if (!box.height) return false;
         if (box.height < 32 || box.width < 120 || element.closest(OWN_SHAPE)) return true;
+        // Painted and round, the low strip with a sale price looks like a button with no words.
+        if (box.height < 64 && element.querySelector('[class*="StoreSalePrice"], .discount_block')) {
+            element.classList.add('dv-ground');
+            return true;
+        }
         // A field's frame is dressed with its field.
         if (element.querySelector(FIELDS) && !element.textContent.trim()) return true;
         var style = getComputedStyle(element);
@@ -232,7 +238,10 @@
 
     function spill() {
         var wide = Math.min(document.documentElement.clientWidth, window.screen.width);
-        if (document.documentElement.classList.contains('dv-points')) return;
+        // Only pages that lay themselves out for a phone: one drawn for a wide window alone is scaled
+        // down whole by fit.js, and held to the screen its columns came to a letter a line.
+        var page = document.documentElement.classList;
+        if (page.contains('dv-points') || !page.contains('responsive')) return;
         // The phone was turned: all is measured anew.
         if (heldFor !== window.screen.width) {
             held.forEach(function (element) {

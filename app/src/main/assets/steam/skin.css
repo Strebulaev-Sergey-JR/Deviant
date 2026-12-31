@@ -168,7 +168,7 @@ html.dv .btnv6_white_transparent {
     color: var(--dv-text) !important;
 }
 html.dv .btnv6_white_transparent span { color: var(--dv-text) !important; }
-html.dv form button[type="submit"]:not(header button):not(.responsive_header button) {
+html.dv form button[type="submit"]:not(header button):not(.responsive_header button):not(.chatEntry button) {
     background: var(--dv-accent) !important;
     border-radius: 999px !important;
     color: var(--dv-on-accent) !important;
@@ -221,7 +221,22 @@ html.dv .search_result_row, html.dv .tab_item, html.dv .wishlist_row {
 }
 html.dv .search_capsule img, html.dv .tab_item_cap img, html.dv .capsule img, html.dv .store_capsule img,
 html.dv .game_header_image_full, html.dv .highlight_screenshot img { border-radius: 20px !important; }
-html.dv .discount_block, html.dv .discount_pct { border-radius: 999px !important; overflow: hidden; }
+/* The block with both prices is not cut at its own edge: made to cut, it shrank to a sliver in the
+   search and the prices with it. */
+html.dv .discount_block, html.dv .discount_pct { border-radius: 999px !important; }
+html.dv .discount_pct { overflow: hidden; }
+/* A bundle writes its own discount over the whole one: a box with room for both. */
+html.dv .discount_block:has(.bundle_base_discount) .discount_pct { border-radius: 12px !important; overflow: visible; }
+html.dv .discount_block .bundle_base_discount { background: transparent !important; }
+/* The same strip on the newer pages: the discount is a pill, and nothing is painted round the prices. */
+html.dv .StoreSalePriceWidgetContainer, html.dv .StoreSalePriceWidgetContainer > div:not(.StoreSaleDiscountBox) { background: transparent !important; }
+html.dv .StoreSaleDiscountBox { border-radius: 999px !important; }
+/* A discussion's row is as high as a title of two lines and its author. */
+html.dv .forum_topic { height: auto !important; min-height: 48px; }
+/* "Badges" over the ways to sort them, not squeezed beside them letter by letter. */
+html.dv .profile_badges_header { display: flex !important; flex-direction: column !important; gap: 4px; height: auto !important; }
+html.dv .profile_badges_header_title { order: -1; float: none !important; width: auto !important; }
+html.dv .profile_badges_sortoptions { float: none !important; width: auto !important; }
 /* Faces are round. */
 html.dv .playerAvatar, html.dv .playerAvatar img, html.dv .playerAvatarAutoSizeInner,
 html.dv .playerAvatarAutoSizeInner img, html.dv .friend_block_avatar img, html.dv .commentthread_comment_avatar img,
@@ -593,6 +608,8 @@ html.dv .groups_list_ctn .group_block_details { flex: 1 1 0 !important; min-widt
 html.dv .groups_list_ctn .avatarMedium, html.dv .groups_list_ctn .avatarMedium img { border-radius: 50% !important; overflow: hidden; }
 html.dv .groups_list_ctn .memberRow { display: flex; flex-wrap: wrap; column-gap: 10px; height: auto !important; white-space: normal !important; }
 html.dv .groups_list_ctn .infoBreak { display: none !important; }
+html.dv .groups_list_ctn .groupTitle { white-space: normal !important; overflow-wrap: anywhere; }
+html.dv .groups_list_ctn .memberRow { font-size: 13px !important; }
 html.dv .groups_list_ctn #primaryGroupBreak { display: none !important; }
 html.dv .groups_list_ctn .search_results_none, html.dv .friends_content .search_results_none { background: transparent !important; color: var(--dv-muted) !important; }
 /* The player's own list has actions by each group and over them all. Steam shows the ones over all
@@ -717,7 +734,8 @@ html.dv .filter_ctn { display: flex !important; flex-wrap: wrap !important; alig
 html.dv .filter_ctn .filter_label { flex: 1 0 100%; margin: 0 !important; }
 html.dv .filter_ctn .filter_control_ctn { flex: 1 0 100%; width: auto !important; min-width: 0; margin: 0 !important; float: none !important; }
 html.dv input.filter_search_box { width: 100% !important; height: 42px !important; box-sizing: border-box !important; }
-html.dv .filter_tag_button { float: none !important; margin: 0 !important; min-height: 40px; }
+html.dv .filter_tag_button { float: none !important; margin: 0 !important; min-height: 40px; line-height: 40px !important; }
+html.dv .filter_tag_button * { line-height: inherit !important; }
 /* "Sell" and its like are drawn of three pictures side by side: one pill instead, its words whole. */
 html.dv .item_market_action_button { display: inline-flex !important; height: auto !important; min-height: 40px; background: var(--dv-accent) !important; border-radius: 999px !important; }
 html.dv .item_market_action_button_edge, html.dv .item_market_action_button_preload { display: none !important; }
@@ -883,6 +901,8 @@ html.dv .profile_recentgame_header > h2 { margin: 0 !important; white-space: nor
 html.dv :is(#btn_add_friend, a[href*="AddFriend"]:not(#dv-none)) { background: var(--dv-accent) !important; border: 0 !important; border-radius: 999px !important; }
 html.dv :is(#btn_add_friend, a[href*="AddFriend"]:not(#dv-none)), html.dv :is(#btn_add_friend, a[href*="AddFriend"]:not(#dv-none)) * { color: var(--dv-on-accent) !important; text-shadow: none !important; }
 html.dv :is(#btn_add_friend, a[href*="AddFriend"]:not(#dv-none)) * { background: transparent !important; }
+html.dv :is(#btn_add_friend, a[href*="AddFriend"]:not(#dv-none)) { min-height: 40px; line-height: 40px !important; }
+html.dv :is(#btn_add_friend, a[href*="AddFriend"]:not(#dv-none)) > span { line-height: 40px !important; }
 /* Steam keeps forty pixels under each list of the side column, and squares under the games. */
 html.dv .profile_badges, html.dv .profile_item_links, html.dv .profile_group_links, html.dv .profile_friend_links { margin-bottom: 10px !important; }
 html.dv .recent_game, html.dv .recent_game .game_info_stats, html.dv .favoritegame_showcase .game_info_stats { border-radius: 20px !important; }
@@ -969,7 +989,7 @@ html.dv.dv-chat .chatEntry button, html.dv.dv-chat .chatEntry .ChatMessageEntryV
     background: var(--dv-high) !important;
     box-shadow: none !important;
 }
-html.dv.dv-chat .chatEntry button[type="submit"] { background: var(--dv-accent) !important; }
+html.dv.dv-chat .chatEntry button[type="submit"] { background: var(--dv-accent) !important; color: var(--dv-on-accent) !important; }
 html.dv.dv-chat .chatEntry button svg { width: 20px !important; height: 20px !important; position: static !important; }
 html.dv.dv-chat .chatEntry button .SVGIcon_Shadow { display: none !important; }
 html.dv.dv-chat .ChatMessageEntryVoice .buttonsContainer { background: transparent !important; border: 0 !important; padding: 0 !important; height: auto !important; width: auto !important; }
