@@ -480,6 +480,10 @@
     <string name="chat_voice_input">음성 입력</string>
     <string name="chat_listening">듣는 중…</string>
     <string name="chat_no_speech">음성 입력에 실패했습니다</string>
+    <string name="chat_no_recognizer">이 휴대전화에는 음성을 글로 바꾸는 기능이 없습니다</string>
+    <string name="chat_recognizer_denied">음성 인식 앱이 마이크를 사용할 수 없습니다</string>
+    <string name="chat_no_language">음성 입력이 사용 중인 언어를 지원하지 않습니다</string>
+    <string name="chat_microphone_busy">마이크가 사용 중입니다</string>
     <string name="chat_heard_nothing">아무 소리도 듣지 못했습니다</string>
     <string-array name="chat_quick">
         <item>네</item>

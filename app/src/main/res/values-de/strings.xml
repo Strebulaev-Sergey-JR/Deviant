@@ -480,6 +480,10 @@
     <string name="chat_voice_input">Diktieren</string>
     <string name="chat_listening">Ich höre…</string>
     <string name="chat_no_speech">Spracheingabe hat nicht geklappt</string>
+    <string name="chat_no_recognizer">Dieses Handy hat nichts, das Sprache in Text umwandelt</string>
+    <string name="chat_recognizer_denied">Die Spracherkennungs-App darf das Mikrofon nicht nutzen</string>
+    <string name="chat_no_language">Die Spracheingabe kennt deine Sprache nicht</string>
+    <string name="chat_microphone_busy">Das Mikrofon ist belegt</string>
     <string name="chat_heard_nothing">Nichts gehört</string>
     <string-array name="chat_quick">
         <item>Ja</item>

@@ -2,13 +2,18 @@ package app.gamedeck.play
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Intent
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognitionListener
+import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -20,13 +25,13 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import app.gamedeck.cameraRoom
 import app.gamedeck.Images
 import app.gamedeck.Library
 import app.gamedeck.R
 import app.gamedeck.Rows
 import app.gamedeck.ShellActivity
 import app.gamedeck.SteamWeb
+import app.gamedeck.cameraRoom
 import app.gamedeck.px
 import app.gamedeck.steam.ChatHost
 import app.gamedeck.steam.Conversation
@@ -36,6 +41,7 @@ import app.gamedeck.steam.Panel
 import app.gamedeck.steam.Peer
 import app.gamedeck.steam.SteamPage
 import app.gamedeck.steam.Talks
+import app.gamedeck.steam.Voice
 import app.gamedeck.steam.steamError
 import java.io.File
 
@@ -64,6 +70,16 @@ class GamePanel(
     private var web: WebView? = null
     private var guides = false
     private var listening: SpeechRecognizer? = null
+
+    /** The dictation that goes on; none while the system's window is the one that listens. */
+    private var dictation: Dictation? = null
+
+    /** What is held so that the microphone is free for dictating. */
+    private var focus: AudioFocusRequest? = null
+    private var mutedTalk = false
+
+    /** Above the line that is written in, once there is something to say. */
+    private val said: TextView = view.findViewById(R.id.panel_said)
 
     /** A keyboard on a low screen leaves room only for what is written and what was said. */
     private var tight = false
@@ -310,7 +326,7 @@ class GamePanel(
             row.addView(it, LinearLayout.LayoutParams(-2, row.px(36)).apply { marginEnd = row.px(8) })
         }
         dictate = chip(game.getString(R.string.chat_voice_input)) {
-            if (listening == null) social.withMicrophone { listen() } else stopListening()
+            if (dictation == null) social.withMicrophone(::refused) { startDictation() } else stopListening()
         }
         dictate.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_mic, 0, 0, 0)
         for (words in game.resources.getStringArray(R.array.chat_quick)) {
@@ -318,71 +334,92 @@ class GamePanel(
         }
     }
 
-    /** Said over the line that is written in, for a few seconds: a word of the system's own would cover it. */
+    /** Said above the line that is written in, for a few seconds, in a row of its own: nothing is covered. */
     private fun tell(words: Int) {
-        val said: TextView = view.findViewById(R.id.panel_said)
+        val talking = talk?.view as? ViewGroup ?: return
         said.removeCallbacks(unsay)
         said.setText(words)
+        (said.parent as? ViewGroup)?.removeView(said)
+        val place = LinearLayout.LayoutParams(-2, -2).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            setMargins(said.px(12), 0, said.px(12), said.px(4))
+        }
         // The line and the buttons by it are the last of the conversation's own.
-        val talking = talk?.view as? ViewGroup
-        val line = talking?.getChildAt(talking.childCount - 1)?.height ?: 0
-        (said.layoutParams as FrameLayout.LayoutParams).bottomMargin = line + said.px(4)
+        talking.addView(said, talking.childCount - 1, place)
         said.visibility = View.VISIBLE
         said.postDelayed(unsay, TOLD)
     }
 
-    private val unsay = Runnable { view.findViewById<View>(R.id.panel_said).visibility = View.GONE }
+    private val unsay = Runnable { said.visibility = View.GONE }
 
     private fun speech() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
 
-    /**
-     * The phone's own window for speaking, for where its recogniser will not serve us: the window has its
-     * own leave to use the microphone and its own languages.
-     */
-    private fun askSystem() {
-        try {
-            social.dictate(speech()) { talk?.say(it) }
-        } catch (e: ActivityNotFoundException) {
-            tell(R.string.chat_no_speech)
-        } catch (e: SecurityException) {
-            // Some phones keep their window for speaking to themselves.
-            Log.w("Deviant", "the window for speaking did not open", e)
-            tell(R.string.chat_no_speech)
-        }
+    private fun language() = game.resources.configuration.locales[0].toLanguageTag()
+
+    /** Why it did not work; with no cause there was nobody to ask. */
+    private fun why(cause: Dictation.Cause?) = when (cause) {
+        null -> R.string.chat_no_recognizer
+        Dictation.Cause.HEARD_NOTHING -> R.string.chat_heard_nothing
+        Dictation.Cause.NETWORK -> R.string.error_network
+        Dictation.Cause.BUSY -> R.string.chat_microphone_busy
+        Dictation.Cause.DENIED -> R.string.chat_recognizer_denied
+        Dictation.Cause.LANGUAGE -> R.string.chat_no_language
+        Dictation.Cause.OTHER -> R.string.chat_no_speech
     }
 
-    /**
-     * Writes down what is said, into the line, without leaving the game. A language the recogniser does
-     * not have is left out on a second try, which takes the phone's own.
-     */
-    private fun listen(language: Boolean = true) {
+    /** Keeps what went wrong for a report; a dictation that just worked says nothing. */
+    private fun keep(asked: Dictation, end: String) {
+        if (asked.troubled) Report.speech(game, asked.told(end))
+    }
+
+    private fun refused() {
+        val asked = Dictation(emptyList())
+        asked.note("Deviant was not allowed to use the microphone")
+        keep(asked, "nothing was tried")
+        tell(R.string.steam_no_microphone)
+    }
+
+    /** Writes down what is said, into the line, without leaving the game. */
+    private fun startDictation() {
         if (talk == null) return
+        stopListening()
         unsay.run()
-        if (!SpeechRecognizer.isRecognitionAvailable(game)) {
-            askSystem()
+        val installed = game.packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
+            .map { ComponentName(it.serviceInfo.packageName, it.serviceInfo.name).flattenToShortString() }
+        val asked = Dictation(installed)
+        takeMicrophone()
+        if (installed.isEmpty() && !SpeechRecognizer.isRecognitionAvailable(game)) {
+            asked.note("no recogniser is installed")
+            askSystem(asked)
             return
         }
-        stopListening()
-        val recognizer = SpeechRecognizer.createSpeechRecognizer(game)
+        dictation = asked
+        dictate.setText(R.string.chat_listening)
+        dictate.isSelected = true
+        listen(asked)
+    }
+
+    private val again = Runnable { dictation?.let(::listen) }
+
+    private fun listen(asked: Dictation) {
+        val now = asked.now
+        val named = now.recognizer?.let(ComponentName::unflattenFromString)
+        val recognizer = if (named == null) {
+            SpeechRecognizer.createSpeechRecognizer(game)
+        } else {
+            SpeechRecognizer.createSpeechRecognizer(game, named)
+        }
         recognizer.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle?) {
-                results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { talk?.say(it) }
-                stopListening()
+                val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                words?.let { talk?.say(it) }
+                keep(asked, if (words == null) "no words came" else "written by ${now.recognizer ?: "the phone's recogniser"}")
+                release()
+                freeMicrophone()
             }
 
-            override fun onError(error: Int) {
-                stopListening()
-                // The number is what a report about it has to go by.
-                Log.w("Deviant", "speech recognition failed with error $error")
-                when (error) {
-                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> tell(R.string.chat_heard_nothing)
-                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> tell(R.string.error_network)
-                    SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
-                        if (language) listen(language = false) else askSystem()
-                    else -> askSystem()
-                }
-            }
+            override fun onError(error: Int) = failed(asked, error)
 
             override fun onReadyForSpeech(params: Bundle?) {}
             override fun onBeginningOfSpeech() {}
@@ -393,18 +430,96 @@ class GamePanel(
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
         listening = recognizer
-        dictate.setText(R.string.chat_listening)
-        dictate.isSelected = true
-        val asked = speech()
-        if (language) asked.putExtra(RecognizerIntent.EXTRA_LANGUAGE, game.resources.configuration.locales[0].toLanguageTag())
-        recognizer.startListening(asked)
+        val intent = speech()
+        if (now.language) intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, language())
+        try {
+            recognizer.startListening(intent)
+        } catch (e: SecurityException) {
+            Log.w("Deviant", "a recogniser did not let itself be asked", e)
+            failed(asked, SpeechRecognizer.ERROR_CLIENT)
+        }
+    }
+
+    private fun failed(asked: Dictation, error: Int) {
+        Log.w("Deviant", "speech recognition failed with error $error")
+        listening?.destroy()
+        listening = null
+        when {
+            // A moment for the one that gave up to let go of the microphone.
+            asked.failed(error, language()) -> view.postDelayed(again, NEXT)
+            asked.cause == Dictation.Cause.HEARD_NOTHING || asked.cause == Dictation.Cause.NETWORK -> {
+                keep(asked, "given up")
+                release()
+                freeMicrophone()
+                tell(why(asked.cause))
+            }
+            else -> askSystem(asked)
+        }
+    }
+
+    /**
+     * The phone's own window for speaking, for where no recogniser will serve us: the window has its
+     * own leave to use the microphone and its own languages.
+     */
+    private fun askSystem(asked: Dictation) {
+        release()
+        fun over(end: String, words: Int?) {
+            keep(asked, end)
+            freeMicrophone()
+            words?.let(::tell)
+        }
+        try {
+            social.dictate(speech()) { result, words ->
+                if (words != null) {
+                    talk?.say(words)
+                    over("written by the system's window", null)
+                } else {
+                    over("the system's window gave nothing, result $result", why(asked.cause))
+                }
+            }
+        } catch (e: ActivityNotFoundException) {
+            over("there is no window for speaking", why(asked.cause))
+        } catch (e: SecurityException) {
+            // Some phones keep their window for speaking to themselves.
+            Log.w("Deviant", "the window for speaking did not open", e)
+            over("the window for speaking did not open", why(asked.cause))
+        }
+    }
+
+    /** Has other sound stand by, and a talk by voice not listen, so that the recogniser gets the microphone. */
+    private fun takeMicrophone() {
+        freeMicrophone()
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE).build()
+        game.getSystemService(AudioManager::class.java).requestAudioFocus(request)
+        focus = request
+        if (Voice.current(game)?.muted == false) {
+            Voice.toggleMicrophone(game)
+            mutedTalk = true
+        }
+    }
+
+    private fun freeMicrophone() {
+        focus?.let { game.getSystemService(AudioManager::class.java).abandonAudioFocusRequest(it) }
+        focus = null
+        if (mutedTalk && Voice.current(game) != null) Voice.toggleMicrophone(game)
+        mutedTalk = false
+    }
+
+    /** Lets go of the recogniser and shows that nothing listens. */
+    private fun release() {
+        view.removeCallbacks(again)
+        listening?.destroy()
+        listening = null
+        dictation = null
+        dictate.setText(R.string.chat_voice_input)
+        dictate.isSelected = false
     }
 
     fun stopListening() {
-        listening?.destroy()
-        listening = null
-        dictate.setText(R.string.chat_voice_input)
-        dictate.isSelected = false
+        val asked = dictation ?: return
+        keep(asked, "stopped")
+        release()
+        freeMicrophone()
     }
 
     private companion object {
@@ -412,6 +527,9 @@ class GamePanel(
 
         /** How long [tell] is in sight. */
         private const val TOLD = 4_000L
+
+        /** Before the next recogniser is asked. */
+        private const val NEXT = 200L
 
         /**
          * Android lets only one process of an app keep a web engine's files in the usual place, and
