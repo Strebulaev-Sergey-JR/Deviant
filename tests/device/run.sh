@@ -713,7 +713,7 @@ as_app "ls files/csharp/999" | tr -d '\r' > "$results/with-ours.kept.txt"
 check "the translated code is kept" '^code$' "$results/with-ours.kept.txt"
 variables "[.]exe|wineserve[r]" > "$results/with-ours.variables.txt"
 check "Wine is to take our engine" '^WINEDLLPATH=.*/files/clr/[0-9a-f]{40}$' "$results/with-ours.variables.txt"
-check "in place of the game's, which is never taken" '^WINEDLLOVERRIDES=winemenubuilder\.exe=d;\*mono-2\.0-bdwgc=b$' "$results/with-ours.variables.txt"
+check "in place of the game's, which is never taken" '^WINEDLLOVERRIDES=winemenubuilder\.exe=d;gameoverlayrenderer,gameoverlayrenderer64=d;\*mono-2\.0-bdwgc=b$' "$results/with-ours.variables.txt"
 check "and where the code lies" '^CLR_STORE=Z:.*csharp.999$' "$results/with-ours.variables.txt"
 
 say "a game put aside is closed from the library, and another starts"
@@ -738,7 +738,9 @@ done
 if on pidof $package:game >/dev/null; then say "FAIL the game is closed from the library"; failed=1; else say "PASS the game is closed from the library"; fi
 as_app "mkdir -p files/games/998/bin && cp files/test/window.exe files/games/998/bin/Game.exe && touch files/games/998.done && rm -f files/wine/prefix/drive_c/gamedeck-test.log"
 launch=$((launch + 1))
-on "am start -n $package/.play.GameActivity --el launch $launch --ei app 998"
+# The task began with the game that was started from here: without clearing it, Android only brings
+# the library to the front and starts nothing.
+on "am start --activity-clear-task -n $package/.play.GameActivity --el launch $launch --ei app 998"
 wait_for '^window' 300
 sleep 5
 collect another
