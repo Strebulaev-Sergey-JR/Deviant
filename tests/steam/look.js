@@ -90,13 +90,27 @@ const STANDS = {
     recommended: [`${STORE}/recommended/`, stand([`${SHOP_SHEET}/shared/css/shared_global.css`, `${SHOP_SHEET}/css/v6/recommended.css`],
         `<div class="recommendation_highlight"><div class="header_image"><img width="460" height="215" alt=""></div>
         <div class="highlight_description"><h4>Like what you play</h4><p>Some words about why this one is here.</p></div></div>`)],
+    // Steam's web chat, of the names its own scripts give the parts. Like them, it draws the site's
+    // header only where the page has not said otherwise, and adds a friend's menu after the rest.
     webchat: [`${COMMUNITY}/chat/room`, stand([`${SHEET}/shared/css/shared_global.css`],
         `<div id="top"><a href="${STORE}/">Store</a> <a href="${COMMUNITY}/">Community</a></div>
-        <div class="friendsui-container"><div class="chat_main singlewindow"><div class="chat_main_flex"><div class="friendsListContainer">
-        <div class="quickAccessFriends emptyQuickAccess"><div class="quickAccessFriendsMessage">Drag friends here</div></div></div><div>
-        <div class="chatEntry"><form class="chatEntryChild"><textarea></textarea><button type="submit">&gt;</button></form>
-        <div class="compactableHeight"><div><button type="button">:)</button><button type="button">+</button></div></div></div></div></div></div></div>
-        <div style="position:absolute;left:260px;top:200px;width:230px"><div><div class="contextMenuItem">Send a message</div><div class="contextMenuItem">Open profile</div></div></div>`)],
+        <div class="friendsui-container"><div class="chat_main fullheight singlewindow"><div class="chat_main_flex" style="display:flex">
+        <div class="friendsListContainer">
+        <div class="friendListHeaderContainer friendlistChild titleBarContainer" style="height:60px"><div class="disconnectBlocker"></div></div>
+        <div class="quickAccessFriends emptyQuickAccess" style="height:120px"><div class="quickAccessFriendsMessage">Drag friends here</div>
+        <div class="quickAccessFriendsMessageDismiss">Got it</div><div class="dropTargetBox"></div></div>
+        <div class="friendlistListContainer"><div class="friendlist"><div class="friend online">Friend one</div></div></div></div>
+        <div style="flex:1;min-width:0"><div class="chatDialogs"><div class="multiChatDialog"><div class="chatWindow">
+        <div class="chatBody">A conversation</div><div class="dropTargetBox" style="border:2px dashed #888;height:80px"></div>
+        <div class="chatEntry"><form class="chatEntryChild"><div><textarea></textarea></div><button type="submit">&gt;</button></form>
+        <div class="compactableHeight"><div><button type="button">:)</button><button type="button">+</button></div>
+        <div class="ChatMessageEntryVoice Inactive"><div class="buttonsContainer"><button type="button">V</button></div></div></div>
+        <div class="disconnectBlocker compactableHeight"></div></div></div></div></div></div></div></div></div>
+        <script>
+        if (!window.__bHideHeader) document.body.insertAdjacentHTML('afterbegin', '<div class="bNnaPQIb9qo-"><a href="${STORE}/">Store</a></div>');
+        document.body.insertAdjacentHTML('beforeend', '<div style="position:absolute;left:260px;top:200px;width:230px"><div>' +
+            '<div class="friendsContextMenu"><div class="contextMenuItem">Send a message</div><div class="contextMenuItem">Open profile</div></div></div></div>');
+        </script>`)],
 };
 
 // Words, pictures and controls that stick out past the right edge, outside anything that is
@@ -330,9 +344,6 @@ async function faint(page, darkroom) {
                 post: document.querySelector('form button[type="submit"] span') && [box('button[type="submit"]').top, box('.emoticon_button').top, box('textarea').bottom],
                 quiet: document.querySelector('#quiet') && getComputedStyle(document.querySelector('#quiet')).color,
                 picture: document.querySelector('.header_image') && box('.header_image').right,
-                entry: document.querySelector('.chatEntry') && all('.chatEntry textarea, .chatEntry button').map((r) => [r.left, r.right]),
-                menu: document.querySelector('.contextMenuItem') && box('.contextMenuItem').right,
-                top: document.querySelector('#top') && box('#top').height,
             };
         });
         if (name === 'history') check('the price of a purchase is on the screen', got.price <= got.screen);
@@ -360,9 +371,35 @@ async function faint(page, darkroom) {
         }
         if (name === 'recommended') check('the recommended game\'s picture fits', got.picture <= got.screen);
         if (name === 'webchat') {
-            check('nothing of the chat\'s entry overlaps', got.entry.every((r, i) => i === 0 || r[0] >= got.entry[i - 1][1]) && got.entry[got.entry.length - 1][1] <= got.screen);
-            check('a friend\'s menu is within the screen', got.menu <= got.screen);
-            check('the website\'s header is not over the chat', got.top === 0);
+            const chat = await shown.evaluate(() => {
+                const height = (s) => [...document.querySelectorAll(s)].reduce((sum, e) => sum + e.getBoundingClientRect().height, 0);
+                const menu = document.querySelector('.friendsContextMenu').getBoundingClientRect();
+                const entry = [...document.querySelectorAll('.chatEntry textarea, .chatEntry button')].map((e) => {
+                    const box = e.getBoundingClientRect();
+                    return { left: box.left, right: box.right, bottom: box.bottom, width: box.width, height: box.height,
+                        button: e.tagName === 'BUTTON', round: getComputedStyle(e).borderTopLeftRadius };
+                });
+                const got = {
+                    screen: document.documentElement.clientWidth,
+                    header: height('#top') + height('.bNnaPQIb9qo-'),
+                    menu: [menu.left, menu.right],
+                    look: getComputedStyle(document.querySelector('.friendsContextMenu').parentElement).backgroundColor,
+                    entry,
+                    talking: height('.dropTargetBox'),
+                };
+                // The friends' view, where the hint and the empty title bar would stand.
+                document.documentElement.classList.remove('dv-talking');
+                got.friends = height('.quickAccessFriends, .dropTargetBox, .friendListHeaderContainer');
+                got.first = document.querySelector('.friend').getBoundingClientRect().top;
+                return got;
+            });
+            check('the website\'s header is not over the chat', chat.header === 0);
+            check('a friend\'s menu is within the screen', chat.menu[0] >= 0 && chat.menu[1] <= chat.screen);
+            check('a friend\'s menu has the app\'s look', chat.look === 'rgb(37, 48, 70)');
+            check('the field and its buttons are one even row', chat.entry.length === 5 && chat.entry.every((r, i) =>
+                r.right <= chat.screen && Math.abs(r.bottom - chat.entry[0].bottom) <= 2 && (i === 0 || r.left >= chat.entry[i - 1].right)));
+            check('the buttons of the entry are round', chat.entry.every((r) => !r.button || r.width === 40 && r.height === 40 && r.round === '50%'));
+            check('no hint, drag frame or empty bar is left', chat.talking === 0 && chat.friends === 0 && chat.first <= 40);
         }
         await own.close();
     }

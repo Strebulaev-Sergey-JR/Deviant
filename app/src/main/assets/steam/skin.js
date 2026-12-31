@@ -16,6 +16,10 @@
     var vars = Object.keys(config.colors).map(function (name) {
         return '--dv-' + name + ':' + config.colors[name] + ';';
     }).join('');
+    // Steam's chat draws the website's header over itself unless the page says not to; said before it
+    // draws, there is none to hide.
+    if (chat && config.shell) window.__bHideHeader = true;
+
     var style = document.createElement('style');
     style.id = 'dv-style';
     style.textContent = ':root{' + vars + '}\n' + config.css;
@@ -614,19 +618,6 @@
         watched(function () {
             unhead();
             menus();
-            frames();
-        });
-    }
-
-    // Frames to drag friends and files into: there is no dragging on a phone.
-    var looked = new WeakSet();
-    function frames() {
-        Array.prototype.forEach.call(document.querySelectorAll('.friendsListContainer div, .chatDialogs div'), function (element) {
-            if (looked.has(element) || !element.offsetHeight) return;
-            looked.add(element);
-            if (getComputedStyle(element).borderTopStyle === 'dashed' && !element.querySelector('.friend, .ChatRoomListGroupItem, textarea, button')) {
-                element.classList.add('dv-gone');
-            }
         });
     }
 
@@ -683,7 +674,7 @@
     function inside(menu, both) {
         // The width of the screen, whatever a menu past its edge has made of the window's.
         var wide = Math.min(window.innerWidth, document.documentElement.clientWidth);
-        if (menu.offsetWidth >= wide) return;
+        // First the look, which holds it to the screen: only then is its size the one to place.
         menu.classList.add('dv-popup');
         var box = menu.getBoundingClientRect();
         var x = Math.max(8, Math.min(box.left, wide - box.width - 8));
