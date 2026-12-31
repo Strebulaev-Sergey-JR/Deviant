@@ -157,7 +157,10 @@ data class ImportJob(
             Thread {
                 after()
                 // What an installer that was called off has made would stay on drive C for good.
-                if (job.from.isEmpty() && !GameActivity.running(context)) runCatching { Installation.undo(context, job) }
+                // Not under a running installer; under a game, what was noted when it started is safe to take out.
+                if (job.from.isEmpty() && (Installation.sealed(context, job) || !GameActivity.running(context))) {
+                    runCatching { Installation.undo(context, job) }
+                }
                 job.folder(context).deleteRecursively()
                 // A game that was only half moved into its place.
                 if (job.appId != 0 && !Games.installed(context, job.appId) && LocalLibrary.find(context, job.appId) == null) {

@@ -76,7 +76,7 @@ class GamePanel(
 
     /** What is held so that the microphone is free for dictating. */
     private var focus: AudioFocusRequest? = null
-    private var mutedTalk = false
+    private var heldTalk = false
 
     /** Above the line that is written in, once there is something to say. */
     private val said: TextView = view.findViewById(R.id.panel_said)
@@ -492,17 +492,17 @@ class GamePanel(
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE).build()
         game.getSystemService(AudioManager::class.java).requestAudioFocus(request)
         focus = request
-        if (Voice.current(game)?.muted == false) {
-            Voice.toggleMicrophone(game)
-            mutedTalk = true
+        if (Voice.current(game) != null) {
+            Voice.holdMicrophone(game)
+            heldTalk = true
         }
     }
 
     private fun freeMicrophone() {
         focus?.let { game.getSystemService(AudioManager::class.java).abandonAudioFocusRequest(it) }
         focus = null
-        if (mutedTalk && Voice.current(game) != null) Voice.toggleMicrophone(game)
-        mutedTalk = false
+        if (heldTalk && Voice.current(game) != null) Voice.letMicrophoneGo(game)
+        heldTalk = false
     }
 
     /** Lets go of the recogniser and shows that nothing listens. */

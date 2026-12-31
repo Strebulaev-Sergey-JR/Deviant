@@ -43,6 +43,9 @@ object Installation {
 
     private fun after(context: Context, job: ImportJob) = File(job.folder(context), "after")
 
+    /** Whether what the installer made has been noted: from then on [undo] takes nothing of a game's. */
+    fun sealed(context: Context, job: ImportJob) = after(context, job).isFile
+
     private fun said(drive: File) = folders(drive).map { "d\t$it" } + programs(drive).map { "p\t$it" }
 
     /** Notes what is on drive C before an installer runs. Not for the main thread. */

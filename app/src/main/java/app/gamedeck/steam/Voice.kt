@@ -46,10 +46,18 @@ class Voice : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             MUTE -> line?.let {
-                val next = muted.not()
-                muted = next
-                it.mute(next)
-                tell()
+                held = false
+                turn(it, !muted)
+            } ?: stopSelf()
+            HOLD -> line?.let {
+                if (!muted) {
+                    held = true
+                    turn(it, true)
+                }
+            } ?: stopSelf()
+            LET_GO -> line?.let {
+                if (held) turn(it, false)
+                held = false
             } ?: stopSelf()
             SPEAKER -> if (line == null) {
                 stopSelf()
@@ -77,6 +85,13 @@ class Voice : Service() {
         name = who
         since = at
         muted = false
+        held = false
+    }
+
+    private fun turn(line: Line, off: Boolean) {
+        muted = off
+        line.mute(off)
+        tell()
     }
 
     /** Calls a friend with no screen of Steam's on view, over a game that goes on. */
@@ -223,6 +238,8 @@ class Voice : Service() {
         private const val FAILED_ID = 4
         private const val FILE = "talk"
         private const val MUTE = "mute"
+        private const val HOLD = "hold"
+        private const val LET_GO = "let-go"
         private const val SPEAKER = "speaker"
         private const val LEAVE = "leave"
         private const val DIAL = "dial"
@@ -239,6 +256,9 @@ class Voice : Service() {
         private var name: String? = null
         private var since = 0L
         private var muted = false
+
+        /** Muted by [holdMicrophone], not by the player. */
+        private var held = false
 
         /** A page on a screen of the app has the microphone. */
         fun start(context: Context, who: String?) {
@@ -261,6 +281,14 @@ class Voice : Service() {
         }
 
         fun toggleMicrophone(context: Context) = ask(context, MUTE)
+
+        /**
+         * Has the talk not listen for a while, and then listen again if it did. Asked of the service,
+         * which alone knows how things stand: what [current] says lags behind what was asked for.
+         */
+        fun holdMicrophone(context: Context) = ask(context, HOLD)
+
+        fun letMicrophoneGo(context: Context) = ask(context, LET_GO)
 
         fun toggleSpeaker(context: Context) = ask(context, SPEAKER)
 
