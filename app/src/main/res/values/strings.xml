@@ -687,7 +687,8 @@
     <string name="chat_notifications">Notifications</string>
     <string name="stretch_distorts">Distorts proportions</string>
     <string name="controller_connected">Controller connected, so no buttons are drawn. Hold Back and Start to open the menu.</string>
-    <string name="speed_usual">The usual speed is 100 %</string>
+    <string name="pad_more">More actions</string>
+    <string name="speed_usual">Usual: 100 %</string>
     <string name="pad_only_this_game">Only for this game</string>
     <string name="pad_apply_all">Apply to all</string>
     <string name="pad_apply_all_question">Use these buttons in every game? Layouts you made for other games are replaced.</string>

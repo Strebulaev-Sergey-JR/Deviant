@@ -682,7 +682,8 @@
     <string name="chat_notifications">Benachrichtigungen</string>
     <string name="stretch_distorts">Verzerrt das Bild</string>
     <string name="controller_connected">Controller verbunden, daher keine Tasten auf dem Bildschirm. Back und Start halten öffnet das Menü.</string>
-    <string name="speed_usual">Normal sind 100 %</string>
+    <string name="pad_more">Weitere Aktionen</string>
+    <string name="speed_usual">Üblich: 100 %</string>
     <string name="pad_only_this_game">Nur für dieses Spiel</string>
     <string name="pad_apply_all">Für alle</string>
     <string name="pad_apply_all_question">Diese Tasten in allen Spielen verwenden? Deine Layouts in anderen Spielen werden ersetzt.</string>

@@ -10,6 +10,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.View
 import android.widget.Button
+import android.widget.Toast
 import java.io.File
 import java.util.concurrent.Executors
 import org.tukaani.xz.XZInputStream
@@ -65,10 +66,13 @@ object Updater {
      */
     fun check(activity: Activity) {
         val app = activity.applicationContext
+        val checking = Toast.makeText(app, R.string.checking_updates, Toast.LENGTH_LONG).apply { show() }
         worker.execute {
             val metered = app.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
             val found = runCatching { look(app, bring = !metered) }
             main.post {
+                // Still up, it would lie over the answer's buttons.
+                checking.cancel()
                 found.onSuccess { newer = it }
                 show()
                 if (activity.isDestroyed) return@post
@@ -128,11 +132,19 @@ object Updater {
         val update = newer ?: return
         val size = if (update.size > 0) activity.size(update.size) else "?"
         var words = activity.getString(R.string.update_facts, update.version, size)
-        if (update.notes.isNotEmpty()) words += "\n\n${activity.getString(R.string.update_new)}\n${update.notes}"
+        if (update.notes.isNotEmpty()) words += "\n\n${activity.getString(R.string.update_new)}\n${plain(update.notes)}"
         activity.ask(words, if (update.apk == null) R.string.download else R.string.install, activity.getString(R.string.update)) {
             install(activity)
         }
     }
+
+    /** A release's notes are its commits' first lines: the kind that opens each says nothing to a player. */
+    private fun plain(notes: String) = KIND.replace(notes) { it.groupValues[1] + it.groupValues[2].uppercase() }
+
+    private val KIND = Regex(
+        """^([ \t]*(?:[-*•][ \t]*)?)(?:feat|fix|perf|refactor|docs|test|chore|build|ci|style|revert)(?:\([^)\n]*\))?!?:[ \t]*(.?)""",
+        RegexOption.MULTILINE,
+    )
 
     /** Downloads what the player asked for, and goes on to install it. */
     private fun fetch(activity: Activity) {

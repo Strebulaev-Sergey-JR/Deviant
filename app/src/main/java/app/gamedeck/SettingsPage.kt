@@ -189,7 +189,6 @@ class SettingsPage(
         rows.action(R.drawable.ic_storage, R.string.free_space, R.string.free_space_note, value = { freeSpace() }) { countGames() }
         val version = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName
         rows.action(R.drawable.ic_update, R.string.version_label, R.string.version_note, value = { version }) {
-            activity.toast(R.string.checking_updates)
             Updater.check(activity)
         }
 

@@ -682,7 +682,8 @@
     <string name="chat_notifications">Bildirimler</string>
     <string name="stretch_distorts">Oranları bozar</string>
     <string name="controller_connected">Oyun kolu bağlı, ekranda tuş yok. Menü için Back ve Start’ı basılı tutun.</string>
-    <string name="speed_usual">Normal hız %100</string>
+    <string name="pad_more">Diğer işlemler</string>
+    <string name="speed_usual">Normal: %100</string>
     <string name="pad_only_this_game">Yalnızca bu oyun için</string>
     <string name="pad_apply_all">Tümüne uygula</string>
     <string name="pad_apply_all_question">Bu tuşlar tüm oyunlarda kullanılsın mı? Diğer oyunlar için yaptığınız düzenler değiştirilir.</string>

@@ -682,7 +682,8 @@
     <string name="chat_notifications">Сповіщення</string>
     <string name="stretch_distorts">спотворює пропорції</string>
     <string name="controller_connected">Під’єднано контролер, кнопки на екрані приховано. Меню — утримати Back і Start.</string>
-    <string name="speed_usual">Звичайна швидкість — 100 %</string>
+    <string name="pad_more">Інші дії</string>
+    <string name="speed_usual">Зазвичай: 100 %</string>
     <string name="pad_only_this_game">Лише для цієї гри</string>
     <string name="pad_apply_all">Застосувати до всіх</string>
     <string name="pad_apply_all_question">Зробити такі кнопки в усіх іграх? Ваші розкладки в інших іграх заміняться.</string>

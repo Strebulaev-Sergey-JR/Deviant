@@ -682,7 +682,8 @@
     <string name="chat_notifications">Notifications</string>
     <string name="stretch_distorts">Déforme l’image</string>
     <string name="controller_connected">Manette connectée : pas de boutons à l’écran. Maintenez Back et Start pour ouvrir le menu.</string>
-    <string name="speed_usual">La vitesse normale est 100 %</string>
+    <string name="pad_more">Plus d’actions</string>
+    <string name="speed_usual">Normal : 100 %</string>
     <string name="pad_only_this_game">Pour ce jeu seulement</string>
     <string name="pad_apply_all">Pour tous</string>
     <string name="pad_apply_all_question">Utiliser ces boutons dans tous les jeux ? Vos dispositions des autres jeux seront remplacées.</string>

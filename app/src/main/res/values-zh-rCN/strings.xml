@@ -682,7 +682,8 @@
     <string name="chat_notifications">通知</string>
     <string name="stretch_distorts">画面会变形</string>
     <string name="controller_connected">已连接手柄，屏幕按键已隐藏。按住 Back 和 Start 打开菜单。</string>
-    <string name="speed_usual">正常速度为 100%</string>
+    <string name="pad_more">更多操作</string>
+    <string name="speed_usual">正常值：100%</string>
     <string name="pad_only_this_game">仅用于此游戏</string>
     <string name="pad_apply_all">应用到全部</string>
     <string name="pad_apply_all_question">要在所有游戏中使用这些按键吗？您为其他游戏设置的布局将被替换。</string>

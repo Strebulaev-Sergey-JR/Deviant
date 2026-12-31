@@ -682,7 +682,8 @@
     <string name="chat_notifications">Powiadomienia</string>
     <string name="stretch_distorts">Zniekształca proporcje</string>
     <string name="controller_connected">Podłączony pad, więc przyciski są ukryte. Przytrzymaj Back i Start, by otworzyć menu.</string>
-    <string name="speed_usual">Zwykła prędkość to 100 %</string>
+    <string name="pad_more">Więcej działań</string>
+    <string name="speed_usual">Zwykle: 100 %</string>
     <string name="pad_only_this_game">Tylko dla tej gry</string>
     <string name="pad_apply_all">Dla wszystkich</string>
     <string name="pad_apply_all_question">Użyć tych przycisków we wszystkich grach? Twoje układy w innych grach zostaną zastąpione.</string>

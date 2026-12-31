@@ -682,7 +682,8 @@
     <string name="chat_notifications">알림</string>
     <string name="stretch_distorts">비율이 왜곡됩니다</string>
     <string name="controller_connected">컨트롤러가 연결되어 화면 버튼이 숨겨졌습니다. Back과 Start를 길게 눌러 메뉴를 여세요.</string>
-    <string name="speed_usual">기본 속도는 100%입니다</string>
+    <string name="pad_more">추가 작업</string>
+    <string name="speed_usual">기본값: 100%</string>
     <string name="pad_only_this_game">이 게임에만 적용</string>
     <string name="pad_apply_all">모두에 적용</string>
     <string name="pad_apply_all_question">모든 게임에서 이 버튼을 사용할까요? 다른 게임에 만든 배치는 바뀝니다.</string>

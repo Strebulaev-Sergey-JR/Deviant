@@ -354,6 +354,7 @@ playing() {
     # The same A button, chosen and pulled up.
     on input swipe $across $down $across $((height - 120 * density / 160)) 600
     sleep 1; shot p-editor-moved
+    tap "$(word pad_more)" && shot p-editor-open
     window "$(word pad_button)" p-assign
     window "$(word pad_add)" p-add
     window "$(word pad_layouts_title)" p-layouts
@@ -361,11 +362,11 @@ playing() {
     if on run-as $package cat files/pads/70-pad.json | grep -q '"does":"A"'; then say "PASS the moved buttons are kept"; else say "FAIL the moved buttons are kept"; failed=1; fi
     local layout
     for layout in 1 2; do
-        menu && tap "$(word group_controls)" && tap "$(word edit_controls)" && tap "$(word pad_layouts_title)" && tap "$(words pad_layouts $layout)" && replace_layout && tap "$(word 'done')" && shot "p-pad-$layout"
+        menu && tap "$(word group_controls)" && tap "$(word edit_controls)" && tap "$(word pad_more)" && tap "$(word pad_layouts_title)" && tap "$(words pad_layouts $layout)" && replace_layout && tap "$(word 'done')" && shot "p-pad-$layout"
     done
     menu && tap "$(word group_controls)" && tap "$(word controls)" && tap "$(words controls 1)" && back && back && sleep 1 && shot p-keys-0
     for layout in 1 2; do
-        menu && tap "$(word group_controls)" && tap "$(word edit_controls)" && tap "$(word pad_layouts_title)" && tap "$(words key_layouts $layout)" && replace_layout && tap "$(word 'done')" && shot "p-keys-$layout"
+        menu && tap "$(word group_controls)" && tap "$(word edit_controls)" && tap "$(word pad_more)" && tap "$(word pad_layouts_title)" && tap "$(words key_layouts $layout)" && replace_layout && tap "$(word 'done')" && shot "p-keys-$layout"
     done
 }
 playing_wide() { screen 2340x1080 420; playing; }

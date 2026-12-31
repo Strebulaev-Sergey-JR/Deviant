@@ -682,7 +682,8 @@
     <string name="chat_notifications">Уведомления</string>
     <string name="stretch_distorts">искажает пропорции</string>
     <string name="controller_connected">Подключён контроллер, кнопки на экране скрыты. Меню — удержать Back и Start.</string>
-    <string name="speed_usual">Обычная скорость — 100 %</string>
+    <string name="pad_more">Другие действия</string>
+    <string name="speed_usual">Обычно: 100 %</string>
     <string name="pad_only_this_game">Только для этой игры</string>
     <string name="pad_apply_all">Применить ко всем</string>
     <string name="pad_apply_all_question">Сделать такие кнопки во всех играх? Ваши раскладки в других играх заменятся.</string>

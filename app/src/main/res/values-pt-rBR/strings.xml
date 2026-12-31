@@ -682,7 +682,8 @@
     <string name="chat_notifications">Notificações</string>
     <string name="stretch_distorts">Distorce a imagem</string>
     <string name="controller_connected">Controle conectado, sem botões na tela. Segure Back e Start para abrir o menu.</string>
-    <string name="speed_usual">O normal é 100 %</string>
+    <string name="pad_more">Mais ações</string>
+    <string name="speed_usual">Normal: 100 %</string>
     <string name="pad_only_this_game">Só para este jogo</string>
     <string name="pad_apply_all">Aplicar a todos</string>
     <string name="pad_apply_all_question">Usar estes botões em todos os jogos? Seus layouts de outros jogos serão substituídos.</string>

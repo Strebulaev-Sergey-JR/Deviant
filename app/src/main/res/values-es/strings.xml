@@ -682,7 +682,8 @@
     <string name="chat_notifications">Notificaciones</string>
     <string name="stretch_distorts">Deforma la imagen</string>
     <string name="controller_connected">Mando conectado, sin botones en pantalla. Mantén Back y Start para abrir el menú.</string>
-    <string name="speed_usual">Lo normal es 100 %</string>
+    <string name="pad_more">Más acciones</string>
+    <string name="speed_usual">Lo normal: 100 %</string>
     <string name="pad_only_this_game">Solo para este juego</string>
     <string name="pad_apply_all">Aplicar a todos</string>
     <string name="pad_apply_all_question">¿Usar estos botones en todos los juegos? Se sustituirán tus disposiciones de otros juegos.</string>
