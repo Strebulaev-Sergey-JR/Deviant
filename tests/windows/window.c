@@ -35,6 +35,11 @@ static LRESULT CALLBACK proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
     case WM_LBUTTONDOWN: note("left %d %d", (short)LOWORD(lparam), (short)HIWORD(lparam)); return 0;
     case WM_RBUTTONDOWN: note("right %d %d", (short)LOWORD(lparam), (short)HIWORD(lparam)); return 0;
     case WM_KEYDOWN: note("key %u", (unsigned)wparam); return 0;
+    case WM_DISPLAYCHANGE:
+        note("display %d %d", (int)LOWORD(lparam), (int)HIWORD(lparam));
+        SetWindowPos(window, 0, 0, 0, LOWORD(lparam), HIWORD(lparam), SWP_NOZORDER | SWP_NOACTIVATE);
+        InvalidateRect(window, NULL, TRUE);
+        return 0;
     case WM_DESTROY: PostQuitMessage(0); return 0;
     }
     return DefWindowProcA(window, message, wparam, lparam);

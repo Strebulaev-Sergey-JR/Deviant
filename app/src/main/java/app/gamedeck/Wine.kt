@@ -234,6 +234,24 @@ class Wine(
         folder,
     )
 
+    /** Whether this runtime's Windows can give a desktop another size while programs run on it. */
+    val resizes: Boolean by lazy {
+        try {
+            SCREEN_KEY in File(runtime, "lib/wine/aarch64-unix/win32u.so").readBytes().toString(Charsets.ISO_8859_1)
+        } catch (e: IOException) {
+            false
+        }
+    }
+
+    /** Gives the desktop started by [startDesktop] another size. False where Windows has not taken it. */
+    fun resize(width: Int, height: Int): Boolean {
+        temp.mkdirs()
+        val program = File(temp, "screen.exe")
+        context.assets.open("d3d/aarch64-windows/screen.exe").use { from -> program.outputStream().use { from.copyTo(it) } }
+        val began = System.nanoTime()
+        return watch(listOf(windowsPath(program), "$width", "$height")) { System.nanoTime() - began > TimeUnit.SECONDS.toNanos(RESIZE_WAIT) } == 0
+    }
+
     /** Ends everything still running. */
     fun stop() {
         try {
@@ -375,6 +393,12 @@ class Wine(
          * on-screen keyboard, the log of events and printing.
          */
         private val UNUSED_SERVICES = listOf("TabletInputService", "eventlog", "Spooler")
+
+        /** The key of the registry by which Deviant's Wine knows the size of the desktop. */
+        private const val SCREEN_KEY = "Software\\Deviant"
+
+        /** How many seconds a change of the desktop's size may take. */
+        private const val RESIZE_WAIT = 30L
 
         /** Where 64-bit and 32-bit programs find the libraries of Windows. */
         val SYSTEM_FOLDERS = listOf("aarch64-windows" to "system32", "i386-windows" to "syswow64")

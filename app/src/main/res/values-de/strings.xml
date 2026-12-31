@@ -273,8 +273,8 @@
     </string-array>
     <string-array name="screens">
         <item>Automatisch</item>
-        <item>Niedrig (540p)</item>
-        <item>Hoch (1080p)</item>
+        <item>Halb</item>
+        <item>Zwei Drittel</item>
         <item>Maximal</item>
         <item>800×600</item>
     </string-array>
@@ -344,6 +344,7 @@
     <string name="option_memory">Speicheranzeige</string>
     <string name="option_memory_note">Belegter Speicher des Handys in der Ecke</string>
     <string name="menu_next_start">Gilt ab dem nächsten Start des Spiels</string>
+    <string name="menu_live_resolution">Gilt sofort. Ein Spiel, das nicht folgt, muss neu gestartet werden</string>
     <string name="controls_note">Was über dem Spiel eingeblendet wird</string>
     <string name="touch_note">Was ein Finger auf dem Bildschirm tut</string>
     <string name="option_program_note">Ändern, wenn ein Launcher oder nichts erscheint</string>
@@ -365,7 +366,7 @@
     <string-array name="screen_notes">
         <item>Die App wählt passend zum Handy</item>
         <item>Am schnellsten</item>
-        <item>Scharf, braucht ein starkes Handy</item>
+        <item>Schärfer, immer noch schnell</item>
         <item>Volle Schärfe des Bildschirms</item>
         <item>Für alte Spiele</item>
     </string-array>

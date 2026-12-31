@@ -273,8 +273,8 @@
     </string-array>
     <string-array name="screens">
         <item>Automatique</item>
-        <item>Basse (540p)</item>
-        <item>Haute (1080p)</item>
+        <item>Moitié</item>
+        <item>Deux tiers</item>
         <item>Maximale</item>
         <item>800×600</item>
     </string-array>
@@ -344,6 +344,7 @@
     <string name="option_memory">Compteur de mémoire</string>
     <string name="option_memory_note">Mémoire du téléphone utilisée, dans le coin</string>
     <string name="menu_next_start">Prend effet au prochain lancement du jeu</string>
+    <string name="menu_live_resolution">Prend effet aussitôt. Si le jeu ne suit pas, relancez-le</string>
     <string name="controls_note">Ce qui est affiché par-dessus le jeu</string>
     <string name="touch_note">Ce que fait un doigt sur l’écran</string>
     <string name="option_program_note">À changer si un lanceur ou rien ne s’ouvre</string>
@@ -365,7 +366,7 @@
     <string-array name="screen_notes">
         <item>L’appli choisit selon le téléphone</item>
         <item>La plus rapide</item>
-        <item>Nette, demande un téléphone puissant</item>
+        <item>Plus nette, toujours rapide</item>
         <item>Toute la netteté de l’écran</item>
         <item>Pour les vieux jeux</item>
     </string-array>

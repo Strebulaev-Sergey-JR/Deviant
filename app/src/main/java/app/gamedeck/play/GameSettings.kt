@@ -1,6 +1,9 @@
 package app.gamedeck.play
 
 import android.content.Context
+import android.hardware.display.DisplayManager
+import android.util.DisplayMetrics
+import android.view.Display
 import app.gamedeck.Phone
 import org.json.JSONObject
 import java.io.File
@@ -34,8 +37,6 @@ enum class Preset {
     }
 }
 
-enum class Screen { AUTO, LOW, HIGH, NATIVE, CLASSIC }
-
 enum class FrameLimit(val value: String?) { GAME(null), DISPLAY("screen"), SIXTY("60"), THIRTY("30") }
 
 /** How large the textures of a game are loaded: AUTO goes by the phone's memory. */
@@ -45,8 +46,13 @@ enum class Controls { GAMEPAD, KEYS, HIDDEN }
 
 enum class Touch { DIRECT, TRACKPAD }
 
-/** The lines of the picture that [Screen.AUTO] stands for: older graphics chips draw fewer points in time. */
-fun autoLines(context: Context) = if (Phone.olderChip) 540 else 720
+/** What [Screen.AUTO] stands for on this phone. */
+fun autoScreen(context: Context): Screen {
+    val metrics = DisplayMetrics()
+    @Suppress("DEPRECATION")
+    context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY).getRealMetrics(metrics)
+    return pickScreen(minOf(metrics.widthPixels, metrics.heightPixels), Phone.olderChip)
+}
 
 /**
  * How one game is run. A file per game rather than shared preferences, because the game has a

@@ -72,6 +72,9 @@ build() {
     $(ls "$objects"/*.o | grep -v '/dxgi\.o$\|/chain12\.o$') -luser32 -lgdi32
   "${link[@]}" -o "$out/$folder/d3d8.dll" "$here/src8/d3d8.def" \
     $(ls "$objects"/*.o "$objects"/[89]/*.o | grep -v '/dxgi\.o$\|/chain12\.o$\|/d3d9\.o$') -luser32 -lgdi32
+  # Beside them, for the phone only: what changes the size of the desktop while a game runs.
+  [ "$folder" != aarch64-windows ] || "$triple-clang++" "${common[@]}" "$@" -municode -mwindows -static -s -Wl,--file-alignment=4096 \
+    -o "$out/$folder/screen.exe" "$here/screen/screen.cpp" -ladvapi32 -luser32
   # A section that does not begin on a page of its file is copied by Wine into every process, not mapped.
   local library
   for library in "$out/$folder"/*.dll; do

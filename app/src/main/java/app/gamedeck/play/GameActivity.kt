@@ -55,6 +55,7 @@ import app.gamedeck.Images
 import app.gamedeck.Language
 import app.gamedeck.LogFile
 import app.gamedeck.Memory
+import app.gamedeck.Phone
 import app.gamedeck.R
 import app.gamedeck.Ready
 import app.gamedeck.Savings
@@ -514,15 +515,7 @@ class GameActivity : Activity(), Desktop.Events {
         val (width, height) = screenSize()
         // Few lines, so that an installer's buttons are large enough to be hit.
         if (installing) return (INSTALL_LINES.toFloat() * width / height / 8).roundToInt() * 8 to INSTALL_LINES
-        val lines = when (settings.screen) {
-            Screen.AUTO -> autoLines(this)
-            Screen.LOW -> 540
-            Screen.HIGH -> 1080
-            Screen.NATIVE -> height
-            Screen.CLASSIC -> return 800 to 600
-        }.coerceAtMost(height)
-        // The screen's own shape, in steps that every video mode accepts.
-        return (lines.toFloat() * width / height / 8).roundToInt() * 8 to lines
+        return pictureSize(width, height, settings.screen, Phone.olderChip)
     }
 
     private val rate by lazy { Rate(this, settings.frameLimit) }
@@ -983,11 +976,34 @@ class GameActivity : Activity(), Desktop.Events {
     fun sendReport(note: String = "") = Report.send(this, title(), note)
 
     fun change(next: GameSettings) {
+        val resized = next.screen != settings.screen
         settings = next
         next.save(this, appId)
         gamepads?.set(next)
         showControls()
         meter?.show()
+        if (resized) resize()
+    }
+
+    /** Whether another resolution shows without the game being started anew. */
+    val resizes get() = shown && !installing && ::wine.isInitialized && wine.resizes
+
+    private val resizing = Any()
+
+    /** Gives the running desktop the size now chosen; what is drawn and touched follows [desktopResized]. */
+    private fun resize() {
+        if (!resizes) return
+        Thread({
+            // One after another, so that the last choice is the one that stays.
+            synchronized(resizing) {
+                val (width, height) = desktopSize()
+                try {
+                    if (!wine.resize(width, height)) Log.w(TAG, "the desktop did not take ${width}x$height")
+                } catch (e: IOException) {
+                    Log.w(TAG, "could not change the size of the desktop", e)
+                }
+            }
+        }, "resize").start()
     }
 
     /** Over to the app, with the game waiting where it is, to be come back to. */
@@ -1199,6 +1215,10 @@ class GameActivity : Activity(), Desktop.Events {
         super.onNewIntent(intent)
         social?.take(intent)
         if (visible) social?.shown()
+        // Test builds can have the resolution changed from outside, as the menu does it.
+        if (debuggable) intent.getStringExtra(EXTRA_SCREEN)?.let { name ->
+            Screen.entries.firstOrNull { it.name == name }?.let { change(settings.copy(screen = it)) }
+        }
         // Posted, so that the game is on view before it is ended.
         if (intent.getBooleanExtra(ShellActivity.EXTRA_QUIT, false)) root.post {
             if (desktop == null) cancelStart() else quit()
@@ -1347,6 +1367,7 @@ class GameActivity : Activity(), Desktop.Events {
         private const val EXTRA_PROGRAM = "program"
         private const val EXTRA_VARIABLES = "variables"
         private const val EXTRA_LOOK = "look"
+        private const val EXTRA_SCREEN = "screen"
         private const val EXTRA_JOIN = "join"
         private const val EXTRA_INSTALL = "install"
         private const val EXTRA_INSTALL_ARGUMENTS = "install_arguments"

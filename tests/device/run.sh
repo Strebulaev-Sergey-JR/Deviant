@@ -336,6 +336,16 @@ check "left to itself the app takes its own translator" 'gamedeckcpu64' "$result
 check "a crash helper is not started" '^crash helper refused 2$' "$results/window.test.log"
 as_app "cat files/wine/prefix/user.reg" > "$results/user.reg"
 check "no window of tray icons over the game" '"ShowSystray"=dword:00000000' "$results/user.reg"
+say "another resolution while the program runs"
+# Half the screen and back to all of it, as the menu does it: the program is not started again.
+resolution() { # setting, width and height
+    on "am start -n $package/.play.GameActivity --es screen $1" >/dev/null
+    wait_for "^display $2" 90
+    check "the running window is told of $2" "^display $2" <(test_log)
+}
+resolution LOW "640 360"
+resolution AUTO "1280 720"
+test_log > "$results/resolution.test.log"
 room window
 below "Windows' libraries are on the disk once" "$(taken files/wine)" 60000
 below "the runtime has no pages of zeros on the disk" "$(taken files/runtime)" 560000

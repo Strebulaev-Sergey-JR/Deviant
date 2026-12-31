@@ -273,8 +273,8 @@
     </string-array>
     <string-array name="screens">
         <item>자동</item>
-        <item>낮음(540p)</item>
-        <item>높음(1080p)</item>
+        <item>절반</item>
+        <item>3분의 2</item>
         <item>최고</item>
         <item>800×600</item>
     </string-array>
@@ -344,6 +344,7 @@
     <string name="option_memory">메모리 표시</string>
     <string name="option_memory_note">사용 중인 휴대폰 메모리를 구석에 표시</string>
     <string name="menu_next_start">다음에 게임을 시작할 때 적용됩니다</string>
+    <string name="menu_live_resolution">바로 적용됩니다. 따라오지 않는 게임은 다시 시작하세요</string>
     <string name="controls_note">게임 위에 표시할 것</string>
     <string name="touch_note">화면에 손가락을 댔을 때의 동작</string>
     <string name="option_program_note">런처가 뜨거나 아무것도 안 뜨면 바꾸세요</string>
@@ -365,7 +366,7 @@
     <string-array name="screen_notes">
         <item>휴대폰에 맞춰 선택</item>
         <item>가장 빠름</item>
-        <item>선명, 좋은 휴대폰 필요</item>
+        <item>더 선명하면서도 빠름</item>
         <item>화면 그대로의 선명도</item>
         <item>옛날 게임용</item>
     </string-array>

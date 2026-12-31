@@ -273,8 +273,8 @@
     </string-array>
     <string-array name="screens">
         <item>Автоматически</item>
-        <item>540p</item>
-        <item>1080p</item>
+        <item>Половина</item>
+        <item>Две трети</item>
         <item>Родное</item>
         <item>800×600</item>
     </string-array>
@@ -344,6 +344,7 @@
     <string name="option_memory">Счётчик памяти</string>
     <string name="option_memory_note">Занятая память телефона в углу экрана</string>
     <string name="menu_next_start">Подействует при следующем запуске игры</string>
+    <string name="menu_live_resolution">Действует сразу. Если игра не подстроилась, перезапустите её</string>
     <string name="controls_note">Кнопки поверх игры</string>
     <string name="touch_note">Как касания управляют курсором</string>
     <string name="option_program_note">Смените, если открывается лаунчер или ничего</string>
@@ -357,15 +358,15 @@
     </string-array>
     <string-array name="preset_notes">
         <item>Настройки по умолчанию</item>
-        <item>540p, средние текстуры</item>
+        <item>Половина разрешения, средние текстуры</item>
         <item>Разрешение экрана, высокие текстуры</item>
-        <item>540p, лимит 30 FPS</item>
+        <item>Половина разрешения, лимит 30 FPS</item>
         <item>Без быстрой синхронизации: если игра зависает</item>
     </string-array>
     <string-array name="screen_notes">
         <item>Подбирается под устройство</item>
         <item>Максимальный FPS</item>
-        <item>Нужен мощный телефон</item>
+        <item>Чётче и всё ещё быстро</item>
         <item>Полное разрешение экрана</item>
         <item>Для старых игр, формат 4:3</item>
     </string-array>

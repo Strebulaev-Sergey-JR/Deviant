@@ -273,8 +273,8 @@
     </string-array>
     <string-array name="screens">
         <item>自动</item>
-        <item>低（540p）</item>
-        <item>高（1080p）</item>
+        <item>二分之一</item>
+        <item>三分之二</item>
         <item>最高</item>
         <item>800×600</item>
     </string-array>
@@ -344,6 +344,7 @@
     <string name="option_memory">内存计数器</string>
     <string name="option_memory_note">在角落显示手机已用内存</string>
     <string name="menu_next_start">下次启动游戏时生效</string>
+    <string name="menu_live_resolution">立即生效。没有跟随变化的游戏需要重新启动</string>
     <string name="controls_note">游戏画面上显示什么</string>
     <string name="touch_note">手指在屏幕上的作用</string>
     <string name="option_program_note">弹出启动器或没反应时更换</string>
@@ -365,7 +366,7 @@
     <string-array name="screen_notes">
         <item>按手机自动选择</item>
         <item>最快</item>
-        <item>清晰，需要性能较好的手机</item>
+        <item>更清晰，依然流畅</item>
         <item>屏幕的完整清晰度</item>
         <item>适合老游戏</item>
     </string-array>
