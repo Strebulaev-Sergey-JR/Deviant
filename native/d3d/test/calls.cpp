@@ -1,6 +1,8 @@
 // How long the calls take that a game makes for each object it draws: a texture, a few numbers, a draw.
 #include "nine.h"
 
+// From the system itself, without a library for it.
+#define PSAPI_VERSION 2
 #include <psapi.h>
 #include <tlhelp32.h>
 
@@ -78,11 +80,11 @@ static bool measure(const char* what, Draw draw, Wait wait) {
 }
 
 // Each object is a pixel. These are its place, its size and its colour, which half of the textures halve.
-struct Numbers {
+struct Placed {
     float all[8];
 };
-static std::vector<Numbers> numbersOf(bool nine) {
-    std::vector<Numbers> all;
+static std::vector<Placed> numbersOf(bool nine) {
+    std::vector<Placed> all;
     const float step = 2.f / SIDE, middle = nine ? step / 2 : 0;
     for (UINT i = 0; i < OBJECTS; i++) {
         const UINT x = i % SIDE, y = i / SIDE;
@@ -117,7 +119,7 @@ TEST(many_objects) {
     context->PSSetShader(ps, nullptr, 0);
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
     // All there before, so that only the calls are measured.
-    const std::vector<Numbers> objects = numbersOf(false);
+    const std::vector<Placed> objects = numbersOf(false);
     const bool done = measure(
         "Direct3D 11",
         [&] {
@@ -171,7 +173,7 @@ TEST(nine_many_objects) {
     OK(d->SetStreamSource(0, vertices, 0, 8));
     OK(d->SetVertexShader(vs));
     OK(d->SetPixelShader(ps));
-    const std::vector<Numbers> objects = numbersOf(true);
+    const std::vector<Placed> objects = numbersOf(true);
     const bool done = measure(
         "Direct3D 9",
         [&] {

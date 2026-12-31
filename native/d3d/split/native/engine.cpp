@@ -1,7 +1,7 @@
 #include "engine.h"
 
-#include "../../src/d3d10.h"
 #include "../../src/device.h"
+#include "../../src/d3d10.h"
 #include "../../src/log.h"
 #include "../../src8/device8.h"
 #include "arguments.h"

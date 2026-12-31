@@ -132,7 +132,8 @@ Slice Context::place(Buffer& buffer) {
 }
 
 // What a list brings for a buffer, as it is carried out.
-static void renameTo(Renderer& to, Buffer& buffer, const std::vector<uint8_t>& bytes) {
+template <class Bytes>
+static void renameTo(Renderer& to, Buffer& buffer, const Bytes& bytes) {
     Slice s = buffer.fresh();
     if (!s.mapped) {
         GD_LOG_SOME("no memory for new contents of a buffer: waiting for the chip");
