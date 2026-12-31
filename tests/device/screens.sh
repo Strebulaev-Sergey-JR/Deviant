@@ -302,6 +302,28 @@ P
 play() { on am force-stop $package; on "am start -W -n $package/.play.GameActivity --el launch $(date +%s) --ei app 70 --es title Half-Life --ez look true" >/dev/null; sleep "${PATIENCE:-4}"; }
 hold() { on input swipe "$1" "$2" "$1" "$2" 2500 & sleep 1.2; shot "$3"; wait $!; }
 menu() { tap "$(word game_menu)"; }
+aligned() { # what is checked: a game's menu lies within the screen, and nothing pressed lies over another
+    look
+    if python3 - "$results/ui.xml" <<'P'
+import itertools, re, sys, xml.etree.ElementTree as tree
+def box(n): return tuple(map(int, re.findall(r"-?\d+", n.get("bounds"))))
+nodes = list(tree.parse(sys.argv[1]).iter("node"))
+width, height = box(nodes[0])[2:]
+wrong = []
+for n in nodes:
+    a, b, c, d = box(n)
+    if n.get("resource-id", "").endswith("/menu_panel") and not (a > 0 and b > 0 and c < width and d < height):
+        wrong.append(f"menu at the screen's edge: {box(n)}")
+    pressed = [box(k) for k in n if k.get("clickable") == "true"]
+    if n.get("class") == "android.widget.LinearLayout":
+        for p, q in itertools.combinations(pressed, 2):
+            if min(p[2], q[2]) > max(p[0], q[0]) and min(p[3], q[3]) > max(p[1], q[1]):
+                wrong.append(f"overlap: {p} {q}")
+print("\n".join(wrong))
+sys.exit(1 if wrong else 0)
+P
+    then say "PASS $1: nothing overlaps"; else say "FAIL $1: out of place"; failed=1; fi
+}
 replace_layout() { look; ! shown "$(word pad_replace)" || tap "$(word pad_replace)"; }
 playing() {
     play; shot p-gamepad
@@ -309,8 +331,8 @@ playing() {
     local across=$((width - 109 * density / 160)) down=$((height - 71 * density / 160))
     hold $across $down p-button
     hold $((130 * density / 160)) $((height - 70 * density / 160)) p-stick
-    menu && shot p-menu
-    tap "$(word group_controls)" && shot p-settings
+    menu && shot p-menu && aligned p-menu
+    tap "$(word group_controls)" && shot p-settings && aligned p-settings
     window "$(word controls)" p-controls
     window "$(word touch)" p-touch
     window "$(word stick_speed)" p-stick-speed

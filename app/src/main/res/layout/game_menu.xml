@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<app.gamedeck.ClearFrame xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/menu_shade"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -23,7 +23,7 @@
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="28dp"
+            android:paddingStart="34dp"
             android:paddingTop="12dp"
             android:paddingEnd="18dp"
             android:paddingBottom="8dp">
@@ -57,11 +57,17 @@
                 android:textSize="14sp" />
         </LinearLayout>
 
+        <!-- Stops short of the window's rounded corners, so neither the rows nor the scrollbar leave it.
+             What goes on past an edge fades there, and is not seen to be sliced off. -->
         <ScrollView
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:fillViewport="true">
+            android:layout_marginEnd="6dp"
+            android:layout_marginBottom="10dp"
+            android:fadingEdgeLength="16dp"
+            android:fillViewport="true"
+            android:requiresFadingEdge="vertical">
 
             <LinearLayout
                 android:id="@+id/menu_rows"
@@ -70,8 +76,8 @@
                 android:baselineAligned="false"
                 android:orientation="horizontal"
                 android:paddingStart="18dp"
-                android:paddingEnd="18dp"
-                android:paddingBottom="16dp">
+                android:paddingEnd="12dp"
+                android:paddingBottom="6dp">
 
                 <LinearLayout
                     android:id="@+id/menu_left"
@@ -90,4 +96,4 @@
             </LinearLayout>
         </ScrollView>
     </LinearLayout>
-</FrameLayout>
+</app.gamedeck.ClearFrame>
