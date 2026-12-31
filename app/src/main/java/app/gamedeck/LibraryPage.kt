@@ -196,13 +196,17 @@ class LibraryPage(
     private fun relayout() {
         fitColumns()
         val header = activity.findViewById<View>(R.id.header)
-        val now = listOf(searchingNow(), search.parent === header, activity.resources.configuration.isPortrait)
+        val now = listOf(searchingNow(), search.parent === header, activity.resources.configuration.isPortrait, low())
         if (now != laidOut) {
+            if (shown.isEmpty()) rows.notifyDataSetChanged()
             laidOut = now
             arrangeCards(now[2])
             showTop()
         }
     }
+
+    /** Too little room for the picture above what is said, as sideways with the keyboard up. */
+    private fun low() = list.height < list.px(LOW_LIST)
 
     /** Sideways the banner and the download stand side by side, which leaves the covers in view. */
     private fun arrangeCards(portrait: Boolean) {
@@ -607,7 +611,7 @@ class LibraryPage(
         val failed = games.isEmpty() && problem != null
         view.findViewById<View>(R.id.empty_busy).visibility = if (waiting) View.VISIBLE else View.GONE
         view.findViewById<ImageView>(R.id.empty_icon).apply {
-            visibility = if (waiting) View.GONE else View.VISIBLE
+            visibility = if (waiting || low()) View.GONE else View.VISIBLE
             setImageResource(if (failed) R.drawable.ic_warning else if (games.isEmpty()) R.drawable.ic_library else R.drawable.ic_search)
         }
         view.findViewById<TextView>(R.id.empty_text).setText(
@@ -619,6 +623,8 @@ class LibraryPage(
                 else -> R.string.nothing_found
             },
         )
+        val around = view.px(if (low()) 8 else 32)
+        view.setPadding(0, around, 0, around)
         view.findViewById<View>(R.id.empty_retry).apply {
             visibility = if (failed && !waiting) View.VISIBLE else View.GONE
             // Trying again does not help where Steam wants a new sign-in.
@@ -632,5 +638,6 @@ class LibraryPage(
     private companion object {
         const val LEAST_COLUMNS = 3
         const val COVER_WIDTH = 108
+        const val LOW_LIST = 180
     }
 }

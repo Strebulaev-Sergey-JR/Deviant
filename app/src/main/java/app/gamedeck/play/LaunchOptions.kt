@@ -294,8 +294,11 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         val field = EditText(activity).apply {
             setText(settings.arguments)
             setHint(R.string.arguments_hint)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            // Wraps a long hint and long arguments, while the keyboard is still that of one line.
+            val typed = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            inputType = typed or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            setRawInputType(typed)
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             setBackgroundResource(R.drawable.bg_input)
             minHeight = px(52)
             setPadding(px(20), px(12), px(20), px(12))
@@ -308,7 +311,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         AlertDialog.Builder(activity)
             .setTitle(R.string.option_arguments)
             .setView(frame)
-            .setPositiveButton(R.string.save_typed) { _, _ -> save(settings.copy(arguments = field.text.toString().trim())) }
+            .setPositiveButton(R.string.save_typed) { _, _ -> save(settings.copy(arguments = field.text.toString().replace('\n', ' ').trim())) }
             .setNegativeButton(android.R.string.cancel, null)
             .showFullscreen()
     }
