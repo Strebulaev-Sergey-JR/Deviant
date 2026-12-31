@@ -31,11 +31,11 @@ std::mutex endLock;
 std::condition_variable ended;
 bool finalizerBusy;
 
-Life* lifeOf(Object* internal) { return get<Life*>(internal, CLR_FIELD(known.internalThread, "longlived")); }
+Life* lifeOf(Object* internal) { return get<Life*>(internal, CLR_EITHER(known.internalThread, "longlived", "synch_cs")); }
 
 Object* newInternal() {
     Object* const internal = newObject(known.internalThread);
-    internal->at<Life*>(CLR_FIELD(known.internalThread, "longlived")->offset) = new Life{sys::newEvent(true, false, nullptr, 0, nullptr), {nullptr}};
+    internal->at<Life*>(CLR_EITHER(known.internalThread, "longlived", "synch_cs")->offset) = new Life{sys::newEvent(true, false, nullptr, 0, nullptr), {nullptr}};
     internal->at<i32>(CLR_FIELD(known.internalThread, "managed_id")->offset) = i32(nextId++);
     internal->at<i32>(CLR_FIELD(known.internalThread, "priority")->offset) = 2;
     internal->at<u8>(CLR_FIELD(known.internalThread, "apartment_state")->offset) = 2;
@@ -235,9 +235,9 @@ void constructInternal(Object* managed) {
 void forgetThread(Object* internal) {
     Life* const life = lifeOf(internal);
     if (!life || life->thread.load()) return;
-    internal->at<Life*>(CLR_FIELD(known.internalThread, "longlived")->offset) = nullptr;
+    internal->at<Life*>(CLR_EITHER(known.internalThread, "longlived", "synch_cs")->offset) = nullptr;
     sys::close(life->done);
-    sys::freeNative(get<void*>(internal, CLR_FIELD(known.internalThread, "name_chars")));
+    sys::freeNative(get<void*>(internal, CLR_EITHER(known.internalThread, "name_chars", "name")));
     delete life;
 }
 

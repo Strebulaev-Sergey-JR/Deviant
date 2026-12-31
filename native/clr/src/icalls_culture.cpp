@@ -87,6 +87,36 @@ bool fillCulture(Object* culture, const CultureInfoEntry* from) {
     return true;
 }
 
+void fillNumbers(Object* info, const NumberFormatEntry& from) {
+    const auto sizes = [&](const char* field, const auto& groups) {
+        const size_t count = groups[0] < 0 ? 0 : groups[1] < 0 ? 1 : 2;
+        Array* const all = newArray(known.i4, count);
+        store(&info->at<Object*>(fieldOf(info->cls(), field)->offset), static_cast<Object*>(all));
+        for (size_t n = 0; n < count; n++) reinterpret_cast<i32*>(all->data)[n] = i32(groups[n]);
+    };
+    set(info, "currencyDecimalDigits", i32(from.currencyDigits));
+    set(info, "currencyDecimalSeparator", word(from.currencyDecimal));
+    set(info, "currencyGroupSeparator", word(from.currencyGroup));
+    sizes("currencyGroupSizes", from.currencyGroups);
+    set(info, "currencyNegativePattern", i32(from.currencyNegative));
+    set(info, "currencyPositivePattern", i32(from.currencyPositive));
+    set(info, "currencySymbol", word(from.currencySymbol));
+    set(info, "nanSymbol", word(from.nan));
+    set(info, "negativeInfinitySymbol", word(from.minusInfinity));
+    set(info, "negativeSign", word(from.minus));
+    set(info, "numberDecimalDigits", i32(from.digits));
+    set(info, "numberDecimalSeparator", word(from.decimal));
+    set(info, "numberGroupSeparator", word(from.group));
+    sizes("numberGroupSizes", from.groups);
+    set(info, "numberNegativePattern", i32(from.negative));
+    set(info, "perMilleSymbol", word(from.perMille));
+    set(info, "percentNegativePattern", i32(from.percentNegative));
+    set(info, "percentPositivePattern", i32(from.percentPositive));
+    set(info, "percentSymbol", word(from.percent));
+    set(info, "positiveInfinitySymbol", word(from.infinity));
+    set(info, "positiveSign", word(from.plus));
+}
+
 struct NumberData {
     i32 currencyDigits, currencyDecimal, currencyGroup, currencyGroups[2], currencyNegative, currencyPositive, currencySymbol, nan, minusInfinity, minus, digits, decimal, group, groups[2], negative,
         perMille, percentNegative, percentPositive, percent, infinity, plus;
@@ -104,13 +134,18 @@ i32 compareTexts(const char16* a, i32 lengthA, const char16* b, i32 lengthB, u32
     return lengthA == lengthB ? 0 : lengthA < lengthB ? -1 : 1;
 }
 
+i32 indexIn(const char16* text, i32 start, i32 count, const char16* what, i32 length, bool first) {
+    if (first) { for (i32 at = start; at + length <= start + count; at++) if (!memcmp(text + at, what, size_t(length) * 2)) return at; }
+    else for (i32 at = start - length + 1; at > start - count; at--) if (at >= 0 && !memcmp(text + at, what, size_t(length) * 2)) return at;
+    return -1;
+}
+
 const Internal all[] = {
     INTERNAL("System.Globalization.CompareInfo::internal_compare_icall", (const char16* a, i32 lengthA, const char16* b, i32 lengthB, u32 options) -> i32 { return compareTexts(a, lengthA, b, lengthB, options); }),
-    INTERNAL("System.Globalization.CompareInfo::internal_index_icall", (const char16* text, i32 start, i32 count, const char16* what, i32 length, bool first) -> i32 {
-        if (first) { for (i32 at = start; at + length <= start + count; at++) if (!memcmp(text + at, what, size_t(length) * 2)) return at; }
-        else for (i32 at = start - length + 1; at > start - count; at--) if (at >= 0 && !memcmp(text + at, what, size_t(length) * 2)) return at;
-        return -1;
-    }),
+    INTERNAL("System.Globalization.CompareInfo::internal_index_icall", (const char16* text, i32 start, i32 count, const char16* what, i32 length, bool first) -> i32 { return indexIn(text, start, count, what, length, first); }),
+    INTERNAL("System.Globalization.CompareInfo::internal_compare", (Object*, String* a, i32 atA, i32 lengthA, String* b, i32 atB, i32 lengthB, u32 options) -> i32 { return compareTexts(a->chars + atA, lengthA, b->chars + atB, lengthB, options); }),
+    INTERNAL("System.Globalization.CompareInfo::internal_index(string,int,int,string,System.Globalization.CompareOptions,bool)", (Object*, String* source, i32 start, i32 count, String* what, u32, bool first) -> i32 { return indexIn(source->chars, start, count, what->chars, what->length, first); }),
+    INTERNAL("System.Globalization.CompareInfo::internal_index(string,int,int,char,System.Globalization.CompareOptions,bool)", (Object*, String* source, i32 start, i32 count, char16 what, u32, bool first) -> i32 { return indexIn(source->chars, start, count, &what, 1, first); }),
     INTERNAL("System.Globalization.CultureInfo::construct_internal_locale_from_lcid", (Object* culture, i32 number) -> bool {
         return fillCulture(culture, find(culture_entries, [&](const CultureInfoEntry& entry) { return number - entry.number; }));
     }),
@@ -153,6 +188,7 @@ const Internal all[] = {
             from.percent, from.infinity, from.plus};
         return locale_strings;
     }),
+    INTERNAL("System.Globalization.CultureData::fill_number_data(System.Globalization.NumberFormatInfo,int)", (Object* info, i32 at) -> void { fillNumbers(info, number_format_entries[at]); }),
     INTERNAL("System.Globalization.CalendarData::fill_calendar_data", (Object* data, String* name, i32) -> bool {
         const CultureInfoEntry* const culture = cultureOf(text(name));
         if (!culture) return false;

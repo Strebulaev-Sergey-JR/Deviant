@@ -214,6 +214,12 @@ void set(Object* object, const char* field, Object* value) { store(&object->at<O
 template <class T> void put(Object* object, const char* field, T value) { object->at<T>(fieldOf(object->cls(), field)->offset) = value; }
 }
 
+// Older class libraries have a class of their own name below the one that newer ones make objects of.
+Class* reflected(const char* older, const char* newer) {
+    Class* const cls = findKnown("System.Reflection", older);
+    return cls ? cls : findKnown("System.Reflection", newer);
+}
+
 Object* typeObject(Type* type) {
     Object*& place = type->byref ? type->cls->byrefObject : type->cls->typeObject;
     if (Object* const known = std::atomic_ref<Object*>(place).load(std::memory_order_acquire)) return known;
@@ -236,7 +242,7 @@ Object* methodObject(Method* method, Class* asked) {
     if (!asked) asked = method->cls;
     return once(method, asked, [&] {
         const bool ctor = method->isCtor() || method->isCctor();
-        Object* const object = newObject(ctor ? KNOWN("System.Reflection", "RuntimeConstructorInfo") : KNOWN("System.Reflection", "RuntimeMethodInfo"));
+        Object* const object = newObject(ctor ? reflected("MonoCMethod", "RuntimeConstructorInfo") : reflected("MonoMethod", "RuntimeMethodInfo"));
         put<Method*>(object, "mhandle", method);
         set(object, "reftype", typeObject(&asked->type));
         return object;
@@ -247,7 +253,7 @@ Method* methodFrom(Object* object) { return object ? get<Method*>(object, fieldO
 Object* fieldObject(Field* field, Class* asked) {
     if (!asked) asked = field->parent;
     return once(field, asked, [&] {
-        Object* const object = newObject(KNOWN("System.Reflection", "RuntimeFieldInfo"));
+        Object* const object = newObject(reflected("MonoField", "RuntimeFieldInfo"));
         put<Class*>(object, "klass", asked);
         put<Field*>(object, "fhandle", field);
         set(object, "name", newString(field->name));
@@ -261,7 +267,7 @@ Field* fieldFrom(Object* object) { return object ? get<Field*>(object, fieldOf(o
 Object* propertyObject(Property* property, Class* asked) {
     if (!asked) asked = property->parent;
     return once(property, asked, [&] {
-        Object* const object = newObject(KNOWN("System.Reflection", "RuntimePropertyInfo"));
+        Object* const object = newObject(reflected("MonoProperty", "RuntimePropertyInfo"));
         put<Class*>(object, "klass", asked);
         put<Property*>(object, "prop", property);
         return object;
@@ -272,7 +278,7 @@ Property* propertyFrom(Object* object) { return object ? get<Property*>(object, 
 Object* eventObject(Event* event, Class* asked) {
     if (!asked) asked = event->parent;
     return once(event, asked, [&] {
-        Object* const object = newObject(KNOWN("System.Reflection", "RuntimeEventInfo"));
+        Object* const object = newObject(reflected("MonoEvent", "RuntimeEventInfo"));
         put<Class*>(object, "klass", asked);
         put<Event*>(object, "handle", event);
         return object;
@@ -282,7 +288,7 @@ Event* eventFrom(Object* object) { return object ? get<Event*>(object, fieldOf(o
 
 Object* assemblyObject(Assembly* assembly) {
     return once(assembly, nullptr, [&] {
-        Object* const object = newObject(KNOWN("System.Reflection", "RuntimeAssembly"));
+        Object* const object = newObject(reflected("MonoAssembly", "RuntimeAssembly"));
         put<Assembly*>(object, "_mono_assembly", assembly);
         assembly->object = object;
         return object;
@@ -292,7 +298,7 @@ Assembly* assemblyFrom(Object* object) { return object ? get<Assembly*>(object, 
 
 Object* moduleObject(Assembly* assembly) {
     return once(assembly, assembly, [&] {
-        Object* const object = newObject(KNOWN("System.Reflection", "RuntimeModule"));
+        Object* const object = newObject(reflected("MonoModule", "RuntimeModule"));
         Image* const image = assembly->image;
         const char* const name = image->text(MODULE, 1, 1);
         put<Image*>(object, "_impl", image);
@@ -343,7 +349,7 @@ Object* constantOf(Image* image, u32 token, Type* type) {
 
 Array* parameterObjects(Method* method, Object* member) {
     Sig* const sig = method->signature();
-    Class* const cls = KNOWN("System.Reflection", "RuntimeParameterInfo");
+    Class* const cls = reflected("MonoParameterInfo", "RuntimeParameterInfo");
     Array* const all = newArray(KNOWN("System.Reflection", "ParameterInfo"), sig->params.count);
     const Method* const from = method->definition ? method->definition : method;
     Image* const image = from->cls->image;
@@ -381,22 +387,21 @@ Attributed attributedBy(Object* provider) {
         if (of->type.el == El::Var || of->type.el == El::MVar || of->isArray() || of->type.el == El::Ptr) return {};
         return {of->image, of->token};
     }
-    const char* const name = cls->name;
-    if (same(name, "RuntimeMethodInfo") || same(name, "RuntimeConstructorInfo")) {
+    if (isInstance(provider, KNOWN("System.Reflection", "RuntimeMethodInfo")) || isInstance(provider, KNOWN("System.Reflection", "RuntimeConstructorInfo"))) {
         const Method* const method = methodFrom(provider);
         const Method* const from = method->definition ? method->definition : method;
         return from->token ? Attributed{from->cls->image, from->token} : Attributed{};
     }
     if (isInstance(provider, KNOWN("System.Reflection", "RuntimeFieldInfo"))) { const Field* const field = fieldFrom(provider); return {field->parent->image, field->token}; }
-    if (same(name, "RuntimePropertyInfo")) { const Property* const property = propertyFrom(provider); return {property->parent->image, property->token}; }
-    if (same(name, "RuntimeEventInfo")) { const Event* const event = eventFrom(provider); return {event->parent->image, event->token}; }
+    if (isInstance(provider, KNOWN("System.Reflection", "RuntimePropertyInfo"))) { const Property* const property = propertyFrom(provider); return {property->parent->image, property->token}; }
+    if (isInstance(provider, KNOWN("System.Reflection", "RuntimeEventInfo"))) { const Event* const event = eventFrom(provider); return {event->parent->image, event->token}; }
     if (isInstance(provider, KNOWN("System.Reflection", "RuntimeAssembly"))) return {assemblyFrom(provider)->image, ASSEMBLY << 24 | 1};
     if (isInstance(provider, KNOWN("System.Reflection", "RuntimeModule"))) return {get<Image*>(provider, fieldOf(cls, "_impl")), 1};
     if (isInstance(provider, KNOWN("System.Reflection", "ParameterInfo"))) {
         Object* const member = get<Object*>(provider, fieldOf(cls, "MemberImpl"));
         const i32 position = get<i32>(provider, fieldOf(cls, "PositionImpl"));
         const Method* method = nullptr;
-        if (member && same(member->cls()->name, "RuntimePropertyInfo")) { const Property* const property = propertyFrom(member); method = property->get ? property->get : property->set; }
+        if (member && isInstance(member, KNOWN("System.Reflection", "RuntimePropertyInfo"))) { const Property* const property = propertyFrom(member); method = property->get ? property->get : property->set; }
         else if (member && findField(member->cls(), "mhandle")) method = methodFrom(member);
         if (!method) return {};
         if (method->definition) method = method->definition;

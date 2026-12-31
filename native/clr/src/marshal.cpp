@@ -256,7 +256,7 @@ void toNative(const NativeType& type, void* to, const void* from) {
             write(to, get<void*>(object, CLR_FIELD(KNOWN("System.Runtime.InteropServices", "SafeHandle"), "handle")));
             return;
         }
-        case Way::Reference: write(to, read<void*>(static_cast<const u8*>(from) + CLR_FIELD(KNOWN("System.Runtime.InteropServices", "HandleRef"), "_handle")->offset - HEADER)); return;
+        case Way::Reference: write(to, read<void*>(static_cast<const u8*>(from) + CLR_EITHER(KNOWN("System.Runtime.InteropServices", "HandleRef"), "_handle", "m_handle")->offset - HEADER)); return;
         case Way::Fixed: {
             memset(to, 0, type.size);
             const std::string had = text(static_cast<String*>(object));
@@ -679,7 +679,7 @@ void Importer::importNative(const Outside& outside, Sig* sig, std::vector<Value>
         }
         if (!passing.byref && way == Way::Reference) {
             types.push_back(whole);
-            given.push_back({load(M_PTR, addressOf(value), CLR_FIELD(passing.type.cls, "_handle")->offset - HEADER, nullptr, 0), whole});
+            given.push_back({load(M_PTR, addressOf(value), CLR_EITHER(passing.type.cls, "_handle", "m_handle")->offset - HEADER, nullptr, 0), whole});
             continue;
         }
         // A text is told where it lies: it has an end of its own.

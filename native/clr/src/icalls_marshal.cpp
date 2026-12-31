@@ -83,6 +83,16 @@ const Internal all[] = {
     INTERNAL("System.Runtime.InteropServices.Marshal::ReAllocHGlobal", (void* at, iptr size) -> void* { return moved(at, size_t(size)); }),
     INTERNAL("System.Runtime.InteropServices.Marshal::FreeBSTR", (u8* at) -> void { if (at) sys::freeNative(at - 8); }),
     INTERNAL("System.Runtime.InteropServices.Marshal::BufferToBSTR", (const char16* chars, i32 length) -> void* { return bstr(chars, size_t(length)); }),
+    INTERNAL("System.Runtime.InteropServices.Marshal::BufferToBSTR(System.Array,int)", (Array* chars, i32 length) -> void* { return chars ? bstr(chars->data, size_t(length)) : nullptr; }),
+    INTERNAL("System.Runtime.InteropServices.Marshal::StringToBSTR", (String* text) -> void* { return text ? bstr(text->chars, size_t(text->length)) : nullptr; }),
+    INTERNAL("System.Runtime.InteropServices.Marshal::StringToHGlobalAnsi(string)", (String* text) -> void* { return text ? textOut(text->chars, text->length) : nullptr; }),
+    INTERNAL("System.Runtime.InteropServices.Marshal::StringToHGlobalUni(string)", (String* text) -> void* {
+        if (!text) return nullptr;
+        char16* const made = static_cast<char16*>(allocated((size_t(text->length) + 1) * 2));
+        memcpy(made, text->chars, size_t(text->length) * 2);
+        made[text->length] = 0;
+        return made;
+    }),
     INTERNAL("System.Runtime.InteropServices.Marshal::PtrToStringBSTR", (const u8* at) -> Object* {
         if (!at) raiseNull("ptr");
         u32 bytes;

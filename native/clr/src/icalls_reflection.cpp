@@ -45,6 +45,7 @@ Class* open(Class* cls) { return cls->definition ? cls->definition : cls; }
 
 // The number that stands at a type as text. The first three groups are numbers of their own, whose
 // bytes lie the other way around.
+u32 listingOf(const char* name, bool anyCase) { return !name ? ALL : anyCase ? BY_NAME_ANY_CASE : BY_NAME; }
 void guidOf(Object* type, Array* out) {
     const Class* const cls = open(typeFrom(type)->cls);
     memset(out->data, 0, 16);
@@ -258,6 +259,15 @@ bool livesOnStack(Class* cls) {
     return false;
 }
 
+Object* typeNamed(String* name, bool throws, bool ignoreCase) {
+    Assembly* from = nullptr;
+    eachFrame([&](const Frame& frame) { if (frame.method->cls->image == known.corlib->image) return true; from = frame.method->cls->image->assembly; return false; });
+    const std::string wanted = text(name);
+    Type* const type = typeByName(wanted, from, ignoreCase);
+    if (!type && throws) raise("TypeLoadException", kept("Could not load type '" + wanted + "'."));
+    return type ? typeObject(type) : nullptr;
+}
+
 const Internal types[] = {
     INTERNAL("System.Type::internal_from_handle", (Type* type) -> Object* { return type ? typeObject(type) : nullptr; }),
     INTERNAL("System.RuntimeType::IsWindowsRuntimeObjectType", (Object*) -> bool { return false; }),
@@ -282,6 +292,17 @@ const Internal types[] = {
     INTERNAL("System.RuntimeType::GetEvents_native", (Object* type, const char* name, u32 listing) -> void* { return eventsOf(type, name, listing); }),
     INTERNAL("System.RuntimeType::GetFields_native", (Object* type, const char* name, u32 flags, u32 listing) -> void* { return fieldsOf(type, name, flags, listing); }),
     INTERNAL("System.RuntimeType::GetNestedTypes_native", (Object* type, const char* name, u32 flags, u32 listing) -> void* { return nestedOf(type, name, flags, listing); }),
+    // Older class libraries only say whether the case counts; without a name all of them are meant.
+    INTERNAL("System.RuntimeType::GetMethodsByName_native(intptr,System.Reflection.BindingFlags,bool)", (Object* type, const char* name, u32 flags, bool anyCase) -> void* { return methodsOf(type, name, flags, listingOf(name, anyCase)); }),
+    INTERNAL("System.RuntimeType::GetPropertiesByName_native(intptr,System.Reflection.BindingFlags,bool)", (Object* type, const char* name, u32 flags, bool anyCase) -> void* { return propertiesOf(type, name, flags, listingOf(name, anyCase)); }),
+    INTERNAL("System.RuntimeType::GetEvents_native(intptr,System.Reflection.BindingFlags)", (Object* type, const char* name, u32 flags) -> void* { return eventsOf(type, name, listingOf(name, flags & IGNORE_CASE)); }),
+    INTERNAL("System.RuntimeType::GetFields_native(intptr,System.Reflection.BindingFlags)", (Object* type, const char* name, u32 flags) -> void* { return fieldsOf(type, name, flags, listingOf(name, flags & IGNORE_CASE)); }),
+    INTERNAL("System.RuntimeType::GetNestedTypes_native(intptr,System.Reflection.BindingFlags)", (Object* type, const char* name, u32 flags) -> void* { return nestedOf(type, name, flags, listingOf(name, flags & IGNORE_CASE)); }),
+    INTERNAL("System.RuntimeTypeHandle::IsArray", (Object* type) -> bool { const Type* const of = typeFrom(type); return !of->byref && of->cls->isArray(); }),
+    INTERNAL("System.RuntimeTypeHandle::IsByRef", (Object* type) -> bool { return typeFrom(type)->byref; }),
+    INTERNAL("System.RuntimeTypeHandle::IsPointer", (Object* type) -> bool { const Type* const of = typeFrom(type); return !of->byref && of->cls->type.el == El::Ptr; }),
+    INTERNAL("System.RuntimeTypeHandle::IsPrimitive", (Object* type) -> bool { const Type* const of = typeFrom(type); const El el = of->cls->type.el; return !of->byref && ((el >= El::Bool && el <= El::R8) || el == El::I || el == El::U); }),
+    INTERNAL("System.Type::internal_from_name", (String* name, bool throws, bool ignoreCase) -> Object* { return typeNamed(name, throws, ignoreCase); }),
     INTERNAL("System.RuntimeType::GetInterfaceMapData", (Object* type, Object* interface, Object** targets, Object** methods) -> void { interfaceMap(type, interface, targets, methods); }),
     INTERNAL("System.RuntimeType::GetGUID", (Object* type, Array* out) -> void { guidOf(type, out); }),
     INTERNAL("System.RuntimeType::GetPacking", (Object* type, i32* packing, i32* size) -> void {
@@ -368,14 +389,7 @@ const Internal types[] = {
     INTERNAL("System.RuntimeTypeHandle::GetGenericParameterInfo", (Object* type) -> void* { return parameterInfo(type); }),
     INTERNAL("System.RuntimeTypeHandle::is_subclass_of", (Type* child, Type* parent) -> bool { needTable(child->cls); needTable(parent->cls); return child->cls != parent->cls && !parent->cls->isInterface() && subclassOf(child->cls, parent->cls); }),
     INTERNAL("System.RuntimeTypeHandle::IsByRefLike", (Object* type) -> bool { const Type* const of = typeFrom(type); return !of->byref && livesOnStack(of->cls); }),
-    INTERNAL("System.RuntimeTypeHandle::internal_from_name", (String* name, void*, Object*, bool throws, bool ignoreCase, bool) -> Object* {
-        Assembly* from = nullptr;
-        eachFrame([&](const Frame& frame) { if (frame.method->cls->image == known.corlib->image) return true; from = frame.method->cls->image->assembly; return false; });
-        const std::string wanted = text(name);
-        Type* const type = typeByName(wanted, from, ignoreCase);
-        if (!type && throws) raise("TypeLoadException", kept("Could not load type '" + wanted + "'."));
-        return type ? typeObject(type) : nullptr;
-    }),
+    INTERNAL("System.RuntimeTypeHandle::internal_from_name", (String* name, void*, Object*, bool throws, bool ignoreCase, bool) -> Object* { return typeNamed(name, throws, ignoreCase); }),
 };
 
 // ---- Methods
@@ -432,8 +446,11 @@ Object* bodyOf(Method* method) {
     Method* const from = method->definition ? method->definition : method;
     if (method->isAbstract() || method->isInternal() || method->isPInvoke() || !from->rva || !from->cls->image->body(from->rva, body)) return nullptr;
     Class* const cls = KNOWN("System.Reflection", "MethodBody");
-    Class* const clauseClass = KNOWN("System.Reflection", "RuntimeExceptionHandlingClause");
-    Class* const localClass = KNOWN("System.Reflection", "RuntimeLocalVariableInfo");
+    // Older class libraries have no classes of their own for these two.
+    Class* clauseClass = KNOWN("System.Reflection", "RuntimeExceptionHandlingClause");
+    Class* localClass = KNOWN("System.Reflection", "RuntimeLocalVariableInfo");
+    if (!clauseClass) clauseClass = KNOWN("System.Reflection", "ExceptionHandlingClause");
+    if (!localClass) localClass = KNOWN("System.Reflection", "LocalVariableInfo");
     if (!clauseClass || !localClass) raise("NotSupportedException");
     Object* const object = newObject(cls);
     const auto put = [](Object* to, const char* field, Object* value) { store(&to->at<Object*>(fieldOf(to->cls(), field)->offset), value); };
@@ -659,6 +676,18 @@ const Internal fields[] = {
         Type* const type = typeFrom(last);
         *out = {type, at, type->cls};
     }),
+    // Older class libraries have it give the reference back, and take the last field for its type.
+    INTERNAL("System.TypedReference::MakeTypedReferenceInternal", (Object* target, Array* path) -> Typed {
+        u8* at = reinterpret_cast<u8*>(target);
+        Field* last = nullptr;
+        for (u64 n = 0; n < path->length; n++) {
+            last = fieldFrom(path->items<Object*>()[n]);
+            needLayout(last->parent);
+            at += last->offset - (n ? HEADER : 0);
+        }
+        if (!last || !last->type) raise("ArgumentException");
+        return {last->type, at, last->type->cls};
+    }),
     INTERNAL("System.Reflection.RuntimeFieldInfo::ResolveType", (Object* info) -> Object* { const Field* const field = fieldFrom(info); if (!field->type) raiseMissing(); return typeObject(field->type); }),
     INTERNAL("System.Reflection.RuntimeFieldInfo::GetParentType", (Object* info, bool declaring) -> Object* { return typeObject(&(declaring ? fieldFrom(info)->parent : get<Class*>(info, fieldOf(info->cls(), "klass")))->type); }),
     INTERNAL("System.Reflection.RuntimeFieldInfo::GetFieldOffset", (Object* info) -> i32 { Field* const field = fieldFrom(info); needLayout(field->parent); return i32(field->offset - HEADER); }),
@@ -763,6 +792,17 @@ Object* newFrame(Method* method, i32 il, i32 native) {
     return frame;
 }
 
+Image* imageOf(Object* module) { return get<Image*>(module, fieldOf(module->cls(), "_impl")); }
+u32 tokenOfMember(Object* member) {
+    const auto is = [&](const char* name) { return isInstance(member, findKnown("System.Reflection", name)); };
+    if (is("RuntimeMethodInfo") || is("RuntimeConstructorInfo")) return tokenOf(methodFrom(member));
+    if (is("RuntimeFieldInfo")) return fieldFrom(member)->token;
+    if (is("RuntimePropertyInfo")) return propertyFrom(member)->token;
+    if (is("RuntimeEventInfo")) return eventFrom(member)->token;
+    if (isInstance(member, known.type)) return typeFrom(member)->cls->token;
+    raise("InvalidOperationException");
+}
+
 const Internal modules[] = {
     INTERNAL("System.Reflection.Assembly::GetTypes", (Object* assembly, bool exportedOnly) -> Object* { return allTypes(assemblyFrom(assembly)->image, exportedOnly); }),
     INTERNAL("System.Reflection.Assembly::InternalGetType", (Object* assembly, Object*, String* name, bool throws, bool ignoreCase) -> Object* {
@@ -864,6 +904,17 @@ const Internal modules[] = {
     INTERNAL("System.Reflection.RuntimeAssembly::GetFilesInternal", (Object*, String* name, bool) -> Object* { return name ? nullptr : newArray(known.string, 0); }),
     INTERNAL("System.Reflection.RuntimeAssembly::LoadPermissions", (Object*, void**, i32*, void**, i32*, void**, i32*) -> bool { return false; }),
 
+    INTERNAL("System.Reflection.Assembly::GetAotId", () -> Object* { return nullptr; }),
+    INTERNAL("System.Reflection.MemberInfo::get_MetadataToken", (Object* member) -> i32 { return i32(tokenOfMember(member)); }),
+    INTERNAL("System.Reflection.Module::InternalGetTypes", (Object* module) -> Object* { return allTypes(imageOf(module), false); }),
+    INTERNAL("System.Reflection.Module::GetGlobalType", (Object* module) -> Object* { Class* const cls = classFromDefinition(imageOf(module), 1); return cls ? typeObject(&cls->type) : nullptr; }),
+    INTERNAL("System.Reflection.Module::GetHINSTANCE", (Object*) -> iptr { return -1; }),
+    INTERNAL("System.Reflection.Module::GetGuidInternal", (Object* module) -> Object* {
+        u8 b[16] = {};
+        if (const u8* const guid = imageOf(module)->guid()) memcpy(b, guid, 16);
+        return newString(format("%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", b[3], b[2], b[1], b[0], b[5], b[4], b[7], b[6], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]));
+    }),
+    INTERNAL("System.Reflection.ParameterInfo::GetTypeModifiers", (Object*, bool) -> Object* { return newArray(known.type, 0); }),
     INTERNAL("System.Reflection.RuntimeModule::get_MetadataToken", (Object*) -> u32 { return 1; }),
     INTERNAL("System.Reflection.RuntimeModule::GetMDStreamVersion", (Image*) -> i32 { return 0x20000; }),
     INTERNAL("System.Reflection.RuntimeModule::InternalGetTypes", (Image* image) -> Object* { return allTypes(image, false); }),

@@ -193,6 +193,8 @@ Field* fieldOf(Class* cls, const char* name) {
     if (!field || !needLayout(field->parent)) fatal("the class library has no %s.%s", nameOf(cls).c_str(), name);
     return field;
 }
+// Class libraries of different years name the same field in two ways.
+Field* eitherField(Class* cls, const char* name, const char* older) { return fieldOf(cls, findField(cls, name) ? name : older); }
 Method* constructorOf(Class* cls, std::initializer_list<Class*> parameters) {
     if (!needMethods(cls)) return nullptr;
     for (Method* const method : cls->methods) {

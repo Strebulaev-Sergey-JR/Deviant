@@ -274,6 +274,12 @@ const Internal internals[] = {
     INTERNAL("System.Diagnostics.Process::GetProcesses_internal", () -> Array* { return allProcesses(); }),
     INTERNAL("System.Diagnostics.Process::ProcessName_icall", (iptr process) -> Object* { return nameOfProcess(of(process)); }),
     INTERNAL("System.Diagnostics.Process::GetModules_icall", (Object*, iptr process) -> Array* { return modulesOf(of(process)); }),
+    INTERNAL("System.Diagnostics.Process::ProcessName_internal", (iptr process) -> Object* { return nameOfProcess(of(process)); }),
+    INTERNAL("System.Diagnostics.Process::GetModules_internal", (Object*, iptr process) -> Array* { return modulesOf(of(process)); }),
+    INTERNAL("System.Diagnostics.FileVersionInfo::GetVersionInfo_internal", (Object* self, String* path) -> void {
+        describeFile(self, wide(path->chars));
+        set(self, "filename", static_cast<Object*>(path));
+    }),
     INTERNAL("System.Diagnostics.Process::GetProcessData", (i32 id, i32 kind, i32* error) -> i64 { return dataOf(id, kind, error); }),
     INTERNAL("System.Diagnostics.Process::MainWindowHandle_icall", (i32 id) -> iptr { return reinterpret_cast<iptr>(mainWindowOf(DWORD(id))); }),
     INTERNAL("System.Diagnostics.Process::CreateProcess_internal", (Object* wanted, iptr in, iptr out, iptr errors, Started* started) -> bool { return startWith(wanted, in, out, errors, started); }),

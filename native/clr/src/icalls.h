@@ -32,6 +32,7 @@ void addNetInternals();
 void addProcessInternals();
 void addFileInternals();
 void addSystemInternals();
+void addOlderInternals();
 extern const void* unityTls;                                    // what the player lends to those who speak to servers
 
 // The value a field starts with, as it lies in the file.

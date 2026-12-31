@@ -226,6 +226,8 @@ template <class T> T get(Object* object, Field* field) { return object->at<T>(fi
 Field* fieldOf(Class* cls, const char* name);              // ends the program when it is not there
 // A field of a class of the library by its name, looked up once.
 #define CLR_FIELD(cls, name) ([&]() -> Field* { static Field* const field = fieldOf(cls, name); return field; }())
+Field* eitherField(Class* cls, const char* name, const char* older);
+#define CLR_EITHER(cls, name, older) ([&]() -> Field* { static Field* const field = eitherField(cls, name, older); return field; }())
 
 void start(const char* library);                           // the class library's folder
 bool started();
