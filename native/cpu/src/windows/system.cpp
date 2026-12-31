@@ -165,7 +165,7 @@ uint64_t freeMemory() {
 namespace {
 
 struct Bell { HANDLE semaphore; LONG waiting; };
-constinit Bell bells[64];
+constinit Bell bells[64] = {};
 Bell& bellOf(const uint32_t* value) { return bells[(reinterpret_cast<uintptr_t>(value) >> 2) % 64]; }
 
 // Made when it is first waited on. Nothing if there is no room for one.
