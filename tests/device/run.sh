@@ -172,10 +172,17 @@ if [ "${ONLY:-}" = own ]; then
     ask() { # the same to the app as it runs
         as_app "rm -f files/own.txt"
         on "am start -n $package/.OwnTestActivity $1" >/dev/null
+        local answered=0
         for _ in $(seq 60); do
-            as_app "cat files/own.txt" 2>/dev/null | grep -qE 'done|failed' && break
+            as_app "cat files/own.txt" 2>/dev/null | grep -qE 'done|failed' && { answered=1; break; }
             sleep 2
         done
+        # Without an answer every later step would wait as long again, until the job is out of time.
+        if [ $answered = 0 ]; then
+            say "FAIL the app did not write files/own.txt when asked: $1"
+            device logcat -d | tail -500 > "$results/own-device.txt"
+            exit 1
+        fi
         as_app "cat files/own.txt" | tr -d '\r' | tee "$results/own.txt"
     }
     number() { sed -n 's/^game \(-[0-9]*\) deleted=false installed=true.*/\1/p' "$results/own.txt" | head -1; }
@@ -248,13 +255,16 @@ if [ "${ONLY:-}" = own ]; then
     if grep -qE 'Nsis Game|Msi Game' "$results/own-links.txt"; then say "FAIL the links are gone"; failed=1; else say "PASS the links are gone"; fi
 
     say "a torrent from a seeder on this machine, stopped in the middle"
-    command -v aria2c >/dev/null || sudo apt-get install -y -qq aria2 mktorrent >/dev/null
+    # One by one: runners come with aria2c, not with mktorrent.
+    command -v aria2c >/dev/null || sudo apt-get install -y -qq aria2 >/dev/null
+    command -v mktorrent >/dev/null || sudo apt-get install -y -qq mktorrent >/dev/null
     seed=$(mktemp -d)
     mkdir -p "$seed/Torrent Game"
     (cat "$programs/window.exe"; echo torrent) > "$seed/Torrent Game/window.exe"
     head -c 30M /dev/urandom > "$seed/Torrent Game/data.bin"
     (cd "$seed" && mktorrent -l 18 -o game.torrent "Torrent Game" >/dev/null)
     hash=$(aria2c -S "$seed/game.torrent" | sed -n 's/^Info Hash: //p')
+    [ -n "$hash" ] || { say "FAIL no torrent could be made to seed"; exit 1; }
     host=$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')
     aria2c -d "$seed" -V --seed-ratio=0.0 --listen-port=6881 --enable-dht=false --bt-enable-lpd=false \
         --max-overall-upload-limit=1M "$seed/game.torrent" > "$results/seeder.log" 2>&1 &
