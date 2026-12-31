@@ -671,7 +671,7 @@ open_settings() {
 launch_test() {
     open_settings
     local fold unfolded=
-    for _ in $(seq 10); do
+    for _ in $(seq 20); do
         page
         at=$(middle 'text="Game launch test"')
         [ -n "$at" ] && break
