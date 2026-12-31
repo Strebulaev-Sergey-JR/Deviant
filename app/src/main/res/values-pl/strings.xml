@@ -880,4 +880,19 @@
     <string name="survey_ready">Zebrane strony: %1$d z %2$d, %3$s. Poniżej wszystko, co zostanie wysłane.</string>
     <string name="survey_nothing">Nie udało się zebrać żadnej strony. Sprawdź internet i spróbuj ponownie.</string>
     <string name="survey_talking">Najpierw zakończ rozmowę.</string>
+    <string name="mods">Mody</string>
+    <string name="mods_note">Dodaj zmiany do gry z pliku zip</string>
+    <string name="mods_none">Nie ma jeszcze modów. Zapisz plik zip moda na tym telefonie i dodaj go tutaj.</string>
+    <string name="mods_add">Dodaj z pliku</string>
+    <string name="mods_on">%1$s: włączony</string>
+    <string name="mods_off">%1$s: wyłączony</string>
+    <string name="mods_turn_on">Włącz</string>
+    <string name="mods_turn_off">Wyłącz</string>
+    <string name="mods_remove">Usuń</string>
+    <string name="mods_working">Praca nad modem…</string>
+    <string name="mods_done">Gotowe. Mody zadziałają po uruchomieniu gry.</string>
+    <string name="mods_failed">Nie udało się zmienić moda.</string>
+    <string name="mods_not_archive">Tego pliku nie można otworzyć jako moda. Wybierz plik zip.</string>
+    <string name="mods_needs_loader">Ten mod wymaga programu ładującego mody, np. BepInEx. Najpierw dodaj go albo wybierz plik, który go zawiera.</string>
+    <string name="mods_empty">W tym pliku nie ma nic do dodania.</string>
 </resources>

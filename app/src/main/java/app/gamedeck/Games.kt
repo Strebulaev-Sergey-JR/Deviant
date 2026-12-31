@@ -151,6 +151,9 @@ object Games {
 
     /** With [keep], what the game saved in its own folder stays on the phone and comes back with the next download. */
     fun delete(context: Context, appId: Int, keep: Boolean = true, replaced: Boolean = false) {
+        // A copy that another takes the place of keeps its mods. Otherwise they go first, and are not
+        // taken for what the game has saved.
+        if (!replaced) Mods.forget(context, appId)
         if (keep) putBy(context, appId) else kept(context, appId).deleteRecursively()
         // Saves that Steam brought to its cloud from the game's folder must not count as removed by the game.
         SteamAccount.root(context).listFiles().orEmpty().forEach { SaveSync.forget(File(it, "$appId/saves"), "%gameinstall%") }

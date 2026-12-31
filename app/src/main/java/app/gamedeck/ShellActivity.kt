@@ -615,6 +615,7 @@ class ShellActivity : Activity() {
             return
         }
         if (own.picked(requestCode, resultCode, data)) return
+        if (ModsDialog.picked(this, requestCode, resultCode, data)) return
         asks.chosen(requestCode, resultCode, data)
         ReportDialog.picked(this, requestCode, resultCode, data)
     }

@@ -9,6 +9,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.os.SystemClock
+import app.gamedeck.Mods
 import app.gamedeck.Games
 import app.gamedeck.R
 import app.gamedeck.Phone
@@ -251,6 +252,7 @@ object Report {
         section("Speed", Pace.told(context, PACE_LINES))
         // What our engine for C# says: how long collections stop the game, and what they hold.
         section("C#", log?.let { file -> tail(file, SCRIPT_LINES, 300) { it.startsWith(SCRIPTS) } }.orEmpty().map { "  " + it.removePrefix(SCRIPTS) })
+        section("Mods", Mods.report(context, started.substringBefore('\n').toIntOrNull() ?: 0))
         // For a game that stands still this tells most, so it comes before all that is long.
         section("Running", running())
         // What Deviant's own parts have to say, first of all what they cannot do.

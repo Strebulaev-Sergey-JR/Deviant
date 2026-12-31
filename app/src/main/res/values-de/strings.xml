@@ -880,4 +880,19 @@
     <string name="survey_ready">Erfasste Seiten: %1$d von %2$d, %3$s. Unten steht alles, was gesendet wird.</string>
     <string name="survey_nothing">Keine Seite konnte erfasst werden. Prüfe das Internet und versuche es erneut.</string>
     <string name="survey_talking">Beende zuerst den Anruf.</string>
+    <string name="mods">Mods</string>
+    <string name="mods_note">Änderungen aus einer Zip-Datei zum Spiel hinzufügen</string>
+    <string name="mods_none">Noch keine Mods. Speichere die Zip-Datei des Mods auf diesem Handy und füge sie hier hinzu.</string>
+    <string name="mods_add">Aus Datei hinzufügen</string>
+    <string name="mods_on">%1$s: an</string>
+    <string name="mods_off">%1$s: aus</string>
+    <string name="mods_turn_on">Einschalten</string>
+    <string name="mods_turn_off">Ausschalten</string>
+    <string name="mods_remove">Entfernen</string>
+    <string name="mods_working">Mod wird bearbeitet…</string>
+    <string name="mods_done">Fertig. Mods wirken beim Start des Spiels.</string>
+    <string name="mods_failed">Der Mod konnte nicht geändert werden.</string>
+    <string name="mods_not_archive">Diese Datei lässt sich nicht als Mod öffnen. Wähle eine Zip-Datei.</string>
+    <string name="mods_needs_loader">Dieser Mod braucht einen Mod-Loader wie BepInEx. Füge zuerst den Loader hinzu oder wähle eine Datei, die ihn enthält.</string>
+    <string name="mods_empty">In dieser Datei gibt es nichts hinzuzufügen.</string>
 </resources>
