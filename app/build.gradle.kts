@@ -97,6 +97,10 @@ abstract class CSharp : DefaultTask() {
         for (name in listOf("mono-2.0-bdwgc.dll", "clr-prepare.exe")) {
             temporaryDir.resolve(name).copyTo(output.file("clr/$name").get().asFile, overwrite = true)
         }
+        // The engine of 32-bit games.
+        val x86 = temporaryDir.resolve("i386")
+        commands.exec { commandLine(script.get().asFile.path, "windows32", x86.path) }
+        x86.resolve("mono-2.0-bdwgc.dll").copyTo(output.file("clr/i386/mono-2.0-bdwgc.dll").get().asFile, overwrite = true)
     }
 }
 

@@ -57,6 +57,12 @@ void* moved(void* from, size_t size) {
     return made;
 }
 
+// Its functions are stdcall where that is another thing than cdecl, on 32-bit Windows.
+#ifdef _WIN32
+#define COM __stdcall
+#else
+#define COM
+#endif
 // An object of COM begins with its table, whose first three entries are the same for all of them.
 template <class F> F ofUnknown(void* object, int entry) {
     if (!object) raiseNull("pUnk");
@@ -64,16 +70,16 @@ template <class F> F ofUnknown(void* object, int entry) {
 }
 
 const Internal all[] = {
-    INTERNAL("System.Runtime.InteropServices.Marshal::QueryInterfaceInternal", (void* object, const void* wanted, void** found) -> i32 { return ofUnknown<i32 (*)(void*, const void*, void**)>(object, 0)(object, wanted, found); }),
-    INTERNAL("System.Runtime.InteropServices.Marshal::AddRefInternal", (void* object) -> i32 { return ofUnknown<i32 (*)(void*)>(object, 1)(object); }),
-    INTERNAL("System.Runtime.InteropServices.Marshal::ReleaseInternal", (void* object) -> i32 { return ofUnknown<i32 (*)(void*)>(object, 2)(object); }),
+    INTERNAL("System.Runtime.InteropServices.Marshal::QueryInterfaceInternal", (void* object, const void* wanted, void** found) -> i32 { return ofUnknown<i32 (COM *)(void*, const void*, void**)>(object, 0)(object, wanted, found); }),
+    INTERNAL("System.Runtime.InteropServices.Marshal::AddRefInternal", (void* object) -> i32 { return ofUnknown<i32 (COM *)(void*)>(object, 1)(object); }),
+    INTERNAL("System.Runtime.InteropServices.Marshal::ReleaseInternal", (void* object) -> i32 { return ofUnknown<i32 (COM *)(void*)>(object, 2)(object); }),
     INTERNAL("System.Runtime.InteropServices.Marshal::AllocCoTaskMem", (i32 size) -> void* { return allocated(size_t(size)); }),
-    INTERNAL("System.Runtime.InteropServices.Marshal::AllocCoTaskMemSize", (u64 size) -> void* { return allocated(size); }),
-    INTERNAL("System.Runtime.InteropServices.Marshal::AllocHGlobal", (i64 size) -> void* { return allocated(size_t(size)); }),
+    INTERNAL("System.Runtime.InteropServices.Marshal::AllocCoTaskMemSize", (uptr size) -> void* { return allocated(size); }),
+    INTERNAL("System.Runtime.InteropServices.Marshal::AllocHGlobal", (iptr size) -> void* { return allocated(size_t(size)); }),
     INTERNAL("System.Runtime.InteropServices.Marshal::FreeCoTaskMem", (void* at) -> void { sys::freeNative(at); }),
     INTERNAL("System.Runtime.InteropServices.Marshal::FreeHGlobal", (void* at) -> void { sys::freeNative(at); }),
     INTERNAL("System.Runtime.InteropServices.Marshal::ReAllocCoTaskMem", (void* at, i32 size) -> void* { return moved(at, size_t(size)); }),
-    INTERNAL("System.Runtime.InteropServices.Marshal::ReAllocHGlobal", (void* at, i64 size) -> void* { return moved(at, size_t(size)); }),
+    INTERNAL("System.Runtime.InteropServices.Marshal::ReAllocHGlobal", (void* at, iptr size) -> void* { return moved(at, size_t(size)); }),
     INTERNAL("System.Runtime.InteropServices.Marshal::FreeBSTR", (u8* at) -> void { if (at) sys::freeNative(at - 8); }),
     INTERNAL("System.Runtime.InteropServices.Marshal::BufferToBSTR", (const char16* chars, i32 length) -> void* { return bstr(chars, size_t(length)); }),
     INTERNAL("System.Runtime.InteropServices.Marshal::PtrToStringBSTR", (const u8* at) -> Object* {
@@ -105,9 +111,9 @@ const Internal all[] = {
         return made;
     }),
     INTERNAL("System.Runtime.InteropServices.Marshal::SizeOf", (Object* type) -> i32 { return i32(layoutOf(typeFrom(type)->cls).size); }),
-    INTERNAL("System.Runtime.InteropServices.Marshal::OffsetOf", (Object* type, String* name) -> i64 {
+    INTERNAL("System.Runtime.InteropServices.Marshal::OffsetOf", (Object* type, String* name) -> iptr {
         const std::string wanted = text(name);
-        for (const NativeField& field : layoutOf(typeFrom(type)->cls).fields) if (wanted == field.field->name) return field.at;
+        for (const NativeField& field : layoutOf(typeFrom(type)->cls).fields) if (wanted == field.field->name) return iptr(field.at);
         raise("ArgumentException", kept("Field passed in is not a marshaled member of the type " + nameOf(typeFrom(type)->cls)));
     }),
     INTERNAL("System.Runtime.InteropServices.Marshal::StructureToPtr", (Object* object, void* to, bool destroy) -> void {
@@ -135,7 +141,7 @@ const Internal all[] = {
         needMethods(cls);
         for (Method* const method : cls->methods) if (method->isPInvoke()) resolveNative(method);
     }),
-    INTERNAL("System.Runtime.InteropServices.Marshal::UnsafeAddrOfPinnedArrayElement", (Array* array, i32 at) -> void* { return array ? array->data + i64(at) * array->cls()->elementSize : nullptr; }),
+    INTERNAL("System.Runtime.InteropServices.Marshal::UnsafeAddrOfPinnedArrayElement", (Array* array, i32 at) -> void* { return array ? array->data + iptr(at) * array->cls()->elementSize : nullptr; }),
     INTERNAL("System.Runtime.InteropServices.Marshal::GetDelegateForFunctionPointerInternal", (void* function, Object* type) -> Object* { return delegateFor(function, typeFrom(type)->cls); }),
     INTERNAL("System.Runtime.InteropServices.Marshal::GetFunctionPointerForDelegateInternal", (Object* delegate) -> void* { return functionFor(delegate); }),
     INTERNAL("System.Runtime.InteropServices.Marshal::IsComObject", (Object*) -> bool { return false; }),

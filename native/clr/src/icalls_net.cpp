@@ -146,7 +146,7 @@ bool sendFile(Socket socket, String* name, Array* before, Array* after, i32 flag
 
 i64 handleOf(Object* socket) {
     Object* const handle = get<Object*>(socket, fieldOf(socket->cls(), "m_Handle"));
-    return handle ? get<i64>(handle, CLR_FIELD(KNOWN("System.Runtime.InteropServices", "SafeHandle"), "handle")) : -1;
+    return handle ? get<iptr>(handle, CLR_FIELD(KNOWN("System.Runtime.InteropServices", "SafeHandle"), "handle")) : -1;
 }
 i32 watchFor(std::vector<Watch>& all, i32 microseconds) {
     const u64 begun = sys::ticks();
@@ -396,45 +396,45 @@ bool hostByAddress(String* address, Object** real, Object** aliases, Object** ad
 #define SOCKET(name, ...) BOTH("System.Net.Sockets.Socket", name, __VA_ARGS__)
 
 const Internal internals[] = {
-    INTERNAL("System.Net.Sockets.Socket::Socket_internal", (Object*, i32 family, i32 type, i32 protocol, i32* error) -> i64 { return newSocket(family, type, protocol, error); }),
-    INTERNAL("System.Net.Sockets.Socket::Socket_icall", (i32 family, i32 type, i32 protocol, i32* error) -> i64 { return newSocket(family, type, protocol, error); }),
-    SOCKET("Close", (i64 socket, i32* error) -> void { removeJobs(socket); *error = result(close(socket)); }),
-    SOCKET("Blocking", (i64 socket, bool on, i32* error) -> void { *error = result(setBlocking(socket, on)); }),
-    SOCKET("Available", (i64 socket, i32* error) -> i32 { u32 bytes = 0; *error = result(available(socket, &bytes)); return *error ? 0 : i32(bytes); }),
-    SOCKET("Bind", (i64 socket, Object* address, i32* error) -> void { Address to; if (!(*error = read(address, to))) *error = result(bind(socket, to.data, to.size)); }),
-    SOCKET("Listen", (i64 socket, i32 most, i32* error) -> void { *error = result(listen(socket, most)); }),
-    SOCKET("Accept", (i64 socket, i32* error, bool blocking) -> i64 { return acceptOne(socket, error, blocking); }),
-    SOCKET("Connect", (i64 socket, Object* address, i32* error, bool blocking) -> void { connectTo(socket, address, error, blocking); }),
-    SOCKET("Disconnect", (i64 socket, bool reuse, i32* error) -> void { *error = result(disconnect(socket, reuse)); }),
-    SOCKET("Shutdown", (i64 socket, i32 how, i32* error) -> void { *error = result(shutdown(socket, how)); }),
-    SOCKET("LocalEndPoint", (i64 socket, i32, i32* error) -> Object* { Address own; *error = result(addressOf(socket, false, own.data, &own.size)); return *error ? nullptr : addressObject(own, error); }),
-    SOCKET("RemoteEndPoint", (i64 socket, i32, i32* error) -> Object* { Address other; *error = result(addressOf(socket, true, other.data, &other.size)); return *error ? nullptr : addressObject(other, error); }),
-    SOCKET("Receive", (i64 socket, u8* to, i32 count, i32 flags, i32* error, bool blocking) -> i32 { const Piece piece{u32(count), to}; return receiveInto(socket, &piece, 1, flags, nullptr, error, blocking); }),
-    INTERNAL("System.Net.Sockets.Socket::Receive_internal(intptr,System.Net.Sockets.Socket/WSABUF*,int,System.Net.Sockets.SocketFlags,int&,bool)", (i64 socket, const Piece* pieces, i32 count, i32 flags, i32* error, bool blocking) -> i32 { return receiveInto(socket, pieces, count, flags, nullptr, error, blocking); }),
-    INTERNAL("System.Net.Sockets.Socket::Receive_array_icall", (i64 socket, const Piece* pieces, i32 count, i32 flags, i32* error, bool blocking) -> i32 { return receiveInto(socket, pieces, count, flags, nullptr, error, blocking); }),
-    SOCKET("ReceiveFrom", (i64 socket, u8* to, i32 count, i32 flags, Object** address, i32* error, bool blocking) -> i32 {
+    INTERNAL("System.Net.Sockets.Socket::Socket_internal", (Object*, i32 family, i32 type, i32 protocol, i32* error) -> iptr { return iptr(newSocket(family, type, protocol, error)); }),
+    INTERNAL("System.Net.Sockets.Socket::Socket_icall", (i32 family, i32 type, i32 protocol, i32* error) -> iptr { return iptr(newSocket(family, type, protocol, error)); }),
+    SOCKET("Close", (iptr socket, i32* error) -> void { removeJobs(socket); *error = result(close(socket)); }),
+    SOCKET("Blocking", (iptr socket, bool on, i32* error) -> void { *error = result(setBlocking(socket, on)); }),
+    SOCKET("Available", (iptr socket, i32* error) -> i32 { u32 bytes = 0; *error = result(available(socket, &bytes)); return *error ? 0 : i32(bytes); }),
+    SOCKET("Bind", (iptr socket, Object* address, i32* error) -> void { Address to; if (!(*error = read(address, to))) *error = result(bind(socket, to.data, to.size)); }),
+    SOCKET("Listen", (iptr socket, i32 most, i32* error) -> void { *error = result(listen(socket, most)); }),
+    SOCKET("Accept", (iptr socket, i32* error, bool blocking) -> iptr { return iptr(acceptOne(socket, error, blocking)); }),
+    SOCKET("Connect", (iptr socket, Object* address, i32* error, bool blocking) -> void { connectTo(socket, address, error, blocking); }),
+    SOCKET("Disconnect", (iptr socket, bool reuse, i32* error) -> void { *error = result(disconnect(socket, reuse)); }),
+    SOCKET("Shutdown", (iptr socket, i32 how, i32* error) -> void { *error = result(shutdown(socket, how)); }),
+    SOCKET("LocalEndPoint", (iptr socket, i32, i32* error) -> Object* { Address own; *error = result(addressOf(socket, false, own.data, &own.size)); return *error ? nullptr : addressObject(own, error); }),
+    SOCKET("RemoteEndPoint", (iptr socket, i32, i32* error) -> Object* { Address other; *error = result(addressOf(socket, true, other.data, &other.size)); return *error ? nullptr : addressObject(other, error); }),
+    SOCKET("Receive", (iptr socket, u8* to, i32 count, i32 flags, i32* error, bool blocking) -> i32 { const Piece piece{u32(count), to}; return receiveInto(socket, &piece, 1, flags, nullptr, error, blocking); }),
+    INTERNAL("System.Net.Sockets.Socket::Receive_internal(intptr,System.Net.Sockets.Socket/WSABUF*,int,System.Net.Sockets.SocketFlags,int&,bool)", (iptr socket, const Piece* pieces, i32 count, i32 flags, i32* error, bool blocking) -> i32 { return receiveInto(socket, pieces, count, flags, nullptr, error, blocking); }),
+    INTERNAL("System.Net.Sockets.Socket::Receive_array_icall", (iptr socket, const Piece* pieces, i32 count, i32 flags, i32* error, bool blocking) -> i32 { return receiveInto(socket, pieces, count, flags, nullptr, error, blocking); }),
+    SOCKET("ReceiveFrom", (iptr socket, u8* to, i32 count, i32 flags, Object** address, i32* error, bool blocking) -> i32 {
         Address from;
         const Piece piece{u32(count), to};
         const i32 got = receiveInto(socket, &piece, 1, flags, &from, error, blocking);
         if (!*error) store(address, from.size > 0 ? addressObject(from, error) : nullptr);
         return got;
     }),
-    SOCKET("Send", (i64 socket, u8* from, i32 count, i32 flags, i32* error, bool blocking) -> i32 { const Piece piece{u32(count), from}; return sendFrom(socket, &piece, 1, flags, nullptr, error, blocking); }),
-    INTERNAL("System.Net.Sockets.Socket::Send_internal(intptr,System.Net.Sockets.Socket/WSABUF*,int,System.Net.Sockets.SocketFlags,int&,bool)", (i64 socket, const Piece* pieces, i32 count, i32 flags, i32* error, bool blocking) -> i32 { return sendFrom(socket, pieces, count, flags, nullptr, error, blocking); }),
-    INTERNAL("System.Net.Sockets.Socket::Send_array_icall", (i64 socket, const Piece* pieces, i32 count, i32 flags, i32* error, bool blocking) -> i32 { return sendFrom(socket, pieces, count, flags, nullptr, error, blocking); }),
-    SOCKET("SendTo", (i64 socket, u8* from, i32 count, i32 flags, Object* address, i32* error, bool blocking) -> i32 {
+    SOCKET("Send", (iptr socket, u8* from, i32 count, i32 flags, i32* error, bool blocking) -> i32 { const Piece piece{u32(count), from}; return sendFrom(socket, &piece, 1, flags, nullptr, error, blocking); }),
+    INTERNAL("System.Net.Sockets.Socket::Send_internal(intptr,System.Net.Sockets.Socket/WSABUF*,int,System.Net.Sockets.SocketFlags,int&,bool)", (iptr socket, const Piece* pieces, i32 count, i32 flags, i32* error, bool blocking) -> i32 { return sendFrom(socket, pieces, count, flags, nullptr, error, blocking); }),
+    INTERNAL("System.Net.Sockets.Socket::Send_array_icall", (iptr socket, const Piece* pieces, i32 count, i32 flags, i32* error, bool blocking) -> i32 { return sendFrom(socket, pieces, count, flags, nullptr, error, blocking); }),
+    SOCKET("SendTo", (iptr socket, u8* from, i32 count, i32 flags, Object* address, i32* error, bool blocking) -> i32 {
         Address to;
         if ((*error = read(address, to))) return 0;
         const Piece piece{u32(count), from};
         return sendFrom(socket, &piece, 1, flags, &to, error, blocking);
     }),
-    SOCKET("SendFile", (i64 socket, String* name, Array* before, Array* after, i32 flags, i32* error, bool blocking) -> bool { return sendFile(socket, name, before, after, flags, error, blocking); }),
-    SOCKET("Poll", (i64 socket, i32 mode, i32 microseconds, i32* error) -> bool { return pollOne(socket, mode, microseconds, error); }),
+    SOCKET("SendFile", (iptr socket, String* name, Array* before, Array* after, i32 flags, i32* error, bool blocking) -> bool { return sendFile(socket, name, before, after, flags, error, blocking); }),
+    SOCKET("Poll", (iptr socket, i32 mode, i32 microseconds, i32* error) -> bool { return pollOne(socket, mode, microseconds, error); }),
     SOCKET("Select", (Array** sockets, i32 microseconds, i32* error) -> void { select(sockets, microseconds, error); }),
-    SOCKET("GetSocketOption_obj", (i64 socket, i32 level, i32 name, Object** out, i32* error) -> void { optionObject(socket, level, name, out, error); }),
-    SOCKET("GetSocketOption_arr", (i64 socket, i32 level, i32 name, Array** out, i32* error) -> void { optionBytes(socket, level, name, *out, error); }),
-    SOCKET("SetSocketOption", (i64 socket, i32 level, i32 name, Object* object, Array* bytes, i32 value, i32* error) -> void { setOptionTo(socket, level, name, object, bytes, value, error); }),
-    SOCKET("IOControl", (i64 socket, i32 code, Array* in, Array* out, i32* error) -> i32 { return controlWith(socket, code, in, out, error); }),
+    SOCKET("GetSocketOption_obj", (iptr socket, i32 level, i32 name, Object** out, i32* error) -> void { optionObject(socket, level, name, out, error); }),
+    SOCKET("GetSocketOption_arr", (iptr socket, i32 level, i32 name, Array** out, i32* error) -> void { optionBytes(socket, level, name, *out, error); }),
+    SOCKET("SetSocketOption", (iptr socket, i32 level, i32 name, Object* object, Array* bytes, i32 value, i32* error) -> void { setOptionTo(socket, level, name, object, bytes, value, error); }),
+    SOCKET("IOControl", (iptr socket, i32 code, Array* in, Array* out, i32* error) -> i32 { return controlWith(socket, code, in, out, error); }),
     INTERNAL("System.Net.Sockets.Socket::cancel_blocking_socket_operation", (Object* thread) -> void {
         if (Thread* const other = threadOf(get<Object*>(thread, CLR_FIELD(known.thread, "internal_thread")))) other->socketClosed = true;
     }),
@@ -445,11 +445,11 @@ const Internal internals[] = {
     BOTH("System.Net.Dns", "GetHostByAddr", (String* address, Object** real, Object** aliases, Object** addresses, i32 hint) -> bool { return hostByAddress(address, real, aliases, addresses, hint); }),
     BOTH("System.Net.Dns", "GetHostName", (Object** name) -> bool { store(name, static_cast<Object*>(newString(ownName()))); return true; }),
     // Who asks, for servers that want to know.
-    INTERNAL("System.Security.Principal.WindowsIdentity::GetCurrentToken", () -> i64 { return sys::rights::ownToken(); }),
-    INTERNAL("System.Security.Principal.WindowsIdentity::GetTokenName", (i64 token) -> Object* { const std::u16string name = sys::rights::userOf(token); return newString(name.data(), name.size()); }),
-    INTERNAL("System.Security.Principal.WindowsImpersonationContext::DuplicateToken", (i64 token) -> i64 { return sys::rights::copyToken(token); }),
-    INTERNAL("System.Security.Principal.WindowsImpersonationContext::CloseToken", (i64 token) -> bool { return sys::rights::closeToken(token); }),
-    INTERNAL("System.Security.Principal.WindowsImpersonationContext::SetCurrentToken", (i64 token) -> bool { return sys::rights::actAs(token); }),
+    INTERNAL("System.Security.Principal.WindowsIdentity::GetCurrentToken", () -> iptr { return iptr(sys::rights::ownToken()); }),
+    INTERNAL("System.Security.Principal.WindowsIdentity::GetTokenName", (iptr token) -> Object* { const std::u16string name = sys::rights::userOf(token); return newString(name.data(), name.size()); }),
+    INTERNAL("System.Security.Principal.WindowsImpersonationContext::DuplicateToken", (iptr token) -> iptr { return iptr(sys::rights::copyToken(token)); }),
+    INTERNAL("System.Security.Principal.WindowsImpersonationContext::CloseToken", (iptr token) -> bool { return sys::rights::closeToken(token); }),
+    INTERNAL("System.Security.Principal.WindowsImpersonationContext::SetCurrentToken", (iptr token) -> bool { return sys::rights::actAs(token); }),
     INTERNAL("System.Security.Principal.WindowsImpersonationContext::RevertToSelf", () -> bool { return sys::rights::actAsOneself(); }),
     INTERNAL("Mono.Security.Cryptography.KeyPairPersistence::_CanSecure", (const char16* path) -> bool { return sys::rights::canProtect(path); }),
     INTERNAL("Mono.Security.Cryptography.KeyPairPersistence::_ProtectUser", (const char16* path) -> bool { return sys::rights::protect(path, false); }),
@@ -457,8 +457,8 @@ const Internal internals[] = {
     INTERNAL("Mono.Security.Cryptography.KeyPairPersistence::_IsUserProtected", (const char16* path) -> bool { return sys::rights::isProtected(path, false); }),
     INTERNAL("Mono.Security.Cryptography.KeyPairPersistence::_IsMachineProtected", (const char16* path) -> bool { return sys::rights::isProtected(path, true); }),
 
-    INTERNAL("System.IOSelector::Add", (i64 socket, Object* job) -> void { addJob(socket, job); }),
-    INTERNAL("System.IOSelector::Remove", (i64 socket) -> void { removeJobs(socket); }),
+    INTERNAL("System.IOSelector::Add", (iptr socket, Object* job) -> void { addJob(socket, job); }),
+    INTERNAL("System.IOSelector::Remove", (iptr socket) -> void { removeJobs(socket); }),
 };
 
 } // namespace

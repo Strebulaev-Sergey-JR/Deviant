@@ -95,10 +95,10 @@ const u8* initialData(const Field* field, u32* size) {
 
 GrowingList* newList(const std::vector<void*>& items) {
     // One piece, so that giving back the list gives back everything.
-    auto* const list = static_cast<GrowingList*>(sys::allocateNative(sizeof(GrowingList) + items.size() * 8 + 8));
+    auto* const list = static_cast<GrowingList*>(sys::allocateNative(sizeof(GrowingList) + items.size() * sizeof(void*) + 8));
     list->items = reinterpret_cast<void**>(list + 1);
     list->count = u32(items.size());
-    if (!items.empty()) memcpy(list->items, items.data(), items.size() * 8);
+    if (!items.empty()) memcpy(list->items, items.data(), items.size() * sizeof(void*));
     return list;
 }
 
@@ -144,6 +144,8 @@ i64 wholeOf(El el, const void* at) {
         case El::U2: case El::Char: return *static_cast<const u16*>(at);
         case El::I4: return *static_cast<const i32*>(at);
         case El::U4: return *static_cast<const u32*>(at);
+        case El::I: case El::Ptr: case El::FnPtr: return *static_cast<const iptr*>(at);
+        case El::U: return i64(*static_cast<const uptr*>(at));
         default: return *static_cast<const i64*>(at);
     }
 }
@@ -278,7 +280,7 @@ const Internal arrays[] = {
     INTERNAL("System.Runtime.RuntimeImports::Memmove", (void* to, const void* from, u32 count) -> void { memmove(to, from, count); }),
     INTERNAL("System.Runtime.RuntimeImports::Memmove_wbarrier", (void* to, const void* from, u32 count, Type* type) -> void {
         const bool reference = !type->cls->valueType;
-        const u32 size = reference ? 8 : type->cls->valueSize();
+        const u32 size = reference ? u32(sizeof(void*)) : type->cls->valueSize();
         memmove(to, from, size_t(count) * size);
         if (reference || type->cls->hasPointers) shadeRange(to, type->cls, count);
     }),
@@ -391,7 +393,7 @@ i32 hashValues(Object* object, Array** rest) {
         if (isReference(field.type)) { if (Object* const one = *reinterpret_cast<Object**>(at)) all.add(one); return; }
         const El el = field.type->cls->storage();
         if (el == El::Struct || el == El::Inst || el == El::R4 || el == El::R8) { all.add(box(field.type->cls, at)); return; }
-        const i64 value = wholeOf(el == El::I || el == El::U || el == El::Ptr ? El::I8 : el, at);
+        const i64 value = wholeOf(el, at);
         hash ^= u32(value) ^ u32(u64(value) >> 32 & (value < 0 ? 0 : ~0u));
     });
     all.give(rest);
@@ -587,7 +589,7 @@ const Internal system_[] = {
     INTERNAL("Microsoft.Win32.NativeMethods::GetCurrentProcessId", () -> i32 { return sys::processId(); }),
     INTERNAL("System.CLRConfig::CheckThrowUnobservedTaskExceptions", () -> bool { return false; }),
     INTERNAL("System.Runtime.Versioning.VersioningHelper::GetRuntimeId", () -> i32 { return 1; }),
-    INTERNAL("System.Runtime.InteropServices.RuntimeInformation::GetRuntimeArchitecture", () -> Object* { return newString(sys::WINDOWS ? "x86-64" : "arm64"); }),
+    INTERNAL("System.Runtime.InteropServices.RuntimeInformation::GetRuntimeArchitecture", () -> Object* { return newString(CLR_X86 ? "x86" : sys::WINDOWS ? "x86-64" : "arm64"); }),
     INTERNAL("System.Runtime.InteropServices.RuntimeInformation::GetOSName", () -> Object* { return newString(sys::WINDOWS ? "windows" : "linux"); }),
     INTERNAL("System.Diagnostics.Debugger::IsAttached_internal", () -> bool { return false; }),
     INTERNAL("System.Diagnostics.Debugger::IsLogging", () -> bool { return false; }),
@@ -601,9 +603,9 @@ const Internal system_[] = {
     INTERNAL("System.Security.SecurityManager::set_SecurityEnabled", (bool) -> void {}),
     INTERNAL("System.Security.Policy.Evidence::IsAuthenticodePresent", (Object*) -> bool { return false; }),
     INTERNAL("System.Security.Cryptography.RNGCryptoServiceProvider::RngOpen", () -> bool { return true; }),
-    INTERNAL("System.Security.Cryptography.RNGCryptoServiceProvider::RngInitialize", (const u8*, i64) -> i64 { return 1; }),
-    INTERNAL("System.Security.Cryptography.RNGCryptoServiceProvider::RngGetBytes", (i64 handle, u8* out, i64 count) -> i64 { sys::random(out, size_t(count)); return handle; }),
-    INTERNAL("System.Security.Cryptography.RNGCryptoServiceProvider::RngClose", (i64) -> void {}),
+    INTERNAL("System.Security.Cryptography.RNGCryptoServiceProvider::RngInitialize", (const u8*, iptr) -> iptr { return 1; }),
+    INTERNAL("System.Security.Cryptography.RNGCryptoServiceProvider::RngGetBytes", (iptr handle, u8* out, iptr count) -> iptr { sys::random(out, size_t(count)); return handle; }),
+    INTERNAL("System.Security.Cryptography.RNGCryptoServiceProvider::RngClose", (iptr) -> void {}),
     // 3 is UTF-8. Of Windows the library wants the name, and only when it says so.
     INTERNAL("System.Text.EncodingHelper::InternalCodePage", (i32* page) -> Object* {
         const bool named = *page;

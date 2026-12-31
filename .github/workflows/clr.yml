@@ -75,6 +75,31 @@ jobs:
       - name: Check something large
         if: '!cancelled()'
         run: native/clr/test/large.sh out/large "$PWD/out/clr" --prepare
+  # The engine of 32-bit games, the very library that the app ships, under 32-bit Wine.
+  windows32:
+    concurrency:
+      group: clr-windows32-${{ github.ref }}-${{ inputs.what }}
+      cancel-in-progress: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          path: work
+          key: clr-toolchain-20260721
+      - name: Build, and install Wine and the reference meanwhile
+        run: |
+          ( sudo dpkg --add-architecture i386
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y --no-install-recommends wine wine32:i386 mono-devel mono-mcs mono-runtime libmono-system-core4.0-cil libmono-system4.0-cil libmono-system-xml4.0-cil libmono-system-numerics4.0-cil libmono-system-runtime-serialization4.0-cil libmono-system-xml-linq4.0-cil libmono-system-data4.0-cil > install.log 2>&1 || { tail -50 install.log; exit 1; } ) &
+          installing=$!
+          CLR_WORK=$PWD/work tools/clr.sh windows32 out
+          wait $installing
+      - name: Test under 32-bit Wine
+        run: native/clr/test/windows32.sh out
   # The same with the class library that games bring along.
   unity:
     concurrency:

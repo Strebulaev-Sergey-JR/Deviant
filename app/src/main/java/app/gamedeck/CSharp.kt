@@ -20,9 +20,15 @@ import java.security.MessageDigest
  * translated as the game goes, and what is not there fails when the game gets to it. Only a game
  * that ours does not stand for at all does not start. What is found out holds for this engine and
  * these files of the game.
+ *
+ * Games of 32 bits have a build of the engine of their own. Their code is not translated ahead, as the
+ * check is a 64-bit program: all of it is translated as the game goes.
  */
 object CSharp {
     private const val CHECK = "clr-prepare.exe"
+
+    /** The engine for games of 32 bits, under the folder of the assets and in the one it is unpacked to. */
+    private const val X86 = "i386/${Scripts.ENGINE}"
 
     /** It ends by itself after 45 minutes. */
     private const val LONGEST = 46 * 60_000L
@@ -45,9 +51,10 @@ object CSharp {
 
     @Volatile private var hash: String? = null
 
-    /** Tells one build of the engine from another. */
-    private fun engine(context: Context): String = hash ?: context.assets.open("clr/${Scripts.ENGINE}").use { from ->
-        MessageDigest.getInstance("SHA-1").digest(from.readBytes()).joinToString("") { "%02x".format(it) }
+    /** Tells one build of the engine from another, both of its libraries taken together. */
+    private fun engine(context: Context): String = hash ?: MessageDigest.getInstance("SHA-1").let { digest ->
+        for (name in listOf(Scripts.ENGINE, X86)) context.assets.open("clr/$name").use { digest.update(it.readBytes()) }
+        digest.digest().joinToString("") { "%02x".format(it) }
     }.also { hash = it }
 
     /** The folder of what is known of a game. It begins anew with another engine or other files of the game. */
@@ -88,6 +95,7 @@ object CSharp {
      */
     fun prepare(context: Context, appId: Int, setUp: Boolean, step: (String) -> Unit, left: () -> Boolean) {
         val scripts = scripts(context, appId) ?: return
+        if (scripts.x86) return
         if (setUp) Ready.make(context)
         Ready.alone(context, step) {
             val folder = current(context, appId)
@@ -154,7 +162,7 @@ object CSharp {
             // tells, and games made with Unity where that one only starts them.
             val programs = programs(context, appId)
             if (programs.firstOrNull()?.let(Scripts::foreign) == true || programs.drop(1).any { Scripts.unity(it) && Scripts.foreign(it) }) {
-                refuse(context, "the game needs an engine that ours does not stand for: an older one, one of 32 bits, or .NET")
+                refuse(context, "the game needs an engine that ours does not stand for: an older one, or .NET")
             }
             return null
         }
@@ -173,7 +181,8 @@ object CSharp {
             Log.w("Deviant", "no copy of the saved games of $appId", e)
         }
         val variables = overrides(unpack(context)) + mapOf("CLR_STORE" to Wine.windowsPath(folder), "CLR_REPORT" to "1")
-        return Launch(variables, "Deviant's engine" + found(context, folder))
+        val which = if (scripts.x86) " of 32 bits, which compiles as the game goes" else ""
+        return Launch(variables, "Deviant's engine$which" + found(context, folder))
     }
 
     /** What a report is told beside the engine: nothing for a game that the check found all well with. */
@@ -198,15 +207,17 @@ object CSharp {
         "WINEDLLOVERRIDES" to "${Wine.OVERRIDES};*${Scripts.ENGINE.removeSuffix(".dll")}=b",
     )
 
-    /** The library lies where Wine looks for those of 64-bit PCs, in a folder of its own for each build. */
+    /** The libraries lie where Wine looks for those of 64-bit and of 32-bit PCs, in a folder of its own for each build. */
     private fun unpack(context: Context): File {
         val all = File(context.filesDir, "clr")
         val own = File(all, engine(context))
         all.listFiles().orEmpty().filter { it != own }.forEach { it.deleteRecursively() }
         val libraries = File(own, "x86_64-windows").apply { mkdirs() }
-        for ((name, target) in listOf(CHECK to File(own, CHECK), Scripts.ENGINE to File(libraries, Scripts.ENGINE))) {
+        val libraries32 = File(own, "i386-windows").apply { mkdirs() }
+        val files = listOf(CHECK to File(own, CHECK), Scripts.ENGINE to File(libraries, Scripts.ENGINE), X86 to File(libraries32, Scripts.ENGINE))
+        for ((name, target) in files) {
             if (target.isFile) continue
-            val half = File(own, "$name.new")
+            val half = File(target.parentFile, "${target.name}.new")
             context.assets.open("clr/$name").use { from -> half.outputStream().use { from.copyTo(it) } }
             if (!half.renameTo(target)) throw IOException("$name cannot be put in place")
         }
