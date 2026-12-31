@@ -46,6 +46,8 @@ uint32_t frontOf(I* object, Line* line) {
 }
 
 // Asks the game's half for something only it knows. 0 on a thread of the engine's own, which has no such half.
+// What Windows has for calling into the game, null where it has nothing of the kind.
+void* dispatcher();
 uint32_t ask(Asked function, std::initializer_list<uint32_t> arguments);
 void askThere(uint32_t question);
 
