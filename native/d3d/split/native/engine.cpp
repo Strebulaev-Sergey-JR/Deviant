@@ -175,11 +175,13 @@ void drain(Line& line) {
     uint32_t released;
     {
         const Turn turn(&line);
+        // A command may have the game asked something, and the game may call from there what leads here
+        // again: the commands are being carried out already then.
+        if (line.done) return;
         // First, since the commands that name these are all there already.
         released = line.released.exchange(0, std::memory_order_acquire);
-        const uint32_t used = line.used.load(std::memory_order_relaxed);
         const Handler* const all = handlers();
-        while (line.done < used) {
+        while (line.done < line.used.load(std::memory_order_relaxed)) {
             uint32_t* words = line.words + line.done;
             line.done += (words[0] >> 16) + 1;
             all[words[0] & 0xFFFF](words + 1);
@@ -198,19 +200,61 @@ void drain(Line& line) {
 
 uint32_t question;   // the variable in the game that holds what answers questions
 
+// Does once all that has to work here before a game may be given objects of the engine's: a device, memory
+// that the game can see, a thread of the engine's own, a way back into the game and a surface in a window.
+bool tryOut(HWND window) {
+    if (!dispatcher()) return false;
+    if (!ask(Asked::IsWindow, {addressOf(window)})) return false;
+
+    const HANDLE thread = startThread([](void*) -> DWORD { return 0; }, nullptr, 0);
+    if (!thread) return false;
+    const bool ran = WaitForSingleObject(thread, 5000) == WAIT_OBJECT_0;
+    CloseHandle(thread);
+    if (!ran) return false;
+
+    Device* device = nullptr;
+    if (FAILED(createDevice(nullptr, 0, nullptr, 0, &device)) || !device) return false;
+    bool fine = false;
+    if (auto gpu = Gpu::create()) {
+        VkBuffer buffer = VK_NULL_HANDLE;
+        Memory memory;
+        // Refused when it is mapped where the game cannot see it.
+        const bool mapped = gpu->createBuffer(64 << 10, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, Use::Upload, buffer, memory) && memory.mapped;
+        if (buffer) gpu->vk.DestroyBuffer(gpu->device, buffer, nullptr);
+        gpu->release(memory);
+        VkWin32SurfaceCreateInfoKHR info = {VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR};
+        info.hinstance = GetModuleHandleA(nullptr);
+        info.hwnd = window;
+        VkSurfaceKHR surface = VK_NULL_HANDLE;
+        if (mapped && gpu->vk.CreateWin32SurfaceKHR(gpu->instance, &info, nullptr, &surface) == VK_SUCCESS) {
+            gpu->vk.DestroySurfaceKHR(gpu->instance, surface, nullptr);
+            fine = true;
+        }
+    }
+    device->Release();
+    return fine;
+}
+
 uint64_t connect(uint32_t* words) {
     const Connect& c = *at<Connect>(words[0]);
     if (c.version != VERSION) return 0;
-    // Where the chip's driver cannot be had on this side, the game draws as it does without an engine here.
-    static const bool drawable = [] {
-        Vk vk;
-        return vk.loadGlobal();
-    }();
-    if (!drawable) return 0;
     for (uint32_t i = 0; i <= FAMILIES; i++)
         if (c.methods[i]) tables[i] = c.methods[i];
     question = c.question;
-    return 1;
+    // Tried once for the whole program, whichever library connects first. A fault leaves it at being tried,
+    // which the next one takes for a no.
+    enum : int { UNTRIED, TRYING, WORKS, FAILS };
+    static std::atomic<int> state = UNTRIED;
+    int seen = UNTRIED;
+    if (state.compare_exchange_strong(seen, TRYING)) {
+        seen = tryOut(at<HWND__>(c.window)) ? WORKS : FAILS;
+        state = seen;
+    }
+    for (int waited = 0; seen == TRYING && waited < 500; waited++) {
+        Sleep(10);
+        seen = state;
+    }
+    return seen == WORKS;
 }
 
 // The front of a device, for those who get to know it here.
@@ -362,10 +406,14 @@ uint32_t numberOf(uint32_t variable) {
 
 }  // namespace
 
+void* dispatcher() {
+    static void* const found = reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"wow64.dll"), "Wow64KiUserCallbackDispatcher"));
+    return found;
+}
+
 void askThere(uint32_t it) {
     using Dispatch = NTSTATUS(WINAPI*)(ULONG, void*, ULONG, void**, ULONG*);
-    static const auto dispatch =
-        reinterpret_cast<Dispatch>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"wow64.dll"), "Wow64KiUserCallbackDispatcher")));
+    const auto dispatch = reinterpret_cast<Dispatch>(dispatcher());
     void* nothing = nullptr;
     ULONG size = 0;
     if (dispatch) dispatch(numberOf(question), &it, sizeof it, &nothing, &size);

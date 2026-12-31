@@ -103,15 +103,21 @@ bool connected() {
         USHORT program = 0, processor = 0;
         if (!machines || !machines(GetCurrentProcess(), &program, &processor) || processor != IMAGE_FILE_MACHINE_ARM64) return false;
         answerer = addressOf(reinterpret_cast<void*>(&answer));
-        Connect c = {VERSION, addressOf(&answerer), {}};
+        Connect c = {VERSION, addressOf(&answerer), {}, 0};
         fillTables(c.methods);
         if (misplaced) {
             log("drawn within the game: a list of methods is out of order");
             return false;
         }
+        // The engine tries all it needs before any game gets an object of it; a fault there comes back
+        // as a status, and the game draws within itself.
+        const HWND window = CreateWindowExW(0, L"STATIC", nullptr, WS_POPUP, 0, 0, 16, 16, nullptr, nullptr, nullptr, nullptr);
+        if (!window) return false;
+        c.window = addressOf(window);
         const uint32_t words[] = {addressOf(&c)};
         uint64_t result = 0;
         const NTSTATUS status = call(CONNECT, words, result);
+        DestroyWindow(window);
         log(!status && result ? "drawn by code of the phone's own processor" : "drawn within the game (%#lx)", status);
         if (status || !result) return false;
         // The engine keeps where the methods and the answers are, whatever the game does with this library.
@@ -125,8 +131,11 @@ bool connected() {
 uint64_t cross(uint32_t method, const uint32_t* words) {
     uint64_t result = 0;
     if (const NTSTATUS status = call(method, words, result)) {
-        GD_LOG_SOME("call %u failed: %#lx", method, status);
-        return uint32_t(status);
+        // Windows catches a fault of the engine's and comes back with it. What the engine had locked stays
+        // so, and a failure is no address: the program ends rather than hang or go wrong later.
+        log("the engine failed in call %u (%#lx): the program ends", method, status);
+        TerminateProcess(GetCurrentProcess(), UINT(status));
+        return 0;
     }
     return result;
 }

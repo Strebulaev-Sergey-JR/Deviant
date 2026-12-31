@@ -104,14 +104,14 @@ struct Call {
     uint32_t result;   // where 64 bits of it go
 };
 
-// The two are always built together; a pair that does not fit is not used.
-constexpr uint32_t VERSION = ALL_METHODS * 1000003u + sizeof(Front) * 257 + LINE_WORDS;
-
 struct Connect {
     uint32_t version;
     uint32_t question;               // the variable that holds the address of what answers questions
     uint32_t methods[FAMILIES + 1];  // of each kind of front, 0 for those the library at hand has none of
+    uint32_t window;                 // one that is never shown, to try out whether pictures can be shown in such
 };
+// The two are always built together; a pair that does not fit is not used.
+constexpr uint32_t VERSION = ALL_METHODS * 1000003u + sizeof(Front) * 257 + LINE_WORDS + sizeof(Connect) * 8191;
 // The last of these is for a context that records: none of its commands go into the line.
 constexpr uint32_t RECORDS = FAMILIES;
 

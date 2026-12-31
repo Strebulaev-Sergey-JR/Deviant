@@ -120,6 +120,14 @@ bool Gpu::allocate(const VkMemoryRequirements& needs, Use use, bool alone, VkIma
             vk.FreeMemory(device, chunk->memory, nullptr);
             return false;
         }
+#ifdef GD_APART
+        // A 32-bit game is given addresses in this: none of them may lie where it cannot see.
+        if (reinterpret_cast<uintptr_t>(mapped) + info.allocationSize > 0x100000000ull) {
+            GD_LOG_SOME("memory mapped where a 32-bit game cannot see it: %p", mapped);
+            vk.FreeMemory(device, chunk->memory, nullptr);  // which also unmaps it
+            return false;
+        }
+#endif
         chunk->mapped = static_cast<uint8_t*>(mapped);
     }
     chunk->free[0] = chunk->size;
