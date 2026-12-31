@@ -701,11 +701,38 @@ html.dv .inventory_links > * { float: none !important; margin: 0 !important; }
 /* "More": the menu stays on the screen. */
 html.dv .popup_block, html.dv .popup_block_new { max-width: calc(100vw - 16px) !important; }
 html.dv [id*="inventory"][id*="dropdown"], html.dv .inventory_links .popup_block_new { left: auto !important; right: 8px !important; }
-html.dv .filter_ctn.inventory_filters { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 8px !important; height: auto !important; }
-html.dv .filter_ctn.inventory_filters .filter_label { flex: 1 0 100%; margin: 0 !important; }
-html.dv .filter_ctn.inventory_filters .filter_control_ctn { flex: 1 0 100%; width: auto !important; margin: 0 !important; float: none !important; }
+/* The label, then the search across the screen, then the rest: in the inventory and in a trade. */
+html.dv .filter_ctn { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 8px !important; height: auto !important; overflow: visible !important; }
+html.dv .filter_ctn .filter_label { flex: 1 0 100%; margin: 0 !important; }
+html.dv .filter_ctn .filter_control_ctn { flex: 1 0 100%; width: auto !important; min-width: 0; margin: 0 !important; float: none !important; }
 html.dv input.filter_search_box { width: 100% !important; height: 42px !important; box-sizing: border-box !important; }
 html.dv .filter_tag_button { float: none !important; margin: 0 !important; min-height: 40px; }
+/* "Sell" and its like are drawn of three pictures side by side: one pill instead, its words whole. */
+html.dv .item_market_action_button { display: inline-flex !important; height: auto !important; min-height: 40px; background: var(--dv-accent) !important; border-radius: 999px !important; }
+html.dv .item_market_action_button_edge, html.dv .item_market_action_button_preload { display: none !important; }
+html.dv .item_market_action_button_contents {
+    display: flex !important; align-items: center !important; height: auto !important; padding: 8px 20px !important;
+    background: none !important; color: var(--dv-on-accent) !important; text-shadow: none !important; white-space: normal !important; line-height: 20px !important;
+}
+
+/* ---------------------------------------------------------------- the window of a trade */
+/* Two columns of a wide window: here one under the other, so that both sides are seen whole. */
+html.dv .trade_area .trade_left, html.dv .trade_area .trade_right, html.dv .trade_box, html.dv .trade_box.log > .trade_box_contents,
+html.dv #inventories, html.dv .trade_area .inventory_ctn, html.dv .trade_area .inventory_ctn .inventory_page, html.dv .trade_partner_info_block {
+    float: none !important; width: auto !important; min-width: 0 !important; max-width: 100% !important;
+}
+html.dv #inventories, html.dv .trade_area .inventory_ctn, html.dv .trade_area .inventory_ctn .inventory_page { height: auto !important; }
+/* Which page of items shows is Steam's to say, so only its height is closed under its items. */
+html.dv .trade_area .inventory_page::after, html.dv .trade_item_box::after { content: ""; display: block; clear: both; }
+html.dv .trade_confirmbtn {
+    display: block !important; width: auto !important; height: auto !important; box-sizing: border-box; padding: 12px 16px !important;
+    background: var(--dv-high) !important; border-radius: 999px !important; font-size: 16px !important; line-height: 24px !important; white-space: normal !important;
+}
+html.dv .trade_confirmbtn * { color: var(--dv-text) !important; font-size: 16px !important; line-height: 24px !important; }
+html.dv .trade_confirmbtn.active { background: var(--dv-accent) !important; }
+html.dv .trade_confirmbtn.active * { color: var(--dv-on-accent) !important; }
+html.dv .trade_confirmbtn .cap { display: none !important; }
+
 /* The two sorts of offers, side by side in one shape. */
 html.dv.dv-trades div:has(> a[href*="/tradeoffers/sent"]) { display: flex !important; flex-wrap: nowrap !important; gap: 8px !important; height: auto !important; }
 html.dv.dv-trades div:has(> a[href*="/tradeoffers/sent"]) > a[href*="/tradeoffers"] {
@@ -737,8 +764,22 @@ html.dv-trades .profile_content_inner, html.dv-trades .profile_content_inner :is
 html.dv-trades .profile_small_header_bg, html.dv-trades .profile_small_header_texture { height: auto !important; min-height: 0 !important; }
 
 /* The windows that ask before something is sold or bought stay on the screen, all of them in reach. */
-html.dv .newmodal { max-width: calc(100vw - 16px) !important; box-sizing: border-box !important; }
-html.dv .newmodal_content { max-width: 100% !important; overflow-x: auto !important; box-sizing: border-box !important; }
+/* Steam places them by the size of a wide window. All of a price, a fee and the button that agrees to
+   them must be seen, so the window takes the screen's width and scrolls up and down inside itself. */
+html.dv :is(.newmodal, #market_sell_dialog, #market_buynow_dialog, #market_buyorder_dialog) {
+    position: fixed !important; top: 8px !important; left: 8px !important; right: 8px !important; bottom: auto !important;
+    width: auto !important; min-width: 0 !important; max-width: none !important; max-height: calc(100vh - 16px) !important;
+    margin: 0 !important; transform: none !important; overflow: hidden auto !important; box-sizing: border-box !important;
+}
+html.dv .newmodal_content { max-height: none !important; overflow-x: auto !important; }
+html.dv .newmodal_content, html.dv .newmodal_content :is(div, table, form), html.dv #market_buy_commodity_popup {
+    min-width: 0 !important; max-width: 100% !important; box-sizing: border-box !important;
+}
+html.dv .market_dialog_totals_cost { width: auto !important; max-width: none !important; }
+html.dv .market_buy_commodity_popup_left_block, html.dv .market_buy_commodity_popup_right_block { float: none !important; width: auto !important; max-width: 100% !important; }
+html.dv .market_buy_commodity_popup_right_block > div { max-height: none !important; white-space: normal !important; overflow: visible !important; }
+html.dv .market_buy_commodity_input, html.dv .market_buy_commodity_input_note { min-width: 0 !important; }
+html.dv #market_buy_commodity_order_total { width: auto !important; padding: 0 !important; }
 html.dv .newmodal_buttons { display: flex !important; flex-wrap: wrap !important; justify-content: flex-end; gap: 8px; }
 
 /* ---------------------------------------------------------------- the account */

@@ -72,7 +72,45 @@ const group = (name) => `<div class="group_block invite_row"><div class="invite_
     <div class="memberRow"><a class="groupMemberStat linkStandard" href="#">151 Members</a><span><span class="infoBreak">&nbsp;|&nbsp;</span>
     <span class="groupMemberStat membersOnline">62 Online</span></span></div></div></div>
     <div class="actions"><a class="linkStandard" href="#">Invite friends</a><a class="linkStandard" href="#">Leave group</a></div></div>`;
+const ECONOMY = [`${SHEET}/shared/css/shared_global.css`, `${SHEET}/css/globalv2.css`, `${SHEET}/css/skin_1/economy.css`];
+const MARKET = [...ECONOMY, `${SHEET}/css/skin_1/economy_market.css`];
+// Items of a trade or an inventory; every one must be seen.
+const items = (count) => '<div class="itemHolder"><div class="item" data-must style="background:#456;width:96px;height:96px"></div></div>'.repeat(count);
+// One of Steam's windows over the page, placed and sized as for a wide screen.
+const modal = (id, body) => `<div class="newmodal" id="${id}" style="position:fixed;left:150px;top:420px;width:650px">
+    <div class="newmodal_header_border"><div class="newmodal_header"><div class="title_text" data-must>Confirm what you pay</div></div></div>
+    <div class="newmodal_content_border"><div class="newmodal_content">${body}</div></div></div>`;
+// The stand-ins where money or things change hands, looked at on the narrowest common phone.
+const MONEY = ['inventory', 'tradeoffer', 'sellitem', 'buyorder'];
 const STANDS = {
+    inventory: [`${COMMUNITY}/id/someone/inventory/`, stand([...ECONOMY, `${SHEET}/css/skin_1/economy_inventory.css`],
+        `<div class="responsive_page_template_content"><div class="view_inventory_page">
+        <div class="inventory_links"><a class="btn_medium btn_green_white_innerfade" href="#"><span>Trade offers</span></a><a class="btn_medium btn_grey_white_innerfade" href="#" data-must><span>More...</span></a></div>
+        <div class="filter_ctn"><div class="filter_label">Search</div><div class="filter_control_ctn"><input type="text" class="filter_search_box" data-must placeholder="Begin typing to search your items"></div>
+        <div class="filter_tag_button">Show advanced filters</div></div>
+        <div class="item_desc_content"><h1 data-must>An item with quite a long name of its very own</h1><div class="item_market_actions">
+        <div data-must>Starting at: 710,53 USD. Volume: 1 234 sold in the last 24 hours</div>
+        <a class="item_market_action_button item_market_action_button_green" href="#" data-must><span class="item_market_action_button_edge item_market_action_button_left"></span>
+        <span class="item_market_action_button_contents">Sell</span><span class="item_market_action_button_edge item_market_action_button_right"></span></a></div></div></div></div>`)],
+    tradeoffer: [`${COMMUNITY}/tradeoffer/new/`, stand([...ECONOMY, `${SHEET}/css/skin_1/trade.css`],
+        `<div class="pagecontent"><div class="trade_area">
+        <div class="trade_left"><div class="trade_box" id="inventory_box"><div class="trade_box_contents"><div id="inventories">
+        <div class="inventory_ctn"><div class="inventory_page">${items(8)}</div></div></div></div></div></div>
+        <div class="trade_right"><div class="trade_box trade_offer" id="trade_yours"><div class="trade_box_contents"><h2 data-must>Your items</h2><div class="trade_item_box">${items(5)}</div></div></div>
+        <div class="trade_box trade_offer" id="trade_theirs"><div class="trade_box_contents"><h2 data-must>Their items</h2><div class="trade_item_box">${items(5)}</div></div></div>
+        <div class="trade_confirm_box"><div class="trade_confirmbtn active" data-must><div class="cap left"></div><span>Make Offer to somebody with a long name</span><div class="cap right"></div></div></div></div></div></div>`)],
+    sellitem: [`${COMMUNITY}/market/listings/753/Sold`, stand(MARKET, modal('market_sell_dialog',
+        `<div class="market_dialog_content" style="min-width:600px"><div data-must>An item with quite a long name of its very own</div>
+        <div class="market_dialog_row"><div class="market_dialog_left_column">You receive</div><div class="market_dialog_right_column"><input type="text" id="market_sell_currency_input" value="710,53 USD" data-must></div></div>
+        <div class="market_dialog_row"><div class="market_dialog_left_column">Buyer pays</div><div class="market_dialog_right_column"><input type="text" id="market_sell_buyercurrency_input" value="817,10 USD" data-must></div></div>
+        <div class="market_dialog_totals_cost" data-must>Steam transaction fee: 35,52 USD</div><div style="clear:both;height:600px">The terms of the market</div>
+        <div id="market_sell_dialog_confirm_buttons"><a class="btn_green_white_innerfade btn_medium" href="#" data-must><span>OK, put it up for sale</span></a></div></div>`))],
+    buyorder: [`${COMMUNITY}/market/listings/753/Bought`, stand(MARKET, modal('market_buyorder_dialog',
+        `<div id="market_buy_commodity_popup"><div class="market_buy_commodity_popup_left_block"><div class="market_buy_commodity_input_row">
+        <div class="market_buy_commodity_input_label">Price</div><div class="market_buy_commodity_input"><input type="text" id="market_buy_commodity_input_price" value="710,53" data-must></div></div></div>
+        <div class="market_buy_commodity_popup_right_block"><div data-must>Lowest sell order: 710,53 USD, every fee of Steam and of the game in it</div></div>
+        <div id="market_buy_commodity_order_total" data-must>1 421,06 USD</div>
+        <a class="btn_green_white_innerfade btn_medium" id="market_buyorder_dialog_purchase" href="#" data-must><span>Place order</span></a></div>`))],
     comment: [`${COMMUNITY}/id/someone/status/1`, stand([`${SHEET}/shared/css/shared_global.css`, `${SHEET}/css/globalv2.css`],
         `<div class="commentthread_area"><div class="commentthread_entry"><form>
         <div class="commentthread_user_avatar playerAvatar"><img width="32" height="32" alt=""></div>
@@ -364,7 +402,7 @@ async function faint(page, darkroom) {
     check('from the friends the way back is the app\'s', !(await back()));
     // The pages of a signed-in player, in the stand-ins.
     for (const [name, [address, body]] of Object.entries(STANDS)) {
-        const own = await browser.newContext(phone);
+        const own = await browser.newContext(MONEY.includes(name) ? { ...phone, viewport: { width: 360, height: 740 } } : phone);
         await own.addInitScript(script);
         await own.route(address, (route) => route.fulfill({ contentType: 'text/html', body }));
         const shown = await own.newPage();
@@ -443,6 +481,22 @@ async function faint(page, darkroom) {
                 && groups.rows.every((r) => r[0] >= 0 && r[1] <= groups.screen));
             check('what may be done with a group is a button', groups.actions.length === 4
                 && groups.actions.every((a) => a[0] >= 0 && a[1] <= groups.screen && a[2] >= 40));
+        }
+        if (MONEY.includes(name)) {
+            // Each thing to be agreed to can be brought on the screen, whole, with nothing over it.
+            const unseen = await shown.evaluate(() => [...document.querySelectorAll('[data-must]')].filter((element) => {
+                element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                const box = element.getBoundingClientRect();
+                const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+                return !(box.width > 0 && box.height > 0 && box.left >= 0 && box.top >= 0 && box.right <= document.documentElement.clientWidth
+                    && box.bottom <= innerHeight && element.contains(hit) && (element.tagName === 'INPUT' || element.scrollWidth <= element.clientWidth + 1));
+            }).map((element) => (element.textContent.trim() || element.className).slice(0, 30)));
+            console.log(name, 'not seen whole', JSON.stringify(unseen));
+            check(`all that is agreed to in ${name} is seen whole at 360`, !unseen.length);
+        }
+        if (name === 'inventory') {
+            check('the search in the inventory is a field across the screen', await shown.evaluate(() =>
+                document.querySelector('.filter_search_box').getBoundingClientRect().width >= document.documentElement.clientWidth - 40));
         }
         if (name === 'recommended') {
             const row = await shown.evaluate(() => {
