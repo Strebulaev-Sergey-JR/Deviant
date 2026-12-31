@@ -180,6 +180,10 @@ API Object* mono_object_to_string(Object* object, Object** thrown) {
 
 API Domain* mono_jit_init_version(const char*, const char*) {
     addAllInternals();
+    // Mod loaders write a changed method with Reflection.Emit's whole builders when it has a fault or
+    // filter block, and ours has none of those. Told this, they write a library and load it.
+    std::string chosen;
+    if (!sys::variable("MONOMOD_DMD_TYPE", chosen)) sys::setVariable("MONOMOD_DMD_TYPE", "cecil");
     const std::string library = findLibrary();
     for (const std::string& folder : fallbackFolders) for (const char* const part : {"", "/mono/4.5", "/mono/unityjit", "/mono/unityjit-win32", "/mono/unity"}) searchFolders.push_back(folder + part);
     if (library.empty()) return nullptr;

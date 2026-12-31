@@ -247,10 +247,9 @@ void Importer::emitCall(CallInfo* info, const Shape& shape, Type* ret, std::vect
         info->resultPlaces.push_back(result.parts[0]);
     }
     place(ins);
-    if (!info->returns) {
-        now->cold = true;
-        return unreachable();
-    }
+    // A method that only throws is rarely called, but what follows the call stays: a mod loader puts
+    // another body in such a method's place after its callers are compiled, and then it returns.
+    if (!info->returns) now->cold = true;
     if (!gives) return;
     if (result.how == Passed::Plain) {
         Ins* value = ins;
