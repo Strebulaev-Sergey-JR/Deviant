@@ -469,9 +469,12 @@ html.dv .dv-wrap > .dv-wide { flex: 1 0 100% !important; max-width: 100% !import
 html.dv .dv-composer { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 8px !important; height: auto !important; }
 html.dv .dv-composer .dv-flat:not([style*="display: none"]):not([style*="display:none"]) { display: contents !important; }
 html.dv .dv-composer .dv-wide { flex: 1 0 100% !important; width: auto !important; margin: 0 !important; float: none !important; }
-html.dv .dv-composer .dv-control { flex: none !important; float: none !important; position: relative !important; margin: 0 !important; height: 40px !important; box-sizing: border-box !important; }
-/* What picks a game to link takes what the smiley and "Post" leave, so that all stay in one row. */
-html.dv .dv-composer .dv-control:not(.emoticon_button):not([type="submit"]) { flex: 1 1 0 !important; min-width: 0 !important; overflow: hidden !important; white-space: nowrap; }
+html.dv .dv-composer .dv-control { flex: none !important; float: none !important; position: relative !important; margin: 0 !important; min-height: 40px !important; box-sizing: border-box !important; }
+/* What picks a game to link takes what the smiley and "Post" leave, so that all stay in one row. No
+   word is cut for that: what does not fit takes a second line, or a row of its own. Only the picker,
+   which shortens its own choice, may be narrower than its words. */
+html.dv .dv-composer .dv-control:not(.emoticon_button):not([type="submit"]) { flex: 1 1 0 !important; min-width: min-content !important; }
+html.dv .dv-composer :is(select, .dselect_container).dv-control { min-width: 0 !important; }
 html.dv .dv-composer .dv-control:not(.emoticon_button) { border-radius: 999px !important; min-height: 40px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; padding: 0 14px !important; }
 html.dv .dv-composer .emoticon_button.dv-control { width: 40px !important; height: 40px !important; }
 html.dv .dv-composer .dv-control:not(.emoticon_button) > * { line-height: 18px !important; padding: 0 !important; }
@@ -988,4 +991,6 @@ html.dv #dv-next {
     position: fixed; left: 12px; bottom: 12px; width: calc(100% - 24px); height: 48px; z-index: 2147483000;
     border: 0; border-radius: 999px; background: var(--dv-accent); color: var(--dv-on-accent); font-size: 16px; font-weight: 500;
 }
+html.dv #dv-next[hidden] { display: none !important; }
 html.dv.dv-queued body { padding-bottom: 72px !important; }
+html.dv [role="dialog"].dv-over-next { max-height: calc(100vh - 72px) !important; margin-bottom: 72px !important; overflow-y: auto !important; box-sizing: border-box !important; }

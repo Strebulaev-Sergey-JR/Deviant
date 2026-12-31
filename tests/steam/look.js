@@ -176,6 +176,7 @@ const STANDS = {
         <p id="pictured" style="color:#111;padding:10px;background-image:url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%228%22 height=%228%22%3E%3Crect width=%228%22 height=%228%22 fill=%22%23102030%22/%3E%3C/svg%3E')">Dark words on a picture</p>
         <div style="width:900px"><div style="white-space:nowrap">The total of this purchase, with every tax and fee that goes with it: 710 USD</div>
         <div style="display:flex"><div style="flex:none;width:700px">A rather wide summary of what is bought</div><button type="button" id="buy">Purchase</button></div></div></div>
+        <div id="clipped" style="width:900px;overflow:hidden"><div style="width:880px;text-align:right"><span id="far">710 USD</span></div></div>
         <div id="tail" style="padding-bottom:300px"></div></div>`)],
     recommended: [`${STORE}/recommended/`, stand([`${SHOP_SHEET}/shared/css/shared_global.css`, `${SHOP_SHEET}/css/v6/recommended.css`],
         `<div class="recommendation_highlight"><div class="header_image"><img width="460" height="215" alt=""></div>
@@ -500,6 +501,10 @@ async function faint(page, darkroom) {
             check('the smiley, the game to link and "Post" are one even row under the field', post.row.every((r, i) =>
                 r.top >= post.field && r.right <= post.screen && Math.abs(r.middle - post.row[0].middle) <= 2 && Math.abs(r.height - 40) <= 2
                 && (i === 0 || r.left >= post.row[i - 1].right)));
+            check('no word of the post row is cut, however long', await shown.evaluate(() => {
+                document.querySelector('form a.btn_medium span').textContent = 'Attach one of the games from the library to this status';
+                return [...document.querySelectorAll('.dv-control')].every((e) => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1);
+            }));
             check('dark words on a dark button are made light', got.quiet === 'rgb(244, 247, 251)');
         }
         if (name === 'comment') {
@@ -578,6 +583,14 @@ async function faint(page, darkroom) {
         if (name === 'queue') {
             await own.route(/\/app\/11\//, (route) => route.fulfill({ contentType: 'text/html', body: 'The next game' }));
             const gone = () => shown.waitForURL(/\/app\/11\//, { timeout: 5000 }).then(() => true, () => false);
+            // A window of Steam's over the game: "Next" is put away, and a swipe leads nowhere.
+            await shown.evaluate(() => {
+                document.body.insertAdjacentHTML('beforeend', '<div class="newmodal" style="position:fixed;inset:40px">Buy this game?</div>');
+            });
+            await shown.waitForTimeout(1000);
+            check('"Next" is not over a window of Steam\'s', !(await shown.isVisible('#dv-next')));
+            await shown.evaluate(() => document.querySelector('.newmodal').remove());
+            await shown.waitForTimeout(1000);
             await shown.click('#dv-next', { timeout: 5000 }).catch(() => {});
             check('"Next" goes on to the next game of the queue', await gone());
             await shown.goto(address);
@@ -591,8 +604,15 @@ async function faint(page, darkroom) {
             check('a swipe to the left goes on to the next game of the queue', await gone());
         }
         if (name === 'queueover') {
+            check('the queue over the store ends above "Next"', await shown.evaluate(() =>
+                document.querySelector('[role="dialog"]').getBoundingClientRect().bottom <= document.querySelector('#dv-next').getBoundingClientRect().top));
             await shown.click('#dv-next', { timeout: 5000 }).catch(() => {});
             check('"Next" moves the queue that lies over the store', await shown.evaluate(() => document.body.dataset.moved === '1'));
+            await shown.evaluate(() => {
+                document.body.insertAdjacentHTML('beforeend', '<div role="dialog" style="position:fixed;inset:40px">Add to the cart?</div>');
+            });
+            await shown.waitForTimeout(1000);
+            check('"Next" is not over a window above the queue', !(await shown.isVisible('#dv-next')));
         }
         if (name === 'payment') {
             const paid = await shown.evaluate(() => {
@@ -604,8 +624,15 @@ async function faint(page, darkroom) {
                     edge: getComputedStyle(one('#pictured')).textShadow,
                     buy: one('#buy').getBoundingClientRect().right,
                     screen: document.documentElement.clientWidth,
+                    cut: (() => {
+                        for (let up = one('#far').parentElement; up !== document.body; up = up.parentElement) {
+                            if (up.scrollWidth > up.clientWidth + 1 && /hidden|clip/.test(getComputedStyle(up).overflowX)) return true;
+                        }
+                        return false;
+                    })(),
                 };
             });
+            check('a price in a block that cut it off can be swiped to', !paid.cut);
             check('empty room goes where money is paid, its blocks stay', paid.voids.every(([height, display]) => height <= 8 && display !== 'none'));
             check('dark words on a dark gradient are made light', paid.wash === 'rgb(244, 247, 251)');
             check('dark words on a picture get an edge to be read by', paid.edge !== 'none');

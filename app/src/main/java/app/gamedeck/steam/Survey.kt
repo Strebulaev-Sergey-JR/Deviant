@@ -296,10 +296,14 @@ class Survey(private val activity: Activity, private val session: Session, priva
         thread {
             val number = try {
                 val file = File(app.cacheDir, "steam-pages.gz")
-                GZIPOutputStream(file.outputStream()).use { it.write(text.toByteArray()) }
-                val packed = ReportFile(file, file.name, "application/gzip", file.length())
-                val stored = ReportFiles.upload(address, listOf(packed)) { _, _ -> }
-                file.delete()
+                val stored = try {
+                    GZIPOutputStream(file.outputStream()).use { it.write(text.toByteArray()) }
+                    val packed = ReportFile(file, file.name, "application/gzip", file.length())
+                    ReportFiles.upload(address, listOf(packed)) { _, _ -> }
+                } finally {
+                    // Sent or not, nothing of it stays on the phone.
+                    file.delete()
+                }
                 stored?.let { ReportDialog.post(address, "Steam pages", "", about, it) }
             } catch (e: IOException) {
                 null

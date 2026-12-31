@@ -265,9 +265,10 @@
             if (/flex/.test(style.display) && style.flexDirection === 'row') set(element, 'flex-wrap', 'wrap');
             if (style.whiteSpace === 'nowrap') set(element, 'white-space', 'normal');
         });
-        // The inner before the outer: the smallest block that cannot shrink is the one swiped.
+        // The inner before the outer: the smallest block that cannot shrink is the one swiped. One
+        // that cuts off what sticks out of it is swiped as well, or a price would be gone for good.
         Array.from(held).reverse().forEach(function (element) {
-            if (element.scrollWidth > element.clientWidth + 1 && getComputedStyle(element).overflowX === 'visible') {
+            if (element.scrollWidth > element.clientWidth + 1 && !/auto|scroll/.test(getComputedStyle(element).overflowX)) {
                 set(element, 'overflow-x', 'auto');
             }
         });
@@ -581,24 +582,55 @@
     // the right arrow of a keyboard.
     var TRIGGER = '.btn_next_in_queue_trigger', FORM = '#next_in_queue_form', OVERLAY = '[role="dialog"] a[href*="dq=widget"]';
 
-    function goOn() {
-        var trigger = document.querySelector(TRIGGER), form = document.querySelector(FORM);
-        if (document.querySelector(OVERLAY)) {
-            document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', bubbles: true }));
-        } else if (trigger) trigger.click();
-        else if (form) form.submit();
+    var DIALOG = '[role="dialog"], [aria-modal="true"], .newmodal';
+
+    function onScreen(element) {
+        var box = element.getBoundingClientRect();
+        return box.width > 0 && box.height > 0 && box.bottom > 0 && box.top < window.innerHeight && box.right > 0 && box.left < window.innerWidth
+            && (!element.checkVisibility || element.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
     }
 
-    // "Next" at the foot of the screen, in reach wherever Steam has put its own.
+    // What "Next" would lead on in now: the queue lying over the page, or the page's own. Nothing
+    // while any other window is open, where a tap meant for it must not lead away.
+    function wayOn() {
+        var dialogs = Array.prototype.filter.call(document.querySelectorAll(DIALOG), onScreen);
+        var link = document.querySelector(OVERLAY);
+        var over = link && link.closest('[role="dialog"]');
+        if (dialogs.indexOf(over) < 0) over = null;
+        var other = dialogs.some(function (dialog) { return !over || !over.contains(dialog) && !dialog.contains(over); });
+        if (other) return null;
+        if (over) return { over: over };
+        var trigger = document.querySelector(TRIGGER), form = document.querySelector(FORM);
+        return trigger || form ? { trigger: trigger, form: form } : null;
+    }
+
+    function goOn() {
+        var way = wayOn();
+        if (!way) return;
+        if (way.over) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', bubbles: true }));
+        else if (way.trigger) way.trigger.click();
+        else way.form.submit();
+    }
+
+    // "Next" at the foot of the screen, in reach wherever Steam has put its own. The queue lying
+    // over the page ends above it.
+    var looking = 0;
     function onward() {
-        var there = document.querySelector([TRIGGER, FORM, OVERLAY].join());
+        var way = wayOn();
         var next = document.getElementById('dv-next');
-        document.documentElement.classList.toggle('dv-queued', !!there);
-        if (!there) {
-            if (next) next.remove();
+        var over = way && way.over;
+        if (over && !over.classList.contains('dv-over-next')) over.classList.add('dv-over-next');
+        document.documentElement.classList.toggle('dv-queued', !!way);
+        // Windows are also shown and hidden by their style alone, which nothing else here watches.
+        if (!looking && document.querySelector([TRIGGER, FORM, OVERLAY].join())) looking = setInterval(onward, 500);
+        if (!way) {
+            if (next) next.hidden = true;
             return;
         }
-        if (next) return;
+        if (next) {
+            next.hidden = false;
+            return;
+        }
         next = document.createElement('button');
         next.id = 'dv-next';
         next.type = 'button';
@@ -628,7 +660,9 @@
             from = event.touches.length === 1 && !sideways(event.target) ? { x: touch.clientX, y: touch.clientY, at: Date.now() } : null;
         }, { passive: true });
         document.addEventListener('touchend', function (event) {
-            if (!from || !document.querySelector([TRIGGER, FORM].join())) return;
+            // The queue over the page follows the finger itself.
+            var way = from && wayOn();
+            if (!way || way.over) return;
             var touch = event.changedTouches[0];
             var dx = touch.clientX - from.x, dy = touch.clientY - from.y;
             if (dx > -90 || Math.abs(dy) > -dx / 2 || Date.now() - from.at > 700) return;

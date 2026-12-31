@@ -64,11 +64,13 @@ to the app you choose instead.
 
 A button in the settings, for fixing how Steam's pages look in the app. It opens the pages of the
 Steam menu, your profile, the chat and a friend's menu in it one by one, and presses nothing that buys,
-trades or sends. As when you open them yourself, Steam counts the notifications and new items as seen.
+trades or sends. As when you open them yourself, Steam counts the notifications and new items as seen,
+and opening the chat may show you as online to your friends and mark messages as read.
 
-Of each part of a page only this is kept: its kind, the names Steam's public style sheets give it (other
-names are replaced by a question mark, numbers in them are masked), its role, place and size, a few
-style values such as colors and spacing, and how long its text is. No text, names, amounts, addresses,
+Of each part of a page only this is kept: its kind, the names Steam's public style sheets or the app's
+own look give it (other names are replaced by a question mark, numbers in them are masked), its role,
+place and size, a few style values such as colors and spacing, and how long its text is. The size of the
+window is sent too. No text, names, amounts, addresses,
 links, pictures or typed values are kept. The report also has the app and Android versions and the
 phone's model.
 
