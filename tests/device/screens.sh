@@ -341,8 +341,9 @@ playing() {
     menu && shot p-menu && aligned p-menu
     tap "$(word group_controls)" && shot p-settings && aligned p-settings
     window "$(word controls)" p-controls
-    window "$(word touch)" p-touch
+    # A row is looked for further down only, and the two columns scroll as one: in the order they stand.
     window "$(word stick_speed)" p-stick-speed
+    window "$(word touch)" p-touch
     window "$(word camera_speed)" p-camera
     reach "$(word vibration)" && absent "$(word controller_buttons)" "no controller, no row for its buttons in the game's menu"
     back; shot p-menu-again
