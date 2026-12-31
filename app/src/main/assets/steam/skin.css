@@ -238,8 +238,10 @@ html.dv .StoreSalePriceWidgetContainer, html.dv .StoreSalePriceWidgetContainer >
 html.dv .StoreSaleDiscountBox { border-radius: 999px !important; }
 /* A discussion's row is as high as a title of two lines and its author. */
 html.dv .forum_topic { height: auto !important; min-height: 48px; }
-/* Two lines of a title no taller than the envelope beside them, so that the author stays beside it too. */
+/* The title and the author start where the envelope ends by a margin of their own: beside it only by
+   its float, an author under a title of two lines began a pixel below it and slid under it. */
 html.dv .forum_topic_name { line-height: 20px !important; padding-top: 4px; }
+html.dv .forum_topic_icon ~ .forum_topic_name, html.dv .forum_topic_icon ~ .forum_topic_op { margin-inline-start: 34px !important; }
 /* "Badges" over the ways to sort them, not squeezed beside them letter by letter. */
 html.dv .profile_badges_header { display: flex !important; flex-direction: column !important; gap: 4px; height: auto !important; }
 html.dv .profile_badges_header_title { order: -1; float: none !important; width: auto !important; }
