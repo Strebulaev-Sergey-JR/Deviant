@@ -31,6 +31,7 @@ jobs:
         env: {DISPLAY: ":9", WINEDEBUG: "-all,err+all", WINEDLLOVERRIDES: "mscoree,mshtml=", LC_ALL: C.UTF-8}
         run: |
           Xvfb :9 -screen 0 1280x720x24 2> /dev/null &
+          set +e
           sleep 1
           HODLL=libwow64fex.dll timeout 300 wineboot -i > /dev/null 2>&1
           timeout 60 wineserver -w || wineserver -k
