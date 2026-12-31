@@ -68,7 +68,13 @@ namespace {
 // What the program's own code loads or looks for, those who listen to the domain are told: a mod
 // loader finds the libraries of its mods this way.
 void loaded(Assembly* assembly) {
-    if (self() && domain) tellDomain("AssemblyLoad", assemblyObject(assembly));
+    if (!self() || !domain || !get<Object*>(domain, fieldOf(domain->cls(), "AssemblyLoad"))) return;
+    // A method of the library's own wraps the assembly in what the listeners take.
+    Method* const tell = findMethod(domain->cls(), "DoAssemblyLoad", 1);
+    if (!tell) return;
+    void* arguments[] = {assemblyObject(assembly)};
+    Object* thrown = nullptr;
+    invoke(tell, domain, arguments, &thrown);
 }
 
 Assembly* asked(const AssemblyName& name, Assembly* asking) {
