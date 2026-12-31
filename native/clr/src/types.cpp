@@ -19,6 +19,7 @@ const char* kept(const std::string& text) {
 std::vector<Assembly*> assemblies;
 std::vector<std::string> searchFolders;
 Assembly* (*askForAssembly)(const AssemblyName& name, Assembly* asking);
+void (*tellOfAssembly)(Assembly* assembly);
 void (*rootStatics)(u8* at, Class* cls);
 u32 threadStaticsUsed = 64;
 
@@ -413,8 +414,10 @@ Assembly* loadedAssembly(std::string_view name) {
     return nullptr;
 }
 
-Assembly* loadAssembly(Image* image) {
-    const Guard guard(typeLock);
+namespace {
+
+// Under the lock. [added] is set for one that was not there before.
+Assembly* addAssembly(Image* image, bool& added) {
     if (image->assembly) return image->assembly;
     if (!image->rows[ASSEMBLY]) return nullptr;
     auto* const assembly = new Assembly();
@@ -445,11 +448,26 @@ Assembly* loadAssembly(Image* image) {
         image->exported[typeArena.text(key)] = row;
     }
     assemblies.push_back(assembly);
+    added = true;
+    return assembly;
+}
+
+} // namespace
+
+Assembly* loadAssembly(Image* image) {
+    bool added = false;
+    Assembly* assembly;
+    {
+        const Guard guard(typeLock);
+        assembly = addAssembly(image, added);
+    }
+    // Outside of the lock: who listens runs code that compiles.
+    if (added && tellOfAssembly) tellOfAssembly(assembly);
     return assembly;
 }
 
 Assembly* loadAssembly(const char* path, std::string* why) {
-    const Guard guard(typeLock);
+    std::unique_lock guard(typeLock);
     for (Assembly* const assembly : assemblies) if (assembly->image->path == path) return assembly;
     Image* const image = openImage(path, why);
     if (!image) return nullptr;
@@ -457,7 +475,11 @@ Assembly* loadAssembly(const char* path, std::string* why) {
         delete image;
         return already;
     }
-    return loadAssembly(image);
+    bool added = false;
+    Assembly* const assembly = addAssembly(image, added);
+    guard.unlock();
+    if (added && tellOfAssembly) tellOfAssembly(assembly);
+    return assembly;
 }
 
 Assembly* findAssembly(const AssemblyName& name, Assembly* asking) {

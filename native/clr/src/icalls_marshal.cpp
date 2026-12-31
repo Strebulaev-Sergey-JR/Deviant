@@ -1,4 +1,5 @@
 // Marshal: memory outside, texts and structs in it, and functions there.
+#include "backend.h"
 #include "icalls.h"
 #include "marshal.h"
 #include "reflection.h"
@@ -174,7 +175,13 @@ const Internal all[] = {
         makeMulticast(delegate);
         return delegate;
     }),
-    INTERNAL("System.RuntimeMethodHandle::GetFunctionPointer", (Method* method) -> void* { return entryOf(method); }),
+    // The method's own code, compiled now where that is still to do: a mod writes a jump over its
+    // beginning, and every caller has to come by there.
+    INTERNAL("System.RuntimeMethodHandle::GetFunctionPointer", (Method* method) -> void* {
+        const bool own = !method->isAbstract() && !method->isInternal() && !method->isPInvoke() && !method->isGenericDefinition() &&
+            (method->special == Special::Written || method->special == Special::None && method->rva);
+        return own ? compileFor(method) : entryOf(method);
+    }),
 };
 
 } // namespace

@@ -1,3 +1,4 @@
+#include "reflection.h"
 #include "threads.h"
 
 #include <chrono>
@@ -60,6 +61,38 @@ void tellDomain(const char* event, Object* about) {
     Object* thrown = nullptr;
     void* arguments[] = {domain, about};
     invoke(findMethod(listener->cls(), "Invoke", 2), listener, arguments, &thrown);
+}
+
+namespace {
+
+// What the program's own code loads or looks for, those who listen to the domain are told: a mod
+// loader finds the libraries of its mods this way.
+void loaded(Assembly* assembly) {
+    if (self() && domain) tellDomain("AssemblyLoad", assemblyObject(assembly));
+}
+
+Assembly* asked(const AssemblyName& name, Assembly* asking) {
+    static thread_local bool within = false;
+    if (within || !self() || !domain) return nullptr;
+    Object* const listener = get<Object*>(domain, fieldOf(domain->cls(), "AssemblyResolve"));
+    if (!listener) return nullptr;
+    // A method of the library's own asks them one after the other.
+    Method* const ask = findMethod(domain->cls(), "DoAssemblyResolve", 3);
+    if (!ask) return nullptr;
+    u8 reflectionOnly = 0;
+    void* arguments[] = {newString(name.full()), asking ? assemblyObject(asking) : nullptr, &reflectionOnly};
+    Object* thrown = nullptr;
+    within = true;
+    Object* const found = invoke(ask, domain, arguments, &thrown);
+    within = false;
+    return found && !thrown ? assemblyFrom(found) : nullptr;
+}
+
+} // namespace
+
+void hearOfAssemblies() {
+    askForAssembly = asked;
+    tellOfAssembly = loaded;
 }
 
 void unhandled(Object* exception) {

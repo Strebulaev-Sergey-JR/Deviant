@@ -52,6 +52,16 @@ bool legacyPolicy;
 i64 slice = 3000000;
 int gcMode = 1;
 
+// Where the class library is, among the folders the player named.
+std::string findLibrary() {
+    std::vector<std::string> folders = searchFolders;
+    for (const std::string& folder : fallbackFolders) for (const char* const part : {"", "/mono/4.5", "/mono/unityjit", "/mono/unityjit-win32", "/mono/unity"}) folders.push_back(folder + part);
+    for (const std::string& folder : folders) if (sys::exists((folder + "/mscorlib.dll").c_str())) return folder;
+    return "";
+}
+
+struct MethodDesc { std::string space, cls, name; };
+
 } // namespace
 
 bool threadsMayFail() { return legacyPolicy; }
@@ -121,11 +131,57 @@ API void mono_dllmap_insert(Image*, const char* library, const char* function, c
 }
 API void mono_add_internal_call(const char* name, const void* function) { addInternalCall(name, function); }
 
+// ---- What a mod loader's way in (Doorstop) asks for beyond what the player does
+
+API void mono_domain_set_config(Domain* domain, const char* folder, const char* file) { mono_unity_domain_set_config(domain, folder, file); }
+API const char* mono_assembly_getrootdir() {
+    static std::string at;
+    if (at.empty()) at = findLibrary();
+    if (at.empty() && started()) at = known.corlib->folder;
+    return at.c_str();
+}
+API void mono_set_assemblies_path(const char* paths) {
+    // They come before those named earlier, which stay: without them the game's libraries are lost.
+    std::vector<std::string> all;
+    std::string one;
+    for (const char* at = paths ? paths : ""; ; at++) {
+        if (*at && *at != (sys::WINDOWS ? ';' : ':')) { one += *at; continue; }
+        if (!one.empty()) all.push_back(one);
+        one.clear();
+        if (!*at) break;
+    }
+    searchFolders.insert(searchFolders.begin(), all.begin(), all.end());
+}
+API i32 mono_debug_enabled() { return 0; }
+API void mono_debug_domain_create(Domain*) {}
+API MethodDesc* mono_method_desc_new(const char* name, i32) {
+    std::string all = name ? name : "";
+    const size_t colon = all.find(':');
+    if (colon == std::string::npos) return nullptr;
+    auto* const desc = new MethodDesc();
+    desc->name = all.substr(colon + 1, all.find('(', colon) == std::string::npos ? std::string::npos : all.find('(', colon) - colon - 1);
+    all.resize(colon);
+    const size_t dot = all.find_last_of('.');
+    desc->space = dot == std::string::npos ? "" : all.substr(0, dot);
+    desc->cls = all.substr(dot == std::string::npos ? 0 : dot + 1);
+    return desc;
+}
+API Method* mono_method_desc_search_in_image(MethodDesc* desc, Image* image) {
+    if (!desc || !image) return nullptr;
+    Class* const cls = findClass(image, desc->space.c_str(), desc->cls.c_str());
+    return cls ? findMethod(cls, desc->name.c_str(), -1, false) : nullptr;
+}
+API void mono_method_desc_free(MethodDesc* desc) { delete desc; }
+API Object* mono_object_to_string(Object* object, Object** thrown) {
+    if (thrown) *thrown = nullptr;
+    Method* const say = findMethod(known.object, "ToString", 0);
+    return say && object ? invoke(virtualTarget(object->cls(), say), object, nullptr, thrown) : nullptr;
+}
+
 API Domain* mono_jit_init_version(const char*, const char*) {
     addAllInternals();
+    const std::string library = findLibrary();
     for (const std::string& folder : fallbackFolders) for (const char* const part : {"", "/mono/4.5", "/mono/unityjit", "/mono/unityjit-win32", "/mono/unity"}) searchFolders.push_back(folder + part);
-    std::string library;
-    for (const std::string& folder : searchFolders) if (library.empty() && sys::exists((folder + "/mscorlib.dll").c_str())) library = folder;
     if (library.empty()) return nullptr;
     // What was compiled for this game before it started.
     openStore();
@@ -134,6 +190,7 @@ API Domain* mono_jit_init_version(const char*, const char*) {
     searchFolders.clear();
     start(library.c_str());
     for (const std::string& folder : before) if (folder != library) searchFolders.push_back(folder);
+    hearOfAssemblies();
     return &root;
 }
 
@@ -222,7 +279,10 @@ API void mono_metadata_decode_row(const Table_* table, int row, u32* out, int co
 }
 
 API Assembly* mono_assembly_load_from_full(Image* image, const char*, i32* status, i32) {
-    Assembly* const assembly = loadAssembly(image);
+    // One of that name that is there stays the one: a mod loader puts its changed copy of a library
+    // of the game in place before the player asks for it.
+    Assembly* assembly = image->assembly ? image->assembly : loadedAssembly(image->name);
+    if (!assembly) assembly = loadAssembly(image);
     if (status) *status = assembly ? IMAGE_OK : IMAGE_INVALID;
     return assembly;
 }

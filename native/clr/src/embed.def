@@ -2,6 +2,15 @@ LIBRARY mono-2.0-bdwgc.dll
 EXPORTS
     gamedeck_image_is_copy
     mono_add_internal_call
+    mono_assembly_getrootdir
+    mono_debug_domain_create
+    mono_debug_enabled
+    mono_domain_set_config
+    mono_method_desc_free
+    mono_method_desc_new
+    mono_method_desc_search_in_image
+    mono_object_to_string
+    mono_set_assemblies_path
     mono_array_addr_with_size
     mono_array_class_get
     mono_array_element_size

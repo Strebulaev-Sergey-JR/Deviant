@@ -61,12 +61,15 @@ enum class Special : u8 { None, DelegateCtor, DelegateInvoke, DelegateBegin, Del
 
 struct Code;  // what a method was compiled to, see code.h
 
+// Begins as Mono's does: a mod loader writes into the second number itself, so that no caller takes
+// into itself a method that it is about to change.
 struct Method {
+    u16 flags = 0, impl = 0;
+    u32 token = 0;
     Class* cls = nullptr;
     const char* name = "";
     Sig* sig = nullptr;             // read when it is first asked for, see signature()
-    u32 token = 0, rva = 0;
-    u16 flags = 0, impl = 0;
+    u32 rva = 0;
     i32 slot = -1;
     Special special = Special::None;
     bool noInline = false, tried = false;
@@ -94,6 +97,8 @@ struct Method {
     bool isCtor() const { return (flags & flag::SPECIAL_NAME) && same(name, ".ctor"); }
     bool isCctor() const { return (flags & flag::SPECIAL_NAME) && same(name, ".cctor"); }
 };
+
+static_assert(offsetof(Method, impl) == 2);
 
 struct Property { Class* parent; const char* name; Method* get; Method* set; u32 token; u16 flags; Object* object; };
 struct Event { Class* parent; const char* name; Method* add; Method* remove; Method* raise; u32 token; u16 flags; Object* object; };
@@ -218,6 +223,7 @@ Assembly* referencedAssembly(Image* image, u32 row);
 extern std::vector<Assembly*> assemblies;
 extern std::vector<std::string> searchFolders;
 extern Assembly* (*askForAssembly)(const AssemblyName& name, Assembly* asking);
+extern void (*tellOfAssembly)(Assembly* assembly);   // one was loaded
 extern u32 threadStaticsUsed;           // how much of what each thread has for them is given out
 extern void (*rootStatics)(u8* at, Class* cls);  // the collector's, which has to know of them
 
