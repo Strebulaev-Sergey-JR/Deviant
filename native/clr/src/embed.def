@@ -316,3 +316,20 @@ EXPORTS
     mono_value_box
     mono_verifier_set_mode
     clr_prepare
+    mono_custom_attrs_construct_by_type
+    mono_method_signature_checked
+    mono_object_new_alloc_specific
+    mono_object_new_specific
+    mono_runtime_delegate_invoke
+    mono_runtime_exec_main
+    mono_runtime_invoke_array
+    mono_set_ignore_version_and_key_when_finding_assemblies_already_loaded
+    mono_string_to_utf16
+    mono_type_get_attrs
+    mono_unity_capture_memory_snapshot
+    mono_unity_free_captured_memory_snapshot
+    mono_unity_gc_is_disabled
+    mono_unity_liveness_calculation_begin
+    mono_unity_liveness_calculation_end
+    mono_unity_liveness_start_gc_world
+    mono_unity_liveness_stop_gc_world

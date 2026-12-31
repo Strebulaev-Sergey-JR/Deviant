@@ -764,6 +764,53 @@ API void mono_unity_root_domain_mempool_chunk_foreach(void (*)(void*, void*), vo
 API void mono_unity_image_set_mempool_chunk_foreach(void (*)(void*, void*), void*) {}
 API void mono_unity_assembly_mempool_chunk_foreach(Assembly*, void (*)(void*, void*), void*) {}
 
+// ---- What the player of an older Unity names as well. It does not start where one of them is missing.
+
+API Array* mono_custom_attrs_construct_by_type(Attributes* all, Class* wanted, Failure* error) { return checked(clr::attributesOf(all->of, wanted), error); }
+API Sig* mono_method_signature_checked(Method* method, Failure* error) { return checked(method->signature(), error); }
+API Object* mono_object_new_specific(VTable* table) { return newObject(table->cls); }
+API Object* mono_object_new_alloc_specific(VTable* table) { return newObject(table->cls); }
+API Object* mono_runtime_delegate_invoke(Object* delegate, void** arguments, Object** thrown) {
+    if (thrown) *thrown = nullptr;
+    return invoke(findMethod(delegate->cls(), "Invoke"), delegate, arguments, thrown);
+}
+// With the arguments as objects: a value is passed by where it lies, a reference as it is.
+API Object* mono_runtime_invoke_array(Method* method, void* self, Array* arguments, Object** thrown) {
+    if (thrown) *thrown = nullptr;
+    const Sig* const sig = method->signature();
+    std::vector<void*> passed(sig->params.count);
+    for (u32 n = 0; n < sig->params.count; n++) {
+        const Type* const type = sig->params[n];
+        Object** const slot = &arguments->items<Object*>()[n];
+        if (type->cls->valueType) passed[n] = *slot ? (*slot)->value() : nullptr;
+        else passed[n] = type->byref ? static_cast<void*>(slot) : static_cast<void*>(*slot);
+    }
+    return invoke(method, self, passed.data(), thrown);
+}
+API i32 mono_runtime_exec_main(Method* method, Array* arguments, Object** thrown) {
+    if (thrown) *thrown = nullptr;
+    void* passed[] = {arguments};
+    Object* const result = invoke(method, nullptr, passed, thrown);
+    return result && method->signature()->ret->el == El::I4 ? *static_cast<i32*>(result->value()) : 0;
+}
+API void mono_set_ignore_version_and_key_when_finding_assemblies_already_loaded(i32) {}
+// The caller gives it back with mono_free.
+API char16* mono_string_to_utf16(String* string) {
+    if (!string) return nullptr;
+    const size_t size = (size_t(string->length) + 1) * sizeof(char16);
+    char16* const out = static_cast<char16*>(sys::allocateNative(size));
+    memcpy(out, string->chars, size - sizeof(char16));
+    out[string->length] = 0;
+    return out;
+}
+API u32 mono_type_get_attrs(Type*) { return 0; }
+API i32 mono_unity_gc_is_disabled() { return gcMode == 0; }
+// Snapshots of the memory are for the profiler of a development build, which gets none.
+API void* mono_unity_capture_memory_snapshot() { return nullptr; }
+API void mono_unity_free_captured_memory_snapshot(void*) {}
+API void mono_unity_liveness_stop_gc_world() { stopWorld(); }
+API void mono_unity_liveness_start_gc_world() { startWorld(); }
+
 // ---- What can still be reached, for the player to let go of the rest of its assets
 
 namespace clr {
@@ -831,4 +878,17 @@ API void mono_unity_liveness_free_struct(Liveness* state) {
         for (const Liveness::List* const list : {&state->waiting, &state->results}) sys::freePages(reinterpret_cast<u8*>(list->all), state->heap / 16 * sizeof(Object*));
     }
     delete state;
+}
+namespace { void (*worldStarts)(); }
+API Liveness* mono_unity_liveness_calculation_begin(Class* filter, u32 most, void (*found)(void**, int, void*), void* data, void (*started)(), void (*stopped)()) {
+    Liveness* const state = mono_unity_liveness_allocate_struct(filter, most, found, data, nullptr);
+    worldStarts = started;
+    if (stopped) stopped();
+    stopWorld();
+    return state;
+}
+API void mono_unity_liveness_calculation_end(Liveness* state) {
+    startWorld();
+    if (worldStarts) worldStarts();
+    mono_unity_liveness_free_struct(state);
 }
