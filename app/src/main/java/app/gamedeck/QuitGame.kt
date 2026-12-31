@@ -8,11 +8,16 @@ import app.gamedeck.play.GameActivity
 /** How many seconds a game is given to close itself. */
 private const val QUIT_PATIENCE = 60
 
-fun Activity.returnToGame() =
+fun Activity.returnToGame() {
+    // It may have ended since it was offered: there is nothing to go back to then.
+    if (!GameActivity.running(this)) return
     startActivity(Intent(this, GameActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+}
 
 /** Has the running game close itself, saves and all, and runs [done] once its process is gone. */
 fun Activity.quitThen(done: () -> Unit) {
+    // Ended while the player was being asked: starting its screen would start it anew.
+    if (!GameActivity.running(this)) return done()
     startActivity(
         Intent(this, GameActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
             .putExtra(ShellActivity.EXTRA_QUIT, true),

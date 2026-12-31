@@ -72,6 +72,7 @@ internal fun entries(steamId: String): List<Entry> {
     val community = SteamPage.COMMUNITY
     val friends = R.string.steam_friends
     val mine = R.string.steam_mine
+    val talk = R.string.steam_community
     val shop = R.string.steam_store
     val account = R.string.steam_account
     return listOf(
@@ -87,11 +88,11 @@ internal fun entries(steamId: String): List<Entry> {
         Entry("screenshots", mine, R.string.steam_screenshots, R.drawable.ic_picture, "$community/my/screenshots/"),
         Entry("reviews", mine, R.string.steam_reviews, R.drawable.ic_text, "$community/my/recommended/"),
         Entry("activity", mine, R.string.steam_activity, R.drawable.ic_bolt, "$community/my/home/"),
-        Entry("market", mine, R.string.steam_market, R.drawable.ic_cart, "$community/market/"),
-        Entry("discussions", mine, R.string.steam_discussions, R.drawable.ic_chat, "$community/discussions/"),
-        Entry("workshop", mine, R.string.steam_workshop, R.drawable.ic_wrench, "$community/workshop/"),
-        Entry("news", mine, R.string.steam_news, R.drawable.ic_news, "$store/news/"),
-        Entry("broadcasts", mine, R.string.steam_broadcasts, R.drawable.ic_broadcast, "$community/?subsection=broadcasts"),
+        Entry("market", talk, R.string.steam_market, R.drawable.ic_cart, "$community/market/"),
+        Entry("discussions", talk, R.string.steam_discussions, R.drawable.ic_chat, "$community/discussions/"),
+        Entry("workshop", talk, R.string.steam_workshop, R.drawable.ic_wrench, "$community/workshop/"),
+        Entry("news", talk, R.string.steam_news, R.drawable.ic_news, "$store/news/"),
+        Entry("broadcasts", talk, R.string.steam_broadcasts, R.drawable.ic_broadcast, "$community/?subsection=broadcasts"),
         Entry("wishlist", shop, R.string.steam_wishlist, R.drawable.ic_star, "$store/wishlist/profiles/$steamId/") { it.wishlist() },
         Entry("points", shop, R.string.steam_points, R.drawable.ic_star, "$store/points/shop"),
         Entry("recommended", shop, R.string.steam_recommended, R.drawable.ic_check, "$store/recommended/"),
