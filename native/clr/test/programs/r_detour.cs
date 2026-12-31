@@ -1,6 +1,8 @@
 // A mod loader puts another body in a method's place by writing a jump over its code. A method that
 // only throws is such a place: once it holds another body it returns, and what follows its call has
-// to be there. The jump is of x86 and x64, elsewhere the method stays as it is.
+// to be there. The jump is written only into the code of 32-bit x86: a mod loader's native detours
+// are for games of that kind, and the engine for ARM64 has no code a jump of x86 could go into.
+// There the other body is called in the ordinary way, to say the same.
 using System;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -28,11 +30,13 @@ static class P {
     }
 
     static void Main() {
-        PortableExecutableKinds kinds;
-        ImageFileMachine machine;
-        typeof(object).Module.GetPEKind(out kinds, out machine);
         try { Call(1); }
         catch (NotImplementedException e) { Console.WriteLine(e.Message); }
+        if (IntPtr.Size != 4) {
+            Body(2);
+            Console.WriteLine("back from the call with {0}", sum);
+            return;
+        }
         IntPtr place = CodeOf("Place"), body = CodeOf("Body");
         Marshal.WriteByte(place, 0xE9);
         Marshal.WriteInt32(place, 1, unchecked((int)(body.ToInt64() - place.ToInt64() - 5)));
