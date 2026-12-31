@@ -617,6 +617,19 @@
     <string name="key_space">Leertaste</string>
     <string name="stick_speed">Stick-Empfindlichkeit</string>
     <string name="stick_speed_note">Höher heißt kürzerer Weg</string>
+    <string name="stick_place">Position des Sticks</string>
+    <string name="stick_place_note">Wo die Mitte eines Sticks auf dem Bildschirm liegt</string>
+    <string-array name="stick_places">
+        <item>Bleibt an seinem Platz</item>
+        <item>Unter dem Finger</item>
+    </string-array>
+    <string-array name="stick_place_notes">
+        <item>Der Stick ist dort, wo du ihn siehst</item>
+        <item>Der Stick kommt zum Finger, mit Abstand zum Bildschirmrand</item>
+    </string-array>
+    <string name="dead_zone">Totzone der Sticks</string>
+    <string name="dead_zone_note">Fingerbewegung nahe der Mitte, die ignoriert wird</string>
+    <string name="dead_zone_usual">Normal sind 100 %</string>
     <string name="camera_speed">Kamerageschwindigkeit</string>
     <string name="camera_speed_note">Wie schnell der rechte Stick die Kamera dreht</string>
     <string name="mouse_speed">Mausgeschwindigkeit</string>

@@ -62,6 +62,9 @@ data class GameSettings(
     val touch: Touch = Touch.DIRECT,
     /** Percent of the usual: how soon the sticks are pushed all the way, see [ScreenPad]. */
     val stickSpeed: Int = 100,
+    val stickPlace: StickPlace = StickPlace.FIXED,
+    /** Percent of the usual: how much of a move from the middle of a stick is ignored. */
+    val deadZone: Int = 100,
     /** Percent of the usual speed: of the right stick, and of the mouse and the trackpad. */
     val cameraSpeed: Int = 100,
     val mouseSpeed: Int = 100,
@@ -101,6 +104,8 @@ data class GameSettings(
             .put("controls", controls.name)
             .put("touch", touch.name)
             .put("stickSpeed", stickSpeed)
+            .put("stickPlace", stickPlace.name)
+            .put("deadZone", deadZone)
             .put("cameraSpeed", cameraSpeed)
             .put("mouseSpeed", mouseSpeed)
             .put("tilting", tilting.name)
@@ -150,6 +155,8 @@ data class GameSettings(
                 controls = json.one("controls", d.controls),
                 touch = json.one("touch", d.touch),
                 stickSpeed = json.optInt("stickSpeed", 100),
+                stickPlace = json.one("stickPlace", d.stickPlace),
+                deadZone = json.optInt("deadZone", 100),
                 cameraSpeed = json.optInt("cameraSpeed", 100),
                 mouseSpeed = json.optInt("mouseSpeed", 100),
                 tilting = json.one("tilting", d.tilting),

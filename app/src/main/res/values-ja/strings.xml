@@ -617,6 +617,19 @@
     <string name="key_space">スペース</string>
     <string name="stick_speed">スティック感度</string>
     <string name="stick_speed_note">高いほど小さな動きで反応</string>
+    <string name="stick_place">スティックの位置</string>
+    <string name="stick_place_note">画面上のスティックの中心の場所</string>
+    <string-array name="stick_places">
+        <item>固定</item>
+        <item>指の下</item>
+    </string-array>
+    <string-array name="stick_place_notes">
+        <item>表示されている場所で操作</item>
+        <item>画面の端を避けて指の下に移動</item>
+    </string-array>
+    <string name="dead_zone">スティックの遊び</string>
+    <string name="dead_zone_note">中心付近で無視する指の動き</string>
+    <string name="dead_zone_usual">標準は 100% です</string>
     <string name="camera_speed">カメラ速度</string>
     <string name="camera_speed_note">右スティックでカメラが動く速さ</string>
     <string name="mouse_speed">マウス速度</string>

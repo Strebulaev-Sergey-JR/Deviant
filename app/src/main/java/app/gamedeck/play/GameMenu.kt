@@ -257,8 +257,17 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
         }
 
         more.group()
+        pick(more, R.drawable.ic_stick, R.string.stick_place, words(R.array.stick_places), words(R.array.stick_place_notes), { game.settings.stickPlace.ordinal }) {
+            game.change(game.settings.copy(stickPlace = StickPlace.entries[it]))
+        }
         speed(more, R.drawable.ic_stick, R.string.stick_speed, R.string.stick_speed_note, { game.settings.stickSpeed }) {
             game.settings.copy(stickSpeed = it)
+        }
+        more.action(R.drawable.ic_stick, R.string.dead_zone, R.string.dead_zone_note, value = { game.getString(R.string.percent, game.settings.deadZone) }) {
+            chooseDeadZone(game, game.getString(R.string.dead_zone), game.settings.deadZone) {
+                game.change(game.settings.copy(deadZone = it))
+                more.refresh()
+            }
         }
         speed(more, R.drawable.ic_camera, R.string.camera_speed, R.string.camera_speed_note, { game.settings.cameraSpeed }) {
             game.settings.copy(cameraSpeed = it)

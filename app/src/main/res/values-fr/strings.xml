@@ -617,6 +617,19 @@
     <string name="key_space">Espace</string>
     <string name="stick_speed">Sensibilité des sticks</string>
     <string name="stick_speed_note">Plus elle est haute, plus la course est courte</string>
+    <string name="stick_place">Position du stick</string>
+    <string name="stick_place_note">Où se trouve le centre d\'un stick à l\'écran</string>
+    <string-array name="stick_places">
+        <item>Reste à sa place</item>
+        <item>Sous le doigt</item>
+    </string-array>
+    <string-array name="stick_place_notes">
+        <item>Le stick est là où vous le voyez</item>
+        <item>Le stick vient sous votre doigt, à distance des bords de l\'écran</item>
+    </string-array>
+    <string name="dead_zone">Zone morte du stick</string>
+    <string name="dead_zone_note">Mouvement du doigt près du centre qui est ignoré</string>
+    <string name="dead_zone_usual">La taille normale est 100 %</string>
     <string name="camera_speed">Vitesse de la caméra</string>
     <string name="camera_speed_note">Vitesse à laquelle le stick droit tourne la caméra</string>
     <string name="mouse_speed">Vitesse de la souris</string>

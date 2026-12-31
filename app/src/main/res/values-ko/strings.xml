@@ -617,6 +617,19 @@
     <string name="key_space">스페이스</string>
     <string name="stick_speed">스틱 감도</string>
     <string name="stick_speed_note">높을수록 짧게 움직여도 반응</string>
+    <string name="stick_place">스틱 위치</string>
+    <string name="stick_place_note">화면 스틱의 중심이 놓이는 곳</string>
+    <string-array name="stick_places">
+        <item>제자리에 고정</item>
+        <item>손가락 아래</item>
+    </string-array>
+    <string-array name="stick_place_notes">
+        <item>보이는 자리에서 조작</item>
+        <item>화면 가장자리를 피해 손가락 아래로 이동</item>
+    </string-array>
+    <string name="dead_zone">스틱 데드존</string>
+    <string name="dead_zone_note">중심 근처에서 무시하는 손가락 움직임</string>
+    <string name="dead_zone_usual">기본 크기는 100%입니다</string>
     <string name="camera_speed">카메라 속도</string>
     <string name="camera_speed_note">오른쪽 스틱으로 카메라가 도는 속도</string>
     <string name="mouse_speed">마우스 속도</string>

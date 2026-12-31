@@ -617,6 +617,19 @@
     <string name="key_space">Espaço</string>
     <string name="stick_speed">Sensibilidade dos analógicos</string>
     <string name="stick_speed_note">Quanto maior, menor o curso</string>
+    <string name="stick_place">Posição do analógico</string>
+    <string name="stick_place_note">Onde fica o centro de um analógico na tela</string>
+    <string-array name="stick_places">
+        <item>Fica no lugar</item>
+        <item>Sob o dedo</item>
+    </string-array>
+    <string-array name="stick_place_notes">
+        <item>O analógico fica onde você o vê</item>
+        <item>O analógico vai até o dedo, longe das bordas da tela</item>
+    </string-array>
+    <string name="dead_zone">Zona morta do analógico</string>
+    <string name="dead_zone_note">Movimento do dedo perto do centro que é ignorado</string>
+    <string name="dead_zone_usual">O normal é 100 %</string>
     <string name="camera_speed">Velocidade da câmera</string>
     <string name="camera_speed_note">Rapidez com que o analógico direito gira a câmera</string>
     <string name="mouse_speed">Velocidade do mouse</string>

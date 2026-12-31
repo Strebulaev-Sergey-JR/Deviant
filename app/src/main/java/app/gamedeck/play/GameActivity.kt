@@ -854,7 +854,7 @@ class GameActivity : Activity(), Desktop.Events {
             key = { action, code -> if (desktop.handle != 0) WineDriver.wine_keyboard_event(desktop.handle, action, code, 0) },
             mouse = pointer,
         )
-        val pad = ScreenPad(this, PadLayout.load(this, appId, asKeys), out, pointer, settings.stickSpeed / 100f, settings.cameraSpeed / 100f, presses)
+        val pad = ScreenPad(this, PadLayout.load(this, appId, asKeys), out, pointer, settings.stickSpeed / 100f, settings.cameraSpeed / 100f, presses, settings.stickPlace, settings.deadZone / 100f)
         screenPad = pad
         root.addView(pad, root.indexOfChild(pointer) + 1, FrameLayout.LayoutParams(-1, -1))
         if (settings.tilting != Tilting.OFF) tilt = Tilt(this, settings.tilting, asKeys, settings.cameraSpeed / 100f, out, pointer)

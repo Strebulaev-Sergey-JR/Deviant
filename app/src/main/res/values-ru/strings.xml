@@ -617,6 +617,19 @@
     <string name="key_space">Пробел</string>
     <string name="stick_speed">Чувствительность стиков</string>
     <string name="stick_speed_note">Чем выше, тем короче ход</string>
+    <string name="stick_place">Положение стика</string>
+    <string name="stick_place_note">Где находится середина стика на экране</string>
+    <string-array name="stick_places">
+        <item>Стик на месте</item>
+        <item>Под пальцем</item>
+    </string-array>
+    <string-array name="stick_place_notes">
+        <item>Стик там, где он нарисован</item>
+        <item>Стик появляется под пальцем, не у самых краёв экрана</item>
+    </string-array>
+    <string name="dead_zone">Мёртвая зона стика</string>
+    <string name="dead_zone_note">Движение пальца около середины, которое не считается</string>
+    <string name="dead_zone_usual">Обычный размер — 100 %</string>
     <string name="camera_speed">Скорость камеры</string>
     <string name="camera_speed_note">Как быстро правый стик поворачивает камеру</string>
     <string name="mouse_speed">Скорость мыши</string>

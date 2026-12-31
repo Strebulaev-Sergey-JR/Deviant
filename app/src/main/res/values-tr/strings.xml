@@ -617,6 +617,19 @@
     <string name="key_space">Boşluk</string>
     <string name="stick_speed">Çubuk hassasiyeti</string>
     <string name="stick_speed_note">Yükseldikçe daha kısa hareket yeter</string>
+    <string name="stick_place">Çubuğun yeri</string>
+    <string name="stick_place_note">Ekrandaki çubuğun merkezinin bulunduğu yer</string>
+    <string-array name="stick_places">
+        <item>Yerinde kalır</item>
+        <item>Parmağın altında</item>
+    </string-array>
+    <string-array name="stick_place_notes">
+        <item>Çubuk gördüğünüz yerdedir</item>
+        <item>Çubuk, ekran kenarlarından uzakta parmağınızın altına gelir</item>
+    </string-array>
+    <string name="dead_zone">Çubuk ölü bölgesi</string>
+    <string name="dead_zone_note">Merkeze yakın, yok sayılan parmak hareketi</string>
+    <string name="dead_zone_usual">Normal boyut %100</string>
     <string name="camera_speed">Kamera hızı</string>
     <string name="camera_speed_note">Sağ çubuğun kamerayı döndürme hızı</string>
     <string name="mouse_speed">Fare hızı</string>

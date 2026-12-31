@@ -617,6 +617,19 @@
     <string name="key_space">Spacja</string>
     <string name="stick_speed">Czułość drążków</string>
     <string name="stick_speed_note">Im wyższa, tym krótszy ruch</string>
+    <string name="stick_place">Położenie drążka</string>
+    <string name="stick_place_note">Gdzie jest środek drążka na ekranie</string>
+    <string-array name="stick_places">
+        <item>Zostaje na miejscu</item>
+        <item>Pod palcem</item>
+    </string-array>
+    <string-array name="stick_place_notes">
+        <item>Drążek jest tam, gdzie go widać</item>
+        <item>Drążek przychodzi pod palec, z dala od krawędzi ekranu</item>
+    </string-array>
+    <string name="dead_zone">Martwa strefa drążka</string>
+    <string name="dead_zone_note">Ruch palca blisko środka, który jest pomijany</string>
+    <string name="dead_zone_usual">Zwykły rozmiar to 100 %</string>
     <string name="camera_speed">Szybkość kamery</string>
     <string name="camera_speed_note">Jak szybko prawy drążek obraca kamerę</string>
     <string name="mouse_speed">Szybkość myszy</string>

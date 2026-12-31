@@ -617,6 +617,19 @@
     <string name="key_space">空格</string>
     <string name="stick_speed">摇杆灵敏度</string>
     <string name="stick_speed_note">越高，所需移动越短</string>
+    <string name="stick_place">摇杆位置</string>
+    <string name="stick_place_note">屏幕摇杆中心所在的位置</string>
+    <string-array name="stick_places">
+        <item>固定不动</item>
+        <item>跟随手指</item>
+    </string-array>
+    <string-array name="stick_place_notes">
+        <item>摇杆就在显示的位置</item>
+        <item>摇杆移到手指下方，并避开屏幕边缘</item>
+    </string-array>
+    <string name="dead_zone">摇杆死区</string>
+    <string name="dead_zone_note">中心附近被忽略的手指移动</string>
+    <string name="dead_zone_usual">正常大小为 100%</string>
     <string name="camera_speed">视角速度</string>
     <string name="camera_speed_note">右摇杆转动视角的快慢</string>
     <string name="mouse_speed">鼠标速度</string>

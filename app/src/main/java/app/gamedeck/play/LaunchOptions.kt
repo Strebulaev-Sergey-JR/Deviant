@@ -112,7 +112,13 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         pick(advanced, R.drawable.ic_touch, R.string.touch, R.string.touch_note, R.array.touch_modes, { it.touch.ordinal }) {
             settings.copy(touch = Touch.entries[it])
         }
+        pick(advanced, R.drawable.ic_stick, R.string.stick_place, R.string.stick_place_note, R.array.stick_places, { it.stickPlace.ordinal }) {
+            settings.copy(stickPlace = StickPlace.entries[it])
+        }
         speed(R.drawable.ic_stick, R.string.stick_speed, R.string.stick_speed_note, { it.stickSpeed }) { settings.copy(stickSpeed = it) }
+        advanced.action(R.drawable.ic_stick, R.string.dead_zone, R.string.dead_zone_note, value = { activity.getString(R.string.percent, settings.deadZone) }) {
+            chooseDeadZone(activity, activity.getString(R.string.dead_zone), settings.deadZone) { save(settings.copy(deadZone = it)) }
+        }
         speed(R.drawable.ic_camera, R.string.camera_speed, R.string.camera_speed_note, { it.cameraSpeed }) { settings.copy(cameraSpeed = it) }
         speed(R.drawable.ic_speed, R.string.mouse_speed, R.string.mouse_speed_note, { it.mouseSpeed }) { settings.copy(mouseSpeed = it) }
         val turns = Tilt.possible(activity)
@@ -316,6 +322,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
             R.array.controls to R.array.control_notes,
             R.array.touch_modes to R.array.touch_notes,
             R.array.tilt_modes to R.array.tilt_notes,
+            R.array.stick_places to R.array.stick_place_notes,
         )
     }
 }

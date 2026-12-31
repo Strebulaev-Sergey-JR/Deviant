@@ -276,6 +276,7 @@ fun main() {
     arguments()
     csharp()
     pads()
+    sticks()
     presses()
     pictures()
     installer()
