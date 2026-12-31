@@ -304,6 +304,17 @@ function crushed() {
             if (/hidden|clip/.test(getComputedStyle(up).overflowX) && (box.left < held.left - 2 || box.right > held.right + 2)) { say('price cut', price); break; }
         }
     }
+    // Neither percent of a discount may lose its top or bottom to a block of one line's height.
+    for (const percent of document.querySelectorAll('.discount_pct, .bundle_base_discount')) {
+        if (!seen(percent)) continue;
+        const range = document.createRange();
+        range.selectNodeContents(percent);
+        const words = range.getBoundingClientRect();
+        for (let up = percent, depth = 0; words.height && up && depth < 3; up = up.parentElement, depth++) {
+            const held = up.getBoundingClientRect();
+            if (held.height >= 12 && /hidden|clip/.test(getComputedStyle(up).overflowY) && (words.top < held.top - 2 || words.bottom > held.bottom + 2)) { say('percent cut in height', percent); break; }
+        }
+    }
     for (const row of document.querySelectorAll('.forum_topic')) {
         const bottom = row.getBoundingClientRect().bottom;
         if ([...row.querySelectorAll('.forum_topic_name, .forum_topic_op')].some((e) => seen(e) && e.getBoundingClientRect().bottom > bottom + 2)) say('out of its row', row);
