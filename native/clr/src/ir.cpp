@@ -277,7 +277,7 @@ Ins* simplify(Compiler& c, Ins* ins) {
             }
             if (a == b) return number(ins->cond == Cond::Eq || ins->cond == Cond::Le || ins->cond == Cond::Ge || ins->cond == Cond::LeU || ins->cond == Cond::GeU);
             if (constant(b) && b->imm == 0) {
-                if ((ins->cond == Cond::Eq || ins->cond == Cond::Ne) && (a->flags & NOT_NULL) && a->kind == K::I64) return number(ins->cond == Cond::Ne);
+                if ((ins->cond == Cond::Eq || ins->cond == Cond::Ne) && (a->flags & NOT_NULL) && a->kind == K_PTR) return number(ins->cond == Cond::Ne);
                 // Asking whether a comparison held is the comparison.
                 if (a->op == Op::Cmp && (ins->cond == Cond::Ne || ins->cond == Cond::GtU)) return a;
                 if (a->op == Op::Cmp && ins->cond == Cond::Eq) {

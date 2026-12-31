@@ -24,7 +24,7 @@ bool isPlain(const Type* type) {
 }
 
 M memoryOf(const Type* type) {
-    if (type->byref || !type->cls->valueType) return M::I64;
+    if (type->byref || !type->cls->valueType) return M_PTR;
     El el = type->el;
     if (type->cls->enumType) el = enumBase(type->cls) ? type->cls->element->type.el : El::I4;
     switch (el) {
@@ -35,7 +35,8 @@ M memoryOf(const Type* type) {
         case El::I4: case El::U4: case El::Void: return M::I32;
         case El::R4: return M::F32;
         case El::R8: return M::F64;
-        default: return M::I64;
+        case El::I8: case El::U8: return M::I64;
+        default: return M_PTR;              // native integers and addresses
     }
 }
 
@@ -46,7 +47,7 @@ void leavesOf(Class* cls, u32 offset, std::vector<Leaf>& out) {
     for (const Field& field : cls->fields) {
         if (field.isStatic()) continue;
         any = true;
-        const u32 at = offset + field.offset - 16;
+        const u32 at = offset + field.offset - HEADER;
         if (isPlain(field.type)) out.push_back({at, memoryOf(field.type), isReference(field.type)});
         else leavesOf(field.type->cls, at, out);
     }
@@ -239,7 +240,7 @@ void Importer::emitCall(CallInfo* info, const Shape& shape, Type* ret, std::vect
     Slot* slot = nullptr;
     if (gives && result.how != Passed::Plain) slot = temporary(ret);
     // For x64 code the place of a large result is its first argument. On x86 it always is.
-    if (gives && result.how == Passed::Address) give(slotAddress(slot), CLR_X86 ? result.parts[0] : Place{Place::Integer, u8(info->how == CallInfo::Foreign ? 0 : 8), M::I64, 0, 0});
+    if (gives && result.how == Passed::Address) give(slotAddress(slot), CLR_X86 ? result.parts[0] : Place{Place::Integer, u8(info->how == CallInfo::Foreign ? 0 : 8), M_PTR, 0, 0});
     if (gives && result.how == Passed::Plain) {
         ins->kind = kindOf(result.parts[0].mem);
         info->results.push_back(ins);
@@ -292,7 +293,7 @@ void Importer::call(Method* method, std::vector<Value>& arguments, bool virtuall
         needTable(method->cls);
         // Which method a generic one stands for depends on the object, so that is looked up each time.
         if (method->arguments) {
-            Ins* const target = helper(help::virtualEntry, K::I64, {arguments[0].ins, symbol(SymKind::MethodPtr, method)});
+            Ins* const target = helper(help::virtualEntry, K_PTR, {arguments[0].ins, symbol(SymKind::MethodPtr, method)});
             info->how = CallInfo::Pointer;
             return emitCall(info, *shapeOf(method), sig->ret, arguments, target);
         }
@@ -315,7 +316,7 @@ void Importer::importCall(u32 token, u16 op, Class* with, u32) {
     if (with && sig->hasThis) {
         Value& self = arguments[0];
         if (isReference(&with->type)) {
-            self = {load(M::I64, self.ins, 0, nullptr, MAY_BE_NULL), &with->type};
+            self = {load(M_PTR, self.ins, 0, nullptr, MAY_BE_NULL), &with->type};
         } else {
             Method* const target = method->isVirtual() ? virtualTarget(with, method) : method;
             if (target && target->cls == with) {
@@ -325,10 +326,10 @@ void Importer::importCall(u32 token, u16 op, Class* with, u32) {
             } else {
                 Value value = loadValue(&with->type, self.ins, 0, nullptr, 0);
                 if (with->nullable) {
-                    self = {helper(help::boxNullable, K::I64, {symbol(SymKind::ClassPtr, with), addressOf(value)}), &known.object->type};
+                    self = {helper(help::boxNullable, K_PTR, {symbol(SymKind::ClassPtr, with), addressOf(value)}), &known.object->type};
                 } else {
                     Ins* const boxed = newObject(with);
-                    storeValue(&with->type, boxed, 16, value, nullptr, FRESH);
+                    storeValue(&with->type, boxed, HEADER, value, nullptr, FRESH);
                     self = {boxed, &known.object->type};
                     if (target) { method = target; virtually = false; }
                 }
@@ -355,7 +356,7 @@ void Importer::importCall(u32 token, u16 op, Class* with, u32) {
         if (!virtually && method->special != Special::DelegateInvoke) nullCheck(self.ins);
     }
     if (method->isAbstract() && !virtually) {
-        helper(help::raiseMissing, K::None, {symbol(SymKind::Words, const_cast<char*>("System")), symbol(SymKind::Words, const_cast<char*>("EntryPointNotFoundException")), number(K::I64, 0)}, false);
+        helper(help::raiseMissing, K::None, {symbol(SymKind::Words, const_cast<char*>("System")), symbol(SymKind::Words, const_cast<char*>("EntryPointNotFoundException")), number(K_PTR, 0)}, false);
         return;
     }
     if (method->cls->isArray() && method->special != Special::None) { arrayCall(method, arguments); return; }
@@ -363,7 +364,7 @@ void Importer::importCall(u32 token, u16 op, Class* with, u32) {
         CallInfo* const info = c.newCall();
         info->how = CallInfo::Pointer;
         info->method = method;
-        Ins* const target = load(M::I64, arguments[0].ins, CLR_FIELD(known.delegate, "invoke_impl")->offset, nullptr, MAY_BE_NULL);
+        Ins* const target = load(M_PTR, arguments[0].ins, CLR_FIELD(known.delegate, "invoke_impl")->offset, nullptr, MAY_BE_NULL);
         return emitCall(info, *shapeOf(method), method->signature()->ret, arguments, target);
     }
     if (!virtually) {
@@ -389,7 +390,7 @@ void Importer::importPointerCall(u32 token) {
     // Everything but the first is a way to call functions of the system.
     const u8 convention = sig->convention & 15;
     if (convention == 5) { unsupported("arguments of any number"); return; }
-    Ins* const target = asKind(pop().ins, K::I64);
+    Ins* const target = asKind(pop().ins, K_PTR);
     const size_t count = sig->params.count + (sig->hasThis ? 1 : 0);
     if (stack.size() < count) { unsupported("its stack is empty where something is needed"); return; }
     std::vector<Value> arguments(stack.end() - long(count), stack.end());
@@ -416,7 +417,7 @@ void Importer::importNew(u32 token) {
     stack.resize(stack.size() - count);
     if (cls->isArray()) { arrayCall(method, arguments); return; }
     if (cls->flags & flag::ABSTRACT_TYPE) {
-        helper(help::raiseMissing, K::None, {symbol(SymKind::Words, const_cast<char*>("System")), symbol(SymKind::Words, const_cast<char*>("InvalidOperationException")), number(K::I64, 0)}, false);
+        helper(help::raiseMissing, K::None, {symbol(SymKind::Words, const_cast<char*>("System")), symbol(SymKind::Words, const_cast<char*>("InvalidOperationException")), number(K_PTR, 0)}, false);
         return;
     }
     if (cls == known.string) {
@@ -432,14 +433,14 @@ void Importer::importNew(u32 token) {
             }
         }
         if (!maker) return missingHere();
-        if (!maker->isStatic()) arguments.insert(arguments.begin(), Value{number(K::I64, 0), &known.string->type});
+        if (!maker->isStatic()) arguments.insert(arguments.begin(), Value{number(K_PTR, 0), &known.string->type});
         return call(maker, arguments, false);
     }
     if (cls->delegate) {
         Ins* made;
         Ins* const target = arguments[0].ins;
-        if (arguments[1].function) made = helper(help::makeDelegate, K::I64, {symbol(SymKind::ClassPtr, cls), target, symbol(SymKind::MethodPtr, arguments[1].function)});
-        else made = helper(help::makeDelegateFrom, K::I64, {symbol(SymKind::ClassPtr, cls), target, arguments[1].ins});
+        if (arguments[1].function) made = helper(help::makeDelegate, K_PTR, {symbol(SymKind::ClassPtr, cls), target, symbol(SymKind::MethodPtr, arguments[1].function)});
+        else made = helper(help::makeDelegateFrom, K_PTR, {symbol(SymKind::ClassPtr, cls), target, arguments[1].ins});
         made->flags |= NOT_NULL;
         made->exact = cls;
         return push(made, &cls->type);
@@ -467,7 +468,7 @@ bool Importer::arrayCall(Method* method, std::vector<Value>& arguments) {
     if (method->special == Special::ArrayCtor) {
         const u32 count = u32(arguments.size());
         if (cls->type.el == El::SzArray && count == 1) {
-            Ins* const array = helper(help::makeArray, K::I64, {symbol(SymKind::ClassPtr, cls), asKind(arguments[0].ins, K::I64)});
+            Ins* const array = helper(help::makeArray, K_PTR, {symbol(SymKind::ClassPtr, cls), asKind(arguments[0].ins, K::I64)});
             array->flags |= NOT_NULL;
             array->exact = cls;
             push(array, &cls->type);
@@ -475,7 +476,7 @@ bool Importer::arrayCall(Method* method, std::vector<Value>& arguments) {
         }
         Slot* const numbers = c.newSlot(count * 4, 8);
         for (u32 n = 0; n < count; n++) store(M::I32, slotAddress(numbers), n * 4, asKind(arguments[n].ins, K::I32), nullptr, 0);
-        Ins* const array = helper(help::makeRanked, K::I64, {symbol(SymKind::ClassPtr, cls), slotAddress(numbers), number(K::I32, count)});
+        Ins* const array = helper(help::makeRanked, K_PTR, {symbol(SymKind::ClassPtr, cls), slotAddress(numbers), number(K::I32, count)});
         array->flags |= NOT_NULL;
         push(array, &cls->type);
         return true;
@@ -492,7 +493,7 @@ bool Importer::arrayCall(Method* method, std::vector<Value>& arguments) {
     } else {
         // Each index less its lower bound, against the length of its dimension.
         Ins* const array = arguments[0].ins;
-        Ins* const bounds = load(M::I64, array, ARRAY_BOUNDS, &aliasBounds, MAY_BE_NULL);
+        Ins* const bounds = load(M_PTR, array, ARRAY_BOUNDS, &aliasBounds, MAY_BE_NULL);
         bounds->flags |= NOT_NULL;
         Ins* sum = nullptr;
         for (u32 n = 0; n < rank; n++) {
@@ -502,7 +503,7 @@ bool Importer::arrayCall(Method* method, std::vector<Value>& arguments) {
             check(Exit::Index, Cond::GeU, index, length);
             sum = sum ? emit(Op::Add, K::I32, emit(Op::Mul, K::I32, sum, length), index) : index;
         }
-        at = emit(Op::Add, K::I64, offset(array, ARRAY_DATA), emit(Op::Mul, K::I64, emit(Op::Zext32, K::I64, sum), number(K::I64, size)));
+        at = emit(Op::Add, K_PTR, offset(array, ARRAY_DATA), emit(Op::Mul, K_PTR, asKind(sum, K_PTR, false), number(K_PTR, size)));
     }
     if (!now) return true;
     at->flags |= NOT_NULL;
@@ -641,7 +642,11 @@ bool Importer::intrinsic(Method* method, std::vector<Value>& arguments) {
             if (!sig->hasThis || !isReference(arguments[0].type)) return false;
             Class* const array = arguments[0].type->cls;
             if (same(name, "get_Length")) return gives(load(M::I32, at(0), ARRAY_LENGTH, &aliasLength, MAY_BE_NULL));
-            if (same(name, "get_LongLength")) return gives(load(M::I64, at(0), ARRAY_LENGTH, &aliasLength, MAY_BE_NULL));
+            if (same(name, "get_LongLength")) {
+                // The length is as wide as an address.
+                Ins* const length = load(M_PTR, at(0), ARRAY_LENGTH, &aliasLength, MAY_BE_NULL);
+                return gives(asKind(length, K::I64, false));
+            }
             // This is how arrays are read as an IList<T>. The library has looked at the length, and
             // what lies in the array is laid out as a T, whatever kind of array it is.
             if ((same(name, "GetGenericValueImpl") || same(name, "SetGenericValueImpl")) && method->arguments) {
@@ -664,7 +669,7 @@ bool Importer::intrinsic(Method* method, std::vector<Value>& arguments) {
                     Ins* const length = load(M::I32, at(0), ARRAY_LENGTH, &aliasLength, MAY_BE_NULL);
                     return gives(same(name, "GetLength") ? length : same(name, "GetLowerBound") ? number(K::I32, 0) : emit(Op::Add, K::I32, length, number(K::I32, -1)));
                 }
-                Ins* const bounds = load(M::I64, at(0), ARRAY_BOUNDS, &aliasBounds, MAY_BE_NULL);
+                Ins* const bounds = load(M_PTR, at(0), ARRAY_BOUNDS, &aliasBounds, MAY_BE_NULL);
                 bounds->flags |= NOT_NULL;
                 Ins* const length = load(M::I32, bounds, at(1)->imm * 8, &aliasBounds, 0);
                 if (same(name, "GetLength")) return gives(length);
@@ -693,13 +698,13 @@ bool Importer::intrinsic(Method* method, std::vector<Value>& arguments) {
             if (method->isCtor()) return true;
             if (same(name, "GetType") && sig->hasThis) {
                 if (at(0)->exact) { Ins* const object = symbol(SymKind::TypeObject, at(0)->exact); return gives(object); }
-                Ins* const type = helper(help::typeOf, K::I64, {at(0)});
+                Ins* const type = helper(help::typeOf, K_PTR, {at(0)});
                 type->flags |= NOT_NULL;
                 return gives(type);
             }
             return false;
         }
-        if ((same(owner, "IntPtr") || same(owner, "UIntPtr")) && same(name, "get_Size")) return gives(number(K::I32, 8));
+        if ((same(owner, "IntPtr") || same(owner, "UIntPtr")) && same(name, "get_Size")) return gives(number(K::I32, sizeof(void*)));
         return false;
     }
     if (same(space, "System.Threading")) {
@@ -730,7 +735,7 @@ bool Importer::intrinsic(Method* method, std::vector<Value>& arguments) {
             if (!tells) return false;
             const auto shaded = [&](Ins* before, Ins* value) {
                 // The collector has to hear of a reference that was put somewhere.
-                if (isReference(type)) helper(help::shadeCopied, K::None, {at(0), number(K::I64, 0)});
+                if (isReference(type)) helper(help::shadeCopied, K::None, {at(0), number(K_PTR, 0)});
                 (void)value;
                 return gives(before);
             };
@@ -771,15 +776,15 @@ bool Importer::intrinsic(Method* method, std::vector<Value>& arguments) {
     }
     if (same(owner, "Unsafe")) {
         const auto scaled = [&](bool less) {
-            Ins* const by = emit(Op::Mul, K::I64, asKind(at(1), K::I64), number(K::I64, sizeOf(method->arguments[0])));
-            return gives(emit(less ? Op::Sub : Op::Add, K::I64, asKind(at(0), K::I64), by));
+            Ins* const by = emit(Op::Mul, K_PTR, asKind(at(1), K_PTR), number(K_PTR, sizeOf(method->arguments[0])));
+            return gives(emit(less ? Op::Sub : Op::Add, K_PTR, asKind(at(0), K_PTR), by));
         };
         if (same(name, "As") || same(name, "AsRef") || same(name, "AsPointer")) return gives(at(0));
         if (same(name, "Add") && method->arguments) return scaled(false);
         if (same(name, "Subtract") && method->arguments) return scaled(true);
-        if (same(name, "AddByteOffset")) return gives(emit(Op::Add, K::I64, at(0), asKind(at(1), K::I64)));
-        if (same(name, "SubtractByteOffset")) return gives(emit(Op::Sub, K::I64, at(0), asKind(at(1), K::I64)));
-        if (same(name, "ByteOffset")) return gives(emit(Op::Sub, K::I64, at(1), at(0)));
+        if (same(name, "AddByteOffset")) return gives(emit(Op::Add, K_PTR, at(0), asKind(at(1), K_PTR)));
+        if (same(name, "SubtractByteOffset")) return gives(emit(Op::Sub, K_PTR, at(0), asKind(at(1), K_PTR)));
+        if (same(name, "ByteOffset")) return gives(emit(Op::Sub, K_PTR, at(1), at(0)));
         if (same(name, "AreSame")) return gives(compare(Cond::Eq, at(0), at(1)));
         if (same(name, "IsAddressGreaterThan")) return gives(compare(Cond::GtU, at(0), at(1)));
         if (same(name, "IsAddressLessThan")) return gives(compare(Cond::LtU, at(0), at(1)));
