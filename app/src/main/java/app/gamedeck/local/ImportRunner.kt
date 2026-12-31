@@ -158,7 +158,10 @@ internal class ImportRunner(base: Context, private val show: (Notification) -> U
         if (packed.isDirectory) {
             val volumes = files(packed).filter { VOLUME.containsMatchIn(it.name) }.map(Uri::fromFile)
             archive(job.copy(sources = ImportSource.order(this, volumes)), copy)
-            packed.deleteRecursively()
+            // Out of the way in one step: a half deleted archive must not be taken for the game's again.
+            val done = File(job.folder(this), "unpacked")
+            if (!packed.renameTo(done)) throw IOException("Cannot move the archive")
+            done.deleteRecursively()
             return
         }
         // The one folder that a torrent usually holds everything in is left out.
