@@ -257,7 +257,6 @@ html.dv-chat.dv-talking .chat_main.singlewindow .chat_main_flex > :not(.friendsL
     min-width: 0 !important;
 }
 /* Inside the app, whose bar says where one is, the row of tabs over a conversation is a second header. */
-html.dv-shell.dv-chat.dv-talking .chat_main.singlewindow .chatTabs,
 html.dv-shell.dv-chat.dv-talking .chat_main.singlewindow .ChatTabs { display: none !important; }
 
 /* ---------------------------------------------------------------- page by page */
@@ -803,11 +802,13 @@ html.dv [class*="copy_button"], html.dv [class*="CopyButton"] { background: var(
 
 /* ---------------------------------------------------------------- Steam's own chat on the web */
 /* Inside the app, its bar is the header. */
-html.dv-shell.dv-chat .dv-gone, html.dv-shell.dv-chat [class*="SteamPageHeader"] { display: none !important; }
-html.dv.dv-chat .friendsui-container .dv-gone { display: none !important; }
+html.dv-shell.dv-chat .dv-gone { display: none !important; }
 html.dv.dv-chat .chatEntry button * { background-color: transparent !important; box-shadow: none !important; }
-/* The hint about favourites, with its frame and "Got it". */
-html.dv.dv-chat .quickAccessFriends.emptyQuickAccess { display: none !important; }
+/* Hints, frames to drag friends and files into (there is no dragging on a phone), and a title bar
+   with nothing but the veil of a lost connection in it: each is only empty room. */
+html.dv.dv-chat .quickAccessFriends.emptyQuickAccess, html.dv.dv-chat .dropTargetBox,
+html.dv.dv-chat .emptyChatDialogs,
+html.dv.dv-chat .friendListHeaderContainer:not(:has(> :not(.disconnectBlocker))) { display: none !important; }
 /* The field and round buttons in one even row. */
 html.dv.dv-chat .chatEntry { display: flex !important; flex-direction: row !important; align-items: flex-end !important; gap: 6px !important; padding: 8px !important; height: auto !important; }
 html.dv.dv-chat .chatEntry form.chatEntryChild {
@@ -824,7 +825,9 @@ html.dv.dv-chat .chatEntry form.chatEntryChild {
     margin: 0 !important;
     height: auto !important;
 }
-html.dv.dv-chat .chatEntry form textarea { flex: 1 1 auto !important; min-width: 0 !important; width: auto !important; min-height: 40px !important; box-sizing: border-box !important; margin: 0 !important; }
+/* The field may stand in a box of its own, which then takes the room left in the row. */
+html.dv.dv-chat .chatEntry form.chatEntryChild > div:has(textarea) { flex: 1 1 auto !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; }
+html.dv.dv-chat .chatEntry form textarea { flex: 1 1 auto !important; min-width: 0 !important; width: 100% !important; min-height: 40px !important; box-sizing: border-box !important; margin: 0 !important; display: block !important; }
 html.dv.dv-chat .chatEntry .compactableHeight:not(.disconnectBlocker), html.dv.dv-chat .chatEntry .compactableHeight:not(.disconnectBlocker) > div {
     display: flex !important;
     flex: none !important;
