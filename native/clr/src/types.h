@@ -100,7 +100,7 @@ struct Event { Class* parent; const char* name; Method* add; Method* remove; Met
 
 // What is told about references inside a value: which of its words hold one.
 struct Pointers {
-    u64 bits = 0;                  // the first 64 words
+    u64 bits = 0;                  // the first 64 words, each as wide as an address
     Span<u32> more;                // words beyond them
     bool any() const { return bits || more; }
 };
@@ -172,7 +172,7 @@ struct Class {
     bool isArray() const { return type.el == El::SzArray || type.el == El::Array; }
     bool isReference() const { return !valueType && type.el != El::Ptr && type.el != El::FnPtr && type.el != El::Void; }
     bool isGenericDefinition() const { return arguments && !definition; }
-    u32 valueSize() const { return size - 16; }
+    u32 valueSize() const { return size - HEADER; }
     // How a value of it is kept: the numbers of an enum are numbers.
     El storage() const { return enumType && element ? element->type.el : type.el; }
 };

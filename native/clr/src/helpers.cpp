@@ -48,7 +48,7 @@ Object* boxNullable(Class* cls, const void* value) {
     const Field* held = nullptr;
     for (const Field& field : cls->fields) if (!field.isStatic()) (same(field.name, "value") ? held : there) = &field;
     const u8* const at = static_cast<const u8*>(value);
-    return at[there->offset - 16] ? box(cls->arguments[0]->cls, at + held->offset - 16) : nullptr;
+    return at[there->offset - HEADER] ? box(cls->arguments[0]->cls, at + held->offset - HEADER) : nullptr;
 }
 void unboxNullable(void* to, Object* object, Class* cls) {
     needLayout(cls);
@@ -59,8 +59,8 @@ void unboxNullable(void* to, Object* object, Class* cls) {
     u8* const at = static_cast<u8*>(to);
     for (const Field& field : cls->fields) {
         if (field.isStatic()) continue;
-        if (same(field.name, "value")) copyValue(at + field.offset - 16, value, inner);
-        else at[field.offset - 16] = 1;
+        if (same(field.name, "value")) copyValue(at + field.offset - HEADER, value, inner);
+        else at[field.offset - HEADER] = 1;
     }
 }
 
