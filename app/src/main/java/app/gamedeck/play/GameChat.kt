@@ -1,6 +1,7 @@
 package app.gamedeck.play
 
 import android.Manifest
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -48,6 +49,7 @@ class GameChat(private val game: GameActivity, private val root: FrameLayout) {
 
     /** What waits for leave to use the microphone. */
     private var waiting: (() -> Unit)? = null
+    private var refusal: (() -> Unit)? = null
 
     /** A call to take once the game is on view. */
     private var taking: Pair<Long, String>? = null
@@ -133,25 +135,38 @@ class GameChat(private val game: GameActivity, private val root: FrameLayout) {
         }
     }
 
-    private var dictating: ((String) -> Unit)? = null
+    private var dictating: ((Int, String?) -> Unit)? = null
 
-    /** Opens the phone's window for speaking; [done] hears what was said. Throws where there is none. */
-    fun dictate(ask: Intent, done: (String) -> Unit) {
+    /** Whether the phone's window for speaking is open over the game. */
+    val speaking get() = dictating != null
+
+    /**
+     * Opens the phone's window for speaking; [done] hears how it ended and what was said. Throws where
+     * there is none.
+     */
+    fun dictate(ask: Intent, done: (Int, String?) -> Unit) {
         dictating = done
-        game.startActivityForResult(ask, SPEECH)
+        try {
+            game.startActivityForResult(ask, SPEECH)
+        } catch (e: RuntimeException) {
+            dictating = null
+            throw e
+        }
     }
 
     /** The answer of the activity to what [pickPhoto] or [dictate] asked. */
-    fun picked(code: Int, data: Intent?) {
+    fun picked(code: Int, result: Int, data: Intent?) {
         if (code == SPEECH) {
             val heard = dictating
             dictating = null
-            data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { heard?.invoke(it) }
+            val words = data?.takeIf { result == Activity.RESULT_OK }
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            heard?.invoke(result, words)
         }
         if (code != PHOTO) return
         val done = picking
         picking = null
-        data?.data?.let { done?.invoke(it) }
+        if (result == Activity.RESULT_OK) data?.data?.let { done?.invoke(it) }
     }
 
     /** A message said over the game for a few seconds; a touch answers it. */
@@ -219,9 +234,10 @@ class GameChat(private val game: GameActivity, private val root: FrameLayout) {
         showCall()
     }
 
-    fun withMicrophone(work: () -> Unit) {
+    fun withMicrophone(refused: () -> Unit = { game.toast(R.string.steam_no_microphone) }, work: () -> Unit) {
         if (game.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) return work()
         waiting = work
+        refusal = refused
         game.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MICROPHONE)
     }
 
@@ -229,7 +245,8 @@ class GameChat(private val game: GameActivity, private val root: FrameLayout) {
         if (code != MICROPHONE) return
         val work = waiting ?: return
         waiting = null
-        if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) work() else game.toast(R.string.steam_no_microphone)
+        if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) work() else refusal?.invoke()
+        refusal = null
     }
 
     private fun open(): GamePanel? {

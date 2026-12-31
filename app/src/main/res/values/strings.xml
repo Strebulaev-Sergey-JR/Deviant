@@ -485,6 +485,10 @@
     <string name="chat_voice_input">Dictate</string>
     <string name="chat_listening">Listening…</string>
     <string name="chat_no_speech">Voice input did not work</string>
+    <string name="chat_no_recognizer">This phone has nothing that turns speech into text</string>
+    <string name="chat_recognizer_denied">The voice recognition app may not use the microphone</string>
+    <string name="chat_no_language">Voice input does not know your language</string>
+    <string name="chat_microphone_busy">The microphone is busy</string>
     <string name="chat_heard_nothing">Nothing was heard</string>
     <string-array name="chat_quick">
         <item>Yes</item>

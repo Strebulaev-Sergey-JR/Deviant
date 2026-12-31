@@ -480,6 +480,10 @@
     <string name="chat_voice_input">语音输入</string>
     <string name="chat_listening">正在听…</string>
     <string name="chat_no_speech">语音输入失败</string>
+    <string name="chat_no_recognizer">这部手机没有可将语音转为文字的功能</string>
+    <string name="chat_recognizer_denied">语音识别应用无法使用麦克风</string>
+    <string name="chat_no_language">语音输入不支持你的语言</string>
+    <string name="chat_microphone_busy">麦克风正在被占用</string>
     <string name="chat_heard_nothing">没有听到声音</string>
     <string-array name="chat_quick">
         <item>好的</item>

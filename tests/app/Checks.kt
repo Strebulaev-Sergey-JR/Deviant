@@ -2,6 +2,7 @@ import app.gamedeck.local.Installers
 import app.gamedeck.local.OwnRules
 import app.gamedeck.local.PieceHasher
 import app.gamedeck.play.Control
+import app.gamedeck.play.Dictation
 import app.gamedeck.play.Own
 import app.gamedeck.play.Own.STEAM
 import app.gamedeck.play.Presses
@@ -36,6 +37,23 @@ private fun starts(bad: Set<Own>): Pair<List<Set<Own>>, Suspects> {
         if (known.suspected(took).isNotEmpty()) known = if (took.any { it in bad }) known.failed(took) else known.good(took)
     }
     return all to known
+}
+
+/** Recognisers that fail, one after another, as no phone at hand does on demand. */
+private fun dictation() {
+    val asked = Dictation(listOf("a/.One", "b/.Two"))
+    same("the phone's own is asked first", asked.now, Dictation.Try(null, true))
+    same("a language it lacks is left out", asked.failed(12, "xx") to asked.now, true to Dictation.Try(null, false))
+    same("then the next is asked", asked.failed(5, "xx") to asked.now, true to Dictation.Try("a/.One", true))
+    same("and the next", asked.failed(9, "xx") to asked.now, true to Dictation.Try("b/.Two", true))
+    same("nobody is left", asked.failed(3, "xx") to asked.cause, false to Dictation.Cause.BUSY)
+    same(
+        "what the report says",
+        asked.told("given up").let { listOf(it.size, it.first(), it.last()) },
+        listOf(5, "the phone's recogniser, language xx: error 12", "ended: given up"),
+    )
+    val silent = Dictation(listOf("a/.One"))
+    same("nothing heard ends it", silent.failed(7, "xx") to silent.cause, false to Dictation.Cause.HEARD_NOTHING)
 }
 
 private fun own() {
@@ -276,6 +294,7 @@ private fun pictures() {
 
 fun main() {
     own()
+    dictation()
     installers()
     suspects()
     requirements()

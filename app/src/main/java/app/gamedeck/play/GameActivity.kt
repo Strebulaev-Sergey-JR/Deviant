@@ -1189,6 +1189,7 @@ class GameActivity : Activity(), Desktop.Events {
     override fun onStart() {
         Flight.away = false
         super.onStart()
+        root.removeCallbacks(leftSpeaking)
         visible = true
         count()
         val returned = paused && shown
@@ -1227,7 +1228,7 @@ class GameActivity : Activity(), Desktop.Events {
 
     /** A photo chosen for a friend, or what is to go with a report. */
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        social?.picked(requestCode, data)
+        social?.picked(requestCode, resultCode, data)
         ReportDialog.picked(this, requestCode, resultCode, data)
     }
 
@@ -1242,6 +1243,8 @@ class GameActivity : Activity(), Desktop.Events {
         visible = false
         wasAway = true
         count()
+        // The system's window for speaking is part of the game: it stands over it for a few words.
+        val speaking = social?.speaking == true
         social?.hidden()
         screenPad?.release()
         tilt?.stop()
@@ -1249,12 +1252,19 @@ class GameActivity : Activity(), Desktop.Events {
         root.removeCallbacks(chordMenu)
         chordHeld = false
         editor?.save()
+        if (speaking) root.postDelayed(leftSpeaking, LONGEST_SPEAKING) else leaveStopped()
+        super.onStop()
+    }
+
+    private fun leaveStopped() {
         if (desktop != null && !isFinishing) {
             trial?.left()
             pause()
         }
-        super.onStop()
     }
+
+    /** Whoever left the phone from that window has left the game too. */
+    private val leftSpeaking = Runnable { if (!visible) leaveStopped() }
 
     private fun pause() {
         waitsForPlayer = false
@@ -1374,6 +1384,7 @@ class GameActivity : Activity(), Desktop.Events {
         private const val MSIEXEC = "C:\\windows\\system32\\msiexec.exe"
         private const val MICROPHONE_FOR_GAME = 10
         private const val MICROPHONE_WAIT = 30L
+        private const val LONGEST_SPEAKING = 60_000L
         private const val INSTALL_LINES = 600
 
         /** Memory seen by other threads in any order. */

@@ -107,6 +107,12 @@ object Report {
 
     private fun presses(context: Context) = File(context.filesDir, "presses")
 
+    /** How the last dictation that went wrong did so: codes and names, never what was said. */
+    fun speech(context: Context, lines: List<String>) =
+        speechFile(context).writeLasting("  at ${Date()}\n" + lines.joinToString("\n") { "  $it" })
+
+    private fun speechFile(context: Context) = File(context.filesDir, "speech")
+
     private fun samples(context: Context) = File(context.filesDir, "memory")
 
     private fun free(context: Context) = ActivityManager.MemoryInfo().also {
@@ -252,6 +258,7 @@ object Report {
         // Apart from the rest, or these few lines of figures and what our parts cannot do would push each other out.
         section("Our parts' memory", log?.let { file -> tail(file, PART_LINES, 400, alike = 2, kind = ::opening) { SIZED.containsMatchIn(it) && !DULL.containsMatchIn(it) && !DRIVERS.containsMatchIn(it) } }.orEmpty().map { "  " + it.removePrefix("gamedeck: ") })
         section("Buttons", presses(context).written().lines().filter { it.isNotBlank() }.take(PRESS_LINES))
+        section("Speech", speechFile(context).written().lines().filter { it.isNotBlank() })
         val appId = started.substringBefore('\n').toIntOrNull() ?: 0
         section("Course", Course.lines(context))
         section("Memory", samples(context).written().lines().filter { it.isNotBlank() }.takeLast(MEMORY_LINES))

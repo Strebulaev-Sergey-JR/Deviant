@@ -41,15 +41,17 @@ The stores and the games you play have their own privacy rules. A game may conne
 
 ## Microphone
 
-Deviant asks for the microphone only to talk or call in Steam's chat. It is given to Steam's pages and
-to no others, and the camera is never given. A talk goes on while you play or use other apps, with a
+Deviant asks for the microphone to talk or call in Steam's chat, to dictate a message in the chat over a
+game, and for games that listen to the player. Of web pages only Steam's are given it, and the camera is
+never given. What you dictate is turned into text by the phone's speech recognition app, by its own rules. A talk goes on while you play or use other apps, with a
 notification that lets you end it. Deviant does not record or keep what is said.
 
 ## Problem reports
 
 Nothing is reported unless you send it. A report has your message, the phone's model, chip, Android
 version and free space, the game's name and changed settings, parts of the logs of the game, Steam and
-Android, and names of files in the game's folder. Before it is sent, the app removes sign-in keys,
+Android, and names of files in the game's folder. After a dictation that failed it also has the error
+numbers, the names of the speech recognition apps tried, the language and how it ended, never what was said. Before it is sent, the app removes sign-in keys,
 Steam IDs and account names from the text. **What is in the report** shows it in full.
 
 Pictures and videos you attach are sent as they are: check that they show nothing you would not share.

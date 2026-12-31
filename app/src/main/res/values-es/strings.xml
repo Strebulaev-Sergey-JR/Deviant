@@ -480,6 +480,10 @@
     <string name="chat_voice_input">Dictar</string>
     <string name="chat_listening">Escuchando…</string>
     <string name="chat_no_speech">El dictado no ha funcionado</string>
+    <string name="chat_no_recognizer">Este teléfono no tiene nada que convierta la voz en texto</string>
+    <string name="chat_recognizer_denied">La app de reconocimiento de voz no puede usar el micrófono</string>
+    <string name="chat_no_language">El dictado no conoce tu idioma</string>
+    <string name="chat_microphone_busy">El micrófono está ocupado</string>
     <string name="chat_heard_nothing">No se ha oído nada</string>
     <string-array name="chat_quick">
         <item>Sí</item>

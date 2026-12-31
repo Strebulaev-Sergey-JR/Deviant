@@ -480,6 +480,10 @@
     <string name="chat_voice_input">Диктувати</string>
     <string name="chat_listening">Слухаю…</string>
     <string name="chat_no_speech">Голосове введення не спрацювало</string>
+    <string name="chat_no_recognizer">На телефоні немає нічого, що перетворює мовлення на текст</string>
+    <string name="chat_recognizer_denied">Застосунку розпізнавання мовлення не дозволено мікрофон</string>
+    <string name="chat_no_language">Голосове введення не знає вашої мови</string>
+    <string name="chat_microphone_busy">Мікрофон зайнятий</string>
     <string name="chat_heard_nothing">Нічого не чути</string>
     <string-array name="chat_quick">
         <item>Так</item>
