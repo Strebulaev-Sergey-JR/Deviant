@@ -37,18 +37,19 @@ html.dv .footer_responsive_optin_spacer,
 html.dv:not(.dv-careful) footer,
 html.dv:not(.dv-careful) .responsive_optin_link,
 html.dv:not(.dv-careful) .mainmenu_footer,
-html.dv:not(.dv-careful) .mainmenu_footer_spacer,
-html.dv:not(.dv-careful) .header_installsteam_btn,
-html.dv:not(.dv-careful) .banner_open_in_steam,
-html.dv:not(.dv-careful) .responsive_banner_link,
-html.dv:not(.dv-careful) .smartbanner,
 html.dv:not(.dv-careful) .gift_card_banner_mobile,
 html.dv:not(.dv-careful) #gift_card_banner_mobile,
-html.dv:not(.dv-careful) .seasonal_banner_ctn { display: none !important; }
+/* Adverts and room kept for them have nothing to do with a payment or a trade: they go everywhere. */
+html.dv .mainmenu_footer_spacer,
+html.dv .header_installsteam_btn,
+html.dv .banner_open_in_steam,
+html.dv .responsive_banner_link,
+html.dv .smartbanner,
+html.dv .seasonal_banner_ctn,
+html.dv .page_background_holder,
+html.dv .page_background_overlay { display: none !important; }
 
 /* Holiday pictures and pictures behind whole pages. */
-html.dv:not(.dv-careful) .page_background_holder,
-html.dv:not(.dv-careful) .page_background_overlay,
 html.dv:not(.dv-careful) .fullscreen-bg,
 html.dv:not(.dv-careful) .menu_takeover_background,
 html.dv:not(.dv-careful) .static_takeover_ctn,
@@ -138,7 +139,8 @@ html.dv .btnv6_blue_hoverfade *, html.dv .btn_darkblue_white_innerfade *, html.d
     color: var(--dv-text) !important;
 }
 html.dv input[type="text"], html.dv input[type="search"], html.dv input[type="password"],
-html.dv input[type="email"], html.dv input[type="number"], html.dv textarea, html.dv select,
+html.dv input[type="email"], html.dv input[type="number"], html.dv input[type="tel"], html.dv input[type="url"],
+html.dv input:not([type]), html.dv textarea, html.dv select,
 html.dv .gray_bevel, html.dv .dynamiclink_box, html.dv .dselect_container .trigger {
     background: var(--dv-card) !important;
     border: 1px solid var(--dv-edge) !important;
@@ -148,7 +150,8 @@ html.dv .gray_bevel, html.dv .dynamiclink_box, html.dv .dselect_container .trigg
 }
 /* Words off the round ends, and a field of several lines keeps the corners of one. */
 html.dv input[type="text"], html.dv input[type="search"], html.dv input[type="password"],
-html.dv input[type="email"], html.dv input[type="number"] { padding-left: 14px !important; padding-right: 14px !important; }
+html.dv input[type="email"], html.dv input[type="number"], html.dv input[type="tel"], html.dv input[type="url"],
+html.dv input:not([type]) { padding-left: 14px !important; padding-right: 14px !important; }
 html.dv textarea { border-radius: 22px !important; padding: 10px 16px !important; }
 html.dv .dropcontainer, html.dv .popup_menu, html.dv .popup_body, html.dv .search_suggest, html.dv .match {
     background: var(--dv-high) !important;
@@ -237,7 +240,7 @@ html.dv.dv-chat .chatEntry textarea, html.dv.dv-chat .chatEntry form {
 }
 html.dv.dv-chat .friend, html.dv.dv-chat .ChatRoomListGroupItem { border-radius: 20px !important; min-height: 44px; }
 html.dv.dv-chat input, html.dv.dv-chat button, html.dv.dv-chat .DialogButton { border-radius: 999px !important; }
-html.dv.dv-chat .ActiveTab { color: var(--dv-accent) !important; }
+html.dv.dv-chat .activeTab { color: var(--dv-accent) !important; }
 html.dv.dv-chat .title-bar-actions, html.dv.dv-chat .singleWindowDivider { display: none !important; }
 
 /* One thing at a time: the friends, or the conversation. */
@@ -438,6 +441,10 @@ html.dv .dv-empty { display: none !important; }
 html.dv body { overflow-wrap: break-word; }
 html.dv .dv-light { color: var(--dv-text) !important; text-shadow: none !important; }
 html.dv .dv-dark { color: var(--dv-on-accent) !important; text-shadow: none !important; }
+/* On a picture, whatever it shows: light words with a dark edge. */
+html.dv .dv-halo { color: var(--dv-text) !important; text-shadow: 0 0 2px #000, 0 0 4px #000, 0 1px 2px #000 !important; }
+/* Written as it is, a line too long for the screen is swiped through. */
+html.dv pre { max-width: 100%; overflow-x: auto; }
 /* The frame round a field is the field: one pill, with nothing drawn inside it. */
 html.dv .dv-box {
     background: var(--dv-card) !important;
@@ -567,8 +574,8 @@ html.dv .groups_list_ctn .infoBreak { display: none !important; }
 html.dv .groups_list_ctn #primaryGroupBreak { display: none !important; }
 html.dv .groups_list_ctn .search_results_none, html.dv .friends_content .search_results_none { background: transparent !important; color: var(--dv-muted) !important; }
 /* The player's own list has actions by each group and over them all. */
-html.dv .groups_list_ctn .actions, html.dv .groups_list_ctn .group_block_actions,
-html.dv .friends_content .manage_friends_panel, html.dv .friends_content .manage_friends_actions {
+html.dv .groups_list_ctn .actions,
+html.dv .friends_content .manage_friends_panel, html.dv #manage_friends_actions_ctn:not([style*="none"]) {
     display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 8px !important;
     float: none !important; position: static !important; width: auto !important; height: auto !important;
 }
@@ -716,8 +723,11 @@ html.dv .help_tooltip, html.dv .account_setting_block img[src*="help"], html.dv 
 html.dv input[type="checkbox"] { accent-color: var(--dv-accent); width: 18px; height: 18px; }
 html.dv input[type="radio"] { accent-color: var(--dv-accent); width: 18px; height: 18px; }
 /* The newer pages draw their own boxes and switches. */
-html.dv [class*="DialogCheckbox"]:not([class*="Container"]):not([class*="Label"]) { border-radius: 6px !important; }
-html.dv [class*="DialogToggle"], html.dv [class*="ToggleRail"] { border-radius: 999px !important; }
+html.dv .DialogCheckbox { background: var(--dv-card) !important; border: 1px solid var(--dv-muted) !important; border-radius: 6px !important; }
+html.dv .DialogCheckbox.Active { background: var(--dv-accent) !important; border-color: var(--dv-accent) !important; }
+html.dv .DialogCheckbox.Active .SVGIcon_DialogCheck { color: var(--dv-on-accent) !important; }
+/* The switch's own names change with every build of Steam's; only its place in the row does not. */
+html.dv .DialogToggleField_NewUIContainer > div > div { border-radius: 999px !important; }
 
 /* The history of purchases: a card for each, so that the price is not past the edge. */
 html.dv .wallet_history_table, html.dv .wallet_history_table tbody { display: block !important; width: auto !important; border: 0 !important; }
@@ -774,7 +784,7 @@ html.dv #btn_add_friend, html.dv #btn_add_friend * { color: var(--dv-on-accent) 
 html.dv #btn_add_friend * { background: transparent !important; }
 html.dv .profile_count_link_preview_ctn, html.dv .profile_count_link, html.dv .profile_header_badgeinfo_badge_area,
 html.dv .profile_customization_header, html.dv .favoritegroup_showcase_group, html.dv .recent_game_content,
-html.dv .game_info_achievement_summary_area, html.dv .profile_awards, html.dv .profile_badges { border-radius: 20px !important; }
+html.dv .game_info_achievement_summary, html.dv .profile_awards, html.dv .profile_badges { border-radius: 20px !important; }
 html.dv .profile_count_link_preview_ctn { margin-bottom: 6px !important; background: var(--dv-card) !important; }
 html.dv .profile_count_link_preview_ctn .profile_count_link { background: transparent !important; }
 html.dv .profile_count_link, html.dv .profile_count_link a, html.dv .profile_count_link .count_link_label { white-space: normal !important; }
@@ -787,7 +797,7 @@ html.dv .profile_content { min-height: 0 !important; }
 
 /* ---------------------------------------------------------------- dialogs and the friends page */
 html.dv button.DialogButton { background: var(--dv-high) !important; color: var(--dv-text) !important; box-shadow: none !important; }
-html.dv button.DialogButton.Primary, html.dv button.DialogButton._Primary { background: var(--dv-accent) !important; color: var(--dv-on-accent) !important; }
+html.dv button.DialogButton.Primary { background: var(--dv-accent) !important; color: var(--dv-on-accent) !important; }
 /* The quick invite's "copy". */
 html.dv [class*="copy_button"], html.dv [class*="CopyButton"] { background: var(--dv-accent) !important; border-radius: 999px !important; color: var(--dv-on-accent) !important; }
 

@@ -1,6 +1,7 @@
 // Opens Steam's public pages as a phone would, dressed as the app dresses them, takes pictures and
-// fails if a page is wider than the screen. The chat needs an account, so a stand-in built of the
-// same parts is used for its two views.
+// fails if a page is wider than the screen, has words that cannot be read or empty room at its ends.
+// The chat and the pages of a signed-in player need an account, so stand-ins built of the same parts
+// are used for them, and checked the same way.
 // Usage: node look.js RESULTS_FOLDER
 const fs = require('fs');
 const path = require('path');
@@ -79,6 +80,13 @@ const STANDS = {
         <div style="text-align:right"><button type="submit" class="btn_grey_white_innerfade btn_medium"><span>Post status</span></button></div>
         <div style="margin-left:80px"><a class="btn_blue_white_innerfade btn_medium" href="#" style="display:inline-block;background:linear-gradient(#69c,#468)"><span>Link to a game</span></a></div></form>
         <a id="quiet" class="btn_medium" href="#" style="display:inline-block;height:32px;background:#222;color:#111">Dark words</a>`)],
+    payment: [`${STORE}/checkout/`, stand([`${SHOP_SHEET}/shared/css/shared_global.css`],
+        `<div class="responsive_page_template_content"><div id="void" style="padding-top:120px;min-height:200px"></div>
+        <div style="padding:8px"><p id="wash" style="color:#111;background:linear-gradient(#1b2838,#000);padding:10px">Dark words on a gradient</p>
+        <p id="pictured" style="color:#111;padding:10px;background-image:url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%228%22 height=%228%22%3E%3Crect width=%228%22 height=%228%22 fill=%22%23102030%22/%3E%3C/svg%3E')">Dark words on a picture</p>
+        <div style="width:900px"><div style="white-space:nowrap">The total of this purchase, with every tax and fee that goes with it: 710 USD</div>
+        <div style="display:flex"><div style="flex:none;width:700px">A rather wide summary of what is bought</div><button type="button" id="buy">Purchase</button></div></div></div>
+        <div id="tail" style="padding-bottom:300px"></div></div>`)],
     recommended: [`${STORE}/recommended/`, stand([`${SHOP_SHEET}/shared/css/shared_global.css`, `${SHOP_SHEET}/css/v6/recommended.css`],
         `<div class="recommendation_highlight"><div class="header_image"><img width="460" height="215" alt=""></div>
         <div class="highlight_description"><h4>Like what you play</h4><p>Some words about why this one is here.</p></div></div>`)],
@@ -124,10 +132,117 @@ function wide() {
     return { screen: edge - 1, found };
 }
 
+// How much room at the top and at the bottom of the page shows nothing at all.
+function room() {
+    let top = Infinity, bottom = 0;
+    const take = (box, element) => {
+        if (box.width < 2 || box.height < 2 || box.right <= 0 || box.left >= innerWidth || box.bottom + scrollY <= 0) return;
+        if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return;
+        top = Math.min(top, box.top + scrollY);
+        bottom = Math.max(bottom, box.bottom + scrollY);
+    };
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.nodeValue.trim()) continue;
+        range.selectNodeContents(node);
+        take(range.getBoundingClientRect(), node.parentElement);
+    }
+    for (const element of document.body.querySelectorAll('*')) {
+        const box = element.getBoundingClientRect();
+        if (element.matches('img, video, canvas, iframe, svg, input, button, select, textarea')
+            || box.height < innerHeight && getComputedStyle(element).backgroundImage.includes('url(')) take(box, element);
+    }
+    const height = document.documentElement.scrollHeight;
+    // A page shorter than the screen has room under it by nature.
+    return { top: Math.round(top), tail: height > innerHeight + 4 ? Math.round(height - bottom) : 0 };
+}
+
+// Words on the screen that are dark on dark. What is behind them is read off a picture of the page
+// taken without its words, so gradients and pictures count as they look. [darkroom] is an empty
+// page in which the picture is looked at.
+async function faint(page, darkroom) {
+    const seen = await page.evaluate(() => {
+        const words = [];
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        const range = document.createRange();
+        for (let node = walker.nextNode(); node && words.length < 400; node = walker.nextNode()) {
+            const element = node.parentElement;
+            const text = node.nodeValue.trim();
+            // Words with a dark edge read on anything; what cannot be pressed is meant to be faint.
+            if (!text || element.closest('.dv-halo, :disabled, .disabled, .btn_disabled, [aria-disabled="true"]')) continue;
+            if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+            range.selectNodeContents(node);
+            const box = range.getClientRects()[0];
+            if (!box || box.width < 4 || box.height < 6 || box.left < 0 || box.top < 0 || box.right > visualViewport.width || box.bottom > visualViewport.height) continue;
+            const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+            if (!hit || !(element.contains(hit) || hit.contains(element))) continue;
+            words.push({ x: box.left, y: box.top, w: box.width, h: box.height, color: getComputedStyle(element).color, what: text.slice(0, 30) });
+        }
+        const bare = document.createElement('style');
+        bare.id = 'look-bare';
+        const all = 'html:not(#a#b#c) *';
+        bare.textContent = `${all}, ${all}::before, ${all}::after, ${all}::placeholder` + ' { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; transition: none !important }';
+        document.body.appendChild(bare);
+        return { words, width: visualViewport.width };
+    });
+    const picture = await page.screenshot({ scale: 'css' });
+    await page.evaluate(() => document.getElementById('look-bare').remove());
+    return darkroom.evaluate(async ({ png, words, width }) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${png}`;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const paint = canvas.getContext('2d', { willReadFrequently: true });
+        paint.drawImage(image, 0, 0);
+        const scale = image.width / width;
+        const light = (c) => [0.2126, 0.7152, 0.0722].reduce((sum, part, i) => {
+            const v = c[i] / 255;
+            return sum + part * (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+        }, 0);
+        const found = [];
+        for (const word of words) {
+            const color = (word.color.match(/[\d.]+/g) || []).map(Number);
+            const alpha = color.length > 3 ? color[3] : 1;
+            if (!word.color.startsWith('rgb') || alpha < 0.1) continue;
+            const behind = [];
+            for (let i = 1; i <= 5; i++) {
+                for (let j = 1; j <= 3; j++) {
+                    behind.push(paint.getImageData(Math.floor((word.x + word.w * i / 6) * scale), Math.floor((word.y + word.h * j / 4) * scale), 1, 1).data);
+                }
+            }
+            const ground = behind.sort((a, b) => light(a) - light(b))[7];
+            const a = light([0, 1, 2].map((i) => color[i] * alpha + ground[i] * (1 - alpha))), b = light(ground);
+            const contrast = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+            if (contrast < 2.2 && a < 0.2 && b < 0.2 && found.length < 12) found.push(`${word.what} ${contrast.toFixed(1)}`);
+        }
+        return found;
+    }, { png: picture.toString('base64'), words: seen.words, width: seen.width });
+}
+
 (async () => {
     fs.mkdirSync(results, { recursive: true });
     const browser = await chromium.launch();
     let failed = false;
+    const darkroom = await browser.newPage();
+    // What every dressed page is held to, public or stand-in. [most] is the room allowed at its ends.
+    const sound = async (page, label, most) => {
+        const report = (what, ok, found) => {
+            if (ok) return;
+            console.log('FAIL', label, what, JSON.stringify(found));
+            failed = true;
+        };
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.waitForTimeout(500);
+        const sticking = await page.evaluate(wide);
+        report('sticks out of the screen', !sticking.found.length, sticking);
+        const ends = await page.evaluate(room);
+        report('empty room at an end of the page', ends.top <= most.top && ends.tail <= most.tail, ends);
+        const unread = await faint(page, darkroom);
+        report('dark words on a dark ground', !unread.length, unread);
+    };
     const phone = { ...devices['Pixel 7'], locale: 'ru-RU' };
     for (const dressed of [false, true]) {
         const context = await browser.newContext(phone);
@@ -154,26 +269,9 @@ function wide() {
                     console.log(label, 'FAIL sticks out of the screen');
                     failed = true;
                 }
-                if (dressed && name === 'cart') {
-                    // The room of the menu row that is not shown must not stay as a gap above the cart.
-                    await page.evaluate(() => window.scrollTo(0, 0));
-                    const top = await page.evaluate(() => {
-                        const words = document.createTreeWalker(document.querySelector('section') || document.body, NodeFilter.SHOW_TEXT);
-                        const range = document.createRange();
-                        for (let node = words.nextNode(); node; node = words.nextNode()) {
-                            range.selectNodeContents(node);
-                            const box = range.getBoundingClientRect();
-                            if (node.nodeValue.trim() && box.height > 0) return Math.round(box.top);
-                        }
-                        return -1;
-                    });
-                    console.log(name, 'first words at', top);
-                    if (top > 60) {
-                        console.log(name, 'FAIL empty room above the page');
-                        failed = true;
-                    }
-                }
                 if (dressed) {
+                    // The room of the menu row that is not shown must not stay as a gap above the cart.
+                    await sound(page, label, { top: name === 'cart' ? 60 : 120, tail: 240 });
                     // A rule that hides too much leaves a page with nothing to read.
                     const read = await page.evaluate(() => document.body.innerText.trim().length);
                     if (read < 80) {
@@ -198,9 +296,12 @@ function wide() {
     await page.goto(`${COMMUNITY}/chat/`);
     const check = (what, ok) => { console.log(ok ? 'PASS' : 'FAIL', what); failed = failed || !ok; };
     await page.screenshot({ path: `${results}/chat-friends.png` });
+    const ends = { top: 60, tail: 60 };
+    await sound(page, 'chat-friends', ends);
     check('the friends take the screen', await page.isVisible('.friendsListContainer') && !(await page.isVisible('.chat_area')));
     await page.click('text=Friend one');
     await page.screenshot({ path: `${results}/chat-talking.png` });
+    await sound(page, 'chat-talking', ends);
     check('a friend opens the conversation', await page.isVisible('.chat_area') && !(await page.isVisible('.friendsListContainer')));
     // The app's own "back" asks the page, which has no button of its own for it.
     const back = () => page.evaluate(() => window.__dvBack());
@@ -217,6 +318,7 @@ function wide() {
         if (name === 'webchat') await shown.evaluate(() => document.documentElement.classList.add('dv-talking'));
         await shown.waitForTimeout(3000);
         await shown.screenshot({ path: `${results}/stand-${name}.png` });
+        await sound(shown, `stand-${name}`, ends);
         const got = await shown.evaluate(() => {
             const box = (s) => document.querySelector(s).getBoundingClientRect();
             const all = (s) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect());
@@ -238,6 +340,23 @@ function wide() {
         if (name === 'activity') {
             check('the smiley and the post button stand in one row under the field', Math.abs(got.post[0] - got.post[1]) < 12 && got.post[1] >= got.post[2]);
             check('dark words on a dark button are made light', got.quiet === 'rgb(244, 247, 251)');
+        }
+        if (name === 'payment') {
+            const paid = await shown.evaluate(() => {
+                const one = (s) => document.querySelector(s);
+                one('#buy').scrollIntoView({ inline: 'nearest' });
+                return {
+                    voids: ['#void', '#tail'].map((s) => [one(s).offsetHeight, getComputedStyle(one(s)).display]),
+                    wash: getComputedStyle(one('#wash')).color,
+                    edge: getComputedStyle(one('#pictured')).textShadow,
+                    buy: one('#buy').getBoundingClientRect().right,
+                    screen: document.documentElement.clientWidth,
+                };
+            });
+            check('empty room goes where money is paid, its blocks stay', paid.voids.every(([height, display]) => height <= 8 && display !== 'none'));
+            check('dark words on a dark gradient are made light', paid.wash === 'rgb(244, 247, 251)');
+            check('dark words on a picture get an edge to be read by', paid.edge !== 'none');
+            check('the button beside a wide block is in reach', paid.buy > 0 && paid.buy <= paid.screen + 1);
         }
         if (name === 'recommended') check('the recommended game\'s picture fits', got.picture <= got.screen);
         if (name === 'webchat') {
