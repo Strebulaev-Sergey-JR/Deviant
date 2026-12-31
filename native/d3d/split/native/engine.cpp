@@ -175,12 +175,12 @@ void drain(Line& line) {
     uint32_t released;
     {
         const Turn turn(&line);
-        // A command may have the game asked something, and the game may call from there what leads here
-        // again: the commands are being carried out already then.
-        if (line.done) return;
         // First, since the commands that name these are all there already.
         released = line.released.exchange(0, std::memory_order_acquire);
         const Handler* const all = handlers();
+        // A command may have the game asked something, and the game may call from there what leads here
+        // again. That carries out the rest and leaves the line empty, as whoever records next takes it to
+        // be; what is recorded after that is carried out here. So both are read anew each time.
         while (line.done < line.used.load(std::memory_order_relaxed)) {
             uint32_t* words = line.words + line.done;
             line.done += (words[0] >> 16) + 1;
