@@ -23,7 +23,6 @@
     <string name="guard_code_hint">Steam Guard code</string>
     <string name="confirm">Confirm</string>
     <string name="sign_out">Sign out</string>
-    <string name="sign_out_question">Sign out of Steam on this phone? Downloaded games stay on it.</string>
     <string name="error_password">Wrong account name or password.</string>
     <string name="error_code">That code did not work. Try the current one.</string>
     <string name="error_rate_limit">Too many attempts. Wait a while and try again.</string>
@@ -36,9 +35,11 @@
     <string name="update">Update the app</string>
     <string name="tab_library">Library</string>
     <string name="tab_settings">Settings</string>
-    <string name="settings_app">App</string>
     <string name="settings_phone">Device</string>
-    <string name="settings_diagnostics">Diagnostics</string>
+    <string name="settings_diagnostics">Help and diagnostics</string>
+    <string name="settings_chat">Notifications and chat</string>
+    <string name="diagnostics_tools">Diagnostic tools</string>
+    <string name="diagnostics_tools_note">Launch test, Steam for Windows, Steam page collection</string>
     <string name="signed_in">Signed in to Steam</string>
     <string name="language">Language</string>
     <string name="language_phone">Same as the phone</string>
@@ -178,7 +179,6 @@
     <string name="group_picture">Graphics</string>
     <string name="group_controls">Controls</string>
     <string name="group_speed">Performance</string>
-    <string name="group_start">Launch</string>
     <string name="group_compat">Compatibility</string>
     <string name="compat_warning">Change only if the game does not work</string>
     <string name="option_screen">Resolution</string>

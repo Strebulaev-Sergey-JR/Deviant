@@ -21,7 +21,6 @@
     <string name="guard_code_hint">Kod Steam Guard</string>
     <string name="confirm">Potwierdź</string>
     <string name="sign_out">Wyloguj się</string>
-    <string name="sign_out_question">Wylogować się ze Steam na tym telefonie? Pobrane gry zostaną.</string>
     <string name="error_password">Zła nazwa konta lub hasło.</string>
     <string name="error_code">Ten kod nie zadziałał. Spróbuj aktualnego.</string>
     <string name="error_rate_limit">Za dużo prób. Poczekaj chwilę i spróbuj ponownie.</string>
@@ -34,9 +33,11 @@
     <string name="update">Zaktualizuj aplikację</string>
     <string name="tab_library">Biblioteka</string>
     <string name="tab_settings">Ustawienia</string>
-    <string name="settings_app">Aplikacja</string>
     <string name="settings_phone">Ten telefon</string>
-    <string name="settings_diagnostics">Diagnostyka</string>
+    <string name="settings_diagnostics">Pomoc i diagnostyka</string>
+    <string name="settings_chat">Powiadomienia i czat</string>
+    <string name="diagnostics_tools">Narzędzia diagnostyczne</string>
+    <string name="diagnostics_tools_note">Test uruchamiania, Steam dla Windows, zbieranie stron Steam</string>
     <string name="signed_in">Zalogowano do Steam</string>
     <string name="language">Język</string>
     <string name="language_phone">Jak w telefonie</string>
@@ -174,7 +175,6 @@
     <string name="group_picture">Obraz</string>
     <string name="group_controls">Sterowanie</string>
     <string name="group_speed">Wydajność</string>
-    <string name="group_start">Uruchamianie gry (dla zaawansowanych)</string>
     <string name="group_compat">Zgodność</string>
     <string name="compat_warning">Zmieniaj tylko, gdy gra nie działa</string>
     <string name="option_screen">Rozdzielczość</string>

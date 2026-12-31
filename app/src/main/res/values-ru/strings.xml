@@ -21,7 +21,6 @@
     <string name="guard_code_hint">Код Steam Guard</string>
     <string name="confirm">Подтвердить</string>
     <string name="sign_out">Выйти</string>
-    <string name="sign_out_question">Выйти из Steam на этом телефоне? Скачанные игры останутся.</string>
     <string name="error_password">Неверное имя аккаунта или пароль.</string>
     <string name="error_code">Неверный код. Введите актуальный.</string>
     <string name="error_rate_limit">Слишком много попыток. Повторите позже.</string>
@@ -34,9 +33,11 @@
     <string name="update">Обновить приложение</string>
     <string name="tab_library">Библиотека</string>
     <string name="tab_settings">Настройки</string>
-    <string name="settings_app">Приложение</string>
     <string name="settings_phone">Устройство</string>
-    <string name="settings_diagnostics">Диагностика</string>
+    <string name="settings_diagnostics">Помощь и диагностика</string>
+    <string name="settings_chat">Уведомления и чат</string>
+    <string name="diagnostics_tools">Инструменты диагностики</string>
+    <string name="diagnostics_tools_note">Тест запуска, Steam для Windows, сбор страниц Steam</string>
     <string name="signed_in">Вход в Steam выполнен</string>
     <string name="language">Язык</string>
     <string name="language_phone">Как на телефоне</string>
@@ -174,7 +175,6 @@
     <string name="group_picture">Графика</string>
     <string name="group_controls">Управление</string>
     <string name="group_speed">Производительность</string>
-    <string name="group_start">Запуск</string>
     <string name="group_compat">Совместимость</string>
     <string name="compat_warning">Меняйте, только если игра не работает</string>
     <string name="option_screen">Разрешение</string>
