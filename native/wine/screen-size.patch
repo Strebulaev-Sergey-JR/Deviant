@@ -4,10 +4,12 @@ back. Deviant names the size in the registry, and that is the limit then.
 
 --- a/dlls/win32u/sysparams.c
 +++ b/dlls/win32u/sysparams.c
-@@ -2914,6 +2914,25 @@ static BOOL get_default_desktop_size( DW
-     return TRUE;
+@@ -2316,10 +2316,31 @@
+     return modes;
  }
  
++static BOOL parse_size( const WCHAR *size, DWORD *width, DWORD *height );
++
 +/* The size Deviant has given the desktop while programs run on it, or FALSE where it has given none. */
 +static BOOL get_deviant_screen( DWORD *width, DWORD *height )
 +{
@@ -27,10 +29,41 @@ back. Deviant names the size in the registry, and that is the limit then.
 +    return TRUE;
 +}
 +
- static BOOL add_virtual_source( struct device_manager_ctx *ctx )
+ static void add_modes( const DEVMODEW *current, UINT host_modes_count, const DEVMODEW *host_modes, void *param )
  {
-     DEVMODEW current = {.dmSize = sizeof(current)}, initial = ctx->primary, maximum = ctx->primary, *modes;
-@@ -2955,6 +2974,10 @@ static BOOL add_virtual_source( struct d
+     struct device_manager_ctx *ctx = param;
+-    DEVMODEW dummy, physical, detached = *current, virtual, *virtual_modes = NULL;
++    DEVMODEW dummy, physical, largest, detached = *current, virtual, *virtual_modes = NULL;
+     UINT virtual_count, modes_count = host_modes_count;
+     const DEVMODEW *modes = host_modes;
+     struct source *source;
+@@ -2337,8 +2358,9 @@
+     }
+     else if (emulate_modelist)
+     {
+-        physical = *current;
+-        if ((virtual_modes = get_virtual_modes( current, &physical, host_modes, host_modes_count, &virtual_count )))
++        physical = largest = *current;
++        get_deviant_screen( &largest.dmPelsWidth, &largest.dmPelsHeight );
++        if ((virtual_modes = get_virtual_modes( current, &largest, host_modes, host_modes_count, &virtual_count )))
+         {
+             modes_count = virtual_count;
+             modes = virtual_modes;
+@@ -2370,7 +2392,12 @@
+         if (!read_source_mode( source->key, ENUM_CURRENT_SETTINGS, &virtual ) || is_detached_mode( &virtual ))
+             virtual = physical;
+ 
+-        if ((virtual_modes = get_virtual_modes( current, &physical, host_modes, host_modes_count, &virtual_count )))
++        /* The sizes offered reach up to the largest one. After a change to a smaller size the current
++         * one is no longer that. */
++        largest = physical;
++        get_deviant_screen( &largest.dmPelsWidth, &largest.dmPelsHeight );
++
++        if ((virtual_modes = get_virtual_modes( current, &largest, host_modes, host_modes_count, &virtual_count )))
+         {
+             modes_count = virtual_count;
+             modes = virtual_modes;
+@@ -2955,6 +2982,10 @@
      gpu->source_count++;
      ctx->source_count++;
  

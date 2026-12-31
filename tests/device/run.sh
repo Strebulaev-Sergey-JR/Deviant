@@ -340,8 +340,12 @@ say "another resolution while the program runs"
 # Half the screen and back to all of it, as the menu does it: the program is not started again.
 resolution() { # setting, width and height
     on "am start -n $package/.play.GameActivity --es screen $1" >/dev/null
-    wait_for "^display $2" 90
-    check "the running window is told of $2" "^display $2" <(test_log)
+    # Only the last word counts: an earlier one of the same size would pass for it.
+    for _ in $(seq 30); do
+        [ "$(test_log | grep '^display ' | tail -1)" = "display $2" ] && break
+        sleep 3
+    done
+    check "the running window is told of $2" "^display $2\$" <(test_log | grep '^display ' | tail -1)
 }
 resolution LOW "640 360"
 resolution AUTO "1280 720"
