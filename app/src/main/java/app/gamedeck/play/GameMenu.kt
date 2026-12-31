@@ -155,81 +155,103 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
     }
 
     private fun showFirst() {
-        // On the left what is done with the game as it goes on, on the right where it leads.
+        // Only what leads somewhere or is needed at once: the rest is a page further.
         val (rows, more) = page(false, game.title(), R.string.resume_game)
         talking()
-        // What is switched on and off in passing comes first.
         rows.group()
-        rows.toggle(R.drawable.ic_bars, R.string.option_fps, on = { game.settings.showFps }) {
-            game.change(game.settings.copy(showFps = it))
-        }
-        rows.toggle(R.drawable.ic_chip, R.string.option_memory, on = { game.settings.showMemory }) {
-            game.change(game.settings.copy(showMemory = it))
-        }
-        rows.toggle(R.drawable.ic_ratio, R.string.picture_stretched, R.string.stretch_distorts, on = { game.settings.stretch }) {
-            game.change(game.settings.copy(stretch = it))
-            game.fit()
-        }
-        rows.group()
+        rows.action(R.drawable.ic_tune, R.string.tab_settings) { showSettings() }
+        rows.action(R.drawable.ic_gamepad, R.string.group_controls) { showControls() }
         rows.action(R.drawable.ic_keyboard, R.string.keyboard, opens = false) {
             game.closeMenu()
             game.showKeyboard()
         }
-        rows.action(R.drawable.ic_camera, R.string.screenshot, opens = false) {
-            game.closeMenu()
-            game.takeScreenshot()
-        }
         rows.action(R.drawable.ic_people, R.string.game_chat, value = { social.unread.takeIf { it > 0 }?.toString() }) {
             social.openFriends()
         }
-        rows.action(R.drawable.ic_help, R.string.game_guides, shown = { game.appId > 0 }) { social.openGuides() }
 
         more.group()
-        more.action(R.drawable.ic_gamepad, R.string.group_controls) { showControls() }
-        more.action(R.drawable.ic_tune, R.string.launch_settings) { showLaunch() }
-        // Steam's own window and the programs of the tests are no game with achievements.
-        more.action(R.drawable.ic_badge, R.string.achievements, shown = { game.appId > 0 }) {
-            game.showAchievements(game.appId, game.title())
+        more.action(R.drawable.ic_camera, R.string.screenshot, opens = false) {
+            game.closeMenu()
+            game.takeScreenshot()
         }
-
-        more.group()
+        more.action(R.drawable.ic_more, R.string.steam_more) { showMore() }
         more.action(R.drawable.ic_library, R.string.game_minimise, opens = false) { game.minimise() }
         more.action(R.drawable.ic_exit, R.string.quit_game, danger = true) {
             game.ask(game.getString(R.string.quit_question), R.string.quit_game, done = game::quit)
         }
-        more.action(R.drawable.ic_report, R.string.report_problem) {
-            game.closeMenu()
-            game.sendReport()
-        }
         level()
     }
 
-    /** What of the launch settings is most often changed; the game reads it as it starts. */
-    private fun showLaunch() {
-        val (rows, more) = page(true, game.getString(R.string.launch_settings), R.string.back)
-        rows.group(note = if (game.resizes) R.string.menu_live_resolution else R.string.menu_next_start)
-        pick(rows, R.drawable.ic_picture, R.string.option_screen, words(R.array.screens), words(R.array.screen_notes), { game.settings.screen.ordinal }) {
-            game.change(game.settings.copy(screen = Screen.entries[it]))
-        }
-        // The rest is read as the game starts, also where the resolution is not.
-        if (game.resizes) rows.group(note = R.string.menu_next_start)
-        pick(rows, R.drawable.ic_speed, R.string.option_frame_limit, words(R.array.frame_limits), words(R.array.frame_limit_notes), { game.settings.frameLimit.ordinal }) {
-            game.change(game.settings.copy(frameLimit = FrameLimit.entries[it]))
-        }
-        pick(rows, R.drawable.ic_layers, R.string.option_textures, words(R.array.texture_sizes), words(R.array.texture_notes), { game.settings.textures.ordinal }) {
-            game.change(game.settings.copy(textures = Textures.entries[it]))
+    /** What is wanted now and then. */
+    private fun showMore() {
+        val (rows, more) = page(true, game.getString(R.string.steam_more), R.string.back)
+        rows.group()
+        rows.action(R.drawable.ic_report, R.string.report_problem) {
+            game.closeMenu()
+            game.sendReport()
         }
         more.group()
-        more.toggle(R.drawable.ic_storage, R.string.option_save_memory, on = { game.settings.saveMemory }) {
-            game.change(game.settings.copy(saveMemory = it))
+        more.action(R.drawable.ic_help, R.string.game_guides, shown = { game.appId > 0 }) { social.openGuides() }
+        // Steam's own window and the programs of the tests are no game with achievements.
+        more.action(R.drawable.ic_badge, R.string.achievements, shown = { game.appId > 0 }) {
+            game.showAchievements(game.appId, game.title())
         }
-        more.toggle(R.drawable.ic_chip, R.string.option_fast_cores, on = { game.settings.fastCores }) {
-            game.change(game.settings.copy(fastCores = it))
+        focus()
+    }
+
+    /** Picture and speed: what changes as the game runs, and below it what its next start reads. */
+    private fun showSettings() {
+        val (rows, more) = page(true, game.getString(R.string.tab_settings), R.string.back)
+        // What the running game takes at once stands together, and what waits for its next start below it.
+        val drawn = game.liveNow()
+        val screen = {
+            pick(rows, R.drawable.ic_picture, R.string.option_screen, words(R.array.screens), words(R.array.screen_notes), { game.settings.screen.ordinal }) {
+                game.change(game.settings.copy(screen = Screen.entries[it]))
+            }
         }
-        more.toggle(R.drawable.ic_sync, R.string.option_fast_sync, on = { game.settings.fastSync }) {
-            game.change(game.settings.copy(fastSync = it))
+        val limit = {
+            pick(rows, R.drawable.ic_speed, R.string.option_frame_limit, words(R.array.frame_limits), words(R.array.frame_limit_notes), { game.settings.frameLimit.ordinal }) {
+                game.change(game.settings.copy(frameLimit = FrameLimit.entries[it]))
+                // Whether the new limit holds at once decides where this row stands.
+                showSettings()
+            }
         }
-        level()
+        val textures = {
+            pick(rows, R.drawable.ic_layers, R.string.option_textures, words(R.array.texture_sizes), words(R.array.texture_notes), { game.settings.textures.ordinal }) {
+                game.change(game.settings.copy(textures = Textures.entries[it]))
+            }
+        }
+        val cores = {
+            rows.toggle(R.drawable.ic_chip, R.string.option_fast_cores, on = { game.settings.fastCores }) {
+                game.change(game.settings.copy(fastCores = it))
+            }
+        }
+        val rest = {
+            rows.toggle(R.drawable.ic_storage, R.string.option_save_memory, on = { game.settings.saveMemory }) {
+                game.change(game.settings.copy(saveMemory = it))
+            }
+            rows.toggle(R.drawable.ic_sync, R.string.option_fast_sync, on = { game.settings.fastSync }) {
+                game.change(game.settings.copy(fastSync = it))
+            }
+        }
+        val all = listOf(screen to game.resizes, limit to game.frameLimitsNow(game.settings.frameLimit), textures to drawn, cores to true)
+        rows.group(note = R.string.menu_live_resolution)
+        for ((row, now) in all) if (now) row()
+        rows.group(note = R.string.menu_next_start)
+        for ((row, now) in all) if (!now) row()
+        rest()
+
+        more.group()
+        more.toggle(R.drawable.ic_ratio, R.string.picture_stretched, R.string.stretch_distorts, on = { game.settings.stretch }) {
+            game.change(game.settings.copy(stretch = it))
+            game.fit()
+        }
+        more.toggle(R.drawable.ic_bars, R.string.option_fps, on = { game.settings.showFps }) {
+            game.change(game.settings.copy(showFps = it))
+        }
+        more.toggle(R.drawable.ic_chip, R.string.option_memory, on = { game.settings.showMemory }) {
+            game.change(game.settings.copy(showMemory = it))
+        }
         focus()
     }
 
@@ -283,7 +305,6 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
                 game.change(game.settings.copy(tilting = Tilting.entries[it]))
             }
         }
-        level()
         focus()
     }
 

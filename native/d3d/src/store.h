@@ -8,6 +8,7 @@
 // comes without mips gets one, of half the size, for where it is drawn far smaller than it is. What the
 // game draws into and then leaves alone waits in plain memory.
 #pragma once
+#include "live.h"
 #include "resource.h"
 
 #include <atomic>
@@ -167,7 +168,9 @@ private:
 
     Gpu& gpu_;
     const std::string folder_;
-    bool encodes_ = false;
+    // The chip can read the smaller format, and it is wanted just now.
+    bool encodes() const { return able_ && live::now().small; }
+    bool able_ = false;
     uint64_t most_ = 1ull << 30;
     VkDeviceSize least_ = 0;  // smaller ones are not worth the trouble
     ULONGLONG settle_ = 3000, idle_ = 45000;

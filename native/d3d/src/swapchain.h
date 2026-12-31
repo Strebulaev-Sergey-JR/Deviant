@@ -2,6 +2,7 @@
 #pragma once
 #include "chain.h"
 #include "context.h"
+#include "live.h"
 #include "pace.h"
 
 namespace gd {
@@ -112,6 +113,7 @@ private:
     UINT count_ = 0, latency_ = 0;
     std::deque<uint64_t> tickets_;
     Pace pace_;
+    live::Limiter limit_;
     LONGLONG shownAt_ = 0;
     uint64_t asked_ = 0;  // for how long the game had waited for what it asked the chip, when it last gave a frame away
 };

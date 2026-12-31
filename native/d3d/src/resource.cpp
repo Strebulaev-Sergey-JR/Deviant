@@ -1,5 +1,6 @@
 #include "resource.h"
 
+#include "live.h"
 #include "device.h"
 #include "log.h"
 #include "store.h"
@@ -76,11 +77,8 @@ Image::Image(Gpu& gpu, const ImageDesc& d) : Resource(gpu), desc(d) {
     else if (format.block != 1 || format.planar || (d.bind & D3D11_BIND_UNORDERED_ACCESS)) ways = AllFormats;
     waysAsked = ways.load();
 
-    static const uint32_t asked = [] {
-        char value[8] = {};
-        GetEnvironmentVariableA("GAMEDECK_TEXTURE_SKIP", value, sizeof value);
-        return value[0] >= '1' && value[0] <= '2' && !value[1] ? uint32_t(value[0] - '0') : 0;
-    }();
+    // As it is now: what was made before stays as it is.
+    const uint32_t asked = live::now().skip;
     // Only what is just looked at. It keeps a mip, a useful size and whole blocks.
     bool fits = asked && d.dimension == D3D11_RESOURCE_DIMENSION_TEXTURE2D && (d.usage == D3D11_USAGE_DEFAULT || d.usage == D3D11_USAGE_IMMUTABLE) &&
                 d.bind == D3D11_BIND_SHADER_RESOURCE && !d.cpu && d.samples == 1 && !(d.misc & ~UINT(D3D11_RESOURCE_MISC_TEXTURECUBE));

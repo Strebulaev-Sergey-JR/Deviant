@@ -219,20 +219,27 @@ P
 
     say "the settings"
     demo; sleep 4; tap tab_settings && shot g-settings
+    window "$(word store_name_steam)" g-sign-out
     window "$(word theme)" g-themes
     own_theme && shot g-own-theme && tap "$(word theme_background)" && sleep 1 && shot g-backgrounds && back
     own_theme && tap "$(word theme_accent)" && sleep 1 && shot g-accents && back
     demo; sleep 4; tap tab_settings
     flip "$(word steam_original)" g-original
     window "$(word language)" g-languages
-    # A newer release is offered in a window, once it is downloaded: it would cover all that follows.
-    press "$(word version_label)" && { for _ in $(seq 10); do look; shown button1 && break; sleep 2; done; shot g-version; shown button1 && back; }
+    # Not flipped: turning it on may bring Android's own question over all that follows.
+    reach "$(word chat_notify)" && shot g-chat-notify
+    flip "$(word chat_mentions)" g-chat-mentions
+    flip "$(word chat_popups)" g-chat-popups
     window "$(word phone_details)" g-phone
     drag up; shot g-settings-middle
     window "$(word free_space)" g-storage
+    # A newer release is offered in a window, once it is downloaded: it would cover all that follows.
+    press "$(word version_label)" && { for _ in $(seq 10); do look; shown button1 && break; sleep 2; done; shot g-version; shown button1 && back; }
+    window "$(word report_problem)" g-report
+    flip "$(word report_detailed)" g-detailed
+    press "$(word diagnostics_tools)" && sleep 1 && shot g-diagnostic-tools
     # Where what runs Windows is not there yet, the test asks before it fetches it.
     press "$(word windows_test)" && { sleep 1; look; shown "$(word download)" && tap "$(word download)"; sleep 3; } && shot g-windows-test && drag up && shot g-windows-test-report
-    window "$(word sign_out)" g-sign-out
 
     say "Steam as it is sent"
     demo; sleep 4; tap tab_settings && press "$(word steam_original)" && sleep 3 && shot g-original-on
@@ -302,6 +309,28 @@ P
 play() { on am force-stop $package; on "am start -W -n $package/.play.GameActivity --el launch $(date +%s) --ei app 70 --es title Half-Life --ez look true" >/dev/null; sleep "${PATIENCE:-4}"; }
 hold() { on input swipe "$1" "$2" "$1" "$2" 2500 & sleep 1.2; shot "$3"; wait $!; }
 menu() { tap "$(word game_menu)"; }
+aligned() { # what is checked: a game's menu lies within the screen, and nothing pressed lies over another
+    look
+    if python3 - "$results/ui.xml" <<'P'
+import itertools, re, sys, xml.etree.ElementTree as tree
+def box(n): return tuple(map(int, re.findall(r"-?\d+", n.get("bounds"))))
+nodes = list(tree.parse(sys.argv[1]).iter("node"))
+width, height = box(nodes[0])[2:]
+wrong = []
+for n in nodes:
+    a, b, c, d = box(n)
+    if n.get("resource-id", "").endswith("/menu_panel") and not (a > 0 and b > 0 and c < width and d < height):
+        wrong.append(f"menu at the screen's edge: {box(n)}")
+    pressed = [box(k) for k in n if k.get("clickable") == "true"]
+    if n.get("class") == "android.widget.LinearLayout":
+        for p, q in itertools.combinations(pressed, 2):
+            if min(p[2], q[2]) > max(p[0], q[0]) and min(p[3], q[3]) > max(p[1], q[1]):
+                wrong.append(f"overlap: {p} {q}")
+print("\n".join(wrong))
+sys.exit(1 if wrong else 0)
+P
+    then say "PASS $1: nothing overlaps"; else say "FAIL $1: out of place"; failed=1; fi
+}
 replace_layout() { look; ! shown "$(word pad_replace)" || tap "$(word pad_replace)"; }
 playing() {
     play; shot p-gamepad
@@ -309,11 +338,12 @@ playing() {
     local across=$((width - 109 * density / 160)) down=$((height - 71 * density / 160))
     hold $across $down p-button
     hold $((130 * density / 160)) $((height - 70 * density / 160)) p-stick
-    menu && shot p-menu
-    tap "$(word group_controls)" && shot p-settings
+    menu && shot p-menu && aligned p-menu
+    tap "$(word group_controls)" && shot p-settings && aligned p-settings
     window "$(word controls)" p-controls
-    window "$(word touch)" p-touch
+    # A row is looked for further down only, and the two columns scroll as one: in the order they stand.
     window "$(word stick_speed)" p-stick-speed
+    window "$(word touch)" p-touch
     window "$(word camera_speed)" p-camera
     reach "$(word vibration)" && absent "$(word controller_buttons)" "no controller, no row for its buttons in the game's menu"
     back; shot p-menu-again
@@ -324,6 +354,7 @@ playing() {
     # The same A button, chosen and pulled up.
     on input swipe $across $down $across $((height - 120 * density / 160)) 600
     sleep 1; shot p-editor-moved
+    tap "$(word pad_more)" && shot p-editor-open
     window "$(word pad_button)" p-assign
     window "$(word pad_add)" p-add
     window "$(word pad_layouts_title)" p-layouts
@@ -331,11 +362,11 @@ playing() {
     if on run-as $package cat files/pads/70-pad.json | grep -q '"does":"A"'; then say "PASS the moved buttons are kept"; else say "FAIL the moved buttons are kept"; failed=1; fi
     local layout
     for layout in 1 2; do
-        menu && tap "$(word group_controls)" && tap "$(word edit_controls)" && tap "$(word pad_layouts_title)" && tap "$(words pad_layouts $layout)" && replace_layout && tap "$(word 'done')" && shot "p-pad-$layout"
+        menu && tap "$(word group_controls)" && tap "$(word edit_controls)" && tap "$(word pad_more)" && tap "$(word pad_layouts_title)" && tap "$(words pad_layouts $layout)" && replace_layout && tap "$(word 'done')" && shot "p-pad-$layout"
     done
     menu && tap "$(word group_controls)" && tap "$(word controls)" && tap "$(words controls 1)" && back && back && sleep 1 && shot p-keys-0
     for layout in 1 2; do
-        menu && tap "$(word group_controls)" && tap "$(word edit_controls)" && tap "$(word pad_layouts_title)" && tap "$(words key_layouts $layout)" && replace_layout && tap "$(word 'done')" && shot "p-keys-$layout"
+        menu && tap "$(word group_controls)" && tap "$(word edit_controls)" && tap "$(word pad_more)" && tap "$(word pad_layouts_title)" && tap "$(words key_layouts $layout)" && replace_layout && tap "$(word 'done')" && shot "p-keys-$layout"
     done
 }
 playing_wide() { screen 2340x1080 420; playing; }

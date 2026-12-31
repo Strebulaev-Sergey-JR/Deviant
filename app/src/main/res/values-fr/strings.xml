@@ -21,7 +21,6 @@
     <string name="guard_code_hint">Code Steam Guard</string>
     <string name="confirm">Confirmer</string>
     <string name="sign_out">Se déconnecter</string>
-    <string name="sign_out_question">Se déconnecter de Steam sur ce téléphone ? Les jeux téléchargés sont conservés.</string>
     <string name="error_password">Nom de compte ou mot de passe incorrect.</string>
     <string name="error_code">Ce code n’a pas fonctionné. Essaie le code actuel.</string>
     <string name="error_rate_limit">Trop de tentatives. Attends un peu et réessaie.</string>
@@ -34,9 +33,11 @@
     <string name="update">Mettre à jour l’application</string>
     <string name="tab_library">Bibliothèque</string>
     <string name="tab_settings">Réglages</string>
-    <string name="settings_app">Application</string>
     <string name="settings_phone">Ce téléphone</string>
-    <string name="settings_diagnostics">Diagnostic</string>
+    <string name="settings_diagnostics">Aide et diagnostic</string>
+    <string name="settings_chat">Notifications et discussion</string>
+    <string name="diagnostics_tools">Outils de diagnostic</string>
+    <string name="diagnostics_tools_note">Test de lancement, Steam pour Windows, collecte des pages Steam</string>
     <string name="signed_in">Connecté à Steam</string>
     <string name="language">Langue</string>
     <string name="language_phone">Comme le téléphone</string>
@@ -174,7 +175,6 @@
     <string name="group_picture">Image</string>
     <string name="group_controls">Commandes</string>
     <string name="group_speed">Performances</string>
-    <string name="group_start">Démarrage du jeu (avancé)</string>
     <string name="group_compat">Compatibilité</string>
     <string name="compat_warning">À changer seulement si le jeu ne marche pas</string>
     <string name="option_screen">Résolution</string>
@@ -682,7 +682,8 @@
     <string name="chat_notifications">Notifications</string>
     <string name="stretch_distorts">Déforme l’image</string>
     <string name="controller_connected">Manette connectée : pas de boutons à l’écran. Maintenez Back et Start pour ouvrir le menu.</string>
-    <string name="speed_usual">La vitesse normale est 100 %</string>
+    <string name="pad_more">Plus d’actions</string>
+    <string name="speed_usual">Normal : 100 %</string>
     <string name="pad_only_this_game">Pour ce jeu seulement</string>
     <string name="pad_apply_all">Pour tous</string>
     <string name="pad_apply_all_question">Utiliser ces boutons dans tous les jeux ? Vos dispositions des autres jeux seront remplacées.</string>

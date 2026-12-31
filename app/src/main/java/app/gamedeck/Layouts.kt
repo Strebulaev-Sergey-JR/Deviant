@@ -2,6 +2,9 @@ package app.gamedeck
 
 import android.content.Context
 import android.util.AttributeSet
+import android.view.View
+import android.view.ViewGroup.MarginLayoutParams
+import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import kotlin.math.min
@@ -41,3 +44,40 @@ class FormLayout(context: Context, attrs: AttributeSet?) : ColumnLayout(context,
 
 /** Two columns side by side. */
 class WideLayout(context: Context, attrs: AttributeSet?) : ColumnLayout(context, attrs, 1000)
+
+/**
+ * What is opened over a running game, kept clear of the camera and of where the system's bars are.
+ * A swipe brings the bars over the game without the window being told their size, so room is left for
+ * them whether they are on view or not. A window drawn in the middle takes no more room than is there.
+ */
+class ClearFrame(context: Context, attrs: AttributeSet?) : FrameLayout(context, attrs) {
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        requestApplyInsets()
+    }
+
+    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        val bars = insets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+        val margins = getChildAt(0)?.layoutParams as? MarginLayoutParams
+        // The window's own margin counts: only what a bar takes past it is added, and a little air.
+        fun room(bar: Int, margin: Int) = if (bar > 0) maxOf(0, bar + px(6) - margin) else 0
+        setPadding(
+            room(bars.left, margins?.leftMargin ?: 0),
+            room(bars.top, margins?.topMargin ?: 0),
+            room(bars.right, margins?.rightMargin ?: 0),
+            room(bars.bottom, margins?.bottomMargin ?: 0),
+        )
+        return insets
+    }
+
+    // A width that was asked for in figures would otherwise reach past the room that is left.
+    override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
+        val lp = child.layoutParams as MarginLayoutParams
+        val room = MeasureSpec.getSize(widthSpec) - paddingLeft - paddingRight - lp.leftMargin - lp.rightMargin
+        if (lp.width <= room) return super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
+        child.measure(
+            MeasureSpec.makeMeasureSpec(maxOf(0, room), MeasureSpec.EXACTLY),
+            getChildMeasureSpec(heightSpec, paddingTop + paddingBottom + lp.topMargin + lp.bottomMargin, lp.height),
+        )
+    }
+}

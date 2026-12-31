@@ -21,7 +21,6 @@
     <string name="guard_code_hint">Steam Guard kodu</string>
     <string name="confirm">Onayla</string>
     <string name="sign_out">Çıkış yap</string>
-    <string name="sign_out_question">Bu telefonda Steam oturumu kapatılsın mı? İndirilen oyunlar telefonda kalır.</string>
     <string name="error_password">Hesap adı veya parola yanlış.</string>
     <string name="error_code">Bu kod işe yaramadı. Güncel kodu dene.</string>
     <string name="error_rate_limit">Çok fazla deneme. Biraz bekleyip yeniden dene.</string>
@@ -34,9 +33,11 @@
     <string name="update">Uygulamayı güncelle</string>
     <string name="tab_library">Kütüphane</string>
     <string name="tab_settings">Ayarlar</string>
-    <string name="settings_app">Uygulama</string>
     <string name="settings_phone">Bu telefon</string>
-    <string name="settings_diagnostics">Tanılama</string>
+    <string name="settings_diagnostics">Yardım ve tanılama</string>
+    <string name="settings_chat">Bildirimler ve sohbet</string>
+    <string name="diagnostics_tools">Tanılama araçları</string>
+    <string name="diagnostics_tools_note">Başlatma testi, Windows için Steam, Steam sayfalarını toplama</string>
     <string name="signed_in">Steam’e giriş yapıldı</string>
     <string name="language">Dil</string>
     <string name="language_phone">Telefonla aynı</string>
@@ -174,7 +175,6 @@
     <string name="group_picture">Görüntü</string>
     <string name="group_controls">Kontroller</string>
     <string name="group_speed">Performans</string>
-    <string name="group_start">Oyun başlatma (ileri düzey)</string>
     <string name="group_compat">Uyumluluk</string>
     <string name="compat_warning">Yalnızca oyun çalışmıyorsa değiştir</string>
     <string name="option_screen">Çözünürlük</string>
@@ -682,7 +682,8 @@
     <string name="chat_notifications">Bildirimler</string>
     <string name="stretch_distorts">Oranları bozar</string>
     <string name="controller_connected">Oyun kolu bağlı, ekranda tuş yok. Menü için Back ve Start’ı basılı tutun.</string>
-    <string name="speed_usual">Normal hız %100</string>
+    <string name="pad_more">Diğer işlemler</string>
+    <string name="speed_usual">Normal: %100</string>
     <string name="pad_only_this_game">Yalnızca bu oyun için</string>
     <string name="pad_apply_all">Tümüne uygula</string>
     <string name="pad_apply_all_question">Bu tuşlar tüm oyunlarda kullanılsın mı? Diğer oyunlar için yaptığınız düzenler değiştirilir.</string>

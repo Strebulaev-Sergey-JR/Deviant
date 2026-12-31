@@ -12,7 +12,6 @@ import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import app.gamedeck.Language
@@ -55,10 +54,6 @@ object ReportDialog {
         // The system may have cleared its cache meanwhile.
         draft.files.removeAll { it.stored == null && !it.file.exists() }
         message.setText(draft.text)
-        view.findViewById<Switch>(R.id.report_detailed).run {
-            isChecked = Pace.detailed(activity)
-            setOnCheckedChangeListener { _, on -> Pace.detail(activity, on) }
-        }
         // Files go only to our own address.
         if (address.isEmpty()) {
             attach.visibility = View.GONE

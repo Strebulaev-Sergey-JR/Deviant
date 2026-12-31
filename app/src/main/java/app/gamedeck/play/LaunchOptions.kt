@@ -163,7 +163,6 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
             shown = { appId > 0 && settings.steam },
         ) { settings.copy(steamHost = it) }
 
-        advanced.group(R.string.group_start)
         advanced.action(R.drawable.ic_play, R.string.option_program, R.string.option_program_note, value = {
             settings.program?.fileName() ?: usualProgram?.let { activity.getString(R.string.auto_is, it) } ?: activity.getString(R.string.automatic)
         }) { chooseProgram() }

@@ -66,6 +66,7 @@ class PadEditor(
         )
         showOpacity()
         click(R.id.pad_done) { close() }
+        click(R.id.pad_more) { unfold() }
         click(R.id.pad_change) { change() }
         click(R.id.pad_add) { add() }
         // With nothing chosen the same button brings back what was deleted.
@@ -86,6 +87,15 @@ class PadEditor(
             save()
             layout.saveForAll(activity, asKeys)
         }
+    }
+
+    /** The rest of the window, which lies over some of the controls while it is open. */
+    private fun unfold() {
+        val body = panel.findViewById<View>(R.id.pad_body)
+        val open = body.visibility != View.VISIBLE
+        body.visibility = if (open) View.VISIBLE else View.GONE
+        panel.findViewById<View>(R.id.pad_note).visibility = body.visibility
+        panel.findViewById<View>(R.id.pad_more).rotation = if (open) 180f else 0f
     }
 
     private fun click(id: Int, does: () -> Unit) = panel.findViewById<View>(id).setOnClickListener { does() }
