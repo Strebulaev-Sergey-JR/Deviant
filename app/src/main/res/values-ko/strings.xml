@@ -21,7 +21,6 @@
     <string name="guard_code_hint">Steam Guard 코드</string>
     <string name="confirm">확인</string>
     <string name="sign_out">로그아웃</string>
-    <string name="sign_out_question">이 휴대전화에서 Steam에서 로그아웃할까요? 다운로드한 게임은 남습니다.</string>
     <string name="error_password">계정 이름 또는 비밀번호가 틀렸습니다.</string>
     <string name="error_code">코드가 맞지 않습니다. 현재 코드를 사용해 보세요.</string>
     <string name="error_rate_limit">시도 횟수가 너무 많습니다. 잠시 후 다시 시도하세요.</string>
@@ -34,9 +33,11 @@
     <string name="update">앱 업데이트</string>
     <string name="tab_library">라이브러리</string>
     <string name="tab_settings">설정</string>
-    <string name="settings_app">앱</string>
     <string name="settings_phone">이 휴대폰</string>
-    <string name="settings_diagnostics">진단</string>
+    <string name="settings_diagnostics">도움말 및 진단</string>
+    <string name="settings_chat">알림 및 채팅</string>
+    <string name="diagnostics_tools">진단 도구</string>
+    <string name="diagnostics_tools_note">실행 테스트, Windows용 Steam, Steam 페이지 수집</string>
     <string name="signed_in">Steam에 로그인됨</string>
     <string name="language">언어</string>
     <string name="language_phone">휴대폰과 동일</string>
@@ -174,7 +175,6 @@
     <string name="group_picture">화면</string>
     <string name="group_controls">조작</string>
     <string name="group_speed">성능</string>
-    <string name="group_start">게임 시작(고급)</string>
     <string name="group_compat">호환성</string>
     <string name="compat_warning">게임이 작동하지 않을 때만 바꾸세요</string>
     <string name="option_screen">해상도</string>

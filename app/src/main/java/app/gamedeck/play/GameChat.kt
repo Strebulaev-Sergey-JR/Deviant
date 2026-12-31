@@ -3,7 +3,6 @@ package app.gamedeck.play
 import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -57,13 +56,11 @@ class GameChat(private val game: GameActivity, private val root: FrameLayout) {
     /** Whether something of this is over the game and has all that is pressed. */
     val covering get() = panel != null || call != null
 
-    private val prefs get() = game.getSharedPreferences("game_chat", Context.MODE_PRIVATE)
-
     /** Whether messages are shown over the game. */
     var popups: Boolean
-        get() = prefs.getBoolean("popups", true)
+        get() = ChatAlerts.popups(game)
         set(value) {
-            prefs.edit().putBoolean("popups", value).apply()
+            ChatAlerts.showPopups(game, value)
         }
 
     val unread get() = made?.unread() ?: 0

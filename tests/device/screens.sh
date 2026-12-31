@@ -219,20 +219,27 @@ P
 
     say "the settings"
     demo; sleep 4; tap tab_settings && shot g-settings
+    window "$(word store_name_steam)" g-sign-out
     window "$(word theme)" g-themes
     own_theme && shot g-own-theme && tap "$(word theme_background)" && sleep 1 && shot g-backgrounds && back
     own_theme && tap "$(word theme_accent)" && sleep 1 && shot g-accents && back
     demo; sleep 4; tap tab_settings
     flip "$(word steam_original)" g-original
     window "$(word language)" g-languages
-    # A newer release is offered in a window, once it is downloaded: it would cover all that follows.
-    press "$(word version_label)" && { for _ in $(seq 10); do look; shown button1 && break; sleep 2; done; shot g-version; shown button1 && back; }
+    # Not flipped: turning it on may bring Android's own question over all that follows.
+    reach "$(word chat_notify)" && shot g-chat-notify
+    flip "$(word chat_mentions)" g-chat-mentions
+    flip "$(word chat_popups)" g-chat-popups
     window "$(word phone_details)" g-phone
     drag up; shot g-settings-middle
     window "$(word free_space)" g-storage
+    # A newer release is offered in a window, once it is downloaded: it would cover all that follows.
+    press "$(word version_label)" && { for _ in $(seq 10); do look; shown button1 && break; sleep 2; done; shot g-version; shown button1 && back; }
+    window "$(word report_problem)" g-report
+    flip "$(word report_detailed)" g-detailed
+    press "$(word diagnostics_tools)" && sleep 1 && shot g-diagnostic-tools
     # Where what runs Windows is not there yet, the test asks before it fetches it.
     press "$(word windows_test)" && { sleep 1; look; shown "$(word download)" && tap "$(word download)"; sleep 3; } && shot g-windows-test && drag up && shot g-windows-test-report
-    window "$(word sign_out)" g-sign-out
 
     say "Steam as it is sent"
     demo; sleep 4; tap tab_settings && press "$(word steam_original)" && sleep 3 && shot g-original-on

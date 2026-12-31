@@ -21,7 +21,6 @@
     <string name="guard_code_hint">Código do Steam Guard</string>
     <string name="confirm">Confirmar</string>
     <string name="sign_out">Sair da conta</string>
-    <string name="sign_out_question">Sair do Steam neste celular? Os jogos baixados continuam nele.</string>
     <string name="error_password">Nome da conta ou senha incorretos.</string>
     <string name="error_code">Esse código não funcionou. Tente o atual.</string>
     <string name="error_rate_limit">Tentativas demais. Espere um pouco e tente de novo.</string>
@@ -34,9 +33,11 @@
     <string name="update">Atualizar o app</string>
     <string name="tab_library">Biblioteca</string>
     <string name="tab_settings">Ajustes</string>
-    <string name="settings_app">App</string>
     <string name="settings_phone">Este celular</string>
-    <string name="settings_diagnostics">Diagnóstico</string>
+    <string name="settings_diagnostics">Ajuda e diagnóstico</string>
+    <string name="settings_chat">Notificações e chat</string>
+    <string name="diagnostics_tools">Ferramentas de diagnóstico</string>
+    <string name="diagnostics_tools_note">Teste de início, Steam para Windows, coleta de páginas do Steam</string>
     <string name="signed_in">Conectado ao Steam</string>
     <string name="language">Idioma</string>
     <string name="language_phone">Igual ao do celular</string>
@@ -174,7 +175,6 @@
     <string name="group_picture">Imagem</string>
     <string name="group_controls">Controles</string>
     <string name="group_speed">Desempenho</string>
-    <string name="group_start">Início do jogo (avançado)</string>
     <string name="group_compat">Compatibilidade</string>
     <string name="compat_warning">Mude só se o jogo não funcionar</string>
     <string name="option_screen">Resolução</string>

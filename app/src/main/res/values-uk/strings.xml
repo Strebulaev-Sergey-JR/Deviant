@@ -21,7 +21,6 @@
     <string name="guard_code_hint">Код Steam Guard</string>
     <string name="confirm">Підтвердити</string>
     <string name="sign_out">Вийти</string>
-    <string name="sign_out_question">Вийти зі Steam на цьому телефоні? Завантажені ігри залишаться.</string>
     <string name="error_password">Неправильна назва акаунта або пароль.</string>
     <string name="error_code">Код не підійшов. Спробуй поточний.</string>
     <string name="error_rate_limit">Забагато спроб. Зачекай трохи та спробуй знову.</string>
@@ -34,9 +33,11 @@
     <string name="update">Оновити застосунок</string>
     <string name="tab_library">Бібліотека</string>
     <string name="tab_settings">Налаштування</string>
-    <string name="settings_app">Застосунок</string>
     <string name="settings_phone">Цей телефон</string>
-    <string name="settings_diagnostics">Діагностика</string>
+    <string name="settings_diagnostics">Довідка та діагностика</string>
+    <string name="settings_chat">Сповіщення та чат</string>
+    <string name="diagnostics_tools">Інструменти діагностики</string>
+    <string name="diagnostics_tools_note">Тест запуску, Steam для Windows, збір сторінок Steam</string>
     <string name="signed_in">Вхід у Steam виконано</string>
     <string name="language">Мова</string>
     <string name="language_phone">Як на телефоні</string>
@@ -174,7 +175,6 @@
     <string name="group_picture">Зображення</string>
     <string name="group_controls">Керування</string>
     <string name="group_speed">Швидкодія</string>
-    <string name="group_start">Запуск гри (для досвідчених)</string>
     <string name="group_compat">Сумісність</string>
     <string name="compat_warning">Змінюй, лише якщо гра не працює</string>
     <string name="option_screen">Роздільна здатність</string>

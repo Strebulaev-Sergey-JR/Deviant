@@ -21,7 +21,6 @@
     <string name="guard_code_hint">Código de Steam Guard</string>
     <string name="confirm">Confirmar</string>
     <string name="sign_out">Cerrar sesión</string>
-    <string name="sign_out_question">¿Cerrar la sesión de Steam en este teléfono? Los juegos descargados se conservan.</string>
     <string name="error_password">Nombre de cuenta o contraseña incorrectos.</string>
     <string name="error_code">Ese código no ha funcionado. Prueba con el actual.</string>
     <string name="error_rate_limit">Demasiados intentos. Espera un poco e inténtalo de nuevo.</string>
@@ -34,9 +33,11 @@
     <string name="update">Actualizar la aplicación</string>
     <string name="tab_library">Biblioteca</string>
     <string name="tab_settings">Ajustes</string>
-    <string name="settings_app">Aplicación</string>
     <string name="settings_phone">Este teléfono</string>
-    <string name="settings_diagnostics">Diagnóstico</string>
+    <string name="settings_diagnostics">Ayuda y diagnóstico</string>
+    <string name="settings_chat">Notificaciones y chat</string>
+    <string name="diagnostics_tools">Herramientas de diagnóstico</string>
+    <string name="diagnostics_tools_note">Prueba de inicio, Steam para Windows, recopilación de páginas de Steam</string>
     <string name="signed_in">Sesión iniciada en Steam</string>
     <string name="language">Idioma</string>
     <string name="language_phone">Como el teléfono</string>
@@ -174,7 +175,6 @@
     <string name="group_picture">Imagen</string>
     <string name="group_controls">Controles</string>
     <string name="group_speed">Rendimiento</string>
-    <string name="group_start">Inicio del juego (avanzado)</string>
     <string name="group_compat">Compatibilidad</string>
     <string name="compat_warning">Cámbialo solo si el juego no funciona</string>
     <string name="option_screen">Resolución</string>

@@ -73,6 +73,18 @@ object ChatAlerts {
         settings(context).edit().putBoolean("notify_mentions", on).commit()
     }
 
+    /**
+     * Whether messages are shown over a game. Set in the library's process and read in the game's;
+     * earlier versions kept it with the game's chat.
+     */
+    fun popups(context: Context) = settings(context).getBoolean(
+        "popups", context.getSharedPreferences("game_chat", Context.MODE_PRIVATE).getBoolean("popups", true),
+    )
+
+    fun showPopups(context: Context, on: Boolean) {
+        settings(context).edit().putBoolean("popups", on).commit()
+    }
+
     private fun callSet(context: Context) = settings(context).getStringSet("muted_calls", emptySet()).orEmpty()
 
     /** Calls are refused apart from messages: muting one says nothing of the other. */
