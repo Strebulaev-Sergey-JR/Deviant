@@ -53,6 +53,61 @@ void leavesOf(Class* cls, u32 offset, std::vector<Leaf>& out) {
     if (!any) out.push_back({offset, M::U8, false});
 }
 
+#if CLR_X86
+
+// Everything on the stack, as cdecl has it. See Shape in code.h.
+static Passed pass(Type* type, u32& stack) {
+    Passed out;
+    out.type = type;
+    out.count = 1;
+    if (isPlain(type)) {
+        const M mem = memoryOf(type);
+        out.parts[0] = {Place::Stack, 0, mem, stack, 0};
+        stack += u32(alignUp(memorySize(mem), 4));
+        return out;
+    }
+    out.how = Passed::Inline;
+    const u32 size = sizeOf(type);
+    out.parts[0] = {Place::Stack, 0, M::I32, stack, 0, size};
+    stack += u32(alignUp(size, 4));
+    return out;
+}
+
+static Passed passResult(Type* type) {
+    Passed out;
+    out.type = type;
+    if (isPlain(type)) {
+        const M mem = memoryOf(type);
+        out.count = 1;
+        out.parts[0] = {mem >= M::F32 ? Place::Floating : Place::Integer, 0, mem, 0, 0};
+        return out;
+    }
+    const u32 size = sizeOf(type);
+    if (size == 1 || size == 2 || size == 4 || size == 8) {
+        out.how = Passed::Parts;
+        out.count = size == 8 ? 2 : 1;
+        out.parts[0] = {Place::Integer, 0, size == 1 ? M::U8 : size == 2 ? M::U16 : M::I32, 0, 0};
+        out.parts[1] = {Place::Integer, 1, M::I32, 0, 4};
+        return out;
+    }
+    out.how = Passed::Address;           // count stays 0; parts[0] is the hidden argument
+    out.parts[0] = {Place::Stack, 0, M_PTR, 0, 0};
+    return out;
+}
+
+Shape shapeOf(const Sig* sig, Class* self) {
+    Shape shape;
+    if (sig->ret->el != El::Void || sig->ret->byref) {
+        shape.result = passResult(sig->ret);
+        if (shape.result.how == Passed::Address) shape.stack = 4;
+    }
+    if (sig->hasThis && !sig->explicitThis) shape.arguments.push_back(pass(self ? (self->valueType ? &self->byref : &self->type) : &known.object->type, shape.stack));
+    for (Type* const type : sig->params) shape.arguments.push_back(pass(type, shape.stack));
+    return shape;
+}
+
+#else
+
 static Passed pass(Type* type, u32& integers, u32& floats, u32& stack) {
     Passed out;
     out.type = type;
@@ -121,6 +176,8 @@ Shape shapeOf(const Sig* sig, Class* self) {
     return shape;
 }
 
+#endif
+
 static thread_local std::vector<Method*>* shaped;
 ShapesForNow::ShapesForNow() { shaped = new std::vector<Method*>(); }
 ShapesForNow::~ShapesForNow() {
@@ -174,15 +231,15 @@ void Importer::emitCall(CallInfo* info, const Shape& shape, Type* ret, std::vect
         const Value& value = arguments[n];
         if (passed.how == Passed::Plain) { give(convert(value, passed.type), passed.parts[0]); continue; }
         Ins* const from = addressOf(value);
-        if (passed.how == Passed::Address) { give(from, passed.parts[0]); continue; }
+        if (passed.how == Passed::Address || passed.how == Passed::Inline) { give(from, passed.parts[0]); continue; }
         for (int k = 0; k < passed.count; k++) give(load(passed.parts[k].mem, from, passed.parts[k].from, nullptr, 0), passed.parts[k]);
     }
     const Passed& result = shape.result;
     const bool gives = ret->el != El::Void || ret->byref;
     Slot* slot = nullptr;
     if (gives && result.how != Passed::Plain) slot = temporary(ret);
-    // For x64 code the place of a large result is its first argument.
-    if (gives && result.how == Passed::Address) give(slotAddress(slot), {Place::Integer, u8(info->how == CallInfo::Foreign ? 0 : 8), M::I64, 0, 0});
+    // For x64 code the place of a large result is its first argument. On x86 it always is.
+    if (gives && result.how == Passed::Address) give(slotAddress(slot), CLR_X86 ? result.parts[0] : Place{Place::Integer, u8(info->how == CallInfo::Foreign ? 0 : 8), M::I64, 0, 0});
     if (gives && result.how == Passed::Plain) {
         ins->kind = kindOf(result.parts[0].mem);
         info->results.push_back(ins);

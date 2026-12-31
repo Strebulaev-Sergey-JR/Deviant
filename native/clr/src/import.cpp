@@ -339,7 +339,7 @@ bool Importer::run() {
         std::vector<Ins*> parts;
         for (int k = 0; k < passed.count; k++) {
             const Place& at = passed.parts[k];
-            Ins* const part = c.make(Op::Param, passed.how == Passed::Address ? K::I64 : kindOf(at.mem));
+            Ins* const part = c.make(Op::Param, passed.how == Passed::Address || passed.how == Passed::Inline ? K_PTR : kindOf(at.mem));
             part->ref = const_cast<Place*>(&at);
             c.append(now, part);
             parts.push_back(part);
@@ -351,7 +351,7 @@ bool Importer::run() {
             argument.value = {value, passed.type};
         } else {
             argument.slot = temporary(passed.type);
-            if (passed.how == Passed::Address) {
+            if (passed.how == Passed::Address || passed.how == Passed::Inline) {
                 Ins* const copy = c.make(Op::Copy, K::None, slotAddress(argument.slot), parts[0]);
                 copy->ref = passed.type->cls;
                 place(copy);
@@ -363,9 +363,13 @@ bool Importer::run() {
         root.arguments.push_back(argument);
     }
     if (shape.result.how == Passed::Address) {
-        Ins* const where = c.make(Op::Param, K::I64);
+        Ins* const where = c.make(Op::Param, K_PTR);
+#if CLR_X86
+        where->ref = const_cast<Place*>(&shape.result.parts[0]);
+#else
         static Place eight{Place::Integer, 8, M::I64, 0, 0};
         where->ref = &eight;
+#endif
         c.append(now, where);
         root.answer = {where, sig->ret};
     }

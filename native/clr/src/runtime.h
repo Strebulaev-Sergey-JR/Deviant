@@ -11,27 +11,28 @@ namespace clr {
 // How objects look is agreed upon with UnityPlayer, which reads some of them directly.
 struct Object {
     VTable* table;
-    std::atomic<u64> lock;   // see locks.cpp
+    std::atomic<uptr> lock;  // see locks.cpp
     Class* cls() const;
     template <class T> T& at(u32 offset) { return *reinterpret_cast<T*>(reinterpret_cast<u8*>(this) + offset); }
     void* value() { return this + 1; }
 };
-static_assert(sizeof(Object) == 16);
+static_assert(sizeof(Object) == HEADER);
 
 struct String : Object {
     i32 length;
     char16 chars[1];
 };
-constexpr u32 STRING_LENGTH = 16, STRING_CHARS = 20;
+constexpr u32 STRING_LENGTH = sizeof(Object), STRING_CHARS = STRING_LENGTH + 4;   // 8 and 12 on x86
 
 struct Bounds { u32 length; i32 lower; };
 struct Array : Object {
     Bounds* bounds;          // of arrays that are not plain
-    u64 length;
+    uptr length;
     u8 data[8];
     template <class T> T* items() { return reinterpret_cast<T*>(data); }
 };
-constexpr u32 ARRAY_BOUNDS = 16, ARRAY_LENGTH = 24, ARRAY_DATA = 32;
+constexpr u32 ARRAY_BOUNDS = sizeof(Object), ARRAY_LENGTH = ARRAY_BOUNDS + sizeof(void*), ARRAY_DATA = ARRAY_LENGTH + sizeof(void*);   // 8, 12 and 16 on x86
+static_assert(sizeof(Array) == ARRAY_DATA + 8);
 
 constexpr int INTERFACE_SLOTS = 16;
 struct VTable {
@@ -56,13 +57,13 @@ u32 classSize(int number);
 // A call out of compiled code into code that keeps no chain of frames, or back into compiled code.
 struct Crossing {
     Crossing* before;
-    const u64* frame;        // of the piece that called out; whoever called that is told there
+    const uptr* frame;       // of the piece that called out; whoever called that is told there
 };
 
 // A finally block or a filter the engine runs in the frame of its method.
 struct Handling {
     Handling* before;
-    u64 frame, stack, outgoing;
+    uptr frame, stack, outgoing;
     u32 ilStart, ilEnd;      // of the block itself
     bool isFilter;
 };

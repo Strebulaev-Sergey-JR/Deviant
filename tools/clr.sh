@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds Deviant's own engine for C# programs. Usage: clr.sh linux OUTPUT_FOLDER, on an ARM machine,
-# or clr.sh windows OUTPUT_FOLDER for the library that games load
+# or clr.sh windows OUTPUT_FOLDER for the library that games load, clr.sh windows32 OUTPUT_FOLDER for the one of
+# 32-bit games. CLR_WORK keeps the toolchain; CLR_KEEP_GOING=1 lists what fails in windows32 without linking.
 set -euo pipefail
 
 TOOLCHAIN=llvm-mingw-20260721-ucrt-ubuntu-22.04-x86_64
@@ -13,8 +14,25 @@ objects=$(mktemp -d)
 mkdir -p "$out"
 
 # The way back of an exception follows the chain of frames, so every function keeps one.
-flags=(-std=c++20 -O2 -g -march=armv8-a -fno-exceptions -fno-rtti -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -fno-strict-aliasing
-  -fno-math-errno -mno-outline-atomics -fno-stack-protector -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
+flags=(-std=c++20 -O2 -g -fno-exceptions -fno-rtti -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -fno-strict-aliasing
+  -fno-math-errno -fno-stack-protector -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
+arm=(-march=armv8-a -mno-outline-atomics)
+
+# The sources of one processor: those of the other stay out.
+sources_arm() { ls "$here"/src/*.cpp | grep -v '_x86\.cpp$'; }
+sources_x86() { ls "$here"/src/*.cpp | grep -Ev '/(emit|lower|allocate|code_a64)\.cpp$'; }
+
+toolchain() {
+  work=${CLR_WORK:-$(mktemp -d)}
+  mkdir -p "$work"
+  if [ ! -d "$work/$TOOLCHAIN" ]; then
+    curl -fsSL --retry 5 --retry-all-errors -o "$work/toolchain.tar.xz" "https://github.com/mstorsjo/llvm-mingw/releases/download/20260721/$TOOLCHAIN.tar.xz"
+    echo "$TOOLCHAIN_SHA256  $work/toolchain.tar.xz" | sha256sum -c -
+    tar -xJf "$work/toolchain.tar.xz" -C "$work"
+    rm "$work/toolchain.tar.xz"
+  fi
+  export PATH="$work/$TOOLCHAIN/bin:$PATH"
+}
 
 # All files at once, and what each of them has to say in its own turn.
 build() {
@@ -32,8 +50,8 @@ build() {
 
 case $target in
   linux)
-    flags+=(-fPIC)
-    build clang++ "$here"/src/*.cpp "$here"/test/run.cpp
+    flags+=("${arm[@]}" -fPIC)
+    build clang++ $(sources_arm) "$here"/test/run.cpp
     clang++ -rdynamic -pthread -o "$out/clr" "$objects"/*.o -ldl
     # As a library as well, for the program that calls it like a game's player.
     rm "$objects/run.o"
@@ -42,17 +60,10 @@ case $target in
     clang++ -std=c++20 -O2 -shared -fPIC -o "$out/libnative.so" "$here/test/embed/plugin.cpp"
     ;;
   windows)
-    work=${CLR_WORK:-$(mktemp -d)}
-    mkdir -p "$work"
-    if [ ! -d "$work/$TOOLCHAIN" ]; then
-      curl -fsSL --retry 5 --retry-all-errors -o "$work/toolchain.tar.xz" "https://github.com/mstorsjo/llvm-mingw/releases/download/20260721/$TOOLCHAIN.tar.xz"
-      echo "$TOOLCHAIN_SHA256  $work/toolchain.tar.xz" | sha256sum -c -
-      tar -xJf "$work/toolchain.tar.xz" -C "$work"
-      rm "$work/toolchain.tar.xz"
-    fi
-    export PATH="$work/$TOOLCHAIN/bin:$PATH"
+    toolchain
+    flags+=("${arm[@]}")
     flags+=(-DUNICODE -D_WIN32_WINNT=0x0A00)
-    build arm64ec-w64-mingw32-clang++ "$here"/src/*.cpp
+    build arm64ec-w64-mingw32-clang++ $(sources_arm)
     arm64ec-w64-mingw32-clang++ -shared -static -s -Wl,--no-insert-timestamp,--file-alignment=4096 -Wl,-u,_load_config_used -Wl,-Map="$out/engine.map" -o "$out/mono-2.0-bdwgc.dll" "$here/src/embed.def" "$objects"/*.o -lmingwex -lole32 -ladvapi32 -lws2_32
     [[ $(llvm-readobj --file-headers "$out/mono-2.0-bdwgc.dll") == *'FileAlignment: 4096'* ]]
     # The same sources are to make the same file: the app tells one build of the engine from another by it,
@@ -66,6 +77,19 @@ case $target in
     x86_64-w64-mingw32-clang++ -std=c++20 -O2 -static -s -o "$out/passes.exe" "$here/test/bench/passes.cpp"
     x86_64-w64-mingw32-clang++ -std=c++20 -O2 -static -s -o "$out/ending.exe" "$here/test/bench/ending.cpp"
     x86_64-w64-mingw32-clang++ -std=c++20 -O2 -shared -static -o "$out/native.dll" "$here/test/embed/plugin.cpp"
+    ;;
+  windows32)
+    toolchain
+    flags+=(-DUNICODE -D_WIN32_WINNT=0x0A00 -msse2 -mstackrealign)
+    [ -z "${CLR_KEEP_GOING:-}" ] || flags+=(-ferror-limit=0)
+    build i686-w64-mingw32-clang++ $(sources_x86)
+    i686-w64-mingw32-clang++ -shared -static -s -Wl,--no-insert-timestamp,--file-alignment=4096,--large-address-aware -Wl,-Map="$out/engine.map" -o "$out/mono-2.0-bdwgc.dll" "$here/src/embed.def" "$objects"/*.o -lmingwex -lole32 -ladvapi32 -lws2_32
+    printf 'Wine builtin DLL\0' | dd of="$out/mono-2.0-bdwgc.dll" bs=1 seek=64 conv=notrunc status=none
+    i686-w64-mingw32-clang++ -std=c++20 -O2 -static -s -municode -o "$out/clr-prepare.exe" "$here/prepare/main.cpp"
+    for program in embed/host embed/run bench/passes bench/ending; do
+      i686-w64-mingw32-clang++ -std=c++20 -O2 -static -s -Wl,--large-address-aware -o "$out/$(basename $program).exe" "$here/test/$program.cpp"
+    done
+    i686-w64-mingw32-clang++ -std=c++20 -O2 -shared -static -o "$out/native.dll" "$here/test/embed/plugin.cpp"
     ;;
   *) echo "what for?" >&2; exit 1 ;;
 esac

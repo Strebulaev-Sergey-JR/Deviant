@@ -39,5 +39,6 @@ void lock(Object* object);
 void unlock(Object* object);
 Object* typeOf(Object* object);
 void* perThread(Field* field);
+Thread* currentThread();           // for compiled code that keeps no register for it (x86)
 
 } // namespace clr::help

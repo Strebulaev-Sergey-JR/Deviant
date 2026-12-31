@@ -140,5 +140,6 @@ Object* typeOf(Object* object) {
     return typeObject(&object->cls()->type);
 }
 void* perThread(Field* field) { return self()->statics + field->offset; }
+Thread* currentThread() { return self(); }
 
 } // namespace clr::help
