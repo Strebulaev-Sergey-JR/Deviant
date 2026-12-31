@@ -39,37 +39,39 @@ jobs:
           head='using System; using System.Threading; static class P { static int shared; static long total; static readonly object gate = new object(); [ThreadStatic] static int own; static void Main() { Console.WriteLine("start"); var all = new Thread[4]; for (int t = 0; t < 4; t++) { all[t] = new Thread(() => { Console.WriteLine("in"); for (int i = 0; i < 20000; i++) {'
           tail='} Console.WriteLine("out"); }); all[t].Start(); } foreach (var t in all) t.Join(); Console.WriteLine("done " + shared + " " + total); } }'
           build() { echo "$head $2 $tail" > $1.cs; mcs -nologo -optimize -out:$1.exe $1.cs; }
-          build nothing ''
           build locked 'lock (gate) shared++;'
-          build added 'Interlocked.Add(ref total, i);'
-          build counted 'Interlocked.Increment(ref shared);'
-          build statics 'own++;'
-          for p in nothing locked added counted statics; do
+          curl -fsSL --retry 5 -o tc.tar.xz https://github.com/mstorsjo/llvm-mingw/releases/download/20260721/llvm-mingw-20260721-ucrt-ubuntu-22.04-aarch64.tar.xz
+          mkdir tc && tar -xJf tc.tar.xz -C tc --strip-components=1
+          tc/bin/i686-w64-mingw32-clang++ -std=c++20 -O2 -static -o locks.exe native/clr/probe/locks.cpp
+          many() {
+            name=$1 dll=$2; shift 2
             hung=0
             for turn in $(seq 20); do
-              HODLL=gamedeckcpu32.dll timeout 15 wine out/console.exe /usr/lib/mono/4.5 $p.exe > run.log 2> err.log
+              HODLL=$dll timeout 15 wine "$@" > run.log 2> err.log
               code=$?
               [ $code = 0 ] && continue
               hung=$((hung + 1))
-              [ $hung -gt 2 ] || { echo "== $p turn $turn ended with $code after:"; tr -d '\r' < run.log | tr '\n' ' '; echo; head -c 1500 err.log; }
               wineserver -k
             done
-            echo "RESULT $p: $hung of 20 failed"
+            echo "RESULT $name $dll: $hung of 20 failed"
+          }
+          for dll in gamedeckcpu32.dll libwow64fex.dll; do
+            for how in mutex srw section monitor; do many $how $dll locks.exe $how; done
+            many managed $dll out/console.exe /usr/lib/mono/4.5 locked.exe
           done
-          # What the threads of one that hangs are doing.
           shown=0
-          for turn in $(seq 30); do
-            HODLL=gamedeckcpu32.dll GAMEDECK_LOOK=1 CLR_REPORT=1 timeout 60 wine out/console.exe /usr/lib/mono/4.5 added.exe > run.log 2> err.log &
+          for turn in $(seq 20); do
+            HODLL=gamedeckcpu32.dll GAMEDECK_LOOK=1 CLR_REPORT=1 timeout 60 wine out/console.exe /usr/lib/mono/4.5 locked.exe > run.log 2> err.log &
+            run=$!
             sleep 8
-            if pgrep -f 'console.exe' > /dev/null && ! grep -q done run.log; then
-              pid=$(pgrep -f 'console.exe.*added' | tail -1)
-              echo "== a hang at turn $turn, pid $pid"; tr -d '\r' < run.log | tr '\n' ' '; echo
-              for p in $(pgrep -f 'console.exe'); do ps -L -o pid,tid,stat,time,pcpu,wchan:30,comm -p $p; done
-              sleep 3
-              for p in $(pgrep -f 'console.exe'); do ps -L -o pid,tid,stat,time,wchan:30 -p $p; done
+            if ! grep -q done run.log; then
+              echo "== a hang at turn $turn"; tr -d '\r' < run.log | tr '\n' ' '; echo
+              for p in $(pgrep -f 'locked.exe'); do ps -L -o pid,tid,stat,time,pcpu,wchan:30,comm -p $p; done
+              sleep 20
+              for p in $(pgrep -f 'locked.exe'); do ps -L -o pid,tid,stat,time,wchan:30 -p $p; done
               grep -a gamedeck err.log | tail -30
               shown=1
             fi
-            wineserver -k; wait
+            wineserver -k; wait $run
             [ $shown = 0 ] || break
           done
