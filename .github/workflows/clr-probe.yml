@@ -61,3 +61,4 @@ jobs:
             HODLL=gamedeckcpu32.dll timeout 40 wine out/console.exe /usr/lib/mono/4.5 t.exe > run.log 2> err.log || { hung=$((hung + 1)); echo "code $?"; tail -3 run.log; wineserver -k; }
           done
           echo "RESULT f_threads: $hung of 40 failed"
+# again
