@@ -174,7 +174,7 @@ const STANDS = {
         `<div class="responsive_page_template_content"><div id="void" style="padding-top:120px;min-height:200px"></div>
         <div style="padding:8px"><p id="wash" style="color:#111;background:linear-gradient(#1b2838,#000);padding:10px">Dark words on a gradient</p>
         <p id="pictured" style="color:#111;padding:10px;background-image:url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%228%22 height=%228%22%3E%3Crect width=%228%22 height=%228%22 fill=%22%23102030%22/%3E%3C/svg%3E')">Dark words on a picture</p>
-        <div style="width:900px"><div style="white-space:nowrap">The total of this purchase, with every tax and fee that goes with it: 710 USD</div>
+        <div style="width:900px"><div id="total" style="white-space:nowrap">The total of this purchase, with every tax and fee that goes with it: 710 USD</div>
         <div style="display:flex"><div style="flex:none;width:700px">A rather wide summary of what is bought</div><button type="button" id="buy">Purchase</button></div></div></div>
         <div id="clipped" style="width:900px;overflow:hidden"><div style="width:880px;text-align:right"><span id="far">710 USD</span></div></div>
         <div id="bar" style="background:#000;height:34px;text-align:right"><div class="StoreSalePriceWidgetContainer"><div class="StoreSaleDiscountBox">-35%</div></div></div>
@@ -317,6 +317,18 @@ function crushed() {
     }
     // What makes the root a box that scrolls stops Steam's long lists from drawing further down.
     if (/auto|scroll|hidden/.test(getComputedStyle(document.documentElement).overflowY)) found.push('the root scrolls by itself');
+    for (const row of document.querySelectorAll('.badge_title_row')) {
+        const title = row.querySelector('.badge_title');
+        if (title && seen(title) && title.getBoundingClientRect().bottom > row.getBoundingClientRect().bottom + 2) say('out of its bar', title);
+    }
+    // A bundle's old percent has room of its own at the top of the pill, over the new one.
+    const lines = (e) => { const range = document.createRange(); range.selectNodeContents(e); return range.getBoundingClientRect(); };
+    for (const block of document.querySelectorAll('.discount_block:not(.no_discount)')) {
+        const old = block.querySelector('.bundle_base_discount'), now = block.querySelector('.discount_pct');
+        if (!old || !now || !seen(old) || !seen(now)) continue;
+        const a = lines(old), b = lines(now);
+        if (a.top < now.getBoundingClientRect().top + 3 || a.bottom > b.top + 3) say('discounts crammed', block);
+    }
     const badges = document.querySelector('.profile_badges_header_title');
     if (badges && seen(badges) && badges.getBoundingClientRect().height > 48) say('broken heading', badges);
     // The strip with a sale price of the newer pages is not painted as a button would be.
@@ -568,6 +580,14 @@ async function faint(page, darkroom) {
                 document.querySelector('form a.btn_medium span').textContent = 'Attach one of the games from the library to this status';
                 return [...document.querySelectorAll('.dv-control')].every((e) => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1);
             }));
+            check('bare words are in the middle of their button', await shown.evaluate(() => {
+                const button = document.querySelector('#quiet');
+                const range = document.createRange();
+                range.selectNodeContents(button);
+                const box = button.getBoundingClientRect(), words = range.getBoundingClientRect();
+                return Math.abs(box.top + box.bottom - words.top - words.bottom) <= 4 && Math.abs(box.left + box.right - words.left - words.right) <= 4
+                    && words.left - box.left >= 12;
+            }));
             check('dark words on a dark button are made light', got.quiet === 'rgb(244, 247, 251)');
         }
         if (name === 'comment') {
@@ -625,6 +645,18 @@ async function faint(page, darkroom) {
             }).map((element) => (element.textContent.trim() || element.className).slice(0, 30)));
             console.log(name, 'not seen whole', JSON.stringify(unseen));
             check(`all that is agreed to in ${name} is seen whole at 360`, !unseen.length);
+        }
+        // What agrees to something, or leads to it, is high enough to hit, with its words off the ends.
+        if (name === 'inventory' || name === 'buyorder' || name === 'sellitem') {
+            check(`the buttons of ${name} are roomy`, await shown.evaluate(() => {
+                const buttons = [...document.querySelectorAll('.inventory_links a, #market_buyorder_dialog_purchase, #market_sell_dialog_confirm_buttons a')];
+                return buttons.length > 0 && buttons.every((button) => {
+                    const range = document.createRange();
+                    range.selectNodeContents(button.querySelector('span'));
+                    const box = button.getBoundingClientRect(), words = range.getBoundingClientRect();
+                    return box.height >= 40 && words.left - box.left >= 12 && box.right - words.right >= 12;
+                });
+            }));
         }
         if (name === 'inventory') {
             check('the search in the inventory is a field across the screen', await shown.evaluate(() =>
@@ -696,6 +728,11 @@ async function faint(page, darkroom) {
                     })(),
                 };
             });
+            check('the total at the end of a long line is on the screen', await shown.evaluate(() => {
+                const range = document.createRange();
+                range.selectNodeContents(document.querySelector('#total'));
+                return [...range.getClientRects()].every((box) => box.left >= 0 && box.right <= document.documentElement.clientWidth + 1);
+            }));
             check('a price in a block that cut it off can be swiped to', !paid.cut);
             check('the strip with a sale price is not painted as a button', await shown.evaluate(() =>
                 /rgba\(.*, 0\)$|transparent/.test(getComputedStyle(document.querySelector('#bar')).backgroundColor)));

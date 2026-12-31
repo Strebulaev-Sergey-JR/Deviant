@@ -257,9 +257,20 @@
         Array.prototype.forEach.call(document.body.querySelectorAll(BROAD), function (element) {
             var box = element.getBoundingClientRect();
             // What stands off the screen is a menu or a slide waiting its turn.
-            if (!box.width || box.right <= wide + 1 || box.left < -1 || box.left > wide - 80) return;
+            if (!box.width || box.left < -1 || box.left > wide - 80) return;
+            // A block that fits may still hold a line that runs off the screen out of it.
+            var runs = element.scrollWidth > element.clientWidth + 1 && box.left + element.scrollWidth > wide + 1;
+            if (box.right <= wide + 1 && !runs) return;
             var style = getComputedStyle(element);
             if (/absolute|fixed/.test(style.position) || cut(element, wide + 1)) return;
+            if (box.right <= wide + 1) {
+                // A line that may not wrap does, or the price at its end is off the screen.
+                if (style.whiteSpace === 'nowrap' && style.overflowX === 'visible' && element.clientWidth) {
+                    held.add(element);
+                    set(element, 'white-space', 'normal');
+                }
+                return;
+            }
             held.add(element);
             set(element, 'max-width', Math.floor(wide - box.left) + 'px');
             set(element, 'min-width', '0px');

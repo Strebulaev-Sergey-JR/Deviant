@@ -233,6 +233,9 @@ html.dv #FilterContainer, html.dv #BG_top_sharedfiles { height: auto !important;
 /* A bundle writes its own discount over the whole one: a box with room for both. */
 html.dv .discount_block:has(.bundle_base_discount) .discount_pct { border-radius: 12px !important; overflow: visible; }
 html.dv .discount_block .bundle_base_discount { background: transparent !important; }
+/* Steam lays the old percent over the top of the new one's box: in a round pill both need more room. */
+html.dv .discount_block:not(.no_discount):has(.bundle_base_discount) .discount_pct { padding: 18px 8px 4px !important; line-height: 20px !important; text-align: center !important; }
+html.dv .discount_block:not(.no_discount) .bundle_base_discount { padding-top: 5px !important; justify-self: center !important; }
 /* The same strip on the newer pages: the discount is a pill, and nothing is painted round the prices. */
 html.dv .StoreSalePriceWidgetContainer, html.dv .StoreSalePriceWidgetContainer > div:not(.StoreSaleDiscountBox) { background: transparent !important; }
 html.dv .StoreSaleDiscountBox { border-radius: 999px !important; }
@@ -246,6 +249,8 @@ html.dv .forum_topic_icon ~ .forum_topic_name, html.dv .forum_topic_icon ~ .foru
 html.dv .profile_badges_header { display: flex !important; flex-direction: column !important; gap: 4px; height: auto !important; }
 html.dv .profile_badges_header_title { order: -1; float: none !important; width: auto !important; }
 html.dv .profile_badges_sortoptions { float: none !important; width: auto !important; }
+/* A badge's title may take a second line, so its bar is as high as the title, not one line of it. */
+html.dv .badge_title_row { height: auto !important; white-space: normal !important; padding-bottom: 4px !important; }
 /* Faces are round. */
 html.dv .playerAvatar, html.dv .playerAvatar img, html.dv .playerAvatarAutoSizeInner,
 html.dv .playerAvatarAutoSizeInner img, html.dv .friend_block_avatar img, html.dv .commentthread_comment_avatar img,
@@ -746,6 +751,11 @@ html.dv input.filter_search_box { width: 100% !important; height: 42px !importan
 html.dv .filter_tag_button { float: none !important; margin: 0 !important; min-height: 40px; line-height: 40px !important; }
 html.dv .filter_tag_button * { line-height: inherit !important; }
 /* "Sell" and its like are drawn of three pictures side by side: one pill instead, its words whole. */
+/* Steam's lesser buttons over the inventory and in its windows: high enough to hit, words off the ends. */
+html.dv :is(.inventory_links, .newmodal) .btn_medium { display: inline-block !important; }
+html.dv :is(.inventory_links, .newmodal) .btn_medium > span { padding: 0 18px !important; line-height: 40px !important; }
+/* A button of bare words has nothing inside to centre them by. */
+html.dv .btn_medium:not(input):not(:has(*)) { align-content: center; text-align: center !important; padding-left: 16px !important; padding-right: 16px !important; box-sizing: border-box; }
 html.dv .item_market_action_button { display: inline-flex !important; height: auto !important; min-height: 40px; background: var(--dv-accent) !important; border-radius: 999px !important; }
 html.dv .item_market_action_button_edge, html.dv .item_market_action_button_preload { display: none !important; }
 html.dv .item_market_action_button_contents {
