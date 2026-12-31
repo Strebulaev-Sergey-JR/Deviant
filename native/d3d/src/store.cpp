@@ -288,7 +288,7 @@ Store::Store(Gpu& gpu, std::string folder) : gpu_(gpu), folder_(std::move(folder
     least_ = setting("GAMEDECK_TEXTURE_LEAST", 64) << 10;
     settle_ = setting("GAMEDECK_TEXTURE_SETTLE", 3000);
     idle_ = setting("GAMEDECK_TEXTURE_IDLE", 45000);
-    encodes_ = setting("GAMEDECK_TEXTURE_SMALL", 0) == 1 && gpu.caps.features.textureCompressionASTC_LDR;
+    able_ = gpu.caps.features.textureCompressionASTC_LDR;
     SYSTEM_INFO system;
     GetSystemInfo(&system);
     const int makers = int(std::clamp<DWORD>(system.dwNumberOfProcessors / 2, 1, 3));
@@ -299,7 +299,7 @@ Store::Store(Gpu& gpu, std::string folder) : gpu_(gpu), folder_(std::move(folder
         threads_.push_back(thread);
     }
     run(true, [this] { clean(); });
-    log("textures are kept on the disk%s", encodes_ ? ", in a smaller format too" : "");
+    log("textures are kept on the disk%s", encodes() ? ", in a smaller format too" : "");
 }
 
 Store::~Store() {
@@ -487,7 +487,7 @@ bool Store::makeRoom(uint64_t bytes) {
 
 // ================ Images ================
 
-bool Store::shrinks(const Image& i) const { return encodes_ && smallerKind(i.format.vk) && !i.keep->plainOnly && i.desc.width >= 16 && i.desc.height >= 16; }
+bool Store::shrinks(const Image& i) const { return encodes() && smallerKind(i.format.vk) && !i.keep->plainOnly && i.desc.width >= 16 && i.desc.height >= 16; }
 
 static bool suits(const Image& i) {
     auto& d = i.desc;

@@ -1,5 +1,6 @@
 package app.gamedeck
 
+import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.AlertDialog
@@ -23,7 +24,10 @@ import android.widget.Toast
 import android.graphics.BitmapFactory
 import android.net.Uri
 import app.gamedeck.local.LocalLibrary
+import app.gamedeck.play.Pace
 import app.gamedeck.play.Report
+import app.gamedeck.steam.ChatAlerts
+import app.gamedeck.steam.ChatWatch
 import app.gamedeck.steam.Survey
 import app.gamedeck.stores.Shelf
 import app.gamedeck.stores.Store
@@ -39,7 +43,6 @@ class SettingsPage(
     openSteam: () -> Unit,
     private val openGame: (Game) -> Unit,
     browse: (String) -> Unit,
-    signOut: () -> Unit,
     connect: (Store) -> Unit,
     disconnect: (Store) -> Unit,
     /** Lets the player choose a picture of the phone. */
@@ -147,10 +150,9 @@ class SettingsPage(
             // The pages already open are made anew.
             activity.recreate()
         }
-
-        rows.group(R.string.settings_app)
         rows.action(R.drawable.ic_language, R.string.language, value = { Language.current(activity) }) { Language.choose(activity) }
-        val version = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName
+
+        rows.group(R.string.settings_chat)
         // Asked for once, and a player who said no has to be able to change his mind.
         rows.action(
             R.drawable.ic_bell, R.string.notifications_row, R.string.notifications_row_note,
@@ -160,10 +162,18 @@ class SettingsPage(
                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName),
             )
         }
-        rows.action(R.drawable.ic_update, R.string.version_label, R.string.version_note, value = { version }) {
-            activity.toast(R.string.checking_updates)
-            Updater.check(activity)
-        }
+        rows.toggle(
+            R.drawable.ic_bell, R.string.chat_notify, R.string.chat_notify_note,
+            on = { ChatAlerts.enabled(activity) }, shown = { session != null },
+        ) { notifyOfMessages(it) }
+        rows.toggle(
+            R.drawable.ic_text, R.string.chat_mentions,
+            on = { ChatAlerts.mentionsEnabled(activity) }, shown = { session != null },
+        ) { ChatAlerts.enableMentions(activity, it) }
+        rows.toggle(
+            R.drawable.ic_window, R.string.chat_popups,
+            on = { ChatAlerts.popups(activity) }, shown = { session != null },
+        ) { ChatAlerts.showPopups(activity, it) }
 
         rows.group(R.string.settings_phone)
         val verdict = rows.action(
@@ -177,25 +187,21 @@ class SettingsPage(
             },
         )
         rows.action(R.drawable.ic_storage, R.string.free_space, R.string.free_space_note, value = { freeSpace() }) { countGames() }
+        val version = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName
+        rows.action(R.drawable.ic_update, R.string.version_label, R.string.version_note, value = { version }) {
+            Updater.check(activity)
+        }
 
         // Last, as they are of use only when something is wrong. The report of the test follows them.
         rows.group(R.string.settings_diagnostics)
-        rows.action(R.drawable.ic_window, R.string.steam_client, R.string.steam_client_note, shown = { session != null }, done = openSteam)
-        rows.action(R.drawable.ic_test, R.string.windows_test, R.string.windows_test_note) { askTest() }
         rows.action(R.drawable.ic_warning, R.string.report_problem, R.string.report_problem_note) {
             Report.send(activity, activity.getString(R.string.app_name))
         }
-        if (session != null) {
-            rows.action(R.drawable.ic_site, R.string.survey_title, R.string.survey_note) { Survey(activity, session, worker).show() }
-        }
-
-        val account = Rows(view(R.id.settings_account))
-        if (session != null) {
-            account.group()
-            account.action(R.drawable.ic_exit, R.string.sign_out, danger = true) {
-                activity.ask(activity.getString(R.string.sign_out_question), R.string.sign_out, done = signOut)
-            }
-        }
+        rows.toggle(
+            R.drawable.ic_chip, R.string.report_detailed, R.string.report_detailed_note,
+            on = { Pace.detailed(activity) },
+        ) { Pace.detail(activity, it) }
+        diagnosticTools(openSteam)
 
         view<View>(R.id.windows_details).setOnClickListener {
             detailsShown = !detailsShown
@@ -212,6 +218,40 @@ class SettingsPage(
         }
         // Back from Android's settings the row says what was chosen there.
         view<View>(R.id.settings_page).viewTreeObserver.addOnWindowFocusChangeListener { if (it) rows.refresh() }
+    }
+
+    /** What only the developers ask for is folded away under one row. */
+    private fun diagnosticTools(openSteam: () -> Unit) {
+        val column = view<LinearLayout>(R.id.settings_rows)
+        val folded = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        val tools = Rows(folded)
+        var fold: View? = null
+        fold = rows.action(R.drawable.ic_tune, R.string.diagnostics_tools, R.string.diagnostics_tools_note) {
+            val open = folded.visibility != View.VISIBLE
+            folded.visibility = if (open) View.VISIBLE else View.GONE
+            fold?.findViewById<View>(R.id.row_more)?.rotation = if (open) 90f else 0f
+            tools.refresh()
+        }
+        column.addView(folded, LinearLayout.LayoutParams(-1, -2).apply { topMargin = column.px(12) })
+        tools.group()
+        tools.action(R.drawable.ic_test, R.string.windows_test, R.string.windows_test_note) { askTest() }
+        tools.action(R.drawable.ic_window, R.string.steam_client, R.string.steam_client_note, shown = { session != null }, done = openSteam)
+        if (session != null) {
+            tools.action(R.drawable.ic_site, R.string.survey_title, R.string.survey_note) { Survey(activity, session, worker).show() }
+        }
+        tools.refresh()
+    }
+
+    private fun notifyOfMessages(on: Boolean) {
+        ChatAlerts.enable(activity, on)
+        if (!on) return ChatWatch.stop(activity)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !ChatAlerts.allowed(activity)) {
+            activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), ChatWatch.ASKED)
+        }
+        ChatWatch.start(activity)
     }
 
     private fun notifications() = activity.getSystemService(NotificationManager::class.java).areNotificationsEnabled()

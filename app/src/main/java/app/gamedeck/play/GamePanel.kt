@@ -110,9 +110,10 @@ class GamePanel(
         view.setOnClickListener { social.closePanel() }
         view.setOnGenericMotionListener { _, _ -> true }
         view.setOnApplyWindowInsetsListener { v, insets ->
-            val cut = insets.getInsets(WindowInsets.Type.displayCutout())
+            // The system's bars come over the game at a swipe without saying so: their room is left free.
+            val cut = insets.getInsetsIgnoringVisibility(WindowInsets.Type.displayCutout() or WindowInsets.Type.systemBars())
             val keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom
-            v.setPadding(cut.left, v.cameraRoom(cut.top), cut.right, keyboard)
+            v.setPadding(cut.left, v.cameraRoom(cut.top), cut.right, maxOf(keyboard, cut.bottom))
             tight = keyboard > 0 && root.height - keyboard < root.px(360)
             chrome()
             insets

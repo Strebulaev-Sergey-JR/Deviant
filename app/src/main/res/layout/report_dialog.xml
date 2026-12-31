@@ -65,20 +65,6 @@
             android:layout_width="match_parent"
             android:layout_marginTop="8dp" />
 
-        <Switch
-            android:id="@+id/report_detailed"
-            style="@style/Body"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:minHeight="48dp"
-            android:text="@string/report_detailed" />
-
-        <TextView
-            style="@style/Note"
-            android:layout_width="match_parent"
-            android:text="@string/report_detailed_note" />
-
         <ProgressBar
             android:id="@+id/report_progress"
             style="?android:attr/progressBarStyleHorizontal"

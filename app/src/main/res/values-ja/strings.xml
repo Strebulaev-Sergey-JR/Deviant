@@ -21,7 +21,6 @@
     <string name="guard_code_hint">Steam ガードコード</string>
     <string name="confirm">確認</string>
     <string name="sign_out">サインアウト</string>
-    <string name="sign_out_question">この端末で Steam からサインアウトしますか？ダウンロード済みのゲームは残ります。</string>
     <string name="error_password">アカウント名またはパスワードが違います。</string>
     <string name="error_code">コードが無効です。現在のコードを試してください。</string>
     <string name="error_rate_limit">試行回数が多すぎます。しばらく待ってからやり直してください。</string>
@@ -34,9 +33,11 @@
     <string name="update">アプリを更新</string>
     <string name="tab_library">ライブラリ</string>
     <string name="tab_settings">設定</string>
-    <string name="settings_app">アプリ</string>
     <string name="settings_phone">このスマホ</string>
-    <string name="settings_diagnostics">診断</string>
+    <string name="settings_diagnostics">ヘルプと診断</string>
+    <string name="settings_chat">通知とチャット</string>
+    <string name="diagnostics_tools">診断ツール</string>
+    <string name="diagnostics_tools_note">起動テスト、Windows版Steam、Steamページの収集</string>
     <string name="signed_in">Steam にサインイン済み</string>
     <string name="language">言語</string>
     <string name="language_phone">スマホと同じ</string>
@@ -174,7 +175,6 @@
     <string name="group_picture">画面</string>
     <string name="group_controls">操作</string>
     <string name="group_speed">パフォーマンス</string>
-    <string name="group_start">ゲームの起動（上級者向け）</string>
     <string name="group_compat">互換性</string>
     <string name="compat_warning">ゲームが動かない場合のみ変更してください</string>
     <string name="option_screen">解像度</string>
@@ -682,7 +682,8 @@
     <string name="chat_notifications">通知</string>
     <string name="stretch_distorts">比率が崩れます</string>
     <string name="controller_connected">コントローラー接続中のため画面のボタンは非表示です。Back と Start の長押しでメニューを開きます。</string>
-    <string name="speed_usual">標準は 100% です</string>
+    <string name="pad_more">その他の操作</string>
+    <string name="speed_usual">標準：100%</string>
     <string name="pad_only_this_game">このゲームのみ</string>
     <string name="pad_apply_all">すべてに適用</string>
     <string name="pad_apply_all_question">このボタン配置をすべてのゲームで使いますか？ほかのゲーム用の配置は置き換えられます。</string>

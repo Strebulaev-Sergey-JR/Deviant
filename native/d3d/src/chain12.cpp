@@ -6,6 +6,7 @@
 #include "chain.h"
 #include "log.h"
 #include "meter.h"
+#include "live.h"
 #include "pace.h"
 #include "vkd3d.h"
 
@@ -90,6 +91,11 @@ public:
             return DXGI_ERROR_INVALID_CALL;
         if (flags & DXGI_PRESENT_TEST) return chain_->Present(interval, flags, nullptr);
         meter::frame(desc_.Width, desc_.Height);
+        live::drawn();
+        if (const int64_t kept = limit_.wait(sinceStart(), live::now().fps)) {
+            const meter::Span span(meter::Paced);
+            rest(kept);
+        }
         if (const int64_t kept = pace_.show(sinceStart(), period_, interval, 0)) {
             const meter::Span span(meter::Paced);
             rest(kept);
@@ -199,6 +205,7 @@ private:
 
     Com<IVkSwapChain1> chain_;
     Pace pace_;
+    live::Limiter limit_;
     Rhythm rhythm_;
     VkFrameTimes seen_ = {};
     uint32_t said_ = 16667, period_ = 16667;  // for how long the screen shows a picture: what Windows says, and what is seen

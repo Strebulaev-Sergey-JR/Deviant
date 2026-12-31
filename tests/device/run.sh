@@ -363,7 +363,11 @@ sleep 2
 on screencap -p /sdcard/shot.png && device pull /sdcard/shot.png "$results/menu.png" >/dev/null
 on uiautomator dump /sdcard/menu.xml > /dev/null
 on cat /sdcard/menu.xml > "$results/menu.xml"
-place=$(tr '>' '\n' < "$results/menu.xml" | sed -n 's/.*text="Screenshot".*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' | head -1 | awk '{ print int(($1 + $3) / 2), int(($2 + $4) / 2) }')
+# The middle of a row of the menu that is open, by its words.
+row() {
+    tr '>' '\n' < "$results/menu.xml" | sed -n "s/.*text=\"$1\".*bounds=\"\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]\".*/\1 \2 \3 \4/p" | head -1 | awk '{ print int(($1 + $3) / 2), int(($2 + $4) / 2) }'
+}
+place=$(row Screenshot)
 on input tap ${place:-640 15}
 sleep 4
 device logcat -d > "$results/screenshot.logcat.txt"
@@ -666,10 +670,14 @@ open_settings() {
 }
 launch_test() {
     open_settings
-    for _ in $(seq 10); do
+    local fold unfolded=
+    for _ in $(seq 20); do
         page
         at=$(middle 'text="Game launch test"')
         [ -n "$at" ] && break
+        # It is folded under the diagnostic tools, at the end of the page.
+        fold=$(middle 'text="Diagnostic tools"')
+        if [ -n "$fold" ] && [ -z "${unfolded:-}" ]; then on input tap $fold; unfolded=1; sleep 1; continue; fi
         on input swipe 700 560 700 260 500
         sleep 1
     done

@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
  * same pace, so the screen is slowed down for it, and sped up again now and then to see whether the
  * game still wants no more. While the phone is hot, see [Heat], the screen is held at about 60.
  */
-class Rate(context: Context, private val limit: FrameLimit) {
+class Rate(context: Context, limit: FrameLimit) {
     private val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
 
     /** What the screen can do without changing its resolution. */
@@ -24,8 +24,19 @@ class Rate(context: Context, private val limit: FrameLimit) {
 
     private val fastest = modes.maxOf { it.refreshRate }
 
+    /** What the game is held to. */
+    @Volatile var limit = limit
+        set(value) {
+            if (field == value) return
+            field = value
+            wanted = asked(value)
+            steady = 0
+        }
+
     /** What the game's pace asks for. */
-    @Volatile private var wanted = limit.value?.toFloatOrNull()?.let(::fitting) ?: fastest
+    @Volatile private var wanted = asked(limit)
+
+    private fun asked(limit: FrameLimit) = limit.value?.toFloatOrNull()?.let(::fitting) ?: fastest
 
     private val heat = Heat(context)
     @Volatile private var hot = false

@@ -132,7 +132,7 @@ class ShellActivity : Activity() {
                 optionsOpen = false
                 openGame(it)
             },
-            browse = ::browse, signOut = ::signOut, connect = ::connect, disconnect = ::disconnect, pick = asks::pick,
+            browse = ::browse, connect = ::connect, disconnect = ::disconnect, pick = asks::pick,
         )
         steam = saved?.let { account ->
             SteamPage(

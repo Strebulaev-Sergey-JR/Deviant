@@ -21,7 +21,6 @@
     <string name="guard_code_hint">Steam 令牌验证码</string>
     <string name="confirm">确认</string>
     <string name="sign_out">退出登录</string>
-    <string name="sign_out_question">要在此手机上退出 Steam 吗？已下载的游戏会保留。</string>
     <string name="error_password">账户名称或密码错误。</string>
     <string name="error_code">验证码无效，请使用当前的验证码。</string>
     <string name="error_rate_limit">尝试次数过多，请稍后再试。</string>
@@ -34,9 +33,11 @@
     <string name="update">更新应用</string>
     <string name="tab_library">库</string>
     <string name="tab_settings">设置</string>
-    <string name="settings_app">应用</string>
     <string name="settings_phone">这部手机</string>
-    <string name="settings_diagnostics">诊断</string>
+    <string name="settings_diagnostics">帮助与诊断</string>
+    <string name="settings_chat">通知和聊天</string>
+    <string name="diagnostics_tools">诊断工具</string>
+    <string name="diagnostics_tools_note">启动测试、Windows 版 Steam、收集 Steam 页面</string>
     <string name="signed_in">已登录 Steam</string>
     <string name="language">语言</string>
     <string name="language_phone">跟随手机</string>
@@ -174,7 +175,6 @@
     <string name="group_picture">画面</string>
     <string name="group_controls">操作</string>
     <string name="group_speed">性能</string>
-    <string name="group_start">游戏启动（高级）</string>
     <string name="group_compat">兼容性</string>
     <string name="compat_warning">仅当游戏无法运行时才更改</string>
     <string name="option_screen">分辨率</string>
@@ -682,7 +682,8 @@
     <string name="chat_notifications">通知</string>
     <string name="stretch_distorts">画面会变形</string>
     <string name="controller_connected">已连接手柄，屏幕按键已隐藏。按住 Back 和 Start 打开菜单。</string>
-    <string name="speed_usual">正常速度为 100%</string>
+    <string name="pad_more">更多操作</string>
+    <string name="speed_usual">正常值：100%</string>
     <string name="pad_only_this_game">仅用于此游戏</string>
     <string name="pad_apply_all">应用到全部</string>
     <string name="pad_apply_all_question">要在所有游戏中使用这些按键吗？您为其他游戏设置的布局将被替换。</string>

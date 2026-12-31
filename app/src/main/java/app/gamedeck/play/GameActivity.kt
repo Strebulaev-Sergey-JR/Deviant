@@ -390,7 +390,11 @@ class GameActivity : Activity(), Desktop.Events {
         }
         if (settings.smallTextures) variables["GAMEDECK_TEXTURE_SMALL"] = "1"
         settings.textures.skipped?.let { variables["GAMEDECK_TEXTURE_SKIP"] = it }
-        settings.frameLimit.value?.let { variables["WINE_ANDROID_FRAME_RATE"] = it }
+        // Wine's driver reads its limit once. Where our Direct3D drew the last time, it keeps the limit by
+        // itself, which can also be raised while the game runs.
+        driverLimit?.value?.let { variables["WINE_ANDROID_FRAME_RATE"] = it }
+        writeLive("fps=${frames(settings.frameLimit)}\n")
+        variables["GAMEDECK_LIVE"] = Wine.windowsPath(liveFile)
         variables["WINE_ANDROID_SCREEN_RATE"] = rate.forWindows.toString()
         if (appId > 0) {
             // What Steam itself sets for a game it starts.
@@ -977,12 +981,73 @@ class GameActivity : Activity(), Desktop.Events {
 
     fun change(next: GameSettings) {
         val resized = next.screen != settings.screen
+        val moved = next.fastCores != settings.fastCores
         settings = next
         next.save(this, appId)
         gamepads?.set(next)
         showControls()
         meter?.show()
         if (resized) resize()
+        if (moved) moveToCores(next.fastCores)
+        // What is not said here is as it was at the start.
+        val skip = next.textures.skipped ?: if (Memory.little(this)) "1" else "0"
+        writeLive("fps=${frames(next.frameLimit)}\nskip=$skip\nsmall=${if (next.smallTextures) 1 else 0}\nqueue=${if (next.shortQueue) 1 else 0}\n")
+        // The screen follows only a limit that the game now has.
+        if (frameLimitsNow(next.frameLimit)) {
+            rate.limit = next.frameLimit
+            if (desktop != null) askForRate()
+        }
+    }
+
+    private val liveFile by lazy { File(filesDir, "wine/live-$appId") }
+
+    /** Made by our Direct3D once it has drawn a few seconds of the game. */
+    private val drawnMark by lazy { File(liveFile.path + ".drawn") }
+
+    /** What Wine's driver holds the game to until it is started anew, null for nothing. Settled once a start. */
+    private val driverLimit by lazy {
+        val drew = drawnMark.exists()
+        drawnMark.delete()
+        if (drew) null else settings.frameLimit
+    }
+
+    private fun frames(limit: FrameLimit) = limit.value?.toIntOrNull() ?: 0
+
+    private fun writeLive(text: String) {
+        try {
+            liveFile.parentFile?.mkdirs()
+            liveFile.writeText(text)
+        } catch (e: IOException) {
+            Log.w(TAG, "could not write what changes while the game runs", e)
+        }
+    }
+
+    /**
+     * Whether short queue and texture settings arrive in the running game: only our Direct3D takes them,
+     * and until it has drawn a few seconds they are taken to wait for the next start.
+     */
+    fun liveNow(): Boolean = drawnMark.exists()
+
+    /** Whether the running game is held to [next] at once. */
+    fun frameLimitsNow(next: FrameLimit): Boolean {
+        val held = driverLimit?.let(::frames) ?: 0
+        return liveNow() && (held == 0 || frames(next) in 1..held)
+    }
+
+    /** Puts the running programs on the fast cores, or lets them use all again. Windows still counts them as before. */
+    private fun moveToCores(fast: Boolean) {
+        val all = (0 until Runtime.getRuntime().availableProcessors()).toList()
+        val cores = if (fast) fastest() ?: return else all
+        val mask = cores.fold(0L) { mask, core -> mask or (1L shl core) }.toString(16)
+        Thread({
+            for (program in WinePrograms.alive()) {
+                try {
+                    ProcessBuilder("/system/bin/taskset", "-a", "-p", mask, program.pid.toString()).start().waitFor()
+                } catch (e: IOException) {
+                    Log.w(TAG, "could not move ${program.pid} to other cores", e)
+                }
+            }
+        }, "cores").start()
     }
 
     /** Whether another resolution shows without the game being started anew. */

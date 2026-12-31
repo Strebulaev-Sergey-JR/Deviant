@@ -5,6 +5,7 @@ import android.animation.ValueAnimator
 import android.app.Activity
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -309,6 +310,9 @@ class LibraryPage(
         popup.width = maxOf(anchor.width, anchor.px(220))
         popup.verticalOffset = anchor.px(4)
         popup.isModal = true
+        // One opened in the right half ends where its button ends, and so keeps the page's margin.
+        val at = IntArray(2).also(anchor::getLocationInWindow)
+        if (at[0] + anchor.width / 2 > anchor.rootView.width / 2) popup.setDropDownGravity(Gravity.END)
         popup.setBackgroundDrawable(activity.getDrawable(R.drawable.bg_dropdown))
         popup.setAdapter(object : ArrayAdapter<String>(activity, R.layout.dropdown_line, words) {
             override fun getView(position: Int, recycled: View?, parent: ViewGroup) =
