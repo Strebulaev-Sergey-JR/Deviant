@@ -6,9 +6,11 @@
 #include <winternl.h>
 #include <psapi.h>
 
+#if !CLR_X86
 // Where the compiler's own glue keeps the ways into x64 code and back.
 extern "C" void* __os_arm64x_dispatch_call_no_redirect;
 extern "C" void* __os_arm64x_dispatch_ret;
+#endif
 extern "C" IMAGE_DOS_HEADER __ImageBase;
 extern "C" BOOLEAN NTAPI SystemFunction036(PVOID out, ULONG size);
 
@@ -16,12 +18,23 @@ namespace clr::sys {
 
 namespace {
 
+#if CLR_X86
+// A game of 32 bits has 4 GB of addresses at most, often only 2, and needs most of them itself. So
+// each stretch is reserved by itself, smaller, and halved as long as there is no room for it.
+struct Stretch { size_t size; const size_t least; u8* at; };
+constinit Stretch codes{96u << 20, 48u << 20, nullptr}, nears{96u << 20, 32u << 20, nullptr}, heaps{768u << 20, 96u << 20, nullptr}, pools{128u << 20, 32u << 20, nullptr};
+#else
 constexpr size_t CODE = 112ull << 20, NEAR_SIZE = 400ull << 20, HEAP = 3000ull << 20, POOL = 512ull << 20;
 u8* base;
+#endif
 bool (*faultHandler)(Registers&, Fault, u64);
 
 // Fields of a thread's block that the headers do not name.
-constexpr u32 STACK_LIMIT = 0x10, DEALLOCATION_STACK = 0x1478, TLS_SLOTS = 0x1480, ENVIRONMENT = 0x60, EC_BITMAP = 0x368;
+#if CLR_X86
+constexpr u32 STACK_BASE = 4, STACK_LIMIT = 8, DEALLOCATION_STACK = 0xE0C, TLS_SLOTS = 0xE10;
+#else
+constexpr u32 STACK_BASE = 8, STACK_LIMIT = 0x10, DEALLOCATION_STACK = 0x1478, TLS_SLOTS = 0x1480, ENVIRONMENT = 0x60, EC_BITMAP = 0x368;
+#endif
 
 DWORD newSlot() {
     const DWORD slot = TlsAlloc();
@@ -29,7 +42,7 @@ DWORD newSlot() {
     return slot;
 }
 const DWORD ownSlot = newSlot(), nativeSlot = newSlot();
-void*& slot(DWORD number) { return *reinterpret_cast<void**>(reinterpret_cast<u8*>(NtCurrentTeb()) + TLS_SLOTS + number * 8); }
+void*& slot(DWORD number) { return *reinterpret_cast<void**>(reinterpret_cast<u8*>(NtCurrentTeb()) + TLS_SLOTS + number * sizeof(void*)); }
 
 std::wstring wide(const char* text) {
     const std::u16string all = toUtf16(text);
@@ -38,6 +51,17 @@ std::wstring wide(const char* text) {
 std::string narrow(const wchar_t* text, size_t length) { return toUtf8(reinterpret_cast<const char16*>(text), length); }
 std::string narrow(const wchar_t* text) { return narrow(text, wcslen(text)); }
 
+#if CLR_X86
+// x[0] to x[7] are eax, ecx, edx, ebx, esp, ebp, esi and edi, as the processor numbers them.
+void load(Registers& to, const CONTEXT& from) {
+    to = {};
+    const u32 all[] = {from.Eax, from.Ecx, from.Edx, from.Ebx, from.Esp, from.Ebp, from.Esi, from.Edi};
+    for (int n = 0; n < 8; n++) to.x[n] = all[n];
+    to.sp = from.Esp;
+    to.pc = from.Eip;
+}
+
+#else
 void load(Registers& to, const ARM64EC_NT_CONTEXT& from) {
     const u64 all[] = {from.X0, from.X1, from.X2, from.X3, from.X4, from.X5, from.X6, from.X7, from.X8, from.X9, from.X10, from.X11, from.X12, 0, 0, from.X15};
     memcpy(to.x, all, sizeof(all));
@@ -53,6 +77,7 @@ void load(Registers& to, const ARM64EC_NT_CONTEXT& from) {
     to.pc = from.Pc;
     for (int n = 0; n < 16; n++) to.v[n] = from.V[n].Low;
 }
+#endif
 
 } // namespace
 
@@ -61,6 +86,39 @@ struct Native {
     const u8* block;                         // where Windows keeps what it knows of the thread
 };
 
+#if CLR_X86
+static bool reserve(Stretch& one) {
+    while (!one.at) {
+        one.at = static_cast<u8*>(VirtualAlloc(nullptr, one.size, MEM_RESERVE, PAGE_READWRITE));
+        if (one.at) break;
+        if (one.size / 2 < one.least) return false;
+        one.size /= 2;
+    }
+    return true;
+}
+bool reserveAll() {
+    static bool all;
+    if (all) return true;
+    MEMORYSTATUSEX about{};
+    about.dwLength = sizeof(about);
+    // A program that cannot use more than 2 GB gets half of each from the start.
+    if (!heaps.at && GlobalMemoryStatusEx(&about) && about.ullTotalVirtual <= 1ull << 31) {
+        for (Stretch* const one : {&heaps, &codes, &nears, &pools}) one->size = std::max(one->size / 2, one->least);
+    }
+    // The largest first, while there is the most room.
+    all = reserve(heaps) && reserve(codes) && reserve(nears) && reserve(pools);
+    return all;
+}
+u8* codeStart() { return codes.at; }
+u8* codeEnd() { return codes.at + codes.size; }
+u8* nearStart() { return nears.at; }
+u8* nearEnd() { return nears.at + nears.size; }
+u8* heapStart() { return heaps.at; }
+u8* heapEnd() { return heaps.at + heaps.size; }
+u8* poolStart() { return pools.at; }
+u8* poolEnd() { return pools.at + pools.size; }
+bool commit(u8* at, size_t size) { return VirtualAlloc(at, size, MEM_COMMIT, at >= codeStart() && at < codeEnd() ? PAGE_EXECUTE_READWRITE : PAGE_READWRITE); }
+#else
 bool reserveAll() {
     if (!base) base = static_cast<u8*>(VirtualAlloc(nullptr, CODE + NEAR_SIZE + HEAP + POOL, MEM_RESERVE, PAGE_READWRITE));
     return base;
@@ -82,6 +140,7 @@ bool commit(u8* at, size_t size) {
     static const auto allocate = reinterpret_cast<decltype(&VirtualAlloc2)>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernelbase.dll"), "VirtualAlloc2")));
     return allocate && allocate(GetCurrentProcess(), at, size, MEM_COMMIT, PAGE_EXECUTE_READWRITE, &ours, 1);
 }
+#endif
 void giveBack(u8* at, size_t size) {
     VirtualFree(at, size, MEM_DECOMMIT);
     if (!VirtualAlloc(at, size, MEM_COMMIT, PAGE_READWRITE)) fatal("memory that was given back does not return");
@@ -89,6 +148,7 @@ void giveBack(u8* at, size_t size) {
 u8* pages(size_t size) { return static_cast<u8*>(VirtualAlloc(nullptr, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)); }
 void freePages(u8* at, size_t) { VirtualFree(at, 0, MEM_RELEASE); }
 void flushCode(const void* at, size_t size) {
+#if !CLR_X86
     // Done here by the processor's own instructions, as a phone has shown that what was written is
     // otherwise not always what gets run. No line of its caches is shorter than this.
     constexpr uintptr_t LINE = 16;
@@ -97,6 +157,7 @@ void flushCode(const void* at, size_t size) {
     __asm__ volatile("dsb ish" ::: "memory");
     for (uintptr_t line = from; line < to; line += LINE) __asm__ volatile("ic ivau, %0" ::"r"(line) : "memory");
     __asm__ volatile("dsb ish\nisb" ::: "memory");
+#endif
     // Windows is told all the same, and through it whoever translates x64 code.
     FlushInstructionCache(GetCurrentProcess(), at, size);
 }
@@ -129,7 +190,7 @@ bool writeFile(const char* path, const void* data, size_t size) {
 }
 void ownModule(const u8** start, size_t* size, std::string* path) {
     *start = reinterpret_cast<const u8*>(&__ImageBase);
-    *size = reinterpret_cast<const IMAGE_NT_HEADERS64*>(*start + __ImageBase.e_lfanew)->OptionalHeader.SizeOfImage;
+    *size = reinterpret_cast<const IMAGE_NT_HEADERS*>(*start + __ImageBase.e_lfanew)->OptionalHeader.SizeOfImage;
     wchar_t whole[1024];
     *path = narrow(whole, GetModuleFileNameW(reinterpret_cast<HMODULE>(&__ImageBase), whole, 1024));
 }
@@ -150,14 +211,17 @@ void detachNative(Native* native) {
 }
 
 struct Starting { void (*run)(void*); void* argument; };
+// Windows calls these two its own way, which on x86 is not the usual one.
+static DWORD WINAPI begin(void* from) {
+    const Starting now = *static_cast<Starting*>(from);
+    delete static_cast<Starting*>(from);
+    now.run(now.argument);
+    return 0;
+}
+static void CALLBACK nothing(ULONG_PTR) {}
 bool start(void (*run)(void*), void* argument, size_t stack) {
     auto* const starting = new Starting{run, argument};
-    const HANDLE thread = CreateThread(nullptr, stack < 256 << 10 ? 1 << 20 : stack, [](void* from) -> DWORD {
-        const Starting now = *static_cast<Starting*>(from);
-        delete static_cast<Starting*>(from);
-        now.run(now.argument);
-        return 0;
-    }, starting, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
+    const HANDLE thread = CreateThread(nullptr, stack < 256 << 10 ? 1 << 20 : stack, begin, starting, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
     if (!thread) { delete starting; return false; }
     CloseHandle(thread);
     return true;
@@ -168,21 +232,27 @@ void endThread() { ExitThread(0); }
 void stackBounds(u8** low, u8** high) {
     const u8* const block = reinterpret_cast<const u8*>(NtCurrentTeb());
     *low = *reinterpret_cast<u8* const*>(block + DEALLOCATION_STACK);
-    *high = *reinterpret_cast<u8* const*>(block + 8);
+    *high = *reinterpret_cast<u8* const*>(block + STACK_BASE);
 }
 
 bool suspend(Native* native, Registers* out) {
     if (SuspendThread(native->thread) == DWORD(-1)) return false;
+#if CLR_X86
+    CONTEXT context;
+    context.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
+    if (!GetThreadContext(native->thread, &context)) { ResumeThread(native->thread); return false; }
+#else
     ARM64EC_NT_CONTEXT context;
     context.ContextFlags = CONTEXT_FULL;
     if (!GetThreadContext(native->thread, &context.AMD64_Context)) { ResumeThread(native->thread); return false; }
+#endif
     load(*out, context);
     // While x64 code runs the processor's stack is one of the emulator, and nobody tells how deep
     // the program's own stack is. So all of it counts that was ever used.
-    const u8* const high = *reinterpret_cast<u8* const*>(native->block + 8);
+    const u8* const high = *reinterpret_cast<u8* const*>(native->block + STACK_BASE);
     const u8* const low = *reinterpret_cast<u8* const*>(native->block + DEALLOCATION_STACK);
     const u8* const sp = reinterpret_cast<const u8*>(out->sp);
-    if (sp < low || sp >= high) out->sp = *reinterpret_cast<const u64*>(native->block + STACK_LIMIT);
+    if (sp < low || sp >= high) out->sp = *reinterpret_cast<const uptr*>(native->block + STACK_LIMIT);
     return true;
 }
 void resume(Native* native) { ResumeThread(native->thread); }
@@ -282,10 +352,37 @@ bool releaseMutex(Handle handle) { return ReleaseMutex(HANDLE(handle)); }
 bool releaseSemaphore(Handle handle, i32 count, i32* before) { LONG had = 0; const bool good = ReleaseSemaphore(HANDLE(handle), count, &had); if (before) *before = had; return good; }
 void close(Handle handle) { CloseHandle(HANDLE(handle)); }
 u32 wait(const Handle* handles, int count, bool all, i32 milliseconds) { return WaitForMultipleObjectsEx(DWORD(count), reinterpret_cast<const HANDLE*>(handles), all, DWORD(milliseconds), TRUE); }
-void wake(Native* native) { QueueUserAPC([](ULONG_PTR) {}, native->thread, 0); }
+void wake(Native* native) { QueueUserAPC(nothing, native->thread, 0); }
 
 // ---- The rest
 
+#if CLR_X86
+static LONG CALLBACK onException(EXCEPTION_POINTERS* about) {
+    const DWORD code = about->ExceptionRecord->ExceptionCode;
+    if (code != EXCEPTION_ACCESS_VIOLATION && code != EXCEPTION_IN_PAGE_ERROR && code != EXCEPTION_DATATYPE_MISALIGNMENT && code != EXCEPTION_ILLEGAL_INSTRUCTION) return EXCEPTION_CONTINUE_SEARCH;
+    CONTEXT& context = *about->ContextRecord;
+    const u8* const pc = reinterpret_cast<const u8*>(uptr(context.Eip));
+    const bool compiled = pc >= codeStart() && pc < codeEnd();
+    // All other code is x86 as well. What fails there is for the program to deal with, unless it is ours.
+    const u8* const own = reinterpret_cast<const u8*>(&__ImageBase);
+    if (!compiled && (pc < own || pc >= own + reinterpret_cast<const IMAGE_NT_HEADERS*>(own + __ImageBase.e_lfanew)->OptionalHeader.SizeOfImage)) return EXCEPTION_CONTINUE_SEARCH;
+    if (compiled) {
+        static std::atomic<int> told{0};
+        if (told.fetch_add(1) < 8) report(format("a fault %lx in compiled code at %lx, %lx in: %02x %02x %02x %02x", code, context.Eip, static_cast<unsigned long>(pc - codeStart()), pc[0], pc[1], pc[2], pc[3]).c_str());
+    }
+    Registers registers;
+    load(registers, context);
+    const bool memory = code != EXCEPTION_ILLEGAL_INSTRUCTION;
+    if (!faultHandler || !faultHandler(registers, memory ? Fault::Memory : Fault::Other, memory && about->ExceptionRecord->NumberParameters > 1 ? about->ExceptionRecord->ExceptionInformation[1] : 0)) return EXCEPTION_CONTINUE_SEARCH;
+    context.Eax = DWORD(registers.x[0]);
+    context.Ebp = DWORD(registers.x[5]);
+    context.Esp = DWORD(registers.sp);
+    context.Eip = DWORD(registers.pc);
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+// 32-bit Windows finds its way by the chain of frames and of fs:[0]: there is nothing to tell it.
+void describeCode(bool (*)(u64, FramedCode*)) {}
+#else
 static LONG CALLBACK onException(EXCEPTION_POINTERS* about) {
     const DWORD code = about->ExceptionRecord->ExceptionCode;
     if (code != EXCEPTION_ACCESS_VIOLATION && code != EXCEPTION_IN_PAGE_ERROR && code != EXCEPTION_DATATYPE_MISALIGNMENT && code != EXCEPTION_ILLEGAL_INSTRUCTION) return EXCEPTION_CONTINUE_SEARCH;
@@ -362,6 +459,7 @@ void describeCode(bool (*find)(u64, FramedCode*)) {
     const u64 from = u64(uintptr_t(codeStart()));
     RtlInstallFunctionTableCallback(from | 3, from, DWORD(codeEnd() - codeStart()), describe, nullptr, nullptr);
 }
+#endif
 std::string moduleAt(u64 address) {
     HMODULE module = nullptr;
     wchar_t name[MAX_PATH] = L"";
@@ -391,6 +489,11 @@ void* loadLibrary(const char* name, std::string* why) {
 void* findSymbol(void* library, const char* name) { return reinterpret_cast<void*>(GetProcAddress(static_cast<HMODULE>(library), name)); }
 i32 lastError() { return i32(GetLastError()); }
 void setLastError(i32 error) { SetLastError(DWORD(error)); }
+#if CLR_X86
+bool isForeign(const void*) { return false; }
+void* foreignCall() { return nullptr; }
+void* foreignReturn() { return nullptr; }
+#else
 bool isForeign(const void* function) {
     const u64 page = u64(uintptr_t(function)) >> 12;
     const u8* const environment = *reinterpret_cast<u8* const*>(reinterpret_cast<const u8*>(NtCurrentTeb()) + ENVIRONMENT);
@@ -399,6 +502,7 @@ bool isForeign(const void* function) {
 }
 void* foreignCall() { return __os_arm64x_dispatch_call_no_redirect; }
 void* foreignReturn() { return __os_arm64x_dispatch_ret; }
+#endif
 
 std::string osVersion() {
     RTL_OSVERSIONINFOW about{};
