@@ -232,6 +232,8 @@ ParameterInfo* parameterInfo(Object* type) {
     Class* const cls = typeFrom(type)->cls;
     const Guard guard(typeLock);
     if (cls->extra) return static_cast<ParameterInfo*>(cls->extra);
+    // The constraints are read when something first asks what is in the type, and nothing may have so far.
+    needFields(cls);
     auto* const info = typeArena.make<ParameterInfo>();
     *info = {cls, cls->name, cls->constraintFlags, cls->token, typeArena.array<Class*>(cls->constraints.count + 1)};
     for (u32 n = 0; n < cls->constraints.count; n++) info->constraints[n] = cls->constraints[n];
