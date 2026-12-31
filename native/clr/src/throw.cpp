@@ -11,17 +11,17 @@ namespace clr {
 namespace {
 
 struct Step {
-    const u64* record;                       // {the frame before, where it goes on}
+    const uptr* record;                      // {the frame before, where it goes on}
     Frame frame;
     const Entering* boundary = nullptr;      // the way in this frame came through
     const Crossing* across = nullptr;        // the next one is told here and not by the chain
     const Thread* thread;
 
     // Whatever lies above the last call out of compiled code is passed over: there may be no chain.
-    Step(const Thread* from, const void* start, const Crossing* out) : record(static_cast<const u64*>(start)), across(out), thread(from) {}
-    bool on(const u64* at) const {
+    Step(const Thread* from, const void* start, const Crossing* out) : record(static_cast<const uptr*>(start)), across(out), thread(from) {}
+    bool on(const uptr* at) const {
         const u8* const place = reinterpret_cast<const u8*>(at);
-        return place >= thread->low && place + 16 <= thread->high && !(uintptr_t(at) & 7);
+        return place >= thread->low && place + 2 * sizeof(uptr) <= thread->high && !(uintptr_t(at) & (sizeof(uptr) - 1));
     }
     // The next frame of compiled code, or a way in. False at the end.
     bool next() {
@@ -31,7 +31,7 @@ struct Step {
             across = nullptr;
             if (!on(record)) return false;
             frame = {record[1], record[0], nullptr, nullptr};
-            const u64* const before = reinterpret_cast<const u64*>(record[0]);
+            const uptr* const before = reinterpret_cast<const uptr*>(record[0]);
             if (before <= record) return false;
             record = before;
             if (frame.pc == u64(uintptr_t(stubs.invokeReturn))) {
@@ -39,7 +39,7 @@ struct Step {
                 across = boundary->out;
                 return true;
             }
-            frame.code = findCode(frame.pc - 4);
+            frame.code = findCode(frame.pc - CALL_BACK);
             if (!frame.code) continue;
             frame.method = frame.code->method;
             return true;
@@ -48,7 +48,7 @@ struct Step {
 };
 
 const Guarded* handlerIn(const Frame& frame, Object* exception, const Thread* thread) {
-    const u32 at = u32(frame.pc - 4 - u64(uintptr_t(frame.code->start)));
+    const u32 at = u32(frame.pc - CALL_BACK - u64(uintptr_t(frame.code->start)));
     for (const Guarded& guarded : frame.code->guarded) {
         if (at < guarded.start || at >= guarded.end || guarded.kind == CLAUSE_FINALLY || guarded.kind == CLAUSE_FAULT) continue;
         if (guarded.kind == CLAUSE_CATCH) {
@@ -65,7 +65,7 @@ const Guarded* handlerIn(const Frame& frame, Object* exception, const Thread* th
 }
 
 void runFinally(const Frame& frame, const Guarded* until, Object* exception, Thread* thread) {
-    const u32 at = u32(frame.pc - 4 - u64(uintptr_t(frame.code->start)));
+    const u32 at = u32(frame.pc - CALL_BACK - u64(uintptr_t(frame.code->start)));
     for (const Guarded& guarded : frame.code->guarded) {
         if (&guarded == until) return;
         if (at < guarded.start || at >= guarded.end || (guarded.kind != CLAUSE_FINALLY && guarded.kind != CLAUSE_FAULT)) continue;
@@ -81,7 +81,19 @@ void runFinally(const Frame& frame, const Guarded* until, Object* exception, Thr
 // Forgets the blocks that ran deeper in the stack than a place.
 void forget(Thread* thread, u64 place) { while (thread->handling && u64(uintptr_t(thread->handling)) < place) thread->handling = thread->handling->before; }
 
+// Code outside on 32-bit Windows keeps a chain of its handlers on the stack, which begins at fs:[0].
+// What lies below where the program goes on is gone, and is taken out of it.
+void unlinkHandlers(u64 stack) {
+#if CLR_X86 && defined(_WIN32)
+    uptr record;
+    __asm__ volatile("movl %%fs:0, %0" : "=r"(record));
+    while (record != uptr(-1) && record < uptr(stack)) record = *reinterpret_cast<const uptr*>(record);
+    __asm__ volatile("movl %0, %%fs:0" :: "r"(record) : "memory");
+#endif
+}
+
 [[noreturn]] void resume(const void* at, u64 frame, u64 stack, Object* exception, Thread* thread) {
+    unlinkHandlers(stack);
     reinterpret_cast<Resume>(stubs.resume)(at, frame, stack, exception, thread);
     __builtin_unreachable();
 }
@@ -134,7 +146,7 @@ void tellThrown(Object* exception, const std::vector<u64>& trace, bool taken) {
         for (Step step(thread, start, out); step.next();) {
             if (step.boundary) { goal = step.frame.frame; break; }
             trace->push_back(u64(uintptr_t(step.frame.method)));
-            trace->push_back(u64(i64(lineAt(step.frame.code, step.frame.pc - 4))));
+            trace->push_back(u64(i64(lineAt(step.frame.code, step.frame.pc - CALL_BACK))));
             found = handlerIn(step.frame, exception, thread);
             goal = step.frame.frame;
             if (found) break;
@@ -156,14 +168,18 @@ void tellThrown(Object* exception, const std::vector<u64>& trace, bool taken) {
         if (step.boundary) {
             forget(thread, frame.frame);
             thread->running = exception;
-            resume(stubs.invokeThrown, frame.frame, frame.frame, nullptr, thread);
+            resume(stubs.invokeThrown, frame.frame, frame.frame - (CLR_X86 ? 16 : 0), nullptr, thread);
         }
         const bool last = frame.frame == goal;
         if (last && filtered) resume(stubs.handlerThrown, frame.frame, thread->handling->stack, nullptr, thread);
         runFinally(frame, last ? found : nullptr, exception, thread);
         if (!last) continue;
         // A handler inside of a block that the engine runs goes on where that block is in the stack.
+#if CLR_X86
+        u64 stack = frame.code->stackSlot >= 0 ? *reinterpret_cast<const uptr*>(uptr(frame.frame) - uptr(frame.code->stackSlot)) : frame.frame - frame.code->frame;
+#else
         u64 stack = frame.code->stackSlot >= 0 ? *reinterpret_cast<const u64*>(frame.frame + u64(frame.code->stackSlot)) : frame.frame - frame.code->outgoing;
+#endif
         for (; thread->handling; thread->handling = thread->handling->before) {
             const Handling& handling = *thread->handling;
             if (handling.frame == frame.frame && !handling.isFilter && handling.ilStart <= found->ilTry && found->ilTry < handling.ilEnd) { stack = handling.stack - handling.outgoing; break; }
@@ -176,25 +192,43 @@ void tellThrown(Object* exception, const std::vector<u64>& trace, bool taken) {
 }
 
 // Which methods were running, for whoever reads the log after a failure of the engine itself.
-void tellFrames(const u64* frame) {
+void tellFrames(const uptr* frame) {
     const Thread* const thread = self();
     if (!thread) return;
-    for (int most = 60; most && reinterpret_cast<const u8*>(frame) >= thread->low && reinterpret_cast<const u8*>(frame) < thread->high && !(uintptr_t(frame) & 7); most--) {
-        if (const Code* const code = findCode(frame[1] - 4)) note("    in %s at %x, IL %x", nameOf(code->method, true).c_str(), u32(frame[1] - u64(uintptr_t(code->start))), u32(lineAt(code, frame[1] - 4)));
-        const u64* const above = reinterpret_cast<const u64*>(frame[0]);
+    for (int most = 60; most && reinterpret_cast<const u8*>(frame) >= thread->low && reinterpret_cast<const u8*>(frame) < thread->high && !(uintptr_t(frame) & (sizeof(uptr) - 1)); most--) {
+        if (const Code* const code = findCode(frame[1] - CALL_BACK)) note("    in %s at %x, IL %x", nameOf(code->method, true).c_str(), u32(frame[1] - u64(uintptr_t(code->start))), u32(lineAt(code, frame[1] - CALL_BACK)));
+        const uptr* const above = reinterpret_cast<const uptr*>(frame[0]);
         if (above <= frame) break;
         frame = above;
     }
 }
 
+#if CLR_X86
+bool onFault(sys::Registers& registers, sys::Fault, u64 address) {
+    const Code* const code = findCode(registers.pc);
+    if (!code) {
+        const auto wide = [](u64 value) { return static_cast<unsigned long long>(value); };
+        note("a failure at %llx %s reaching for %llx, frame %llx, stack %llx", wide(registers.pc), sys::moduleAt(registers.pc).c_str(), wide(address), wide(registers.x[5]), wide(registers.sp));
+        if (compiling) note("    while compiling %s", nameOf(compiling, true).c_str());
+        tellFrames(reinterpret_cast<const uptr*>(uptr(registers.x[5])));
+        return false;
+    }
+    // It looks as if the failing instruction had called what raises the exception.
+    registers.sp -= 4;
+    *reinterpret_cast<uptr*>(uptr(registers.sp)) = uptr(registers.pc) + CALL_BACK;
+    registers.pc = u64(uintptr_t(&help::raiseNull));
+    return true;
+}
+
+#else
 bool onFault(sys::Registers& registers, sys::Fault, u64 address) {
     const Code* const code = findCode(registers.pc);
     if (!code) {
         const auto wide = [](u64 value) { return static_cast<unsigned long long>(value); };
         note("a failure at %llx %s reaching for %llx, called from %llx %s, frame %llx, stack %llx", wide(registers.pc), sys::moduleAt(registers.pc).c_str(), wide(address), wide(registers.x[30]), sys::moduleAt(registers.x[30]).c_str(), wide(registers.x[29]), wide(registers.sp));
         if (compiling) note("    while compiling %s", nameOf(compiling, true).c_str());
-        if (const Code* const by = findCode(registers.x[30] - 4)) note("    called by %s at %x", nameOf(by->method, true).c_str(), u32(registers.x[30] - u64(uintptr_t(by->start))));
-        tellFrames(reinterpret_cast<const u64*>(registers.x[29]));
+        if (const Code* const by = findCode(registers.x[30] - CALL_BACK)) note("    called by %s at %x", nameOf(by->method, true).c_str(), u32(registers.x[30] - u64(uintptr_t(by->start))));
+        tellFrames(reinterpret_cast<const uptr*>(registers.x[29]));
         return false;
     }
     // It looks as if the failing instruction had called what raises the exception. A method that
@@ -209,12 +243,13 @@ bool onFault(sys::Registers& registers, sys::Fault, u64 address) {
     registers.pc = u64(uintptr_t(&help::raiseNull));
     return true;
 }
+#endif
 
 } // namespace
 
 void watchFaults() {
     sys::onFault(onFault);
-    beforeEnd = [] { tellFrames(static_cast<const u64*>(__builtin_frame_address(0))); };
+    beforeEnd = [] { tellFrames(static_cast<const uptr*>(__builtin_frame_address(0))); };
 }
 
 void walk(bool (*each)(const Frame& frame, void* data), void* data) {
