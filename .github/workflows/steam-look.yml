@@ -1,4 +1,5 @@
-# Takes pictures of Steam's public pages as the app dresses them, and as Steam sends them.
+# Takes pictures of Steam's public pages as the app dresses them, and as Steam sends them, and of
+# GOG's and Epic's public pages, which the app shows as they come.
 name: steam-look
 # Longer than a change may wait for: asked for by hand.
 on:
@@ -19,6 +20,9 @@ jobs:
       # Nothing of the player may be in a snapshot of pages; needs no browser.
       - run: node tests/steam/dump.js
       - run: node tests/steam/look.js results
+      # Also where Steam's pages failed the run.
+      - if: always()
+        run: node tests/steam/stores.js results/stores
       # The first screens of all pages on one sheet, as they came and as they are dressed.
       - if: always()
         run: |

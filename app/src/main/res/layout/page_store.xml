@@ -25,7 +25,7 @@
 
         <TextView
             android:id="@+id/store_host"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="2dp"
             style="@style/Note"
             android:drawablePadding="4dp"
             android:drawableStart="@drawable/ic_lock"
