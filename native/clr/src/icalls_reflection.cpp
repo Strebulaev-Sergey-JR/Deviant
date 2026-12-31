@@ -629,7 +629,7 @@ void setFieldValue(Field* field, Object* self, Object* value) {
 struct Typed { Type* type; u8* at; Class* cls; };
 u8* placeIn(const Typed* typed, Field* field) {
     needLayout(field->parent);
-    if (typed->cls->valueType) return typed->at + field->offset - 16;
+    if (typed->cls->valueType) return typed->at + field->offset - HEADER;
     Object* const object = *reinterpret_cast<Object**>(typed->at);
     if (!object) raiseNull();
     return reinterpret_cast<u8*>(object) + field->offset;
@@ -654,14 +654,14 @@ const Internal fields[] = {
         for (u64 n = 0; n < path->length; n++) {
             Field* const field = path->items<Field*>()[n];
             needLayout(field->parent);
-            at += field->offset - (n ? 16 : 0);
+            at += field->offset - (n ? HEADER : 0);
         }
         Type* const type = typeFrom(last);
         *out = {type, at, type->cls};
     }),
     INTERNAL("System.Reflection.RuntimeFieldInfo::ResolveType", (Object* info) -> Object* { const Field* const field = fieldFrom(info); if (!field->type) raiseMissing(); return typeObject(field->type); }),
     INTERNAL("System.Reflection.RuntimeFieldInfo::GetParentType", (Object* info, bool declaring) -> Object* { return typeObject(&(declaring ? fieldFrom(info)->parent : get<Class*>(info, fieldOf(info->cls(), "klass")))->type); }),
-    INTERNAL("System.Reflection.RuntimeFieldInfo::GetFieldOffset", (Object* info) -> i32 { Field* const field = fieldFrom(info); needLayout(field->parent); return i32(field->offset) - 16; }),
+    INTERNAL("System.Reflection.RuntimeFieldInfo::GetFieldOffset", (Object* info) -> i32 { Field* const field = fieldFrom(info); needLayout(field->parent); return i32(field->offset - HEADER); }),
     INTERNAL("System.Reflection.RuntimeFieldInfo::GetRawConstantValue", (Object* info) -> Object* {
         const Field* const field = fieldFrom(info);
         if (!field->isLiteral()) raise("InvalidOperationException");
@@ -867,7 +867,7 @@ const Internal modules[] = {
     INTERNAL("System.Reflection.RuntimeModule::get_MetadataToken", (Object*) -> u32 { return 1; }),
     INTERNAL("System.Reflection.RuntimeModule::GetMDStreamVersion", (Image*) -> i32 { return 0x20000; }),
     INTERNAL("System.Reflection.RuntimeModule::InternalGetTypes", (Image* image) -> Object* { return allTypes(image, false); }),
-    INTERNAL("System.Reflection.RuntimeModule::GetHINSTANCE", (Image*) -> i64 { return -1; }),
+    INTERNAL("System.Reflection.RuntimeModule::GetHINSTANCE", (Image*) -> iptr { return -1; }),
     INTERNAL("System.Reflection.RuntimeModule::GetGuidInternal", (Image* image, Array* out) -> void { if (image->guid()) memcpy(out->data, image->guid(), 16); }),
     INTERNAL("System.Reflection.RuntimeModule::GetGlobalType", (Image* image) -> Object* { Class* const cls = classFromDefinition(image, 1); return cls ? typeObject(&cls->type) : nullptr; }),
     INTERNAL("System.Reflection.RuntimeModule::ResolveTypeToken", (Image* image, u32 token, Array* types, Array* methods, i32* error) -> void* {

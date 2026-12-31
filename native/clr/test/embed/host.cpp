@@ -24,7 +24,7 @@ static void* symbol(void* library, const char* name) { return dlsym(library, nam
 
 struct Domain; struct Image; struct Assembly; struct Class; struct Method; struct Field; struct Property; struct Type; struct Object; struct Attributes;
 struct Text { void* table; void* lock; int32_t length; char16_t chars[1]; };
-struct Numbers { void* table; void* lock; void* bounds; uint64_t length; int32_t items[1]; };
+struct Numbers { void* table; void* lock; void* bounds; uintptr_t length; int32_t items[1]; };
 struct Vector { float x, y, z; };
 
 #define FUNCTIONS(F) \
@@ -79,7 +79,7 @@ static uint8_t hostIsLong(Text* text) { return text->length > 10; }
 static Object* hostShout(Object* text) { std::string all = narrow(text); for (char& one : all) one = char(toupper(one)); return mono_string_new_len(mono_domain_get(), all.data(), uint32_t(all.size())); }
 static void hostMove(Vector* place, Vector* by, Vector* result) { *result = {place->x + by->x, place->y + by->y, place->z + by->z}; }
 static int hostSum(Numbers* all) { int sum = 0; for (uint64_t n = 0; n < all->length; n++) sum += all->items[n]; return sum; }
-static void hostFill(Object* all, Object* with) { for (int n = 0; n < 3; n++) mono_gc_wbarrier_set_field(nullptr, mono_array_addr_with_size(all, 8, uintptr_t(n)), with); }
+static void hostFill(Object* all, Object* with) { for (int n = 0; n < 3; n++) mono_gc_wbarrier_set_field(nullptr, mono_array_addr_with_size(all, sizeof(void*), uintptr_t(n)), with); }
 static void hostFail(Object* text) { mono_raise_exception(mono_exception_from_name_msg(guest, "Guest", "NativeError", narrow(text).c_str())); }
 static int8_t hostTiny(int8_t value) { return int8_t(value * 2); }
 static Object* hostAgain(Object* target, int depth) {
@@ -98,7 +98,7 @@ static int hostUse(int (*function)(int), int times) { int sum = 0; for (int n = 
 static void hostCollect() { mono_gc_collect(0); }
 // Objects change places without a word to the collector, as a player may do it that never asked for steps.
 static void hostSwap(Object* all, uint32_t seed, int length) {
-    Object* volatile* const items = reinterpret_cast<Object* volatile*>(mono_array_addr_with_size(all, 8, 0));
+    Object* volatile* const items = reinterpret_cast<Object* volatile*>(mono_array_addr_with_size(all, sizeof(void*), 0));
     for (int n = 0; n < 2000; n++) {
         seed = seed * 1664525 + 1013904223;
         const uint32_t a = (seed >> 8) % uint32_t(length);

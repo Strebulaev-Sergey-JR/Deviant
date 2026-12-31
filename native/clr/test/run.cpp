@@ -1,7 +1,10 @@
 // Runs a C# program the way a console does. Usage: clr LIBRARY_FOLDER PROGRAM.exe [arguments]
-#include <signal.h>
+// Built for the engine of 32-bit games as well, as a program of Windows.
 #include <stdlib.h>
+#ifndef _WIN32
+#include <signal.h>
 #include <unistd.h>
+#endif
 
 #include <cstdio>
 #include <cstring>
@@ -11,6 +14,16 @@
 #include "../src/marshal.h"
 #include "../src/program.h"
 
+#ifdef _WIN32
+// The C library has the few functions that the programs ask of that of Linux.
+static void* plugin(const char* name) {
+    if (!strncmp(name, "libc", 4) || !strncmp(name, "libm", 4)) return const_cast<char*>("msvcrt.dll");
+    return nullptr;
+}
+static void print(const clr::Compiler&, const clr::Code&) {}
+constexpr const char* SETTINGS = "Z:/etc";
+#else
+constexpr const char* SETTINGS = "/etc";
 // The distribution's library calls helpers of its own by names that stand for them.
 static void* plugin(const char* name) {
     if (!strncmp(name, "System.", 7)) return const_cast<char*>("libmono-native.so");
@@ -43,15 +56,18 @@ EXPECTED void mono_add_internal_call_with_flags(const char*, const void*, int) {
 EXPECTED void mono_marshal_set_last_error() {}
 EXPECTED void* mono_threads_enter_gc_safe_region_internal(void*) { return nullptr; }
 EXPECTED void mono_threads_exit_gc_safe_region_internal(void*, void*) {}
+#endif
 
 // Compiles all there is in some assemblies: clr --all LIBRARY_FOLDER NAME.dll...
-static clr::Report* reported;
+[[maybe_unused]] static clr::Report* reported;
 static int compileThem(int count, char** all) {
     // A method the compiler does not come back from has to be told by its name.
+#ifndef _WIN32
     signal(SIGALRM, [](int) {
         if (reported && reported->now) fprintf(stderr, "still at %s after %u methods\n", clr::nameOf(reported->now, true).c_str(), reported->compiled);
         abort();
     });
+#endif
     clr::addAllInternals();
     clr::start(all[0]);
     size_t failed = 0;
@@ -61,10 +77,14 @@ static int compileThem(int count, char** all) {
         if (!assembly) { printf("%s cannot be loaded: %s\n", all[n], why.c_str()); return 1; }
         clr::Report report;
         reported = &report;
+#ifndef _WIN32
         alarm(150);
+#endif
         const clr::u64 begun = clr::sys::ticks();
         clr::compileAll(assembly, report);
+#ifndef _WIN32
         alarm(0);
+#endif
         printf("%s: %u methods compiled in %.1f s, %zu not, %zu functions absent\n", all[n], report.compiled, double(clr::sys::ticks() - begun) / 1e7, report.failed.size(), report.absent.size());
         for (const std::string& one : report.failed) printf("  not compiled: %s\n", one.c_str());
         for (const std::string& one : report.absent) printf("  absent: %s\n", one.c_str());
@@ -89,7 +109,7 @@ int main(int count, char** all) {
         return 2;
     }
     clr::findPlugin = plugin;
-    clr::settingsFolder = "/etc";
+    clr::settingsFolder = SETTINGS;
     if (getenv("CLR_STEPS")) clr::setIncremental(true);
     if (getenv("CLR_PRINT")) clr::whenCompiled = print;
     if (getenv("CLR_TELL")) clr::whenCompiled = tell;

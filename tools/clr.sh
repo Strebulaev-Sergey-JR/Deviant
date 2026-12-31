@@ -85,7 +85,9 @@ case $target in
     build i686-w64-mingw32-clang++ $(sources_x86)
     i686-w64-mingw32-clang++ -shared -static -s -Wl,--no-insert-timestamp,--file-alignment=4096,--large-address-aware -Wl,-Map="$out/engine.map" -o "$out/mono-2.0-bdwgc.dll" "$here/src/embed.def" "$objects"/*.o -lmingwex -lole32 -ladvapi32 -lws2_32
     printf 'Wine builtin DLL\0' | dd of="$out/mono-2.0-bdwgc.dll" bs=1 seek=64 conv=notrunc status=none
-    i686-w64-mingw32-clang++ -std=c++20 -O2 -static -s -municode -o "$out/clr-prepare.exe" "$here/prepare/main.cpp"
+    i686-w64-mingw32-clang++ -std=c++20 -O2 -static -s -municode -Wl,--large-address-aware -o "$out/clr-prepare.exe" "$here/prepare/main.cpp"
+    # For the tests: runs programs and compiles whole libraries, as clr does on Linux.
+    i686-w64-mingw32-clang++ "${flags[@]}" -static -s -Wl,--large-address-aware -o "$out/console.exe" "$here/test/run.cpp" "$objects"/*.o -lmingwex -lole32 -ladvapi32 -lws2_32
     for program in embed/host embed/run bench/passes bench/ending; do
       i686-w64-mingw32-clang++ -std=c++20 -O2 -static -s -Wl,--large-address-aware -o "$out/$(basename $program).exe" "$here/test/$program.cpp"
     done

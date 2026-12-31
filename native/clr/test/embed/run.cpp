@@ -33,10 +33,10 @@ static void setPosition(void*, const Vector* to) { place = *to; }
 static int name(void*, Text* text) { return text->length; }
 // The way a player calls Update of everything there is, once each frame.
 static void updateAll(Object* all, int times) {
-    const int64_t count = *reinterpret_cast<int64_t*>(reinterpret_cast<char*>(all) + 24);
-    for (int turn = 0; turn < times; turn++) for (int64_t n = 0; n < count; n++) {
+    const intptr_t count = *reinterpret_cast<intptr_t*>(reinterpret_cast<char*>(all) + 3 * sizeof(void*));
+    for (int turn = 0; turn < times; turn++) for (intptr_t n = 0; n < count; n++) {
         Object* thrown = nullptr;
-        mono_runtime_invoke(update, *reinterpret_cast<Object**>(mono_array_addr_with_size(all, 8, uintptr_t(n))), nullptr, &thrown);
+        mono_runtime_invoke(update, *reinterpret_cast<Object**>(mono_array_addr_with_size(all, sizeof(void*), uintptr_t(n))), nullptr, &thrown);
     }
 }
 static void say(Text* text) {
