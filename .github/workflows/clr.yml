@@ -104,8 +104,54 @@ jobs:
           installing=$!
           CLR_WORK=$PWD/work tools/clr.sh windows32 out
           wait $installing
+      - uses: actions/upload-artifact@v7
+        with:
+          name: clr-windows32
+          path: out
       - name: Test under 32-bit Wine
         run: native/clr/test/windows32.sh out library/win32
+  # The same as a phone runs it: on an ARM processor, the x86 code by way of our own translator, which
+  # has to see all that the engine writes and changes while it runs.
+  windows32-arm:
+    concurrency:
+      group: clr-windows32-arm-${{ github.ref }}-${{ inputs.what }}
+      cancel-in-progress: true
+    needs: [windows32, library, unity-library]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: clr-windows32
+          path: out
+      # For the translator.
+      - uses: actions/download-artifact@v8
+        with:
+          name: clr-windows
+          path: translator
+      - uses: actions/download-artifact@v8
+        with:
+          name: clr-unity-library
+          path: library
+      - name: Install Wine for ARM and the reference
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o wine.tar \
+            https://github.com/AndreRH/hangover/releases/download/hangover-11.16/hangover_11.16_ubuntu2404_noble_arm64.tar
+          echo "94611dad2b23978d35825a018c81b3947caaec174aa04c052849d37bc6a39e72  wine.tar" | sha256sum -c -
+          tar -xf wine.tar
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends ./hangover-*.deb xvfb mono-devel mono-mcs mono-runtime libmono-system-core4.0-cil libmono-system4.0-cil libmono-system-xml4.0-cil libmono-system-numerics4.0-cil libmono-system-runtime-serialization4.0-cil libmono-system-xml-linq4.0-cil libmono-system-data4.0-cil > install.log 2>&1 || { tail -50 install.log; exit 1; }
+      - name: Test under 32-bit Wine, through our translator
+        env:
+          DISPLAY: ":9"
+          TRANSLATOR: translator/gamedeckcpu32.dll
+        run: |
+          Xvfb :9 -screen 0 1280x720x24 2> /dev/null &
+          timeout 20 bash -c 'until [ -S /tmp/.X11-unix/X9 ]; do sleep 0.2; done'
+          native/clr/test/windows32.sh out library/win32
   # The same with the class library that games bring along.
   unity:
     concurrency:
