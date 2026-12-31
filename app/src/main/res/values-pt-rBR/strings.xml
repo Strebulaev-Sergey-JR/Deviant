@@ -513,7 +513,6 @@
     <string name="chat_save">Salvar</string>
     <string name="chat_saved">Salvo nas suas imagens</string>
     <string name="chat_not_saved">Não foi possível salvar</string>
-    <string name="chat_game_running">Feche primeiro o jogo aberto</string>
     <string name="steam_friends">Amigos</string>
     <string name="steam_mine">Meu</string>
     <string name="steam_voice">Chats de voz e em grupo</string>
@@ -736,6 +735,8 @@
     <string name="join_quit">Sair e entrar</string>
     <string name="other_running">%1$s está aberto. Sair e iniciar %2$s? O progresso não salvo será perdido.</string>
     <string name="quit_and_start">Sair e iniciar</string>
+    <string name="close_and_continue">Fechar e continuar</string>
+    <string name="close_and_continue_question">Há um jogo aberto. Fechá-lo e continuar? O progresso não salvo será perdido.</string>
     <string name="chat_connected">Chat conectado</string>
     <string name="chat_turn_off">Desativar</string>
     <string name="chat_not_sent">Não enviado</string>

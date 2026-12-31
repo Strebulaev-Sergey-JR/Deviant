@@ -17,6 +17,7 @@ import app.gamedeck.local.OwnRules
 import app.gamedeck.local.importError
 import app.gamedeck.play.Achievements
 import app.gamedeck.play.Facts
+import app.gamedeck.play.GameActivity
 import app.gamedeck.play.Saves
 import app.gamedeck.play.chooseSaves
 import app.gamedeck.play.moment
@@ -153,8 +154,7 @@ class GamePage(
         val game = game ?: return false
         // What is still being added is called off instead.
         if (game.appId == OwnRules.PENDING) return false
-        // Nor may the files go of a game that only waits behind the app.
-        return activity.playingGame() != game.appId && mine(game)?.running != true && (Games.installed(activity, game.appId) || Games.partial(activity, game.appId))
+        return mine(game)?.running != true && (Games.installed(activity, game.appId) || Games.partial(activity, game.appId))
     }
 
     /** Another download goes on, or waits for Wi-Fi, so this one would have to wait for it. */
@@ -314,6 +314,7 @@ class GamePage(
                 if (this.game?.appId == game.appId) sendProblem = why
                 refresh()
                 look()
+                if (why == R.string.saves_game_running && GameActivity.running(activity)) activity.quitFor { send(game) }
             }
         }
     }
@@ -343,7 +344,10 @@ class GamePage(
             activity.runOnUiThread {
                 moving = 0
                 if (activity.isDestroyed) return@runOnUiThread
-                done.onFailure { activity.toast(R.string.saves_not_moved) }
+                done.onFailure {
+                    if (GameActivity.running(activity)) activity.quitFor { move(game, work) }
+                    else activity.toast(R.string.saves_not_moved)
+                }
                 refresh()
                 look()
             }

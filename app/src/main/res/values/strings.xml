@@ -518,7 +518,6 @@
     <string name="chat_save">Save</string>
     <string name="chat_saved">Saved to your pictures</string>
     <string name="chat_not_saved">Could not save</string>
-    <string name="chat_game_running">Close the running game first</string>
     <string name="steam_friends">Friends</string>
     <string name="steam_mine">Mine</string>
     <string name="steam_voice">Voice and group chats</string>
@@ -741,6 +740,8 @@
     <string name="join_quit">Quit and join</string>
     <string name="other_running">%1$s is running. Quit it and start %2$s? Unsaved progress will be lost.</string>
     <string name="quit_and_start">Quit and start</string>
+    <string name="close_and_continue">Close and continue</string>
+    <string name="close_and_continue_question">A game is still open. Close it and continue? Unsaved progress will be lost.</string>
     <string name="chat_connected">Chat is connected</string>
     <string name="chat_turn_off">Turn off</string>
     <string name="chat_not_sent">Not sent</string>

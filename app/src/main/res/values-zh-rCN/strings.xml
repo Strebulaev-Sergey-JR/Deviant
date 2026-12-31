@@ -513,7 +513,6 @@
     <string name="chat_save">保存</string>
     <string name="chat_saved">已保存到您的图片</string>
     <string name="chat_not_saved">无法保存</string>
-    <string name="chat_game_running">请先关闭正在运行的游戏</string>
     <string name="steam_friends">好友</string>
     <string name="steam_mine">我的</string>
     <string name="steam_voice">语音和群组聊天</string>
@@ -736,6 +735,8 @@
     <string name="join_quit">退出并加入</string>
     <string name="other_running">%1$s 正在运行。退出并启动 %2$s？未保存的进度将丢失。</string>
     <string name="quit_and_start">退出并启动</string>
+    <string name="close_and_continue">关闭并继续</string>
+    <string name="close_and_continue_question">游戏仍在运行。关闭它并继续吗？未保存的进度将丢失。</string>
     <string name="chat_connected">聊天已连接</string>
     <string name="chat_turn_off">关闭</string>
     <string name="chat_not_sent">未发送</string>

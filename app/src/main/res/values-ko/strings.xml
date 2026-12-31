@@ -513,7 +513,6 @@
     <string name="chat_save">저장</string>
     <string name="chat_saved">사진에 저장했습니다</string>
     <string name="chat_not_saved">저장하지 못했습니다</string>
-    <string name="chat_game_running">먼저 실행 중인 게임을 종료하세요</string>
     <string name="steam_friends">친구</string>
     <string name="steam_mine">내 항목</string>
     <string name="steam_voice">음성 및 그룹 채팅</string>
@@ -736,6 +735,8 @@
     <string name="join_quit">종료하고 참가</string>
     <string name="other_running">%1$s 이(가) 실행 중입니다. 종료하고 %2$s을(를) 시작할까요? 저장하지 않은 진행 상황은 사라집니다.</string>
     <string name="quit_and_start">종료하고 시작</string>
+    <string name="close_and_continue">종료하고 계속</string>
+    <string name="close_and_continue_question">게임이 아직 열려 있습니다. 종료하고 계속할까요? 저장하지 않은 진행 상황은 사라집니다.</string>
     <string name="chat_connected">채팅 연결됨</string>
     <string name="chat_turn_off">끄기</string>
     <string name="chat_not_sent">전송 안 됨</string>

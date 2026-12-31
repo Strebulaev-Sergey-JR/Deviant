@@ -513,7 +513,6 @@
     <string name="chat_save">Сохранить</string>
     <string name="chat_saved">Сохранено в ваши изображения</string>
     <string name="chat_not_saved">Не удалось сохранить</string>
-    <string name="chat_game_running">Сначала закройте запущенную игру</string>
     <string name="steam_friends">Друзья</string>
     <string name="steam_mine">Моё</string>
     <string name="steam_voice">Голосовые и групповые чаты</string>
@@ -736,6 +735,8 @@
     <string name="join_quit">Выйти и присоединиться</string>
     <string name="other_running">Сейчас запущена %1$s. Выйти и запустить %2$s? Несохранённый прогресс пропадёт.</string>
     <string name="quit_and_start">Выйти и запустить</string>
+    <string name="close_and_continue">Закрыть и продолжить</string>
+    <string name="close_and_continue_question">Игра ещё открыта. Закрыть её и продолжить? Несохранённый прогресс пропадёт.</string>
     <string name="chat_connected">Чат на связи</string>
     <string name="chat_turn_off">Выключить</string>
     <string name="chat_not_sent">Не отправлено</string>

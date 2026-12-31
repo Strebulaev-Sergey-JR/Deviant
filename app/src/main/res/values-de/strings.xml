@@ -513,7 +513,6 @@
     <string name="chat_save">Speichern</string>
     <string name="chat_saved">In deinen Bildern gespeichert</string>
     <string name="chat_not_saved">Speichern fehlgeschlagen</string>
-    <string name="chat_game_running">Schließe zuerst das laufende Spiel</string>
     <string name="steam_friends">Freunde</string>
     <string name="steam_mine">Meins</string>
     <string name="steam_voice">Sprach- und Gruppenchats</string>
@@ -736,6 +735,8 @@
     <string name="join_quit">Beenden und beitreten</string>
     <string name="other_running">%1$s läuft gerade. Beenden und %2$s starten? Nicht gespeicherter Fortschritt geht verloren.</string>
     <string name="quit_and_start">Beenden und starten</string>
+    <string name="close_and_continue">Schließen und fortfahren</string>
+    <string name="close_and_continue_question">Ein Spiel ist noch offen. Schließen und fortfahren? Nicht gespeicherter Fortschritt geht verloren.</string>
     <string name="chat_connected">Chat ist verbunden</string>
     <string name="chat_turn_off">Ausschalten</string>
     <string name="chat_not_sent">Nicht gesendet</string>

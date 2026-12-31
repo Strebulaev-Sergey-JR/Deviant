@@ -701,6 +701,34 @@ variables "[.]exe|wineserve[r]" > "$results/with-ours.variables.txt"
 check "Wine is to take our engine" '^WINEDLLPATH=.*/files/clr/[0-9a-f]{40}$' "$results/with-ours.variables.txt"
 check "in place of the game's, which is never taken" '^WINEDLLOVERRIDES=winemenubuilder\.exe=d;\*mono-2\.0-bdwgc=b$' "$results/with-ours.variables.txt"
 check "and where the code lies" '^CLR_STORE=Z:.*csharp.999$' "$results/with-ours.variables.txt"
+
+say "a game put aside is closed from the library, and another starts"
+on input keyevent KEYCODE_HOME
+sleep 4
+on am start -W -n $package/.DemoActivity >/dev/null
+for _ in $(seq 10); do
+    sleep 3
+    page
+    at=$(middle '/game_bar_quit"')
+    [ -n "$at" ] && break
+done
+on input tap ${at:-0 0}
+sleep 2
+page
+at=$(middle 'resource-id="android:id/button1"')
+on input tap ${at:-0 0}
+for _ in $(seq 30); do
+    on pidof $package:game >/dev/null || break
+    sleep 3
+done
+if on pidof $package:game >/dev/null; then say "FAIL the game is closed from the library"; failed=1; else say "PASS the game is closed from the library"; fi
+as_app "mkdir -p files/games/998/bin && cp files/test/window.exe files/games/998/bin/Game.exe && touch files/games/998.done && rm -f files/wine/prefix/drive_c/gamedeck-test.log"
+launch=$((launch + 1))
+on "am start -n $package/.play.GameActivity --el launch $launch --ei app 998"
+wait_for '^window' 300
+sleep 5
+collect another
+check "another game starts after that" '^window 1280 720' "$results/another.test.log"
 on am force-stop $package
 as_app "rm -rf files/games files/csharp files/clr files/saves-kept files/library.json"
 

@@ -513,7 +513,6 @@
     <string name="chat_save">Enregistrer</string>
     <string name="chat_saved">Enregistré dans vos images</string>
     <string name="chat_not_saved">Enregistrement impossible</string>
-    <string name="chat_game_running">Fermez d’abord le jeu en cours</string>
     <string name="steam_friends">Amis</string>
     <string name="steam_mine">À moi</string>
     <string name="steam_voice">Chats vocaux et de groupe</string>
@@ -736,6 +735,8 @@
     <string name="join_quit">Quitter et rejoindre</string>
     <string name="other_running">%1$s est en cours. Quitter et lancer %2$s ? La progression non sauvegardée sera perdue.</string>
     <string name="quit_and_start">Quitter et lancer</string>
+    <string name="close_and_continue">Fermer et continuer</string>
+    <string name="close_and_continue_question">Un jeu est encore ouvert. Le fermer et continuer ? La progression non enregistrée sera perdue.</string>
     <string name="chat_connected">Le chat est connecté</string>
     <string name="chat_turn_off">Désactiver</string>
     <string name="chat_not_sent">Non envoyé</string>

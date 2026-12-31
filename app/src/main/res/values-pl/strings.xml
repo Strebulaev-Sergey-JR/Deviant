@@ -513,7 +513,6 @@
     <string name="chat_save">Zapisz</string>
     <string name="chat_saved">Zapisano w obrazach</string>
     <string name="chat_not_saved">Nie udało się zapisać</string>
-    <string name="chat_game_running">Najpierw zamknij uruchomioną grę</string>
     <string name="steam_friends">Znajomi</string>
     <string name="steam_mine">Moje</string>
     <string name="steam_voice">Czaty głosowe i grupowe</string>
@@ -736,6 +735,8 @@
     <string name="join_quit">Wyjdź i dołącz</string>
     <string name="other_running">Działa %1$s. Wyjść i uruchomić %2$s? Niezapisane postępy przepadną.</string>
     <string name="quit_and_start">Wyjdź i uruchom</string>
+    <string name="close_and_continue">Zamknij i kontynuuj</string>
+    <string name="close_and_continue_question">Gra jest nadal otwarta. Zamknąć ją i kontynuować? Niezapisane postępy przepadną.</string>
     <string name="chat_connected">Czat połączony</string>
     <string name="chat_turn_off">Wyłącz</string>
     <string name="chat_not_sent">Nie wysłano</string>

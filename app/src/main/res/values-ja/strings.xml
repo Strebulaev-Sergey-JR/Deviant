@@ -513,7 +513,6 @@
     <string name="chat_save">保存</string>
     <string name="chat_saved">画像に保存しました</string>
     <string name="chat_not_saved">保存できませんでした</string>
-    <string name="chat_game_running">先に実行中のゲームを終了してください</string>
     <string name="steam_friends">フレンド</string>
     <string name="steam_mine">マイページ</string>
     <string name="steam_voice">ボイスチャットとグループ</string>
@@ -736,6 +735,8 @@
     <string name="join_quit">終了して参加</string>
     <string name="other_running">%1$s を実行中です。終了して %2$s を起動しますか？保存していない進行状況は失われます。</string>
     <string name="quit_and_start">終了して起動</string>
+    <string name="close_and_continue">終了して続ける</string>
+    <string name="close_and_continue_question">ゲームがまだ開いています。終了して続けますか？保存していない進行状況は失われます。</string>
     <string name="chat_connected">チャット接続中</string>
     <string name="chat_turn_off">オフにする</string>
     <string name="chat_not_sent">未送信</string>

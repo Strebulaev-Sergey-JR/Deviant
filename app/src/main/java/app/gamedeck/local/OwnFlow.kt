@@ -20,6 +20,7 @@ import app.gamedeck.choose
 import app.gamedeck.play.GameActivity
 import app.gamedeck.play.GameSettings
 import app.gamedeck.playingGame
+import app.gamedeck.quitFor
 import app.gamedeck.showFullscreen
 import app.gamedeck.size
 import app.gamedeck.toast
@@ -288,7 +289,7 @@ class OwnFlow(
                 changed()
             }
             ImportJob.Stage.REPLACE -> {
-                if (activity.playingGame() == job.appId) return activity.toast(R.string.chat_game_running)
+                if (activity.playingGame() == job.appId) return activity.quitFor { attend() }
                 activity.ask(activity.getString(R.string.own_replace), R.string.own_replace_do, job.name) {
                     if (job.programs.size > 1) {
                         ImportJob.save(activity, job.copy(stage = ImportJob.Stage.PROGRAM))
@@ -324,7 +325,7 @@ class OwnFlow(
 
     /** Nothing of the player's own starts before the warning, an installer too. */
     private fun warn(job: ImportJob, installer: String) {
-        if (GameActivity.running(activity)) return activity.toast(R.string.chat_game_running)
+        if (GameActivity.running(activity)) return activity.quitFor { warn(job, installer) }
         activity.ask(activity.getString(R.string.own_warning, job.name), R.string.own_install_do, job.name) {
             val app = activity.applicationContext
             worker.execute {

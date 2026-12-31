@@ -513,7 +513,6 @@
     <string name="chat_save">Kaydet</string>
     <string name="chat_saved">Resimlerinize kaydedildi</string>
     <string name="chat_not_saved">Kaydedilemedi</string>
-    <string name="chat_game_running">Önce açık oyunu kapatın</string>
     <string name="steam_friends">Arkadaşlar</string>
     <string name="steam_mine">Benim</string>
     <string name="steam_voice">Sesli ve grup sohbetleri</string>
@@ -736,6 +735,8 @@
     <string name="join_quit">Çık ve katıl</string>
     <string name="other_running">%1$s çalışıyor. Çıkıp %2$s başlatılsın mı? Kaydedilmemiş ilerleme kaybolur.</string>
     <string name="quit_and_start">Çık ve başlat</string>
+    <string name="close_and_continue">Kapat ve devam et</string>
+    <string name="close_and_continue_question">Bir oyun hâlâ açık. Kapatıp devam edilsin mi? Kaydedilmemiş ilerleme kaybolur.</string>
     <string name="chat_connected">Sohbet bağlı</string>
     <string name="chat_turn_off">Kapat</string>
     <string name="chat_not_sent">Gönderilmedi</string>
