@@ -321,13 +321,17 @@ function crushed() {
         const title = row.querySelector('.badge_title');
         if (title && seen(title) && title.getBoundingClientRect().bottom > row.getBoundingClientRect().bottom + 2) say('out of its bar', title);
     }
-    // A bundle's old percent has room of its own at the top of the pill, over the new one.
+    // A bundle's old percent has room of its own at the top of the pill, over the new one. In a block
+    // of one line Steam puts it beside the new one, where the two must only not run into each other.
     const lines = (e) => { const range = document.createRange(); range.selectNodeContents(e); return range.getBoundingClientRect(); };
     for (const block of document.querySelectorAll('.discount_block:not(.no_discount)')) {
         const old = block.querySelector('.bundle_base_discount'), now = block.querySelector('.discount_pct');
         if (!old || !now || !seen(old) || !seen(now)) continue;
         const a = lines(old), b = lines(now);
-        if (a.top < now.getBoundingClientRect().top + 3 || a.bottom > b.top + 3) say('discounts crammed', block);
+        const crammed = block.matches('body:not(.v7) .discount_block:not(.discount_block_inline)')
+            ? a.top < now.getBoundingClientRect().top + 3 || a.bottom > b.top + 3
+            : a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+        if (crammed) say('discounts crammed', block);
     }
     const badges = document.querySelector('.profile_badges_header_title');
     if (badges && seen(badges) && badges.getBoundingClientRect().height > 48) say('broken heading', badges);

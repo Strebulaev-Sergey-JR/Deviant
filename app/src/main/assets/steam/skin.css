@@ -233,9 +233,10 @@ html.dv #FilterContainer, html.dv #BG_top_sharedfiles { height: auto !important;
 /* A bundle writes its own discount over the whole one: a box with room for both. */
 html.dv .discount_block:has(.bundle_base_discount) .discount_pct { border-radius: 12px !important; overflow: visible; }
 html.dv .discount_block .bundle_base_discount { background: transparent !important; }
-/* Steam lays the old percent over the top of the new one's box: in a round pill both need more room. */
-html.dv .discount_block:not(.no_discount):has(.bundle_base_discount) .discount_pct { padding: 18px 8px 4px !important; line-height: 20px !important; text-align: center !important; }
-html.dv .discount_block:not(.no_discount) .bundle_base_discount { padding-top: 5px !important; justify-self: center !important; }
+/* Steam lays the old percent over the top of the new one's box: in a round pill both need more room.
+   In a block of one line it stands beside the new one, and needs none. */
+html.dv body:not(.v7) .discount_block:not(.discount_block_inline):not(.no_discount):has(.bundle_base_discount) .discount_pct { padding: 18px 8px 4px !important; line-height: 20px !important; text-align: center !important; }
+html.dv body:not(.v7) .discount_block:not(.discount_block_inline):not(.no_discount) .bundle_base_discount { padding-top: 5px !important; justify-self: center !important; }
 /* The same strip on the newer pages: the discount is a pill, and nothing is painted round the prices. */
 html.dv .StoreSalePriceWidgetContainer, html.dv .StoreSalePriceWidgetContainer > div:not(.StoreSaleDiscountBox) { background: transparent !important; }
 html.dv .StoreSaleDiscountBox { border-radius: 999px !important; }
