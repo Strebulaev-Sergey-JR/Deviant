@@ -41,6 +41,10 @@ object Installation {
         .map { it.relativeTo(drive).invariantSeparatorsPath }
         .toSet()
 
+    private fun after(context: Context, job: ImportJob) = File(job.folder(context), "after")
+
+    private fun said(drive: File) = folders(drive).map { "d\t$it" } + programs(drive).map { "p\t$it" }
+
     /** Notes what is on drive C before an installer runs. Not for the main thread. */
     fun note(context: Context, job: ImportJob) {
         val drive = drive(context)
@@ -49,19 +53,42 @@ object Installation {
             val link = File(game.link ?: continue)
             if (Files.isSymbolicLink(link.toPath())) link.delete()
         }
-        val said = folders(drive).map { "d\t$it" } + programs(drive).map { "p\t$it" }
-        before(context, job).writeText(said.joinToString("\n"))
+        after(context, job).delete()
+        before(context, job).writeText(said(drive).joinToString("\n"))
     }
 
-    private fun noted(context: Context, job: ImportJob, kind: Char): Set<String> =
-        before(context, job).readLines().filter { it.firstOrNull() == kind }.map { it.substring(2) }.toSet()
+    /** Notes once what was there when the installer was done with drive C. */
+    private fun close(context: Context, job: ImportJob) {
+        if (before(context, job).isFile && !after(context, job).isFile) {
+            after(context, job).writeText(said(drive(context)).joinToString("\n"))
+        }
+    }
+
+    /**
+     * To be called before anything else runs in Windows: what that makes, saves among it, is not the
+     * installer's, whose outcome may still wait for the player's answer. Not for the main thread.
+     */
+    fun seal(context: Context) {
+        val job = ImportJob.current(context) ?: return
+        if (job.from.isNotEmpty()) return
+        close(context, job)
+        // The other games are found where they were installed again.
+        restore(context)
+    }
+
+    private fun read(file: File, kind: Char): Set<String> =
+        file.readLines().filter { it.firstOrNull() == kind }.map { it.substring(2) }.toSet()
+
+    private fun noted(context: Context, job: ImportJob, kind: Char) = read(before(context, job), kind)
 
     /** Takes out of drive C what an installer that was called off has made. Not for the main thread. */
     fun undo(context: Context, job: ImportJob) {
         if (!before(context, job).isFile) return
         val drive = drive(context)
-        for (folder in Installers.made(noted(context, job, 'd'), folders(drive))) delete(File(drive, folder))
+        close(context, job)
+        for (folder in Installers.made(noted(context, job, 'd'), read(after(context, job), 'd'))) delete(File(drive, folder))
         before(context, job).delete()
+        after(context, job).delete()
     }
 
     /** A folder and what is in it; a link in it is removed, and what it leads to stays. */
@@ -88,14 +115,17 @@ object Installation {
      */
     fun look(context: Context, job: ImportJob): String? {
         val drive = drive(context)
-        val made = Installers.made(noted(context, job, 'd'), folders(drive))
+        close(context, job)
+        val made = Installers.made(noted(context, job, 'd'), read(after(context, job), 'd'))
+            .filter { File(drive, it).isDirectory }
             .filter { folder -> File(drive, folder).walkTopDown().any { it.isFile && Programs.likely(it.relativeTo(File(drive, folder)).invariantSeparatorsPath) } }
         if (made.size == 1) return take(context, job, made.single())
         if (made.size > 1) {
             ImportJob.save(context, job.copy(stage = ImportJob.Stage.FOLDER, programs = made.map { it to size(File(drive, it)) }))
             return null
         }
-        val new = (programs(drive) - noted(context, job, 'p')).filter(Programs::likely)
+        val new = (read(after(context, job), 'p') - noted(context, job, 'p'))
+            .filter { Programs.likely(it) && File(drive, it).isFile }
         ImportJob.save(
             context,
             if (new.isEmpty()) job.copy(stage = ImportJob.Stage.FAILED, error = ImportError.NOTHING_INSTALLED)
@@ -110,8 +140,8 @@ object Installation {
      */
     fun take(context: Context, job: ImportJob, folder: String): String? {
         val root = File(drive(context), folder)
-        // Noted first, so that a process that ends from here on finds its way back.
-        val next = job.copy(from = folder)
+        // Noted first, so that a process that ends from here on finds its way back to this folder and no other.
+        val next = job.copy(from = folder, stage = ImportJob.Stage.INSTALLING, error = null)
         ImportJob.update(context, next)
         val moved = !root.exists() && job.files(context).isDirectory
         if (!moved) {

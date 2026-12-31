@@ -8,6 +8,7 @@ import app.gamedeck.Listed
 import app.gamedeck.Listing
 import app.gamedeck.Piece
 import app.gamedeck.play.Facts
+import app.gamedeck.play.GameActivity
 import app.gamedeck.play.LaunchOption
 import app.gamedeck.play.Programs
 import app.gamedeck.stores.Store
@@ -155,6 +156,8 @@ data class ImportJob(
             val job = forget(context) ?: return
             Thread {
                 after()
+                // What an installer that was called off has made would stay on drive C for good.
+                if (job.from.isEmpty() && !GameActivity.running(context)) runCatching { Installation.undo(context, job) }
                 job.folder(context).deleteRecursively()
                 // A game that was only half moved into its place.
                 if (job.appId != 0 && !Games.installed(context, job.appId) && LocalLibrary.find(context, job.appId) == null) {

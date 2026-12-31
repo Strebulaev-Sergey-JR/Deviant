@@ -13,6 +13,7 @@ import android.os.StatFs
 import android.view.View
 import android.widget.EditText
 import android.widget.TextView
+import app.gamedeck.Games
 import app.gamedeck.R
 import app.gamedeck.WindowsRuntime
 import app.gamedeck.ask
@@ -283,6 +284,12 @@ class OwnFlow(
             ImportJob.Stage.FAILED -> if (job.error == ImportError.NOTHING_INSTALLED) {
                 ImportJob.save(activity, job.copy(stage = ImportJob.Stage.INSTALL, error = null, programs = installers(job)))
                 changed()
+            } else if (job.from.isNotEmpty()) {
+                // What the installer made is taken over already, and is not to be brought again.
+                val moved = job.appId != 0 && !job.files(activity).isDirectory && Games.folder(activity, job.appId).isDirectory
+                ImportJob.save(activity, job.copy(stage = if (moved) ImportJob.Stage.PROGRAM else ImportJob.Stage.INSTALLING, error = null))
+                changed()
+                if (moved) attend() else installed()
             } else {
                 ImportJob.save(activity, job.copy(stage = ImportJob.Stage.COPYING, error = null))
                 ImportService.start(activity)
@@ -333,7 +340,7 @@ class OwnFlow(
                     Installation.note(app, job)
                     for (mark in listOf(ImportJob.STARTED, ImportJob.ENDED, ImportJob.CALLED_OFF)) File(job.folder(app), mark).delete()
                     ImportJob.save(app, job.copy(stage = ImportJob.Stage.INSTALLING))
-                }
+                }.onFailure { Installation.restore(app) }
                 activity.runOnUiThread {
                     if (activity.isDestroyed) return@runOnUiThread
                     if (noted.isFailure) activity.toast(R.string.own_error_failed)

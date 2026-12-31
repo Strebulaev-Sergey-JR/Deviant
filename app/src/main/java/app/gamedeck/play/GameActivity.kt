@@ -1,6 +1,9 @@
 package app.gamedeck.play
 
 import app.gamedeck.local.ImportJob
+import app.gamedeck.local.ImportService
+import app.gamedeck.local.ImportTransfer
+import app.gamedeck.local.Installation
 import app.gamedeck.local.OwnRules
 import app.gamedeck.Look
 import android.Manifest
@@ -43,6 +46,7 @@ import android.widget.TextView
 import android.window.OnBackInvokedDispatcher
 import app.amphora.sdk.internal.driver.WineDriver
 import app.gamedeck.CSharp
+import app.gamedeck.DownloadQueue
 import app.gamedeck.DownloadService
 import app.gamedeck.Explained
 import app.gamedeck.Game
@@ -323,6 +327,7 @@ class GameActivity : Activity(), Desktop.Events {
                 wine = windows(emptyMap())
                 // Whatever an earlier game left running would hold on to the old desktop.
                 wine.stop()
+                if (!installing) Installation.seal(this)
                 Savings.tidy(this)
                 // The trial of the hosted library, where it is asked for and can be.
                 val why = if (trialHost) SteamHost.whyNot(this, wine) else null
@@ -617,7 +622,9 @@ class GameActivity : Activity(), Desktop.Events {
         override fun run() {
             val manager = getSystemService(ActivityManager::class.java)
             @Suppress("DEPRECATION")
-            val busy = manager.getRunningServices(Int.MAX_VALUE).any { it.service.className in LIBRARY_SERVICES }
+            // A game being added stops while one is played, unless the player wants downloads to go on then.
+            val keep = if (DownloadQueue.duringGames(this@GameActivity)) LIBRARY_SERVICES + IMPORT_SERVICES else LIBRARY_SERVICES
+            val busy = manager.getRunningServices(Int.MAX_VALUE).any { it.service.className in keep }
             if (busy || !visible) {
                 // A download that makes way for the game takes a moment to stop.
                 root.postDelayed(this, if (shown) CLOSE_LIBRARY_AGAIN else CLOSE_LIBRARY_AFTER)
@@ -1360,6 +1367,7 @@ class GameActivity : Activity(), Desktop.Events {
         private const val CLOSE_LIBRARY_AGAIN = 60_000L
         private const val LISTEN_AFTER = 5_000L
         private val LIBRARY_SERVICES = setOf(DownloadService::class.java.name, Voice::class.java.name)
+        private val IMPORT_SERVICES = setOf(ImportService::class.java.name, ImportTransfer::class.java.name)
         private const val REST_TIME = 2_000L
         private const val LONGEST_REST = 20_000L
         private const val LONGEST_RETURN = 4_000L
