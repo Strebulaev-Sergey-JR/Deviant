@@ -36,23 +36,40 @@ jobs:
           HODLL=libwow64fex.dll timeout 300 wineboot -i > /dev/null 2>&1
           timeout 60 wineserver -w || wineserver -k
           cp translator/gamedeckcpu32.dll ~/.wine/drive_c/windows/system32/
-          mcs -nologo -optimize -unsafe -r:System.Core.dll -out:t.exe native/clr/test/programs/f_threads.cs
-          for dll in gamedeckcpu32.dll libwow64fex.dll; do
+          head='using System; using System.Threading; static class P { static int shared; static long total; static readonly object gate = new object(); [ThreadStatic] static int own; static void Main() { Console.WriteLine("start"); var all = new Thread[4]; for (int t = 0; t < 4; t++) { all[t] = new Thread(() => { Console.WriteLine("in"); for (int i = 0; i < 20000; i++) {'
+          tail='} Console.WriteLine("out"); }); all[t].Start(); } foreach (var t in all) t.Join(); Console.WriteLine("done " + shared + " " + total); } }'
+          build() { echo "$head $2 $tail" > $1.cs; mcs -nologo -optimize -out:$1.exe $1.cs; }
+          build nothing ''
+          build locked 'lock (gate) shared++;'
+          build added 'Interlocked.Add(ref total, i);'
+          build counted 'Interlocked.Increment(ref shared);'
+          build statics 'own++;'
+          for p in nothing locked added counted statics; do
             hung=0
-            for turn in $(seq 12); do
-              HODLL=$dll timeout 40 wine out/console.exe /usr/lib/mono/4.5 t.exe > run.log 2> err.log
+            for turn in $(seq 20); do
+              HODLL=gamedeckcpu32.dll timeout 15 wine out/console.exe /usr/lib/mono/4.5 $p.exe > run.log 2> err.log
               code=$?
-              if [ $code != 0 ]; then
-                hung=$((hung + 1))
-                echo "== $dll turn $turn ended with $code after:"; head -c 1500 run.log; head -c 1500 err.log
-              fi
+              [ $code = 0 ] && continue
+              hung=$((hung + 1))
+              [ $hung -gt 2 ] || { echo "== $p turn $turn ended with $code after:"; tr -d '\r' < run.log | tr '\n' ' '; echo; head -c 1500 err.log; }
+              wineserver -k
             done
-            echo "RESULT $dll: $hung of 12 failed"
+            echo "RESULT $p: $hung of 20 failed"
           done
-          for turn in 1 2 3 4; do
-            HODLL=gamedeckcpu32.dll CLR_STEPS=1 timeout 40 wine out/console.exe /usr/lib/mono/4.5 t.exe > run.log 2>&1; echo "steps: $?"
-            HODLL=gamedeckcpu32.dll CLR_REPORT=1 GAMEDECK_LOOK=1 timeout 40 wine out/console.exe /usr/lib/mono/4.5 t.exe > run.log 2> err.log
-            code=$?
-            echo "report: $code"
-            [ $code = 0 ] || { head -c 3000 run.log; grep -a gamedeck err.log | tail -40; }
+          # What the threads of one that hangs are doing.
+          shown=0
+          for turn in $(seq 30); do
+            HODLL=gamedeckcpu32.dll GAMEDECK_LOOK=1 CLR_REPORT=1 timeout 60 wine out/console.exe /usr/lib/mono/4.5 added.exe > run.log 2> err.log &
+            sleep 8
+            if pgrep -f 'console.exe' > /dev/null && ! grep -q done run.log; then
+              pid=$(pgrep -f 'console.exe.*added' | tail -1)
+              echo "== a hang at turn $turn, pid $pid"; tr -d '\r' < run.log | tr '\n' ' '; echo
+              for p in $(pgrep -f 'console.exe'); do ps -L -o pid,tid,stat,time,pcpu,wchan:30,comm -p $p; done
+              sleep 3
+              for p in $(pgrep -f 'console.exe'); do ps -L -o pid,tid,stat,time,wchan:30 -p $p; done
+              grep -a gamedeck err.log | tail -30
+              shown=1
+            fi
+            wineserver -k; wait
+            [ $shown = 0 ] || break
           done
