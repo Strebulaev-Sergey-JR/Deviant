@@ -367,11 +367,6 @@ on cat /sdcard/menu.xml > "$results/menu.xml"
 row() {
     tr '>' '\n' < "$results/menu.xml" | sed -n "s/.*text=\"$1\".*bounds=\"\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]\".*/\1 \2 \3 \4/p" | head -1 | awk '{ print int(($1 + $3) / 2), int(($2 + $4) / 2) }'
 }
-place=$(row More)
-on input tap ${place:-640 15}
-sleep 2
-on uiautomator dump /sdcard/menu.xml > /dev/null
-on cat /sdcard/menu.xml > "$results/menu.xml"
 place=$(row Screenshot)
 on input tap ${place:-640 15}
 sleep 4

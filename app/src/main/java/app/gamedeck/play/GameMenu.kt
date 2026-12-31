@@ -170,6 +170,10 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
         }
 
         more.group()
+        more.action(R.drawable.ic_camera, R.string.screenshot, opens = false) {
+            game.closeMenu()
+            game.takeScreenshot()
+        }
         more.action(R.drawable.ic_more, R.string.steam_more) { showMore() }
         more.action(R.drawable.ic_library, R.string.game_minimise, opens = false) { game.minimise() }
         more.action(R.drawable.ic_exit, R.string.quit_game, danger = true) {
@@ -182,10 +186,6 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
     private fun showMore() {
         val (rows, more) = page(true, game.getString(R.string.steam_more), R.string.back)
         rows.group()
-        rows.action(R.drawable.ic_camera, R.string.screenshot, opens = false) {
-            game.closeMenu()
-            game.takeScreenshot()
-        }
         rows.action(R.drawable.ic_report, R.string.report_problem) {
             game.closeMenu()
             game.sendReport()
@@ -196,7 +196,6 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
         more.action(R.drawable.ic_badge, R.string.achievements, shown = { game.appId > 0 }) {
             game.showAchievements(game.appId, game.title())
         }
-        level()
         focus()
     }
 
@@ -253,7 +252,6 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
         more.toggle(R.drawable.ic_chip, R.string.option_memory, on = { game.settings.showMemory }) {
             game.change(game.settings.copy(showMemory = it))
         }
-        level()
         focus()
     }
 
@@ -307,7 +305,6 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
                 game.change(game.settings.copy(tilting = Tilting.entries[it]))
             }
         }
-        level()
         focus()
     }
 
