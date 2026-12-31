@@ -892,7 +892,9 @@ const Internal modules[] = {
     }),
     INTERNAL("System.Reflection.RuntimeAssembly::GetManifestResourceInfoInternal", (Object* object, String* name, Object* info) -> bool {
         if (!resourceRow(assemblyFrom(object)->image, text(name))) return false;
-        info->at<i32>(fieldOf(info->cls(), "<ResourceLocation>k__BackingField")->offset) = 5;
+        // Libraries of different years name it in two ways.
+        const Field* const older = findField(info->cls(), "_resourceLocation");
+        info->at<i32>(older && needLayout(older->parent) ? older->offset : fieldOf(info->cls(), "<ResourceLocation>k__BackingField")->offset) = 5;
         return true;
     }),
     INTERNAL("System.Reflection.RuntimeAssembly::GetManifestModuleInternal", (Object* assembly) -> Object* { return moduleObject(assemblyFrom(assembly)); }),

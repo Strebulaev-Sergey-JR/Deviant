@@ -386,7 +386,7 @@ bool Importer::run() {
         root.answer = {where, sig->ret};
     }
     Class* const cls = root.method->cls;
-    if ((root.method->isStatic() || root.method->isCtor()) && !(cls->flags & flag::BEFORE_FIELD_INIT) && !root.method->isCctor() && !root.written) initClass(cls);
+    if ((root.method->isStatic() || root.method->isCtor() || cls->valueType) && !(cls->flags & flag::BEFORE_FIELD_INIT) && !root.method->isCctor() && !root.written) initClass(cls);
     if (root.method->impl & flag::SYNCHRONIZED) {
         root.monitor = c.newSlot(8, 8);
         root.monitor->exposed = true;
@@ -1336,8 +1336,9 @@ void Importer::staticField(u32 token, u16 op) {
     if (!field->isStatic() || field->isLiteral()) { unsupported("a field that is no static one"); return; }
     Class* const cls = field->parent;
     const Method* const method = level->method;
-    // The first static method or constructor of a class that asks for it has done this already.
-    if (cls != method->cls || (cls->flags & flag::BEFORE_FIELD_INIT)) initClass(cls);
+    // A static method or constructor of a class that asks for it has done this on its way in. An instance method
+    // may be the first of all: an object can be made without a constructor, a struct needs none.
+    if (cls != method->cls || (cls->flags & flag::BEFORE_FIELD_INIT) || !(method->isStatic() || method->isCtor() || cls->valueType)) initClass(cls);
     if (op == LDSFLD && !c.ahead && cls->init.load() == Init::Done && (field->flags & 0x20) && !field->perThread && isPlain(field->type) && !isReference(field->type)) {
         // Written once, and that has happened.
         const u8* const at = staticsOf(cls) + field->offset;

@@ -36,6 +36,8 @@ object CSharp {
     /** How many sets of saved games are kept from before ours ran a game, and how large a file of them may be. */
     private const val KEPT = 5
     private const val LARGEST_SAVE = 32L shl 20
+    /** What games that keep a saved game beside the program call it. */
+    private val SAVE_BESIDE = Regex("\\.(gwsave|sav|save|savegame)$", RegexOption.IGNORE_CASE)
 
     /** The game runs with these, and [said] is what a report is told. */
     class Launch(val variables: Map<String, String>, val said: String)
@@ -231,16 +233,21 @@ object CSharp {
     private fun keepSaves(context: Context, appId: Int, scripts: Scripts) {
         // The first two lines say who made the game and what it is called, which name the folder.
         val told = read(File(scripts.code.parentFile, "app.info"))
-        if (told.size < 2) return
-        val from = File(context.filesDir, "wine/prefix/drive_c/users/steamuser/AppData/LocalLow/${told[0]}/${told[1]}")
-        fun files() = from.walkTopDown().filter { it.isFile && it.length() <= LARGEST_SAVE && !it.name.startsWith("Player") }
-        val newest = files().maxOfOrNull { it.lastModified() } ?: return
+        val from = if (told.size < 2) null else File(context.filesDir, "wine/prefix/drive_c/users/steamuser/AppData/LocalLow/${told[0]}/${told[1]}")
+        fun files() = from?.walkTopDown().orEmpty().filter { it.isFile && it.length() <= LARGEST_SAVE && !it.name.startsWith("Player") }
+        // Some keep them in their own folder, beside the program.
+        val folder = Games.folder(context, appId)
+        fun beside() = folder.listFiles().orEmpty().asSequence()
+            .filter { it.isFile && it.length() <= LARGEST_SAVE && SAVE_BESIDE.containsMatchIn(it.name) }
+        val newest = (files() + beside()).maxOfOrNull { it.lastModified() } ?: return
         val all = File(context.filesDir, "saves-kept/$appId")
         val set = File(all, "$newest")
         if (set.isDirectory) return
         val half = File(all, "new")
         half.deleteRecursively()
-        for (file in files()) file.copyTo(File(half, file.relativeTo(from).path))
+        if (from != null) for (file in files()) file.copyTo(File(half, file.relativeTo(from).path))
+        // In a folder of their own, so that none takes the place of one of the others.
+        for (file in beside()) file.copyTo(File(half, "game-folder/${file.name}"))
         if (!half.renameTo(set)) return
         all.listFiles().orEmpty().sortedByDescending { it.name.toLongOrNull() ?: 0L }.drop(KEPT).forEach { it.deleteRecursively() }
     }

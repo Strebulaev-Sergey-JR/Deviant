@@ -549,7 +549,7 @@ bool Importer::tryInline(Method* method, std::vector<Value>& arguments) {
     for (const Type* const type : own.localTypes) if (!type) return false;
     inlined += quick.size;
     Class* const cls = method->cls;
-    if ((method->isStatic() || method->isCtor()) && !(cls->flags & flag::BEFORE_FIELD_INIT)) initClass(cls);
+    if ((method->isStatic() || method->isCtor() || cls->valueType) && !(cls->flags & flag::BEFORE_FIELD_INIT)) initClass(cls);
     Sig* const sig = method->signature();
     const Shape& shape = *shapeOf(method);
     own.outer = level;
