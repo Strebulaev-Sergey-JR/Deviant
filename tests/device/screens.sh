@@ -443,8 +443,10 @@ upright() {
         on dumpsys activity activities | grep -q "ResumedActivity.*$package/" && back
     done
     on input keyevent KEYCODE_HOME; sleep 5
-    icon=$(on cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $package | tail -1 | tr -d '\r')
-    case $icon in *icon.ThemePlum) say "PASS the icon follows the theme" ;; *) say "FAIL the icon follows the theme: $icon"; failed=1 ;; esac
+    # The app has other launcher entries besides the theme's icon: of the icons exactly one is on.
+    icon=$(on cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $package |
+        tr -d ' \r' | grep "^$package/.*\.icon\.")
+    if [ "$icon" = "$package/.icon.ThemePlum" ]; then say "PASS the icon follows the theme"; else say "FAIL the icon follows the theme: $icon"; failed=1; fi
     on am start -W -n "$icon" >/dev/null; sleep 5; shot d-plum-icon
     if on dumpsys activity activities | grep -q "ResumedActivity.*$package/"; then say "PASS the app opens from that icon"; else say "FAIL the app opens from that icon"; failed=1; fi
     on input keyevent KEYCODE_HOME; sleep 2; on input swipe 540 1800 540 300 300; sleep 3; shot d-plum-home
