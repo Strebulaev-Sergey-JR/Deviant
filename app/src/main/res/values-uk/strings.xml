@@ -205,6 +205,8 @@
     <string name="option_arguments">Аргументи запуску</string>
     <string name="option_steam">Функції Steam у грі</string>
     <string name="option_steam_note">Досягнення, хмара, гра в мережі</string>
+    <string name="option_full_steam">Повний клієнт Steam</string>
+    <string name="option_full_steam_note">Для гри по мережі. Займає більше пам’яті</string>
     <string name="option_steam_host">Steam без вікна (проба)</string>
     <string name="option_steam_host_note">Лише бібліотека Valve замість усього клієнта. Збереження в хмарі Steam не синхронізуються.</string>
     <string name="reset">Скинути</string>

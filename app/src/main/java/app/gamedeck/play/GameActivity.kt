@@ -313,7 +313,7 @@ class GameActivity : Activity(), Desktop.Events {
                 say(getString(R.string.signing_in_steam))
                 // A mod may ask Steam for what the game itself never does, such as playing with others,
                 // which only Valve's client can answer: also where there is little memory.
-                if (Mods.overrides(this, appId) == null) light = LightSteam.begin(applicationContext, appId)
+                if (!settings.fullSteam && Mods.overrides(this, appId) == null) light = LightSteam.begin(applicationContext, appId)
             }
             // Where the light Steam will not do, Valve's client is one stage more.
             stages = stagesWith(opensSteam || besideSteam)

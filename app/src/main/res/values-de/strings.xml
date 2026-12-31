@@ -205,6 +205,8 @@
     <string name="option_arguments">Startparameter</string>
     <string name="option_steam">Steam-Funktionen im Spiel</string>
     <string name="option_steam_note">Erfolge, Cloud, Onlinespiel</string>
+    <string name="option_full_steam">Voller Steam-Client</string>
+    <string name="option_full_steam_note">Für das Spielen mit anderen. Braucht mehr Speicher</string>
     <string name="option_steam_host">Steam ohne Fenster (Test)</string>
     <string name="option_steam_host_note">Nur Valves Bibliothek statt des ganzen Clients. Spielstände in der Steam Cloud werden nicht abgeglichen.</string>
     <string name="reset">Zurücksetzen</string>

@@ -205,6 +205,8 @@
     <string name="option_arguments">起動オプション</string>
     <string name="option_steam">ゲーム内の Steam 機能</string>
     <string name="option_steam_note">実績、クラウド、オンラインプレイ</string>
+    <string name="option_full_steam">完全版 Steam クライアント</string>
+    <string name="option_full_steam_note">他の人と遊ぶために必要です。メモリを多く使います</string>
     <string name="option_steam_host">ウィンドウなしの Steam（試験）</string>
     <string name="option_steam_host_note">クライアント全体の代わりに Valve のライブラリのみを使います。Steam クラウドのセーブは同期されません。</string>
     <string name="reset">リセット</string>

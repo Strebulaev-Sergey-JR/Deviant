@@ -205,6 +205,8 @@
     <string name="option_arguments">실행 옵션</string>
     <string name="option_steam">게임 내 Steam 기능</string>
     <string name="option_steam_note">도전 과제, 클라우드, 온라인 플레이</string>
+    <string name="option_full_steam">전체 Steam 클라이언트</string>
+    <string name="option_full_steam_note">다른 사람과 플레이할 때 필요합니다. 메모리를 더 사용합니다</string>
     <string name="option_steam_host">창 없는 Steam(시험)</string>
     <string name="option_steam_host_note">전체 클라이언트 대신 Valve 라이브러리만 사용합니다. Steam 클라우드 저장 파일은 동기화되지 않습니다.</string>
     <string name="reset">초기화</string>

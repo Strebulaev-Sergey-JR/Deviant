@@ -205,6 +205,8 @@
     <string name="option_arguments">Parámetros de lanzamiento</string>
     <string name="option_steam">Funciones de Steam en el juego</string>
     <string name="option_steam_note">Logros, nube, juego en línea</string>
+    <string name="option_full_steam">Cliente completo de Steam</string>
+    <string name="option_full_steam_note">Para jugar con otros. Ocupa más memoria</string>
     <string name="option_steam_host">Steam sin ventana (prueba)</string>
     <string name="option_steam_host_note">Solo la biblioteca de Valve en lugar de todo el cliente. Las partidas en Steam Cloud no se sincronizan.</string>
     <string name="reset">Restablecer</string>
