@@ -751,8 +751,27 @@ void Importer::importLeave(u32 at, u32 target) {
             c.link(now, handler->entry);
             now = on;
         }
+        // Out of a finally or fault block the only way is its end. HarmonyX writes a leave there when
+        // it copies a method with a fault block, an iterator's: the engine runs that block while an
+        // exception is on its way, and the exception has to go on from it.
+        for (Handler* const handler : c.handlers) {
+            const Clause& clause = handler->clause;
+            if ((clause.kind != CLAUSE_FINALLY && clause.kind != CLAUSE_FAULT) || !(clause.handlerStart <= at && at < clause.handlerEnd) || (clause.handlerStart <= target && target < clause.handlerEnd)) continue;
+            return endHandler(handler);
+        }
     }
     enter(target, at);
+}
+
+void Importer::endHandler(Handler* handler) {
+    if (!handler->leave) {
+        handler->leave = fresh();
+        Ins* const end = c.make(Op::EndFinally, K::None);
+        end->ref = handler;
+        c.append(handler->leave, end);
+    }
+    stack.clear();
+    jump(handler->leave);
 }
 
 // ---- One instruction
@@ -1027,14 +1046,7 @@ bool Importer::one(const Instruction& ins, const Instruction* next) {
             Handler* inner = nullptr;
             for (Handler* const handler : c.handlers) if (!inner && handler->clause.handlerStart <= ins.at && ins.at < handler->clause.handlerEnd) inner = handler;
             if (!inner || own.outer) return unsupported("endfinally outside of a handler");
-            if (!inner->leave) {
-                inner->leave = fresh();
-                Ins* const end = c.make(Op::EndFinally, K::None);
-                end->ref = inner;
-                c.append(inner->leave, end);
-            }
-            stack.clear();
-            jump(inner->leave);
+            endHandler(inner);
             return true;
         }
         case ENDFILTER: {

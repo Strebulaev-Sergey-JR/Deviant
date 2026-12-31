@@ -114,6 +114,7 @@ struct Importer {
     void importPoint(u32 at);
     void importReturn(u32 at);
     void importLeave(u32 at, u32 target);
+    void endHandler(Handler* handler);                // a jump to the end of its finally or fault block
     bool one(const il::Instruction& ins, const il::Instruction* next);
     void importHandlers(i32 region);
 
