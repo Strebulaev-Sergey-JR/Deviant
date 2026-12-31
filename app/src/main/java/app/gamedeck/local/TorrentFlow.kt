@@ -14,6 +14,7 @@ import app.gamedeck.showFullscreen
 import app.gamedeck.size
 import app.gamedeck.toast
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
@@ -42,13 +43,17 @@ class TorrentFlow(private val activity: Activity, private val started: () -> Uni
             .showFullscreen()
     }
 
-    /** A magnet link, or the address of a .torrent file. Untrusted: read and checked before anything. */
-    fun open(source: String) {
+    /**
+     * A magnet link, or the address of a .torrent file. Untrusted: read and checked before anything.
+     * With [ask] the player is told what a link shows to others even if they were told before: a web
+     * page or another app must not get the phone to connect anywhere without a yes.
+     */
+    fun open(source: String, ask: Boolean = false) {
         if (ImportJob.current(activity) != null) return activity.toast(R.string.own_busy)
         asked = source
         if (!source.startsWith("magnet:", ignoreCase = true)) return look(source, mobile = false)
         // Asking the peers for the list already shows them this phone.
-        warn { network { mobile -> look(source, mobile) } }
+        warn(ask) { network { mobile -> look(source, mobile) } }
     }
 
     /** Reads the file, or asks for the list behind the link. */
@@ -60,18 +65,34 @@ class TorrentFlow(private val activity: Activity, private val started: () -> Uni
             .setNegativeButton(android.R.string.cancel) { _, _ -> cancelled.set(true) }
             .setOnCancelListener { cancelled.set(true) }
             .showFullscreen()
+        val connectivity = activity.getSystemService(ConnectivityManager::class.java)
+        fun given() = cancelled.get() || activity.isDestroyed
+        // Without a yes to mobile data a link is not asked about over it.
+        fun held() = !mobile && connectivity.isActiveNetworkMetered
+        fun say(words: Int) = activity.runOnUiThread { waiting.setMessage(activity.getText(words)) }
+        fun fetch(): TorrentContent {
+            val magnet = Torrents.magnet(source)
+            while (true) {
+                if (held()) {
+                    say(R.string.download_waiting)
+                    while (held() && !given()) Thread.sleep(500)
+                    say(R.string.own_torrent_reading)
+                }
+                if (given()) throw TorrentException(TorrentException.Kind.CANCELLED)
+                val temporary = File(app.cacheDir, "magnet-${System.nanoTime()}")
+                try {
+                    return Torrents.fetch(magnet, temporary, cancelled = { given() || held() })
+                } catch (e: TorrentException) {
+                    // Given up only because Wi-Fi went: it waits for it again.
+                    if (e.kind != TorrentException.Kind.CANCELLED || given()) throw e
+                } finally {
+                    temporary.deleteRecursively()
+                }
+            }
+        }
         thread(name = "torrent-list") {
             val found = runCatching {
-                if (source.startsWith("magnet:", ignoreCase = true)) {
-                    val temporary = File(app.cacheDir, "magnet-${System.nanoTime()}")
-                    try {
-                        Torrents.fetch(Torrents.magnet(source), temporary, cancelled = { cancelled.get() || activity.isDestroyed })
-                    } finally {
-                        temporary.deleteRecursively()
-                    }
-                } else {
-                    Torrents.parse(read(Uri.parse(source)))
-                }
+                if (source.startsWith("magnet:", ignoreCase = true)) fetch() else Torrents.parse(read(Uri.parse(source)))
             }
             activity.runOnUiThread {
                 if (activity.isDestroyed) return@runOnUiThread
@@ -157,9 +178,9 @@ class TorrentFlow(private val activity: Activity, private val started: () -> Uni
     }
 
     /** Said once: what loading a torrent shows to others. */
-    private fun warn(then: () -> Unit) {
+    private fun warn(again: Boolean = false, then: () -> Unit) {
         val prefs = activity.getSharedPreferences("own", Activity.MODE_PRIVATE)
-        if (prefs.getBoolean("torrent_told", false)) return then()
+        if (!again && prefs.getBoolean("torrent_told", false)) return then()
         AlertDialog.Builder(activity)
             .setMessage(R.string.own_torrent_warning)
             .setPositiveButton(R.string.own_continue) { _, _ ->
@@ -185,11 +206,17 @@ class TorrentFlow(private val activity: Activity, private val started: () -> Uni
         give()
         val app = activity.applicationContext
         if (ImportJob.current(app) != null) return activity.toast(R.string.own_busy)
-        val job = ImportJob.create(app, ImportJob.TORRENT, emptyList(), name).copy(size = total, mobile = mobile)
-        job.folder(app).mkdirs()
-        File(job.folder(app), ImportJob.CONTENT).writeBytes(content.save())
-        File(job.folder(app), ImportJob.CHOSEN).writeText(files.joinToString(",") { it.index.toString() })
-        ImportJob.save(app, job)
+        try {
+            val job = ImportJob.create(app, ImportJob.TORRENT, emptyList(), name).copy(size = total, mobile = mobile)
+            job.folder(app).mkdirs()
+            File(job.folder(app), ImportJob.CONTENT).writeBytes(content.save())
+            File(job.folder(app), ImportJob.CHOSEN).writeText(files.joinToString(",") { it.index.toString() })
+            ImportJob.save(app, job)
+        } catch (e: IOException) {
+            // A phone without room for even these.
+            ImportJob.end(app)
+            return refuse(e)
+        }
         ImportService.start(app)
         started()
     }

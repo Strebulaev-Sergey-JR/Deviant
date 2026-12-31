@@ -10,7 +10,7 @@ import java.util.concurrent.Executor
  */
 fun Activity.askToDeleteGame(appId: Int, name: String, worker: Executor, started: () -> Unit = {}, done: () -> Unit) {
     // Nor may the files go of a game that only waits behind the app.
-    if (playingGame() == appId) return toast(R.string.chat_game_running)
+    if (playingGame() == appId) return quitFor { askToDeleteGame(appId, name, worker, started, done) }
     if (Downloads.current?.let { it.appId == appId && it.running } == true) return toast(R.string.update_busy)
     val app = applicationContext
     worker.execute {

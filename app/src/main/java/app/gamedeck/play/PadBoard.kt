@@ -84,7 +84,12 @@ class PadPart(context: Context, private val look: PadLook, control: Control) : V
     /** The directions held: 1 up, 2 right, 4 down, 8 left. */
     var directions = 0
 
-    /** Where the knob of a stick is, from the middle of the stick: under the finger that holds it. */
+    /** The middle a finger on a stick is measured from, on the screen, and whether it came to the finger. */
+    var midX = 0f
+    var midY = 0f
+    var floating = false
+
+    /** Where the knob of a stick is, from the middle of the stick: how far the finger is from [midX]. */
     var knobX = 0f
     var knobY = 0f
 

@@ -13,6 +13,7 @@ import android.os.StatFs
 import android.view.View
 import android.widget.EditText
 import android.widget.TextView
+import app.gamedeck.Games
 import app.gamedeck.R
 import app.gamedeck.WindowsRuntime
 import app.gamedeck.ask
@@ -20,6 +21,7 @@ import app.gamedeck.choose
 import app.gamedeck.play.GameActivity
 import app.gamedeck.play.GameSettings
 import app.gamedeck.playingGame
+import app.gamedeck.quitFor
 import app.gamedeck.showFullscreen
 import app.gamedeck.size
 import app.gamedeck.toast
@@ -67,7 +69,7 @@ class OwnFlow(
     }
 
     /** A magnet link or a .torrent file that another app handed over. */
-    fun link(source: String) = torrents.open(source)
+    fun link(source: String) = torrents.open(source, ask = true)
 
     /** The game whose cover is being picked. */
     private var coverFor = 0
@@ -82,7 +84,8 @@ class OwnFlow(
 
     fun restore(state: Bundle) {
         coverFor = state.getInt(COVER)
-        state.getString(TORRENT)?.let(torrents::open)
+        // Whose link it was is not kept: it is asked about again.
+        state.getString(TORRENT)?.let { torrents.open(it, ask = true) }
         sources = state.getStringArray(SOURCES).orEmpty().map(Uri::parse)
         typed = state.getString(NAME)
         kind = state.getString(KIND)
@@ -282,13 +285,19 @@ class OwnFlow(
             ImportJob.Stage.FAILED -> if (job.error == ImportError.NOTHING_INSTALLED) {
                 ImportJob.save(activity, job.copy(stage = ImportJob.Stage.INSTALL, error = null, programs = installers(job)))
                 changed()
+            } else if (job.from.isNotEmpty()) {
+                // What the installer made is taken over already, and is not to be brought again.
+                val moved = job.appId != 0 && !job.files(activity).isDirectory && Games.folder(activity, job.appId).isDirectory
+                ImportJob.save(activity, job.copy(stage = if (moved) ImportJob.Stage.PROGRAM else ImportJob.Stage.INSTALLING, error = null))
+                changed()
+                if (moved) attend() else installed()
             } else {
                 ImportJob.save(activity, job.copy(stage = ImportJob.Stage.COPYING, error = null))
                 ImportService.start(activity)
                 changed()
             }
             ImportJob.Stage.REPLACE -> {
-                if (activity.playingGame() == job.appId) return activity.toast(R.string.chat_game_running)
+                if (activity.playingGame() == job.appId) return activity.quitFor { attend() }
                 activity.ask(activity.getString(R.string.own_replace), R.string.own_replace_do, job.name) {
                     if (job.programs.size > 1) {
                         ImportJob.save(activity, job.copy(stage = ImportJob.Stage.PROGRAM))
@@ -324,7 +333,7 @@ class OwnFlow(
 
     /** Nothing of the player's own starts before the warning, an installer too. */
     private fun warn(job: ImportJob, installer: String) {
-        if (GameActivity.running(activity)) return activity.toast(R.string.chat_game_running)
+        if (GameActivity.running(activity)) return activity.quitFor { warn(job, installer) }
         activity.ask(activity.getString(R.string.own_warning, job.name), R.string.own_install_do, job.name) {
             val app = activity.applicationContext
             worker.execute {
@@ -332,7 +341,7 @@ class OwnFlow(
                     Installation.note(app, job)
                     for (mark in listOf(ImportJob.STARTED, ImportJob.ENDED, ImportJob.CALLED_OFF)) File(job.folder(app), mark).delete()
                     ImportJob.save(app, job.copy(stage = ImportJob.Stage.INSTALLING))
-                }
+                }.onFailure { Installation.restore(app) }
                 activity.runOnUiThread {
                     if (activity.isDestroyed) return@runOnUiThread
                     if (noted.isFailure) activity.toast(R.string.own_error_failed)

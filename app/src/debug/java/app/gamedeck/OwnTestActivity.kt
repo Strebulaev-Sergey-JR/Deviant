@@ -52,6 +52,8 @@ class OwnTestActivity : Activity() {
                 } catch (e: Exception) {
                     Log.e("Deviant", "own games test", e)
                     File(app.filesDir, "own.txt").writeText("failed\n")
+                    // Left open, it would be handed the next request without acting on it.
+                    runOnUiThread(::finish)
                 }
             }
             return

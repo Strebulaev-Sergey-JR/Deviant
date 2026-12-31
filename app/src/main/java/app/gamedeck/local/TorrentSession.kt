@@ -97,9 +97,16 @@ internal class TorrentSession private constructor(private val native: session, v
             return TorrentSession(native, handle)
         }
 
-        /** The flags of a torrent that is run by hand: neither queued nor paused by the library. */
+        /**
+         * The flags of a torrent that is run by hand: neither queued nor paused by the library. Nor
+         * held from loading: what [fetch] asks a link's list with is noted down with the list, and in
+         * that mode the library asks for no piece and drops those who have them all.
+         */
         fun flags(params: add_torrent_params): torrent_flags_t = params.getFlags()
-            .and_(libtorrent.getAuto_managed().or_(libtorrent.getPaused()).inv())
+            .and_(
+                libtorrent.getAuto_managed().or_(libtorrent.getPaused())
+                    .or_(libtorrent.getUpload_mode()).or_(libtorrent.getDefault_dont_download()).inv(),
+            )
             .or_(libtorrent.getDisable_lsd())
 
         fun fetch(

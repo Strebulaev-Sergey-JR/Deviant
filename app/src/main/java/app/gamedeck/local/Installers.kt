@@ -42,8 +42,19 @@ object Installers {
         val place = PLACES.filter { it.isNotEmpty() && program.startsWith("$it/") }.maxByOrNull { it.length }.orEmpty()
         val parts = program.removePrefix(if (place.isEmpty()) "" else "$place/").split('/').dropLast(1)
         return parts.indices.map { (listOf(place) + parts.subList(0, it + 1)).filter(String::isNotEmpty).joinToString("/") }
-            .filter { !ofWindows(it) }
+            .filter { !ofWindows(it) && !ofProfile(it) }
     }
+
+    /** Whether a folder is a user's own, or one that Windows keeps every program's files in there. */
+    private fun ofProfile(folder: String): Boolean {
+        val parts = folder.lowercase().split('/')
+        return parts.first() == "users" && parts.drop(2).all { it in PROFILE }
+    }
+
+    private val PROFILE = setOf(
+        "appdata", "local", "locallow", "roaming", "desktop", "documents", "my documents", "my games", "downloads",
+        "saved games", "start menu", "programs", "music", "pictures", "videos",
+    )
 
     private val WINDOWS = setOf(
         "windows", "users", "program files", "program files (x86)", "programdata", "common files",

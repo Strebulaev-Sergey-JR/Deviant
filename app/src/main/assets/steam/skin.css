@@ -37,18 +37,19 @@ html.dv .footer_responsive_optin_spacer,
 html.dv:not(.dv-careful) footer,
 html.dv:not(.dv-careful) .responsive_optin_link,
 html.dv:not(.dv-careful) .mainmenu_footer,
-html.dv:not(.dv-careful) .mainmenu_footer_spacer,
-html.dv:not(.dv-careful) .header_installsteam_btn,
-html.dv:not(.dv-careful) .banner_open_in_steam,
-html.dv:not(.dv-careful) .responsive_banner_link,
-html.dv:not(.dv-careful) .smartbanner,
 html.dv:not(.dv-careful) .gift_card_banner_mobile,
 html.dv:not(.dv-careful) #gift_card_banner_mobile,
-html.dv:not(.dv-careful) .seasonal_banner_ctn { display: none !important; }
+/* Adverts and room kept for them have nothing to do with a payment or a trade: they go everywhere. */
+html.dv .mainmenu_footer_spacer,
+html.dv .header_installsteam_btn,
+html.dv .banner_open_in_steam,
+html.dv .responsive_banner_link,
+html.dv .smartbanner,
+html.dv .seasonal_banner_ctn,
+html.dv .page_background_holder,
+html.dv .page_background_overlay { display: none !important; }
 
 /* Holiday pictures and pictures behind whole pages. */
-html.dv:not(.dv-careful) .page_background_holder,
-html.dv:not(.dv-careful) .page_background_overlay,
 html.dv:not(.dv-careful) .fullscreen-bg,
 html.dv:not(.dv-careful) .menu_takeover_background,
 html.dv:not(.dv-careful) .static_takeover_ctn,
@@ -138,7 +139,8 @@ html.dv .btnv6_blue_hoverfade *, html.dv .btn_darkblue_white_innerfade *, html.d
     color: var(--dv-text) !important;
 }
 html.dv input[type="text"], html.dv input[type="search"], html.dv input[type="password"],
-html.dv input[type="email"], html.dv input[type="number"], html.dv textarea, html.dv select,
+html.dv input[type="email"], html.dv input[type="number"], html.dv input[type="tel"], html.dv input[type="url"],
+html.dv input:not([type]), html.dv textarea, html.dv select,
 html.dv .gray_bevel, html.dv .dynamiclink_box, html.dv .dselect_container .trigger {
     background: var(--dv-card) !important;
     border: 1px solid var(--dv-edge) !important;
@@ -148,7 +150,8 @@ html.dv .gray_bevel, html.dv .dynamiclink_box, html.dv .dselect_container .trigg
 }
 /* Words off the round ends, and a field of several lines keeps the corners of one. */
 html.dv input[type="text"], html.dv input[type="search"], html.dv input[type="password"],
-html.dv input[type="email"], html.dv input[type="number"] { padding-left: 14px !important; padding-right: 14px !important; }
+html.dv input[type="email"], html.dv input[type="number"], html.dv input[type="tel"], html.dv input[type="url"],
+html.dv input:not([type]) { padding-left: 14px !important; padding-right: 14px !important; }
 html.dv textarea { border-radius: 22px !important; padding: 10px 16px !important; }
 html.dv .dropcontainer, html.dv .popup_menu, html.dv .popup_body, html.dv .search_suggest, html.dv .match {
     background: var(--dv-high) !important;
@@ -165,7 +168,7 @@ html.dv .btnv6_white_transparent {
     color: var(--dv-text) !important;
 }
 html.dv .btnv6_white_transparent span { color: var(--dv-text) !important; }
-html.dv form button[type="submit"]:not(header button):not(.responsive_header button) {
+html.dv form button[type="submit"]:not(header button):not(.responsive_header button):not(.chatEntry button) {
     background: var(--dv-accent) !important;
     border-radius: 999px !important;
     color: var(--dv-on-accent) !important;
@@ -218,7 +221,37 @@ html.dv .search_result_row, html.dv .tab_item, html.dv .wishlist_row {
 }
 html.dv .search_capsule img, html.dv .tab_item_cap img, html.dv .capsule img, html.dv .store_capsule img,
 html.dv .game_header_image_full, html.dv .highlight_screenshot img { border-radius: 20px !important; }
-html.dv .discount_block, html.dv .discount_pct { border-radius: 999px !important; overflow: hidden; }
+/* The block with both prices is not cut at its own edge: made to cut, it shrank to a sliver in the
+   search and the prices with it. */
+html.dv .discount_block, html.dv .discount_pct { border-radius: 999px !important; }
+/* The percent keeps its own width: it shrank to a green line beside the prices of the search. */
+html.dv .discount_block .discount_pct { flex-shrink: 0 !important; }
+html.dv .search_price_discount_combined { width: auto !important; }
+/* Whose screenshots are shown: a line of two choices that goes on to a second line, not off the screen. */
+html.dv .sharedfiles_usercontrol_ctn { white-space: normal !important; height: auto !important; overflow: visible !important; }
+html.dv #FilterContainer, html.dv #BG_top_sharedfiles { height: auto !important; }
+/* A bundle writes its own discount over the whole one: a box with room for both. */
+html.dv .discount_block:has(.bundle_base_discount) .discount_pct { border-radius: 12px !important; overflow: visible; }
+html.dv .discount_block .bundle_base_discount { background: transparent !important; }
+/* Steam lays the old percent over the top of the new one's box: in a round pill both need more room.
+   In a block of one line it stands beside the new one, and needs none. */
+html.dv body:not(.v7) .discount_block:not(.discount_block_inline):not(.no_discount):has(.bundle_base_discount) .discount_pct { padding: 18px 8px 4px !important; line-height: 20px !important; text-align: center !important; }
+html.dv body:not(.v7) .discount_block:not(.discount_block_inline):not(.no_discount) .bundle_base_discount { padding-top: 5px !important; justify-self: center !important; }
+/* The same strip on the newer pages: the discount is a pill, and nothing is painted round the prices. */
+html.dv .StoreSalePriceWidgetContainer, html.dv .StoreSalePriceWidgetContainer > div:not(.StoreSaleDiscountBox) { background: transparent !important; }
+html.dv .StoreSaleDiscountBox { border-radius: 999px !important; }
+/* A discussion's row is as high as a title of two lines and its author. */
+html.dv .forum_topic { height: auto !important; min-height: 48px; }
+/* The title and the author start where the envelope ends by a margin of their own: beside it only by
+   its float, an author under a title of two lines began a pixel below it and slid under it. */
+html.dv .forum_topic_name { line-height: 20px !important; padding-top: 4px; }
+html.dv .forum_topic_icon ~ .forum_topic_name, html.dv .forum_topic_icon ~ .forum_topic_op { margin-inline-start: 34px !important; }
+/* "Badges" over the ways to sort them, not squeezed beside them letter by letter. */
+html.dv .profile_badges_header { display: flex !important; flex-direction: column !important; gap: 4px; height: auto !important; }
+html.dv .profile_badges_header_title { order: -1; float: none !important; width: auto !important; }
+html.dv .profile_badges_sortoptions { float: none !important; width: auto !important; }
+/* A badge's title may take a second line, so its bar is as high as the title, not one line of it. */
+html.dv .badge_title_row { height: auto !important; white-space: normal !important; padding-bottom: 4px !important; }
 /* Faces are round. */
 html.dv .playerAvatar, html.dv .playerAvatar img, html.dv .playerAvatarAutoSizeInner,
 html.dv .playerAvatarAutoSizeInner img, html.dv .friend_block_avatar img, html.dv .commentthread_comment_avatar img,
@@ -237,7 +270,7 @@ html.dv.dv-chat .chatEntry textarea, html.dv.dv-chat .chatEntry form {
 }
 html.dv.dv-chat .friend, html.dv.dv-chat .ChatRoomListGroupItem { border-radius: 20px !important; min-height: 44px; }
 html.dv.dv-chat input, html.dv.dv-chat button, html.dv.dv-chat .DialogButton { border-radius: 999px !important; }
-html.dv.dv-chat .ActiveTab { color: var(--dv-accent) !important; }
+html.dv.dv-chat .activeTab { color: var(--dv-accent) !important; }
 html.dv.dv-chat .title-bar-actions, html.dv.dv-chat .singleWindowDivider { display: none !important; }
 
 /* One thing at a time: the friends, or the conversation. */
@@ -254,7 +287,6 @@ html.dv-chat.dv-talking .chat_main.singlewindow .chat_main_flex > :not(.friendsL
     min-width: 0 !important;
 }
 /* Inside the app, whose bar says where one is, the row of tabs over a conversation is a second header. */
-html.dv-shell.dv-chat.dv-talking .chat_main.singlewindow .chatTabs,
 html.dv-shell.dv-chat.dv-talking .chat_main.singlewindow .ChatTabs { display: none !important; }
 
 /* ---------------------------------------------------------------- page by page */
@@ -429,7 +461,7 @@ html.dv .dv-card { background: var(--dv-card) !important; border-color: var(--dv
 html.dv .dv-card.dv-inner { background: var(--dv-high) !important; }
 html.dv .dv-ground { background: transparent !important; }
 html.dv .dv-round { border-radius: 20px !important; border-color: var(--dv-edge) !important; }
-html.dv .dv-dot { border-radius: 50% !important; }
+html.dv .dv-dot { display: inline-flex !important; align-items: center; justify-content: center; width: 20px !important; height: 20px !important; padding: 0 !important; background: var(--dv-high) !important; border-radius: 50% !important; }
 /* A name cut with dots takes two lines. */
 html.dv .dv-two { white-space: normal !important; overflow-wrap: anywhere; display: -webkit-box !important; -webkit-line-clamp: 2; -webkit-box-orient: vertical; height: auto !important; max-height: none !important; }
 html.dv .dv-scroll { display: block !important; max-width: 100% !important; overflow-x: auto !important; }
@@ -438,6 +470,10 @@ html.dv .dv-empty { display: none !important; }
 html.dv body { overflow-wrap: break-word; }
 html.dv .dv-light { color: var(--dv-text) !important; text-shadow: none !important; }
 html.dv .dv-dark { color: var(--dv-on-accent) !important; text-shadow: none !important; }
+/* On a picture, whatever it shows: light words with a dark edge. */
+html.dv .dv-halo { color: var(--dv-text) !important; text-shadow: 0 0 2px #000, 0 0 4px #000, 0 1px 2px #000 !important; }
+/* Written as it is, a line too long for the screen is swiped through. */
+html.dv pre { max-width: 100%; overflow-x: auto; }
 /* The frame round a field is the field: one pill, with nothing drawn inside it. */
 html.dv .dv-box {
     background: var(--dv-card) !important;
@@ -463,9 +499,14 @@ html.dv .dv-wrap > .dv-wide { flex: 1 0 100% !important; max-width: 100% !import
 html.dv .dv-composer { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 8px !important; height: auto !important; }
 html.dv .dv-composer .dv-flat:not([style*="display: none"]):not([style*="display:none"]) { display: contents !important; }
 html.dv .dv-composer .dv-wide { flex: 1 0 100% !important; width: auto !important; margin: 0 !important; float: none !important; }
-html.dv .dv-composer .dv-control { flex: 0 1 auto !important; float: none !important; position: relative !important; margin: 0 !important; }
-html.dv .dv-composer .dv-control:not(.emoticon_button) { border-radius: 999px !important; min-height: 36px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; padding: 0 14px !important; }
-html.dv .dv-composer .emoticon_button.dv-control { width: 36px !important; height: 36px !important; flex: none !important; }
+html.dv .dv-composer .dv-control { flex: none !important; float: none !important; position: relative !important; margin: 0 !important; min-height: 40px !important; box-sizing: border-box !important; }
+/* What picks a game to link takes what the smiley and "Post" leave, so that all stay in one row. No
+   word is cut for that: what does not fit takes a second line, or a row of its own. Only the picker,
+   which shortens its own choice, may be narrower than its words. */
+html.dv .dv-composer .dv-control:not(.emoticon_button):not([type="submit"]) { flex: 1 1 0 !important; min-width: min-content !important; }
+html.dv .dv-composer :is(select, .dselect_container).dv-control { min-width: 0 !important; }
+html.dv .dv-composer .dv-control:not(.emoticon_button) { border-radius: 999px !important; min-height: 40px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; padding: 0 14px !important; }
+html.dv .dv-composer .emoticon_button.dv-control { width: 40px !important; height: 40px !important; }
 html.dv .dv-composer .dv-control:not(.emoticon_button) > * { line-height: 18px !important; padding: 0 !important; }
 
 /* ---------------------------------------------------------------- what stands over a page */
@@ -485,8 +526,14 @@ html.dv-shell h2.pageheader::after { display: none !important; }
 html.dv-shell .page_title_area { margin-bottom: 8px !important; }
 
 /* ---------------------------------------------------------------- comments and statuses */
-html.dv .commentthread_area { background: transparent !important; border-radius: 0 !important; }
-html.dv .commentthread_entry { background: transparent !important; min-height: 0 !important; padding: 6px 8px !important; }
+/* One pill, the face beside it, and a block no taller than they are. */
+html.dv .commentthread_area { background: transparent !important; border: 0 !important; border-radius: 0 !important; margin: 0 !important; padding: 0 !important; }
+html.dv .commentthread_entry { background: transparent !important; border: 0 !important; min-height: 0 !important; margin: 0 !important; padding: 4px 8px !important; }
+html.dv .commentthread_entry form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 !important; }
+html.dv .commentthread_entry .commentthread_user_avatar { float: none !important; margin: 0 !important; }
+html.dv .commentthread_entry_quotebox_quote { display: none !important; }
+/* A post nobody has answered keeps no room for answers. */
+html.dv .commentthread_comment_container:not(:has(.commentthread_comment)) { margin: 0 !important; padding: 0 !important; }
 html.dv .commentthread_entry_quotebox, html.dv .profile_comment_area .commentthread_entry_quotebox {
     min-height: 0 !important;
     height: auto !important;
@@ -495,10 +542,12 @@ html.dv .commentthread_entry_quotebox, html.dv .profile_comment_area .commentthr
     border: 0 !important;
     box-shadow: none !important;
     padding: 0 !important;
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
 }
 html.dv .commentthread_area, html.dv .commentthread_comment_container { min-height: 0 !important; height: auto; }
-html.dv textarea.commentthread_textarea { min-height: 42px !important; box-sizing: border-box !important; width: 100% !important; }
-html.dv .commentthread_entry_submitlink { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+html.dv textarea.commentthread_textarea { display: block !important; min-height: 42px !important; margin: 0 !important; box-sizing: border-box !important; width: 100% !important; }
+html.dv .commentthread_entry_submitlink { display: flex; flex: 1 0 100%; justify-content: flex-end; align-items: center; gap: 8px; padding: 0 !important; }
 html.dv .commentthread_entry_submitlink .emoticon_button { margin: 0 !important; }
 html.dv .emoticon_button { border-radius: 50% !important; }
 
@@ -548,7 +597,17 @@ html.dv .discussionSearchTextSubmitImg { position: absolute !important; right: 1
 html.dv-shell .friends:has(.groups_list_ctn) .friends_header_bg { display: none !important; }
 html.dv .groups_list_ctn .profile_groups.title_bar { display: flex !important; flex-direction: column; gap: 8px; height: auto !important; background: transparent !important; padding: 8px 0 !important; }
 html.dv .groups_list_ctn .profile_groups.title { display: none !important; }
-html.dv .groups_list_ctn input.groups_search_text_box { width: 100% !important; height: 42px !important; box-sizing: border-box !important; margin: 0 !important; }
+/* By its id as well, to stand over the rule that takes the frame off the store's and community's fields. */
+html.dv .groups_list_ctn input#search_text_box.groups_search_text_box {
+    float: none !important; width: 100% !important; height: 42px !important; box-sizing: border-box !important; margin: 0 !important;
+    background: var(--dv-card) !important; border: 1px solid var(--dv-edge) !important; border-radius: 999px !important;
+}
+html.dv .groups_list_ctn { box-sizing: border-box; width: 100% !important; padding: 0 8px !important; }
+html.dv .friends_content { margin-top: 0 !important; }
+/* The menu of the groups' pages: the page one is on, which opens the others. */
+html.dv .friends_container .friends_nav { min-width: 0 !important; margin: 0 8px 8px !important; }
+html.dv .friends_nav > a { min-height: 44px; box-sizing: border-box; }
+html.dv .friends_nav > a.active { background: var(--dv-card) !important; }
 html.dv .groups_list_ctn .group_block {
     background: var(--dv-card) !important;
     border: 0 !important;
@@ -564,13 +623,20 @@ html.dv .groups_list_ctn .group_block_details { flex: 1 1 0 !important; min-widt
 html.dv .groups_list_ctn .avatarMedium, html.dv .groups_list_ctn .avatarMedium img { border-radius: 50% !important; overflow: hidden; }
 html.dv .groups_list_ctn .memberRow { display: flex; flex-wrap: wrap; column-gap: 10px; height: auto !important; white-space: normal !important; }
 html.dv .groups_list_ctn .infoBreak { display: none !important; }
+html.dv .groups_list_ctn .groupTitle { white-space: normal !important; overflow-wrap: anywhere; }
+html.dv .groups_list_ctn .memberRow { font-size: 13px !important; }
 html.dv .groups_list_ctn #primaryGroupBreak { display: none !important; }
 html.dv .groups_list_ctn .search_results_none, html.dv .friends_content .search_results_none { background: transparent !important; color: var(--dv-muted) !important; }
-/* The player's own list has actions by each group and over them all. */
-html.dv .groups_list_ctn .actions, html.dv .groups_list_ctn .group_block_actions,
-html.dv .friends_content .manage_friends_panel, html.dv .friends_content .manage_friends_actions {
-    display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 8px !important;
-    float: none !important; position: static !important; width: auto !important; height: auto !important;
+/* The player's own list has actions by each group and over them all. Steam shows the ones over all
+   only while the list is managed, and hides each group's then: that stays Steam's to say. */
+html.dv .groups_list_ctn .invite_row:not(.manage) .actions {
+    display: flex !important; flex: 1 0 100%; flex-wrap: wrap !important; gap: 8px !important; margin: 8px 0 0 !important; width: auto !important; height: auto !important;
+}
+html.dv .friends_content .manage_friends_panel.manage { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 8px !important; min-height: 0 !important; height: auto !important; }
+html.dv .groups_list_ctn .actions a, html.dv .friends_content .manage_friends_panel a {
+    display: inline-flex !important; align-items: center !important; justify-content: center !important;
+    min-height: 40px !important; min-width: 40px !important; margin: 0 !important; padding: 0 14px !important;
+    background: var(--dv-high) !important; border-radius: 999px !important; color: var(--dv-text) !important;
 }
 html.dv .friends_nav a.icon_item { border-radius: 20px !important; }
 
@@ -630,6 +696,27 @@ html.dv .friendplaytime_game { float: none !important; width: 100% !important; m
 html.dv .friendplaytime_appheader, html.dv .friendplaytime_appheader img { width: 100% !important; height: auto !important; }
 html.dv .friend_blocks_row { width: auto !important; max-width: 100% !important; }
 
+/* The rest of the page places faces, names and dates by pixels of a wide window: here they follow one
+   another, so that none lies over another. */
+html.dv .recommendation_row, html.dv .recently_viewed_row, html.dv .friendactivity_tab_row {
+    display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 8px !important;
+    width: auto !important; height: auto !important; min-height: 0 !important; padding: 10px 8px !important;
+}
+html.dv .recommendation_row .author_block { display: flex !important; flex: 1 0 100%; align-items: center; gap: 8px; }
+html.dv .recommendation_row .recommendation_content { float: none !important; flex: 1 0 100%; width: auto !important; margin: 0 !important; padding: 0 !important; }
+html.dv .recommendation_row .recommendation_author, html.dv .recommendation_row .author_name,
+html.dv .comment_row .comment_author, html.dv .comment_row_quote .comment_author,
+html.dv .recently_viewed_row .recently_viewed_capsule, html.dv .recently_viewed_row .recently_viewed_date,
+html.dv .recently_viewed_row .recently_viewed_price, html.dv .friendactivity_tab_row .game_capsule_area,
+html.dv .friendactivity_tab_row .friend_blocks_row { position: static !important; }
+html.dv .friendactivity_tab_row .friend_blocks_row { width: auto !important; max-width: 100% !important; }
+html.dv .friendactivity_tab_content { height: auto !important; }
+html.dv .friendactivity_tab_scroll { width: auto !important; }
+/* Steam's ten and eleven pixels cannot be read on a phone. */
+html.dv :is(.recommendation_date, .recommendation_attribution, .comment_date, .actiontext, .recently_viewed_date, .recently_viewed_price),
+html.dv .recommendation_carousel_item .carousel_cap h5,
+html.dv :is(.review_box, .recommendation_row) :is(.posted, .postedDate, .posted_date, .num_reviews, .num_owned_games, .hours) { font-size: 13px !important; }
+
 /* ---------------------------------------------------------------- the market */
 /* A link to give Valve one's opinion, on a bar of its own. */
 html.dv a[href*="community_market/discussions"] { display: none !important; }
@@ -643,17 +730,58 @@ html.dv a[href*="/market/listings/"] img[src*="economy/image"] { max-height: 84p
 html.dv .market_listing_row, html.dv .market_content_block, html.dv .my_listing_section { border-radius: 20px !important; }
 html.dv .market_listing_item_name { white-space: normal !important; }
 
+/* One's own listings and the history: the picture and the name, then the dates and prices under them,
+   in place of columns that leave the name no room. */
+html.dv .market_listing_row.market_recent_listing_row { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 4px 10px !important; height: auto !important; padding: 8px 10px !important; }
+html.dv .market_recent_listing_row > img { order: -2; }
+html.dv .market_recent_listing_row .market_listing_item_name_block { order: -1; flex: 1 1 60% !important; min-width: 0 !important; width: auto !important; margin: 0 !important; }
+html.dv .market_recent_listing_row .market_listing_right_cell { float: none !important; width: auto !important; height: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important; white-space: normal !important; }
+html.dv .market_recent_listing_row .market_listing_right_cell.placeholder { display: none !important; }
+
 /* ---------------------------------------------------------------- the inventory and trades */
 html.dv .inventory_links { display: flex !important; flex-wrap: wrap !important; justify-content: flex-end; gap: 8px; height: auto !important; }
 html.dv .inventory_links > * { float: none !important; margin: 0 !important; }
 /* "More": the menu stays on the screen. */
 html.dv .popup_block, html.dv .popup_block_new { max-width: calc(100vw - 16px) !important; }
 html.dv [id*="inventory"][id*="dropdown"], html.dv .inventory_links .popup_block_new { left: auto !important; right: 8px !important; }
-html.dv .filter_ctn.inventory_filters { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 8px !important; height: auto !important; }
-html.dv .filter_ctn.inventory_filters .filter_label { flex: 1 0 100%; margin: 0 !important; }
-html.dv .filter_ctn.inventory_filters .filter_control_ctn { flex: 1 0 100%; width: auto !important; margin: 0 !important; float: none !important; }
+/* The label, then the search across the screen, then the rest: in the inventory and in a trade. */
+html.dv .filter_ctn { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 8px !important; height: auto !important; overflow: visible !important; }
+html.dv .filter_ctn .filter_label { flex: 1 0 100%; margin: 0 !important; }
+html.dv .filter_ctn .filter_control_ctn { flex: 1 0 100%; width: auto !important; min-width: 0; margin: 0 !important; float: none !important; }
 html.dv input.filter_search_box { width: 100% !important; height: 42px !important; box-sizing: border-box !important; }
-html.dv .filter_tag_button { float: none !important; margin: 0 !important; min-height: 40px; }
+html.dv .filter_tag_button { float: none !important; margin: 0 !important; min-height: 40px; line-height: 40px !important; }
+html.dv .filter_tag_button * { line-height: inherit !important; }
+/* "Sell" and its like are drawn of three pictures side by side: one pill instead, its words whole. */
+/* Steam's lesser buttons over the inventory and in its windows: high enough to hit, words off the ends. */
+html.dv :is(.inventory_links, .newmodal) .btn_medium { display: inline-block !important; }
+html.dv :is(.inventory_links, .newmodal) .btn_medium > span { padding: 0 18px !important; line-height: 40px !important; }
+/* A button of bare words has nothing inside to centre them by. */
+html.dv .btn_medium:not(input):not(:has(*)) { align-content: center; text-align: center !important; padding-left: 16px !important; padding-right: 16px !important; box-sizing: border-box; }
+html.dv .item_market_action_button { display: inline-flex !important; height: auto !important; min-height: 40px; background: var(--dv-accent) !important; border-radius: 999px !important; }
+html.dv .item_market_action_button_edge, html.dv .item_market_action_button_preload { display: none !important; }
+html.dv .item_market_action_button_contents {
+    display: flex !important; align-items: center !important; height: auto !important; padding: 8px 20px !important;
+    background: none !important; color: var(--dv-on-accent) !important; text-shadow: none !important; white-space: normal !important; line-height: 20px !important;
+}
+
+/* ---------------------------------------------------------------- the window of a trade */
+/* Two columns of a wide window: here one under the other, so that both sides are seen whole. */
+html.dv .trade_area .trade_left, html.dv .trade_area .trade_right, html.dv .trade_box, html.dv .trade_box.log > .trade_box_contents,
+html.dv #inventories, html.dv .trade_area .inventory_ctn, html.dv .trade_area .inventory_ctn .inventory_page, html.dv .trade_partner_info_block {
+    float: none !important; width: auto !important; min-width: 0 !important; max-width: 100% !important;
+}
+html.dv #inventories, html.dv .trade_area .inventory_ctn, html.dv .trade_area .inventory_ctn .inventory_page { height: auto !important; }
+/* Which page of items shows is Steam's to say, so only its height is closed under its items. */
+html.dv .trade_area .inventory_page::after, html.dv .trade_item_box::after { content: ""; display: block; clear: both; }
+html.dv .trade_confirmbtn {
+    display: block !important; width: auto !important; height: auto !important; box-sizing: border-box; padding: 12px 16px !important;
+    background: var(--dv-high) !important; border-radius: 999px !important; font-size: 16px !important; line-height: 24px !important; white-space: normal !important;
+}
+html.dv .trade_confirmbtn * { color: var(--dv-text) !important; font-size: 16px !important; line-height: 24px !important; }
+html.dv .trade_confirmbtn.active { background: var(--dv-accent) !important; }
+html.dv .trade_confirmbtn.active * { color: var(--dv-on-accent) !important; }
+html.dv .trade_confirmbtn .cap { display: none !important; }
+
 /* The two sorts of offers, side by side in one shape. */
 html.dv.dv-trades div:has(> a[href*="/tradeoffers/sent"]) { display: flex !important; flex-wrap: nowrap !important; gap: 8px !important; height: auto !important; }
 html.dv.dv-trades div:has(> a[href*="/tradeoffers/sent"]) > a[href*="/tradeoffers"] {
@@ -685,8 +813,22 @@ html.dv-trades .profile_content_inner, html.dv-trades .profile_content_inner :is
 html.dv-trades .profile_small_header_bg, html.dv-trades .profile_small_header_texture { height: auto !important; min-height: 0 !important; }
 
 /* The windows that ask before something is sold or bought stay on the screen, all of them in reach. */
-html.dv .newmodal { max-width: calc(100vw - 16px) !important; box-sizing: border-box !important; }
-html.dv .newmodal_content { max-width: 100% !important; overflow-x: auto !important; box-sizing: border-box !important; }
+/* Steam places them by the size of a wide window. All of a price, a fee and the button that agrees to
+   them must be seen, so the window takes the screen's width and scrolls up and down inside itself. */
+html.dv :is(.newmodal, #market_sell_dialog, #market_buynow_dialog, #market_buyorder_dialog) {
+    position: fixed !important; top: 8px !important; left: 8px !important; right: 8px !important; bottom: auto !important;
+    width: auto !important; min-width: 0 !important; max-width: none !important; max-height: calc(100vh - 16px) !important;
+    margin: 0 !important; transform: none !important; overflow: hidden auto !important; box-sizing: border-box !important;
+}
+html.dv .newmodal_content { max-height: none !important; overflow-x: auto !important; }
+html.dv .newmodal_content, html.dv .newmodal_content :is(div, table, form), html.dv #market_buy_commodity_popup {
+    min-width: 0 !important; max-width: 100% !important; box-sizing: border-box !important;
+}
+html.dv .market_dialog_totals_cost { width: auto !important; max-width: none !important; }
+html.dv .market_buy_commodity_popup_left_block, html.dv .market_buy_commodity_popup_right_block { float: none !important; width: auto !important; max-width: 100% !important; }
+html.dv .market_buy_commodity_popup_right_block > div { max-height: none !important; white-space: normal !important; overflow: visible !important; }
+html.dv .market_buy_commodity_input, html.dv .market_buy_commodity_input_note { min-width: 0 !important; }
+html.dv #market_buy_commodity_order_total { width: auto !important; padding: 0 !important; }
 html.dv .newmodal_buttons { display: flex !important; flex-wrap: wrap !important; justify-content: flex-end; gap: 8px; }
 
 /* ---------------------------------------------------------------- the account */
@@ -711,13 +853,19 @@ html.dv .dv-menu a {
 html.dv .dv-menu a.active, html.dv .dv-menu .active > a { background: var(--dv-soft) !important; color: var(--dv-accent) !important; }
 html.dv .account_header_line { background: transparent !important; border-bottom: 1px solid var(--dv-edge) !important; line-height: 24px !important; padding: 6px 4px !important; }
 html.dv .account_setting_block, html.dv .account_setting_block_short { background: var(--dv-card) !important; border-radius: 20px !important; min-height: 0 !important; margin-bottom: 12px !important; }
-html.dv .account_manage_link { background: var(--dv-high) !important; border-radius: 999px !important; padding: 7px 14px !important; }
+html.dv .account_manage_link { background: var(--dv-high) !important; border-radius: 999px !important; padding: 8px 16px !important; line-height: 20px !important; }
+/* The halves and thirds of a wide window: each setting a row of its own. */
+html.dv [class*="account_setting_sub_block"] { float: none !important; width: auto !important; padding: 8px 14px !important; }
+html.dv .account_preferences label { display: inline-flex !important; align-items: center; gap: 8px; min-height: 40px; }
 html.dv .help_tooltip, html.dv .account_setting_block img[src*="help"], html.dv img[src*="icon_questionmark"] { border-radius: 50% !important; }
 html.dv input[type="checkbox"] { accent-color: var(--dv-accent); width: 18px; height: 18px; }
 html.dv input[type="radio"] { accent-color: var(--dv-accent); width: 18px; height: 18px; }
 /* The newer pages draw their own boxes and switches. */
-html.dv [class*="DialogCheckbox"]:not([class*="Container"]):not([class*="Label"]) { border-radius: 6px !important; }
-html.dv [class*="DialogToggle"], html.dv [class*="ToggleRail"] { border-radius: 999px !important; }
+html.dv .DialogCheckbox { background: var(--dv-card) !important; border: 1px solid var(--dv-muted) !important; border-radius: 6px !important; }
+html.dv .DialogCheckbox.Active { background: var(--dv-accent) !important; border-color: var(--dv-accent) !important; }
+html.dv .DialogCheckbox.Active .SVGIcon_DialogCheck { color: var(--dv-on-accent) !important; }
+/* The switch's own names change with every build of Steam's; only its place in the row does not. */
+html.dv .DialogToggleField_NewUIContainer > div > div { border-radius: 999px !important; }
 
 /* The history of purchases: a card for each, so that the price is not past the edge. */
 html.dv .wallet_history_table, html.dv .wallet_history_table tbody { display: block !important; width: auto !important; border: 0 !important; }
@@ -768,13 +916,20 @@ html.dv .recent_game .game_info_cap, html.dv .recent_game .game_info_details, ht
 html.dv .recent_game .game_name { flex: 1 1 120px; min-width: 0; }
 html.dv .recent_game .game_info_details { flex: 1 0 100%; text-align: start !important; }
 html.dv .profile_recentgame_header > h2 { margin: 0 !important; white-space: normal !important; }
-/* "Add friend", as the app's own main button. */
-html.dv #btn_add_friend { background: var(--dv-accent) !important; border: 0 !important; border-radius: 999px !important; }
-html.dv #btn_add_friend, html.dv #btn_add_friend * { color: var(--dv-on-accent) !important; text-shadow: none !important; }
-html.dv #btn_add_friend * { background: transparent !important; }
+/* "Add friend", as the app's own main button: by its id, or by what it calls. The id that matches
+   nothing gives the second the weight to stand over the rules for Steam's other buttons. */
+html.dv :is(#btn_add_friend, a[href*="AddFriend"]:not(#dv-none)) { background: var(--dv-accent) !important; border: 0 !important; border-radius: 999px !important; }
+html.dv :is(#btn_add_friend, a[href*="AddFriend"]:not(#dv-none)), html.dv :is(#btn_add_friend, a[href*="AddFriend"]:not(#dv-none)) * { color: var(--dv-on-accent) !important; text-shadow: none !important; }
+html.dv :is(#btn_add_friend, a[href*="AddFriend"]:not(#dv-none)) * { background: transparent !important; }
+html.dv :is(#btn_add_friend, a[href*="AddFriend"]:not(#dv-none)) { min-height: 40px; line-height: 40px !important; }
+html.dv :is(#btn_add_friend, a[href*="AddFriend"]:not(#dv-none)) > span { line-height: 40px !important; }
+/* Steam keeps forty pixels under each list of the side column, and squares under the games. */
+html.dv .profile_badges, html.dv .profile_item_links, html.dv .profile_group_links, html.dv .profile_friend_links { margin-bottom: 10px !important; }
+html.dv .recent_game, html.dv .recent_game .game_info_stats, html.dv .favoritegame_showcase .game_info_stats { border-radius: 20px !important; }
+html.dv .recentgame_quicklinks { float: none !important; flex-wrap: wrap; }
 html.dv .profile_count_link_preview_ctn, html.dv .profile_count_link, html.dv .profile_header_badgeinfo_badge_area,
 html.dv .profile_customization_header, html.dv .favoritegroup_showcase_group, html.dv .recent_game_content,
-html.dv .game_info_achievement_summary_area, html.dv .profile_awards, html.dv .profile_badges { border-radius: 20px !important; }
+html.dv .game_info_achievement_summary, html.dv .profile_awards, html.dv .profile_badges { border-radius: 20px !important; }
 html.dv .profile_count_link_preview_ctn { margin-bottom: 6px !important; background: var(--dv-card) !important; }
 html.dv .profile_count_link_preview_ctn .profile_count_link { background: transparent !important; }
 html.dv .profile_count_link, html.dv .profile_count_link a, html.dv .profile_count_link .count_link_label { white-space: normal !important; }
@@ -787,17 +942,19 @@ html.dv .profile_content { min-height: 0 !important; }
 
 /* ---------------------------------------------------------------- dialogs and the friends page */
 html.dv button.DialogButton { background: var(--dv-high) !important; color: var(--dv-text) !important; box-shadow: none !important; }
-html.dv button.DialogButton.Primary, html.dv button.DialogButton._Primary { background: var(--dv-accent) !important; color: var(--dv-on-accent) !important; }
+html.dv button.DialogButton.Primary { background: var(--dv-accent) !important; color: var(--dv-on-accent) !important; }
 /* The quick invite's "copy". */
 html.dv [class*="copy_button"], html.dv [class*="CopyButton"] { background: var(--dv-accent) !important; border-radius: 999px !important; color: var(--dv-on-accent) !important; }
 
 /* ---------------------------------------------------------------- Steam's own chat on the web */
 /* Inside the app, its bar is the header. */
-html.dv-shell.dv-chat .dv-gone, html.dv-shell.dv-chat [class*="SteamPageHeader"] { display: none !important; }
-html.dv.dv-chat .friendsui-container .dv-gone { display: none !important; }
+html.dv-shell.dv-chat .dv-gone { display: none !important; }
 html.dv.dv-chat .chatEntry button * { background-color: transparent !important; box-shadow: none !important; }
-/* The hint about favourites, with its frame and "Got it". */
-html.dv.dv-chat .quickAccessFriends.emptyQuickAccess { display: none !important; }
+/* Hints, frames to drag friends and files into (there is no dragging on a phone), and a title bar
+   with nothing but the veil of a lost connection in it: each is only empty room. */
+html.dv.dv-chat .quickAccessFriends.emptyQuickAccess, html.dv.dv-chat .dropTargetBox,
+html.dv.dv-chat .emptyChatDialogs,
+html.dv.dv-chat .friendListHeaderContainer:not(:has(> :not(.disconnectBlocker))) { display: none !important; }
 /* The field and round buttons in one even row. */
 html.dv.dv-chat .chatEntry { display: flex !important; flex-direction: row !important; align-items: flex-end !important; gap: 6px !important; padding: 8px !important; height: auto !important; }
 html.dv.dv-chat .chatEntry form.chatEntryChild {
@@ -814,7 +971,9 @@ html.dv.dv-chat .chatEntry form.chatEntryChild {
     margin: 0 !important;
     height: auto !important;
 }
-html.dv.dv-chat .chatEntry form textarea { flex: 1 1 auto !important; min-width: 0 !important; width: auto !important; min-height: 40px !important; box-sizing: border-box !important; margin: 0 !important; }
+/* The field may stand in a box of its own, which then takes the room left in the row. */
+html.dv.dv-chat .chatEntry form.chatEntryChild > div:has(textarea) { flex: 1 1 auto !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; }
+html.dv.dv-chat .chatEntry form textarea { flex: 1 1 auto !important; min-width: 0 !important; width: 100% !important; min-height: 40px !important; box-sizing: border-box !important; margin: 0 !important; display: block !important; }
 html.dv.dv-chat .chatEntry .compactableHeight:not(.disconnectBlocker), html.dv.dv-chat .chatEntry .compactableHeight:not(.disconnectBlocker) > div {
     display: flex !important;
     flex: none !important;
@@ -850,7 +1009,7 @@ html.dv.dv-chat .chatEntry button, html.dv.dv-chat .chatEntry .ChatMessageEntryV
     background: var(--dv-high) !important;
     box-shadow: none !important;
 }
-html.dv.dv-chat .chatEntry button[type="submit"] { background: var(--dv-accent) !important; }
+html.dv.dv-chat .chatEntry button[type="submit"] { background: var(--dv-accent) !important; color: var(--dv-on-accent) !important; }
 html.dv.dv-chat .chatEntry button svg { width: 20px !important; height: 20px !important; position: static !important; }
 html.dv.dv-chat .chatEntry button .SVGIcon_Shadow { display: none !important; }
 html.dv.dv-chat .ChatMessageEntryVoice .buttonsContainer { background: transparent !important; border: 0 !important; padding: 0 !important; height: auto !important; width: auto !important; }
@@ -867,3 +1026,11 @@ html.dv.dv-chat .contextMenuItem { color: var(--dv-text) !important; background-
 
 /* ---------------------------------------------------------------- the queue of recommendations */
 html.dv .btn_next_in_queue, html.dv .btn_next_in_queue_trigger { min-height: 44px; border-radius: 999px !important; }
+/* The app's own "Next", over the page and over Steam's newer queue; the page keeps room under it. */
+html.dv #dv-next {
+    position: fixed; left: 12px; bottom: 12px; width: calc(100% - 24px); height: 48px; z-index: 2147483000;
+    border: 0; border-radius: 999px; background: var(--dv-accent); color: var(--dv-on-accent); font-size: 16px; font-weight: 500;
+}
+html.dv #dv-next[hidden] { display: none !important; }
+html.dv.dv-queued body { padding-bottom: 72px !important; }
+html.dv [role="dialog"].dv-over-next { max-height: calc(100vh - 72px) !important; margin-bottom: 72px !important; overflow-y: auto !important; box-sizing: border-box !important; }

@@ -79,7 +79,8 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
     private fun showClock() {
         val time = DateFormat.getTimeFormat(game).format(Date())
         val charge = game.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-        clock.text = "$time · ${game.getString(R.string.percent, charge)}"
+        // With no battery, or one that does not tell, Android answers with a number that is no share.
+        clock.text = if (charge in 0..100) "$time · ${game.getString(R.string.percent, charge)}" else time
     }
 
     /** A call that rings or goes on comes before all else. */
@@ -206,10 +207,12 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
     /** What of the launch settings is most often changed; the game reads it as it starts. */
     private fun showLaunch() {
         val (rows, more) = page(true, game.getString(R.string.launch_settings), R.string.back)
-        rows.group(note = R.string.menu_next_start)
+        rows.group(note = if (game.resizes) R.string.menu_live_resolution else R.string.menu_next_start)
         pick(rows, R.drawable.ic_picture, R.string.option_screen, words(R.array.screens), words(R.array.screen_notes), { game.settings.screen.ordinal }) {
             game.change(game.settings.copy(screen = Screen.entries[it]))
         }
+        // The rest is read as the game starts, also where the resolution is not.
+        if (game.resizes) rows.group(note = R.string.menu_next_start)
         pick(rows, R.drawable.ic_speed, R.string.option_frame_limit, words(R.array.frame_limits), words(R.array.frame_limit_notes), { game.settings.frameLimit.ordinal }) {
             game.change(game.settings.copy(frameLimit = FrameLimit.entries[it]))
         }
@@ -257,8 +260,17 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
         }
 
         more.group()
+        pick(more, R.drawable.ic_stick, R.string.stick_place, words(R.array.stick_places), words(R.array.stick_place_notes), { game.settings.stickPlace.ordinal }) {
+            game.change(game.settings.copy(stickPlace = StickPlace.entries[it]))
+        }
         speed(more, R.drawable.ic_stick, R.string.stick_speed, R.string.stick_speed_note, { game.settings.stickSpeed }) {
             game.settings.copy(stickSpeed = it)
+        }
+        more.action(R.drawable.ic_stick, R.string.dead_zone, R.string.dead_zone_note, value = { game.getString(R.string.percent, game.settings.deadZone) }) {
+            chooseDeadZone(game, game.getString(R.string.dead_zone), game.settings.deadZone) {
+                game.change(game.settings.copy(deadZone = it))
+                more.refresh()
+            }
         }
         speed(more, R.drawable.ic_camera, R.string.camera_speed, R.string.camera_speed_note, { game.settings.cameraSpeed }) {
             game.settings.copy(cameraSpeed = it)

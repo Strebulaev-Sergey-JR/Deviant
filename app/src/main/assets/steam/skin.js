@@ -16,6 +16,10 @@
     var vars = Object.keys(config.colors).map(function (name) {
         return '--dv-' + name + ':' + config.colors[name] + ';';
     }).join('');
+    // Steam's chat draws the website's header over itself unless the page says not to; said before it
+    // draws, there is none to hide.
+    if (chat && config.shell) window.__bHideHeader = true;
+
     var style = document.createElement('style');
     style.id = 'dv-style';
     style.textContent = ':root{' + vars + '}\n' + config.css;
@@ -140,6 +144,7 @@
         if (!fill || fill.a < 0.1) return true;
         // A picture's own place is not a button.
         element.classList.add('dv-pill');
+        if (box.left >= 0 && box.right > document.documentElement.clientWidth + 1) element.style.setProperty('box-sizing', 'border-box', 'important');
         if (own(fill) || fill.a < 0.5 && !(element.tagName === 'BUTTON' || /btn|Button/.test(element.className))) return true;
         element.classList.add(fill.g > fill.r * 1.15 && fill.g > fill.b * 1.15 ? 'dv-go' : 'dv-paint');
         // What is painted inside gives way to the button's own paint; a drawn icon stays.
@@ -164,6 +169,11 @@
         var box = element.getBoundingClientRect();
         if (!box.height) return false;
         if (box.height < 32 || box.width < 120 || element.closest(OWN_SHAPE)) return true;
+        // Painted and round, the low strip with a sale price looks like a button with no words.
+        if (box.height < 64 && element.querySelector('[class*="StoreSalePrice"], .discount_block')) {
+            element.classList.add('dv-ground');
+            return true;
+        }
         // A field's frame is dressed with its field.
         if (element.querySelector(FIELDS) && !element.textContent.trim()) return true;
         var style = getComputedStyle(element);
@@ -213,6 +223,77 @@
         });
     }
 
+    // Any other block wider than the screen: first held to the screen, its row let wrap; what still
+    // does not fit is swiped through inside it. Nothing is hidden. Written on the element itself, so
+    // that no change of class calls for one more pass.
+    var held = new Set(), heldFor = 0;
+    var BROAD = 'div, section, article, ul, ol, dl, table, pre, form, fieldset, nav, p, h1, h2, h3, img, video, iframe, canvas';
+
+    function cut(element, edge) {
+        for (var up = element.parentElement; up && up !== document.body; up = up.parentElement) {
+            if (getComputedStyle(up).overflowX !== 'visible' && up.getBoundingClientRect().right <= edge) return true;
+        }
+        return false;
+    }
+
+    function spill() {
+        var wide = Math.min(document.documentElement.clientWidth, window.screen.width);
+        // Only pages that lay themselves out for a phone: one drawn for a wide window alone is scaled
+        // down whole by fit.js, and held to the screen its columns came to a letter a line.
+        var page = document.documentElement.classList;
+        if (page.contains('dv-points') || !page.contains('responsive')) return;
+        // The phone was turned: all is measured anew.
+        if (heldFor !== window.screen.width) {
+            held.forEach(function (element) {
+                ['max-width', 'min-width', 'box-sizing', 'flex-wrap', 'white-space', 'overflow-x'].forEach(function (name) {
+                    element.style.removeProperty(name);
+                });
+            });
+            held.clear();
+            heldFor = window.screen.width;
+        }
+        function set(element, name, value) { element.style.setProperty(name, value, 'important'); }
+        // The outer before the inner, which is measured in what is left to it.
+        Array.prototype.forEach.call(document.body.querySelectorAll(BROAD), function (element) {
+            var box = element.getBoundingClientRect();
+            // What stands off the screen is a menu or a slide waiting its turn.
+            if (!box.width || box.left < -1 || box.left > wide - 80) return;
+            // A block that fits may still hold a line that runs off the screen out of it.
+            var runs = element.scrollWidth > element.clientWidth + 1 && box.left + element.scrollWidth > wide + 1;
+            if (box.right <= wide + 1 && !runs) return;
+            var style = getComputedStyle(element);
+            if (/absolute|fixed/.test(style.position) || cut(element, wide + 1)) return;
+            if (box.right <= wide + 1) {
+                // A line that may not wrap does, or the price at its end is off the screen.
+                if (style.whiteSpace === 'nowrap' && style.overflowX === 'visible' && element.clientWidth) {
+                    held.add(element);
+                    set(element, 'white-space', 'normal');
+                }
+                return;
+            }
+            held.add(element);
+            set(element, 'max-width', Math.floor(wide - box.left) + 'px');
+            set(element, 'min-width', '0px');
+            set(element, 'box-sizing', 'border-box');
+            // What stands beside it in a row goes under it.
+            var row = element.parentElement, around = getComputedStyle(row);
+            if (/flex/.test(around.display) && around.flexDirection === 'row') {
+                held.add(row);
+                set(row, 'flex-wrap', 'wrap');
+            }
+            if (/^(IMG|VIDEO)$/.test(element.tagName)) return set(element, 'height', 'auto');
+            if (/flex/.test(style.display) && style.flexDirection === 'row') set(element, 'flex-wrap', 'wrap');
+            if (style.whiteSpace === 'nowrap') set(element, 'white-space', 'normal');
+        });
+        // The inner before the outer: the smallest block that cannot shrink is the one swiped. One
+        // that cuts off what sticks out of it is swiped as well, or a price would be gone for good.
+        Array.from(held).reverse().forEach(function (element) {
+            if (element.scrollWidth > element.clientWidth + 1 && !/auto|scroll/.test(getComputedStyle(element).overflowX)) {
+                set(element, 'overflow-x', 'auto');
+            }
+        });
+    }
+
     // Steam's old pages keep room above and below for a header and pictures that are not shown. Only
     // those pages: the newer ones hold empty blocks of their own to keep a long list's place.
     function gaps() {
@@ -249,30 +330,68 @@
         if (style.display === 'none' || /absolute|fixed/.test(style.position)) return false;
         if (something || style.backgroundImage.indexOf('url(') >= 0) return true;
         // A height written on the block itself is kept: something measures by it. Where money is paid or
-        // things change hands, a block that is still empty may be about to get a graph or a form.
+        // things change hands, a block that is still empty may be about to get a graph or a form: it
+        // stays, and only the room it keeps around nothing goes.
         var height = element.offsetHeight;
-        if (!careful && height > 24 && height < 400 && !element.style.height) element.classList.add('dv-empty');
+        if (height <= 24 || element.style.height) return false;
+        if (careful) {
+            ['min-height', 'padding-top', 'padding-bottom', 'margin-top', 'margin-bottom'].forEach(function (name) {
+                element.style.setProperty(name, '0px', 'important');
+            });
+        } else if (height < 400) {
+            element.classList.add('dv-empty');
+        }
         return false;
     }
 
-    // Words that cannot be told from what they are written on.
+    // A gradient as one colour: the middle of all it goes through.
+    function wash(image) {
+        var stops = (image.match(/rgba?\([^)]*\)/g) || []).map(rgb);
+        if (!stops.length) return null;
+        var sum = { r: 0, g: 0, b: 0, a: 0 };
+        stops.forEach(function (c) {
+            sum.r += c.r * c.a; sum.g += c.g * c.a; sum.b += c.b * c.a; sum.a += c.a;
+        });
+        if (!sum.a) return null;
+        return { r: sum.r / sum.a, g: sum.g / sum.a, b: sum.b / sum.a, a: sum.a / stops.length };
+    }
+
+    function over(top, under) {
+        function mix(name) { return top[name] * top.a + under[name] * (1 - top.a); }
+        return { r: mix('r'), g: mix('g'), b: mix('b'), a: 1 };
+    }
+
+    // Words that cannot be told from what they are written on: all that is painted behind them, one
+    // layer over another. What a real picture behind them looks like cannot be told, so dark words
+    // on one are made light with a dark edge, which reads on anything.
     function readable(element) {
         var words = element.matches('input[type="button"], input[type="submit"]') ? element.value : hasWords(element);
         if (!words) return true;
         var box = element.getBoundingClientRect();
         if (!box.width || !box.height) return false;
         var color = rgb(getComputedStyle(element).color);
-        var ground = null;
+        if (!color || !ours.bg) return true;
+        var layers = [];
         for (var up = element; up && up !== document.documentElement; up = up.parentElement) {
             var style = getComputedStyle(up);
-            var fill = gradient(style.backgroundImage);
-            if (!fill && style.backgroundImage !== 'none') return true;
-            fill = fill || rgb(style.backgroundColor);
-            if (fill && fill.a > 0.5) { ground = fill; break; }
+            var fill = rgb(style.backgroundColor);
+            var image = style.backgroundImage;
+            if (image.indexOf('url(') >= 0) {
+                // A picture drawn once over a colour of its own is an icon beside the words.
+                if (!(style.backgroundRepeat.indexOf('no-repeat') >= 0 && fill && fill.a > 0.9)) {
+                    if (light(color) < 0.2) element.classList.add('dv-halo');
+                    return true;
+                }
+            } else if (image !== 'none') {
+                var washed = wash(image);
+                if (washed) layers.push(washed);
+                if (washed && washed.a > 0.9) break;
+            }
+            if (fill && fill.a > 0) layers.push(fill);
+            if (fill && fill.a > 0.9) break;
         }
-        ground = ground || ours.bg;
-        if (!color || !ground) return true;
-        var a = light(color), b = light(ground);
+        var ground = layers.reduceRight(function (under, layer) { return over(layer, under); }, ours.bg);
+        var a = light(over(color, ground)), b = light(ground);
         var contrast = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
         if (near(ground, ours.accent)) {
             if (contrast < 3.5) element.classList.add('dv-dark');
@@ -282,7 +401,7 @@
         return true;
     }
 
-    var FIELDS = 'textarea, input[type="text"], input[type="search"], input[type="email"], input[type="number"], input[type="password"]';
+    var FIELDS = 'textarea, input[type="text"], input[type="search"], input[type="email"], input[type="number"], input[type="password"], input[type="tel"], input[type="url"], input:not([type])';
 
     // A field inside one frame or two: the outer of them is made the field's one shape.
     function field(element) {
@@ -331,13 +450,15 @@
 
     // Under a status or a comment Steam strews a smiley, "Post" and a game to link: one row of them.
     function composer(area) {
+        // A comment's field is dressed by the sheet alone: its buttons come only once it is written in.
+        if (area.classList.contains('commentthread_textarea')) return;
         var home = null;
         for (var up = area.parentElement, depth = 0; up && up !== document.body && depth < 5; up = up.parentElement, depth++) {
             if (up.querySelectorAll('textarea').length > 1) return;
             if (up.querySelector('.emoticon_button')) { home = up; break; }
         }
         if (!home || home.classList.contains('dv-composer')) return;
-        var found = Array.prototype.filter.call(home.querySelectorAll('.emoticon_button, button, select, input[type="submit"], a[class*="btn"], a.dv-pill, div.dv-pill'), function (element) {
+        var found = Array.prototype.filter.call(home.querySelectorAll('.emoticon_button, button, select, .dselect_container, input[type="submit"], a[class*="btn"], a.dv-pill, div.dv-pill'), function (element) {
             return element.getBoundingClientRect().width > 0;
         });
         var controls = found.filter(function (element) {
@@ -438,13 +559,13 @@
         // So many at a time; what is left over is taken up by the next pass.
         for (var i = 0; i < all.length && fresh.length < 6000; i++) {
             var element = all[i];
-            if (element === style) continue;
+            if (element === style || element.id === 'dv-next') continue;
             if (seen.has(element)) {
                 if (seen.get(element) === element.getAttribute('class')) continue;
                 // Steam has changed its state: dressed anew. Forgotten first, so that taking the marks
                 // off does not call for one more pass.
                 seen.delete(element);
-                element.classList.remove('dv-pill', 'dv-paint', 'dv-go', 'dv-light', 'dv-dark', 'dv-card', 'dv-inner', 'dv-ground', 'dv-round');
+                element.classList.remove('dv-pill', 'dv-paint', 'dv-go', 'dv-light', 'dv-dark', 'dv-halo', 'dv-card', 'dv-inner', 'dv-ground', 'dv-round');
             }
             var done = true;
             if (element.matches(FIELDS)) done = field(element);
@@ -460,7 +581,9 @@
         if (/^\/account\/?$|^\/account\//.test(path)) sections();
         if (/^\/news\b/.test(path)) newsbar();
         searches();
+        onward();
         tables();
+        spill();
         gaps();
         if (/^\/points\b/.test(path)) shelves();
     }
@@ -474,8 +597,75 @@
         });
     }
 
-    // In the queue of recommendations, a swipe to the left goes on to the next game, as Steam's own
-    // button under the game does.
+    // What leads on in the queue of recommendations. A game's page has Steam's button, which submits
+    // a form. The newer queue lies over a page of the store, known by the link in it, and goes on by
+    // the right arrow of a keyboard.
+    var TRIGGER = '.btn_next_in_queue_trigger', FORM = '#next_in_queue_form', OVERLAY = '[role="dialog"] a[href*="dq=widget"]';
+
+    var DIALOG = '[role="dialog"], [aria-modal="true"], .newmodal';
+
+    function onScreen(element) {
+        var box = element.getBoundingClientRect();
+        return box.width > 0 && box.height > 0 && box.bottom > 0 && box.top < window.innerHeight && box.right > 0 && box.left < window.innerWidth
+            && (!element.checkVisibility || element.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+    }
+
+    // What "Next" would lead on in now: the queue lying over the page, or the page's own. Nothing
+    // while any other window is open, where a tap meant for it must not lead away.
+    function wayOn() {
+        var dialogs = Array.prototype.filter.call(document.querySelectorAll(DIALOG), onScreen);
+        var link = document.querySelector(OVERLAY);
+        var over = link && link.closest('[role="dialog"]');
+        if (dialogs.indexOf(over) < 0) over = null;
+        var other = dialogs.some(function (dialog) { return !over || !over.contains(dialog) && !dialog.contains(over); });
+        if (other) return null;
+        if (over) return { over: over };
+        var trigger = document.querySelector(TRIGGER), form = document.querySelector(FORM);
+        return trigger || form ? { trigger: trigger, form: form } : null;
+    }
+
+    function goOn() {
+        var way = wayOn();
+        if (!way) return;
+        if (way.over) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', bubbles: true }));
+        else if (way.trigger) way.trigger.click();
+        else way.form.submit();
+    }
+
+    // "Next" at the foot of the screen, in reach wherever Steam has put its own. The queue lying
+    // over the page ends above it.
+    var looking = 0;
+    function onward() {
+        var way = wayOn();
+        var next = document.getElementById('dv-next');
+        var over = way && way.over;
+        if (over && !over.classList.contains('dv-over-next')) over.classList.add('dv-over-next');
+        document.documentElement.classList.toggle('dv-queued', !!way);
+        // Windows are also shown and hidden by their style alone, which nothing else here watches.
+        if (!looking && document.querySelector([TRIGGER, FORM, OVERLAY].join())) looking = setInterval(onward, 500);
+        if (!way) {
+            if (next) next.hidden = true;
+            return;
+        }
+        if (next) {
+            next.hidden = false;
+            return;
+        }
+        next = document.createElement('button');
+        next.id = 'dv-next';
+        next.type = 'button';
+        // Steam's own word, which is in the player's language.
+        var word = document.querySelector('.next_in_queue_content span');
+        next.textContent = ((word ? word.textContent.trim() : '') + ' \u2192').trim();
+        next.setAttribute('aria-label', 'Next');
+        next.addEventListener('click', function (event) {
+            event.stopPropagation();
+            goOn();
+        });
+        document.body.appendChild(next);
+    }
+
+    // A swipe to the left goes on as well.
     function queue() {
         var from = null;
         function sideways(element) {
@@ -490,15 +680,14 @@
             from = event.touches.length === 1 && !sideways(event.target) ? { x: touch.clientX, y: touch.clientY, at: Date.now() } : null;
         }, { passive: true });
         document.addEventListener('touchend', function (event) {
-            var form = document.querySelector('#next_in_queue_form');
-            if (!from || !form) return;
+            // The queue over the page follows the finger itself.
+            var way = from && wayOn();
+            if (!way || way.over) return;
             var touch = event.changedTouches[0];
             var dx = touch.clientX - from.x, dy = touch.clientY - from.y;
             if (dx > -90 || Math.abs(dy) > -dx / 2 || Date.now() - from.at > 700) return;
             from = null;
-            var next = document.querySelector('.btn_next_in_queue');
-            if (next) next.click();
-            else form.submit();
+            goOn();
         }, { passive: true });
     }
 
@@ -519,19 +708,6 @@
         watched(function () {
             unhead();
             menus();
-            frames();
-        });
-    }
-
-    // Frames to drag friends and files into: there is no dragging on a phone.
-    var looked = new WeakSet();
-    function frames() {
-        Array.prototype.forEach.call(document.querySelectorAll('.friendsListContainer div, .chatDialogs div'), function (element) {
-            if (looked.has(element) || !element.offsetHeight) return;
-            looked.add(element);
-            if (getComputedStyle(element).borderTopStyle === 'dashed' && !element.querySelector('.friend, .ChatRoomListGroupItem, textarea, button')) {
-                element.classList.add('dv-gone');
-            }
         });
     }
 
@@ -588,7 +764,7 @@
     function inside(menu, both) {
         // The width of the screen, whatever a menu past its edge has made of the window's.
         var wide = Math.min(window.innerWidth, document.documentElement.clientWidth);
-        if (menu.offsetWidth >= wide) return;
+        // First the look, which holds it to the screen: only then is its size the one to place.
         menu.classList.add('dv-popup');
         var box = menu.getBoundingClientRect();
         var x = Math.max(8, Math.min(box.left, wide - box.width - 8));

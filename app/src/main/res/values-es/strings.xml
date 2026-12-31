@@ -273,8 +273,8 @@
     </string-array>
     <string-array name="screens">
         <item>Automática</item>
-        <item>Baja (540p)</item>
-        <item>Alta (1080p)</item>
+        <item>La mitad</item>
+        <item>Dos tercios</item>
         <item>Máxima</item>
         <item>800×600</item>
     </string-array>
@@ -344,6 +344,7 @@
     <string name="option_memory">Contador de memoria</string>
     <string name="option_memory_note">Memoria del teléfono en uso, en la esquina</string>
     <string name="menu_next_start">Se aplica en el próximo inicio del juego</string>
+    <string name="menu_live_resolution">Se aplica al momento. Si el juego no lo sigue, reinícialo</string>
     <string name="controls_note">Lo que se dibuja sobre el juego</string>
     <string name="touch_note">Lo que hace un dedo en la pantalla</string>
     <string name="option_program_note">Cámbialo si se abre un lanzador o nada</string>
@@ -365,7 +366,7 @@
     <string-array name="screen_notes">
         <item>La app elige según tu teléfono</item>
         <item>La más rápida</item>
-        <item>Nítida, pide un teléfono potente</item>
+        <item>Más nítida y aún rápida</item>
         <item>Toda la nitidez de la pantalla</item>
         <item>Para juegos antiguos</item>
     </string-array>
@@ -479,6 +480,10 @@
     <string name="chat_voice_input">Dictar</string>
     <string name="chat_listening">Escuchando…</string>
     <string name="chat_no_speech">El dictado no ha funcionado</string>
+    <string name="chat_no_recognizer">Este teléfono no tiene nada que convierta la voz en texto</string>
+    <string name="chat_recognizer_denied">La app de reconocimiento de voz no puede usar el micrófono</string>
+    <string name="chat_no_language">El dictado no conoce tu idioma</string>
+    <string name="chat_microphone_busy">El micrófono está ocupado</string>
     <string name="chat_heard_nothing">No se ha oído nada</string>
     <string-array name="chat_quick">
         <item>Sí</item>
@@ -513,7 +518,6 @@
     <string name="chat_save">Guardar</string>
     <string name="chat_saved">Guardado en tus imágenes</string>
     <string name="chat_not_saved">No se ha podido guardar</string>
-    <string name="chat_game_running">Cierra primero el juego abierto</string>
     <string name="steam_friends">Amigos</string>
     <string name="steam_mine">Lo mío</string>
     <string name="steam_voice">Chats de voz y de grupo</string>
@@ -618,6 +622,19 @@
     <string name="key_space">Espacio</string>
     <string name="stick_speed">Sensibilidad de los sticks</string>
     <string name="stick_speed_note">Cuanto más alta, más corto el recorrido</string>
+    <string name="stick_place">Posición del stick</string>
+    <string name="stick_place_note">Dónde está el centro de un stick en pantalla</string>
+    <string-array name="stick_places">
+        <item>Fijo en su sitio</item>
+        <item>Bajo el dedo</item>
+    </string-array>
+    <string-array name="stick_place_notes">
+        <item>El stick está donde lo ves</item>
+        <item>El stick va a tu dedo, lejos de los bordes de la pantalla</item>
+    </string-array>
+    <string name="dead_zone">Zona muerta del stick</string>
+    <string name="dead_zone_note">Movimiento del dedo cerca del centro que se ignora</string>
+    <string name="dead_zone_usual">Lo normal es 100 %</string>
     <string name="camera_speed">Velocidad de cámara</string>
     <string name="camera_speed_note">Rapidez con la que el stick derecho gira la cámara</string>
     <string name="mouse_speed">Velocidad del ratón</string>
@@ -736,6 +753,8 @@
     <string name="join_quit">Salir y unirse</string>
     <string name="other_running">%1$s está en marcha. ¿Salir e iniciar %2$s? Se perderá el progreso no guardado.</string>
     <string name="quit_and_start">Salir e iniciar</string>
+    <string name="close_and_continue">Cerrar y continuar</string>
+    <string name="close_and_continue_question">Hay un juego abierto. ¿Cerrarlo y continuar? Se perderá el progreso no guardado.</string>
     <string name="chat_connected">El chat está conectado</string>
     <string name="chat_turn_off">Desactivar</string>
     <string name="chat_not_sent">No enviado</string>
@@ -852,4 +871,12 @@
     <string name="own_install_question">El instalador se cerró. ¿Había terminado?</string>
     <string name="own_install_yes">Había terminado</string>
     <string name="own_install_no">No, deshacer</string>
+    <string name="survey_title">Recopilar páginas de Steam</string>
+    <string name="survey_note">Envía a los desarrolladores la estructura de las páginas de Steam, sin tus nombres ni textos</string>
+    <string name="survey_intro">La app abre las páginas de Steam una a una y no pulsa nada. Solo se guarda la estructura: los tipos de elementos, sus tamaños y la longitud de los textos, nunca nombres, palabras, imágenes, enlaces ni importes. Como al abrirlas tú, las notificaciones y los artículos nuevos cuentan como vistos. No se envía nada hasta que lo veas y pulses «Enviar».</string>
+    <string name="survey_start">Empezar</string>
+    <string name="survey_progress">Página %1$d de %2$d</string>
+    <string name="survey_ready">Páginas recopiladas: %1$d de %2$d, %3$s. Abajo está todo lo que se enviará.</string>
+    <string name="survey_nothing">No se pudo recopilar ninguna página. Comprueba internet e inténtalo de nuevo.</string>
+    <string name="survey_talking">Termina primero la llamada.</string>
 </resources>

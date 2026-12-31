@@ -273,8 +273,8 @@
     </string-array>
     <string-array name="screens">
         <item>Автоматически</item>
-        <item>540p</item>
-        <item>1080p</item>
+        <item>Половина</item>
+        <item>Две трети</item>
         <item>Родное</item>
         <item>800×600</item>
     </string-array>
@@ -344,6 +344,7 @@
     <string name="option_memory">Счётчик памяти</string>
     <string name="option_memory_note">Занятая память телефона в углу экрана</string>
     <string name="menu_next_start">Подействует при следующем запуске игры</string>
+    <string name="menu_live_resolution">Действует сразу. Если игра не подстроилась, перезапустите её</string>
     <string name="controls_note">Кнопки поверх игры</string>
     <string name="touch_note">Как касания управляют курсором</string>
     <string name="option_program_note">Смените, если открывается лаунчер или ничего</string>
@@ -357,15 +358,15 @@
     </string-array>
     <string-array name="preset_notes">
         <item>Настройки по умолчанию</item>
-        <item>540p, средние текстуры</item>
+        <item>Половина разрешения, средние текстуры</item>
         <item>Разрешение экрана, высокие текстуры</item>
-        <item>540p, лимит 30 FPS</item>
+        <item>Половина разрешения, лимит 30 FPS</item>
         <item>Без быстрой синхронизации: если игра зависает</item>
     </string-array>
     <string-array name="screen_notes">
         <item>Подбирается под устройство</item>
         <item>Максимальный FPS</item>
-        <item>Нужен мощный телефон</item>
+        <item>Чётче и всё ещё быстро</item>
         <item>Полное разрешение экрана</item>
         <item>Для старых игр, формат 4:3</item>
     </string-array>
@@ -479,6 +480,10 @@
     <string name="chat_voice_input">Диктовать</string>
     <string name="chat_listening">Слушаю…</string>
     <string name="chat_no_speech">Голосовой ввод не сработал</string>
+    <string name="chat_no_recognizer">На телефоне нет ничего, что превращает речь в текст</string>
+    <string name="chat_recognizer_denied">Приложению распознавания речи не разрешён микрофон</string>
+    <string name="chat_no_language">Голосовой ввод не знает ваш язык</string>
+    <string name="chat_microphone_busy">Микрофон занят</string>
     <string name="chat_heard_nothing">Ничего не слышно</string>
     <string-array name="chat_quick">
         <item>Да</item>
@@ -513,7 +518,6 @@
     <string name="chat_save">Сохранить</string>
     <string name="chat_saved">Сохранено в ваши изображения</string>
     <string name="chat_not_saved">Не удалось сохранить</string>
-    <string name="chat_game_running">Сначала закройте запущенную игру</string>
     <string name="steam_friends">Друзья</string>
     <string name="steam_mine">Моё</string>
     <string name="steam_voice">Голосовые и групповые чаты</string>
@@ -618,6 +622,19 @@
     <string name="key_space">Пробел</string>
     <string name="stick_speed">Чувствительность стиков</string>
     <string name="stick_speed_note">Чем выше, тем короче ход</string>
+    <string name="stick_place">Положение стика</string>
+    <string name="stick_place_note">Где находится середина стика на экране</string>
+    <string-array name="stick_places">
+        <item>Стик на месте</item>
+        <item>Под пальцем</item>
+    </string-array>
+    <string-array name="stick_place_notes">
+        <item>Стик там, где он нарисован</item>
+        <item>Стик появляется под пальцем, не у самых краёв экрана</item>
+    </string-array>
+    <string name="dead_zone">Мёртвая зона стика</string>
+    <string name="dead_zone_note">Движение пальца около середины, которое не считается</string>
+    <string name="dead_zone_usual">Обычный размер — 100 %</string>
     <string name="camera_speed">Скорость камеры</string>
     <string name="camera_speed_note">Как быстро правый стик поворачивает камеру</string>
     <string name="mouse_speed">Скорость мыши</string>
@@ -736,6 +753,8 @@
     <string name="join_quit">Выйти и присоединиться</string>
     <string name="other_running">Сейчас запущена %1$s. Выйти и запустить %2$s? Несохранённый прогресс пропадёт.</string>
     <string name="quit_and_start">Выйти и запустить</string>
+    <string name="close_and_continue">Закрыть и продолжить</string>
+    <string name="close_and_continue_question">Игра ещё открыта. Закрыть её и продолжить? Несохранённый прогресс пропадёт.</string>
     <string name="chat_connected">Чат на связи</string>
     <string name="chat_turn_off">Выключить</string>
     <string name="chat_not_sent">Не отправлено</string>
@@ -860,4 +879,12 @@
     <string name="memory_check_passed">Готово: телефон не выключился</string>
     <string name="memory_check_closed">В прошлый раз проверку закрыли до конца (Android или вы); телефон не перезагружался.</string>
     <string name="memory_check_went_off">В ПРОШЛЫЙ РАЗ ТЕЛЕФОН ВЫКЛЮЧИЛСЯ во время проверки.</string>
+    <string name="survey_title">Собрать страницы Steam</string>
+    <string name="survey_note">Отправляет разработчикам разметку страниц Steam без ваших имён и слов</string>
+    <string name="survey_intro">Приложение само открывает страницы Steam по очереди и ничего не нажимает. Сохраняется только разметка: виды элементов, их размеры и длина текстов. Имена, слова, картинки, ссылки и суммы не сохраняются. Как и при обычном открытии, уведомления и новые предметы будут отмечены просмотренными. Ничего не отправляется, пока вы не посмотрите и не нажмёте «Отправить».</string>
+    <string name="survey_start">Начать</string>
+    <string name="survey_progress">Страница %1$d из %2$d</string>
+    <string name="survey_ready">Собрано страниц: %1$d из %2$d, %3$s. Ниже всё, что будет отправлено.</string>
+    <string name="survey_nothing">Не удалось собрать ни одной страницы. Проверьте интернет и попробуйте ещё раз.</string>
+    <string name="survey_talking">Сначала завершите звонок.</string>
 </resources>

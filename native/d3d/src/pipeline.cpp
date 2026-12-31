@@ -16,7 +16,7 @@ Workers::Workers(std::function<void()> quiet) : quiet_(std::move(quiet)) {
     GetSystemInfo(&system);
     DWORD count = std::clamp<DWORD>(system.dwNumberOfProcessors / 3, 1, 3);
     for (DWORD i = 0; i < count; i++) {
-        HANDLE t = CreateThread(nullptr, 1 << 20, thread, this, 0, nullptr);
+        HANDLE t = startThread(thread, this, 1 << 20);
         if (!t) continue;
         SetThreadPriority(t, THREAD_PRIORITY_BELOW_NORMAL);
         threads_.push_back(t);

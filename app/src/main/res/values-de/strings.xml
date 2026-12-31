@@ -273,8 +273,8 @@
     </string-array>
     <string-array name="screens">
         <item>Automatisch</item>
-        <item>Niedrig (540p)</item>
-        <item>Hoch (1080p)</item>
+        <item>Halb</item>
+        <item>Zwei Drittel</item>
         <item>Maximal</item>
         <item>800×600</item>
     </string-array>
@@ -344,6 +344,7 @@
     <string name="option_memory">Speicheranzeige</string>
     <string name="option_memory_note">Belegter Speicher des Handys in der Ecke</string>
     <string name="menu_next_start">Gilt ab dem nächsten Start des Spiels</string>
+    <string name="menu_live_resolution">Gilt sofort. Ein Spiel, das nicht folgt, muss neu gestartet werden</string>
     <string name="controls_note">Was über dem Spiel eingeblendet wird</string>
     <string name="touch_note">Was ein Finger auf dem Bildschirm tut</string>
     <string name="option_program_note">Ändern, wenn ein Launcher oder nichts erscheint</string>
@@ -365,7 +366,7 @@
     <string-array name="screen_notes">
         <item>Die App wählt passend zum Handy</item>
         <item>Am schnellsten</item>
-        <item>Scharf, braucht ein starkes Handy</item>
+        <item>Schärfer, immer noch schnell</item>
         <item>Volle Schärfe des Bildschirms</item>
         <item>Für alte Spiele</item>
     </string-array>
@@ -479,6 +480,10 @@
     <string name="chat_voice_input">Diktieren</string>
     <string name="chat_listening">Ich höre…</string>
     <string name="chat_no_speech">Spracheingabe hat nicht geklappt</string>
+    <string name="chat_no_recognizer">Dieses Handy hat nichts, das Sprache in Text umwandelt</string>
+    <string name="chat_recognizer_denied">Die Spracherkennungs-App darf das Mikrofon nicht nutzen</string>
+    <string name="chat_no_language">Die Spracheingabe kennt deine Sprache nicht</string>
+    <string name="chat_microphone_busy">Das Mikrofon ist belegt</string>
     <string name="chat_heard_nothing">Nichts gehört</string>
     <string-array name="chat_quick">
         <item>Ja</item>
@@ -513,7 +518,6 @@
     <string name="chat_save">Speichern</string>
     <string name="chat_saved">In deinen Bildern gespeichert</string>
     <string name="chat_not_saved">Speichern fehlgeschlagen</string>
-    <string name="chat_game_running">Schließe zuerst das laufende Spiel</string>
     <string name="steam_friends">Freunde</string>
     <string name="steam_mine">Meins</string>
     <string name="steam_voice">Sprach- und Gruppenchats</string>
@@ -618,6 +622,19 @@
     <string name="key_space">Leertaste</string>
     <string name="stick_speed">Stick-Empfindlichkeit</string>
     <string name="stick_speed_note">Höher heißt kürzerer Weg</string>
+    <string name="stick_place">Position des Sticks</string>
+    <string name="stick_place_note">Wo die Mitte eines Sticks auf dem Bildschirm liegt</string>
+    <string-array name="stick_places">
+        <item>Bleibt an seinem Platz</item>
+        <item>Unter dem Finger</item>
+    </string-array>
+    <string-array name="stick_place_notes">
+        <item>Der Stick ist dort, wo du ihn siehst</item>
+        <item>Der Stick kommt zum Finger, mit Abstand zum Bildschirmrand</item>
+    </string-array>
+    <string name="dead_zone">Totzone der Sticks</string>
+    <string name="dead_zone_note">Fingerbewegung nahe der Mitte, die ignoriert wird</string>
+    <string name="dead_zone_usual">Normal sind 100 %</string>
     <string name="camera_speed">Kamerageschwindigkeit</string>
     <string name="camera_speed_note">Wie schnell der rechte Stick die Kamera dreht</string>
     <string name="mouse_speed">Mausgeschwindigkeit</string>
@@ -736,6 +753,8 @@
     <string name="join_quit">Beenden und beitreten</string>
     <string name="other_running">%1$s läuft gerade. Beenden und %2$s starten? Nicht gespeicherter Fortschritt geht verloren.</string>
     <string name="quit_and_start">Beenden und starten</string>
+    <string name="close_and_continue">Schließen und fortfahren</string>
+    <string name="close_and_continue_question">Ein Spiel ist noch offen. Schließen und fortfahren? Nicht gespeicherter Fortschritt geht verloren.</string>
     <string name="chat_connected">Chat ist verbunden</string>
     <string name="chat_turn_off">Ausschalten</string>
     <string name="chat_not_sent">Nicht gesendet</string>
@@ -852,4 +871,12 @@
     <string name="own_install_question">Das Installationsprogramm wurde geschlossen. War es fertig?</string>
     <string name="own_install_yes">War fertig</string>
     <string name="own_install_no">Nein, rückgängig</string>
+    <string name="survey_title">Steam-Seiten erfassen</string>
+    <string name="survey_note">Sendet den Entwicklern den Aufbau der Steam-Seiten, ohne deine Namen oder Texte</string>
+    <string name="survey_intro">Die App öffnet die Steam-Seiten nacheinander und drückt nichts. Gespeichert wird nur der Aufbau: Arten der Elemente, ihre Größen und die Länge der Texte, nie Namen, Wörter, Bilder, Links oder Beträge. Wie beim eigenen Öffnen gelten Benachrichtigungen und neue Gegenstände als gesehen. Nichts wird gesendet, bevor du es gesehen und auf „Senden“ getippt hast.</string>
+    <string name="survey_start">Starten</string>
+    <string name="survey_progress">Seite %1$d von %2$d</string>
+    <string name="survey_ready">Erfasste Seiten: %1$d von %2$d, %3$s. Unten steht alles, was gesendet wird.</string>
+    <string name="survey_nothing">Keine Seite konnte erfasst werden. Prüfe das Internet und versuche es erneut.</string>
+    <string name="survey_talking">Beende zuerst den Anruf.</string>
 </resources>

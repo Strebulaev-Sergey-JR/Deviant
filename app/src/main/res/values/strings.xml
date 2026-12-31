@@ -277,8 +277,8 @@
     </string-array>
     <string-array name="screens">
         <item>Automatic</item>
-        <item>540p</item>
-        <item>1080p</item>
+        <item>Half</item>
+        <item>Two thirds</item>
         <item>Native</item>
         <item>800×600</item>
     </string-array>
@@ -348,6 +348,7 @@
     <string name="option_memory">Memory counter</string>
     <string name="option_memory_note">Memory of the phone in use, in the corner</string>
     <string name="menu_next_start">Takes effect at the next start of the game</string>
+    <string name="menu_live_resolution">Applies at once. A game that does not follow needs a restart</string>
     <string name="meter_fps" translatable="false">FPS %1$d</string>
     <string name="controls_note">Buttons over the game</string>
     <string name="touch_note">How touches move the cursor</string>
@@ -362,15 +363,15 @@
     </string-array>
     <string-array name="preset_notes">
         <item>Default settings</item>
-        <item>540p, medium textures</item>
+        <item>Half resolution, medium textures</item>
         <item>Screen resolution, high textures</item>
-        <item>540p, 30 FPS limit</item>
+        <item>Half resolution, 30 FPS limit</item>
         <item>No fast synchronisation: if the game freezes</item>
     </string-array>
     <string-array name="screen_notes">
         <item>Chosen for this device</item>
         <item>Highest FPS</item>
-        <item>Needs a powerful phone</item>
+        <item>Sharper, still fast</item>
         <item>Full screen resolution</item>
         <item>For old games, 4:3</item>
     </string-array>
@@ -484,6 +485,10 @@
     <string name="chat_voice_input">Dictate</string>
     <string name="chat_listening">Listening…</string>
     <string name="chat_no_speech">Voice input did not work</string>
+    <string name="chat_no_recognizer">This phone has nothing that turns speech into text</string>
+    <string name="chat_recognizer_denied">The voice recognition app may not use the microphone</string>
+    <string name="chat_no_language">Voice input does not know your language</string>
+    <string name="chat_microphone_busy">The microphone is busy</string>
     <string name="chat_heard_nothing">Nothing was heard</string>
     <string-array name="chat_quick">
         <item>Yes</item>
@@ -518,7 +523,6 @@
     <string name="chat_save">Save</string>
     <string name="chat_saved">Saved to your pictures</string>
     <string name="chat_not_saved">Could not save</string>
-    <string name="chat_game_running">Close the running game first</string>
     <string name="steam_friends">Friends</string>
     <string name="steam_mine">Mine</string>
     <string name="steam_voice">Voice and group chats</string>
@@ -623,6 +627,19 @@
     <string name="key_space">Space</string>
     <string name="stick_speed">Stick sensitivity</string>
     <string name="stick_speed_note">The higher, the shorter the move</string>
+    <string name="stick_place">Stick position</string>
+    <string name="stick_place_note">Where the middle of an on-screen stick is</string>
+    <string-array name="stick_places">
+        <item>Stays in place</item>
+        <item>Under your finger</item>
+    </string-array>
+    <string-array name="stick_place_notes">
+        <item>The stick is where you see it</item>
+        <item>The stick comes to your finger, away from the screen edges</item>
+    </string-array>
+    <string name="dead_zone">Stick dead zone</string>
+    <string name="dead_zone_note">Finger movement near the middle that is ignored</string>
+    <string name="dead_zone_usual">The usual size is 100 %</string>
     <string name="camera_speed">Camera speed</string>
     <string name="camera_speed_note">How fast the right stick turns the camera</string>
     <string name="mouse_speed">Mouse speed</string>
@@ -741,6 +758,8 @@
     <string name="join_quit">Quit and join</string>
     <string name="other_running">%1$s is running. Quit it and start %2$s? Unsaved progress will be lost.</string>
     <string name="quit_and_start">Quit and start</string>
+    <string name="close_and_continue">Close and continue</string>
+    <string name="close_and_continue_question">A game is still open. Close it and continue? Unsaved progress will be lost.</string>
     <string name="chat_connected">Chat is connected</string>
     <string name="chat_turn_off">Turn off</string>
     <string name="chat_not_sent">Not sent</string>
@@ -868,4 +887,12 @@
     <string name="memory_check_passed">Done: the phone did not go off</string>
     <string name="memory_check_closed">Last time the check was closed before its end, by Android or by you; the phone did not restart.</string>
     <string name="memory_check_went_off">LAST TIME THE PHONE WENT OFF during the check.</string>
+    <string name="survey_title">Collect Steam pages</string>
+    <string name="survey_note">Sends the developers the layout of Steam’s pages, without your names or words</string>
+    <string name="survey_intro">The app opens Steam’s pages one by one and presses nothing. Only the layout is kept: the kinds of parts, their sizes and how long texts are, never names, words, pictures, links or amounts. As when you open them yourself, notifications and new items count as seen. Nothing is sent until you have seen it and pressed Send.</string>
+    <string name="survey_start">Start</string>
+    <string name="survey_progress">Page %1$d of %2$d</string>
+    <string name="survey_ready">Pages collected: %1$d of %2$d, %3$s. Below is everything that will be sent.</string>
+    <string name="survey_nothing">No page could be collected. Check the internet and try again.</string>
+    <string name="survey_talking">End the call first.</string>
 </resources>

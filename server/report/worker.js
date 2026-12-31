@@ -1,7 +1,7 @@
 // Takes a player's report from the app and files it as an issue, so that the player needs no account.
 // The token that may write issues stays here and never ships in the app.
 //
-// A picture or video comes first, one to a request at /file, and is kept as a file of a release in the
+// A picture, a video or a snapshot of pages comes first, one to a request at /file, and is kept as a file of a release in the
 // same private repository, a release for each month. The report then names the files it goes with.
 //
 // Setting up, once:
@@ -27,6 +27,8 @@ const KINDS = {
   'video/3gpp': '3gp',
   'video/quicktime': 'mov',
   'video/x-matroska': 'mkv',
+  // The layout of Steam's pages, which the app collects when asked to.
+  'application/gzip': 'gz',
 };
 // Only names that were made here are ever linked.
 const STORED = new RegExp(`^attachments-\\d{4}-\\d{2}/[0-9a-f-]{36}\\.(${Object.values(KINDS).join('|')})$`);

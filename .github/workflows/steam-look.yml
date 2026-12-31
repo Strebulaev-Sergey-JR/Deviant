@@ -16,6 +16,8 @@ jobs:
         with:
           persist-credentials: false
       - run: npm install --no-save playwright@1.49.1 && npx playwright install --with-deps chromium
+      # Nothing of the player may be in a snapshot of pages; needs no browser.
+      - run: node tests/steam/dump.js
       - run: node tests/steam/look.js results
       # The first screens of all pages on one sheet, as they came and as they are dressed.
       - if: always()

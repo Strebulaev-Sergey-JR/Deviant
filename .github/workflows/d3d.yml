@@ -2,9 +2,9 @@
 name: d3d
 on:
   pull_request:
-    paths: [native/d3d/**, tools/d3d.sh, .github/workflows/d3d.yml]
+    paths: [native/d3d/**, native/wine/native-direct3d.patch, tools/d3d.sh, .github/workflows/d3d.yml]
   push:
-    paths: [native/d3d/**, tools/d3d.sh, .github/workflows/d3d.yml]
+    paths: [native/d3d/**, native/wine/native-direct3d.patch, tools/d3d.sh, .github/workflows/d3d.yml]
   # The drawing takes longer than a change may wait for: it is drawn when this is asked for.
   workflow_dispatch:
 permissions:
@@ -411,9 +411,65 @@ jobs:
             [ $turn = 2 ] || grep -qE 'shrunk [1-9]' store/state
           done
 
-  # As on a phone: an ARM processor, the libraries built for it, and the program translated by FEX.
+  # The part of Wine that finds the engine of 32-bit games, which no released Wine looks for.
+  wow64:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      WINE: hangover-11.16
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: built
+        uses: actions/cache@v6
+        with:
+          path: wow64.dll
+          key: wow64-${{ env.WINE }}-${{ hashFiles('native/wine/native-direct3d.patch') }}
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          eval "$(grep -E '^TOOLCHAIN(_SHA256)?=' tools/d3d.sh)"
+          curl -fsSL --retry 5 --retry-all-errors -o toolchain.tar.xz "https://github.com/mstorsjo/llvm-mingw/releases/download/20260721/$TOOLCHAIN.tar.xz"
+          echo "$TOOLCHAIN_SHA256  toolchain.tar.xz" | sha256sum -c -
+          tar -xJf toolchain.tar.xz
+          export PATH="$PWD/$TOOLCHAIN/bin:$PATH"
+          sudo apt-get update -qq && sudo apt-get install -qq -y flex bison
+          git init -q wine && cd wine
+          git fetch -q --depth 1 https://github.com/AndreRH/wine "refs/tags/$WINE" && git checkout -q FETCH_HEAD
+          patch -p1 < ../native/wine/native-direct3d.patch
+          ./configure -q --enable-win64 --enable-archs=x86_64,aarch64 --without-x --without-freetype --disable-tests || { tail -n 40 config.log; exit 1; }
+          make -j"$(nproc)" dlls/wow64/aarch64-windows/wow64.dll > build.log 2>&1 || { tail -n 60 build.log; exit 1; }
+          cp dlls/wow64/aarch64-windows/wow64.dll ..
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wow64
+          path: wow64.dll
+
+  # Deviant's own translator, which most 32-bit games run with.
+  translator:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CPU_WORK: ${{ github.workspace }}/work
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          path: work/llvm-mingw-*
+          key: cpu-${{ hashFiles('tools/cpu.sh') }}
+      - run: tools/cpu.sh out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: translator
+          path: out
+
+  # As on a phone: an ARM processor, the libraries built for it, and the program translated.
   draw-on-arm:
-    needs: build
+    needs: [build, wow64, translator]
     if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
     strategy:
       fail-fast: false
@@ -422,7 +478,7 @@ jobs:
           - {program: x86_64, libraries: arm64ec, compiler: d3dcompiler_47.dll, hash: b1202611d2b455389e785d9a187db0538627113a}
           - {program: i386, libraries: i386, compiler: d3dcompiler_47_32.dll, hash: dbfe9cee5cba456b6fb507fa134914f0392a6c84}
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -432,6 +488,21 @@ jobs:
         with:
           name: d3d-${{ matrix.libraries }}
           path: libraries
+      - if: matrix.program == 'i386'
+        uses: actions/download-artifact@v8
+        with:
+          name: d3d-arm64ec
+          path: engine
+      - if: matrix.program == 'i386'
+        uses: actions/download-artifact@v8
+        with:
+          name: wow64
+          path: engine
+      - if: matrix.program == 'i386'
+        uses: actions/download-artifact@v8
+        with:
+          name: translator
+          path: engine
       - name: Install Wine with FEX and the software driver
         run: |
           curl -fsSL --retry 5 --retry-all-errors -o wine.tar \
@@ -442,6 +513,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends ./hangover-*.deb mesa-vulkan-drivers xvfb \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
           wine --version
+          echo WOW64="$(dpkg -L $(dpkg-query -W -f '${Package}\n' 'hangover*') | grep aarch64-windows/wow64.dll)" >> "$GITHUB_ENV"
       - name: Draw
         env:
           WINEDEBUG: -all
@@ -461,16 +533,84 @@ jobs:
           export DISPLAY=:9
           timeout 300 wineboot -i
           export GAMEDECK_TEST_VIDEO="$(winepath -w video.mp4 2> /dev/null)"
-          # Several times, since what goes wrong between threads does not do so each time.
-          for turn in 1 2 3 4; do
+          # Several times, since what goes wrong between threads does not do so each time. 32-bit programs
+          # begin with a Wine that knows nothing of the engine outside of the game, which then is in it.
+          turns='fex fex fex fex'
+          [ ${{ matrix.program }} = x86_64 ] || turns='fex-within own-within fex-outside own-outside fex-outside own-outside'
+          system="$HOME/.wine/drive_c/windows/system32"
+          [ ! -e ../engine/gamedeckcpu32.dll ] || cp ../engine/gamedeckcpu32.dll "$system/"
+          for turn in $turns; do
+            engine=
+            [[ $turn != *-within ]] || engine='drawn within the game'
+            if [[ $turn = *-outside ]]; then
+              engine="drawn by code of the phone's own processor"
+              if [ ! -e "$system/d3dnative.dll" ]; then
+                wineserver -k || true
+                sudo cp ../engine/wow64.dll "$WOW64"
+                cp ../engine/wow64.dll ../engine/aarch64-windows/d3dnative.dll "$system/"
+              fi
+            fi
+            export HODLL=libwow64fex.dll
+            [[ $turn != own-* ]] || export HODLL=gamedeckcpu32.dll
             WINEDEBUG=-all,+loaddll timeout 180 wine test.exe > out.log 2> wine.log || true
-            if ! grep -qE '^[1-9][0-9]* tests, 0 failed' out.log; then
-              echo "turn $turn"
+            if ! grep -qE '^[1-9][0-9]* tests, 0 failed' out.log || ! grep -q "$engine" wine.log; then
+              echo "$turn"
               cut -c 1-1000 out.log | head -n 400
               tail -n 60 wine.log
               exit 1
             fi
             grep -A 3 '^played_video' out.log
+            grep '^info: a frame took' out.log || true
             tail -n 1 out.log
           done
           grep -v '^$\|loaddll' wine.log | sort | uniq -c | sort -rn | head -n 40
+          [ ${{ matrix.program }} != x86_64 ] || exit 0
+          # What it costs, with the engine in the game and outside of it (the same Wine, only the engine's
+          # library taken away), in turns, so that a slow while of this machine is one for all. Five times
+          # each way, with all of the processor's cores and with two of them.
+          rm -f ../calls.txt
+          for cores in all two; do
+            pinned=
+            [ $cores = all ] || pinned='taskset -c 0,1'
+            # The server of this Wine, too, then runs on these cores only.
+            wineserver -k || true
+            for round in 1 2 3 4 5; do
+              for turn in fex-within own-within fex-outside own-outside; do
+                export HODLL=libwow64fex.dll engine='drawn within the game'
+                [[ $turn != own-* ]] || export HODLL=gamedeckcpu32.dll
+                [[ $turn != *-outside ]] || engine="drawn by code of the phone's own processor"
+                rm -f "$system/d3dnative.dll"
+                [[ $turn != *-outside ]] || cp ../engine/aarch64-windows/d3dnative.dll "$system/"
+                # One program for each Direct3D, so that the memory is that one's.
+                for test in many_objects nine_many_objects; do
+                  $pinned timeout 240 wine test.exe $test > out.log 2> wine.log || true
+                  if ! grep -q '^1 tests, 0 failed' out.log || ! grep -q "$engine" wine.log; then
+                    echo "$cores $turn $test"
+                    tail -n 40 out.log wine.log
+                    exit 1
+                  fi
+                  sed -n "s/^cost: /$cores;$turn;/p" out.log >> ../calls.txt
+                done
+              done
+            done
+          done
+          cat ../calls.txt
+          python3 - ../calls.txt <<'END' | tee -a "$GITHUB_STEP_SUMMARY"
+          import re, statistics, sys
+          turns = {}
+          for line in open(sys.argv[1]):
+              cores, turn, what, *values = [part.strip() for part in line.split(";")]
+              translator, engine = turn.split("-")
+              for value in values:
+                  name, number, unit = re.match(r"(.*) ([\d.]+) (ms|MB)$", value).groups()
+                  turns.setdefault((what, translator, cores, f"{name}, {unit}"), {}).setdefault(engine, []).append(float(number))
+          print("Middle of 5 (least to most). within: engine translated with the game; outside: engine of the phone's own processor.")
+          print("| Direct3D | translator | cores | what | within | outside | change |")
+          print("|---|---|---|---|---|---|---|")
+          shown = lambda t: "%.3f (%.3f to %.3f)" % (statistics.median(t), min(t), max(t))
+          for key in sorted(turns):
+              within, outside = turns[key]["within"], turns[key]["outside"]
+              before = statistics.median(within)
+              change = "%+.1f %%" % ((statistics.median(outside) / before - 1) * 100) if before else "-"
+              print("|", " | ".join((*key, shown(within), shown(outside), change)), "|")
+          END

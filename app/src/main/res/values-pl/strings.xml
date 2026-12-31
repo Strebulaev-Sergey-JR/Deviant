@@ -273,8 +273,8 @@
     </string-array>
     <string-array name="screens">
         <item>Automatycznie</item>
-        <item>Niska (540p)</item>
-        <item>Wysoka (1080p)</item>
+        <item>Połowa</item>
+        <item>Dwie trzecie</item>
         <item>Maksymalna</item>
         <item>800×600</item>
     </string-array>
@@ -344,6 +344,7 @@
     <string name="option_memory">Licznik pamięci</string>
     <string name="option_memory_note">Zajęta pamięć telefonu w rogu</string>
     <string name="menu_next_start">Zadziała przy następnym uruchomieniu gry</string>
+    <string name="menu_live_resolution">Działa od razu. Grę, która nie reaguje, trzeba uruchomić ponownie</string>
     <string name="controls_note">Co widać na tle gry</string>
     <string name="touch_note">Co robi palec na ekranie</string>
     <string name="option_program_note">Zmień, gdy otwiera się launcher lub nic</string>
@@ -365,7 +366,7 @@
     <string-array name="screen_notes">
         <item>Aplikacja dobierze do telefonu</item>
         <item>Najszybsza</item>
-        <item>Ostra, wymaga mocnego telefonu</item>
+        <item>Ostrzej i nadal szybko</item>
         <item>Pełna ostrość ekranu</item>
         <item>Dla starych gier</item>
     </string-array>
@@ -479,6 +480,10 @@
     <string name="chat_voice_input">Dyktuj</string>
     <string name="chat_listening">Słucham…</string>
     <string name="chat_no_speech">Pisanie głosowe nie zadziałało</string>
+    <string name="chat_no_recognizer">Ten telefon nie ma niczego, co zamienia mowę na tekst</string>
+    <string name="chat_recognizer_denied">Aplikacja rozpoznawania mowy nie może używać mikrofonu</string>
+    <string name="chat_no_language">Pisanie głosowe nie zna twojego języka</string>
+    <string name="chat_microphone_busy">Mikrofon jest zajęty</string>
     <string name="chat_heard_nothing">Nic nie było słychać</string>
     <string-array name="chat_quick">
         <item>Tak</item>
@@ -513,7 +518,6 @@
     <string name="chat_save">Zapisz</string>
     <string name="chat_saved">Zapisano w obrazach</string>
     <string name="chat_not_saved">Nie udało się zapisać</string>
-    <string name="chat_game_running">Najpierw zamknij uruchomioną grę</string>
     <string name="steam_friends">Znajomi</string>
     <string name="steam_mine">Moje</string>
     <string name="steam_voice">Czaty głosowe i grupowe</string>
@@ -618,6 +622,19 @@
     <string name="key_space">Spacja</string>
     <string name="stick_speed">Czułość drążków</string>
     <string name="stick_speed_note">Im wyższa, tym krótszy ruch</string>
+    <string name="stick_place">Położenie drążka</string>
+    <string name="stick_place_note">Gdzie jest środek drążka na ekranie</string>
+    <string-array name="stick_places">
+        <item>Zostaje na miejscu</item>
+        <item>Pod palcem</item>
+    </string-array>
+    <string-array name="stick_place_notes">
+        <item>Drążek jest tam, gdzie go widać</item>
+        <item>Drążek przychodzi pod palec, z dala od krawędzi ekranu</item>
+    </string-array>
+    <string name="dead_zone">Martwa strefa drążka</string>
+    <string name="dead_zone_note">Ruch palca blisko środka, który jest pomijany</string>
+    <string name="dead_zone_usual">Zwykły rozmiar to 100 %</string>
     <string name="camera_speed">Szybkość kamery</string>
     <string name="camera_speed_note">Jak szybko prawy drążek obraca kamerę</string>
     <string name="mouse_speed">Szybkość myszy</string>
@@ -736,6 +753,8 @@
     <string name="join_quit">Wyjdź i dołącz</string>
     <string name="other_running">Działa %1$s. Wyjść i uruchomić %2$s? Niezapisane postępy przepadną.</string>
     <string name="quit_and_start">Wyjdź i uruchom</string>
+    <string name="close_and_continue">Zamknij i kontynuuj</string>
+    <string name="close_and_continue_question">Gra jest nadal otwarta. Zamknąć ją i kontynuować? Niezapisane postępy przepadną.</string>
     <string name="chat_connected">Czat połączony</string>
     <string name="chat_turn_off">Wyłącz</string>
     <string name="chat_not_sent">Nie wysłano</string>
@@ -852,4 +871,12 @@
     <string name="own_install_question">Instalator został zamknięty. Czy skończył?</string>
     <string name="own_install_yes">Skończył</string>
     <string name="own_install_no">Nie, cofnij</string>
+    <string name="survey_title">Zbierz strony Steam</string>
+    <string name="survey_note">Wysyła twórcom układ stron Steam, bez twoich nazw i tekstów</string>
+    <string name="survey_intro">Aplikacja sama otwiera po kolei strony Steam i niczego nie naciska. Zapisywany jest tylko układ: rodzaje elementów, ich rozmiary i długość tekstów, nigdy nazwy, słowa, obrazy, linki ani kwoty. Tak jak przy zwykłym otwarciu, powiadomienia i nowe przedmioty zostaną uznane za przejrzane. Nic nie zostanie wysłane, dopóki tego nie zobaczysz i nie naciśniesz „Wyślij”.</string>
+    <string name="survey_start">Rozpocznij</string>
+    <string name="survey_progress">Strona %1$d z %2$d</string>
+    <string name="survey_ready">Zebrane strony: %1$d z %2$d, %3$s. Poniżej wszystko, co zostanie wysłane.</string>
+    <string name="survey_nothing">Nie udało się zebrać żadnej strony. Sprawdź internet i spróbuj ponownie.</string>
+    <string name="survey_talking">Najpierw zakończ rozmowę.</string>
 </resources>

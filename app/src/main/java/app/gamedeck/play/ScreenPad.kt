@@ -9,7 +9,6 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import kotlin.math.hypot
-import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -131,6 +130,9 @@ class ScreenPad(
     private val stickSpeed: Float,
     private val cameraSpeed: Float,
     private val presses: Presses,
+    private val stickPlace: StickPlace,
+    /** Times the usual: how far from the middle of a stick a finger still counts as resting. */
+    private val deadZone: Float,
 ) : PadBoard(context, layout) {
     /** What each finger is on, by its number: a button and maybe a second one, or a stick. */
     private val first = arrayOfNulls<PadPart>(FINGERS)
@@ -140,8 +142,7 @@ class ScreenPad(
     /** When the touch that is being dealt with happened. */
     private var happenedAt = 0L
     private var tapped = false
-    private var shapedX = 0f
-    private var shapedY = 0f
+    private val shaped = Stick()
 
     init {
         // A knob goes with its finger also beyond the edge of its stick.
@@ -216,8 +217,28 @@ class ScreenPad(
             return
         }
         part.finger = id
+        if (part.control.kind == Control.Kind.STICK) settleMiddle(part, x, y)
         steer(part, x, y)
     }
+
+    /** Where the middle of a stick is for as long as this finger holds it. */
+    private fun settleMiddle(part: PadPart, x: Float, y: Float) {
+        // Only the stick the finger would have had anyway comes to it: buttons and the game keep theirs.
+        val floats = stickPlace == StickPlace.FINGER && Stick.floats(x, y, width.toFloat(), height.toFloat(), edge)
+        part.floating = floats
+        part.midX = if (floats) x else (part.left + part.right) / 2f
+        part.midY = if (floats) y else (part.top + part.bottom) / 2f
+        if (floats) drawAround(part)
+    }
+
+    /** Draws a floating stick around its middle, out of the edges of the screen. */
+    private fun drawAround(part: PadPart) {
+        part.translationX = Stick.drawn(part.midX, part.width.toFloat(), width.toFloat(), edge) - (part.left + part.right) / 2f
+        part.translationY = Stick.drawn(part.midY, part.height.toFloat(), height.toFloat(), edge) - (part.top + part.bottom) / 2f
+    }
+
+    /** How near to an edge of the screen no floating stick comes. */
+    private val edge get() = ReadyPads.AWAY * look.unit
 
     private fun move(id: Int, x: Float, y: Float) {
         if (id >= FINGERS) return
@@ -349,25 +370,35 @@ class ScreenPad(
             return
         }
         val reach = part.width * (if (steer == Steer.RIGHT_STICK || steer == Steer.MOUSE) RIGHT_WAY else LEFT_WAY) / stickSpeed
-        // The stick stays in its place and its knob is under the finger.
-        val asideX = x - (part.left + part.right) / 2f
-        val asideY = y - (part.top + part.bottom) / 2f
+        var asideX = x - part.midX
+        var asideY = y - part.midY
+        if (part.floating) {
+            val pull = Stick.follow(asideX / reach, asideY / reach)
+            if (pull > 0f) {
+                part.midX += asideX * pull
+                part.midY += asideY * pull
+                asideX -= asideX * pull
+                asideY -= asideY * pull
+                drawAround(part)
+            }
+        }
         val dx = asideX / reach
         val dy = asideY / reach
         when (steer) {
             Steer.LEFT_STICK -> {
-                shape(dx, dy, LEFT_DEAD, LEFT_LEAST, 1f, 1f)
-                out.left(shapedX, shapedY)
+                shaped.shape(dx, dy, Stick.dead(LEFT_DEAD, stickSpeed, deadZone), LEFT_LEAST, 1f, 1f)
+                out.left(shaped.x, shaped.y)
             }
             Steer.RIGHT_STICK -> {
-                shape(dx, dy, RIGHT_DEAD, RIGHT_LEAST, RIGHT_CURVE, cameraSpeed)
-                out.right(shapedX, shapedY)
+                shaped.shape(dx, dy, Stick.dead(RIGHT_DEAD, stickSpeed, deadZone), RIGHT_LEAST, RIGHT_CURVE, cameraSpeed)
+                out.right(shaped.x, shaped.y)
             }
             Steer.MOUSE -> {
-                shape(dx, dy, RIGHT_DEAD, 0f, RIGHT_CURVE, 1f)
-                look(shapedX, shapedY)
+                shaped.shape(dx, dy, Stick.dead(RIGHT_DEAD, stickSpeed, deadZone), 0f, RIGHT_CURVE, 1f)
+                look(shaped.x, shaped.y)
             }
-            else -> turn(part, steer, dx, dy)
+            // A stick that holds keys down rests as much wider or narrower as the player asked.
+            else -> turn(part, steer, dx, dy, maxOf(LEAST_TURN, minOf(Stick.MOST_DEAD, TURN * deadZone)))
         }
         part.knobX = asideX
         part.knobY = asideY
@@ -375,10 +406,10 @@ class ScreenPad(
     }
 
     /** Holds down the keys of the direction a stick or a directional pad is pushed in. */
-    private fun turn(part: PadPart, steer: Steer, x: Float, y: Float) {
+    private fun turn(part: PadPart, steer: Steer, x: Float, y: Float, from: Float = TURN) {
         val far = hypot(x, y)
         var now = 0
-        if (far > TURN) {
+        if (far > from) {
             if (y < -far * SLANT) now = now or 1
             if (x > far * SLANT) now = now or 2
             if (y > far * SLANT) now = now or 4
@@ -398,22 +429,6 @@ class ScreenPad(
         }
     }
 
-    /** Nothing in the middle, then smoothly from [least] to everything, the same in every direction. */
-    private fun shape(x: Float, y: Float, rest: Float, least: Float, curve: Float, speed: Float) {
-        val far = hypot(x, y)
-        // A thumb at rest trembles as much on a quick stick as on a slow one.
-        val dead = minOf(MOST_DEAD, rest * stickSpeed)
-        if (far <= dead) {
-            shapedX = 0f
-            shapedY = 0f
-            return
-        }
-        val part = minOf(1f, (far - dead) / (1 - dead))
-        val strength = minOf(1f, least + (1 - least) * (if (curve == 1f) part else part.pow(curve)) * speed)
-        shapedX = x / far * strength
-        shapedY = y / far * strength
-    }
-
     /** The finger has left a stick or a directional pad. */
     private fun leave(part: PadPart) {
         val steer = part.steer
@@ -429,6 +444,9 @@ class ScreenPad(
             else -> Unit
         }
         part.finger = -1
+        part.floating = false
+        part.translationX = 0f
+        part.translationY = 0f
         part.knobX = 0f
         part.knobY = 0f
         part.invalidate()
@@ -497,12 +515,14 @@ class ScreenPad(
         /** Of that way, how much counts as resting. */
         const val LEFT_DEAD = 0.15f
         const val RIGHT_DEAD = 0.08f
-        const val MOST_DEAD = 0.5f
 
         /** What a stick begins with: games take less than about this for a worn stick at rest. */
         const val LEFT_LEAST = 0.22f
         const val RIGHT_LEAST = 0.12f
         const val RIGHT_CURVE = 1.5f
+
+        /** A stick that holds keys down with no dead zone still has this much, or a resting thumb would type. */
+        const val LEAST_TURN = 0.08f
 
         /** From where a direction counts, and how far from an axis its neighbour joins in. */
         const val TURN = 0.28f

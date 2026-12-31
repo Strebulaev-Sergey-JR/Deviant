@@ -5,9 +5,16 @@
 namespace gd {
 
 bool Vk::loadGlobal() {
+#ifdef GD_APART
+    // The loader brings in more of Windows than there may be on this side of a 32-bit program.
+    HMODULE loader = LoadLibraryA("winevulkan.dll");
+    const char* const first = "vk_icdGetInstanceProcAddr";
+#else
     HMODULE loader = LoadLibraryA("vulkan-1.dll");
+    const char* const first = "vkGetInstanceProcAddr";
+#endif
     if (!loader) return false;
-    GetInstanceProcAddr = reinterpret_cast<PFN_vkGetInstanceProcAddr>(reinterpret_cast<void*>(GetProcAddress(loader, "vkGetInstanceProcAddr")));
+    GetInstanceProcAddr = reinterpret_cast<PFN_vkGetInstanceProcAddr>(reinterpret_cast<void*>(GetProcAddress(loader, first)));
     if (!GetInstanceProcAddr) return false;
 #define X(name)                                                                               \
     name = reinterpret_cast<PFN_vk##name>(GetInstanceProcAddr(nullptr, "vk" #name));          \

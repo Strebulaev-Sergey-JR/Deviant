@@ -273,8 +273,8 @@
     </string-array>
     <string-array name="screens">
         <item>자동</item>
-        <item>낮음(540p)</item>
-        <item>높음(1080p)</item>
+        <item>절반</item>
+        <item>3분의 2</item>
         <item>최고</item>
         <item>800×600</item>
     </string-array>
@@ -344,6 +344,7 @@
     <string name="option_memory">메모리 표시</string>
     <string name="option_memory_note">사용 중인 휴대폰 메모리를 구석에 표시</string>
     <string name="menu_next_start">다음에 게임을 시작할 때 적용됩니다</string>
+    <string name="menu_live_resolution">바로 적용됩니다. 따라오지 않는 게임은 다시 시작하세요</string>
     <string name="controls_note">게임 위에 표시할 것</string>
     <string name="touch_note">화면에 손가락을 댔을 때의 동작</string>
     <string name="option_program_note">런처가 뜨거나 아무것도 안 뜨면 바꾸세요</string>
@@ -365,7 +366,7 @@
     <string-array name="screen_notes">
         <item>휴대폰에 맞춰 선택</item>
         <item>가장 빠름</item>
-        <item>선명, 좋은 휴대폰 필요</item>
+        <item>더 선명하면서도 빠름</item>
         <item>화면 그대로의 선명도</item>
         <item>옛날 게임용</item>
     </string-array>
@@ -479,6 +480,10 @@
     <string name="chat_voice_input">음성 입력</string>
     <string name="chat_listening">듣는 중…</string>
     <string name="chat_no_speech">음성 입력에 실패했습니다</string>
+    <string name="chat_no_recognizer">이 휴대전화에는 음성을 글로 바꾸는 기능이 없습니다</string>
+    <string name="chat_recognizer_denied">음성 인식 앱이 마이크를 사용할 수 없습니다</string>
+    <string name="chat_no_language">음성 입력이 사용 중인 언어를 지원하지 않습니다</string>
+    <string name="chat_microphone_busy">마이크가 사용 중입니다</string>
     <string name="chat_heard_nothing">아무 소리도 듣지 못했습니다</string>
     <string-array name="chat_quick">
         <item>네</item>
@@ -513,7 +518,6 @@
     <string name="chat_save">저장</string>
     <string name="chat_saved">사진에 저장했습니다</string>
     <string name="chat_not_saved">저장하지 못했습니다</string>
-    <string name="chat_game_running">먼저 실행 중인 게임을 종료하세요</string>
     <string name="steam_friends">친구</string>
     <string name="steam_mine">내 항목</string>
     <string name="steam_voice">음성 및 그룹 채팅</string>
@@ -618,6 +622,19 @@
     <string name="key_space">스페이스</string>
     <string name="stick_speed">스틱 감도</string>
     <string name="stick_speed_note">높을수록 짧게 움직여도 반응</string>
+    <string name="stick_place">스틱 위치</string>
+    <string name="stick_place_note">화면 스틱의 중심이 놓이는 곳</string>
+    <string-array name="stick_places">
+        <item>제자리에 고정</item>
+        <item>손가락 아래</item>
+    </string-array>
+    <string-array name="stick_place_notes">
+        <item>보이는 자리에서 조작</item>
+        <item>화면 가장자리를 피해 손가락 아래로 이동</item>
+    </string-array>
+    <string name="dead_zone">스틱 데드존</string>
+    <string name="dead_zone_note">중심 근처에서 무시하는 손가락 움직임</string>
+    <string name="dead_zone_usual">기본 크기는 100%입니다</string>
     <string name="camera_speed">카메라 속도</string>
     <string name="camera_speed_note">오른쪽 스틱으로 카메라가 도는 속도</string>
     <string name="mouse_speed">마우스 속도</string>
@@ -736,6 +753,8 @@
     <string name="join_quit">종료하고 참가</string>
     <string name="other_running">%1$s 이(가) 실행 중입니다. 종료하고 %2$s을(를) 시작할까요? 저장하지 않은 진행 상황은 사라집니다.</string>
     <string name="quit_and_start">종료하고 시작</string>
+    <string name="close_and_continue">종료하고 계속</string>
+    <string name="close_and_continue_question">게임이 아직 열려 있습니다. 종료하고 계속할까요? 저장하지 않은 진행 상황은 사라집니다.</string>
     <string name="chat_connected">채팅 연결됨</string>
     <string name="chat_turn_off">끄기</string>
     <string name="chat_not_sent">전송 안 됨</string>
@@ -852,4 +871,12 @@
     <string name="own_install_question">설치 프로그램이 닫혔습니다. 설치가 끝났었나요?</string>
     <string name="own_install_yes">끝났었습니다</string>
     <string name="own_install_no">아니요, 되돌리기</string>
+    <string name="survey_title">Steam 페이지 수집</string>
+    <string name="survey_note">이름이나 글 없이 Steam 페이지의 레이아웃을 개발자에게 보냅니다</string>
+    <string name="survey_intro">앱이 Steam 페이지를 하나씩 열며 아무것도 누르지 않습니다. 요소의 종류, 크기, 글의 길이 같은 레이아웃만 저장하고 이름, 단어, 사진, 링크, 금액은 저장하지 않습니다. 직접 열 때처럼 알림과 새 아이템은 확인한 것으로 처리됩니다. 내용을 보고 ‘보내기’를 누르기 전에는 아무것도 전송되지 않습니다.</string>
+    <string name="survey_start">시작</string>
+    <string name="survey_progress">%2$d페이지 중 %1$d번째</string>
+    <string name="survey_ready">수집한 페이지: %2$d개 중 %1$d개, %3$s. 아래가 전송될 전부입니다.</string>
+    <string name="survey_nothing">페이지를 하나도 수집하지 못했습니다. 인터넷을 확인하고 다시 시도하세요.</string>
+    <string name="survey_talking">먼저 통화를 종료하세요.</string>
 </resources>

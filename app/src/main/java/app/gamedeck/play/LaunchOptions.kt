@@ -72,7 +72,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         rows.group()
         pick(
             rows, R.drawable.ic_picture, R.string.option_screen, R.string.option_screen_note, R.array.screens, { it.screen.ordinal },
-            auto = { "${autoLines(activity)}p" },
+            auto = { activity.resources.getStringArray(R.array.screens)[autoScreen(activity).ordinal] },
         ) { settings.copy(screen = Screen.entries[it]) }
         pick(rows, R.drawable.ic_speed, R.string.option_frame_limit, R.string.option_frame_limit_note, R.array.frame_limits, { it.frameLimit.ordinal }) {
             settings.copy(frameLimit = FrameLimit.entries[it])
@@ -112,7 +112,13 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         pick(advanced, R.drawable.ic_touch, R.string.touch, R.string.touch_note, R.array.touch_modes, { it.touch.ordinal }) {
             settings.copy(touch = Touch.entries[it])
         }
+        pick(advanced, R.drawable.ic_stick, R.string.stick_place, R.string.stick_place_note, R.array.stick_places, { it.stickPlace.ordinal }) {
+            settings.copy(stickPlace = StickPlace.entries[it])
+        }
         speed(R.drawable.ic_stick, R.string.stick_speed, R.string.stick_speed_note, { it.stickSpeed }) { settings.copy(stickSpeed = it) }
+        advanced.action(R.drawable.ic_stick, R.string.dead_zone, R.string.dead_zone_note, value = { activity.getString(R.string.percent, settings.deadZone) }) {
+            chooseDeadZone(activity, activity.getString(R.string.dead_zone), settings.deadZone) { save(settings.copy(deadZone = it)) }
+        }
         speed(R.drawable.ic_camera, R.string.camera_speed, R.string.camera_speed_note, { it.cameraSpeed }) { settings.copy(cameraSpeed = it) }
         speed(R.drawable.ic_speed, R.string.mouse_speed, R.string.mouse_speed_note, { it.mouseSpeed }) { settings.copy(mouseSpeed = it) }
         val turns = Tilt.possible(activity)
@@ -288,8 +294,11 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         val field = EditText(activity).apply {
             setText(settings.arguments)
             setHint(R.string.arguments_hint)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            // Wraps a long hint and long arguments, while the keyboard is still that of one line.
+            val typed = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            inputType = typed or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            setRawInputType(typed)
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             setBackgroundResource(R.drawable.bg_input)
             minHeight = px(52)
             setPadding(px(20), px(12), px(20), px(12))
@@ -302,7 +311,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
         AlertDialog.Builder(activity)
             .setTitle(R.string.option_arguments)
             .setView(frame)
-            .setPositiveButton(R.string.save_typed) { _, _ -> save(settings.copy(arguments = field.text.toString().trim())) }
+            .setPositiveButton(R.string.save_typed) { _, _ -> save(settings.copy(arguments = field.text.toString().replace('\n', ' ').trim())) }
             .setNegativeButton(android.R.string.cancel, null)
             .showFullscreen()
     }
@@ -316,6 +325,7 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
             R.array.controls to R.array.control_notes,
             R.array.touch_modes to R.array.touch_notes,
             R.array.tilt_modes to R.array.tilt_notes,
+            R.array.stick_places to R.array.stick_place_notes,
         )
     }
 }

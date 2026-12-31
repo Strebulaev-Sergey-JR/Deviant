@@ -273,8 +273,8 @@
     </string-array>
     <string-array name="screens">
         <item>Автоматично</item>
-        <item>Низька (540p)</item>
-        <item>Висока (1080p)</item>
+        <item>Половина</item>
+        <item>Дві третини</item>
         <item>Максимальна</item>
         <item>800×600</item>
     </string-array>
@@ -344,6 +344,7 @@
     <string name="option_memory">Лічильник пам’яті</string>
     <string name="option_memory_note">Зайнята пам’ять телефона в кутку екрана</string>
     <string name="menu_next_start">Подіє під час наступного запуску гри</string>
+    <string name="menu_live_resolution">Діє одразу. Якщо гра не підлаштувалася, перезапустіть її</string>
     <string name="controls_note">Що намальовано поверх гри</string>
     <string name="touch_note">Що робить палець на екрані</string>
     <string name="option_program_note">Зміни, якщо відкривається лаунчер або нічого</string>
@@ -365,7 +366,7 @@
     <string-array name="screen_notes">
         <item>Застосунок обере під твій телефон</item>
         <item>Найшвидша</item>
-        <item>Чітко, потрібен потужний телефон</item>
+        <item>Чіткіше й досі швидко</item>
         <item>Повна чіткість екрана</item>
         <item>Для старих ігор</item>
     </string-array>
@@ -479,6 +480,10 @@
     <string name="chat_voice_input">Диктувати</string>
     <string name="chat_listening">Слухаю…</string>
     <string name="chat_no_speech">Голосове введення не спрацювало</string>
+    <string name="chat_no_recognizer">На телефоні немає нічого, що перетворює мовлення на текст</string>
+    <string name="chat_recognizer_denied">Застосунку розпізнавання мовлення не дозволено мікрофон</string>
+    <string name="chat_no_language">Голосове введення не знає вашої мови</string>
+    <string name="chat_microphone_busy">Мікрофон зайнятий</string>
     <string name="chat_heard_nothing">Нічого не чути</string>
     <string-array name="chat_quick">
         <item>Так</item>
@@ -513,7 +518,6 @@
     <string name="chat_save">Зберегти</string>
     <string name="chat_saved">Збережено у ваші зображення</string>
     <string name="chat_not_saved">Не вдалося зберегти</string>
-    <string name="chat_game_running">Спочатку закрийте запущену гру</string>
     <string name="steam_friends">Друзі</string>
     <string name="steam_mine">Моє</string>
     <string name="steam_voice">Голосові та групові чати</string>
@@ -618,6 +622,19 @@
     <string name="key_space">Пробіл</string>
     <string name="stick_speed">Чутливість стіків</string>
     <string name="stick_speed_note">Що вища, то коротший хід</string>
+    <string name="stick_place">Положення стіка</string>
+    <string name="stick_place_note">Де міститься середина стіка на екрані</string>
+    <string-array name="stick_places">
+        <item>Стік на місці</item>
+        <item>Під пальцем</item>
+    </string-array>
+    <string-array name="stick_place_notes">
+        <item>Стік там, де його намальовано</item>
+        <item>Стік з\'являється під пальцем, не біля самих країв екрана</item>
+    </string-array>
+    <string name="dead_zone">Мертва зона стіка</string>
+    <string name="dead_zone_note">Рух пальця біля середини, який не враховується</string>
+    <string name="dead_zone_usual">Звичайний розмір — 100 %</string>
     <string name="camera_speed">Швидкість камери</string>
     <string name="camera_speed_note">Як швидко правий стік повертає камеру</string>
     <string name="mouse_speed">Швидкість миші</string>
@@ -736,6 +753,8 @@
     <string name="join_quit">Вийти й приєднатися</string>
     <string name="other_running">Зараз запущена %1$s. Вийти й запустити %2$s? Незбережений прогрес пропаде.</string>
     <string name="quit_and_start">Вийти й запустити</string>
+    <string name="close_and_continue">Закрити й продовжити</string>
+    <string name="close_and_continue_question">Гра ще відкрита. Закрити її та продовжити? Незбережений прогрес буде втрачено.</string>
     <string name="chat_connected">Чат на зв’язку</string>
     <string name="chat_turn_off">Вимкнути</string>
     <string name="chat_not_sent">Не надіслано</string>
@@ -852,4 +871,12 @@
     <string name="own_install_question">Інсталятор закрито. Він устиг закінчити?</string>
     <string name="own_install_yes">Устиг</string>
     <string name="own_install_no">Ні, скасувати</string>
+    <string name="survey_title">Зібрати сторінки Steam</string>
+    <string name="survey_note">Надсилає розробникам розмітку сторінок Steam без ваших імен і слів</string>
+    <string name="survey_intro">Застосунок сам по черзі відкриває сторінки Steam і нічого не натискає. Зберігається лише розмітка: види елементів, їхні розміри та довжина текстів. Імена, слова, зображення, посилання й суми не зберігаються. Як і під час звичайного відкриття, сповіщення та нові предмети буде позначено переглянутими. Нічого не надсилається, доки ви не переглянете й не натиснете «Надіслати».</string>
+    <string name="survey_start">Почати</string>
+    <string name="survey_progress">Сторінка %1$d з %2$d</string>
+    <string name="survey_ready">Зібрано сторінок: %1$d з %2$d, %3$s. Нижче все, що буде надіслано.</string>
+    <string name="survey_nothing">Не вдалося зібрати жодної сторінки. Перевірте інтернет і спробуйте ще раз.</string>
+    <string name="survey_talking">Спершу завершіть дзвінок.</string>
 </resources>

@@ -21,7 +21,7 @@ HRESULT setPrivate(PrivateData& data, REFGUID guid, const void* from, DWORD size
 }
 
 AlignedBytes alignedBytes(size_t size) {
-    auto p = static_cast<uint8_t*>(_aligned_malloc(size, 64));
+    auto p = static_cast<uint8_t*>(sharedMemory(size));
     if (p) memset(p, 0, size);
     return AlignedBytes(p);
 }

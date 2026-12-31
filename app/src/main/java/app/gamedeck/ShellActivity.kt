@@ -277,7 +277,9 @@ class ShellActivity : Activity() {
         asked = null
         intent.getStringExtra(EXTRA_TORRENT)?.let {
             intent.removeExtra(EXTRA_TORRENT)
-            return own.link(it)
+            // Another app may hand one over while a game waits behind this one.
+            if (GameActivity.running(this)) quitFor { own.link(it) } else own.link(it)
+            return
         }
         val appId = intent.getIntExtra(EXTRA_GAME, 0)
         if (appId == 0) return
@@ -404,8 +406,6 @@ class ShellActivity : Activity() {
         val said = runCatching { ran.readText() }.getOrNull() ?: return null
         return (said.substringBefore('\n').toIntOrNull() ?: return null) to said.substringAfter('\n')
     }
-
-    private fun returnToGame() = startActivity(Intent(this, GameActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
 
     private fun showTalk() {
         val frame = FrameLayout(this)
@@ -719,7 +719,7 @@ class ShellActivity : Activity() {
 
     private fun openSteam() {
         // One game at a time: what runs is gone back to, or has to be closed first.
-        waitingGame()?.let { return if (it.first == 0) returnToGame() else quitFor(it.second, "Steam", ::openSteam) }
+        waitingGame()?.let { return if (it.first == 0) returnToGame() else startInstead(it.second, "Steam", ::openSteam) }
         if (!Phone.canPlay) {
             notice(getString(Phone.verdict))
             return
@@ -759,7 +759,7 @@ class ShellActivity : Activity() {
     private fun join(game: Game, connect: String) {
         // One that already runs would only come back to the front, without what takes it to the friend.
         if (!GameActivity.running(this)) return launch(game, connect)
-        val running = waitingGame() ?: return toast(R.string.chat_game_running)
+        val running = waitingGame() ?: return quitFor { launch(game, connect) }
         val same = running.first == game.appId
         val dialog = AlertDialog.Builder(this)
             .setMessage(
@@ -773,14 +773,8 @@ class ShellActivity : Activity() {
     }
 
     /** Offers to close [running] so that [next] can start. */
-    private fun quitFor(running: String, next: String, then: () -> Unit) {
-        AlertDialog.Builder(this)
-            .setMessage(getString(R.string.other_running, running, next))
-            .setPositiveButton(R.string.quit_and_start) { _, _ -> quitThen(then) }
-            .setNeutralButton(R.string.game_return_action) { _, _ -> returnToGame() }
-            .setNegativeButton(android.R.string.cancel, null)
-            .showFullscreen()
-    }
+    private fun startInstead(running: String, next: String, then: () -> Unit) =
+        quitFor(getString(R.string.other_running, running, next), R.string.quit_and_start, then)
 
     private fun askToQuit() {
         AlertDialog.Builder(this)
@@ -790,26 +784,9 @@ class ShellActivity : Activity() {
             .showFullscreen()
     }
 
-    /** Has the running game close itself, saves and all, and runs [done] once its process is gone. */
-    private fun quitThen(done: () -> Unit) {
-        startActivity(
-            Intent(this, GameActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT).putExtra(EXTRA_QUIT, true),
-        )
-        fun look(left: Int) {
-            window.decorView.postDelayed({
-                when {
-                    isDestroyed -> Unit
-                    !GameActivity.running(this) -> done()
-                    left > 0 -> look(left - 1)
-                }
-            }, 1000)
-        }
-        look(QUIT_PATIENCE)
-    }
-
     private fun launch(game: Game, join: String) {
         waitingGame()?.let {
-            return if (it.first == game.appId && join.isEmpty()) returnToGame() else quitFor(it.second, game.name) { launch(game, join) }
+            return if (it.first == game.appId && join.isEmpty()) returnToGame() else startInstead(it.second, game.name) { launch(game, join) }
         }
         if (!Phone.canPlay) {
             notice(getString(Phone.verdict))
@@ -871,7 +848,7 @@ class ShellActivity : Activity() {
     /** Signs out of Steam. What the other stores have stays. */
     private fun signOut() {
         // A game set aside still plays under this account.
-        if (GameActivity.running(this)) return toast(R.string.chat_game_running)
+        if (GameActivity.running(this)) return quitFor { signOut() }
         val others = StoreAccounts.any(this)
         dropDownloads(Store.STEAM)
         Voice.leave(this)
@@ -917,7 +894,7 @@ class ShellActivity : Activity() {
     /** Signs out of one store: only its games and its line go. */
     private fun disconnect(gone: Store) {
         if (gone == Store.STEAM) return signOut()
-        if (GameActivity.running(this)) return toast(R.string.chat_game_running)
+        if (GameActivity.running(this)) return quitFor { disconnect(gone) }
         dropDownloads(gone)
         StoreAccounts.clear(this, gone)
         StoreLibrary.clear(this, gone)
@@ -940,7 +917,7 @@ class ShellActivity : Activity() {
 
     /** A new sign-in where Steam refuses the saved one: unlike signing out, the queue and the library stay. */
     private fun signInAgain() {
-        if (GameActivity.running(this)) return toast(R.string.chat_game_running)
+        if (GameActivity.running(this)) return quitFor { signInAgain() }
         DownloadService.pause(this, forget = true, resumable = true)
         heldDownload = null
         Voice.leave(this)
@@ -980,7 +957,6 @@ class ShellActivity : Activity() {
         const val EXTRA_QUIT = "quit"
         private const val EXTRA_JOIN_GAME = "join_game"
         private const val EXTRA_JOIN_CONNECT = "join_connect"
-        private const val QUIT_PATIENCE = 60
         private const val TAB = "tab"
         private const val OPENED = "opened"
         private const val STEAM = "steam"

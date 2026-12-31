@@ -1,5 +1,7 @@
 #include "meter.h"
 
+#include "apart.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -54,7 +56,7 @@ bool start(LPTHREAD_START_ROUTINE what) {
     // The library has to stay for as long as the thread does.
     HMODULE self;
     if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<const char*>(&beats), &self)) return false;
-    const HANDLE thread = CreateThread(nullptr, 64 << 10, what, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
+    const HANDLE thread = startThread(what, nullptr, 64 << 10);
     if (thread) CloseHandle(thread);
     return thread;
 }

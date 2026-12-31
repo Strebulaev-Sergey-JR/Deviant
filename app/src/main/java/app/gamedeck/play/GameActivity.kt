@@ -1,6 +1,9 @@
 package app.gamedeck.play
 
 import app.gamedeck.local.ImportJob
+import app.gamedeck.local.ImportService
+import app.gamedeck.local.ImportTransfer
+import app.gamedeck.local.Installation
 import app.gamedeck.local.OwnRules
 import app.gamedeck.Look
 import android.Manifest
@@ -43,6 +46,7 @@ import android.widget.TextView
 import android.window.OnBackInvokedDispatcher
 import app.amphora.sdk.internal.driver.WineDriver
 import app.gamedeck.CSharp
+import app.gamedeck.DownloadQueue
 import app.gamedeck.DownloadService
 import app.gamedeck.Explained
 import app.gamedeck.Game
@@ -51,6 +55,7 @@ import app.gamedeck.Images
 import app.gamedeck.Language
 import app.gamedeck.LogFile
 import app.gamedeck.Memory
+import app.gamedeck.Phone
 import app.gamedeck.R
 import app.gamedeck.Ready
 import app.gamedeck.Savings
@@ -323,6 +328,7 @@ class GameActivity : Activity(), Desktop.Events {
                 wine = windows(emptyMap())
                 // Whatever an earlier game left running would hold on to the old desktop.
                 wine.stop()
+                if (!installing) Installation.seal(this)
                 Savings.tidy(this)
                 // The trial of the hosted library, where it is asked for and can be.
                 val why = if (trialHost) SteamHost.whyNot(this, wine) else null
@@ -509,15 +515,7 @@ class GameActivity : Activity(), Desktop.Events {
         val (width, height) = screenSize()
         // Few lines, so that an installer's buttons are large enough to be hit.
         if (installing) return (INSTALL_LINES.toFloat() * width / height / 8).roundToInt() * 8 to INSTALL_LINES
-        val lines = when (settings.screen) {
-            Screen.AUTO -> autoLines(this)
-            Screen.LOW -> 540
-            Screen.HIGH -> 1080
-            Screen.NATIVE -> height
-            Screen.CLASSIC -> return 800 to 600
-        }.coerceAtMost(height)
-        // The screen's own shape, in steps that every video mode accepts.
-        return (lines.toFloat() * width / height / 8).roundToInt() * 8 to lines
+        return pictureSize(width, height, settings.screen, Phone.olderChip)
     }
 
     private val rate by lazy { Rate(this, settings.frameLimit) }
@@ -617,7 +615,9 @@ class GameActivity : Activity(), Desktop.Events {
         override fun run() {
             val manager = getSystemService(ActivityManager::class.java)
             @Suppress("DEPRECATION")
-            val busy = manager.getRunningServices(Int.MAX_VALUE).any { it.service.className in LIBRARY_SERVICES }
+            // A game being added stops while one is played, unless the player wants downloads to go on then.
+            val keep = if (DownloadQueue.duringGames(this@GameActivity)) LIBRARY_SERVICES + IMPORT_SERVICES else LIBRARY_SERVICES
+            val busy = manager.getRunningServices(Int.MAX_VALUE).any { it.service.className in keep }
             if (busy || !visible) {
                 // A download that makes way for the game takes a moment to stop.
                 root.postDelayed(this, if (shown) CLOSE_LIBRARY_AGAIN else CLOSE_LIBRARY_AFTER)
@@ -854,7 +854,7 @@ class GameActivity : Activity(), Desktop.Events {
             key = { action, code -> if (desktop.handle != 0) WineDriver.wine_keyboard_event(desktop.handle, action, code, 0) },
             mouse = pointer,
         )
-        val pad = ScreenPad(this, PadLayout.load(this, appId, asKeys), out, pointer, settings.stickSpeed / 100f, settings.cameraSpeed / 100f, presses)
+        val pad = ScreenPad(this, PadLayout.load(this, appId, asKeys), out, pointer, settings.stickSpeed / 100f, settings.cameraSpeed / 100f, presses, settings.stickPlace, settings.deadZone / 100f)
         screenPad = pad
         root.addView(pad, root.indexOfChild(pointer) + 1, FrameLayout.LayoutParams(-1, -1))
         if (settings.tilting != Tilting.OFF) tilt = Tilt(this, settings.tilting, asKeys, settings.cameraSpeed / 100f, out, pointer)
@@ -976,11 +976,34 @@ class GameActivity : Activity(), Desktop.Events {
     fun sendReport(note: String = "") = Report.send(this, title(), note)
 
     fun change(next: GameSettings) {
+        val resized = next.screen != settings.screen
         settings = next
         next.save(this, appId)
         gamepads?.set(next)
         showControls()
         meter?.show()
+        if (resized) resize()
+    }
+
+    /** Whether another resolution shows without the game being started anew. */
+    val resizes get() = shown && !installing && ::wine.isInitialized && wine.resizes
+
+    private val resizing = Any()
+
+    /** Gives the running desktop the size now chosen; what is drawn and touched follows [desktopResized]. */
+    private fun resize() {
+        if (!resizes) return
+        Thread({
+            // One after another, so that the last choice is the one that stays.
+            synchronized(resizing) {
+                val (width, height) = desktopSize()
+                try {
+                    if (!wine.resize(width, height)) Log.w(TAG, "the desktop did not take ${width}x$height")
+                } catch (e: IOException) {
+                    Log.w(TAG, "could not change the size of the desktop", e)
+                }
+            }
+        }, "resize").start()
     }
 
     /** Over to the app, with the game waiting where it is, to be come back to. */
@@ -1166,6 +1189,7 @@ class GameActivity : Activity(), Desktop.Events {
     override fun onStart() {
         Flight.away = false
         super.onStart()
+        root.removeCallbacks(leftSpeaking)
         visible = true
         count()
         val returned = paused && shown
@@ -1192,6 +1216,10 @@ class GameActivity : Activity(), Desktop.Events {
         super.onNewIntent(intent)
         social?.take(intent)
         if (visible) social?.shown()
+        // Test builds can have the resolution changed from outside, as the menu does it.
+        if (debuggable) intent.getStringExtra(EXTRA_SCREEN)?.let { name ->
+            Screen.entries.firstOrNull { it.name == name }?.let { change(settings.copy(screen = it)) }
+        }
         // Posted, so that the game is on view before it is ended.
         if (intent.getBooleanExtra(ShellActivity.EXTRA_QUIT, false)) root.post {
             if (desktop == null) cancelStart() else quit()
@@ -1200,7 +1228,7 @@ class GameActivity : Activity(), Desktop.Events {
 
     /** A photo chosen for a friend, or what is to go with a report. */
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        social?.picked(requestCode, data)
+        social?.picked(requestCode, resultCode, data)
         ReportDialog.picked(this, requestCode, resultCode, data)
     }
 
@@ -1215,6 +1243,8 @@ class GameActivity : Activity(), Desktop.Events {
         visible = false
         wasAway = true
         count()
+        // The system's window for speaking is part of the game: it stands over it for a few words.
+        val speaking = social?.speaking == true
         social?.hidden()
         screenPad?.release()
         tilt?.stop()
@@ -1222,12 +1252,19 @@ class GameActivity : Activity(), Desktop.Events {
         root.removeCallbacks(chordMenu)
         chordHeld = false
         editor?.save()
+        if (speaking) root.postDelayed(leftSpeaking, LONGEST_SPEAKING) else leaveStopped()
+        super.onStop()
+    }
+
+    private fun leaveStopped() {
         if (desktop != null && !isFinishing) {
             trial?.left()
             pause()
         }
-        super.onStop()
     }
+
+    /** Whoever left the phone from that window has left the game too. */
+    private val leftSpeaking = Runnable { if (!visible) leaveStopped() }
 
     private fun pause() {
         waitsForPlayer = false
@@ -1340,12 +1377,14 @@ class GameActivity : Activity(), Desktop.Events {
         private const val EXTRA_PROGRAM = "program"
         private const val EXTRA_VARIABLES = "variables"
         private const val EXTRA_LOOK = "look"
+        private const val EXTRA_SCREEN = "screen"
         private const val EXTRA_JOIN = "join"
         private const val EXTRA_INSTALL = "install"
         private const val EXTRA_INSTALL_ARGUMENTS = "install_arguments"
         private const val MSIEXEC = "C:\\windows\\system32\\msiexec.exe"
         private const val MICROPHONE_FOR_GAME = 10
         private const val MICROPHONE_WAIT = 30L
+        private const val LONGEST_SPEAKING = 60_000L
         private const val INSTALL_LINES = 600
 
         /** Memory seen by other threads in any order. */
@@ -1360,6 +1399,7 @@ class GameActivity : Activity(), Desktop.Events {
         private const val CLOSE_LIBRARY_AGAIN = 60_000L
         private const val LISTEN_AFTER = 5_000L
         private val LIBRARY_SERVICES = setOf(DownloadService::class.java.name, Voice::class.java.name)
+        private val IMPORT_SERVICES = setOf(ImportService::class.java.name, ImportTransfer::class.java.name)
         private const val REST_TIME = 2_000L
         private const val LONGEST_REST = 20_000L
         private const val LONGEST_RETURN = 4_000L

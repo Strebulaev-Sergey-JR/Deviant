@@ -273,8 +273,8 @@
     </string-array>
     <string-array name="screens">
         <item>自动</item>
-        <item>低（540p）</item>
-        <item>高（1080p）</item>
+        <item>二分之一</item>
+        <item>三分之二</item>
         <item>最高</item>
         <item>800×600</item>
     </string-array>
@@ -344,6 +344,7 @@
     <string name="option_memory">内存计数器</string>
     <string name="option_memory_note">在角落显示手机已用内存</string>
     <string name="menu_next_start">下次启动游戏时生效</string>
+    <string name="menu_live_resolution">立即生效。没有跟随变化的游戏需要重新启动</string>
     <string name="controls_note">游戏画面上显示什么</string>
     <string name="touch_note">手指在屏幕上的作用</string>
     <string name="option_program_note">弹出启动器或没反应时更换</string>
@@ -365,7 +366,7 @@
     <string-array name="screen_notes">
         <item>按手机自动选择</item>
         <item>最快</item>
-        <item>清晰，需要性能较好的手机</item>
+        <item>更清晰，依然流畅</item>
         <item>屏幕的完整清晰度</item>
         <item>适合老游戏</item>
     </string-array>
@@ -479,6 +480,10 @@
     <string name="chat_voice_input">语音输入</string>
     <string name="chat_listening">正在听…</string>
     <string name="chat_no_speech">语音输入失败</string>
+    <string name="chat_no_recognizer">这部手机没有可将语音转为文字的功能</string>
+    <string name="chat_recognizer_denied">语音识别应用无法使用麦克风</string>
+    <string name="chat_no_language">语音输入不支持你的语言</string>
+    <string name="chat_microphone_busy">麦克风正在被占用</string>
     <string name="chat_heard_nothing">没有听到声音</string>
     <string-array name="chat_quick">
         <item>好的</item>
@@ -513,7 +518,6 @@
     <string name="chat_save">保存</string>
     <string name="chat_saved">已保存到您的图片</string>
     <string name="chat_not_saved">无法保存</string>
-    <string name="chat_game_running">请先关闭正在运行的游戏</string>
     <string name="steam_friends">好友</string>
     <string name="steam_mine">我的</string>
     <string name="steam_voice">语音和群组聊天</string>
@@ -618,6 +622,19 @@
     <string name="key_space">空格</string>
     <string name="stick_speed">摇杆灵敏度</string>
     <string name="stick_speed_note">越高，所需移动越短</string>
+    <string name="stick_place">摇杆位置</string>
+    <string name="stick_place_note">屏幕摇杆中心所在的位置</string>
+    <string-array name="stick_places">
+        <item>固定不动</item>
+        <item>跟随手指</item>
+    </string-array>
+    <string-array name="stick_place_notes">
+        <item>摇杆就在显示的位置</item>
+        <item>摇杆移到手指下方，并避开屏幕边缘</item>
+    </string-array>
+    <string name="dead_zone">摇杆死区</string>
+    <string name="dead_zone_note">中心附近被忽略的手指移动</string>
+    <string name="dead_zone_usual">正常大小为 100%</string>
     <string name="camera_speed">视角速度</string>
     <string name="camera_speed_note">右摇杆转动视角的快慢</string>
     <string name="mouse_speed">鼠标速度</string>
@@ -736,6 +753,8 @@
     <string name="join_quit">退出并加入</string>
     <string name="other_running">%1$s 正在运行。退出并启动 %2$s？未保存的进度将丢失。</string>
     <string name="quit_and_start">退出并启动</string>
+    <string name="close_and_continue">关闭并继续</string>
+    <string name="close_and_continue_question">游戏仍在运行。关闭它并继续吗？未保存的进度将丢失。</string>
     <string name="chat_connected">聊天已连接</string>
     <string name="chat_turn_off">关闭</string>
     <string name="chat_not_sent">未发送</string>
@@ -852,4 +871,12 @@
     <string name="own_install_question">安装程序已关闭。安装完成了吗？</string>
     <string name="own_install_yes">已完成</string>
     <string name="own_install_no">未完成，撤销</string>
+    <string name="survey_title">收集 Steam 页面</string>
+    <string name="survey_note">把 Steam 页面的布局发送给开发者，不含你的名字和文字</string>
+    <string name="survey_intro">应用会逐个打开 Steam 页面，不会点击任何内容。只保留布局：元素种类、尺寸和文字长度，绝不保留名字、文字、图片、链接或金额。和你自己打开时一样，通知和新物品会标记为已查看。在你查看内容并点按“发送”之前，不会发送任何东西。</string>
+    <string name="survey_start">开始</string>
+    <string name="survey_progress">第 %1$d 页，共 %2$d 页</string>
+    <string name="survey_ready">已收集页面：%1$d/%2$d，%3$s。以下是将要发送的全部内容。</string>
+    <string name="survey_nothing">没有收集到任何页面。请检查网络后重试。</string>
+    <string name="survey_talking">请先结束通话。</string>
 </resources>

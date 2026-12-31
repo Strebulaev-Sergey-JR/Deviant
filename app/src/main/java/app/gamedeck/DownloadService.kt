@@ -800,7 +800,7 @@ fun Context.playingGame(): Int? {
  */
 fun Activity.download(appId: Int, name: String, bytes: Long = 0, check: Boolean = false) {
     // A game is not updated under its own feet.
-    if (playingGame() == appId) return toast(R.string.chat_game_running)
+    if (playingGame() == appId) return quitFor { download(appId, name, bytes, check) }
     if (Downloads.current?.let { it.busy && it.appId != appId } == true) {
         if (check) DownloadQueue.setCheck(this, appId, true)
         DownloadQueue.add(this, appId, name)

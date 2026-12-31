@@ -107,7 +107,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
 
-            <!-- What went wrong with speaking, over the line that is written in and not on it. -->
+            <!-- What went wrong with speaking. Moved into the conversation, above the line that is written in. -->
             <TextView
                 android:id="@+id/panel_said"
                 style="@style/Body"

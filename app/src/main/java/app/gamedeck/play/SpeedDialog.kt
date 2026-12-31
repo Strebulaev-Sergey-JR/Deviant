@@ -15,18 +15,28 @@ private const val SLOWEST = 50
 private const val FASTEST = 300
 private const val STEP = 5
 
+/** The same of the dead zone of the sticks, which may be none at all. */
+private const val NARROWEST = 0
+private const val WIDEST = 300
+
 /** A speed set with a slider; a gamepad moves it too. */
-fun chooseSpeed(activity: Activity, title: String, now: Int, done: (Int) -> Unit) {
+fun chooseSpeed(activity: Activity, title: String, now: Int, done: (Int) -> Unit) =
+    choosePercent(activity, title, now, SLOWEST, FASTEST, R.string.speed_usual, done)
+
+fun chooseDeadZone(activity: Activity, title: String, now: Int, done: (Int) -> Unit) =
+    choosePercent(activity, title, now, NARROWEST, WIDEST, R.string.dead_zone_usual, done)
+
+private fun choosePercent(activity: Activity, title: String, now: Int, least: Int, most: Int, usually: Int, done: (Int) -> Unit) {
     val said = TextView(activity).apply {
         setTextAppearance(R.style.Body)
         gravity = Gravity.CENTER
     }
     val bar = SeekBar(activity).apply {
-        max = (FASTEST - SLOWEST) / STEP
-        progress = (now.coerceIn(SLOWEST, FASTEST) - SLOWEST) / STEP
+        max = (most - least) / STEP
+        progress = (now.coerceIn(least, most) - least) / STEP
         contentDescription = title
     }
-    fun chosen() = SLOWEST + bar.progress * STEP
+    fun chosen() = least + bar.progress * STEP
     fun say() {
         said.text = activity.getString(R.string.percent, chosen())
     }
@@ -43,7 +53,7 @@ fun chooseSpeed(activity: Activity, title: String, now: Int, done: (Int) -> Unit
         addView(bar, LinearLayout.LayoutParams(-1, px(44)))
         val usual = TextView(activity).apply {
             setTextAppearance(R.style.Note)
-            setText(R.string.speed_usual)
+            setText(usually)
             gravity = Gravity.CENTER
         }
         addView(usual, LinearLayout.LayoutParams(-1, -2))

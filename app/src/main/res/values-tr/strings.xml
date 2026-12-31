@@ -273,8 +273,8 @@
     </string-array>
     <string-array name="screens">
         <item>Otomatik</item>
-        <item>Düşük (540p)</item>
-        <item>Yüksek (1080p)</item>
+        <item>Yarım</item>
+        <item>Üçte iki</item>
         <item>En yüksek</item>
         <item>800×600</item>
     </string-array>
@@ -344,6 +344,7 @@
     <string name="option_memory">Bellek göstergesi</string>
     <string name="option_memory_note">Kullanılan telefon belleği köşede</string>
     <string name="menu_next_start">Oyun bir sonraki açılışında geçerli olur</string>
+    <string name="menu_live_resolution">Hemen geçerli olur. Uymayan oyunu yeniden başlatın</string>
     <string name="controls_note">Oyunun üstünde ne çizileceği</string>
     <string name="touch_note">Ekrandaki parmağın ne yapacağı</string>
     <string name="option_program_note">Başlatıcı açılıyor veya hiçbir şey olmuyorsa değiştir</string>
@@ -365,7 +366,7 @@
     <string-array name="screen_notes">
         <item>Uygulama telefonuna göre seçer</item>
         <item>En hızlısı</item>
-        <item>Net, güçlü telefon ister</item>
+        <item>Daha net, yine hızlı</item>
         <item>Ekranın tam netliği</item>
         <item>Eski oyunlar için</item>
     </string-array>
@@ -479,6 +480,10 @@
     <string name="chat_voice_input">Sesle yaz</string>
     <string name="chat_listening">Dinliyorum…</string>
     <string name="chat_no_speech">Sesle yazma çalışmadı</string>
+    <string name="chat_no_recognizer">Bu telefonda konuşmayı yazıya çeviren bir şey yok</string>
+    <string name="chat_recognizer_denied">Ses tanıma uygulaması mikrofonu kullanamıyor</string>
+    <string name="chat_no_language">Sesle yazma dilinizi bilmiyor</string>
+    <string name="chat_microphone_busy">Mikrofon meşgul</string>
     <string name="chat_heard_nothing">Hiçbir şey duyulmadı</string>
     <string-array name="chat_quick">
         <item>Evet</item>
@@ -513,7 +518,6 @@
     <string name="chat_save">Kaydet</string>
     <string name="chat_saved">Resimlerinize kaydedildi</string>
     <string name="chat_not_saved">Kaydedilemedi</string>
-    <string name="chat_game_running">Önce açık oyunu kapatın</string>
     <string name="steam_friends">Arkadaşlar</string>
     <string name="steam_mine">Benim</string>
     <string name="steam_voice">Sesli ve grup sohbetleri</string>
@@ -618,6 +622,19 @@
     <string name="key_space">Boşluk</string>
     <string name="stick_speed">Çubuk hassasiyeti</string>
     <string name="stick_speed_note">Yükseldikçe daha kısa hareket yeter</string>
+    <string name="stick_place">Çubuğun yeri</string>
+    <string name="stick_place_note">Ekrandaki çubuğun merkezinin bulunduğu yer</string>
+    <string-array name="stick_places">
+        <item>Yerinde kalır</item>
+        <item>Parmağın altında</item>
+    </string-array>
+    <string-array name="stick_place_notes">
+        <item>Çubuk gördüğünüz yerdedir</item>
+        <item>Çubuk, ekran kenarlarından uzakta parmağınızın altına gelir</item>
+    </string-array>
+    <string name="dead_zone">Çubuk ölü bölgesi</string>
+    <string name="dead_zone_note">Merkeze yakın, yok sayılan parmak hareketi</string>
+    <string name="dead_zone_usual">Normal boyut %100</string>
     <string name="camera_speed">Kamera hızı</string>
     <string name="camera_speed_note">Sağ çubuğun kamerayı döndürme hızı</string>
     <string name="mouse_speed">Fare hızı</string>
@@ -736,6 +753,8 @@
     <string name="join_quit">Çık ve katıl</string>
     <string name="other_running">%1$s çalışıyor. Çıkıp %2$s başlatılsın mı? Kaydedilmemiş ilerleme kaybolur.</string>
     <string name="quit_and_start">Çık ve başlat</string>
+    <string name="close_and_continue">Kapat ve devam et</string>
+    <string name="close_and_continue_question">Bir oyun hâlâ açık. Kapatıp devam edilsin mi? Kaydedilmemiş ilerleme kaybolur.</string>
     <string name="chat_connected">Sohbet bağlı</string>
     <string name="chat_turn_off">Kapat</string>
     <string name="chat_not_sent">Gönderilmedi</string>
@@ -852,4 +871,12 @@
     <string name="own_install_question">Kurulum programı kapatıldı. Bitmiş miydi?</string>
     <string name="own_install_yes">Bitmişti</string>
     <string name="own_install_no">Hayır, geri al</string>
+    <string name="survey_title">Steam sayfalarını topla</string>
+    <string name="survey_note">Adlarınız ve yazılarınız olmadan Steam sayfalarının düzenini geliştiricilere gönderir</string>
+    <string name="survey_intro">Uygulama Steam sayfalarını tek tek açar ve hiçbir şeye basmaz. Yalnızca düzen saklanır: öğelerin türleri, boyutları ve yazıların uzunluğu; adlar, sözcükler, resimler, bağlantılar veya tutarlar asla saklanmaz. Kendiniz açtığınızda olduğu gibi bildirimler ve yeni eşyalar görülmüş sayılır. Siz görüp “Gönder”e basmadan hiçbir şey gönderilmez.</string>
+    <string name="survey_start">Başlat</string>
+    <string name="survey_progress">Sayfa %1$d / %2$d</string>
+    <string name="survey_ready">Toplanan sayfa: %1$d / %2$d, %3$s. Gönderilecek her şey aşağıda.</string>
+    <string name="survey_nothing">Hiçbir sayfa toplanamadı. İnterneti kontrol edip yeniden deneyin.</string>
+    <string name="survey_talking">Önce aramayı bitirin.</string>
 </resources>

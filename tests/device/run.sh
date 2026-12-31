@@ -172,10 +172,17 @@ if [ "${ONLY:-}" = own ]; then
     ask() { # the same to the app as it runs
         as_app "rm -f files/own.txt"
         on "am start -n $package/.OwnTestActivity $1" >/dev/null
+        local answered=0
         for _ in $(seq 60); do
-            as_app "cat files/own.txt" 2>/dev/null | grep -qE 'done|failed' && break
+            as_app "cat files/own.txt" 2>/dev/null | grep -qE 'done|failed' && { answered=1; break; }
             sleep 2
         done
+        # Without an answer every later step would wait as long again, until the job is out of time.
+        if [ $answered = 0 ]; then
+            say "FAIL the app did not write files/own.txt when asked: $1"
+            device logcat -d | tail -500 > "$results/own-device.txt"
+            exit 1
+        fi
         as_app "cat files/own.txt" | tr -d '\r' | tee "$results/own.txt"
     }
     number() { sed -n 's/^game \(-[0-9]*\) deleted=false installed=true.*/\1/p' "$results/own.txt" | head -1; }
@@ -248,13 +255,16 @@ if [ "${ONLY:-}" = own ]; then
     if grep -qE 'Nsis Game|Msi Game' "$results/own-links.txt"; then say "FAIL the links are gone"; failed=1; else say "PASS the links are gone"; fi
 
     say "a torrent from a seeder on this machine, stopped in the middle"
-    command -v aria2c >/dev/null || sudo apt-get install -y -qq aria2 mktorrent >/dev/null
+    # One by one: runners come with aria2c, not with mktorrent.
+    command -v aria2c >/dev/null || sudo apt-get install -y -qq aria2 >/dev/null
+    command -v mktorrent >/dev/null || sudo apt-get install -y -qq mktorrent >/dev/null
     seed=$(mktemp -d)
     mkdir -p "$seed/Torrent Game"
     (cat "$programs/window.exe"; echo torrent) > "$seed/Torrent Game/window.exe"
     head -c 30M /dev/urandom > "$seed/Torrent Game/data.bin"
     (cd "$seed" && mktorrent -l 18 -o game.torrent "Torrent Game" >/dev/null)
     hash=$(aria2c -S "$seed/game.torrent" | sed -n 's/^Info Hash: //p')
+    [ -n "$hash" ] || { say "FAIL no torrent could be made to seed"; exit 1; }
     host=$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')
     aria2c -d "$seed" -V --seed-ratio=0.0 --listen-port=6881 --enable-dht=false --bt-enable-lpd=false \
         --max-overall-upload-limit=1M "$seed/game.torrent" > "$results/seeder.log" 2>&1 &
@@ -326,6 +336,20 @@ check "left to itself the app takes its own translator" 'gamedeckcpu64' "$result
 check "a crash helper is not started" '^crash helper refused 2$' "$results/window.test.log"
 as_app "cat files/wine/prefix/user.reg" > "$results/user.reg"
 check "no window of tray icons over the game" '"ShowSystray"=dword:00000000' "$results/user.reg"
+say "another resolution while the program runs"
+# Half the screen and back to all of it, as the menu does it: the program is not started again.
+resolution() { # setting, width and height
+    on "am start -n $package/.play.GameActivity --es screen $1" >/dev/null
+    # Only the last word counts: an earlier one of the same size would pass for it.
+    for _ in $(seq 30); do
+        [ "$(test_log | grep '^display ' | tail -1)" = "display $2" ] && break
+        sleep 3
+    done
+    check "the running window is told of $2" "^display $2\$" <(test_log | grep '^display ' | tail -1)
+}
+resolution LOW "640 360"
+resolution AUTO "1280 720"
+test_log > "$results/resolution.test.log"
 room window
 below "Windows' libraries are on the disk once" "$(taken files/wine)" 60000
 below "the runtime has no pages of zeros on the disk" "$(taken files/runtime)" 560000
@@ -689,8 +713,38 @@ as_app "ls files/csharp/999" | tr -d '\r' > "$results/with-ours.kept.txt"
 check "the translated code is kept" '^code$' "$results/with-ours.kept.txt"
 variables "[.]exe|wineserve[r]" > "$results/with-ours.variables.txt"
 check "Wine is to take our engine" '^WINEDLLPATH=.*/files/clr/[0-9a-f]{40}$' "$results/with-ours.variables.txt"
-check "in place of the game's, which is never taken" '^WINEDLLOVERRIDES=winemenubuilder\.exe=d;\*mono-2\.0-bdwgc=b$' "$results/with-ours.variables.txt"
+check "in place of the game's, which is never taken" '^WINEDLLOVERRIDES=winemenubuilder\.exe=d;gameoverlayrenderer,gameoverlayrenderer64=d;\*mono-2\.0-bdwgc=b$' "$results/with-ours.variables.txt"
 check "and where the code lies" '^CLR_STORE=Z:.*csharp.999$' "$results/with-ours.variables.txt"
+
+say "a game put aside is closed from the library, and another starts"
+on input keyevent KEYCODE_HOME
+sleep 4
+on am start -W -n $package/.DemoActivity >/dev/null
+for _ in $(seq 10); do
+    sleep 3
+    page
+    at=$(middle '/game_bar_quit"')
+    [ -n "$at" ] && break
+done
+on input tap ${at:-0 0}
+sleep 2
+page
+at=$(middle 'resource-id="android:id/button1"')
+on input tap ${at:-0 0}
+for _ in $(seq 30); do
+    on pidof $package:game >/dev/null || break
+    sleep 3
+done
+if on pidof $package:game >/dev/null; then say "FAIL the game is closed from the library"; failed=1; else say "PASS the game is closed from the library"; fi
+as_app "mkdir -p files/games/998/bin && cp files/test/window.exe files/games/998/bin/Game.exe && touch files/games/998.done && rm -f files/wine/prefix/drive_c/gamedeck-test.log"
+launch=$((launch + 1))
+# The task began with the game that was started from here: without clearing it, Android only brings
+# the library to the front and starts nothing.
+on "am start --activity-clear-task -n $package/.play.GameActivity --el launch $launch --ei app 998"
+wait_for '^window' 300
+sleep 5
+collect another
+check "another game starts after that" '^window 1280 720' "$results/another.test.log"
 on am force-stop $package
 as_app "rm -rf files/games files/csharp files/clr files/saves-kept files/library.json"
 
