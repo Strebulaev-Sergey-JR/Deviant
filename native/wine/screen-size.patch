@@ -1,0 +1,43 @@
+A game's resolution can be changed while it runs. Wine offers a virtual desktop no size larger than the
+screen as the asking process found it at its start, so after a change to a smaller one there was no way
+back. Deviant names the size in the registry, and that is the limit then.
+
+--- a/dlls/win32u/sysparams.c
++++ b/dlls/win32u/sysparams.c
+@@ -2914,6 +2914,25 @@ static BOOL get_default_desktop_size( DW
+     return TRUE;
+ }
+ 
++/* The size Deviant has given the desktop while programs run on it, or FALSE where it has given none. */
++static BOOL get_deviant_screen( DWORD *width, DWORD *height )
++{
++    WCHAR buffer[128];
++    KEY_VALUE_PARTIAL_INFORMATION *value = (void *)buffer;
++    DWORD size, new_width, new_height;
++    HKEY hkey;
++
++    if (!(hkey = reg_open_hkcu_key( "Software\\Deviant" ))) return FALSE;
++    size = query_reg_ascii_value( hkey, "Screen", value, sizeof(buffer) );
++    NtClose( hkey );
++    if (!size || value->Type != REG_SZ) return FALSE;
++
++    if (!parse_size( (const WCHAR *)value->Data, &new_width, &new_height )) return FALSE;
++    *width = new_width;
++    *height = new_height;
++    return TRUE;
++}
++
+ static BOOL add_virtual_source( struct device_manager_ctx *ctx )
+ {
+     DEVMODEW current = {.dmSize = sizeof(current)}, initial = ctx->primary, maximum = ctx->primary, *modes;
+@@ -2955,6 +2974,10 @@ static BOOL add_virtual_source( struct d
+     gpu->source_count++;
+     ctx->source_count++;
+ 
++    /* Every process has for the screen what the desktop was when it started, which after a change
++     * of size is no longer so. */
++    get_deviant_screen( &maximum.dmPelsWidth, &maximum.dmPelsHeight );
++
+     if (!get_default_desktop_size( &initial.dmPelsWidth, &initial.dmPelsHeight ))
+     {
+         initial.dmPelsWidth = maximum.dmPelsWidth;

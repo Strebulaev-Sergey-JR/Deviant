@@ -206,10 +206,12 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
     /** What of the launch settings is most often changed; the game reads it as it starts. */
     private fun showLaunch() {
         val (rows, more) = page(true, game.getString(R.string.launch_settings), R.string.back)
-        rows.group(note = R.string.menu_next_start)
+        rows.group(note = if (game.resizes) R.string.menu_live_resolution else R.string.menu_next_start)
         pick(rows, R.drawable.ic_picture, R.string.option_screen, words(R.array.screens), words(R.array.screen_notes), { game.settings.screen.ordinal }) {
             game.change(game.settings.copy(screen = Screen.entries[it]))
         }
+        // The rest is read as the game starts, also where the resolution is not.
+        if (game.resizes) rows.group(note = R.string.menu_next_start)
         pick(rows, R.drawable.ic_speed, R.string.option_frame_limit, words(R.array.frame_limits), words(R.array.frame_limit_notes), { game.settings.frameLimit.ordinal }) {
             game.change(game.settings.copy(frameLimit = FrameLimit.entries[it]))
         }

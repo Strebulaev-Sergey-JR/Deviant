@@ -344,6 +344,7 @@
     <string name="option_memory">메모리 표시</string>
     <string name="option_memory_note">사용 중인 휴대폰 메모리를 구석에 표시</string>
     <string name="menu_next_start">다음에 게임을 시작할 때 적용됩니다</string>
+    <string name="menu_live_resolution">바로 적용됩니다. 따라오지 않는 게임은 다시 시작하세요</string>
     <string name="controls_note">게임 위에 표시할 것</string>
     <string name="touch_note">화면에 손가락을 댔을 때의 동작</string>
     <string name="option_program_note">런처가 뜨거나 아무것도 안 뜨면 바꾸세요</string>

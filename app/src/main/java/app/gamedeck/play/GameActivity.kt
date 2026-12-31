@@ -969,11 +969,34 @@ class GameActivity : Activity(), Desktop.Events {
     fun sendReport(note: String = "") = Report.send(this, title(), note)
 
     fun change(next: GameSettings) {
+        val resized = next.screen != settings.screen
         settings = next
         next.save(this, appId)
         gamepads?.set(next)
         showControls()
         meter?.show()
+        if (resized) resize()
+    }
+
+    /** Whether another resolution shows without the game being started anew. */
+    val resizes get() = shown && !installing && ::wine.isInitialized && wine.resizes
+
+    private val resizing = Any()
+
+    /** Gives the running desktop the size now chosen; what is drawn and touched follows [desktopResized]. */
+    private fun resize() {
+        if (!resizes) return
+        Thread({
+            // One after another, so that the last choice is the one that stays.
+            synchronized(resizing) {
+                val (width, height) = desktopSize()
+                try {
+                    if (!wine.resize(width, height)) Log.w(TAG, "the desktop did not take ${width}x$height")
+                } catch (e: IOException) {
+                    Log.w(TAG, "could not change the size of the desktop", e)
+                }
+            }
+        }, "resize").start()
     }
 
     /** Over to the app, with the game waiting where it is, to be come back to. */
@@ -1185,6 +1208,10 @@ class GameActivity : Activity(), Desktop.Events {
         super.onNewIntent(intent)
         social?.take(intent)
         if (visible) social?.shown()
+        // Test builds can have the resolution changed from outside, as the menu does it.
+        if (debuggable) intent.getStringExtra(EXTRA_SCREEN)?.let { name ->
+            Screen.entries.firstOrNull { it.name == name }?.let { change(settings.copy(screen = it)) }
+        }
         // Posted, so that the game is on view before it is ended.
         if (intent.getBooleanExtra(ShellActivity.EXTRA_QUIT, false)) root.post {
             if (desktop == null) cancelStart() else quit()
@@ -1333,6 +1360,7 @@ class GameActivity : Activity(), Desktop.Events {
         private const val EXTRA_PROGRAM = "program"
         private const val EXTRA_VARIABLES = "variables"
         private const val EXTRA_LOOK = "look"
+        private const val EXTRA_SCREEN = "screen"
         private const val EXTRA_JOIN = "join"
         private const val EXTRA_INSTALL = "install"
         private const val EXTRA_INSTALL_ARGUMENTS = "install_arguments"
