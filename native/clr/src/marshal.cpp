@@ -800,6 +800,10 @@ bool Importer::importMade(Level& own) {
         } else {
             call(method, arguments, false);
         }
+    } else if (method->special == Special::DelegateCtor) {
+        // Asked through reflection: the object is there already.
+        std::vector<Value> arguments = rest(0);
+        helper(help::bindDelegate, K::None, {arguments[0].ins, arguments[1].ins, arguments[2].ins});
     } else if (method->special == Special::DelegateBegin || method->special == Special::DelegateEnd) {
         importAsync(own);
     } else if (method->cls->isArray()) {
@@ -951,6 +955,11 @@ Object* makeDelegateFrom(Class* cls, Object* target, void* entry) {
     Object* const delegate = newObject(cls);
     setDelegate(delegate, target, method);
     return delegate;
+}
+void bindDelegate(Object* delegate, Object* target, void* entry) {
+    Method* const method = methodAt(entry);
+    if (!method) clr::raise("ArgumentException", "The address is not that of a method.");
+    setDelegate(delegate, target, method);
 }
 }
 
