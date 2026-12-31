@@ -469,9 +469,11 @@ html.dv .dv-wrap > .dv-wide { flex: 1 0 100% !important; max-width: 100% !import
 html.dv .dv-composer { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 8px !important; height: auto !important; }
 html.dv .dv-composer .dv-flat:not([style*="display: none"]):not([style*="display:none"]) { display: contents !important; }
 html.dv .dv-composer .dv-wide { flex: 1 0 100% !important; width: auto !important; margin: 0 !important; float: none !important; }
-html.dv .dv-composer .dv-control { flex: 0 1 auto !important; float: none !important; position: relative !important; margin: 0 !important; }
-html.dv .dv-composer .dv-control:not(.emoticon_button) { border-radius: 999px !important; min-height: 36px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; padding: 0 14px !important; }
-html.dv .dv-composer .emoticon_button.dv-control { width: 36px !important; height: 36px !important; flex: none !important; }
+html.dv .dv-composer .dv-control { flex: none !important; float: none !important; position: relative !important; margin: 0 !important; height: 40px !important; box-sizing: border-box !important; }
+/* What picks a game to link takes what the smiley and "Post" leave, so that all stay in one row. */
+html.dv .dv-composer .dv-control:not(.emoticon_button):not([type="submit"]) { flex: 1 1 0 !important; min-width: 0 !important; overflow: hidden !important; white-space: nowrap; }
+html.dv .dv-composer .dv-control:not(.emoticon_button) { border-radius: 999px !important; min-height: 40px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; padding: 0 14px !important; }
+html.dv .dv-composer .emoticon_button.dv-control { width: 40px !important; height: 40px !important; }
 html.dv .dv-composer .dv-control:not(.emoticon_button) > * { line-height: 18px !important; padding: 0 !important; }
 
 /* ---------------------------------------------------------------- what stands over a page */
@@ -491,8 +493,14 @@ html.dv-shell h2.pageheader::after { display: none !important; }
 html.dv-shell .page_title_area { margin-bottom: 8px !important; }
 
 /* ---------------------------------------------------------------- comments and statuses */
-html.dv .commentthread_area { background: transparent !important; border-radius: 0 !important; }
-html.dv .commentthread_entry { background: transparent !important; min-height: 0 !important; padding: 6px 8px !important; }
+/* One pill, the face beside it, and a block no taller than they are. */
+html.dv .commentthread_area { background: transparent !important; border: 0 !important; border-radius: 0 !important; margin: 0 !important; padding: 0 !important; }
+html.dv .commentthread_entry { background: transparent !important; border: 0 !important; min-height: 0 !important; margin: 0 !important; padding: 4px 8px !important; }
+html.dv .commentthread_entry form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 !important; }
+html.dv .commentthread_entry .commentthread_user_avatar { float: none !important; margin: 0 !important; }
+html.dv .commentthread_entry_quotebox_quote { display: none !important; }
+/* A post nobody has answered keeps no room for answers. */
+html.dv .commentthread_comment_container:not(:has(.commentthread_comment)) { margin: 0 !important; padding: 0 !important; }
 html.dv .commentthread_entry_quotebox, html.dv .profile_comment_area .commentthread_entry_quotebox {
     min-height: 0 !important;
     height: auto !important;
@@ -501,10 +509,12 @@ html.dv .commentthread_entry_quotebox, html.dv .profile_comment_area .commentthr
     border: 0 !important;
     box-shadow: none !important;
     padding: 0 !important;
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
 }
 html.dv .commentthread_area, html.dv .commentthread_comment_container { min-height: 0 !important; height: auto; }
-html.dv textarea.commentthread_textarea { min-height: 42px !important; box-sizing: border-box !important; width: 100% !important; }
-html.dv .commentthread_entry_submitlink { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+html.dv textarea.commentthread_textarea { display: block !important; min-height: 42px !important; margin: 0 !important; box-sizing: border-box !important; width: 100% !important; }
+html.dv .commentthread_entry_submitlink { display: flex; flex: 1 0 100%; justify-content: flex-end; align-items: center; gap: 8px; padding: 0 !important; }
 html.dv .commentthread_entry_submitlink .emoticon_button { margin: 0 !important; }
 html.dv .emoticon_button { border-radius: 50% !important; }
 
@@ -554,7 +564,17 @@ html.dv .discussionSearchTextSubmitImg { position: absolute !important; right: 1
 html.dv-shell .friends:has(.groups_list_ctn) .friends_header_bg { display: none !important; }
 html.dv .groups_list_ctn .profile_groups.title_bar { display: flex !important; flex-direction: column; gap: 8px; height: auto !important; background: transparent !important; padding: 8px 0 !important; }
 html.dv .groups_list_ctn .profile_groups.title { display: none !important; }
-html.dv .groups_list_ctn input.groups_search_text_box { width: 100% !important; height: 42px !important; box-sizing: border-box !important; margin: 0 !important; }
+/* By its id as well, to stand over the rule that takes the frame off the store's and community's fields. */
+html.dv .groups_list_ctn input#search_text_box.groups_search_text_box {
+    float: none !important; width: 100% !important; height: 42px !important; box-sizing: border-box !important; margin: 0 !important;
+    background: var(--dv-card) !important; border: 1px solid var(--dv-edge) !important; border-radius: 999px !important;
+}
+html.dv .groups_list_ctn { box-sizing: border-box; width: 100% !important; padding: 0 8px !important; }
+html.dv .friends_content { margin-top: 0 !important; }
+/* The menu of the groups' pages: the page one is on, which opens the others. */
+html.dv .friends_container .friends_nav { min-width: 0 !important; margin: 0 8px 8px !important; }
+html.dv .friends_nav > a { min-height: 44px; box-sizing: border-box; }
+html.dv .friends_nav > a.active { background: var(--dv-card) !important; }
 html.dv .groups_list_ctn .group_block {
     background: var(--dv-card) !important;
     border: 0 !important;
@@ -572,11 +592,16 @@ html.dv .groups_list_ctn .memberRow { display: flex; flex-wrap: wrap; column-gap
 html.dv .groups_list_ctn .infoBreak { display: none !important; }
 html.dv .groups_list_ctn #primaryGroupBreak { display: none !important; }
 html.dv .groups_list_ctn .search_results_none, html.dv .friends_content .search_results_none { background: transparent !important; color: var(--dv-muted) !important; }
-/* The player's own list has actions by each group and over them all. */
-html.dv .groups_list_ctn .actions,
-html.dv .friends_content .manage_friends_panel, html.dv #manage_friends_actions_ctn:not([style*="none"]) {
-    display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 8px !important;
-    float: none !important; position: static !important; width: auto !important; height: auto !important;
+/* The player's own list has actions by each group and over them all. Steam shows the ones over all
+   only while the list is managed, and hides each group's then: that stays Steam's to say. */
+html.dv .groups_list_ctn .invite_row:not(.manage) .actions {
+    display: flex !important; flex: 1 0 100%; flex-wrap: wrap !important; gap: 8px !important; margin: 8px 0 0 !important; width: auto !important; height: auto !important;
+}
+html.dv .friends_content .manage_friends_panel.manage { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 8px !important; min-height: 0 !important; height: auto !important; }
+html.dv .groups_list_ctn .actions a, html.dv .friends_content .manage_friends_panel a {
+    display: inline-flex !important; align-items: center !important; justify-content: center !important;
+    min-height: 40px !important; min-width: 40px !important; margin: 0 !important; padding: 0 14px !important;
+    background: var(--dv-high) !important; border-radius: 999px !important; color: var(--dv-text) !important;
 }
 html.dv .friends_nav a.icon_item { border-radius: 20px !important; }
 

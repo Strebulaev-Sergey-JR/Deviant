@@ -429,13 +429,15 @@
 
     // Under a status or a comment Steam strews a smiley, "Post" and a game to link: one row of them.
     function composer(area) {
+        // A comment's field is dressed by the sheet alone: its buttons come only once it is written in.
+        if (area.classList.contains('commentthread_textarea')) return;
         var home = null;
         for (var up = area.parentElement, depth = 0; up && up !== document.body && depth < 5; up = up.parentElement, depth++) {
             if (up.querySelectorAll('textarea').length > 1) return;
             if (up.querySelector('.emoticon_button')) { home = up; break; }
         }
         if (!home || home.classList.contains('dv-composer')) return;
-        var found = Array.prototype.filter.call(home.querySelectorAll('.emoticon_button, button, select, input[type="submit"], a[class*="btn"], a.dv-pill, div.dv-pill'), function (element) {
+        var found = Array.prototype.filter.call(home.querySelectorAll('.emoticon_button, button, select, .dselect_container, input[type="submit"], a[class*="btn"], a.dv-pill, div.dv-pill'), function (element) {
             return element.getBoundingClientRect().width > 0;
         });
         var controls = found.filter(function (element) {

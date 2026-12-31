@@ -64,7 +64,33 @@ const stand = (sheets, body) => `<!doctype html><html class="responsive"><head><
 <meta name="viewport" content="width=device-width">${sheets.map((s) => `<link rel="stylesheet" href="${s}">`).join('')}
 <style>div.page_content { width: auto } body { margin: 0 }</style></head>
 <body>${body}</body></html>`;
+const FRIENDS_SHEETS = [`${SHEET}/shared/css/shared_global.css`, `${SHEET}/shared/css/shared_responsive.css`, `${SHEET}/css/globalv2.css`, `${SHEET}/css/friendsv2.css`];
+// One group of the player's own list, with what may be done with it.
+const group = (name) => `<div class="group_block invite_row"><div class="invite_row_left invite_row_content">
+    <div class="group_block_medium"><div class="avatarMedium"><img width="64" height="64" alt=""></div></div>
+    <div class="group_block_details"><div class="ellipsis groupTitle"><a class="linkTitle" href="#">${name}</a></div>
+    <div class="memberRow"><a class="groupMemberStat linkStandard" href="#">151 Members</a><span><span class="infoBreak">&nbsp;|&nbsp;</span>
+    <span class="groupMemberStat membersOnline">62 Online</span></span></div></div></div>
+    <div class="actions"><a class="linkStandard" href="#">Invite friends</a><a class="linkStandard" href="#">Leave group</a></div></div>`;
 const STANDS = {
+    comment: [`${COMMUNITY}/id/someone/status/1`, stand([`${SHEET}/shared/css/shared_global.css`, `${SHEET}/css/globalv2.css`],
+        `<div class="commentthread_area"><div class="commentthread_entry"><form>
+        <div class="commentthread_user_avatar playerAvatar"><img width="32" height="32" alt=""></div>
+        <div class="commentthread_entry_quotebox"><textarea class="commentthread_textarea" rows="1" placeholder="Add a comment"></textarea></div>
+        <div class="commentthread_entry_submitlink" style="display:none"><button type="button" class="emoticon_button"></button>
+        <button type="submit" class="btn_green_white_innerfade btn_small"><span>Post Comment</span></button></div></form></div>
+        <div class="commentthread_comment_container"></div></div><p>The next post</p>`)],
+    grouplist: [`${COMMUNITY}/id/someone/groups/`, stand(FRIENDS_SHEETS,
+        `<div class="responsive_page_template_content"><div class="pagecontent no_header friends">
+        <div class="friends_header_bg" style="height:120px">Someone</div><div class="friends_container">
+        <div class="friends_nav"><h4>Groups</h4><a class="icon_item icon_all_groups active"><span class="title">All Groups</span></a>
+        <a class="icon_item icon_find_group"><span class="title">Find a Group</span></a></div>
+        <div class="friends_content"><div id="groups_list" class="groups_list_ctn pagecontent no_header">
+        <div class="profile_groups title_bar"><span class="profile_groups title">All Groups</span>
+        <input type="text" id="search_text_box" class="groups_search_text_box" placeholder="Search groups by name"></div>
+        <div class="manage_friends_panel">Selected: 0 <a href="#">Leave</a></div>
+        <div class="profile_groups search_results" id="search_results">${group('A group with a rather long name of its own')}
+        <div id="primaryGroupBreak"></div>${group('Valve')}</div></div></div></div></div></div>`)],
     history: [`${STORE}/account/history/`, stand([`${SHOP_SHEET}/shared/css/shared_global.css`, `${SHOP_SHEET}/css/v6/account.css`],
         `<div class="page_content"><table class="wallet_history_table"><thead><tr><th>Date</th><th>Items</th><th>Type</th><th>Total</th></tr></thead>
         <tbody><tr class="wallet_table_row"><td class="wht_date">20 Dec, 2026</td><td class="wht_items">A game with a rather long name indeed</td>
@@ -341,7 +367,6 @@ async function faint(page, darkroom) {
                 screen,
                 price: document.querySelector('.wht_total') && box('.wht_total').right,
                 rows: all('.dv-menu a').map((r) => [Math.round(r.left), Math.round(r.width)].join()),
-                post: document.querySelector('form button[type="submit"] span') && [box('button[type="submit"]').top, box('.emoticon_button').top, box('textarea').bottom],
                 quiet: document.querySelector('#quiet') && getComputedStyle(document.querySelector('#quiet')).color,
                 picture: document.querySelector('.header_image') && box('.header_image').right,
             };
@@ -349,8 +374,60 @@ async function faint(page, darkroom) {
         if (name === 'history') check('the price of a purchase is on the screen', got.price <= got.screen);
         if (name === 'account') check('the sections of the account are rows', got.rows.length === 6 && new Set(got.rows).size === 1);
         if (name === 'activity') {
-            check('the smiley and the post button stand in one row under the field', Math.abs(got.post[0] - got.post[1]) < 12 && got.post[1] >= got.post[2]);
+            const post = await shown.evaluate(() => {
+                const row = ['.emoticon_button', 'form button[type="submit"]', 'form a.btn_medium'].map((s) => {
+                    const box = document.querySelector(s).getBoundingClientRect();
+                    return { left: box.left, right: box.right, middle: box.top + box.height / 2, top: box.top, height: box.height };
+                }).sort((a, b) => a.left - b.left);
+                return { row, field: document.querySelector('textarea').getBoundingClientRect().bottom, screen: document.documentElement.clientWidth };
+            });
+            check('the smiley, the game to link and "Post" are one even row under the field', post.row.every((r, i) =>
+                r.top >= post.field && r.right <= post.screen && Math.abs(r.middle - post.row[0].middle) <= 2 && Math.abs(r.height - 40) <= 2
+                && (i === 0 || r.left >= post.row[i - 1].right)));
             check('dark words on a dark button are made light', got.quiet === 'rgb(244, 247, 251)');
+        }
+        if (name === 'comment') {
+            const comment = await shown.evaluate(() => {
+                const area = document.querySelector('.commentthread_area');
+                const field = document.querySelector('textarea');
+                const painted = (e) => {
+                    const style = getComputedStyle(e);
+                    return parseFloat(style.borderTopWidth) > 0 || !/rgba\(.*, 0\)$|transparent/.test(style.backgroundColor) || style.boxShadow !== 'none';
+                };
+                let frames = 0;
+                for (let up = field.parentElement; up !== area.parentElement; up = up.parentElement) frames += painted(up);
+                const got = { frames, round: parseFloat(getComputedStyle(field).borderTopLeftRadius),
+                    block: area.getBoundingClientRect().height, field: field.getBoundingClientRect().height };
+                // As Steam does once the field is written in.
+                document.querySelector('.commentthread_entry_submitlink').style.display = '';
+                const under = ['.emoticon_button', 'button[type="submit"]'].map((s) => document.querySelector(s).getBoundingClientRect());
+                got.row = Math.abs(under[0].top + under[0].height / 2 - under[1].top - under[1].height / 2);
+                got.under = Math.min(under[0].top, under[1].top) - field.getBoundingClientRect().bottom;
+                return got;
+            });
+            check('a comment\'s field is one pill', comment.frames === 0 && comment.round >= 16);
+            check('the block of a comment is as tall as its field', comment.block <= comment.field + 10);
+            check('a comment\'s buttons come in one row under the field', comment.row <= 3 && comment.under >= 0);
+        }
+        if (name === 'grouplist') {
+            const groups = await shown.evaluate(() => {
+                const boxes = (s) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect());
+                const search = boxes('#search_text_box')[0];
+                const rows = boxes('.group_block');
+                return {
+                    screen: document.documentElement.clientWidth,
+                    own: boxes('.friends_header_bg, .manage_friends_panel').reduce((sum, b) => sum + b.height, 0),
+                    search: [search.width, search.height],
+                    rows: rows.map((r) => [r.left, r.right, r.top, r.bottom]),
+                    actions: boxes('.actions a').map((r) => [r.left, r.right, r.height]),
+                };
+            });
+            check('the groups have no second header and no idle panel', groups.own === 0);
+            check('the search for groups is a field across the screen', groups.search[0] >= groups.screen - 40 && groups.search[1] >= 40);
+            check('the groups are a list', groups.rows.length === 2 && groups.rows[1][2] >= groups.rows[0][3]
+                && groups.rows.every((r) => r[0] >= 0 && r[1] <= groups.screen));
+            check('what may be done with a group is a button', groups.actions.length === 4
+                && groups.actions.every((a) => a[0] >= 0 && a[1] <= groups.screen && a[2] >= 40));
         }
         if (name === 'payment') {
             const paid = await shown.evaluate(() => {
