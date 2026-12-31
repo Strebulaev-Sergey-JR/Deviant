@@ -56,7 +56,7 @@ const Chip& chip() {
 // there is little, a game is told of a third, as it sizes what it keeps by this.
 uint64_t videoMemory() {
     uint64_t half = chip().memory / (chip().memory < 5ull << 30 ? 3 : 2);
-    return sizeof(void*) == 4 ? std::min<uint64_t>(half, 2ull << 30) : half;
+    return FOR_32_BITS ? std::min<uint64_t>(half, 2ull << 30) : half;
 }
 
 }  // namespace gd

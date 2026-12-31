@@ -738,11 +738,7 @@ FACES(ID3DDeviceContextState)
 FACES(ID3D11DeviceContext4)
 #undef FACES
 
-}  // namespace gd
-
-// Called by d3d10core.dll, with which Windows' d3d10.dll and d3d10_1.dll make their devices.
-extern "C" HRESULT WINAPI GameDeckCreateDevice10(IDXGIAdapter* adapter, UINT flags, D3D_FEATURE_LEVEL level, ID3D10Device** out) {
-    using namespace gd;
+HRESULT createDevice10(IDXGIAdapter* adapter, UINT flags, D3D_FEATURE_LEVEL level, ID3D10Device** out) {
     if (out) *out = nullptr;
     Device* device = nullptr;
     HRESULT hr = createDevice(adapter, flags, &level, 1, out ? &device : nullptr);
@@ -754,3 +750,5 @@ extern "C" HRESULT WINAPI GameDeckCreateDevice10(IDXGIAdapter* adapter, UINT fla
     device->Release();
     return hr;
 }
+
+}  // namespace gd

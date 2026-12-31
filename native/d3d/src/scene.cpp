@@ -120,7 +120,7 @@ std::vector<uint32_t> sampleShader(bool depth) {
 
 Scene::Scene(Gpu& gpu) : gpu_(gpu) {
     char value[4] = {};
-    if (GetEnvironmentVariableA("GAMEDECK_TEST_LEVEL", value, sizeof value)) fixed_ = std::clamp(value[0] - '0', 0, int(Level::COUNT) - 1);
+    if (variable("GAMEDECK_TEST_LEVEL", value, sizeof value)) fixed_ = std::clamp(value[0] - '0', 0, int(Level::COUNT) - 1);
 }
 
 Scene::~Scene() {
@@ -295,7 +295,7 @@ const Scene::Growing* Scene::growing(const Image& i) {
         m->samples = VkSampleCountFlagBits(i.desc.samples);
         m->depth = i.depth;
         if (!prepare() || (i.desc.samples > 1 && !gpu_.caps.features.sampleRateShading)) m->done = true;
-        else if (m->thread = CreateThread(nullptr, 0, make, m.get(), 0, nullptr); !m->thread) make(m.get());
+        else if (m->thread = startThread(make, m.get(), 0); !m->thread) make(m.get());
     }
     return m->done && m->made.pipeline ? &m->made : nullptr;
 }

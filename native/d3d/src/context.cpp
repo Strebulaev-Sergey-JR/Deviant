@@ -132,7 +132,8 @@ Slice Context::place(Buffer& buffer) {
 }
 
 // What a list brings for a buffer, as it is carried out.
-static void renameTo(Renderer& to, Buffer& buffer, const std::vector<uint8_t>& bytes) {
+template <class Bytes>
+static void renameTo(Renderer& to, Buffer& buffer, const Bytes& bytes) {
     Slice s = buffer.fresh();
     if (!s.mapped) {
         GD_LOG_SOME("no memory for new contents of a buffer: waiting for the chip");
@@ -545,7 +546,7 @@ HRESULT Context::Map(ID3D11Resource* resource, UINT subresource, D3D11_MAP type,
             auto known = std::find_if(mappings_.begin(), mappings_.end(), [&](auto& m) { return m.resource == r; });
             if (type == D3D11_MAP_WRITE_DISCARD) {
                 // The list may be carried out more than once, each time with the same contents.
-                auto bytes = std::make_shared<std::vector<uint8_t>>(b->desc.ByteWidth);
+                auto bytes = std::make_shared<std::vector<uint8_t, GameMemory<uint8_t>>>(b->desc.ByteWidth);
                 if (known == mappings_.end()) known = mappings_.insert(mappings_.end(), Mapping{r, 0, {}, {}});
                 known->bytes = bytes;
                 emit([b = Ref<Buffer>(b), bytes](Renderer& to) { renameTo(to, *b, *bytes); });

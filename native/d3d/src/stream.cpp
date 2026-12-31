@@ -5,7 +5,7 @@
 namespace gd {
 
 CommandQueue::CommandQueue(Renderer& renderer) : renderer_(renderer) {
-    thread_ = CreateThread(nullptr, 1 << 20, thread, this, 0, nullptr);
+    thread_ = startThread(thread, this, 1 << 20);
     if (!thread_) return;
     SetThreadPriority(thread_, THREAD_PRIORITY_ABOVE_NORMAL);
     SetThreadDescription(thread_, L"gd-record");
