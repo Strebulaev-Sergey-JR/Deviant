@@ -213,6 +213,62 @@
         });
     }
 
+    // Any other block wider than the screen: first held to the screen, its row let wrap; what still
+    // does not fit is swiped through inside it. Nothing is hidden. Written on the element itself, so
+    // that no change of class calls for one more pass.
+    var held = new Set(), heldFor = 0;
+    var BROAD = 'div, section, article, ul, ol, dl, table, pre, form, fieldset, nav, p, h1, h2, h3, img, video, iframe, canvas';
+
+    function cut(element, edge) {
+        for (var up = element.parentElement; up && up !== document.body; up = up.parentElement) {
+            if (getComputedStyle(up).overflowX !== 'visible' && up.getBoundingClientRect().right <= edge) return true;
+        }
+        return false;
+    }
+
+    function spill() {
+        var wide = Math.min(document.documentElement.clientWidth, window.screen.width);
+        if (document.documentElement.classList.contains('dv-points')) return;
+        // The phone was turned: all is measured anew.
+        if (heldFor !== window.screen.width) {
+            held.forEach(function (element) {
+                ['max-width', 'min-width', 'box-sizing', 'flex-wrap', 'white-space', 'overflow-x'].forEach(function (name) {
+                    element.style.removeProperty(name);
+                });
+            });
+            held.clear();
+            heldFor = window.screen.width;
+        }
+        function set(element, name, value) { element.style.setProperty(name, value, 'important'); }
+        // The outer before the inner, which is measured in what is left to it.
+        Array.prototype.forEach.call(document.body.querySelectorAll(BROAD), function (element) {
+            var box = element.getBoundingClientRect();
+            // What stands off the screen is a menu or a slide waiting its turn.
+            if (!box.width || box.right <= wide + 1 || box.left < -1 || box.left > wide - 80) return;
+            var style = getComputedStyle(element);
+            if (/absolute|fixed/.test(style.position) || cut(element, wide + 1)) return;
+            held.add(element);
+            set(element, 'max-width', Math.floor(wide - box.left) + 'px');
+            set(element, 'min-width', '0px');
+            set(element, 'box-sizing', 'border-box');
+            // What stands beside it in a row goes under it.
+            var row = element.parentElement, around = getComputedStyle(row);
+            if (/flex/.test(around.display) && around.flexDirection === 'row') {
+                held.add(row);
+                set(row, 'flex-wrap', 'wrap');
+            }
+            if (/^(IMG|VIDEO)$/.test(element.tagName)) return set(element, 'height', 'auto');
+            if (/flex/.test(style.display) && style.flexDirection === 'row') set(element, 'flex-wrap', 'wrap');
+            if (style.whiteSpace === 'nowrap') set(element, 'white-space', 'normal');
+        });
+        // The inner before the outer: the smallest block that cannot shrink is the one swiped.
+        Array.from(held).reverse().forEach(function (element) {
+            if (element.scrollWidth > element.clientWidth + 1 && getComputedStyle(element).overflowX === 'visible') {
+                set(element, 'overflow-x', 'auto');
+            }
+        });
+    }
+
     // Steam's old pages keep room above and below for a header and pictures that are not shown. Only
     // those pages: the newer ones hold empty blocks of their own to keep a long list's place.
     function gaps() {
@@ -249,30 +305,68 @@
         if (style.display === 'none' || /absolute|fixed/.test(style.position)) return false;
         if (something || style.backgroundImage.indexOf('url(') >= 0) return true;
         // A height written on the block itself is kept: something measures by it. Where money is paid or
-        // things change hands, a block that is still empty may be about to get a graph or a form.
+        // things change hands, a block that is still empty may be about to get a graph or a form: it
+        // stays, and only the room it keeps around nothing goes.
         var height = element.offsetHeight;
-        if (!careful && height > 24 && height < 400 && !element.style.height) element.classList.add('dv-empty');
+        if (height <= 24 || element.style.height) return false;
+        if (careful) {
+            ['min-height', 'padding-top', 'padding-bottom', 'margin-top', 'margin-bottom'].forEach(function (name) {
+                element.style.setProperty(name, '0px', 'important');
+            });
+        } else if (height < 400) {
+            element.classList.add('dv-empty');
+        }
         return false;
     }
 
-    // Words that cannot be told from what they are written on.
+    // A gradient as one colour: the middle of all it goes through.
+    function wash(image) {
+        var stops = (image.match(/rgba?\([^)]*\)/g) || []).map(rgb);
+        if (!stops.length) return null;
+        var sum = { r: 0, g: 0, b: 0, a: 0 };
+        stops.forEach(function (c) {
+            sum.r += c.r * c.a; sum.g += c.g * c.a; sum.b += c.b * c.a; sum.a += c.a;
+        });
+        if (!sum.a) return null;
+        return { r: sum.r / sum.a, g: sum.g / sum.a, b: sum.b / sum.a, a: sum.a / stops.length };
+    }
+
+    function over(top, under) {
+        function mix(name) { return top[name] * top.a + under[name] * (1 - top.a); }
+        return { r: mix('r'), g: mix('g'), b: mix('b'), a: 1 };
+    }
+
+    // Words that cannot be told from what they are written on: all that is painted behind them, one
+    // layer over another. What a real picture behind them looks like cannot be told, so dark words
+    // on one are made light with a dark edge, which reads on anything.
     function readable(element) {
         var words = element.matches('input[type="button"], input[type="submit"]') ? element.value : hasWords(element);
         if (!words) return true;
         var box = element.getBoundingClientRect();
         if (!box.width || !box.height) return false;
         var color = rgb(getComputedStyle(element).color);
-        var ground = null;
+        if (!color || !ours.bg) return true;
+        var layers = [];
         for (var up = element; up && up !== document.documentElement; up = up.parentElement) {
             var style = getComputedStyle(up);
-            var fill = gradient(style.backgroundImage);
-            if (!fill && style.backgroundImage !== 'none') return true;
-            fill = fill || rgb(style.backgroundColor);
-            if (fill && fill.a > 0.5) { ground = fill; break; }
+            var fill = rgb(style.backgroundColor);
+            var image = style.backgroundImage;
+            if (image.indexOf('url(') >= 0) {
+                // A picture drawn once over a colour of its own is an icon beside the words.
+                if (!(style.backgroundRepeat.indexOf('no-repeat') >= 0 && fill && fill.a > 0.9)) {
+                    if (light(color) < 0.2) element.classList.add('dv-halo');
+                    return true;
+                }
+            } else if (image !== 'none') {
+                var washed = wash(image);
+                if (washed) layers.push(washed);
+                if (washed && washed.a > 0.9) break;
+            }
+            if (fill && fill.a > 0) layers.push(fill);
+            if (fill && fill.a > 0.9) break;
         }
-        ground = ground || ours.bg;
-        if (!color || !ground) return true;
-        var a = light(color), b = light(ground);
+        var ground = layers.reduceRight(function (under, layer) { return over(layer, under); }, ours.bg);
+        var a = light(over(color, ground)), b = light(ground);
         var contrast = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
         if (near(ground, ours.accent)) {
             if (contrast < 3.5) element.classList.add('dv-dark');
@@ -282,7 +376,7 @@
         return true;
     }
 
-    var FIELDS = 'textarea, input[type="text"], input[type="search"], input[type="email"], input[type="number"], input[type="password"]';
+    var FIELDS = 'textarea, input[type="text"], input[type="search"], input[type="email"], input[type="number"], input[type="password"], input[type="tel"], input[type="url"], input:not([type])';
 
     // A field inside one frame or two: the outer of them is made the field's one shape.
     function field(element) {
@@ -444,7 +538,7 @@
                 // Steam has changed its state: dressed anew. Forgotten first, so that taking the marks
                 // off does not call for one more pass.
                 seen.delete(element);
-                element.classList.remove('dv-pill', 'dv-paint', 'dv-go', 'dv-light', 'dv-dark', 'dv-card', 'dv-inner', 'dv-ground', 'dv-round');
+                element.classList.remove('dv-pill', 'dv-paint', 'dv-go', 'dv-light', 'dv-dark', 'dv-halo', 'dv-card', 'dv-inner', 'dv-ground', 'dv-round');
             }
             var done = true;
             if (element.matches(FIELDS)) done = field(element);
@@ -461,6 +555,7 @@
         if (/^\/news\b/.test(path)) newsbar();
         searches();
         tables();
+        spill();
         gaps();
         if (/^\/points\b/.test(path)) shelves();
     }
