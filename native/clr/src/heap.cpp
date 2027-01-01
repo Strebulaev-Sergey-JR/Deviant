@@ -182,6 +182,9 @@ void reach(Object* object, Stack& to = grey) { if (object && inside(object) && m
 void look(Object* object, Stack& to) {
     VTable* const table = object->table;
     if (!table) return;  // made this very moment
+    // A register or a stack may still point where an object was, and what lies there now is none. All
+    // tables lie together in the memory near the code.
+    if (uptr(table) - uptr(sys::nearStart()) >= nearUsed()) return;
     const Class* const cls = table->cls;
     if (!cls->isArray()) {
         if (!cls->hasPointers) return;

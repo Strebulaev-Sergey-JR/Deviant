@@ -34,6 +34,22 @@ Array* entries(String* folder, String* pattern, i32 wanted, i32 mask, i32* error
     return out;
 }
 
+// What the old library is told of a file begins with its name.
+struct OlderStat { Object* name; i32 attributes; i64 length, made, used, written; };
+bool olderStat(String* at, OlderStat* out, i32* error) {
+    files::Stat found;
+    if (!files::stat(path(at), &found, error)) return false;
+    i32 from = at->length;
+    while (from > 0 && at->chars[from - 1] != u'/' && at->chars[from - 1] != u'\\') from--;
+    store(&out->name, static_cast<Object*>(newString(at->chars + from, size_t(at->length - from))));
+    out->attributes = found.attributes;
+    out->length = found.length;
+    out->made = found.made;
+    out->used = found.used;
+    out->written = found.written;
+    return true;
+}
+
 const Internal older[] = {
     INTERNAL("System.IO.MonoIO::GetFileSystemEntries", (String* folder, String* pattern, i32 wanted, i32 mask, i32* error) -> Array* { return entries(folder, pattern, wanted, mask, error); }),
     INTERNAL("System.IO.MonoIO::GetTempPath", (Object** to) -> i32 { String* const at = newString(files::temporaryFolder()); store(to, static_cast<Object*>(at)); return at->length; }),
@@ -46,7 +62,7 @@ const Internal older[] = {
     INTERNAL("System.IO.MonoIO::ReplaceFile(string,string,string,bool,System.IO.MonoIOError&)", (String* with, String* at, String* backup, bool ignore, i32* error) -> bool { return files::replace(path(with), path(at), backup ? backup->chars : nullptr, ignore, error); }),
     INTERNAL("System.IO.MonoIO::GetFileAttributes(string,System.IO.MonoIOError&)", (String* at, i32* error) -> i32 { return files::attributes(path(at), error); }),
     INTERNAL("System.IO.MonoIO::SetFileAttributes(string,System.IO.FileAttributes,System.IO.MonoIOError&)", (String* at, i32 attributes, i32* error) -> bool { return files::setAttributes(path(at), attributes, error); }),
-    INTERNAL("System.IO.MonoIO::GetFileStat(string,System.IO.MonoIOStat&,System.IO.MonoIOError&)", (String* at, files::Stat* out, i32* error) -> bool { return files::stat(path(at), out, error); }),
+    INTERNAL("System.IO.MonoIO::GetFileStat(string,System.IO.MonoIOStat&,System.IO.MonoIOError&)", (String* at, OlderStat* out, i32* error) -> bool { return olderStat(at, out, error); }),
     INTERNAL("System.IO.MonoIO::Open(string,System.IO.FileMode,System.IO.FileAccess,System.IO.FileShare,System.IO.FileOptions,System.IO.MonoIOError&)", (String* at, i32 mode, i32 access, i32 share, i32 options, i32* error) -> sys::Handle { return files::open(path(at), mode, access, share, options, error); }),
 };
 
