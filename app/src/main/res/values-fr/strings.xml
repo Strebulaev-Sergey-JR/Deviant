@@ -1027,4 +1027,5 @@
     <string name="more_settings">Autres réglages</string>
     <string name="restart_game">Redémarrer le jeu</string>
     <string name="restart_question">Redémarrer le jeu maintenant ? Tout ce qui n’est pas enregistré sera perdu.</string>
+    <string name="failed_sixteen_bit">Ce programme 16 bits a été conçu pour Windows 3.1. Il ne peut pas fonctionner sur un téléphone.</string>
 </resources>

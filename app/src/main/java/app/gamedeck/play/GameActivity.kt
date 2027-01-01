@@ -501,6 +501,7 @@ class GameActivity : Activity(), Desktop.Events {
             if (Phone.olderChip || !Phone.drawsOwn(this)) said = Renderer.older(it.program, said)
             Programs.Start(it.program, said, it.folder)
         } ?: throw Explained(getString(R.string.no_program))
+        if (Pe.sixteenBit(start.program)) throw Explained(getString(R.string.failed_sixteen_bit))
         light?.let { return it.start(wine, start.program, start.arguments, start.folder, this::askWhichSaves) to start.folder }
         if (besideSteam) {
             SteamClient.install(this, wine, ::say)
@@ -519,6 +520,7 @@ class GameActivity : Activity(), Desktop.Events {
     private fun installerCommand(installer: File): Pair<List<String>, File> {
         // Test builds can have an installer go by itself.
         val given = if (debuggable) intent.getStringExtra(EXTRA_INSTALL_ARGUMENTS)?.let(::split).orEmpty() else emptyList()
+        if (Pe.sixteenBit(installer)) throw Explained(getString(R.string.failed_sixteen_bit))
         val path = Wine.windowsPath(installer)
         val command = if (installer.name.endsWith(".msi", ignoreCase = true)) listOf(MSIEXEC, "/i", path) else listOf(path)
         return command + given to (installer.parentFile ?: wine.prefix)

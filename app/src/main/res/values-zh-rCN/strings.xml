@@ -1027,4 +1027,5 @@
     <string name="more_settings">更多设置</string>
     <string name="restart_game">重新启动游戏</string>
     <string name="restart_question">现在重新启动游戏？未保存的内容将会丢失。</string>
+    <string name="failed_sixteen_bit">这是为 Windows 3.1 编写的 16 位程序，无法在手机上运行。</string>
 </resources>

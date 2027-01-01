@@ -1027,4 +1027,5 @@
     <string name="more_settings">Diğer ayarlar</string>
     <string name="restart_game">Oyunu yeniden başlat</string>
     <string name="restart_question">Oyun şimdi yeniden başlatılsın mı? Kaydedilmemiş her şey kaybolur.</string>
+    <string name="failed_sixteen_bit">Bu, Windows 3.1 için yapılmış 16 bitlik bir program. Telefonda çalışamaz.</string>
 </resources>

@@ -1027,4 +1027,5 @@
     <string name="more_settings">Weitere Einstellungen</string>
     <string name="restart_game">Spiel neu starten</string>
     <string name="restart_question">Spiel jetzt neu starten? Nicht Gespeichertes geht verloren.</string>
+    <string name="failed_sixteen_bit">Das ist ein 16-Bit-Programm für Windows 3.1. Auf einem Handy kann es nicht laufen.</string>
 </resources>

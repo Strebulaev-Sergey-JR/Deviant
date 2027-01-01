@@ -1035,4 +1035,5 @@
     <string name="more_settings">Ещё настройки</string>
     <string name="restart_game">Перезапустить игру</string>
     <string name="restart_question">Перезапустить игру сейчас? Всё, что в ней не сохранено, пропадёт.</string>
+    <string name="failed_sixteen_bit">Это 16-битная программа для Windows 3.1. На телефоне она работать не может.</string>
 </resources>

@@ -91,6 +91,6 @@ class Facts(
         }
 
         /** Raise when any of them is found in another way. */
-        private const val VERSION = 2
+        private const val VERSION = 3
     }
 }

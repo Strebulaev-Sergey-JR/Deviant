@@ -7,6 +7,21 @@ import java.io.RandomAccessFile
 /** What the head of a Windows program says of it. */
 class Pe private constructor(val sections: List<String>, val managed: Boolean) {
     companion object {
+        /** A program of Windows 3.1, which has no way to run here: 64-bit ARM Wine has no 16-bit Windows. */
+        fun sixteenBit(program: File): Boolean = try {
+            RandomAccessFile(program, "r").use { file ->
+                fun two() = file.read() or (file.read() shl 8)
+                if (two() != 0x5A4D) return false
+                file.seek(0x3C)
+                val head = (two() or (two() shl 16)).toLong()
+                if (head <= 0 || head + 2 > file.length()) return false
+                file.seek(head)
+                two() == 0x454E
+            }
+        } catch (e: IOException) {
+            false
+        }
+
         /** Null for a file that is no Windows program. */
         fun of(program: File): Pe? = try {
             RandomAccessFile(program, "r").use { file ->

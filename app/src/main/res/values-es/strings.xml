@@ -1027,4 +1027,5 @@
     <string name="more_settings">Más ajustes</string>
     <string name="restart_game">Reiniciar el juego</string>
     <string name="restart_question">¿Reiniciar el juego ahora? Lo que no esté guardado se perderá.</string>
+    <string name="failed_sixteen_bit">Es un programa de 16 bits para Windows 3.1. No puede funcionar en un móvil.</string>
 </resources>

@@ -1027,4 +1027,5 @@
     <string name="more_settings">その他の設定</string>
     <string name="restart_game">ゲームを再起動</string>
     <string name="restart_question">今すぐゲームを再起動しますか？保存していない内容は失われます。</string>
+    <string name="failed_sixteen_bit">これは Windows 3.1 向けの 16 ビットプログラムです。スマートフォンでは動作しません。</string>
 </resources>

@@ -132,17 +132,26 @@ object Programs {
         path.endsWith(".exe", ignoreCase = true) && path.count { it == '/' } < 5 && HELPERS.none { it in path.lowercase() }
 
     /**
-     * Whether a file, by its path in a game, is of an engine that is known to crash when its threads see
-     * memory change out of order. Unity hands every command of its drawing to another thread that way.
+     * Whether a file, by its path in a game, is of an engine whose threads hand work to one another
+     * through memory without asking for its order, as a PC's processor keeps it anyway. Unity does that
+     * with every command of its drawing; the others have such threads or compile code as they run.
      */
     fun needsOrder(path: String): Boolean {
         val name = path.substringAfterLast('/')
-        return name.equals("UnityPlayer.dll", ignoreCase = true) ||
+        val lower = name.lowercase()
+        return lower in THREADED || UNREAL.containsMatchIn(lower) || lower.endsWith(".pck") ||
+            "engine/binaries/" in path.lowercase() ||
             // Older ones have it all in the program itself, but always this folder beside it.
             name in UNITY_FILES && path.substringBeforeLast('/', "").endsWith("_Data")
     }
 
     private val UNITY_FILES = setOf("globalgamemanagers", "data.unity3d", "mainData")
+    /** Unity, Source, CryEngine, Java, .NET, Mono and Chromium, each by a file that is always there. */
+    private val THREADED = setOf(
+        "unityplayer.dll", "tier0.dll", "crysystem.dll", "jvm.dll", "coreclr.dll", "clr.dll",
+        "mono.dll", "mono-2.0-bdwgc.dll", "mono-2.0-sgen.dll", "libcef.dll", "nw.dll",
+    )
+    private val UNREAL = Regex("""-win(32|64)-shipping\.exe$""")
     private val ORDINARY = setOf("", "default", "none")
     private val HELPERS = listOf(
         "redist", "unins", "setup", "install", "crashhandler", "crashreport", "vcredist", "dxsetup", "dotnet",

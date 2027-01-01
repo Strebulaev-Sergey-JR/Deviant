@@ -1043,4 +1043,5 @@
     <string name="more_settings">More settings</string>
     <string name="restart_game">Restart the game</string>
     <string name="restart_question">Restart the game now? Anything not saved in it is lost.</string>
+    <string name="failed_sixteen_bit">This is a 16-bit program made for Windows 3.1. It cannot run on a phone.</string>
 </resources>
