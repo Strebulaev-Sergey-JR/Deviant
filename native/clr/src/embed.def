@@ -333,3 +333,7 @@ EXPORTS
     mono_unity_liveness_calculation_end
     mono_unity_liveness_start_gc_world
     mono_unity_liveness_stop_gc_world
+    mono_security_enable_core_clr
+    mono_security_set_core_clr_platform_callback
+    mono_security_set_mode
+    mono_unity_socket_security_enabled_set

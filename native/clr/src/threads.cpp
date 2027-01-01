@@ -33,8 +33,7 @@ bool finalizerBusy;
 
 Life* lifeOf(Object* internal) { return get<Life*>(internal, CLR_EITHER(known.internalThread, "longlived", "synch_cs")); }
 
-Object* newInternal() {
-    Object* const internal = newObject(known.internalThread);
+Object* setUp(Object* internal) {
     internal->at<Life*>(CLR_EITHER(known.internalThread, "longlived", "synch_cs")->offset) = new Life{sys::newEvent(true, false, nullptr, 0, nullptr), {nullptr}};
     internal->at<i32>(CLR_FIELD(known.internalThread, "managed_id")->offset) = i32(nextId++);
     internal->at<i32>(CLR_FIELD(known.internalThread, "priority")->offset) = 2;
@@ -42,6 +41,7 @@ Object* newInternal() {
     internal->at<u32>(CLR_FIELD(known.internalThread, "state")->offset) = UNSTARTED;
     return internal;
 }
+Object* newInternal() { return setUp(newObject(known.internalThread)); }
 
 void belongTo(Thread* thread, Object* internal) {
     store(&thread->object, internal);
@@ -223,20 +223,25 @@ Object* currentThread() {
     Thread* const thread = self();
     if (!thread->managed) {
         Object* const internal = internalOf(thread);
-        Object* const managed = newObject(known.thread);
-        store(&managed->at<Object*>(CLR_FIELD(known.thread, "internal_thread")->offset), internal);
+        Object* const managed = known.mono2 ? internal : newObject(known.thread);
+        if (!known.mono2) store(&managed->at<Object*>(CLR_FIELD(known.thread, "internal_thread")->offset), internal);
         store(&thread->managed, managed);
     }
-    Field* const current = CLR_FIELD(known.thread, "current_thread");
-    store(reinterpret_cast<Object**>(thread->statics + current->offset), thread->managed);
+    if (!known.mono2) {
+        Field* const current = CLR_FIELD(known.thread, "current_thread");
+        store(reinterpret_cast<Object**>(thread->statics + current->offset), thread->managed);
+    }
     return thread->managed;
 }
 
 Thread* threadOf(Object* internal) { return internal ? lifeOf(internal)->thread.load() : nullptr; }
 
 void constructInternal(Object* managed) {
-    store(&managed->at<Object*>(CLR_FIELD(known.thread, "internal_thread")->offset), newInternal());
+    if (known.mono2) setUp(managed);
+    else store(&managed->at<Object*>(CLR_FIELD(known.thread, "internal_thread")->offset), newInternal());
 }
+i32 nextManagedId() { return i32(nextId++); }
+Object* innerOf(Object* managed) { return known.mono2 ? managed : get<Object*>(managed, CLR_FIELD(known.thread, "internal_thread")); }
 
 void forgetThread(Object* internal) {
     Life* const life = lifeOf(internal);
@@ -248,7 +253,7 @@ void forgetThread(Object* internal) {
 }
 
 bool startThread(Object* managed, Object* start) {
-    Object* const internal = get<Object*>(managed, CLR_FIELD(known.thread, "internal_thread"));
+    Object* const internal = innerOf(managed);
     if (!(stateOf(internal) & UNSTARTED)) raise(makeException("System.Threading", "ThreadStateException", "Thread has already been started."));
     // Kept alive by this stack until the thread has taken it over.
     Starting starting{internal, managed, start, get<Object*>(managed, CLR_FIELD(known.thread, "m_ThreadStartArg")), {0}};

@@ -216,9 +216,10 @@ template <class T> void put(Object* object, const char* field, T value) { object
 }
 
 // Older class libraries have a class of their own name below the one that newer ones make objects of.
-Class* reflected(const char* older, const char* newer) {
-    Class* const cls = findKnown("System.Reflection", older);
-    return cls ? cls : findKnown("System.Reflection", newer);
+Class* reflected(const char* older, const char* newer, const char* oldest = nullptr) {
+    Class* cls = findKnown("System.Reflection", older);
+    if (!cls) cls = findKnown("System.Reflection", newer);
+    return cls || !oldest ? cls : findKnown("System.Reflection", oldest);
 }
 
 Object* typeObject(Type* type) {
@@ -294,7 +295,7 @@ Event* eventFrom(Object* object) { return object ? get<Event*>(object, fieldOf(o
 
 Object* assemblyObject(Assembly* assembly) {
     return once(assembly, nullptr, [&] {
-        Object* const object = newObject(reflected("MonoAssembly", "RuntimeAssembly"));
+        Object* const object = newObject(reflected("MonoAssembly", "RuntimeAssembly", "Assembly"));
         put<Assembly*>(object, "_mono_assembly", assembly);
         assembly->object = object;
         return object;
@@ -308,7 +309,7 @@ Assembly* assemblyFrom(Object* object) { return object ? get<Assembly*>(object, 
 
 Object* moduleObject(Assembly* assembly) {
     return once(assembly, assembly, [&] {
-        Object* const object = newObject(reflected("MonoModule", "RuntimeModule"));
+        Object* const object = newObject(reflected("MonoModule", "RuntimeModule", "Module"));
         Image* const image = assembly->image;
         const char* const name = image->text(MODULE, 1, 1);
         put<Image*>(object, "_impl", image);
@@ -359,7 +360,7 @@ Object* constantOf(Image* image, u32 token, Type* type) {
 
 Array* parameterObjects(Method* method, Object* member) {
     Sig* const sig = method->signature();
-    Class* const cls = reflected("MonoParameterInfo", "RuntimeParameterInfo");
+    Class* const cls = reflected("MonoParameterInfo", "RuntimeParameterInfo", "ParameterInfo");
     Array* const all = newArray(KNOWN("System.Reflection", "ParameterInfo"), sig->params.count);
     const Method* const from = method->definition ? method->definition : method;
     Image* const image = from->cls->image;

@@ -37,6 +37,7 @@ void addAllInternals() {
     addFileInternals();
     addSystemInternals();
     addOlderInternals();
+    addMono2Internals();     // last: some are other names for those above
     addWrittenInternals();
     addEmittedInternals();
 }

@@ -200,6 +200,7 @@ struct Known {
     Class *object, *valueType, *enumeration, *string, *array, *delegate, *multicast, *exception, *type, *nullable, *typedRef;
     Class *voidType, *boolean, *character, *i1, *u1, *i2, *u2, *i4, *u4, *i8, *u8, *r4, *r8, *i, *u;
     Class *runtimeType, *thread, *internalThread, *threadAbort, *attribute, *runtimeTypeHandle, *runtimeFieldHandle, *runtimeMethodHandle;
+    bool mono2;   // the class library of old players, .NET 2.0 and 3.5
 };
 extern Known known;
 

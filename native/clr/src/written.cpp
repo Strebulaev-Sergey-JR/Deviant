@@ -96,6 +96,9 @@ const Internal all[] = {
     INTERNAL("System.Reflection.Emit.DynamicMethod::create_dynamic_method", (Object* from) -> void {
         from->at<Method*>(fieldOf(from->cls(), "mhandle")->offset) = write(from);
     }),
+    INTERNAL("System.Reflection.Emit.DynamicMethod::create_dynamic_method(System.Reflection.Emit.DynamicMethod)", (Object*, Object* from) -> void {
+        from->at<Method*>(fieldOf(from->cls(), "mhandle")->offset) = write(from);
+    }),
     // Methods that belong to nobody would get an assembly made at run time as their home. The class
     // library's own does as well.
     INTERNAL("System.Reflection.Emit.DynamicMethod/AnonHostModuleHolder::.cctor", () -> void {
