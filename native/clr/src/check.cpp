@@ -525,7 +525,9 @@ bool prepareGame(const char* managed, const char* player, const char* folder) {
             std::string why;
             // Libraries that are not C# lie among them at times.
             Assembly* const assembly = loadAssembly((from + "/" + name).c_str(), &why);
-            if (assembly && !isLibrary(assembly->image)) game.emplace_back(name, assembly);
+            // The encodings of I18N are made by their names, so no code tells which of them a game
+            // will ask for: they are compiled with it, or they would be while it runs.
+            if (assembly && (!isLibrary(assembly->image) || startsWith(assembly->name.name.c_str(), "I18N"))) game.emplace_back(name, assembly);
         }
         std::vector<std::string> told;                       // what is wrong is told in the second round
         for (const auto& [name, assembly] : game) eachMethod(assembly, told, [&](Method* method) { if (isStart(method)) work.reach(method, nullptr); });

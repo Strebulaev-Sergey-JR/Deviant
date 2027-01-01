@@ -11,6 +11,13 @@ using System.Runtime.InteropServices;
 static class P {
     static int sum;
 
+    [DllImport("libgcc_s.so.1")]
+    static extern void __clear_cache(IntPtr from, IntPtr to);
+    [DllImport("kernel32")]
+    static extern bool FlushInstructionCache(IntPtr process, IntPtr from, IntPtr size);
+    [DllImport("kernel32")]
+    static extern bool VirtualProtect(IntPtr at, IntPtr size, int protection, out int before);
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void Place(int n) { throw new NotImplementedException("nothing is here yet " + n); }
 
@@ -42,9 +49,15 @@ static class P {
             if ((int)machine == 0x1C4) {
                 // As MonoMod writes it for ARM64: ldr x15, .+8; br x15; the address.
                 IntPtr from = CodeOf("Other"), to = CodeOf("Body");
+                int before;
+                if (Environment.OSVersion.Platform == PlatformID.Win32NT) VirtualProtect(from, new IntPtr(16), 0x40, out before);
                 Marshal.WriteInt32(from, 0, 0x5800004F);
                 Marshal.WriteInt32(from, 4, unchecked((int)0xD61F01E0));
                 Marshal.WriteInt64(from, 8, to.ToInt64());
+                // A processor of ARM may still hold what stood there, as a real one does when the
+                // code around it has run: it is told, as MonoMod tells it.
+                if (Environment.OSVersion.Platform == PlatformID.Win32NT) FlushInstructionCache(new IntPtr(-1), from, new IntPtr(16));
+                else __clear_cache(from, new IntPtr(from.ToInt64() + 16));
                 Other(2);
                 Console.WriteLine("back from the call with {0}", sum);
                 return;
