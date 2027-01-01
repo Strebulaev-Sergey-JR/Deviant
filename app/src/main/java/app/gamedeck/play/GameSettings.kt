@@ -46,6 +46,23 @@ enum class Controls { GAMEPAD, KEYS, HIDDEN }
 
 enum class Touch { DIRECT, TRACKPAD }
 
+/** Which ways of a stick are turned around. */
+enum class Invert(val x: Boolean, val y: Boolean) { NONE(false, false), UP_DOWN(false, true), LEFT_RIGHT(true, false), BOTH(true, true) }
+
+/** How a controller's stick answers: what is pushed is this power of what is told. */
+enum class Curve(val power: Float) { EVEN(1f), FINE(1.6f), QUICK(0.65f) }
+
+/** How strongly the phone ticks under a button on the screen. */
+enum class Buzz { OFF, LIGHT, USUAL, STRONG }
+
+/** What of a controller opens the menu: the Guide button, or Back and Start held together. */
+enum class MenuButton(val guide: Boolean, val chord: Boolean) { BOTH(true, true), CHORD(false, true), GUIDE(true, false) }
+
+enum class Corner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
+
+/** What turning the phone moves. */
+enum class GyroMoves { AUTO, STICK, MOUSE }
+
 /** What [Screen.AUTO] stands for on this phone. */
 fun autoScreen(context: Context): Screen {
     val metrics = DisplayMetrics()
@@ -78,6 +95,22 @@ data class GameSettings(
     val vibration: Boolean = true,
     /** What the buttons of a real controller do, see [PadButtons]. */
     val padButtons: String = "",
+    /** The finer things about controls, see [chooseTuning]. */
+    val swapSticks: Boolean = false,
+    val invertMove: Invert = Invert.NONE,
+    val invertCamera: Invert = Invert.NONE,
+    val curve: Curve = Curve.EVEN,
+    val padDeadLeft: Int = -1,
+    val padDeadRight: Int = -1,
+    val tiltSpeed: Int = 100,
+    val tiltButton: String = "",
+    val gyroMoves: GyroMoves = GyroMoves.AUTO,
+    val relativeMouse: Boolean = false,
+    val buzz: Buzz = Buzz.USUAL,
+    val rumbleStrength: Int = 100,
+    val screenPlayer: Boolean = false,
+    val menuButton: MenuButton = MenuButton.BOTH,
+    val meterCorner: Corner = Corner.TOP_LEFT,
     val stretch: Boolean = false,
     val showFps: Boolean = false,
     val showMemory: Boolean = false,
@@ -119,6 +152,21 @@ data class GameSettings(
             .put("tilting", tilting.name)
             .put("vibration", vibration)
             .put("padButtons", padButtons)
+            .put("swapSticks", swapSticks)
+            .put("invertMove", invertMove.name)
+            .put("invertCamera", invertCamera.name)
+            .put("curve", curve.name)
+            .put("padDeadLeft", padDeadLeft)
+            .put("padDeadRight", padDeadRight)
+            .put("tiltSpeed", tiltSpeed)
+            .put("tiltButton", tiltButton)
+            .put("gyroMoves", gyroMoves.name)
+            .put("relativeMouse", relativeMouse)
+            .put("buzz", buzz.name)
+            .put("rumbleStrength", rumbleStrength)
+            .put("screenPlayer", screenPlayer)
+            .put("menuButton", menuButton.name)
+            .put("meterCorner", meterCorner.name)
             .put("stretch", stretch)
             .put("showFps", showFps)
             .put("showMemory", showMemory)
@@ -171,6 +219,21 @@ data class GameSettings(
                 tilting = json.one("tilting", d.tilting),
                 vibration = json.optBoolean("vibration", true),
                 padButtons = json.optString("padButtons"),
+                swapSticks = json.optBoolean("swapSticks"),
+                invertMove = json.one("invertMove", d.invertMove),
+                invertCamera = json.one("invertCamera", d.invertCamera),
+                curve = json.one("curve", d.curve),
+                padDeadLeft = json.optInt("padDeadLeft", d.padDeadLeft),
+                padDeadRight = json.optInt("padDeadRight", d.padDeadRight),
+                tiltSpeed = json.optInt("tiltSpeed", d.tiltSpeed),
+                tiltButton = json.optString("tiltButton"),
+                gyroMoves = json.one("gyroMoves", d.gyroMoves),
+                relativeMouse = json.optBoolean("relativeMouse"),
+                buzz = json.one("buzz", d.buzz),
+                rumbleStrength = json.optInt("rumbleStrength", d.rumbleStrength),
+                screenPlayer = json.optBoolean("screenPlayer"),
+                menuButton = json.one("menuButton", d.menuButton),
+                meterCorner = json.one("meterCorner", d.meterCorner),
                 stretch = json.optBoolean("stretch"),
                 showFps = json.optBoolean("showFps"),
                 showMemory = json.optBoolean("showMemory"),

@@ -597,6 +597,7 @@
         <item>Tuş</item>
         <item>Çubuk</item>
         <item>Yön tuşları</item>
+        <item>Dairesel menü</item>
     </string-array>
     <string-array name="steers">
         <item>Sol çubuk</item>
@@ -610,15 +611,23 @@
         <item>Sol fare tuşu</item>
         <item>Sağ fare tuşu</item>
         <item>Orta fare tuşu</item>
+        <item>Fare yan tuşu 1</item>
+        <item>Fare yan tuşu 2</item>
         <item>Tekerlek yukarı</item>
         <item>Tekerlek aşağı</item>
+        <item>Tekerlek sola</item>
+        <item>Tekerlek sağa</item>
     </string-array>
     <string-array name="mouse_labels">
         <item>LMB</item>
         <item>RMB</item>
         <item>MMB</item>
+        <item>X1</item>
+        <item>X2</item>
         <item>▲</item>
         <item>▼</item>
+        <item>◀</item>
+        <item>▶</item>
     </string-array>
     <string name="key_space">Boşluk</string>
     <string name="stick_speed">Çubuk hassasiyeti</string>
@@ -639,7 +648,7 @@
     <string name="camera_speed">Kamera hızı</string>
     <string name="camera_speed_note">Sağ çubuğun kamerayı döndürme hızı</string>
     <string name="mouse_speed">Fare hızı</string>
-    <string name="mouse_speed_note">Dokunmatik yüzey için de geçerli</string>
+    <string name="mouse_speed_note">Dokunmatik yüzey için de; gerçek fare yalnızca oyun imleci tutarken</string>
     <string name="tilting">Jiroskopla nişan</string>
     <string name="tilting_note">Kamerayı oynatmak için telefonu çevirin</string>
     <string-array name="tilt_modes">
@@ -653,7 +662,7 @@
         <item>Sağ çubukla birlikte</item>
     </string-array>
     <string name="vibration">Titreşim</string>
-    <string name="vibration_note">Oyun kolunun, yoksa telefonun</string>
+    <string name="vibration_note">Oyunlar kolu (Android 12 ve üstü) ya da ekran oyun kolunda telefonu titretir, ekran tuşlarında titretmez</string>
     <string name="controller_buttons">Oyun kolu tuşları</string>
     <string name="controller_buttons_note">Bağlı oyun kolunun tuşlarını değiştirin</string>
     <string name="usual">Standart</string>
@@ -897,4 +906,88 @@
     <string name="mods_needs_loader">Bu mod, BepInEx gibi bir mod yükleyici gerektiriyor. Önce yükleyiciyi ekleyin veya içinde bulunan bir dosya seçin.</string>
     <string name="mods_empty">Bu dosyada eklenecek bir şey yok.</string>
     <string name="mods_64bit">Bu oyun 64 bit. Oyunun kodunu değiştiren modlar henüz çalışmıyor ve oyunu kapatabilir.</string>
+    <string name="control_tuning">İnce ayar</string>
+    <string name="control_tuning_note">Çubuklar, jiroskop, titreşim, menü düğmesi</string>
+    <string name="swap_sticks">Çubukları değiştir</string>
+    <string name="invert_camera">Kamerayı ters çevir</string>
+    <string name="invert_move">Sol çubuğu ters çevir</string>
+    <string name="stick_curve">Kol çubuğu tepkisi</string>
+    <string name="pad_dead_left">Kol sol çubuk ölü bölgesi</string>
+    <string name="pad_dead_right">Kol sağ çubuk ölü bölgesi</string>
+    <string name="gyro_speed">Jiroskop hassasiyeti</string>
+    <string name="gyro_button">Jiroskopla nişan tuşu</string>
+    <string name="gyro_usual_button">LT veya sağ tık</string>
+    <string name="gyro_moves">Jiroskop neyi oynatır</string>
+    <string name="relative_mouse">Fare kamerayı döndürür</string>
+    <string name="button_buzz">Ekran düğmesi titreşimi</string>
+    <string name="rumble_strength">Oyun titreşim gücü</string>
+    <string name="screen_player">Kolla birlikte ekran düğmeleri (2. oyuncu)</string>
+    <string name="menu_button_pad">Kolda menü düğmesi</string>
+    <string name="meter_corner">Sayaç köşesi</string>
+    <string name="pad_mode">Mod</string>
+    <string name="pad_combine">Başka tuşla birlikte bas</string>
+    <string name="pad_single">Yalnızca tek tuş</string>
+    <string name="pad_more_short">Diğer</string>
+    <string name="pad_less">Daha az</string>
+    <string name="layout_keep">Adla kaydet…</string>
+    <string name="layout_name">Ad</string>
+    <string name="layout_forget">Kayıtlı düzeni sil</string>
+    <string name="layout_copy">Metin olarak kopyala</string>
+    <string name="layout_paste">Panodan yapıştır</string>
+    <string name="layout_copied">Düzen kopyalandı</string>
+    <string name="layout_none">Panoda düzen yok</string>
+    <string-array name="off_on">
+        <item>Kapalı</item>
+        <item>Açık</item>
+    </string-array>
+    <string-array name="invert_ways">
+        <item>Yok</item>
+        <item>Yukarı/aşağı</item>
+        <item>Sol/sağ</item>
+        <item>İkisi</item>
+    </string-array>
+    <string-array name="stick_curves">
+        <item>Eşit</item>
+        <item>Merkezde daha hassas</item>
+        <item>Daha hızlı</item>
+    </string-array>
+    <string-array name="gyro_targets">
+        <item>Otomatik</item>
+        <item>Sağ çubuk</item>
+        <item>Fare</item>
+    </string-array>
+    <string-array name="buzz_levels">
+        <item>Kapalı</item>
+        <item>Hafif</item>
+        <item>Normal</item>
+        <item>Güçlü</item>
+    </string-array>
+    <string-array name="menu_buttons">
+        <item>Guide veya Back+Start</item>
+        <item>Yalnızca Back+Start</item>
+        <item>Yalnızca Guide</item>
+    </string-array>
+    <string-array name="corners">
+        <item>Sol üst</item>
+        <item>Sağ üst</item>
+        <item>Sol alt</item>
+        <item>Sağ alt</item>
+    </string-array>
+    <string-array name="button_modes">
+        <item>Dokunulurken</item>
+        <item>Tekrar basılana dek basılı kalır</item>
+        <item>Basılı tutunca yineler</item>
+    </string-array>
+    <string-array name="app_actions">
+        <item>Ekran görüntüsü</item>
+        <item>Klavye</item>
+        <item>Oyunu duraklat</item>
+        <item>Oyun menüsü</item>
+    </string-array>
+    <string-array name="app_labels">
+        <item>📷</item>
+        <item>⌨</item>
+        <item>❚❚</item>
+        <item>≡</item>
+    </string-array>
 </resources>

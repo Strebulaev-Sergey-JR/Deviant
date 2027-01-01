@@ -597,6 +597,7 @@
         <item>Taste</item>
         <item>Stick</item>
         <item>Steuerkreuz</item>
+        <item>Radialmenü</item>
     </string-array>
     <string-array name="steers">
         <item>Linker Stick</item>
@@ -610,15 +611,23 @@
         <item>Linke Maustaste</item>
         <item>Rechte Maustaste</item>
         <item>Mittlere Maustaste</item>
+        <item>Maus-Seitentaste 1</item>
+        <item>Maus-Seitentaste 2</item>
         <item>Mausrad hoch</item>
         <item>Mausrad runter</item>
+        <item>Rad links</item>
+        <item>Rad rechts</item>
     </string-array>
     <string-array name="mouse_labels">
         <item>LMB</item>
         <item>RMB</item>
         <item>MMB</item>
+        <item>X1</item>
+        <item>X2</item>
         <item>▲</item>
         <item>▼</item>
+        <item>◀</item>
+        <item>▶</item>
     </string-array>
     <string name="key_space">Leertaste</string>
     <string name="stick_speed">Stick-Empfindlichkeit</string>
@@ -639,7 +648,7 @@
     <string name="camera_speed">Kamerageschwindigkeit</string>
     <string name="camera_speed_note">Wie schnell der rechte Stick die Kamera dreht</string>
     <string name="mouse_speed">Mausgeschwindigkeit</string>
-    <string name="mouse_speed_note">Auch für das Touchpad</string>
+    <string name="mouse_speed_note">Auch für das Touchpad; echte Maus nur, wenn das Spiel den Zeiger hält</string>
     <string name="tilting">Gyro-Zielen</string>
     <string name="tilting_note">Telefon drehen bewegt die Kamera</string>
     <string-array name="tilt_modes">
@@ -653,7 +662,7 @@
         <item>Zusammen mit dem rechten Stick</item>
     </string-array>
     <string name="vibration">Vibration</string>
-    <string name="vibration_note">Des Controllers oder, ohne Controller, des Telefons</string>
+    <string name="vibration_note">Spiele rütteln den Controller (ab Android 12) oder das Telefon beim Bildschirm-Gamepad, nicht bei Bildschirmtasten</string>
     <string name="controller_buttons">Controller-Tasten</string>
     <string name="controller_buttons_note">Tasten eines verbundenen Controllers tauschen</string>
     <string name="usual">Standard</string>
@@ -897,4 +906,88 @@
     <string name="mods_needs_loader">Dieser Mod braucht einen Mod-Loader wie BepInEx. Füge zuerst den Loader hinzu oder wähle eine Datei, die ihn enthält.</string>
     <string name="mods_empty">In dieser Datei gibt es nichts hinzuzufügen.</string>
     <string name="mods_64bit">Dieses Spiel ist 64-Bit. Mods, die den Spielcode ändern, funktionieren darin noch nicht und können es beenden.</string>
+    <string name="control_tuning">Feineinstellungen</string>
+    <string name="control_tuning_note">Sticks, Gyro, Vibration, Menütaste</string>
+    <string name="swap_sticks">Sticks tauschen</string>
+    <string name="invert_camera">Kamera umkehren</string>
+    <string name="invert_move">Linken Stick umkehren</string>
+    <string name="stick_curve">Ansprechen der Controller-Sticks</string>
+    <string name="pad_dead_left">Totzone linker Controller-Stick</string>
+    <string name="pad_dead_right">Totzone rechter Controller-Stick</string>
+    <string name="gyro_speed">Gyro-Empfindlichkeit</string>
+    <string name="gyro_button">Gyro-Zielen beim Halten von</string>
+    <string name="gyro_usual_button">LT oder rechte Maustaste</string>
+    <string name="gyro_moves">Gyro bewegt</string>
+    <string name="relative_mouse">Maus dreht die Kamera</string>
+    <string name="button_buzz">Vibration der Bildschirmtasten</string>
+    <string name="rumble_strength">Vibrationsstärke im Spiel</string>
+    <string name="screen_player">Bildschirmtasten neben Controller (2. Spieler)</string>
+    <string name="menu_button_pad">Menütaste am Controller</string>
+    <string name="meter_corner">Ecke der Anzeigen</string>
+    <string name="pad_mode">Modus</string>
+    <string name="pad_combine">Mit weiterer Taste drücken</string>
+    <string name="pad_single">Nur eine Taste</string>
+    <string name="pad_more_short">Mehr</string>
+    <string name="pad_less">Weniger</string>
+    <string name="layout_keep">Unter Namen speichern…</string>
+    <string name="layout_name">Name</string>
+    <string name="layout_forget">Gespeichertes Layout löschen</string>
+    <string name="layout_copy">Als Text kopieren</string>
+    <string name="layout_paste">Aus Zwischenablage einfügen</string>
+    <string name="layout_copied">Layout kopiert</string>
+    <string name="layout_none">Kein Layout in der Zwischenablage</string>
+    <string-array name="off_on">
+        <item>Aus</item>
+        <item>Ein</item>
+    </string-array>
+    <string-array name="invert_ways">
+        <item>Nein</item>
+        <item>Oben/unten</item>
+        <item>Links/rechts</item>
+        <item>Beides</item>
+    </string-array>
+    <string-array name="stick_curves">
+        <item>Gleichmäßig</item>
+        <item>Feiner in der Mitte</item>
+        <item>Schneller</item>
+    </string-array>
+    <string-array name="gyro_targets">
+        <item>Automatisch</item>
+        <item>Rechter Stick</item>
+        <item>Maus</item>
+    </string-array>
+    <string-array name="buzz_levels">
+        <item>Aus</item>
+        <item>Leicht</item>
+        <item>Normal</item>
+        <item>Stark</item>
+    </string-array>
+    <string-array name="menu_buttons">
+        <item>Guide oder Back mit Start</item>
+        <item>Nur Back mit Start</item>
+        <item>Nur Guide</item>
+    </string-array>
+    <string-array name="corners">
+        <item>Oben links</item>
+        <item>Oben rechts</item>
+        <item>Unten links</item>
+        <item>Unten rechts</item>
+    </string-array>
+    <string-array name="button_modes">
+        <item>Solange berührt</item>
+        <item>Bleibt bis zum erneuten Druck</item>
+        <item>Wiederholt beim Halten</item>
+    </string-array>
+    <string-array name="app_actions">
+        <item>Screenshot</item>
+        <item>Tastatur</item>
+        <item>Spiel pausieren</item>
+        <item>Spielmenü</item>
+    </string-array>
+    <string-array name="app_labels">
+        <item>📷</item>
+        <item>⌨</item>
+        <item>❚❚</item>
+        <item>≡</item>
+    </string-array>
 </resources>

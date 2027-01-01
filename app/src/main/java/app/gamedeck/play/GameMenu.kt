@@ -294,6 +294,7 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
         speed(more, R.drawable.ic_speed, R.string.mouse_speed, { game.settings.mouseSpeed }) {
             game.settings.copy(mouseSpeed = it)
         }
+        more.action(R.drawable.ic_tune, R.string.control_tuning) { chooseTuning(game, { game.settings }, game::change) }
         level()
         focus()
     }

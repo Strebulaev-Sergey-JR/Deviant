@@ -597,6 +597,7 @@
         <item>Botão</item>
         <item>Analógico</item>
         <item>Direcional</item>
+        <item>Menu radial</item>
     </string-array>
     <string-array name="steers">
         <item>Analógico esquerdo</item>
@@ -610,15 +611,23 @@
         <item>Botão esquerdo do mouse</item>
         <item>Botão direito do mouse</item>
         <item>Botão do meio do mouse</item>
+        <item>Botão lateral 1 do mouse</item>
+        <item>Botão lateral 2 do mouse</item>
         <item>Roda para cima</item>
         <item>Roda para baixo</item>
+        <item>Roda para a esquerda</item>
+        <item>Roda para a direita</item>
     </string-array>
     <string-array name="mouse_labels">
         <item>LMB</item>
         <item>RMB</item>
         <item>MMB</item>
+        <item>X1</item>
+        <item>X2</item>
         <item>▲</item>
         <item>▼</item>
+        <item>◀</item>
+        <item>▶</item>
     </string-array>
     <string name="key_space">Espaço</string>
     <string name="stick_speed">Sensibilidade dos analógicos</string>
@@ -639,7 +648,7 @@
     <string name="camera_speed">Velocidade da câmera</string>
     <string name="camera_speed_note">Rapidez com que o analógico direito gira a câmera</string>
     <string name="mouse_speed">Velocidade do mouse</string>
-    <string name="mouse_speed_note">Também no touchpad</string>
+    <string name="mouse_speed_note">Também para o touchpad; um mouse real só quando o jogo prende o cursor</string>
     <string name="tilting">Mira por giroscópio</string>
     <string name="tilting_note">Gire o celular para mover a câmera</string>
     <string-array name="tilt_modes">
@@ -653,7 +662,7 @@
         <item>Junto com o analógico direito</item>
     </string-array>
     <string name="vibration">Vibração</string>
-    <string name="vibration_note">Do controle ou, sem ele, do celular</string>
+    <string name="vibration_note">Os jogos vibram o controle (Android 12 ou mais) ou o telefone com o gamepad na tela, não com teclas na tela</string>
     <string name="controller_buttons">Botões do controle</string>
     <string name="controller_buttons_note">Troque os botões de um controle conectado</string>
     <string name="usual">Padrão</string>
@@ -897,4 +906,88 @@
     <string name="mods_needs_loader">Este mod precisa de um carregador de mods, como o BepInEx. Adicione o carregador primeiro ou escolha um arquivo que já o tenha.</string>
     <string name="mods_empty">Não há nada para adicionar neste arquivo.</string>
     <string name="mods_64bit">Este jogo é de 64 bits. Mods que mudam o código do jogo ainda não funcionam nele e podem fechá-lo.</string>
+    <string name="control_tuning">Ajustes finos</string>
+    <string name="control_tuning_note">Analógicos, giroscópio, vibração, botão de menu</string>
+    <string name="swap_sticks">Trocar os analógicos</string>
+    <string name="invert_camera">Inverter a câmera</string>
+    <string name="invert_move">Inverter o analógico esquerdo</string>
+    <string name="stick_curve">Resposta dos analógicos do controle</string>
+    <string name="pad_dead_left">Zona morta esquerda do controle</string>
+    <string name="pad_dead_right">Zona morta direita do controle</string>
+    <string name="gyro_speed">Sensibilidade do giroscópio</string>
+    <string name="gyro_button">Mirar com giroscópio ao segurar</string>
+    <string name="gyro_usual_button">LT ou botão direito</string>
+    <string name="gyro_moves">O giroscópio move</string>
+    <string name="relative_mouse">O mouse gira a câmera</string>
+    <string name="button_buzz">Vibração dos botões na tela</string>
+    <string name="rumble_strength">Força da vibração nos jogos</string>
+    <string name="screen_player">Botões na tela junto do controle (2º jogador)</string>
+    <string name="menu_button_pad">Botão de menu do controle</string>
+    <string name="meter_corner">Canto dos contadores</string>
+    <string name="pad_mode">Modo</string>
+    <string name="pad_combine">Pressionar junto com outro</string>
+    <string name="pad_single">Só uma tecla</string>
+    <string name="pad_more_short">Mais</string>
+    <string name="pad_less">Menos</string>
+    <string name="layout_keep">Salvar com nome…</string>
+    <string name="layout_name">Nome</string>
+    <string name="layout_forget">Excluir um layout salvo</string>
+    <string name="layout_copy">Copiar como texto</string>
+    <string name="layout_paste">Colar da área de transferência</string>
+    <string name="layout_copied">Layout copiado</string>
+    <string name="layout_none">Não há layout na área de transferência</string>
+    <string-array name="off_on">
+        <item>Não</item>
+        <item>Sim</item>
+    </string-array>
+    <string-array name="invert_ways">
+        <item>Não</item>
+        <item>Cima/baixo</item>
+        <item>Esquerda/direita</item>
+        <item>Ambos</item>
+    </string-array>
+    <string-array name="stick_curves">
+        <item>Uniforme</item>
+        <item>Mais fina no centro</item>
+        <item>Mais rápida</item>
+    </string-array>
+    <string-array name="gyro_targets">
+        <item>Automático</item>
+        <item>Analógico direito</item>
+        <item>Mouse</item>
+    </string-array>
+    <string-array name="buzz_levels">
+        <item>Não</item>
+        <item>Leve</item>
+        <item>Normal</item>
+        <item>Forte</item>
+    </string-array>
+    <string-array name="menu_buttons">
+        <item>Guide, ou Back com Start</item>
+        <item>Só Back com Start</item>
+        <item>Só Guide</item>
+    </string-array>
+    <string-array name="corners">
+        <item>Superior esquerdo</item>
+        <item>Superior direito</item>
+        <item>Inferior esquerdo</item>
+        <item>Inferior direito</item>
+    </string-array>
+    <string-array name="button_modes">
+        <item>Enquanto toca</item>
+        <item>Fica pressionado até tocar de novo</item>
+        <item>Repete ao segurar</item>
+    </string-array>
+    <string-array name="app_actions">
+        <item>Captura de tela</item>
+        <item>Teclado</item>
+        <item>Pausar o jogo</item>
+        <item>Menu do jogo</item>
+    </string-array>
+    <string-array name="app_labels">
+        <item>📷</item>
+        <item>⌨</item>
+        <item>❚❚</item>
+        <item>≡</item>
+    </string-array>
 </resources>

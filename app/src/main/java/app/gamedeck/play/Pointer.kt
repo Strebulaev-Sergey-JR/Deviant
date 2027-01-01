@@ -27,8 +27,8 @@ import kotlin.math.roundToInt
 /**
  * The layer over the game that turns fingers and mice into a Windows pointer.
  *
- * Touch works in one of two ways. Directly: the pointer goes where the finger is, a second finger is
- * the right button. As a trackpad: the finger moves the pointer, a tap clicks, two fingers tap for the
+ * Touch works in one of two ways. Directly: the pointer goes where the finger is; two fingers tapped or
+ * held are the right button, three the middle one, and two dragged turn the wheel. As a trackpad: the finger moves the pointer, a tap clicks, two fingers tap for the
  * right button or drag to scroll, and holding then moving drags. While the game has taken over the
  * mouse only movements mean anything to it, so then every finger works as on a trackpad.
  *
@@ -43,17 +43,37 @@ class Pointer(context: Context, private val desktop: Desktop) : Board(context) {
         }
 
     /** Set by the game when it takes over the mouse, as shooters do: only movements matter then. */
-    var captured = false
+    var byGame = false
         set(value) {
             field = value
-            if (value) {
-                requestFocus()
-                requestPointerCapture()
-            } else {
-                releasePointerCapture()
-            }
-            showArrow()
+            take()
         }
+
+    /** The player says the game turns its camera with the mouse, though it does not take it over. */
+    var relative = false
+        set(value) {
+            if (field == value) return
+            field = value
+            take()
+        }
+
+    val captured get() = byGame || relative
+
+    private fun take() {
+        if (captured) {
+            requestFocus()
+            requestPointerCapture()
+        } else {
+            releasePointerCapture()
+        }
+        showArrow()
+    }
+
+    /** Ways of the camera that the player has turned around. */
+    var invert = Invert.NONE
+
+    /** Whether a finger or a button on the screen holds the right button of the mouse. */
+    val aiming get() = (touched or held) and MotionEvent.BUTTON_SECONDARY != 0
 
     /** A stick on the screen moves the pointer, so the player has to see it. */
     var arrowWanted = false
@@ -172,8 +192,8 @@ class Pointer(context: Context, private val desktop: Desktop) : Board(context) {
     }
 
     private fun tellMoved(action: Int, dx: Float, dy: Float, buttons: Int, scroll: Int = 0) {
-        remainderX += dx
-        remainderY += dy
+        remainderX += if (invert.x) -dx else dx
+        remainderY += if (invert.y) -dy else dy
         val x = remainderX.toInt()
         val y = remainderY.toInt()
         remainderX -= x
@@ -196,10 +216,44 @@ class Pointer(context: Context, private val desktop: Desktop) : Board(context) {
     /** A mouse button on the on-screen controller. */
     fun hold(button: Int, down: Boolean) {
         held = if (down) held or button else held and button.inv()
-        if (touched and button == 0) tell(if (down) MotionEvent.ACTION_BUTTON_PRESS else MotionEvent.ACTION_BUTTON_RELEASE)
+        // The side buttons go the way of relative movements, which knows them.
+        if (button and SIDE_BUTTONS != 0) {
+            side(if (down) MotionEvent.ACTION_BUTTON_PRESS else MotionEvent.ACTION_BUTTON_RELEASE, touched or held)
+        } else if (touched and button == 0) tell(if (down) MotionEvent.ACTION_BUTTON_PRESS else MotionEvent.ACTION_BUTTON_RELEASE)
     }
 
-    fun wheel(step: Int) = tell(MotionEvent.ACTION_SCROLL, scroll = step)
+    private fun side(action: Int, buttons: Int) {
+        if (desktop.handle != 0) WineDriver.wine_relative_motion_event(desktop.handle, action, 0, 0, buttons, 0)
+    }
+
+    /** One step of the wheel: up or down, or sideways with [Press.WHEEL_SIDE]. */
+    fun wheel(step: Int) {
+        if (abs(step) != Press.WHEEL_SIDE) {
+            tell(MotionEvent.ACTION_SCROLL, scroll = step)
+            return
+        }
+        // Said in bits of the buttons that Android does not use, see native/wine/pad-extras.patch.
+        side(MotionEvent.ACTION_SCROLL, touched or held or if (step < 0) HWHEEL_LEFT else HWHEEL_RIGHT)
+    }
+
+    private var wheelY = 0f
+    private var wheelX = 0f
+
+    /** Touchpads turn the wheel in parts of a step, which are added up. */
+    private fun scroll(event: MotionEvent) {
+        wheelY += event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+        wheelX += event.getAxisValue(MotionEvent.AXIS_HSCROLL)
+        while (abs(wheelY) >= 1) {
+            val step = if (wheelY > 0) 1 else -1
+            wheelY -= step
+            wheel(step)
+        }
+        while (abs(wheelX) >= 1) {
+            val step = if (wheelX > 0) 1 else -1
+            wheelX -= step
+            wheel(step * Press.WHEEL_SIDE)
+        }
+    }
 
     private fun press(button: Int) {
         touched = touched or button
@@ -241,6 +295,7 @@ class Pointer(context: Context, private val desktop: Desktop) : Board(context) {
     private var moved = false
     private var dragging = false
     private var scrolled = 0f
+    private var scrolledAside = 0f
 
     private fun slot(id: Int): Int {
         for (i in 0 until FINGERS) if (ids[i] == id) return i
@@ -261,6 +316,8 @@ class Pointer(context: Context, private val desktop: Desktop) : Board(context) {
             moved = false
             dragging = false
             scrolled = 0f
+            scrolledAside = 0f
+            several = 0
             downX = x
             downY = y
             downTime = SystemClock.uptimeMillis()
@@ -274,15 +331,74 @@ class Pointer(context: Context, private val desktop: Desktop) : Board(context) {
         } else {
             most = maxOf(most, count)
             removeCallbacks(longPress)
-            // The second finger turns the press into a right click where the first one is.
-            if (!asTrackpad && dragging) {
-                dragging = false
-                lift()
-                press(MotionEvent.BUTTON_SECONDARY)
-                lift()
+            // More fingers end the press of the first. What they mean is seen next: a tap is a click of
+            // another button, staying holds it, and moving turns the wheel.
+            if (!asTrackpad) {
+                removeCallbacks(holdSeveral)
+                if (several != SCROLLING) {
+                    if (dragging || several == HOLDING) lift()
+                    dragging = false
+                    several = PENDING
+                    postDelayed(holdSeveral, HOLD_MS)
+                }
             }
         }
         measure()
+        if (count > 1 && !asTrackpad) {
+            startX = lastX
+            startY = lastY
+        }
+    }
+
+    /** What more than one finger does on a screen that is touched directly. */
+    private var several = 0
+    private var startX = 0f
+    private var startY = 0f
+
+    private val severalButton
+        get() = if (most > 2) MotionEvent.BUTTON_TERTIARY else MotionEvent.BUTTON_SECONDARY
+
+    private val holdSeveral = Runnable {
+        if (several != PENDING) return@Runnable
+        several = HOLDING
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        press(severalButton)
+    }
+
+    private fun moveSeveral() {
+        val beforeX = lastX
+        val beforeY = lastY
+        measure()
+        when (several) {
+            PENDING -> if (count > 1 && (abs(lastX - startX) > slop || abs(lastY - startY) > slop)) {
+                removeCallbacks(holdSeveral)
+                several = SCROLLING
+            }
+            HOLDING -> {
+                goTo(cursorX + (lastX - beforeX) / scaleX_, cursorY + (lastY - beforeY) / scaleY_)
+                tell(MotionEvent.ACTION_MOVE)
+            }
+            SCROLLING -> if (count > 1) turnWheel(lastX - beforeX, lastY - beforeY)
+        }
+    }
+
+    private fun turnWheel(dx: Float, dy: Float) {
+        scrolled += dy
+        scrolledAside += dx
+        // Only the way the fingers mostly go, or a straight scroll would wander sideways.
+        if (abs(scrolled) >= abs(scrolledAside)) {
+            val steps = (scrolled / SCROLL_STEP).toInt()
+            if (steps == 0) return
+            scrolled -= steps * SCROLL_STEP
+            scrolledAside = 0f
+            repeat(abs(steps)) { wheel(if (steps > 0) 1 else -1) }
+        } else {
+            val steps = (scrolledAside / SCROLL_STEP).toInt()
+            if (steps == 0) return
+            scrolledAside -= steps * SCROLL_STEP
+            scrolled = 0f
+            repeat(abs(steps)) { wheel(if (steps > 0) -Press.WHEEL_SIDE else Press.WHEEL_SIDE) }
+        }
     }
 
     /** Only notes where the finger is: all of them move at once, see [fingersMoved]. */
@@ -300,6 +416,10 @@ class Pointer(context: Context, private val desktop: Desktop) : Board(context) {
         if (!stirred || count == 0) return
         stirred = false
         if (!asTrackpad) {
+            if (several != 0) {
+                moveSeveral()
+                return
+            }
             if (!dragging) return
             goUnder(xs[main], ys[main])
             tell(MotionEvent.ACTION_MOVE)
@@ -320,6 +440,13 @@ class Pointer(context: Context, private val desktop: Desktop) : Board(context) {
         if (slot < 0) return
         ids[slot] = -1
         count--
+        if (!asTrackpad && several != 0) {
+            removeCallbacks(holdSeveral)
+            if (several == PENDING) click(severalButton)
+            if (several == HOLDING) lift()
+            // The fingers that stay do nothing more.
+            several = if (count > 0) SCROLLING else 0
+        }
         if (slot == main && !asTrackpad && dragging) {
             dragging = false
             lift()
@@ -335,7 +462,7 @@ class Pointer(context: Context, private val desktop: Desktop) : Board(context) {
             dragging = false
             lift()
         } else if (!moved && SystemClock.uptimeMillis() - downTime < TAP_MS) {
-            click(if (most > 1) MotionEvent.BUTTON_SECONDARY else MotionEvent.BUTTON_PRIMARY)
+            click(if (most > 1) severalButton else MotionEvent.BUTTON_PRIMARY)
         }
     }
 
@@ -344,8 +471,10 @@ class Pointer(context: Context, private val desktop: Desktop) : Board(context) {
         ids.fill(-1)
         count = 0
         removeCallbacks(longPress)
-        if (dragging) lift()
+        removeCallbacks(holdSeveral)
+        if (dragging || several == HOLDING) lift()
         dragging = false
+        several = 0
     }
 
     /** The middle between the fingers. */
@@ -369,12 +498,7 @@ class Pointer(context: Context, private val desktop: Desktop) : Board(context) {
 
     private fun drag(dx: Float, dy: Float) {
         if (count > 1) {
-            scrolled += dy
-            val steps = (scrolled / SCROLL_STEP).toInt()
-            if (steps != 0) {
-                scrolled -= steps * SCROLL_STEP
-                wheel(steps)
-            }
+            turnWheel(dx, dy)
             return
         }
         push(dx / scaleX_ * SPEED, dy / scaleY_ * SPEED)
@@ -407,11 +531,16 @@ class Pointer(context: Context, private val desktop: Desktop) : Board(context) {
             return true
         }
         goUnder(event.x, event.y)
+        if (action == MotionEvent.ACTION_SCROLL) {
+            scroll(event)
+            return true
+        }
         if (desktop.handle != 0) {
-            WineDriver.wine_motion_event(
-                desktop.handle, event.action, cursorX.toInt(), cursorY.toInt(), event.buttonState or held,
-                event.getAxisValue(MotionEvent.AXIS_VSCROLL).toInt(),
-            )
+            WineDriver.wine_motion_event(desktop.handle, event.action, cursorX.toInt(), cursorY.toInt(), event.buttonState or held, 0)
+        }
+        // The side buttons of the mouse are told the way that knows them.
+        if (action == MotionEvent.ACTION_BUTTON_PRESS || action == MotionEvent.ACTION_BUTTON_RELEASE) {
+            if (event.actionButton and SIDE_BUTTONS != 0) side(action, event.buttonState or held)
         }
         return true
     }
@@ -426,10 +555,11 @@ class Pointer(context: Context, private val desktop: Desktop) : Board(context) {
         ) {
             return true
         }
-        tellMoved(
-            event.action, event.x * speed, event.y * speed, event.buttonState or held,
-            event.getAxisValue(MotionEvent.AXIS_VSCROLL).toInt(),
-        )
+        if (action == MotionEvent.ACTION_SCROLL) {
+            scroll(event)
+        } else {
+            tellMoved(event.action, event.x * speed, event.y * speed, event.buttonState or held)
+        }
         return true
     }
 
@@ -490,5 +620,12 @@ class Pointer(context: Context, private val desktop: Desktop) : Board(context) {
         const val TAP_MS = 250L
         const val SCROLL_STEP = 40f
         const val SPEED = 1.3f
+        const val HOLD_MS = 180L
+        const val PENDING = 1
+        const val HOLDING = 2
+        const val SCROLLING = 3
+        const val SIDE_BUTTONS = MotionEvent.BUTTON_BACK or MotionEvent.BUTTON_FORWARD
+        const val HWHEEL_LEFT = 0x10000
+        const val HWHEEL_RIGHT = 0x20000
     }
 }

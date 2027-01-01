@@ -597,6 +597,7 @@
         <item>按键</item>
         <item>摇杆</item>
         <item>十字键</item>
+        <item>轮盘菜单</item>
     </string-array>
     <string-array name="steers">
         <item>左摇杆</item>
@@ -610,15 +611,23 @@
         <item>鼠标左键</item>
         <item>鼠标右键</item>
         <item>鼠标中键</item>
+        <item>鼠标侧键1</item>
+        <item>鼠标侧键2</item>
         <item>滚轮向上</item>
         <item>滚轮向下</item>
+        <item>滚轮左</item>
+        <item>滚轮右</item>
     </string-array>
     <string-array name="mouse_labels">
         <item>左键</item>
         <item>右键</item>
         <item>中键</item>
+        <item>X1</item>
+        <item>X2</item>
         <item>▲</item>
         <item>▼</item>
+        <item>◀</item>
+        <item>▶</item>
     </string-array>
     <string name="key_space">空格</string>
     <string name="stick_speed">摇杆灵敏度</string>
@@ -639,7 +648,7 @@
     <string name="camera_speed">视角速度</string>
     <string name="camera_speed_note">右摇杆转动视角的快慢</string>
     <string name="mouse_speed">鼠标速度</string>
-    <string name="mouse_speed_note">同样作用于触摸板</string>
+    <string name="mouse_speed_note">也用于触控板；实体鼠标仅在游戏锁定光标时生效</string>
     <string name="tilting">陀螺仪瞄准</string>
     <string name="tilting_note">转动手机来移动视角</string>
     <string-array name="tilt_modes">
@@ -653,7 +662,7 @@
         <item>与右摇杆同时使用</item>
     </string-array>
     <string name="vibration">振动</string>
-    <string name="vibration_note">手柄振动，没有手柄时手机振动</string>
+    <string name="vibration_note">游戏会让手柄（Android 12 及以上）震动，使用屏幕手柄时让手机震动；屏幕按键模式不震动</string>
     <string name="controller_buttons">手柄按键</string>
     <string name="controller_buttons_note">更改已连接手柄的按键</string>
     <string name="usual">标准</string>
@@ -897,4 +906,88 @@
     <string name="mods_needs_loader">此模组需要模组加载器（例如 BepInEx）。请先添加加载器，或选择包含加载器的文件。</string>
     <string name="mods_empty">此文件中没有可添加的内容。</string>
     <string name="mods_64bit">这是 64 位游戏。修改游戏代码的模组暂时无法在其中运行，并可能导致游戏关闭。</string>
+    <string name="control_tuning">精细调整</string>
+    <string name="control_tuning_note">摇杆、陀螺仪、震动、菜单键</string>
+    <string name="swap_sticks">交换左右摇杆</string>
+    <string name="invert_camera">反转视角</string>
+    <string name="invert_move">反转左摇杆</string>
+    <string name="stick_curve">手柄摇杆响应</string>
+    <string name="pad_dead_left">手柄左摇杆死区</string>
+    <string name="pad_dead_right">手柄右摇杆死区</string>
+    <string name="gyro_speed">陀螺仪灵敏度</string>
+    <string name="gyro_button">陀螺仪瞄准按键</string>
+    <string name="gyro_usual_button">LT 或鼠标右键</string>
+    <string name="gyro_moves">陀螺仪控制</string>
+    <string name="relative_mouse">鼠标控制视角</string>
+    <string name="button_buzz">屏幕按键震动</string>
+    <string name="rumble_strength">游戏震动强度</string>
+    <string name="screen_player">连接手柄时保留屏幕按键（2P）</string>
+    <string name="menu_button_pad">手柄菜单键</string>
+    <string name="meter_corner">计数器位置</string>
+    <string name="pad_mode">模式</string>
+    <string name="pad_combine">与另一键同时按下</string>
+    <string name="pad_single">仅单个按键</string>
+    <string name="pad_more_short">更多</string>
+    <string name="pad_less">收起</string>
+    <string name="layout_keep">命名保存…</string>
+    <string name="layout_name">名称</string>
+    <string name="layout_forget">删除已存布局</string>
+    <string name="layout_copy">复制为文本</string>
+    <string name="layout_paste">从剪贴板粘贴</string>
+    <string name="layout_copied">布局已复制</string>
+    <string name="layout_none">剪贴板中没有布局</string>
+    <string-array name="off_on">
+        <item>关</item>
+        <item>开</item>
+    </string-array>
+    <string-array name="invert_ways">
+        <item>否</item>
+        <item>上下</item>
+        <item>左右</item>
+        <item>全部</item>
+    </string-array>
+    <string-array name="stick_curves">
+        <item>均匀</item>
+        <item>中心更细腻</item>
+        <item>更灵敏</item>
+    </string-array>
+    <string-array name="gyro_targets">
+        <item>自动</item>
+        <item>右摇杆</item>
+        <item>鼠标</item>
+    </string-array>
+    <string-array name="buzz_levels">
+        <item>关</item>
+        <item>轻</item>
+        <item>标准</item>
+        <item>强</item>
+    </string-array>
+    <string-array name="menu_buttons">
+        <item>Guide 或 Back+Start</item>
+        <item>仅 Back+Start</item>
+        <item>仅 Guide</item>
+    </string-array>
+    <string-array name="corners">
+        <item>左上</item>
+        <item>右上</item>
+        <item>左下</item>
+        <item>右下</item>
+    </string-array>
+    <string-array name="button_modes">
+        <item>按住时</item>
+        <item>保持按下直到再次点击</item>
+        <item>按住连发</item>
+    </string-array>
+    <string-array name="app_actions">
+        <item>截图</item>
+        <item>键盘</item>
+        <item>暂停游戏</item>
+        <item>游戏菜单</item>
+    </string-array>
+    <string-array name="app_labels">
+        <item>📷</item>
+        <item>⌨</item>
+        <item>❚❚</item>
+        <item>≡</item>
+    </string-array>
 </resources>

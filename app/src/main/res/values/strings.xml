@@ -602,6 +602,7 @@
         <item>Button</item>
         <item>Stick</item>
         <item>D-pad</item>
+        <item>Radial menu</item>
     </string-array>
     <string-array name="steers">
         <item>Left stick</item>
@@ -615,15 +616,23 @@
         <item>Left mouse button</item>
         <item>Right mouse button</item>
         <item>Middle mouse button</item>
+        <item>Mouse side button 1</item>
+        <item>Mouse side button 2</item>
         <item>Wheel up</item>
         <item>Wheel down</item>
+        <item>Wheel left</item>
+        <item>Wheel right</item>
     </string-array>
     <string-array name="mouse_labels">
         <item>LMB</item>
         <item>RMB</item>
         <item>MMB</item>
+        <item>X1</item>
+        <item>X2</item>
         <item>▲</item>
         <item>▼</item>
+        <item>◀</item>
+        <item>▶</item>
     </string-array>
     <string name="key_space">Space</string>
     <string name="stick_speed">Stick sensitivity</string>
@@ -644,7 +653,7 @@
     <string name="camera_speed">Camera speed</string>
     <string name="camera_speed_note">How fast the right stick turns the camera</string>
     <string name="mouse_speed">Mouse speed</string>
-    <string name="mouse_speed_note">Also for the touchpad</string>
+    <string name="mouse_speed_note">Also for the touchpad; a real mouse only while the game holds the cursor</string>
     <string name="tilting">Gyro aiming</string>
     <string name="tilting_note">Turn the phone to move the camera</string>
     <string-array name="tilt_modes">
@@ -658,7 +667,7 @@
         <item>Together with the right stick</item>
     </string-array>
     <string name="vibration">Vibration</string>
-    <string name="vibration_note">Of the controller, or of the phone without one</string>
+    <string name="vibration_note">Games shake a controller (Android 12 or newer) or the phone for the on-screen gamepad, not for on-screen keys</string>
     <string name="controller_buttons">Controller buttons</string>
     <string name="controller_buttons_note">Swap buttons of a connected controller</string>
     <string name="usual">Standard</string>
@@ -913,4 +922,88 @@
     <string name="mods_needs_loader">This mod needs a mod loader, such as BepInEx. Add the loader first, or pick a file that has it inside.</string>
     <string name="mods_empty">There is nothing to add in this file.</string>
     <string name="mods_64bit">This game is 64-bit. Mods that change the game\'s code do not work in it yet and may close it.</string>
+    <string name="control_tuning">Fine tuning</string>
+    <string name="control_tuning_note">Sticks, gyro, vibration, menu button</string>
+    <string name="swap_sticks">Swap the sticks</string>
+    <string name="invert_camera">Turn the camera the other way</string>
+    <string name="invert_move">Turn the left stick the other way</string>
+    <string name="stick_curve">Controller stick response</string>
+    <string name="pad_dead_left">Controller left stick dead zone</string>
+    <string name="pad_dead_right">Controller right stick dead zone</string>
+    <string name="gyro_speed">Gyro sensitivity</string>
+    <string name="gyro_button">Gyro aiming while holding</string>
+    <string name="gyro_usual_button">LT or right mouse button</string>
+    <string name="gyro_moves">Gyro moves</string>
+    <string name="relative_mouse">Mouse turns the camera</string>
+    <string name="button_buzz">Buzz of on-screen buttons</string>
+    <string name="rumble_strength">Vibration strength in games</string>
+    <string name="screen_player">Screen buttons beside a controller (2nd player)</string>
+    <string name="menu_button_pad">Menu button of a controller</string>
+    <string name="meter_corner">Corner of the counters</string>
+    <string name="pad_mode">Mode</string>
+    <string name="pad_combine">Press together with another</string>
+    <string name="pad_single">Only one key</string>
+    <string name="pad_more_short">More</string>
+    <string name="pad_less">Less</string>
+    <string name="layout_keep">Save under a name…</string>
+    <string name="layout_name">Name</string>
+    <string name="layout_forget">Delete a saved layout</string>
+    <string name="layout_copy">Copy as text</string>
+    <string name="layout_paste">Paste from clipboard</string>
+    <string name="layout_copied">Layout copied</string>
+    <string name="layout_none">There is no layout in the clipboard</string>
+    <string-array name="off_on">
+        <item>Off</item>
+        <item>On</item>
+    </string-array>
+    <string-array name="invert_ways">
+        <item>No</item>
+        <item>Up and down</item>
+        <item>Left and right</item>
+        <item>Both</item>
+    </string-array>
+    <string-array name="stick_curves">
+        <item>Even</item>
+        <item>Finer near the middle</item>
+        <item>Quicker</item>
+    </string-array>
+    <string-array name="gyro_targets">
+        <item>Automatic</item>
+        <item>Right stick</item>
+        <item>Mouse</item>
+    </string-array>
+    <string-array name="buzz_levels">
+        <item>Off</item>
+        <item>Light</item>
+        <item>Usual</item>
+        <item>Strong</item>
+    </string-array>
+    <string-array name="menu_buttons">
+        <item>Guide, or Back with Start</item>
+        <item>Back with Start only</item>
+        <item>Guide only</item>
+    </string-array>
+    <string-array name="corners">
+        <item>Top left</item>
+        <item>Top right</item>
+        <item>Bottom left</item>
+        <item>Bottom right</item>
+    </string-array>
+    <string-array name="button_modes">
+        <item>Held while touched</item>
+        <item>Stays down until pressed again</item>
+        <item>Repeats while held</item>
+    </string-array>
+    <string-array name="app_actions">
+        <item>Screenshot</item>
+        <item>Keyboard</item>
+        <item>Pause the game</item>
+        <item>Game menu</item>
+    </string-array>
+    <string-array name="app_labels">
+        <item>📷</item>
+        <item>⌨</item>
+        <item>❚❚</item>
+        <item>≡</item>
+    </string-array>
 </resources>

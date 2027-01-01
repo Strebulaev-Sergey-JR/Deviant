@@ -597,6 +597,7 @@
         <item>Кнопка</item>
         <item>Стік</item>
         <item>Хрестовина</item>
+        <item>Радіальне меню</item>
     </string-array>
     <string-array name="steers">
         <item>Лівий стік</item>
@@ -610,15 +611,23 @@
         <item>Ліва кнопка миші</item>
         <item>Права кнопка миші</item>
         <item>Середня кнопка миші</item>
+        <item>Бічна кнопка миші 1</item>
+        <item>Бічна кнопка миші 2</item>
         <item>Колесо вгору</item>
         <item>Колесо вниз</item>
+        <item>Коліщатко вліво</item>
+        <item>Коліщатко вправо</item>
     </string-array>
     <string-array name="mouse_labels">
         <item>ЛКМ</item>
         <item>ПКМ</item>
         <item>СКМ</item>
+        <item>X1</item>
+        <item>X2</item>
         <item>▲</item>
         <item>▼</item>
+        <item>◀</item>
+        <item>▶</item>
     </string-array>
     <string name="key_space">Пробіл</string>
     <string name="stick_speed">Чутливість стіків</string>
@@ -639,7 +648,7 @@
     <string name="camera_speed">Швидкість камери</string>
     <string name="camera_speed_note">Як швидко правий стік повертає камеру</string>
     <string name="mouse_speed">Швидкість миші</string>
-    <string name="mouse_speed_note">Діє і на тачпад</string>
+    <string name="mouse_speed_note">Також для тачпада; справжня миша — лише коли гра захоплює курсор</string>
     <string name="tilting">Гіроскоп</string>
     <string name="tilting_note">Камера повертається разом із телефоном</string>
     <string-array name="tilt_modes">
@@ -653,7 +662,7 @@
         <item>Разом із правим стіком</item>
     </string-array>
     <string name="vibration">Вібрація</string>
-    <string name="vibration_note">Геймпада, а без нього — телефона</string>
+    <string name="vibration_note">Гра трусить контролер (Android 12 і новіше) або телефон з екранним геймпадом, але не з екранними клавішами</string>
     <string name="controller_buttons">Кнопки контролера</string>
     <string name="controller_buttons_note">Перепризначення кнопок під’єднаного геймпада</string>
     <string name="usual">Стандартні</string>
@@ -897,4 +906,88 @@
     <string name="mods_needs_loader">Цьому моду потрібен завантажувач модів, наприклад BepInEx. Спершу додайте завантажувач або виберіть файл, де він уже є.</string>
     <string name="mods_empty">У цьому файлі нічого додавати.</string>
     <string name="mods_64bit">Це 64-бітна гра. Моди, що змінюють код гри, у ній поки не працюють і можуть її закрити.</string>
+    <string name="control_tuning">Тонке налаштування</string>
+    <string name="control_tuning_note">Стіки, гіроскоп, вібрація, кнопка меню</string>
+    <string name="swap_sticks">Поміняти стіки місцями</string>
+    <string name="invert_camera">Інверсія камери</string>
+    <string name="invert_move">Інверсія лівого стіка</string>
+    <string name="stick_curve">Відгук стіків контролера</string>
+    <string name="pad_dead_left">Мертва зона лівого стіка контролера</string>
+    <string name="pad_dead_right">Мертва зона правого стіка контролера</string>
+    <string name="gyro_speed">Чутливість гіроскопа</string>
+    <string name="gyro_button">Гіроприціл під час утримання</string>
+    <string name="gyro_usual_button">LT або права кнопка миші</string>
+    <string name="gyro_moves">Гіроскоп рухає</string>
+    <string name="relative_mouse">Миша повертає камеру</string>
+    <string name="button_buzz">Відгук кнопок на екрані</string>
+    <string name="rumble_strength">Сила вібрації від гри</string>
+    <string name="screen_player">Екранні кнопки разом з контролером (2-й гравець)</string>
+    <string name="menu_button_pad">Кнопка меню на контролері</string>
+    <string name="meter_corner">Кут лічильників</string>
+    <string name="pad_mode">Режим</string>
+    <string name="pad_combine">Натискати разом з іншою</string>
+    <string name="pad_single">Лише одна клавіша</string>
+    <string name="pad_more_short">Ще</string>
+    <string name="pad_less">Згорнути</string>
+    <string name="layout_keep">Зберегти під назвою…</string>
+    <string name="layout_name">Назва</string>
+    <string name="layout_forget">Видалити збережену розкладку</string>
+    <string name="layout_copy">Скопіювати текстом</string>
+    <string name="layout_paste">Вставити з буфера</string>
+    <string name="layout_copied">Розкладку скопійовано</string>
+    <string name="layout_none">У буфері немає розкладки</string>
+    <string-array name="off_on">
+        <item>Вимк.</item>
+        <item>Увімк.</item>
+    </string-array>
+    <string-array name="invert_ways">
+        <item>Ні</item>
+        <item>Вгору-вниз</item>
+        <item>Вліво-вправо</item>
+        <item>Обидві</item>
+    </string-array>
+    <string-array name="stick_curves">
+        <item>Рівний</item>
+        <item>Точніше біля центру</item>
+        <item>Різкіше</item>
+    </string-array>
+    <string-array name="gyro_targets">
+        <item>Авто</item>
+        <item>Правий стік</item>
+        <item>Миша</item>
+    </string-array>
+    <string-array name="buzz_levels">
+        <item>Вимк.</item>
+        <item>Слабкий</item>
+        <item>Звичайний</item>
+        <item>Сильний</item>
+    </string-array>
+    <string-array name="menu_buttons">
+        <item>Guide або Back+Start</item>
+        <item>Лише Back+Start</item>
+        <item>Лише Guide</item>
+    </string-array>
+    <string-array name="corners">
+        <item>Зліва вгорі</item>
+        <item>Справа вгорі</item>
+        <item>Зліва внизу</item>
+        <item>Справа внизу</item>
+    </string-array>
+    <string-array name="button_modes">
+        <item>Поки торкаються</item>
+        <item>Тримається до повторного натискання</item>
+        <item>Турбо під час утримання</item>
+    </string-array>
+    <string-array name="app_actions">
+        <item>Знімок екрана</item>
+        <item>Клавіатура</item>
+        <item>Пауза</item>
+        <item>Меню гри</item>
+    </string-array>
+    <string-array name="app_labels">
+        <item>📷</item>
+        <item>⌨</item>
+        <item>❚❚</item>
+        <item>≡</item>
+    </string-array>
 </resources>
