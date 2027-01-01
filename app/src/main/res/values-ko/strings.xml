@@ -1031,4 +1031,19 @@
     <string name="restart_game">게임 다시 시작</string>
     <string name="restart_question">지금 게임을 다시 시작할까요? 저장하지 않은 내용은 사라집니다.</string>
     <string name="failed_sixteen_bit">Windows 3.1용으로 만든 16비트 프로그램입니다. 휴대전화에서는 실행할 수 없습니다.</string>
+    <string name="group_microphone">마이크</string>
+    <string name="mic_in_game">게임 안 마이크</string>
+    <string name="mic_in_game_note">게임의 음성 채팅용</string>
+    <string name="mic_volume">마이크 음량</string>
+    <string name="mic_clean">소음 및 에코 억제</string>
+    <string name="mic_clean_note">게임이 다음에 마이크를 사용할 때 적용됩니다</string>
+    <string name="mic_allow">마이크 허용</string>
+    <string name="mic_allow_note">Android가 앱에 접근 권한을 주지 않았습니다</string>
+    <string name="preset_save">내 프리셋으로 저장</string>
+    <string name="preset_save_note">속도와 화면 설정을 이름을 붙여 저장합니다</string>
+    <string name="preset_delete">내 프리셋 삭제</string>
+    <string name="preset_delete_question">프리셋 \"%s\"을(를) 삭제할까요?</string>
+    <string name="preset_mine">내 프리셋</string>
+    <string name="preset_name_usual">내 프리셋 %d</string>
+    <string name="preset_overwrite_question">프리셋 \"%s\"을(를) 바꿀까요?</string>
 </resources>

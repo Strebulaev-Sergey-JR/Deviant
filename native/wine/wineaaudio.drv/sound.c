@@ -186,6 +186,11 @@ static void convert(struct sound *sound, unsigned char *out, const unsigned char
  */
 static _Atomic float game_volume = 1.0f;
 
+/* The microphone, by the same file: "mic=NNN", how loud the game hears it in percent, 0 for not at all, and
+ * "clean=1" to have Android take out noise and echo, which holds from the next time the microphone is opened. */
+static _Atomic float microphone_gain = 1.0f;
+static _Atomic int microphone_clean;
+
 static void follow_volume(void)
 {
     static _Atomic int64_t again;
@@ -203,10 +208,19 @@ static void follow_volume(void)
     text[length] = 0;
     for (line = text; line; line = strchr(line, '\n'), line = line ? line + 1 : NULL)
     {
-        if (strncmp(line, "volume=", 7)) continue;
-        const long percent = strtol(line + 7, NULL, 10);
+        if (!strncmp(line, "volume=", 7))
+        {
+            const long percent = strtol(line + 7, NULL, 10);
 
-        if (percent >= 0 && percent <= 100) atomic_store(&game_volume, percent / 100.0f);
+            if (percent >= 0 && percent <= 100) atomic_store(&game_volume, percent / 100.0f);
+        }
+        else if (!strncmp(line, "mic=", 4))
+        {
+            const long percent = strtol(line + 4, NULL, 10);
+
+            if (percent >= 0 && percent <= 300) atomic_store(&microphone_gain, percent / 100.0f);
+        }
+        else if (!strncmp(line, "clean=", 6)) atomic_store(&microphone_clean, line[6] == '1');
     }
 }
 
@@ -354,17 +368,23 @@ static aaudio_data_callback_result_t take(AAudioStream *stream, void *user, void
     const unsigned int room = capacity - (unsigned int)(written - atomic_load_explicit(&sound->played, memory_order_acquire));
     const unsigned int heard = given > 0 ? given : 0, frames = heard < room ? heard : room;
     const float *from = data;
+    const float gain = atomic_load_explicit(&microphone_gain, memory_order_relaxed);
     float volume[SOUND_CHANNELS];
     unsigned int i, c;
 
     (void)stream;
-    for (c = 0; c < channels; c++) volume[c] = atomic_load_explicit(&sound->volume[c], memory_order_relaxed);
+    for (c = 0; c < channels; c++) volume[c] = gain * atomic_load_explicit(&sound->volume[c], memory_order_relaxed);
     for (i = 0; i < frames; i++)
     {
         const unsigned int at = (unsigned int)((written + i) % capacity) * channels;
 
         for (c = 0; c < channels; c++)
-            keep((void *)sound->config.ring, sound->config.format, at + c, from[i] * volume[c]);
+        {
+            const float value = from[i] * volume[c];
+
+            /* Made louder, it must not leave the range that a program is ready for. */
+            keep((void *)sound->config.ring, sound->config.format, at + c, value > 1.0f ? 1.0f : value < -1.0f ? -1.0f : value);
+        }
     }
     atomic_store_explicit(&sound->written, written + frames, memory_order_release);
     if (frames < heard) atomic_store(&sound->overran, 1);
@@ -465,6 +485,8 @@ static int open_microphone(struct sound *sound)
     aaudio_result_t result;
 
     if (!opening) return 0;
+    follow_volume();
+    if (atomic_load(&microphone_clean)) AAudioStreamBuilder_setInputPreset(opening, AAUDIO_INPUT_PRESET_VOICE_COMMUNICATION);
     AAudioStreamBuilder_setPerformanceMode(opening, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
     AAudioStreamBuilder_setSampleRate(opening, sound->config.rate);
     AAudioStreamBuilder_setChannelCount(opening, 1);
@@ -705,6 +727,7 @@ unsigned int sound_held(struct sound *sound)
 
 void sound_read(struct sound *sound, unsigned int frames)
 {
+    follow_volume();
     atomic_fetch_add_explicit(&sound->played, frames, memory_order_release);
 }
 

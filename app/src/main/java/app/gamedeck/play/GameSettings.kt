@@ -8,6 +8,9 @@ import app.gamedeck.Phone
 import org.json.JSONObject
 import java.io.File
 
+/** How loud a game may hear the microphone, in percent. */
+val MIC_VOLUMES = listOf(50, 100, 150, 200, 300)
+
 /**
  * Ready mixes of the settings that decide speed and picture. Controls, the program and what is
  * typed for it are the player's and stay as they are.
@@ -137,6 +140,10 @@ data class GameSettings(
     val fullSteam: Boolean = false,
     /** Percent of how loud the game plays itself, beside the phone's own volume. */
     val volume: Int = 100,
+    /** Whether the game hears the player, how loud in percent, and with noise and echo taken out by Android. */
+    val mic: Boolean = true,
+    val micVolume: Int = 100,
+    val micClean: Boolean = false,
     /** Percent of the screen's light while the game is on it; 0 leaves it as the phone has it. */
     val brightness: Int = 0,
     /** A trial: Valve's client library in place of the whole client, see [SteamHost]. */
@@ -207,6 +214,9 @@ data class GameSettings(
             .put("saveMemory", saveMemory)
             .put("smallTextures", smallTextures)
             .put("volume", volume)
+            .put("mic", mic)
+            .put("micVolume", micVolume)
+            .put("micClean", micClean)
             .put("brightness", brightness)
         file.parentFile?.mkdirs()
         val next = File(file.path + ".new")
@@ -279,6 +289,9 @@ data class GameSettings(
                 saveMemory = json.optBoolean("saveMemory", true),
                 smallTextures = json.optBoolean("smallTextures", true),
                 volume = json.optInt("volume", d.volume),
+                mic = json.optBoolean("mic", true),
+                micVolume = json.optInt("micVolume", d.micVolume),
+                micClean = json.optBoolean("micClean"),
                 brightness = json.optInt("brightness", d.brightness),
             )
         } catch (e: Exception) {

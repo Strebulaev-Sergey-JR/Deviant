@@ -15,6 +15,7 @@ enum
     AAUDIO_DIRECTION_INPUT = 1,
     AAUDIO_SHARING_MODE_SHARED = 1,
     AAUDIO_USAGE_GAME = 14,
+    AAUDIO_INPUT_PRESET_VOICE_COMMUNICATION = 7,
     AAUDIO_PERFORMANCE_MODE_LOW_LATENCY = 12,
     AAUDIO_FORMAT_PCM_I16 = 1,
     AAUDIO_FORMAT_PCM_FLOAT = 2,
@@ -30,6 +31,7 @@ aaudio_result_t AAudio_createStreamBuilder(AAudioStreamBuilder **builder);
 void AAudioStreamBuilder_setDirection(AAudioStreamBuilder *builder, int32_t direction);
 void AAudioStreamBuilder_setSharingMode(AAudioStreamBuilder *builder, int32_t mode);
 void AAudioStreamBuilder_setUsage(AAudioStreamBuilder *builder, int32_t usage);
+void AAudioStreamBuilder_setInputPreset(AAudioStreamBuilder *builder, int32_t preset);
 void AAudioStreamBuilder_setPerformanceMode(AAudioStreamBuilder *builder, int32_t mode);
 void AAudioStreamBuilder_setSampleRate(AAudioStreamBuilder *builder, int32_t rate);
 void AAudioStreamBuilder_setChannelCount(AAudioStreamBuilder *builder, int32_t channels);

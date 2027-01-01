@@ -1031,4 +1031,19 @@
     <string name="restart_game">重新启动游戏</string>
     <string name="restart_question">现在重新启动游戏？未保存的内容将会丢失。</string>
     <string name="failed_sixteen_bit">这是为 Windows 3.1 编写的 16 位程序，无法在手机上运行。</string>
+    <string name="group_microphone">麦克风</string>
+    <string name="mic_in_game">游戏内麦克风</string>
+    <string name="mic_in_game_note">用于游戏内语音聊天</string>
+    <string name="mic_volume">麦克风音量</string>
+    <string name="mic_clean">降噪和回声消除</string>
+    <string name="mic_clean_note">游戏下次使用麦克风时生效</string>
+    <string name="mic_allow">允许使用麦克风</string>
+    <string name="mic_allow_note">Android 未向应用授予权限</string>
+    <string name="preset_save">保存为我的预设</string>
+    <string name="preset_save_note">以自定义名称保存当前的性能和画面设置</string>
+    <string name="preset_delete">删除我的预设</string>
+    <string name="preset_delete_question">删除预设“%s”？</string>
+    <string name="preset_mine">你的预设</string>
+    <string name="preset_name_usual">我的预设 %d</string>
+    <string name="preset_overwrite_question">替换预设“%s”？</string>
 </resources>

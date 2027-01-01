@@ -1,6 +1,11 @@
 package app.gamedeck.play
 
+import android.Manifest
 import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import android.app.AlertDialog
 import android.app.Dialog
 import android.content.Context
@@ -54,22 +59,19 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
             Parts.forget(activity, appId)
             refresh()
         }
-        val presets = activity.resources.getStringArray(R.array.presets)
         val told = activity.resources.getStringArray(R.array.preset_notes)
         rows.action(
             R.drawable.ic_bolt, R.string.option_preset,
-            detail = { Preset.of(settings)?.let { told[it.ordinal] } ?: activity.getString(R.string.preset_own_note) },
-            value = { Preset.of(settings)?.let { presets[it.ordinal] } ?: activity.getString(R.string.preset_own) },
-        ) {
-            activity.choose(
-                activity.getString(R.string.option_preset), presets.asList(), Preset.of(settings)?.ordinal ?: -1, told.asList(),
-            ) {
-                fun take() = save(Preset.entries[it].apply(settings))
-                // Settings changed by hand are not thrown away without a word.
-                if (Preset.of(settings) != null) take()
-                else activity.ask(activity.getString(R.string.preset_replace_question), R.string.pad_replace) { take() }
-            }
-        }
+            detail = {
+                Preset.of(settings)?.let { told[it.ordinal] }
+                    ?: activity.getString(if (unsavedMix(activity, settings)) R.string.preset_own_note else R.string.preset_mine)
+            },
+            value = { presetName(activity, settings) },
+        ) { activity.choosePreset(settings, ::save, ::refresh) }
+        rows.action(
+            R.drawable.ic_plus, R.string.preset_save, R.string.preset_save_note,
+            shown = { unsavedMix(activity, settings) },
+        ) { activity.savePreset(settings, ::refresh) }
 
         rows.group()
         pick(
@@ -104,6 +106,30 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
             R.drawable.ic_window, R.string.option_full_steam, R.string.option_full_steam_note, { settings.fullSteam },
             { facts?.steam == true && settings.steam },
         ) { save(settings.copy(fullSteam = it)) }
+
+        rows.group(R.string.group_microphone)
+        rows.toggle(R.drawable.ic_mic, R.string.mic_in_game, R.string.mic_in_game_note, { settings.mic }) { save(settings.copy(mic = it)) }
+        rows.action(
+            R.drawable.ic_speaker, R.string.mic_volume, value = { activity.getString(R.string.percent, settings.micVolume) },
+            shown = { settings.mic },
+        ) {
+            activity.choose(
+                activity.getString(R.string.mic_volume), MIC_VOLUMES.map { activity.getString(R.string.percent, it) },
+                MIC_VOLUMES.indexOf(settings.micVolume),
+            ) { save(settings.copy(micVolume = MIC_VOLUMES[it])) }
+        }
+        rows.toggle(R.drawable.ic_tune, R.string.mic_clean, R.string.mic_clean_note, { settings.micClean }, { settings.mic }) {
+            save(settings.copy(micClean = it))
+        }
+        // Refused once, it is not asked for again: the phone's own page of the app has it.
+        rows.action(
+            R.drawable.ic_warning, R.string.mic_allow, R.string.mic_allow_note,
+            shown = { settings.mic && activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED },
+        ) {
+            activity.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null)),
+            )
+        }
 
         rows.group()
         var fold: View? = null

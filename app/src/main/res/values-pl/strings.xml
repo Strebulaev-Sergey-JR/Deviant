@@ -1031,4 +1031,19 @@
     <string name="restart_game">Uruchom grę ponownie</string>
     <string name="restart_question">Uruchomić grę ponownie teraz? Wszystko niezapisane przepadnie.</string>
     <string name="failed_sixteen_bit">To 16-bitowy program dla systemu Windows 3.1. Nie da się go uruchomić na telefonie.</string>
+    <string name="group_microphone">Mikrofon</string>
+    <string name="mic_in_game">Mikrofon w grze</string>
+    <string name="mic_in_game_note">Do czatu głosowego w grach</string>
+    <string name="mic_volume">Głośność mikrofonu</string>
+    <string name="mic_clean">Redukcja szumów i echa</string>
+    <string name="mic_clean_note">Zadziała, gdy gra ponownie użyje mikrofonu</string>
+    <string name="mic_allow">Zezwól na mikrofon</string>
+    <string name="mic_allow_note">Android nie dał aplikacji dostępu</string>
+    <string name="preset_save">Zapisz jako mój preset</string>
+    <string name="preset_save_note">Zapamięta te ustawienia szybkości i obrazu pod nazwą</string>
+    <string name="preset_delete">Usuń mój preset</string>
+    <string name="preset_delete_question">Usunąć preset „%s”?</string>
+    <string name="preset_mine">Twój preset</string>
+    <string name="preset_name_usual">Mój preset %d</string>
+    <string name="preset_overwrite_question">Zastąpić preset „%s”?</string>
 </resources>

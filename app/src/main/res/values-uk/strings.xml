@@ -1031,4 +1031,19 @@
     <string name="restart_game">Перезапустити гру</string>
     <string name="restart_question">Перезапустити гру зараз? Усе незбережене в ній буде втрачено.</string>
     <string name="failed_sixteen_bit">Це 16-бітна програма для Windows 3.1. На телефоні вона працювати не може.</string>
+    <string name="group_microphone">Мікрофон</string>
+    <string name="mic_in_game">Мікрофон у грі</string>
+    <string name="mic_in_game_note">Для голосового чату в іграх</string>
+    <string name="mic_volume">Гучність мікрофона</string>
+    <string name="mic_clean">Придушення шуму та луни</string>
+    <string name="mic_clean_note">Набуде чинності, коли гра знову ввімкне мікрофон</string>
+    <string name="mic_allow">Дозволити мікрофон</string>
+    <string name="mic_allow_note">Android не дав застосунку доступ</string>
+    <string name="preset_save">Зберегти як свій пресет</string>
+    <string name="preset_save_note">Запамʼятає ці налаштування швидкості та картинки під вашою назвою</string>
+    <string name="preset_delete">Видалити свій пресет</string>
+    <string name="preset_delete_question">Видалити пресет «%s»?</string>
+    <string name="preset_mine">Ваш пресет</string>
+    <string name="preset_name_usual">Мій пресет %d</string>
+    <string name="preset_overwrite_question">Замінити пресет «%s»?</string>
 </resources>

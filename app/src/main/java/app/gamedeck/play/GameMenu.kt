@@ -243,6 +243,12 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
         share(more, R.drawable.ic_speaker, R.string.option_volume, VOLUMES, { game.settings.volume }) {
             game.settings.copy(volume = it)
         }
+        more.toggle(R.drawable.ic_mic, R.string.mic_in_game, on = { game.settings.mic }) {
+            game.change(game.settings.copy(mic = it))
+        }
+        share(more, R.drawable.ic_speaker, R.string.mic_volume, MIC_VOLUMES, { game.settings.micVolume }) {
+            game.settings.copy(micVolume = it)
+        }
         share(more, R.drawable.ic_picture, R.string.option_brightness, LIGHTS, { game.settings.brightness }) {
             game.settings.copy(brightness = it)
         }
@@ -273,19 +279,11 @@ class GameMenu(private val game: GameActivity, root: FrameLayout, private val so
         val later = R.string.menu_after_restart
         val facts = Facts.of(game, game.appId)
         rows.group()
-        val presets = words(R.array.presets)
-        rows.action(R.drawable.ic_bolt, R.string.option_preset, later, value = {
-            Preset.of(game.settings)?.let { presets[it.ordinal] } ?: game.getString(R.string.preset_own)
-        }) {
-            val now = Preset.of(game.settings)
-            game.choose(game.getString(R.string.option_preset), presets, now?.ordinal ?: -1, words(R.array.preset_notes)) {
-                fun take() {
-                    game.change(Preset.entries[it].apply(game.settings))
-                    rows.refresh()
-                }
-                // Settings changed by hand are not thrown away without a word.
-                if (now != null) take() else game.ask(game.getString(R.string.preset_replace_question), R.string.pad_replace) { take() }
-            }
+        rows.action(R.drawable.ic_bolt, R.string.option_preset, later, value = { presetName(game, game.settings) }) {
+            game.choosePreset(game.settings, {
+                game.change(it)
+                rows.refresh()
+            }) { rows.refresh() }
         }
         fun flag(into: Rows, icon: Int, name: Int, on: () -> Boolean, shown: () -> Boolean = { true }, changed: (Boolean) -> GameSettings) =
             into.toggle(icon, name, later, on, shown) {

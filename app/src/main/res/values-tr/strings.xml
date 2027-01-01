@@ -1031,4 +1031,19 @@
     <string name="restart_game">Oyunu yeniden başlat</string>
     <string name="restart_question">Oyun şimdi yeniden başlatılsın mı? Kaydedilmemiş her şey kaybolur.</string>
     <string name="failed_sixteen_bit">Bu, Windows 3.1 için yapılmış 16 bitlik bir program. Telefonda çalışamaz.</string>
+    <string name="group_microphone">Mikrofon</string>
+    <string name="mic_in_game">Oyunda mikrofon</string>
+    <string name="mic_in_game_note">Oyunlardaki sesli sohbet için</string>
+    <string name="mic_volume">Mikrofon ses düzeyi</string>
+    <string name="mic_clean">Gürültü ve yankı engelleme</string>
+    <string name="mic_clean_note">Oyun mikrofonu yeniden kullandığında geçerli olur</string>
+    <string name="mic_allow">Mikrofona izin ver</string>
+    <string name="mic_allow_note">Android uygulamaya erişim vermedi</string>
+    <string name="preset_save">Kendi ön ayarım olarak kaydet</string>
+    <string name="preset_save_note">Bu hız ve görüntü ayarlarını bir adla saklar</string>
+    <string name="preset_delete">Ön ayarımı sil</string>
+    <string name="preset_delete_question">\"%s\" ön ayarı silinsin mi?</string>
+    <string name="preset_mine">Sizin ön ayarınız</string>
+    <string name="preset_name_usual">Ön ayarım %d</string>
+    <string name="preset_overwrite_question">\"%s\" ön ayarı değiştirilsin mi?</string>
 </resources>

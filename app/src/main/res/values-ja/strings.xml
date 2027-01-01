@@ -1031,4 +1031,19 @@
     <string name="restart_game">ゲームを再起動</string>
     <string name="restart_question">今すぐゲームを再起動しますか？保存していない内容は失われます。</string>
     <string name="failed_sixteen_bit">これは Windows 3.1 向けの 16 ビットプログラムです。スマートフォンでは動作しません。</string>
+    <string name="group_microphone">マイク</string>
+    <string name="mic_in_game">ゲーム内マイク</string>
+    <string name="mic_in_game_note">ゲームのボイスチャット用</string>
+    <string name="mic_volume">マイク音量</string>
+    <string name="mic_clean">ノイズとエコーの抑制</string>
+    <string name="mic_clean_note">ゲームが次にマイクを使うときから有効</string>
+    <string name="mic_allow">マイクを許可</string>
+    <string name="mic_allow_note">Android がアプリにアクセスを許可していません</string>
+    <string name="preset_save">自分のプリセットとして保存</string>
+    <string name="preset_save_note">速度と画質の設定を名前を付けて保存します</string>
+    <string name="preset_delete">自分のプリセットを削除</string>
+    <string name="preset_delete_question">プリセット「%s」を削除しますか？</string>
+    <string name="preset_mine">自分のプリセット</string>
+    <string name="preset_name_usual">マイプリセット %d</string>
+    <string name="preset_overwrite_question">プリセット「%s」を置き換えますか？</string>
 </resources>

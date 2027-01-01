@@ -1031,4 +1031,19 @@
     <string name="restart_game">Redémarrer le jeu</string>
     <string name="restart_question">Redémarrer le jeu maintenant ? Tout ce qui n’est pas enregistré sera perdu.</string>
     <string name="failed_sixteen_bit">Ce programme 16 bits a été conçu pour Windows 3.1. Il ne peut pas fonctionner sur un téléphone.</string>
+    <string name="group_microphone">Microphone</string>
+    <string name="mic_in_game">Micro dans le jeu</string>
+    <string name="mic_in_game_note">Pour le chat vocal dans les jeux</string>
+    <string name="mic_volume">Volume du micro</string>
+    <string name="mic_clean">Réduction du bruit et de l’écho</string>
+    <string name="mic_clean_note">S’applique quand le jeu réutilise le micro</string>
+    <string name="mic_allow">Autoriser le micro</string>
+    <string name="mic_allow_note">Android n’a pas donné l’accès à l’application</string>
+    <string name="preset_save">Enregistrer comme mon préréglage</string>
+    <string name="preset_save_note">Garde ces réglages de vitesse et d’image sous un nom</string>
+    <string name="preset_delete">Supprimer mon préréglage</string>
+    <string name="preset_delete_question">Supprimer le préréglage « %s » ?</string>
+    <string name="preset_mine">Votre préréglage</string>
+    <string name="preset_name_usual">Mon préréglage %d</string>
+    <string name="preset_overwrite_question">Remplacer le préréglage « %s » ?</string>
 </resources>

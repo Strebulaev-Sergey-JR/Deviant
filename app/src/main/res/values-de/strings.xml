@@ -1031,4 +1031,19 @@
     <string name="restart_game">Spiel neu starten</string>
     <string name="restart_question">Spiel jetzt neu starten? Nicht Gespeichertes geht verloren.</string>
     <string name="failed_sixteen_bit">Das ist ein 16-Bit-Programm für Windows 3.1. Auf einem Handy kann es nicht laufen.</string>
+    <string name="group_microphone">Mikrofon</string>
+    <string name="mic_in_game">Mikrofon im Spiel</string>
+    <string name="mic_in_game_note">Für Sprachchat in Spielen</string>
+    <string name="mic_volume">Mikrofonlautstärke</string>
+    <string name="mic_clean">Rausch- und Echounterdrückung</string>
+    <string name="mic_clean_note">Gilt, sobald das Spiel das Mikrofon erneut nutzt</string>
+    <string name="mic_allow">Mikrofon erlauben</string>
+    <string name="mic_allow_note">Android hat der App keinen Zugriff gegeben</string>
+    <string name="preset_save">Als eigene Voreinstellung speichern</string>
+    <string name="preset_save_note">Merkt sich diese Leistungs- und Bildeinstellungen unter einem Namen</string>
+    <string name="preset_delete">Eigene Voreinstellung löschen</string>
+    <string name="preset_delete_question">Voreinstellung „%s“ löschen?</string>
+    <string name="preset_mine">Deine Voreinstellung</string>
+    <string name="preset_name_usual">Meine Voreinstellung %d</string>
+    <string name="preset_overwrite_question">Voreinstellung „%s“ ersetzen?</string>
 </resources>

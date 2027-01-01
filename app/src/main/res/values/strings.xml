@@ -1047,4 +1047,19 @@
     <string name="restart_game">Restart the game</string>
     <string name="restart_question">Restart the game now? Anything not saved in it is lost.</string>
     <string name="failed_sixteen_bit">This is a 16-bit program made for Windows 3.1. It cannot run on a phone.</string>
+    <string name="group_microphone">Microphone</string>
+    <string name="mic_in_game">Microphone in the game</string>
+    <string name="mic_in_game_note">For voice chat in games</string>
+    <string name="mic_volume">Microphone volume</string>
+    <string name="mic_clean">Noise and echo suppression</string>
+    <string name="mic_clean_note">Applies the next time the game uses the microphone</string>
+    <string name="mic_allow">Allow the microphone</string>
+    <string name="mic_allow_note">Android has not given the app access</string>
+    <string name="preset_save">Save as my preset</string>
+    <string name="preset_save_note">Keeps these speed and picture settings under a name</string>
+    <string name="preset_delete">Delete my preset</string>
+    <string name="preset_delete_question">Delete the preset \"%s\"?</string>
+    <string name="preset_mine">Your preset</string>
+    <string name="preset_name_usual">My preset %d</string>
+    <string name="preset_overwrite_question">Replace the preset \"%s\"?</string>
 </resources>

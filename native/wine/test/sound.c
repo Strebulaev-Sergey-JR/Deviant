@@ -73,6 +73,7 @@ aaudio_result_t AAudio_createStreamBuilder(AAudioStreamBuilder **builder)
 void AAudioStreamBuilder_setDirection(AAudioStreamBuilder *b, int32_t v) { b->direction = v; }
 void AAudioStreamBuilder_setSharingMode(AAudioStreamBuilder *b, int32_t v) { (void)b, (void)v; }
 void AAudioStreamBuilder_setUsage(AAudioStreamBuilder *b, int32_t v) { (void)b, (void)v; }
+void AAudioStreamBuilder_setInputPreset(AAudioStreamBuilder *b, int32_t v) { (void)b, (void)v; }
 void AAudioStreamBuilder_setPerformanceMode(AAudioStreamBuilder *b, int32_t v) { (void)b, (void)v; }
 void AAudioStreamBuilder_setSampleRate(AAudioStreamBuilder *b, int32_t v) { b->rate = v; }
 void AAudioStreamBuilder_setChannelCount(AAudioStreamBuilder *b, int32_t v) { b->channels = v; }

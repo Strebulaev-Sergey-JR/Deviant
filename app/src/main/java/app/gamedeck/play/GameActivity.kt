@@ -196,6 +196,9 @@ class GameActivity : Activity(), Desktop.Events {
         Thread(::prepare, "prepare").start()
     }
 
+    /** What the sound driver is told of the microphone, in the live file. */
+    private fun microphone(of: GameSettings) = "mic=${if (of.mic) of.micVolume else 0}\nclean=${if (of.micClean) 1 else 0}\n"
+
     /**
      * Asks once, ever, for the games that listen to the player. The start goes on meanwhile; without
      * leave Windows has no microphone.
@@ -427,7 +430,7 @@ class GameActivity : Activity(), Desktop.Events {
         // Wine's driver reads its limit once. Where our Direct3D drew the last time, it keeps the limit by
         // itself, which can also be raised while the game runs.
         driverLimit?.value?.let { variables["WINE_ANDROID_FRAME_RATE"] = it }
-        writeLive("fps=${frames(settings.frameLimit)}\nqueue=${if (settings.shortQueue) 1 else 0}\nvolume=${settings.volume}\n")
+        writeLive("fps=${frames(settings.frameLimit)}\nqueue=${if (settings.shortQueue) 1 else 0}\nvolume=${settings.volume}\n${microphone(settings)}")
         driverMark.delete()
         // The graphics driver reads it too, for the games that draw without our Direct3D.
         variables["GAMEDECK_LIVE_FILE"] = liveFile.path
@@ -1174,7 +1177,7 @@ class GameActivity : Activity(), Desktop.Events {
         // What is not said here is as it was at the start.
         val skip = next.textures.skipped ?: if (Memory.little(this)) "1" else "0"
         val small = next.saveMemory && next.smallTextures
-        writeLive("fps=${frames(next.frameLimit)}\nskip=$skip\nsmall=${if (small) 1 else 0}\nqueue=${if (next.shortQueue) 1 else 0}\nvolume=${next.volume}\n")
+        writeLive("fps=${frames(next.frameLimit)}\nskip=$skip\nsmall=${if (small) 1 else 0}\nqueue=${if (next.shortQueue) 1 else 0}\nvolume=${next.volume}\n${microphone(next)}")
         dim()
         // The screen follows only a limit that the game now has.
         if (frameLimitsNow(next.frameLimit)) {

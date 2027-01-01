@@ -1031,4 +1031,19 @@
     <string name="restart_game">Reiniciar el juego</string>
     <string name="restart_question">¿Reiniciar el juego ahora? Lo que no esté guardado se perderá.</string>
     <string name="failed_sixteen_bit">Es un programa de 16 bits para Windows 3.1. No puede funcionar en un móvil.</string>
+    <string name="group_microphone">Micrófono</string>
+    <string name="mic_in_game">Micrófono en el juego</string>
+    <string name="mic_in_game_note">Para el chat de voz en los juegos</string>
+    <string name="mic_volume">Volumen del micrófono</string>
+    <string name="mic_clean">Supresión de ruido y eco</string>
+    <string name="mic_clean_note">Se aplica la próxima vez que el juego use el micrófono</string>
+    <string name="mic_allow">Permitir el micrófono</string>
+    <string name="mic_allow_note">Android no ha dado acceso a la aplicación</string>
+    <string name="preset_save">Guardar como mi ajuste</string>
+    <string name="preset_save_note">Guarda estos ajustes de velocidad e imagen con un nombre</string>
+    <string name="preset_delete">Eliminar mi ajuste</string>
+    <string name="preset_delete_question">¿Eliminar el ajuste «%s»?</string>
+    <string name="preset_mine">Tu ajuste</string>
+    <string name="preset_name_usual">Mi ajuste %d</string>
+    <string name="preset_overwrite_question">¿Reemplazar el ajuste «%s»?</string>
 </resources>
