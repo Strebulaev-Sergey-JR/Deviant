@@ -174,4 +174,11 @@ class Rows(private val column: LinearLayout, private val compact: Boolean = fals
     }
 }
 
+/** A row with a plain picture among rows with signs: it takes the same room, so that the names stay in line. */
+fun View.asWideAsSigns() = findViewById<ImageView>(R.id.row_icon).run {
+    layoutParams.width = px(40)
+    layoutParams.height = px(40)
+    setPadding(px(8), px(8), px(8), px(8))
+}
+
 private val LOGOS = setOf(R.drawable.logo_steam, R.drawable.logo_epic, R.drawable.logo_gog)

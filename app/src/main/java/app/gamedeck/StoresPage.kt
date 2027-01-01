@@ -1,7 +1,6 @@
 package app.gamedeck
 
 import android.app.Activity
-import android.widget.ImageView
 import android.widget.LinearLayout
 import app.gamedeck.stores.Store
 import app.gamedeck.local.LocalLibrary
@@ -21,13 +20,7 @@ class StoresPage(
         for (store in Store.entries) {
             val row = rows.action(store.icon, activity.storeName(store), value = { account(store) }) { chosen(store) }
             // The player's own games have no sign: theirs stands in the same room, so that the names stay in line.
-            if (store == Store.LOCAL) {
-                row.findViewById<ImageView>(R.id.row_icon).run {
-                    layoutParams.width = px(40)
-                    layoutParams.height = px(40)
-                    setPadding(px(8), px(8), px(8), px(8))
-                }
-            }
+            if (store == Store.LOCAL) row.asWideAsSigns()
         }
     }
 

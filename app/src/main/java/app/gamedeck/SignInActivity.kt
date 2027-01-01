@@ -72,7 +72,7 @@ class SignInActivity : Activity() {
         rows.action(R.drawable.ic_library, R.string.store_name_local) {
             LocalLibrary.choose(this)
             shell()
-        }
+        }.asWideAsSigns()
         Updater.bind(this, view(R.id.update))
     }
 
