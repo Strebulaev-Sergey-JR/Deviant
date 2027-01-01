@@ -59,6 +59,8 @@ object Report {
     private val SIGN_INS = Regex("eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_.-]+")
     private val STEAM_IDS = Regex("\\b7656119\\d{10}\\b|U:1:\\d+")
     private val TELLING = Regex("MESA|TU:|kgsl|[Vv]ulkan|Fatal signal|libc +:|GameDeck|Deviant")
+    /** What ended the app says itself why: an abort's message, a refused call of Java, an error nobody caught. */
+    private val FATAL = Regex("^(F/|E/AndroidRuntime)")
     private val DRIVERS = Regex("TU_AUTOTUNE: Algorithm|^gamedeck: video/.* is decoded by ")
     /** A line of our parts that tells how much memory something takes. Those of C# have a section of their own. */
     private val SIZED = Regex("^gamedeck: (?!C#: |graphics chip: ).*\\d ?[KM]B\\b")
@@ -282,7 +284,7 @@ object Report {
         // A run through Steam is about Steam: what it says must not be what the limit cuts off.
         val throughSteam = "gamedeck-wait.exe" in started || "gamedeck-host.exe" in started || "steam.exe" in started
         if (throughSteam) steamLogs()
-        section("Android", system.filter(TELLING::containsMatchIn).takeLast(LOGCAT_LINES))
+        section("Android", system.filter { TELLING.containsMatchIn(it) || FATAL.containsMatchIn(it) }.takeLast(LOGCAT_LINES))
         section("Log", log?.let { file -> tail(file, LOG_LINES, 160, ALIKE) { wanted(it) && !ERRORS.containsMatchIn(it) && !it.startsWith("gamedeck: ") } }.orEmpty())
         if (appId != 0) {
             // The names tell what a game is built with.
@@ -393,7 +395,7 @@ object Report {
     private fun android(): List<String> = try {
         val logcat = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "brief", "-t", "3000"))
         logcat.inputStream.bufferedReader().useLines { all ->
-            all.filter { line -> !line.startsWith("V/") && "avc:" !in line && (TELLING.containsMatchIn(line) || DRIVERS.containsMatchIn(line)) }
+            all.filter { line -> !line.startsWith("V/") && "avc:" !in line && (TELLING.containsMatchIn(line) || DRIVERS.containsMatchIn(line) || FATAL.containsMatchIn(line)) }
                 .map { it.take(250) }.toList()
         }
     } catch (e: IOException) {
