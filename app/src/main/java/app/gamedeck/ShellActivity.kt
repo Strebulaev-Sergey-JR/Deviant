@@ -330,7 +330,7 @@ class ShellActivity : Activity() {
         val appId = intent.getIntExtra(EXTRA_RESTART, 0)
         if (appId == 0) return
         intent.removeExtra(EXTRA_RESTART)
-        val game = games.firstOrNull { it.appId == appId } ?: session?.let { Shelf.owned(this, it.steamId, appId) } ?: return
+        val game = Shelf.owned(this, session?.steamId, appId) ?: return
         quitThen { launch(game, "") }
     }
 

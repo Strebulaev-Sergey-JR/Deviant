@@ -48,11 +48,11 @@ object ReadyPads {
     val PADS = listOf(
         listOf(
             // Both sides alike, and the middle of the screen is the game's.
-            stick("LEFT_STICK", 48, -180, 132), stick("RIGHT_STICK", -284, -144, 96), cross("DPAD", 188, -144, 96),
+            stick("LEFT_STICK", 48, -180, 132), stick("RIGHT_STICK", -300, -144, 96), cross("DPAD", 204, -144, 96),
             button("A", -132, -94), button("B", -94, -140), button("X", -170, -140), button("Y", -132, -186),
             button("LB", 48, 92, 68, 36), button("LT", 48, 48, 68, 36), button("RB", -116, 92, 68, 36), button("RT", -116, 48, 68, 36),
             button("BACK", 232, 48, 46, 30), button("START", -278, 48, 46, 30),
-            button("L3", 190, -200, 40), button("R3", -230, -200, 40),
+            button("L3", 190, -206, 40), button("R3", -230, -206, 40),
         ),
         // Large buttons, for games that need no camera.
         listOf(
