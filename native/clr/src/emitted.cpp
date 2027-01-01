@@ -305,6 +305,10 @@ const Internal all[] = {
     INTERNAL("System.Reflection.Emit.ModuleBuilder::getMethodToken", (Object*, Object* method, Array*) -> i32 { if (!method) raiseNull("method"); return tokenFor(method); }),
     INTERNAL("System.Reflection.Emit.ModuleBuilder::RegisterToken", (Object*, Object*, i32) -> void {}),
     INTERNAL("System.Reflection.Emit.ModuleBuilder::GetRegisteredToken", (Object*, i32 token) -> Object* { return tokens.at(u32(token)); }),
+    // Nothing is written to a file: such an assembly lives only while the program does.
+    INTERNAL("System.Reflection.Emit.ModuleBuilder::WriteToFile", (Object*, iptr) -> void { raise("NotSupportedException", "An assembly made while the program runs cannot be saved."); }),
+    INTERNAL("System.Reflection.Emit.SignatureHelper::get_signature_local", (Object*) -> Array* { raise("NotSupportedException"); }),
+    INTERNAL("System.Reflection.Emit.SignatureHelper::get_signature_field", (Object*) -> Array* { raise("NotSupportedException"); }),
     INTERNAL("System.Reflection.Emit.TypeBuilder::create_runtime_class", (Object* builder) -> Object* { return typeObject(&create(builder)->type); }),
     INTERNAL("System.Reflection.Emit.EnumBuilder::setup_enum_type", (Object*, Object*) -> void {}),
     INTERNAL("System.Reflection.Emit.CustomAttributeBuilder::GetBlob", (Object*, Object* constructor, Array* arguments, Array* properties, Array* propertyValues, Array* fields, Array* fieldValues) -> Array* {
