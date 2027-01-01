@@ -36,6 +36,8 @@ class HeroLayout(context: Context, attrs: AttributeSet?) : FrameLayout(context, 
             }
             height = min(height, (most * resources.displayMetrics.density).toInt())
         }
+        // A game without art says its name and offers a cover there, all of which must be seen.
+        if (id != R.id.resume) height = maxOf(height, (124 * resources.displayMetrics.density).toInt())
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
     }
 }

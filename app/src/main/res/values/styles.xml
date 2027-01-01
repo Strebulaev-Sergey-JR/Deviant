@@ -112,7 +112,7 @@
     </style>
 
     <style name="Secondary" parent="Primary">
-        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_height">40dp</item>
         <item name="android:background">@drawable/bg_button_second</item>
         <item name="android:elevation">0dp</item>
         <item name="android:textColor">?attr/text</item>

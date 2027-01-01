@@ -88,9 +88,9 @@
         <item name="onAccent">#2A0616</item>
     </style>
     <style name="Accent.Red" parent="">
-        <item name="accent">#FF6B6B</item>
+        <item name="accent">#FF8585</item>
         <item name="accent2">#FFA552</item>
-        <item name="accentSoft">#29FF6B6B</item>
+        <item name="accentSoft">#29FF8585</item>
         <item name="onAccent">#2A0505</item>
     </style>
     <style name="Accent.Orange" parent="">

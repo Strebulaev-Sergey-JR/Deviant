@@ -7,6 +7,7 @@
     <!-- Said over everything while a talk goes on: the microphone is open. -->
     <TextView
         android:id="@+id/call_bar"
+        android:foreground="?android:attr/selectableItemBackground"
         style="@style/Body"
         android:layout_width="match_parent"
         android:layout_height="40dp"
@@ -28,6 +29,7 @@
     <!-- While a game waits behind the app. Its name gives way, what a press does never. -->
     <LinearLayout
         android:id="@+id/game_bar"
+        android:foreground="?android:attr/selectableItemBackground"
         android:layout_width="match_parent"
         android:layout_height="56dp"
         android:background="?attr/cardHigh"
