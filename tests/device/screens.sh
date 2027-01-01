@@ -222,7 +222,7 @@ P
     window "$(word store_name_steam)" g-sign-out
     window "$(word theme)" g-themes
     own_theme && shot g-own-theme && tap "$(word theme_background)" && sleep 1 && shot g-backgrounds && back
-    own_theme && tap "$(word theme_accent)" && sleep 1 && shot g-accents && back && expect "$(word theme_background)" "back leads to the window it was opened from"
+    own_theme && tap "$(word theme_accent)" && sleep 1 && shot g-accents && back && expect "$(word theme_background)" "back leads to the window it was opened from" && tap "$(word theme_accent)" && sleep 1 && tap button2 && sleep 1 && expect "$(word theme_background)" "so does Cancel"
     demo; sleep 4; tap tab_settings
     flip "$(word steam_original)" g-original
     window "$(word language)" g-languages

@@ -83,20 +83,19 @@ private fun AlertDialog.hideBars() {
 
 /** [done] in place of what "Back" would do, also after the window has been away and come again. */
 private fun AlertDialog.onBack(done: () -> Unit) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        setOnKeyListener { _, code, event ->
-            if (code != KeyEvent.KEYCODE_BACK) return@setOnKeyListener false
-            if (event.action == KeyEvent.ACTION_UP) done()
-            true
-        }
-        return
+    // Before Android 16 "Back" arrives as a key; after it, by the callback below.
+    setOnKeyListener { _, code, event ->
+        if (code != KeyEvent.KEYCODE_BACK) return@setOnKeyListener false
+        if (event.action == KeyEvent.ACTION_UP) done()
+        true
     }
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
     val back = OnBackInvokedCallback { done() }
-    fun take() = onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back)
-    take()
-    // The window forgets it when it goes, and sets up its own anew when it comes back.
+    // Taken once the window is there, or the one it sets up for itself would stand over this one.
     window?.decorView?.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-        override fun onViewAttachedToWindow(view: View) = take()
+        override fun onViewAttachedToWindow(view: View) =
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back)
+
         override fun onViewDetachedFromWindow(view: View) = onBackInvokedDispatcher.unregisterOnBackInvokedCallback(back)
     })
 }
