@@ -8,8 +8,10 @@ import android.view.HapticFeedbackConstants
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * What the controls on the screen hold down, told to the game as a controller, keys and a mouse.
@@ -17,9 +19,10 @@ import kotlin.math.roundToInt
  */
 class PadOutput(
     private val pad: (PadState) -> Unit,
+    private val app: (Int) -> Unit,
     private val key: (action: Int, keyCode: Int) -> Unit,
     private val mouse: Pointer,
-) {
+) : TiltTarget {
     private val state = PadState()
     private val held = IntArray(Press.all.size)
     private var changed = false
@@ -28,8 +31,7 @@ class PadOutput(
     private var tiltX = 0f
     private var tiltY = 0f
 
-    /** Whether the player holds what aims in most games. */
-    val aiming get() = held[AIM_TRIGGER] > 0 || held[AIM_BUTTON] > 0
+    override fun holds(press: Press) = held[press.index] > 0
 
     fun down(press: Press) {
         if (held[press.index]++ == 0) set(press, true)
@@ -56,6 +58,7 @@ class PadOutput(
             Press.Kind.KEY -> key(if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, press.code)
             Press.Kind.MOUSE -> mouse.hold(press.code, down)
             Press.Kind.WHEEL -> if (down) mouse.wheel(press.code)
+            Press.Kind.APP -> if (down) app(press.code)
         }
     }
 
@@ -73,7 +76,7 @@ class PadOutput(
     }
 
     /** What turning the phone adds to the right stick. */
-    fun tilt(x: Float, y: Float) {
+    override fun tilt(x: Float, y: Float) {
         if (x == tiltX && y == tiltY) return
         tiltX = x
         tiltY = y
@@ -87,7 +90,7 @@ class PadOutput(
     }
 
     /** Hands over what has changed since the last time, all at once. */
-    fun send() {
+    override fun send() {
         if (!changed) return
         changed = false
         pad(state)
@@ -106,11 +109,6 @@ class PadOutput(
         tiltY = 0f
         right()
         send()
-    }
-
-    private companion object {
-        val AIM_TRIGGER = Press.of("LT")!!.index
-        val AIM_BUTTON = Press.of("MOUSE_RIGHT")!!.index
     }
 }
 
@@ -133,6 +131,8 @@ class ScreenPad(
     private val stickPlace: StickPlace,
     /** Times the usual: how far from the middle of a stick a finger still counts as resting. */
     private val deadZone: Float,
+    private val buzz: Buzz,
+    private val rumble: (Buzz) -> Unit,
 ) : PadBoard(context, layout) {
     /** What each finger is on, by its number: a button and maybe a second one, or a stick. */
     private val first = arrayOfNulls<PadPart>(FINGERS)
@@ -167,7 +167,15 @@ class ScreenPad(
             onGame[id] = false
         }
         game.fingersCancelled()
+        closeRing()
+        removeCallbacks(fade)
+        animate().cancel()
+        alpha = 1f
         for (part in parts) {
+            part.turbo?.let(::removeCallbacks)
+            part.turbo = null
+            part.turboDown = false
+            part.latched = false
             part.held = 0
             part.directions = 0
             leave(part)
@@ -197,7 +205,7 @@ class ScreenPad(
         // The game first: the way to the vibrator leads through another process.
         if (tapped) {
             tapped = false
-            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            if (buzz == Buzz.USUAL) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) else rumble(buzz)
         }
         return true
     }
@@ -205,12 +213,24 @@ class ScreenPad(
     private fun down(id: Int, x: Float, y: Float) {
         if (id >= FINGERS) return
         val part = nearest(x, y)
+        removeCallbacks(fade)
+        if (part != null) {
+            animate().cancel()
+            alpha = 1f
+        } else if (first.all { it == null }) {
+            // A finger on the game itself: a game played so wants the controls out of the way.
+            postDelayed(fade, FADE_AFTER)
+        }
         if (part == null) {
             onGame[id] = true
             game.fingerDown(id, x, y)
             return
         }
         first[id] = part
+        if (part.control.kind == Control.Kind.RADIAL) {
+            openRing(id, part)
+            return
+        }
         if (part.control.kind == Control.Kind.BUTTON) {
             press(part, x, y)
             pair(id, x, y)
@@ -247,7 +267,9 @@ class ScreenPad(
             return
         }
         val part = first[id] ?: return
-        if (part.control.kind == Control.Kind.BUTTON) {
+        if (part.control.kind == Control.Kind.RADIAL) {
+            if (id == ringFinger) choose(part, x, y)
+        } else if (part.control.kind == Control.Kind.BUTTON) {
             slide(id, part, x, y)
             pair(id, x, y)
         } else {
@@ -264,7 +286,9 @@ class ScreenPad(
         }
         val part = first[id] ?: return
         first[id] = null
-        if (part.control.kind == Control.Kind.BUTTON) {
+        if (part.control.kind == Control.Kind.RADIAL) {
+            if (id == ringFinger) takeFromRing()
+        } else if (part.control.kind == Control.Kind.BUTTON) {
             unpress(part)
             second[id]?.let(::unpress)
             second[id] = null
@@ -274,8 +298,15 @@ class ScreenPad(
     }
 
     private fun press(part: PadPart, x: Float, y: Float) {
-        part.press?.let(out::down)
         if (part.held++ == 0) {
+            when (part.control.mode) {
+                Control.Mode.HOLD -> part.presses.forEach(out::down)
+                Control.Mode.TOGGLE -> {
+                    part.latched = !part.latched
+                    part.presses.forEach(if (part.latched) out::down else out::up)
+                }
+                Control.Mode.TURBO -> repeatPress(part)
+            }
             part.heldSince = happenedAt
             part.fromEdge = minOf(minOf(x, width - x), minOf(y, height - y)) < ReadyPads.AWAY * look.unit
             part.invalidate()
@@ -283,13 +314,99 @@ class ScreenPad(
         tapped = true
     }
 
+    private fun repeatPress(part: PadPart) {
+        val again = object : Runnable {
+            override fun run() {
+                part.turboDown = !part.turboDown
+                part.presses.forEach(if (part.turboDown) out::down else out::up)
+                out.send()
+                postDelayed(this, TURBO_MS)
+            }
+        }
+        part.turbo = again
+        again.run()
+    }
+
     private fun unpress(part: PadPart) {
-        part.press?.let(out::up)
         if (part.held > 0 && --part.held == 0) {
-            part.press?.let { presses.add(it.index, happenedAt - part.heldSince, part.fromEdge) }
+            when (part.control.mode) {
+                Control.Mode.HOLD -> part.presses.forEach(out::up)
+                Control.Mode.TOGGLE -> Unit
+                Control.Mode.TURBO -> {
+                    part.turbo?.let(::removeCallbacks)
+                    part.turbo = null
+                    if (part.turboDown) part.presses.forEach(out::up)
+                    part.turboDown = false
+                }
+            }
+            part.presses.firstOrNull()?.let { presses.add(it.index, happenedAt - part.heldSince, part.fromEdge) }
             part.invalidate()
         }
     }
+
+    // The ring of a radial menu: its choices stand around it while a finger holds it.
+
+    private val ring = ArrayList<PadPart>()
+    private var ringFinger = -1
+    private var picked: PadPart? = null
+
+    private fun openRing(id: Int, from: PadPart) {
+        closeRing()
+        ringFinger = id
+        tapped = true
+        val size = (RING_SIZE * scale).roundToInt()
+        val radius = RING_RADIUS * scale
+        // Around the button, but never over the edge of the screen.
+        val midX = ((from.left + from.right) / 2f).coerceIn(radius + size / 2, maxOf(radius + size / 2, width - radius - size / 2))
+        val midY = ((from.top + from.bottom) / 2f).coerceIn(radius + size / 2, maxOf(radius + size / 2, height - radius - size / 2))
+        val all = from.presses
+        for ((i, press) in all.withIndex()) {
+            val angle = 2 * Math.PI * i / all.size - Math.PI / 2
+            val x = (midX + radius * cos(angle).toFloat()).roundToInt()
+            val y = (midY + radius * sin(angle).toFloat()).roundToInt()
+            val part = PadPart(context, look, Control(Control.Kind.BUTTON, press.name, 0f, 0f, RING_SIZE, RING_SIZE))
+            ring += part
+            place(part, x - size / 2, y - size / 2, x + size / 2, y + size / 2)
+        }
+    }
+
+    /** The choice nearest to the finger, once it has left the button itself. */
+    private fun choose(from: PadPart, x: Float, y: Float) {
+        val next = if (from.distance(x, y) <= 0) null else ring.minByOrNull {
+            hypot(x - (it.left + it.right) / 2f, y - (it.top + it.bottom) / 2f)
+        }
+        if (next === picked) return
+        picked?.run {
+            held = 0
+            invalidate()
+        }
+        picked = next
+        next?.run {
+            held = 1
+            invalidate()
+        }
+    }
+
+    private fun takeFromRing() {
+        val press = picked?.presses?.firstOrNull()
+        closeRing()
+        if (press == null) return
+        out.down(press)
+        out.send()
+        postDelayed({
+            out.up(press)
+            out.send()
+        }, RING_HOLD)
+    }
+
+    private fun closeRing() {
+        for (part in ring) removeView(part)
+        ring.clear()
+        picked = null
+        ringFinger = -1
+    }
+
+    private val fade = Runnable { animate().alpha(FADED).setDuration(300) }
 
     /** How far next to a control a finger still takes it. */
     private fun reach(part: PadPart) = if (part.control.kind == Control.Kind.STICK) part.width * STICK_MISS else MISS * scale
@@ -300,7 +417,7 @@ class ScreenPad(
         var least = Float.MAX_VALUE
         for (i in parts.indices) {
             val part = parts[i]
-            val button = part.control.kind == Control.Kind.BUTTON
+            val button = part.control.kind == Control.Kind.BUTTON || part.control.kind == Control.Kind.RADIAL
             if (!button && part.finger >= 0) continue
             var away = part.distance(x, y)
             if (away > reach(part)) continue
@@ -395,7 +512,7 @@ class ScreenPad(
             }
             Steer.MOUSE -> {
                 shaped.shape(dx, dy, Stick.dead(RIGHT_DEAD, stickSpeed, deadZone), 0f, RIGHT_CURVE, 1f)
-                look(shaped.x, shaped.y)
+                look(shaped.x * cameraSpeed, shaped.y * cameraSpeed)
             }
             // A stick that holds keys down rests as much wider or narrower as the player asked.
             else -> turn(part, steer, dx, dy, maxOf(LEAST_TURN, minOf(Stick.MOST_DEAD, TURN * deadZone)))
@@ -494,6 +611,12 @@ class ScreenPad(
         const val FINGERS = 16
 
         // In dp of the layout.
+        const val TURBO_MS = 50L
+        const val RING_SIZE = 46f
+        const val RING_RADIUS = 78f
+        const val RING_HOLD = 80L
+        const val FADE_AFTER = 4000L
+        const val FADED = 0.35f
         const val MISS = 14f
         const val STAY = 4f
         const val GAP = 12f

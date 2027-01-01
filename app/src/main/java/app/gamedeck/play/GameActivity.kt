@@ -586,6 +586,7 @@ class GameActivity : Activity(), Desktop.Events {
         }
         gamepads = Gamepads(this).also {
             it.set(settings)
+            it.changed = ::showControls
             it.start()
         }
         // The controller on the screen is plugged in only now that there is something to plug it into.
@@ -816,10 +817,32 @@ class GameActivity : Activity(), Desktop.Events {
         val now = if (covered) 0 else high
         if (now == 0 && !typing) return
         typing = now > 0
+        showKeyRow(now)
         // Up until where the player last pointed is in the middle of what is left, and no further than the keyboard.
-        raised = if (typing) (pointer.cursorAt + raised - (root.height - now) / 2f).roundToInt().coerceIn(0, now) else 0
+        raised = if (typing) (pointer.cursorAt + raised - (root.height - now - root.px(48)) / 2f).roundToInt().coerceIn(0, now + root.px(48)) else 0
         fit()
         coverControls()
+    }
+
+    private var keyRow: KeyRow? = null
+
+    /** The keys that a phone's keyboard lacks, in a row on top of it. */
+    private fun showKeyRow(over: Int) {
+        if (over == 0) {
+            keyRow?.let {
+                it.release()
+                root.removeView(it)
+            }
+            keyRow = null
+            return
+        }
+        val row = keyRow ?: KeyRow(this) { action, code, meta ->
+            desktop?.takeIf { it.handle != 0 }?.let { WineDriver.wine_keyboard_event(it.handle, action, code, meta) }
+        }.also {
+            keyRow = it
+            root.addView(it, FrameLayout.LayoutParams(-1, root.px(48), Gravity.BOTTOM))
+        }
+        row.layoutParams = (row.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin = over }
     }
 
     private fun reveal() {
@@ -829,10 +852,8 @@ class GameActivity : Activity(), Desktop.Events {
         windowMark(this).createNewFile()
         // In from the corner, which phones round off, and above the buttons drawn over the game.
         meter = Meter(this) { settings }.also {
-            root.addView(it, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
-                leftMargin = root.px(40)
-                topMargin = root.px(4)
-            })
+            root.addView(it, FrameLayout.LayoutParams(-2, -2))
+            it.place(settings.meterCorner)
         }
         if (appId < 0 && !installing) PlayLog.add(this, appId, 0)
         count()
@@ -851,7 +872,7 @@ class GameActivity : Activity(), Desktop.Events {
     }
 
     override fun pointerCaptureChanged(capture: Boolean) {
-        pointer?.captured = capture
+        pointer?.byGame = capture
     }
 
     override fun rumble(pad: Int, low: Int, high: Int, milliseconds: Int) {
@@ -873,25 +894,68 @@ class GameActivity : Activity(), Desktop.Events {
         screenPad = null
         tilt?.stop()
         tilt = null
+        pointer.invert = settings.invertCamera
+        pointer.relative = settings.relativeMouse
         pointer.trackpad = settings.touch == Touch.TRACKPAD
         pointer.speed = settings.mouseSpeed / 100f
         pointer.arrowWanted = false
         val gamepads = gamepads
-        // A controller in the player's hands makes the drawn one only cover the picture.
-        val wanted = settings.controls != Controls.HIDDEN && gamepads?.connected != true
+        // A controller in the player's hands makes the drawn one only cover the picture, unless the drawn
+        // one is for a second player.
+        val connected = gamepads?.connected == true
+        val wanted = settings.controls != Controls.HIDDEN && (!connected || settings.screenPlayer)
         gamepads?.setScreenPad(wanted && settings.controls == Controls.GAMEPAD)
-        if (!wanted) return
         val asKeys = settings.controls == Controls.KEYS
-        val out = PadOutput(
-            pad = { gamepads?.sendScreenPad(it) },
-            key = { action, code -> if (desktop.handle != 0) WineDriver.wine_keyboard_event(desktop.handle, action, code, 0) },
-            mouse = pointer,
-        )
-        val pad = ScreenPad(this, PadLayout.load(this, appId, asKeys), out, pointer, settings.stickSpeed / 100f, settings.cameraSpeed / 100f, presses, settings.stickPlace, settings.deadZone / 100f)
-        screenPad = pad
-        root.addView(pad, root.indexOfChild(pointer) + 1, FrameLayout.LayoutParams(-1, -1))
-        if (settings.tilting != Tilting.OFF) tilt = Tilt(this, settings.tilting, asKeys, settings.cameraSpeed / 100f, out, pointer)
+        var screenOut: PadOutput? = null
+        if (wanted) {
+            val out = PadOutput(
+                pad = { gamepads?.sendScreenPad(it) },
+                // Not at once: a finger is still on the button that opens something over the controls.
+                app = { action -> root.post { appAction(action) } },
+                key = { action, code -> if (desktop.handle != 0) WineDriver.wine_keyboard_event(desktop.handle, action, code, 0) },
+                mouse = pointer,
+            )
+            screenOut = out
+            val pad = ScreenPad(
+                this, PadLayout.load(this, appId, asKeys), out, pointer, settings.stickSpeed / 100f, settings.cameraSpeed / 100f,
+                presses, settings.stickPlace, settings.deadZone / 100f, settings.buzz,
+            ) { gamepads?.tick(it) }
+            screenPad = pad
+            root.addView(pad, root.indexOfChild(pointer) + 1, FrameLayout.LayoutParams(-1, -1))
+        }
+        if (settings.tilting != Tilting.OFF) tilt = tiltWith(pointer, screenOut)
         coverControls()
+    }
+
+    /** Turning the phone moves the stick of whatever controller the player holds, or else the mouse. */
+    private fun tiltWith(pointer: Pointer, screen: PadOutput?): Tilt {
+        val pads = gamepads
+        val real = pads?.takeIf { it.connected }
+        val stick: TiltTarget? = real ?: screen?.takeIf { settings.controls == Controls.GAMEPAD }
+        val target = if (settings.gyroMoves == GyroMoves.MOUSE) null else stick
+        val button = Press.of(settings.tiltButton)
+        val aiming = {
+            fun holds(press: Press) = screen?.holds(press) == true || pads?.holds(press) == true
+            if (button != null) holds(button) else holds(Press.of("LT")!!) || pointer.aiming
+        }
+        return Tilt(this, settings.tilting, settings.tiltSpeed / 100f, aiming, target, pointer)
+    }
+
+    /** A button on the screen that is for the app. */
+    private fun appAction(action: Int) {
+        if (covered) return
+        when (action) {
+            Press.APP_SCREENSHOT -> takeScreenshot()
+            Press.APP_KEYBOARD -> showKeyboard()
+            Press.APP_MENU -> openMenu()
+            Press.APP_PAUSE -> {
+                // As when the game is come back to: it stands until the menu is closed.
+                if (desktop == null || !shown) return
+                pause()
+                openMenu()
+                waitsForPlayer = true
+            }
+        }
     }
 
     /** The drawn buttons would only show from behind the menu, and nothing on them stays held. */
@@ -942,7 +1006,8 @@ class GameActivity : Activity(), Desktop.Events {
             contentDescription = getString(R.string.game_menu)
             setOnClickListener { openMenu() }
         }
-        root.addView(button, FrameLayout.LayoutParams(root.px(44), root.px(44), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        root.addView(button, FrameLayout.LayoutParams(root.px(48), root.px(48), Gravity.TOP or Gravity.START))
+        Carried.place(button)
     }
 
     private fun openMenu() {
@@ -1015,6 +1080,7 @@ class GameActivity : Activity(), Desktop.Events {
         next.save(this, appId)
         gamepads?.set(next)
         showControls()
+        meter?.place(next.meterCorner)
         meter?.show()
         if (resized) resize()
         if (moved) moveToCores(next.fastCores)
@@ -1245,7 +1311,7 @@ class GameActivity : Activity(), Desktop.Events {
         if (gamepads?.key(event) == true) {
             // The Guide button opens the menu, for playing without touching the screen. So do Back and
             // Start held together, for a controller that has no Guide.
-            if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE && event.action == KeyEvent.ACTION_UP) openMenu()
+            if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE && event.action == KeyEvent.ACTION_UP && settings.menuButton.guide) openMenu()
             val chord = gamepads?.menuChord(event.deviceId) == true
             if (chord != chordHeld) {
                 chordHeld = chord

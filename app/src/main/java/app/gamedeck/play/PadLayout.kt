@@ -11,7 +11,8 @@ import java.io.IOException
 
 /** What a button on the screen can press: a button of the controller, a key, or one of the mouse. */
 class Press private constructor(val index: Int, val name: String, val label: String, val kind: Kind, val code: Int) {
-    enum class Kind { PAD, LEFT_TRIGGER, RIGHT_TRIGGER, KEY, MOUSE, WHEEL }
+    /** [APP] is not for the game: it asks the app for something, see [APP_SCREENSHOT] and its neighbours. */
+    enum class Kind { PAD, LEFT_TRIGGER, RIGHT_TRIGGER, KEY, MOUSE, WHEEL, APP }
 
     companion object {
         val all: List<Press> = ArrayList<Press>().apply {
@@ -29,8 +30,12 @@ class Press private constructor(val index: Int, val name: String, val label: Str
             put("MOUSE_LEFT", "", Kind.MOUSE, MotionEvent.BUTTON_PRIMARY)
             put("MOUSE_RIGHT", "", Kind.MOUSE, MotionEvent.BUTTON_SECONDARY)
             put("MOUSE_MIDDLE", "", Kind.MOUSE, MotionEvent.BUTTON_TERTIARY)
+            put("MOUSE_BACK", "", Kind.MOUSE, MotionEvent.BUTTON_BACK)
+            put("MOUSE_FORWARD", "", Kind.MOUSE, MotionEvent.BUTTON_FORWARD)
             put("WHEEL_UP", "", Kind.WHEEL, 1)
             put("WHEEL_DOWN", "", Kind.WHEEL, -1)
+            put("WHEEL_LEFT", "", Kind.WHEEL, -WHEEL_SIDE)
+            put("WHEEL_RIGHT", "", Kind.WHEEL, WHEEL_SIDE)
             key("␣", KeyEvent.KEYCODE_SPACE)
             key("Enter", KeyEvent.KEYCODE_ENTER)
             key("Esc", KeyEvent.KEYCODE_ESCAPE)
@@ -65,11 +70,37 @@ class Press private constructor(val index: Int, val name: String, val label: Str
             key(".", KeyEvent.KEYCODE_PERIOD)
             key("/", KeyEvent.KEYCODE_SLASH)
             key("\\", KeyEvent.KEYCODE_BACKSLASH)
+            key("R Shift", KeyEvent.KEYCODE_SHIFT_RIGHT)
+            key("R Ctrl", KeyEvent.KEYCODE_CTRL_RIGHT)
+            key("R Alt", KeyEvent.KEYCODE_ALT_RIGHT)
+            for (digit in 0..9) key("Num $digit", KeyEvent.KEYCODE_NUMPAD_0 + digit)
+            key("Num /", KeyEvent.KEYCODE_NUMPAD_DIVIDE)
+            key("Num *", KeyEvent.KEYCODE_NUMPAD_MULTIPLY)
+            key("Num -", KeyEvent.KEYCODE_NUMPAD_SUBTRACT)
+            key("Num +", KeyEvent.KEYCODE_NUMPAD_ADD)
+            key("Num .", KeyEvent.KEYCODE_NUMPAD_DOT)
+            key("Num Enter", KeyEvent.KEYCODE_NUMPAD_ENTER)
+            put("GUIDE", "Guide", Kind.PAD, PadState.GUIDE)
+            put("APP_SCREENSHOT", "", Kind.APP, APP_SCREENSHOT)
+            put("APP_KEYBOARD", "", Kind.APP, APP_KEYBOARD)
+            put("APP_PAUSE", "", Kind.APP, APP_PAUSE)
+            put("APP_MENU", "", Kind.APP, APP_MENU)
         }
 
-        private val byName = all.associateBy { it.name }
+        const val APP_SCREENSHOT = 0
+        const val APP_KEYBOARD = 1
+        const val APP_PAUSE = 2
+        const val APP_MENU = 3
+
+        /** The [code] of the wheel turned sideways is this, to the left with a minus. */
+        const val WHEEL_SIDE = 2
+
+        private val byName by lazy { all.associateBy { it.name } }
 
         fun of(name: String): Press? = byName[name]
+
+        /** The presses a button holds together, "A+B", or those a radial menu offers, "A,B". */
+        fun list(does: String): List<Press> = does.split('+', ',').mapNotNull(::of)
     }
 }
 
@@ -111,18 +142,24 @@ data class PadLayout(val controls: List<Control>, val opacity: Int = OPACITY) {
         if (this != ready(asKeys).first()) write(all(context, asKeys))
     }
 
-    private fun write(file: File) {
+    /** The layout as text, for a file of it and for handing it to somebody else. */
+    fun text(): String {
         val list = JSONArray()
         for (control in controls) {
             list.put(
                 JSONObject().put("kind", control.kind.name).put("does", control.does)
                     .put("x", control.x.toDouble()).put("y", control.y.toDouble())
-                    .put("width", control.width.toDouble()).put("height", control.height.toDouble()),
+                    .put("width", control.width.toDouble()).put("height", control.height.toDouble())
+                    .put("mode", control.mode.name),
             )
         }
+        return JSONObject().put("opacity", opacity).put("controls", list).toString()
+    }
+
+    private fun write(file: File) {
         file.parentFile?.mkdirs()
         val next = File(file.path + ".new")
-        next.writeText(JSONObject().put("opacity", opacity).put("controls", list).toString())
+        next.writeText(text())
         if (!next.renameTo(file)) throw IOException("could not write $file")
     }
 
@@ -142,24 +179,46 @@ data class PadLayout(val controls: List<Control>, val opacity: Int = OPACITY) {
         fun load(context: Context, appId: Int, asKeys: Boolean) =
             read(file(context, appId, asKeys)) ?: usual(context, asKeys)
 
-        private fun read(file: File): PadLayout? {
-            if (!file.isFile) return null
-            return try {
-                val json = JSONObject(file.readText())
-                val list = json.getJSONArray("controls")
-                PadLayout(
-                    (0 until list.length()).map { list.getJSONObject(it) }.map {
-                        Control(
-                            Control.Kind.valueOf(it.getString("kind")), it.getString("does"),
-                            it.getDouble("x").toFloat(), it.getDouble("y").toFloat(),
-                            it.getDouble("width").toFloat(), it.getDouble("height").toFloat(),
-                        )
-                    }.filter(::known),
-                    json.optInt("opacity", OPACITY),
-                )
-            } catch (e: Exception) {
-                null
-            }
+        private fun read(file: File): PadLayout? = try {
+            if (file.isFile) parse(file.readText()) else null
+        } catch (e: IOException) {
+            null
+        }
+
+        /** The layout written in [text], or null where there is none. */
+        fun parse(text: String): PadLayout? = try {
+            val json = JSONObject(text)
+            val list = json.getJSONArray("controls")
+            PadLayout(
+                (0 until list.length()).map { list.getJSONObject(it) }.map {
+                    Control(
+                        Control.Kind.valueOf(it.getString("kind")), it.getString("does"),
+                        it.getDouble("x").toFloat(), it.getDouble("y").toFloat(),
+                        it.getDouble("width").toFloat(), it.getDouble("height").toFloat(),
+                        Control.Mode.entries.firstOrNull { mode -> mode.name == it.optString("mode") } ?: Control.Mode.HOLD,
+                    )
+                }.filter(::known),
+                json.optInt("opacity", OPACITY),
+            ).takeIf { it.controls.isNotEmpty() }
+        } catch (e: Exception) {
+            null
+        }
+
+        private fun profiles(context: Context, asKeys: Boolean) = File(context.filesDir, "pads/named-${if (asKeys) "keys" else "pad"}")
+
+        /** The layouts the player has kept under names of their own. */
+        fun kept(context: Context, asKeys: Boolean): List<String> =
+            profiles(context, asKeys).listFiles()?.filter { it.name.endsWith(".json") }?.map { it.name.removeSuffix(".json") }?.sorted().orEmpty()
+
+        fun kept(context: Context, asKeys: Boolean, name: String) = read(File(profiles(context, asKeys), "$name.json"))
+
+        fun keep(context: Context, asKeys: Boolean, name: String, layout: PadLayout) {
+            val safe = name.replace('/', '-').trim().take(40)
+            if (safe.isNotEmpty()) layout.write(File(profiles(context, asKeys), "$safe.json"))
+        }
+
+        fun forget(context: Context, asKeys: Boolean, name: String) {
+            File(profiles(context, asKeys), "$name.json").delete()
         }
 
         /** The names of the [ready] layouts. */
@@ -171,6 +230,10 @@ data class PadLayout(val controls: List<Control>, val opacity: Int = OPACITY) {
         private val KEYS = ReadyPads.KEYS.map { PadLayout(it) }
 
         private fun known(control: Control) =
-            if (control.kind == Control.Kind.BUTTON) Press.of(control.does) != null else Steer.of(control.does) != null
+            when (control.kind) {
+                Control.Kind.BUTTON -> control.does.split('+').all { Press.of(it) != null }
+                Control.Kind.RADIAL -> control.does.split(',').all { Press.of(it) != null }
+                else -> Steer.of(control.does) != null
+            }
     }
 }

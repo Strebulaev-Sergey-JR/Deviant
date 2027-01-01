@@ -597,6 +597,7 @@
         <item>Botón</item>
         <item>Stick</item>
         <item>Cruceta</item>
+        <item>Menú radial</item>
     </string-array>
     <string-array name="steers">
         <item>Stick izquierdo</item>
@@ -610,15 +611,23 @@
         <item>Botón izquierdo del ratón</item>
         <item>Botón derecho del ratón</item>
         <item>Botón central del ratón</item>
+        <item>Botón lateral 1 del ratón</item>
+        <item>Botón lateral 2 del ratón</item>
         <item>Rueda arriba</item>
         <item>Rueda abajo</item>
+        <item>Rueda a la izquierda</item>
+        <item>Rueda a la derecha</item>
     </string-array>
     <string-array name="mouse_labels">
         <item>LMB</item>
         <item>RMB</item>
         <item>MMB</item>
+        <item>X1</item>
+        <item>X2</item>
         <item>▲</item>
         <item>▼</item>
+        <item>◀</item>
+        <item>▶</item>
     </string-array>
     <string name="key_space">Espacio</string>
     <string name="stick_speed">Sensibilidad de los sticks</string>
@@ -639,7 +648,7 @@
     <string name="camera_speed">Velocidad de cámara</string>
     <string name="camera_speed_note">Rapidez con la que el stick derecho gira la cámara</string>
     <string name="mouse_speed">Velocidad del ratón</string>
-    <string name="mouse_speed_note">También para el panel táctil</string>
+    <string name="mouse_speed_note">También para el panel táctil; un ratón real solo cuando el juego captura el cursor</string>
     <string name="tilting">Apuntar con giroscopio</string>
     <string name="tilting_note">Gira el teléfono para mover la cámara</string>
     <string-array name="tilt_modes">
@@ -653,7 +662,7 @@
         <item>Junto con el stick derecho</item>
     </string-array>
     <string name="vibration">Vibración</string>
-    <string name="vibration_note">Del mando o, sin él, del teléfono</string>
+    <string name="vibration_note">Los juegos vibran el mando (Android 12 o más) o el teléfono con el gamepad en pantalla, no con teclas en pantalla</string>
     <string name="controller_buttons">Botones del mando</string>
     <string name="controller_buttons_note">Cambia los botones de un mando conectado</string>
     <string name="usual">Estándar</string>
@@ -906,4 +915,88 @@
     <string name="share_apps">Otra aplicación</string>
     <string name="add_cover">Añadir portada</string>
     <string name="game_says">Mensaje del juego</string>
+    <string name="control_tuning">Ajuste fino</string>
+    <string name="control_tuning_note">Sticks, giroscopio, vibración, botón de menú</string>
+    <string name="swap_sticks">Intercambiar sticks</string>
+    <string name="invert_camera">Invertir la cámara</string>
+    <string name="invert_move">Invertir el stick izquierdo</string>
+    <string name="stick_curve">Respuesta de los sticks del mando</string>
+    <string name="pad_dead_left">Zona muerta izquierda del mando</string>
+    <string name="pad_dead_right">Zona muerta derecha del mando</string>
+    <string name="gyro_speed">Sensibilidad del giroscopio</string>
+    <string name="gyro_button">Apuntar con giroscopio al mantener</string>
+    <string name="gyro_usual_button">LT o botón derecho</string>
+    <string name="gyro_moves">El giroscopio mueve</string>
+    <string name="relative_mouse">El ratón gira la cámara</string>
+    <string name="button_buzz">Vibración de botones en pantalla</string>
+    <string name="rumble_strength">Fuerza de vibración en juegos</string>
+    <string name="screen_player">Botones en pantalla con mando (2.º jugador)</string>
+    <string name="menu_button_pad">Botón de menú del mando</string>
+    <string name="meter_corner">Esquina de los contadores</string>
+    <string name="pad_mode">Modo</string>
+    <string name="pad_combine">Pulsar junto con otro</string>
+    <string name="pad_single">Solo una tecla</string>
+    <string name="pad_more_short">Más</string>
+    <string name="pad_less">Menos</string>
+    <string name="layout_keep">Guardar con nombre…</string>
+    <string name="layout_name">Nombre</string>
+    <string name="layout_forget">Borrar un diseño guardado</string>
+    <string name="layout_copy">Copiar como texto</string>
+    <string name="layout_paste">Pegar del portapapeles</string>
+    <string name="layout_copied">Diseño copiado</string>
+    <string name="layout_none">No hay ningún diseño en el portapapeles</string>
+    <string-array name="off_on">
+        <item>No</item>
+        <item>Sí</item>
+    </string-array>
+    <string-array name="invert_ways">
+        <item>No</item>
+        <item>Arriba/abajo</item>
+        <item>Izquierda/derecha</item>
+        <item>Ambos</item>
+    </string-array>
+    <string-array name="stick_curves">
+        <item>Uniforme</item>
+        <item>Más fina en el centro</item>
+        <item>Más rápida</item>
+    </string-array>
+    <string-array name="gyro_targets">
+        <item>Automático</item>
+        <item>Stick derecho</item>
+        <item>Ratón</item>
+    </string-array>
+    <string-array name="buzz_levels">
+        <item>No</item>
+        <item>Suave</item>
+        <item>Normal</item>
+        <item>Fuerte</item>
+    </string-array>
+    <string-array name="menu_buttons">
+        <item>Guide, o Back con Start</item>
+        <item>Solo Back con Start</item>
+        <item>Solo Guide</item>
+    </string-array>
+    <string-array name="corners">
+        <item>Arriba izquierda</item>
+        <item>Arriba derecha</item>
+        <item>Abajo izquierda</item>
+        <item>Abajo derecha</item>
+    </string-array>
+    <string-array name="button_modes">
+        <item>Mientras se toca</item>
+        <item>Queda pulsado hasta otro toque</item>
+        <item>Repite al mantener</item>
+    </string-array>
+    <string-array name="app_actions">
+        <item>Captura</item>
+        <item>Teclado</item>
+        <item>Pausar el juego</item>
+        <item>Menú del juego</item>
+    </string-array>
+    <string-array name="app_labels">
+        <item>📷</item>
+        <item>⌨</item>
+        <item>❚❚</item>
+        <item>≡</item>
+    </string-array>
 </resources>

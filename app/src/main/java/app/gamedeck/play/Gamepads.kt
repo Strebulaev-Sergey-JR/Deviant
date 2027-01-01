@@ -10,6 +10,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import app.amphora.sdk.internal.driver.WineDriver
 import kotlin.math.hypot
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /** What one controller holds down. Sticks run -32768..32767 with up positive, triggers 0..32767. */
@@ -21,6 +22,40 @@ class PadState {
     var ry = 0
     var lt = 0
     var rt = 0
+
+    fun copy(from: PadState) {
+        buttons = from.buttons
+        lx = from.lx
+        ly = from.ly
+        rx = from.rx
+        ry = from.ry
+        lt = from.lt
+        rt = from.rt
+    }
+
+    /** What the player has chosen about the sticks: which is which, which way is up, and how they answer. */
+    fun tune(settings: GameSettings, curve: Boolean) {
+        if (settings.swapSticks) {
+            lx = rx.also { rx = lx }
+            ly = ry.also { ry = ly }
+        }
+        if (settings.invertMove.x) lx = -lx
+        if (settings.invertMove.y) ly = -ly
+        if (settings.invertCamera.x) rx = -rx
+        if (settings.invertCamera.y) ry = -ry
+        val power = if (curve) settings.curve.power else 1f
+        if (power == 1f) return
+        fun bent(x: Int, y: Int): Float {
+            val far = minOf(1f, hypot(x.toFloat(), y.toFloat()) / FULL)
+            return if (far == 0f) 1f else far.pow(power) / far
+        }
+        val left = bent(lx, ly)
+        lx = (lx * left).roundToInt()
+        ly = (ly * left).roundToInt()
+        val right = bent(rx, ry)
+        rx = (rx * right).roundToInt()
+        ry = (ry * right).roundToInt()
+    }
 
     fun send(id: Int) {
         val hatX = if (buttons and LEFT != 0) -1 else if (buttons and RIGHT != 0) 1 else 0
@@ -102,7 +137,9 @@ class PadButtons(words: String) {
 
     companion object {
         /** In the order of their bits, and the triggers after them. */
-        val names: List<String> = Press.all.filter { it.kind == Press.Kind.PAD || it.name == "LT" || it.name == "RT" }.map { it.name }
+        val names: List<String> = Press.all.filter {
+            it.kind == Press.Kind.PAD && it.code != PadState.GUIDE || it.name == "LT" || it.name == "RT"
+        }.map { it.name }
         val labels: List<String> = names.map { Press.of(it)!!.label }
         private val LEFT_TRIGGER = names.indexOf("LT")
         private val RIGHT_TRIGGER = names.indexOf("RT")
@@ -116,7 +153,7 @@ class PadButtons(words: String) {
  * Controllers as the game sees them: Xbox-style pads, which is what Windows games expect. Real ones
  * are passed through as they are plugged in; the on-screen one is one more.
  */
-class Gamepads(context: Context) : InputManager.InputDeviceListener {
+class Gamepads(context: Context) : InputManager.InputDeviceListener, TiltTarget {
     private class Device(
         val rightX: Int,
         val rightY: Int,
@@ -140,12 +177,29 @@ class Gamepads(context: Context) : InputManager.InputDeviceListener {
     private var buttons: PadButtons? = null
     private var stickSpeed = 1f
     private var cameraSpeed = 1f
+    private var tune = GameSettings()
+
+    /** A controller was plugged in or taken away. */
+    var changed: () -> Unit = {}
+
+    /** The controller that was used last, which turning the phone helps. */
+    private var used = 0
+    private var tiltX = 0f
+    private var tiltY = 0f
+    private val out = PadState()
+
+    /** The parts of the menu's combination that are held back or were taken from the game. */
+    private val waiting = HashMap<Long, Runnable>()
+    private val taken = HashSet<Long>()
+    private val handler = Handler(Looper.getMainLooper())
 
     fun set(settings: GameSettings) {
         buttons = PadButtons(settings.padButtons).takeIf { it.changed }
         stickSpeed = settings.stickSpeed / 100f
         cameraSpeed = settings.cameraSpeed / 100f
         rumble.on = settings.vibration
+        rumble.share = settings.rumbleStrength / 100f
+        tune = settings
         if (!settings.vibration) rumble.stop()
     }
 
@@ -165,7 +219,30 @@ class Gamepads(context: Context) : InputManager.InputDeviceListener {
     }
 
     fun sendScreenPad(state: PadState) {
-        if (screenPad) state.send(SCREEN_ID)
+        if (!screenPad) return
+        out.copy(state)
+        out.tune(tune, curve = false)
+        out.send(SCREEN_ID)
+    }
+
+    override fun holds(press: Press): Boolean = devices.values.any { device ->
+        val state = if (buttons == null) device.real else device.told
+        when (press.kind) {
+            Press.Kind.PAD -> state.buttons and press.code != 0
+            Press.Kind.LEFT_TRIGGER -> state.lt > PadState.FULL / 3
+            Press.Kind.RIGHT_TRIGGER -> state.rt > PadState.FULL / 3
+            else -> false
+        }
+    }
+
+    override fun tilt(x: Float, y: Float) {
+        tiltX = x
+        tiltY = y
+    }
+
+    override fun send() {
+        val id = used.takeIf { it in devices } ?: devices.keys.firstOrNull() ?: return
+        send(id, devices.getValue(id))
     }
 
     override fun onInputDeviceAdded(deviceId: Int) {
@@ -178,6 +255,8 @@ class Gamepads(context: Context) : InputManager.InputDeviceListener {
             maxOf(DEAD_ZONE, device.getMotionRange(x)?.flat ?: 0f, device.getMotionRange(y)?.flat ?: 0f).coerceAtMost(MOST_DEAD)
         val flags = if (hasRumble(device)) FLAG_RUMBLE else 0
         // Games choose button pictures and layouts by these numbers, so the real ones go through.
+        // The one on the screen stays the second player: it is plugged in again after this one.
+        setScreenPad(false)
         val vendor = device.vendorId.takeIf { it > 0 } ?: XBOX_VENDOR
         val product = device.productId.takeIf { it > 0 } ?: XBOX_PRODUCT
         if (!WineDriver.wine_gamepad_connect(deviceId, vendor, product, VERSION, BUS_UNKNOWN, flags, device.name)) return
@@ -190,10 +269,13 @@ class Gamepads(context: Context) : InputManager.InputDeviceListener {
             dead(MotionEvent.AXIS_X, MotionEvent.AXIS_Y),
             dead(rightX, rightY),
         )
+        changed()
     }
 
     override fun onInputDeviceRemoved(deviceId: Int) {
-        if (devices.remove(deviceId) != null) WineDriver.wine_gamepad_disconnect(deviceId)
+        if (devices.remove(deviceId) == null) return
+        WineDriver.wine_gamepad_disconnect(deviceId)
+        changed()
     }
 
     override fun onInputDeviceChanged(deviceId: Int) = onInputDeviceAdded(deviceId)
@@ -201,15 +283,26 @@ class Gamepads(context: Context) : InputManager.InputDeviceListener {
     private fun send(id: Int, device: Device) {
         val buttons = buttons
         if (buttons == null) {
-            device.real.send(id)
+            out.copy(device.real)
         } else {
             buttons.turn(device.real, device.told)
-            device.told.send(id)
+            out.copy(device.told)
         }
+        if (id == used || devices.size == 1) {
+            out.rx = (out.rx + PadState.stick(tiltX)).coerceIn(-PadState.FULL, PadState.FULL)
+            out.ry = (out.ry - PadState.stick(tiltY)).coerceIn(-PadState.FULL, PadState.FULL)
+        }
+        out.tune(tune, curve = true)
+        out.send(id)
     }
 
     /** Lets go of all that is held, for when the game is not to hear the controllers for a while. */
     fun release() {
+        for (later in waiting.values) handler.removeCallbacks(later)
+        waiting.clear()
+        taken.clear()
+        tiltX = 0f
+        tiltY = 0f
         for ((id, device) in devices) {
             device.real.run {
                 buttons = 0
@@ -225,23 +318,28 @@ class Gamepads(context: Context) : InputManager.InputDeviceListener {
         }
     }
 
-    /** Whether Back and Start are both held, which opens the menu on a controller without a Guide button. */
-    fun menuChord(deviceId: Int): Boolean {
-        val held = devices[deviceId]?.real?.buttons ?: return false
-        return held and MENU_CHORD == MENU_CHORD
-    }
+    /** Whether the menu's two buttons are both held and were kept from the game. */
+    fun menuChord(deviceId: Int): Boolean =
+        tune.menuButton.chord && taken.contains(place(deviceId, PadState.BACK)) && taken.contains(place(deviceId, PadState.START))
 
     /** True when the key was a controller's. */
     fun key(event: KeyEvent): Boolean {
         val device = devices[event.deviceId] ?: return false
         val down = event.action == KeyEvent.ACTION_DOWN
         val state = device.real
+        used = event.deviceId
         when (event.keyCode) {
             KeyEvent.KEYCODE_BUTTON_L2 -> if (device.leftTrigger < 0) state.lt = if (down) PadState.FULL else 0
             KeyEvent.KEYCODE_BUTTON_R2 -> if (device.rightTrigger < 0) state.rt = if (down) PadState.FULL else 0
             else -> {
                 val bit = button(event.keyCode)
                 if (bit == 0) return false
+                // The button that opens the menu is the app's, and the game hears nothing of it.
+                if (bit == PadState.GUIDE && tune.menuButton.guide) return true
+                if (tune.menuButton.chord && bit and MENU_CHORD != 0) {
+                    chord(event.deviceId, device, bit, down, event.repeatCount > 0)
+                    return true
+                }
                 state.buttons = if (down) state.buttons or bit else state.buttons and bit.inv()
             }
         }
@@ -249,19 +347,62 @@ class Gamepads(context: Context) : InputManager.InputDeviceListener {
         return true
     }
 
+    private fun place(deviceId: Int, bit: Int) = (deviceId.toLong() shl 32) or bit.toLong()
+
+    /**
+     * Back or Start is told to the game only a moment later: if the other one comes meanwhile, both were
+     * meant for the menu.
+     */
+    private fun chord(id: Int, device: Device, bit: Int, down: Boolean, repeated: Boolean) {
+        if (repeated) return
+        val own = place(id, bit)
+        val other = place(id, MENU_CHORD and bit.inv())
+        fun tell(held: Boolean) {
+            device.real.buttons = if (held) device.real.buttons or bit else device.real.buttons and bit.inv()
+            send(id, device)
+        }
+        if (down) {
+            val waited = waiting.remove(other)
+            if (waited != null) {
+                handler.removeCallbacks(waited)
+                taken.add(own)
+                taken.add(other)
+                return
+            }
+            val later = Runnable {
+                waiting.remove(own)
+                tell(true)
+            }
+            waiting[own] = later
+            handler.postDelayed(later, CHORD_WAIT)
+        } else {
+            if (taken.remove(own)) return
+            val later = waiting.remove(own)
+            if (later == null) {
+                tell(false)
+                return
+            }
+            // Let go of at once: a tap, which the game still gets.
+            handler.removeCallbacks(later)
+            tell(true)
+            handler.postDelayed({ tell(false) }, TAP)
+        }
+    }
+
     /** True when the movement was a controller's sticks, triggers or pad. */
     fun motion(event: MotionEvent): Boolean {
         val device = devices[event.deviceId] ?: return false
         if (!event.isFromSource(InputDevice.SOURCE_JOYSTICK) || event.action != MotionEvent.ACTION_MOVE) return false
         val state = device.real
+        used = event.deviceId
         val leftX = event.getAxisValue(MotionEvent.AXIS_X)
         val leftY = event.getAxisValue(MotionEvent.AXIS_Y)
-        val left = pushed(leftX, leftY, device.leftDead, stickSpeed)
+        val left = pushed(leftX, leftY, chosen(tune.padDeadLeft, device.leftDead), stickSpeed)
         state.lx = PadState.stick(leftX * left)
         state.ly = PadState.stick(-leftY * left)
         val rightX = event.getAxisValue(device.rightX)
         val rightY = event.getAxisValue(device.rightY)
-        val right = pushed(rightX, rightY, device.rightDead, stickSpeed * cameraSpeed)
+        val right = pushed(rightX, rightY, chosen(tune.padDeadRight, device.rightDead), stickSpeed * cameraSpeed)
         state.rx = PadState.stick(rightX * right)
         state.ry = PadState.stick(-rightY * right)
         if (device.leftTrigger >= 0) state.lt = PadState.stick(event.getAxisValue(device.leftTrigger).coerceAtLeast(0f))
@@ -290,7 +431,13 @@ class Gamepads(context: Context) : InputManager.InputDeviceListener {
         return minOf(1f, (far - dead) / (OUTER - dead) * speed) / far
     }
 
+    /** The dead middle the player asked for, or the controller's own. */
+    private fun chosen(percent: Int, own: Float) = if (percent < 0) own else percent / 100f
+
     fun rumble(id: Int, low: Int, high: Int, milliseconds: Int) = rumble.play(id, low, high, milliseconds)
+
+    /** A tick of the phone under a button on the screen. */
+    fun tick(buzz: Buzz) = rumble.tick(buzz)
 
     /** The game stops where it is, and must not leave a motor running. */
     fun quiet() = rumble.stop()
@@ -338,6 +485,8 @@ class Gamepads(context: Context) : InputManager.InputDeviceListener {
         private const val BUS_USB = 1
         private const val FLAG_RUMBLE = 1
 
+        private const val CHORD_WAIT = 90L
+        private const val TAP = 60L
         private const val DEAD_ZONE = 0.08f
         private const val MOST_DEAD = 0.25f
 

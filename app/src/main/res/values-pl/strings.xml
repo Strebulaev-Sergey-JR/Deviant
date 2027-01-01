@@ -597,6 +597,7 @@
         <item>Przycisk</item>
         <item>Drążek</item>
         <item>Krzyżak</item>
+        <item>Menu kołowe</item>
     </string-array>
     <string-array name="steers">
         <item>Lewy drążek</item>
@@ -610,15 +611,23 @@
         <item>Lewy przycisk myszy</item>
         <item>Prawy przycisk myszy</item>
         <item>Środkowy przycisk myszy</item>
+        <item>Boczny przycisk myszy 1</item>
+        <item>Boczny przycisk myszy 2</item>
         <item>Kółko w górę</item>
         <item>Kółko w dół</item>
+        <item>Kółko w lewo</item>
+        <item>Kółko w prawo</item>
     </string-array>
     <string-array name="mouse_labels">
         <item>LPM</item>
         <item>PPM</item>
         <item>ŚPM</item>
+        <item>X1</item>
+        <item>X2</item>
         <item>▲</item>
         <item>▼</item>
+        <item>◀</item>
+        <item>▶</item>
     </string-array>
     <string name="key_space">Spacja</string>
     <string name="stick_speed">Czułość drążków</string>
@@ -639,7 +648,7 @@
     <string name="camera_speed">Szybkość kamery</string>
     <string name="camera_speed_note">Jak szybko prawy drążek obraca kamerę</string>
     <string name="mouse_speed">Szybkość myszy</string>
-    <string name="mouse_speed_note">Także dla touchpada</string>
+    <string name="mouse_speed_note">Także dla touchpada; prawdziwa mysz tylko gdy gra przechwytuje kursor</string>
     <string name="tilting">Celowanie żyroskopem</string>
     <string name="tilting_note">Obracaj telefon, by ruszać kamerą</string>
     <string-array name="tilt_modes">
@@ -653,7 +662,7 @@
         <item>Razem z prawym drążkiem</item>
     </string-array>
     <string name="vibration">Wibracje</string>
-    <string name="vibration_note">Pada, a bez niego telefonu</string>
+    <string name="vibration_note">Gry wprawiają w drgania kontroler (od Androida 12) lub telefon przy padzie ekranowym, nie przy klawiszach</string>
     <string name="controller_buttons">Przyciski pada</string>
     <string name="controller_buttons_note">Zamień przyciski podłączonego pada</string>
     <string name="usual">Standardowe</string>
@@ -906,4 +915,88 @@
     <string name="share_apps">Inna aplikacja</string>
     <string name="add_cover">Dodaj okładkę</string>
     <string name="game_says">Komunikat gry</string>
+    <string name="control_tuning">Dokładne ustawienia</string>
+    <string name="control_tuning_note">Gałki, żyroskop, wibracje, przycisk menu</string>
+    <string name="swap_sticks">Zamień gałki</string>
+    <string name="invert_camera">Odwróć kamerę</string>
+    <string name="invert_move">Odwróć lewą gałkę</string>
+    <string name="stick_curve">Reakcja gałek kontrolera</string>
+    <string name="pad_dead_left">Martwa strefa lewej gałki kontrolera</string>
+    <string name="pad_dead_right">Martwa strefa prawej gałki kontrolera</string>
+    <string name="gyro_speed">Czułość żyroskopu</string>
+    <string name="gyro_button">Celowanie żyroskopem po przytrzymaniu</string>
+    <string name="gyro_usual_button">LT lub prawy przycisk myszy</string>
+    <string name="gyro_moves">Żyroskop porusza</string>
+    <string name="relative_mouse">Mysz obraca kamerę</string>
+    <string name="button_buzz">Wibracja przycisków na ekranie</string>
+    <string name="rumble_strength">Siła wibracji w grach</string>
+    <string name="screen_player">Przyciski ekranowe obok kontrolera (2. gracz)</string>
+    <string name="menu_button_pad">Przycisk menu na kontrolerze</string>
+    <string name="meter_corner">Róg liczników</string>
+    <string name="pad_mode">Tryb</string>
+    <string name="pad_combine">Naciskaj razem z innym</string>
+    <string name="pad_single">Tylko jeden klawisz</string>
+    <string name="pad_more_short">Więcej</string>
+    <string name="pad_less">Mniej</string>
+    <string name="layout_keep">Zapisz pod nazwą…</string>
+    <string name="layout_name">Nazwa</string>
+    <string name="layout_forget">Usuń zapisany układ</string>
+    <string name="layout_copy">Kopiuj jako tekst</string>
+    <string name="layout_paste">Wklej ze schowka</string>
+    <string name="layout_copied">Skopiowano układ</string>
+    <string name="layout_none">W schowku nie ma układu</string>
+    <string-array name="off_on">
+        <item>Wył.</item>
+        <item>Wł.</item>
+    </string-array>
+    <string-array name="invert_ways">
+        <item>Nie</item>
+        <item>Góra/dół</item>
+        <item>Lewo/prawo</item>
+        <item>Oba</item>
+    </string-array>
+    <string-array name="stick_curves">
+        <item>Równa</item>
+        <item>Dokładniejsza przy środku</item>
+        <item>Szybsza</item>
+    </string-array>
+    <string-array name="gyro_targets">
+        <item>Automatycznie</item>
+        <item>Prawa gałka</item>
+        <item>Mysz</item>
+    </string-array>
+    <string-array name="buzz_levels">
+        <item>Wył.</item>
+        <item>Lekka</item>
+        <item>Zwykła</item>
+        <item>Mocna</item>
+    </string-array>
+    <string-array name="menu_buttons">
+        <item>Guide lub Back ze Start</item>
+        <item>Tylko Back ze Start</item>
+        <item>Tylko Guide</item>
+    </string-array>
+    <string-array name="corners">
+        <item>Lewy górny</item>
+        <item>Prawy górny</item>
+        <item>Lewy dolny</item>
+        <item>Prawy dolny</item>
+    </string-array>
+    <string-array name="button_modes">
+        <item>Dopóki dotykasz</item>
+        <item>Trzyma do ponownego naciśnięcia</item>
+        <item>Powtarza przy przytrzymaniu</item>
+    </string-array>
+    <string-array name="app_actions">
+        <item>Zrzut ekranu</item>
+        <item>Klawiatura</item>
+        <item>Wstrzymaj grę</item>
+        <item>Menu gry</item>
+    </string-array>
+    <string-array name="app_labels">
+        <item>📷</item>
+        <item>⌨</item>
+        <item>❚❚</item>
+        <item>≡</item>
+    </string-array>
 </resources>

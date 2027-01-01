@@ -597,6 +597,7 @@
         <item>ボタン</item>
         <item>スティック</item>
         <item>十字キー</item>
+        <item>ラジアルメニュー</item>
     </string-array>
     <string-array name="steers">
         <item>左スティック</item>
@@ -610,15 +611,23 @@
         <item>マウス左ボタン</item>
         <item>マウス右ボタン</item>
         <item>マウス中央ボタン</item>
+        <item>マウスサイドボタン1</item>
+        <item>マウスサイドボタン2</item>
         <item>ホイール上</item>
         <item>ホイール下</item>
+        <item>ホイール左</item>
+        <item>ホイール右</item>
     </string-array>
     <string-array name="mouse_labels">
         <item>左</item>
         <item>右</item>
         <item>中</item>
+        <item>X1</item>
+        <item>X2</item>
         <item>▲</item>
         <item>▼</item>
+        <item>◀</item>
+        <item>▶</item>
     </string-array>
     <string name="key_space">スペース</string>
     <string name="stick_speed">スティック感度</string>
@@ -639,7 +648,7 @@
     <string name="camera_speed">カメラ速度</string>
     <string name="camera_speed_note">右スティックでカメラが動く速さ</string>
     <string name="mouse_speed">マウス速度</string>
-    <string name="mouse_speed_note">タッチパッドにも適用</string>
+    <string name="mouse_speed_note">タッチパッドにも適用。実際のマウスはゲームがカーソルを固定中のみ</string>
     <string name="tilting">ジャイロエイム</string>
     <string name="tilting_note">端末を傾けてカメラを動かす</string>
     <string-array name="tilt_modes">
@@ -653,7 +662,7 @@
         <item>右スティックと併用</item>
     </string-array>
     <string name="vibration">振動</string>
-    <string name="vibration_note">コントローラー、なければスマホが振動</string>
+    <string name="vibration_note">ゲームはコントローラー（Android 12 以降）か、画面ゲームパッド使用時の端末を振動させます。画面キーでは振動しません</string>
     <string name="controller_buttons">コントローラーのボタン</string>
     <string name="controller_buttons_note">接続したコントローラーのボタンを入れ替え</string>
     <string name="usual">標準</string>
@@ -906,4 +915,88 @@
     <string name="share_apps">ほかのアプリ</string>
     <string name="add_cover">カバーを追加</string>
     <string name="game_says">ゲームからのメッセージ</string>
+    <string name="control_tuning">詳細調整</string>
+    <string name="control_tuning_note">スティック、ジャイロ、振動、メニューボタン</string>
+    <string name="swap_sticks">左右スティックを入れ替え</string>
+    <string name="invert_camera">カメラ反転</string>
+    <string name="invert_move">左スティック反転</string>
+    <string name="stick_curve">コントローラーのスティック反応</string>
+    <string name="pad_dead_left">コントローラー左の不感帯</string>
+    <string name="pad_dead_right">コントローラー右の不感帯</string>
+    <string name="gyro_speed">ジャイロ感度</string>
+    <string name="gyro_button">ジャイロ照準のボタン</string>
+    <string name="gyro_usual_button">LT または右クリック</string>
+    <string name="gyro_moves">ジャイロで動かすもの</string>
+    <string name="relative_mouse">マウスで視点操作</string>
+    <string name="button_buzz">画面ボタンの振動</string>
+    <string name="rumble_strength">ゲームの振動の強さ</string>
+    <string name="screen_player">コントローラー併用時も画面ボタン（2P）</string>
+    <string name="menu_button_pad">コントローラーのメニューボタン</string>
+    <string name="meter_corner">カウンターの位置</string>
+    <string name="pad_mode">モード</string>
+    <string name="pad_combine">別のキーと同時押し</string>
+    <string name="pad_single">キーは1つだけ</string>
+    <string name="pad_more_short">詳細</string>
+    <string name="pad_less">閉じる</string>
+    <string name="layout_keep">名前を付けて保存…</string>
+    <string name="layout_name">名前</string>
+    <string name="layout_forget">保存した配置を削除</string>
+    <string name="layout_copy">テキストとしてコピー</string>
+    <string name="layout_paste">クリップボードから貼り付け</string>
+    <string name="layout_copied">配置をコピーしました</string>
+    <string name="layout_none">クリップボードに配置がありません</string>
+    <string-array name="off_on">
+        <item>オフ</item>
+        <item>オン</item>
+    </string-array>
+    <string-array name="invert_ways">
+        <item>なし</item>
+        <item>上下</item>
+        <item>左右</item>
+        <item>両方</item>
+    </string-array>
+    <string-array name="stick_curves">
+        <item>均等</item>
+        <item>中央付近を細かく</item>
+        <item>速め</item>
+    </string-array>
+    <string-array name="gyro_targets">
+        <item>自動</item>
+        <item>右スティック</item>
+        <item>マウス</item>
+    </string-array>
+    <string-array name="buzz_levels">
+        <item>オフ</item>
+        <item>弱</item>
+        <item>標準</item>
+        <item>強</item>
+    </string-array>
+    <string-array name="menu_buttons">
+        <item>Guide または Back+Start</item>
+        <item>Back+Start のみ</item>
+        <item>Guide のみ</item>
+    </string-array>
+    <string-array name="corners">
+        <item>左上</item>
+        <item>右上</item>
+        <item>左下</item>
+        <item>右下</item>
+    </string-array>
+    <string-array name="button_modes">
+        <item>押している間</item>
+        <item>もう一度押すまで保持</item>
+        <item>長押しで連射</item>
+    </string-array>
+    <string-array name="app_actions">
+        <item>スクリーンショット</item>
+        <item>キーボード</item>
+        <item>一時停止</item>
+        <item>ゲームメニュー</item>
+    </string-array>
+    <string-array name="app_labels">
+        <item>📷</item>
+        <item>⌨</item>
+        <item>❚❚</item>
+        <item>≡</item>
+    </string-array>
 </resources>

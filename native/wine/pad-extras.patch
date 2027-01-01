@@ -1,0 +1,18 @@
+The wheel turned sideways: from a button on the screen, two fingers or a mouse. The app says it in two
+bits of the button state, which a runtime without this passes over.
+
+--- a/dlls/wineandroid.drv/window.c
++++ b/dlls/wineandroid.drv/window.c
+@@ -415,6 +415,12 @@
+             flags |= MOUSEEVENTF_WHEEL;
+             mouse_data = (DWORD)(vscroll < 0 ? -WHEEL_DELTA : WHEEL_DELTA);
+         }
++        /* The wheel turned sideways, in bits of the button state that Android does not use. */
++        else if (state & 0x30000)
++        {
++            flags |= MOUSEEVENTF_HWHEEL;
++            mouse_data = (DWORD)(state & 0x10000 ? -WHEEL_DELTA : WHEEL_DELTA);
++        }
+         break;
+     case AMOTION_EVENT_ACTION_MOVE:
+     case AMOTION_EVENT_ACTION_HOVER_MOVE:

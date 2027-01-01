@@ -133,6 +133,9 @@ class LaunchOptions(private val activity: Activity, column: LinearLayout, privat
             settings.copy(tilting = Tilting.entries[it])
         }
         switch(R.drawable.ic_bolt, R.string.vibration, R.string.vibration_note, { it.vibration }) { settings.copy(vibration = it) }
+        advanced.action(R.drawable.ic_tune, R.string.control_tuning, R.string.control_tuning_note) {
+            chooseTuning(activity, { settings }, ::save)
+        }
         advanced.action(
             R.drawable.ic_gamepad, R.string.controller_buttons, R.string.controller_buttons_note,
             shown = { Gamepads.present() }, value = { padButtonWords(activity, settings) },

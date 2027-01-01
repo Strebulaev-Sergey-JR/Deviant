@@ -88,6 +88,8 @@ fun Activity.choose(
     swatches: List<Int>? = null,
     again: Int? = null,
     icons: List<Int>? = null,
+    /** A second button under the list: its words and what it does. */
+    other: Pair<Int, () -> Unit>? = null,
     done: (Int) -> Unit,
 ) {
     val items = object : ArrayAdapter<String>(this, R.layout.choice, R.id.choice_name, words) {
@@ -123,6 +125,7 @@ fun Activity.choose(
         .setTitle(title)
         .setAdapter(items) { _, which -> if (which != now || which == again) done(which) }
         .setNegativeButton(android.R.string.cancel, null)
+        .apply { other?.let { (words, does) -> setNeutralButton(words) { _, _ -> does() } } }
         .showFullscreen()
         .listView.run {
             // A list longer than the window shows that it is.

@@ -6,7 +6,9 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.text.format.Formatter
+import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.TextView
 import app.gamedeck.R
 import app.gamedeck.px
@@ -31,7 +33,20 @@ class Meter(context: Context, private val settings: () -> GameSettings) : TextVi
         typeface = Typeface.MONOSPACE
         setTextColor(Color.WHITE)
         setShadowLayer(px(2).toFloat(), 0f, 0f, Color.BLACK)
+        // Read over whatever the game draws there, which still shows through.
+        setBackgroundColor(0x80000000.toInt())
+        setPadding(px(6), px(2), px(6), px(2))
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    /** Into a corner, in from where phones round it off. */
+    fun place(corner: Corner) {
+        val at = layoutParams as? FrameLayout.LayoutParams ?: return
+        val top = corner == Corner.TOP_LEFT || corner == Corner.TOP_RIGHT
+        val left = corner == Corner.TOP_LEFT || corner == Corner.BOTTOM_LEFT
+        at.gravity = (if (top) Gravity.TOP else Gravity.BOTTOM) or (if (left) Gravity.START else Gravity.END)
+        at.setMargins(px(40), px(4), px(40), px(4))
+        layoutParams = at
     }
 
     fun show() {
@@ -51,6 +66,7 @@ class Meter(context: Context, private val settings: () -> GameSettings) : TextVi
             said += "RAM $used / ${Formatter.formatShortFileSize(context, memory.totalMem)}"
         }
         text = said.joinToString("   ")
+        visibility = if (said.isEmpty()) View.INVISIBLE else View.VISIBLE
     }
 
     override fun onAttachedToWindow() {

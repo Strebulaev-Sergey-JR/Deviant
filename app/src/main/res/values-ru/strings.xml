@@ -597,6 +597,7 @@
         <item>Кнопка</item>
         <item>Стик</item>
         <item>Крестовина</item>
+        <item>Радиальное меню</item>
     </string-array>
     <string-array name="steers">
         <item>Левый стик</item>
@@ -610,15 +611,23 @@
         <item>Левая кнопка мыши</item>
         <item>Правая кнопка мыши</item>
         <item>Средняя кнопка мыши</item>
+        <item>Боковая кнопка мыши 1</item>
+        <item>Боковая кнопка мыши 2</item>
         <item>Колесо вверх</item>
         <item>Колесо вниз</item>
+        <item>Колесо влево</item>
+        <item>Колесо вправо</item>
     </string-array>
     <string-array name="mouse_labels">
         <item>ЛКМ</item>
         <item>ПКМ</item>
         <item>СКМ</item>
+        <item>X1</item>
+        <item>X2</item>
         <item>▲</item>
         <item>▼</item>
+        <item>◀</item>
+        <item>▶</item>
     </string-array>
     <string name="key_space">Пробел</string>
     <string name="stick_speed">Чувствительность стиков</string>
@@ -639,7 +648,7 @@
     <string name="camera_speed">Скорость камеры</string>
     <string name="camera_speed_note">Как быстро правый стик поворачивает камеру</string>
     <string name="mouse_speed">Скорость мыши</string>
-    <string name="mouse_speed_note">Действует и на тачпад</string>
+    <string name="mouse_speed_note">Также для тачпада; настоящая мышь — только когда игра захватывает курсор</string>
     <string name="tilting">Гироскоп</string>
     <string name="tilting_note">Камера поворачивается вместе с телефоном</string>
     <string-array name="tilt_modes">
@@ -653,7 +662,7 @@
         <item>Вместе с правым стиком</item>
     </string-array>
     <string name="vibration">Вибрация</string>
-    <string name="vibration_note">Геймпада, а без него — телефона</string>
+    <string name="vibration_note">Игра трясёт контроллер (Android 12 и новее) или телефон при экранном геймпаде, но не при экранных клавишах</string>
     <string name="controller_buttons">Кнопки контроллера</string>
     <string name="controller_buttons_note">Переназначение кнопок подключённого геймпада</string>
     <string name="usual">Стандартные</string>
@@ -914,4 +923,88 @@
     <string name="share_apps">Другое приложение</string>
     <string name="add_cover">Добавить обложку</string>
     <string name="game_says">Сообщение от игры</string>
+    <string name="control_tuning">Тонкая настройка</string>
+    <string name="control_tuning_note">Стики, гироскоп, вибрация, кнопка меню</string>
+    <string name="swap_sticks">Поменять стики местами</string>
+    <string name="invert_camera">Инверсия камеры</string>
+    <string name="invert_move">Инверсия левого стика</string>
+    <string name="stick_curve">Отклик стиков контроллера</string>
+    <string name="pad_dead_left">Мёртвая зона левого стика контроллера</string>
+    <string name="pad_dead_right">Мёртвая зона правого стика контроллера</string>
+    <string name="gyro_speed">Чувствительность гироскопа</string>
+    <string name="gyro_button">Гироприцел при удержании</string>
+    <string name="gyro_usual_button">LT или правая кнопка мыши</string>
+    <string name="gyro_moves">Гироскоп двигает</string>
+    <string name="relative_mouse">Мышь поворачивает камеру</string>
+    <string name="button_buzz">Отклик кнопок на экране</string>
+    <string name="rumble_strength">Сила вибрации от игры</string>
+    <string name="screen_player">Экранные кнопки при контроллере (2-й игрок)</string>
+    <string name="menu_button_pad">Кнопка меню на контроллере</string>
+    <string name="meter_corner">Угол счётчиков</string>
+    <string name="pad_mode">Режим</string>
+    <string name="pad_combine">Нажимать вместе с другой</string>
+    <string name="pad_single">Только одна клавиша</string>
+    <string name="pad_more_short">Ещё</string>
+    <string name="pad_less">Скрыть</string>
+    <string name="layout_keep">Сохранить под именем…</string>
+    <string name="layout_name">Название</string>
+    <string name="layout_forget">Удалить сохранённую раскладку</string>
+    <string name="layout_copy">Скопировать текстом</string>
+    <string name="layout_paste">Вставить из буфера</string>
+    <string name="layout_copied">Раскладка скопирована</string>
+    <string name="layout_none">В буфере нет раскладки</string>
+    <string-array name="off_on">
+        <item>Выкл.</item>
+        <item>Вкл.</item>
+    </string-array>
+    <string-array name="invert_ways">
+        <item>Нет</item>
+        <item>Вверх-вниз</item>
+        <item>Влево-вправо</item>
+        <item>Обе</item>
+    </string-array>
+    <string-array name="stick_curves">
+        <item>Ровный</item>
+        <item>Точнее у центра</item>
+        <item>Резче</item>
+    </string-array>
+    <string-array name="gyro_targets">
+        <item>Авто</item>
+        <item>Правый стик</item>
+        <item>Мышь</item>
+    </string-array>
+    <string-array name="buzz_levels">
+        <item>Выкл.</item>
+        <item>Слабый</item>
+        <item>Обычный</item>
+        <item>Сильный</item>
+    </string-array>
+    <string-array name="menu_buttons">
+        <item>Guide или Back+Start</item>
+        <item>Только Back+Start</item>
+        <item>Только Guide</item>
+    </string-array>
+    <string-array name="corners">
+        <item>Слева сверху</item>
+        <item>Справа сверху</item>
+        <item>Слева снизу</item>
+        <item>Справа снизу</item>
+    </string-array>
+    <string-array name="button_modes">
+        <item>Пока касаются</item>
+        <item>Держится до повторного нажатия</item>
+        <item>Турбо при удержании</item>
+    </string-array>
+    <string-array name="app_actions">
+        <item>Снимок экрана</item>
+        <item>Клавиатура</item>
+        <item>Пауза</item>
+        <item>Меню игры</item>
+    </string-array>
+    <string-array name="app_labels">
+        <item>📷</item>
+        <item>⌨</item>
+        <item>❚❚</item>
+        <item>≡</item>
+    </string-array>
 </resources>

@@ -13,6 +13,16 @@ import kotlin.math.hypot
 /** When turning the phone moves the camera. */
 enum class Tilting { OFF, AIMING, ALWAYS }
 
+/** A stick that turning the phone can add to. */
+interface TiltTarget {
+    /** Whether the player holds this now. */
+    fun holds(press: Press): Boolean
+
+    fun tilt(x: Float, y: Float)
+
+    fun send()
+}
+
 /**
  * Aims by turning the phone, for the small movements a thumb is too coarse for. It moves the right
  * stick of the on-screen controller, or the mouse where the screen acts as a keyboard.
@@ -20,9 +30,11 @@ enum class Tilting { OFF, AIMING, ALWAYS }
 class Tilt(
     context: Context,
     private val mode: Tilting,
-    private val asMouse: Boolean,
     private val speed: Float,
-    private val out: PadOutput,
+    /** Whether what aims is held, which [Tilting.AIMING] asks about. */
+    private val aiming: () -> Boolean,
+    /** The stick it moves, or null to move the mouse. */
+    private val out: TiltTarget?,
     private val pointer: Pointer,
 ) : SensorEventListener {
     private val sensors = context.getSystemService(SensorManager::class.java)
@@ -38,8 +50,8 @@ class Tilt(
 
     fun stop() {
         sensors.unregisterListener(this)
-        out.tilt(0f, 0f)
-        out.send()
+        out?.tilt(0f, 0f)
+        out?.send()
     }
 
     override fun onSensorChanged(event: SensorEvent) {
@@ -62,8 +74,8 @@ class Tilt(
             else -> { aside = -y; down = -x }
         }
         val far = hypot(aside, down)
-        val still = far < STILL || seconds > 0.1f || (mode == Tilting.AIMING && !out.aiming)
-        if (asMouse) {
+        val still = far < STILL || seconds > 0.1f || (mode == Tilting.AIMING && !aiming())
+        if (out == null) {
             if (!still) pointer.push(aside * seconds * MOUSE_POINTS * speed, down * seconds * MOUSE_POINTS * speed)
             return
         }
