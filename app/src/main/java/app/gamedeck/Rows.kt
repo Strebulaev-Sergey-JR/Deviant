@@ -109,7 +109,15 @@ class Rows(private val column: LinearLayout, private val compact: Boolean = fals
     ): View {
         val row = inflater.inflate(R.layout.row, group, false)
         row.findViewById<TextView>(R.id.row_name).text = name
-        row.findViewById<ImageView>(R.id.row_icon).setImageResource(icon)
+        row.findViewById<ImageView>(R.id.row_icon).run {
+            setImageResource(icon)
+            // A store's sign is a picture of its own colours, and large enough to be known by.
+            if (icon in LOGOS) {
+                imageTintList = null
+                layoutParams.width = px(40)
+                layoutParams.height = px(40)
+            }
+        }
         row.findViewById<Switch>(R.id.row_switch).apply {
             visibility = View.GONE
             // All rows' switches share one identifier, the unseen ones too: kept by it while the
@@ -165,3 +173,5 @@ class Rows(private val column: LinearLayout, private val compact: Boolean = fals
         visibility = if (words.isNullOrEmpty()) View.GONE else View.VISIBLE
     }
 }
+
+private val LOGOS = setOf(R.drawable.logo_steam, R.drawable.logo_epic, R.drawable.logo_gog)
