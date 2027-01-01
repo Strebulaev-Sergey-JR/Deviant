@@ -440,7 +440,7 @@
     <string name="fit_vr">Нужен VR-шлем.</string>
     <string name="fit_memory">Нужно %1$d ГБ памяти, в телефоне %2$d ГБ.</string>
     <string name="fit_twelve">Нужен Direct3D 12 — этот графический чип может не справиться.</string>
-    <string name="fit_graphics">Нужна более новая графика, чем в этом телефоне (Vulkan 1.3).</string>
+    <string name="fit_graphics">Может не запуститься: рассчитана на более новую графику, чем в этом телефоне (Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Нужен Direct3D %1$d: тяжело для этого графического чипа.</string>
     <string name="fit_guard">Защита %1$s: может не запуститься, а за игру по сети аккаунт могут заблокировать.</string>
     <string name="game_about">Об игре</string>

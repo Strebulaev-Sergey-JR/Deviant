@@ -440,7 +440,7 @@
     <string name="fit_vr">Requiere un visor de RV.</string>
     <string name="fit_memory">Pide %1$d GB de memoria; este teléfono tiene %2$d GB.</string>
     <string name="fit_twelve">Necesita Direct3D 12, que este chip gráfico quizá no soporte.</string>
-    <string name="fit_graphics">Necesita unos gráficos más nuevos que los de este teléfono (Vulkan 1.3).</string>
+    <string name="fit_graphics">Quizá no funcione: hecho para gráficos más nuevos que los de este teléfono (Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Necesita Direct3D %1$d: exigente para este chip gráfico.</string>
     <string name="fit_guard">Protegido por %1$s: puede no iniciarse, y jugar en línea puede acarrear la expulsión de la cuenta.</string>
     <string name="game_about">Acerca del juego</string>

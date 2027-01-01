@@ -440,7 +440,7 @@
     <string name="fit_vr">VR başlığı gerekir.</string>
     <string name="fit_memory">%1$d GB bellek istiyor; bu telefonda %2$d GB var.</string>
     <string name="fit_twelve">Direct3D 12 gerektirir; bu grafik yongası yetmeyebilir.</string>
-    <string name="fit_graphics">Bu telefondakinden daha yeni bir grafik birimi gerekir (Vulkan 1.3).</string>
+    <string name="fit_graphics">Çalışmayabilir: bu telefondakinden daha yeni bir grafik birimi için yapılmış (Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Direct3D %1$d gerektirir: bu grafik yongası için ağır.</string>
     <string name="fit_guard">%1$s korumalı: açılmayabilir ve çevrimiçi oynamak hesabı yasaklatabilir.</string>
     <string name="game_about">Oyun hakkında</string>

@@ -440,7 +440,7 @@
     <string name="fit_vr">VRヘッドセットが必要です。</string>
     <string name="fit_memory">メモリ%1$d GBが必要です。このスマホは%2$d GBです。</string>
     <string name="fit_twelve">Direct3D 12が必要ですが、このGPUでは対応できない可能性があります。</string>
-    <string name="fit_graphics">このスマートフォンより新しいグラフィック機能が必要です（Vulkan 1.3）。</string>
+    <string name="fit_graphics">動かない可能性があります：このスマートフォンより新しいグラフィック機能向けです（Vulkan 1.3）。</string>
     <string name="fit_weak_graphics">Direct3D %1$dが必要で、このGPUには重いです。</string>
     <string name="fit_guard">%1$sで保護されています。起動しない場合があり、オンラインで遊ぶとアカウントがBANされる恐れがあります。</string>
     <string name="game_about">このゲームについて</string>

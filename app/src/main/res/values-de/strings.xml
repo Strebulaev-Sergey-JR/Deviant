@@ -440,7 +440,7 @@
     <string name="fit_vr">Benötigt ein VR-Headset.</string>
     <string name="fit_memory">Verlangt %1$d GB RAM; dieses Handy hat %2$d GB.</string>
     <string name="fit_twelve">Benötigt Direct3D 12, was dieser Grafikchip eventuell nicht schafft.</string>
-    <string name="fit_graphics">Braucht neuere Grafik, als dieses Telefon hat (Vulkan 1.3).</string>
+    <string name="fit_graphics">Läuft vielleicht nicht: für neuere Grafik gemacht, als dieses Telefon hat (Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Benötigt Direct3D %1$d: viel für diesen Grafikchip.</string>
     <string name="fit_guard">Geschützt durch %1$s: startet eventuell nicht, und Online-Spiel kann zur Kontosperre führen.</string>
     <string name="game_about">Über das Spiel</string>

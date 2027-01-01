@@ -170,13 +170,22 @@ class Wine(
      * Games get Deviant's Direct3D and the translators to Vulkan. Steam's own windows are drawn by
      * Wine's Direct3D. This is in the registry, not in the environment, because Steam starts the games
      * and they must not inherit its choice.
+     *
+     * A phone without what Deviant's Direct3D draws with gets Wine's as well: it asks less of the chip.
+     * Wine's draws with Vulkan, also DirectDraw and what is older: its way through OpenGL finds no
+     * picture format here.
      */
     private fun Registry.chooseGraphics() {
         val direct3d = OWN_LIBRARIES.map { it.removeSuffix(".dll") }
-        for (name in direct3d + TRANSLATORS.values.flatten()) set("Software\\Wine\\DllOverrides", name, "native,builtin")
+        val own = if (Phone.drawsOwn(context)) "native,builtin" else "builtin"
+        for (name in direct3d) set("Software\\Wine\\DllOverrides", name, own)
+        for (name in TRANSLATORS.values.flatten()) set("Software\\Wine\\DllOverrides", name, "native,builtin")
+        set("Software\\Wine\\Direct3D", "renderer", "vulkan")
         for (program in listOf("steam.exe", "steamwebhelper.exe")) {
             val key = "Software\\Wine\\AppDefaults\\$program\\DllOverrides"
             for (name in direct3d) set(key, name, "builtin")
+            // Steam's windows are left as they were.
+            set("Software\\Wine\\AppDefaults\\$program\\Direct3D", "renderer", "gl")
         }
     }
 
@@ -386,7 +395,7 @@ class Wine(
         private const val PREFIX_VERSION = 9
 
         /** The same for what [writeRegistry] writes. */
-        private const val REGISTRY_VERSION = 2
+        private const val REGISTRY_VERSION = 3
 
         /**
          * Services of Windows that no game needs, each a process holding memory beside it: the

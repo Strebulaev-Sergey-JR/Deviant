@@ -35,7 +35,7 @@ class Verdict(val words: Int, val colour: Int, val reasons: List<String>) {
                 if (asked > phone) never += words else if (asked >= 8 || asked >= phone - 2) slow += words
             }
             val directX = needs.directX ?: 0
-            if (directX in 8..11 && !Phone.drawsOwn(context)) never += context.getString(R.string.fit_graphics)
+            if (directX in 8..11 && !Phone.drawsOwn(context)) slow += context.getString(R.string.fit_graphics)
             if (directX >= 12 && Phone.olderChip) slow += context.getString(R.string.fit_twelve)
             else if (directX >= 11 && Phone.olderChip) slow += context.getString(R.string.fit_weak_graphics, directX)
             // The files say more than the store does, once they are here.

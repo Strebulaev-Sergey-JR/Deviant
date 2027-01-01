@@ -440,7 +440,7 @@
     <string name="fit_vr">Nécessite un casque VR.</string>
     <string name="fit_memory">Demande %1$d Go de mémoire ; ce téléphone en a %2$d Go.</string>
     <string name="fit_twelve">Nécessite Direct3D 12, que cette puce graphique peut ne pas gérer.</string>
-    <string name="fit_graphics">Demande une puce graphique plus récente que celle de ce téléphone (Vulkan 1.3).</string>
+    <string name="fit_graphics">Peut ne pas marcher : fait pour une puce graphique plus récente que celle-ci (Vulkan 1.3).</string>
     <string name="fit_weak_graphics">Nécessite Direct3D %1$d : lourd pour cette puce graphique.</string>
     <string name="fit_guard">Protégé par %1$s : il peut ne pas démarrer, et jouer en ligne peut faire bannir le compte.</string>
     <string name="game_about">À propos du jeu</string>
