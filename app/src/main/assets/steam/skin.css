@@ -440,7 +440,10 @@ html.dv .apphub_StorePrice > div { float: none !important; position: static !imp
 html.dv .apphub_StoreAppData > a { float: none !important; margin: 0 !important; }
 
 /* Cards: words that can be read, and nothing sticking past their round corners. */
-html.dv .apphub_Card { overflow: hidden !important; }
+html.dv .apphub_Card { overflow: hidden !important; padding: 6px !important; }
+html.dv .apphub_Card .apphub_CardContentPreviewImage { border-radius: 10px !important; }
+/* The captions start where the picture does. */
+html.dv .apphub_Card .apphub_CardMetaData, html.dv .apphub_Card .apphub_CardContentAuthorBlock { padding-left: 6px !important; padding-right: 6px !important; }
 html.dv .apphub_CardContentAuthorBlock {
     background: transparent !important;
     margin-left: 0 !important;
@@ -768,6 +771,12 @@ html.dv .item_market_action_button_contents {
     background: none !important; color: var(--dv-on-accent) !important; text-shadow: none !important; white-space: normal !important; line-height: 20px !important;
 }
 
+/* The items in even columns across the screen, as much room at one side as at the other. A page of items
+   that is not on view is hidden by Steam's own style on it, which this rule leaves the last word. */
+html.dv #active_inventory_page .inventory_page { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); justify-items: center; row-gap: 6px; box-sizing: border-box; width: auto !important; margin: 0 !important; left: 0 !important; padding: 0 !important; }
+html.dv #active_inventory_page .inventory_page > .itemHolder { float: none !important; margin: 0 !important; }
+html.dv #active_inventory_page .inventory_page > :not(.itemHolder) { grid-column: 1 / -1; }
+
 /* ---------------------------------------------------------------- the window of a trade */
 /* Two columns of a wide window: here one under the other, so that both sides are seen whole. */
 html.dv .trade_area .trade_left, html.dv .trade_area .trade_right, html.dv .trade_box, html.dv .trade_box.log > .trade_box_contents,
@@ -907,6 +916,10 @@ html.dv input#help_search_support_input { font-size: 13px !important; font-style
 html.dv #help_search_support_form { margin: 12px 0 !important; padding: 0 !important; height: auto !important; }
 
 /* ---------------------------------------------------------------- the profile */
+/* The status, the tiles and the cards over them keep one distance from the sides of the screen. */
+html.dv .profile_rightcol { padding-left: 8px !important; padding-right: 8px !important; box-sizing: border-box !important; }
+/* "Read more" leads somewhere: the colour of a link, and room to be hit. */
+html.dv .profile_summary_footer .whiteLink { display: inline-block; padding: 8px 0; color: var(--dv-accent) !important; }
 html.dv .profile_in_game_header, html.dv .profile_in_game_name { background: transparent !important; padding: 0 !important; line-height: 22px !important; }
 html.dv .responsive_status_info { margin: 0 !important; padding: 0 !important; }
 html.dv .profile_in_game { margin: 0 0 8px !important; padding: 4px 12px !important; height: auto !important; }
