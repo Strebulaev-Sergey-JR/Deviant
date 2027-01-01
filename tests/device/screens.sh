@@ -415,7 +415,8 @@ steam() {
     tap steam_back && sleep 2 && shot f-back
     tap steam_back && sleep 2
     # The wishlist is at the head of the store, which is still where it was scrolled to.
-    drag down
+    # The tabs have a row of their own on a narrow screen, so the head takes two drags to come back.
+    drag down; drag down
     tap "$(word steam_wishlist)" && sleep 10 && shot f-wishlist
     tap steam_back && sleep 2
     tap steam_tab_community && sleep 30 && shot f-community

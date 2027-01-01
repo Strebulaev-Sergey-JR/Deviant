@@ -739,7 +739,7 @@ as_app "ls files/csharp/999" | tr -d '\r' > "$results/with-ours.kept.txt"
 check "the translated code is kept" '^code$' "$results/with-ours.kept.txt"
 variables "[.]exe|wineserve[r]" > "$results/with-ours.variables.txt"
 check "Wine is to take our engine" '^WINEDLLPATH=.*/files/clr/[0-9a-f]{40}$' "$results/with-ours.variables.txt"
-check "in place of the game's, which is never taken" '^WINEDLLOVERRIDES=winemenubuilder\.exe=d;gameoverlayrenderer,gameoverlayrenderer64=d;\*mono-2\.0-bdwgc=b$' "$results/with-ours.variables.txt"
+check "in place of the game's, which is never taken" '^WINEDLLOVERRIDES=winemenubuilder\.exe=d;gameoverlayrenderer,gameoverlayrenderer64=d;\*mono-2\.0-bdwgc=b;\*mono=b$' "$results/with-ours.variables.txt"
 check "and where the code lies" '^CLR_STORE=Z:.*csharp.999$' "$results/with-ours.variables.txt"
 
 say "a game put aside is closed from the library, and another starts"
